@@ -25,13 +25,23 @@
   drops it. Offered only for steps the repository can break (`FIXABLE_SETUP_STEPS`:
   `repo-setup`). A fix run repeats every step before its agent, so it must skip the
   step it repairs: `claimRun` hands `fixesSetupStep` to `execute.ts`, which passes
-  `skipRepoSetup` to `buildRunScript`. Nothing reads it there yet: the repo-setup
-  change must honour it (its TODO is on the parameter). `startSetupFix` takes the
+  `skipRepoSetup` to `buildRunScript`, which then leaves `.neore/setup` out.
+  `startSetupFix` takes the
   task the person edited, after the provider-key check. One fix at a time per failed
   run (`setupFixRunId`, the newest); a fix that ended `failed` or `cancelled` can be
   retried, and every attempt stays in `setupFixRunIds`, shown under the failed run.
   At most 10 attempts per failed run (`MAX_SETUP_FIX_ATTEMPTS`). A fix run carries
   `setupFixOf` back to the run it repairs, for its finish notification.
+- **Repository setup runs with no secret in the sandbox.** `.neore/setup`
+  (`repoSetupLines` in `commands.ts`) is repository content that executes, so
+  it runs after the clone deleted `GIT_AUTH_PATH`, as `SETUP_USER` (no sudo;
+  `env -i`; it owns the working tree, never `.git`), and its leftovers are
+  killed before the key exists. The script's own env holds no key
+  (`agentEnv`): `pollRun` writes it into the 0700 `RUN_DIR` only when the
+  script asks (`KEY_WANTED_PATH`), and the script exports it to the agent
+  command alone. Never pass the key in `startDetached` envs again. Setup
+  failing or timing out does not fail the run; the diff is taken against the
+  tree setup left (third line of `BASE_INFO_PATH`).
 - **Project repositories** — a project lists the repositories its runs pick
   from, one `projectRepositories` row each, added and edited only by the
   per-row procedures in `projects/functions.ts`; a project delete and the
