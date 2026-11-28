@@ -4,7 +4,7 @@ import type { FC } from "react";
 
 import SettingsLink from "@/components/settings/settings-link";
 import { useDevelopHost } from "@/features/develop/lib/use-develop";
-import SetupStepRow from "@/features/onboarding/components/setup-step-row";
+import SetupStepRow, { SETUP_TAP_TARGET } from "@/features/onboarding/components/setup-step-row";
 
 /**
  * The "connect a Git host" row of the Code setup list. Done once the account has a grant; there is nothing to skip.
@@ -37,6 +37,7 @@ const GitHostStep: FC<{ withAction?: boolean }> = ({ withAction = true }) => {
             )}
             {failed && (
                 <Button
+                    className={SETUP_TAP_TARGET}
                     disabled={host.isFetching}
                     onClick={() => {
                         host.refetch().catch(() => {});
@@ -49,7 +50,7 @@ const GitHostStep: FC<{ withAction?: boolean }> = ({ withAction = true }) => {
                 </Button>
             )}
             {!connected && withAction && (
-                <SettingsLink className={buttonVariants({ size: "sm", variant: "outline" })} tab="connectors">
+                <SettingsLink className={`${buttonVariants({ size: "sm", variant: "outline" })} ${SETUP_TAP_TARGET}`} tab="connectors">
                     {t`Open Connectors`}
                     <span className="sr-only">: {t`Connect a Git host`}</span>
                 </SettingsLink>

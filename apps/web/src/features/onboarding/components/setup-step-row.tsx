@@ -1,6 +1,9 @@
 import { Check } from "lucide-react";
 import type { FC, ReactNode } from "react";
 
+/** The setup rows show on phones too: their small buttons get a full touch target there, and stay compact under a mouse. */
+export const SETUP_TAP_TARGET = "pointer-coarse:min-h-11";
+
 interface SetupStepRowProps {
     /** The step's own controls: its link and Skip / Resume. */
     children?: ReactNode;

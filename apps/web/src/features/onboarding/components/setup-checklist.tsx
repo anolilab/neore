@@ -14,7 +14,7 @@ import { useCRPC } from "@/lib/lunora/crpc";
 
 import type { SetupStepId, SetupStepStatus } from "../lib/setup-steps";
 import { deriveSetupSteps, SETUP_STEP_IDS, toggleSkipped } from "../lib/setup-steps";
-import SetupStepRow from "./setup-step-row";
+import SetupStepRow, { SETUP_TAP_TARGET } from "./setup-step-row";
 
 /** Where each step's action goes: the control on this page, or the guide for the part that happens in the desktop app. */
 const STEP_TARGET: Record<SetupStepId, string> = {
@@ -178,7 +178,7 @@ const SetupChecklist: FC<SetupChecklistProps> = ({ extra, serverFormShown, surfa
     const primaryId = surface === "settings" ? undefined : steps?.find((step) => step.status === "todo")?.id;
     const renderAction = (id: SetupStepId) => {
         const variant = id === primaryId ? "default" : "outline";
-        const className = buttonVariants({ size: "sm", variant });
+        const className = `${buttonVariants({ size: "sm", variant })} ${SETUP_TAP_TARGET}`;
         const label = (
             <>
                 {copy[id].action}
@@ -236,6 +236,7 @@ const SetupChecklist: FC<SetupChecklistProps> = ({ extra, serverFormShown, surfa
                                 {renderAction(id)}
                                 {status !== undefined && (
                                     <Button
+                                        className={SETUP_TAP_TARGET}
                                         disabled={settingsQuery.isError || signedInId === undefined}
                                         onClick={() => {
                                             if (signedInId !== undefined) {
@@ -262,6 +263,7 @@ const SetupChecklist: FC<SetupChecklistProps> = ({ extra, serverFormShown, surfa
                 <div className="mt-3 flex flex-wrap items-center gap-3" role="alert">
                     <p className="text-destructive text-xs">{t`Could not read your devices, so the steps cannot be checked yet. The links still work.`}</p>
                     <Button
+                        className={SETUP_TAP_TARGET}
                         onClick={() => {
                             devicesQuery.refetch().catch(() => {});
                         }}
@@ -276,6 +278,7 @@ const SetupChecklist: FC<SetupChecklistProps> = ({ extra, serverFormShown, surfa
                 <div className="mt-3 flex flex-wrap items-center gap-3" role="alert">
                     <p className="text-destructive text-xs">{t`Could not load your saved choices, so Skip and Resume are off until it is read again.`}</p>
                     <Button
+                        className={SETUP_TAP_TARGET}
                         onClick={() => {
                             settingsQuery.refetch().catch(() => {});
                         }}
