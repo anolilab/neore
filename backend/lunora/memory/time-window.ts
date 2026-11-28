@@ -737,7 +737,13 @@ export const readTimePhrase = (text: string): TimePhrase | undefined => {
             const at = index + (BOUND_ARTICLES.has(words[index + 1] ?? "") ? 2 : 1);
             const bounded = own?.phrase.kind === "year" ? own : (readAt(at) ?? yearAt(at));
 
-            if (bounded !== undefined && bounded.more === undefined && (bounded.phrase.kind === "date" || bounded.phrase.kind === "year")) {
+            // Never across a semicolon or a sentence end: "before; May" is May.
+            if (
+                bounded !== undefined &&
+                bounded.more === undefined &&
+                (bounded.phrase.kind === "date" || bounded.phrase.kind === "year") &&
+                joinedThrough(index, at)
+            ) {
                 return { phrase: { bound, kind: "bound", of: bounded.phrase }, size: (bounded === own ? 0 : at - index) + bounded.size };
             }
         }
@@ -784,7 +790,7 @@ export const readTimePhrase = (text: string): TimePhrase | undefined => {
         const lead = start - (BOUND_ARTICLES.has(words[start - 1] ?? "") ? 2 : 1);
         const bound = boundAt(lead);
 
-        if (bound === undefined || read.phrase.kind !== "date") {
+        if (bound === undefined || read.phrase.kind !== "date" || !joinedThrough(lead, start)) {
             return { read, start };
         }
 
@@ -800,7 +806,13 @@ export const readTimePhrase = (text: string): TimePhrase | undefined => {
             const to = dates[index + 1];
             const lead = from.start - 1;
 
-            if (to !== undefined && isBetween(words[lead]) && to.start === from.start + from.read.size + 1 && GROUP_WORDS.has(words[to.start - 1]!)) {
+            if (
+                to !== undefined &&
+                isBetween(words[lead]) &&
+                to.start === from.start + from.read.size + 1 &&
+                GROUP_WORDS.has(words[to.start - 1]!) &&
+                joinedThrough(lead, to.start)
+            ) {
                 found.push({
                     read: { phrase: { from: from.read.phrase, kind: "between", to: to.read.phrase }, size: to.start + to.read.size - lead },
                     start: lead,

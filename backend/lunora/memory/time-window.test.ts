@@ -421,6 +421,37 @@ describe("timeWindowOf", () => {
         }
     });
 
+    it("reads a range word and its time apart across a semicolon or a sentence end", () => {
+        expect(windowOf("before; May")).toEqual(["2026-05-01", "2026-05-31"]);
+        expect(windowOf("until. 2024")).toEqual(["2024-01-01", "2024-12-31"]);
+        expect(windowOf("before; 2026-12-03")).toEqual(["2026-12-03", "2026-12-03"]);
+        expect(windowOf("between 2026-12-03; and 2026-12-10")).toEqual([
+            ["2026-12-03", "2026-12-03"],
+            ["2026-12-10", "2026-12-10"],
+        ]);
+    });
+
+    it("reads each part of a month as its own days, through the month's end", () => {
+        // Days 1–10, 11–20 and 21 to the end; a February of a leap year ends on the 29th.
+        expect(["Anfang Mai", "Mitte Mai", "Ende Mai"].map((text) => windowOf(text))).toEqual([
+            ["2026-05-01", "2026-05-10"],
+            ["2026-05-11", "2026-05-20"],
+            ["2026-05-21", "2026-05-31"],
+        ]);
+        expect(["Anfang Februar 2028", "Mitte Februar 2028", "Ende Februar 2028"].map((text) => windowOf(text))).toEqual([
+            ["2028-02-01", "2028-02-10"],
+            ["2028-02-11", "2028-02-20"],
+            ["2028-02-21", "2028-02-29"],
+        ]);
+        // English names the first and last seven days, in German too.
+        expect(["the first week of May", "the last week of May", "die erste Woche im Mai", "die letzte Woche im Mai"].map((text) => windowOf(text))).toEqual([
+            ["2026-05-01", "2026-05-07"],
+            ["2026-05-25", "2026-05-31"],
+            ["2026-05-01", "2026-05-07"],
+            ["2026-05-25", "2026-05-31"],
+        ]);
+    });
+
     it("keeps a range word before a time it does not bound as it was", () => {
         expect(windowOf("was habe ich vor drei Tagen gemacht")).toEqual(["2026-11-24", "2026-11-24"]);
         expect(windowOf("what is on before tomorrow")).toEqual(["2026-11-28", "2026-11-28"]);
