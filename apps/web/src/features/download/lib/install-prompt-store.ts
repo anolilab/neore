@@ -97,6 +97,9 @@ export const getServerInstallPrompt = (): null => null;
 
 export const hasInstalledHref = (manifestHref: string): boolean => state.installedHrefs.has(manifestHref);
 
+/** How long an accepted install may wait for its `appinstalled` before the pending guard is released. */
+const PENDING_INSTALL_MS = 30_000;
+
 /**
  * Shows the browser's install dialog. A deferred prompt can be shown once, so it is taken out of the store
  * before the call. A browser that refuses to show it is reported, not thrown into the click handler.
@@ -128,11 +131,14 @@ export const installApp = async (manifestHref: string): Promise<void> => {
     try {
         await event.prompt();
 
-        // An accepted choice keeps the pending href until `appinstalled`, which can arrive after the dialog closes.
-        // A dismissal clears it, so a later browser install of another manifest is not credited to this one.
+        // An accepted choice keeps the pending href until `appinstalled`, which can arrive after the dialog closes. If it
+        // never comes, the guard is released after a while, so the page's installs are not blocked until a reload. A
+        // dismissal, or a browser that reports no choice, clears the pending href at once: nothing is awaited.
         const choice = await event.userChoice;
 
-        if (choice?.outcome === "dismissed") {
+        if (choice?.outcome === "accepted") {
+            setTimeout(clearPending, PENDING_INSTALL_MS);
+        } else {
             clearPending();
         }
     } catch (error) {

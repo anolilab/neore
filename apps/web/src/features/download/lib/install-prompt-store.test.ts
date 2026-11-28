@@ -185,6 +185,49 @@ describe("install-prompt-store", () => {
         expect(store.hasInstalledHref(PAGE)).toBe(false);
     });
 
+    it("releases the guard at once when the browser reports no choice", async () => {
+        const store = await loadStore();
+        const noChoice = vi.fn().mockResolvedValue(undefined);
+        const pagePrompt = vi.fn().mockResolvedValue(undefined);
+
+        dispatchBeforeInstallPrompt(noChoice);
+        await store.installApp(APP);
+
+        setManifestHref(PAGE);
+        dispatchBeforeInstallPrompt(pagePrompt);
+        await store.installApp(PAGE);
+
+        expect(pagePrompt).toHaveBeenCalledTimes(1);
+    });
+
+    it("releases the guard after a while when an accepted install never reports appinstalled", async () => {
+        vi.useFakeTimers();
+
+        try {
+            const store = await loadStore();
+            const appEvent = Object.assign(new Event("beforeinstallprompt", { cancelable: true }), {
+                prompt: vi.fn().mockResolvedValue(undefined),
+                userChoice: Promise.resolve({ outcome: "accepted" as const }),
+            });
+            const pagePrompt = vi.fn().mockResolvedValue(undefined);
+
+            globalThis.dispatchEvent(appEvent);
+            await store.installApp(APP);
+
+            setManifestHref(PAGE);
+            dispatchBeforeInstallPrompt(pagePrompt);
+            await store.installApp(PAGE);
+            expect(pagePrompt).not.toHaveBeenCalled();
+
+            vi.advanceTimersByTime(30_000);
+            await store.installApp(PAGE);
+
+            expect(pagePrompt).toHaveBeenCalledTimes(1);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it("clears the pending attribution when the dialog is dismissed, so a later browser install is not credited to it", async () => {
         const store = await loadStore();
         const event = Object.assign(new Event("beforeinstallprompt", { cancelable: true }), {
