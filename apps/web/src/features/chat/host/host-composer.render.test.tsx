@@ -1025,16 +1025,6 @@ describe("the coding-agent composer", () => {
             });
         };
 
-        it("names the computer, the folder and the agent", async () => {
-            mountWithRow([{ _id: "device-1", name: "Laptop", updateRequired: false }]);
-
-            const row = await screen.findByRole("group", { name: "Context" });
-
-            await waitFor(() => expect(row.textContent).toContain("Laptop"));
-            expect(row.textContent).toContain("~/Projects/billing");
-            expect(row.textContent).toContain("Example agent");
-        });
-
         it("waits for this mount's session read: a cached session can be the agent the thread ran before a switch", async () => {
             const { promise, release } = gate();
 
@@ -1124,7 +1114,8 @@ describe("the coding-agent composer", () => {
             await waitFor(() => expect(row.textContent).toContain("New laptop"));
         });
 
-        it("names a computer that is no longer in the list as removed", async () => {
+        // The row prints what it is given (`host-context-row.render.test.tsx`); whether the computer is gone is decided here.
+        it("calls the computer removed once a device list read since this mount lacks it", async () => {
             mountWithRow([]);
 
             const row = await screen.findByRole("group", { name: "Context" });
