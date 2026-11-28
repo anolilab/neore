@@ -45,6 +45,9 @@ const KEYBOARD_SHORTCUTS_NAME = /Keyboard shortcuts/u;
 const { default: ThreadListDock } = await import("./thread-list-dock");
 const { useThreadListUIStore } = await import("./stores/thread-list-ui-store");
 
+const MAC_KEY_SYMBOL = /[⌃⇧⌥⌘]/u;
+const WINDOWS_SEARCH_CHORD = /Ctrl\W*Shift\W*F/u;
+
 describe("ThreadListDock", () => {
     beforeEach(() => {
         localStorage.clear();
@@ -66,12 +69,33 @@ describe("ThreadListDock", () => {
         cleanup();
         navigate.mockClear();
         vi.unstubAllGlobals();
+        vi.restoreAllMocks();
     });
 
     it.each(["Search threads", "Search filters", "Add project", "New Thread"])("names the %s button", (name) => {
         render(<ThreadListDock />);
 
         expect(screen.getByRole("button", { name })).toBeTruthy();
+    });
+
+    // The store keeps the platform modifier as "ctrl", which is Command on a Mac.
+    it("prints the search shortcut with key symbols on a Mac, Command for the platform modifier", () => {
+        vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
+        render(<ThreadListDock />);
+
+        expect(screen.getByText("⌘⇧F")).toBeTruthy();
+    });
+
+    it("prints no Mac key symbols elsewhere, where the chord is too long for the hint and stays in the tooltip", async () => {
+        vi.spyOn(navigator, "platform", "get").mockReturnValue("Win32");
+        render(<ThreadListDock />);
+
+        expect(screen.queryByText(MAC_KEY_SYMBOL)).toBeNull();
+
+        // The dock's tooltips open with no delay: the hover itself opens this one, so it is there once the hover settles.
+        await userEvent.setup().hover(screen.getByRole("button", { name: "Search threads" }));
+
+        expect(screen.getByText(WINDOWS_SEARCH_CHORD)).toBeTruthy();
     });
 
     it("names the closed search button for message search when that mode is selected", () => {

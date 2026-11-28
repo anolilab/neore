@@ -29,6 +29,7 @@ import { useCRPC, useLunoraAuth } from "@/lib/lunora/crpc";
 
 import DiffCommentsDraft from "./diff-comments-draft";
 import { caretAfterRemoval } from "./host-caret";
+import HostContextRow from "./host-context-row";
 import { exceedsRawInputLimit } from "./host-input";
 import HostOptions from "./host-options";
 import type { HostQueueEffect, HostQueueEvent, HostQueueState } from "./host-queue";
@@ -221,7 +222,13 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     } = useQuery(crpc.acp.functions.getHostSession.queryOptions({ threadId }));
     // The computer this chat runs on is older than the backend still serves (`updateRequired`, the floor the refusal uses): said before a send
     // is refused, not after. Read like the Devices page reads it; no computer found, or none reported, is not a skew.
-    const { data: devices } = useQuery(crpc.devices.functions.listDevices.queryOptions({}));
+    const {
+        data: devices,
+        dataUpdatedAt: devicesAt,
+        isError: devicesFailed,
+        isFetchedAfterMount: devicesFetched,
+        refetch: refetchDevices,
+    } = useQuery(crpc.devices.functions.listDevices.queryOptions({}));
     const computerOutdated = session?.deviceId !== undefined && devices?.find((device) => device._id === session.deviceId)?.updateRequired === true;
     // A locked chat answers its stream query only with the passcode proof, so the proof goes with it; otherwise a turn that
     // is running reads as idle and the queue retries against it.
@@ -237,6 +244,14 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     // a cached result and nothing refetches it: only an answer after the mount counts.
     const [mountedAt] = useState(() => Date.now());
     const sessionFresh = sessionFetched || sessionAt > mountedAt;
+    // The device list as this mount read it: one cached from before can predate a computer paired or renamed since.
+    const devicesConfirmed = devicesAt > mountedAt || (devicesFetched && !devicesFailed);
+    // Removed only on a list this mount read: a cached or failed one keeps the name it has, or says nothing, rather than "removed".
+    const sessionDeviceName = session ? devices?.find((device) => device._id === session.deviceId)?.name : undefined;
+    const deviceName = sessionDeviceName ?? (devices && devicesConfirmed ? null : undefined);
+    // What the context row may show: an answer since the mount. A failed refetch also counts as fetched, but leaves the cached
+    // session, perhaps the agent from before a switch.
+    const sessionConfirmed = sessionAt > mountedAt || (sessionFetched && !sessionFailed);
     const liveFresh = liveFetched || liveAt > mountedAt;
 
     // A cached result from before the mount is asked again, once: a live query may not deliver a new value on its own.
@@ -245,6 +260,11 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             void refetchSession();
         }
     }, [session, sessionFresh, refetchSession]);
+    useEffect(() => {
+        if (devices !== undefined && !devicesConfirmed && !devicesFailed) {
+            void refetchDevices();
+        }
+    }, [devices, devicesConfirmed, devicesFailed, refetchDevices]);
     useEffect(() => {
         if (live !== undefined && !liveFresh) {
             void refetchLive();
@@ -1254,6 +1274,11 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                     {sendLabel}
                 </Button>
             </div>
+            {/* Where the agent works, under the box; the controls above it are what changes the next message. Only a session read
+                since this mount: a cached one can be the agent this thread ran before a switch. */}
+            {sessionConfirmed && session !== undefined && session !== null && (
+                <HostContextRow agentLabel={session.agentLabel} deviceName={deviceName} folderLabel={session.folderLabel} />
+            )}
             {waitsForSetting && (
                 <p className="text-muted-foreground text-xs" role="status">
                     {t`Checking whether a message sent now interrupts the reply or waits behind it.`}
