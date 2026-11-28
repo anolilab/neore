@@ -369,11 +369,12 @@ const ThreadContent: FC<ThreadProps> = ({ className, composerActive = true, init
                             </div>
                         )}
 
-                        {/* Footer with composer. Centred layout: it stays in the flow under the greeting instead of sticking to the bottom. */}
+                        {/* Footer with composer. Centred layout: it stays in the flow under the greeting instead of sticking to the bottom, and
+                            stays the box the scroll-to-bottom control sits above (`relative`, not `static`). */}
                         <div
                             className={clsx(
                                 "sticky bottom-0 mx-auto flex w-full max-w-(--thread-max-width) flex-col items-center justify-end rounded-t-lg bg-inherit pb-7",
-                                centredLayout && "md:pointer-fine:static",
+                                centredLayout && "md:pointer-fine:relative",
                             )}
                         >
                             <ScrollToBottomButton canJumpToPrompt={composerMode === "text"} className="z-10" onClick={handleScrollToBottom} />
