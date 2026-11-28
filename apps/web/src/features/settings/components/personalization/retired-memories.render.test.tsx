@@ -153,6 +153,24 @@ describe("RetiredMemories", () => {
         expect(document.activeElement).toBe(region);
     });
 
+    it("gives the section toggle, Bring back and Show more a 44 px hit area on a touch screen", async () => {
+        harness.pages = {
+            c1: { continueCursor: null, isDone: true, page: [COLD] },
+            first: { continueCursor: "c1", isDone: false, page: [TEA] },
+        };
+        renderList();
+
+        const toggle = screen.getByRole("button", { name: RETIRED_HEADING });
+
+        fireEvent.click(toggle);
+
+        const buttons = [toggle, await screen.findByRole("button", { name: REPLACES_CURRENT }), await screen.findByRole("button", { name: "Show more" })];
+
+        for (const button of buttons) {
+            expect(button.className).toContain("any-pointer-coarse:min-h-11");
+        }
+    });
+
     it("describes each Bring back button by its own memory's text", async () => {
         renderList();
         fireEvent.click(screen.getByRole("button", { name: RETIRED_HEADING }));
@@ -319,14 +337,6 @@ describe("RetiredMemories", () => {
 
         expect(await screen.findByText("No retired memories.")).toBeTruthy();
         expect(harness.listRequests).toBe(2);
-    });
-
-    it("says a bring-back may replace the current version when the list could not follow the chain to its end", async () => {
-        harness.pages = { first: { continueCursor: null, isDone: true, page: [{ ...COLD, replacesCurrent: "unknown" }] } };
-        renderList();
-        fireEvent.click(screen.getByRole("button", { name: RETIRED_HEADING }));
-
-        expect(await screen.findByRole("button", { name: "Bring back (may replace the current version)" })).toBeTruthy();
     });
 
     it('keeps focus on "Show more" while the next page loads, and moves it to the last page\'s first row once the button goes', async () => {

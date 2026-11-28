@@ -140,10 +140,7 @@ const MemorySettings: FC = () => {
         onError: () => {
             toast.error(t`Failed to clear memories`);
         },
-        onSuccess: (count: number) => {
-            refresh();
-            toast.success(t`Cleared ${count} memories`);
-        },
+        onSuccess: refresh,
     });
 
     const setMemoryEnabled = useCallback(
@@ -201,7 +198,23 @@ const MemorySettings: FC = () => {
                             </AlertDialogHeader>
                             <AlertDialogFooter>
                                 <AlertDialogCancel>{t`Cancel`}</AlertDialogCancel>
-                                <AlertDialogAction onClick={() => clearAll({})}>{t`Delete All`}</AlertDialogAction>
+                                <AlertDialogAction
+                                    onClick={() => {
+                                        // The count the dialog named: one write removes 500, and the server finishes the rest.
+                                        const count = clearable.total;
+
+                                        clearAll(
+                                            {},
+                                            {
+                                                onSuccess: () => {
+                                                    toast.success(t`Cleared ${count} memories`);
+                                                },
+                                            },
+                                        );
+                                    }}
+                                >
+                                    {t`Delete All`}
+                                </AlertDialogAction>
                             </AlertDialogFooter>
                         </AlertDialogContent>
                     </AlertDialog>

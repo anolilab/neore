@@ -50,7 +50,7 @@ type Ctx = Parameters<Parameters<ReturnType<typeof lunoraTest>["run"]>[0]>[0];
 type RetiredPage = {
     continueCursor: string | null;
     isDone: boolean;
-    page: { _id: string; canBringBack: boolean; memory: string; replacesCurrent: boolean | "unknown"; retiredReason?: string; successor?: string }[];
+    page: { _id: string; canBringBack: boolean; memory: string; replacesCurrent: boolean; retiredReason?: string; successor?: string }[];
 };
 type Reason = "brought_back_over" | "compressed" | "contradicted" | "decayed" | "duplicate" | "expired" | "merged" | "revised";
 
@@ -640,7 +640,7 @@ describe("bringBackMemory", () => {
         const [a0, a1] = ids;
         const { page } = await list(OWNER, null, 50);
 
-        expect(page.find((row) => row._id === a0)?.successor).toBeUndefined();
+        expect(page.find((row) => row._id === a0)).toBeUndefined();
         expect(page.find((row) => row._id === a1)).toMatchObject({ replacesCurrent: false, successor: "lives in city 21" });
         // Only the row one link from the current version swaps.
         expect(page.find((row) => row._id === ids[20])?.replacesCurrent).toBe(true);
@@ -663,8 +663,8 @@ describe("bringBackMemory", () => {
         const [a0, a1] = ids;
         const { page } = await list(OWNER, null, 50);
 
-        expect(page[0]?._id).toBe(a0);
-        expect(page[0]?.successor).toBeUndefined();
+        // A0's walk passes the 20-link limit, so where its chain ends is unknown: it is kept back.
+        expect(page.find((row) => row._id === a0)).toBeUndefined();
         expect(page.find((row) => row._id === a1)?.successor).toBe("lives in town 21");
     });
 
@@ -770,7 +770,7 @@ describe("bringBackMemory", () => {
         expect(row?.successor).toBeUndefined();
     });
 
-    it("marks a row past the page's link budget as maybe replacing, and its bring-back still swaps", async () => {
+    it("keeps back a row past the page's link budget, and its own bring-back still swaps", async () => {
         // 40 rows, each five links from its own current version, spend the page's 200 before the one-link row after them.
         for (let chain = 0; chain < 40; chain += 1) {
             let by = await active(`fact ${String(chain)} now`);
@@ -786,8 +786,8 @@ describe("bringBackMemory", () => {
         const row = await retired("last fact first", 5000, { by: current, reason: "revised" });
         const { page } = await list(OWNER, null, 50);
 
-        expect(page.find((entry) => entry._id === row)).toMatchObject({ replacesCurrent: "unknown" });
-        expect(page.find((entry) => entry._id === row)?.successor).toBeUndefined();
+        // Where its chain ends is unknown on this page (it may be a deleted memory), so it is not listed.
+        expect(page.find((entry) => entry._id === row)).toBeUndefined();
 
         await as(OWNER).mutation(bringBackMemory as never, { memoryId: row } as never);
 

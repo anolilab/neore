@@ -6,8 +6,9 @@ How a memory stops being current, and how the person brings it back (`backend/lu
 
 - Every retirement goes through `supersedeMemory`, which takes a required reason. It writes `retiredReason` and
   `supersededBy`, and `retiredAt` unless the list would hide the row (below), so a retired row can lack a timestamp.
-  It clears the row's `embeddingId` link in the same write; deleting the vector itself can fail after that write
-  commits, and is then recorded in `memoryCleanups` and retried, so a retired row's vector may still be pending removal.
+  It clears the row's `embeddingId` link and deletes the vector's row in the same transaction, before it commits; the
+  vector index follows that delete after the commit. If the delete fails, the same transaction records it in
+  `memoryCleanups` for a retry, so a retired row's vector may still be pending removal.
 - Reasons: `revised` (extraction's belief revision, the import's supersede, a requested save that matched a known
   row), `merged` (a reflection merge, and a promotion of repeated activities), `compressed`, `expired`, `decayed`,
   `contradicted` (a reflection revision that replaced one row by the other), `duplicate` (a belief revision's IGNORE:
@@ -24,11 +25,17 @@ How a memory stops being current, and how the person brings it back (`backend/lu
   `retiredAt` (`supersedeMemory`, and the backfill skips it), so it never enters the list's index; as a backstop the
   list reads on (at most four reads a page, each asking only for the rows still missing, so a page never passes the size
   asked and the cursor stays exact) until a page has rows to show or the list ends.
+- Clear all removes every memory row, retired ones included, and the digests: 500 of each in its own write, the rest
+  through a `clear` cleanup record (`stepMemoryCleanup`, re-armed by the sweep if a job is lost) until nothing is left.
+  While that record exists (`memoryClearPending`) the memory list, the stats and the retired list show nothing. It is
+  offered while any history is kept (`getMemoryStats.retired`), so a secret-only retired row can always be removed.
 - No sweep deletes retired rows. A delete of a memory still removes the older rows that point at it
   (`deleteMemoryRows`): 100 in its own write, the rest through a follow-up job (`eraseOlderVersions`), so for a long
-  history some older versions remain until that job finishes. Until then a row whose `supersededBy` names a memory
-  that no longer exists is not listed, and bringing it back is refused (`deletedSuccessors`): a bring-back would clear
-  the link the job finds it by. A row retired by itself (a decay, an expiry) names itself and stays listed.
+  history some older versions remain until that job finishes. Until then a row whose chain ends at a memory that no
+  longer exists, however long the chain (`currentSuccessor` marks it `deleted`), is not listed, and bringing it back
+  is refused: a bring-back would cut the link the job finds it and the versions older than it by. So is a row whose
+  walk cannot reach the end of its chain (past 20 links or the page's budget: `cut`), since its end may be a deleted
+  memory. A row retired by itself (a decay, an expiry) names itself and stays listed.
 
 ## Listing
 
@@ -48,9 +55,8 @@ How a memory stops being current, and how the person brings it back (`backend/lu
   now, `supersededBy` followed past rows retired since (A → B → C gives C, at most 20 links per row, and at most
   `PAGE_SUCCESSOR_HOPS` (200) for one page of the list; a cached result keeps its link count, so a row that reaches the
   current version through another row's walk is held to the same 20 as the bring-back's own walk, and a walk stopped
-  by that limit caches nothing, so a nearer row of the same chain still reaches the end on its own; a row whose walk the page's budget cut is not cached, shows no
-  current version and `replacesCurrent: "unknown"` ("Bring back (may replace the current version)"), and the
-  bring-back walks its chain again on its own). The current version's text is redacted as the row's own is, and shows
+  by that limit caches nothing, so a nearer row of the same chain still reaches the end on its own; a row whose walk the page's budget cut is not cached and is kept
+  back, see below). The current version's text is redacted as the row's own is, and shows
   nothing when only a secret is left. Rows of a page that share a chain
   read it once (`successorCache`). A chain that ends at a row retired by itself, leaves the caller's rows, loops or
   reaches a deleted row has none: no text, no swap.

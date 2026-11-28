@@ -9,6 +9,9 @@ import { useId, useLayoutEffect, useRef, useState } from "react";
 
 import { useCRPC } from "@/lib/lunora/crpc";
 
+/** A 44 px hit area on a touch screen (`docs/agents/review-checklist.md`), the desktop size unchanged. */
+const TOUCH_TARGET = "any-pointer-coarse:min-h-11";
+
 export type RetiredReason = "brought_back_over" | "compressed" | "contradicted" | "decayed" | "duplicate" | "expired" | "merged" | "revised";
 
 export interface RetiredMemoryData {
@@ -18,8 +21,8 @@ export interface RetiredMemoryData {
     canBringBack: boolean;
     fromBot: boolean;
     memory: string;
-    /** Bringing it back retires the current version it lost to; `unknown` when the list could not follow its chain to the end. */
-    replacesCurrent: boolean | "unknown";
+    /** Bringing it back retires the current version it lost to. */
+    replacesCurrent: boolean;
     retiredAt: number;
     /** Absent for a memory retired before reasons were kept. */
     retiredReason?: RetiredReason;
@@ -73,13 +76,7 @@ const RetiredRow: FC<RetiredRowProps> = ({ focusOnMount, memory, onBroughtBack }
         onSuccess: onBroughtBack,
     });
 
-    let bringBackLabel = t`Bring back`;
-
-    if (memory.replacesCurrent === "unknown") {
-        bringBackLabel = t`Bring back (may replace the current version)`;
-    } else if (memory.replacesCurrent) {
-        bringBackLabel = t`Bring back (replaces the current version)`;
-    }
+    const bringBackLabel = memory.replacesCurrent ? t`Bring back (replaces the current version)` : t`Bring back`;
 
     return (
         <li
@@ -100,6 +97,7 @@ const RetiredRow: FC<RetiredRowProps> = ({ focusOnMount, memory, onBroughtBack }
                     aria-busy={isPending}
                     // The row's own text tells one Bring back button from the next to a screen reader.
                     aria-describedby={error ? `${textId} ${errorId}` : textId}
+                    className={TOUCH_TARGET}
                     disabled={isPending}
                     focusableWhenDisabled
                     onClick={() => {
@@ -159,7 +157,9 @@ const RetiredPage: FC<RetiredPageProps> = ({ cursor, focusFirst, onBroughtBack, 
         return (
             <div className="space-y-1" role="alert">
                 <p className="text-destructive text-xs">{t`Retired memories could not be loaded.`}</p>
-                <Button onClick={async () => await refetch()} size="sm" variant="outline">{t`Try again`}</Button>
+                <Button className={TOUCH_TARGET} onClick={async () => await refetch()} size="sm" variant="outline">
+                    {t`Try again`}
+                </Button>
             </div>
         );
     }
@@ -266,7 +266,7 @@ const RetiredPages: FC<RetiredPagesProps> = ({ onBroughtBack }) => {
             {next !== null && (
                 <Button
                     aria-busy={busy}
-                    className="w-full"
+                    className={`w-full ${TOUCH_TARGET}`}
                     disabled={busy}
                     focusableWhenDisabled
                     onClick={async () => {
@@ -337,7 +337,7 @@ const RetiredMemories: FC<RetiredMemoriesProps> = ({ onBroughtBack, readCount })
             <Button
                 aria-controls={regionId}
                 aria-expanded={open}
-                className="w-full justify-between"
+                className={`w-full justify-between ${TOUCH_TARGET}`}
                 id={`${regionId}-toggle`}
                 onClick={() => setOpen((previous) => !previous)}
                 ref={toggleRef}

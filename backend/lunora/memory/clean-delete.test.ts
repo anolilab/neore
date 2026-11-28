@@ -13,7 +13,9 @@ import schema from "../schema";
 import { BATCH } from "../gdpr/batch";
 import { deleteUserMemoryReflectionData } from "./gdpr";
 import {
+    clearAllUserMemories,
     deleteMemory,
+    getMemoryStats,
     linkMemoryEmbeddings,
     noteMemoryCleanupFailure,
     retryMemoryVectorDelete,
@@ -25,6 +27,7 @@ import {
     sweepMemoryCleanups,
 } from "./functions";
 import { applyReflectionOps, saveMemoryDigest } from "./reflection";
+import { bringBackMemory, listRetiredMemories } from "./retired";
 
 const { registry, sessionFrom } = vi.hoisted(() => {
     return {
@@ -377,6 +380,33 @@ describe("deleting a memory", () => {
         expect(await cleanups()).toHaveLength(0);
     });
 
+    it("keeps a long chain's leftovers out of the retired list and out of a bring-back until the follow-up erases them", async () => {
+        const origin = await seed("version 0");
+        let newest = origin.memoryId;
+
+        // 106 versions, each revised into the next: more than one delete write (100) reaches.
+        for (let index = 1; index <= 105; index += 1) {
+            newest = await supersede(newest, `version ${index}`);
+        }
+
+        await asOwner().mutation(deleteMemory as never, { memoryId: newest } as never);
+
+        // The oldest versions are still there, each pointing at a newer one, and the chain ends at a deleted memory.
+        expect(await rowOf(origin.memoryId)).not.toBeNull();
+
+        const { page } = (await asOwner().query(listRetiredMemories as never, { paginationOpts: { cursor: null, numItems: 50 } } as never)) as {
+            page: unknown[];
+        };
+
+        expect(page).toHaveLength(0);
+        await expect(asOwner().mutation(bringBackMemory as never, { memoryId: origin.memoryId } as never)).rejects.toMatchObject({ code: "BAD_REQUEST" });
+
+        // Refused without a write: the link the follow-up finds it by is still there, so the follow-up erases every version.
+        await runCleanup(continuationJobs()[0]?.args);
+
+        expect(await memoryCount()).toBe(0);
+    });
+
     it("keeps the summary of a digest saved after the delete while a long chain goes on", async () => {
         const START = 1_800_000_000_000;
 
@@ -404,6 +434,59 @@ describe("deleting a memory", () => {
         const digest = await run(async (ctx) => await ctx.db.get("memoryDigests", fresh));
 
         expect(digest?.summary).toBe("Learned that you like jasmine tea.");
+    });
+});
+
+describe("clearing all memories", () => {
+    it("finishes a Clear all of 600 retired memories through its follow-up, vectors and digests too, and shows none meanwhile", async () => {
+        // Three with a vector of their own, retired by a decay like the rest.
+        const withVectors = [await seed("faded 0"), await seed("faded 1"), await seed("faded 2")];
+
+        await run(async (ctx) => {
+            for (const { memoryId } of withVectors) {
+                await ctx.db.patch("memories", memoryId, { retiredAt: 1000, retiredReason: "decayed", supersededBy: memoryId });
+            }
+
+            for (let index = 3; index < 600; index += 1) {
+                const id = await ctx.db.insert("memories", {
+                    memory: `faded ${String(index)}`,
+                    retiredAt: 1000 + index,
+                    retiredReason: "decayed",
+                    type: "activity",
+                    userId: OWNER,
+                });
+
+                await ctx.db.patch("memories", id, { supersededBy: id });
+            }
+        });
+        await insertDigest([], "a digest", 1000);
+
+        const firstWrite = await asOwner().mutation(clearAllUserMemories as never, {} as never);
+
+        expect(firstWrite).toBe(500);
+        expect(await memoryCount()).toBe(100);
+
+        // While the follow-up works through the rest, nothing it is removing is shown.
+        const stats = (await asOwner().query(getMemoryStats as never, {} as never)) as { retired: number; total: number };
+        const retiredPage = (await asOwner().query(listRetiredMemories as never, { paginationOpts: { cursor: null, numItems: 50 } } as never)) as {
+            page: unknown[];
+        };
+
+        expect(stats).toMatchObject({ retired: 0, total: 0 });
+        expect(retiredPage.page).toHaveLength(0);
+
+        await runCleanup(cleanupJobs().at(-1)?.args);
+
+        const digests = await run(async (ctx) => await ctx.db.query("memoryDigests").collect());
+        const records = await cleanups();
+
+        expect(await memoryCount()).toBe(0);
+        expect(digests).toHaveLength(0);
+        expect(records.filter((record) => record.kind === "clear")).toHaveLength(0);
+
+        for (const { embeddingId } of withVectors) {
+            expect(await vectorExists(embeddingId)).toBe(false);
+        }
     });
 });
 

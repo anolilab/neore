@@ -11,7 +11,7 @@ import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { patchRow } from "../lib/patch";
 import { MAX_LENGTH } from "../lib/validators";
 import { isExpired } from "./dates";
-import { reembedRewordedMemory, requireOwnMemory, supersedeMemory, userTimeZone } from "./functions";
+import { memoryClearPending, reembedRewordedMemory, requireOwnMemory, supersedeMemory, userTimeZone } from "./functions";
 import { logRedaction, redactMemoryText } from "./redact";
 import { hiddenRetiredRow } from "./retired-row";
 import { DECAY_STEP, localDayOf, type ReflectionOp, RETIRE_BELOW_CONFIDENCE } from "./reflection-logic";
@@ -54,8 +54,18 @@ const ABSORBING_REASONS = ["merged", "compressed", "decayed", "expired", null] a
  */
 export interface SuccessorPath {
     current: Doc<"memories"> | null;
-    /** The page's link budget ran out before the walk ended: whether there is a current version is not known. */
+    /**
+     * The walk did not reach the end of the chain: the page's budget ran out, or the chain is longer than
+     * {@link SUCCESSOR_HOPS}. Where it ends is not known, and it may be a deleted memory, so the row is neither listed nor
+     * brought back. Not cached: another row, or the bring-back's own walk, may still reach the end.
+     */
     cut?: true;
+    /**
+     * The chain ends at a memory that no longer exists: the row is an older version of a deleted memory that the delete
+     * has not reached yet (100 per write, a follow-up job the rest). Neither listed nor brought back, or a bring-back
+     * would cut the link the follow-up finds it and the versions older than it by.
+     */
+    deleted?: true;
     /** The current version absorbed another row ({@link ABSORBING_REASONS}): it holds a fact beyond this one, so it is not swapped away. */
     holdsOtherFacts?: true;
     /**
@@ -141,7 +151,6 @@ export const currentSuccessor = async (
     let link = row;
     let found: SuccessorPath = NO_SUCCESSOR;
     let cut = false;
-    let capped = false;
     // The current version was written after the link into it: an import, an extraction UPDATE, reflection or an edit
     // rewrote it in place and it may hold a fact the brought-back row lacks. Unknown times count as written.
     let changedInPlace = false;
@@ -165,15 +174,9 @@ export const currentSuccessor = async (
             break;
         }
 
-        // Past the limit for this row, not for every row walked: a nearer one (A1 of A0 → … → A21) may still reach
-        // the end within its own 20, so nothing of this walk is cached.
-        if (walked.length > SUCCESSOR_HOPS) {
-            capped = true;
-            break;
-        }
-
-        // Not kept in the cache: another row, or the bring-back's own walk, may still reach the end.
-        if (cache.hopsLeft <= 0) {
+        // Past the limit for this row (a nearer one, A1 of A0 → … → A21, may still reach the end within its own 20), or
+        // past the page's budget: where the chain ends is not known, and nothing of this walk is cached.
+        if (walked.length > SUCCESSOR_HOPS || cache.hopsLeft <= 0) {
             cut = true;
             break;
         }
@@ -183,7 +186,12 @@ export const currentSuccessor = async (
 
         const read = await ctx.db.get("memories", next);
 
-        if (read?.userId !== userId) {
+        if (read === null) {
+            found = { ...NO_SUCCESSOR, deleted: true };
+            break;
+        }
+
+        if (read.userId !== userId) {
             break;
         }
 
@@ -198,10 +206,6 @@ export const currentSuccessor = async (
 
     if (cut) {
         return { current: null, cut: true, links: 0, sameFact: false };
-    }
-
-    if (capped) {
-        return NO_SUCCESSOR;
     }
 
     // Whether the current version holds a fact beyond this one: changed in place after the link into it, or absorbed
@@ -221,15 +225,15 @@ export const currentSuccessor = async (
 
     const nearestFirst = walked.toReversed();
 
-    // Each row walked adds its own link to the result. A row farther than SUCCESSOR_HOPS links has no current version,
-    // however its chain was read.
+    // Each row walked adds its own link to the result. A row farther than SUCCESSOR_HOPS links is unresolved, however its
+    // chain was read, as its own walk (the bring-back's) would find it.
     for (const [index, walkedRow] of nearestFirst.entries()) {
         const reason = walkedRow.retiredReason;
         const links = found.links + 1;
 
         found =
             found.current !== null && links > SUCCESSOR_HOPS
-                ? { ...NO_SUCCESSOR, links }
+                ? { ...NO_SUCCESSOR, cut: true as const, links }
                 : {
                       ...found,
                       ...(index === 0 && currentHoldsOtherFacts && { holdsOtherFacts: true as const }),
@@ -262,28 +266,12 @@ export const replacesSuccessor = (row: Doc<"memories">, path: SuccessorPath, use
     path.current.pinned !== true &&
     (path.current.botId ?? undefined) === (row.botId ?? undefined);
 
-/** What the list says bringing `row` back does to the current version of its fact. */
-const replacesCurrentOf = (row: Doc<"memories">, text: string | null, path: SuccessorPath, userId: string): boolean | "unknown" => {
-    if (text === null) {
-        return false;
-    }
-
-    return path.cut ? "unknown" : replacesSuccessor(row, path, userId);
-};
-
 /**
- * The rows among `rows` whose `supersededBy` names a memory that no longer exists: older versions of a deleted memory
- * that the delete has not reached yet (it takes 100 per write and a follow-up job the rest, `eraseOlderVersions`). They
- * are not listed and not brought back, or a bring-back would clear the link the follow-up matches them by and keep them
- * after the person deleted their memory. A row retired by itself (a decay, an expiry) points at itself and stays.
+ * A row whose chain ends at a deleted memory, or whose end its walk could not reach: possibly an older version of a
+ * memory the person deleted, so it is neither listed nor brought back. A row retired by itself (a decay, an expiry)
+ * names itself and stays.
  */
-const deletedSuccessors = async (ctx: Pick<QueryCtx, "db">, rows: ReadonlyArray<Doc<"memories">>): Promise<Set<string>> => {
-    const pointed = [...new Set(rows.flatMap((row) => (row.supersededBy && row.supersededBy !== row._id ? [row.supersededBy] : [])))];
-    const found = await Promise.all(pointed.map(async (id) => [id as string, await ctx.db.get("memories", id)] as const));
-    const missing = new Set(found.flatMap(([id, row]) => (row === null ? [id] : [])));
-
-    return new Set(rows.flatMap((row) => (row.supersededBy && missing.has(row.supersededBy as string) ? [row._id as string] : [])));
-};
+const keptBack = (path: SuccessorPath): boolean => path.deleted === true || path.cut === true;
 
 /** Rows one page of the retired list holds by default, and at most. */
 const RETIRED_PAGE = 25;
@@ -318,9 +306,8 @@ export const listRetiredMemories = authQuery
                     canBringBack: v.boolean(),
                     fromBot: v.boolean(),
                     memory: v.string(),
-                    // Bringing it back retires the current version it lost to (`replacesSuccessor`); `unknown` when the page's
-                    // link budget ran out before its chain ended (the bring-back walks it again on its own).
-                    replacesCurrent: v.union(v.boolean(), v.literal("unknown")),
+                    // Bringing it back retires the current version it lost to (`replacesSuccessor`).
+                    replacesCurrent: v.boolean(),
                     retiredAt: v.number(),
                     retiredReason: v.optional(
                         v.union(
@@ -342,9 +329,18 @@ export const listRetiredMemories = authQuery
     )
     .query(async ({ args, ctx }) => {
         const { userId } = ctx.user;
+
+        // A Clear all still working through a long history: nothing it is removing is shown again meanwhile.
+        if (await memoryClearPending(ctx, userId)) {
+            return { continueCursor: null, isDone: true, page: [] };
+        }
+
         const options = args.paginationOpts ?? { cursor: null, numItems: RETIRED_PAGE };
         const numberItems = Math.min(Math.max(1, options.numItems), RETIRED_PAGE_MAX);
-        const rows: Doc<"memories">[] = [];
+        const rows: { path: SuccessorPath; row: Doc<"memories"> }[] = [];
+        // Each row's current version, the chain followed past rows retired since, with reads shared across the page
+        // and bounded by its link budget.
+        const cache = successorCache();
         let { cursor } = options;
         let isDone = false;
 
@@ -360,32 +356,28 @@ export const listRetiredMemories = authQuery
                 .paginate({ cursor, numItems: numberItems - rows.length });
 
             const candidates = result.page.filter((row) => row.supersededBy !== undefined && row.retiredAt !== undefined && !hiddenRetiredRow(row));
-            const gone = await deletedSuccessors(ctx, candidates);
 
-            rows.push(...candidates.filter((row) => !gone.has(row._id as string)));
+            for (const row of candidates) {
+                const path = await currentSuccessor(ctx, row, userId, cache);
+
+                if (!keptBack(path)) {
+                    rows.push({ path, row });
+                }
+            }
+
             cursor = result.continueCursor;
             isDone = result.isDone;
         }
 
-        // Each row's current version, the chain followed past rows retired since, with reads shared across the page
-        // and bounded by its link budget.
-        const cache = successorCache();
-        const successors = new Map<string, SuccessorPath>();
-
-        for (const row of rows) {
-            successors.set(row._id as string, await currentSuccessor(ctx, row, userId, cache));
-        }
-
         // One read per distinct bot on the page; only the caller's own are named.
-        const botIds = [...new Set(rows.flatMap((row) => (row.botId ? [row.botId] : [])))];
+        const botIds = [...new Set(rows.flatMap(({ row }) => (row.botId ? [row.botId] : [])))];
         const bots = await Promise.all(botIds.map(async (id) => ctx.db.get("bots", id)));
         const botNames = new Map(bots.flatMap((bot) => (bot?.userId === userId ? [[bot._id as string, bot.name] as const] : [])));
 
         return {
             continueCursor: cursor,
             isDone,
-            page: rows.map((row) => {
-                const path = successors.get(row._id as string) ?? NO_SUCCESSOR;
+            page: rows.map(({ path, row }) => {
                 const text = redactMemoryText(row.memory);
 
                 return {
@@ -394,7 +386,7 @@ export const listRetiredMemories = authQuery
                     canBringBack: text !== null,
                     fromBot: row.botId !== undefined,
                     memory: text ?? "",
-                    replacesCurrent: replacesCurrentOf(row, text, path, userId),
+                    replacesCurrent: text !== null && replacesSuccessor(row, path, userId),
                     retiredAt: row.retiredAt ?? 0,
                     retiredReason: row.retiredReason ?? undefined,
                     // Redacted as the row's own text is: a row stored before redaction may hold a secret.
@@ -426,9 +418,7 @@ export const bringBackMemory = authMutation
             throw new LunoraError("BAD_REQUEST", "This memory is not retired");
         }
 
-        const successorGone = await deletedSuccessors(ctx, [row]);
-
-        if (hiddenRetiredRow(row) || successorGone.has(row._id as string)) {
+        if (hiddenRetiredRow(row)) {
             throw new LunoraError("BAD_REQUEST", "This memory can't be brought back");
         }
 
@@ -442,6 +432,13 @@ export const bringBackMemory = authMutation
         const { now } = ctx;
         const expired = isExpired(row, localDayOf(now, await userTimeZone(ctx, userId)));
         const path = await currentSuccessor(ctx, row, userId);
+
+        // Its chain ends at a deleted memory, or its walk could not reach the end: possibly an older version of a memory the
+        // person deleted, which the delete's follow-up must still find by its link.
+        if (keptBack(path)) {
+            throw new LunoraError("BAD_REQUEST", "This memory can't be brought back");
+        }
+
         const swap = replacesSuccessor(row, path, userId);
 
         await patchRow(ctx.db, "memories", row, {
