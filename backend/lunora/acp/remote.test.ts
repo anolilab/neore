@@ -1034,7 +1034,8 @@ describe("forkHostThread", () => {
                 "after",
             );
 
-            // `refuses` also checks that no `acp_start` was queued and no session or link was left: the new chat is taken back.
+            // `refuses` also checks that no `acp_start` was queued and no session or link was left; the locked new chat is taken back too.
+            expect(await rows("threads", { createdBy: ownerId })).toHaveLength(1);
             expect(String(locked)).not.toBe("");
         });
 
@@ -1143,6 +1144,13 @@ describe("forkHostThread", () => {
             // The report went through and the chat says it started fresh; what lay beyond the rows read is not carried, and the note says so.
             expect(dividers).toHaveLength(1);
             expect(await fieldOf(result.threadId, "hasHandoff")).toBe(true);
+
+            const [opened] = await rows("acpSessions", { threadId: result.threadId });
+
+            // The open report itself was kept: the session left its waiting state and carries the fallback mark.
+            expect(opened?.awaitingForkResult).toBeUndefined();
+            expect(opened?.forkFallbackAt).toBeDefined();
+            expect(opened?.status).toBe("idle");
             expect(handoff).toContain("Earlier turns are not included.");
             expect(handoff).not.toContain("an old question");
         });
