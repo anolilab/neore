@@ -1208,6 +1208,52 @@ describe("forkHostThread", () => {
             expect(await handoffOf(result.threadId)).toBeUndefined();
         });
 
+        it("marks a copied history that holds no text, so the chat says the agent started fresh and the first turn says why", async () => {
+            const { device, threadId } = await started();
+
+            await run(async (ctx) => {
+                await ctx.db.insert("messages", {
+                    message: { content: [{ image: "https://example.com/a.png", type: "image" }], role: "user" },
+                    order: 0,
+                    status: "success",
+                    stepOrder: 0,
+                    threadId,
+                    tool: false,
+                    userId: ownerId,
+                });
+            });
+
+            const result = (await fork(threadId)) as { threadId: string };
+
+            await open(device, result.threadId, { forked: false, reason: "fork_unsupported" });
+            expect(await dividersOf(result.threadId)).toHaveLength(1);
+            expect(await fieldOf(result.threadId, "hasHandoff")).toBe(true);
+            expect(await handoffOf(result.threadId)).toContain("Earlier turns are not included");
+        });
+
+        it("marks a fork's chat that was deleted when its agent reported it fresh, so a restore does not run with none of the history", async () => {
+            const { device, threadId } = await started();
+
+            await say(threadId, [["asked", "success", 0]]);
+
+            const result = (await fork(threadId)) as { threadId: string };
+
+            await run(async (ctx) => {
+                await ctx.db.patch("threads", result.threadId, { deleted: true });
+            });
+            await open(device, result.threadId, { forked: false, reason: "fork_failed" });
+            await run(async (ctx) => {
+                await ctx.db.patch("threads", result.threadId, { deleted: false });
+                await restoreHostThread(ctx, (await ctx.db.get("threads", result.threadId)) as never, Date.now());
+            });
+
+            const [opened] = await rows("acpSessions", { threadId: result.threadId });
+
+            expect(opened?.forkFallbackAt).toBeDefined();
+            expect(await dividersOf(result.threadId)).toHaveLength(1);
+            expect(await handoffOf(result.threadId)).toContain("asked");
+        });
+
         it("adds nothing to a fork that copied no history", async () => {
             const { device, threadId } = await started();
             const result = (await fork(threadId)) as { threadId: string };
@@ -1639,6 +1685,22 @@ describe("forkHostThread", () => {
                     await restoreHostThread(ctx, (await ctx.db.get("threads", result.threadId)) as never, Date.now());
                 });
                 expect(await sessionStatusOf(result.threadId)).toBe("ended");
+            });
+
+            it("brings a deleted fork back to life when the computer had already taken its start, so the agent's open report can still reach it", async () => {
+                const { device, threadId } = await started();
+                const result = (await fork(threadId)) as { threadId: string };
+
+                await claim(device, await startCallId(result.threadId));
+                await run(async (ctx) => {
+                    await endHostThread(ctx, (await ctx.db.get("threads", result.threadId)) as never, Date.now());
+                });
+                expect(await sessionStatusOf(result.threadId)).toBe("ended");
+
+                await run(async (ctx) => {
+                    await restoreHostThread(ctx, (await ctx.db.get("threads", result.threadId)) as never, Date.now());
+                });
+                expect(await sessionStatusOf(result.threadId)).toBe("offline");
             });
 
             it("takes a fork's start back with its chat when the computer has not taken it, but not an ordinary chat's", async () => {

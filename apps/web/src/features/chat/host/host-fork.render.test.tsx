@@ -4,7 +4,7 @@
  */
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -85,6 +85,15 @@ const FORKS = { groups: { sessions: { fork: { degradation: "none", supported: tr
 const CANNOT = { groups: { sessions: { fork: { reason: "not_offered", supported: false } } }, reportedAt: 1, version: 1 } as never;
 const WARNING = /Both chats work in that folder, so they can change the same files, and a git worktree there is shared too\./u;
 
+/** Lets everything the click started finish: every promise it awaits settles before the macrotask this waits for runs, so nothing is polled for. */
+const settle = async (): Promise<void> => {
+    await act(async () => {
+        await new Promise<void>((resolve) => {
+            setTimeout(resolve, 0);
+        });
+    });
+};
+
 const queryClient = () => new QueryClient({ defaultOptions: { mutations: { retry: false }, queries: { retry: false } } });
 const tree = (capabilities: unknown, disabled: boolean, client: QueryClient) => (
     <QueryClientProvider client={client}>
@@ -138,9 +147,11 @@ describe("HostFork", () => {
         await screen.findByText(WARNING);
         await user.click(screen.getAllByRole("button", { name: "Fork here" }).at(-1)!);
 
-        await waitFor(() => expect(harness.calls).toHaveLength(1));
+        await settle();
+        expect(harness.calls).toHaveLength(1);
         expect(harness.calls[0]).toEqual({ clientId: expect.any(String), threadId: "thread-1" });
-        await waitFor(() => expect(harness.navigated).toEqual([{ params: { threadId: "thread-fork" }, to: "/chat/$threadId" }]));
+        await settle();
+        expect(harness.navigated).toEqual([{ params: { threadId: "thread-fork" }, to: "/chat/$threadId" }]);
     });
 
     it("tells the person why a fork was refused and stays on the chat", async () => {
@@ -152,7 +163,8 @@ describe("HostFork", () => {
         await screen.findByText(WARNING);
         await user.click(screen.getAllByRole("button", { name: "Fork here" }).at(-1)!);
 
-        await waitFor(() => expect(harness.toasts).toEqual(["This agent cannot fork a session."]));
+        await settle();
+        expect(harness.toasts).toEqual(["This agent cannot fork a session."]);
         expect(harness.navigated).toEqual([]);
     });
 
@@ -166,13 +178,16 @@ describe("HostFork", () => {
         await user.click(screen.getByRole("button", { name: "Fork here" }));
         await screen.findByText(WARNING);
         await user.click(screen.getAllByRole("button", { name: "Fork here" }).at(-1)!);
-        await waitFor(() => expect(harness.calls).toHaveLength(1));
+        await settle();
+        expect(harness.calls).toHaveLength(1);
 
         // The person moves to another chat while the fork is on its way.
         view.unmount();
         harness.release?.();
+        await harness.hold;
 
-        await waitFor(() => expect(harness.successes).toHaveLength(1));
+        await settle();
+        expect(harness.successes).toHaveLength(1);
         expect(harness.navigated).toEqual([]);
         expect(harness.successes[0]?.message).toBe("The chat was forked.");
         expect(harness.successes[0]?.action?.label).toBe("Open");
@@ -189,12 +204,14 @@ describe("HostFork", () => {
         await user.click(screen.getByRole("button", { name: "Fork here" }));
         await screen.findByText(WARNING);
         await user.click(screen.getAllByRole("button", { name: "Fork here" }).at(-1)!);
-        await waitFor(() => expect(harness.toasts).toHaveLength(1));
+        await settle();
+        expect(harness.toasts).toHaveLength(1);
 
         // The dialog is still open after a failure: confirming again is the retry.
         harness.error = undefined;
         await user.click(screen.getAllByRole("button", { name: "Fork here" }).at(-1)!);
-        await waitFor(() => expect(harness.calls).toHaveLength(2));
+        await settle();
+        expect(harness.calls).toHaveLength(2);
 
         const [first, second] = harness.calls as { clientId: string }[];
 
@@ -209,16 +226,19 @@ describe("HostFork", () => {
         await user.click(screen.getByRole("button", { name: "Fork here" }));
         await screen.findByText(WARNING);
         await user.click(screen.getAllByRole("button", { name: "Fork here" }).at(-1)!);
-        await waitFor(() => expect(harness.toasts).toHaveLength(1));
+        await settle();
+        expect(harness.toasts).toHaveLength(1);
 
         // The person gives up, talks on in the chat, and forks again later.
         await user.click(screen.getByRole("button", { name: "Cancel" }));
-        await waitFor(() => expect(screen.queryByText(WARNING)).toBeNull());
+        await settle();
+        expect(screen.queryByText(WARNING)).toBeNull();
         harness.error = undefined;
         await user.click(screen.getByRole("button", { name: "Fork here" }));
         await screen.findByText(WARNING);
         await user.click(screen.getAllByRole("button", { name: "Fork here" }).at(-1)!);
-        await waitFor(() => expect(harness.calls).toHaveLength(2));
+        await settle();
+        expect(harness.calls).toHaveLength(2);
 
         const [first, second] = harness.calls as { clientId: string }[];
 
@@ -237,11 +257,13 @@ describe("HostFork", () => {
         await user.click(screen.getByRole("button", { name: "Fork here" }));
         await screen.findByText(WARNING);
         await user.click(screen.getAllByRole("button", { name: "Fork here" }).at(-1)!);
-        await waitFor(() => expect(harness.toasts).toHaveLength(1));
+        await settle();
+        expect(harness.toasts).toHaveLength(1);
 
         harness.error = undefined;
         await user.click(screen.getAllByRole("button", { name: "Fork here" }).at(-1)!);
-        await waitFor(() => expect(harness.calls).toHaveLength(2));
+        await settle();
+        expect(harness.calls).toHaveLength(2);
 
         const [first, second] = harness.calls as { clientId: string }[];
 
@@ -256,11 +278,13 @@ describe("HostFork", () => {
         await user.click(screen.getByRole("button", { name: "Fork here" }));
         await screen.findByText(WARNING);
         await user.click(screen.getAllByRole("button", { name: "Fork here" }).at(-1)!);
-        await waitFor(() => expect(harness.toasts).toHaveLength(1));
+        await settle();
+        expect(harness.toasts).toHaveLength(1);
 
         harness.error = undefined;
         await user.click(screen.getAllByRole("button", { name: "Fork here" }).at(-1)!);
-        await waitFor(() => expect(harness.calls).toHaveLength(2));
+        await settle();
+        expect(harness.calls).toHaveLength(2);
 
         const [first, second] = harness.calls as { clientId: string }[];
 
@@ -295,19 +319,22 @@ describe("HostFork", () => {
         await user.click(screen.getByRole("button", { name: "Fork here" }));
         await screen.findByText(WARNING);
         await user.click(screen.getAllByRole("button", { name: "Fork here" }).at(-1)!);
-        await waitFor(() => expect(harness.toasts).toEqual(["This fork is still being made. Try again in a moment."]));
+        await settle();
+        expect(harness.toasts).toEqual(["This fork is still being made. Try again in a moment."]);
         expect(screen.getByText("Fork this chat?")).toBeTruthy();
         expect(harness.navigated).toEqual([]);
 
         // The same click, again in a moment: the same id, and now the chat.
         harness.result = undefined;
         await user.click(screen.getAllByRole("button", { name: "Fork here" }).at(-1)!);
-        await waitFor(() => expect(harness.calls).toHaveLength(2));
+        await settle();
+        expect(harness.calls).toHaveLength(2);
 
         const [first, second] = harness.calls as { clientId: string }[];
 
         expect(second?.clientId).toBe(first?.clientId);
-        await waitFor(() => expect(harness.navigated).toHaveLength(1));
+        await settle();
+        expect(harness.navigated).toHaveLength(1);
     });
 
     it("is off while the agent is still starting", () => {

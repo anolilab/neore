@@ -17,13 +17,14 @@ export const FORK_HANDOFF_MAX_BYTES = 6 * 1024;
  *   chat's own rows, which are the copied SETTLED messages and nothing else (never host text), as the newest whole turns that fit
  *   {@link FORK_HANDOFF_MAX_BYTES}, with a line saying how many earlier ones are left out.
  *
- * The chat is marked as handed over (`hasHandoff`), as any chat that takes over from another agent is. Does nothing for a chat with no
- * copied history, one already marked (a report sent twice), or one deleted.
+ * The chat is marked as handed over (`hasHandoff`), as any chat that takes over from another agent is. A chat in the trash is marked too: a restore brings back a session that is as fresh as the report said, and without the
+ * divider and summary it would run with none of the history while the report is recorded as handled. Does nothing for a chat that no
+ * longer exists, or one with no copied history.
  */
 export const markForkFellBack = async (ctx: MutationCtx, session: Doc<"acpSessions">): Promise<void> => {
     const thread = await ctx.db.threads.findFirst({ where: { _id: session.threadId } });
 
-    if (!thread || thread.deleted === true) {
+    if (!thread) {
         return;
     }
 
@@ -36,14 +37,14 @@ export const markForkFellBack = async (ctx: MutationCtx, session: Doc<"acpSessio
 
     const source = await collectHandoffSource(ctx, thread._id, leaf);
 
-    if (source.turns.length === 0) {
-        return;
-    }
-
     let handoff: string;
 
     try {
-        handoff = composeTailHandoff(source.turns, FORK_HANDOFF_MAX_BYTES, source.omittedEarlier);
+        // Rows with no text (a chat of images or files only) give no turns: the chat still has history, so the note says it is not included.
+        handoff =
+            source.turns.length === 0
+                ? composeHandoff({ kind: "portable", omittedTurns: 0, tail: [] })
+                : composeTailHandoff(source.turns, FORK_HANDOFF_MAX_BYTES, source.omittedEarlier);
     } catch (error) {
         if (!(error instanceof HandoffTooLargeError)) {
             throw error;

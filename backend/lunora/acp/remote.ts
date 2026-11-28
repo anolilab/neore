@@ -309,16 +309,10 @@ export const startHostSession = authMutation
         return result;
     });
 
-/**
- * Forks a coding agent's chat: a new chat on the same computer, folder and agent whose session continues the agent's own session of
- * this one (`forkSessionId`, read here from the caller's own session row, never from the client). The source chat is left as it is
- * and the two share the folder. Owner only, and only an agent that said it forks sessions: one that did not would open an empty
- * session that only looks like a fork. A double tap forks once (`clientId`, as a start's).
- */
-/** What a begun fork answers: the new chat, the marks its copied history carries, and what opening its session needs (absent for a retry). */
 /** The claim key of a fork: the caller, the chat forked and the click. */
 const forkClaimKey = (userId: string, threadId: string, clientId: string): string => `${userId}:${threadId}:${clientId}`;
 
+/** What a begun fork answers: the new chat, the marks its copied history carries, and what opening its session needs (absent for a retry). */
 const vBegunFork = v.object({
     hasContextReset: v.optional(v.boolean()),
     hasHandoff: v.optional(v.boolean()),
@@ -330,9 +324,9 @@ const vBegunFork = v.object({
             deviceId: v.id("devices"),
             folderId: v.string(),
             forkSessionId: v.string(),
-            /** The newest message of the source chat when the fork began: the session is queued only while it still is, so the agent's session holds nothing the copy does not. */
             /** The branch the source chat was on when the fork began (its active leaf, unset for a chat that never branched): the session is queued only while it still is. */
             sourceLeafId: v.optional(v.string()),
+            /** The newest message of the source chat when the fork began: the session is queued only while it still is, so the agent's session holds nothing the copy does not. */
             sourceNewestMessageId: v.optional(v.string()),
             /** The source chat's session the fork was made from: the one it must still be when the fork's session is queued. */
             sourceSessionId: v.id("acpSessions"),
@@ -755,6 +749,12 @@ export const forkHostThreadRun = async (
     return { started: true, threadId: begun.threadId };
 };
 
+/**
+ * Forks a coding agent's chat: a new chat on the same computer, folder and agent whose session continues the agent's own session of
+ * this one (`forkSessionId`, read here from the caller's own session row, never from the client). The source chat is left as it is
+ * and the two share the folder. Owner only, and only an agent that said it forks sessions: one that did not would open an empty
+ * session that only looks like a fork. A double tap forks once (`clientId`, as a start's).
+ */
 export const forkHostThread = authAction
     .use(rateLimit("hosts/start"))
     .input({ clientId: v.string().max(MAX_LENGTH.id), threadId: v.id("threads") })

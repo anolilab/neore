@@ -71,6 +71,19 @@ export const endHostThread = async (ctx: MutationCtx, thread: Pick<Doc<"threads"
     }
 };
 
+/** Whether the computer took this session's `acp_start`: one still claimed or answered can be followed by the agent's open report. */
+const startWasTaken = async (ctx: MutationCtx, session: Pick<Doc<"acpSessions">, "deviceId" | "threadId">): Promise<boolean> => {
+    for (const status of ["claimed", "completed"] as const) {
+        const call = await ctx.db.deviceCalls.findFirst({ where: { deviceId: session.deviceId, status, threadId: session.threadId, toolName: "acp_start" } });
+
+        if (call) {
+            return true;
+        }
+    }
+
+    return false;
+};
+
 /**
  * A soft-deleted host thread was restored (undo). The session the delete ended comes back `offline`: not live, but no
  * longer a tombstone, so a desktop that still holds the session posts its next turn into the thread again (a post
@@ -86,9 +99,10 @@ export const restoreHostThread = async (ctx: MutationCtx, thread: Pick<Doc<"thre
 
     const session = await sessionOfThread(ctx, thread._id);
 
-    // A fork the agent never opened stays ended: the delete came before the computer took its `acp_start`, which then lapses, and a session
-    // brought back as `offline` would wait on a start that can no longer open it.
-    if (session?.awaitingForkResult === true) {
+    // A fork the agent never opened stays ended when the delete came before the computer took its `acp_start`: that start is withdrawn or
+    // lapses, and a session brought back as `offline` would wait on a start that can no longer open it. A start the computer already took
+    // (`claimed`, or done) can still be answered by the agent's `session_open`, so that session comes back like any other.
+    if (session?.awaitingForkResult === true && !(await startWasTaken(ctx, session))) {
         return;
     }
 
