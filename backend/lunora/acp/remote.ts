@@ -17,6 +17,7 @@ import { internalMutation, internalQuery } from "../_generated/server";
 import { leafRowOf } from "../agent/agent-switch";
 import { agentSwitchOf } from "../agent/agent-switch-logic";
 import { walkPath } from "../agent/branch-rows";
+import { isTeamMember } from "../auth/lib/team-helpers";
 import { insertThread, insertThreadRelationship } from "../agent/table-writes";
 import { stopHostTurn } from "./lib/finish";
 import { claimFence, claimRow, recordClaimResult, releaseClaim } from "../lib/claim-once";
@@ -407,6 +408,11 @@ export const beginHostFork = internalMutation
             throw new LunoraError("CONFLICT", "This chat is still replying. Fork it once the reply has finished.");
         }
 
+        // A team's chat forks into that team, so the owner must still be on it: one who left keeps the chat but starts no team-tagged copy.
+        if (thread.teamId && !(await isTeamMember(ctx, thread.teamId, userId))) {
+            throw new LunoraError("FORBIDDEN", "You are no longer a member of this chat's team.");
+        }
+
         // The new chat is the source chat's own, not the caller's active space: filed under the organization it is in, or only capped by the
         // one that caps it (an unfiled chat stays unfiled), so that organization's membership and host-agent cap are checked as for any start
         // there (`startHostSessionFor`), and a chat of a space the caller has left, or whose cap no longer allows an agent on a computer, is
@@ -560,6 +566,16 @@ export const openHostFork = internalMutation
         // forked under the old project's writability and computer scope.
         if ((source.projectId ?? "") !== (thread.projectId ?? "")) {
             throw new LunoraError("CONFLICT", "This chat was moved to another project while it was being forked. Fork it again.");
+        }
+
+        // The owner may have left the team while the history was copied, or the source may have moved to another team: either way the new chat
+        // is not a team chat the owner can still file.
+        if ((source.teamId ?? "") !== (thread.teamId ?? "")) {
+            throw new LunoraError("CONFLICT", "This chat was moved to another team while it was being forked. Fork it again.");
+        }
+
+        if (source.teamId && !(await isTeamMember(ctx, source.teamId, userId))) {
+            throw new LunoraError("FORBIDDEN", "You are no longer a member of this chat's team.");
         }
 
         const refused = await hostOrganizationRefusal(ctx, thread.organizationId || thread.capOrganizationId, userId);

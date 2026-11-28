@@ -491,12 +491,28 @@ describe("forkHostThread", () => {
         const { threadId } = await started();
 
         await run(async (ctx) => {
+            await ctx.db.insert("teamMember", { createdAt: 0, teamId: "team-1", userId: ownerId });
             await ctx.db.patch("threads", threadId, { teamId: "team-1" });
         });
 
         const result = (await fork(threadId)) as { threadId: string };
 
         expect(await fieldOf(result.threadId, "teamId")).toBe("team-1");
+    });
+
+    it("refuses to fork a team's chat for an owner who has left the team, creating no chat and queuing no start", async () => {
+        const { threadId } = await started();
+
+        await run(async (ctx) => {
+            await ctx.db.patch("threads", threadId, { teamId: "team-1" });
+        });
+
+        const threadsBefore = await rows("threads");
+
+        await expect(fork(threadId)).rejects.toThrow("no longer a member");
+        expect(await rows("threads")).toHaveLength(threadsBefore.length);
+        expect(await rows("deviceCalls", { toolName: "acp_start" })).toHaveLength(1);
+        expect(await rows("acpSessions")).toHaveLength(1);
     });
 
     it("leaves a fork of an unteamed chat unteamed", async () => {
@@ -2270,6 +2286,50 @@ describe("forkHostThread", () => {
 
                 await patchThread(threadId, { organizationId: "org-b" });
                 await expect(openOf(begun, threadId, "space")).rejects.toThrow("moved to another space");
+                expect(await rows("deviceCalls", { toolName: "acp_start" })).toHaveLength(1);
+            });
+
+            it("refuses to begin a fork of a team chat for an owner who is not on the team, before anything is written", async () => {
+                const { threadId } = await started();
+
+                await patchThread(threadId, { teamId: "team-1" });
+
+                const threadsBefore = await rows("threads");
+
+                await expect(begin(threadId, "not-on-team")).rejects.toThrow("no longer a member");
+                expect(await rows("threads")).toHaveLength(threadsBefore.length);
+                expect(await rows("deviceCalls", { toolName: "acp_start" })).toHaveLength(1);
+                expect(await rows("acpSessions")).toHaveLength(1);
+            });
+
+            it("refuses a team chat's fork whose owner left the team after the fork began, and queues nothing", async () => {
+                const { threadId } = await started();
+                const membership = (await run(async (ctx) => await ctx.db.insert("teamMember", { createdAt: 0, teamId: "team-1", userId: ownerId }))) as string;
+
+                await patchThread(threadId, { teamId: "team-1" });
+
+                const begun = await begin(threadId, "left-team");
+
+                await run(async (ctx) => {
+                    await ctx.db.delete("teamMember", membership);
+                });
+                await expect(openOf(begun, threadId, "left-team")).rejects.toThrow("no longer a member");
+                expect(await rows("deviceCalls", { toolName: "acp_start" })).toHaveLength(1);
+            });
+
+            it("refuses a fork whose source moved to another team after the fork began", async () => {
+                const { threadId } = await started();
+
+                await run(async (ctx) => {
+                    await ctx.db.insert("teamMember", { createdAt: 0, teamId: "team-1", userId: ownerId });
+                    await ctx.db.insert("teamMember", { createdAt: 0, teamId: "team-2", userId: ownerId });
+                });
+                await patchThread(threadId, { teamId: "team-1" });
+
+                const begun = await begin(threadId, "other-team");
+
+                await patchThread(threadId, { teamId: "team-2" });
+                await expect(openOf(begun, threadId, "other-team")).rejects.toThrow("moved to another team");
                 expect(await rows("deviceCalls", { toolName: "acp_start" })).toHaveLength(1);
             });
 
