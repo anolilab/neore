@@ -65,8 +65,9 @@ const ThreadWelcomeSuggestions: FC<ThreadWelcomeSuggestionsProps> = ({ className
     // Close on click outside
     useOutsideClick(containerRef, handleClickOutside);
 
-    // Crossing the placement breakpoint hides this placement and shows the other. Focus on a chip here moves to the same chip
-    // there, so it is not left on an element nobody can see.
+    // Crossing the placement breakpoint hides this placement and shows the other. Focus here moves to the same chip, or the same
+    // suggestion, there, so it is not left on an element nobody can see. The list under the box opens over the page: shown now
+    // with a category already open, it comes into view as it does when it opens.
     useEffect(() => {
         const media = globalThis.matchMedia?.(PLACEMENT_QUERY);
         const container = containerRef.current;
@@ -75,28 +76,39 @@ const ThreadWelcomeSuggestions: FC<ThreadWelcomeSuggestionsProps> = ({ className
             return undefined;
         }
 
-        const moveFocus = () => {
-            const focused = document.activeElement;
+        const followPlacement = () => {
+            if (container.getClientRects().length > 0) {
+                if (isOpen && opensBelow) {
+                    listRef.current?.scrollIntoView({ block: "nearest" });
+                }
 
-            if (!(focused instanceof HTMLElement) || !container.contains(focused) || container.getClientRects().length > 0) {
                 return;
             }
 
-            const tabs = [...container.querySelectorAll<HTMLElement>("[role='tab']")];
+            const focused = document.activeElement;
             const shown = [...document.querySelectorAll<HTMLElement>("[data-welcome-suggestions]")].find(
                 (other) => other !== container && other.getClientRects().length > 0,
             );
-            const targets = shown ? [...shown.querySelectorAll<HTMLElement>("[role='tab']")] : [];
-            const index = tabs.indexOf(focused);
-            const selected = tabs.findIndex((tab) => tab.getAttribute("aria-selected") === "true");
 
-            targets[index === -1 ? Math.max(selected, 0) : index]?.focus();
+            if (!(focused instanceof HTMLElement) || !container.contains(focused) || !shown) {
+                return;
+            }
+
+            // Both placements draw the same chips and, sharing the open category, the same suggestions, in the same order.
+            const kind = focused.matches("[role='tab']") ? "[role='tab']" : "[data-welcome-suggestion]";
+            const index = [...container.querySelectorAll<HTMLElement>(kind)].indexOf(focused);
+            const target =
+                shown.querySelectorAll<HTMLElement>(kind)[index] ??
+                shown.querySelector<HTMLElement>("[role='tab'][aria-selected='true']") ??
+                shown.querySelector<HTMLElement>("[role='tab']");
+
+            target?.focus();
         };
 
-        media.addEventListener("change", moveFocus);
+        media.addEventListener("change", followPlacement);
 
-        return () => media.removeEventListener("change", moveFocus);
-    }, []);
+        return () => media.removeEventListener("change", followPlacement);
+    }, [isOpen, opensBelow]);
 
     const categories = {
         "fact-check": {
@@ -214,6 +226,7 @@ const ThreadWelcomeSuggestions: FC<ThreadWelcomeSuggestionsProps> = ({ className
                                         "focus-visible:ring-ring focus-visible:ring-2",
                                         "hover:bg-surface-row-hover focus-visible:bg-surface-row-hover active:bg-surface-row-active",
                                     )}
+                                    data-welcome-suggestion=""
                                     key={suggestionKey}
                                     onClick={suggestionHandlers[suggestionKey]}
                                     type="button"

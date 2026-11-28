@@ -1094,6 +1094,36 @@ describe("the coding-agent composer", () => {
             expect(screen.queryByRole("group", { name: "Context" })).toBeNull();
         });
 
+        it("does not call a computer removed from a device list cached before this mount, until the list is read again", async () => {
+            const { promise, release } = gate();
+
+            harness.gate = promise;
+            harness.hold = ["devices.functions.listDevices"];
+            harness.data = {
+                ...session({ agentLabel: "Example agent", deviceId: "device-2", folderLabel: "~/Projects/billing" }),
+                "devices.functions.listDevices": [{ _id: "device-2", name: "New laptop", updateRequired: false }],
+            };
+
+            const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+
+            harness.client = client;
+            // Read before the computer was paired.
+            client.setQueryData(["devices.functions.listDevices", {}], [{ _id: "device-1", name: "Old laptop", updateRequired: false }]);
+            render(
+                <QueryClientProvider client={client}>
+                    <HostComposer threadId="thread-1" />
+                </QueryClientProvider>,
+            );
+
+            const row = await screen.findByRole("group", { name: "Context" });
+
+            expect(row.textContent).not.toContain("Device removed");
+
+            release();
+
+            await waitFor(() => expect(row.textContent).toContain("New laptop"));
+        });
+
         it("names a computer that is no longer in the list as removed", async () => {
             mountWithRow([]);
 
