@@ -374,7 +374,7 @@ describe(rememberFactFor, () => {
 
         const taskPrompt = buildTaskPrompt({ instructions: ASK, title: "Diet" });
         const stored = { message: { content: taskPrompt, role: "user" }, order: 0, text: taskPrompt, typedText: taskPrompt };
-        const migrated = (await (clearAppWrittenTypedText.up as never as (row: unknown, ctx: unknown) => Promise<{ message: { content: unknown } }>)(stored, {
+        const migrated = (await (clearAppWrittenTypedText.up as unknown as (row: unknown, ctx: unknown) => Promise<{ message: { content: unknown } }>)(stored, {
             db: { get: async () => null },
         }))!;
 
