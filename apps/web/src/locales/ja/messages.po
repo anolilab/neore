@@ -1637,15 +1637,19 @@ msgstr "{success, plural, other {# 件のプルリクエストをリンクしま
 msgid "{text} (gave up after {attempts} attempts)"
 msgstr "{text}（{attempts} 回試行して断念しました）"
 
-#: src/features/onboarding/components/setup-checklist.tsx:138
+#: src/features/code/components/git-host-step.tsx:40
+msgid "{title} could not be checked."
+msgstr "{title} を確認できませんでした。"
+
+#: src/features/onboarding/components/setup-checklist.tsx:153
 msgid "{title} is done."
 msgstr "{title} は完了しました。"
 
-#: src/features/onboarding/components/setup-checklist.tsx:141
+#: src/features/onboarding/components/setup-checklist.tsx:156
 msgid "{title} is skipped."
 msgstr "{title} はスキップされました。"
 
-#: src/features/onboarding/components/setup-checklist.tsx:141
+#: src/features/onboarding/components/setup-checklist.tsx:156
 msgid "{title} is to do."
 msgstr "{title} は未着手です。"
 
@@ -1926,7 +1930,7 @@ msgstr "30 日"
 msgid "30+ AI models for chat, images, video, documents, and code. One workspace, one subscription — free to start."
 msgstr "チャット、画像、動画、ドキュメント、コードに対応した 30 以上の AI モデル。1 つのワークスペース、1 つのサブスクリプション。無料で始められます。"
 
-#: src/features/onboarding/components/onboarding-dialog.tsx:40
+#: src/features/onboarding/components/onboarding-dialog.tsx:50
 msgid "30+ Models, One Thread"
 msgstr "30 以上のモデルを 1 つのスレッドで"
 
@@ -2452,8 +2456,8 @@ msgid "Access for {name}"
 msgstr "{name} のアクセス権"
 
 #: src/features/onboarding/components/onboarding-dialog.tsx:41
-msgid "Access GPT-4, Claude, Gemini, and more from a single conversation. Switch models mid-thread to compare answers."
-msgstr "GPT-4、Claude、Gemini などに 1 つの会話からアクセスできます。スレッドの途中でモデルを切り替えて回答を比較しましょう。"
+#~ msgid "Access GPT-4, Claude, Gemini, and more from a single conversation. Switch models mid-thread to compare answers."
+#~ msgstr "GPT-4、Claude、Gemini などに 1 つの会話からアクセスできます。スレッドの途中でモデルを切り替えて回答を比較しましょう。"
 
 #: src/features/settings/components/chat/native-providers-settings.tsx:598
 msgid "Access key ID"
@@ -2668,7 +2672,7 @@ msgstr "使用量がしきい値を超えたときに通知を受け取るには
 msgid "Add an extra layer of security to your account by enabling two-factor authentication."
 msgstr "二要素認証を有効にして、アカウントのセキュリティを強化しましょう。"
 
-#: src/features/onboarding/components/setup-checklist.tsx:132
+#: src/features/onboarding/components/setup-checklist.tsx:147
 msgid "Add an SSH server"
 msgstr "SSH サーバーを追加"
 
@@ -3632,7 +3636,7 @@ msgstr "すべてのフィルタールールをクリアしました"
 msgid "All Icons"
 msgstr "すべてのアイコン"
 
-#: src/features/download/components/download-page.tsx:134
+#: src/features/download/components/download-page.tsx:137
 msgid "All installers"
 msgstr "すべてのインストーラー"
 
@@ -5116,8 +5120,8 @@ msgstr "Azure OpenAI"
 msgid "Azure portal → your OpenAI resource → Keys and Endpoint. Encrypted at rest and never shown again."
 msgstr "Azure ポータル → OpenAI リソース → キーとエンドポイント。暗号化して保存され、再表示されることはありません。"
 
-#: src/features/code/components/code-shell.tsx:162
-#: src/features/onboarding/components/onboarding-dialog.tsx:394
+#: src/features/code/components/code-shell.tsx:200
+#: src/features/onboarding/components/onboarding-dialog.tsx:506
 #: src/features/pages/components/page-version-panel.tsx:88
 #: src/features/projects/components/add-project-dialog.tsx:692
 #: src/features/settings/components/personalization/memory-import-dialog.tsx:309
@@ -5908,7 +5912,7 @@ msgstr "<0>実務のワークフロー</0>のための設計。"
 msgid "Built for expert developers and complex systems"
 msgstr "熟練の開発者と複雑なシステム向けに設計"
 
-#: src/features/onboarding/components/onboarding-dialog.tsx:37
+#: src/features/onboarding/components/onboarding-dialog.tsx:45
 msgid "Built-in Canvas Editor"
 msgstr "組み込みのキャンバスエディター"
 
@@ -6604,6 +6608,7 @@ msgstr "チャット"
 #: src/features/layout/components/sidebar-shortcut.tsx:79
 #: src/features/layout/components/workspace-switch.tsx:47
 #: src/features/layout/lib/dashboard-page-names.ts:20
+#: src/features/onboarding/components/onboarding-dialog.tsx:135
 #: src/features/settings/components/account/account-settings.tsx:355
 #: src/features/settings/components/chat/bots-settings.tsx:524
 #: src/features/settings/lib/settings-keywords.ts:33
@@ -6811,7 +6816,9 @@ msgstr "チェックした連携は、保存後にセットアップの候補と
 msgid "Checked: {0}"
 msgstr "確認日時: {0}"
 
-#: src/features/onboarding/components/setup-checklist.tsx:161
+#: src/features/code/components/git-host-step.tsx:25
+#: src/features/code/components/git-host-step.tsx:31
+#: src/features/onboarding/components/setup-checklist.tsx:176
 msgid "Checking"
 msgstr "確認中"
 
@@ -6956,7 +6963,7 @@ msgstr "ターンの割り振り方を選びます: スーパーバイザー（�
 msgid "Choose how you review this before you submit it."
 msgstr "送信する前に、このレビューの進め方を選んでください。"
 
-#: src/features/code/components/code-workspace.tsx:48
+#: src/features/code/components/code-workspace.tsx:50
 msgid "Choose one on the left to start."
 msgstr "開始するには、左側から 1 つ選んでください。"
 
@@ -7322,7 +7329,7 @@ msgid "Close"
 msgstr "閉じる"
 
 #. placeholder {0}: titleOf(tabId)
-#: src/features/code/components/code-workspace.tsx:121
+#: src/features/code/components/code-workspace.tsx:153
 msgid "Close {0}"
 msgstr "{0} を閉じる"
 
@@ -7351,9 +7358,9 @@ msgstr "履歴を閉じる"
 msgid "Close node search"
 msgstr "ノード検索を閉じる"
 
-#: src/features/code/components/code-workspace.tsx:73
-#: src/features/code/components/code-workspace.tsx:147
-#: src/features/code/components/code-workspace.tsx:150
+#: src/features/code/components/code-workspace.tsx:98
+#: src/features/code/components/code-workspace.tsx:179
+#: src/features/code/components/code-workspace.tsx:182
 msgid "Close pane"
 msgstr "ペインを閉じる"
 
@@ -7414,12 +7421,13 @@ msgstr "Cloudflare Workers AI のモデルは Cloudflare に空きのある場�
 #: src/features/auth/components/device-code-parts.tsx:134
 #: src/features/canvas/canvas-panel.tsx:774
 #: src/features/chat/thread/composer-search-mode.tsx:57
-#: src/features/code/components/code-workspace.tsx:219
+#: src/features/code/components/code-workspace.tsx:257
 #: src/features/layout/components/workspace-switch.tsx:48
+#: src/features/onboarding/components/onboarding-dialog.tsx:141
 #: src/features/workflow/components/nodes/code-node.tsx:60
 #: src/features/workflow/types/index.ts:451
 #: src/features/workflow/types/index.ts:455
-#: src/routes/_shortcut/code/index.tsx:16
+#: src/routes/_shortcut/code/index.tsx:19
 msgid "Code"
 msgstr "コード"
 
@@ -7452,11 +7460,11 @@ msgstr "コードハイライトのテーマを更新しました"
 msgid "Code is required"
 msgstr "コードは必須です"
 
-#: src/features/code/components/code-shell.tsx:136
+#: src/features/code/components/code-shell.tsx:142
 msgid "Code mode is not available for your account yet."
 msgstr "コードモードはまだお客様のアカウントでは利用できません。"
 
-#: src/features/code/components/code-shell.tsx:151
+#: src/features/code/components/code-shell.tsx:169
 msgid "Code navigation"
 msgstr "コードナビゲーション"
 
@@ -7528,7 +7536,7 @@ msgstr "コーディングエージェントの実行が完了しました"
 msgid "Coding agent run was not approved."
 msgstr "コーディングエージェントの実行は承認されませんでした。"
 
-#: src/features/code/components/code-shell.tsx:110
+#: src/features/code/components/code-shell.tsx:112
 msgid "Coding agent runs"
 msgstr "コーディングエージェントの実行"
 
@@ -7537,11 +7545,12 @@ msgstr "コーディングエージェントの実行"
 msgid "Coding agents you can start on {0}"
 msgstr "{0} で起動できるコーディングエージェント"
 
-#: src/features/onboarding/components/setup-checklist.tsx:164
+#: src/features/code/components/code-shell.tsx:183
+#: src/features/onboarding/components/setup-checklist.tsx:314
 msgid "Coding setup"
 msgstr "コーディング環境のセットアップ"
 
-#: src/features/onboarding/components/setup-checklist.tsx:166
+#: src/features/onboarding/components/setup-checklist.tsx:226
 msgid "Coding setup steps"
 msgstr "コーディング環境のセットアップ手順"
 
@@ -7887,11 +7896,11 @@ msgstr "決める前に比較しよう"
 msgid "Compare concepts across FLUX, Runway, and Stable Diffusion. Pick the best style, not the only option."
 msgstr "FLUX、Runway、Stable Diffusion でコンセプトを比較。唯一の選択肢ではなく、最適なスタイルを選びましょう。"
 
-#: src/features/onboarding/components/onboarding-dialog.tsx:74
+#: src/features/onboarding/components/onboarding-dialog.tsx:84
 msgid "Compare how different AI models explain quantum computing to a beginner."
 msgstr "さまざまな AI モデルが初心者に量子コンピューティングをどう説明するか比較してみましょう。"
 
-#: src/features/onboarding/components/onboarding-dialog.tsx:73
+#: src/features/onboarding/components/onboarding-dialog.tsx:83
 msgid "Compare models"
 msgstr "モデルを比較"
 
@@ -8226,7 +8235,14 @@ msgstr "{label} に接続すると、ここでレビューが必要なものを�
 msgid "Connect a bot you own to a messaging app and message your agent from your phone. Messages from the app have their own pairing and rate-limit checks, then land in the same chat history as your web chats."
 msgstr "お持ちのボットをメッセージングアプリに接続して、スマートフォンからエージェントにメッセージを送れます。アプリからのメッセージには独自のペアリングとレート制限のチェックが行われ、その後ウェブのチャットと同じチャット履歴に保存されます。"
 
-#: src/features/code/components/code-shell.tsx:97
+#: src/features/code/components/git-host-step.tsx:15
+#: src/features/code/components/git-host-step.tsx:54
+#: src/features/code/components/git-host-step.tsx:60
+msgid "Connect a Git host"
+msgstr "Git ホストを接続"
+
+#: src/features/code/components/code-shell.tsx:99
+#: src/features/code/components/git-host-step.tsx:35
 msgid "Connect a Git host to review pull requests here."
 msgstr "ここでプルリクエストをレビューするには、Git ホストに接続してください。"
 
@@ -9134,7 +9150,8 @@ msgstr "権限モードを変更できませんでした。もう一度お試し
 msgid "Could not change where this device is offered."
 msgstr "このデバイスの提供先を変更できませんでした。"
 
-#: src/features/onboarding/components/setup-checklist.tsx:161
+#: src/features/code/components/git-host-step.tsx:27
+#: src/features/onboarding/components/setup-checklist.tsx:176
 msgid "Could not check"
 msgstr "確認できませんでした"
 
@@ -9354,7 +9371,7 @@ msgstr "組織の請求の詳細を読み込めませんでした。後でもう
 msgid "Could not load your roles."
 msgstr "ロールを読み込めませんでした。"
 
-#: src/features/onboarding/components/setup-checklist.tsx:230
+#: src/features/onboarding/components/setup-checklist.tsx:287
 msgid "Could not load your saved choices, so Skip and Resume are off until it is read again."
 msgstr "保存された選択を読み込めなかったため、再度読み込まれるまでスキップと再開は無効です。"
 
@@ -9434,7 +9451,7 @@ msgstr "貼り付けられた一覧を読み取れませんでした"
 msgid "Could not read what blocks {name}. Try again"
 msgstr "{name} をブロックしている内容を読み取れませんでした。再試行"
 
-#: src/features/onboarding/components/setup-checklist.tsx:216
+#: src/features/onboarding/components/setup-checklist.tsx:272
 msgid "Could not read your devices, so the steps cannot be checked yet. The links still work."
 msgstr "デバイスを読み取れなかったため、手順をまだ確認できません。リンクは引き続き使えます。"
 
@@ -9476,8 +9493,8 @@ msgid "Could not retry. Please try again."
 msgstr "再試行できませんでした。もう一度お試しください。"
 
 #: src/features/chat/goal/pinned-goal.tsx:155
-#: src/features/onboarding/components/setup-checklist.tsx:99
-#: src/features/onboarding/components/setup-checklist.tsx:180
+#: src/features/onboarding/components/setup-checklist.tsx:114
+#: src/features/onboarding/components/setup-checklist.tsx:236
 msgid "Could not save that choice. Try again."
 msgstr "その選択を保存できませんでした。もう一度お試しください。"
 
@@ -9810,7 +9827,7 @@ msgstr "グループチャットを作成"
 msgid "Create guest link"
 msgstr "ゲストリンクを作成"
 
-#: src/features/onboarding/components/onboarding-dialog.tsx:39
+#: src/features/onboarding/components/onboarding-dialog.tsx:47
 msgid "Create Images and Videos"
 msgstr "画像と動画を作成"
 
@@ -11755,9 +11772,10 @@ msgstr "このプロジェクトでは既定の指示を使わない"
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx:120
 #: src/features/chat/thread/host-activity.tsx:78
 #: src/features/chat/thread/host-activity.tsx:133
+#: src/features/code/components/git-host-step.tsx:29
 #: src/features/coding-agents/components/coding-agent-run-view.tsx:184
 #: src/features/devices/components/devices-settings.tsx:454
-#: src/features/onboarding/components/setup-checklist.tsx:135
+#: src/features/onboarding/components/setup-checklist.tsx:150
 #: src/features/skills/components/bundle-import-dialog.tsx:253
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx:65
 #: src/features/sub-agents/components/worker-run-log.tsx:29
@@ -11803,7 +11821,7 @@ msgstr "ダウンロード"
 #: src/features/auth/components/settings/two-factor/backup-codes-dialog.tsx:82
 #: src/features/canvas/canvas-panel.tsx:815
 #: src/features/canvas/canvas-panel.tsx:832
-#: src/features/download/components/download-page.tsx:153
+#: src/features/download/components/download-page.tsx:156
 #: src/features/skills/components/bundle-export-dialog.tsx:227
 #: src/features/workflow/components/nodes/node-expand-modal.tsx:300
 #: src/features/workflow/components/nodes/node-expand-modal.tsx:303
@@ -11942,7 +11960,7 @@ msgstr "Wordドキュメントをダウンロード"
 msgid "Downloading..."
 msgstr "ダウンロードしています..."
 
-#: src/features/download/components/download-page.tsx:163
+#: src/features/download/components/download-page.tsx:166
 msgid "Downloads open the GitHub releases page. If no installers are listed there yet, the desktop release has not been published."
 msgstr "ダウンロードは GitHub のリリースページに移動します。そこにインストーラーがまだ表示されていない場合、デスクトップ版はまだ公開されていません。"
 
@@ -16345,7 +16363,7 @@ msgstr "短編ドキュメンタリーの絵コンテを作成する"
 msgid "Generate a video from a text description"
 msgstr "テキストの説明から動画を生成"
 
-#: src/features/onboarding/components/onboarding-dialog.tsx:68
+#: src/features/onboarding/components/onboarding-dialog.tsx:78
 msgid "Generate an image"
 msgstr "画像を生成"
 
@@ -16357,7 +16375,7 @@ msgstr "テキストプロンプトから画像を生成"
 msgid "Generate an image from a text prompt and upscale it to 4x"
 msgstr "テキストプロンプトから画像を生成し、4 倍にアップスケールする"
 
-#: src/features/onboarding/components/onboarding-dialog.tsx:69
+#: src/features/onboarding/components/onboarding-dialog.tsx:79
 msgid "Generate an image of a cozy reading nook with warm lighting and plants."
 msgstr "暖かい照明と植物に囲まれた居心地のよい読書スペースの画像を生成して。"
 
@@ -16386,13 +16404,17 @@ msgstr "画像を生成"
 msgid "Generate Image"
 msgstr "画像を生成"
 
+#: src/features/onboarding/components/onboarding-dialog.tsx:46
+msgid "Generate images and videos with leading image and video models, all from the same chat."
+msgstr "主要な画像・動画モデルで画像と動画を生成できます。すべて同じチャットから。"
+
 #: src/features/workflow/templates/index.ts:307
 msgid "Generate images with consistent character appearance"
 msgstr "キャラクターの外見を一貫させて画像を生成"
 
 #: src/features/onboarding/components/onboarding-dialog.tsx:38
-msgid "Generate images with FLUX and Stable Diffusion, create videos with Runway and Luma — all from the same chat."
-msgstr "FLUX や Stable Diffusion で画像を生成し、Runway や Luma で動画を作成。すべて同じチャットから行えます。"
+#~ msgid "Generate images with FLUX and Stable Diffusion, create videos with Runway and Luma — all from the same chat."
+#~ msgstr "FLUX や Stable Diffusion で画像を生成し、Runway や Luma で動画を作成。すべて同じチャットから行えます。"
 
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx:213
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx:217
@@ -16697,7 +16719,7 @@ msgstr "メッセージへ移動：{snippet}"
 msgid "Go to next page"
 msgstr "次のページへ"
 
-#: src/features/onboarding/components/setup-checklist.tsx:125
+#: src/features/onboarding/components/setup-checklist.tsx:140
 msgid "Go to pairing"
 msgstr "ペアリングへ移動"
 
@@ -16713,7 +16735,7 @@ msgstr "プロンプトへ移動"
 msgid "Go to reply"
 msgstr "返信に移動"
 
-#: src/features/onboarding/components/setup-checklist.tsx:130
+#: src/features/onboarding/components/setup-checklist.tsx:145
 msgid "Go to servers"
 msgstr "サーバーへ移動"
 
@@ -16738,7 +16760,7 @@ msgid "Go to slide {slideNumber}"
 msgstr "スライド {slideNumber} へ移動"
 
 #. placeholder {0}: index + 1
-#: src/features/onboarding/components/onboarding-dialog.tsx:362
+#: src/features/onboarding/components/onboarding-dialog.tsx:474
 msgid "Go to step {0}"
 msgstr "ステップ {0} へ移動"
 
@@ -17332,7 +17354,7 @@ msgstr "こんにちは、{0} さん！今日は何をしますか？"
 msgid "Help"
 msgstr "ヘルプ"
 
-#: src/features/onboarding/components/onboarding-dialog.tsx:64
+#: src/features/onboarding/components/onboarding-dialog.tsx:74
 msgid "Help me write a professional email to introduce myself to a new team."
 msgstr "新しいチームに自己紹介するビジネスメールを書くのを手伝って。"
 
@@ -17347,6 +17369,10 @@ msgstr "あなたについての情報を共有して、AI があなたをより
 #: src/features/marketing/use-cases/visuals/messaging-visual.tsx:45
 msgid "Here is a summary, with the open items first."
 msgstr "未解決の項目を先頭にした要約は次のとおりです。"
+
+#: src/features/onboarding/components/onboarding-dialog.tsx:48
+msgid "Here is what coding agents need. Skip any step and finish it later on the Code page."
+msgstr "コーディングエージェントに必要なものです。どの手順もスキップして、あとでコードページで完了できます。"
 
 #: src/features/appearance/components/appearance-controls.tsx:289
 msgid "Here they are: planning, budget and next steps."
@@ -17663,11 +17689,11 @@ msgid "Horizontal Strips"
 msgstr "横ストライプ"
 
 #. placeholder {0}: host.name
-#: src/features/code/components/code-workspace.tsx:87
+#: src/features/code/components/code-workspace.tsx:119
 msgid "Host: {0}"
 msgstr "ホスト: {0}"
 
-#: src/features/code/components/code-shell.tsx:58
+#: src/features/code/components/code-shell.tsx:60
 msgid "Hosts"
 msgstr "ホスト"
 
@@ -17701,6 +17727,10 @@ msgstr "日にカーソルを合わせるか、グラフにフォーカスして
 #: src/features/chat/thread/thread-welcome.tsx:30
 msgid "How can I help you today?"
 msgstr "今日はどのようなご用件ですか？"
+
+#: src/features/onboarding/components/onboarding-dialog.tsx:146
+msgid "How do you want to start?"
+msgstr "どこから始めますか？"
 
 #. placeholder {0}: model.name
 #. placeholder {1}: copy.comparisonNoun
@@ -18659,15 +18689,15 @@ msgstr "インストール"
 msgid "Install"
 msgstr "インストール"
 
-#: src/features/onboarding/components/setup-checklist.tsx:122
+#: src/features/onboarding/components/setup-checklist.tsx:137
 msgid "Install a coding agent"
 msgstr "コーディングエージェントをインストール"
 
-#: src/features/onboarding/components/setup-checklist.tsx:121
+#: src/features/onboarding/components/setup-checklist.tsx:136
 msgid "Install a coding agent in the Neore desktop app and approve it for a folder on a paired computer. The install happens in the desktop window, not here."
 msgstr "Neore デスクトップアプリでコーディングエージェントをインストールし、ペアリング済みのコンピューター上のフォルダーに対して承認します。インストールはここではなく、デスクトップのウィンドウで行われます。"
 
-#: src/features/download/components/download-page.tsx:121
+#: src/features/download/components/download-page.tsx:124
 msgid "Install Neore as an app"
 msgstr "Neore をアプリとしてインストール"
 
@@ -19171,7 +19201,7 @@ msgstr "たった今"
 msgid "Just now"
 msgstr "たった今"
 
-#: src/features/onboarding/components/onboarding-dialog.tsx:416
+#: src/features/onboarding/components/onboarding-dialog.tsx:403
 msgid "Just start chatting"
 msgstr "さっそくチャットを始めましょう"
 
@@ -19920,7 +19950,7 @@ msgstr "Neore デスクトップアプリを通じて、エージェントがあ
 msgid "Let the agent work on a server you reach over SSH, with your own SSH client and keys. Neore asks you to trust the server's key the first time, and every action asks you on this computer before it is sent. The server holds no secret of yours."
 msgstr "ご自身の SSH クライアントとキーで接続できるサーバー上で、エージェントに作業させます。Neore は初回にサーバーのキーを信頼するかどうかを確認し、すべての操作は送信前にこのコンピュータで確認されます。サーバーにはお客様のシークレットは保存されません。"
 
-#: src/features/onboarding/components/setup-checklist.tsx:131
+#: src/features/onboarding/components/setup-checklist.tsx:146
 msgid "Let the agent work on a server you reach over SSH. Needs a paired computer, and the form to add one is in the desktop app."
 msgstr "SSH で接続するサーバー上でエージェントに作業させられます。ペアリング済みのコンピューターが必要で、追加のフォームはデスクトップアプリにあります。"
 
@@ -20380,8 +20410,8 @@ msgstr "ノードの詳細を読み込んでいます..."
 msgid "Loading older messages..."
 msgstr "古いメッセージを読み込んでいます..."
 
-#: src/features/onboarding/components/onboarding-dialog.tsx:285
-#: src/features/onboarding/components/onboarding-dialog.tsx:288
+#: src/features/onboarding/components/onboarding-dialog.tsx:379
+#: src/features/onboarding/components/onboarding-dialog.tsx:382
 msgid "Loading onboarding"
 msgstr "オンボーディングを読み込んでいます"
 
@@ -20561,7 +20591,8 @@ msgstr "読み込んでいます..."
 #: src/features/auth/components/device-approval.tsx:349
 #: src/features/chat/thread/memory-usage-action.tsx:46
 #: src/features/chat/thread/request-secret-prompt.tsx:478
-#: src/features/code/components/code-workspace.tsx:90
+#: src/features/code/components/code-workspace.tsx:105
+#: src/features/code/components/code-workspace.tsx:122
 #: src/features/pages/components/public-page-view.tsx:66
 #: src/features/settings/components/chat/bots-settings.tsx:468
 #: src/features/settings/components/personalization/memory-item.tsx:129
@@ -22878,7 +22909,7 @@ msgstr "Neore Gateway は OpenAI (GPT-4o、o1、o3、DALL-E)、Google (Gemini 2.
 msgid "Neore includes 30+ models: GPT-4, Claude, Gemini, and DeepSeek for chat. FLUX, Imagen, Stable Diffusion, and Recraft for images. Runway, Luma, Kling, and Pika for video. Switch between any of them mid-conversation."
 msgstr "Neore には 30 以上のモデルが含まれています。チャットには GPT-4、Claude、Gemini、DeepSeek、画像には FLUX、Imagen、Stable Diffusion、Recraft、動画には Runway、Luma、Kling、Pika。会話の途中でいつでも切り替えられます。"
 
-#: src/features/download/components/download-page.tsx:105
+#: src/features/download/components/download-page.tsx:107
 msgid "Neore is installed on this device."
 msgstr "Neore はこのデバイスにインストールされています。"
 
@@ -23197,7 +23228,7 @@ msgstr "ニュースレターのヒーロー画像"
 #: ../../packages/ui/src/components/pagination.tsx:52
 #: ../../packages/ui/src/components/spreadsheet/csv-renderer.tsx:342
 #: ../../packages/ui/src/components/spreadsheet/xlsx-renderer.tsx:656
-#: src/features/onboarding/components/onboarding-dialog.tsx:416
+#: src/features/onboarding/components/onboarding-dialog.tsx:528
 msgid "Next"
 msgstr "次へ"
 
@@ -23730,7 +23761,7 @@ msgstr "ページが見つかりません。Notion から「Markdown & CSV」ま
 msgid "No pages yet."
 msgstr "ページはまだありません。"
 
-#: src/features/code/components/code-shell.tsx:61
+#: src/features/code/components/code-shell.tsx:63
 msgid "No paired computer yet."
 msgstr "ペアリング済みのコンピュータはまだありません。"
 
@@ -24443,7 +24474,7 @@ msgstr "上記のプロジェクトに属するチャットでのみ提供され
 msgid "Official"
 msgstr "公式"
 
-#: src/features/code/components/code-shell.tsx:81
+#: src/features/code/components/code-shell.tsx:83
 #: src/features/code/components/host-details.tsx:32
 #: src/features/devices/components/devices-settings.tsx:382
 #: src/routes/admin/gateway/index.tsx:37
@@ -24560,19 +24591,23 @@ msgstr "オンプレミス対応"
 msgid "Onboarding"
 msgstr "オンボーディング"
 
-#: src/features/onboarding/components/onboarding-dialog.tsx:253
+#: src/features/onboarding/components/onboarding-dialog.tsx:347
 msgid "Onboarding complete"
 msgstr "オンボーディングが完了しました"
 
-#: src/features/onboarding/components/onboarding-dialog.tsx:272
+#: src/features/onboarding/components/onboarding-dialog.tsx:366
 msgid "Onboarding complete. Redirecting to chat."
 msgstr "オンボーディングが完了しました。チャットに移動します。"
 
-#: src/features/onboarding/components/onboarding-dialog.tsx:316
+#: src/features/onboarding/components/onboarding-dialog.tsx:366
+msgid "Onboarding complete. Redirecting to Code."
+msgstr "オンボーディングが完了しました。コードに移動します。"
+
+#: src/features/onboarding/components/onboarding-dialog.tsx:421
 msgid "Onboarding progress"
 msgstr "オンボーディングの進捗"
 
-#: src/features/onboarding/components/onboarding-dialog.tsx:358
+#: src/features/onboarding/components/onboarding-dialog.tsx:470
 msgid "Onboarding steps"
 msgstr "オンボーディングの手順"
 
@@ -24580,7 +24615,7 @@ msgstr "オンボーディングの手順"
 msgid "Onboarding will restart on your next visit to chat."
 msgstr "次回チャットを開いたときにオンボーディングが再開されます。"
 
-#: src/features/onboarding/components/onboarding-dialog.tsx:312
+#: src/features/onboarding/components/onboarding-dialog.tsx:410
 msgid "Onboarding wizard"
 msgstr "オンボーディングウィザード"
 
@@ -24660,7 +24695,7 @@ msgstr "1 つのサブスクリプションで。<0>すべてのモデルを。<
 msgid "One workspace for 30+ AI models. Chat, generate images, create videos, write documents, and run code — one account, one price."
 msgstr "30 以上の AI モデルを 1 つのワークスペースで。チャット、画像生成、動画作成、ドキュメント作成、コード実行を、1 つのアカウント、1 つの料金で。"
 
-#: src/features/onboarding/components/onboarding-dialog.tsx:42
+#: src/features/onboarding/components/onboarding-dialog.tsx:52
 msgid "One workspace for chat, images, video, documents, and code. 30+ AI models, one subscription."
 msgstr "チャット、画像、動画、ドキュメント、コードを 1 つのワークスペースで。30 以上の AI モデルを 1 つのサブスクリプションで。"
 
@@ -24680,7 +24715,7 @@ msgstr "ワンタイムパスワードが無効です"
 msgid "One-time password is required"
 msgstr "ワンタイムパスワードは必須です"
 
-#: src/features/code/components/code-shell.tsx:81
+#: src/features/code/components/code-shell.tsx:83
 #: src/features/code/components/host-details.tsx:32
 #: src/features/devices/components/devices-settings.tsx:382
 msgid "Online"
@@ -24901,6 +24936,10 @@ msgstr "ページとして開く"
 msgid "Open chat"
 msgstr "チャットを開く"
 
+#: src/features/onboarding/components/onboarding-dialog.tsx:403
+msgid "Open Code"
+msgstr "コードを開く"
+
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx:75
 msgid "Open command palette"
 msgstr "コマンドパレットを開く"
@@ -24909,7 +24948,8 @@ msgstr "コマンドパレットを開く"
 msgid "Open connectors"
 msgstr "コネクタを開く"
 
-#: src/features/code/components/code-shell.tsx:99
+#: src/features/code/components/code-shell.tsx:101
+#: src/features/code/components/git-host-step.tsx:59
 msgid "Open Connectors"
 msgstr "コネクタを開く"
 
@@ -25090,7 +25130,7 @@ msgstr "オープンソースの柔軟性"
 msgid "Open source foundation with broad community support"
 msgstr "幅広いコミュニティに支えられたオープンソース基盤"
 
-#: src/features/code/components/code-workspace.tsx:102
+#: src/features/code/components/code-workspace.tsx:134
 msgid "Open tabs"
 msgstr "開いているタブ"
 
@@ -25613,7 +25653,7 @@ msgstr "またはリンクから取得"
 msgid "Or from a terminal:"
 msgstr "またはターミナルから："
 
-#: src/features/download/components/download-page.tsx:112
+#: src/features/download/components/download-page.tsx:115
 msgid "Or install Neore in this browser. It then opens in its own window, like an app."
 msgstr "または、このブラウザに Neore をインストールできます。インストール後はアプリのように独立したウィンドウで開きます。"
 
@@ -25972,15 +26012,15 @@ msgstr "共有されたページ"
 msgid "Paint over the areas you want to edit. White regions will be regenerated, dark regions will be preserved."
 msgstr "編集したい領域を塗りつぶしてください。白い領域は再生成され、暗い領域は保持されます。"
 
-#: src/features/onboarding/components/setup-checklist.tsx:127
+#: src/features/onboarding/components/setup-checklist.tsx:142
 msgid "Pair a computer"
 msgstr "コンピューターをペアリング"
 
-#: src/features/onboarding/components/setup-checklist.tsx:126
+#: src/features/onboarding/components/setup-checklist.tsx:141
 msgid "Pair a computer in the Neore desktop app so agents can work on your files. You confirm the pairing on that computer, and the step is done once any computer is paired with your account."
 msgstr "エージェントがファイルを扱えるように、Neore デスクトップアプリでコンピューターをペアリングしてください。ペアリングはそのコンピューター上で確認します。アカウントに 1 台でもコンピューターがペアリングされると、この手順は完了です。"
 
-#: src/features/code/components/code-shell.tsx:63
+#: src/features/code/components/code-shell.tsx:65
 msgid "Pair one in Settings"
 msgstr "設定でペアリングしてください"
 
@@ -26025,8 +26065,8 @@ msgid "Panama"
 msgstr "パナマ"
 
 #. placeholder {0}: index + 1
-#: src/features/code/components/code-workspace.tsx:70
 #: src/features/code/components/code-workspace.tsx:95
+#: src/features/code/components/code-workspace.tsx:127
 msgid "Pane {0}"
 msgstr "ペイン {0}"
 
@@ -26508,7 +26548,7 @@ msgstr "フォトリアリズム"
 msgid "Pick a dataset"
 msgstr "データセットを選択"
 
-#: src/features/code/components/code-workspace.tsx:45
+#: src/features/code/components/code-workspace.tsx:47
 msgid "Pick a host or a pull request"
 msgstr "ホストまたはプルリクエストを選択"
 
@@ -26532,7 +26572,7 @@ msgstr "スキルを選択"
 msgid "Pick a skill to evaluate."
 msgstr "評価するスキルを選択してください。"
 
-#: src/features/onboarding/components/onboarding-dialog.tsx:43
+#: src/features/onboarding/components/onboarding-dialog.tsx:53
 msgid "Pick a starting point or jump straight into chat."
 msgstr "出発点を選ぶか、すぐにチャットを始めましょう。"
 
@@ -27925,7 +27965,7 @@ msgid "Pull request settings updated"
 msgstr "プルリクエストの設定を更新しました"
 
 #: src/features/chat/sidebar/thread-context.tsx:93
-#: src/features/code/components/code-shell.tsx:95
+#: src/features/code/components/code-shell.tsx:97
 #: src/features/develop/components/thread-pull-requests.tsx:375
 msgid "Pull requests"
 msgstr "プルリクエスト"
@@ -28304,7 +28344,7 @@ msgstr "読み取り専用"
 msgid "Read the docs"
 msgstr "ドキュメントを読む"
 
-#: src/features/onboarding/components/setup-checklist.tsx:120
+#: src/features/onboarding/components/setup-checklist.tsx:135
 msgid "Read the guide"
 msgstr "ガイドを読む"
 
@@ -29499,7 +29539,7 @@ msgstr "リサーチ"
 msgid "Research"
 msgstr "リサーチ"
 
-#: src/features/onboarding/components/onboarding-dialog.tsx:78
+#: src/features/onboarding/components/onboarding-dialog.tsx:88
 msgid "Research a topic"
 msgstr "トピックをリサーチ"
 
@@ -29507,7 +29547,7 @@ msgstr "トピックをリサーチ"
 msgid "Research a topic in depth..."
 msgstr "トピックを深くリサーチ..."
 
-#: src/features/onboarding/components/onboarding-dialog.tsx:79
+#: src/features/onboarding/components/onboarding-dialog.tsx:89
 msgid "Research the latest developments in renewable energy storage technology."
 msgstr "再生可能エネルギーの蓄電技術に関する最新の動向を調べて。"
 
@@ -29597,7 +29637,7 @@ msgstr "{label} 列のサイズを変更"
 msgid "Resize chats {index} and {next}"
 msgstr "チャット {index} と {next} のサイズを変更"
 
-#: src/features/code/components/code-workspace.tsx:241
+#: src/features/code/components/code-workspace.tsx:291
 msgid "Resize panes"
 msgstr "ペインのサイズを変更"
 
@@ -29699,7 +29739,7 @@ msgid "Result not delivered"
 msgstr "結果は配信されませんでした"
 
 #: src/features/chat/thread/rate-limit-pause-notice.tsx:149
-#: src/features/onboarding/components/setup-checklist.tsx:202
+#: src/features/onboarding/components/setup-checklist.tsx:257
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx:157
 msgid "Resume"
 msgstr "再開"
@@ -29763,9 +29803,10 @@ msgstr "再試行"
 #: src/features/chat/thread/chat-error.tsx:64
 #: src/features/chat/thread/request-secret-prompt.tsx:475
 #: src/features/chat/translation/message-translation.tsx:88
+#: src/features/code/components/git-host-step.tsx:53
 #: src/features/devices/components/devices-settings.tsx:308
 #: src/features/local-models/components/ollama-model-manager.tsx:188
-#: src/features/onboarding/components/setup-checklist.tsx:238
+#: src/features/onboarding/components/setup-checklist.tsx:296
 #: src/features/settings/components/chat/agent-settings.tsx:213
 #: src/features/settings/components/chat/bot-tool-selection.tsx:495
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx:485
@@ -29790,7 +29831,7 @@ msgstr "{retryAfterMinutes} 分後に再試行"
 msgid "Retry now"
 msgstr "今すぐ再試行"
 
-#: src/features/onboarding/components/setup-checklist.tsx:224
+#: src/features/onboarding/components/setup-checklist.tsx:281
 msgid "Retry the device check"
 msgstr "デバイスの確認を再試行"
 
@@ -30304,7 +30345,7 @@ msgstr "1 回実行した後、自動的にオフになります。繰り返し�
 msgid "Runs when a webhook is received, on {0}. You get a new signing secret and URL for it."
 msgstr "{0} で、Webhook を受信したときに実行します。そのための新しい署名シークレットと URL が発行されます。"
 
-#: src/features/code/components/code-shell.tsx:112
+#: src/features/code/components/code-shell.tsx:114
 msgid "Runs you start from a chat appear here."
 msgstr "チャットから開始した実行がここに表示されます。"
 
@@ -31705,6 +31746,18 @@ msgstr "新しい自動エージェント実行を設定します"
 msgid "Set up a webhook"
 msgstr "Webhook を設定"
 
+#: src/features/onboarding/components/onboarding-dialog.tsx:49
+msgid "Set up coding"
+msgstr "コーディングを設定"
+
+#: src/features/onboarding/components/onboarding-dialog.tsx:138
+msgid "Set up coding agents on your computers."
+msgstr "自分のコンピューターにコーディングエージェントを設定します。"
+
+#: src/features/onboarding/components/setup-checklist.tsx:311
+msgid "Set up coding agents on your own machines. Skip any step and come back later."
+msgstr "自分のマシンにコーディングエージェントを設定します。どの手順もスキップして、あとで戻れます。"
+
 #: src/features/marketing/components/tutorials-page.tsx:88
 msgid "Set up triggers to automate tasks on a schedule, via webhooks, or in response to events."
 msgstr "トリガーを設定して、スケジュール、Webhook、またはイベントに応じてタスクを自動化しましょう。"
@@ -32452,8 +32505,8 @@ msgstr "スキルを読み込めませんでした。スキルなしで転送す
 msgid "Skills views"
 msgstr "スキルの表示"
 
-#: src/features/onboarding/components/onboarding-dialog.tsx:404
-#: src/features/onboarding/components/setup-checklist.tsx:202
+#: src/features/onboarding/components/onboarding-dialog.tsx:516
+#: src/features/onboarding/components/setup-checklist.tsx:257
 msgid "Skip"
 msgstr "スキップ"
 
@@ -32469,13 +32522,13 @@ msgstr "質問をスキップ"
 msgid "Skip to content"
 msgstr "コンテンツへスキップ"
 
-#: src/features/onboarding/components/onboarding-dialog.tsx:399
+#: src/features/onboarding/components/onboarding-dialog.tsx:511
 msgid "Skip tour"
 msgstr "ツアーをスキップ"
 
 #: src/features/develop/components/checks-tab.tsx:81
 #: src/features/evals/components/run-detail.tsx:36
-#: src/features/onboarding/components/setup-checklist.tsx:135
+#: src/features/onboarding/components/setup-checklist.tsx:150
 #: src/features/settings/components/chat/trigger-settings.tsx:182
 msgid "Skipped"
 msgstr "スキップ済み"
@@ -33025,8 +33078,8 @@ msgstr "上限 {1} のうち {0} を使用しました。"
 msgid "Split cell"
 msgstr "セルを分割"
 
-#: src/features/code/components/code-workspace.tsx:135
-#: src/features/code/components/code-workspace.tsx:139
+#: src/features/code/components/code-workspace.tsx:167
+#: src/features/code/components/code-workspace.tsx:171
 msgid "Split right"
 msgstr "右に分割"
 
@@ -33322,7 +33375,7 @@ msgstr "試用を開始"
 msgid "Start writing..."
 msgstr "書き始めてください..."
 
-#: src/features/onboarding/components/onboarding-dialog.tsx:44
+#: src/features/onboarding/components/onboarding-dialog.tsx:54
 msgid "Start Your First Chat"
 msgstr "最初のチャットを始める"
 
@@ -33470,7 +33523,7 @@ msgid "Steering:"
 msgstr "ステアリング:"
 
 #. placeholder {0}: currentIndex + 1
-#: src/features/onboarding/components/onboarding-dialog.tsx:354
+#: src/features/onboarding/components/onboarding-dialog.tsx:466
 msgid "Step {0} of {totalSteps}: {title}"
 msgstr "ステップ {0} / {totalSteps}：{title}"
 
@@ -34491,6 +34544,10 @@ msgstr "なりすまし中はブラウザーを操作できません。"
 #: ../../packages/chat-ui/src/chat/message-content.tsx:729
 msgid "Taking screenshot..."
 msgstr "スクリーンショットを撮影しています..."
+
+#: src/features/onboarding/components/onboarding-dialog.tsx:132
+msgid "Talk to any model and make images and documents."
+msgstr "どのモデルとも会話して、画像やドキュメントを作成できます。"
 
 #: src/features/marketing/components/gateway-landing-page.tsx:859
 #: src/features/marketing/components/landing-page.tsx:1097
@@ -37252,7 +37309,7 @@ msgstr "スレッドには履歴がすべて残ります。アイデアをブラ
 msgid "Threads working on this {requestNoun}"
 msgstr "この{requestNoun}に取り組んでいるスレッド"
 
-#: src/features/onboarding/components/setup-checklist.tsx:164
+#: src/features/onboarding/components/setup-checklist.tsx:312
 msgid "Three steps to use coding agents on your own machines. Skip any of them and come back later."
 msgstr "ご自身のコンピューターでコーディングエージェントを使うための 3 つの手順です。いずれかをスキップして、後で戻ってくることもできます。"
 
@@ -37351,12 +37408,13 @@ msgid "to {0}"
 msgstr "（{0}）"
 
 #: src/features/chat/thread/host-activity.tsx:81
-#: src/features/onboarding/components/setup-checklist.tsx:135
+#: src/features/code/components/git-host-step.tsx:22
+#: src/features/onboarding/components/setup-checklist.tsx:150
 #: src/features/tasks/components/task-status.tsx:21
 msgid "To do"
 msgstr "未着手"
 
-#: src/features/download/components/download-page.tsx:128
+#: src/features/download/components/download-page.tsx:131
 msgid "To install Neore on iPhone or iPad, tap Share in Safari, then Add to Home Screen."
 msgstr "iPhone や iPad に Neore をインストールするには、Safari で共有をタップし、「ホーム画面に追加」をタップします。"
 
@@ -39034,6 +39092,10 @@ msgstr "MCP クライアントから使用する"
 msgid "Use lowercase letters, numbers and single hyphens only"
 msgstr "小文字、数字、単一のハイフンのみ使用できます"
 
+#: src/features/onboarding/components/onboarding-dialog.tsx:51
+msgid "Use models from many providers in a single conversation. Switch models mid-thread to compare answers."
+msgstr "多くのプロバイダーのモデルを 1 つの会話で使えます。スレッドの途中でモデルを切り替えて回答を比較できます。"
+
 #: src/features/chat/thread/media-gallery-view.tsx:641
 msgid "Use Original Prompt"
 msgstr "元のプロンプトを使用"
@@ -40247,8 +40309,8 @@ msgstr "太さ"
 msgid "Welcome back"
 msgstr "おかえりなさい"
 
-#: src/features/onboarding/components/onboarding-dialog.tsx:45
-#: src/features/onboarding/components/onboarding-dialog.tsx:311
+#: src/features/onboarding/components/onboarding-dialog.tsx:55
+#: src/features/onboarding/components/onboarding-dialog.tsx:408
 msgid "Welcome to Neore"
 msgstr "Neore へようこそ"
 
@@ -40738,7 +40800,7 @@ msgstr "もう一度作成"
 msgid "Write long-form content alongside chat"
 msgstr "チャットと並行して長文コンテンツを作成"
 
-#: src/features/onboarding/components/onboarding-dialog.tsx:36
+#: src/features/onboarding/components/onboarding-dialog.tsx:44
 msgid "Write long-form content in a side-by-side canvas editor. Go from chat to finished document without switching tools."
 msgstr "横並びのキャンバスエディターで長文コンテンツを作成できます。ツールを切り替えずに、チャットから完成したドキュメントまで。"
 
@@ -40746,7 +40808,7 @@ msgstr "横並びのキャンバスエディターで長文コンテンツを作
 msgid "Write some code for me..."
 msgstr "コードを書いて..."
 
-#: src/features/onboarding/components/onboarding-dialog.tsx:63
+#: src/features/onboarding/components/onboarding-dialog.tsx:73
 msgid "Write something"
 msgstr "何か書いてください"
 
@@ -41131,7 +41193,7 @@ msgstr "確認コードを生成するには、Google Authenticator や Authy �
 msgid "You're all caught up."
 msgstr "すべて確認済みです。"
 
-#: src/features/onboarding/components/onboarding-dialog.tsx:269
+#: src/features/onboarding/components/onboarding-dialog.tsx:363
 msgid "You're all set!"
 msgstr "準備が整いました！"
 

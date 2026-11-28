@@ -1637,15 +1637,19 @@ msgstr "{success, plural, one {# pull request vinculada.} other {# pull requests
 msgid "{text} (gave up after {attempts} attempts)"
 msgstr "{text} (se rindió tras {attempts} intentos)"
 
-#: src/features/onboarding/components/setup-checklist.tsx:138
+#: src/features/code/components/git-host-step.tsx:40
+msgid "{title} could not be checked."
+msgstr "{title}: no se pudo comprobar."
+
+#: src/features/onboarding/components/setup-checklist.tsx:153
 msgid "{title} is done."
 msgstr "{title} está hecho."
 
-#: src/features/onboarding/components/setup-checklist.tsx:141
+#: src/features/onboarding/components/setup-checklist.tsx:156
 msgid "{title} is skipped."
 msgstr "{title} se ha omitido."
 
-#: src/features/onboarding/components/setup-checklist.tsx:141
+#: src/features/onboarding/components/setup-checklist.tsx:156
 msgid "{title} is to do."
 msgstr "{title} está pendiente."
 
@@ -1926,7 +1930,7 @@ msgstr "30 días"
 msgid "30+ AI models for chat, images, video, documents, and code. One workspace, one subscription — free to start."
 msgstr "Más de 30 modelos de IA para chat, imágenes, video, documentos y código. Un espacio de trabajo, una suscripción; empieza gratis."
 
-#: src/features/onboarding/components/onboarding-dialog.tsx:40
+#: src/features/onboarding/components/onboarding-dialog.tsx:50
 msgid "30+ Models, One Thread"
 msgstr "Más de 30 modelos, una conversación"
 
@@ -2452,8 +2456,8 @@ msgid "Access for {name}"
 msgstr "Acceso para {name}"
 
 #: src/features/onboarding/components/onboarding-dialog.tsx:41
-msgid "Access GPT-4, Claude, Gemini, and more from a single conversation. Switch models mid-thread to compare answers."
-msgstr "Accede a GPT-4, Claude, Gemini y más desde una sola conversación. Cambia de modelo a mitad de conversación para comparar respuestas."
+#~ msgid "Access GPT-4, Claude, Gemini, and more from a single conversation. Switch models mid-thread to compare answers."
+#~ msgstr "Accede a GPT-4, Claude, Gemini y más desde una sola conversación. Cambia de modelo a mitad de conversación para comparar respuestas."
 
 #: src/features/settings/components/chat/native-providers-settings.tsx:598
 msgid "Access key ID"
@@ -2668,7 +2672,7 @@ msgstr "Añade una alerta arriba para recibir un aviso cuando tu uso supere un u
 msgid "Add an extra layer of security to your account by enabling two-factor authentication."
 msgstr "Añade una capa extra de seguridad a tu cuenta activando la autenticación en dos pasos."
 
-#: src/features/onboarding/components/setup-checklist.tsx:132
+#: src/features/onboarding/components/setup-checklist.tsx:147
 msgid "Add an SSH server"
 msgstr "Añadir un servidor SSH"
 
@@ -3632,7 +3636,7 @@ msgstr "Se borraron todas las reglas de filtro"
 msgid "All Icons"
 msgstr "Todos los iconos"
 
-#: src/features/download/components/download-page.tsx:134
+#: src/features/download/components/download-page.tsx:137
 msgid "All installers"
 msgstr "Todos los instaladores"
 
@@ -5116,8 +5120,8 @@ msgstr "Azure OpenAI"
 msgid "Azure portal → your OpenAI resource → Keys and Endpoint. Encrypted at rest and never shown again."
 msgstr "Portal de Azure → tu recurso de OpenAI → Claves y punto de conexión. Se guarda cifrada y no se vuelve a mostrar."
 
-#: src/features/code/components/code-shell.tsx:162
-#: src/features/onboarding/components/onboarding-dialog.tsx:394
+#: src/features/code/components/code-shell.tsx:200
+#: src/features/onboarding/components/onboarding-dialog.tsx:506
 #: src/features/pages/components/page-version-panel.tsx:88
 #: src/features/projects/components/add-project-dialog.tsx:692
 #: src/features/settings/components/personalization/memory-import-dialog.tsx:309
@@ -5908,7 +5912,7 @@ msgstr "Hecho para <0>flujos de trabajo reales.</0>"
 msgid "Built for expert developers and complex systems"
 msgstr "Creado para desarrolladores expertos y sistemas complejos"
 
-#: src/features/onboarding/components/onboarding-dialog.tsx:37
+#: src/features/onboarding/components/onboarding-dialog.tsx:45
 msgid "Built-in Canvas Editor"
 msgstr "Editor de lienzo integrado"
 
@@ -6604,6 +6608,7 @@ msgstr "chat"
 #: src/features/layout/components/sidebar-shortcut.tsx:79
 #: src/features/layout/components/workspace-switch.tsx:47
 #: src/features/layout/lib/dashboard-page-names.ts:20
+#: src/features/onboarding/components/onboarding-dialog.tsx:135
 #: src/features/settings/components/account/account-settings.tsx:355
 #: src/features/settings/components/chat/bots-settings.tsx:524
 #: src/features/settings/lib/settings-keywords.ts:33
@@ -6811,7 +6816,9 @@ msgstr "Las integraciones marcadas se ofrecen para configurar después de guarda
 msgid "Checked: {0}"
 msgstr "Comprobado: {0}"
 
-#: src/features/onboarding/components/setup-checklist.tsx:161
+#: src/features/code/components/git-host-step.tsx:25
+#: src/features/code/components/git-host-step.tsx:31
+#: src/features/onboarding/components/setup-checklist.tsx:176
 msgid "Checking"
 msgstr "Comprobando"
 
@@ -6956,7 +6963,7 @@ msgstr "Elige cómo se reparten los turnos: supervisor (un paso de enrutado elig
 msgid "Choose how you review this before you submit it."
 msgstr "Elige cómo revisas esto antes de enviarlo."
 
-#: src/features/code/components/code-workspace.tsx:48
+#: src/features/code/components/code-workspace.tsx:50
 msgid "Choose one on the left to start."
 msgstr "Elige uno a la izquierda para empezar."
 
@@ -7322,7 +7329,7 @@ msgid "Close"
 msgstr "Cerrar"
 
 #. placeholder {0}: titleOf(tabId)
-#: src/features/code/components/code-workspace.tsx:121
+#: src/features/code/components/code-workspace.tsx:153
 msgid "Close {0}"
 msgstr "Cerrar {0}"
 
@@ -7351,9 +7358,9 @@ msgstr "Cerrar historial"
 msgid "Close node search"
 msgstr "Cerrar búsqueda de nodos"
 
-#: src/features/code/components/code-workspace.tsx:73
-#: src/features/code/components/code-workspace.tsx:147
-#: src/features/code/components/code-workspace.tsx:150
+#: src/features/code/components/code-workspace.tsx:98
+#: src/features/code/components/code-workspace.tsx:179
+#: src/features/code/components/code-workspace.tsx:182
 msgid "Close pane"
 msgstr "Cerrar panel"
 
@@ -7414,12 +7421,13 @@ msgstr "Los modelos de Cloudflare Workers AI se ejecutan donde Cloudflare tenga 
 #: src/features/auth/components/device-code-parts.tsx:134
 #: src/features/canvas/canvas-panel.tsx:774
 #: src/features/chat/thread/composer-search-mode.tsx:57
-#: src/features/code/components/code-workspace.tsx:219
+#: src/features/code/components/code-workspace.tsx:257
 #: src/features/layout/components/workspace-switch.tsx:48
+#: src/features/onboarding/components/onboarding-dialog.tsx:141
 #: src/features/workflow/components/nodes/code-node.tsx:60
 #: src/features/workflow/types/index.ts:451
 #: src/features/workflow/types/index.ts:455
-#: src/routes/_shortcut/code/index.tsx:16
+#: src/routes/_shortcut/code/index.tsx:19
 msgid "Code"
 msgstr "Código"
 
@@ -7452,11 +7460,11 @@ msgstr "Tema de resaltado de código actualizado"
 msgid "Code is required"
 msgstr "El código es obligatorio"
 
-#: src/features/code/components/code-shell.tsx:136
+#: src/features/code/components/code-shell.tsx:142
 msgid "Code mode is not available for your account yet."
 msgstr "El modo de código aún no está disponible para tu cuenta."
 
-#: src/features/code/components/code-shell.tsx:151
+#: src/features/code/components/code-shell.tsx:169
 msgid "Code navigation"
 msgstr "Navegación de código"
 
@@ -7528,7 +7536,7 @@ msgstr "Ejecución del agente de programación completada"
 msgid "Coding agent run was not approved."
 msgstr "La ejecución del agente de programación no se aprobó."
 
-#: src/features/code/components/code-shell.tsx:110
+#: src/features/code/components/code-shell.tsx:112
 msgid "Coding agent runs"
 msgstr "Ejecuciones del agente de programación"
 
@@ -7537,11 +7545,12 @@ msgstr "Ejecuciones del agente de programación"
 msgid "Coding agents you can start on {0}"
 msgstr "Agentes de programación que puedes iniciar en {0}"
 
-#: src/features/onboarding/components/setup-checklist.tsx:164
+#: src/features/code/components/code-shell.tsx:183
+#: src/features/onboarding/components/setup-checklist.tsx:314
 msgid "Coding setup"
 msgstr "Configuración de programación"
 
-#: src/features/onboarding/components/setup-checklist.tsx:166
+#: src/features/onboarding/components/setup-checklist.tsx:226
 msgid "Coding setup steps"
 msgstr "Pasos de configuración de programación"
 
@@ -7887,11 +7896,11 @@ msgstr "Compara antes de decidirte"
 msgid "Compare concepts across FLUX, Runway, and Stable Diffusion. Pick the best style, not the only option."
 msgstr "Compara conceptos en FLUX, Runway y Stable Diffusion. Elige el mejor estilo, no la única opción."
 
-#: src/features/onboarding/components/onboarding-dialog.tsx:74
+#: src/features/onboarding/components/onboarding-dialog.tsx:84
 msgid "Compare how different AI models explain quantum computing to a beginner."
 msgstr "Compara cómo explican distintos modelos de IA la computación cuántica a un principiante."
 
-#: src/features/onboarding/components/onboarding-dialog.tsx:73
+#: src/features/onboarding/components/onboarding-dialog.tsx:83
 msgid "Compare models"
 msgstr "Comparar modelos"
 
@@ -8226,7 +8235,14 @@ msgstr "Conecta {label} para ver aquí lo que necesita tu revisión."
 msgid "Connect a bot you own to a messaging app and message your agent from your phone. Messages from the app have their own pairing and rate-limit checks, then land in the same chat history as your web chats."
 msgstr "Conecta un bot de tu propiedad a una app de mensajería y escribe a tu agente desde el móvil. Los mensajes de la app pasan sus propias comprobaciones de emparejamiento y límite de velocidad, y luego llegan al mismo historial de chat que tus chats web."
 
-#: src/features/code/components/code-shell.tsx:97
+#: src/features/code/components/git-host-step.tsx:15
+#: src/features/code/components/git-host-step.tsx:54
+#: src/features/code/components/git-host-step.tsx:60
+msgid "Connect a Git host"
+msgstr "Conectar un host de Git"
+
+#: src/features/code/components/code-shell.tsx:99
+#: src/features/code/components/git-host-step.tsx:35
 msgid "Connect a Git host to review pull requests here."
 msgstr "Conecta un host de Git para revisar aquí pull requests."
 
@@ -9134,7 +9150,8 @@ msgstr "No se pudo cambiar el modo de permisos. Inténtalo de nuevo."
 msgid "Could not change where this device is offered."
 msgstr "No se pudo cambiar dónde se ofrece este dispositivo."
 
-#: src/features/onboarding/components/setup-checklist.tsx:161
+#: src/features/code/components/git-host-step.tsx:27
+#: src/features/onboarding/components/setup-checklist.tsx:176
 msgid "Could not check"
 msgstr "No se pudo comprobar"
 
@@ -9354,7 +9371,7 @@ msgstr "No se pudieron cargar los datos de facturación de tu organización. Int
 msgid "Could not load your roles."
 msgstr "No se pudieron cargar tus roles."
 
-#: src/features/onboarding/components/setup-checklist.tsx:230
+#: src/features/onboarding/components/setup-checklist.tsx:287
 msgid "Could not load your saved choices, so Skip and Resume are off until it is read again."
 msgstr "No se pudieron cargar tus opciones guardadas, así que Omitir y Reanudar están desactivados hasta que se lean de nuevo."
 
@@ -9434,7 +9451,7 @@ msgstr "No se pudo leer la lista pegada"
 msgid "Could not read what blocks {name}. Try again"
 msgstr "No se pudo leer qué bloquea {name}. Reintentar"
 
-#: src/features/onboarding/components/setup-checklist.tsx:216
+#: src/features/onboarding/components/setup-checklist.tsx:272
 msgid "Could not read your devices, so the steps cannot be checked yet. The links still work."
 msgstr "No se pudieron leer tus dispositivos, así que los pasos aún no se pueden comprobar. Los enlaces funcionan igualmente."
 
@@ -9476,8 +9493,8 @@ msgid "Could not retry. Please try again."
 msgstr "No se pudo reintentar. Inténtalo de nuevo."
 
 #: src/features/chat/goal/pinned-goal.tsx:155
-#: src/features/onboarding/components/setup-checklist.tsx:99
-#: src/features/onboarding/components/setup-checklist.tsx:180
+#: src/features/onboarding/components/setup-checklist.tsx:114
+#: src/features/onboarding/components/setup-checklist.tsx:236
 msgid "Could not save that choice. Try again."
 msgstr "No se pudo guardar esa opción. Inténtalo de nuevo."
 
@@ -9810,7 +9827,7 @@ msgstr "Crear chat de grupo"
 msgid "Create guest link"
 msgstr "Crear enlace de invitado"
 
-#: src/features/onboarding/components/onboarding-dialog.tsx:39
+#: src/features/onboarding/components/onboarding-dialog.tsx:47
 msgid "Create Images and Videos"
 msgstr "Crea imágenes y videos"
 
@@ -11755,9 +11772,10 @@ msgstr "No usar tus instrucciones predeterminadas en este proyecto"
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx:120
 #: src/features/chat/thread/host-activity.tsx:78
 #: src/features/chat/thread/host-activity.tsx:133
+#: src/features/code/components/git-host-step.tsx:29
 #: src/features/coding-agents/components/coding-agent-run-view.tsx:184
 #: src/features/devices/components/devices-settings.tsx:454
-#: src/features/onboarding/components/setup-checklist.tsx:135
+#: src/features/onboarding/components/setup-checklist.tsx:150
 #: src/features/skills/components/bundle-import-dialog.tsx:253
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx:65
 #: src/features/sub-agents/components/worker-run-log.tsx:29
@@ -11803,7 +11821,7 @@ msgstr "descargar"
 #: src/features/auth/components/settings/two-factor/backup-codes-dialog.tsx:82
 #: src/features/canvas/canvas-panel.tsx:815
 #: src/features/canvas/canvas-panel.tsx:832
-#: src/features/download/components/download-page.tsx:153
+#: src/features/download/components/download-page.tsx:156
 #: src/features/skills/components/bundle-export-dialog.tsx:227
 #: src/features/workflow/components/nodes/node-expand-modal.tsx:300
 #: src/features/workflow/components/nodes/node-expand-modal.tsx:303
@@ -11942,7 +11960,7 @@ msgstr "Descargar documento de Word"
 msgid "Downloading..."
 msgstr "Descargando..."
 
-#: src/features/download/components/download-page.tsx:163
+#: src/features/download/components/download-page.tsx:166
 msgid "Downloads open the GitHub releases page. If no installers are listed there yet, the desktop release has not been published."
 msgstr "Las descargas abren la página de versiones de GitHub. Si aún no aparecen instaladores allí, la versión de escritorio no se ha publicado."
 
@@ -16345,7 +16363,7 @@ msgstr "Genera un guion gráfico para un documental corto"
 msgid "Generate a video from a text description"
 msgstr "Genera un video a partir de una descripción de texto"
 
-#: src/features/onboarding/components/onboarding-dialog.tsx:68
+#: src/features/onboarding/components/onboarding-dialog.tsx:78
 msgid "Generate an image"
 msgstr "Genera una imagen"
 
@@ -16357,7 +16375,7 @@ msgstr "Genera una imagen a partir de un prompt de texto"
 msgid "Generate an image from a text prompt and upscale it to 4x"
 msgstr "Genera una imagen a partir de un prompt de texto y amplíala a 4x"
 
-#: src/features/onboarding/components/onboarding-dialog.tsx:69
+#: src/features/onboarding/components/onboarding-dialog.tsx:79
 msgid "Generate an image of a cozy reading nook with warm lighting and plants."
 msgstr "Genera una imagen de un rincón de lectura acogedor con luz cálida y plantas."
 
@@ -16386,13 +16404,17 @@ msgstr "Generar imagen"
 msgid "Generate Image"
 msgstr "Generar imagen"
 
+#: src/features/onboarding/components/onboarding-dialog.tsx:46
+msgid "Generate images and videos with leading image and video models, all from the same chat."
+msgstr "Genera imágenes y vídeos con los principales modelos de imagen y vídeo, todo desde el mismo chat."
+
 #: src/features/workflow/templates/index.ts:307
 msgid "Generate images with consistent character appearance"
 msgstr "Genera imágenes con una apariencia de personaje coherente"
 
 #: src/features/onboarding/components/onboarding-dialog.tsx:38
-msgid "Generate images with FLUX and Stable Diffusion, create videos with Runway and Luma — all from the same chat."
-msgstr "Genera imágenes con FLUX y Stable Diffusion, crea videos con Runway y Luma, todo desde el mismo chat."
+#~ msgid "Generate images with FLUX and Stable Diffusion, create videos with Runway and Luma — all from the same chat."
+#~ msgstr "Genera imágenes con FLUX y Stable Diffusion, crea videos con Runway y Luma, todo desde el mismo chat."
 
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx:213
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx:217
@@ -16697,7 +16719,7 @@ msgstr "Ir al mensaje: {snippet}"
 msgid "Go to next page"
 msgstr "Ir a la página siguiente"
 
-#: src/features/onboarding/components/setup-checklist.tsx:125
+#: src/features/onboarding/components/setup-checklist.tsx:140
 msgid "Go to pairing"
 msgstr "Ir al emparejamiento"
 
@@ -16713,7 +16735,7 @@ msgstr "Ir a Prompts"
 msgid "Go to reply"
 msgstr "Ir a la respuesta"
 
-#: src/features/onboarding/components/setup-checklist.tsx:130
+#: src/features/onboarding/components/setup-checklist.tsx:145
 msgid "Go to servers"
 msgstr "Ir a los servidores"
 
@@ -16738,7 +16760,7 @@ msgid "Go to slide {slideNumber}"
 msgstr "Ir a la diapositiva {slideNumber}"
 
 #. placeholder {0}: index + 1
-#: src/features/onboarding/components/onboarding-dialog.tsx:362
+#: src/features/onboarding/components/onboarding-dialog.tsx:474
 msgid "Go to step {0}"
 msgstr "Ir al paso {0}"
 
@@ -17332,7 +17354,7 @@ msgstr "¡Hola, {0}! ¿Qué te gustaría hacer hoy?"
 msgid "Help"
 msgstr "Ayuda"
 
-#: src/features/onboarding/components/onboarding-dialog.tsx:64
+#: src/features/onboarding/components/onboarding-dialog.tsx:74
 msgid "Help me write a professional email to introduce myself to a new team."
 msgstr "Ayúdame a escribir un correo profesional para presentarme a un equipo nuevo."
 
@@ -17347,6 +17369,10 @@ msgstr "Ayuda a la IA a entenderte mejor compartiendo información sobre ti. Est
 #: src/features/marketing/use-cases/visuals/messaging-visual.tsx:45
 msgid "Here is a summary, with the open items first."
 msgstr "Aquí tienes un resumen, con los asuntos pendientes primero."
+
+#: src/features/onboarding/components/onboarding-dialog.tsx:48
+msgid "Here is what coding agents need. Skip any step and finish it later on the Code page."
+msgstr "Esto es lo que necesitan los agentes de programación. Omite cualquier paso y termínalo más tarde en la página Código."
 
 #: src/features/appearance/components/appearance-controls.tsx:289
 msgid "Here they are: planning, budget and next steps."
@@ -17663,11 +17689,11 @@ msgid "Horizontal Strips"
 msgstr "Franjas horizontales"
 
 #. placeholder {0}: host.name
-#: src/features/code/components/code-workspace.tsx:87
+#: src/features/code/components/code-workspace.tsx:119
 msgid "Host: {0}"
 msgstr "Host: {0}"
 
-#: src/features/code/components/code-shell.tsx:58
+#: src/features/code/components/code-shell.tsx:60
 msgid "Hosts"
 msgstr "Hosts"
 
@@ -17701,6 +17727,10 @@ msgstr "Pasa el cursor sobre un día, o enfoca el gráfico y usa las flechas del
 #: src/features/chat/thread/thread-welcome.tsx:30
 msgid "How can I help you today?"
 msgstr "¿En qué puedo ayudarte hoy?"
+
+#: src/features/onboarding/components/onboarding-dialog.tsx:146
+msgid "How do you want to start?"
+msgstr "¿Cómo quieres empezar?"
 
 #. placeholder {0}: model.name
 #. placeholder {1}: copy.comparisonNoun
@@ -18659,15 +18689,15 @@ msgstr "instalar"
 msgid "Install"
 msgstr "Instalar"
 
-#: src/features/onboarding/components/setup-checklist.tsx:122
+#: src/features/onboarding/components/setup-checklist.tsx:137
 msgid "Install a coding agent"
 msgstr "Instalar un agente de programación"
 
-#: src/features/onboarding/components/setup-checklist.tsx:121
+#: src/features/onboarding/components/setup-checklist.tsx:136
 msgid "Install a coding agent in the Neore desktop app and approve it for a folder on a paired computer. The install happens in the desktop window, not here."
 msgstr "Instala un agente de programación en la app de escritorio de Neore y autorízalo para una carpeta de un ordenador emparejado. La instalación se hace en la ventana de escritorio, no aquí."
 
-#: src/features/download/components/download-page.tsx:121
+#: src/features/download/components/download-page.tsx:124
 msgid "Install Neore as an app"
 msgstr "Instalar Neore como aplicación"
 
@@ -19171,7 +19201,7 @@ msgstr "hace un momento"
 msgid "Just now"
 msgstr "Justo ahora"
 
-#: src/features/onboarding/components/onboarding-dialog.tsx:416
+#: src/features/onboarding/components/onboarding-dialog.tsx:403
 msgid "Just start chatting"
 msgstr "Empieza a chatear"
 
@@ -19920,7 +19950,7 @@ msgstr "Permite que el agente use archivos, un terminal y servidores MCP locales
 msgid "Let the agent work on a server you reach over SSH, with your own SSH client and keys. Neore asks you to trust the server's key the first time, and every action asks you on this computer before it is sent. The server holds no secret of yours."
 msgstr "Deja que el agente trabaje en un servidor al que accedes por SSH, con tu propio cliente SSH y tus claves. Neore te pide que confíes en la clave del servidor la primera vez, y cada acción te lo pregunta en este ordenador antes de enviarse. El servidor no guarda ningún secreto tuyo."
 
-#: src/features/onboarding/components/setup-checklist.tsx:131
+#: src/features/onboarding/components/setup-checklist.tsx:146
 msgid "Let the agent work on a server you reach over SSH. Needs a paired computer, and the form to add one is in the desktop app."
 msgstr "Deja que el agente trabaje en un servidor al que accedes por SSH. Necesita un ordenador emparejado, y el formulario para añadirlo está en la app de escritorio."
 
@@ -20380,8 +20410,8 @@ msgstr "Cargando detalles del nodo..."
 msgid "Loading older messages..."
 msgstr "Cargando mensajes anteriores..."
 
-#: src/features/onboarding/components/onboarding-dialog.tsx:285
-#: src/features/onboarding/components/onboarding-dialog.tsx:288
+#: src/features/onboarding/components/onboarding-dialog.tsx:379
+#: src/features/onboarding/components/onboarding-dialog.tsx:382
 msgid "Loading onboarding"
 msgstr "Cargando la introducción"
 
@@ -20561,7 +20591,8 @@ msgstr "Cargando..."
 #: src/features/auth/components/device-approval.tsx:349
 #: src/features/chat/thread/memory-usage-action.tsx:46
 #: src/features/chat/thread/request-secret-prompt.tsx:478
-#: src/features/code/components/code-workspace.tsx:90
+#: src/features/code/components/code-workspace.tsx:105
+#: src/features/code/components/code-workspace.tsx:122
 #: src/features/pages/components/public-page-view.tsx:66
 #: src/features/settings/components/chat/bots-settings.tsx:468
 #: src/features/settings/components/personalization/memory-item.tsx:129
@@ -22878,7 +22909,7 @@ msgstr "Neore Gateway es compatible con OpenAI (GPT-4o, o1, o3, DALL-E), Google 
 msgid "Neore includes 30+ models: GPT-4, Claude, Gemini, and DeepSeek for chat. FLUX, Imagen, Stable Diffusion, and Recraft for images. Runway, Luma, Kling, and Pika for video. Switch between any of them mid-conversation."
 msgstr "Neore incluye más de 30 modelos: GPT-4, Claude, Gemini y DeepSeek para chatear; FLUX, Imagen, Stable Diffusion y Recraft para imágenes; Runway, Luma, Kling y Pika para vídeo. Cambia entre cualquiera de ellos en mitad de una conversación."
 
-#: src/features/download/components/download-page.tsx:105
+#: src/features/download/components/download-page.tsx:107
 msgid "Neore is installed on this device."
 msgstr "Neore está instalado en este dispositivo."
 
@@ -23197,7 +23228,7 @@ msgstr "Imagen hero de newsletter"
 #: ../../packages/ui/src/components/pagination.tsx:52
 #: ../../packages/ui/src/components/spreadsheet/csv-renderer.tsx:342
 #: ../../packages/ui/src/components/spreadsheet/xlsx-renderer.tsx:656
-#: src/features/onboarding/components/onboarding-dialog.tsx:416
+#: src/features/onboarding/components/onboarding-dialog.tsx:528
 msgid "Next"
 msgstr "Siguiente"
 
@@ -23730,7 +23761,7 @@ msgstr "No se encontraron páginas. Exporta desde Notion como «Markdown & CSV»
 msgid "No pages yet."
 msgstr "Aún no hay páginas."
 
-#: src/features/code/components/code-shell.tsx:61
+#: src/features/code/components/code-shell.tsx:63
 msgid "No paired computer yet."
 msgstr "Aún no hay ningún ordenador emparejado."
 
@@ -24443,7 +24474,7 @@ msgstr "Solo se ofrece en chats que pertenecen a los proyectos de arriba. Se apl
 msgid "Official"
 msgstr "Oficial"
 
-#: src/features/code/components/code-shell.tsx:81
+#: src/features/code/components/code-shell.tsx:83
 #: src/features/code/components/host-details.tsx:32
 #: src/features/devices/components/devices-settings.tsx:382
 #: src/routes/admin/gateway/index.tsx:37
@@ -24560,19 +24591,23 @@ msgstr "Opción on-premise"
 msgid "Onboarding"
 msgstr "Introducción"
 
-#: src/features/onboarding/components/onboarding-dialog.tsx:253
+#: src/features/onboarding/components/onboarding-dialog.tsx:347
 msgid "Onboarding complete"
 msgstr "Introducción completada"
 
-#: src/features/onboarding/components/onboarding-dialog.tsx:272
+#: src/features/onboarding/components/onboarding-dialog.tsx:366
 msgid "Onboarding complete. Redirecting to chat."
 msgstr "Introducción completada. Redirigiendo al chat."
 
-#: src/features/onboarding/components/onboarding-dialog.tsx:316
+#: src/features/onboarding/components/onboarding-dialog.tsx:366
+msgid "Onboarding complete. Redirecting to Code."
+msgstr "Introducción completada. Redirigiendo a Código."
+
+#: src/features/onboarding/components/onboarding-dialog.tsx:421
 msgid "Onboarding progress"
 msgstr "Progreso de la introducción"
 
-#: src/features/onboarding/components/onboarding-dialog.tsx:358
+#: src/features/onboarding/components/onboarding-dialog.tsx:470
 msgid "Onboarding steps"
 msgstr "Pasos de la introducción"
 
@@ -24580,7 +24615,7 @@ msgstr "Pasos de la introducción"
 msgid "Onboarding will restart on your next visit to chat."
 msgstr "La introducción se reiniciará en tu próxima visita al chat."
 
-#: src/features/onboarding/components/onboarding-dialog.tsx:312
+#: src/features/onboarding/components/onboarding-dialog.tsx:410
 msgid "Onboarding wizard"
 msgstr "Asistente de introducción"
 
@@ -24660,7 +24695,7 @@ msgstr "Una suscripción. <0>Todos los modelos.</0>"
 msgid "One workspace for 30+ AI models. Chat, generate images, create videos, write documents, and run code — one account, one price."
 msgstr "Un espacio de trabajo para más de 30 modelos de IA. Chatea, genera imágenes, crea videos, escribe documentos y ejecuta código: una cuenta, un precio."
 
-#: src/features/onboarding/components/onboarding-dialog.tsx:42
+#: src/features/onboarding/components/onboarding-dialog.tsx:52
 msgid "One workspace for chat, images, video, documents, and code. 30+ AI models, one subscription."
 msgstr "Un espacio de trabajo para chat, imágenes, video, documentos y código. Más de 30 modelos de IA, una suscripción."
 
@@ -24680,7 +24715,7 @@ msgstr "La contraseña de un solo uso no es válida"
 msgid "One-time password is required"
 msgstr "La contraseña de un solo uso es obligatoria"
 
-#: src/features/code/components/code-shell.tsx:81
+#: src/features/code/components/code-shell.tsx:83
 #: src/features/code/components/host-details.tsx:32
 #: src/features/devices/components/devices-settings.tsx:382
 msgid "Online"
@@ -24901,6 +24936,10 @@ msgstr "Abrir como página"
 msgid "Open chat"
 msgstr "Abrir chat"
 
+#: src/features/onboarding/components/onboarding-dialog.tsx:403
+msgid "Open Code"
+msgstr "Abrir Código"
+
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx:75
 msgid "Open command palette"
 msgstr "Abrir paleta de comandos"
@@ -24909,7 +24948,8 @@ msgstr "Abrir paleta de comandos"
 msgid "Open connectors"
 msgstr "Abrir conectores"
 
-#: src/features/code/components/code-shell.tsx:99
+#: src/features/code/components/code-shell.tsx:101
+#: src/features/code/components/git-host-step.tsx:59
 msgid "Open Connectors"
 msgstr "Abrir conectores"
 
@@ -25090,7 +25130,7 @@ msgstr "Flexibilidad del código abierto"
 msgid "Open source foundation with broad community support"
 msgstr "Base de código abierto con amplio apoyo de la comunidad"
 
-#: src/features/code/components/code-workspace.tsx:102
+#: src/features/code/components/code-workspace.tsx:134
 msgid "Open tabs"
 msgstr "Pestañas abiertas"
 
@@ -25613,7 +25653,7 @@ msgstr "O obtén desde un enlace"
 msgid "Or from a terminal:"
 msgstr "O desde una terminal:"
 
-#: src/features/download/components/download-page.tsx:112
+#: src/features/download/components/download-page.tsx:115
 msgid "Or install Neore in this browser. It then opens in its own window, like an app."
 msgstr "O instala Neore en este navegador. Así se abre en su propia ventana, como una aplicación."
 
@@ -25972,15 +26012,15 @@ msgstr "Páginas compartidas contigo"
 msgid "Paint over the areas you want to edit. White regions will be regenerated, dark regions will be preserved."
 msgstr "Pinta sobre las áreas que quieres editar. Las regiones blancas se regenerarán y las oscuras se conservarán."
 
-#: src/features/onboarding/components/setup-checklist.tsx:127
+#: src/features/onboarding/components/setup-checklist.tsx:142
 msgid "Pair a computer"
 msgstr "Emparejar un ordenador"
 
-#: src/features/onboarding/components/setup-checklist.tsx:126
+#: src/features/onboarding/components/setup-checklist.tsx:141
 msgid "Pair a computer in the Neore desktop app so agents can work on your files. You confirm the pairing on that computer, and the step is done once any computer is paired with your account."
 msgstr "Empareja un ordenador en la app de escritorio de Neore para que los agentes puedan trabajar con tus archivos. Confirmas el emparejamiento en ese ordenador, y el paso queda completo cuando cualquier ordenador esté emparejado con tu cuenta."
 
-#: src/features/code/components/code-shell.tsx:63
+#: src/features/code/components/code-shell.tsx:65
 msgid "Pair one in Settings"
 msgstr "Empareja uno en Ajustes"
 
@@ -26025,8 +26065,8 @@ msgid "Panama"
 msgstr "Panamá"
 
 #. placeholder {0}: index + 1
-#: src/features/code/components/code-workspace.tsx:70
 #: src/features/code/components/code-workspace.tsx:95
+#: src/features/code/components/code-workspace.tsx:127
 msgid "Pane {0}"
 msgstr "Panel {0}"
 
@@ -26508,7 +26548,7 @@ msgstr "fotorrealismo"
 msgid "Pick a dataset"
 msgstr "Elige un conjunto de datos"
 
-#: src/features/code/components/code-workspace.tsx:45
+#: src/features/code/components/code-workspace.tsx:47
 msgid "Pick a host or a pull request"
 msgstr "Elige un host o una pull request"
 
@@ -26532,7 +26572,7 @@ msgstr "Elige una habilidad"
 msgid "Pick a skill to evaluate."
 msgstr "Elige una habilidad para evaluar."
 
-#: src/features/onboarding/components/onboarding-dialog.tsx:43
+#: src/features/onboarding/components/onboarding-dialog.tsx:53
 msgid "Pick a starting point or jump straight into chat."
 msgstr "Elige un punto de partida o ve directamente al chat."
 
@@ -27925,7 +27965,7 @@ msgid "Pull request settings updated"
 msgstr "Ajustes de pull requests actualizados"
 
 #: src/features/chat/sidebar/thread-context.tsx:93
-#: src/features/code/components/code-shell.tsx:95
+#: src/features/code/components/code-shell.tsx:97
 #: src/features/develop/components/thread-pull-requests.tsx:375
 msgid "Pull requests"
 msgstr "Pull requests"
@@ -28304,7 +28344,7 @@ msgstr "Solo lectura"
 msgid "Read the docs"
 msgstr "Lee la documentación"
 
-#: src/features/onboarding/components/setup-checklist.tsx:120
+#: src/features/onboarding/components/setup-checklist.tsx:135
 msgid "Read the guide"
 msgstr "Leer la guía"
 
@@ -29499,7 +29539,7 @@ msgstr "investigación"
 msgid "Research"
 msgstr "Investigación"
 
-#: src/features/onboarding/components/onboarding-dialog.tsx:78
+#: src/features/onboarding/components/onboarding-dialog.tsx:88
 msgid "Research a topic"
 msgstr "Investiga un tema"
 
@@ -29507,7 +29547,7 @@ msgstr "Investiga un tema"
 msgid "Research a topic in depth..."
 msgstr "Investiga un tema en profundidad..."
 
-#: src/features/onboarding/components/onboarding-dialog.tsx:79
+#: src/features/onboarding/components/onboarding-dialog.tsx:89
 msgid "Research the latest developments in renewable energy storage technology."
 msgstr "Investiga los últimos avances en tecnología de almacenamiento de energía renovable."
 
@@ -29597,7 +29637,7 @@ msgstr "Cambiar el tamaño de la columna {label}"
 msgid "Resize chats {index} and {next}"
 msgstr "Redimensionar chats {index} y {next}"
 
-#: src/features/code/components/code-workspace.tsx:241
+#: src/features/code/components/code-workspace.tsx:291
 msgid "Resize panes"
 msgstr "Redimensionar paneles"
 
@@ -29699,7 +29739,7 @@ msgid "Result not delivered"
 msgstr "Resultado no entregado"
 
 #: src/features/chat/thread/rate-limit-pause-notice.tsx:149
-#: src/features/onboarding/components/setup-checklist.tsx:202
+#: src/features/onboarding/components/setup-checklist.tsx:257
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx:157
 msgid "Resume"
 msgstr "Reanudar"
@@ -29763,9 +29803,10 @@ msgstr "reintentar"
 #: src/features/chat/thread/chat-error.tsx:64
 #: src/features/chat/thread/request-secret-prompt.tsx:475
 #: src/features/chat/translation/message-translation.tsx:88
+#: src/features/code/components/git-host-step.tsx:53
 #: src/features/devices/components/devices-settings.tsx:308
 #: src/features/local-models/components/ollama-model-manager.tsx:188
-#: src/features/onboarding/components/setup-checklist.tsx:238
+#: src/features/onboarding/components/setup-checklist.tsx:296
 #: src/features/settings/components/chat/agent-settings.tsx:213
 #: src/features/settings/components/chat/bot-tool-selection.tsx:495
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx:485
@@ -29790,7 +29831,7 @@ msgstr "Reintentar en {retryAfterMinutes} min"
 msgid "Retry now"
 msgstr "Reintentar ahora"
 
-#: src/features/onboarding/components/setup-checklist.tsx:224
+#: src/features/onboarding/components/setup-checklist.tsx:281
 msgid "Retry the device check"
 msgstr "Reintentar la comprobación del dispositivo"
 
@@ -30304,7 +30345,7 @@ msgstr "Se ejecuta una vez y luego se desactiva solo. Para una hora repetida, us
 msgid "Runs when a webhook is received, on {0}. You get a new signing secret and URL for it."
 msgstr "Se ejecuta cuando se recibe un webhook, en {0}. Obtienes un nuevo secreto de firma y una URL para él."
 
-#: src/features/code/components/code-shell.tsx:112
+#: src/features/code/components/code-shell.tsx:114
 msgid "Runs you start from a chat appear here."
 msgstr "Las ejecuciones que inicies desde un chat aparecen aquí."
 
@@ -31705,6 +31746,18 @@ msgstr "Configura una nueva ejecución automatizada de un agente"
 msgid "Set up a webhook"
 msgstr "Configurar un webhook"
 
+#: src/features/onboarding/components/onboarding-dialog.tsx:49
+msgid "Set up coding"
+msgstr "Configurar los agentes de programación"
+
+#: src/features/onboarding/components/onboarding-dialog.tsx:138
+msgid "Set up coding agents on your computers."
+msgstr "Configura agentes de programación en tus ordenadores."
+
+#: src/features/onboarding/components/setup-checklist.tsx:311
+msgid "Set up coding agents on your own machines. Skip any step and come back later."
+msgstr "Configura agentes de programación en tus propias máquinas. Omite cualquier paso y vuelve más tarde."
+
 #: src/features/marketing/components/tutorials-page.tsx:88
 msgid "Set up triggers to automate tasks on a schedule, via webhooks, or in response to events."
 msgstr "Configura disparadores para automatizar tareas de forma programada, mediante webhooks o en respuesta a eventos."
@@ -32452,8 +32505,8 @@ msgstr "No se pudieron cargar las habilidades. Aún puedes reenviar sin una."
 msgid "Skills views"
 msgstr "Vistas de habilidades"
 
-#: src/features/onboarding/components/onboarding-dialog.tsx:404
-#: src/features/onboarding/components/setup-checklist.tsx:202
+#: src/features/onboarding/components/onboarding-dialog.tsx:516
+#: src/features/onboarding/components/setup-checklist.tsx:257
 msgid "Skip"
 msgstr "Omitir"
 
@@ -32469,13 +32522,13 @@ msgstr "Omitir preguntas"
 msgid "Skip to content"
 msgstr "Saltar al contenido"
 
-#: src/features/onboarding/components/onboarding-dialog.tsx:399
+#: src/features/onboarding/components/onboarding-dialog.tsx:511
 msgid "Skip tour"
 msgstr "Omitir recorrido"
 
 #: src/features/develop/components/checks-tab.tsx:81
 #: src/features/evals/components/run-detail.tsx:36
-#: src/features/onboarding/components/setup-checklist.tsx:135
+#: src/features/onboarding/components/setup-checklist.tsx:150
 #: src/features/settings/components/chat/trigger-settings.tsx:182
 msgid "Skipped"
 msgstr "Omitido"
@@ -33025,8 +33078,8 @@ msgstr "Gastado {0} de un límite de {1}."
 msgid "Split cell"
 msgstr "Dividir celda"
 
-#: src/features/code/components/code-workspace.tsx:135
-#: src/features/code/components/code-workspace.tsx:139
+#: src/features/code/components/code-workspace.tsx:167
+#: src/features/code/components/code-workspace.tsx:171
 msgid "Split right"
 msgstr "Dividir a la derecha"
 
@@ -33322,7 +33375,7 @@ msgstr "Iniciar prueba"
 msgid "Start writing..."
 msgstr "Empieza a escribir..."
 
-#: src/features/onboarding/components/onboarding-dialog.tsx:44
+#: src/features/onboarding/components/onboarding-dialog.tsx:54
 msgid "Start Your First Chat"
 msgstr "Empieza tu primer chat"
 
@@ -33470,7 +33523,7 @@ msgid "Steering:"
 msgstr "Indicaciones:"
 
 #. placeholder {0}: currentIndex + 1
-#: src/features/onboarding/components/onboarding-dialog.tsx:354
+#: src/features/onboarding/components/onboarding-dialog.tsx:466
 msgid "Step {0} of {totalSteps}: {title}"
 msgstr "Paso {0} de {totalSteps}: {title}"
 
@@ -34491,6 +34544,10 @@ msgstr "No se puede tomar el control mientras suplantas a otra cuenta."
 #: ../../packages/chat-ui/src/chat/message-content.tsx:729
 msgid "Taking screenshot..."
 msgstr "Haciendo captura de pantalla..."
+
+#: src/features/onboarding/components/onboarding-dialog.tsx:132
+msgid "Talk to any model and make images and documents."
+msgstr "Habla con cualquier modelo y crea imágenes y documentos."
 
 #: src/features/marketing/components/gateway-landing-page.tsx:859
 #: src/features/marketing/components/landing-page.tsx:1097
@@ -37252,7 +37309,7 @@ msgstr "Las conversaciones conservan todo tu historial. Ramifica ideas, fija los
 msgid "Threads working on this {requestNoun}"
 msgstr "Hilos que trabajan en este {requestNoun}"
 
-#: src/features/onboarding/components/setup-checklist.tsx:164
+#: src/features/onboarding/components/setup-checklist.tsx:312
 msgid "Three steps to use coding agents on your own machines. Skip any of them and come back later."
 msgstr "Tres pasos para usar agentes de programación en tus propios equipos. Omite cualquiera y vuelve más tarde."
 
@@ -37351,12 +37408,13 @@ msgid "to {0}"
 msgstr "en {0}"
 
 #: src/features/chat/thread/host-activity.tsx:81
-#: src/features/onboarding/components/setup-checklist.tsx:135
+#: src/features/code/components/git-host-step.tsx:22
+#: src/features/onboarding/components/setup-checklist.tsx:150
 #: src/features/tasks/components/task-status.tsx:21
 msgid "To do"
 msgstr "Por hacer"
 
-#: src/features/download/components/download-page.tsx:128
+#: src/features/download/components/download-page.tsx:131
 msgid "To install Neore on iPhone or iPad, tap Share in Safari, then Add to Home Screen."
 msgstr "Para instalar Neore en el iPhone o iPad, toca Compartir en Safari y después “Añadir a pantalla de inicio”."
 
@@ -39034,6 +39092,10 @@ msgstr "Úsala desde un cliente MCP"
 msgid "Use lowercase letters, numbers and single hyphens only"
 msgstr "Usa solo letras minúsculas, números y guiones simples"
 
+#: src/features/onboarding/components/onboarding-dialog.tsx:51
+msgid "Use models from many providers in a single conversation. Switch models mid-thread to compare answers."
+msgstr "Usa modelos de muchos proveedores en una sola conversación. Cambia de modelo a mitad del hilo para comparar respuestas."
+
 #: src/features/chat/thread/media-gallery-view.tsx:641
 msgid "Use Original Prompt"
 msgstr "Usar prompt original"
@@ -40247,8 +40309,8 @@ msgstr "Grosor"
 msgid "Welcome back"
 msgstr "Bienvenido de nuevo"
 
-#: src/features/onboarding/components/onboarding-dialog.tsx:45
-#: src/features/onboarding/components/onboarding-dialog.tsx:311
+#: src/features/onboarding/components/onboarding-dialog.tsx:55
+#: src/features/onboarding/components/onboarding-dialog.tsx:408
 msgid "Welcome to Neore"
 msgstr "Te damos la bienvenida a Neore"
 
@@ -40738,7 +40800,7 @@ msgstr "Vuelve a escribirla"
 msgid "Write long-form content alongside chat"
 msgstr "Escribe contenido extenso junto al chat"
 
-#: src/features/onboarding/components/onboarding-dialog.tsx:36
+#: src/features/onboarding/components/onboarding-dialog.tsx:44
 msgid "Write long-form content in a side-by-side canvas editor. Go from chat to finished document without switching tools."
 msgstr "Escribe contenido extenso en un editor de lienzo lateral. Pasa del chat al documento terminado sin cambiar de herramienta."
 
@@ -40746,7 +40808,7 @@ msgstr "Escribe contenido extenso en un editor de lienzo lateral. Pasa del chat 
 msgid "Write some code for me..."
 msgstr "Escríbeme algo de código..."
 
-#: src/features/onboarding/components/onboarding-dialog.tsx:63
+#: src/features/onboarding/components/onboarding-dialog.tsx:73
 msgid "Write something"
 msgstr "Escribe algo"
 
@@ -41131,7 +41193,7 @@ msgstr "Necesitarás una app de autenticación como Google Authenticator o Authy
 msgid "You're all caught up."
 msgstr "Estás al día."
 
-#: src/features/onboarding/components/onboarding-dialog.tsx:269
+#: src/features/onboarding/components/onboarding-dialog.tsx:363
 msgid "You're all set!"
 msgstr "¡Todo listo!"
 
