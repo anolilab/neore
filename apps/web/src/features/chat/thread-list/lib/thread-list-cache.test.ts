@@ -245,8 +245,10 @@ describe("thread list cache", () => {
     it("keeps what a row's model line reads, Auto and the agent's model, across a reload", () => {
         const list = listFor("alice");
 
-        list.threads.page.push({ ...list.threads.page[0], _id: "t8", activeAgent: { model: "acme/agent-model", name: "Ada" }, autoModel: false } as never);
-        list.threads.page.push({ ...list.threads.page[0], _id: "t7", autoModel: true } as never);
+        list.threads.page.push(
+            { ...list.threads.page[0], _id: "t8", activeAgent: { model: "acme/agent-model", name: "Ada" }, autoModel: false } as never,
+            { ...list.threads.page[0], _id: "t7", autoModel: true } as never,
+        );
         writeThreadListCache("alice", list);
 
         const stored = readThreadListCache("alice");
