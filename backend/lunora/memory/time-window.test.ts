@@ -335,6 +335,9 @@ describe("timeWindowOf", () => {
         expect(windowOf("what did the 2026-QA review find in May")).toEqual(["2026-05-01", "2026-05-31"]);
         expect(windowOf("ticket 2026-13 is due in May")).toEqual(["2026-05-01", "2026-05-31"]);
         expect(windowOf("the 2026-12-QA review in May")).toEqual(["2026-05-01", "2026-05-31"]);
+        // A pasted timestamp is its day.
+        expect(windowOf("what is on 2026-12-03T10:00")).toEqual(["2026-12-03", "2026-12-03"]);
+        expect(windowOf("the call at 2026-12-03T10:00:00Z")).toEqual(["2026-12-03", "2026-12-03"]);
         expect(windowOf("the 2026-QA notes")).toBeUndefined();
         expect(windowOf("the bills of 2026-10")).toEqual(["2026-10-01", "2026-10-31"]);
     });
@@ -397,6 +400,7 @@ describe("timeWindowOf", () => {
         ["what is planned from December 20 to January 5", ["2026-12-20", "2027-01-05"]],
         ["what did I do from November 20 until December 5", ["2026-11-20", "2026-12-05"]],
         ["what did I do from May to June 2024", ["2024-05-01", "2024-06-30"]],
+        ["what did I do from May 2024 until June 3", ["2024-05-01", "2024-06-03"]],
         ["from December to January 2025", ["2024-12-01", "2025-01-31"]],
         // `until` alone still runs from today, and `from` alone is a lead.
         ["until March 10", [TODAY, "2027-03-10"]],

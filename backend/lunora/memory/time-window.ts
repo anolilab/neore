@@ -230,6 +230,8 @@ const YEAR_RE = /^(?:19|20|21)\d{2}$/u;
 const DAY_NUMBER_RE = /^(\d{1,2})(?:st|nd|rd|th)?$/u;
 const SMALL_NUMBER_RE = /^\d{1,3}$/u;
 const ISO_DAY_RE = /^\d{1,2}$/u;
+/** The day of an ISO date, a time after it or none: `03`, `3`, `03t10` of a pasted `2026-12-03T10:00`. */
+const ISO_DAY_TIME_RE = /^(\d{1,2})(?:t\d{1,2})?$/u;
 const ISO_MONTH_RE = /^(?:0[1-9]|1[0-2])$/u;
 /** Marks that part two times ("May; June 2024"): a semicolon, a question or exclamation mark, a full stop. */
 const PARTING_MARK_RE = /[!.;?]/u;
@@ -283,13 +285,20 @@ const isoAt = (text: string, tokens: Token[], at: number): Read | undefined => {
 
     // `2026-12-03` and `2026-12-3` alike; a third part of letters (`2026-12-QA`) makes it no date at all.
     const withDay = joined(month, day);
+    const dayDigits = withDay ? ISO_DAY_TIME_RE.exec(day!.word)?.[1] : undefined;
 
-    if (withDay && !ISO_DAY_RE.test(day!.word)) {
+    if (withDay && dayDigits === undefined) {
         return undefined;
     }
 
     return {
-        phrase: { ...(withDay && { day: Number(day!.word) }), kind: "date", month: Number(month!.word), tense: undefined, year: Number(year!.word) },
+        phrase: {
+            ...(dayDigits !== undefined && { day: Number(dayDigits) }),
+            kind: "date",
+            month: Number(month!.word),
+            tense: undefined,
+            year: Number(year!.word),
+        },
         size: withDay ? 3 : 2,
     };
 };
@@ -995,8 +1004,8 @@ function spanOf(phrase: TimePhrase, today: string): Span | undefined {
         }
 
         // A month or day named without a year takes the year of the other end, the latest that keeps the range in order:
-        // "from May to June 2024" is May 2024, "from December 20 to January 5" runs into the January after, and "from
-        // November 20 until December 5" asked of the past stays in one year.
+        // "from May to June 2024" is May 2024, "from May 2024 until June 3" ends in 2024, "from December 20 to January 5"
+        // runs into the January after, and "from November 20 until December 5" asked of the past stays in one year.
         const endYear = Number(to.start.slice(0, 4));
         const startYear = Number(from.start.slice(0, 4));
 
@@ -1004,7 +1013,7 @@ function spanOf(phrase: TimePhrase, today: string): Span | undefined {
             from =
                 [endYear, endYear - 1].map((asked) => spanOf({ ...start, year: asked }, today)).find((span) => span !== undefined && span.start <= to!.end) ??
                 from;
-        } else if (to.end < from.start && isYearless(end)) {
+        } else if (isYearless(end) && (!isYearless(start) || to.end < from.start)) {
             to =
                 [startYear, startYear + 1]
                     .map((asked) => spanOf({ ...end, year: asked }, today))
