@@ -672,12 +672,14 @@ const windowsByUrl = new Map<string, BrowserWindow>();
  */
 const openOrFocusSiteWindow = (url: URL, pageWindow: boolean): void => {
     const open = windowsByUrl.get(url.href);
+    // A destroyed window's webContents can no longer be read, so liveness is checked before its URL is.
+    const alive = open !== undefined && !open.isDestroyed();
     // Before its first navigation commits a window has no URL; it is the page being opened. Any later URL must be this one:
     // a window that has moved to another page is not focused for this page, even while it loads.
-    const shownUrl = open?.webContents.getURL() ?? "";
+    const shownUrl = alive ? open.webContents.getURL() : "";
     const stillShows = !pageWindow || shownUrl === "" || shownUrl === "about:blank" || shownUrl === url.href;
 
-    if (stillShows && open !== undefined && !open.isDestroyed()) {
+    if (alive && stillShows) {
         bringForward(open);
 
         return;
