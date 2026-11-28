@@ -11,6 +11,7 @@ import { MAX_LENGTH } from "../lib/validators";
 import { isSearchIndexBuilding } from "../lib/search-index";
 import { readMemoryEnabled } from "../memory/functions";
 import { listsSentPrompts, sentPromptOf } from "./functions";
+import { createLineageJudge } from "./lib/past-chat-lineage";
 import { PAST_CHAT_RESULTS_DEFAULT, PAST_CHAT_RESULTS_MAX, pastChatSnippet, pastChatTitle } from "./lib/past-chat-snippet";
 import { capSearchTerms, matchesQueryTerms, queryTerms } from "./lib/search-terms";
 import { isTypedChatKind } from "./lib/typed-chat-kind";
@@ -24,9 +25,10 @@ const PAST_CHAT_WINDOW = 100;
 const PAST_CHAT_WINDOW_MAX = 400;
 /** Thread lookups that run at once inside one search. */
 const PAST_CHAT_LOOKUP_BATCH = 16;
-/** Parent links followed from an untagged chat to the chat it was copied from; a deeper chain is no source. */
-const PAST_CHAT_LINEAGE_DEPTH = 8;
-/** `threadRelationships` reads one search may make; past it an untagged chat is no source. */
+/**
+ * `threadRelationships` reads one search may make (`past-chat-lineage.ts`: one per untagged chat on the way to a source, each
+ * read once); past it an untagged chat not judged yet is no source.
+ */
 const PAST_CHAT_LINEAGE_READS = 64;
 
 const vPastChatHit = v.object({ sentAt: v.number(), snippet: v.string(), title: v.string() });
@@ -121,8 +123,16 @@ export const searchPastChats = internalQuery
         const scopeBot = bot ? current.botId : undefined;
         const inScope = (thread: ThreadDoc): boolean => (thread.botId ?? null) === null || thread.botId === scopeBot;
         const threads = new Map<string, ThreadDoc | null>();
-        const sources = new Map<string, boolean>();
-        let lineageReads = 0;
+
+        // A chat judged by itself, with no link read: a tagged or messenger chat by its kind, an import as no source.
+        const judgedWithoutLinks = (thread: ThreadDoc): "no" | "yes" | undefined => {
+            if ((thread.tags ?? []).length > 0 || thread.externalThreadId !== undefined || thread.messengerConnectionId !== undefined) {
+                return isTypedChatKind(thread) ? "yes" : "no";
+            }
+
+            // An imported conversation (`chat-import/`) holds words typed elsewhere, whatever it is linked to.
+            return thread.createdBy?.startsWith("import:") === true ? "no" : undefined;
+        };
 
         const threadOf = async (id: string): Promise<ThreadDoc | null> => {
             if (!threads.has(id)) {
@@ -135,62 +145,37 @@ export const searchPastChats = internalQuery
         // Whether a chat's prompts are the caller's typed words: a tagged chat by its kind; an untagged one (a branch or side
         // chat) as the chat it was copied from, and only while every chat on the way there is one the search may list
         // (`listsSentPrompts`): a branch made before its parent was locked, trashed or deleted holds that chat's prompts.
-        // An import and a link of another kind are no source. A walk cut short by the depth or the read budget is no
-        // source for this search, but is not remembered as one: another candidate may reach the same chat by a shorter way.
-        const walkSource = async (thread: ThreadDoc, depth: number): Promise<"no" | "unknown" | "yes"> => {
-            if ((thread.tags ?? []).length > 0 || thread.externalThreadId !== undefined || thread.messengerConnectionId !== undefined) {
-                return isTypedChatKind(thread) ? "yes" : "no";
-            }
+        // An import and a link of another kind are no source. `past-chat-lineage.ts` decides which chats to read and when.
+        const lineage = createLineageJudge(
+            {
+                judgedWithoutLinks: (id) => {
+                    const thread = threads.get(id) ?? null;
 
-            // An imported conversation (`chat-import/`) holds words typed elsewhere, whatever it is linked to.
-            if (thread.createdBy?.startsWith("import:") === true) {
-                return "no";
-            }
+                    return thread ? judgedWithoutLinks(thread) : "no";
+                },
+                readParents: async (id) => {
+                    const links = await context.db
+                        .query("threadRelationships")
+                        .withIndex("by_thread", (q) => q.eq("threadId", id as Id<"threads">))
+                        .take(PAST_CHAT_LINKS_READ);
+                    const parents: string[] = [];
 
-            const known = sources.get(thread._id);
+                    // Any copy link to a source makes the chat one: a comparison link beside a branch's does not hide it.
+                    for (const link of links) {
+                        if (
+                            COPY_LINKS.has(link.branchType) &&
+                            (link.userId ?? userId) === userId &&
+                            listsSentPrompts(await threadOf(link.parentThreadId), userId)
+                        ) {
+                            parents.push(link.parentThreadId);
+                        }
+                    }
 
-            if (known !== undefined) {
-                return known ? "yes" : "no";
-            }
-
-            if (depth >= PAST_CHAT_LINEAGE_DEPTH || lineageReads >= PAST_CHAT_LINEAGE_READS) {
-                return "unknown";
-            }
-
-            lineageReads += 1;
-
-            const links = await context.db
-                .query("threadRelationships")
-                .withIndex("by_thread", (q) => q.eq("threadId", thread._id as Id<"threads">))
-                .take(PAST_CHAT_LINKS_READ);
-            let verdict: "no" | "unknown" | "yes" = "no";
-
-            // Any copy link to a source makes the chat one: a comparison link beside a branch's does not hide it.
-            for (const link of links) {
-                if (!COPY_LINKS.has(link.branchType) || (link.userId ?? userId) !== userId) {
-                    continue;
-                }
-
-                const parent = await threadOf(link.parentThreadId);
-                const parentVerdict = listsSentPrompts(parent, userId) ? await walkSource(parent, depth + 1) : "no";
-
-                if (parentVerdict === "yes") {
-                    verdict = "yes";
-                    break;
-                }
-
-                if (parentVerdict === "unknown") {
-                    verdict = "unknown";
-                }
-            }
-
-            if (verdict !== "unknown") {
-                sources.set(thread._id, verdict === "yes");
-            }
-
-            return verdict;
-        };
-        const isTypedSource = async (thread: ThreadDoc): Promise<boolean> => (await walkSource(thread, 0)) === "yes";
+                    return parents;
+                },
+            },
+            PAST_CHAT_LINEAGE_READS,
+        );
 
         const collect = async (window: number) => {
             const { filled, messages } = await context.runQuery(internal.agent.messages.typedTextSearch, { limit: window, text, userId });
@@ -221,32 +206,26 @@ export const searchPastChats = internalQuery
                 }
             }
 
-            const hits: { sentAt: number; snippet: string; title: string }[] = [];
-
-            for (const { message, typed: words } of elsewhere) {
+            const listable = (thread: ThreadDoc | null): thread is ThreadDoc => listsSentPrompts(thread, userId) && inScope(thread);
+            // A row of a chat the search may not list (trashed, another bot's) is no candidate: it lists nothing and takes no
+            // words from a later copy.
+            const candidates = elsewhere.flatMap(({ message, typed: words }) => {
                 const thread = threads.get(message.threadId) ?? null;
 
-                if (!listsSentPrompts(thread, userId) || !inScope(thread) || !(await isTypedSource(thread))) {
-                    continue;
-                }
+                return listable(thread) ? [{ key: copyKey(message, words), message, thread, words }] : [];
+            });
+            const chosen = await lineage.select(
+                candidates.map(({ key, thread }) => {
+                    return { key, threadId: thread._id };
+                }),
+                seen,
+                wanted,
+            );
+            const hits = chosen.map((index) => {
+                const { message, thread, words } = candidates[index]!;
 
-                const key = copyKey(message, words);
-
-                if (seen.has(key)) {
-                    continue;
-                }
-
-                seen.add(key);
-                hits.push({
-                    sentAt: sentAt(message),
-                    snippet: pastChatSnippet(words, terms),
-                    title: pastChatTitle(thread.title ?? DEFAULT_THREAD_TITLE),
-                });
-
-                if (hits.length >= wanted) {
-                    break;
-                }
-            }
+                return { sentAt: sentAt(message), snippet: pastChatSnippet(words, terms), title: pastChatTitle(thread.title ?? DEFAULT_THREAD_TITLE) };
+            });
 
             return { filled, hits };
         };

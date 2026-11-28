@@ -15,7 +15,12 @@ const MONTHS = ["January", "February", "March", "April", "May", "June", "July", 
 // label, event phrase ({d} = the persona's detail), six facts (one per aspect), six questions that paraphrase them,
 // five persona details. Hand-written; `unseen` are questions about topics nobody has; `exact` are facts holding an exact
 // token, a question naming it, and a question naming a token nobody has.
-const { exact: EXACT, topics: TOPICS, unseen: UNSEEN } = JSON.parse(readFileSync(new URL("retrieval-eval-phrases.json", import.meta.url), "utf8"));
+const {
+    exact: EXACT,
+    identifiers: IDENTIFIERS,
+    topics: TOPICS,
+    unseen: UNSEEN,
+} = JSON.parse(readFileSync(new URL("retrieval-eval-phrases.json", import.meta.url), "utf8"));
 
 const NOW = Date.UTC(2026, 10, 27, 12, 0, 0);
 const hash = (s) => [...s].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
@@ -506,11 +511,86 @@ const ago = (days) => dayString(NOW - days * DAY);
 
         queries.push({ category: "abstain", expected: [], id: `${pid}-abstain-${queries.length}`, persona: pid, tags, text, window });
     }
+
+    // Phrasings read since the `dated` questions above, labelled as they are and reported as `datedPhrases`: a short
+    // question of a time alone, two ISO dates and the days between them, part of a month, and a range open at its
+    // start. Added last, so every row and question before them draws the same random numbers.
+    const PHRASES = [
+        ["tomorrow?", day("2026-11-28"), [undefined, 5]],
+        ["morgen?", day("2026-11-28"), [undefined, 5]],
+        ["appointments tomorrow?", day("2026-11-28"), ["appointments", 5]],
+        ["Termine morgen?", day("2026-11-28"), ["appointments", 5]],
+        ["what is on between 2026-12-03 and 2026-12-10", { end: "2026-12-10", start: "2026-12-03" }, [undefined, 5, 11]],
+        ["was steht zwischen 2026-12-03 und 2026-12-10 an", { end: "2026-12-10", start: "2026-12-03" }, [undefined, 5, 11]],
+        ["what is planned for the first week of December", { end: "2026-12-07", start: "2026-12-01" }, [undefined, 5, 11]],
+        ["was steht Anfang Dezember an", { end: "2026-12-10", start: "2026-12-01" }, [undefined, 5, 11]],
+        ["was steht Mitte Dezember an", { end: "2026-12-20", start: "2026-12-11" }, [undefined, 5, 11]],
+        ["where did I live until March 2021", { end: "2021-03-31", start: "0000-01-01" }, ["home", 4], ["bremen"]],
+        ["wo habe ich bis März 2021 gewohnt", { end: "2021-03-31", start: "0000-01-01" }, ["home", 4], ["bremen"]],
+    ];
+
+    for (const [text, window, [theme, aspect, month], ids] of PHRASES) {
+        const tags = noise({
+            ...(theme !== undefined && { [DATED0 + THEMES[theme]]: 1 }),
+            [ASPECT0 + aspect]: 0.6,
+            [COMMON]: 0.5,
+            ...(month !== undefined && { [MONTH0 + month]: 0.6 }),
+        });
+        const expected = ids?.map((name) => `${pid}-dated-${name}`) ?? memories.filter((m) => !m.botId && inWindow(m, window)).map((m) => m.id);
+
+        queries.push({ category: "dated", expected, id: `${pid}-phrase-${queries.length}`, persona: pid, slice: "datedPhrases", tags, text, window });
+    }
+}
+
+// Identifiers of other formats (several letter groups, digits spaced one by one, letters and digits alternating), a
+// fourth pass with its own seed on the first five personas, after the sixth was copied, so no row above changes. Each
+// fact is old and embedded on a dimension of its own, and its questions embed on a topic nobody has, as for `exact`:
+// only the keyword search finds it. Each has a question naming the code, often spelled another way than the memory
+// (`R2D2` for `R2-D2`, `LK-4719` for `LK 4 7 1 9`), and one naming a code nobody has that shares its parts.
+const IDENT0 = DATED0 + Object.keys(THEMES).length;
+
+for (const [j, [p, text, question, negative]] of IDENTIFIERS.entries()) {
+    const r = rng(`identifier-${j}`);
+    const persona = personas[p];
+    const id = `${persona.id}-identifier-${j}`;
+    const noise = (o) => {
+        o[NOISE0 + between(r, 0, 22)] = 0.3;
+        o[NOISE0 + between(r, 0, 22)] = 0.3;
+
+        return o;
+    };
+    const created = round(380 + r() * 40, 1);
+
+    persona.memories.push({
+        ageDays: round(30 + r() * 300, 1),
+        confidence: between(r, 65, 90),
+        createdDays: created,
+        id,
+        importance: between(r, 40, 70),
+        tags: noise({ [IDENT0 + j]: 1, [COMMON]: 0.5 }),
+        text,
+        type: "context",
+    });
+
+    for (const [k, [ask, expected]] of [
+        [question, [id]],
+        [negative, []],
+    ].entries()) {
+        queries.push({
+            category: expected.length > 0 ? "exact" : "abstain",
+            expected,
+            id: `${persona.id}-identifier-${j}-${k}`,
+            persona: persona.id,
+            slice: "identifier",
+            tags: noise({ [16 + (j % 6)]: 1, [COMMON]: 0.5 }),
+            text: ask,
+        });
+    }
 }
 
 const fixture = {
     meta: {
-        dimensions: DATED0 + Object.keys(THEMES).length,
+        dimensions: IDENT0 + IDENTIFIERS.length,
         now: NOW,
         today: dayString(NOW),
     },
