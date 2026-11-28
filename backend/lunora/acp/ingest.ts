@@ -106,7 +106,10 @@ const openSession = async (ctx: MutationCtx, device: Doc<"devices">, hostSession
         // handled, so a report sent again after a prompt adds no second divider and attaches no second summary.
         // Only for the thread's current session: a delete and restore can leave an earlier session's report pending while a switch has
         // opened the next one, and its divider and summary would then land in the thread of an agent that never lacked the history.
-        const currentSession = open.fork?.forked === false && existing.forkFallbackAt === undefined ? await sessionOfThread(ctx, existing.threadId) : null;
+        // A session still waiting on its fork result that opens with no verdict at all was opened by a computer that does not fork (an older
+        // desktop sends none, and one that forks always does): its agent is as fresh as after a failed fork, so it is handled the same way.
+        const notForked = open.fork === undefined ? existing.awaitingForkResult === true : open.fork.forked === false;
+        const currentSession = notForked && existing.forkFallbackAt === undefined ? await sessionOfThread(ctx, existing.threadId) : null;
         const handleFallback = currentSession?._id === existing._id;
 
         if (handleFallback) {

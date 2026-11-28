@@ -119,6 +119,8 @@ const waitingRequests = async (ctx: Pick<QueryCtx, "db">, stream: Doc<"persisten
 
 export interface StartHostSessionInput {
     agentKey: string;
+    /** The organization that only caps an unfiled chat (`threads.capOrganizationId`): checked as the organization is, but the thread stays unfiled. Ignored when the thread is filed under one. */
+    capOrganizationId?: string;
     clientId: string;
     /** Make the thread and take the claim, but queue no session: the caller does that once it has copied the history in (`forkHostThreadRun`). */
     deferOpen?: boolean;
@@ -234,9 +236,11 @@ export const startHostSessionFor = async (
     // organization's cap holds the thread. Otherwise the thread is filed under the caller's organization: a project moved
     // out of one keeps `organizationId: ""`, which is no organization.
     const organizationId = project?.organizationId || args.organizationId;
+    // A chat that is not filed under an organization keeps only the cap of the one it was capped by, so it stays out of that organization's list.
+    const capOrganizationId = organizationId ? undefined : args.capOrganizationId;
 
     // After the claim, so a retry of a start that went through still finds its session. Throwing gives the claim back.
-    const refused = await hostOrganizationRefusal(ctx, organizationId, userId);
+    const refused = await hostOrganizationRefusal(ctx, organizationId || capOrganizationId, userId);
 
     if (refused) {
         throw new LunoraError("FORBIDDEN", refused);
@@ -249,6 +253,7 @@ export const startHostSessionFor = async (
         model: offer.agentKey,
         ...(project && { projectId: project._id }),
         ...(organizationId && { organizationId }),
+        ...(capOrganizationId && { capOrganizationId }),
         runner: "host",
         status: "active",
         tags: ["chat", "host"],
@@ -399,10 +404,11 @@ export const beginHostFork = internalMutation
             throw new LunoraError("CONFLICT", "This chat is still replying. Fork it once the reply has finished.");
         }
 
-        // The new chat is the source chat's own, not the caller's active space: filed under the organization it is in (or the one that caps
-        // it), so that organization's membership and host-agent cap are checked as for any start there (`startHostSessionFor`), and a chat
-        // of a space the caller has left, or whose cap no longer allows an agent on a computer, is refused rather than forked into another.
-        const organizationId = thread.organizationId || thread.capOrganizationId;
+        // The new chat is the source chat's own, not the caller's active space: filed under the organization it is in, or only capped by the
+        // one that caps it (an unfiled chat stays unfiled), so that organization's membership and host-agent cap are checked as for any start
+        // there (`startHostSessionFor`), and a chat of a space the caller has left, or whose cap no longer allows an agent on a computer, is
+        // refused rather than forked into another.
+        const { capOrganizationId, organizationId } = thread;
         const result = await startHostSessionFor(ctx, userId, {
             agentKey: session.agentKey,
             clientId: args.clientId,
@@ -414,6 +420,7 @@ export const beginHostFork = internalMutation
             forkOfThreadId: String(thread._id),
             forkSessionId: nativeId,
             ...(organizationId && { organizationId }),
+            ...(!organizationId && capOrganizationId && { capOrganizationId }),
             ...(thread.projectId && { projectId: thread.projectId }),
             // Whatever the source session was handed over stays warned about: the fork carries the whole of its context.
             ...(session.taintedBy !== undefined && session.taintedBy.length > 0 && { taintedBy: session.taintedBy }),
@@ -559,7 +566,9 @@ export const openHostFork = internalMutation
 
         // The organization the new chat is filed under is the one a start would file it under now (`startHostSessionFor`: the project's, else the
         // source's own or the one that caps it): a source moved to another space, or a project moved out of its organization, is another fork.
-        if ((project?.organizationId || source.organizationId || source.capOrganizationId || "") !== (thread.organizationId || "")) {
+        const filedUnder = project?.organizationId || source.organizationId || "";
+
+        if (filedUnder !== (thread.organizationId || "") || (filedUnder ? "" : source.capOrganizationId || "") !== (thread.capOrganizationId || "")) {
             throw new LunoraError("CONFLICT", "This chat was moved to another space while it was being forked. Fork it again.");
         }
 
