@@ -721,6 +721,8 @@ describe("keyword hits", () => {
         expect(lookupSearchesOf({ code: true, tokens: ["qz5508"] })).toEqual(["qz5508", "qz 5508", "qz 5 0 8"]);
         // `R2D2` finds a row writing `R2-D2`, and the other way.
         expect(lookupSearchesOf({ code: true, tokens: ["r2d2"] })).toEqual(["r2d2", "r 2 d", "r2 d2"]);
+        // Each token split where letters meet digits, its own letter groups kept: `ABC DEF 123` for `ABC-DEF123`.
+        expect(lookupSearchesOf({ code: true, tokens: ["abc", "def123"] })).toEqual(["abc def123", "abc def 123", "abcdef123", "abcdef 123", "abcdef 1 2 3"]);
         // Digits alone are not searched one by one: single digits are in every numbered list.
         expect(lookupSearchesOf({ code: true, tokens: ["12", "345"] })).toEqual(["12 345", "12345"]);
         expect(lookupSearchesOf({ code: false, tokens: ["kettle"] })).toEqual(["kettle"]);
