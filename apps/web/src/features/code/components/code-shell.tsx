@@ -150,8 +150,9 @@ const CodeShell: FC = () => {
     // The list comes first (hosts, pull requests, runs) unless setup steps are waiting and there is no host to pick yet.
     const listFirst = setup !== "needed" || hasPairedHost;
 
-    // Settled once setup has answered: a computer paired, or a step skipped, while the user looks must not swap the view.
-    if (listChoice === undefined && setup !== "loading") {
+    // Settled once setup and the device list have answered (the list may have failed): a computer paired, or a step skipped,
+    // while the user looks must not swap the view, and a failed settings read must not settle it before the hosts arrive.
+    if (listChoice === undefined && setup !== "loading" && (devices !== undefined || devicesFailed)) {
         setListChoice(listFirst);
     }
 

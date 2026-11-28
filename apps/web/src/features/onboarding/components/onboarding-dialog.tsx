@@ -285,10 +285,15 @@ const OnboardingContent = ({ codeEnabled, onComplete }: { codeEnabled: boolean |
 
     const handleGoToStep = useCallback(
         async (stepId: string, index: number) => {
+            // The dots wait for the Code check as Next does: one tapped early would skip the choice it offers.
+            if (waitsForCodeCheck) {
+                return;
+            }
+
             setDirection(index > currentIndex ? 1 : -1);
             await goToStep(stepId);
         },
-        [goToStep, currentIndex],
+        [waitsForCodeCheck, goToStep, currentIndex],
     );
 
     // Keyboard navigation
