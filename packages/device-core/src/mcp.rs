@@ -134,6 +134,8 @@ pub struct McpProcess {
     /// Set once `kill` has waited the child: from then on its pid, and the group id it gave, may belong to
     /// somebody else, so nothing is signalled.
     reaped: bool,
+    /// Set when the last request could not be written: the server never read it. Cleared before each call.
+    write_failed: bool,
     stderr: Arc<Mutex<Vec<u8>>>,
     stdin: Arc<Mutex<ChildStdin>>,
 }
@@ -146,12 +148,8 @@ fn write_message(stdin: &Mutex<ChildStdin>, message: &Value) -> Result<(), Strin
     stdin
         .write_all(line.as_bytes())
         .and_then(|()| stdin.flush())
-        .map_err(|error| format!("{CLOSED_INPUT}: {error}"))
+        .map_err(|error| format!("the server closed its input: {error}"))
 }
-
-/// The error a write to a bridge that already closed its input gives. The write failed, so the server never read the
-/// call; `McpManager::with` may send it to a replacement, like a session that ended.
-const CLOSED_INPUT: &str = "the server closed its input";
 
 /// The error `neore-host mcp-bridge` answers a call with once the HTTP server ended the session. The server never ran
 /// that call, so `McpManager::with` stops the bridge and sends the call once more to a new one (a new session).
@@ -430,6 +428,7 @@ impl McpProcess {
             next_id: 1,
             pending,
             reaped: false,
+            write_failed: false,
             stderr,
             stdin,
         };
@@ -459,10 +458,14 @@ impl McpProcess {
 
         let (sender, receiver) = channel();
         self.pending.lock().unwrap().insert(id, sender);
-        write_message(
+        if let Err(error) = write_message(
             &self.stdin,
             &json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }),
-        )?;
+        ) {
+            self.write_failed = true;
+
+            return Err(error);
+        }
 
         let started = Instant::now();
         let response = loop {
@@ -754,11 +757,17 @@ impl McpManager {
         work: impl Fn(&mut McpProcess) -> Result<T, String>,
     ) -> Result<T, String> {
         let process = self.process(config, policy)?;
-        let first = work(&mut process.lock().unwrap());
+        let first = {
+            let mut running = process.lock().unwrap();
 
-        // The server never ran the call when its session ended or its input was already closed: only then may the call
-        // go to a replacement.
-        let never_ran = matches!(&first, Err(error) if error == SESSION_GONE || error.starts_with(CLOSED_INPUT));
+            running.write_failed = false;
+            work(&mut running)
+        };
+
+        // The server never ran the call when its session ended or its request could not be written: only then may the
+        // call go to a replacement. A server's own error text never counts, whatever it says.
+        let never_ran = matches!(&first, Err(error) if error == SESSION_GONE)
+            || (first.is_err() && process.lock().unwrap().write_failed);
 
         if first.is_ok() || (!never_ran && process.lock().unwrap().is_alive()) {
             return first;
@@ -1551,6 +1560,28 @@ sleep 1"#
 
         assert_eq!(first.join().unwrap(), Ok(json!({})));
         assert_eq!(second.join().unwrap(), Ok(json!({})));
+    }
+
+    /// A server's own error can read like a failed write. The server ran that call, so it must not be sent again.
+    #[cfg(unix)]
+    #[test]
+    fn a_server_error_that_reads_like_a_failed_write_is_not_sent_again() {
+        let root = temp_root("server-error-text");
+
+        std::fs::create_dir_all(&root).unwrap();
+
+        let config = idle_server("server-error-text");
+        let manager = McpManager::new(root.to_path_buf());
+        let calls = std::cell::Cell::new(0);
+        let answer = "the server closed its input: answered by the server";
+        let result: Result<(), String> = manager.with(&config, None, |_process| {
+            calls.set(calls.get() + 1);
+
+            Err(answer.to_owned())
+        });
+
+        assert_eq!(result, Err(answer.to_owned()));
+        assert_eq!(calls.get(), 1, "a call the server answered was sent again");
     }
 
     #[cfg(unix)]
