@@ -737,14 +737,12 @@ export const readTimePhrase = (text: string): TimePhrase | undefined => {
             const at = index + (BOUND_ARTICLES.has(words[index + 1] ?? "") ? 2 : 1);
             const bounded = own?.phrase.kind === "year" ? own : (readAt(at) ?? yearAt(at));
 
-            // Never across a semicolon or a sentence end: "before; May" is May.
-            if (
-                bounded !== undefined &&
-                bounded.more === undefined &&
-                (bounded.phrase.kind === "date" || bounded.phrase.kind === "year") &&
-                joinedThrough(index, at)
-            ) {
-                return { phrase: { bound, kind: "bound", of: bounded.phrase }, size: (bounded === own ? 0 : at - index) + bounded.size };
+            // A range around a group covers every month of it: `since May and June` is since May, `until May and June` until
+            // June. Never across a semicolon or a sentence end: "before; May" is May.
+            const covered = bound === "before" || bound === "since" ? bounded?.phrase : (bounded?.more?.at(-1) ?? bounded?.phrase);
+
+            if (covered !== undefined && (covered.kind === "date" || covered.kind === "year") && joinedThrough(index, at)) {
+                return { phrase: { bound, kind: "bound", of: covered }, size: (bounded === own ? 0 : at - index) + bounded!.size };
             }
         }
 
@@ -806,13 +804,13 @@ export const readTimePhrase = (text: string): TimePhrase | undefined => {
             const to = dates[index + 1];
             const lead = from.start - 1;
 
-            if (
-                to !== undefined &&
-                isBetween(words[lead]) &&
-                to.start === from.start + from.read.size + 1 &&
-                GROUP_WORDS.has(words[to.start - 1]!) &&
-                joinedThrough(lead, to.start)
-            ) {
+            // `between X and Y`, `from X until Y`, `vom X bis Y`: one span, never an `until` from today.
+            const [opener, joiner] = [words[lead] ?? "", words[to === undefined ? -1 : to.start - 1] ?? ""];
+            const pairs =
+                (isBetween(opener) && GROUP_WORDS.has(joiner)) ||
+                ranked.some(({ lexicon }) => lexicon.rangeStarts.includes(opener) && lexicon.rangeEnds.includes(joiner));
+
+            if (to !== undefined && pairs && to.start === from.start + from.read.size + 1 && joinedThrough(lead, to.start)) {
                 found.push({
                     read: { phrase: { from: from.read.phrase, kind: "between", to: to.read.phrase }, size: to.start + to.read.size - lead },
                     start: lead,

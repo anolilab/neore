@@ -420,6 +420,23 @@ describe("timeWindowOf", () => {
         }
     });
 
+    it("reads two ISO dates of a range from one to the other as one span", () => {
+        for (const text of ["what is on from 2026-12-03 until 2026-12-10", "was steht vom 2026-12-03 bis 2026-12-10 an", "from 2026-12-03 to 2026-12-10"]) {
+            expect(windowOf(text), text).toEqual(["2026-12-03", "2026-12-10"]);
+        }
+
+        // A range of the past asked later is that range: no bound open at its start, no first day alone.
+        expect(windowOf("what did I do from 2026-03-03 to 2026-03-10")).toEqual(["2026-03-03", "2026-03-10"]);
+        expect(windowOf("was war von 2026-03-03 bis 2026-03-10")).toEqual(["2026-03-03", "2026-03-10"]);
+    });
+
+    it("reads a range word before a group of months around all of them", () => {
+        expect(windowOf("what happened since May and June")).toEqual(["2026-05-01", TODAY]);
+        expect(windowOf("anything until May and June")).toEqual([TODAY, "2027-06-30"]);
+        expect(windowOf("anything before May and June")).toEqual([OPEN_START, "2026-04-30"]);
+        expect(windowOf("anything after May and June")).toEqual(["2026-07-01", OPEN_END]);
+    });
+
     it("reads a range word and its time apart across a semicolon or a sentence end", () => {
         expect(windowOf("before; May")).toEqual(["2026-05-01", "2026-05-31"]);
         expect(windowOf("until. 2024")).toEqual(["2024-01-01", "2024-12-31"]);
