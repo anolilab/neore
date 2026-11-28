@@ -57,8 +57,11 @@ interface FixtureQuery {
     expected: string[];
     id: string;
     persona: string;
-    /** `identifier`: a code of a format `exact` lacks, or one nobody has that shares its parts; reported on its own. */
-    slice?: "identifier";
+    /**
+     * `identifier`: a code of a format `exact` lacks, or one nobody has that shares its parts. `datedPhrases`: a `dated`
+     * question in a phrasing added later. Each is reported on its own.
+     */
+    slice?: "datedPhrases" | "identifier";
     tags: Tags;
     text: string;
     /** The time a `dated` question asks about, as the generator wrote it (never read from the parser). */
@@ -74,11 +77,12 @@ interface Fixture {
 type Category = "abstain" | "dated" | "exact" | "multi" | "single" | "temporal" | "update";
 /**
  * A category, `datedAbstain` (the sixth persona's questions that name a time but ask about something nobody mentioned)
- * or `identifier` (`FixtureQuery.slice`).
+ * or a slice a query names (`FixtureQuery.slice`): `identifier`, and `datedPhrases` (`dated` questions in phrasings
+ * added later: a short question, two ISO dates, part of a month, a range), so the first 25 `dated` keep their numbers.
  */
-type Slice = Category | "datedAbstain" | "identifier";
+type Slice = Category | "datedAbstain" | "datedPhrases" | "identifier";
 const CATEGORIES: Category[] = ["single", "multi", "temporal", "update", "exact", "abstain", "dated"];
-const SLICES: Slice[] = [...CATEGORIES, "datedAbstain", "identifier"];
+const SLICES: Slice[] = [...CATEGORIES, "datedAbstain", "datedPhrases", "identifier"];
 /** The 180 queries of the first five personas; the sixth's and the `identifier` ones are reported on their own, never in `overall`. */
 const isOverall = (query: FixtureQuery): boolean => query.persona !== "p6" && query.slice === undefined;
 const sliceOf = (query: FixtureQuery): Slice => query.slice ?? (query.persona === "p6" && query.category === "abstain" ? "datedAbstain" : query.category);
@@ -262,12 +266,15 @@ interface Floor {
     offTopicRate: number;
     recallAt8?: number;
 }
-const BASELINE: Record<"overall" | Category, Floor> & {
+const BASELINE: Record<"datedPhrases" | "overall" | Category, Floor> & {
     identifier: Required<Floor> & { abstainRate: number };
     overall: Required<Floor> & { abstainPrecision: number; abstainRate: number };
 } = {
     abstain: { offTopicRate: 1 },
     dated: { inWindow: 1, ndcgAt8: 0.956, offTopicRate: 0.699, recallAt8: 1 },
+    // Recall@8 0.727 without the asked time. The eval ranks, so it skips no short question: that `tomorrow?` reaches
+    // retrieval at all is `agent-run.load-context.test.ts`.
+    datedPhrases: { inWindow: 1, ndcgAt8: 0.993, offTopicRate: 0.75, recallAt8: 1 },
     exact: { inWindow: 1, ndcgAt8: 1, offTopicRate: 0.048, recallAt8: 1 },
     // 0.500 / 0.500 / 0.750 (Recall@8, NDCG@8, abstain rate) before these formats were identifiers.
     identifier: { abstainRate: 1, inWindow: 1, ndcgAt8: 1, offTopicRate: 0, recallAt8: 1 },
@@ -463,6 +470,8 @@ describe("memory retrieval eval", () => {
         // only has to do no worse than the run without it, so a better run without it never fails the eval.
         expect(results.dated!.recallAt8!).toBeGreaterThanOrEqual(before.dated!.recallAt8!);
         expect(results.dated!.ndcgAt8!).toBeGreaterThanOrEqual(before.dated!.ndcgAt8!);
+        expect(results.datedPhrases!.recallAt8!).toBeGreaterThanOrEqual(before.datedPhrases!.recallAt8!);
+        expect(results.datedPhrases!.ndcgAt8!).toBeGreaterThanOrEqual(before.datedPhrases!.ndcgAt8!);
     });
 
     it("still finds a memory by its words when no vector search ran", () => {
