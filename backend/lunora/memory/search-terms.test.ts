@@ -36,16 +36,21 @@ describe(termCount, () => {
         expect(termCount(termIndexOf("ordered part QZ-5508"), { code: true, tokens: ["qz", "5508", "9000"] })).toBe(0);
     });
 
-    it("matches long codes of repeated letter groups against many spaced rows in linear time", () => {
+    it("matches long codes of repeated letter groups against spaced rows in steps linear in their lengths", () => {
         // Each code spells `abab…ab<n>`, and each row `AB AB AB …`: every run starts a spelling that holds for 66 runs.
         const codes = salientTermsOf([1, 2, 3, 4, 5].map((n) => `${"AB-".repeat(66)}${String(n)}`).join(" "));
-        const rows = Array.from({ length: 260 }, (_, i) => termIndexOf(`${"AB ".repeat(166)}row ${String(i)}`));
-        const started = performance.now();
-        const held = codes.reduce((sum, code) => sum + rows.reduce((count, row) => count + termCount(row, code), 0), 0);
+        const memory = `${"AB ".repeat(166)}row`;
+        const row = termIndexOf(memory);
 
-        expect(performance.now() - started).toBeLessThan(100);
         expect(codes).toHaveLength(5);
-        expect(held).toBe(0);
+
+        for (const code of codes) {
+            const work = { steps: 0 };
+
+            expect(termCount(row, code, work)).toBe(0);
+            // Knuth-Morris-Pratt compares each character at most twice; the walk from every run read about 1.1 million here.
+            expect(work.steps).toBeLessThanOrEqual(2 * (memory.length + code.term.length));
+        }
     });
 });
 

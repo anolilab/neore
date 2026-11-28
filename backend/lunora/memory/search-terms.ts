@@ -181,15 +181,28 @@ export const termIndexOf = (text: string): TermIndex => {
     return { stretches, tokens: searchTokensOf(text) };
 };
 
+/** Characters a match compared, counted when a caller passes one (the linear bound is tested by it). */
+export interface MatchSteps {
+    steps: number;
+}
+
 /** For each prefix of `text`, the length of its longest proper prefix that is also its suffix (Knuth-Morris-Pratt). */
-const borderLengths = (text: string): number[] => {
+const borderLengths = (text: string, work: MatchSteps | undefined): number[] => {
     const borders = [0];
 
     for (let index = 1; index < text.length; index += 1) {
         let length = borders[index - 1]!;
 
         while (length > 0 && text[index] !== text[length]) {
+            if (work) {
+                work.steps += 1;
+            }
+
             length = borders[length - 1]!;
+        }
+
+        if (work) {
+            work.steps += 1;
         }
 
         borders.push(text[index] === text[length] ? length + 1 : length);
@@ -205,7 +218,7 @@ const borderLengths = (text: string): number[] => {
  * run with a digit (`QZ 5508 9000`, `QZ 5508 B2`) makes it a longer code. One pass over each stretch, so a long code
  * against a long row costs their lengths, not their product.
  */
-export const termCount = (index: TermIndex, term: { code: boolean; tokens: ReadonlyArray<string> }): number => {
+export const termCount = (index: TermIndex, term: { code: boolean; tokens: ReadonlyArray<string> }, work?: MatchSteps): number => {
     if (term.tokens.length === 0) {
         return 0;
     }
@@ -215,7 +228,7 @@ export const termCount = (index: TermIndex, term: { code: boolean; tokens: Reado
     }
 
     const wanted = canonicalOf(term.tokens);
-    const borders = borderLengths(wanted);
+    const borders = borderLengths(wanted, work);
     let count = 0;
 
     for (const { digits, ends, text } of index.stretches) {
@@ -224,7 +237,15 @@ export const termCount = (index: TermIndex, term: { code: boolean; tokens: Reado
         // Code units, as `ends` counts them.
         for (const [position, char] of text.split("").entries()) {
             while (matched > 0 && char !== wanted[matched]) {
+                if (work) {
+                    work.steps += 1;
+                }
+
                 matched = borders[matched - 1]!;
+            }
+
+            if (work) {
+                work.steps += 1;
             }
 
             if (char === wanted[matched]) {
