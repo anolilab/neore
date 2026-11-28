@@ -141,6 +141,11 @@ describe(salientTermsOf, () => {
         ["kit MX-RTA-2025", "mxrta2025"],
         ["kit ABC-DEF-GHI-12", "abcdefghi12"],
         ["kit MX-JAN-12", "mxjan12"],
+        // One letter group is read as on main, a month or weekday name included.
+        ["key MAR-4471", "mar4471"],
+        ["key DEC-10", "dec10"],
+        ["key SA-200", "sa200"],
+        ["key DO-1234", "do1234"],
         ["robot R2D2", "r2d2"],
         ["robot R2-D2", "r2d2"],
     ])("reads %s as an identifier", (searchText, term) => {
