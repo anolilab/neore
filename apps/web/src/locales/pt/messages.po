@@ -7657,7 +7657,7 @@ msgstr "Cor da nova tag"
 
 #: src/features/appearance/components/color-mode-picker.tsx:49
 msgid "Color mode"
-msgstr "{'de': 'Farbmodus', 'es': 'Modo de color', 'fr': 'Mode de couleur', 'it': 'Modalità colore', 'ja': 'カラーモード', 'pl': 'Tryb kolorów', 'pt': 'Modo de cor', 'zh': '颜色模式'}"
+msgstr "Modo de cor"
 
 #. placeholder {0}: tag.name
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx:135
@@ -15433,7 +15433,7 @@ msgstr "Cineastas que criam vídeos cinematográficos com forte foco em narrativ
 
 #: src/components/command-palette.tsx:1112
 msgid "Filter"
-msgstr "{'de': 'Filtern', 'es': 'Filtrar', 'fr': 'Filtrer', 'it': 'Filtra', 'ja': '絞り込み', 'pl': 'Filtruj', 'pt': 'Filtrar', 'zh': '筛选'}"
+msgstr "Filtrar"
 
 #: src/features/admin/components/audit-log-card.tsx:141
 #: src/features/admin/components/audit-log-card.tsx:142
@@ -21975,7 +21975,7 @@ msgstr "Modo:"
 #. placeholder {0}: labels[mode]
 #: src/features/chat/thread/composer-permission-mode.tsx:62
 msgid "Mode: {0}"
-msgstr "{'de': 'Modus: {0}', 'es': 'Permisos: {0}', 'fr': 'Autorisation : {0}', 'it': 'Autorizzazione: {0}', 'ja': 'モード: {0}', 'pl': 'Tryb uprawnień: {0}', 'pt': 'Permissão: {0}', 'zh': '模式：{0}'}"
+msgstr "Permissão: {0}"
 
 #: src/features/admin/components/admin-provider-cache-row.tsx:186
 #: src/features/chat/host/host-options.tsx:146
