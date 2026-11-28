@@ -5,6 +5,7 @@ import { isWorkerThread } from "../../sub-agents/worker-thread";
 import { LIVE_STREAM_BATCH, sendHostCancel, settleWorkerRun } from "./finish";
 import { isHostRunThread } from "./host-thread";
 import { endSessionRow, sessionOfThread } from "./sessions";
+import { startCallOf } from "./undecided-fork";
 import { withdrawPermissionAnswers, withdrawSend, withdrawUnclaimedStart } from "./withdraw";
 
 /**
@@ -72,16 +73,10 @@ export const endHostThread = async (ctx: MutationCtx, thread: Pick<Doc<"threads"
 };
 
 /** Whether the computer took this session's `acp_start`: one still claimed or answered can be followed by the agent's open report. */
-const startWasTaken = async (ctx: MutationCtx, session: Pick<Doc<"acpSessions">, "deviceId" | "threadId">): Promise<boolean> => {
-    for (const status of ["claimed", "completed"] as const) {
-        const call = await ctx.db.deviceCalls.findFirst({ where: { deviceId: session.deviceId, status, threadId: session.threadId, toolName: "acp_start" } });
+const startWasTaken = async (ctx: MutationCtx, session: Pick<Doc<"acpSessions">, "createdAt" | "deviceId" | "threadId" | "userId">): Promise<boolean> => {
+    const call = await startCallOf(ctx, session);
 
-        if (call) {
-            return true;
-        }
-    }
-
-    return false;
+    return call?.status === "claimed" || call?.status === "completed";
 };
 
 /**

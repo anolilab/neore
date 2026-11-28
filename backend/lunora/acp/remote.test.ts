@@ -7,6 +7,7 @@
  * (`checkAcpCall`) is called by the test at the moment it would have fired.
  */
 import { lunoraTest } from "@lunora/testing";
+import { DatabaseSync } from "node:sqlite";
 import { MIN_DEVICE_PROTOCOL } from "../devices/lib/constants";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -1891,6 +1892,72 @@ describe("forkHostThread", () => {
                 expect(after?.awaitingForkResult).toBeUndefined();
                 expect(await sessionStatusOf(result.threadId)).toBe("offline");
                 expect(await outcomeOfSend(threadId)).toBe("sent");
+            });
+
+            it("finds a deleted fork's start without walking the computer's call history, so an undo on a busy computer still restores", async () => {
+                const { device, threadId } = await started();
+
+                // A busy computer: many answered calls that sort ahead of the fork's start.
+                await run(async (ctx) => {
+                    for (let index = 0; index < 40; index += 1) {
+                        await ctx.db.insert("deviceCalls", {
+                            createdAt: 1 + index,
+                            deadline: 2 + index,
+                            deviceId: device.deviceId,
+                            deviceName: "Laptop",
+                            envelope: "",
+                            input: "",
+                            signature: "",
+                            status: "completed",
+                            taintedBy: [],
+                            threadId,
+                            toolName: "acp_send",
+                            userId: ownerId,
+                        });
+                    }
+                });
+
+                const result = (await fork(threadId)) as { threadId: string };
+                const startId = await startCallId(result.threadId);
+
+                await claim(device, startId);
+                await accept(device, startId);
+                expect(await startCallOf(result.threadId)).toMatchObject({ status: "completed" });
+
+                await run(async (ctx) => {
+                    await endHostThread(ctx, (await ctx.db.get("threads", result.threadId)) as never, Date.now());
+                });
+
+                // The plan of every lookup of the start call: reading it off the computer's completed calls would scan all of them.
+                const plans: string[] = [];
+                const { prepare } = DatabaseSync.prototype;
+                const spy = vi.spyOn(DatabaseSync.prototype, "prepare").mockImplementation(function planningPrepare(this: DatabaseSync, sql: string) {
+                    if (sql.includes('FROM "deviceCalls"') && sql.includes("$.toolName") && sql.includes("$.threadId")) {
+                        const plan = prepare.call(this, `EXPLAIN QUERY PLAN ${sql}`).all() as { detail: string }[];
+
+                        plans.push(plan.map((step) => step.detail).join(" | "));
+                    }
+
+                    return prepare.call(this, sql);
+                });
+
+                try {
+                    await run(async (ctx) => {
+                        await restoreHostThread(ctx, (await ctx.db.get("threads", result.threadId)) as never, Date.now());
+                    });
+                    // The restored fork waits on its answered start, which a send into it reads again.
+                    expect(await outcomeOfSend(result.threadId)).toBe("session_starting");
+                } finally {
+                    spy.mockRestore();
+                }
+
+                expect(await sessionStatusOf(result.threadId)).toBe("offline");
+                expect(plans.length).toBeGreaterThanOrEqual(2);
+
+                for (const plan of plans) {
+                    expect(plan).toContain("deviceCalls_by_userId_createdAt");
+                    expect(plan).not.toContain("deviceCalls_by_deviceId_status");
+                }
             });
 
             it("does not answer session_starting for good for a restored fork whose start expired without the agent opening", async () => {

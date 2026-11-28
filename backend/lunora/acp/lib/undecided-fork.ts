@@ -8,16 +8,29 @@ import { START_GRACE_MS } from "./constants";
 const PENDING_FORKS_PAGE = 20;
 
 /**
+ * The `acp_start` call that opened a session. `openHostSession` writes the session row and the call with the same `now`, so the call is
+ * found by the owner and that instant on `by_userId_createdAt`: a bounded read, where filtering by device and status alone walks every call
+ * the computer ever made (`by_deviceId_status` holds all of its completed ones) inside a mutation that has a read limit.
+ */
+export const startCallOf = async (
+    ctx: Pick<MutationCtx, "db">,
+    session: Pick<Doc<"acpSessions">, "createdAt" | "deviceId" | "threadId" | "userId">,
+): Promise<Doc<"deviceCalls"> | undefined> => {
+    const call = await ctx.db.deviceCalls.findFirst({
+        where: { createdAt: session.createdAt, deviceId: session.deviceId, threadId: session.threadId, toolName: "acp_start", userId: session.userId },
+    });
+
+    return call ?? undefined;
+};
+
+/**
  * Whether a fork's own session can still be answered by its agent's open report. A restored fork comes back `offline` with its wait kept
  * (`restoreHostThread`), and the end of its start no longer ends it (`endStartingSession` only ends a `starting` session), so the wait is
  * read off the start call itself: still open before its deadline, or answered less than {@link START_GRACE_MS} ago. Past that the agent will
  * not open, and the chat takes a turn instead of answering `session_starting` for good.
  */
 export const forkStartLapsed = async (ctx: Pick<MutationCtx, "db">, session: Doc<"acpSessions">, now: number): Promise<boolean> => {
-    const start = await ctx.db.deviceCalls.findFirst({
-        orderBy: [{ _creationTime: "desc" }],
-        where: { deviceId: session.deviceId, threadId: session.threadId, toolName: "acp_start" },
-    });
+    const start = await startCallOf(ctx, session);
 
     if (!start) {
         return true;
