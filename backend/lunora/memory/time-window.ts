@@ -536,11 +536,16 @@ export const readTimePhrase = (text: string): TimePhrase | undefined => {
         return true;
     };
     // A month without a year and a relative year near it are one time: `in May last year` is May of 2025.
-    // Never across `or` or `and`, nor a sentence end: "in May or last year" names two times.
+    // Never across `or` or `and`, a range's end word, nor a sentence end: "in May or last year" names two times, and in
+    // "from May to June last year" the year is the range's.
     const firstNear = (from: number, wanted: (near: TimePhrase) => boolean): Found | undefined => {
         for (
             let index = from + 1;
-            index <= from + MAX_YEAR_GAP && index < tokens.length && !PARTING_WORDS.has(words[index]!) && !partsAfter(index - 1);
+            index <= from + MAX_YEAR_GAP &&
+            index < tokens.length &&
+            !PARTING_WORDS.has(words[index]!) &&
+            ranked.every(({ lexicon }) => !lexicon.rangeEnds.includes(words[index]!)) &&
+            !partsAfter(index - 1);
             index += 1
         ) {
             const near = phraseFrom(index);
@@ -687,7 +692,10 @@ export const readTimePhrase = (text: string): TimePhrase | undefined => {
             yearAt(toAt) ??
             (endMonth === undefined
                 ? undefined
-                : { phrase: { kind: "date", month: endMonth, tense: from?.phrase.kind === "date" ? from.phrase.tense : undefined }, size: 1 });
+                : withNearYear(
+                      { phrase: { kind: "date", month: endMonth, tense: from?.phrase.kind === "date" ? from.phrase.tense : undefined }, size: 1 },
+                      toAt,
+                  ));
 
         if (isTime(from) && isTime(to)) {
             return { phrase: { from: from.phrase, kind: "between", to: to.phrase }, size: toAt - index + to.size };

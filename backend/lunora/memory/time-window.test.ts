@@ -411,6 +411,11 @@ describe("timeWindowOf", () => {
         ["from November to February", ["2026-11-01", "2027-02-28"]],
         ["what is planned from March to May 2027", ["2027-03-01", "2027-05-31"]],
         ["von November bis Februar", ["2026-11-01", "2027-02-28"]],
+        // A relative year after the end is the range's: both ends are last year's.
+        ["what did I do from May to June last year", ["2025-05-01", "2025-06-30"]],
+        ["what did I do from May until June last year", ["2025-05-01", "2025-06-30"]],
+        ["was war von Mai bis Juni letztes Jahr", ["2025-05-01", "2025-06-30"]],
+        ["what did I do in May last year", ["2025-05-01", "2025-05-31"]],
         // A year after a bare end day is the start's too.
         ["what did I do from March 3 to 10, 2024", ["2024-03-03", "2024-03-10"]],
         ["was war vom 3. bis 10. März 2024", ["2024-03-03", "2024-03-10"]],
