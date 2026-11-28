@@ -5,7 +5,7 @@ import { Button } from "@neore/ui/components/button";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDownIcon, RotateCcwIcon } from "lucide-react";
 import type { FC } from "react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 
 import { useCRPC } from "@/lib/lunora/crpc";
 
@@ -61,7 +61,8 @@ const RetiredRow: FC<RetiredRowProps> = ({ focusOnMount, memory, onBroughtBack }
     const buttonRef = useRef<HTMLButtonElement>(null);
     const rowRef = useRef<HTMLLIElement>(null);
 
-    useEffect(() => {
+    // In the commit that removes "Show more", not after the next paint: focus never rests on the page body in between.
+    useLayoutEffect(() => {
         if (focusOnMount) {
             (buttonRef.current ?? rowRef.current)?.focus();
         }
