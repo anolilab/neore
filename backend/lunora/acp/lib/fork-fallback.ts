@@ -10,6 +10,9 @@ import { insertAgentSwitchRow, patchAgentSwitchRow, patchThread } from "../../ag
 /** The most the summary carried into a fresh session may weigh, in UTF-8 bytes as a signed call carries it: a short note, not the whole conversation. */
 export const FORK_HANDOFF_MAX_BYTES = 6 * 1024;
 
+/** Pages of 100 rows the fallback reads of the copied history: 500 rows, more than a handoff of {@link FORK_HANDOFF_MAX_BYTES} can use. */
+export const FORK_FALLBACK_MAX_PAGES = 5;
+
 /** Whether the path ending at `leaf` holds a user or assistant message after its newest context reset, text or not (a divider and a reset are not messages). */
 const hasCopiedMessages = async (ctx: MutationCtx, threadId: Doc<"threads">["_id"], leaf: Doc<"messages">): Promise<boolean> => {
     let cursor: Doc<"messages"> | null = leaf;
@@ -63,11 +66,13 @@ export const markForkFellBack = async (ctx: MutationCtx, session: Doc<"acpSessio
         return;
     }
 
-    const source = await collectHandoffSource(ctx, thread._id, leaf);
+    // Bounded: this runs inside the open report's mutation, and a path of images and files has no text to reach the summary's limit, so an
+    // unbounded walk of a media-heavy chat would meet the transaction's read limit and roll back the report with the handoff.
+    const source = await collectHandoffSource(ctx, thread._id, leaf, { maxPages: FORK_FALLBACK_MAX_PAGES });
 
     // No text to summarise is no history only when there is no message either: a copied history of images and files alone still left the
-    // agent without it, and the chat still says so with a note that earlier content is not included.
-    if (source.turns.length === 0 && !(await hasCopiedMessages(ctx, thread._id, leaf))) {
+    // agent without it, and the chat still says so with a note that earlier content is not included. Rows left unread are history too.
+    if (source.turns.length === 0 && !source.omittedEarlier && !(await hasCopiedMessages(ctx, thread._id, leaf))) {
         return;
     }
 

@@ -11,6 +11,7 @@ import { MIN_DEVICE_PROTOCOL } from "../devices/lib/constants";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { hashPasscode, mintUnlockProof, newPasscodeEpoch } from "../lib/thread-lock";
+import { FORK_FALLBACK_MAX_PAGES } from "./lib/fork-fallback";
 
 const { activeOrganization, sessionFrom } = vi.hoisted(() => {
     /** The caller's verified active organization, as `getSessionUser` resolves it; `null` is the personal space. */
@@ -1108,6 +1109,42 @@ describe("forkHostThread", () => {
             expect(handoff).toContain("first question");
             expect(handoff).toContain("first answer");
             expect(await fieldOf(result.threadId, "hasHandoff")).toBe(true);
+        });
+
+        it("reads a bounded part of a chat of images and files, and still marks the fork with a note that earlier turns are not included", async () => {
+            const { device, threadId } = await started();
+
+            await say(threadId, [["an old question", "success", 0]]);
+
+            const result = (await fork(threadId)) as { threadId: string };
+            // More rows with no text than the fallback reads, after the copied question: the walk has no text to reach the summary's limit.
+            const mediaRows = (FORK_FALLBACK_MAX_PAGES + 1) * 100;
+
+            // One transaction each: a long chat in one would meet the harness's limit on trigger recursion.
+            for (let order = 1; order <= mediaRows; order += 1) {
+                await run(async (ctx) => {
+                    await ctx.db.insert("messages", {
+                        message: { content: [{ image: "https://example.test/a.png", type: "image" }], role: order % 2 === 0 ? "user" : "assistant" },
+                        order,
+                        status: "success",
+                        stepOrder: 0,
+                        threadId: result.threadId,
+                        tool: false,
+                        userId: ownerId,
+                    });
+                });
+            }
+
+            await open(device, result.threadId, { forked: false, reason: "fork_unsupported" });
+
+            const dividers = await dividersOf(result.threadId);
+            const handoff = await handoffOf(result.threadId);
+
+            // The report went through and the chat says it started fresh; what lay beyond the rows read is not carried, and the note says so.
+            expect(dividers).toHaveLength(1);
+            expect(await fieldOf(result.threadId, "hasHandoff")).toBe(true);
+            expect(handoff).toContain("Earlier turns are not included.");
+            expect(handoff).not.toContain("an old question");
         });
 
         it("marks it once when the report arrives twice", async () => {

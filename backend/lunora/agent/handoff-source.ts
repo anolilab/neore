@@ -77,13 +77,14 @@ export interface HandoffSource {
 
 /**
  * The turns from the path ending at `leaf` upward, newest first, until `stopAtId` (exclusive), the top of the
- * path, or as much as the tail and the summary's input can use.
+ * path, or as much as the tail and the summary's input can use. The text limit does not bound a path of rows with no text (images,
+ * files), so a caller that reads inside a mutation passes `maxPages`: the walk stops after that many pages of rows and says it left earlier ones out.
  */
 export const collectHandoffSource = async (
     context: Reader,
     threadId: Id<"threads">,
     leaf: Row,
-    options: { stopAtId?: string } = {},
+    options: { maxPages?: number; stopAtId?: string } = {},
 ): Promise<HandoffSource> => {
     const limit = (HANDOFF_BUDGET_TOKENS + HANDOFF_SUMMARY_INPUT_TOKENS) * CHARACTERS_PER_TOKEN;
     const turns: HandoffTurn[] = [];
@@ -94,8 +95,11 @@ export const collectHandoffSource = async (
     // The newest context reset (`/clear`) on the path ends what is handed over, whatever `stopAtId` says: nothing the
     // person cleared reaches another agent or a computer. Stopping there is not leaving turns out.
     let reachedReset = false;
+    let pages = 0;
 
-    while (cursor && cursor._id !== options.stopAtId && characters < limit && !reachedReset) {
+    while (cursor && cursor._id !== options.stopAtId && characters < limit && !reachedReset && pages < (options.maxPages ?? Infinity)) {
+        pages += 1;
+
         const { next, rows } = await walkPath(context, threadId, cursor, { limit: PAGE_ROWS, stopAtId: options.stopAtId });
 
         for (const [index, row] of rows.entries()) {
