@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import { DEVICE_PAIRED_EVENT } from "@/features/devices/lib/device-events";
 import { getNativeDeviceStatus, onNativeDeviceChanged } from "@/lib/native/device-bridge";
 
 /**
@@ -9,18 +10,18 @@ import { getNativeDeviceStatus, onNativeDeviceChanged } from "@/lib/native/devic
 export const useServerFormShown = (devices: ReadonlyArray<{ _id: string }> | undefined): boolean => {
     const [nativeDeviceId, setNativeDeviceId] = useState<string | undefined>(undefined);
 
-    // Once, and again on each change of the shell, as the Devices tab does. Only the latest read counts: an older one that
-    // answers last must not put back a device the shell has since changed.
+    // Once, on each change of the shell, and after the Devices tab pairs this computer (the device relay does the same; a pairing
+    // sends no shell change). Only the latest read counts: an older one that answers last must not put back a stale device.
     useEffect(() => {
         let latest = 0;
 
-        return onNativeDeviceChanged(() => {
+        const read = (): void => {
             latest += 1;
 
-            const read = latest;
+            const current = latest;
 
             void getNativeDeviceStatus().then((status) => {
-                if (read !== latest) {
+                if (current !== latest) {
                     return undefined;
                 }
 
@@ -28,7 +29,16 @@ export const useServerFormShown = (devices: ReadonlyArray<{ _id: string }> | und
 
                 return undefined;
             });
-        });
+        };
+
+        const stopShellChanges = onNativeDeviceChanged(read);
+
+        globalThis.addEventListener(DEVICE_PAIRED_EVENT, read);
+
+        return () => {
+            stopShellChanges();
+            globalThis.removeEventListener(DEVICE_PAIRED_EVENT, read);
+        };
     }, []);
 
     return nativeDeviceId !== undefined && devices?.some((device) => device._id === nativeDeviceId) === true;
