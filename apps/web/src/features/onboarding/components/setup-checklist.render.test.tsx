@@ -268,6 +268,14 @@ describe("<SetupChecklist>", () => {
         expect(screen.getAllByRole("button", { name: RESkip })).toHaveLength(3);
     });
 
+    it("gives the primary style to the first open step that has a button, even when an earlier one has none", async () => {
+        // The welcome dialog has no button for pairing, the first step: the guide link is the one primary button.
+        renderChecklist(false, undefined, "dialog");
+
+        expect(await screen.findAllByText("(To do)")).toHaveLength(3);
+        expect(screen.getByRole("link", { name: REReadTheGuide }).className).toContain("bg-primary");
+    });
+
     it("on the Code page, offers the servers step only where Devices settings shows its form", async () => {
         renderChecklist(false, undefined, "code");
 

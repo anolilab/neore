@@ -174,9 +174,22 @@ const SetupChecklist: FC<SetupChecklistProps> = ({ extra, serverFormShown, surfa
     }
 
     const pendingLabel = devicesQuery.isError || settingsQuery.isError ? t`Could not check` : t`Checking`;
-    // Off the settings page the first open step carries the one primary button.
-    const primaryId = surface === "settings" ? undefined : steps?.find((step) => step.status === "todo")?.id;
+    // The server form is only in the desktop app on a paired computer; elsewhere the link would land on a tab without it. Off the
+    // settings page the pairing and server steps open settings, which only the Code page can; the guide link works anywhere.
+    const hasAction = (id: SetupStepId): boolean => {
+        if (id === "ssh" && !serverFormShown) {
+            return false;
+        }
+
+        return surface === "settings" || surface === "code" || id === "agent";
+    };
+    // Off the settings page the first open step that has a button carries the one primary button.
+    const primaryId = surface === "settings" ? undefined : steps?.find((step) => step.status === "todo" && hasAction(step.id))?.id;
     const renderAction = (id: SetupStepId) => {
+        if (!hasAction(id)) {
+            return null;
+        }
+
         const variant = id === primaryId ? "default" : "outline";
         const className = `${buttonVariants({ size: "sm", variant })} ${SETUP_TAP_TARGET}`;
         const label = (
@@ -187,11 +200,11 @@ const SetupChecklist: FC<SetupChecklistProps> = ({ extra, serverFormShown, surfa
         );
 
         if (surface === "settings") {
-            return id !== "ssh" || serverFormShown ? (
+            return (
                 <a className={className} href={STEP_TARGET[id]}>
                     {label}
                 </a>
-            ) : null;
+            );
         }
 
         if (id === "agent") {
@@ -200,11 +213,6 @@ const SetupChecklist: FC<SetupChecklistProps> = ({ extra, serverFormShown, surfa
                     {label}
                 </a>
             );
-        }
-
-        // The server form is only in the desktop app on a paired computer; elsewhere the link would land on a tab without it.
-        if (surface !== "code" || (id === "ssh" && !serverFormShown)) {
-            return null;
         }
 
         return (
