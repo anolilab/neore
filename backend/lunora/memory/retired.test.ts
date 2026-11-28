@@ -40,6 +40,8 @@ vi.mock("../lib/audit-triggers", async (importOriginal) => {
 });
 
 const OWNER = "owner-user";
+/** When a test that pins the clock brings a memory back. */
+const BROUGHT_BACK_AT = Date.UTC(2026, 10, 28, 12);
 const OTHER = "other-user";
 
 let harness: ReturnType<typeof lunoraTest>;
@@ -112,6 +114,7 @@ beforeEach(() => {
 afterEach(() => {
     harness.close();
     vi.restoreAllMocks();
+    vi.useRealTimers();
 });
 
 describe("listRetiredMemories", () => {
@@ -162,6 +165,7 @@ describe("bringBackMemory", () => {
 
         expect(offered.page[0]).toMatchObject({ replacesCurrent: true, successor: "prefers spaces for indentation in code" });
 
+        vi.useFakeTimers({ now: BROUGHT_BACK_AT, toFake: ["Date"] });
         await as(OWNER).mutation(bringBackMemory as never, { memoryId: old } as never);
 
         const row = await rowOf(old);
@@ -170,10 +174,11 @@ describe("bringBackMemory", () => {
         expect(row?.supersededBy).toBeUndefined();
         expect(row?.retiredAt).toBeUndefined();
         expect(row?.retiredReason).toBeUndefined();
-        expect(row?.restoredAt).toBeTypeOf("number");
+        expect(row?.restoredAt).toBe(BROUGHT_BACK_AT);
         expect(row?.confidence).toBe(BROUGHT_BACK_CONFIDENCE);
-        expect(row?.lastConfirmedAt).toBeGreaterThan(2000);
-        expect(successor).toMatchObject({ retiredReason: "brought_back_over", supersededBy: old });
+        expect(row?.lastConfirmedAt).toBe(BROUGHT_BACK_AT);
+        expect(row?.updatedAt).toBe(BROUGHT_BACK_AT);
+        expect(successor).toMatchObject({ retiredAt: BROUGHT_BACK_AT, retiredReason: "brought_back_over", supersededBy: old });
         expect(reembedJobs().map((job) => job.args)).toStrictEqual([{ memoryId: old, userId: OWNER }]);
 
         const { page } = await list();
@@ -371,13 +376,14 @@ describe("bringBackMemory", () => {
 
         expect(page.find((row) => row._id === a)).toMatchObject({ replacesCurrent: false, successor: "lives in Lisbon, near the river" });
 
+        vi.useFakeTimers({ now: BROUGHT_BACK_AT, toFake: ["Date"] });
         await as(OWNER).mutation(bringBackMemory as never, { memoryId: a } as never);
 
         const [rowM, rowA] = await Promise.all([rowOf(m), rowOf(a)]);
 
         expect(rowM?.supersededBy).toBeUndefined();
         expect(rowA?.supersededBy).toBeUndefined();
-        expect(rowA?.restoredAt).toBeTypeOf("number");
+        expect(rowA?.restoredAt).toBe(BROUGHT_BACK_AT);
     });
 
     it("lists a secret-only memory without its text and refuses to bring it back", async () => {

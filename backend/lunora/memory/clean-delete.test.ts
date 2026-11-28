@@ -127,7 +127,11 @@ afterEach(() => {
 
 describe("a retired row loses its vector", () => {
     it("drops the old row's vector when a newer statement supersedes it, and keeps the row", async () => {
+        const supersededAt = Date.UTC(2026, 10, 28, 12);
         const old = await seed("likes tea");
+
+        vi.useFakeTimers({ now: supersededAt, toFake: ["Date"] });
+
         const next = await supersede(old.memoryId, "likes green tea");
 
         const row = await rowOf(old.memoryId);
@@ -135,7 +139,7 @@ describe("a retired row loses its vector", () => {
         expect(row).not.toBeNull();
         expect(row?.supersededBy).toBe(next);
         expect(row).toMatchObject({ retiredReason: "revised" });
-        expect(row?.retiredAt).toBeTypeOf("number");
+        expect(row?.retiredAt).toBe(supersededAt);
         expect(row?.embeddingId).toBeUndefined();
         expect(await vectorExists(old.embeddingId)).toBe(false);
     });
