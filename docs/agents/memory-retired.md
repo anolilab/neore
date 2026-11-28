@@ -18,7 +18,9 @@ How a memory stops being current, and how the person brings it back (`backend/lu
   or forgetting that summary erases them as its older versions (`eraseOlderVersions`, through `deleteMemoryRows`), with
   their vectors and digest entries. A row retired by itself with no reason (retired before reasons were kept: it may
   be a compression source whose summary is already gone, which nothing ties to it) or as `compressed` (a compression
-  that saved nothing) is never listed and never brought back (`hiddenRetiredRow`).
+  that saved nothing) is never listed and never brought back (`hiddenRetiredRow`, `retired-row.ts`). Such a row gets no
+  `retiredAt` (`supersedeMemory`, and the backfill skips it), so it never enters the list's index; as a backstop the
+  list reads on (at most four reads a page) until a page has rows to show or the list ends.
 - No sweep deletes retired rows. A delete of a memory still removes the older rows that point at it
   (`deleteMemoryRows`), so a deleted memory's history is gone too and never listed.
 

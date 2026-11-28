@@ -17,12 +17,14 @@ describe("backfillMemoryRetiredAt", () => {
         const row = memory({ supersededBy: "m2", updatedAt: 500 });
 
         expect(up(row)).toStrictEqual({ ...row, retiredAt: 500 });
-        expect(up(memory({ supersededBy: "m1" }))?.retiredAt).toBe(100);
+        expect(up(memory({ supersededBy: "m2" }))?.retiredAt).toBe(100);
         expect(up(row)?.retiredReason).toBeUndefined();
     });
 
-    it("leaves an active row and one already dated alone", () => {
-        expect.assertions(3);
+    it("leaves an active row, one already dated and one retired by itself (the list never shows it) alone", () => {
+        expect.assertions(4);
+
+        expect(up(memory({ supersededBy: "m1", updatedAt: 500 }))).toBeUndefined();
 
         expect(up(memory({ updatedAt: 500 }))).toBeUndefined();
         expect(up(memory({ supersededBy: null }))).toBeUndefined();

@@ -13,6 +13,7 @@ import { MAX_LENGTH, paginationOptionsValidator } from "../lib/validators";
 import { isExpired } from "./dates";
 import { reembedRewordedMemory, requireOwnMemory, supersedeMemory, userTimeZone } from "./functions";
 import { logRedaction, redactMemoryText } from "./redact";
+import { hiddenRetiredRow } from "./retired-row";
 import { DECAY_STEP, localDayOf, type ReflectionOp, RETIRE_BELOW_CONFIDENCE } from "./reflection-logic";
 
 export type MemoryRetiredReason = NonNullable<Doc<"memories">["retiredReason"]>;
@@ -273,17 +274,11 @@ const replacesCurrentOf = (row: Doc<"memories">, text: string | null, path: Succ
     return path.cut ? "unknown" : replacesSuccessor(row, path, userId);
 };
 
-/**
- * A row retired by itself with no reason, or by a compression that saved nothing: it may be a compression's source
- * whose summary was deleted or forgotten, which nothing ties to it, so it is never listed or brought back. A decay or
- * an expiry recorded with its reason is listed.
- */
-export const hiddenRetiredRow = (row: Doc<"memories">): boolean =>
-    row.supersededBy === row._id && (row.retiredReason === undefined || row.retiredReason === "compressed");
-
 /** Rows one page of the retired list holds by default, and at most. */
 const RETIRED_PAGE = 25;
 const RETIRED_PAGE_MAX = 50;
+/** Reads one page of the list makes at most, when rows it keeps back fill the first ones. */
+const RETIRED_READS_PER_PAGE = 4;
 
 /**
  * A brought-back row's confidence floor: one decay step above the retirement line, so the next reflection does not
@@ -336,12 +331,24 @@ export const listRetiredMemories = authQuery
     .query(async ({ args, ctx }) => {
         const { userId } = ctx.user;
         const options = args.paginationOpts ?? { cursor: null, numItems: RETIRED_PAGE };
-        const result = await ctx.db
-            .query("memories")
-            .withIndex("by_userId_retiredAt", (q) => q.eq("userId", userId).gt("retiredAt", 0))
-            .order("desc")
-            .paginate({ ...options, numItems: Math.min(Math.max(1, options.numItems), RETIRED_PAGE_MAX) });
-        const rows = result.page.filter((row) => row.supersededBy !== undefined && row.retiredAt !== undefined && !hiddenRetiredRow(row));
+        const numberItems = Math.min(Math.max(1, options.numItems), RETIRED_PAGE_MAX);
+        const rows: Doc<"memories">[] = [];
+        let { cursor } = options;
+        let isDone = false;
+
+        // Rows the list keeps back (`hiddenRetiredRow`) can fill a read; it reads on, within RETIRED_READS_PER_PAGE, until
+        // the page has rows to show or the list ends, so a page is never empty while listable rows follow.
+        for (let read = 0; read < RETIRED_READS_PER_PAGE && rows.length < numberItems && !isDone; read += 1) {
+            const result = await ctx.db
+                .query("memories")
+                .withIndex("by_userId_retiredAt", (q) => q.eq("userId", userId).gt("retiredAt", 0))
+                .order("desc")
+                .paginate({ cursor, numItems: numberItems });
+
+            rows.push(...result.page.filter((row) => row.supersededBy !== undefined && row.retiredAt !== undefined && !hiddenRetiredRow(row)));
+            cursor = result.continueCursor;
+            isDone = result.isDone;
+        }
 
         // Each row's current version, the chain followed past rows retired since, with reads shared across the page
         // and bounded by its link budget.
@@ -358,8 +365,8 @@ export const listRetiredMemories = authQuery
         const botNames = new Map(bots.flatMap((bot) => (bot?.userId === userId ? [[bot._id as string, bot.name] as const] : [])));
 
         return {
-            continueCursor: result.continueCursor,
-            isDone: result.isDone,
+            continueCursor: cursor,
+            isDone,
             page: rows.map((row) => {
                 const path = successors.get(row._id as string) ?? NO_SUCCESSOR;
                 const text = redactMemoryText(row.memory);

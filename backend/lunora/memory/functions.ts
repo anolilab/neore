@@ -30,6 +30,7 @@ import { logRedaction, redactMemoryText } from "./redact";
 import { DROPPED_DIGEST_SUMMARY, localDayOf, recentlyRestored } from "./reflection-logic";
 import { byNewest, isUsableOn, KEYWORD_LOOKUP_LIMIT, keywordLookupOf, lookupSearchesOf, mergeScopeWindows, scopesOf } from "./retrieve-ranking";
 import type { MemoryRetiredReason } from "./retired";
+import { hiddenRetiredRow } from "./retired-row";
 import { lastConfirmedOf, MEMORY_TYPES, type MemoryType, vMemoryType } from "./taxonomy";
 import { deleteVectorRow, patchMessage } from "../agent/table-writes";
 import { candidatesOnActivePath } from "../agent/branch-rows";
@@ -762,7 +763,16 @@ export const supersedeMemory = async (
 
     const { embeddingId } = row;
 
-    await patchRow(ctx.db, "memories", row, { retiredAt: now, retiredReason, supersededBy, updatedAt: now, ...(embeddingId && { embeddingId: undefined }) });
+    // A row the retired list never shows gets no `retiredAt`, so it never takes a place in the list's index.
+    const listed = !hiddenRetiredRow({ _id: memoryId, retiredReason, supersededBy });
+
+    await patchRow(ctx.db, "memories", row, {
+        retiredReason,
+        supersededBy,
+        updatedAt: now,
+        ...(listed && { retiredAt: now }),
+        ...(embeddingId && { embeddingId: undefined }),
+    });
 
     if (!embeddingId) {
         return;

@@ -9,7 +9,7 @@ import type { Id } from "../_generated/dataModel";
 import { memoryLogger } from "../lib/logger";
 import schema from "../schema";
 import { getThreadMemoriesForCompression } from "./compress";
-import { deleteMemory, deleteMemoryRows, saveMemoryBatch } from "./functions";
+import { deleteMemory, deleteMemoryRows, saveMemoryBatch, supersedeMemory } from "./functions";
 import { applyReflectionOps, loadReflectionInputs } from "./reflection";
 import { planReflection, type ReflectionMemory, RESTORED_PROTECTION_MS, splitExpired } from "./reflection-logic";
 import { bringBackMemory, BROUGHT_BACK_CONFIDENCE, currentSuccessor, listRetiredMemories, successorCache } from "./retired";
@@ -154,6 +154,34 @@ describe("listRetiredMemories", () => {
         expect(legacy?.memory).toBe("has a cold");
         expect(legacy?.retiredReason).toBeUndefined();
         expect(legacy?.successor).toBe("had a cold last week");
+    });
+
+    it("reads past rows it keeps back, so the first page shows the listable rows behind 60 hidden ones", async () => {
+        for (let index = 0; index < 60; index += 1) {
+            await retired(`faded long ago ${String(index)}`, 5000 + index);
+        }
+
+        for (let index = 0; index < 3; index += 1) {
+            await retired(`faded ${String(index)}`, 1000 + index, { reason: "decayed" });
+        }
+
+        const first = await list(OWNER, null, 25);
+
+        expect(first.page.map((row) => row.memory)).toStrictEqual(["faded 2", "faded 1", "faded 0"]);
+        expect(first.isDone).toBe(true);
+    });
+
+    it("gives a retirement the list never shows no retired time, so it never enters the list's index", async () => {
+        const id = await active("likes tea");
+
+        await run(async (ctx) => {
+            await supersedeMemory(ctx as never, id, id, BROUGHT_BACK_AT, "compressed");
+        });
+
+        const row = await rowOf(id);
+
+        expect(row).toMatchObject({ retiredReason: "compressed", supersededBy: id });
+        expect(row?.retiredAt).toBeUndefined();
     });
 
     it("never lists a row retired by itself with no reason, and refuses to bring it back", async () => {
