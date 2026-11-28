@@ -1076,11 +1076,11 @@ msgstr "{duration, plural, other {# 秒間思考しました}}"
 msgid "{edgeCount, plural, one {# edge} other {# edges}}"
 msgstr "{edgeCount, plural, other {# 本のエッジ}}"
 
-#: src/features/pages/components/page-view.tsx:506
+#: src/features/pages/components/page-view.tsx:513
 msgid "{editorNames} is editing this page."
 msgstr "{editorNames} がこのページを編集中です。"
 
-#: src/features/pages/components/page-view.tsx:505
+#: src/features/pages/components/page-view.tsx:512
 msgid "{editorNames} is editing this page. If you both change the same version, the second save is stopped and asked what to do."
 msgstr "{editorNames} がこのページを編集中です。同じバージョンを両方が変更した場合、2 番目の保存は停止され、どうするか確認されます。"
 
@@ -2915,7 +2915,7 @@ msgid "Add title text"
 msgstr "タイトルテキストを追加"
 
 #: src/features/pages/components/page-tree-item.tsx:152
-#: src/features/pages/components/page-view.tsx:447
+#: src/features/pages/components/page-view.tsx:454
 msgid "Add to favorites"
 msgstr "お気に入りに追加"
 
@@ -3283,7 +3283,8 @@ msgstr "ここで接続を有効化すると、Slack アプリの Event Subscrip
 msgid "After outside content"
 msgstr "外部コンテンツ参照後"
 
-#: src/features/chat/host/host-composer.tsx:760
+#: src/features/chat/host/host-composer.tsx:780
+#: src/features/chat/host/host-context-row.tsx:40
 #: src/features/evals/components/dataset-panel.tsx:102
 #: src/features/layout/lib/dashboard-page-names.ts:14
 #: src/features/settings/lib/settings-navigation.ts:111
@@ -3636,7 +3637,7 @@ msgstr "すべてのフィルタールールをクリアしました"
 msgid "All Icons"
 msgstr "すべてのアイコン"
 
-#: src/features/download/components/download-page.tsx:101
+#: src/features/download/components/download-page.tsx:137
 msgid "All installers"
 msgstr "すべてのインストーラー"
 
@@ -3785,7 +3786,7 @@ msgstr "1 時間許可"
 msgid "Allow for today"
 msgstr "今日は許可"
 
-#: src/features/chat/host/host-composer.tsx:172
+#: src/features/chat/host/host-composer.tsx:173
 msgid "Allow once"
 msgstr "一度だけ許可"
 
@@ -3834,7 +3835,7 @@ msgstr "アカウントをお持ちですか？"
 msgid "Already linked to this thread."
 msgstr "すでにこのスレッドにリンクされています。"
 
-#: src/features/pages/components/page-view.tsx:431
+#: src/features/pages/components/page-view.tsx:436
 msgid "Also viewing"
 msgstr "他の閲覧者"
 
@@ -4677,7 +4678,7 @@ msgstr "何でも質問して新しいチャットを始めましょう…"
 msgid "Ask GPT-4, Claude, and Gemini the same question. Run the same prompt across FLUX, Imagen, and Stable Diffusion. Pick the winner — not the default."
 msgstr "GPT-4、Claude、Gemini に同じ質問をしましょう。同じプロンプトを FLUX、Imagen、Stable Diffusion で実行できます。既定ではなく、勝者を選びましょう。"
 
-#: src/features/chat/thread/composer.tsx:192
+#: src/features/chat/thread/composer.tsx:199
 msgid "Ask me anything..."
 msgstr "何でも聞いてください..."
 
@@ -4827,7 +4828,7 @@ msgstr "オークランド"
 #: ../../packages/chat-ui/src/model-picker/model-picker.tsx:781
 #: src/components/model-picker/model-picker.tsx:1287
 #: src/features/chat/sidebar/usage-card.tsx:131
-#: src/features/chat/thread/composer.tsx:133
+#: src/features/chat/thread/composer.tsx:140
 #: src/features/workflow/components/canvas/workflow-bottom-toolbar.tsx:85
 #: src/features/workflow/components/gallery/gallery-card.tsx:25
 #: src/features/workflow/components/gallery/publish-dialog.tsx:31
@@ -5673,11 +5674,11 @@ msgstr "下"
 msgid "Box Blur"
 msgstr "ボックスぼかし"
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:73
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:129
 msgid "Brainstorm creative marketing strategies for a new product"
 msgstr "新製品のクリエイティブなマーケティング戦略をブレインストーミングする"
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:77
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:133
 msgid "Brainstorm ways to improve team productivity"
 msgstr "チームの生産性を向上させる方法をブレインストーミングする"
 
@@ -6185,7 +6186,7 @@ msgstr "カナダ"
 #: src/features/chat/forward/forward-selection-bar.tsx:78
 #: src/features/chat/group/create-group-chat-button.tsx:256
 #: src/features/chat/host/diff-comment-form.tsx:81
-#: src/features/chat/host/host-composer.tsx:1026
+#: src/features/chat/host/host-composer.tsx:1046
 #: src/features/chat/lock/thread-lock-dialog.tsx:211
 #: src/features/chat/model-settings/agent-switch-confirm-dialog.tsx:70
 #: src/features/chat/pins/pin-item.tsx:303
@@ -6836,7 +6837,7 @@ msgstr "画像の安全性を確認しています..."
 msgid "Checking the code…"
 msgstr "コードを確認しています…"
 
-#: src/features/chat/host/host-composer.tsx:1259
+#: src/features/chat/host/host-composer.tsx:1284
 msgid "Checking whether a message sent now interrupts the reply or waits behind it."
 msgstr "今送信するメッセージが返信を中断するか、その後ろで待つかを確認しています。"
 
@@ -7725,13 +7726,13 @@ msgstr "コマンドパレット"
 msgid "Commands"
 msgstr "コマンド"
 
-#: src/features/chat/host/host-composer.tsx:1141
+#: src/features/chat/host/host-composer.tsx:1161
 msgid "Commands from {agentLabel}"
 msgstr "{agentLabel} からのコマンド"
 
 #: src/features/develop/components/review-panel.tsx:64
 #: src/features/pages/components/page-comments-panel.tsx:146
-#: src/features/pages/components/page-view.tsx:458
+#: src/features/pages/components/page-view.tsx:465
 #: src/features/workflow/components/nodes/comment-node.tsx:95
 #: src/features/workflow/types/index.ts:461
 #: src/features/workflow/types/index.ts:465
@@ -7775,7 +7776,7 @@ msgstr "ファイル全体 {0} にコメント"
 
 #: src/features/pages/components/page-comments-panel.tsx:135
 #: src/features/pages/components/page-comments-panel.tsx:137
-#: src/features/pages/components/page-view.tsx:468
+#: src/features/pages/components/page-view.tsx:475
 msgid "Comments"
 msgstr "コメント"
 
@@ -7923,7 +7924,7 @@ msgstr "複数の画像モデルの出力を並べて比較"
 msgid "Compare outputs from multiple models side-by-side"
 msgstr "複数のモデルの出力を並べて比較"
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:86
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:142
 msgid "Compare the pros and cons of renewable energy sources"
 msgstr "再生可能エネルギー源のメリットとデメリットを比較する"
 
@@ -8064,7 +8065,7 @@ msgstr "視覚入力に対する透明な思考を必要とする複雑な視覚
 msgid "Composer"
 msgstr "コンポーザー"
 
-#: src/features/chat/thread/composer-status-line.tsx:94
+#: src/features/chat/thread/composer-status-line.tsx:87
 msgid "Composer status"
 msgstr "入力欄の状態"
 
@@ -8085,6 +8086,7 @@ msgid "Compressing context..."
 msgstr "コンテキストを圧縮しています..."
 
 #: src/features/auth/components/device-code-parts.tsx:76
+#: src/features/chat/host/host-context-row.tsx:29
 #: src/features/chat/sidebar/thread-context.tsx:74
 #: src/features/projects/components/computer-rule-file-import.tsx:502
 #: src/features/settings/components/chat/bots-settings.tsx:457
@@ -8595,7 +8597,9 @@ msgstr "コンテンツの安全性"
 msgid "Content Slide"
 msgstr "コンテンツスライド"
 
+#: src/features/chat/host/host-context-row.tsx:25
 #: src/features/chat/sidebar/thread-context.tsx:72
+#: src/features/chat/thread/composer-context.tsx:26
 #: src/features/settings/components/personalization/memory-types.ts:26
 msgid "Context"
 msgstr "コンテキスト"
@@ -8644,7 +8648,7 @@ msgstr "コンテキストを考慮した生成"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-paste-dialog.tsx:131
 #: src/features/auth/components/device-code-parts.tsx:189
-#: src/features/chat/host/host-composer.tsx:978
+#: src/features/chat/host/host-composer.tsx:998
 #: src/features/chat/thread/message-item.tsx:547
 #: src/features/skills/components/skill-builder-dialog.tsx:328
 msgid "Continue"
@@ -8662,7 +8666,7 @@ msgstr "中断された返信を続ける"
 msgid "Continue the same thread"
 msgstr "同じスレッドで続ける"
 
-#: src/features/chat/host/host-composer.tsx:972
+#: src/features/chat/host/host-composer.tsx:992
 msgid "Continue where you left off."
 msgstr "前回の続きから再開します。"
 
@@ -9042,7 +9046,7 @@ msgid "Cost cap (USD)"
 msgstr "コスト上限（USD）"
 
 #. placeholder {0}: formatReportedCost(usage.cost, i18n.locale)
-#: src/features/chat/host/host-composer.tsx:1123
+#: src/features/chat/host/host-composer.tsx:1143
 msgid "Cost reported by the agent: {0}"
 msgstr "エージェントから報告されたコスト: {0}"
 
@@ -9341,7 +9345,7 @@ msgid "Could not load this"
 msgstr "読み込めませんでした"
 
 #: src/features/chat/split/chat-split-view.tsx:207
-#: src/features/chat/thread/thread.tsx:367
+#: src/features/chat/thread/thread.tsx:384
 msgid "Could not load this chat's details."
 msgstr "このチャットの詳細を読み込めませんでした。"
 
@@ -9483,11 +9487,11 @@ msgstr "参加者を削除できませんでした"
 msgid "Could not rename the device."
 msgstr "デバイス名を変更できませんでした。"
 
-#: src/features/pages/components/page-view.tsx:400
+#: src/features/pages/components/page-view.tsx:405
 msgid "Could not rename the page"
 msgstr "ページの名前を変更できませんでした"
 
-#: src/features/pages/components/page-view.tsx:311
+#: src/features/pages/components/page-view.tsx:316
 msgid "Could not restore this version"
 msgstr "このバージョンを復元できませんでした"
 
@@ -9537,8 +9541,8 @@ msgstr "メモリを保存できませんでした"
 msgid "Could not save the new order for {label}"
 msgstr "{label} の新しい順序を保存できませんでした"
 
-#: src/features/pages/components/page-view.tsx:179
-#: src/features/pages/components/page-view.tsx:276
+#: src/features/pages/components/page-view.tsx:184
+#: src/features/pages/components/page-view.tsx:281
 msgid "Could not save the page"
 msgstr "ページを保存できませんでした"
 
@@ -9567,7 +9571,7 @@ msgstr "変更を送信できませんでした。"
 msgid "Could not send the message."
 msgstr "メッセージを送信できませんでした。"
 
-#: src/features/chat/host/host-composer.tsx:925
+#: src/features/chat/host/host-composer.tsx:945
 msgid "Could not send your answer."
 msgstr "回答を送信できませんでした。"
 
@@ -9618,7 +9622,7 @@ msgstr "会話を停止できませんでした"
 msgid "Could not stop the reply. Please try again."
 msgstr "返信を停止できませんでした。もう一度お試しください。"
 
-#: src/features/chat/host/host-composer.tsx:343
+#: src/features/chat/host/host-composer.tsx:363
 msgid "Could not stop the reply. Your message is queued; send it next when you are ready."
 msgstr "返信を停止できませんでした。メッセージはキューに入っています。準備ができたら次に送信してください。"
 
@@ -9758,7 +9762,7 @@ msgstr "組織内のメンバーを整理する新しいチームを作成しま
 msgid "Create a permanent account to save your data and access it from any device."
 msgstr "永続的なアカウントを作成して、データを保存し、どのデバイスからでもアクセスできるようにしましょう。"
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:106
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:162
 msgid "Create a script for a 5-minute educational video about photosynthesis"
 msgstr "光合成についての 5 分間の教育動画の台本を作成する"
 
@@ -9786,7 +9790,7 @@ msgstr "メッセージを翻訳するにはアカウントを作成してくだ
 msgid "Create an Azure Bot resource in the Azure portal and note its Microsoft App ID, a client secret (App password) and, for single-tenant bots, the Tenant ID."
 msgstr "Azure ポータルで Azure Bot リソースを作成し、Microsoft App ID、クライアントシークレット（アプリパスワード）、シングルテナントのボットの場合は Tenant ID を控えてください。"
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:118
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:174
 msgid "Create an outline for a blog post about sustainable living"
 msgstr "サステナブルな暮らしに関するブログ記事の構成案を作成する"
 
@@ -10480,12 +10484,12 @@ msgstr "ディベートのラウンド数"
 msgid "Debates for {0} rounds."
 msgstr "{0} ラウンドにわたって討論します。"
 
-#: src/features/chat/thread/composer.tsx:198
+#: src/features/chat/thread/composer.tsx:205
 msgid "Debug an error or review my code..."
 msgstr "エラーのデバッグやコードレビューなど..."
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx:553
-#: src/features/chat/host/host-composer.tsx:177
+#: src/features/chat/host/host-composer.tsx:178
 #: src/features/chat/thread/request-secret-prompt.tsx:494
 msgid "Decline"
 msgstr "拒否"
@@ -11353,7 +11357,7 @@ msgstr "テキストとレイアウトの精度が最も重要な、ロゴ、ア
 msgid "Designing a system or a change that spans several parts."
 msgstr "複数の部分にまたがるシステムや変更を設計します。"
 
-#: src/features/download/components/download-page.tsx:65
+#: src/features/download/components/download-page.tsx:69
 msgid "Desktop"
 msgstr "デスクトップ"
 
@@ -11450,6 +11454,7 @@ msgstr "デバイスのアクティビティ"
 msgid "Device name"
 msgstr "デバイス名"
 
+#: src/features/chat/host/host-context-row.tsx:30
 #: src/features/chat/sidebar/thread-context.tsx:68
 #: src/features/devices/components/devices-settings.tsx:421
 msgid "Device removed"
@@ -11829,7 +11834,7 @@ msgstr "ダウンロード"
 #: src/features/auth/components/settings/two-factor/backup-codes-dialog.tsx:82
 #: src/features/canvas/canvas-panel.tsx:815
 #: src/features/canvas/canvas-panel.tsx:832
-#: src/features/download/components/download-page.tsx:120
+#: src/features/download/components/download-page.tsx:156
 #: src/features/skills/components/bundle-export-dialog.tsx:227
 #: src/features/workflow/components/nodes/node-expand-modal.tsx:300
 #: src/features/workflow/components/nodes/node-expand-modal.tsx:303
@@ -11908,7 +11913,7 @@ msgid "Download file"
 msgstr "ファイルをダウンロード"
 
 #. placeholder {0}: PLATFORM_NAMES[primaryPlatform]
-#: src/features/download/components/download-page.tsx:89
+#: src/features/download/components/download-page.tsx:93
 msgid "Download for {0}"
 msgstr "{0} 向けにダウンロード"
 
@@ -11929,7 +11934,7 @@ msgstr "Markdown をダウンロード"
 msgid "Download memories (Markdown)"
 msgstr "メモリをダウンロード（Markdown）"
 
-#: src/features/download/components/download-page.tsx:68
+#: src/features/download/components/download-page.tsx:72
 msgid "Download Neore for desktop"
 msgstr "デスクトップ版 Neore をダウンロード"
 
@@ -11968,7 +11973,7 @@ msgstr "Wordドキュメントをダウンロード"
 msgid "Downloading..."
 msgstr "ダウンロードしています..."
 
-#: src/features/download/components/download-page.tsx:130
+#: src/features/download/components/download-page.tsx:166
 msgid "Downloads open the GitHub releases page. If no installers are listed there yet, the desktop release has not been published."
 msgstr "ダウンロードは GitHub のリリースページに移動します。そこにインストーラーがまだ表示されていない場合、デスクトップ版はまだ公開されていません。"
 
@@ -11980,11 +11985,11 @@ msgstr "ダウンロードは GitHub のリリースページに移動します�
 msgid "Draft"
 msgstr "下書き"
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:120
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:176
 msgid "Draft a cover letter for a software engineering position"
 msgstr "ソフトウェアエンジニア職のカバーレターを作成する"
 
-#: src/features/chat/thread/composer.tsx:196
+#: src/features/chat/thread/composer.tsx:203
 msgid "Draft an email, report, or essay..."
 msgstr "メール、レポート、エッセイなどの下書き..."
 
@@ -12316,7 +12321,7 @@ msgstr "エッジに沿った生成"
 
 #: src/features/admin/components/admin-cleanup-dashboard.tsx:154
 #: src/features/canvas/canvas-panel.tsx:787
-#: src/features/chat/host/host-composer.tsx:1069
+#: src/features/chat/host/host-composer.tsx:1089
 #: src/features/chat/thread-list/group-header.tsx:178
 #: src/features/chat/thread/composer-text-attachment-editor.tsx:799
 #: src/features/chat/thread/message-item.tsx:398
@@ -12449,12 +12454,12 @@ msgstr "プロンプトを編集"
 msgid "Edit Provider"
 msgstr "プロバイダーを編集"
 
-#: src/features/chat/host/host-composer.tsx:993
+#: src/features/chat/host/host-composer.tsx:1013
 msgid "Edit queued message"
 msgstr "キューのメッセージを編集"
 
 #. placeholder {0}: index + 1
-#: src/features/chat/host/host-composer.tsx:1062
+#: src/features/chat/host/host-composer.tsx:1082
 msgid "Edit queued message {0}"
 msgstr "キューのメッセージ {0} を編集"
 
@@ -13846,11 +13851,11 @@ msgstr "有効期限：{expiresAt}"
 msgid "Expiring soon"
 msgstr "まもなく期限切れ"
 
-#: src/features/chat/thread/composer.tsx:199
+#: src/features/chat/thread/composer.tsx:206
 msgid "Explain a concept in simple terms..."
 msgstr "概念をわかりやすく説明して..."
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:85
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:141
 msgid "Explain the causes and effects of climate change"
 msgstr "気候変動の原因と影響を説明する"
 
@@ -14036,11 +14041,11 @@ msgstr "Facebook と Instagram の広告キャンペーン管理と分析"
 msgid "Facebook Post"
 msgstr "Facebook 投稿"
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:60
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:116
 msgid "Fact Check"
 msgstr "ファクトチェック"
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:65
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:121
 msgid "Fact check: Does sugar cause hyperactivity in children?"
 msgstr "ファクトチェック：砂糖は子どもの多動を引き起こしますか？"
 
@@ -15573,11 +15578,11 @@ msgstr "スレッド内を検索"
 msgid "Find in Thread"
 msgstr "スレッド内を検索"
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:95
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:151
 msgid "Find the best restaurants near me for Italian cuisine"
 msgstr "近くのおすすめイタリアンレストランを探す"
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:98
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:154
 msgid "Find tutorials on how to learn Python programming"
 msgstr "Python プログラミングを学ぶためのチュートリアルを探す"
 
@@ -15737,6 +15742,10 @@ msgstr "チャットにフォーカス: {title}"
 #: src/features/settings/lib/settings-keywords.ts:40
 msgid "Focus Search"
 msgstr "検索にフォーカス"
+
+#: src/features/chat/host/host-context-row.tsx:35
+msgid "Folder"
+msgstr "フォルダー"
 
 #: src/features/projects/components/add-project-dialog.tsx:608
 msgid "Folder path"
@@ -16367,7 +16376,7 @@ msgstr "生成"
 msgid "Generate 4 images with different models and compare them side by side"
 msgstr "異なるモデルで 4 枚の画像を生成し、並べて比較する"
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:110
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:166
 msgid "Generate a storyboard for a short documentary"
 msgstr "短編ドキュメンタリーの絵コンテを作成する"
 
@@ -16391,7 +16400,7 @@ msgstr "テキストプロンプトから画像を生成し、4 倍にアップ�
 msgid "Generate an image of a cozy reading nook with warm lighting and plants."
 msgstr "暖かい照明と植物に囲まれた居心地のよい読書スペースの画像を生成して。"
 
-#: src/features/chat/thread/composer.tsx:201
+#: src/features/chat/thread/composer.tsx:208
 msgid "Generate an image or video..."
 msgstr "画像または動画を生成..."
 
@@ -16403,7 +16412,7 @@ msgstr "音声を生成"
 msgid "Generate from a description"
 msgstr "説明から生成"
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:121
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:177
 msgid "Generate ideas for a creative writing story"
 msgstr "創作ストーリーのアイデアを出す"
 
@@ -16433,7 +16442,7 @@ msgstr "キャラクターの外見を一貫させて画像を生成"
 msgid "Generate random seed"
 msgstr "ランダムなシードを生成"
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:74
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:130
 msgid "Generate unique business ideas for 2025"
 msgstr "2025 年向けのユニークなビジネスアイデアを考える"
 
@@ -16814,7 +16823,7 @@ msgid "Goal: {goalTitle}"
 msgstr "目標：{goalTitle}"
 
 #: src/features/chat/goal/composer-goal.tsx:66
-#: src/features/chat/thread/composer-status-line.tsx:110
+#: src/features/chat/thread/composer-status-line.tsx:103
 msgid "Goal: run until done"
 msgstr "目標: 完了するまで実行"
 
@@ -17371,7 +17380,7 @@ msgstr "ヘルプ"
 msgid "Help me write a professional email to introduce myself to a new team."
 msgstr "新しいチームに自己紹介するビジネスメールを書くのを手伝って。"
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:117
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:173
 msgid "Help me write a professional email to my manager"
 msgstr "上司宛てのビジネスメールを書くのを手伝って"
 
@@ -17391,7 +17400,7 @@ msgstr "コーディングエージェントに必要なものです。どの手
 msgid "Here they are: planning, budget and next steps."
 msgstr "計画、予算、今後のステップについては次のとおりです。"
 
-#: src/features/chat/host/host-composer.tsx:1219
+#: src/features/chat/host/host-composer.tsx:1239
 msgid "Hidden characters were removed from your message."
 msgstr "メッセージから非表示の文字を削除しました。"
 
@@ -17894,7 +17903,7 @@ msgid "Ideal for simple classification and extraction"
 msgstr "シンプルな分類や抽出に最適"
 
 #: src/features/admin/components/feedback-admin-page.tsx:149
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:71
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:127
 msgid "Ideas"
 msgstr "アイデア"
 
@@ -17953,7 +17962,7 @@ msgstr "イラスト"
 #: src/components/model-picker/model-picker.tsx:1261
 #: src/features/chat/image-gallery/thread-image-gallery.tsx:80
 #: src/features/chat/sidebar/usage-card.tsx:129
-#: src/features/chat/thread/composer.tsx:131
+#: src/features/chat/thread/composer.tsx:138
 #: src/features/marketing/components/landing-footer.tsx:165
 #: src/features/settings/components/chat/default-models-settings.tsx:605
 #: src/features/settings/components/chat/models-settings.tsx:42
@@ -18450,7 +18459,7 @@ msgid "in {0, plural, one {# file} other {# files}}"
 msgstr "{0, plural, other {# 個のファイル}}内"
 
 #. placeholder {0}: request.folder
-#: src/features/chat/host/host-composer.tsx:163
+#: src/features/chat/host/host-composer.tsx:164
 msgid "In {0}"
 msgstr "{0} 内"
 
@@ -18711,9 +18720,17 @@ msgstr "コーディングエージェントをインストール"
 msgid "Install a coding agent in the Neore desktop app and approve it for a folder on a paired computer. The install happens in the desktop window, not here."
 msgstr "Neore デスクトップアプリでコーディングエージェントをインストールし、ペアリング済みのコンピューター上のフォルダーに対して承認します。インストールはここではなく、デスクトップのウィンドウで行われます。"
 
+#: src/features/download/components/download-page.tsx:124
+msgid "Install Neore as an app"
+msgstr "Neore をアプリとしてインストール"
+
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx:72
 msgid "Install the bot in Teams (via a Teams app manifest or the Developer Portal) and send it a message."
 msgstr "Teams にボットをインストールし（Teams アプリマニフェストまたは Developer Portal 経由）、メッセージを送信してください。"
+
+#: src/features/pages/components/page-install-button.tsx:30
+msgid "Install this page"
+msgstr "このページをインストール"
 
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx:219
 #: src/features/skills/components/skill-item.tsx:120
@@ -18810,8 +18827,8 @@ msgstr "中断して再開"
 msgid "Interrupt and restart — stops the current reply and sends this"
 msgstr "中断して再開 — 現在の返信を停止して、これを送信します"
 
-#: src/features/chat/host/host-composer.tsx:735
-#: src/features/chat/host/host-composer.tsx:1245
+#: src/features/chat/host/host-composer.tsx:755
+#: src/features/chat/host/host-composer.tsx:1265
 msgid "Interrupt and send"
 msgstr "中断して送信"
 
@@ -19016,7 +19033,7 @@ msgstr "{0} は無料で使えますか？"
 msgid "Is it compatible with the OpenAI SDK?"
 msgstr "OpenAI SDK と互換性はありますか？"
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:62
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:118
 msgid "Is it true that drinking 8 glasses of water daily is necessary?"
 msgstr "1 日にコップ 8 杯の水を飲む必要があるというのは本当ですか？"
 
@@ -19024,7 +19041,7 @@ msgstr "1 日にコップ 8 杯の水を飲む必要があるというのは本�
 msgid "Is my data private?"
 msgstr "データはプライベートに保たれますか？"
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:66
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:122
 msgid "Is the claim about 5G causing health issues supported by science?"
 msgstr "5G が健康被害を引き起こすという主張は科学的に裏付けられていますか？"
 
@@ -19061,7 +19078,7 @@ msgstr "存在しないか、お使いの {label} アカウントでは表示で
 msgid "It is on {hostLabel} now."
 msgstr "現在 {hostLabel} 上にあります。"
 
-#: src/features/pages/components/page-view.tsx:216
+#: src/features/pages/components/page-view.tsx:221
 msgid "It may have been deleted, or you no longer have access."
 msgstr "削除されたか、アクセス権がなくなった可能性があります。"
 
@@ -20429,7 +20446,7 @@ msgstr "オンボーディングを読み込んでいます"
 msgid "Loading output..."
 msgstr "出力を読み込んでいます..."
 
-#: src/features/pages/components/page-view.tsx:51
+#: src/features/pages/components/page-view.tsx:54
 msgid "Loading page…"
 msgstr "ページを読み込んでいます…"
 
@@ -21651,7 +21668,7 @@ msgstr "最大のスレッドのメッセージ行"
 msgid "Message selection"
 msgstr "メッセージの選択"
 
-#: src/features/chat/host/host-composer.tsx:1235
+#: src/features/chat/host/host-composer.tsx:1255
 msgid "Message the agent on your computer"
 msgstr "お使いのコンピュータ上のエージェントにメッセージを送る"
 
@@ -21663,7 +21680,7 @@ msgstr "ワーカーにメッセージを送る"
 msgid "Message the worker..."
 msgstr "ワーカーにメッセージを送る..."
 
-#: src/features/chat/host/host-composer.tsx:1183
+#: src/features/chat/host/host-composer.tsx:1203
 msgid "Message to the coding agent"
 msgstr "コーディングエージェントへのメッセージ"
 
@@ -22873,7 +22890,7 @@ msgstr "Neore {0}"
 msgid "Neore agent"
 msgstr "Neore エージェント"
 
-#: src/features/chat/thread/composer.tsx:615
+#: src/features/chat/thread/composer.tsx:628
 msgid "Neore can make mistakes. Check important information."
 msgstr "Neore は間違えることがあります。重要な情報は確認してください。"
 
@@ -22885,7 +22902,7 @@ msgstr "Neore はサーバーに接続できません。再接続を試み続け
 msgid "Neore Chat"
 msgstr "Neore Chat"
 
-#: src/routes/__root.tsx:611
+#: src/routes/__root.tsx:612
 msgid "Neore Chat is a modern AI chat application. Chat with the latest AI models, organise your conversations, and stay productive."
 msgstr "Neore Chat はモダンな AI チャットアプリケーションです。最新の AI モデルとチャットし、会話を整理して、生産性を高めましょう。"
 
@@ -22925,11 +22942,15 @@ msgstr "Neore Gateway は OpenAI (GPT-4o、o1、o3、DALL-E)、Google (Gemini 2.
 msgid "Neore includes 30+ models: GPT-4, Claude, Gemini, and DeepSeek for chat. FLUX, Imagen, Stable Diffusion, and Recraft for images. Runway, Luma, Kling, and Pika for video. Switch between any of them mid-conversation."
 msgstr "Neore には 30 以上のモデルが含まれています。チャットには GPT-4、Claude、Gemini、DeepSeek、画像には FLUX、Imagen、Stable Diffusion、Recraft、動画には Runway、Luma、Kling、Pika。会話の途中でいつでも切り替えられます。"
 
+#: src/features/download/components/download-page.tsx:107
+msgid "Neore is installed on this device."
+msgstr "Neore はこのデバイスにインストールされています。"
+
 #: src/features/develop/components/watched-repositories.tsx:146
 msgid "Neore keeps these up to date and tells you when someone asks for your review."
 msgstr "Neore はこれらを最新の状態に保ち、誰かがあなたにレビューを依頼したときにお知らせします。"
 
-#: src/features/chat/host/host-composer.tsx:963
+#: src/features/chat/host/host-composer.tsx:983
 #: src/features/devices/components/devices-settings.tsx:375
 msgid "Neore on this computer is out of date, so the agent cannot use it. Update the app there to turn it back on."
 msgstr "このコンピュータの Neore は古いため、エージェントが使用できません。再び有効にするには、そこでアプリを更新してください。"
@@ -25008,6 +25029,7 @@ msgstr "全画面で開く"
 
 #: src/features/chat/thread-list/thread-node.tsx:608
 #: src/features/chat/thread-list/thread-node.tsx:614
+#: src/features/pages/components/page-window-button.tsx:23
 msgid "Open in new window"
 msgstr "新しいウィンドウで開く"
 
@@ -25664,6 +25686,10 @@ msgstr "またはリンクから取得"
 msgid "Or from a terminal:"
 msgstr "またはターミナルから："
 
+#: src/features/download/components/download-page.tsx:115
+msgid "Or install Neore in this browser. It then opens in its own window, like an app."
+msgstr "または、このブラウザに Neore をインストールできます。インストール後はアプリのように独立したウィンドウで開きます。"
+
 #: src/features/chat/thread/ask-user-prompt.tsx:269
 msgid "Or type your own answer…"
 msgstr "または自分で回答を入力…"
@@ -25879,7 +25905,7 @@ msgstr "出力形式"
 msgid "Output is not loaded in this view."
 msgstr "この表示では出力を読み込んでいません。"
 
-#: src/features/chat/thread/composer.tsx:156
+#: src/features/chat/thread/composer.tsx:163
 msgid "Output mode"
 msgstr "出力モード"
 
@@ -25968,7 +25994,7 @@ msgid "Page address"
 msgstr "ページのアドレス"
 
 #: src/features/pages/components/page-agent-dialog.tsx:91
-#: src/features/pages/components/page-view.tsx:464
+#: src/features/pages/components/page-view.tsx:471
 msgid "Page agent"
 msgstr "ページエージェント"
 
@@ -25985,11 +26011,11 @@ msgid "Page not available"
 msgstr "ページを利用できません"
 
 #: src/components/not-found.tsx:128
-#: src/features/pages/components/page-view.tsx:214
+#: src/features/pages/components/page-view.tsx:219
 msgid "Page not found"
 msgstr "ページが見つかりません"
 
-#: src/features/pages/components/page-view.tsx:516
+#: src/features/pages/components/page-view.tsx:523
 msgid "Page title"
 msgstr "ページのタイトル"
 
@@ -26478,7 +26504,7 @@ msgstr "{0} の権限モード"
 msgid "Permission mode: {0}"
 msgstr "権限モード: {0}"
 
-#: src/features/chat/host/host-composer.tsx:938
+#: src/features/chat/host/host-composer.tsx:958
 msgid "Permission requests from the agent"
 msgstr "エージェントからの権限リクエスト"
 
@@ -26742,7 +26768,7 @@ msgstr "プラン"
 msgid "Plan"
 msgstr "プラン"
 
-#: src/features/chat/thread/composer.tsx:195
+#: src/features/chat/thread/composer.tsx:202
 msgid "Plan a project or brainstorm ideas..."
 msgstr "プロジェクトの計画やアイデア出しなど..."
 
@@ -27615,6 +27641,7 @@ msgid "Progress of {toolName}"
 msgstr "{toolName} の進捗"
 
 #: src/features/chat/sidebar/thread-context.tsx:122
+#: src/features/chat/thread/composer-context.tsx:29
 #: src/features/devices/components/devices-settings.tsx:123
 #: src/features/projects/components/project-repo-picker.tsx:145
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx:439
@@ -28054,7 +28081,7 @@ msgstr "使用状況の分析とコストを照会"
 msgid "Question"
 msgstr "質問"
 
-#: src/features/chat/host/host-composer.tsx:737
+#: src/features/chat/host/host-composer.tsx:757
 msgid "Queue"
 msgstr "キュー"
 
@@ -28076,16 +28103,16 @@ msgstr "メッセージを待機列に追加 — 現在の返信が終わると�
 msgid "Queued"
 msgstr "待機中"
 
-#: src/features/chat/host/host-composer.tsx:378
+#: src/features/chat/host/host-composer.tsx:398
 #: src/features/chat/thread/composer-prompt-queue.tsx:1175
 msgid "Queued messages"
 msgstr "待機中のメッセージ"
 
-#: src/features/chat/host/host-composer.tsx:1113
+#: src/features/chat/host/host-composer.tsx:1133
 msgid "Queued messages go out in order once the reply ends."
 msgstr "キュー内のメッセージは、返信が終わると順番に送信されます。"
 
-#: src/features/chat/host/host-composer.tsx:381
+#: src/features/chat/host/host-composer.tsx:401
 msgid "Queued messages: {queuedTotal}"
 msgstr "待機中のメッセージ: {queuedTotal}"
 
@@ -29022,7 +29049,7 @@ msgstr "サインイン状態を保持"
 
 #: ../../packages/ui/src/components/ai-elements/attachments.tsx:195
 #: ../../packages/ui/src/components/combobox.tsx:304
-#: src/features/chat/host/host-composer.tsx:1087
+#: src/features/chat/host/host-composer.tsx:1107
 #: src/features/chat/sharing/thread-share-button.tsx:303
 #: src/features/chat/sharing/thread-share-button.tsx:375
 #: src/features/chat/thread/composer-input.tsx:356
@@ -29156,7 +29183,7 @@ msgid "Remove filter (when focused)"
 msgstr "フィルターを削除 (フォーカス時)"
 
 #: src/features/pages/components/page-tree-item.tsx:152
-#: src/features/pages/components/page-view.tsx:447
+#: src/features/pages/components/page-view.tsx:454
 msgid "Remove from favorites"
 msgstr "お気に入りから削除"
 
@@ -29220,7 +29247,7 @@ msgid "Remove provider?"
 msgstr "プロバイダーを削除しますか？"
 
 #. placeholder {0}: index + 1
-#: src/features/chat/host/host-composer.tsx:1073
+#: src/features/chat/host/host-composer.tsx:1093
 msgid "Remove queued message {0}"
 msgstr "キューのメッセージ {0} を削除"
 
@@ -29430,7 +29457,7 @@ msgstr "返信の準備ができました"
 msgid "Reply tools are off by default. You switch them on per connection and choose which groups they may use."
 msgstr "返信ツールは既定でオフです。接続ごとにオンにし、使用してよいグループを選択します。"
 
-#: src/features/chat/thread/composer-status-line.tsx:98
+#: src/features/chat/thread/composer-status-line.tsx:91
 msgid "Replying"
 msgstr "返信中"
 
@@ -29540,7 +29567,7 @@ msgid "research"
 msgstr "リサーチ"
 
 #: src/features/chat/tags/thread-categories.ts:17
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:82
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:138
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx:55
 #: src/features/skills/components/skill-form-dialog.tsx:123
 msgid "Research"
@@ -29550,7 +29577,7 @@ msgstr "リサーチ"
 msgid "Research a topic"
 msgstr "トピックをリサーチ"
 
-#: src/features/chat/thread/composer.tsx:197
+#: src/features/chat/thread/composer.tsx:204
 msgid "Research a topic in depth..."
 msgstr "トピックを深くリサーチ..."
 
@@ -29806,7 +29833,7 @@ msgstr "検索：ヒット {0} · MRR {1} · 適合率 {2} · 再現率 {3}"
 msgid "retry"
 msgstr "再試行"
 
-#: src/features/chat/host/host-composer.tsx:1102
+#: src/features/chat/host/host-composer.tsx:1122
 #: src/features/chat/thread/chat-error.tsx:64
 #: src/features/chat/thread/request-secret-prompt.tsx:475
 #: src/features/chat/translation/message-translation.tsx:88
@@ -30450,7 +30477,7 @@ msgstr "サウジアラビア"
 #: src/features/auth/components/settings/security/change-password-card.tsx:249
 #: src/features/auth/components/team/team-settings-dialog.tsx:218
 #: src/features/chat/goal/pinned-goal.tsx:134
-#: src/features/chat/host/host-composer.tsx:1015
+#: src/features/chat/host/host-composer.tsx:1035
 #: src/features/chat/pins/pin-item.tsx:304
 #: src/features/chat/prompt-improvement/components/system-prompt-optimizer-dialog.tsx:397
 #: src/features/chat/thread-list/rename-thread-dialog.tsx:181
@@ -30775,7 +30802,7 @@ msgstr "検索"
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx:241
 #: src/features/chat/signed-out/signed-out-chat.tsx:141
 #: src/features/chat/thread-list/thread-list-dock.tsx:118
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:93
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:149
 msgid "Search"
 msgstr "検索"
 
@@ -30844,7 +30871,7 @@ msgstr "検索フィルター"
 msgid "Search for an icon..."
 msgstr "アイコンを検索..."
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:97
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:153
 msgid "Search for the latest news about space exploration"
 msgstr "宇宙探査に関する最新ニュースを検索する"
 
@@ -31310,7 +31337,7 @@ msgstr "ロールを選択"
 msgid "Select row"
 msgstr "行を選択"
 
-#: src/features/pages/components/page-view.tsx:333
+#: src/features/pages/components/page-view.tsx:338
 msgid "Select some text to comment on"
 msgstr "コメントするテキストを選択してください"
 
@@ -31409,7 +31436,7 @@ msgid "Semi-realistic visual style"
 msgstr "セミリアルなビジュアルスタイル"
 
 #: src/features/chat/guest-links/guest-link-panel.tsx:430
-#: src/features/chat/host/host-composer.tsx:732
+#: src/features/chat/host/host-composer.tsx:752
 #: src/features/feedback/components/send-feedback-dialog.tsx:389
 #: src/features/sub-agents/components/worker-composer.tsx:160
 msgid "Send"
@@ -31501,17 +31528,17 @@ msgstr "メッセージの送信方法"
 msgid "Send messages to the AI bot via Telegram. Conversations appear as threads in your chat list."
 msgstr "Telegram 経由で AI ボットにメッセージを送信できます。会話はチャット一覧にスレッドとして表示されます。"
 
-#: src/features/chat/host/host-composer.tsx:1044
+#: src/features/chat/host/host-composer.tsx:1064
 #: src/features/chat/thread/composer-prompt-queue.tsx:1207
 msgid "Send next"
 msgstr "次を送信"
 
-#: src/features/chat/host/host-composer.tsx:1057
+#: src/features/chat/host/host-composer.tsx:1077
 msgid "Send now"
 msgstr "今すぐ送信"
 
 #. placeholder {0}: index + 1
-#: src/features/chat/host/host-composer.tsx:1050
+#: src/features/chat/host/host-composer.tsx:1070
 msgid "Send queued message {0} now"
 msgstr "キュー内のメッセージ {0} を今すぐ送信"
 
@@ -31838,7 +31865,7 @@ msgstr "測定中のシャード: {0}。完了させるには、さらにシャ�
 msgid "Shards that could not be measured are left out of the totals: {0}."
 msgstr "測定できなかったシャードは合計から除外されています: {0}。"
 
-#: src/features/pages/components/page-view.tsx:488
+#: src/features/pages/components/page-view.tsx:495
 msgid "Share"
 msgstr "共有"
 
@@ -32525,7 +32552,7 @@ msgstr "CLIP レイヤーをスキップ (0 = なし、1〜2 = よりスタイ�
 msgid "Skip questions"
 msgstr "質問をスキップ"
 
-#: src/routes/__root.tsx:508
+#: src/routes/__root.tsx:509
 msgid "Skip to content"
 msgstr "コンテンツへスキップ"
 
@@ -33448,7 +33475,7 @@ msgstr "インポートを開始しています..."
 msgid "Starting test drive…"
 msgstr "試用を開始しています…"
 
-#: src/features/chat/host/host-composer.tsx:953
+#: src/features/chat/host/host-composer.tsx:973
 msgid "Starting the agent on your computer. A message you send now goes out once it is up."
 msgstr "お使いのコンピュータでエージェントを起動しています。今送信したメッセージは、起動後に送信されます。"
 
@@ -33574,7 +33601,7 @@ msgstr "株式"
 #: ../../packages/chat-ui/src/chat/browser-panel.tsx:231
 #: src/features/chat/goal/goal-notes.tsx:85
 #: src/features/chat/group/group-participant-bar.tsx:234
-#: src/features/chat/host/host-composer.tsx:1249
+#: src/features/chat/host/host-composer.tsx:1269
 #: src/features/chat/thread/rate-limit-pause-notice.tsx:153
 #: src/features/develop/components/watched-repositories.tsx:86
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:354
@@ -34142,7 +34169,7 @@ msgstr "成功基準は {CRITERIA_MAX} 文字以内で入力してください"
 msgid "Successfully imported {imported} conversations from {0}"
 msgstr "{0} から {imported} 件の会話をインポートしました"
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:75
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:131
 msgid "Suggest innovative solutions to reduce plastic waste"
 msgstr "プラスチックごみを減らす革新的な解決策を提案する"
 
@@ -34150,7 +34177,7 @@ msgstr "プラスチックごみを減らす革新的な解決策を提案する
 msgid "Suggest scheduled tasks"
 msgstr "予定タスクを提案する"
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:107
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:163
 msgid "Suggest video ideas for a tech YouTube channel"
 msgstr "テック系 YouTube チャンネルの動画アイデアを提案する"
 
@@ -34212,7 +34239,7 @@ msgstr "今日のメモを要約"
 msgid "Summarise my notes in three bullets."
 msgstr "私のメモを 3 つの箇条書きで要約してください。"
 
-#: src/features/chat/thread/composer.tsx:194
+#: src/features/chat/thread/composer.tsx:201
 msgid "Summarize a document or URL..."
 msgstr "ドキュメントや URL を要約..."
 
@@ -34228,7 +34255,7 @@ msgstr "毎朝メールの受信トレイを要約して"
 msgid "Summarize my inbox and highlight urgent items. Use {PAYLOAD_TOKEN} for webhook data."
 msgstr "受信トレイを要約して、緊急の項目を強調してください。Webhook データには {PAYLOAD_TOKEN} を使用します。"
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:88
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:144
 msgid "Summarize the history of the internet"
 msgstr "インターネットの歴史を要約する"
 
@@ -34940,7 +34967,7 @@ msgstr "テキスト"
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx:351
 #: src/components/model-picker/model-picker.tsx:1248
 #: src/features/chat/sidebar/usage-card.tsx:128
-#: src/features/chat/thread/composer.tsx:130
+#: src/features/chat/thread/composer.tsx:137
 #: src/features/marketing/components/landing-footer.tsx:164
 #: src/features/settings/components/chat/default-models-settings.tsx:567
 #: src/features/settings/components/chat/models-settings.tsx:46
@@ -35107,7 +35134,7 @@ msgstr "ありがとうございます！フィードバックを送信しまし
 msgid "That agent session has ended."
 msgstr "そのエージェントセッションは終了しました。"
 
-#: src/features/chat/host/host-composer.tsx:788
+#: src/features/chat/host/host-composer.tsx:808
 msgid "That command would make the message too long to send."
 msgstr "そのコマンドを実行すると、メッセージが長すぎて送信できなくなります。"
 
@@ -35217,7 +35244,7 @@ msgstr "そのパスはファイルです。"
 msgid "That prompt is no longer available. Pick another."
 msgstr "このプロンプトはもう利用できません。別のものを選んでください。"
 
-#: src/features/chat/host/host-composer.tsx:928
+#: src/features/chat/host/host-composer.tsx:948
 msgid "That request is no longer waiting."
 msgstr "そのリクエストはもう待機していません。"
 
@@ -35420,7 +35447,7 @@ msgstr "ボットとそのコンピュータは削除されます。チャット
 msgid "The bot gets only the tools you allow. With none allowed, it gets no tools."
 msgstr "ボットは許可したツールのみを使います。何も許可しなければ、ツールは使えません。"
 
-#: src/features/chat/thread/composer-status-line.tsx:122
+#: src/features/chat/thread/composer-status-line.tsx:115
 msgid "The bot sets the model for this chat."
 msgstr "このチャットのモデルはボットが設定します。"
 
@@ -35500,7 +35527,7 @@ msgstr "チャットには、ツール名、提供元のサーバー、および
 msgid "The chat will no longer be pinned. You can pin it again from the list."
 msgstr "チャットのピン留めが解除されます。リストからいつでも再度ピン留めできます。"
 
-#: src/features/chat/host/host-composer.tsx:1100
+#: src/features/chat/host/host-composer.tsx:1120
 msgid "The chat's state could not be read, so queued messages wait."
 msgstr "チャットの状態を読み取れなかったため、キューのメッセージは待機します。"
 
@@ -35581,7 +35608,7 @@ msgstr "説明が途中で切れています。"
 msgid "The description of \"{name}\" must be at most {limit} characters on one line."
 msgstr "\"{name}\" の説明は 1 行で最大 {limit} 文字にしてください。"
 
-#: src/features/download/components/download-page.tsx:71
+#: src/features/download/components/download-page.tsx:75
 msgid "The desktop app runs on macOS, Windows and Linux. Installers are attached to a desktop release on GitHub, and they appear there once that release is published."
 msgstr "デスクトップアプリは macOS、Windows、Linux で動作します。インストーラーは GitHub のデスクトップリリースに添付され、そのリリースが公開されるとそこに表示されます。"
 
@@ -35833,7 +35860,7 @@ msgstr "前回の削除リクエストは失敗しました。もう一度リク
 msgid "the last time"
 msgstr "でサインインしました"
 
-#: src/features/chat/host/host-composer.tsx:968
+#: src/features/chat/host/host-composer.tsx:988
 msgid "The last turn stopped before it finished."
 msgstr "前回のターンは完了する前に停止しました。"
 
@@ -36070,7 +36097,7 @@ msgstr "プロバイダーのキャッシュ計測値を読み込めませんで
 msgid "The provider cache readings could not be refreshed. The figures below are from {0}."
 msgstr "プロバイダーのキャッシュ計測値を更新できませんでした。以下の数値は {0} 時点のものです。"
 
-#: src/features/chat/host/host-composer.tsx:1108
+#: src/features/chat/host/host-composer.tsx:1128
 msgid "The queue is paused. Send next to go on with the queued messages."
 msgstr "キューは一時停止中です。「次を送信」を押すと、キューのメッセージの送信を続けます。"
 
@@ -36102,7 +36129,7 @@ msgstr "返信はまだ実行中です。返信が完了したら追加してく
 msgid "The reply is still running. Try again when it finishes."
 msgstr "返信はまだ実行中です。完了してからもう一度お試しください。"
 
-#: src/features/chat/host/host-composer.tsx:342
+#: src/features/chat/host/host-composer.tsx:362
 msgid "The reply stopped, but the stop did not reach the computer, so the agent may still be running. Send next once it has stopped."
 msgstr "返信は停止しましたが、停止がコンピューターに届かなかったため、エージェントはまだ動いている可能性があります。停止したら「次を送信」を押してください。"
 
@@ -37003,7 +37030,7 @@ msgstr "このリポジトリの URL は長すぎます。"
 msgid "This repository was not found."
 msgstr "このリポジトリが見つかりませんでした。"
 
-#: src/features/chat/host/host-composer.tsx:166
+#: src/features/chat/host/host-composer.tsx:167
 msgid "This request was too long to show whole. You can decline it here; to allow it, answer on your computer."
 msgstr "このリクエストは長すぎて全体を表示できません。ここで拒否できます。許可するには、お使いのコンピュータで回答してください。"
 
@@ -37043,7 +37070,7 @@ msgstr "このサーバーのレジストリエントリでは、以下の値が
 msgid "This session has ended."
 msgstr "このセッションは終了しました。"
 
-#: src/features/chat/host/host-composer.tsx:958
+#: src/features/chat/host/host-composer.tsx:978
 #: src/features/chat/host/host-send-errors.ts:21
 msgid "This session has ended. Start a new one from the desktop app."
 msgstr "このセッションは終了しました。デスクトップアプリで新しいセッションを開始してください。"
@@ -37084,7 +37111,7 @@ msgstr "このサブエージェントの実行は利用できなくなりまし
 msgid "This task has not run yet."
 msgstr "このタスクはまだ実行されていません。"
 
-#: src/features/chat/host/host-composer.tsx:1004
+#: src/features/chat/host/host-composer.tsx:1024
 msgid "This text is only hidden characters, so there is nothing to save."
 msgstr "このテキストは非表示の文字だけなので、保存する内容がありません。"
 
@@ -37427,6 +37454,10 @@ msgstr "（{0}）"
 msgid "To do"
 msgstr "未着手"
 
+#: src/features/download/components/download-page.tsx:131
+msgid "To install Neore on iPhone or iPad, tap Share in Safari, then Add to Home Screen."
+msgstr "iPhone や iPad に Neore をインストールするには、Safari で共有をタップし、「ホーム画面に追加」をタップします。"
+
 #: ../../packages/chat-ui/src/threads/thread-list.tsx:47
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts:652
 #: src/features/pages/components/page-version-panel.tsx:55
@@ -37678,7 +37709,7 @@ msgstr "{0} のツール"
 msgid "Tools run on their own settings; a quick check can clear low-risk calls"
 msgstr "ツールはそれぞれの設定で実行され、簡易チェックで低リスクの呼び出しを許可できます"
 
-#: src/features/chat/thread/composer-status-line.tsx:116
+#: src/features/chat/thread/composer-status-line.tsx:109
 msgid "Tools run without asking"
 msgstr "ツールは確認なしで実行されます"
 
@@ -37842,7 +37873,7 @@ msgstr "変換後の画像"
 msgid "Translate"
 msgstr "翻訳"
 
-#: src/features/chat/thread/composer.tsx:200
+#: src/features/chat/thread/composer.tsx:207
 msgid "Translate text to another language..."
 msgstr "テキストを別の言語に翻訳..."
 
@@ -38612,9 +38643,9 @@ msgid "Until a chat is paired, the bot answers only that it is private. Send /pa
 msgstr "チャットがペアリングされるまで、ボットは非公開であることのみ返信します。設定のコードを添えて /pair を送信し、連絡先をリンクしてください。"
 
 #: src/features/pages/components/page-tree-item.tsx:53
-#: src/features/pages/components/page-view.tsx:419
-#: src/features/pages/components/page-view.tsx:426
-#: src/features/pages/components/page-view.tsx:529
+#: src/features/pages/components/page-view.tsx:424
+#: src/features/pages/components/page-view.tsx:431
+#: src/features/pages/components/page-view.tsx:536
 #: src/features/pages/components/pages-sidebar.tsx:69
 #: src/features/pages/components/pages-sidebar.tsx:189
 #: src/features/pages/components/pages-sidebar.tsx:216
@@ -39460,7 +39491,7 @@ msgstr "確認"
 msgid "Verify Code"
 msgstr "コードを確認"
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:63
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:119
 msgid "Verify the claim: \"The Great Wall of China is visible from space\""
 msgstr "次の主張を検証して：「万里の長城は宇宙から見える」"
 
@@ -39529,7 +39560,7 @@ msgstr "バージョン {position} / {total}"
 #: src/features/canvas/canvas-panel.tsx:792
 #: src/features/pages/components/page-version-panel.tsx:80
 #: src/features/pages/components/page-version-panel.tsx:82
-#: src/features/pages/components/page-view.tsx:477
+#: src/features/pages/components/page-view.tsx:484
 msgid "Version history"
 msgstr "バージョン履歴"
 
@@ -39596,7 +39627,7 @@ msgstr "動画"
 #: ../../packages/chat-ui/src/model-picker/model-picker.tsx:767
 #: src/components/model-picker/model-picker.tsx:1274
 #: src/features/chat/sidebar/usage-card.tsx:130
-#: src/features/chat/thread/composer.tsx:132
+#: src/features/chat/thread/composer.tsx:139
 #: src/features/marketing/components/landing-footer.tsx:166
 #: src/features/settings/components/chat/default-models-settings.tsx:642
 #: src/features/settings/components/chat/models-settings.tsx:47
@@ -39691,7 +39722,7 @@ msgstr "動画から動画"
 msgid "video understanding"
 msgstr "動画認識"
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:104
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:160
 msgid "Videos"
 msgstr "動画"
 
@@ -40336,27 +40367,27 @@ msgstr "ウェールズ語"
 msgid "Welsh (UK)"
 msgstr "ウェールズ語（英国）"
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:76
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:132
 msgid "What are some creative date night ideas?"
 msgstr "クリエイティブなデートのアイデアを教えて"
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:109
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:165
 msgid "What are the best practices for video editing?"
 msgstr "動画編集のベストプラクティスは？"
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:99
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:155
 msgid "What are the current trends in web development?"
 msgstr "Web 開発の最新トレンドは？"
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:87
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:143
 msgid "What are the key findings from recent AI research papers?"
 msgstr "最近の AI 研究論文の主な発見は？"
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:84
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:140
 msgid "What are the latest developments in quantum computing?"
 msgstr "量子コンピューティングの最新の動向は？"
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:96
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:152
 msgid "What are the top-rated productivity apps in 2025?"
 msgstr "2025 年に評価の高い生産性アプリは？"
 
@@ -40488,7 +40519,7 @@ msgstr "新機能"
 msgid "What's the latency overhead?"
 msgstr "レイテンシのオーバーヘッドはどれくらいですか？"
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:64
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:120
 msgid "What's the scientific evidence for the health benefits of meditation?"
 msgstr "瞑想の健康効果に関する科学的根拠は？"
 
@@ -40786,7 +40817,7 @@ msgstr "世界知識"
 msgid "Write"
 msgstr "書き込み"
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:119
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:175
 msgid "Write a compelling product description for an e-commerce site"
 msgstr "EC サイト向けの魅力的な商品説明を書く"
 
@@ -40794,7 +40825,7 @@ msgstr "EC サイト向けの魅力的な商品説明を書く"
 msgid "Write a summary, or add a comment, before you submit this review."
 msgstr "このレビューを送信する前に、要約を書くかコメントを追加してください。"
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:108
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:164
 msgid "Write a video description for a product launch"
 msgstr "製品発表用の動画の説明文を書く"
 
@@ -40814,7 +40845,7 @@ msgstr "チャットと並行して長文コンテンツを作成"
 msgid "Write long-form content in a side-by-side canvas editor. Go from chat to finished document without switching tools."
 msgstr "横並びのキャンバスエディターで長文コンテンツを作成できます。ツールを切り替えずに、チャットから完成したドキュメントまで。"
 
-#: src/features/chat/thread/composer.tsx:193
+#: src/features/chat/thread/composer.tsx:200
 msgid "Write some code for me..."
 msgstr "コードを書いて..."
 
@@ -40835,7 +40866,7 @@ msgid "Write, or type '/' for commands…"
 msgstr "入力するか、「/」でコマンドを表示…"
 
 #: src/features/chat/tags/thread-categories.ts:18
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:115
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:171
 msgid "Writing"
 msgstr "ライティング"
 
@@ -40972,7 +41003,7 @@ msgstr "昨日"
 msgid "You"
 msgstr "あなた"
 
-#: src/features/pages/components/page-view.tsx:406
+#: src/features/pages/components/page-view.tsx:411
 msgid "You (another tab)"
 msgstr "あなた（別のタブ）"
 
@@ -41045,7 +41076,7 @@ msgstr "許可されている数のリポジトリを監視しています。"
 msgid "You can add {0} more skills on this plan. Untick some skills or upgrade."
 msgstr "このプランでは、あと {0} 個のスキルを追加できます。いくつかのスキルのチェックを外すか、アップグレードしてください。"
 
-#: src/features/pages/components/page-view.tsx:511
+#: src/features/pages/components/page-view.tsx:518
 msgid "You can comment on this page but not edit it."
 msgstr "このページにはコメントできますが、編集はできません。"
 
@@ -41065,7 +41096,7 @@ msgstr "分析、マーケティング、AI 機能など、さまざまな種類
 msgid "You can try again now!"
 msgstr "もう一度お試しいただけます！"
 
-#: src/features/pages/components/page-view.tsx:511
+#: src/features/pages/components/page-view.tsx:518
 msgid "You can view this page but not edit it."
 msgstr "このページは閲覧できますが、編集はできません。"
 
@@ -41319,7 +41350,7 @@ msgstr "ボットを読み込めませんでした。保存済みログインの
 msgid "Your browser blocked access to local network devices for this site. Allow \"Local network access\" in the site settings (the icon left of the address bar), then try again."
 msgstr "ブラウザーがこのサイトからローカルネットワーク上のデバイスへのアクセスをブロックしました。サイト設定（アドレスバー左のアイコン）で「ローカルネットワークへのアクセス」を許可してから、もう一度お試しください。"
 
-#: src/features/download/components/download-page.tsx:93
+#: src/features/download/components/download-page.tsx:97
 msgid "Your browser does not say which processor you have, so choose the matching installer below."
 msgstr "お使いのブラウザはプロセッサーの種類を示さないため、下から該当するインストーラーを選んでください。"
 

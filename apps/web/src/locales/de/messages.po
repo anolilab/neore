@@ -1076,11 +1076,11 @@ msgstr "{duration, plural, one {# Sekunde nachgedacht} other {# Sekunden nachged
 msgid "{edgeCount, plural, one {# edge} other {# edges}}"
 msgstr "{edgeCount, plural, one {# Kante} other {# Kanten}}"
 
-#: src/features/pages/components/page-view.tsx:506
+#: src/features/pages/components/page-view.tsx:513
 msgid "{editorNames} is editing this page."
 msgstr "{editorNames} bearbeitet diese Seite."
 
-#: src/features/pages/components/page-view.tsx:505
+#: src/features/pages/components/page-view.tsx:512
 msgid "{editorNames} is editing this page. If you both change the same version, the second save is stopped and asked what to do."
 msgstr "{editorNames} bearbeitet diese Seite. Wenn ihr beide dieselbe Version ändert, wird das zweite Speichern angehalten und gefragt, was passieren soll."
 
@@ -2915,7 +2915,7 @@ msgid "Add title text"
 msgstr "Titeltext hinzufügen"
 
 #: src/features/pages/components/page-tree-item.tsx:152
-#: src/features/pages/components/page-view.tsx:447
+#: src/features/pages/components/page-view.tsx:454
 msgid "Add to favorites"
 msgstr "Zu Favoriten hinzufügen"
 
@@ -3283,7 +3283,8 @@ msgstr "Nachdem du die Verbindung hier aktiviert hast, erhältst du eine Webhook
 msgid "After outside content"
 msgstr "Nach externem Inhalt"
 
-#: src/features/chat/host/host-composer.tsx:760
+#: src/features/chat/host/host-composer.tsx:780
+#: src/features/chat/host/host-context-row.tsx:40
 #: src/features/evals/components/dataset-panel.tsx:102
 #: src/features/layout/lib/dashboard-page-names.ts:14
 #: src/features/settings/lib/settings-navigation.ts:111
@@ -3636,7 +3637,7 @@ msgstr "Alle Filterregeln gelöscht"
 msgid "All Icons"
 msgstr "Alle Icons"
 
-#: src/features/download/components/download-page.tsx:101
+#: src/features/download/components/download-page.tsx:137
 msgid "All installers"
 msgstr "Alle Installationsprogramme"
 
@@ -3785,7 +3786,7 @@ msgstr "Für 1 Stunde erlauben"
 msgid "Allow for today"
 msgstr "Für heute erlauben"
 
-#: src/features/chat/host/host-composer.tsx:172
+#: src/features/chat/host/host-composer.tsx:173
 msgid "Allow once"
 msgstr "Einmal erlauben"
 
@@ -3834,7 +3835,7 @@ msgstr "Bereits ein Konto?"
 msgid "Already linked to this thread."
 msgstr "Bereits mit diesem Thread verknüpft."
 
-#: src/features/pages/components/page-view.tsx:431
+#: src/features/pages/components/page-view.tsx:436
 msgid "Also viewing"
 msgstr "Sehen sich das auch an"
 
@@ -4677,7 +4678,7 @@ msgstr "Frag irgendetwas, um einen neuen Chat zu starten…"
 msgid "Ask GPT-4, Claude, and Gemini the same question. Run the same prompt across FLUX, Imagen, and Stable Diffusion. Pick the winner — not the default."
 msgstr "Stell GPT-4, Claude und Gemini dieselbe Frage. Lass denselben Prompt über FLUX, Imagen und Stable Diffusion laufen. Wähle den Gewinner – nicht den Standard."
 
-#: src/features/chat/thread/composer.tsx:192
+#: src/features/chat/thread/composer.tsx:199
 msgid "Ask me anything..."
 msgstr "Frag mich alles..."
 
@@ -4827,7 +4828,7 @@ msgstr "Auckland"
 #: ../../packages/chat-ui/src/model-picker/model-picker.tsx:781
 #: src/components/model-picker/model-picker.tsx:1287
 #: src/features/chat/sidebar/usage-card.tsx:131
-#: src/features/chat/thread/composer.tsx:133
+#: src/features/chat/thread/composer.tsx:140
 #: src/features/workflow/components/canvas/workflow-bottom-toolbar.tsx:85
 #: src/features/workflow/components/gallery/gallery-card.tsx:25
 #: src/features/workflow/components/gallery/publish-dialog.tsx:31
@@ -5673,11 +5674,11 @@ msgstr "Unten"
 msgid "Box Blur"
 msgstr "Box-Weichzeichner"
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:73
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:129
 msgid "Brainstorm creative marketing strategies for a new product"
 msgstr "Kreative Marketingstrategien für ein neues Produkt entwickeln"
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:77
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:133
 msgid "Brainstorm ways to improve team productivity"
 msgstr "Wege zur Verbesserung der Teamproduktivität brainstormen"
 
@@ -6185,7 +6186,7 @@ msgstr "Kanada"
 #: src/features/chat/forward/forward-selection-bar.tsx:78
 #: src/features/chat/group/create-group-chat-button.tsx:256
 #: src/features/chat/host/diff-comment-form.tsx:81
-#: src/features/chat/host/host-composer.tsx:1026
+#: src/features/chat/host/host-composer.tsx:1046
 #: src/features/chat/lock/thread-lock-dialog.tsx:211
 #: src/features/chat/model-settings/agent-switch-confirm-dialog.tsx:70
 #: src/features/chat/pins/pin-item.tsx:303
@@ -6836,7 +6837,7 @@ msgstr "Bildsicherheit wird geprüft..."
 msgid "Checking the code…"
 msgstr "Code wird geprüft…"
 
-#: src/features/chat/host/host-composer.tsx:1259
+#: src/features/chat/host/host-composer.tsx:1284
 msgid "Checking whether a message sent now interrupts the reply or waits behind it."
 msgstr "Es wird geprüft, ob eine jetzt gesendete Nachricht die Antwort unterbricht oder dahinter wartet."
 
@@ -7725,13 +7726,13 @@ msgstr "Befehlspalette"
 msgid "Commands"
 msgstr "Befehle"
 
-#: src/features/chat/host/host-composer.tsx:1141
+#: src/features/chat/host/host-composer.tsx:1161
 msgid "Commands from {agentLabel}"
 msgstr "Befehle von {agentLabel}"
 
 #: src/features/develop/components/review-panel.tsx:64
 #: src/features/pages/components/page-comments-panel.tsx:146
-#: src/features/pages/components/page-view.tsx:458
+#: src/features/pages/components/page-view.tsx:465
 #: src/features/workflow/components/nodes/comment-node.tsx:95
 #: src/features/workflow/types/index.ts:461
 #: src/features/workflow/types/index.ts:465
@@ -7775,7 +7776,7 @@ msgstr "Kommentar zur gesamten Datei {0}"
 
 #: src/features/pages/components/page-comments-panel.tsx:135
 #: src/features/pages/components/page-comments-panel.tsx:137
-#: src/features/pages/components/page-view.tsx:468
+#: src/features/pages/components/page-view.tsx:475
 msgid "Comments"
 msgstr "Kommentare"
 
@@ -7923,7 +7924,7 @@ msgstr "Ausgaben mehrerer Bildmodelle nebeneinander vergleichen"
 msgid "Compare outputs from multiple models side-by-side"
 msgstr "Ausgaben mehrerer Modelle nebeneinander vergleichen"
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:86
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:142
 msgid "Compare the pros and cons of renewable energy sources"
 msgstr "Vor- und Nachteile erneuerbarer Energiequellen vergleichen"
 
@@ -8064,7 +8065,7 @@ msgstr "Komplexes visuelles Reasoning, das transparentes Denken über visuelle E
 msgid "Composer"
 msgstr "Eingabefeld"
 
-#: src/features/chat/thread/composer-status-line.tsx:94
+#: src/features/chat/thread/composer-status-line.tsx:87
 msgid "Composer status"
 msgstr "Status des Eingabefelds"
 
@@ -8085,6 +8086,7 @@ msgid "Compressing context..."
 msgstr "Kontext wird komprimiert..."
 
 #: src/features/auth/components/device-code-parts.tsx:76
+#: src/features/chat/host/host-context-row.tsx:29
 #: src/features/chat/sidebar/thread-context.tsx:74
 #: src/features/projects/components/computer-rule-file-import.tsx:502
 #: src/features/settings/components/chat/bots-settings.tsx:457
@@ -8595,7 +8597,9 @@ msgstr "Inhaltssicherheit"
 msgid "Content Slide"
 msgstr "Inhaltsfolie"
 
+#: src/features/chat/host/host-context-row.tsx:25
 #: src/features/chat/sidebar/thread-context.tsx:72
+#: src/features/chat/thread/composer-context.tsx:26
 #: src/features/settings/components/personalization/memory-types.ts:26
 msgid "Context"
 msgstr "Kontext"
@@ -8644,7 +8648,7 @@ msgstr "Kontextbewusste Generierung"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-paste-dialog.tsx:131
 #: src/features/auth/components/device-code-parts.tsx:189
-#: src/features/chat/host/host-composer.tsx:978
+#: src/features/chat/host/host-composer.tsx:998
 #: src/features/chat/thread/message-item.tsx:547
 #: src/features/skills/components/skill-builder-dialog.tsx:328
 msgid "Continue"
@@ -8662,7 +8666,7 @@ msgstr "Unterbrochene Antworten fortsetzen"
 msgid "Continue the same thread"
 msgstr "Im selben Thread weitermachen"
 
-#: src/features/chat/host/host-composer.tsx:972
+#: src/features/chat/host/host-composer.tsx:992
 msgid "Continue where you left off."
 msgstr "Mach dort weiter, wo du aufgehört hast."
 
@@ -9042,7 +9046,7 @@ msgid "Cost cap (USD)"
 msgstr "Kostenlimit (USD)"
 
 #. placeholder {0}: formatReportedCost(usage.cost, i18n.locale)
-#: src/features/chat/host/host-composer.tsx:1123
+#: src/features/chat/host/host-composer.tsx:1143
 msgid "Cost reported by the agent: {0}"
 msgstr "Vom Agenten gemeldete Kosten: {0}"
 
@@ -9341,7 +9345,7 @@ msgid "Could not load this"
 msgstr "Konnte nicht geladen werden"
 
 #: src/features/chat/split/chat-split-view.tsx:207
-#: src/features/chat/thread/thread.tsx:367
+#: src/features/chat/thread/thread.tsx:384
 msgid "Could not load this chat's details."
 msgstr "Die Details dieses Chats konnten nicht geladen werden."
 
@@ -9483,11 +9487,11 @@ msgstr "Der Teilnehmer konnte nicht entfernt werden"
 msgid "Could not rename the device."
 msgstr "Das Gerät konnte nicht umbenannt werden."
 
-#: src/features/pages/components/page-view.tsx:400
+#: src/features/pages/components/page-view.tsx:405
 msgid "Could not rename the page"
 msgstr "Die Seite konnte nicht umbenannt werden"
 
-#: src/features/pages/components/page-view.tsx:311
+#: src/features/pages/components/page-view.tsx:316
 msgid "Could not restore this version"
 msgstr "Diese Version konnte nicht wiederhergestellt werden"
 
@@ -9537,8 +9541,8 @@ msgstr "Die Erinnerungen konnten nicht gespeichert werden"
 msgid "Could not save the new order for {label}"
 msgstr "Die neue Reihenfolge für {label} konnte nicht gespeichert werden"
 
-#: src/features/pages/components/page-view.tsx:179
-#: src/features/pages/components/page-view.tsx:276
+#: src/features/pages/components/page-view.tsx:184
+#: src/features/pages/components/page-view.tsx:281
 msgid "Could not save the page"
 msgstr "Die Seite konnte nicht gespeichert werden"
 
@@ -9567,7 +9571,7 @@ msgstr "Die Änderung konnte nicht gesendet werden."
 msgid "Could not send the message."
 msgstr "Die Nachricht konnte nicht gesendet werden."
 
-#: src/features/chat/host/host-composer.tsx:925
+#: src/features/chat/host/host-composer.tsx:945
 msgid "Could not send your answer."
 msgstr "Deine Antwort konnte nicht gesendet werden."
 
@@ -9618,7 +9622,7 @@ msgstr "Die Unterhaltung konnte nicht gestoppt werden"
 msgid "Could not stop the reply. Please try again."
 msgstr "Die Antwort konnte nicht gestoppt werden. Bitte versuche es erneut."
 
-#: src/features/chat/host/host-composer.tsx:343
+#: src/features/chat/host/host-composer.tsx:363
 msgid "Could not stop the reply. Your message is queued; send it next when you are ready."
 msgstr "Die Antwort konnte nicht gestoppt werden. Deine Nachricht steht in der Warteschlange; sende sie als Nächstes, wenn du bereit bist."
 
@@ -9758,7 +9762,7 @@ msgstr "Ein neues Team erstellen, um Mitglieder in deiner Organisation zu organi
 msgid "Create a permanent account to save your data and access it from any device."
 msgstr "Erstelle ein dauerhaftes Konto, um deine Daten zu speichern und von jedem Gerät aus darauf zuzugreifen."
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:106
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:162
 msgid "Create a script for a 5-minute educational video about photosynthesis"
 msgstr "Ein Skript für ein 5-minütiges Lernvideo über Photosynthese erstellen"
 
@@ -9786,7 +9790,7 @@ msgstr "Erstelle ein Konto, um Nachrichten zu übersetzen."
 msgid "Create an Azure Bot resource in the Azure portal and note its Microsoft App ID, a client secret (App password) and, for single-tenant bots, the Tenant ID."
 msgstr "Erstelle im Azure-Portal eine Azure-Bot-Ressource und notiere dir ihre Microsoft App ID, ein Client Secret (App-Passwort) und bei Single-Tenant-Bots die Tenant ID."
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:118
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:174
 msgid "Create an outline for a blog post about sustainable living"
 msgstr "Eine Gliederung für einen Blog-Beitrag über nachhaltiges Leben erstellen"
 
@@ -10480,12 +10484,12 @@ msgstr "Debattenrunden"
 msgid "Debates for {0} rounds."
 msgstr "Debattiert {0} Runden lang."
 
-#: src/features/chat/thread/composer.tsx:198
+#: src/features/chat/thread/composer.tsx:205
 msgid "Debug an error or review my code..."
 msgstr "Einen Fehler debuggen oder meinen Code prüfen..."
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx:553
-#: src/features/chat/host/host-composer.tsx:177
+#: src/features/chat/host/host-composer.tsx:178
 #: src/features/chat/thread/request-secret-prompt.tsx:494
 msgid "Decline"
 msgstr "Ablehnen"
@@ -11353,7 +11357,7 @@ msgstr "Designer, die Logos, Icons und Marken-Assets erstellen, bei denen Präzi
 msgid "Designing a system or a change that spans several parts."
 msgstr "Ein System oder eine Änderung entwerfen, die mehrere Teile betrifft."
 
-#: src/features/download/components/download-page.tsx:65
+#: src/features/download/components/download-page.tsx:69
 msgid "Desktop"
 msgstr "Desktop"
 
@@ -11450,6 +11454,7 @@ msgstr "Geräteaktivität"
 msgid "Device name"
 msgstr "Gerätename"
 
+#: src/features/chat/host/host-context-row.tsx:30
 #: src/features/chat/sidebar/thread-context.tsx:68
 #: src/features/devices/components/devices-settings.tsx:421
 msgid "Device removed"
@@ -11829,7 +11834,7 @@ msgstr "Download"
 #: src/features/auth/components/settings/two-factor/backup-codes-dialog.tsx:82
 #: src/features/canvas/canvas-panel.tsx:815
 #: src/features/canvas/canvas-panel.tsx:832
-#: src/features/download/components/download-page.tsx:120
+#: src/features/download/components/download-page.tsx:156
 #: src/features/skills/components/bundle-export-dialog.tsx:227
 #: src/features/workflow/components/nodes/node-expand-modal.tsx:300
 #: src/features/workflow/components/nodes/node-expand-modal.tsx:303
@@ -11908,7 +11913,7 @@ msgid "Download file"
 msgstr "Datei herunterladen"
 
 #. placeholder {0}: PLATFORM_NAMES[primaryPlatform]
-#: src/features/download/components/download-page.tsx:89
+#: src/features/download/components/download-page.tsx:93
 msgid "Download for {0}"
 msgstr "Download für {0}"
 
@@ -11929,7 +11934,7 @@ msgstr "Markdown herunterladen"
 msgid "Download memories (Markdown)"
 msgstr "Erinnerungen herunterladen (Markdown)"
 
-#: src/features/download/components/download-page.tsx:68
+#: src/features/download/components/download-page.tsx:72
 msgid "Download Neore for desktop"
 msgstr "Neore für den Desktop herunterladen"
 
@@ -11968,7 +11973,7 @@ msgstr "Word-Dokument herunterladen"
 msgid "Downloading..."
 msgstr "Wird heruntergeladen..."
 
-#: src/features/download/components/download-page.tsx:130
+#: src/features/download/components/download-page.tsx:166
 msgid "Downloads open the GitHub releases page. If no installers are listed there yet, the desktop release has not been published."
 msgstr "Downloads öffnen die GitHub-Releaseseite. Wenn dort noch keine Installationsprogramme aufgeführt sind, wurde das Desktop-Release noch nicht veröffentlicht."
 
@@ -11980,11 +11985,11 @@ msgstr "Downloads öffnen die GitHub-Releaseseite. Wenn dort noch keine Installa
 msgid "Draft"
 msgstr "Entwurf"
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:120
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:176
 msgid "Draft a cover letter for a software engineering position"
 msgstr "Ein Anschreiben für eine Stelle als Softwareentwickler entwerfen"
 
-#: src/features/chat/thread/composer.tsx:196
+#: src/features/chat/thread/composer.tsx:203
 msgid "Draft an email, report, or essay..."
 msgstr "Eine E-Mail, einen Bericht oder einen Aufsatz entwerfen..."
 
@@ -12316,7 +12321,7 @@ msgstr "Kantengeführte Generierung"
 
 #: src/features/admin/components/admin-cleanup-dashboard.tsx:154
 #: src/features/canvas/canvas-panel.tsx:787
-#: src/features/chat/host/host-composer.tsx:1069
+#: src/features/chat/host/host-composer.tsx:1089
 #: src/features/chat/thread-list/group-header.tsx:178
 #: src/features/chat/thread/composer-text-attachment-editor.tsx:799
 #: src/features/chat/thread/message-item.tsx:398
@@ -12449,12 +12454,12 @@ msgstr "Prompt bearbeiten"
 msgid "Edit Provider"
 msgstr "Anbieter bearbeiten"
 
-#: src/features/chat/host/host-composer.tsx:993
+#: src/features/chat/host/host-composer.tsx:1013
 msgid "Edit queued message"
 msgstr "Wartende Nachricht bearbeiten"
 
 #. placeholder {0}: index + 1
-#: src/features/chat/host/host-composer.tsx:1062
+#: src/features/chat/host/host-composer.tsx:1082
 msgid "Edit queued message {0}"
 msgstr "Wartende Nachricht {0} bearbeiten"
 
@@ -13846,11 +13851,11 @@ msgstr "Läuft ab: {expiresAt}"
 msgid "Expiring soon"
 msgstr "Läuft bald ab"
 
-#: src/features/chat/thread/composer.tsx:199
+#: src/features/chat/thread/composer.tsx:206
 msgid "Explain a concept in simple terms..."
 msgstr "Erkläre ein Konzept in einfachen Worten..."
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:85
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:141
 msgid "Explain the causes and effects of climate change"
 msgstr "Ursachen und Auswirkungen des Klimawandels erläutern"
 
@@ -14036,11 +14041,11 @@ msgstr "Verwaltung und Analyse von Facebook- und Instagram-Werbekampagnen"
 msgid "Facebook Post"
 msgstr "Facebook-Beitrag"
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:60
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:116
 msgid "Fact Check"
 msgstr "Faktencheck"
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:65
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:121
 msgid "Fact check: Does sugar cause hyperactivity in children?"
 msgstr "Faktencheck: Verursacht Zucker Hyperaktivität bei Kindern?"
 
@@ -15573,11 +15578,11 @@ msgstr "Im Thread suchen"
 msgid "Find in Thread"
 msgstr "Im Thread suchen"
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:95
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:151
 msgid "Find the best restaurants near me for Italian cuisine"
 msgstr "Die besten Restaurants für italienische Küche in meiner Nähe finden"
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:98
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:154
 msgid "Find tutorials on how to learn Python programming"
 msgstr "Tutorials zum Erlernen der Python-Programmierung finden"
 
@@ -15737,6 +15742,10 @@ msgstr "Chat fokussieren: {title}"
 #: src/features/settings/lib/settings-keywords.ts:40
 msgid "Focus Search"
 msgstr "Suche fokussieren"
+
+#: src/features/chat/host/host-context-row.tsx:35
+msgid "Folder"
+msgstr "Ordner"
 
 #: src/features/projects/components/add-project-dialog.tsx:608
 msgid "Folder path"
@@ -16367,7 +16376,7 @@ msgstr "Generieren"
 msgid "Generate 4 images with different models and compare them side by side"
 msgstr "4 Bilder mit verschiedenen Modellen generieren und nebeneinander vergleichen"
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:110
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:166
 msgid "Generate a storyboard for a short documentary"
 msgstr "Ein Storyboard für einen Kurzdokumentarfilm erstellen"
 
@@ -16391,7 +16400,7 @@ msgstr "Ein Bild aus einem Text-Prompt generieren und 4-fach hochskalieren"
 msgid "Generate an image of a cozy reading nook with warm lighting and plants."
 msgstr "Generiere ein Bild einer gemütlichen Leseecke mit warmem Licht und Pflanzen."
 
-#: src/features/chat/thread/composer.tsx:201
+#: src/features/chat/thread/composer.tsx:208
 msgid "Generate an image or video..."
 msgstr "Ein Bild oder Video generieren..."
 
@@ -16403,7 +16412,7 @@ msgstr "Audio erzeugen"
 msgid "Generate from a description"
 msgstr "Aus einer Beschreibung generieren"
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:121
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:177
 msgid "Generate ideas for a creative writing story"
 msgstr "Ideen für eine kreative Geschichte generieren"
 
@@ -16433,7 +16442,7 @@ msgstr "Bilder mit einheitlichem Aussehen der Charaktere generieren"
 msgid "Generate random seed"
 msgstr "Zufälligen Seed generieren"
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:74
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:130
 msgid "Generate unique business ideas for 2025"
 msgstr "Einzigartige Geschäftsideen für 2025 generieren"
 
@@ -16814,7 +16823,7 @@ msgid "Goal: {goalTitle}"
 msgstr "Ziel: {goalTitle}"
 
 #: src/features/chat/goal/composer-goal.tsx:66
-#: src/features/chat/thread/composer-status-line.tsx:110
+#: src/features/chat/thread/composer-status-line.tsx:103
 msgid "Goal: run until done"
 msgstr "Ziel: bis zur Erledigung laufen"
 
@@ -17371,7 +17380,7 @@ msgstr "Hilfe"
 msgid "Help me write a professional email to introduce myself to a new team."
 msgstr "Hilf mir, eine professionelle E-Mail zu schreiben, um mich einem neuen Team vorzustellen."
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:117
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:173
 msgid "Help me write a professional email to my manager"
 msgstr "Hilf mir, eine professionelle E-Mail an meinen Vorgesetzten zu schreiben"
 
@@ -17391,7 +17400,7 @@ msgstr "Das brauchen Coding-Agents. Überspringe beliebige Schritte und erledige
 msgid "Here they are: planning, budget and next steps."
 msgstr "Hier sind sie: Planung, Budget und nächste Schritte."
 
-#: src/features/chat/host/host-composer.tsx:1219
+#: src/features/chat/host/host-composer.tsx:1239
 msgid "Hidden characters were removed from your message."
 msgstr "Verborgene Zeichen wurden aus deiner Nachricht entfernt."
 
@@ -17894,7 +17903,7 @@ msgid "Ideal for simple classification and extraction"
 msgstr "Ideal für einfache Klassifizierung und Extraktion"
 
 #: src/features/admin/components/feedback-admin-page.tsx:149
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:71
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:127
 msgid "Ideas"
 msgstr "Ideen"
 
@@ -17953,7 +17962,7 @@ msgstr "Illustration"
 #: src/components/model-picker/model-picker.tsx:1261
 #: src/features/chat/image-gallery/thread-image-gallery.tsx:80
 #: src/features/chat/sidebar/usage-card.tsx:129
-#: src/features/chat/thread/composer.tsx:131
+#: src/features/chat/thread/composer.tsx:138
 #: src/features/marketing/components/landing-footer.tsx:165
 #: src/features/settings/components/chat/default-models-settings.tsx:605
 #: src/features/settings/components/chat/models-settings.tsx:42
@@ -18450,7 +18459,7 @@ msgid "in {0, plural, one {# file} other {# files}}"
 msgstr "in {0, plural, one {# Datei} other {# Dateien}}"
 
 #. placeholder {0}: request.folder
-#: src/features/chat/host/host-composer.tsx:163
+#: src/features/chat/host/host-composer.tsx:164
 msgid "In {0}"
 msgstr "In {0}"
 
@@ -18711,9 +18720,17 @@ msgstr "Coding-Agent installieren"
 msgid "Install a coding agent in the Neore desktop app and approve it for a folder on a paired computer. The install happens in the desktop window, not here."
 msgstr "Installiere einen Coding-Agenten in der Neore-Desktop-App und genehmige ihn für einen Ordner auf einem gekoppelten Computer. Die Installation erfolgt im Desktop-Fenster, nicht hier."
 
+#: src/features/download/components/download-page.tsx:124
+msgid "Install Neore as an app"
+msgstr "Neore als App installieren"
+
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx:72
 msgid "Install the bot in Teams (via a Teams app manifest or the Developer Portal) and send it a message."
 msgstr "Installiere den Bot in Teams (über ein Teams-App-Manifest oder das Developer Portal) und schick ihm eine Nachricht."
+
+#: src/features/pages/components/page-install-button.tsx:30
+msgid "Install this page"
+msgstr "Diese Seite installieren"
 
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx:219
 #: src/features/skills/components/skill-item.tsx:120
@@ -18810,8 +18827,8 @@ msgstr "Unterbrechen und neu starten"
 msgid "Interrupt and restart — stops the current reply and sends this"
 msgstr "Unterbrechen und neu starten – stoppt die aktuelle Antwort und sendet dies"
 
-#: src/features/chat/host/host-composer.tsx:735
-#: src/features/chat/host/host-composer.tsx:1245
+#: src/features/chat/host/host-composer.tsx:755
+#: src/features/chat/host/host-composer.tsx:1265
 msgid "Interrupt and send"
 msgstr "Unterbrechen und senden"
 
@@ -19016,7 +19033,7 @@ msgstr "Ist {0} kostenlos nutzbar?"
 msgid "Is it compatible with the OpenAI SDK?"
 msgstr "Ist es mit dem OpenAI SDK kompatibel?"
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:62
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:118
 msgid "Is it true that drinking 8 glasses of water daily is necessary?"
 msgstr "Stimmt es, dass täglich 8 Gläser Wasser notwendig sind?"
 
@@ -19024,7 +19041,7 @@ msgstr "Stimmt es, dass täglich 8 Gläser Wasser notwendig sind?"
 msgid "Is my data private?"
 msgstr "Sind meine Daten privat?"
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:66
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:122
 msgid "Is the claim about 5G causing health issues supported by science?"
 msgstr "Wird die Behauptung, dass 5G Gesundheitsprobleme verursacht, durch die Wissenschaft gestützt?"
 
@@ -19061,7 +19078,7 @@ msgstr "Er existiert nicht, oder dein {label}-Konto kann ihn nicht sehen."
 msgid "It is on {hostLabel} now."
 msgstr "Er ist jetzt auf {hostLabel}."
 
-#: src/features/pages/components/page-view.tsx:216
+#: src/features/pages/components/page-view.tsx:221
 msgid "It may have been deleted, or you no longer have access."
 msgstr "Sie wurde möglicherweise gelöscht, oder du hast keinen Zugriff mehr."
 
@@ -20429,7 +20446,7 @@ msgstr "Onboarding wird geladen"
 msgid "Loading output..."
 msgstr "Ausgabe wird geladen..."
 
-#: src/features/pages/components/page-view.tsx:51
+#: src/features/pages/components/page-view.tsx:54
 msgid "Loading page…"
 msgstr "Seite wird geladen…"
 
@@ -21651,7 +21668,7 @@ msgstr "Nachrichtenzeilen der größten Threads"
 msgid "Message selection"
 msgstr "Nachrichtenauswahl"
 
-#: src/features/chat/host/host-composer.tsx:1235
+#: src/features/chat/host/host-composer.tsx:1255
 msgid "Message the agent on your computer"
 msgstr "Dem Agenten auf deinem Computer schreiben"
 
@@ -21663,7 +21680,7 @@ msgstr "Dem Worker schreiben"
 msgid "Message the worker..."
 msgstr "Dem Worker schreiben..."
 
-#: src/features/chat/host/host-composer.tsx:1183
+#: src/features/chat/host/host-composer.tsx:1203
 msgid "Message to the coding agent"
 msgstr "Nachricht an den Coding-Agenten"
 
@@ -22873,7 +22890,7 @@ msgstr "Neore {0}"
 msgid "Neore agent"
 msgstr "Neore-Agent"
 
-#: src/features/chat/thread/composer.tsx:615
+#: src/features/chat/thread/composer.tsx:628
 msgid "Neore can make mistakes. Check important information."
 msgstr "Neore kann Fehler machen. Überprüfe wichtige Informationen."
 
@@ -22885,7 +22902,7 @@ msgstr "Neore kann den Server nicht erreichen. Es wird weiter versucht, die Verb
 msgid "Neore Chat"
 msgstr "Neore Chat"
 
-#: src/routes/__root.tsx:611
+#: src/routes/__root.tsx:612
 msgid "Neore Chat is a modern AI chat application. Chat with the latest AI models, organise your conversations, and stay productive."
 msgstr "Neore Chat ist eine moderne KI-Chat-Anwendung. Chatte mit den neuesten KI-Modellen, organisiere deine Unterhaltungen und bleib produktiv."
 
@@ -22925,11 +22942,15 @@ msgstr "Neore Gateway unterstützt OpenAI (GPT-4o, o1, o3, DALL-E), Google (Gemi
 msgid "Neore includes 30+ models: GPT-4, Claude, Gemini, and DeepSeek for chat. FLUX, Imagen, Stable Diffusion, and Recraft for images. Runway, Luma, Kling, and Pika for video. Switch between any of them mid-conversation."
 msgstr "Neore umfasst über 30 Modelle: GPT-4, Claude, Gemini und DeepSeek für Chat. FLUX, Imagen, Stable Diffusion und Recraft für Bilder. Runway, Luma, Kling und Pika für Video. Wechsle mitten in der Unterhaltung zwischen allen."
 
+#: src/features/download/components/download-page.tsx:107
+msgid "Neore is installed on this device."
+msgstr "Neore ist auf diesem Gerät installiert."
+
 #: src/features/develop/components/watched-repositories.tsx:146
 msgid "Neore keeps these up to date and tells you when someone asks for your review."
 msgstr "Neore hält diese auf dem neuesten Stand und sagt dir Bescheid, wenn jemand dich um ein Review bittet."
 
-#: src/features/chat/host/host-composer.tsx:963
+#: src/features/chat/host/host-composer.tsx:983
 #: src/features/devices/components/devices-settings.tsx:375
 msgid "Neore on this computer is out of date, so the agent cannot use it. Update the app there to turn it back on."
 msgstr "Neore auf diesem Computer ist veraltet, daher kann der Agent es nicht verwenden. Aktualisiere die App dort, um es wieder einzuschalten."
@@ -25008,6 +25029,7 @@ msgstr "Im Vollbild öffnen"
 
 #: src/features/chat/thread-list/thread-node.tsx:608
 #: src/features/chat/thread-list/thread-node.tsx:614
+#: src/features/pages/components/page-window-button.tsx:23
 msgid "Open in new window"
 msgstr "In neuem Fenster öffnen"
 
@@ -25664,6 +25686,10 @@ msgstr "Oder über einen Link abrufen"
 msgid "Or from a terminal:"
 msgstr "Oder über ein Terminal:"
 
+#: src/features/download/components/download-page.tsx:115
+msgid "Or install Neore in this browser. It then opens in its own window, like an app."
+msgstr "Oder installiere Neore in diesem Browser. Danach öffnet es sich in einem eigenen Fenster, wie eine App."
+
 #: src/features/chat/thread/ask-user-prompt.tsx:269
 msgid "Or type your own answer…"
 msgstr "Oder gib deine eigene Antwort ein…"
@@ -25879,7 +25905,7 @@ msgstr "Ausgabeformat"
 msgid "Output is not loaded in this view."
 msgstr "Die Ausgabe wird in dieser Ansicht nicht geladen."
 
-#: src/features/chat/thread/composer.tsx:156
+#: src/features/chat/thread/composer.tsx:163
 msgid "Output mode"
 msgstr "Ausgabemodus"
 
@@ -25968,7 +25994,7 @@ msgid "Page address"
 msgstr "Seitenadresse"
 
 #: src/features/pages/components/page-agent-dialog.tsx:91
-#: src/features/pages/components/page-view.tsx:464
+#: src/features/pages/components/page-view.tsx:471
 msgid "Page agent"
 msgstr "Seiten-Agent"
 
@@ -25985,11 +26011,11 @@ msgid "Page not available"
 msgstr "Seite nicht verfügbar"
 
 #: src/components/not-found.tsx:128
-#: src/features/pages/components/page-view.tsx:214
+#: src/features/pages/components/page-view.tsx:219
 msgid "Page not found"
 msgstr "Seite nicht gefunden"
 
-#: src/features/pages/components/page-view.tsx:516
+#: src/features/pages/components/page-view.tsx:523
 msgid "Page title"
 msgstr "Seitentitel"
 
@@ -26478,7 +26504,7 @@ msgstr "Berechtigungsmodus für {0}"
 msgid "Permission mode: {0}"
 msgstr "Berechtigungsmodus: {0}"
 
-#: src/features/chat/host/host-composer.tsx:938
+#: src/features/chat/host/host-composer.tsx:958
 msgid "Permission requests from the agent"
 msgstr "Berechtigungsanfragen des Agenten"
 
@@ -26742,7 +26768,7 @@ msgstr "Plan"
 msgid "Plan"
 msgstr "Plan"
 
-#: src/features/chat/thread/composer.tsx:195
+#: src/features/chat/thread/composer.tsx:202
 msgid "Plan a project or brainstorm ideas..."
 msgstr "Ein Projekt planen oder Ideen sammeln..."
 
@@ -27615,6 +27641,7 @@ msgid "Progress of {toolName}"
 msgstr "Fortschritt von {toolName}"
 
 #: src/features/chat/sidebar/thread-context.tsx:122
+#: src/features/chat/thread/composer-context.tsx:29
 #: src/features/devices/components/devices-settings.tsx:123
 #: src/features/projects/components/project-repo-picker.tsx:145
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx:439
@@ -28054,7 +28081,7 @@ msgstr "Nutzungsanalysen und Kosten abfragen"
 msgid "Question"
 msgstr "Frage"
 
-#: src/features/chat/host/host-composer.tsx:737
+#: src/features/chat/host/host-composer.tsx:757
 msgid "Queue"
 msgstr "Warteschlange"
 
@@ -28076,16 +28103,16 @@ msgstr "Nachricht einreihen – wird gesendet, wenn die aktuelle Antwort fertig 
 msgid "Queued"
 msgstr "In Warteschlange"
 
-#: src/features/chat/host/host-composer.tsx:378
+#: src/features/chat/host/host-composer.tsx:398
 #: src/features/chat/thread/composer-prompt-queue.tsx:1175
 msgid "Queued messages"
 msgstr "Nachrichten in der Warteschlange"
 
-#: src/features/chat/host/host-composer.tsx:1113
+#: src/features/chat/host/host-composer.tsx:1133
 msgid "Queued messages go out in order once the reply ends."
 msgstr "Wartende Nachrichten werden nach Ende der Antwort der Reihe nach gesendet."
 
-#: src/features/chat/host/host-composer.tsx:381
+#: src/features/chat/host/host-composer.tsx:401
 msgid "Queued messages: {queuedTotal}"
 msgstr "Nachrichten in der Warteschlange: {queuedTotal}"
 
@@ -29022,7 +29049,7 @@ msgstr "Angemeldet bleiben"
 
 #: ../../packages/ui/src/components/ai-elements/attachments.tsx:195
 #: ../../packages/ui/src/components/combobox.tsx:304
-#: src/features/chat/host/host-composer.tsx:1087
+#: src/features/chat/host/host-composer.tsx:1107
 #: src/features/chat/sharing/thread-share-button.tsx:303
 #: src/features/chat/sharing/thread-share-button.tsx:375
 #: src/features/chat/thread/composer-input.tsx:356
@@ -29156,7 +29183,7 @@ msgid "Remove filter (when focused)"
 msgstr "Filter entfernen (bei Fokus)"
 
 #: src/features/pages/components/page-tree-item.tsx:152
-#: src/features/pages/components/page-view.tsx:447
+#: src/features/pages/components/page-view.tsx:454
 msgid "Remove from favorites"
 msgstr "Aus Favoriten entfernen"
 
@@ -29220,7 +29247,7 @@ msgid "Remove provider?"
 msgstr "Anbieter entfernen?"
 
 #. placeholder {0}: index + 1
-#: src/features/chat/host/host-composer.tsx:1073
+#: src/features/chat/host/host-composer.tsx:1093
 msgid "Remove queued message {0}"
 msgstr "Wartende Nachricht {0} entfernen"
 
@@ -29430,7 +29457,7 @@ msgstr "Antwort bereit"
 msgid "Reply tools are off by default. You switch them on per connection and choose which groups they may use."
 msgstr "Antwort-Tools sind standardmäßig aus. Du schaltest sie pro Verbindung ein und wählst, welche Gruppen sie nutzen dürfen."
 
-#: src/features/chat/thread/composer-status-line.tsx:98
+#: src/features/chat/thread/composer-status-line.tsx:91
 msgid "Replying"
 msgstr "Antwortet"
 
@@ -29540,7 +29567,7 @@ msgid "research"
 msgstr "Recherche"
 
 #: src/features/chat/tags/thread-categories.ts:17
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:82
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:138
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx:55
 #: src/features/skills/components/skill-form-dialog.tsx:123
 msgid "Research"
@@ -29550,7 +29577,7 @@ msgstr "Recherche"
 msgid "Research a topic"
 msgstr "Ein Thema recherchieren"
 
-#: src/features/chat/thread/composer.tsx:197
+#: src/features/chat/thread/composer.tsx:204
 msgid "Research a topic in depth..."
 msgstr "Ein Thema ausführlich recherchieren..."
 
@@ -29806,7 +29833,7 @@ msgstr "Abruf: Treffer {0} · MRR {1} · Präzision {2} · Recall {3}"
 msgid "retry"
 msgstr "wiederholen"
 
-#: src/features/chat/host/host-composer.tsx:1102
+#: src/features/chat/host/host-composer.tsx:1122
 #: src/features/chat/thread/chat-error.tsx:64
 #: src/features/chat/thread/request-secret-prompt.tsx:475
 #: src/features/chat/translation/message-translation.tsx:88
@@ -30450,7 +30477,7 @@ msgstr "Saudi-Arabien"
 #: src/features/auth/components/settings/security/change-password-card.tsx:249
 #: src/features/auth/components/team/team-settings-dialog.tsx:218
 #: src/features/chat/goal/pinned-goal.tsx:134
-#: src/features/chat/host/host-composer.tsx:1015
+#: src/features/chat/host/host-composer.tsx:1035
 #: src/features/chat/pins/pin-item.tsx:304
 #: src/features/chat/prompt-improvement/components/system-prompt-optimizer-dialog.tsx:397
 #: src/features/chat/thread-list/rename-thread-dialog.tsx:181
@@ -30775,7 +30802,7 @@ msgstr "Suche"
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx:241
 #: src/features/chat/signed-out/signed-out-chat.tsx:141
 #: src/features/chat/thread-list/thread-list-dock.tsx:118
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:93
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:149
 msgid "Search"
 msgstr "Suchen"
 
@@ -30844,7 +30871,7 @@ msgstr "Suchfilter"
 msgid "Search for an icon..."
 msgstr "Nach einem Icon suchen..."
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:97
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:153
 msgid "Search for the latest news about space exploration"
 msgstr "Nach den neuesten Nachrichten zur Weltraumforschung suchen"
 
@@ -31310,7 +31337,7 @@ msgstr "Rolle auswählen"
 msgid "Select row"
 msgstr "Zeile auswählen"
 
-#: src/features/pages/components/page-view.tsx:333
+#: src/features/pages/components/page-view.tsx:338
 msgid "Select some text to comment on"
 msgstr "Markiere Text, den du kommentieren möchtest"
 
@@ -31409,7 +31436,7 @@ msgid "Semi-realistic visual style"
 msgstr "Halbrealistischer Bildstil"
 
 #: src/features/chat/guest-links/guest-link-panel.tsx:430
-#: src/features/chat/host/host-composer.tsx:732
+#: src/features/chat/host/host-composer.tsx:752
 #: src/features/feedback/components/send-feedback-dialog.tsx:389
 #: src/features/sub-agents/components/worker-composer.tsx:160
 msgid "Send"
@@ -31501,17 +31528,17 @@ msgstr "Nachrichten-Sendeverhalten"
 msgid "Send messages to the AI bot via Telegram. Conversations appear as threads in your chat list."
 msgstr "Sende über Telegram Nachrichten an den KI-Bot. Unterhaltungen erscheinen als Threads in deiner Chat-Liste."
 
-#: src/features/chat/host/host-composer.tsx:1044
+#: src/features/chat/host/host-composer.tsx:1064
 #: src/features/chat/thread/composer-prompt-queue.tsx:1207
 msgid "Send next"
 msgstr "Als Nächstes senden"
 
-#: src/features/chat/host/host-composer.tsx:1057
+#: src/features/chat/host/host-composer.tsx:1077
 msgid "Send now"
 msgstr "Jetzt senden"
 
 #. placeholder {0}: index + 1
-#: src/features/chat/host/host-composer.tsx:1050
+#: src/features/chat/host/host-composer.tsx:1070
 msgid "Send queued message {0} now"
 msgstr "Nachricht {0} in der Warteschlange jetzt senden"
 
@@ -31838,7 +31865,7 @@ msgstr "Shards, die noch gemessen werden: {0}. Miss weitere Shards, um sie abzus
 msgid "Shards that could not be measured are left out of the totals: {0}."
 msgstr "Shards, die nicht gemessen werden konnten, sind nicht in den Summen enthalten: {0}."
 
-#: src/features/pages/components/page-view.tsx:488
+#: src/features/pages/components/page-view.tsx:495
 msgid "Share"
 msgstr "Teilen"
 
@@ -32525,7 +32552,7 @@ msgstr "CLIP-Ebenen überspringen (0 = keine, 1-2 = stilisierter)"
 msgid "Skip questions"
 msgstr "Fragen überspringen"
 
-#: src/routes/__root.tsx:508
+#: src/routes/__root.tsx:509
 msgid "Skip to content"
 msgstr "Zum Inhalt springen"
 
@@ -33448,7 +33475,7 @@ msgstr "Import wird gestartet..."
 msgid "Starting test drive…"
 msgstr "Probelauf wird gestartet…"
 
-#: src/features/chat/host/host-composer.tsx:953
+#: src/features/chat/host/host-composer.tsx:973
 msgid "Starting the agent on your computer. A message you send now goes out once it is up."
 msgstr "Der Agent wird auf deinem Computer gestartet. Eine Nachricht, die du jetzt sendest, geht raus, sobald er läuft."
 
@@ -33574,7 +33601,7 @@ msgstr "Aktien"
 #: ../../packages/chat-ui/src/chat/browser-panel.tsx:231
 #: src/features/chat/goal/goal-notes.tsx:85
 #: src/features/chat/group/group-participant-bar.tsx:234
-#: src/features/chat/host/host-composer.tsx:1249
+#: src/features/chat/host/host-composer.tsx:1269
 #: src/features/chat/thread/rate-limit-pause-notice.tsx:153
 #: src/features/develop/components/watched-repositories.tsx:86
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:354
@@ -34142,7 +34169,7 @@ msgstr "Die Erfolgskriterien dürfen höchstens {CRITERIA_MAX} Zeichen lang sein
 msgid "Successfully imported {imported} conversations from {0}"
 msgstr "{imported} Konversationen von {0} erfolgreich importiert"
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:75
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:131
 msgid "Suggest innovative solutions to reduce plastic waste"
 msgstr "Innovative Lösungen zur Reduzierung von Plastikmüll vorschlagen"
 
@@ -34150,7 +34177,7 @@ msgstr "Innovative Lösungen zur Reduzierung von Plastikmüll vorschlagen"
 msgid "Suggest scheduled tasks"
 msgstr "Geplante Aufgaben vorschlagen"
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:107
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:163
 msgid "Suggest video ideas for a tech YouTube channel"
 msgstr "Videoideen für einen Tech-YouTube-Kanal vorschlagen"
 
@@ -34212,7 +34239,7 @@ msgstr "Fasse meine Notizen von heute zusammen"
 msgid "Summarise my notes in three bullets."
 msgstr "Fasse meine Notizen in drei Stichpunkten zusammen."
 
-#: src/features/chat/thread/composer.tsx:194
+#: src/features/chat/thread/composer.tsx:201
 msgid "Summarize a document or URL..."
 msgstr "Ein Dokument oder eine URL zusammenfassen..."
 
@@ -34228,7 +34255,7 @@ msgstr "Fasse jeden Morgen mein E-Mail-Postfach zusammen"
 msgid "Summarize my inbox and highlight urgent items. Use {PAYLOAD_TOKEN} for webhook data."
 msgstr "Fasse mein Postfach zusammen und hebe dringende Punkte hervor. Verwende {PAYLOAD_TOKEN} für Webhook-Daten."
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:88
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:144
 msgid "Summarize the history of the internet"
 msgstr "Die Geschichte des Internets zusammenfassen"
 
@@ -34940,7 +34967,7 @@ msgstr "Text"
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx:351
 #: src/components/model-picker/model-picker.tsx:1248
 #: src/features/chat/sidebar/usage-card.tsx:128
-#: src/features/chat/thread/composer.tsx:130
+#: src/features/chat/thread/composer.tsx:137
 #: src/features/marketing/components/landing-footer.tsx:164
 #: src/features/settings/components/chat/default-models-settings.tsx:567
 #: src/features/settings/components/chat/models-settings.tsx:46
@@ -35107,7 +35134,7 @@ msgstr "Danke! Dein Feedback wurde gesendet."
 msgid "That agent session has ended."
 msgstr "Diese Agent-Sitzung ist beendet."
 
-#: src/features/chat/host/host-composer.tsx:788
+#: src/features/chat/host/host-composer.tsx:808
 msgid "That command would make the message too long to send."
 msgstr "Mit diesem Befehl wäre die Nachricht zu lang zum Senden."
 
@@ -35217,7 +35244,7 @@ msgstr "Dieser Pfad ist eine Datei."
 msgid "That prompt is no longer available. Pick another."
 msgstr "Dieser Prompt ist nicht mehr verfügbar. Wähle einen anderen."
 
-#: src/features/chat/host/host-composer.tsx:928
+#: src/features/chat/host/host-composer.tsx:948
 msgid "That request is no longer waiting."
 msgstr "Diese Anfrage wartet nicht mehr."
 
@@ -35420,7 +35447,7 @@ msgstr "Der Bot und sein Computer werden entfernt. Seine Chats bleiben als norma
 msgid "The bot gets only the tools you allow. With none allowed, it gets no tools."
 msgstr "Der Bot erhält nur die Tools, die du erlaubst. Ist keines erlaubt, erhält er keine Tools."
 
-#: src/features/chat/thread/composer-status-line.tsx:122
+#: src/features/chat/thread/composer-status-line.tsx:115
 msgid "The bot sets the model for this chat."
 msgstr "Der Bot legt das Modell für diesen Chat fest."
 
@@ -35500,7 +35527,7 @@ msgstr "Der Chat zeigt eine Karte mit dem Tool-Namen, dem Server, von dem es sta
 msgid "The chat will no longer be pinned. You can pin it again from the list."
 msgstr "Der Chat ist nicht mehr angeheftet. Du kannst ihn in der Liste wieder anheften."
 
-#: src/features/chat/host/host-composer.tsx:1100
+#: src/features/chat/host/host-composer.tsx:1120
 msgid "The chat's state could not be read, so queued messages wait."
 msgstr "Der Chat-Status konnte nicht gelesen werden, daher warten die wartenden Nachrichten."
 
@@ -35581,7 +35608,7 @@ msgstr "Die Beschreibung ist abgeschnitten."
 msgid "The description of \"{name}\" must be at most {limit} characters on one line."
 msgstr "Die Beschreibung von \"{name}\" darf höchstens {limit} Zeichen in einer Zeile lang sein."
 
-#: src/features/download/components/download-page.tsx:71
+#: src/features/download/components/download-page.tsx:75
 msgid "The desktop app runs on macOS, Windows and Linux. Installers are attached to a desktop release on GitHub, and they appear there once that release is published."
 msgstr "Die Desktop-App läuft auf macOS, Windows und Linux. Installationsprogramme hängen an einem Desktop-Release auf GitHub und erscheinen dort, sobald das Release veröffentlicht ist."
 
@@ -35833,7 +35860,7 @@ msgstr "Die letzte Löschanfrage ist fehlgeschlagen. Du kannst sie erneut stelle
 msgid "the last time"
 msgstr "das letzte Mal"
 
-#: src/features/chat/host/host-composer.tsx:968
+#: src/features/chat/host/host-composer.tsx:988
 msgid "The last turn stopped before it finished."
 msgstr "Der letzte Durchgang wurde gestoppt, bevor er fertig war."
 
@@ -36070,7 +36097,7 @@ msgstr "Die Cache-Werte der Anbieter konnten nicht geladen werden."
 msgid "The provider cache readings could not be refreshed. The figures below are from {0}."
 msgstr "Die Cache-Werte der Anbieter konnten nicht aktualisiert werden. Die Zahlen unten stammen von {0}."
 
-#: src/features/chat/host/host-composer.tsx:1108
+#: src/features/chat/host/host-composer.tsx:1128
 msgid "The queue is paused. Send next to go on with the queued messages."
 msgstr "Die Warteschlange ist pausiert. Wähle „Als Nächstes senden“, um mit den wartenden Nachrichten weiterzumachen."
 
@@ -36102,7 +36129,7 @@ msgstr "Die Antwort läuft noch. Füge sie hinzu, wenn sie fertig ist."
 msgid "The reply is still running. Try again when it finishes."
 msgstr "Die Antwort läuft noch. Versuche es erneut, wenn sie fertig ist."
 
-#: src/features/chat/host/host-composer.tsx:342
+#: src/features/chat/host/host-composer.tsx:362
 msgid "The reply stopped, but the stop did not reach the computer, so the agent may still be running. Send next once it has stopped."
 msgstr "Die Antwort wurde gestoppt, der Stopp hat den Computer aber nicht erreicht, daher läuft der Agent womöglich noch. Sende als Nächstes, sobald er gestoppt ist."
 
@@ -37003,7 +37030,7 @@ msgstr "Diese Repository-URL ist zu lang."
 msgid "This repository was not found."
 msgstr "Dieses Repository wurde nicht gefunden."
 
-#: src/features/chat/host/host-composer.tsx:166
+#: src/features/chat/host/host-composer.tsx:167
 msgid "This request was too long to show whole. You can decline it here; to allow it, answer on your computer."
 msgstr "Diese Anfrage war zu lang, um sie vollständig anzuzeigen. Du kannst sie hier ablehnen; um sie zu erlauben, antworte auf deinem Computer."
 
@@ -37043,7 +37070,7 @@ msgstr "Der Registry-Eintrag dieses Servers verlangt die folgenden Werte. Sie we
 msgid "This session has ended."
 msgstr "Diese Sitzung ist beendet."
 
-#: src/features/chat/host/host-composer.tsx:958
+#: src/features/chat/host/host-composer.tsx:978
 #: src/features/chat/host/host-send-errors.ts:21
 msgid "This session has ended. Start a new one from the desktop app."
 msgstr "Diese Sitzung ist beendet. Starte in der Desktop-App eine neue."
@@ -37084,7 +37111,7 @@ msgstr "Dieser Sub-Agent-Lauf ist nicht mehr verfügbar."
 msgid "This task has not run yet."
 msgstr "Diese Aufgabe wurde noch nicht ausgeführt."
 
-#: src/features/chat/host/host-composer.tsx:1004
+#: src/features/chat/host/host-composer.tsx:1024
 msgid "This text is only hidden characters, so there is nothing to save."
 msgstr "Dieser Text besteht nur aus unsichtbaren Zeichen, daher gibt es nichts zu speichern."
 
@@ -37427,6 +37454,10 @@ msgstr "bei {0}"
 msgid "To do"
 msgstr "Zu erledigen"
 
+#: src/features/download/components/download-page.tsx:131
+msgid "To install Neore on iPhone or iPad, tap Share in Safari, then Add to Home Screen."
+msgstr "Um Neore auf dem iPhone oder iPad zu installieren, tippe in Safari auf Teilen und dann auf „Zum Home-Bildschirm“."
+
 #: ../../packages/chat-ui/src/threads/thread-list.tsx:47
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts:652
 #: src/features/pages/components/page-version-panel.tsx:55
@@ -37678,7 +37709,7 @@ msgstr "Tools für {0}"
 msgid "Tools run on their own settings; a quick check can clear low-risk calls"
 msgstr "Tools laufen nach ihren eigenen Einstellungen; ein Schnellcheck kann risikoarme Aufrufe freigeben"
 
-#: src/features/chat/thread/composer-status-line.tsx:116
+#: src/features/chat/thread/composer-status-line.tsx:109
 msgid "Tools run without asking"
 msgstr "Tools laufen ohne Rückfrage"
 
@@ -37842,7 +37873,7 @@ msgstr "Umgewandeltes Bild"
 msgid "Translate"
 msgstr "Übersetzen"
 
-#: src/features/chat/thread/composer.tsx:200
+#: src/features/chat/thread/composer.tsx:207
 msgid "Translate text to another language..."
 msgstr "Text in eine andere Sprache übersetzen..."
 
@@ -38612,9 +38643,9 @@ msgid "Until a chat is paired, the bot answers only that it is private. Send /pa
 msgstr "Solange kein Chat gekoppelt ist, antwortet der Bot nur, dass er privat ist. Sende /pair mit dem Code aus den Einstellungen, um deinen Kontakt zu verknüpfen."
 
 #: src/features/pages/components/page-tree-item.tsx:53
-#: src/features/pages/components/page-view.tsx:419
-#: src/features/pages/components/page-view.tsx:426
-#: src/features/pages/components/page-view.tsx:529
+#: src/features/pages/components/page-view.tsx:424
+#: src/features/pages/components/page-view.tsx:431
+#: src/features/pages/components/page-view.tsx:536
 #: src/features/pages/components/pages-sidebar.tsx:69
 #: src/features/pages/components/pages-sidebar.tsx:189
 #: src/features/pages/components/pages-sidebar.tsx:216
@@ -39460,7 +39491,7 @@ msgstr "Verifizieren"
 msgid "Verify Code"
 msgstr "Code verifizieren"
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:63
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:119
 msgid "Verify the claim: \"The Great Wall of China is visible from space\""
 msgstr "Überprüfe die Behauptung: \"Die Chinesische Mauer ist vom Weltraum aus sichtbar\""
 
@@ -39529,7 +39560,7 @@ msgstr "Version {position} von {total}"
 #: src/features/canvas/canvas-panel.tsx:792
 #: src/features/pages/components/page-version-panel.tsx:80
 #: src/features/pages/components/page-version-panel.tsx:82
-#: src/features/pages/components/page-view.tsx:477
+#: src/features/pages/components/page-view.tsx:484
 msgid "Version history"
 msgstr "Versionsverlauf"
 
@@ -39596,7 +39627,7 @@ msgstr "Video"
 #: ../../packages/chat-ui/src/model-picker/model-picker.tsx:767
 #: src/components/model-picker/model-picker.tsx:1274
 #: src/features/chat/sidebar/usage-card.tsx:130
-#: src/features/chat/thread/composer.tsx:132
+#: src/features/chat/thread/composer.tsx:139
 #: src/features/marketing/components/landing-footer.tsx:166
 #: src/features/settings/components/chat/default-models-settings.tsx:642
 #: src/features/settings/components/chat/models-settings.tsx:47
@@ -39691,7 +39722,7 @@ msgstr "Video zu Video"
 msgid "video understanding"
 msgstr "Videoverständnis"
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:104
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:160
 msgid "Videos"
 msgstr "Videos"
 
@@ -40336,27 +40367,27 @@ msgstr "Walisisch"
 msgid "Welsh (UK)"
 msgstr "Walisisch (UK)"
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:76
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:132
 msgid "What are some creative date night ideas?"
 msgstr "Was sind kreative Ideen für einen romantischen Abend?"
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:109
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:165
 msgid "What are the best practices for video editing?"
 msgstr "Was sind die besten Praktiken für die Videobearbeitung?"
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:99
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:155
 msgid "What are the current trends in web development?"
 msgstr "Was sind die aktuellen Trends in der Webentwicklung?"
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:87
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:143
 msgid "What are the key findings from recent AI research papers?"
 msgstr "Was sind die wichtigsten Erkenntnisse aus aktuellen KI-Forschungsarbeiten?"
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:84
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:140
 msgid "What are the latest developments in quantum computing?"
 msgstr "Was sind die neuesten Entwicklungen im Quantencomputing?"
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:96
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:152
 msgid "What are the top-rated productivity apps in 2025?"
 msgstr "Was sind die am besten bewerteten Produktivitäts-Apps im Jahr 2025?"
 
@@ -40488,7 +40519,7 @@ msgstr "Neuigkeiten"
 msgid "What's the latency overhead?"
 msgstr "Wie hoch ist der Latenz-Overhead?"
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:64
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:120
 msgid "What's the scientific evidence for the health benefits of meditation?"
 msgstr "Was sind die wissenschaftlichen Belege für die gesundheitlichen Vorteile der Meditation?"
 
@@ -40786,7 +40817,7 @@ msgstr "Weltwissen"
 msgid "Write"
 msgstr "Schreiben"
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:119
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:175
 msgid "Write a compelling product description for an e-commerce site"
 msgstr "Eine überzeugende Produktbeschreibung für einen Online-Shop schreiben"
 
@@ -40794,7 +40825,7 @@ msgstr "Eine überzeugende Produktbeschreibung für einen Online-Shop schreiben"
 msgid "Write a summary, or add a comment, before you submit this review."
 msgstr "Schreibe eine Zusammenfassung oder füge einen Kommentar hinzu, bevor du dieses Review absendest."
 
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:108
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:164
 msgid "Write a video description for a product launch"
 msgstr "Eine Videobeschreibung für eine Produkteinführung schreiben"
 
@@ -40814,7 +40845,7 @@ msgstr "Lange Texte direkt neben dem Chat schreiben"
 msgid "Write long-form content in a side-by-side canvas editor. Go from chat to finished document without switching tools."
 msgstr "Schreibe lange Texte in einem Canvas-Editor direkt neben dem Chat. Vom Chat zum fertigen Dokument, ohne das Tool zu wechseln."
 
-#: src/features/chat/thread/composer.tsx:193
+#: src/features/chat/thread/composer.tsx:200
 msgid "Write some code for me..."
 msgstr "Schreib Code für mich..."
 
@@ -40835,7 +40866,7 @@ msgid "Write, or type '/' for commands…"
 msgstr "Schreib los oder tippe „/“ für Befehle…"
 
 #: src/features/chat/tags/thread-categories.ts:18
-#: src/features/chat/thread/thread-welcome-suggestions.tsx:115
+#: src/features/chat/thread/thread-welcome-suggestions.tsx:171
 msgid "Writing"
 msgstr "Schreiben"
 
@@ -40972,7 +41003,7 @@ msgstr "Gestern"
 msgid "You"
 msgstr "Du"
 
-#: src/features/pages/components/page-view.tsx:406
+#: src/features/pages/components/page-view.tsx:411
 msgid "You (another tab)"
 msgstr "Du (anderer Tab)"
 
@@ -41045,7 +41076,7 @@ msgstr "Du beobachtest so viele Repositories, wie erlaubt sind."
 msgid "You can add {0} more skills on this plan. Untick some skills or upgrade."
 msgstr "Mit diesem Tarif kannst du {0} weitere Skills hinzufügen. Hake einige Skills ab oder führe ein Upgrade durch."
 
-#: src/features/pages/components/page-view.tsx:511
+#: src/features/pages/components/page-view.tsx:518
 msgid "You can comment on this page but not edit it."
 msgstr "Du kannst diese Seite kommentieren, aber nicht bearbeiten."
 
@@ -41065,7 +41096,7 @@ msgstr "Du kannst deine Einwilligungseinstellungen für verschiedene Arten der D
 msgid "You can try again now!"
 msgstr "Du kannst es jetzt erneut versuchen!"
 
-#: src/features/pages/components/page-view.tsx:511
+#: src/features/pages/components/page-view.tsx:518
 msgid "You can view this page but not edit it."
 msgstr "Du kannst diese Seite ansehen, aber nicht bearbeiten."
 
@@ -41319,7 +41350,7 @@ msgstr "Deine Bots konnten nicht geladen werden. Änderungen an einem gespeicher
 msgid "Your browser blocked access to local network devices for this site. Allow \"Local network access\" in the site settings (the icon left of the address bar), then try again."
 msgstr "Dein Browser hat für diese Website den Zugriff auf Geräte im lokalen Netzwerk blockiert. Erlaube \"Local network access\" in den Website-Einstellungen (das Symbol links neben der Adressleiste) und versuche es dann erneut."
 
-#: src/features/download/components/download-page.tsx:93
+#: src/features/download/components/download-page.tsx:97
 msgid "Your browser does not say which processor you have, so choose the matching installer below."
 msgstr "Dein Browser verrät nicht, welchen Prozessor du hast. Wähle daher unten das passende Installationsprogramm."
 

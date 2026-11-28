@@ -4,7 +4,8 @@
  */
 
 const LOCALE_PREFIX_RE = /^\/([a-z]{2})(?:\/|$)/;
-const UNLOCALIZED_PATH_RE = /^\/(?:api|chat|workflow|dashboard)(?:\/|$)/;
+// `pages`: a page's window scope is `/pages/<id>`, and a locale prefix would move every link out of that scope.
+const UNLOCALIZED_PATH_RE = /^\/(?:api|chat|workflow|dashboard|pages)(?:\/|$)/;
 const LOCALE_COOKIE_RE = /(?:^|;\s*)locale=([^;]+)/;
 
 export const DEFAULT_LOCALE = "en";
