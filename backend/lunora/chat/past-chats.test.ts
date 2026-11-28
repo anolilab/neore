@@ -429,6 +429,48 @@ describe("searchPastChats", () => {
         }
     });
 
+    it("keeps a read for a copy whose first twin is in a chat the search may not list", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            const current = await harness.run(async (context: any) => {
+                await withMemory(context);
+
+                const here = await insertThread(context, { title: "Today" });
+                const plain = await insertThread(context, { title: "Plain" });
+                const words = "Lisbon in a branch of a typed chat, with more words to rank it last";
+
+                // Eight chains that each spend eight reads and find no source.
+                for (let chain = 0; chain < 8; chain += 1) {
+                    let parent: string | undefined;
+
+                    for (let level = 0; level < 9; level += 1) {
+                        parent = await insertUntaggedThread(context, `Deep ${String(chain)}.${String(level)}`, parent);
+                    }
+
+                    await insertPrompt(context, { createdAt: SENT_AT + chain, text: "Lisbon Lisbon Lisbon", threadId: parent! });
+                }
+
+                await insertPrompt(context, { createdAt: SENT_AT + 20, text: words, threadId: await insertUntaggedThread(context, "Direct branch", plain) });
+
+                // The same words and send time in a trashed branch, saved last so it ranks ahead of the branch: it lists nothing
+                // and must claim nothing.
+                const trashed = await insertUntaggedThread(context, "Trashed copy", plain);
+
+                await insertPrompt(context, { createdAt: SENT_AT + 20, text: words, threadId: trashed });
+                await context.db.patch("threads", trashed, { deleted: true });
+
+                return here;
+            });
+
+            const { hits } = await searchIn(harness, { query: "Lisbon", threadId: current });
+
+            expect(hits.map((hit) => hit.title)).toStrictEqual(["Direct branch"]);
+        } finally {
+            harness.close();
+        }
+    });
+
     it("holds no read for copies it drops: this chat's copies and later branches of a listed chat leave a deep branch its reads", async () => {
         const harness = lunoraTest(schema as never);
 

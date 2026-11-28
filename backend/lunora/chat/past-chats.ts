@@ -249,19 +249,20 @@ export const searchPastChats = internalQuery
 
             unjudged.clear();
 
-            // Only a chat holding a row that is no repeat of an earlier one keeps a read: a copy of this chat's prompt, or a
-            // branch whose every row an earlier chat already holds, is dropped by `seen` below unless that earlier row is not
-            // listed, and then it is judged within what is left.
+            // Only a chat holding a row that is no repeat of an earlier listable one keeps a read: a copy of this chat's prompt,
+            // or a branch whose every row an earlier listable chat already holds, is dropped by `seen` below unless that earlier
+            // row is not listed, and then it is judged within what is left. A row of a chat the search may not list (trashed,
+            // another bot's) claims no key, so a later copy of it keeps its read.
             const firstKeys = new Set(seen);
 
             for (const { message, typed: words } of elsewhere) {
                 const key = copyKey(message, words);
                 const thread = threads.get(message.threadId) ?? null;
 
-                if (!firstKeys.has(key)) {
+                if (!firstKeys.has(key) && listable(thread)) {
                     firstKeys.add(key);
 
-                    if (listable(thread) && judgedWithoutLinks(thread) === undefined && !sources.has(thread._id)) {
+                    if (judgedWithoutLinks(thread) === undefined && !sources.has(thread._id)) {
                         unjudged.add(thread._id);
                     }
                 }
