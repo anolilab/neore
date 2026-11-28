@@ -12,7 +12,7 @@ import schema from "../schema";
 import { deleteVectorRow } from "../agent/table-writes";
 import { getVectorIdInfo } from "../agent/vector/tables";
 import { runAfterOnShard } from "../lib/shard-scheduler";
-import { clearAllUserMemories, deleteMemory, linkMemoryEmbeddings, retryMemoryVectorDelete, updateMemoryInternal } from "./functions";
+import { clearMemoriesBatch, deleteMemory, linkMemoryEmbeddings, retryMemoryVectorDelete, updateMemoryInternal } from "./functions";
 
 const { sessionFrom } = vi.hoisted(() => {
     return {
@@ -119,7 +119,7 @@ describe("memory vector deletion", () => {
     it("records the retry for a failed vector delete during clear-all as well", async () => {
         vi.mocked(deleteVectorRow).mockRejectedValueOnce(new Error("vector index unavailable"));
 
-        await asOwner().mutation(clearAllUserMemories as never, {} as never);
+        await run(async (ctx) => await ctx.runMutation(clearMemoriesBatch as never, { cursor: null, userId: OWNER } as never));
 
         expect(await run(async (ctx) => await ctx.db.get("memories", memoryId))).toBeNull();
         expect(jobs()).toHaveLength(1);

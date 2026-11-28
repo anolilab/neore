@@ -13,6 +13,7 @@ import schema from "../schema";
 import { BATCH } from "../gdpr/batch";
 import { deleteUserMemoryReflectionData } from "./gdpr";
 import {
+    clearAllMemoriesOf,
     clearAllUserMemories,
     deleteMemory,
     getMemoryStats,
@@ -114,6 +115,8 @@ beforeAll(async () => {
 
     registry.set("memory_functions:stepMemoryCleanup", functions.stepMemoryCleanup);
     registry.set("memory_functions:noteMemoryCleanupFailure", functions.noteMemoryCleanupFailure);
+    registry.set("memory_functions:clearMemoriesBatch", functions.clearMemoriesBatch);
+    registry.set("memory_functions:countMemoriesToClear", functions.countMemoriesToClear);
 });
 
 beforeEach(() => {
@@ -438,16 +441,12 @@ describe("deleting a memory", () => {
 });
 
 describe("clearing all memories", () => {
-    it("finishes a Clear all of 600 retired memories through its follow-up, vectors and digests too, and shows none meanwhile", async () => {
-        // Three with a vector of their own, retired by a decay like the rest.
-        const withVectors = [await seed("faded 0"), await seed("faded 1"), await seed("faded 2")];
+    /** `count` retired rows (each retired by itself, as a decay leaves it) and three active ones with a vector each. */
+    const seedHistory = async (count: number) => {
+        const withVectors = [await seed("likes tea"), await seed("lives in Berlin"), await seed("works nights")];
 
         await run(async (ctx) => {
-            for (const { memoryId } of withVectors) {
-                await ctx.db.patch("memories", memoryId, { retiredAt: 1000, retiredReason: "decayed", supersededBy: memoryId });
-            }
-
-            for (let index = 3; index < 600; index += 1) {
+            for (let index = 0; index < count; index += 1) {
                 const id = await ctx.db.insert("memories", {
                     memory: `faded ${String(index)}`,
                     retiredAt: 1000 + index,
@@ -461,32 +460,115 @@ describe("clearing all memories", () => {
         });
         await insertDigest([], "a digest", 1000);
 
-        const firstWrite = await asOwner().mutation(clearAllUserMemories as never, {} as never);
+        return withVectors;
+    };
 
-        expect(firstWrite).toBe(500);
-        expect(await memoryCount()).toBe(100);
+    it("removes 1,200 retired memories and the active ones in one call, vectors and digests too", async () => {
+        const withVectors = await seedHistory(1200);
 
-        // While the follow-up works through the rest, nothing it is removing is shown.
-        const stats = (await asOwner().query(getMemoryStats as never, {} as never)) as { retired: number; total: number };
-        const retiredPage = (await asOwner().query(listRetiredMemories as never, { paginationOpts: { cursor: null, numItems: 50 } } as never)) as {
-            page: unknown[];
-        };
-
-        expect(stats).toMatchObject({ retired: 0, total: 0 });
-        expect(retiredPage.page).toHaveLength(0);
-
-        await runCleanup(cleanupJobs().at(-1)?.args);
-
+        const result = await asOwner().action(clearAllUserMemories as never, {} as never);
         const digests = await run(async (ctx) => await ctx.db.query("memoryDigests").collect());
-        const records = await cleanups();
 
+        expect(result).toStrictEqual({ deleted: 1203, done: true, left: 0 });
         expect(await memoryCount()).toBe(0);
         expect(digests).toHaveLength(0);
-        expect(records.filter((record) => record.kind === "clear")).toHaveLength(0);
+        // Nothing is left behind for later: no record, nothing hidden.
+        expect(await cleanupCount()).toBe(0);
 
         for (const { embeddingId } of withVectors) {
             expect(await vectorExists(embeddingId)).toBe(false);
         }
+    });
+
+    it("keeps a memory learned after the clear began", async () => {
+        vi.useFakeTimers({ now: Date.UTC(2026, 10, 28, 12), toFake: ["Date"] });
+
+        try {
+            await seedHistory(600);
+
+            let learned: Id<"memories"> | undefined;
+            let writes = 0;
+
+            const result = await harness.action(
+                async (ctx) =>
+                    await clearAllMemoriesOf(
+                        {
+                            runMutation: async (reference: never, args: never) => {
+                                const batch = await ctx.runMutation(reference, args);
+
+                                writes += 1;
+
+                                // Learned between the first write and the next, a second after the clear began.
+                                if (writes === 1) {
+                                    vi.setSystemTime(Date.UTC(2026, 10, 28, 12, 0, 1));
+                                    const seeded = await seed("learned meanwhile");
+
+                                    learned = seeded.memoryId;
+                                }
+
+                                return batch;
+                            },
+                            runQuery: ctx.runQuery,
+                        } as never,
+                        OWNER,
+                    ),
+            );
+
+            expect(result).toMatchObject({ deleted: 603, done: true });
+            expect(await memoryCount()).toBe(1);
+            expect(await rowOf(learned as Id<"memories">)).toMatchObject({ memory: "learned meanwhile" });
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it("leaves what a failed write did not reach listed, with Clear all still offered, and a second call finishes", async () => {
+        await seedHistory(1200);
+
+        let writes = 0;
+        const result = await harness.action(
+            async (ctx) =>
+                await clearAllMemoriesOf(
+                    {
+                        runMutation: async (reference: never, args: never) => {
+                            writes += 1;
+
+                            if (writes === 2) {
+                                throw new Error("write refused");
+                            }
+
+                            return await ctx.runMutation(reference, args);
+                        },
+                        runQuery: ctx.runQuery,
+                    } as never,
+                    OWNER,
+                ),
+        );
+
+        expect(result).toStrictEqual({ deleted: 500, done: false, left: 703 });
+        expect(memoryLogger.warn).toHaveBeenCalledWith(expect.stringContaining("clear all"), expect.any(Error));
+
+        // Nothing is hidden meanwhile: the rest is listed, and the stats still offer Clear all for it.
+        const stats = (await asOwner().query(getMemoryStats as never, {} as never)) as { capped: boolean; retired: number; total: number };
+        const retiredPage = (await asOwner().query(listRetiredMemories as never, { paginationOpts: { cursor: null, numItems: 50 } } as never)) as {
+            page: unknown[];
+        };
+
+        expect(stats.total + stats.retired).toBe(703);
+        expect(stats.capped).toBe(false);
+        expect(retiredPage.page.length).toBeGreaterThan(0);
+
+        expect(await asOwner().action(clearAllUserMemories as never, {} as never)).toMatchObject({ deleted: 703, done: true });
+        expect(await memoryCount()).toBe(0);
+    });
+
+    it("says the count is capped when the stats read stops at 2,000 rows", async () => {
+        await seedHistory(2100);
+
+        const stats = (await asOwner().query(getMemoryStats as never, {} as never)) as { capped: boolean; retired: number; total: number };
+
+        expect(stats.capped).toBe(true);
+        expect(stats.total + stats.retired).toBe(2000);
     });
 });
 

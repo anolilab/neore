@@ -1,6 +1,7 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
+import { api } from "@neore/backend/api";
 import {
     AlertDialog,
     AlertDialogAction,
@@ -25,7 +26,7 @@ import SettingsCard from "@/components/settings/settings-card";
 import SettingsRow from "@/components/settings/settings-row";
 import { useUpdateUserSettings, useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import { trackEvent } from "@/lib/analytics";
-import { useCRPC } from "@/lib/lunora/crpc";
+import { useCRPC, useLunoraActionOptions } from "@/lib/lunora/crpc";
 
 import MemoryDigestCard from "./memory-digest-card";
 import MemoryExportButton from "./memory-export-button";
@@ -134,13 +135,30 @@ const MemorySettings: FC = () => {
         onSuccess: refresh,
     });
 
-    // Clear all memories mutation
+    // Clear all: the server removes everything there was when it began, or stops early and says so. What it did not reach
+    // stays listed, and "Try again" goes on from there.
     const { isPending: isClearingAll, mutate: clearAll } = useMutation({
-        ...crpc.memory.functions.clearAllUserMemories.mutationOptions(),
+        ...useLunoraActionOptions(api.memory.functions.clearAllUserMemories),
+        // Lunora actions are not queued: offline, the click fails at once instead of waiting for a connection.
+        networkMode: "always",
         onError: () => {
+            refresh();
             toast.error(t`Failed to clear memories`);
         },
-        onSuccess: refresh,
+        onSuccess: (result) => {
+            refresh();
+
+            if (result.done) {
+                const count = result.deleted;
+
+                toast.success(t`Cleared ${count} memories`);
+
+                return;
+            }
+
+            toast.error(t`Failed to clear memories`, { action: { label: t`Try again`, onClick: () => clearAll({}) } });
+        },
+        retry: 0,
     });
 
     const setMemoryEnabled = useCallback(
@@ -161,8 +179,10 @@ const MemorySettings: FC = () => {
 
     const visible = (memories ?? []).filter((memory) => typeFilter === "all" || memory.type === typeFilter);
     // What Clear all removes: the current memories and the history kept behind them. With only history left (a memory
-    // that is only a secret can't be brought back) it is the one way to remove it.
-    const clearable = { total: (memories?.length ?? 0) + (stats?.retired ?? 0) };
+    // that is only a secret can't be brought back) it is the one way to remove it. The count comes from one read that
+    // stops at 2,000 rows: past it the dialog says "2000+", never fewer than it deletes.
+    const clearableCount = (stats?.total ?? 0) + (stats?.retired ?? 0);
+    const clearable = { total: stats?.capped === true ? `${String(clearableCount)}+` : clearableCount };
     const busy = isDeleting || isUpdating || isPinning;
     const relativeTime = (timestamp: number) => formatRelativeTime(timestamp, t);
 
@@ -182,7 +202,7 @@ const MemorySettings: FC = () => {
             {/* Outside the enabled block: with memory off it offers to turn it on first. */}
             <div className="border-border/50 flex flex-wrap items-center gap-2 border-t py-3">
                 <MemoryImportDialog memoryEnabled={memoryEnabled} onEnableMemory={handleEnableMemory} onImported={refresh} />
-                {memoryEnabled && clearable.total > 0 && (
+                {memoryEnabled && clearableCount > 0 && (
                     <AlertDialog>
                         {/* Base UI composes via `render`, not Radix's `asChild`. */}
                         <AlertDialogTrigger render={<Button disabled={isClearingAll} size="sm" variant="destructive" />}>
@@ -198,23 +218,7 @@ const MemorySettings: FC = () => {
                             </AlertDialogHeader>
                             <AlertDialogFooter>
                                 <AlertDialogCancel>{t`Cancel`}</AlertDialogCancel>
-                                <AlertDialogAction
-                                    onClick={() => {
-                                        // The count the dialog named: one write removes 500, and the server finishes the rest.
-                                        const count = clearable.total;
-
-                                        clearAll(
-                                            {},
-                                            {
-                                                onSuccess: () => {
-                                                    toast.success(t`Cleared ${count} memories`);
-                                                },
-                                            },
-                                        );
-                                    }}
-                                >
-                                    {t`Delete All`}
-                                </AlertDialogAction>
+                                <AlertDialogAction onClick={() => clearAll({})}>{t`Delete All`}</AlertDialogAction>
                             </AlertDialogFooter>
                         </AlertDialogContent>
                     </AlertDialog>

@@ -11,7 +11,7 @@ import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { patchRow } from "../lib/patch";
 import { MAX_LENGTH } from "../lib/validators";
 import { isExpired } from "./dates";
-import { memoryClearPending, reembedRewordedMemory, requireOwnMemory, supersedeMemory, userTimeZone } from "./functions";
+import { reembedRewordedMemory, requireOwnMemory, supersedeMemory, userTimeZone } from "./functions";
 import { logRedaction, redactMemoryText } from "./redact";
 import { hiddenRetiredRow } from "./retired-row";
 import { DECAY_STEP, localDayOf, type ReflectionOp, RETIRE_BELOW_CONFIDENCE } from "./reflection-logic";
@@ -37,7 +37,7 @@ const SWAP_REASONS: ReadonlySet<MemoryRetiredReason> = new Set(["brought_back_ov
 /** Links of a `supersededBy` chain one row's lookup follows to the version current now. */
 const SUCCESSOR_HOPS = 20;
 
-/** Links one page of the retired list follows in all; a row past it shows no current version. */
+/** Links one page of the retired list follows in all; the page ends before the row it runs out on, and the next page starts there. */
 export const PAGE_SUCCESSOR_HOPS = 200;
 
 /**
@@ -53,11 +53,17 @@ const ABSORBING_REASONS = ["merged", "compressed", "decayed", "expired", null] a
  * holds other facts too.
  */
 export interface SuccessorPath {
+    /**
+     * Cut because the page's budget ran out, not because the chain is too long: a page with a fresh budget can still
+     * walk it (one row's walk takes at most {@link SUCCESSOR_HOPS} links and five absorption reads, well within
+     * {@link PAGE_SUCCESSOR_HOPS}), so the list ends its page before the row and the next page starts at it.
+     */
+    budget?: true;
     current: Doc<"memories"> | null;
     /**
-     * The walk did not reach the end of the chain: the page's budget ran out, or the chain is longer than
-     * {@link SUCCESSOR_HOPS}. Where it ends is not known, and it may be a deleted memory, so the row is neither listed nor
-     * brought back. Not cached: another row, or the bring-back's own walk, may still reach the end.
+     * The walk did not reach the end of the chain: the chain is longer than {@link SUCCESSOR_HOPS}, so where it ends is not
+     * known and it may be a deleted memory, and the row is neither listed nor brought back; or the page's budget ran out
+     * (`budget`), and the next page walks it again. Not cached: another row, or the bring-back's own walk, may still reach the end.
      */
     cut?: true;
     /**
@@ -151,6 +157,7 @@ export const currentSuccessor = async (
     let link = row;
     let found: SuccessorPath = NO_SUCCESSOR;
     let cut = false;
+    let budgetSpent = false;
     // The current version was written after the link into it: an import, an extraction UPDATE, reflection or an edit
     // rewrote it in place and it may hold a fact the brought-back row lacks. Unknown times count as written.
     let changedInPlace = false;
@@ -178,6 +185,7 @@ export const currentSuccessor = async (
         // past the page's budget: where the chain ends is not known, and nothing of this walk is cached.
         if (walked.length > SUCCESSOR_HOPS || cache.hopsLeft <= 0) {
             cut = true;
+            budgetSpent = walked.length <= SUCCESSOR_HOPS;
             break;
         }
 
@@ -205,7 +213,7 @@ export const currentSuccessor = async (
     }
 
     if (cut) {
-        return { current: null, cut: true, links: 0, sameFact: false };
+        return { current: null, cut: true, links: 0, sameFact: false, ...(budgetSpent && { budget: true as const }) };
     }
 
     // Whether the current version holds a fact beyond this one: changed in place after the link into it, or absorbed
@@ -217,7 +225,7 @@ export const currentSuccessor = async (
         const absorbed = changedInPlace || (await holdsOtherFacts(ctx, found.current._id, userId, cache));
 
         if (absorbed === "unknown") {
-            return { current: null, cut: true, links: 0, sameFact: false };
+            return { budget: true, current: null, cut: true, links: 0, sameFact: false };
         }
 
         currentHoldsOtherFacts = absorbed;
@@ -267,8 +275,9 @@ export const replacesSuccessor = (row: Doc<"memories">, path: SuccessorPath, use
     (path.current.botId ?? undefined) === (row.botId ?? undefined);
 
 /**
- * A row whose chain ends at a deleted memory, or whose end its walk could not reach: possibly an older version of a
- * memory the person deleted, so it is neither listed nor brought back. A row retired by itself (a decay, an expiry)
+ * A row whose chain ends at a deleted memory, or whose end its walk could not reach within {@link SUCCESSOR_HOPS}:
+ * possibly an older version of a memory the person deleted, so it is neither listed nor brought back (a row the page's
+ * budget stopped at never gets here: the page ends before it). A row retired by itself (a decay, an expiry)
  * names itself and stays.
  */
 const keptBack = (path: SuccessorPath): boolean => path.deleted === true || path.cut === true;
@@ -330,11 +339,6 @@ export const listRetiredMemories = authQuery
     .query(async ({ args, ctx }) => {
         const { userId } = ctx.user;
 
-        // A Clear all still working through a long history: nothing it is removing is shown again meanwhile.
-        if (await memoryClearPending(ctx, userId)) {
-            return { continueCursor: null, isDone: true, page: [] };
-        }
-
         const options = args.paginationOpts ?? { cursor: null, numItems: RETIRED_PAGE };
         const numberItems = Math.min(Math.max(1, options.numItems), RETIRED_PAGE_MAX);
         const rows: { path: SuccessorPath; row: Doc<"memories"> }[] = [];
@@ -343,30 +347,46 @@ export const listRetiredMemories = authQuery
         const cache = successorCache();
         let { cursor } = options;
         let isDone = false;
+        let budgetSpent = false;
 
         // Rows the list keeps back (`hiddenRetiredRow`) can fill a read; it reads on, within RETIRED_READS_PER_PAGE, until
         // the page has rows to show or the list ends, so a page is never empty while listable rows follow.
-        for (let read = 0; read < RETIRED_READS_PER_PAGE && rows.length < numberItems && !isDone; read += 1) {
-            const result = await ctx.db
-                .query("memories")
-                .withIndex("by_userId_retiredAt", (q) => q.eq("userId", userId).gt("retiredAt", 0))
-                .order("desc")
-                // Only the rows still missing: a read of k rows shows at most k, so the page never passes `numberItems` and the
-                // cursor stays exactly where the next page starts.
-                .paginate({ cursor, numItems: numberItems - rows.length });
+        for (let read = 0; read < RETIRED_READS_PER_PAGE && rows.length < numberItems && !isDone && !budgetSpent; read += 1) {
+            const readFrom = cursor;
+            const retiredRows = () =>
+                ctx.db
+                    .query("memories")
+                    .withIndex("by_userId_retiredAt", (q) => q.eq("userId", userId).gt("retiredAt", 0))
+                    .order("desc");
+            // Only the rows still missing: a read of k rows shows at most k, so the page never passes `numberItems` and the
+            // cursor stays exactly where the next page starts.
+            const result = await retiredRows().paginate({ cursor: readFrom, numItems: numberItems - rows.length });
 
-            const candidates = result.page.filter((row) => row.supersededBy !== undefined && row.retiredAt !== undefined && !hiddenRetiredRow(row));
+            cursor = result.continueCursor;
+            isDone = result.isDone;
 
-            for (const row of candidates) {
+            for (const [index, row] of result.page.entries()) {
+                if (row.supersededBy === undefined || row.retiredAt === undefined || hiddenRetiredRow(row)) {
+                    continue;
+                }
+
                 const path = await currentSuccessor(ctx, row, userId, cache);
+
+                // The page's budget ran out on this row: the page ends before it, and the next one, with a fresh budget, starts
+                // at it. Never on a page's first walk (the budget covers several rows' worst case), so the cursor moves on.
+                if (path.budget) {
+                    budgetSpent = true;
+                    isDone = false;
+                    const before = index === 0 ? undefined : await retiredRows().paginate({ cursor: readFrom, numItems: index });
+
+                    cursor = before === undefined ? readFrom : before.continueCursor;
+                    break;
+                }
 
                 if (!keptBack(path)) {
                     rows.push({ path, row });
                 }
             }
-
-            cursor = result.continueCursor;
-            isDone = result.isDone;
         }
 
         // One read per distinct bot on the page; only the caller's own are named.

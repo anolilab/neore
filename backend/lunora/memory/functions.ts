@@ -4,10 +4,10 @@ import { v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
 import type { Doc, Id } from "../_generated/dataModel";
-import type { MutationCtx, QueryCtx } from "../_generated/server";
+import type { ActionCtx, MutationCtx, QueryCtx } from "../_generated/server";
 import { internalAction, internalMutation, internalQuery } from "../_generated/server";
 import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
-import { authMutation, authQuery, rateLimit } from "../lib/crpc";
+import { authAction, authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { memoryLogger } from "../lib/logger";
 import { noteShardDue } from "../lib/shard-housekeeping";
 import { isThreadLocked } from "../lib/thread-lock";
@@ -403,11 +403,6 @@ export const listUserMemories = authQuery
     .query(async ({ args: { includeSuperseded }, ctx: context }) => {
         const { userId } = context.user;
 
-        // A Clear all still working through a long history: nothing it is removing is shown again meanwhile.
-        if (await memoryClearPending(context, userId)) {
-            return [];
-        }
-
         const memories = await context.db
             .query("memories")
             .withIndex("by_userId_type", (q) => q.eq("userId", userId))
@@ -525,14 +520,11 @@ export const getMemorySource = authQuery
  * Get memory statistics for the authenticated user.
  */
 export const getMemoryStats = authQuery
-    // `retired`: rows kept as history, listed or not, which Clear all removes too.
-    .output(v.object({ byType: v.record(v.string(), v.number()), pinned: v.number(), retired: v.number(), total: v.number() }))
+    // `retired`: rows kept as history, listed or not, which Clear all removes too. `capped`: the read stopped at
+    // MEMORY_READ_CAP rows, so there may be more than `total` and `retired` count.
+    .output(v.object({ byType: v.record(v.string(), v.number()), capped: v.boolean(), pinned: v.number(), retired: v.number(), total: v.number() }))
     .query(async ({ ctx: context }) => {
         const { userId } = context.user;
-
-        if (await memoryClearPending(context, userId)) {
-            return { byType: {}, pinned: 0, retired: 0, total: 0 };
-        }
 
         const memories = await context.db
             .query("memories")
@@ -552,6 +544,7 @@ export const getMemoryStats = authQuery
 
         return {
             byType,
+            capped: memories.length === MEMORY_READ_CAP,
             pinned: active.filter((m) => m.pinned === true).length,
             retired: memories.length - active.length,
             total: active.length,
@@ -1001,19 +994,6 @@ export const stepMemoryCleanup = internalMutation
             return { again: next.cleanupId !== null, failed: false, userId: row.userId };
         }
 
-        if (row.kind === "clear") {
-            const { more } = await clearMemoryBatch(ctx, row.userId);
-
-            if (more) {
-                await ctx.db.patch("memoryCleanups", row._id, { attempts: 0, dueAt: ctx.now + CLEANUP_GRACE_MS });
-                await wakeShardForCleanup(ctx, row.userId, ctx.now + CLEANUP_GRACE_MS);
-            } else {
-                await ctx.db.delete("memoryCleanups", row._id);
-            }
-
-            return { again: more, failed: false, userId: row.userId };
-        }
-
         if (row.kind === "digests") {
             const next = await removeFromDigests(ctx, row.userId, new Set(row.ids), { cursor: row.cursor ?? null, startedAt: row.startedAt ?? ctx.now });
 
@@ -1276,72 +1256,142 @@ export const setMemoryPinned = authMutation
         return null;
     });
 
-/** Rows of each table one clear-all write removes; a larger history goes on in a `clear` cleanup record. */
+/** Rows of each table one Clear all write removes. */
 const CLEAR_BATCH_LIMIT = 500;
-
-/** Deletes one batch of the user's memories (with their vectors) and digests; whether any are left. */
-const clearMemoryBatch = async (ctx: MutationCtx, userId: string): Promise<{ deleted: number; more: boolean }> => {
-    const [userMemories, digests] = await Promise.all([
-        ctx.db
-            .query("memories")
-            .withIndex("by_userId_type", (q) => q.eq("userId", userId))
-            .take(CLEAR_BATCH_LIMIT),
-        ctx.db
-            .query("memoryDigests")
-            .withIndex("by_userId_createdAt", (q) => q.eq("userId", userId))
-            .take(CLEAR_BATCH_LIMIT),
-    ]);
-
-    await Promise.all([
-        ...userMemories.map(async (m) => {
-            await ctx.db.delete("memories", m._id);
-
-            if (m.embeddingId) {
-                await deleteMemoryVector(ctx, { embeddingId: m.embeddingId, memoryId: m._id, userId });
-            }
-        }),
-        ...digests.map((d) => ctx.db.delete("memoryDigests", d._id)),
-    ]);
-
-    ctx.log.event("memory.clear_all_user_memories", { digestCount: digests.length, memoryCount: userMemories.length });
-
-    return { deleted: userMemories.length, more: userMemories.length === CLEAR_BATCH_LIMIT || digests.length === CLEAR_BATCH_LIMIT };
-};
+/**
+ * Writes one Clear all makes before it stops and says what is left. Each is a subrequest of the action, and the Free
+ * plan allows 50 in all (the session check and the rate limit take about 3, the count of what is left 1): 40 writes
+ * remove 20,000 memories.
+ */
+const CLEAR_MAX_WRITES = 40;
+/** Time a Clear all spends on its writes before it stops and says what is left. */
+const CLEAR_TIME_BUDGET_MS = 20_000;
 
 /**
- * Whether a Clear all of the user is still going on: until its `clear` record is gone, the lists and stats show no
- * memory, so nothing the person asked to remove appears again while the follow-up works through it.
+ * One write of a Clear all: the user's memories in the next {@link CLEAR_BATCH_LIMIT} rows past `cursor` that existed
+ * when the clear began, with their vectors, and up to as many of the digests written by then. `startedAt` is this
+ * write's own time on the first write, handed back so every later write keeps it: a memory learned meanwhile stays.
  */
-export const memoryClearPending = async (ctx: Pick<QueryCtx, "db">, userId: string): Promise<boolean> => {
-    const record = await ctx.db
-        .query("memoryCleanups")
-        .withIndex("by_userId_kind", (q) => q.eq("userId", userId).eq("kind", "clear"))
-        .first();
+export const clearMemoriesBatch = internalMutation
+    .input({ cursor: v.union(v.string(), v.null()), startedAt: v.optional(v.number()), userId: v.string() })
+    .output(v.object({ cursor: v.union(v.string(), v.null()), deleted: v.number(), done: v.boolean(), startedAt: v.number() }))
+    .mutation(async ({ args, ctx }) => {
+        const { userId } = args;
+        const startedAt = args.startedAt ?? ctx.now;
+        const [read, digests] = await Promise.all([
+            ctx.db
+                .query("memories")
+                .withIndex("by_userId_type", (q) => q.eq("userId", userId))
+                .paginate({ cursor: args.cursor, numItems: CLEAR_BATCH_LIMIT }),
+            ctx.db
+                .query("memoryDigests")
+                .withIndex("by_userId_createdAt", (q) => q.eq("userId", userId).lte("createdAt", startedAt))
+                .take(CLEAR_BATCH_LIMIT),
+        ]);
+        const cleared = read.page.filter((m) => m._creationTime <= startedAt);
 
-    return record !== null;
+        await Promise.all([
+            ...cleared.map(async (m) => {
+                await ctx.db.delete("memories", m._id);
+
+                // A failed vector delete is recorded for a retry in this write, as for any delete.
+                if (m.embeddingId) {
+                    await deleteMemoryVector(ctx, { embeddingId: m.embeddingId, memoryId: m._id, userId });
+                }
+            }),
+            ...digests.map((d) => ctx.db.delete("memoryDigests", d._id)),
+        ]);
+
+        ctx.log.event("memory.clear_all_user_memories", { digestCount: digests.length, memoryCount: cleared.length });
+
+        return {
+            // The memories are walked once: rows kept (learned after `startedAt`) are not read again by the next write.
+            cursor: read.isDone ? null : read.continueCursor,
+            deleted: cleared.length,
+            done: read.isDone && digests.length < CLEAR_BATCH_LIMIT,
+            startedAt,
+        };
+    });
+
+/** How many of the user's memories that existed at `startedAt` are left, counted within one MEMORY_READ_CAP read. */
+export const countMemoriesToClear = internalQuery
+    .input({ startedAt: v.number(), userId: v.string() })
+    .output(v.number())
+    .query(async ({ args, ctx }) => {
+        const rows = await ctx.db
+            .query("memories")
+            .withIndex("by_userId_type", (q) => q.eq("userId", args.userId))
+            .take(MEMORY_READ_CAP);
+
+        return rows.filter((m) => m._creationTime <= args.startedAt).length;
+    });
+
+export interface ClearAllResult {
+    deleted: number;
+    /** Every memory and digest that existed when the clear began is gone. */
+    done: boolean;
+    /** Memories still left when it stopped early (at least: counted within one capped read); null when not known. */
+    left: number | null;
+}
+
+/**
+ * Removes every memory of the user that existed when it began, retired history included, and the digests written by
+ * then, one {@link clearMemoriesBatch} write after the other until none is left. It stops early at
+ * {@link CLEAR_MAX_WRITES} writes, at {@link CLEAR_TIME_BUDGET_MS}, or when a write fails, and says how many are left:
+ * the rest stays listed and in use, and calling it again goes on from there. Only a failure of its first write throws.
+ */
+export const clearAllMemoriesOf = async (ctx: Pick<ActionCtx, "runMutation" | "runQuery">, userId: string): Promise<ClearAllResult> => {
+    const deadline = Date.now() + CLEAR_TIME_BUDGET_MS;
+    let cursor: string | null = null;
+    let startedAt: number | undefined;
+    let deleted = 0;
+
+    for (let write = 0; write < CLEAR_MAX_WRITES; write += 1) {
+        if (startedAt !== undefined && Date.now() >= deadline) {
+            break;
+        }
+
+        let batch: { cursor: string | null; deleted: number; done: boolean; startedAt: number };
+
+        try {
+            batch = await ctx.runMutation(internal.memory.functions.clearMemoriesBatch, { cursor, startedAt, userId });
+        } catch (error) {
+            if (startedAt === undefined) {
+                throw error;
+            }
+
+            memoryLogger.warn("clear all stopped after a failed write", error);
+            break;
+        }
+
+        deleted += batch.deleted;
+        ({ cursor, startedAt } = batch);
+
+        if (batch.done) {
+            return { deleted, done: true, left: 0 };
+        }
+    }
+
+    const from = startedAt as number;
+    const left = await ctx.runQuery(internal.memory.functions.countMemoriesToClear, { startedAt: from, userId }).catch(() => null);
+
+    return { deleted, done: false, left };
 };
 
 /**
  * Clear all memories for the authenticated user, retired history included, and the reflection digests that quote them.
- * One write removes {@link CLEAR_BATCH_LIMIT} of each; the rest goes through a durable `clear` cleanup record, worked by
- * the scheduler (and the housekeeping sweep, should a job be lost) until nothing is left, whether or not the tab stays open.
+ * Returns once nothing that existed when it began is left, or, stopped early, how many are left; nothing is hidden
+ * meanwhile, so what is not deleted yet stays listed and in use.
  */
-export const clearAllUserMemories = authMutation
+export const clearAllUserMemories = authAction
     .use(rateLimit("memory/update"))
-    .output(v.number())
-    .mutation(async ({ ctx: context }) => {
-        const { userId } = context.user;
-        const { deleted, more } = await clearMemoryBatch(context, userId);
+    .output(v.object({ deleted: v.number(), done: v.boolean(), left: v.union(v.number(), v.null()) }))
+    .action(async ({ ctx }) => {
+        const result = await clearAllMemoriesOf(ctx, ctx.user.userId);
 
-        if (more && !(await memoryClearPending(context, userId))) {
-            const dueAt = context.now + CLEANUP_GRACE_MS;
-            const cleanupId = await context.db.insert("memoryCleanups", { dueAt, kind: "clear", userId });
+        ctx.log.event("memory.clear_all", { deleted: result.deleted, done: result.done, left: result.left });
 
-            await wakeShardForCleanup(context, userId, dueAt);
-            await armMemoryCleanup(context.scheduler, cleanupId, userId, 0);
-        }
-
-        return deleted;
+        return result;
     });
 
 /**

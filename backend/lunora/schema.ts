@@ -1873,8 +1873,7 @@ export const schema = defineSchema({
         frontier: v.optional(v.array(v.id("memories"))),
         // `digests`: the deleted memories' ids.
         ids: v.optional(v.array(v.string())),
-        // `clear`: a Clear all that one write could not finish; every memory and digest of the user goes, batch by batch.
-        kind: v.union(v.literal("vector"), v.literal("chain"), v.literal("digests"), v.literal("clear")),
+        kind: v.union(v.literal("vector"), v.literal("chain"), v.literal("digests")),
         memoryId: v.optional(v.string()),
         // `chain` and `digests`: when the delete began, kept through every continuation. The walks over the user's digests read
         // only digests written by then; a later one went through `saveMemoryDigest`'s own checks.
@@ -1884,9 +1883,7 @@ export const schema = defineSchema({
         .shardBy("userId")
         .index("by_dueAt", ["dueAt"])
         .index("by_embeddingId", ["embeddingId"])
-        .index("by_userId", ["userId"])
-        // Whether a Clear all is still going on (`memoryClearPending`): the lists and stats show nothing meanwhile.
-        .index("by_userId_kind", ["userId", "kind"]),
+        .index("by_userId", ["userId"]),
 
     // One nightly-reflection digest ("what I learned today") per run. See `memory/reflection.ts`.
     memoryDigests: defineTable({

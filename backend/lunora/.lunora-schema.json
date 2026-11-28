@@ -12029,13 +12029,6 @@
               "nullable": false,
               "optional": false,
               "unique": false,
-              "literal": "\"clear\""
-            },
-            {
-              "kind": "literal",
-              "nullable": false,
-              "optional": false,
-              "unique": false,
               "literal": "\"digests\""
             },
             {
@@ -12082,13 +12075,6 @@
         "by_userId": {
           "fields": [
             "userId"
-          ],
-          "unique": false
-        },
-        "by_userId_kind": {
-          "fields": [
-            "userId",
-            "kind"
           ],
           "unique": false
         }

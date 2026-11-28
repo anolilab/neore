@@ -770,7 +770,7 @@ describe("bringBackMemory", () => {
         expect(row?.successor).toBeUndefined();
     });
 
-    it("keeps back a row past the page's link budget, and its own bring-back still swaps", async () => {
+    it("ends a page where its link budget runs out, and the next page, with a fresh budget, lists the row it stopped at", async () => {
         // 40 rows, each five links from its own current version, spend the page's 200 before the one-link row after them.
         for (let chain = 0; chain < 40; chain += 1) {
             let by = await active(`fact ${String(chain)} now`);
@@ -784,16 +784,35 @@ describe("bringBackMemory", () => {
 
         const current = await active("last fact now");
         const row = await retired("last fact first", 5000, { by: current, reason: "revised" });
-        const { page } = await list(OWNER, null, 50);
+        const first = await list(OWNER, null, 50);
 
-        // Where its chain ends is unknown on this page (it may be a deleted memory), so it is not listed.
-        expect(page.find((entry) => entry._id === row)).toBeUndefined();
+        // The budget ran out before the page was full: it ends early, with more to come.
+        expect(first.page.length).toBeLessThan(50);
+        expect(first.isDone).toBe(false);
+
+        const seen: string[] = first.page.map((entry) => entry._id);
+        let cursor = first.continueCursor;
+        let done = first.isDone;
+
+        for (let page = 0; page < 20 && !done; page += 1) {
+            const next = await list(OWNER, cursor, 50);
+
+            // Every page moves on.
+            expect(next.continueCursor).not.toBe(cursor);
+            seen.push(...next.page.map((entry) => entry._id));
+            cursor = next.continueCursor;
+            done = next.isDone;
+        }
+
+        // Paged to the end, every retired row is listed exactly once, the one-link row among them, with its swap.
+        expect(done).toBe(true);
+        expect(seen).toHaveLength(201);
+        expect(new Set(seen).size).toBe(201);
+        expect(seen).toContain(row);
 
         await as(OWNER).mutation(bringBackMemory as never, { memoryId: row } as never);
 
-        const replaced = await rowOf(current);
-
-        expect(replaced).toMatchObject({ retiredReason: "brought_back_over", supersededBy: row });
+        expect(await rowOf(current)).toMatchObject({ retiredReason: "brought_back_over", supersededBy: row });
     });
 
     it("saves nothing of a compression when a source was brought back while it was written", async () => {

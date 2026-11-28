@@ -168,7 +168,20 @@ describe("RetiredMemories", () => {
 
         for (const button of buttons) {
             expect(button.className).toContain("any-pointer-coarse:min-h-11");
+            expect(button.className).toContain("any-pointer-coarse:min-w-11");
         }
+    });
+
+    it("gives the retry button of a page that failed to load a 44 px hit area on a touch screen", async () => {
+        harness.pages = {};
+        renderList();
+
+        fireEvent.click(screen.getByRole("button", { name: RETIRED_HEADING }));
+
+        const retry = await screen.findByRole("button", { name: "Try again" });
+
+        expect(retry.className).toContain("any-pointer-coarse:min-h-11");
+        expect(retry.className).toContain("any-pointer-coarse:min-w-11");
     });
 
     it("describes each Bring back button by its own memory's text", async () => {

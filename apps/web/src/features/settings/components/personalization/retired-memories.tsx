@@ -10,7 +10,7 @@ import { useId, useLayoutEffect, useRef, useState } from "react";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 /** A 44 px hit area on a touch screen (`docs/agents/review-checklist.md`), the desktop size unchanged. */
-const TOUCH_TARGET = "any-pointer-coarse:min-h-11";
+const TOUCH_TARGET = "any-pointer-coarse:min-h-11 any-pointer-coarse:min-w-11";
 
 export type RetiredReason = "brought_back_over" | "compressed" | "contradicted" | "decayed" | "duplicate" | "expired" | "merged" | "revised";
 
