@@ -20,7 +20,6 @@ const PENDING_FORKS_PAGE = 20;
 export const hasUndecidedFork = async (ctx: MutationCtx, threadId: Id<"threads">): Promise<boolean> => {
     for (;;) {
         const { page } = await ctx.db.acpSessions.findMany({ limit: PENDING_FORKS_PAGE, where: { forkSourceThreadId: threadId } });
-        let cleared = 0;
 
         for (const child of page) {
             if (child.awaitingForkResult === true && child.status !== "ended") {
@@ -28,11 +27,10 @@ export const hasUndecidedFork = async (ctx: MutationCtx, threadId: Id<"threads">
             }
 
             await patchRow(ctx.db, "acpSessions", child, { forkSourceThreadId: undefined });
-            cleared += 1;
         }
 
         // Each pass either answers or removes what it read, so this ends; a full page of stale rows is followed by the next.
-        if (cleared === 0 || page.length < PENDING_FORKS_PAGE) {
+        if (page.length < PENDING_FORKS_PAGE) {
             return false;
         }
     }

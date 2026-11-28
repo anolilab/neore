@@ -1317,6 +1317,7 @@ describe("forkHostThread", () => {
             expect(opened?.forkFallbackAt).toBeDefined();
             expect(await dividersOf(result.threadId)).toHaveLength(1);
             expect(await handoffOf(result.threadId)).toContain("asked");
+            expect(await sessionStatusOf(result.threadId)).toBe("offline");
         });
 
         it("adds nothing to a fork that copied no history", async () => {
