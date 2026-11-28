@@ -282,9 +282,19 @@ export const keywordLookupOf = <
     scope: MemoryScope,
     today: string | undefined,
 ): KeywordLookup<T> => {
-    const heldPages = pages.map((page) =>
-        page.filter((row) => !row.supersededBy && isUsableOn(row, today) && inScope(row, scope) && termCount(termIndexOf(row.memory), { code, tokens }) > 0),
-    );
+    // A row several spellings returned is checked once.
+    const checked = new Map<string, boolean>();
+    const holds = (row: T): boolean => {
+        if (!checked.has(row._id)) {
+            checked.set(
+                row._id,
+                !row.supersededBy && isUsableOn(row, today) && inScope(row, scope) && termCount(termIndexOf(row.memory), { code, tokens }) > 0,
+            );
+        }
+
+        return checked.get(row._id)!;
+    };
+    const heldPages = pages.map((page) => page.filter((row) => holds(row)));
     const held = new Map<string, T>();
 
     for (let rank = 0; heldPages.some((page) => rank < page.length); rank += 1) {

@@ -730,6 +730,24 @@ describe("keyword hits", () => {
         expect(lookupSearchesOf({ code: false, tokens: ["kettle"] })).toEqual(["kettle"]);
     });
 
+    it("checks a row that several spellings returned once", () => {
+        const [code] = keywordLookupTerms("did I order QZ-5508");
+        let reads = 0;
+        const shared = {
+            _id: "shared",
+            botId: null,
+            get memory() {
+                reads += 1;
+
+                return "part QZ-5508";
+            },
+        };
+        const lookup = keywordLookupOf(code!, [[shared], [shared], [shared]], {}, undefined);
+
+        expect(lookup).toMatchObject({ corpusRows: 1, hits: [{ _id: "shared" }] });
+        expect(reads).toBe(1);
+    });
+
     it("keeps each spelling's rows before the cut, so one spelling's many rows cannot push out another's", () => {
         const [code] = keywordLookupTerms("did I order QZ-5508");
         const spaced = Array.from({ length: 30 }, (_, i) => row(`spaced-${String(i)}`, `part QZ 5508 batch ${String(i)}`));
