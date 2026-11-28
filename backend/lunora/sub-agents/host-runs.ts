@@ -84,7 +84,7 @@ export const sendHostRunTurn = async (ctx: MutationCtx, run: RunDoc, now: number
 
     // A fork of this chat is waiting for its agent to say whether it forked its session: a turn now would be in the source's session and
     // not in the fork's copy. Like a turn holding the session, it ends on its own, so the run waits and is not counted against its tries.
-    if (await hasUndecidedFork(ctx, session.threadId as Id<"threads">)) {
+    if (await hasUndecidedFork(ctx, session.threadId)) {
         return { error: "A fork of this chat is still starting. The message goes once it has.", holdsSession: true, retry: true };
     }
 
