@@ -532,7 +532,11 @@ describe("timeWindowOf", () => {
         }
 
         // A comma and `and` still join; a relative year does not reach a month across a sentence end.
-        expect(windowOf("what did I do in March, April and May 2024")).toHaveLength(3);
+        expect(windowOf("what did I do in March, April and May 2024")).toEqual([
+            ["2024-03-01", "2024-03-31"],
+            ["2024-04-01", "2024-04-30"],
+            ["2024-05-01", "2024-05-31"],
+        ]);
         expect(windowOf("what did I do in May; last year was different")).toEqual([
             ["2026-05-01", "2026-05-31"],
             ["2025-01-01", "2025-12-31"],
