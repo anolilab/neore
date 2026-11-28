@@ -409,15 +409,14 @@ describe("timeWindowOf", () => {
         expect(windowOf(text)).toEqual(expected);
     });
 
-    it("reads a text of nested range words in bounded time", () => {
-        // Each token is read once: nested `from … until` would otherwise read the tokens after them once per nesting.
+    it("reads a text of nested range words within its read budget", () => {
+        // Each token is read once: nested `from … until` would otherwise read the tokens after them once per nesting, far
+        // past `MAX_READS`, and a text that spends every read names no time. The month before them is read only if the
+        // whole question stayed within the budget.
         for (const unit of ["from from until ", "von von bis ", "from the until "]) {
-            const text = unit.repeat(1000).slice(0, 1000);
-            const started = performance.now();
-            const window = timeWindowOf(`${text} May`, TODAY);
+            const text = `what is on in May ${unit.repeat(100)}`.slice(0, 1000);
 
-            expect(performance.now() - started, unit).toBeLessThan(50);
-            expect(window, unit).toBeUndefined();
+            expect(windowOf(text), unit).toEqual(["2026-05-01", "2026-05-31"]);
         }
     });
 
