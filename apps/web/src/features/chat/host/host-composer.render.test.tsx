@@ -1035,6 +1035,41 @@ describe("the coding-agent composer", () => {
             expect(row.textContent).toContain("Example agent");
         });
 
+        it("waits for this mount's session read: a cached session can be the agent the thread ran before a switch", async () => {
+            const { promise, release } = gate();
+
+            harness.gate = promise;
+            harness.hold = ["acp.functions.getHostSession"];
+            harness.data = session({ agentLabel: "New agent", deviceId: "device-1", folderLabel: "~/Projects/new" });
+
+            const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+
+            harness.client = client;
+            client.setQueryData(["acp.functions.getHostSession", { threadId: "thread-1" }], {
+                _id: "session-0",
+                agentLabel: "Old agent",
+                deviceId: "device-1",
+                folderLabel: "~/Projects/old",
+                status: "idle",
+            });
+            render(
+                <QueryClientProvider client={client}>
+                    <HostComposer threadId="thread-1" />
+                </QueryClientProvider>,
+            );
+
+            await screen.findByLabelText("Message to the coding agent");
+
+            expect(screen.queryByRole("group", { name: "Context" })).toBeNull();
+
+            release();
+
+            const row = await screen.findByRole("group", { name: "Context" });
+
+            expect(row.textContent).toContain("New agent");
+            expect(row.textContent).not.toContain("Old agent");
+        });
+
         it("names a computer that is no longer in the list as removed", async () => {
             mountWithRow([]);
 

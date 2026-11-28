@@ -1258,8 +1258,9 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                     {sendLabel}
                 </Button>
             </div>
-            {/* Where the agent works, under the box; the controls above it are what changes the next message. */}
-            {session !== undefined && session !== null && (
+            {/* Where the agent works, under the box; the controls above it are what changes the next message. Only a session read
+                since this mount: a cached one can be the agent this thread ran before a switch. */}
+            {sessionFresh && session !== undefined && session !== null && (
                 <HostContextRow agentLabel={session.agentLabel} deviceName={deviceName} folderLabel={session.folderLabel} />
             )}
             {waitsForSetting && (
