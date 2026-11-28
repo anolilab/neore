@@ -1,6 +1,7 @@
 import type { Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { endLiveHostTurns } from "./finish";
+import { endSessionRow } from "./sessions";
 
 const SESSION_BATCH = 200;
 
@@ -17,7 +18,7 @@ export const endHostSessionsOfDevice = async (ctx: MutationCtx, deviceId: Id<"de
 
         for (const session of sessions) {
             if (session.status !== "ended") {
-                await ctx.db.patch("acpSessions", session._id, { status: "ended", updatedAt: now });
+                await endSessionRow(ctx, session, now);
             }
 
             await endLiveHostTurns(ctx, session.threadId, { reason: "revoked" }, now);

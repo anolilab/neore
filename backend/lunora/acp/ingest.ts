@@ -48,7 +48,7 @@ import { rememberOpenedRunner } from "./lib/project-runner";
 import { reapExpiredHostStreams } from "./lib/reap";
 import { markForkFellBack } from "./lib/fork-fallback";
 import { markReattachFailed, nativeIdFits, reattachFailureOf } from "./lib/reattach";
-import { sessionOfThread, touchSession } from "./lib/sessions";
+import { endSessionRow, sessionOfThread, touchSession } from "./lib/sessions";
 import { recordFirstSignedUse } from "../devices/lib/state";
 import { verifyDeviceRequest } from "./lib/verify-device";
 import type { vAgentUsage } from "./validators";
@@ -125,7 +125,11 @@ const openSession = async (ctx: MutationCtx, device: Doc<"devices">, hostSession
         // The agent has answered, whichever way (an older desktop sends no fork report), and a fallback is handled in this same transaction:
         // turns are taken again, and a report sent twice finds the mark.
         if (handleFallback || existing.awaitingForkResult === true) {
-            await patchRow(ctx.db, "acpSessions", existing, { awaitingForkResult: undefined, ...(handleFallback && { forkFallbackAt: now }) });
+            await patchRow(ctx.db, "acpSessions", existing, {
+                awaitingForkResult: undefined,
+                forkSourceThreadId: undefined,
+                ...(handleFallback && { forkFallbackAt: now }),
+            });
         }
 
         // A thread deleted in the app ends its session: the desktop learns it is over instead of posting into it.
@@ -322,7 +326,7 @@ const closeSession = async (ctx: MutationCtx, device: Doc<"devices">, hostSessio
     }
 
     // Ended first: a worker run that finishes with its turn starts the next queued message, and must find the session gone.
-    await ctx.db.patch("acpSessions", session._id, { status: "ended", updatedAt: now });
+    await endSessionRow(ctx, session, now);
     await endLiveHostTurns(ctx, session.threadId, { reason: "interrupted" }, now);
 
     return { ended: true, next: 0, outcome: "applied", threadId: session.threadId as string };

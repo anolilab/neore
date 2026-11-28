@@ -1,38 +1,39 @@
 import type { Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
-import { sessionOfThread } from "./sessions";
+import { patchRow } from "../../lib/patch";
 
-/** How many of a chat's fork links one read takes; every page is read, so a chat with more forks than this is still checked whole. */
-const FORK_LINKS_PAGE = 20;
+/** How many of the pending rows one read takes; a page that holds only stale rows is cleared and read again, so none is skipped. */
+const PENDING_FORKS_PAGE = 20;
 
 /**
  * Whether a chat forked from this one has a session that has not yet reported whether the agent forked (`acpSessions.awaitingForkResult`).
  * A turn sent into the source now would be in its agent session before the fork is decided, and the fork would hold it while its chat does
  * not show it, so every way a turn is sent into a host chat waits on this.
  *
- * A session that has ended no longer waits: its report cannot arrive (the chat was deleted, the computer never took the start, or the agent
- * never opened it), and the flag stays on the row only so a restored chat is not given a session to wait on (`restoreHostThread`).
+ * Only the forks still waiting are read (`forkSourceThreadId`, set when the fork's session is queued, removed when its agent reports or
+ * its session ends), never the chat's whole fork history: a chat with a thousand finished forks costs the same as one with none.
+ *
+ * A session that has ended no longer waits (the chat was deleted, the computer never took the start, or the agent never opened it).
+ * Every path that ends a session removes the mark (`endSessionRow`); one that slipped past (an older row) is cleared here, so a stale
+ * mark never blocks the source for good.
  */
 export const hasUndecidedFork = async (ctx: MutationCtx, threadId: Id<"threads">): Promise<boolean> => {
-    let cursor: string | undefined;
+    for (;;) {
+        const { page } = await ctx.db.acpSessions.findMany({ limit: PENDING_FORKS_PAGE, where: { forkSourceThreadId: threadId } });
+        let cleared = 0;
 
-    do {
-        const { continueCursor, isDone, page } = await ctx.db.threadRelationships.findMany({
-            cursor,
-            limit: FORK_LINKS_PAGE,
-            where: { branchType: "branch", parentThreadId: threadId },
-        });
-
-        for (const link of page) {
-            const child = await sessionOfThread(ctx, link.threadId);
-
-            if (child?.awaitingForkResult === true && child.status !== "ended") {
+        for (const child of page) {
+            if (child.awaitingForkResult === true && child.status !== "ended") {
                 return true;
             }
+
+            await patchRow(ctx.db, "acpSessions", child, { forkSourceThreadId: undefined });
+            cleared += 1;
         }
 
-        cursor = isDone ? undefined : (continueCursor ?? undefined);
-    } while (cursor !== undefined);
-
-    return false;
+        // Each pass either answers or removes what it read, so this ends; a full page of stale rows is followed by the next.
+        if (cleared === 0 || page.length < PENDING_FORKS_PAGE) {
+            return false;
+        }
+    }
 };

@@ -101,6 +101,7 @@ const agentThreads = await import("../agent/threads");
 const { insertAgentSwitchRow } = await import("../agent/table-writes");
 const { endHostThread, restoreHostThread } = await import("./lib/thread-removed");
 const { sendHostRunTurn } = await import("../sub-agents/host-runs");
+const { hasUndecidedFork } = await import("./lib/undecided-fork");
 const { v } = await import("lunorash/server");
 const agentMessages = await import("../agent/messages");
 const { pendingHandoffOf } = await import("./lib/pending-handoff");
@@ -1686,13 +1687,10 @@ describe("forkHostThread", () => {
                 expect(await outcomeOfSend(threadId)).toBe("session_starting");
             });
 
-            it("finds an undecided fork beyond the first page of a chat's forks", async () => {
-                const { device, threadId } = await started();
-                const forkLinks = { where: { branchType: "branch", parentThreadId: threadId } };
-
-                // 25 forks, each with a session that has already said whether it forked.
+            // 25 forks of the chat, each with a session that has already said whether it forked.
+            const insertDecidedForks = async (device: Device, threadId: string, count: number): Promise<void> => {
                 await run(async (ctx) => {
-                    for (let index = 0; index < 25; index += 1) {
+                    for (let index = 0; index < count; index += 1) {
                         const child = await ctx.db.insert("threads", {
                             runner: "host",
                             status: "active",
@@ -1722,19 +1720,108 @@ describe("forkHostThread", () => {
                         } as never);
                     }
                 });
-                expect(await outcomeOfSend(threadId)).toBe("sent");
+            };
 
-                // One that is still waiting, on a link the first page of twenty does not reach.
-                const { page: firstPage } = await run(async (ctx) => await ctx.db.threadRelationships.findMany({ limit: 20, ...forkLinks }));
-                const { page: all } = await run(async (ctx) => await ctx.db.threadRelationships.findMany(forkLinks));
-                const onFirstPage = new Set(firstPage.map((link: Row) => link._id));
-                const beyond = all.find((link: Row) => !onFirstPage.has(link._id)) as Row;
-                const [waiting] = await rows("acpSessions", { threadId: beyond.threadId });
+            it("still finds an undecided fork among many forks that have decided", async () => {
+                const { device, threadId } = await started();
 
-                await run(async (ctx) => {
-                    await ctx.db.patch("acpSessions", waiting!._id, { awaitingForkResult: true, status: "starting" });
-                });
+                await insertDecidedForks(device, threadId, 25);
+
+                const result = (await fork(threadId)) as { threadId: string };
+
                 expect(await outcomeOfSend(threadId)).toBe("session_starting");
+                expect(await rows("acpSessions", { threadId: result.threadId })).toMatchObject([{ forkSourceThreadId: threadId }]);
+            });
+
+            it("reads only the forks still waiting, never each fork a chat ever had", async () => {
+                const { device, threadId } = await started();
+
+                await insertDecidedForks(device, threadId, 25);
+
+                const reads: string[] = [];
+                const answer = await run(async (ctx) => {
+                    // Counts every read of a fork's link or session: the check may read the waiting forks and nothing else.
+                    const counted = (table: string, target: Row): Row =>
+                        new Proxy(target, {
+                            get: (inner, method) => {
+                                const member = inner[method as string];
+
+                                return typeof member === "function"
+                                    ? (...args: unknown[]) => {
+                                          reads.push(`${table}.${String(method)}`);
+
+                                          return member.apply(inner, args);
+                                      }
+                                    : member;
+                            },
+                        });
+                    const db = new Proxy(ctx.db, {
+                        get: (inner, key) =>
+                            key === "acpSessions" || key === "threadRelationships" ? counted(String(key), inner[key as string]) : inner[key as string],
+                    });
+
+                    return await hasUndecidedFork({ ...ctx, db } as never, threadId as never);
+                });
+
+                expect(answer).toBe(false);
+                expect(reads).toEqual(["acpSessions.findMany"]);
+            });
+
+            it("clears the mark when the fork's agent reports, and when its session ends by any path", async () => {
+                const { device, threadId } = await started();
+                const decided = (await fork(threadId, "fork-a")) as { threadId: string };
+                const [opening] = await rows("acpSessions", { threadId: decided.threadId });
+
+                expect(opening).toMatchObject({ awaitingForkResult: true, forkSourceThreadId: threadId });
+                await run(
+                    async (ctx) =>
+                        await ctx.runMutation(applyHostEvents, {
+                            deviceId: device.deviceId,
+                            events: [{ ...SESSION_OPEN, fork: { forked: true } }],
+                            sessionId: opening?.hostSessionId as string,
+                        }),
+                );
+                expect(await rows("acpSessions", { threadId: decided.threadId })).toEqual([
+                    expect.not.objectContaining({ forkSourceThreadId: expect.anything() }),
+                ]);
+
+                // A fork's session ended by the desktop closing it: the source is no longer held for it, and the mark is gone.
+                const closed = (await fork(threadId, "fork-b")) as { threadId: string };
+
+                expect(await outcomeOfSend(threadId)).toBe("session_starting");
+
+                const [closing] = await rows("acpSessions", { threadId: closed.threadId });
+
+                await run(
+                    async (ctx) =>
+                        await ctx.runMutation(applyHostEvents, {
+                            close: true,
+                            deviceId: device.deviceId,
+                            events: [],
+                            sessionId: closing?.hostSessionId as string,
+                        }),
+                );
+                expect(await sessionStatusOf(closed.threadId)).toBe("ended");
+                expect(await rows("acpSessions", { threadId: closed.threadId })).toEqual([
+                    expect.not.objectContaining({ forkSourceThreadId: expect.anything() }),
+                ]);
+                // Not held for a fork (what the source answers instead is about its own session).
+                expect(await outcomeOfSend(threadId)).not.toBe("session_starting");
+            });
+
+            it("does not let a fork whose ended session still carries the mark block its source, and clears the mark", async () => {
+                const { threadId } = await started();
+                const result = (await fork(threadId)) as { threadId: string };
+                const [session] = await rows("acpSessions", { threadId: result.threadId });
+
+                // An ending that left the mark behind (a row written before the mark was removed on every ending).
+                await run(async (ctx) => {
+                    await ctx.db.patch("acpSessions", session!._id, { status: "ended" });
+                });
+                expect(await outcomeOfSend(threadId)).toBe("sent");
+                expect(await rows("acpSessions", { threadId: result.threadId })).toEqual([
+                    expect.not.objectContaining({ forkSourceThreadId: expect.anything() }),
+                ]);
             });
         });
 

@@ -23,6 +23,7 @@ import { isAcpTool, OPEN_CALL_PAGE, OPEN_CALL_STATUSES } from "../../devices/lib
 import { START_GRACE_MS } from "./constants";
 import { finishHostTurn } from "./finish";
 import { markReattachFailed } from "./reattach";
+import { endSessionRow } from "./sessions";
 
 type Call = Doc<"deviceCalls">;
 
@@ -67,7 +68,7 @@ export const endStartingSession = async (ctx: MutationCtx, deviceId: Id<"devices
         return;
     }
 
-    await ctx.db.patch("acpSessions", session._id, { status: "ended", updatedAt: now });
+    await endSessionRow(ctx, session, now);
 
     // A session that was to load its saved one never did: the divider that asked is no longer a resumed session.
     if (session.nativeSessionId !== undefined) {

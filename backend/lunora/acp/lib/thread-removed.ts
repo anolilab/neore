@@ -4,7 +4,7 @@ import { endHostStream } from "../../chat/streaming/persistent/host";
 import { isWorkerThread } from "../../sub-agents/worker-thread";
 import { LIVE_STREAM_BATCH, sendHostCancel, settleWorkerRun } from "./finish";
 import { isHostRunThread } from "./host-thread";
-import { sessionOfThread } from "./sessions";
+import { endSessionRow, sessionOfThread } from "./sessions";
 import { withdrawPermissionAnswers, withdrawSend, withdrawUnclaimedStart } from "./withdraw";
 
 /**
@@ -61,7 +61,7 @@ export const endHostThread = async (ctx: MutationCtx, thread: Pick<Doc<"threads"
     const session = await sessionOfThread(ctx, thread._id);
 
     if (session && session.status !== "ended") {
-        await ctx.db.patch("acpSessions", session._id, { status: "ended", updatedAt: now });
+        await endSessionRow(ctx, session, now);
 
         // A fork's start the computer has not taken is taken back with its chat. Only a fork's: a chat deleted and restored comes back
         // `offline` and may still be waiting on its first start.

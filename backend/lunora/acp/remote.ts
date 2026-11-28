@@ -579,6 +579,7 @@ export const openHostFork = internalMutation
             ctx,
             {
                 device,
+                forkOfThreadId: args.forkOfThreadId,
                 forkSessionId: args.forkSessionId,
                 hostSessionId: await webSessionId(userId, args.clientId, { kind: "fork", threadId: String(args.forkOfThreadId) }),
                 offer,

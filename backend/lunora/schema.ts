@@ -209,6 +209,10 @@ export const schema = defineSchema({
         folderLabel: v.string(),
         // When a failed fork's fallback (divider, summary, link taken back) was handled: a report sent again later adds nothing.
         forkFallbackAt: v.optional(v.number()),
+        // The chat this session is a fork of, while its agent has yet to say whether it forked: the source's turns wait on it, and
+        // `by_forkSourceThreadId` finds those forks without reading every fork the chat ever had (`acp/lib/undecided-fork.ts`).
+        // Removed when the fork is decided or its session ends; unlike `awaitingForkResult`, which stays to keep a restored chat from waiting.
+        forkSourceThreadId: v.optional(v.id("threads")),
         // When a prompt sent from the app carried the handoff this session was opened for (`acp/lib/send-turn.ts`). A prompt typed
         // in the computer's own window is a turn too but carries none, so a turn alone does not show the agent got it. Unset: not yet.
         handoffSentAt: v.optional(v.number()),
@@ -231,6 +235,8 @@ export const schema = defineSchema({
     })
         .shardBy("userId")
         .index("by_threadId", ["threadId"])
+        // The forks of a chat that are still waiting for their agent's report: only those rows carry the field.
+        .index("by_forkSourceThreadId", ["forkSourceThreadId"])
         .index("by_userId_status", ["userId", "status"])
         // Also serves "every session of a device" (a revoke reads the prefix).
         .index("by_deviceId_hostSessionId", ["deviceId", "hostSessionId"])

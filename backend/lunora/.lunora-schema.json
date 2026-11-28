@@ -3092,6 +3092,13 @@
           "optional": true,
           "unique": false
         },
+        "forkSourceThreadId": {
+          "kind": "id",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "ref": "threads"
+        },
         "handoffSentAt": {
           "kind": "number",
           "nullable": false,
@@ -3325,6 +3332,12 @@
           "fields": [
             "deviceId",
             "hostSessionId"
+          ],
+          "unique": false
+        },
+        "by_forkSourceThreadId": {
+          "fields": [
+            "forkSourceThreadId"
           ],
           "unique": false
         },

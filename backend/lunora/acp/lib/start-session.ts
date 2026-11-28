@@ -13,6 +13,8 @@ export const openHostSession = async (
     ctx: MutationCtx,
     args: {
         device: Doc<"devices">;
+        /** The chat the fork is of, recorded on the session until its agent says whether it forked (`acpSessions.forkSourceThreadId`). */
+        forkOfThreadId?: Id<"threads">;
         /** The agent's own session id this session asks the computer to fork (a new session that continues it); the source is left as it is. */
         forkSessionId?: string;
         hostSessionId: string;
@@ -26,7 +28,7 @@ export const openHostSession = async (
     },
     now: number,
 ): Promise<AcpCallResult> => {
-    const { device, forkSessionId, hostSessionId, nativeSessionId, offer, threadId, userId } = args;
+    const { device, forkOfThreadId, forkSessionId, hostSessionId, nativeSessionId, offer, threadId, userId } = args;
     const taintedBy = mergeTaint(args.taintedBy);
 
     // lunora-advisor-exempt owner_field_from_args_not_auth -- a helper, not a procedure: `userId` is the owner each caller checked the device and thread against (`startHostSessionFor` takes `ctx.user.userId`)
@@ -39,6 +41,7 @@ export const openHostSession = async (
         deviceId: device._id,
         folderId: offer.folderId,
         folderLabel: offer.folderLabel,
+        ...(forkSessionId !== undefined && forkOfThreadId !== undefined && { forkSourceThreadId: forkOfThreadId }),
         hostSessionId,
         // Kept on the row so the agent's `session_open` can be checked against it: a session that opens under another id did
         // not load this one.
