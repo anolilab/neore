@@ -844,6 +844,19 @@ describe("IPC", () => {
         openPage?.(siteSender(), "page-1");
         expect(fake().windows).toHaveLength(before + 1);
     });
+
+    it("brings forward a page window that navigated to the requested page, instead of opening a copy", () => {
+        const openPage = fake().ipc.get("neore:open-page-window");
+
+        openPage?.(siteSender(), "page-1");
+        const win = fake().windows.at(-1) as FakeWindow;
+        const before = fake().windows.length;
+
+        win.webContents.loadURL(`${SITE}/pages/page-2`);
+        openPage?.(siteSender(), "page-2");
+
+        expect(fake().windows).toHaveLength(before);
+    });
 });
 
 describe("look and application menu", () => {

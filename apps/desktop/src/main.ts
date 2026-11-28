@@ -666,11 +666,33 @@ const openSiteWindow = (url: URL): BrowserWindow => {
 const windowsByUrl = new Map<string, BrowserWindow>();
 
 /**
+ * A live page window that shows `url` now, wherever it was first opened: a page window keeps the key of its opening URL
+ * after it navigates to another page inside the app.
+ */
+const pageWindowShowing = (url: URL): BrowserWindow | undefined => {
+    for (const win of windowsByUrl.values()) {
+        if (!win.isDestroyed() && win.webContents.getURL() === url.href) {
+            return win;
+        }
+    }
+
+    return undefined;
+};
+
+/**
  * `pageWindow`: a page navigates inside the app, so its window keeps its key after it moves to another page, and it
  * counts only while it still shows this URL. A thread window may be redirected (a public thread opens at its token URL),
  * so it keeps its key and is focused as before.
  */
 const openOrFocusSiteWindow = (url: URL, pageWindow: boolean): void => {
+    const shown = pageWindow ? pageWindowShowing(url) : undefined;
+
+    if (shown !== undefined) {
+        bringForward(shown);
+
+        return;
+    }
+
     const open = windowsByUrl.get(url.href);
     // A destroyed window's webContents can no longer be read, so liveness is checked before its URL is.
     const alive = open !== undefined && !open.isDestroyed();
