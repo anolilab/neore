@@ -216,6 +216,7 @@ catalogs:
     slate-dom: 0.147.3
     slate-react: 0.147.6
   file-renderers:
+    "@lingo-reader/epub-parser": 0.4.7
     hls.js: 1.7.4
     mammoth: 1.13.0
     # EXACTLY the pdfjs-dist react-pdf depends on (11.1.0 -> 6.5.438): the viewer
@@ -226,7 +227,6 @@ catalogs:
     react-pdf: 11.1.0
     wavesurfer.js: 8.1.0
   forms:
-    emblor: ^1.4.8
     react-day-picker: 10.0.2
     react-dropzone: 20.2.1
     react-number-format: 5.4.5

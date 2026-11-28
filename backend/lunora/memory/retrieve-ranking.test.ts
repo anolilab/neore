@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
     fuseSearchHits,
     INJECT_MIN_KEYWORD_RELEVANCE,
+    KEYWORD_HITS_PER_TERM,
     KEYWORD_LOOKUP_LIMIT,
     keywordLookupOf,
     keywordLookupTerms,
@@ -24,7 +25,7 @@ import {
     withSearchHits,
 } from "./retrieve-ranking";
 import type { RankCandidate } from "./retrieve-ranking";
-import { timeWindowOf } from "./time-window";
+import { OPEN_END, OPEN_START, timeWindowOf } from "./time-window";
 import type { TimeWindow } from "./time-window";
 import { MAX_SCORED_TERMS, salientTermsOf } from "./search-terms";
 
@@ -202,6 +203,18 @@ describe("rankMemories", () => {
 
         expect(idsOf(rank(rows, [["a", 0]], "hiking boots"))).toEqual(["b", "c"]);
         expect(rank(rows, [], "hiking boots")[0]!.score).toBeCloseTo(0.65 + 0.2, 10);
+        // `search_memory`'s floors too: a hit at 0.3, under 0.35, with every word of the search, stays out.
+        const weak = rankMemories({
+            candidates: rows,
+            ...keywordSignalsFor(rows, "hiking boots"),
+            minKeywordRelevance: SEARCH_MIN_KEYWORD_RELEVANCE,
+            minRelevance: SEARCH_MIN_RELEVANCE,
+            now: NOW,
+            threshold: SEARCH_THRESHOLD,
+            vectorScores: new Map(at({ a: 0.3 })),
+        });
+
+        expect(idsOf(weak)).toEqual(["b", "c"]);
     });
 
     describe("the rare term, by the user's corpus", () => {
@@ -336,7 +349,7 @@ describe("rankMemories", () => {
         it("never counts another bot's rows: a word only they hold is not rare and does not lower this chat's share", () => {
             const kite = keywordLookupOf(
                 { code: false, term: "kite", tokens: ["kite"] },
-                [{ _id: "other", botId: "bot-b", memory: "flew a kite" }],
+                [[{ _id: "other", botId: "bot-b", memory: "flew a kite" }]],
                 {},
                 undefined,
             );
@@ -406,6 +419,22 @@ describe("rankMemories", () => {
         expect(rank(many, scores).map((m) => m.memoryId)).toEqual(["m6", "m7", "m8", "m9", "m10", "m11", "m0", "m1"]);
     });
 
+    it("gives a row's relevance as the better of its cosine and its keyword share, and orders by it on request", () => {
+        const fresh = { confidence: 100, importance: 100 };
+        const old = { confidence: 0, importance: 0, lastConfirmedAt: NOW - 400 * DAY };
+        const rows = [candidate("recent", fresh), candidate("words", old)];
+        const input = { candidates: rows, keywordScores: new Map([["words", 1]]), limit: 1, minRelevance: 0.35, now: NOW, threshold: 0 };
+        const vectorScores = new Map([
+            ["recent", 0.7],
+            ["words", 0.6],
+        ]);
+
+        // A vector hit's keyword share still counts toward its relevance, though not toward its score.
+        expect(rankMemories({ ...input, limit: 2, vectorScores }).find((m) => m.memoryId === "words")?.relevance).toBe(1);
+        expect(rankMemories({ ...input, vectorScores }).map((m) => m.memoryId)).toStrictEqual(["recent"]);
+        expect(rankMemories({ ...input, orderByRelevance: true, vectorScores }).map((m) => m.memoryId)).toStrictEqual(["words"]);
+    });
+
     it("returns only the fields of a retrieved memory", () => {
         expect(Object.keys(rank([candidate("a")], [["a", 1]])[0]!).toSorted((a, b) => a.localeCompare(b))).toEqual([
             "category",
@@ -413,6 +442,7 @@ describe("rankMemories", () => {
             "lastConfirmedAt",
             "memory",
             "memoryId",
+            "relevance",
             "score",
         ]);
     });
@@ -502,6 +532,77 @@ describe("rankMemories", () => {
             const appointments = ["2026-12-03", "2027-03-10"].map((day) => candidate(day, { ...plain, eventStart: day }));
 
             expect(idsOf(timed(appointments, [], dayOrYear))).toEqual(["2026-12-03"]);
+        });
+
+        it("boosts an event in a range open at one side, but never finds one by its date alone, nor demotes a fact for the open side", () => {
+            const rows = [candidate("event", { ...plain, eventStart: "2026-10-02" }), candidate("ended", { ...plain, validUntil: "2020-01-31" })];
+
+            for (const question of ["anything before December", "was ist vor Dezember"]) {
+                const window = timeWindowOf(question, "2026-11-27")!;
+
+                expect(window.onlyTime, question).toBe(true);
+                expect(window.spans, question).toEqual([{ end: "2026-11-30", start: OPEN_START }]);
+                // Open towards the past: as wide as a year, so the date alone finds nothing.
+                expect(timed(rows, [], window), question).toEqual([]);
+
+                const ranked = timed(rows, at({ ended: 0.6, event: 0.6 }), window);
+                const base = rank([rows[0]!], at({ event: 0.6 }))[0]!.score;
+
+                expect(ranked.find((m) => m.memoryId === "event")!.score, question).toBeCloseTo(base + TIME_WEIGHTS.event, 10);
+                // Nothing ends before a span open at its start.
+                expect(ranked.find((m) => m.memoryId === "ended")!.score, question).toBeCloseTo(rank([rows[1]!], at({ ended: 0.6 }))[0]!.score, 10);
+            }
+
+            // Open towards the future: a fact ending before it starts is demoted as for any span.
+            const after = timeWindowOf("anything after December", "2026-11-27")!;
+            const demoted = [candidate("ended", { ...plain, validUntil: "2026-12-15" })];
+
+            expect(after.spans).toEqual([{ end: OPEN_END, start: "2027-01-01" }]);
+            expect(timed(demoted, at({ ended: 0.6 }), after)[0]!.score).toBeCloseTo(rank(demoted, at({ ended: 0.6 }))[0]!.score + TIME_WEIGHTS.ended, 10);
+        });
+
+        it("finds nothing by its date alone for the days before a dated day, the day itself included", () => {
+            const rows = ["2026-06-02", "2026-06-03"].map((day) => candidate(day, { ...plain, eventStart: day }));
+            const window = timeWindowOf("what was before the 3rd of June", "2026-11-27")!;
+
+            expect(window.spans).toEqual([{ end: "2026-06-02", start: OPEN_START }]);
+            expect(timed(rows, [], window)).toEqual([]);
+            // The day before it is in the range and boosted; the day itself is not.
+            const ranked = timed(rows, at({ "2026-06-02": 0.6, "2026-06-03": 0.6 }), window);
+
+            expect(ranked.map((m) => m.memoryId)).toEqual(["2026-06-02", "2026-06-03"]);
+            expect(ranked[0]!.score).toBeCloseTo(ranked[1]!.score + TIME_WEIGHTS.event, 10);
+        });
+
+        it("boosts the days a range word names of an ISO date, never the named day itself", () => {
+            const rows = ["2026-12-02", "2026-12-03", "2026-12-04"].map((day) => candidate(day, { ...plain, eventStart: day }));
+            const scores = at({ "2026-12-02": 0.6, "2026-12-03": 0.6, "2026-12-04": 0.6 });
+            const base = rank([rows[1]!], at({ "2026-12-03": 0.6 }))[0]!.score;
+
+            for (const [question, boosted] of [
+                ["what is on before 2026-12-03", "2026-12-02"],
+                ["was ist nach 2026-12-03", "2026-12-04"],
+            ] as const) {
+                const window = timeWindowOf(question, "2026-11-27")!;
+                const ranked = timed(rows, scores, window);
+
+                // Open at one side: nothing by its date alone.
+                expect(timed(rows, [], window), question).toEqual([]);
+                expect(ranked[0]!.memoryId, question).toBe(boosted);
+                expect(ranked.find((m) => m.memoryId === "2026-12-03")!.score, question).toBeCloseTo(base, 10);
+            }
+        });
+
+        it("finds the appointments of part of a month, or between two ISO dates, by their date alone", () => {
+            const rows = ["2026-12-03", "2026-12-12"].map((day) => candidate(day, { ...plain, eventStart: day }));
+
+            for (const question of [
+                "was steht Anfang Dezember an",
+                "what is on between 2026-12-01 and 2026-12-10",
+                "what is planned for the first week of December",
+            ]) {
+                expect(idsOf(timed(rows, [], timeWindowOf(question, "2026-11-27")!)), question).toEqual(["2026-12-03"]);
+            }
         });
 
         it("gives no holds bonus to a pinned fact past its end date", () => {
@@ -609,19 +710,14 @@ describe("keyword hits", () => {
             row("own", "time for tea"),
         ];
         const time = { code: false, term: "time", tokens: ["time"] };
-        const result = keywordLookupOf(time, fetched, {}, "2026-11-27");
+        const result = keywordLookupOf(time, [fetched], {}, "2026-11-27");
 
         expect(result.hits.map((h) => h._id)).toEqual(["own"]);
         // Every usable row of the chat's scopes holding the term, the other bot's not; fewer rows than a lookup reads, so all of them.
         expect(result).toMatchObject({ complete: true, corpusRows: 1 });
-        expect(
-            keywordLookupOf(
-                time,
-                Array.from({ length: KEYWORD_LOOKUP_LIMIT }, (_, i) => row(`t${String(i)}`, "time")),
-                {},
-                undefined,
-            ).complete,
-        ).toBe(false);
+        expect(keywordLookupOf(time, [Array.from({ length: KEYWORD_LOOKUP_LIMIT }, (_, i) => row(`t${String(i)}`, "time"))], {}, undefined).complete).toBe(
+            false,
+        );
     });
 
     it("keeps a row only when it holds the whole identifier: `AB-5508` is no hit for `QZ-5508`", () => {
@@ -629,7 +725,7 @@ describe("keyword hits", () => {
         const fetched = [row("ab", "Ordered part AB-5508"), row("apart", "QZ order and 5508 later"), row("qz", "Ordered part QZ-5508")];
 
         expect(code).toEqual({ code: true, term: "qz5508", tokens: ["qz", "5508"] });
-        expect(keywordLookupOf(code!, fetched, {}, undefined)).toMatchObject({ corpusRows: 1, hits: [{ _id: "qz" }] });
+        expect(keywordLookupOf(code!, [fetched], {}, undefined)).toMatchObject({ corpusRows: 1, hits: [{ _id: "qz" }] });
     });
 
     it("keeps the best hits by BM25", () => {
@@ -691,10 +787,48 @@ describe("keyword hits", () => {
         expect(lookupSearchesOf(serial!).every((search) => search.split(" ").length <= INDEX_MAX_SEARCH_TERMS)).toBe(true);
     });
 
-    it("searches an identifier as written, joined and split where letters meet digits, a word as itself", () => {
-        expect(lookupSearchesOf({ code: true, tokens: ["qz", "5508"] })).toEqual(["qz 5508", "qz5508"]);
-        expect(lookupSearchesOf({ code: true, tokens: ["qz5508"] })).toEqual(["qz5508", "qz 5508"]);
+    it("searches an identifier as written, joined, split where letters meet digits, by its letter-digit groups and digit by digit, a word as itself", () => {
+        expect(lookupSearchesOf({ code: true, tokens: ["qz", "5508"] })).toEqual(["qz 5508", "qz5508", "qz 5 0 8"]);
+        expect(lookupSearchesOf({ code: true, tokens: ["qz5508"] })).toEqual(["qz5508", "qz 5508", "qz 5 0 8"]);
+        // `R2D2` finds a row writing `R2-D2`, and the other way; split into single characters (`r 2 d`) it is not searched.
+        expect(lookupSearchesOf({ code: true, tokens: ["r2d2"] })).toEqual(["r2d2", "r2 d2"]);
+        // Written that way, the code is still searched as written.
+        expect(lookupSearchesOf({ code: true, tokens: ["a", "1", "2"] })).toEqual(["a 1 2", "a12", "a 12"]);
+        // Each token split where letters meet digits, its own letter groups kept: `ABC DEF 123` for `ABC-DEF123`.
+        expect(lookupSearchesOf({ code: true, tokens: ["abc", "def123"] })).toEqual(["abc def123", "abc def 123", "abcdef123", "abcdef 123", "abcdef 1 2 3"]);
+        // Digits alone are not searched one by one: single digits are in every numbered list.
+        expect(lookupSearchesOf({ code: true, tokens: ["12", "345"] })).toEqual(["12 345", "12345"]);
         expect(lookupSearchesOf({ code: false, tokens: ["kettle"] })).toEqual(["kettle"]);
+    });
+
+    it("checks a row that several spellings returned once", () => {
+        const [code] = keywordLookupTerms("did I order QZ-5508");
+        let reads = 0;
+        const shared = {
+            _id: "shared",
+            botId: null,
+            get memory() {
+                reads += 1;
+
+                return "part QZ-5508";
+            },
+        };
+        const lookup = keywordLookupOf(code!, [[shared], [shared], [shared]], {}, undefined);
+
+        expect(lookup).toMatchObject({ corpusRows: 1, hits: [{ _id: "shared" }] });
+        expect(reads).toBe(1);
+    });
+
+    it("keeps each spelling's rows before the cut, so one spelling's many rows cannot push out another's", () => {
+        const [code] = keywordLookupTerms("did I order QZ-5508");
+        const spaced = Array.from({ length: 30 }, (_, i) => row(`spaced-${String(i)}`, `part QZ 5508 batch ${String(i)}`));
+        const joined = Array.from({ length: 3 }, (_, i) => row(`joined-${String(i)}`, `part QZ5508 batch ${String(i)}`));
+        const lookup = keywordLookupOf(code!, [spaced, joined], {}, undefined);
+
+        expect(lookup.hits).toHaveLength(KEYWORD_HITS_PER_TERM);
+        expect(lookup.hits.map((h) => h._id)).toEqual(expect.arrayContaining(["joined-0", "joined-1", "joined-2"]));
+        // Every held row still counts toward the term's rows.
+        expect(lookup).toMatchObject({ complete: true, corpusRows: 33 });
     });
 
     it("fuses the vector and keyword hits by rank: a row both found leads, each row once", () => {

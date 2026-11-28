@@ -145,6 +145,12 @@ vi.mock("@/lib/lunora/crpc", () => {
                 agent: entry,
                 auth: {
                     functions: {
+                        // Nor are the AI preferences the rows read for their default model.
+                        getAIUserPreferences: {
+                            queryOptions: () => {
+                                return { queryFn: async () => null, queryKey: ["aiUserPreferences"] };
+                            },
+                        },
                         // The user's settings are not part of these searches: the query answers nothing.
                         getUserSettings: {
                             queryOptions: () => {
@@ -271,7 +277,7 @@ vi.mock("@/features/chat/tags/thread-tag-chips", () => {
 });
 
 vi.mock("@/features/chat/tags/thread-tags-menu", () => {
-    return { default: () => null };
+    return { ThreadTagsMenuItems: () => null, default: () => null };
 });
 
 vi.mock("@/features/projects/components/move-to-project-dialog", () => {
