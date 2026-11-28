@@ -92,9 +92,10 @@ describe("ThreadListDock", () => {
 
         expect(screen.queryByText(MAC_KEY_SYMBOL)).toBeNull();
 
+        // The dock's tooltips open with no delay: the hover itself opens this one, so it is there once the hover settles.
         await userEvent.setup().hover(screen.getByRole("button", { name: "Search threads" }));
 
-        expect(await screen.findByText(WINDOWS_SEARCH_CHORD, undefined, { timeout: 3000 })).toBeTruthy();
+        expect(screen.getByText(WINDOWS_SEARCH_CHORD)).toBeTruthy();
     });
 
     it("names the closed search button for message search when that mode is selected", () => {
