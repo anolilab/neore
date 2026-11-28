@@ -30,8 +30,22 @@ describe(termCount, () => {
         expect(termCount(termIndexOf("locker LK 4 7 1 9 at the station"), locker)).toBe(1);
         expect(termCount(termIndexOf("locker LK 4 7 1 9 2"), locker)).toBe(0);
         expect(termCount(termIndexOf("kit MX RTA 4471"), { code: true, tokens: ["mx", "rta", "4471"] })).toBe(1);
+        // Each run that starts a spelling counts, overlapping ones too.
+        expect(termCount(termIndexOf("AB AB AB"), { code: true, tokens: ["ab", "ab"] })).toBe(2);
         // And the other way: a longer identifier is not in a row holding the shorter one.
         expect(termCount(termIndexOf("ordered part QZ-5508"), { code: true, tokens: ["qz", "5508", "9000"] })).toBe(0);
+    });
+
+    it("matches long codes of repeated letter groups against many spaced rows in linear time", () => {
+        // Each code spells `abab…ab<n>`, and each row `AB AB AB …`: every run starts a spelling that holds for 66 runs.
+        const codes = salientTermsOf([1, 2, 3, 4, 5].map((n) => `${"AB-".repeat(66)}${String(n)}`).join(" "));
+        const rows = Array.from({ length: 260 }, (_, i) => termIndexOf(`${"AB ".repeat(166)}row ${String(i)}`));
+        const started = performance.now();
+        const held = codes.reduce((sum, code) => sum + rows.reduce((count, row) => count + termCount(row, code), 0), 0);
+
+        expect(performance.now() - started).toBeLessThan(100);
+        expect(codes).toHaveLength(5);
+        expect(held).toBe(0);
     });
 });
 

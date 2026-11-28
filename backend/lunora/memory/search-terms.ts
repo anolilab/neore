@@ -134,10 +134,18 @@ export interface SalientTerm {
     tokens: string[];
 }
 
-/** What matching reads of a memory: its tokens, and the tokens of each run of letters and digits joined by separators. */
+/**
+ * What matching reads of a memory: its tokens, and each stretch of runs of letters and digits (joined by `-`, `_`, `.`,
+ * `/` or `#`) that only whitespace parts, as one string of their letters and digits.
+ */
 export interface TermIndex {
-    /** Each run of letters and digits joined by `-`, `_`, `.`, `/` or `#`: its letters and digits, and whether only whitespace parts it from the run before. */
-    runs: { canonical: string; spaced: boolean }[];
+    stretches: {
+        /** Whether each run holds a digit. */
+        digits: boolean[];
+        /** Where each run ends in `text`, to that run's position. */
+        ends: Map<number, number>;
+        text: string;
+    }[];
     tokens: string[];
 }
 
@@ -148,29 +156,54 @@ export const canonicalOf = (tokens: ReadonlyArray<string>): string => tokens.joi
 
 export const termIndexOf = (text: string): TermIndex => {
     const normalized = normalizeForSearch(text);
-    const runs: TermIndex["runs"] = [];
+    const stretches: TermIndex["stretches"] = [];
     let end = 0;
 
     const pieces = runsOf(normalized);
 
     for (const run of pieces) {
         const canonical = canonicalOf(searchTokensOf(run.text));
+        const stretch = stretches.at(-1);
 
         if (canonical !== "") {
-            runs.push({ canonical, spaced: runs.length > 0 && WHITESPACE_RE.test(normalized.slice(end, run.index)) });
+            if (stretch !== undefined && WHITESPACE_RE.test(normalized.slice(end, run.index))) {
+                stretch.text += canonical;
+                stretch.ends.set(stretch.text.length, stretch.digits.length);
+                stretch.digits.push(DIGIT_RE.test(canonical));
+            } else {
+                stretches.push({ digits: [DIGIT_RE.test(canonical)], ends: new Map([[canonical.length, 0]]), text: canonical });
+            }
         }
 
         end = run.index + run.text.length;
     }
 
-    return { runs, tokens: searchTokensOf(text) };
+    return { stretches, tokens: searchTokensOf(text) };
+};
+
+/** For each prefix of `text`, the length of its longest proper prefix that is also its suffix (Knuth-Morris-Pratt). */
+const borderLengths = (text: string): number[] => {
+    const borders = [0];
+
+    for (let index = 1; index < text.length; index += 1) {
+        let length = borders[index - 1]!;
+
+        while (length > 0 && text[index] !== text[length]) {
+            length = borders[length - 1]!;
+        }
+
+        borders.push(text[index] === text[length] ? length + 1 : length);
+    }
+
+    return borders;
 };
 
 /**
  * How often a memory holds a term: a word as a whole token; an identifier as whole runs, joined by spaces only, that
  * spell it, so `QZ-5508` is in `part QZ 5508.` and `QZ5508`, and not in `AB-5508`, `QZ-5508-9000` or `AB/QZ-5508`.
  * Spelled across spaces, over as many runs as it takes (`LK 4 7 1 9` holds `LK-4719`), it must also end there: a next
- * run with a digit (`QZ 5508 9000`, `QZ 5508 B2`) makes it a longer code.
+ * run with a digit (`QZ 5508 9000`, `QZ 5508 B2`) makes it a longer code. One pass over each stretch, so a long code
+ * against a long row costs their lengths, not their product.
  */
 export const termCount = (index: TermIndex, term: { code: boolean; tokens: ReadonlyArray<string> }): number => {
     if (term.tokens.length === 0) {
@@ -182,31 +215,39 @@ export const termCount = (index: TermIndex, term: { code: boolean; tokens: Reado
     }
 
     const wanted = canonicalOf(term.tokens);
+    const borders = borderLengths(wanted);
     let count = 0;
 
-    for (let start = 0; start < index.runs.length; start += 1) {
-        let spelled = "";
+    for (const { digits, ends, text } of index.stretches) {
+        let matched = 0;
 
-        // Each run adds to the spelling, and one that is no longer the identifier's start ends the walk.
-        for (let next = start; next < index.runs.length; next += 1) {
-            if (next > start && !index.runs[next]!.spaced) {
-                break;
+        // Code units, as `ends` counts them.
+        for (const [position, char] of text.split("").entries()) {
+            while (matched > 0 && char !== wanted[matched]) {
+                matched = borders[matched - 1]!;
             }
 
-            spelled += index.runs[next]!.canonical;
-
-            if (spelled === wanted) {
-                const after = index.runs[next + 1];
-
-                if (next === start || after === undefined || !after.spaced || !DIGIT_RE.test(after.canonical)) {
-                    count += 1;
-                }
-
-                break;
+            if (char === wanted[matched]) {
+                matched += 1;
             }
 
-            if (!wanted.startsWith(spelled)) {
-                break;
+            if (matched < wanted.length) {
+                continue;
+            }
+
+            matched = borders[matched - 1]!;
+
+            const start = position + 1 - wanted.length;
+            const last = ends.get(position + 1);
+            // The run before the spelling, which ends where it starts; at 0 the spelling starts the stretch.
+            const before = ends.get(start);
+
+            if (last === undefined || (start > 0 && before === undefined)) {
+                continue;
+            }
+
+            if ((before === undefined ? 0 : before + 1) === last || digits[last + 1] !== true) {
+                count += 1;
             }
         }
     }
