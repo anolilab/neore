@@ -139,7 +139,11 @@ export interface ChatImportFailedProperties {
 }
 
 // ── Onboarding ──────────────────────────────────────────────────────────────
+/** Which way the welcome tour went: the chat tour, or the coding setup (Code mode only). */
+export type OnboardingPathProperty = "chat" | "code";
+
 export interface OnboardingStepCompletedProperties {
+    path: OnboardingPathProperty;
     step_id: string;
     step_index: number;
 }
@@ -192,7 +196,7 @@ export interface AnalyticsEventMap {
     messenger_connected: MessengerConnectedProperties;
     messenger_disconnected: MessengerDisconnectedProperties;
     model_switched: ModelSwitchedProperties;
-    onboarding_completed: Record<string, never>;
+    onboarding_completed: { path: OnboardingPathProperty };
     onboarding_skipped: OnboardingSkippedProperties;
     onboarding_started: Record<string, never>;
     onboarding_step_completed: OnboardingStepCompletedProperties;
