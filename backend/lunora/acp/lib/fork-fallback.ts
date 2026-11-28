@@ -1,12 +1,39 @@
 import type { Doc } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { leafRowOf } from "../../agent/agent-switch";
+import { walkPath } from "../../agent/branch-rows";
+import { isContextResetRow } from "../../agent/context-reset-shape";
 import { composeHandoff, composeTailHandoff, HandoffTooLargeError, jsonBytes } from "../../agent/handoff";
-import { collectHandoffSource } from "../../agent/handoff-source";
+import { collectHandoffSource, MAX_SEARCH_PAGES } from "../../agent/handoff-source";
 import { insertAgentSwitchRow, patchAgentSwitchRow, patchThread } from "../../agent/table-writes";
 
 /** The most the summary carried into a fresh session may weigh, in UTF-8 bytes as a signed call carries it: a short note, not the whole conversation. */
 export const FORK_HANDOFF_MAX_BYTES = 6 * 1024;
+
+/** Whether the path ending at `leaf` holds a user or assistant message after its newest context reset, text or not (a divider and a reset are not messages). */
+const hasCopiedMessages = async (ctx: MutationCtx, threadId: Doc<"threads">["_id"], leaf: Doc<"messages">): Promise<boolean> => {
+    let cursor: Doc<"messages"> | null = leaf;
+
+    for (let page = 0; cursor && page < MAX_SEARCH_PAGES; page += 1) {
+        const { next, rows } = await walkPath(ctx, threadId, cursor, { limit: 100 });
+
+        for (const row of rows) {
+            if (isContextResetRow(row)) {
+                return false;
+            }
+
+            const role = (row.message as { role?: string } | undefined)?.role;
+
+            if (role === "user" || role === "assistant") {
+                return true;
+            }
+        }
+
+        cursor = next;
+    }
+
+    return false;
+};
 
 /**
  * A fork whose agent could not fork its session (`fork_unsupported`, `fork_failed`) opened a FRESH session: it holds none of the copied
@@ -19,12 +46,13 @@ export const FORK_HANDOFF_MAX_BYTES = 6 * 1024;
  *
  * The chat is marked as handed over (`hasHandoff`), as any chat that takes over from another agent is. A chat in the trash is marked too: a restore brings back a session that is as fresh as the report said, and without the
  * divider and summary it would run with none of the history while the report is recorded as handled. Does nothing for a chat that no
- * longer exists, or one with no copied history.
+ * longer exists or is being deleted for good, or one with no copied history (no message at all, or only what a context reset cleared). A
+ * copied history with messages but no text (images and files) still gets the divider and a note that earlier content is not included.
  */
 export const markForkFellBack = async (ctx: MutationCtx, session: Doc<"acpSessions">): Promise<void> => {
     const thread = await ctx.db.threads.findFirst({ where: { _id: session.threadId } });
 
-    if (!thread) {
+    if (!thread || thread.deletingAt !== undefined) {
         return;
     }
 
@@ -36,6 +64,12 @@ export const markForkFellBack = async (ctx: MutationCtx, session: Doc<"acpSessio
     }
 
     const source = await collectHandoffSource(ctx, thread._id, leaf);
+
+    // No text to summarise is no history only when there is no message either: a copied history of images and files alone still left the
+    // agent without it, and the chat still says so with a note that earlier content is not included.
+    if (source.turns.length === 0 && !(await hasCopiedMessages(ctx, thread._id, leaf))) {
+        return;
+    }
 
     let handoff: string;
 

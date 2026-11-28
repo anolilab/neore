@@ -98,7 +98,7 @@ const { getHostSession } = await import("./functions");
 const { internalAction, internalMutation, internalQuery } = await import("../_generated/server");
 const agentBranches = await import("../agent/branches");
 const agentThreads = await import("../agent/threads");
-const { insertAgentSwitchRow } = await import("../agent/table-writes");
+const { insertAgentSwitchRow, insertContextResetRow } = await import("../agent/table-writes");
 const { endHostThread, restoreHostThread } = await import("./lib/thread-removed");
 const { sendHostRunTurn } = await import("../sub-agents/host-runs");
 const { hasUndecidedFork } = await import("./lib/undecided-fork");
@@ -1260,6 +1260,42 @@ describe("forkHostThread", () => {
             expect(await handoffOf(result.threadId)).toContain("Earlier turns are not included");
         });
 
+        it("adds nothing to a fork's chat that is being deleted for good when its agent reports it fresh", async () => {
+            const { device, threadId } = await started();
+
+            await say(threadId, [["asked", "success", 0]]);
+
+            const result = (await fork(threadId)) as { threadId: string };
+
+            await run(async (ctx) => {
+                await ctx.db.patch("threads", result.threadId, { deletingAt: Date.now() });
+            });
+            await open(device, result.threadId, { forked: false, reason: "fork_failed" });
+            expect(await dividersOf(result.threadId)).toHaveLength(0);
+        });
+
+        it("adds nothing when the copied history ends in a context reset, which leaves the new agent nothing to be told", async () => {
+            const { device, threadId } = await started();
+
+            await run(async (ctx) => {
+                await ctx.db.insert("messages", {
+                    message: { content: [{ image: "https://example.com/a.png", type: "image" }], role: "user" },
+                    order: 0,
+                    status: "success",
+                    stepOrder: 0,
+                    threadId,
+                    tool: false,
+                    userId: ownerId,
+                });
+                await insertContextResetRow(ctx.db, { order: 1, threadId, userId: ownerId } as never);
+            });
+
+            const result = (await fork(threadId)) as { threadId: string };
+
+            await open(device, result.threadId, { forked: false, reason: "fork_unsupported" });
+            expect(await dividersOf(result.threadId)).toHaveLength(0);
+        });
+
         it("marks a fork's chat that was deleted when its agent reported it fresh, so a restore does not run with none of the history", async () => {
             const { device, threadId } = await started();
 
@@ -1794,6 +1830,34 @@ describe("forkHostThread", () => {
                 expect(await startCallOf(threadId)).toMatchObject({ status: "pending" });
             });
 
+            it("takes the start back when the chat is discarded after its queueing committed and its answer was lost, so the computer cannot start it", async () => {
+                const { device, threadId } = await started();
+
+                await say(threadId, [["asked", "success", 0]]);
+
+                // The queueing committed; the action never heard (a timeout) and takes the new chat back, as `discardNewThread` does.
+                const begun = (await run(
+                    async (ctx) => await ctx.runMutation(remote.beginHostFork, { clientId: "lost-answer", threadId, userId: ownerId } as never),
+                )) as { open: Record<string, unknown>; threadId: string };
+
+                await run(
+                    async (ctx) =>
+                        await ctx.runMutation(remote.openHostFork, {
+                            ...begun.open,
+                            clientId: "lost-answer",
+                            forkOfThreadId: threadId,
+                            threadId: begun.threadId,
+                            userId: ownerId,
+                        } as never),
+                );
+                expect(await startCallOf(begun.threadId)).toMatchObject({ status: "pending" });
+
+                await run(async (ctx) => await ctx.runMutation(agentThreads._deletePageForThreadId, { threadId: begun.threadId } as never));
+
+                expect(await startCallOf(begun.threadId)).toMatchObject({ error: "The chat was deleted", status: "expired" });
+                await expect(claim(device, await startCallId(begun.threadId))).resolves.toEqual({ claimed: false });
+            });
+
             it("keeps the start of an ordinary chat that was deleted, which a restore may still need", async () => {
                 const { threadId } = await started();
 
@@ -2047,6 +2111,23 @@ describe("forkHostThread", () => {
                 expect(child?.capOrganizationId).toBe("org-a");
             });
 
+            it("still refuses a fork of a source capped by an organization whose cap no longer allows an agent on a computer", async () => {
+                const { threadId } = await started();
+
+                await run(async (ctx) => {
+                    await ctx.db.insert("member", { createdAt: 0, organizationId: "org-a", role: "member", userId: ownerId });
+                    await ctx.db.insert("organizationPolicies", {
+                        document: JSON.stringify({ permissionCap: "ask", schemaVersion: 1 }),
+                        organizationId: "org-a",
+                        revision: 1,
+                        schemaVersion: 1,
+                        updatedAt: Date.now(),
+                    });
+                });
+                await patchThread(threadId, { capOrganizationId: "org-a" });
+                await expect(fork(threadId, "cap-ask")).rejects.toThrow("does not allow agents");
+            });
+
             it("files the fork of a chat filed under an organization under it, with no separate cap", async () => {
                 const { threadId } = await started();
 
@@ -2233,6 +2314,38 @@ describe("forkHostThread", () => {
             const copiedRows = await rows("messages", { threadId: result.threadId });
 
             expect(copiedRows.filter((message) => agentSwitchOf(message as never) !== undefined)).toHaveLength(1);
+        });
+
+        it("copies the agent-switch divider a chat ends in, with its handoff, so a fork made right after a switch shows the switch", async () => {
+            const { threadId } = await started();
+
+            await say(threadId, [
+                ["asked", "success", 0],
+                ["answered", "success", 1],
+            ]);
+            // Written as a switch writes it: the newest order, a child of the path's last row, which it becomes the leaf under.
+            await run(async (ctx) => {
+                const agent = { agentKey: "claude", agentLabel: "Claude Code", folderId: "f1", folderLabel: "neore", hostId: "h", kind: "host" as const };
+                const { page } = await ctx.db.messages.findMany({ where: { threadId } });
+                const [, last] = page.toSorted((a: { order: number }, b: { order: number }) => a.order - b.order);
+                const dividerId = await insertAgentSwitchRow(ctx.db, {
+                    order: 2,
+                    parentMessageId: last!._id,
+                    part: { from: agent, handoff: "the earlier conversation", mode: "portable", startMessageId: last!._id, to: agent },
+                    threadId,
+                    userId: ownerId,
+                } as never);
+
+                await ctx.db.patch("threads", threadId, { activeLeafMessageId: dividerId });
+            });
+
+            const result = (await fork(threadId)) as { started: boolean; threadId: string };
+            const copiedRows = await rows("messages", { threadId: result.threadId });
+            const dividers = copiedRows.filter((message) => agentSwitchOf(message as never) !== undefined);
+
+            expect(result.started).toBe(true);
+            expect(dividers).toHaveLength(1);
+            expect(agentSwitchOf(dividers[0] as never)).toMatchObject({ handoff: "the earlier conversation", mode: "portable" });
         });
 
         it("never answers a begun fork with no chat as a success", async () => {
