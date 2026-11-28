@@ -14,8 +14,10 @@ const harness = vi.hoisted(() => {
     return {
         bringBack: vi.fn((_args: { memoryId: string }): Promise<null> => Promise.resolve(null)),
         /** While set, the page with this cursor answers only once `release` is called. */
-        held: undefined as { cursor: string; release: () => void; wait: Promise<void> } | undefined,
+        held: undefined as { cursor: string | null; release: () => void; wait: Promise<void> } | undefined,
         listRequests: 0,
+        /** The cursor of each page read, in order (`first` for the first page). */
+        requested: [] as string[],
         /** What the server answers for each page, by its cursor (`first` for the first page). */
         pages: {} as Record<string, { continueCursor: string | null; isDone: boolean; page: RetiredMemoryData[] }>,
     };
@@ -51,6 +53,7 @@ vi.mock("@/lib/lunora/crpc", () => {
                                 return {
                                     queryFn: async () => {
                                         harness.listRequests += 1;
+                                        harness.requested.push(args.paginationOpts.cursor ?? "first");
 
                                         if (harness.held?.cursor === args.paginationOpts.cursor) {
                                             await harness.held.wait;
@@ -91,6 +94,13 @@ const COLD: RetiredMemoryData = {
 };
 const REPLACES_CURRENT = "Bring back (replaces the current version)";
 
+/** The list on `client`, as Memory settings renders it after `readCount` changes. */
+const listAt = (client: QueryClient, readCount: number) => (
+    <QueryClientProvider client={client}>
+        <RetiredMemories onBroughtBack={vi.fn()} readCount={readCount} />
+    </QueryClientProvider>
+);
+
 const renderList = (onBroughtBack: () => void = vi.fn()): void => {
     const client = new QueryClient({ defaultOptions: { mutations: { retry: false }, queries: { retry: false } } });
 
@@ -103,6 +113,7 @@ const renderList = (onBroughtBack: () => void = vi.fn()): void => {
 
 beforeEach(() => {
     harness.listRequests = 0;
+    harness.requested = [];
     harness.held = undefined;
     harness.bringBack.mockReset();
     harness.bringBack.mockResolvedValue(null);
@@ -306,11 +317,7 @@ describe("RetiredMemories", () => {
     it("reads a later page again after the list starts over, so a memory deleted meanwhile is gone", async () => {
         // The app's query client keeps an answer fresh for 30 seconds; this one does too.
         const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
-        const view = (readCount: number) => (
-            <QueryClientProvider client={client}>
-                <RetiredMemories onBroughtBack={vi.fn()} readCount={readCount} />
-            </QueryClientProvider>
-        );
+        const view = (readCount: number) => listAt(client, readCount);
 
         harness.pages = {
             c1: { continueCursor: null, isDone: true, page: [COLD] },
@@ -333,6 +340,46 @@ describe("RetiredMemories", () => {
         });
 
         expect(screen.queryByText("Has a cold")).toBeNull();
+    });
+
+    it("does not page from a cached first page while it is read again after the list started over", async () => {
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
+        const view = (readCount: number) => listAt(client, readCount);
+
+        harness.pages = {
+            c1: { continueCursor: null, isDone: true, page: [COLD] },
+            first: { continueCursor: "c1", isDone: false, page: [TEA] },
+        };
+
+        const { rerender } = render(view(0));
+
+        fireEvent.click(screen.getByRole("button", { name: RETIRED_HEADING }));
+        await screen.findByRole("button", { name: "Show more" });
+
+        // A change elsewhere: the list starts over, and the first page is read again while its old copy shows. The new
+        // first page ends at another cursor.
+        let release = (): void => undefined;
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the app's TypeScript lib has no Promise.withResolvers yet
+        const wait = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+
+        harness.held = { cursor: null, release, wait };
+        harness.pages = {
+            c2: { continueCursor: null, isDone: true, page: [COLD] },
+            first: { continueCursor: "c2", isDone: false, page: [TEA] },
+        };
+        rerender(view(1));
+
+        const waiting = await screen.findByRole("button", { name: "Loading retired memories…" });
+
+        fireEvent.click(waiting);
+        release();
+        fireEvent.click(await screen.findByRole("button", { name: "Show more" }));
+        await screen.findByText("Has a cold");
+
+        expect(harness.requested).not.toContain("c1");
+        expect(harness.requested.at(-1)).toBe("c2");
     });
 
     it('reads each page once: "Show more" fetches the next page, and the page shows that answer', async () => {

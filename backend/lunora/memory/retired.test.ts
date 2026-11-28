@@ -187,10 +187,12 @@ describe("bringBackMemory", () => {
         expect(page).toMatchObject([
             { _id: next, replacesCurrent: true, retiredReason: "brought_back_over", successor: "prefers tabs for indentation in code" },
         ]);
-        expect(await reflectionTouches(old, Date.now())).toBe(false);
+        expect(await reflectionTouches(old, BROUGHT_BACK_AT)).toBe(false);
     });
 
     it("keeps a pinned newer version active, and does not offer to replace it", async () => {
+        vi.useFakeTimers({ now: BROUGHT_BACK_AT, toFake: ["Date"] });
+
         const next = await active("prefers spaces for indentation in code", OWNER, true);
         const old = await retired("prefers tabs for indentation in code", 2000, { by: next, reason: "contradicted" });
 
@@ -203,7 +205,7 @@ describe("bringBackMemory", () => {
         const successor = await rowOf(next);
 
         expect(successor?.supersededBy).toBeUndefined();
-        expect(await reflectionTouches(old, Date.now())).toBe(false);
+        expect(await reflectionTouches(old, BROUGHT_BACK_AT)).toBe(false);
     });
 
     it("protects a compressed memory it brings back: the merged row stays, and reflection leaves the restored one alone for 30 days", async () => {
@@ -287,6 +289,8 @@ describe("bringBackMemory", () => {
     });
 
     it("keeps a merged memory and the row it was merged into as they are at the next reflection", async () => {
+        vi.useFakeTimers({ now: BROUGHT_BACK_AT, toFake: ["Date"] });
+
         const survivor = await active("lives in Porto");
         const old = await retired("lives in porto city", 2000, { by: survivor, reason: "merged" });
 
@@ -295,8 +299,8 @@ describe("bringBackMemory", () => {
         const kept = await rowOf(survivor);
 
         expect(kept?.supersededBy).toBeUndefined();
-        expect(await reflectionTouches(old, Date.now())).toBe(false);
-        expect(await reflectionTouches(survivor, Date.now())).toBe(false);
+        expect(await reflectionTouches(old, BROUGHT_BACK_AT)).toBe(false);
+        expect(await reflectionTouches(survivor, BROUGHT_BACK_AT)).toBe(false);
     });
 
     it("swaps back and forth: exactly one version is current after each bring-back", async () => {
@@ -529,6 +533,75 @@ describe("bringBackMemory", () => {
         expect(rowC?.supersededBy).toBeUndefined();
         expect(rowC?.memory).toBe("lives in Lisbon and works as a nurse");
         expect(rowD?.supersededBy).toBe(b);
+    });
+
+    it("keeps the current version when it was rewritten in place after the revision: A revised to C, C updated", async () => {
+        const c = await active("lives in Lisbon");
+        const a = await retired("lives in Porto", 1000, { by: c, reason: "revised" });
+
+        // An extraction UPDATE (or an import merge, a reflection patch, an edit) rewrites C after A's link was written.
+        await run(async (ctx) => {
+            await ctx.db.patch("memories", c, { memory: "lives in Lisbon and has a dog", updatedAt: 5000 });
+        });
+
+        const { page } = await list();
+
+        expect(page[0]).toMatchObject({ _id: a, replacesCurrent: false });
+
+        await as(OWNER).mutation(bringBackMemory as never, { memoryId: a } as never);
+
+        const [rowA, rowC] = await Promise.all([rowOf(a), rowOf(c)]);
+
+        expect(rowA?.supersededBy).toBeUndefined();
+        expect(rowC).toMatchObject({ memory: "lives in Lisbon and has a dog" });
+        expect(rowC?.supersededBy).toBeUndefined();
+    });
+
+    it("charges the absorption reads to the page's budget, and marks a row past it as maybe replacing", async () => {
+        let queries = 0;
+        let reads = 0;
+        const rows = new Map<string, Record<string, unknown>>();
+
+        // Ten chains, each a retired row one link from its own current version.
+        for (let chain = 0; chain < 10; chain += 1) {
+            rows.set(`c${String(chain)}`, { _id: `c${String(chain)}`, memory: "now", updatedAt: 1, userId: OWNER });
+        }
+
+        const ctx = {
+            db: {
+                get: async (_table: string, id: string) => {
+                    reads += 1;
+
+                    return rows.get(id) ?? null;
+                },
+                query: () => {
+                    return {
+                        withIndex: () => {
+                            return {
+                                take: async () => {
+                                    queries += 1;
+
+                                    return [];
+                                },
+                            };
+                        },
+                    };
+                },
+            },
+        };
+        const cache = successorCache(8);
+        const paths = [];
+
+        for (let chain = 0; chain < 10; chain += 1) {
+            const row = { _id: `a${String(chain)}`, memory: "then", retiredAt: 10, retiredReason: "revised", supersededBy: `c${String(chain)}`, userId: OWNER };
+
+            paths.push(await currentSuccessor(ctx as never, row as never, OWNER, cache));
+        }
+
+        // Each chain costs one link and one absorption read: four chains fit in 8, and the next is cut, not guessed.
+        expect(reads + queries).toBeLessThanOrEqual(8);
+        expect(paths.slice(0, 4).every((path) => path.current !== null && path.cut === undefined)).toBe(true);
+        expect(paths.slice(4).every((path) => path.cut === true)).toBe(true);
     });
 
     it("shows no secret the current version still holds", async () => {

@@ -51,7 +51,12 @@ How a memory stops being current, and how the person brings it back (`backend/lu
   it, at most 50; a merge or promotion into it, a reason not recorded, or 50 rows means it holds other facts, so A
   revised to C, then D merged into C, keeps C active beside A). Every version after the brought-back row on its chain
   is checked the same way, one indexed read each within the 20-link limit and cached per page, so a fact merged into
-  a version mid-chain (A → B, D merged into B, B revised to C) keeps C too. The list's
+  a version mid-chain (A → B, D merged into B, B revised to C) keeps C too. So does a current version rewritten in
+  place after the link into it (an import merge, an extraction UPDATE, a reflection patch or an edit: its `updatedAt`
+  is later than the link's `retiredAt`, or either is unknown). Only the current version is compared: a version mid-chain
+  had its `updatedAt` overwritten when it was itself retired. Each absorption read is charged to the page's link budget,
+  and a row whose reads run out is `replacesCurrent: "unknown"` and swaps nothing from the list's word; one row's own
+  walk (the bring-back) has room for its 20 links and one read per version. The list's
   `replacesCurrent` says which rows swap, and the button reads "Bring back (replaces the current version)".
 - **Secret-only rows**: a row whose text redacts to nothing is listed with `canBringBack: false` and no text ("Contains
   only a secret, can't be restored"), and `bringBackMemory` refuses it.
@@ -64,7 +69,8 @@ How a memory stops being current, and how the person brings it back (`backend/lu
 - The settings list reads again from its first page after a bring-back or any other change on the page (the pages
   are remounted and the pages read before are dropped from the cache), so a row retired again shows, and no row is
   skipped or repeated. Focus goes to the section's visible toggle once the row's button is gone. "Show more" sits below
-  the pages, reads the next page once (the page mounts on that answer; only the first page reads again on mount), and
+  the pages, waits (busy) while the last page shown is still being read again, so it never pages from a cursor of a
+  copy read before the list started over, reads the next page once (the page mounts on that answer; only the first page reads again on mount), and
   stays mounted (busy) while it loads, so keyboard focus stays on it; when the last page
   arrives and the button goes, focus moves to that page's first row with a button, or to its last row when none has one (only secret-only rows); only while "Show more" still held focus when the page
   arrived, so a person who moved on while it loaded keeps their place.

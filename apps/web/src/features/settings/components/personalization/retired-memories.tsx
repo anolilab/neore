@@ -199,8 +199,12 @@ const RetiredPages: FC<RetiredPagesProps> = ({ onBroughtBack }) => {
     const optionsFor = (cursor: string | null) =>
         crpc.memory.retired.listRetiredMemories.queryOptions({ paginationOpts: { cursor, numItems: PAGE_SIZE } }, { live: false });
     // The last page as its own component read it: only a reader of the cache here, never a second request.
-    const { data: last } = useQuery({ ...optionsFor(cursors.at(-1) ?? null), enabled: false });
+    const { data: last, isFetching: lastReading, status: lastStatus } = useQuery({ ...optionsFor(cursors.at(-1) ?? null), enabled: false });
     const next = last && !last.isDone ? last.continueCursor : null;
+    // A cached last page still being read again (the list started over) may have a cursor past rows that moved since:
+    // "Show more" waits for the answer instead of paging from it.
+    const settled = !lastReading && lastStatus === "success";
+    const busy = loadingMore || !settled;
 
     const handleBroughtBack = (): void => {
         // The pages read before the change are dropped, so the remount reads the list as it is now, not as it was.
@@ -255,16 +259,20 @@ const RetiredPages: FC<RetiredPagesProps> = ({ onBroughtBack }) => {
             ))}
             {next !== null && (
                 <Button
-                    aria-busy={loadingMore}
+                    aria-busy={busy}
                     className="w-full"
-                    disabled={loadingMore}
+                    disabled={busy}
                     focusableWhenDisabled
-                    onClick={async () => await loadMore(next)}
+                    onClick={async () => {
+                        if (!busy) {
+                            await loadMore(next);
+                        }
+                    }}
                     ref={moreRef}
                     size="sm"
                     variant="ghost"
                 >
-                    {loadingMore ? t`Loading retired memories…` : t`Show more`}
+                    {busy ? t`Loading retired memories…` : t`Show more`}
                 </Button>
             )}
             {loadMoreFailed && (
