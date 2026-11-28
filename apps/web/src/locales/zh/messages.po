@@ -5705,15 +5705,15 @@ msgstr "此提示词的简短描述"
 msgid "Brightness"
 msgstr "亮度"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:61
+#: src/features/settings/components/personalization/retired-memories.tsx:70
 msgid "Bring back"
 msgstr "恢复"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:64
+#: src/features/settings/components/personalization/retired-memories.tsx:73
 msgid "Bring back (may replace the current version)"
 msgstr "恢复（可能会替换当前版本）"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:66
+#: src/features/settings/components/personalization/retired-memories.tsx:75
 msgid "Bring back (replaces the current version)"
 msgstr "恢复（替换当前版本）"
 
@@ -5746,7 +5746,7 @@ msgstr "为 Telegram、Slack、Discord、WhatsApp、LINE、Feishu/Lark、Microso
 msgid "Bring Your Own Keys (BYOK)"
 msgstr "自带密钥（BYOK）"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:90
+#: src/features/settings/components/personalization/retired-memories.tsx:100
 msgid "Bringing back…"
 msgstr "正在恢复…"
 
@@ -8511,7 +8511,7 @@ msgstr "包含"
 msgid "Contains"
 msgstr "包含"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:71
+#: src/features/settings/components/personalization/retired-memories.tsx:80
 msgid "Contains only a secret, can't be restored"
 msgstr "仅包含机密信息，无法恢复"
 
@@ -19747,7 +19747,7 @@ msgid "Learn more about MCP"
 msgstr "了解更多关于 MCP 的信息"
 
 #. placeholder {0}: memory.botName
-#: src/features/settings/components/personalization/retired-memories.tsx:74
+#: src/features/settings/components/personalization/retired-memories.tsx:83
 msgid "Learned by {0}"
 msgstr "由 {0} 学习"
 
@@ -20381,7 +20381,8 @@ msgstr "正在加载项目…"
 msgid "Loading repositories…"
 msgstr "正在加载仓库…"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:124
+#: src/features/settings/components/personalization/retired-memories.tsx:134
+#: src/features/settings/components/personalization/retired-memories.tsx:236
 msgid "Loading retired memories…"
 msgstr "正在加载已停用的记忆…"
 
@@ -21398,7 +21399,7 @@ msgstr "记忆"
 msgid "Memories"
 msgstr "记忆"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:243
+#: src/features/settings/components/personalization/retired-memories.tsx:296
 msgid "Memories the AI stopped using, and why. Bring one back to use it again."
 msgstr "AI 不再使用的记忆及其原因。恢复后即可再次使用。"
 
@@ -21429,7 +21430,7 @@ msgstr "记忆"
 msgid "Memory — what the agent keeps across chats"
 msgstr "记忆——智能体跨聊天保留的内容"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:217
+#: src/features/settings/components/personalization/retired-memories.tsx:270
 msgid "Memory brought back."
 msgstr "记忆已恢复。"
 
@@ -23817,7 +23818,7 @@ msgstr "未找到“{searchTerm}”的结果"
 msgid "No results found."
 msgstr "未找到结果。"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:149
+#: src/features/settings/components/personalization/retired-memories.tsx:159
 msgid "No retired memories."
 msgstr "没有已停用的记忆。"
 
@@ -24300,7 +24301,7 @@ msgid "Novel diffusion-based language model architecture"
 msgstr "新颖的基于扩散的语言模型架构"
 
 #. placeholder {0}: memory.successor
-#: src/features/settings/components/personalization/retired-memories.tsx:76
+#: src/features/settings/components/personalization/retired-memories.tsx:85
 msgid "Now remembered as: {0}"
 msgstr "现在记为：{0}"
 
@@ -29673,11 +29674,12 @@ msgstr "保留时长已更新为 {hours} 小时"
 msgid "Retired (reason not recorded)"
 msgstr "已停用（未记录原因）"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:235
+#: src/features/settings/components/personalization/retired-memories.tsx:288
 msgid "Retired memories"
 msgstr "已停用的记忆"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:132
+#: src/features/settings/components/personalization/retired-memories.tsx:142
+#: src/features/settings/components/personalization/retired-memories.tsx:241
 msgid "Retired memories could not be loaded."
 msgstr "无法加载已停用的记忆。"
 
@@ -31924,7 +31926,7 @@ msgid "Show less of the instructions for \"{title}\""
 msgstr "收起“{title}”的说明"
 
 #: src/features/chat/pins/pin-item.tsx:214
-#: src/features/settings/components/personalization/retired-memories.tsx:152
+#: src/features/settings/components/personalization/retired-memories.tsx:236
 msgid "Show more"
 msgstr "展开"
 
@@ -36699,7 +36701,7 @@ msgstr "此登录信息已在别处更改。请先刷新页面查看，再重新
 msgid "This machine is not ready yet."
 msgstr "此设备尚未就绪。"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:95
+#: src/features/settings/components/personalization/retired-memories.tsx:105
 msgid "This memory could not be brought back. Please try again in a moment."
 msgstr "无法恢复这条记忆。请稍后再试。"
 
@@ -37861,7 +37863,7 @@ msgstr "尝试调整搜索词。"
 #: src/features/projects/components/repo-rule-file-import.tsx:183
 #: src/features/settings/components/chat/default-models-settings.tsx:455
 #: src/features/settings/components/personalization/memory-file-import.tsx:473
-#: src/features/settings/components/personalization/retired-memories.tsx:133
+#: src/features/settings/components/personalization/retired-memories.tsx:143
 #: src/features/tasks/components/task-form-dialog.tsx:459
 #: src/features/vault/components/site-logins.tsx:480
 #: src/features/vault/components/site-logins.tsx:612

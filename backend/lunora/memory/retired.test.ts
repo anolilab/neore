@@ -403,6 +403,14 @@ describe("bringBackMemory", () => {
 
                     return rows.get(id) ?? null;
                 },
+                // Nothing else was retired into the current version.
+                query: () => {
+                    return {
+                        withIndex: () => {
+                            return { take: async () => [] };
+                        },
+                    };
+                },
             },
         };
         const older = (id: string) => {
@@ -424,6 +432,54 @@ describe("bringBackMemory", () => {
         const cut = await currentSuccessor(ctx as never, older("a4") as never, OWNER, spent);
 
         expect(cut.current).toBeNull();
+    });
+
+    it("keeps the current version when it absorbed another row: A revised to C, D merged into C", async () => {
+        const c = await active("lives in Lisbon and works as a nurse");
+        const a = await retired("lives in Porto", 1000, { by: c, reason: "revised" });
+        const d = await retired("works as a nurse", 2000, { by: c, reason: "merged" });
+
+        const { page } = await list();
+
+        expect(page.find((row) => row._id === a)?.replacesCurrent).toBe(false);
+
+        await as(OWNER).mutation(bringBackMemory as never, { memoryId: a } as never);
+
+        const [rowA, rowC, rowD] = await Promise.all([rowOf(a), rowOf(c), rowOf(d)]);
+
+        expect(rowA?.supersededBy).toBeUndefined();
+        expect(rowC?.supersededBy).toBeUndefined();
+        expect(rowC?.memory).toBe("lives in Lisbon and works as a nurse");
+        expect(rowD?.supersededBy).toBe(c);
+    });
+
+    it("counts cached links against the chain limit, so the list and the bring-back agree: A0 to A21", async () => {
+        // A21 is current; A0 is 21 links from it, A1 exactly 20. Newest first, so the list reads A20 down to A0 and A0
+        // reaches A21 through the walks cached for the rows above it.
+        const ids: Id<"memories">[] = [await active("lives in city 21")];
+
+        for (let index = 20; index >= 0; index -= 1) {
+            ids.unshift(await retired(`lives in city ${String(index)}`, 1000 + index, { by: ids[0], reason: "revised" }));
+        }
+
+        const [a0, a1] = ids;
+        const { page } = await list(OWNER, null, 50);
+
+        expect(page.find((row) => row._id === a0)).toMatchObject({ replacesCurrent: false });
+        expect(page.find((row) => row._id === a0)?.successor).toBeUndefined();
+        expect(page.find((row) => row._id === a1)).toMatchObject({ replacesCurrent: true, successor: "lives in city 21" });
+
+        await as(OWNER).mutation(bringBackMemory as never, { memoryId: a0 } as never);
+
+        const afterA0 = await rowOf(ids[21] as Id<"memories">);
+
+        expect(afterA0?.supersededBy).toBeUndefined();
+
+        await as(OWNER).mutation(bringBackMemory as never, { memoryId: a1 } as never);
+
+        const afterA1 = await rowOf(ids[21] as Id<"memories">);
+
+        expect(afterA1).toMatchObject({ retiredReason: "brought_back_over", supersededBy: a1 });
     });
 
     it("shows no secret the current version still holds", async () => {

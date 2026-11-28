@@ -40,6 +40,19 @@ const SUCCESSOR_HOPS = 20;
 export const PAGE_SUCCESSOR_HOPS = 200;
 
 /**
+ * Rows read of those retired into one current version, to tell whether it absorbed another row's fact; at this many it
+ * is taken to have, and is not swapped away.
+ */
+const ABSORBED_READ_CAP = 50;
+
+/**
+ * Reasons a row can point at the current version without that version holding a fact of its own: another version of
+ * the same fact (a revision, a contradiction, a bring-back), or a restatement of it (a duplicate). A merge or promotion
+ * into it, or a reason not recorded, means it may hold another row's fact.
+ */
+const SAME_FACT_POINTERS: ReadonlySet<MemoryRetiredReason> = new Set(["brought_back_over", "contradicted", "duplicate", "revised"]);
+
+/**
  * The version of a retired row's fact that is current now, and whether every link on the way to it was another version
  * of the same fact ({@link SWAP_REASONS}): a merge, promotion, compression or duplicate on the way means the current row
  * holds other facts too.
@@ -48,20 +61,56 @@ export interface SuccessorPath {
     current: Doc<"memories"> | null;
     /** The page's link budget ran out before the walk ended: whether there is a current version is not known. */
     cut?: true;
+    /**
+     * The current version absorbed another row (a merge or promotion into it, a reason not recorded, or more rows than
+     * {@link ABSORBED_READ_CAP}): it holds a fact beyond this one, so it is not swapped away.
+     */
+    holdsOtherFacts?: true;
+    /**
+     * Links from the row to the current version, kept with a cached result so a row that reaches it through another
+     * row's walk counts the whole chain against {@link SUCCESSOR_HOPS}, as its own walk would.
+     */
+    links: number;
     sameFact: boolean;
 }
 
-/** Reads shared by the lookups of one page: each row's result, kept by id, and the links left to follow. */
+/** Reads shared by the lookups of one page: each row's result, kept by id, each current version's absorption, and the links left to follow. */
 export interface SuccessorCache {
+    absorbed: Map<string, boolean>;
     hopsLeft: number;
     resolved: Map<string, SuccessorPath>;
 }
 
 export const successorCache = (hops = PAGE_SUCCESSOR_HOPS): SuccessorCache => {
-    return { hopsLeft: hops, resolved: new Map() };
+    return { absorbed: new Map(), hopsLeft: hops, resolved: new Map() };
 };
 
-const NO_SUCCESSOR: SuccessorPath = { current: null, sameFact: false };
+/**
+ * Whether `current` absorbed a row of another fact: one indexed read of the rows retired into it, at most
+ * {@link ABSORBED_READ_CAP}. Every row of the brought-back row's own chain points at it with a same-fact reason, so any
+ * other reason is another row's fact. Reaching the cap counts as absorbed.
+ */
+const holdsOtherFacts = async (ctx: Pick<QueryCtx, "db">, current: Doc<"memories">, userId: string, cache: SuccessorCache): Promise<boolean> => {
+    const known = cache.absorbed.get(current._id as string);
+
+    if (known !== undefined) {
+        return known;
+    }
+
+    const pointers = await ctx.db
+        .query("memories")
+        .withIndex("by_userId_supersededBy", (q) => q.eq("userId", userId).eq("supersededBy", current._id))
+        .take(ABSORBED_READ_CAP);
+    const absorbed =
+        pointers.length >= ABSORBED_READ_CAP ||
+        pointers.some((pointer) => pointer.retiredReason === undefined || !SAME_FACT_POINTERS.has(pointer.retiredReason));
+
+    cache.absorbed.set(current._id as string, absorbed);
+
+    return absorbed;
+};
+
+const NO_SUCCESSOR: SuccessorPath = { current: null, links: 0, sameFact: false };
 
 /**
  * Follows `row`'s `supersededBy` past rows retired since (A → B → C gives C), at most {@link SUCCESSOR_HOPS} links and
@@ -119,7 +168,7 @@ export const currentSuccessor = async (
         }
 
         if (!read.supersededBy) {
-            found = { current: read, sameFact: true };
+            found = { current: read, links: 0, sameFact: true };
             break;
         }
 
@@ -127,14 +176,23 @@ export const currentSuccessor = async (
     }
 
     if (cut) {
-        return { current: null, cut: true, sameFact: false };
+        return { current: null, cut: true, links: 0, sameFact: false };
     }
 
-    // Each row walked, nearest the current version first, adds its own link to the result.
+    if (found.current && (await holdsOtherFacts(ctx, found.current, userId, cache))) {
+        found = { ...found, holdsOtherFacts: true };
+    }
+
+    // Each row walked, nearest the current version first, adds its own link to the result. A row farther than
+    // SUCCESSOR_HOPS links has no current version, however its chain was read.
     for (const walkedRow of walked.toReversed()) {
         const reason = walkedRow.retiredReason;
+        const links = found.links + 1;
 
-        found = { current: found.current, sameFact: found.sameFact && reason !== undefined && SWAP_REASONS.has(reason) };
+        found =
+            found.current !== null && links > SUCCESSOR_HOPS
+                ? { ...NO_SUCCESSOR, links }
+                : { ...found, links, sameFact: found.sameFact && reason !== undefined && SWAP_REASONS.has(reason) };
         cache.resolved.set(walkedRow._id as string, found);
     }
 
@@ -145,11 +203,13 @@ export const currentSuccessor = async (
  * Whether bringing `row` back retires the current version of its fact in its place: only when every link on the way
  * was another version of the same fact (a revision, a contradiction, or the person bringing the other version back
  * earlier), so the person keeps the one version they chose. The current version must be their own active, unpinned
- * row in the same scope. A merge, a promotion, a compression, an expiry, a decay or a duplicate anywhere on the way
- * keeps it: it holds other facts too.
+ * row in the same scope, and must not have absorbed another row's fact (`holdsOtherFacts`: A revised to C, then D merged
+ * into C, keeps C). A merge, a promotion, a compression, an expiry, a decay or a duplicate anywhere on the way keeps it
+ * too: it holds other facts.
  */
 export const replacesSuccessor = (row: Doc<"memories">, path: SuccessorPath, userId: string): path is SuccessorPath & { current: Doc<"memories"> } =>
     path.sameFact &&
+    path.holdsOtherFacts !== true &&
     path.current !== null &&
     path.current._id !== row._id &&
     path.current.userId === userId &&

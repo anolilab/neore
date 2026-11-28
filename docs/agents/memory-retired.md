@@ -33,7 +33,8 @@ How a memory stops being current, and how the person brings it back (`backend/lu
   `reembedRewordedMemory`.
 - **Current version** (`currentSuccessor`): the list's "Now remembered as" and the swap both use the version current
   now, `supersededBy` followed past rows retired since (A → B → C gives C, at most 20 links per row, and at most
-  `PAGE_SUCCESSOR_HOPS` (200) for one page of the list; a row whose walk the page's budget cut is not cached, shows no
+  `PAGE_SUCCESSOR_HOPS` (200) for one page of the list; a cached result keeps its link count, so a row that reaches the
+  current version through another row's walk is held to the same 20 as the bring-back's own walk; a row whose walk the page's budget cut is not cached, shows no
   current version and `replacesCurrent: "unknown"` ("Bring back (may replace the current version)"), and the
   bring-back walks its chain again on its own). The current version's text is redacted as the row's own is, and shows
   nothing when only a secret is left. Rows of a page that share a chain
@@ -44,7 +45,10 @@ How a memory stops being current, and how the person brings it back (`backend/lu
   current version is retired in the same write as `brought_back_over`, pointing at the brought-back row; bringing that
   one back swaps them again, so exactly one version is current after each step. Only while the current version is the
   caller's own active, unpinned row in the same scope; a pinned one stays, and both are current. A merge, promotion,
-  compression or duplicate anywhere on the way protects instead (A revised to B, B merged into M: M stays). The list's
+  compression or duplicate anywhere on the way protects instead (A revised to B, B merged into M: M stays), and so
+  does a current version that absorbed another row's fact (`holdsOtherFacts`: one indexed read of the rows retired into
+  it, at most 50; a merge or promotion into it, a reason not recorded, or 50 rows means it holds other facts, so A
+  revised to C, then D merged into C, keeps C active beside A). The list's
   `replacesCurrent` says which rows swap, and the button reads "Bring back (replaces the current version)".
 - **Secret-only rows**: a row whose text redacts to nothing is listed with `canBringBack: false` and no text ("Contains
   only a secret, can't be restored"), and `bringBackMemory` refuses it.
@@ -56,6 +60,8 @@ How a memory stops being current, and how the person brings it back (`backend/lu
   inserting, and a batch with a source restored or retired since writes nothing. Extraction still revises it from a new statement of the person's own.
 - The settings list reads again from its first page after a bring-back or any other change on the page (the pages
   are remounted and the pages read before are dropped from the cache), so a row retired again shows, and no row is
-  skipped or repeated. Focus goes to the section's visible toggle once the row's button is gone.
+  skipped or repeated. Focus goes to the section's visible toggle once the row's button is gone. "Show more" sits below
+  the pages and stays mounted (busy) while the next page loads, so keyboard focus stays on it; when the last page
+  arrives and the button goes, focus moves to that page's first row with a button.
 - It works with memory off, like edit and delete: it is the person's own data. The settings section sits with the
   memory list, which shows only while memory is on.

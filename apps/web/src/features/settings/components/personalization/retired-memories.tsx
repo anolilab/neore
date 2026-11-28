@@ -5,7 +5,7 @@ import { Button } from "@neore/ui/components/button";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDownIcon, RotateCcwIcon } from "lucide-react";
 import type { FC } from "react";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { useCRPC } from "@/lib/lunora/crpc";
 
@@ -44,14 +44,23 @@ const useReasonLabel = (): ((reason: RetiredReason | undefined) => string) => {
 };
 
 interface RetiredRowProps {
+    /** The first row of a page that "Show more" read, when that button is gone: keyboard focus moves here. */
+    focusOnMount?: boolean;
     memory: RetiredMemoryData;
     onBroughtBack: () => void;
 }
 
-const RetiredRow: FC<RetiredRowProps> = ({ memory, onBroughtBack }) => {
+const RetiredRow: FC<RetiredRowProps> = ({ focusOnMount, memory, onBroughtBack }) => {
     const { i18n, t } = useLingui();
     const crpc = useCRPC();
     const errorId = useId();
+    const buttonRef = useRef<HTMLButtonElement>(null);
+
+    useEffect(() => {
+        if (focusOnMount) {
+            buttonRef.current?.focus();
+        }
+    }, [focusOnMount]);
     const reasonLabel = useReasonLabel();
     const { error, isPending, mutate } = useMutation({
         ...crpc.memory.retired.bringBackMemory.mutationOptions(),
@@ -83,6 +92,7 @@ const RetiredRow: FC<RetiredRowProps> = ({ memory, onBroughtBack }) => {
                     onClick={() => {
                         mutate({ memoryId: memory._id });
                     }}
+                    ref={buttonRef}
                     size="sm"
                     variant="outline"
                 >
@@ -99,17 +109,17 @@ const RetiredRow: FC<RetiredRowProps> = ({ memory, onBroughtBack }) => {
     );
 };
 
-interface RetiredPageProps {
-    cursor: string | null;
-    isLast: boolean;
-    onBroughtBack: () => void;
-    onLoadMore: (cursor: string) => void;
-}
-
 const PAGE_SIZE = 25;
 
-/** One page of the list; the last one offers the next. */
-const RetiredPage: FC<RetiredPageProps> = ({ cursor, isLast, onBroughtBack, onLoadMore }) => {
+interface RetiredPageProps {
+    cursor: string | null;
+    /** Move focus to this page's first row with a button: the "Show more" that read it is gone. */
+    focusFirst: boolean;
+    onBroughtBack: () => void;
+}
+
+/** One page of the list. */
+const RetiredPage: FC<RetiredPageProps> = ({ cursor, focusFirst, onBroughtBack }) => {
     const { t } = useLingui();
     const crpc = useCRPC();
     const { data, isError, isPending, refetch } = useQuery({
@@ -135,23 +145,18 @@ const RetiredPage: FC<RetiredPageProps> = ({ cursor, isLast, onBroughtBack, onLo
         );
     }
 
-    const next = data.continueCursor;
+    const focusId = focusFirst ? data.page.find((row: RetiredMemoryData) => row.canBringBack)?._id : undefined;
 
     return (
         <>
             {data.page.length > 0 && (
                 <ul className="space-y-2">
                     {data.page.map((row: RetiredMemoryData) => (
-                        <RetiredRow key={row._id} memory={row} onBroughtBack={onBroughtBack} />
+                        <RetiredRow focusOnMount={row._id === focusId} key={row._id} memory={row} onBroughtBack={onBroughtBack} />
                     ))}
                 </ul>
             )}
             {cursor === null && data.page.length === 0 && <p className="text-muted-foreground text-xs">{t`No retired memories.`}</p>}
-            {isLast && !data.isDone && next !== null && (
-                <Button className="w-full" onClick={() => onLoadMore(next)} size="sm" variant="ghost">
-                    {t`Show more`}
-                </Button>
-            )}
         </>
     );
 };
@@ -162,12 +167,22 @@ interface RetiredPagesProps {
 
 /**
  * The pages read so far, from the first. Mounted afresh (by its key) after every change, so paging starts over: a row
- * that came back, or one retired since, never leaves a later page skipping or repeating rows.
+ * that came back, or one retired since, never leaves a later page skipping or repeating rows. "Show more" stays below
+ * the pages while the next one loads, so keyboard focus stays on it; when the last page arrives and the button goes,
+ * focus moves to that page's first row.
  */
 const RetiredPages: FC<RetiredPagesProps> = ({ onBroughtBack }) => {
+    const { t } = useLingui();
     const crpc = useCRPC();
     const queryClient = useQueryClient();
     const [cursors, setCursors] = useState<(string | null)[]>([null]);
+    const [loadingMore, setLoadingMore] = useState(false);
+    const [loadMoreFailed, setLoadMoreFailed] = useState(false);
+    const optionsFor = (cursor: string | null) =>
+        crpc.memory.retired.listRetiredMemories.queryOptions({ paginationOpts: { cursor, numItems: PAGE_SIZE } }, { live: false });
+    // The last page as its own component read it: only a reader of the cache here, never a second request.
+    const { data: last } = useQuery({ ...optionsFor(cursors.at(-1) ?? null), enabled: false });
+    const next = last && !last.isDone ? last.continueCursor : null;
 
     const handleBroughtBack = (): void => {
         // The pages read before the change are dropped, so the remount reads the list as it is now, not as it was.
@@ -181,15 +196,56 @@ const RetiredPages: FC<RetiredPagesProps> = ({ onBroughtBack }) => {
         onBroughtBack();
     };
 
-    return cursors.map((cursor, index) => (
-        <RetiredPage
-            cursor={cursor}
-            isLast={index === cursors.length - 1}
-            key={cursor ?? "first"}
-            onBroughtBack={handleBroughtBack}
-            onLoadMore={(next: string) => setCursors((previous) => [...previous, next])}
-        />
-    ));
+    const loadMore = async (cursor: string): Promise<void> => {
+        setLoadingMore(true);
+        setLoadMoreFailed(false);
+
+        const read = await queryClient
+            .fetchQuery(optionsFor(cursor))
+            .then(() => true)
+            .catch(() => false);
+
+        setLoadingMore(false);
+        setLoadMoreFailed(!read);
+
+        if (read) {
+            setCursors((previous) => [...previous, cursor]);
+        }
+    };
+
+    const lastIndex = cursors.length - 1;
+
+    return (
+        <>
+            {cursors.map((cursor, index) => (
+                <RetiredPage
+                    cursor={cursor}
+                    // The page "Show more" read last, once no further page is left to offer.
+                    focusFirst={index > 0 && index === lastIndex && next === null}
+                    key={cursor ?? "first"}
+                    onBroughtBack={handleBroughtBack}
+                />
+            ))}
+            {next !== null && (
+                <Button
+                    aria-busy={loadingMore}
+                    className="w-full"
+                    disabled={loadingMore}
+                    focusableWhenDisabled
+                    onClick={async () => await loadMore(next)}
+                    size="sm"
+                    variant="ghost"
+                >
+                    {loadingMore ? t`Loading retired memories…` : t`Show more`}
+                </Button>
+            )}
+            {loadMoreFailed && (
+                <p className="text-destructive text-xs" role="alert">
+                    {t`Retired memories could not be loaded.`}
+                </p>
+            )}
+        </>
+    );
 };
 
 interface RetiredMemoriesProps {

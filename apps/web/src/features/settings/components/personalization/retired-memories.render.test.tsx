@@ -13,6 +13,8 @@ import RetiredMemories from "./retired-memories";
 const harness = vi.hoisted(() => {
     return {
         bringBack: vi.fn((_args: { memoryId: string }): Promise<null> => Promise.resolve(null)),
+        /** While set, the page with this cursor answers only once `release` is called. */
+        held: undefined as { cursor: string; release: () => void; wait: Promise<void> } | undefined,
         listRequests: 0,
         /** What the server answers for each page, by its cursor (`first` for the first page). */
         pages: {} as Record<string, { continueCursor: string | null; isDone: boolean; page: RetiredMemoryData[] }>,
@@ -47,10 +49,14 @@ vi.mock("@/lib/lunora/crpc", () => {
                             queryKey: (args: unknown) => ["retired", args],
                             queryOptions: (args: { paginationOpts: { cursor: string | null } }) => {
                                 return {
-                                    queryFn: () => {
+                                    queryFn: async () => {
                                         harness.listRequests += 1;
 
-                                        return Promise.resolve(harness.pages[args.paginationOpts.cursor ?? "first"]);
+                                        if (harness.held?.cursor === args.paginationOpts.cursor) {
+                                            await harness.held.wait;
+                                        }
+
+                                        return harness.pages[args.paginationOpts.cursor ?? "first"];
                                     },
                                     queryKey: ["retired", args],
                                     retry: false,
@@ -97,6 +103,7 @@ const renderList = (onBroughtBack: () => void = vi.fn()): void => {
 
 beforeEach(() => {
     harness.listRequests = 0;
+    harness.held = undefined;
     harness.bringBack.mockReset();
     harness.bringBack.mockResolvedValue(null);
     harness.pages = { first: { continueCursor: null, isDone: true, page: [TEA, COLD] } };
@@ -207,6 +214,53 @@ describe("RetiredMemories", () => {
         fireEvent.click(screen.getByRole("button", { name: RETIRED_HEADING }));
 
         expect(await screen.findByRole("button", { name: "Bring back (may replace the current version)" })).toBeTruthy();
+    });
+
+    it('keeps focus on "Show more" while the next page loads, and moves it to the last page\'s first row once the button goes', async () => {
+        const LATER: RetiredMemoryData = { ...COLD, _id: "m3", memory: "Owns a bike" };
+        let release = (): void => undefined;
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the app's TypeScript lib has no Promise.withResolvers yet
+        const wait = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+
+        harness.pages = {
+            c1: { continueCursor: "c2", isDone: false, page: [COLD] },
+            c2: { continueCursor: null, isDone: true, page: [LATER] },
+            first: { continueCursor: "c1", isDone: false, page: [TEA] },
+        };
+        harness.held = { cursor: "c1", release, wait };
+        renderList();
+        fireEvent.click(screen.getByRole("button", { name: RETIRED_HEADING }));
+
+        const more = await screen.findByRole("button", { name: "Show more" });
+
+        more.focus();
+        fireEvent.click(more);
+
+        // Loading: the same button is still there, busy, and keeps focus.
+        expect(await screen.findByRole("button", { name: "Loading retired memories…" })).toBe(more);
+        // eslint-disable-next-line testing-library/no-node-access -- where keyboard focus stays is what this asserts
+        expect(document.activeElement).toBe(more);
+
+        release();
+        await screen.findByText("Has a cold");
+
+        // More pages are left: focus is still on the button.
+        // eslint-disable-next-line testing-library/no-node-access -- where keyboard focus stays is what this asserts
+        expect(document.activeElement).toBe(screen.getByRole("button", { name: "Show more" }));
+
+        fireEvent.click(screen.getByRole("button", { name: "Show more" }));
+        await screen.findByText("Owns a bike");
+
+        await waitFor(() => {
+            expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
+        });
+
+        const lastRowButtons = screen.getAllByRole("button", { name: "Bring back" });
+
+        // eslint-disable-next-line testing-library/no-node-access -- where keyboard focus lands is what this asserts
+        expect(document.activeElement).toBe(lastRowButtons.at(-1));
     });
 
     it("shows a secret-only memory without its text or a button, and says why", async () => {
