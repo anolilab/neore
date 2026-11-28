@@ -2,6 +2,7 @@ import { defineMigration } from "lunorash/server";
 
 import { typedTextColumn } from "./agent/shared";
 import { isAppWrittenByText, isAppWrittenInThread, needsThreadTags } from "./chat/lib/app-written-prompts";
+import { appWrittenTextPart } from "./chat/lib/attached-text";
 import type { Message } from "./agent/validators";
 import { getMaxSteps } from "./chat/lib/auto-continue";
 
@@ -389,14 +390,29 @@ export const backfillMessageTypedText = defineMigration({
  * `typedText`. A row saved before that mark, or filled by the backfill above, still reads as the person's typing: the
  * composer's prompt search lists it and the past-chat search may find it. This clears `typedText` on such a row, told by
  * what its writer leaves (`chat/lib/app-written-prompts.ts`): a task's instructions and a goal round's or pull request
- * wake's prompt anywhere, a lead's brief in a sub-agent's or worker's chat, the pull request chat's opener, and the first
- * prompt of a trigger's or eval's chat. A person's own words keep theirs. Only `typedText` goes: `text` and the message
- * are copied through, so the transcript is unchanged.
+ * wake's prompt anywhere, a lead's brief in a sub-agent's, worker's or host worker's chat, the pull request chat's opener, and the first
+ * prompt of a trigger's or eval's chat. A person's own words keep theirs. `typedText` goes and each text part of the
+ * message takes the mark, words unchanged; `text` is copied through, so the transcript is unchanged.
  *
  * A batch is one read of 32 rows, one thread read for a first prompt or a row with an opening that needs its chat, and one
  * rewrite per cleared row. Idempotent: a cleared row has no `typedText` and is skipped. Declared after the backfill above,
  * so a shard that runs both fills first and clears after. There is no `down`.
  */
+/** A stored user message's content with every text part marked as the app's (`appWrittenTextPart`); its words unchanged. */
+const withAppWrittenMark = (content: unknown): unknown => {
+    if (typeof content === "string") {
+        return [appWrittenTextPart(content)];
+    }
+
+    if (!Array.isArray(content)) {
+        return content;
+    }
+
+    return (content as ReadonlyArray<{ providerOptions?: Record<string, Record<string, unknown>>; type?: unknown }>).map((part) =>
+        part.type === "text" ? { ...part, providerOptions: { ...part.providerOptions, neore: { ...part.providerOptions?.neore, appWritten: true } } } : part,
+    );
+};
+
 export const clearAppWrittenTypedText = defineMigration({
     batchSize: 32,
     id: "clear-app-written-typed-text",
@@ -422,8 +438,12 @@ export const clearAppWrittenTypedText = defineMigration({
             return undefined;
         }
 
-        // The runner replaces the row with what is returned, so a row without the key has it cleared.
-        return Object.fromEntries(Object.entries(document).filter(([key]) => key !== "typedText")) as typeof document;
+        // The runner replaces the row with what is returned, so a row without the key has it cleared. The message's text parts
+        // take the mark too, so remember and forget, which read the parts (`promptCannotBeQuoted`), refuse the row as well.
+        const { content, ...stored } = document.message as { content: unknown; role: "user" };
+        const kept = Object.fromEntries(Object.entries(document).filter(([key]) => key !== "typedText"));
+
+        return { ...kept, message: { ...stored, content: withAppWrittenMark(content) } } as typeof document;
     },
 });
 

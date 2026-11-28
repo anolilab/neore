@@ -316,7 +316,8 @@ skips and `promptCannotBeQuoted` refuses: every `runHeadlessAgent` prompt and go
 trigger's template, a sub-agent's or worker's brief, an eval case, a pull request wake), a host worker's brief and the
 pull-request guide's host prompt (`queueHostTurn` with `appWritten`) and the pull request chat's opener. A headless
 caller passes `promptTyped` only for words a person typed (a message to a worker). Rows saved before the mark lose their
-`typedText` through the `clear-app-written-typed-text` migration, which tells them apart by what each writer leaves
+`typedText` and take the mark on their text parts (so memory's source checks refuse them too) through the
+`clear-app-written-typed-text` migration, which tells them apart by what each writer leaves
 (`chat/lib/app-written-prompts.ts`: the builder's fixed opening, the thread's tag, the first prompt of a trigger's or
 eval's chat); a builder's new opening needs a row in `app-written-prompts.test.ts`. The readers' chat-kind allow-list
 (`isTypedChatKind`) stays as defence. Imported chats (`chat-import/`, `acp/lib/import.ts`) stay typed: the person typed

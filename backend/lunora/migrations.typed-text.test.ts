@@ -3,7 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import { runDataMigration } from "lunorash/do";
 import { describe, expect, it } from "vitest";
 
-import { documentTextPart } from "./chat/lib/attached-text";
+import { appWrittenTextPart, documentTextPart } from "./chat/lib/attached-text";
 import { buildTaskPrompt } from "./tasks/logic";
 import { backfillMessageTypedText, clearAppWrittenTypedText } from "./migrations";
 
@@ -162,7 +162,7 @@ describe("clearAppWrittenTypedText", () => {
     };
 
     it("clears the typed words of a prompt the app wrote, keeping its text, and leaves a person's prompt typed", async () => {
-        expect.assertions(4);
+        expect.assertions(5);
 
         const shard = shardMessages([
             typedRow("m1", taskPrompt, { order: 3, threadId: "chat" }),
@@ -182,6 +182,29 @@ describe("clearAppWrittenTypedText", () => {
         expect([stored.m1?.typedText, stored.m2?.typedText]).toStrictEqual([undefined, undefined]);
         expect([stored.m3?.typedText, stored.m4?.typedText]).toStrictEqual(["Now only the critical ones", "Plan the Lisbon trip"]);
         expect(stored.m1?.text).toBe(taskPrompt);
+        // The parts carry the mark, words unchanged, so memory's source checks refuse the row too.
+        expect([stored.m1?.message, stored.m3?.message]).toStrictEqual([
+            { content: [appWrittenTextPart(taskPrompt)], role: "user" },
+            { content: "Now only the critical ones", role: "user" },
+        ]);
+    });
+
+    it("marks every text part of a stored message and leaves its other parts as they were", async () => {
+        expect.assertions(1);
+
+        const file = { data: "x", mediaType: "text/plain", type: "file" };
+        const row = {
+            ...userRow("m1", [{ providerOptions: { neore: { pinned: true } }, text: taskPrompt, type: "text" }, file]),
+            order: 3,
+            text: taskPrompt,
+            typedText: taskPrompt,
+        };
+        const migrated = await (clearAppWrittenTypedText.up as unknown as Transform)(row, { db: { get: async () => null } });
+
+        expect(migrated?.message).toStrictEqual({
+            content: [{ providerOptions: { neore: { appWritten: true, pinned: true } }, text: taskPrompt, type: "text" }, file],
+            role: "user",
+        });
     });
 
     it("skips a row with no typed words, so a second run changes nothing", async () => {

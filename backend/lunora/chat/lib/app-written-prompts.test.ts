@@ -36,6 +36,7 @@ describe("app-written prompts saved before the mark", () => {
         ["a sub-agent's brief", { order: 0, text: brief }, ["sub-agent"]],
         ["a lead's later message to a worker", { order: 3, text: brief }, ["sub-agent", "worker"]],
         ["a host worker's brief after its role", { order: 1, text: `${roleSystemText({ name: "implementation" })}\n\n${brief}` }, ["sub-agent", "worker"]],
+        ["a lead's brief in a host worker's chat", { order: 1, text: `${roleSystemText({ name: "implementation" })}\n\n${brief}` }, ["chat", "host"]],
         ["a pull request chat's opener", { order: 0, text: `${PULL_REQUEST_OPENER}https://github.com/octo/hello/pull/7` }, ["chat", "develop"]],
         [
             "a pull request wake, in a chat the pull request is linked to",
@@ -53,6 +54,7 @@ describe("app-written prompts saved before the mark", () => {
         ["a prompt in a person's chat", { order: 0, text: "Summarise today's alerts" }, ["chat"]],
         ["a person's reply in a trigger's chat", { order: 1, text: "Now only the critical ones" }, ["trigger"]],
         ["a person's message to a worker", { order: 2, text: "Fix the flaky test" }, ["sub-agent", "worker"]],
+        ["a person's message to a host worker", { order: 2, text: "Fix the flaky test" }, ["chat", "host"]],
         ["a brief's words typed in a person's chat", { order: 0, text: brief }, ["chat"]],
         ["the opener's words typed in a person's chat", { order: 0, text: `${PULL_REQUEST_OPENER}https://github.com/octo/hello/pull/7` }, ["chat"]],
         ["an untagged branch's first prompt", { order: 0, text: "Plan the trip" }, []],

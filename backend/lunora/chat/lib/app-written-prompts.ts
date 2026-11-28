@@ -14,7 +14,8 @@ const TASK_OPENING = "You are working autonomously on a task. No human is availa
 // `chat/goals/logic.ts#buildGoalContinuationPrompt`: a goal's later round, in any thread.
 const GOAL_ROUND_OPENING = "Goal: ";
 const GOAL_ROUND_REVIEW = "\n\nA reviewer checked your last turn and found the goal is not met yet.";
-// `sub-agents/logic.ts#buildSubAgentPrompt`: a lead's brief, alone or after the worker's role (`host-runs.ts#promptOf`).
+// `sub-agents/logic.ts#buildSubAgentPrompt`: a lead's brief, alone or after the worker's role (`host-runs.ts#promptOf`), in a
+// sub-agent's or worker's chat, or a host worker's (`chat` and `host`), where a person's own message is sent as written.
 const BRIEF_OPENING = "Task delegated to you:\n\n";
 const ROLE_OPENING = "ROLE: ";
 // `source-control/pr-watch-wake.ts#wakePrompt`: in whichever chat the pull request is linked to.
@@ -45,7 +46,7 @@ export const isAppWrittenInThread = (row: { order: number; text: string }, tags:
         return true;
     }
 
-    if (tags.includes("sub-agent")) {
+    if (tags.includes("sub-agent") || tags.includes("host")) {
         return text.startsWith(BRIEF_OPENING) || (text.startsWith(ROLE_OPENING) && text.includes(`\n\n${BRIEF_OPENING}`));
     }
 

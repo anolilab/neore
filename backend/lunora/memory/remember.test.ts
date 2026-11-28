@@ -15,6 +15,8 @@ import { internal } from "../_generated/internal";
 import { runAfterOnShard } from "../lib/shard-scheduler";
 import { beginRememberDispatch, saveMemoryBatch } from "./functions";
 import { rememberFactFor, rememberResultOf } from "./remember";
+import { clearAppWrittenTypedText } from "../migrations";
+import { buildTaskPrompt } from "../tasks/logic";
 import {
     dispatchCallDeadline,
     REMEMBER_CALL_MARGIN_MS,
@@ -363,6 +365,20 @@ describe(rememberFactFor, () => {
         answer([{ memory: "User is vegan", quote: "I'm vegan" }]);
 
         await expect(remember(await setUp(setup))).resolves.toStrictEqual({ facts: [], status });
+        expect(generateText).not.toHaveBeenCalled();
+        expect(await memories()).toHaveLength(0);
+    });
+
+    it("refuses a task's instructions saved in the person's private chat before the mark, once the backfill has run", async () => {
+        answer([{ memory: "User is vegan", quote: "I'm vegan" }]);
+
+        const taskPrompt = buildTaskPrompt({ instructions: ASK, title: "Diet" });
+        const stored = { message: { content: taskPrompt, role: "user" }, order: 0, text: taskPrompt, typedText: taskPrompt };
+        const migrated = (await (clearAppWrittenTypedText.up as never as (row: unknown, ctx: unknown) => Promise<{ message: { content: unknown } }>)(stored, {
+            db: { get: async () => null },
+        }))!;
+
+        await expect(remember(await setUp({ prompt: migrated.message.content }))).resolves.toStrictEqual({ facts: [], status: "not_your_words" });
         expect(generateText).not.toHaveBeenCalled();
         expect(await memories()).toHaveLength(0);
     });
