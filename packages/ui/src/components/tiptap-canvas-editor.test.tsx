@@ -20,6 +20,24 @@ vi.mock("@lingui/react/macro", () => {
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 
 describe(TiptapCanvasEditor, () => {
+    it("saves nothing for a document that was only opened, not edited", async () => {
+        const host = document.createElement("div");
+
+        document.body.append(host);
+
+        const root = createRoot(host);
+        const onSave = vi.fn();
+
+        await act(async () => {
+            root.render(<TiptapCanvasEditor autoSaveDelay={60_000} content="# Launch notes" onSave={onSave} />);
+        });
+
+        act(() => root.unmount());
+        host.remove();
+
+        expect(onSave).not.toHaveBeenCalled();
+    });
+
     it("saves an edit still waiting for its debounce when the editor goes away, so opening another page keeps it", async () => {
         const host = document.createElement("div");
 

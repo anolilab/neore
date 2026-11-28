@@ -224,7 +224,8 @@ export const TiptapCanvasEditor = ({
         },
     });
 
-    // Set initial content once editor is ready
+    // Set initial content once editor is ready. Loading is not an edit: it emits no update, so nothing is saved (or saved on
+    // unmount) until the user changes something.
     useEffect(() => {
         if (!editor || initializedRef.current) {
             return;
@@ -233,11 +234,11 @@ export const TiptapCanvasEditor = ({
         initializedRef.current = true;
 
         if (contentJson) {
-            editor.commands.setContent(contentJson);
+            editor.commands.setContent(contentJson, { emitUpdate: false });
         } else if (content) {
             const html = markdownToHTML(content);
 
-            editor.commands.setContent(html);
+            editor.commands.setContent(html, { emitUpdate: false });
         }
     }, [editor, content, contentJson]);
 
