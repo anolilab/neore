@@ -100,7 +100,8 @@ const PaneView: FC<PaneViewProps> = ({ canClose, canSplit, hosts, index, loaded,
                     </p>
                 )}
                 {showSetup && <CodeSetup devices={[...hosts.values()]} />}
-                {(setup === "ready" || setupElsewhere) && !showSetup && <EmptyPane />}
+                {/* The host prompt only once setup has answered: while it loads, the pane showing the steps says so and this one waits. */}
+                {setup !== "loading" && (setup === "ready" || setupElsewhere) && !showSetup && <EmptyPane />}
             </section>
         );
     }
