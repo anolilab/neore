@@ -308,6 +308,13 @@ export const SettingsModal: FC = () => {
                 return;
             }
 
+            // A dialog opened over Settings (a confirmation, say) keeps its own keys and focus.
+            const targetDialog = target?.closest("[role='dialog'], [role='alertdialog']");
+
+            if (targetDialog && targetDialog !== field.closest("[role='dialog']")) {
+                return;
+            }
+
             event.preventDefault();
             field.focus();
         };
