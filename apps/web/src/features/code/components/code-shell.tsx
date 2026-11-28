@@ -200,7 +200,7 @@ const CodeShell: FC = () => {
                         <Trans>Back</Trans>
                     </Button>
                 </div>
-                <CodeWorkspace devices={devices} now={now} setup={setup} />
+                <CodeWorkspace devices={devices} devicesFailed={devicesFailed} now={now} setup={setup} />
             </div>
         </>
     );

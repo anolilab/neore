@@ -55,6 +55,8 @@ const EmptyPane: FC = () => (
 type PaneViewProps = {
     canClose: boolean;
     canSplit: boolean;
+    /** The device list could not be read and none is cached: the pane shows the setup checklist, which says so and offers a retry, over its tabs. */
+    devicesFailed: boolean;
     hosts: Map<string, CodeHost>;
     index: number;
     loaded: boolean;
@@ -65,26 +67,30 @@ type PaneViewProps = {
     setupElsewhere?: boolean;
 };
 
-const PaneView: FC<PaneViewProps> = ({ canClose, canSplit, hosts, index, loaded, now, pane, setup, setupElsewhere = false }) => {
+const PaneView: FC<PaneViewProps> = ({ canClose, canSplit, devicesFailed, hosts, index, loaded, now, pane, setup, setupElsewhere = false }) => {
     const { t } = useLingui();
     const dispatch = useCodeLayoutStore((state) => state.dispatch);
     const focus = () => dispatch({ paneIndex: index, type: "focus" });
     // Once shown, the steps stay while the pane stays empty: skipping the last one must not pull the list (and the focused
     // button, its announcement and a failed save's message) out from under the user.
     const [setupShown, setSetupShown] = useState(false);
+    // With no device list at all, saved tabs (perhaps another account's) cannot be told apart from this account's hosts: they
+    // stay in the layout, out of view, and the retry is reachable. Once a read answers, the list prunes them as usual. A failed
+    // refresh over a list already read keeps the tabs.
+    const empty = pane.tabs.length === 0 || devicesFailed;
 
-    if (setup === "needed" && !setupShown && pane.tabs.length === 0 && !setupElsewhere) {
+    if (setup === "needed" && !setupShown && empty && !setupElsewhere) {
         setSetupShown(true);
     }
 
     // A tab opened ends that: once it closes again, a finished setup gives way to the host prompt.
-    if (setupShown && (pane.tabs.length > 0 || setupElsewhere)) {
+    if (setupShown && (!empty || setupElsewhere)) {
         setSetupShown(false);
     }
 
     const showSetup = !setupElsewhere && (setup === "needed" || (setupShown && setup === "ready"));
 
-    if (pane.tabs.length === 0) {
+    if (empty) {
         return (
             <section aria-label={t`Pane ${index + 1}`} className="flex h-full min-w-0 flex-col" onFocusCapture={focus} onPointerDownCapture={focus}>
                 {canClose && (
@@ -199,13 +205,15 @@ type CodeWorkspaceProps = {
     className?: string;
     /** The devices the shell already loaded; nothing here subscribes again. `undefined` while loading. */
     devices: CodeHost[] | undefined;
+    /** The device list's last read failed. */
+    devicesFailed?: boolean;
     now: number;
     /** Whether the coding setup still has an open step: an empty pane then shows the steps, not the "pick a host" message. */
     setup?: CodeSetupState;
 };
 
 /** The main area of /code: one or two panes side by side, each with its own tab strip. */
-const CodeWorkspace: FC<CodeWorkspaceProps> = ({ className, devices, now, setup = "ready" }) => {
+const CodeWorkspace: FC<CodeWorkspaceProps> = ({ className, devices, devicesFailed = false, now, setup = "ready" }) => {
     const { t } = useLingui();
     const layout = useCodeLayoutStore((state) => state.layout);
     const dispatch = useCodeLayoutStore((state) => state.dispatch);
@@ -238,6 +246,8 @@ const CodeWorkspace: FC<CodeWorkspaceProps> = ({ className, devices, now, setup 
     );
 
     const hosts = new Map((devices ?? []).map((device) => [hostTabId(device._id), device]));
+    // Only a failure with nothing read: a failed refresh over a cached list keeps the tabs it can name.
+    const unreadable = devicesFailed && devices === undefined;
     const visible = isDesktop ? layout.panes : [layout.panes[layout.activePane] ?? layout.panes[0]!];
     const canSplit = isDesktop && layout.panes.length < MAX_PANES;
 
@@ -250,6 +260,7 @@ const CodeWorkspace: FC<CodeWorkspaceProps> = ({ className, devices, now, setup 
                 <PaneView
                     canClose={isDesktop && layout.panes.length > 1}
                     canSplit={canSplit}
+                    devicesFailed={unreadable}
                     hosts={hosts}
                     index={isDesktop ? 0 : layout.activePane}
                     loaded={devices !== undefined}
@@ -265,13 +276,24 @@ const CodeWorkspace: FC<CodeWorkspaceProps> = ({ className, devices, now, setup 
                     onLayoutChanged={onLayoutChanged}
                 >
                     <ResizablePanel id="pane-0" minSize="20%">
-                        <PaneView canClose canSplit={false} hosts={hosts} index={0} loaded={devices !== undefined} now={now} pane={visible[0]!} setup={setup} />
+                        <PaneView
+                            canClose
+                            canSplit={false}
+                            devicesFailed={unreadable}
+                            hosts={hosts}
+                            index={0}
+                            loaded={devices !== undefined}
+                            now={now}
+                            pane={visible[0]!}
+                            setup={setup}
+                        />
                     </ResizablePanel>
                     <ResizableHandle aria-label={t`Resize panes`} withHandle />
                     <ResizablePanel id="pane-1" minSize="20%">
                         <PaneView
                             canClose
                             canSplit={false}
+                            devicesFailed={unreadable}
                             hosts={hosts}
                             index={1}
                             loaded={devices !== undefined}
@@ -279,7 +301,7 @@ const CodeWorkspace: FC<CodeWorkspaceProps> = ({ className, devices, now, setup 
                             pane={visible[1]!}
                             // One setup list on the page: with the first pane empty too, it is already there.
                             setup={setup}
-                            setupElsewhere={visible[0]!.tabs.length === 0}
+                            setupElsewhere={visible[0]!.tabs.length === 0 || unreadable}
                         />
                     </ResizablePanel>
                 </ResizablePanelGroup>
