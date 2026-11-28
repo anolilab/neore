@@ -80,10 +80,11 @@ const graphOf = (chats: ReadonlyArray<Chat>): LineageGraph => {
 
             return kind === "untagged" ? undefined : "no";
         },
-        readParents: async (threadId) =>
-            chatOf(threadId)
-                .parents.filter((parent) => chats[parent]!.listable)
-                .map((parent) => `t${String(parent)}`),
+        readParents: async (threadId) => {
+            const listable = chatOf(threadId).parents.filter((parent) => chats[parent]!.listable);
+
+            return listable.map((parent) => `t${String(parent)}`);
+        },
     };
 };
 
