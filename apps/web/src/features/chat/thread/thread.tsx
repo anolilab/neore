@@ -64,7 +64,6 @@ import ThreadShortcutsListener from "./thread-shortcuts-listener";
 import type { ThreadViewportRef } from "./thread-viewport";
 import ThreadViewport from "./thread-viewport";
 import ThreadWelcome from "./thread-welcome";
-import useCentredComposer from "./use-centred-composer";
 import { useComparisonModelSync } from "./use-comparison-model-sync";
 import { useThreadPaneState } from "./use-thread-pane-state";
 
@@ -132,7 +131,6 @@ const ScrollToBottomButton: FC<{ canJumpToPrompt: boolean; className?: string; o
 const ThreadContent: FC<ThreadProps> = ({ className, composerActive = true, initialMessage, maxWidth = "65ch", onActivateComposer, splitPane = false }) => {
     const { t } = useLingui();
     const viewportRef = useRef<ThreadViewportRef>(null);
-    const centredWidth = useCentredComposer();
     const isEmpty = useChatIsEmpty();
     const { isStreaming } = useChatIsStreaming();
     const { isNewThread, thread, threadId, threadLoad } = useChatThread();
@@ -308,7 +306,6 @@ const ThreadContent: FC<ThreadProps> = ({ className, composerActive = true, init
     // centre. The first send navigates to the chat's own page, where `isNewThread` is already false: the composer is at the bottom from its
     // first render there, with no second centred one. A failed send does not navigate, so the draft stays where it was typed.
     const centredLayout = isNewThread && composerMode === "text" && !showMessageList && !splitPane;
-    const welcomeBelow = centredWidth && centredLayout;
 
     const handleScrollToBottom = () => {
         viewportRef.current?.scrollToBottom();
@@ -426,7 +423,7 @@ const ThreadContent: FC<ThreadProps> = ({ className, composerActive = true, init
                                         initialMessage={initialMessage}
                                         key={threadId}
                                         splitPane={splitPane}
-                                        welcomeBelow={welcomeBelow}
+                                        welcomeBelow={centredLayout}
                                     />
                                 ) : (
                                     <ComposerStub onActivate={onActivateComposer} />

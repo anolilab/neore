@@ -32,10 +32,12 @@ const HostContextRow: FC<HostContextRowProps> = ({ agentLabel, deviceName, folde
             )}
             <ComposerChip>
                 <FolderOpen aria-hidden="true" className="size-3 shrink-0" />
+                <span className="sr-only">{t`Folder`}</span>
                 <span className="truncate font-mono">{folderLabel}</span>
             </ComposerChip>
             <ComposerChip>
                 <Bot aria-hidden="true" className="size-3 shrink-0" />
+                <span className="sr-only">{t`Agent`}</span>
                 <span className="truncate">{agentLabel}</span>
             </ComposerChip>
         </div>

@@ -570,6 +570,12 @@ export const NewChatSuggestionsOpen: Story = {
     args: NewChat.args,
     play: async ({ canvas }) => {
         await settle(canvas);
+        await canvas.findByRole("tab", { name: "Ideas" }, PAGE_WAIT);
+        // Both places are in the page; the layout's classes show one (under the box at desktop width, above it on a phone).
+        const lists = [...document.querySelectorAll("[role=tablist]")].filter((list) => list.textContent?.includes("Ideas"));
+
+        await expect(lists).toHaveLength(2);
+        await expect(lists.filter((list) => list.getClientRects().length > 0)).toHaveLength(1);
         await userEvent.click(await canvas.findByRole("tab", { name: "Ideas" }, PAGE_WAIT));
 
         const pick = await canvas.findByRole("button", { name: "Brainstorm creative marketing strategies for a new product" }, PAGE_WAIT);

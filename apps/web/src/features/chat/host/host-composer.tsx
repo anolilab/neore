@@ -241,6 +241,9 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     // a cached result and nothing refetches it: only an answer after the mount counts.
     const [mountedAt] = useState(() => Date.now());
     const sessionFresh = sessionFetched || sessionAt > mountedAt;
+    // What the context row may show: an answer since the mount. A failed refetch also counts as fetched, but leaves the cached
+    // session, perhaps the agent from before a switch.
+    const sessionConfirmed = sessionAt > mountedAt || (sessionFetched && !sessionFailed);
     const liveFresh = liveFetched || liveAt > mountedAt;
 
     // A cached result from before the mount is asked again, once: a live query may not deliver a new value on its own.
@@ -1260,7 +1263,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             </div>
             {/* Where the agent works, under the box; the controls above it are what changes the next message. Only a session read
                 since this mount: a cached one can be the agent this thread ran before a switch. */}
-            {sessionFresh && session !== undefined && session !== null && (
+            {sessionConfirmed && session !== undefined && session !== null && (
                 <HostContextRow agentLabel={session.agentLabel} deviceName={deviceName} folderLabel={session.folderLabel} />
             )}
             {waitsForSetting && (

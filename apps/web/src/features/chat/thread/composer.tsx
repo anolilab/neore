@@ -121,7 +121,12 @@ interface ComposerProps {
     placeholder?: string;
     /** A split pane's composer remounts on every focus change, so its initial message is written once per chat. */
     splitPane?: boolean;
-    /** The thread centres this composer under its greeting (an empty chat at desktop width): the welcome suggestions go under the box. */
+
+    /**
+     * The thread can centre this composer under its greeting (an empty chat): where the layout does (`md:pointer-fine:`), the welcome
+     * suggestions go under the box. Both places are rendered and the same classes as the layout pick one, so a server render and the
+     * browser agree and nothing moves when the page hydrates.
+     */
     welcomeBelow?: boolean;
 }
 
@@ -632,7 +637,9 @@ const Composer: FC<ComposerProps> = ({
                             transition={SLIDE_TRANSITION}
                         >
                             {/* Welcome suggestions for empty threads; under the box instead where the thread centres the composer (below) */}
-                            {!minimal && isEmpty && !welcomeBelow && <ThreadWelcomeSuggestions className="mb-3" key={threadId} />}
+                            {!minimal && isEmpty && (
+                                <ThreadWelcomeSuggestions className={cn("mb-3", welcomeBelow && "md:pointer-fine:hidden")} key={threadId} />
+                            )}
 
                             {/* Followup suggestions - only for text mode, hide while streaming or regenerating */}
                             {/* The owner's setting decides whether a thread has suggestions (the cache is written only when it is on), so a viewer's own
@@ -790,7 +797,7 @@ const Composer: FC<ComposerProps> = ({
 
                 {/* Welcome suggestions under the box, where the thread centres the composer under its greeting. Their list opens downwards. */}
                 {!minimal && isEmpty && welcomeBelow && composerMode === "text" && !isDrawOpen && (
-                    <ThreadWelcomeSuggestions className="mt-3" key={threadId} opensBelow />
+                    <ThreadWelcomeSuggestions className="mt-3 hidden md:pointer-fine:flex" key={threadId} opensBelow />
                 )}
             </div>
         </LazyMotion>

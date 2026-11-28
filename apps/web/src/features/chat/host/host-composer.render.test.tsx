@@ -1070,6 +1070,30 @@ describe("the coding-agent composer", () => {
             expect(row.textContent).not.toContain("Old agent");
         });
 
+        it("shows no context while the session read since this mount has failed: the cache can hold the agent from before a switch", async () => {
+            harness.fail = ["acp.functions.getHostSession"];
+
+            const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+
+            harness.client = client;
+            client.setQueryData(["acp.functions.getHostSession", { threadId: "thread-1" }], {
+                _id: "session-0",
+                agentLabel: "Old agent",
+                deviceId: "device-1",
+                folderLabel: "~/Projects/old",
+                status: "idle",
+            });
+            render(
+                <QueryClientProvider client={client}>
+                    <HostComposer threadId="thread-1" />
+                </QueryClientProvider>,
+            );
+
+            await waitFor(() => expect(client.getQueryState(["acp.functions.getHostSession", { threadId: "thread-1" }])?.status).toBe("error"));
+
+            expect(screen.queryByRole("group", { name: "Context" })).toBeNull();
+        });
+
         it("names a computer that is no longer in the list as removed", async () => {
             mountWithRow([]);
 
