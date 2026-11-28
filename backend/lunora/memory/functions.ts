@@ -1497,8 +1497,11 @@ export const saveMemoryBatch = internalMutation
 
         if (args.compressedFrom !== undefined) {
             const originals = await Promise.all(args.compressedFrom.map((id) => ctx.db.get("memories", id)));
+            // A source the person brought back while the summary was written stays as they chose it: nothing of the batch is
+            // saved, so the summary never stands beside the row it was written to replace.
             const stillCompressible = originals.every(
-                (row) => row && row.userId === owner && !row.supersededBy && row.pinned !== true && !hasFactDates(factDatesOf(row)),
+                (row) =>
+                    row && row.userId === owner && !row.supersededBy && row.pinned !== true && !recentlyRestored(row, now) && !hasFactDates(factDatesOf(row)),
             );
 
             if (!stillCompressible) {
@@ -1599,13 +1602,7 @@ export const saveMemoryBatch = internalMutation
         const compressedFrom = args.compressedFrom ?? [];
 
         for (const id of compressedFrom) {
-            const original = await ctx.db.get("memories", id);
-
-            // Read again in this write: a row retired meanwhile keeps its reason, and one the person brought back since the
-            // compression read it stays as they chose it.
-            if (original && !original.supersededBy && !recentlyRestored(original, now)) {
-                await supersedeMemory(ctx, id, id, now, "compressed");
-            }
+            await supersedeMemory(ctx, id, id, now, "compressed");
         }
 
         return memoryIds;

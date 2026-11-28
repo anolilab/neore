@@ -46,6 +46,8 @@ export const PAGE_SUCCESSOR_HOPS = 200;
  */
 export interface SuccessorPath {
     current: Doc<"memories"> | null;
+    /** The page's link budget ran out before the walk ended: whether there is a current version is not known. */
+    cut?: true;
     sameFact: boolean;
 }
 
@@ -73,16 +75,17 @@ export const currentSuccessor = async (
     userId: string,
     cache: SuccessorCache = successorCache(SUCCESSOR_HOPS),
 ): Promise<SuccessorPath> => {
-    const walked: Doc<"memories">[] = [];
-    const visited = new Set<string>([row._id as string]);
-    let link = row;
-    let found: SuccessorPath = NO_SUCCESSOR;
-
     const own = cache.resolved.get(row._id as string);
 
     if (own) {
         return own;
     }
+
+    const walked: Doc<"memories">[] = [];
+    const visited = new Set<string>([row._id as string]);
+    let link = row;
+    let found: SuccessorPath = NO_SUCCESSOR;
+    let cut = false;
 
     for (;;) {
         walked.push(link);
@@ -96,7 +99,13 @@ export const currentSuccessor = async (
             break;
         }
 
-        if (!next || visited.has(next as string) || walked.length > SUCCESSOR_HOPS || cache.hopsLeft <= 0) {
+        if (!next || visited.has(next as string) || walked.length > SUCCESSOR_HOPS) {
+            break;
+        }
+
+        // Not kept in the cache: another row, or the bring-back's own walk, may still reach the end.
+        if (cache.hopsLeft <= 0) {
+            cut = true;
             break;
         }
 
@@ -115,6 +124,10 @@ export const currentSuccessor = async (
         }
 
         link = read;
+    }
+
+    if (cut) {
+        return { current: null, cut: true, sameFact: false };
     }
 
     // Each row walked, nearest the current version first, adds its own link to the result.
@@ -143,6 +156,15 @@ export const replacesSuccessor = (row: Doc<"memories">, path: SuccessorPath, use
     !path.current.supersededBy &&
     path.current.pinned !== true &&
     (path.current.botId ?? undefined) === (row.botId ?? undefined);
+
+/** What the list says bringing `row` back does to the current version of its fact. */
+const replacesCurrentOf = (row: Doc<"memories">, text: string | null, path: SuccessorPath, userId: string): boolean | "unknown" => {
+    if (text === null) {
+        return false;
+    }
+
+    return path.cut ? "unknown" : replacesSuccessor(row, path, userId);
+};
 
 /** Rows one page of the retired list holds by default, and at most. */
 const RETIRED_PAGE = 25;
@@ -174,8 +196,9 @@ export const listRetiredMemories = authQuery
                     canBringBack: v.boolean(),
                     fromBot: v.boolean(),
                     memory: v.string(),
-                    // Bringing it back retires the current version it lost to (`replacesSuccessor`).
-                    replacesCurrent: v.boolean(),
+                    // Bringing it back retires the current version it lost to (`replacesSuccessor`); `unknown` when the page's
+                    // link budget ran out before its chain ended (the bring-back walks it again on its own).
+                    replacesCurrent: v.union(v.boolean(), v.literal("unknown")),
                     retiredAt: v.number(),
                     retiredReason: v.optional(
                         v.union(
@@ -232,10 +255,11 @@ export const listRetiredMemories = authQuery
                     canBringBack: text !== null,
                     fromBot: row.botId !== undefined,
                     memory: text ?? "",
-                    replacesCurrent: text !== null && replacesSuccessor(row, path, userId),
+                    replacesCurrent: replacesCurrentOf(row, text, path, userId),
                     retiredAt: row.retiredAt ?? 0,
                     retiredReason: row.retiredReason ?? undefined,
-                    successor: path.current?.memory,
+                    // Redacted as the row's own text is: a row stored before redaction may hold a secret.
+                    successor: path.current ? (redactMemoryText(path.current.memory) ?? undefined) : undefined,
                     type: row.type,
                 };
             }),

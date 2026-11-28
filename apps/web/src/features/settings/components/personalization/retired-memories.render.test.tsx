@@ -201,6 +201,14 @@ describe("RetiredMemories", () => {
         expect(harness.listRequests).toBe(2);
     });
 
+    it("says a bring-back may replace the current version when the list could not follow the chain to its end", async () => {
+        harness.pages = { first: { continueCursor: null, isDone: true, page: [{ ...COLD, replacesCurrent: "unknown" }] } };
+        renderList();
+        fireEvent.click(screen.getByRole("button", { name: RETIRED_HEADING }));
+
+        expect(await screen.findByRole("button", { name: "Bring back (may replace the current version)" })).toBeTruthy();
+    });
+
     it("shows a secret-only memory without its text or a button, and says why", async () => {
         harness.pages = {
             first: {

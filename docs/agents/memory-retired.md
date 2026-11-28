@@ -33,7 +33,10 @@ How a memory stops being current, and how the person brings it back (`backend/lu
   `reembedRewordedMemory`.
 - **Current version** (`currentSuccessor`): the list's "Now remembered as" and the swap both use the version current
   now, `supersededBy` followed past rows retired since (A → B → C gives C, at most 20 links per row, and at most
-  `PAGE_SUCCESSOR_HOPS` (200) for one page of the list, past which a row shows none). Rows of a page that share a chain
+  `PAGE_SUCCESSOR_HOPS` (200) for one page of the list; a row whose walk the page's budget cut is not cached, shows no
+  current version and `replacesCurrent: "unknown"` ("Bring back (may replace the current version)"), and the
+  bring-back walks its chain again on its own). The current version's text is redacted as the row's own is, and shows
+  nothing when only a secret is left. Rows of a page that share a chain
   read it once (`successorCache`). A chain that ends at a row retired by itself, leaves the caller's rows, loops or
   reaches a deleted row has none: no text, no swap.
 - **Swap** (`replacesSuccessor`): only when every link from the row to the current version is another version of the
@@ -49,8 +52,8 @@ How a memory stops being current, and how the person brings it back (`backend/lu
   active, as does one with a merge, promotion, compression or duplicate on its chain. Every brought-back row is left alone for `RESTORED_PROTECTION_MS` (30 days, `reflection-logic.ts`):
   reflection does not read it at all (`loadReflectionInputs`), so it is neither decayed, expired, revised, promoted
   nor merged, as survivor or absorbed; `applyReflectionOps` skips every op on it, so a run planned before the
-  bring-back cannot undo it; the expiry pages skip it; compression neither reads it nor, in `saveMemoryBatch`,
-  retires it. Extraction still revises it from a new statement of the person's own.
+  bring-back cannot undo it; the expiry pages skip it; compression neither reads it nor saves a summary that names it: `saveMemoryBatch` checks every source before
+  inserting, and a batch with a source restored or retired since writes nothing. Extraction still revises it from a new statement of the person's own.
 - The settings list reads again from its first page after a bring-back or any other change on the page (the pages
   are remounted and the pages read before are dropped from the cache), so a row retired again shows, and no row is
   skipped or repeated. Focus goes to the section's visible toggle once the row's button is gone.

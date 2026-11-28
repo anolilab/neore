@@ -48,7 +48,7 @@ type Ctx = Parameters<Parameters<ReturnType<typeof lunoraTest>["run"]>[0]>[0];
 type RetiredPage = {
     continueCursor: string | null;
     isDone: boolean;
-    page: { _id: string; canBringBack: boolean; memory: string; replacesCurrent: boolean; retiredReason?: string; successor?: string }[];
+    page: { _id: string; canBringBack: boolean; memory: string; replacesCurrent: boolean | "unknown"; retiredReason?: string; successor?: string }[];
 };
 type Reason = "brought_back_over" | "compressed" | "contradicted" | "decayed" | "duplicate" | "expired" | "merged" | "revised";
 
@@ -424,6 +424,68 @@ describe("bringBackMemory", () => {
         const cut = await currentSuccessor(ctx as never, older("a4") as never, OWNER, spent);
 
         expect(cut.current).toBeNull();
+    });
+
+    it("shows no secret the current version still holds", async () => {
+        const next = await active("sk-ant-api03-AbCdEfGhIjKlMnOpQrStUvWxYz0123456789AbCdEfGhIjKlMnOp");
+        const old = await retired("likes tea", 2000, { by: next, reason: "revised" });
+
+        const { page } = await list();
+        const [row] = page;
+
+        expect(row?._id).toBe(old);
+        expect(row?.successor).toBeUndefined();
+    });
+
+    it("marks a row past the page's link budget as maybe replacing, and its bring-back still swaps", async () => {
+        // 50 rows on one page, each five links from its own current version: 250 links, past the page's 200.
+        let last: { current: Id<"memories">; row: Id<"memories"> } | undefined;
+
+        for (let chain = 0; chain < 50; chain += 1) {
+            const current = await active(`fact ${String(chain)} now`);
+            let by = current;
+
+            for (let link = 0; link < 4; link += 1) {
+                by = await retired(`fact ${String(chain)} link ${String(link)}`, 100 + chain * 4 + link, { by, reason: "revised" });
+            }
+
+            const row = await retired(`fact ${String(chain)} first`, 10_000 - chain, { by, reason: "revised" });
+
+            last = { current, row };
+        }
+
+        const { page } = await list(OWNER, null, 50);
+
+        expect(page[0]?.replacesCurrent).toBe(true);
+        expect(page.at(-1)).toMatchObject({ _id: last?.row, replacesCurrent: "unknown" });
+        expect(page.at(-1)?.successor).toBeUndefined();
+
+        await as(OWNER).mutation(bringBackMemory as never, { memoryId: last?.row } as never);
+
+        const replaced = await rowOf(last?.current as Id<"memories">);
+
+        expect(replaced).toMatchObject({ retiredReason: "brought_back_over", supersededBy: last?.row });
+    });
+
+    it("saves nothing of a compression when a source was brought back while it was written", async () => {
+        const old = await retired("likes tea", 2000, { reason: "compressed" });
+        const other = await active("likes coffee");
+
+        await as(OWNER).mutation(bringBackMemory as never, { memoryId: old } as never);
+
+        const saved = (await run(
+            async (ctx) =>
+                await ctx.runMutation(
+                    saveMemoryBatch as never,
+                    { compressedFrom: [old, other], memories: [{ memory: "likes hot drinks", type: "preference", userId: OWNER }] } as never,
+                ),
+        )) as (string | null)[];
+
+        const [restored, untouched] = await Promise.all([rowOf(old), rowOf(other)]);
+
+        expect(saved).toStrictEqual([null]);
+        expect(restored?.supersededBy).toBeUndefined();
+        expect(untouched?.supersededBy).toBeUndefined();
     });
 
     it("refuses another user's row, a deleted id and an active row", async () => {

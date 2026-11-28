@@ -18,8 +18,8 @@ export interface RetiredMemoryData {
     canBringBack: boolean;
     fromBot: boolean;
     memory: string;
-    /** Bringing it back retires the current version it lost to. */
-    replacesCurrent: boolean;
+    /** Bringing it back retires the current version it lost to; `unknown` when the list could not follow its chain to the end. */
+    replacesCurrent: boolean | "unknown";
     retiredAt: number;
     /** Absent for a memory retired before reasons were kept. */
     retiredReason?: RetiredReason;
@@ -58,7 +58,13 @@ const RetiredRow: FC<RetiredRowProps> = ({ memory, onBroughtBack }) => {
         onSuccess: onBroughtBack,
     });
 
-    const bringBackLabel = memory.replacesCurrent ? t`Bring back (replaces the current version)` : t`Bring back`;
+    let bringBackLabel = t`Bring back`;
+
+    if (memory.replacesCurrent === "unknown") {
+        bringBackLabel = t`Bring back (may replace the current version)`;
+    } else if (memory.replacesCurrent) {
+        bringBackLabel = t`Bring back (replaces the current version)`;
+    }
 
     return (
         <li className="border-border space-y-1 rounded-md border p-3 text-sm">
