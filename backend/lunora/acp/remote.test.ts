@@ -1013,6 +1013,30 @@ describe("forkHostThread", () => {
             expect(String(locked)).not.toBe("");
         });
 
+        it("refuses a new chat locked after the copy, and queues no session for it", async () => {
+            let source = "";
+
+            const locked = await refuses(
+                async () => {
+                    const made = await rows("threads", { createdBy: ownerId });
+                    const child = made.find((candidate) => candidate._id !== source);
+
+                    await run(async (ctx) => {
+                        await ctx.db.patch("threads", child?._id as string, { lockedAt: Date.now() });
+                    });
+                },
+                LOCKED,
+                async (threadId) => {
+                    source = threadId;
+                },
+                // After the history is in the new chat: the chat is visible by then, and the person can lock it before its session is queued.
+                "after",
+            );
+
+            // `refuses` also checks that no `acp_start` was queued and no session or link was left: the new chat is taken back.
+            expect(String(locked)).not.toBe("");
+        });
+
         it("refuses an empty source trashed after the fork began, which has nothing to copy and so no copy to refuse it", async () => {
             const { threadId } = await started();
             const begun = (await run(

@@ -500,6 +500,11 @@ export const openHostFork = internalMutation
             throw new LunoraError("BAD_REQUEST", "That agent is not approved for that folder on this computer. Approve it in the desktop app first.");
         }
 
+        // The new chat is visible while its history is copied, so it can be locked meanwhile: a locked chat starts no agent, as `sendToHost` refuses one.
+        if (isThreadLocked(thread)) {
+            throw new LunoraError("FORBIDDEN", "Unlock this chat to start an agent in it.");
+        }
+
         // The history was copied since the fork began, and the source, the caller's membership and the project may have changed meanwhile:
         // everything a start refuses on is read again here, before anything is queued (the caller takes the new chat back on a refusal).
         // A source that was locked or trashed after the copy is no source any more, whether or not there was anything to copy.
