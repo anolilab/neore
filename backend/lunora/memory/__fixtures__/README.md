@@ -21,7 +21,7 @@ synthetic; there are no real people and nothing comes from a public benchmark.
 
 ## What is in it
 
-- 5 personas with 199 to 280 memories each (151 to 204 own active rows), and a sixth (`p6`, 221) for the `dated`
+- 5 personas with 201 to 281 memories each (153 to 205 own active rows), and a sixth (`p6`, 221) for the `dated`
   questions: a copy of the first with 22 rows added, so no row the first 180 questions read changes. Each has more than the 100 rows of the
   candidate window, so which rows reach scoring matters.
 - Types: identity, preference, context, activity, experience. Dated rows (`eventStart` in the past and ahead, `validUntil` in the past, today and
@@ -169,6 +169,10 @@ What moved them:
 - **Common words count only where there is no vector.** A memory that has a vector the search did not return is not relevant by
   its words (a question's common words overlap with any memory), unless it holds the query's rare term; one with no vector, or any
   memory when no vector search ran, is found by its keyword score. The last test of the eval runs that path (numbers above).
+  A hit under the cosine floor counts the same as no hit returned: letting its keyword share count read abstain rate
+  0.933 → 0.733, `datedAbstain` 0.857 → 0.714 and `identifier` 1.000 → 0.625, with no Recall@8 gained in any slice
+  (none has a relevant row under cosine 0.86, so the eval shows only the cost); mostly a question naming a sibling code
+  got the other code's row through shared words. With that only for a keyword share of 0.7 or more, abstain still read 0.867.
 - **Relevance leads the weights.** Recall@8 / NDCG@8 by semantic weight (the rest shared by confidence, importance and recency):
   0.45 (the old 0.18 / 0.12 / 0.25) 0.919 / 0.600; 0.55 0.938 / 0.660; 0.65 (0.12 / 0.08 / 0.15) 0.950 / 0.771; 0.75 0.954 / 0.879;
   0.85 0.958 / 0.911. The fixture's confidence, importance and ages are assumed, not read from extraction, so 0.65 is the middle.

@@ -694,6 +694,9 @@ export const rankMemories = (input: {
                 const byVector = hit !== undefined && hit >= minRelevance ? hit : undefined;
                 const keyword = keywordScores.get(m._id) ?? 0;
                 const byKeyword = keywordRelevanceOf(keyword, minKeywordRelevance, {
+                    // A hit under the floor is the vector search's verdict, as a miss is. Letting its keyword share count
+                    // (#1046) took the eval's abstain rate from 0.933 to 0.733: a question naming a sibling code
+                    // (`QZ-5508`) got the other code's row (`KX-2291`) through their shared words.
                     counts: hit === undefined && !missed,
                     rare: rareTermMatches.has(m._id),
                 });

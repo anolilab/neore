@@ -203,6 +203,18 @@ describe("rankMemories", () => {
 
         expect(idsOf(rank(rows, [["a", 0]], "hiking boots"))).toEqual(["b", "c"]);
         expect(rank(rows, [], "hiking boots")[0]!.score).toBeCloseTo(0.65 + 0.2, 10);
+        // `search_memory`'s floors too: a hit at 0.3, under 0.35, with every word of the search, stays out.
+        const weak = rankMemories({
+            candidates: rows,
+            ...keywordSignalsFor(rows, "hiking boots"),
+            minKeywordRelevance: SEARCH_MIN_KEYWORD_RELEVANCE,
+            minRelevance: SEARCH_MIN_RELEVANCE,
+            now: NOW,
+            threshold: SEARCH_THRESHOLD,
+            vectorScores: new Map(at({ a: 0.3 })),
+        });
+
+        expect(idsOf(weak)).toEqual(["b", "c"]);
     });
 
     describe("the rare term, by the user's corpus", () => {

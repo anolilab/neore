@@ -7,9 +7,11 @@
 // from `и`, `е`); runs of Han, kana and Hangul split into overlapping pairs, as the index stores them.
 const MARKS_RE = /(?<=\p{Script=Cyrillic})[\u{300}-\u{305}\u{307}\u{309}-\u{36F}]|(?<!\p{Script=Cyrillic})[\u{300}-\u{36F}]/gu;
 const NON_ASCII_RE = /[\u{80}-\u{10FFFF}]/u;
+
 export const TOKEN_RE = /[\p{L}\p{N}]+/gu;
 export const CJK_RE = /[\p{Script_Extensions=Han}\p{Script_Extensions=Hiragana}\p{Script_Extensions=Katakana}\p{Script_Extensions=Hangul}]/u;
 const CJK_RUN_RE = /[\p{Script_Extensions=Han}\p{Script_Extensions=Hiragana}\p{Script_Extensions=Katakana}\p{Script_Extensions=Hangul}]+/gu;
+
 /** The longest token the index keeps; a longer one is dropped. */
 export const MAX_TOKEN_LENGTH = 256;
 
