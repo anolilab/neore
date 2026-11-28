@@ -85,12 +85,18 @@ export const watermarkFor = async (ctx: Db, userId: string, keyHash: string, sca
     return lowest === undefined ? scanSeq : Math.min(scanSeq, lowest - 1);
 };
 
-/** Erases a subscription's deliveries (unsubscribe, expiry, a removed host). */
+/** Erases every delivery of a subscription (unsubscribe, expiry, a removed host), one page at a time until none is left. */
 export const deleteDeliveriesOf = async (ctx: Db, userId: string, keyHash: string): Promise<void> => {
-    const { page } = await ctx.db.eventWebhookDeliveries.findMany({ limit: PENDING_BATCH, where: { keyHash, userId } });
+    for (;;) {
+        const { page } = await ctx.db.eventWebhookDeliveries.findMany({ limit: PENDING_BATCH, where: { keyHash, userId } });
 
-    for (const row of page) {
-        await ctx.db.delete("eventWebhookDeliveries", row._id);
+        if (page.length === 0) {
+            return;
+        }
+
+        for (const row of page) {
+            await ctx.db.delete("eventWebhookDeliveries", row._id);
+        }
     }
 };
 

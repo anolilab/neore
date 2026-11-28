@@ -203,6 +203,8 @@ export const subscribeOn = async (ctx: Pick<MutationCtx, "db">, input: Subscribe
     };
 
     if (existing) {
+        // The expired row's deliveries belong to its former lifetime: clear them before the renewed subscription can claim them.
+        await deleteDeliveriesOf(ctx, input.userId, input.keyHash);
         await ctx.db.patch("eventWebhookSubscriptions", existing._id, fields);
     } else {
         await ctx.db.insert("eventWebhookSubscriptions", { ...fields, createdAt: now, userId: input.userId });
