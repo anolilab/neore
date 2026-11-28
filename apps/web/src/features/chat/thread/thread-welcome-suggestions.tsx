@@ -21,11 +21,24 @@ import { markComposerDraft } from "@/features/chat/core/utils/draft-origin";
  * `opensBelow`: the chips sit under the composer in a centred layout, so the picked category's list opens below them over what follows
  * (an overlay, out of flow) instead of pushing the centred composer up.
  */
-const ThreadWelcomeSuggestions: FC<{ className?: string; opensBelow?: boolean }> = ({ className, opensBelow = false }) => {
+// The composer's breakpoint for placing them (`md:pointer-fine:`), in rem like the layout's classes.
+const PLACEMENT_QUERY = "(min-width: 48rem) and (pointer: fine)";
+
+interface ThreadWelcomeSuggestionsProps {
+    className?: string;
+    onOpenTabChange?: (tab: string) => void;
+    opensBelow?: boolean;
+    /** The open category, `""` for none. The composer passes it to both of its placements, so they always agree. */
+    openTab?: string;
+}
+
+const ThreadWelcomeSuggestions: FC<ThreadWelcomeSuggestionsProps> = ({ className, onOpenTabChange, openTab, opensBelow = false }) => {
     const { t } = useLingui();
     const setComposerText = useChatUIStore((state) => state.setComposerText);
-    const [activeTab, setActiveTab] = useState<string>("");
-    const [isOpen, setIsOpen] = useState(false);
+    const [ownTab, setOwnTab] = useState<string>("");
+    const activeTab = openTab ?? ownTab;
+    const setActiveTab = onOpenTabChange ?? setOwnTab;
+    const isOpen = activeTab !== "";
     const listRef = useRef<HTMLDivElement>(null);
     const containerRef = useRef<HTMLDivElement>(null);
 
@@ -33,31 +46,57 @@ const ThreadWelcomeSuggestions: FC<{ className?: string; opensBelow?: boolean }>
         setComposerText(prompt);
         // Picked, not typed (`draft-origin.ts`).
         markComposerDraft("suggestion");
-        setIsOpen(false);
         setActiveTab("");
     };
 
     const handleTabChange = (value: string) => {
-        if (activeTab === value && isOpen) {
-            setIsOpen(false);
-            setActiveTab("");
-        } else {
-            setActiveTab(value);
-            setIsOpen(true);
-        }
+        setActiveTab(activeTab === value ? "" : value);
     };
 
     const handleClickOutside = () => {
-        if (!isOpen) {
+        // The placement the layout hides is outside every click, including one on the shown placement's own chips.
+        if (!isOpen || containerRef.current?.getClientRects().length === 0) {
             return;
         }
 
         setActiveTab("");
-        setIsOpen(false);
     };
 
     // Close on click outside
     useOutsideClick(containerRef, handleClickOutside);
+
+    // Crossing the placement breakpoint hides this placement and shows the other. Focus on a chip here moves to the same chip
+    // there, so it is not left on an element nobody can see.
+    useEffect(() => {
+        const media = globalThis.matchMedia?.(PLACEMENT_QUERY);
+        const container = containerRef.current;
+
+        if (!media || !container) {
+            return undefined;
+        }
+
+        const moveFocus = () => {
+            const focused = document.activeElement;
+
+            if (!(focused instanceof HTMLElement) || !container.contains(focused) || container.getClientRects().length > 0) {
+                return;
+            }
+
+            const tabs = [...container.querySelectorAll<HTMLElement>("[role='tab']")];
+            const shown = [...document.querySelectorAll<HTMLElement>("[data-welcome-suggestions]")].find(
+                (other) => other !== container && other.getClientRects().length > 0,
+            );
+            const targets = shown ? [...shown.querySelectorAll<HTMLElement>("[role='tab']")] : [];
+            const index = tabs.indexOf(focused);
+            const selected = tabs.findIndex((tab) => tab.getAttribute("aria-selected") === "true");
+
+            targets[index === -1 ? Math.max(selected, 0) : index]?.focus();
+        };
+
+        media.addEventListener("change", moveFocus);
+
+        return () => media.removeEventListener("change", moveFocus);
+    }, []);
 
     const categories = {
         "fact-check": {
@@ -191,7 +230,7 @@ const ThreadWelcomeSuggestions: FC<{ className?: string; opensBelow?: boolean }>
     );
 
     return (
-        <div className={cn("flex w-full flex-col", opensBelow && "relative", className)} ref={containerRef}>
+        <div className={cn("flex w-full flex-col", opensBelow && "relative", className)} data-welcome-suggestions="" ref={containerRef}>
             <Tabs className="flex flex-col gap-2" onValueChange={handleTabChange} value={activeTab}>
                 {!opensBelow && suggestionList}
                 <TabsList

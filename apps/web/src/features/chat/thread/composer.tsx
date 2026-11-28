@@ -272,6 +272,11 @@ const Composer: FC<ComposerProps> = ({
         composerInputRef.current?.addFile(file);
     }, []);
     const { isNewThread, threadId } = useChatThread();
+    // The welcome suggestions' open category, one for both placements (above the box, or under it in a centred chat), so
+    // crossing the layout's breakpoint keeps it. Each chat starts closed.
+    const [welcomeOpen, setWelcomeOpen] = useState<{ tab: string; threadId: string | undefined }>({ tab: "", threadId });
+    const welcomeTab = welcomeOpen.threadId === threadId ? welcomeOpen.tab : "";
+    const setWelcomeTab = useCallback((tab: string) => setWelcomeOpen({ tab, threadId }), [threadId]);
     const validThreadId = getValidThreadId(threadId);
     // A message sent while the mode is being saved would run under the old mode, so the input waits for the save.
     const modeSaving = usePermissionModeSaving(validThreadId);
@@ -638,7 +643,12 @@ const Composer: FC<ComposerProps> = ({
                         >
                             {/* Welcome suggestions for empty threads; under the box instead where the thread centres the composer (below) */}
                             {!minimal && isEmpty && (
-                                <ThreadWelcomeSuggestions className={cn("mb-3", welcomeBelow && "md:pointer-fine:hidden")} key={threadId} />
+                                <ThreadWelcomeSuggestions
+                                    className={cn("mb-3", welcomeBelow && "md:pointer-fine:hidden")}
+                                    key={threadId}
+                                    onOpenTabChange={setWelcomeTab}
+                                    openTab={welcomeTab}
+                                />
                             )}
 
                             {/* Followup suggestions - only for text mode, hide while streaming or regenerating */}
@@ -797,7 +807,13 @@ const Composer: FC<ComposerProps> = ({
 
                 {/* Welcome suggestions under the box, where the thread centres the composer under its greeting. Their list opens downwards. */}
                 {!minimal && isEmpty && welcomeBelow && composerMode === "text" && !isDrawOpen && (
-                    <ThreadWelcomeSuggestions className="mt-3 hidden md:pointer-fine:flex" key={threadId} opensBelow />
+                    <ThreadWelcomeSuggestions
+                        className="mt-3 hidden md:pointer-fine:flex"
+                        key={threadId}
+                        onOpenTabChange={setWelcomeTab}
+                        opensBelow
+                        openTab={welcomeTab}
+                    />
                 )}
             </div>
         </LazyMotion>

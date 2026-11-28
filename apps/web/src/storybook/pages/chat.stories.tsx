@@ -577,6 +577,8 @@ export const NewChatSuggestionsOpen: Story = {
         await expect(lists).toHaveLength(2);
         await expect(lists.filter((list) => list.getClientRects().length > 0)).toHaveLength(1);
         await userEvent.click(await canvas.findByRole("tab", { name: "Ideas" }, PAGE_WAIT));
+        // One open category for both placements: crossing the breakpoint shows the other one as it was.
+        await waitFor(() => expect(lists.map((list) => list.querySelector("[aria-selected='true']")?.textContent)).toEqual(["Ideas", "Ideas"]));
 
         const pick = await canvas.findByRole("button", { name: "Brainstorm creative marketing strategies for a new product" }, PAGE_WAIT);
 
