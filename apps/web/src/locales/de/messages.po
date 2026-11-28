@@ -20382,7 +20382,7 @@ msgid "Loading repositories…"
 msgstr "Repositories werden geladen…"
 
 #: src/features/settings/components/personalization/retired-memories.tsx:149
-#: src/features/settings/components/personalization/retired-memories.tsx:276
+#: src/features/settings/components/personalization/retired-memories.tsx:277
 msgid "Loading retired memories…"
 msgstr "Ausgemusterte Erinnerungen werden geladen…"
 
@@ -21399,7 +21399,7 @@ msgstr "Erinnerungen"
 msgid "Memories"
 msgstr "Erinnerungen"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:345
+#: src/features/settings/components/personalization/retired-memories.tsx:346
 msgid "Memories the AI stopped using, and why. Bring one back to use it again."
 msgstr "Erinnerungen, die die KI nicht mehr verwendet, und warum. Hol eine zurück, damit sie wieder verwendet wird."
 
@@ -21430,7 +21430,7 @@ msgstr "Erinnerungen"
 msgid "Memory — what the agent keeps across chats"
 msgstr "Erinnerung – was der Agent über Chats hinweg behält"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:310
+#: src/features/settings/components/personalization/retired-memories.tsx:311
 msgid "Memory brought back."
 msgstr "Erinnerung zurückgeholt."
 
@@ -23818,7 +23818,7 @@ msgstr "Keine Ergebnisse für „{searchTerm}“ gefunden"
 msgid "No results found."
 msgstr "Keine Ergebnisse gefunden."
 
-#: src/features/settings/components/personalization/retired-memories.tsx:175
+#: src/features/settings/components/personalization/retired-memories.tsx:176
 msgid "No retired memories."
 msgstr "Keine ausgemusterten Erinnerungen."
 
@@ -29674,12 +29674,12 @@ msgstr "Aufbewahrungszeitraum auf {hours} Stunden aktualisiert"
 msgid "Retired (reason not recorded)"
 msgstr "Ausgemustert (Grund nicht erfasst)"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:329
+#: src/features/settings/components/personalization/retired-memories.tsx:330
 msgid "Retired memories"
 msgstr "Ausgemusterte Erinnerungen"
 
 #: src/features/settings/components/personalization/retired-memories.tsx:157
-#: src/features/settings/components/personalization/retired-memories.tsx:281
+#: src/features/settings/components/personalization/retired-memories.tsx:282
 msgid "Retired memories could not be loaded."
 msgstr "Ausgemusterte Erinnerungen konnten nicht geladen werden."
 
@@ -31926,7 +31926,7 @@ msgid "Show less of the instructions for \"{title}\""
 msgstr "Weniger von den Anweisungen für „{title}“ anzeigen"
 
 #: src/features/chat/pins/pin-item.tsx:214
-#: src/features/settings/components/personalization/retired-memories.tsx:276
+#: src/features/settings/components/personalization/retired-memories.tsx:277
 msgid "Show more"
 msgstr "Mehr anzeigen"
 

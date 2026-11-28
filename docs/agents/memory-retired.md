@@ -14,6 +14,11 @@ How a memory stops being current, and how the person brings it back (`backend/lu
   shape (`reflectionRetiredReason`). There is no `manual` reason: settings has no retire action, only delete.
 - Rows retired before these columns get `retiredAt` from the `backfill-memory-retired-at` migration (their last write,
   else their creation time) and no reason; the list shows "reason not recorded".
+- A compression's sources point at the summary that names them (`evidenceFrom`, else the first one saved), so deleting
+  or forgetting that summary erases them as its older versions (`eraseOlderVersions`, through `deleteMemoryRows`), with
+  their vectors and digest entries. A row retired by itself with no reason (retired before reasons were kept: it may
+  be a compression source whose summary is already gone, which nothing ties to it) or as `compressed` (a compression
+  that saved nothing) is never listed and never brought back (`hiddenRetiredRow`).
 - No sweep deletes retired rows. A delete of a memory still removes the older rows that point at it
   (`deleteMemoryRows`), so a deleted memory's history is gone too and never listed.
 

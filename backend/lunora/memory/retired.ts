@@ -273,6 +273,14 @@ const replacesCurrentOf = (row: Doc<"memories">, text: string | null, path: Succ
     return path.cut ? "unknown" : replacesSuccessor(row, path, userId);
 };
 
+/**
+ * A row retired by itself with no reason, or by a compression that saved nothing: it may be a compression's source
+ * whose summary was deleted or forgotten, which nothing ties to it, so it is never listed or brought back. A decay or
+ * an expiry recorded with its reason is listed.
+ */
+export const hiddenRetiredRow = (row: Doc<"memories">): boolean =>
+    row.supersededBy === row._id && (row.retiredReason === undefined || row.retiredReason === "compressed");
+
 /** Rows one page of the retired list holds by default, and at most. */
 const RETIRED_PAGE = 25;
 const RETIRED_PAGE_MAX = 50;
@@ -333,7 +341,7 @@ export const listRetiredMemories = authQuery
             .withIndex("by_userId_retiredAt", (q) => q.eq("userId", userId).gt("retiredAt", 0))
             .order("desc")
             .paginate({ ...options, numItems: Math.min(Math.max(1, options.numItems), RETIRED_PAGE_MAX) });
-        const rows = result.page.filter((row) => row.supersededBy !== undefined && row.retiredAt !== undefined);
+        const rows = result.page.filter((row) => row.supersededBy !== undefined && row.retiredAt !== undefined && !hiddenRetiredRow(row));
 
         // Each row's current version, the chain followed past rows retired since, with reads shared across the page
         // and bounded by its link budget.
@@ -392,6 +400,10 @@ export const bringBackMemory = authMutation
 
         if (!row.supersededBy) {
             throw new LunoraError("BAD_REQUEST", "This memory is not retired");
+        }
+
+        if (hiddenRetiredRow(row)) {
+            throw new LunoraError("BAD_REQUEST", "This memory can't be brought back");
         }
 
         // The backstop every write runs: a row stored before redaction may hold a secret it must not carry back.

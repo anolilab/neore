@@ -20382,7 +20382,7 @@ msgid "Loading repositories…"
 msgstr "リポジトリを読み込んでいます…"
 
 #: src/features/settings/components/personalization/retired-memories.tsx:149
-#: src/features/settings/components/personalization/retired-memories.tsx:276
+#: src/features/settings/components/personalization/retired-memories.tsx:277
 msgid "Loading retired memories…"
 msgstr "使われなくなったメモリを読み込んでいます…"
 
@@ -21399,7 +21399,7 @@ msgstr "メモリ"
 msgid "Memories"
 msgstr "メモリ"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:345
+#: src/features/settings/components/personalization/retired-memories.tsx:346
 msgid "Memories the AI stopped using, and why. Bring one back to use it again."
 msgstr "AI が使わなくなったメモリとその理由です。元に戻すと再び使われます。"
 
@@ -21430,7 +21430,7 @@ msgstr "メモリ"
 msgid "Memory — what the agent keeps across chats"
 msgstr "メモリ — エージェントがチャットをまたいで保持する内容"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:310
+#: src/features/settings/components/personalization/retired-memories.tsx:311
 msgid "Memory brought back."
 msgstr "メモリを元に戻しました。"
 
@@ -23818,7 +23818,7 @@ msgstr "“{searchTerm}” の結果が見つかりません"
 msgid "No results found."
 msgstr "結果が見つかりません。"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:175
+#: src/features/settings/components/personalization/retired-memories.tsx:176
 msgid "No retired memories."
 msgstr "使われなくなったメモリはありません。"
 
@@ -29674,12 +29674,12 @@ msgstr "保持期間を {hours} 時間に更新しました"
 msgid "Retired (reason not recorded)"
 msgstr "使用停止（理由は記録されていません）"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:329
+#: src/features/settings/components/personalization/retired-memories.tsx:330
 msgid "Retired memories"
 msgstr "使われなくなったメモリ"
 
 #: src/features/settings/components/personalization/retired-memories.tsx:157
-#: src/features/settings/components/personalization/retired-memories.tsx:281
+#: src/features/settings/components/personalization/retired-memories.tsx:282
 msgid "Retired memories could not be loaded."
 msgstr "使われなくなったメモリを読み込めませんでした。"
 
@@ -31926,7 +31926,7 @@ msgid "Show less of the instructions for \"{title}\""
 msgstr "「{title}」の指示を折りたたむ"
 
 #: src/features/chat/pins/pin-item.tsx:214
-#: src/features/settings/components/personalization/retired-memories.tsx:276
+#: src/features/settings/components/personalization/retired-memories.tsx:277
 msgid "Show more"
 msgstr "さらに表示"
 

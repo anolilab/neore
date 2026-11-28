@@ -20382,7 +20382,7 @@ msgid "Loading repositories…"
 msgstr "Wczytywanie repozytoriów…"
 
 #: src/features/settings/components/personalization/retired-memories.tsx:149
-#: src/features/settings/components/personalization/retired-memories.tsx:276
+#: src/features/settings/components/personalization/retired-memories.tsx:277
 msgid "Loading retired memories…"
 msgstr "Wczytywanie wycofanych wspomnień…"
 
@@ -21399,7 +21399,7 @@ msgstr "wspomnienia"
 msgid "Memories"
 msgstr "Wspomnienia"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:345
+#: src/features/settings/components/personalization/retired-memories.tsx:346
 msgid "Memories the AI stopped using, and why. Bring one back to use it again."
 msgstr "Wspomnienia, których AI już nie używa, i powód. Przywróć jedno, aby znów było używane."
 
@@ -21430,7 +21430,7 @@ msgstr "Pamięć"
 msgid "Memory — what the agent keeps across chats"
 msgstr "Pamięć — co agent zapamiętuje między czatami"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:310
+#: src/features/settings/components/personalization/retired-memories.tsx:311
 msgid "Memory brought back."
 msgstr "Wspomnienie przywrócone."
 
@@ -23818,7 +23818,7 @@ msgstr "Nie znaleziono wyników dla „{searchTerm}”"
 msgid "No results found."
 msgstr "Nie znaleziono wyników."
 
-#: src/features/settings/components/personalization/retired-memories.tsx:175
+#: src/features/settings/components/personalization/retired-memories.tsx:176
 msgid "No retired memories."
 msgstr "Brak wycofanych wspomnień."
 
@@ -29674,12 +29674,12 @@ msgstr "Zmieniono okres przechowywania na {hours} godz."
 msgid "Retired (reason not recorded)"
 msgstr "Wycofane (powód nie został zapisany)"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:329
+#: src/features/settings/components/personalization/retired-memories.tsx:330
 msgid "Retired memories"
 msgstr "Wycofane wspomnienia"
 
 #: src/features/settings/components/personalization/retired-memories.tsx:157
-#: src/features/settings/components/personalization/retired-memories.tsx:281
+#: src/features/settings/components/personalization/retired-memories.tsx:282
 msgid "Retired memories could not be loaded."
 msgstr "Nie udało się wczytać wycofanych wspomnień."
 
@@ -31926,7 +31926,7 @@ msgid "Show less of the instructions for \"{title}\""
 msgstr "Pokaż mniej instrukcji zadania „{title}”"
 
 #: src/features/chat/pins/pin-item.tsx:214
-#: src/features/settings/components/personalization/retired-memories.tsx:276
+#: src/features/settings/components/personalization/retired-memories.tsx:277
 msgid "Show more"
 msgstr "Pokaż więcej"
 

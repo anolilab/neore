@@ -740,8 +740,8 @@ export const reembedRewordedMemory = async (ctx: MutationCtx, memoryId: Id<"memo
 };
 
 /**
- * Ends a row's life as a current memory: `supersededBy` points at what replaced it (itself, for a decay, an expiry or a
- * compression), `retiredReason` and `retiredAt` say why and when (Memory settings shows them), and its vector goes in the same write, so a retired row never takes a slot in a meaning search. The row
+ * Ends a row's life as a current memory: `supersededBy` points at what replaced it (the summary, for a compression;
+ * itself, for a decay or an expiry), `retiredReason` and `retiredAt` say why and when (Memory settings shows them), and its vector goes in the same write, so a retired row never takes a slot in a meaning search. The row
  * stays as history. The vector delete is a row delete the vector sync follows after commit; a failure of it is logged,
  * recorded in `memoryCleanups` in this write and retried (`deleteMemoryVector`), and never undoes the retirement. Nothing
  * here swallows an error: a write that cannot even record the pending delete fails whole, so the row keeps its `embeddingId`.
@@ -888,7 +888,7 @@ const eraseOlderVersions = async (
             .query("memories")
             .withIndex("by_userId_supersededBy", (q) => q.eq("userId", userId).eq("supersededBy", id))
             .take(budget + 2);
-        // A row retired by itself (decay, expiry, compression) is its own `supersededBy`, never someone's older version. It
+        // A row retired by itself (decay, expiry, a compression that saved nothing) is its own `supersededBy`, never someone's older version. It
         // can take one slot of the read, so the read is one longer: what is left after it still shows whether more follow.
         const rows = older.filter((row) => row._id !== id);
 
@@ -1598,11 +1598,32 @@ export const saveMemoryBatch = internalMutation
             }
         }
 
-        // The originals are retired by the same write. Each points at itself: `supersededBy` is its own id when compression retired it.
+        // The originals are retired by the same write, each pointing at the summary that names it as a source (else the
+        // first one saved): deleting or forgetting that summary then erases them with it, as older versions
+        // (`eraseOlderVersions`). Only a compression that saved nothing leaves an original pointing at itself.
         const compressedFrom = args.compressedFrom ?? [];
+        const summaryOf = new Map<string, Id<"memories">>();
+
+        for (const [index, mem] of args.memories.entries()) {
+            const saved = memoryIds[index];
+
+            if (typeof saved !== "string") {
+                continue;
+            }
+
+            const named = mem.evidenceFrom ?? [];
+
+            for (const source of named) {
+                if (!summaryOf.has(source.id as string)) {
+                    summaryOf.set(source.id as string, saved);
+                }
+            }
+        }
+
+        const firstSaved = memoryIds.find((saved): saved is Id<"memories"> => typeof saved === "string");
 
         for (const id of compressedFrom) {
-            await supersedeMemory(ctx, id, id, now, "compressed");
+            await supersedeMemory(ctx, id, summaryOf.get(id as string) ?? firstSaved ?? id, now, "compressed");
         }
 
         return memoryIds;

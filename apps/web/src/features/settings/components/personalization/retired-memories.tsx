@@ -172,7 +172,8 @@ const RetiredPage: FC<RetiredPageProps> = ({ cursor, focusFirst, onBroughtBack, 
                     ))}
                 </ul>
             )}
-            {cursor === null && data.page.length === 0 && <p className="text-muted-foreground text-xs">{t`No retired memories.`}</p>}
+            {/* Rows the server keeps back can leave a page empty with more after it: only an empty last page means none. */}
+            {cursor === null && data.page.length === 0 && data.isDone && <p className="text-muted-foreground text-xs">{t`No retired memories.`}</p>}
         </>
     );
 };

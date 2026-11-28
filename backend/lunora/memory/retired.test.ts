@@ -9,7 +9,7 @@ import type { Id } from "../_generated/dataModel";
 import { memoryLogger } from "../lib/logger";
 import schema from "../schema";
 import { getThreadMemoriesForCompression } from "./compress";
-import { saveMemoryBatch } from "./functions";
+import { deleteMemory, deleteMemoryRows, saveMemoryBatch } from "./functions";
 import { applyReflectionOps, loadReflectionInputs } from "./reflection";
 import { planReflection, type ReflectionMemory, RESTORED_PROTECTION_MS, splitExpired } from "./reflection-logic";
 import { bringBackMemory, BROUGHT_BACK_CONFIDENCE, currentSuccessor, listRetiredMemories, successorCache } from "./retired";
@@ -120,11 +120,11 @@ afterEach(() => {
 describe("listRetiredMemories", () => {
     it("lists only the caller's retired rows, newest retirement first, past the first page", async () => {
         for (let index = 0; index < 30; index += 1) {
-            await retired(`old fact ${String(index)}`, 1000 + index);
+            await retired(`old fact ${String(index)}`, 1000 + index, { reason: "decayed" });
             await active(`current fact ${String(index)}`);
         }
 
-        await retired("someone else's fact", 5000, { userId: OTHER });
+        await retired("someone else's fact", 5000, { reason: "decayed", userId: OTHER });
 
         const first = await list(OWNER, null, 20);
 
@@ -144,7 +144,8 @@ describe("listRetiredMemories", () => {
         const next = await active("likes green tea");
 
         await retired("likes tea", 2000, { by: next, reason: "revised" });
-        await retired("has a cold", 1000);
+        // Retired before reasons were kept, into a row that replaced it.
+        await retired("has a cold", 1000, { by: await active("had a cold last week") });
 
         const { page } = await list();
         const [revised, legacy] = page;
@@ -152,7 +153,64 @@ describe("listRetiredMemories", () => {
         expect(revised).toMatchObject({ memory: "likes tea", retiredReason: "revised", successor: "likes green tea" });
         expect(legacy?.memory).toBe("has a cold");
         expect(legacy?.retiredReason).toBeUndefined();
-        expect(legacy?.successor).toBeUndefined();
+        expect(legacy?.successor).toBe("had a cold last week");
+    });
+
+    it("never lists a row retired by itself with no reason, and refuses to bring it back", async () => {
+        // It may be a compression's source whose summary was deleted: nothing ties it to that summary.
+        const legacy = await retired("has a cold", 1000);
+
+        const { page } = await list();
+
+        expect(page).toHaveLength(0);
+        await expect(as(OWNER).mutation(bringBackMemory as never, { memoryId: legacy } as never)).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    });
+});
+
+describe("a deleted compression summary", () => {
+    /** Compresses two active rows into one summary and returns the summary and its sources. */
+    const compressed = async (): Promise<{ sources: Id<"memories">[]; summary: Id<"memories"> }> => {
+        const sources = [await active("likes tea"), await active("likes coffee")];
+        const [summary] = (await run(
+            async (ctx) =>
+                await ctx.runMutation(
+                    saveMemoryBatch as never,
+                    { compressedFrom: sources, memories: [{ memory: "likes hot drinks", type: "preference", userId: OWNER }] } as never,
+                ),
+        )) as Id<"memories">[];
+
+        return { sources, summary: summary as Id<"memories"> };
+    };
+
+    it("takes its sources with it when deleted in settings: none is listed, and none can be brought back", async () => {
+        const { sources, summary } = await compressed();
+
+        await as(OWNER).mutation(deleteMemory as never, { memoryId: summary } as never);
+
+        const { page } = await list();
+
+        expect(page).toHaveLength(0);
+
+        for (const source of sources) {
+            await expect(as(OWNER).mutation(bringBackMemory as never, { memoryId: source } as never)).rejects.toMatchObject({ code: "NOT_FOUND" });
+        }
+    });
+
+    it("takes its sources with it when forgotten (the forget tool's delete)", async () => {
+        const { sources, summary } = await compressed();
+
+        await run(async (ctx) => {
+            const row = await ctx.db.get("memories", summary);
+
+            await deleteMemoryRows(ctx as never, [row] as never, OWNER);
+        });
+
+        const rows = await Promise.all(sources.map(async (source) => await rowOf(source)));
+
+        const { page } = await list();
+
+        expect(rows).toStrictEqual([null, null]);
+        expect(page).toHaveLength(0);
     });
 });
 
@@ -210,7 +268,7 @@ describe("bringBackMemory", () => {
 
     it("protects a compressed memory it brings back: the merged row stays, and reflection leaves the restored one alone for 30 days", async () => {
         const merged = await active("likes hot drinks, tea and coffee");
-        const old = await retired("likes hot drinks, tea and coffee every day", 2000, { reason: "compressed" });
+        const old = await retired("likes hot drinks, tea and coffee every day", 2000, { by: merged, reason: "compressed" });
 
         const offered = await list();
 
@@ -230,7 +288,7 @@ describe("bringBackMemory", () => {
 
     it("keeps a restored memory out of the next compression of its chat, and out of one planned before it came back", async () => {
         const threadId = await run(async (ctx) => await ctx.db.insert("threads", { userId: OWNER } as never));
-        const old = await retired("likes tea", 2000, { reason: "compressed" });
+        const old = await retired("likes tea", 2000, { by: await active("likes hot drinks"), reason: "compressed" });
 
         await run(async (ctx) => {
             await ctx.db.patch("memories", old, { source: "auto", threadId });
@@ -651,7 +709,7 @@ describe("bringBackMemory", () => {
     });
 
     it("saves nothing of a compression when a source was brought back while it was written", async () => {
-        const old = await retired("likes tea", 2000, { reason: "compressed" });
+        const old = await retired("likes tea", 2000, { by: await active("likes hot drinks"), reason: "compressed" });
         const other = await active("likes coffee");
 
         await as(OWNER).mutation(bringBackMemory as never, { memoryId: old } as never);

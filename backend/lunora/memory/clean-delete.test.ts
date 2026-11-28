@@ -157,7 +157,8 @@ describe("a retired row loses its vector", () => {
         )) as Id<"memories">[];
 
         expect(saved).toBeDefined();
-        expect(await supersededByOf(a.memoryId)).toBe(a.memoryId);
+        // Each original points at the summary it went into, so deleting the summary erases it with it.
+        expect(await supersededByOf(a.memoryId)).toBe(saved);
         expect(await rowOf(a.memoryId)).toMatchObject({ retiredReason: "compressed" });
         expect(await vectorExists(a.embeddingId)).toBe(false);
         expect(await vectorExists(b.embeddingId)).toBe(false);
