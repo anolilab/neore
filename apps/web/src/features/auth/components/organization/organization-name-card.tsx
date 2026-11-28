@@ -105,11 +105,7 @@ const OrganizationNameForm = ({ className, classNames, ...properties }: Settings
                     {...properties}
                 >
                     <CardContent className={classNames?.content}>
-                        <SettingsFieldRow
-                            description={t`Change your organization's display name`}
-                            instructions={t`This is how your organization appears to members`}
-                            title={t`Organization Name`}
-                        >
+                        <SettingsFieldRow description={t`Change your organization's display name`} title={t`Organization Name`}>
                             {isPending ? (
                                 <Skeleton className={cn("h-9 w-full", classNames?.skeleton)} />
                             ) : (
@@ -130,6 +126,7 @@ const OrganizationNameForm = ({ className, classNames, ...properties }: Settings
                                                     value={field.state.value}
                                                 />
                                             </field.FormControl>
+                                            <field.FormDescription className="text-xs">{t`This is how your organization appears to members`}</field.FormDescription>
 
                                             <field.FormMessage className={classNames?.error} />
                                         </field.FormItem>
@@ -154,11 +151,7 @@ const OrganizationNameCard = ({ className, classNames, ...properties }: Settings
         return (
             <SettingsCard actionLabel={t`Save`} className={className} classNames={hideCardHeader(classNames)} isPending {...properties}>
                 <CardContent className={classNames?.content}>
-                    <SettingsFieldRow
-                        description={t`Change your organization's display name`}
-                        instructions={t`This is how your organization appears to members`}
-                        title={t`Organization Name`}
-                    >
+                    <SettingsFieldRow description={t`Change your organization's display name`} title={t`Organization Name`}>
                         <Skeleton className={cn("h-9 w-full", classNames?.skeleton)} />
                     </SettingsFieldRow>
                 </CardContent>
