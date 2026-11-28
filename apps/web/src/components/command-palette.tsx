@@ -670,7 +670,7 @@ const GlobalCommandPaletteContent: FC<GlobalCommandPaletteContentProps> = ({ isM
                 icon: <Keyboard className="size-4" />,
                 label: t`Keyboard shortcuts`,
                 onClick: handleOpenKeyboardShortcuts,
-                shortcut: "?",
+                // No "?" hint here: in the palette's search field the key types itself, so it would advertise a key that does not work.
                 value: "nav-keyboard-shortcuts",
             },
         ];
