@@ -43,6 +43,7 @@ import { lazy, memo, Suspense, useCallback, useEffect, useId, useMemo, useRef, u
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import TooltipIconButton from "@/features/chat/components/tooltip-icon-button";
 import { useCanvasState } from "@/features/chat/core/stores/chat-ui-store";
+import DocumentPinButton from "@/features/chat/pins/document-pin-button";
 import OpenAsPageButton from "@/features/pages/components/open-as-page-button";
 import { trackEvent } from "@/lib/analytics";
 import { useCRPC } from "@/lib/lunora/crpc";
@@ -804,6 +805,14 @@ const CanvasPanel: FC<CanvasPanelProps> = memo(({ className }) => {
                     )}
                     {/* A page is made on the caller's own shard, so the button shows only where the document is stored there: the author's own thread. */}
                     {document?.kind === "text" && isAuthor && document.ownsThread === true && !isStreaming && <OpenAsPageButton documentId={document._id} />}
+                    {document && (
+                        <DocumentPinButton
+                            documentId={document._id}
+                            documentKind={document.kind}
+                            isStreaming={isStreaming}
+                            threadId={canvasThreadId || undefined}
+                        />
+                    )}
                     <TooltipIconButton onClick={handleCopy} tooltip={t`Copy content`}>
                         {isCopied ? <CheckIcon className="size-4" /> : <CopyIcon className="size-4" />}
                     </TooltipIconButton>
