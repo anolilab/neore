@@ -146,8 +146,12 @@ fn write_message(stdin: &Mutex<ChildStdin>, message: &Value) -> Result<(), Strin
     stdin
         .write_all(line.as_bytes())
         .and_then(|()| stdin.flush())
-        .map_err(|error| format!("the server closed its input: {error}"))
+        .map_err(|error| format!("{CLOSED_INPUT}: {error}"))
 }
+
+/// The error a write to a bridge that already closed its input gives. The write failed, so the server never read the
+/// call; `McpManager::with` may send it to a replacement, like a session that ended.
+const CLOSED_INPUT: &str = "the server closed its input";
 
 /// The error `neore-host mcp-bridge` answers a call with once the HTTP server ended the session. The server never ran
 /// that call, so `McpManager::with` stops the bridge and sends the call once more to a new one (a new session).
@@ -752,9 +756,11 @@ impl McpManager {
         let process = self.process(config, policy)?;
         let first = work(&mut process.lock().unwrap());
 
-        let session_gone = matches!(&first, Err(error) if error == SESSION_GONE);
+        // The server never ran the call when its session ended or its input was already closed: only then may the call
+        // go to a replacement.
+        let never_ran = matches!(&first, Err(error) if error == SESSION_GONE || error.starts_with(CLOSED_INPUT));
 
-        if first.is_ok() || (!session_gone && process.lock().unwrap().is_alive()) {
+        if first.is_ok() || (!never_ran && process.lock().unwrap().is_alive()) {
             return first;
         }
 
@@ -773,7 +779,7 @@ impl McpManager {
                 // A call that waited on the same server meanwhile replaced it: this one goes to the replacement, but
                 // only if the session ended (the server never ran it) and it was started from the same settings.
                 // Never put back what an edit took away, and never send again a call that may have run.
-                Some(current) if session_gone => {
+                Some(current) if never_ran => {
                     let replacement = current.clone();
                     let same = {
                         let running = replacement.lock().unwrap_or_else(PoisonError::into_inner);
