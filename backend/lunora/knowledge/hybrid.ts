@@ -16,7 +16,11 @@
  * term frequency, so a natural-language question would match nothing. We
  * therefore issue one single-term search per salient query term and re-rank the
  * union here with BM25 (`scoreKeywordCandidates`).
+ *
+ * Terms are split as the index splits them (`lib/search-tokens.ts`), so `ёж` is looked up as the `ёж` it stores and
+ * a Han, kana or Hangul run as its overlapping pairs.
  */
+import { searchTokensOf } from "../lib/search-tokens";
 
 /** Standard RRF constant (Cormack et al., 2009). Larger k flattens rank differences. */
 export const RRF_K = 60;
@@ -27,20 +31,7 @@ export const MAX_KEYWORD_TERMS = 6;
 const BM25_K1 = 1.2;
 const BM25_B = 0.75;
 
-const TOKEN_RE = /[\p{L}\p{N}]+/gu;
 const DIGIT_RE = /\p{N}/u;
-const COMBINING_MARKS_RE = /[\u{300}-\u{36F}]/gu;
-
-/**
- * Lowercases, strips diacritics and splits on anything that is not a letter or
- * number — the same token boundaries Lunora's search tokenizer uses, so a term
- * we extract is a term the index can hold.
- */
-export const tokenize = (text: string): string[] => {
-    const normalized = text.normalize("NFD").replaceAll(COMBINING_MARKS_RE, "").normalize("NFC").toLowerCase();
-
-    return normalized.match(TOKEN_RE) ?? [];
-};
 
 /**
  * English + German function words. The FTS5 index itself keeps stopwords (the
@@ -57,7 +48,7 @@ const STOPWORDS = new Set<string>(
     )
         .split(" ")
         // Through the tokenizer, so "für" is stored as the "fur" a query produces.
-        .flatMap((word) => tokenize(word)),
+        .flatMap((word) => searchTokensOf(word)),
 );
 
 /**
@@ -67,11 +58,11 @@ const STOPWORDS = new Set<string>(
  * search is worst at, so they lead; then longer terms before shorter ones.
  * Single characters are dropped unless numeric.
  */
-export const extractKeywordTerms = (query: string, maxTerms: number = MAX_KEYWORD_TERMS, tokenizeWith: (text: string) => string[] = tokenize): string[] => {
+export const extractKeywordTerms = (query: string, maxTerms: number = MAX_KEYWORD_TERMS): string[] => {
     const seen = new Set<string>();
     const terms: { hasDigit: boolean; position: number; term: string }[] = [];
 
-    for (const [position, token] of tokenizeWith(query).entries()) {
+    for (const [position, token] of searchTokensOf(query).entries()) {
         if (seen.has(token) || STOPWORDS.has(token)) {
             continue;
         }
@@ -133,17 +124,16 @@ export interface KeywordTermHits<T extends KeywordCandidate = KeywordCandidate> 
  * wins so IDF never goes negative.
  *
  * Term frequency is floored at 1: the index returned the chunk for that term, so
- * it matches even where our tokenizer disagrees with the index (e.g. CJK bigrams).
- * `tokenize` and `wholeTokens` let a caller with its own tokens count only whole
- * matches, and `documentFrequency` gives a term's row count when the hits are a
- * cut of them; knowledge uses none of them.
+ * it matches even where a prefix match finds no whole token. `wholeTokens` counts
+ * only whole matches, and `documentFrequency` gives a term's row count when the
+ * hits are a cut of them; knowledge uses neither.
  */
 export const scoreKeywordCandidates = <T extends KeywordCandidate>(
     termHits: KeywordTermHits<T>[],
     corpusSize: number,
-    options: { documentFrequency?: (term: string) => number | undefined; tokenize?: (text: string) => string[]; wholeTokens?: boolean } = {},
+    options: { documentFrequency?: (term: string) => number | undefined; wholeTokens?: boolean } = {},
 ): { candidate: T; score: number }[] => {
-    const { documentFrequency, tokenize: tokenizeWith = tokenize, wholeTokens = false } = options;
+    const { documentFrequency, wholeTokens = false } = options;
     const candidates = new Map<string, { candidate: T; matchedTerms: Set<string>; tokens: string[] }>();
 
     for (const { hits, term } of termHits) {
@@ -151,7 +141,7 @@ export const scoreKeywordCandidates = <T extends KeywordCandidate>(
             let entry = candidates.get(hit.id);
 
             if (!entry) {
-                entry = { candidate: hit, matchedTerms: new Set(), tokens: tokenizeWith(hit.content) };
+                entry = { candidate: hit, matchedTerms: new Set(), tokens: searchTokensOf(hit.content) };
                 candidates.set(hit.id, entry);
             }
 
