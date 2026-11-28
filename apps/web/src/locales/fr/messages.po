@@ -5784,7 +5784,7 @@ msgstr "Utilisez vos propres jetons de bot pour l’intégration de messagerie T
 msgid "Bring Your Own Keys (BYOK)"
 msgstr "Vos propres clés (BYOK)"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:109
+#: src/features/settings/components/personalization/retired-memories.tsx:113
 msgid "Bringing back…"
 msgstr "Rétablissement…"
 
@@ -8561,7 +8561,7 @@ msgstr "contient"
 msgid "Contains"
 msgstr "Contient"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:87
+#: src/features/settings/components/personalization/retired-memories.tsx:91
 msgid "Contains only a secret, can't be restored"
 msgstr "Ne contient qu’un secret, impossible de le rétablir"
 
@@ -19821,7 +19821,7 @@ msgid "Learn more about MCP"
 msgstr "En savoir plus sur MCP"
 
 #. placeholder {0}: memory.botName
-#: src/features/settings/components/personalization/retired-memories.tsx:91
+#: src/features/settings/components/personalization/retired-memories.tsx:95
 msgid "Learned by {0}"
 msgstr "Appris par {0}"
 
@@ -20455,8 +20455,8 @@ msgstr "Chargement des projets…"
 msgid "Loading repositories…"
 msgstr "Chargement des dépôts…"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:149
-#: src/features/settings/components/personalization/retired-memories.tsx:277
+#: src/features/settings/components/personalization/retired-memories.tsx:153
+#: src/features/settings/components/personalization/retired-memories.tsx:281
 msgid "Loading retired memories…"
 msgstr "Chargement des souvenirs retirés…"
 
@@ -21472,7 +21472,7 @@ msgstr "souvenirs"
 msgid "Memories"
 msgstr "Souvenirs"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:346
+#: src/features/settings/components/personalization/retired-memories.tsx:350
 msgid "Memories the AI stopped using, and why. Bring one back to use it again."
 msgstr "Les souvenirs que l’IA n’utilise plus, et pourquoi. Rétablissez-en un pour qu’elle l’utilise à nouveau."
 
@@ -21503,7 +21503,7 @@ msgstr "Mémoire"
 msgid "Memory — what the agent keeps across chats"
 msgstr "Mémoire — ce que l’agent retient d’une conversation à l’autre"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:311
+#: src/features/settings/components/personalization/retired-memories.tsx:315
 msgid "Memory brought back."
 msgstr "Souvenir rétabli."
 
@@ -23903,7 +23903,7 @@ msgstr "Aucun résultat trouvé pour « {searchTerm} »"
 msgid "No results found."
 msgstr "Aucun résultat trouvé."
 
-#: src/features/settings/components/personalization/retired-memories.tsx:176
+#: src/features/settings/components/personalization/retired-memories.tsx:180
 msgid "No retired memories."
 msgstr "Aucun souvenir retiré."
 
@@ -24394,7 +24394,7 @@ msgid "now"
 msgstr "maintenant"
 
 #. placeholder {0}: memory.successor
-#: src/features/settings/components/personalization/retired-memories.tsx:93
+#: src/features/settings/components/personalization/retired-memories.tsx:97
 msgid "Now remembered as: {0}"
 msgstr "Désormais retenu ainsi : {0}"
 
@@ -29792,12 +29792,12 @@ msgstr "Durée de conservation mise à jour : {hours} heures"
 msgid "Retired (reason not recorded)"
 msgstr "Retiré (raison non enregistrée)"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:330
+#: src/features/settings/components/personalization/retired-memories.tsx:334
 msgid "Retired memories"
 msgstr "Souvenirs retirés"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:157
-#: src/features/settings/components/personalization/retired-memories.tsx:282
+#: src/features/settings/components/personalization/retired-memories.tsx:161
+#: src/features/settings/components/personalization/retired-memories.tsx:286
 msgid "Retired memories could not be loaded."
 msgstr "Impossible de charger les souvenirs retirés."
 
@@ -32070,7 +32070,7 @@ msgid "Show less of the instructions for \"{title}\""
 msgstr "Afficher moins des instructions de « {title} »"
 
 #: src/features/chat/pins/pin-item.tsx:214
-#: src/features/settings/components/personalization/retired-memories.tsx:277
+#: src/features/settings/components/personalization/retired-memories.tsx:281
 msgid "Show more"
 msgstr "Afficher plus"
 
@@ -36863,7 +36863,7 @@ msgstr "Cet identifiant a été modifié ailleurs. Rechargez la page pour le voi
 msgid "This machine is not ready yet."
 msgstr "Cette machine n’est pas encore prête."
 
-#: src/features/settings/components/personalization/retired-memories.tsx:114
+#: src/features/settings/components/personalization/retired-memories.tsx:118
 msgid "This memory could not be brought back. Please try again in a moment."
 msgstr "Impossible de rétablir ce souvenir. Veuillez réessayer dans un instant."
 
@@ -38034,7 +38034,7 @@ msgstr "Essayez d’ajuster vos termes de recherche."
 #: src/features/projects/components/repo-rule-file-import.tsx:183
 #: src/features/settings/components/chat/default-models-settings.tsx:467
 #: src/features/settings/components/personalization/memory-file-import.tsx:473
-#: src/features/settings/components/personalization/retired-memories.tsx:158
+#: src/features/settings/components/personalization/retired-memories.tsx:162
 #: src/features/tasks/components/task-form-dialog.tsx:459
 #: src/features/vault/components/site-logins.tsx:480
 #: src/features/vault/components/site-logins.tsx:612
