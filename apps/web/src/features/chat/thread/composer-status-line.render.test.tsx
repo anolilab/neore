@@ -51,19 +51,13 @@ vi.mock("@/lib/lunora/crpc", () => {
         },
     };
 });
-vi.mock("@/features/chat/core/hooks/use-current-model", () => {
-    return { default: () => "custom:ollama/llama" };
-});
-vi.mock("@/features/local-models/hooks/use-local-model-turn", () => {
-    return { useLocalModelTarget: () => (env.local ? { baseUrl: "http://localhost:11434", modelId: "llama" } : undefined) };
-});
 vi.mock("@/features/admin/hooks/use-is-impersonating", () => {
     return { useImpersonating: () => env.impersonating };
 });
 vi.mock("@/features/chat/core/context/chat-context", () => {
     return {
         useChatIsStreaming: () => {
-            return { sseStreamState: undefined };
+            return { isLocalModel: env.local, sseStreamState: undefined };
         },
         useChatThread: () => {
             return { threadId: THREAD_ID };

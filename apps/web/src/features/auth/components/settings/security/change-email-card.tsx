@@ -142,11 +142,7 @@ const ChangeEmailCard = ({ className, classNames, ...properties }: SettingsCardP
                         {...properties}
                     >
                         <CardContent className={classNames?.content}>
-                            <SettingsFieldRow
-                                description={t`Update your account email address`}
-                                instructions={credentialBlock.reason ?? t`Enter your new email address below`}
-                                title={t`Email Address`}
-                            >
+                            <SettingsFieldRow description={t`Update your account email address`} title={t`Email Address`}>
                                 {isPending ? (
                                     <Skeleton className={cn("h-9 w-full", classNames?.skeleton)} />
                                 ) : (
@@ -168,6 +164,9 @@ const ChangeEmailCard = ({ className, classNames, ...properties }: SettingsCardP
                                                         value={field.state.value}
                                                     />
                                                 </field.FormControl>
+                                                <field.FormDescription className="text-xs">
+                                                    {credentialBlock.reason ?? t`Enter your new email address below`}
+                                                </field.FormDescription>
 
                                                 <field.FormMessage className={classNames?.error} />
                                             </field.FormItem>
