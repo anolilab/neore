@@ -189,6 +189,9 @@ const RetiredPages: FC<RetiredPagesProps> = ({ onBroughtBack }) => {
     const [cursors, setCursors] = useState<(string | null)[]>([null]);
     const [loadingMore, setLoadingMore] = useState(false);
     const [loadMoreFailed, setLoadMoreFailed] = useState(false);
+    // Whether "Show more" still held focus when the page it read arrived: only then does focus follow into that page.
+    const [focusNewPage, setFocusNewPage] = useState(false);
+    const moreRef = useRef<HTMLButtonElement>(null);
     const optionsFor = (cursor: string | null) =>
         crpc.memory.retired.listRetiredMemories.queryOptions({ paginationOpts: { cursor, numItems: PAGE_SIZE } }, { live: false });
     // The last page as its own component read it: only a reader of the cache here, never a second request.
@@ -210,6 +213,12 @@ const RetiredPages: FC<RetiredPagesProps> = ({ onBroughtBack }) => {
     const loadMore = async (cursor: string): Promise<void> => {
         setLoadingMore(true);
         setLoadMoreFailed(false);
+        // A copy read before the list started over (a delete, a bring-back) may still be in the cache and fresh by its
+        // stale time: it goes, so this one read is of the list as it is now.
+        queryClient.removeQueries({
+            exact: true,
+            queryKey: crpc.memory.retired.listRetiredMemories.queryKey({ paginationOpts: { cursor, numItems: PAGE_SIZE } }),
+        });
 
         const read = await queryClient
             .fetchQuery(optionsFor(cursor))
@@ -220,6 +229,8 @@ const RetiredPages: FC<RetiredPagesProps> = ({ onBroughtBack }) => {
         setLoadMoreFailed(!read);
 
         if (read) {
+            // A person who moved on while it loaded keeps their place.
+            setFocusNewPage(document.activeElement === moreRef.current);
             setCursors((previous) => [...previous, cursor]);
         }
     };
@@ -232,7 +243,7 @@ const RetiredPages: FC<RetiredPagesProps> = ({ onBroughtBack }) => {
                 <RetiredPage
                     cursor={cursor}
                     // The page "Show more" read last, once no further page is left to offer.
-                    focusFirst={index > 0 && index === lastIndex && next === null}
+                    focusFirst={focusNewPage && index > 0 && index === lastIndex && next === null}
                     key={cursor ?? "first"}
                     onBroughtBack={handleBroughtBack}
                     readOnMount={index === 0}
@@ -245,6 +256,7 @@ const RetiredPages: FC<RetiredPagesProps> = ({ onBroughtBack }) => {
                     disabled={loadingMore}
                     focusableWhenDisabled
                     onClick={async () => await loadMore(next)}
+                    ref={moreRef}
                     size="sm"
                     variant="ghost"
                 >

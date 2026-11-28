@@ -66,6 +66,7 @@ How a memory stops being current, and how the person brings it back (`backend/lu
   skipped or repeated. Focus goes to the section's visible toggle once the row's button is gone. "Show more" sits below
   the pages, reads the next page once (the page mounts on that answer; only the first page reads again on mount), and
   stays mounted (busy) while it loads, so keyboard focus stays on it; when the last page
-  arrives and the button goes, focus moves to that page's first row with a button, or to its last row when none has one (only secret-only rows).
+  arrives and the button goes, focus moves to that page's first row with a button, or to its last row when none has one (only secret-only rows); only while "Show more" still held focus when the page
+  arrived, so a person who moved on while it loaded keeps their place.
 - It works with memory off, like edit and delete: it is the person's own data. The settings section sits with the
   memory list, which shows only while memory is on.

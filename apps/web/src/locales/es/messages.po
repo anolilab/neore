@@ -20382,7 +20382,7 @@ msgid "Loading repositories…"
 msgstr "Cargando repositorios…"
 
 #: src/features/settings/components/personalization/retired-memories.tsx:144
-#: src/features/settings/components/personalization/retired-memories.tsx:251
+#: src/features/settings/components/personalization/retired-memories.tsx:260
 msgid "Loading retired memories…"
 msgstr "Cargando recuerdos retirados…"
 
@@ -21399,7 +21399,7 @@ msgstr "recuerdos"
 msgid "Memories"
 msgstr "Recuerdos"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:311
+#: src/features/settings/components/personalization/retired-memories.tsx:320
 msgid "Memories the AI stopped using, and why. Bring one back to use it again."
 msgstr "Recuerdos que la IA dejó de usar, y por qué. Recupera uno para volver a usarlo."
 
@@ -21430,7 +21430,7 @@ msgstr "Memoria"
 msgid "Memory — what the agent keeps across chats"
 msgstr "Memoria: lo que el agente guarda entre chats"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:285
+#: src/features/settings/components/personalization/retired-memories.tsx:294
 msgid "Memory brought back."
 msgstr "Recuerdo recuperado."
 
@@ -29674,12 +29674,12 @@ msgstr "Periodo de retención actualizado a {hours} horas"
 msgid "Retired (reason not recorded)"
 msgstr "Retirado (motivo no registrado)"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:303
+#: src/features/settings/components/personalization/retired-memories.tsx:312
 msgid "Retired memories"
 msgstr "Recuerdos retirados"
 
 #: src/features/settings/components/personalization/retired-memories.tsx:152
-#: src/features/settings/components/personalization/retired-memories.tsx:256
+#: src/features/settings/components/personalization/retired-memories.tsx:265
 msgid "Retired memories could not be loaded."
 msgstr "No se pudieron cargar los recuerdos retirados."
 
@@ -31926,7 +31926,7 @@ msgid "Show less of the instructions for \"{title}\""
 msgstr "Mostrar menos de las instrucciones de «{title}»"
 
 #: src/features/chat/pins/pin-item.tsx:214
-#: src/features/settings/components/personalization/retired-memories.tsx:251
+#: src/features/settings/components/personalization/retired-memories.tsx:260
 msgid "Show more"
 msgstr "Mostrar más"
 

@@ -20382,7 +20382,7 @@ msgid "Loading repositories…"
 msgstr "正在加载仓库…"
 
 #: src/features/settings/components/personalization/retired-memories.tsx:144
-#: src/features/settings/components/personalization/retired-memories.tsx:251
+#: src/features/settings/components/personalization/retired-memories.tsx:260
 msgid "Loading retired memories…"
 msgstr "正在加载已停用的记忆…"
 
@@ -21399,7 +21399,7 @@ msgstr "记忆"
 msgid "Memories"
 msgstr "记忆"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:311
+#: src/features/settings/components/personalization/retired-memories.tsx:320
 msgid "Memories the AI stopped using, and why. Bring one back to use it again."
 msgstr "AI 不再使用的记忆及其原因。恢复后即可再次使用。"
 
@@ -21430,7 +21430,7 @@ msgstr "记忆"
 msgid "Memory — what the agent keeps across chats"
 msgstr "记忆——智能体跨聊天保留的内容"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:285
+#: src/features/settings/components/personalization/retired-memories.tsx:294
 msgid "Memory brought back."
 msgstr "记忆已恢复。"
 
@@ -29674,12 +29674,12 @@ msgstr "保留时长已更新为 {hours} 小时"
 msgid "Retired (reason not recorded)"
 msgstr "已停用（未记录原因）"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:303
+#: src/features/settings/components/personalization/retired-memories.tsx:312
 msgid "Retired memories"
 msgstr "已停用的记忆"
 
 #: src/features/settings/components/personalization/retired-memories.tsx:152
-#: src/features/settings/components/personalization/retired-memories.tsx:256
+#: src/features/settings/components/personalization/retired-memories.tsx:265
 msgid "Retired memories could not be loaded."
 msgstr "无法加载已停用的记忆。"
 
@@ -31926,7 +31926,7 @@ msgid "Show less of the instructions for \"{title}\""
 msgstr "收起“{title}”的说明"
 
 #: src/features/chat/pins/pin-item.tsx:214
-#: src/features/settings/components/personalization/retired-memories.tsx:251
+#: src/features/settings/components/personalization/retired-memories.tsx:260
 msgid "Show more"
 msgstr "展开"
 

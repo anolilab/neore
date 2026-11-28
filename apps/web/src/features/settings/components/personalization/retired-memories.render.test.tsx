@@ -263,6 +263,70 @@ describe("RetiredMemories", () => {
         expect(document.activeElement).toBe(lastRowButtons.at(-1));
     });
 
+    it("leaves focus where the person moved it while the last page loaded", async () => {
+        let release = (): void => undefined;
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the app's TypeScript lib has no Promise.withResolvers yet
+        const wait = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+
+        harness.pages = {
+            c1: { continueCursor: null, isDone: true, page: [COLD] },
+            first: { continueCursor: "c1", isDone: false, page: [TEA] },
+        };
+        harness.held = { cursor: "c1", release, wait };
+        renderList();
+        fireEvent.click(screen.getByRole("button", { name: RETIRED_HEADING }));
+
+        const more = await screen.findByRole("button", { name: "Show more" });
+
+        more.focus();
+        fireEvent.click(more);
+        await screen.findByRole("button", { name: "Loading retired memories…" });
+
+        // The person moves on to the section toggle while the page loads.
+        const toggle = screen.getByRole("button", { name: RETIRED_HEADING });
+
+        toggle.focus();
+        release();
+        await screen.findByText("Has a cold");
+
+        // eslint-disable-next-line testing-library/no-node-access -- where keyboard focus stays is what this asserts
+        expect(document.activeElement).toBe(toggle);
+    });
+
+    it("reads a later page again after the list starts over, so a memory deleted meanwhile is gone", async () => {
+        // The app's query client keeps an answer fresh for 30 seconds; this one does too.
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
+        const view = (readCount: number) => (
+            <QueryClientProvider client={client}>
+                <RetiredMemories onBroughtBack={vi.fn()} readCount={readCount} />
+            </QueryClientProvider>
+        );
+
+        harness.pages = {
+            c1: { continueCursor: null, isDone: true, page: [COLD] },
+            first: { continueCursor: "c1", isDone: false, page: [TEA] },
+        };
+
+        const { rerender } = render(view(0));
+
+        fireEvent.click(screen.getByRole("button", { name: RETIRED_HEADING }));
+        fireEvent.click(await screen.findByRole("button", { name: "Show more" }));
+        await screen.findByText("Has a cold");
+
+        // The memory behind "Has a cold" is deleted, with its older versions: the page shows the list from the start.
+        harness.pages = { ...harness.pages, c1: { continueCursor: null, isDone: true, page: [] } };
+        rerender(view(1));
+        fireEvent.click(await screen.findByRole("button", { name: "Show more" }));
+
+        await waitFor(() => {
+            expect(screen.queryByRole("button", { name: "Loading retired memories…" })).toBeNull();
+        });
+
+        expect(screen.queryByText("Has a cold")).toBeNull();
+    });
+
     it('reads each page once: "Show more" fetches the next page, and the page shows that answer', async () => {
         harness.pages = {
             c1: { continueCursor: null, isDone: true, page: [COLD] },
