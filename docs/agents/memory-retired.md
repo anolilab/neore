@@ -27,7 +27,8 @@ How a memory stops being current, and how the person brings it back (`backend/lu
   asked and the cursor stays exact) until a page has rows to show or the list ends.
 - Clear all (`clearAllUserMemories`, an action) removes every memory row that existed when it began, retired ones
   included, and the digests written by then: one `clearMemoriesBatch` write of 500 after the other, walking the rows
-  once by a cursor, until none is left, then it returns. `startedAt` is the first write's time; a memory learned
+  once by a cursor. The walk is by type, so an edit that changes a row's type can move it behind the cursor: a pass
+  that reached the end starts again from the first row, and the clear is done only once a whole pass deletes nothing. `startedAt` is the first write's time; a memory learned
   meanwhile stays. It stops early at 40 writes (the Free plan's 50 subrequests), at 20 seconds or when a write fails,
   and returns how many are left (`left`, counted within one 2,000-row read): nothing is hidden, so what it did not reach
   stays listed and in use, and the settings show the failure with "Try again", which goes on from there. A vector delete

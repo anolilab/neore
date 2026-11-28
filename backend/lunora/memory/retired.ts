@@ -348,16 +348,16 @@ export const listRetiredMemories = authQuery
         let { cursor } = options;
         let isDone = false;
         let budgetSpent = false;
+        const retiredRows = () =>
+            ctx.db
+                .query("memories")
+                .withIndex("by_userId_retiredAt", (q) => q.eq("userId", userId).gt("retiredAt", 0))
+                .order("desc");
 
         // Rows the list keeps back (`hiddenRetiredRow`) can fill a read; it reads on, within RETIRED_READS_PER_PAGE, until
         // the page has rows to show or the list ends, so a page is never empty while listable rows follow.
         for (let read = 0; read < RETIRED_READS_PER_PAGE && rows.length < numberItems && !isDone && !budgetSpent; read += 1) {
             const readFrom = cursor;
-            const retiredRows = () =>
-                ctx.db
-                    .query("memories")
-                    .withIndex("by_userId_retiredAt", (q) => q.eq("userId", userId).gt("retiredAt", 0))
-                    .order("desc");
             // Only the rows still missing: a read of k rows shows at most k, so the page never passes `numberItems` and the
             // cursor stays exactly where the next page starts.
             const result = await retiredRows().paginate({ cursor: readFrom, numItems: numberItems - rows.length });

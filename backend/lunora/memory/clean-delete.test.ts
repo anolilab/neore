@@ -483,43 +483,78 @@ describe("clearing all memories", () => {
     it("keeps a memory learned after the clear began", async () => {
         vi.useFakeTimers({ now: Date.UTC(2026, 10, 28, 12), toFake: ["Date"] });
 
-        try {
-            await seedHistory(600);
+        await seedHistory(600);
 
-            let learned: Id<"memories"> | undefined;
-            let writes = 0;
+        let learned: Id<"memories"> | undefined;
+        let writes = 0;
 
-            const result = await harness.action(
-                async (ctx) =>
-                    await clearAllMemoriesOf(
-                        {
-                            runMutation: async (reference: never, args: never) => {
-                                const batch = await ctx.runMutation(reference, args);
+        const result = await harness.action(
+            async (ctx) =>
+                await clearAllMemoriesOf(
+                    {
+                        runMutation: async (reference: never, args: never) => {
+                            const batch = await ctx.runMutation(reference, args);
 
-                                writes += 1;
+                            writes += 1;
 
-                                // Learned between the first write and the next, a second after the clear began.
-                                if (writes === 1) {
-                                    vi.setSystemTime(Date.UTC(2026, 10, 28, 12, 0, 1));
-                                    const seeded = await seed("learned meanwhile");
+                            // Learned between the first write and the next, a second after the clear began.
+                            if (writes === 1) {
+                                vi.setSystemTime(Date.UTC(2026, 10, 28, 12, 0, 1));
+                                const seeded = await seed("learned meanwhile");
 
-                                    learned = seeded.memoryId;
-                                }
+                                learned = seeded.memoryId;
+                            }
 
-                                return batch;
-                            },
-                            runQuery: ctx.runQuery,
-                        } as never,
-                        OWNER,
-                    ),
-            );
+                            return batch;
+                        },
+                        runQuery: ctx.runQuery,
+                    } as never,
+                    OWNER,
+                ),
+        );
 
-            expect(result).toMatchObject({ deleted: 603, done: true });
-            expect(await memoryCount()).toBe(1);
-            expect(await rowOf(learned as Id<"memories">)).toMatchObject({ memory: "learned meanwhile" });
-        } finally {
-            vi.useRealTimers();
-        }
+        expect(result).toMatchObject({ deleted: 603, done: true });
+        expect(await memoryCount()).toBe(1);
+        expect(await rowOf(learned as Id<"memories">)).toMatchObject({ memory: "learned meanwhile" });
+    });
+
+    it("still deletes a memory whose type changed behind the walk, and says done only once none is left", async () => {
+        await seedHistory(1200);
+
+        // An active memory, read in the walk's last type, edited after the first write into the type the walk has passed.
+        const [moved] = await run(
+            async (ctx) =>
+                await ctx.db
+                    .query("memories")
+                    .withIndex("by_userId_type", (q) => q.eq("userId", OWNER).eq("type", "preference"))
+                    .take(1),
+        );
+        let writes = 0;
+
+        const result = await harness.action(
+            async (ctx) =>
+                await clearAllMemoriesOf(
+                    {
+                        runMutation: async (reference: never, args: never) => {
+                            const batch = await ctx.runMutation(reference, args);
+
+                            writes += 1;
+
+                            if (writes === 1) {
+                                await run(async (inner) => await inner.db.patch("memories", moved?._id as Id<"memories">, { type: "activity" }));
+                            }
+
+                            return batch;
+                        },
+                        runQuery: ctx.runQuery,
+                    } as never,
+                    OWNER,
+                ),
+        );
+
+        expect(result).toStrictEqual({ deleted: 1203, done: true, left: 0 });
+        expect(await rowOf(moved?._id as Id<"memories">)).toBeNull();
+        expect(await memoryCount()).toBe(0);
     });
 
     it("leaves what a failed write did not reach listed, with Clear all still offered, and a second call finishes", async () => {

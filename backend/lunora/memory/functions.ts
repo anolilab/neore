@@ -1326,7 +1326,7 @@ export const countMemoriesToClear = internalQuery
         return rows.filter((m) => m._creationTime <= args.startedAt).length;
     });
 
-export interface ClearAllResult {
+interface ClearAllResult {
     deleted: number;
     /** Every memory and digest that existed when the clear began is gone. */
     done: boolean;
@@ -1336,44 +1336,44 @@ export interface ClearAllResult {
 
 /**
  * Removes every memory of the user that existed when it began, retired history included, and the digests written by
- * then, one {@link clearMemoriesBatch} write after the other until none is left. It stops early at
+ * then, one {@link clearMemoriesBatch} write after the other until a pass from the first row deletes nothing. It stops early at
  * {@link CLEAR_MAX_WRITES} writes, at {@link CLEAR_TIME_BUDGET_MS}, or when a write fails, and says how many are left:
  * the rest stays listed and in use, and calling it again goes on from there. Only a failure of its first write throws.
  */
 export const clearAllMemoriesOf = async (ctx: Pick<ActionCtx, "runMutation" | "runQuery">, userId: string): Promise<ClearAllResult> => {
     const deadline = Date.now() + CLEAR_TIME_BUDGET_MS;
-    let cursor: string | null = null;
-    let startedAt: number | undefined;
-    let deleted = 0;
+    let batch = await ctx.runMutation(internal.memory.functions.clearMemoriesBatch, { cursor: null, userId });
+    const { startedAt } = batch;
+    let { deleted } = batch;
+    // Deleted by the current pass over the memories. The walk is by type, so an edit that changes a row's type can move
+    // it behind the cursor: a pass that reached the end starts again from the first row, and the clear is done only
+    // once a whole pass deletes nothing.
+    let passDeleted = batch.deleted;
+    const complete = (): boolean => batch.done && passDeleted === 0;
 
-    for (let write = 0; write < CLEAR_MAX_WRITES; write += 1) {
-        if (startedAt !== undefined && Date.now() >= deadline) {
-            break;
+    for (let write = 1; !complete() && write < CLEAR_MAX_WRITES && Date.now() < deadline; write += 1) {
+        const cursor = batch.done ? null : batch.cursor;
+
+        if (batch.done) {
+            passDeleted = 0;
         }
-
-        let batch: { cursor: string | null; deleted: number; done: boolean; startedAt: number };
 
         try {
             batch = await ctx.runMutation(internal.memory.functions.clearMemoriesBatch, { cursor, startedAt, userId });
         } catch (error) {
-            if (startedAt === undefined) {
-                throw error;
-            }
-
             memoryLogger.warn("clear all stopped after a failed write", error);
             break;
         }
 
         deleted += batch.deleted;
-        ({ cursor, startedAt } = batch);
-
-        if (batch.done) {
-            return { deleted, done: true, left: 0 };
-        }
+        passDeleted += batch.deleted;
     }
 
-    const from = startedAt as number;
-    const left = await ctx.runQuery(internal.memory.functions.countMemoriesToClear, { startedAt: from, userId }).catch(() => null);
+    if (complete()) {
+        return { deleted, done: true, left: 0 };
+    }
+
+    const left = await ctx.runQuery(internal.memory.functions.countMemoriesToClear, { startedAt, userId }).catch(() => null);
 
     return { deleted, done: false, left };
 };
