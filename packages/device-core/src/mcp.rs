@@ -134,19 +134,30 @@ pub struct McpProcess {
     /// Set once `kill` has waited the child: from then on its pid, and the group id it gave, may belong to
     /// somebody else, so nothing is signalled.
     reaped: bool,
+    /// Set when the last request could not be written: the server never read it. Cleared before each call.
+    write_failed: bool,
     stderr: Arc<Mutex<Vec<u8>>>,
     stdin: Arc<Mutex<ChildStdin>>,
 }
 
 fn write_message(stdin: &Mutex<ChildStdin>, message: &Value) -> Result<(), String> {
+    send(stdin, message).map_err(|(error, _)| error)
+}
+
+/// Writes one message. On failure the flag says whether no byte of it reached the server. A flush that fails after every
+/// byte was written is not that: the server may already have read the message, so it must not be sent again.
+fn send(stdin: &Mutex<ChildStdin>, message: &Value) -> Result<(), (String, bool)> {
     let mut line = message.to_string();
     line.push('\n');
 
     let mut stdin = stdin.lock().unwrap();
+    if let Err(error) = stdin.write_all(line.as_bytes()) {
+        return Err((format!("the server closed its input: {error}"), true));
+    }
+
     stdin
-        .write_all(line.as_bytes())
-        .and_then(|()| stdin.flush())
-        .map_err(|error| format!("the server closed its input: {error}"))
+        .flush()
+        .map_err(|error| (format!("the server closed its input: {error}"), false))
 }
 
 /// The error `neore-host mcp-bridge` answers a call with once the HTTP server ended the session. The server never ran
@@ -426,6 +437,7 @@ impl McpProcess {
             next_id: 1,
             pending,
             reaped: false,
+            write_failed: false,
             stderr,
             stdin,
         };
@@ -455,10 +467,14 @@ impl McpProcess {
 
         let (sender, receiver) = channel();
         self.pending.lock().unwrap().insert(id, sender);
-        write_message(
+        if let Err((error, not_written)) = send(
             &self.stdin,
             &json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }),
-        )?;
+        ) {
+            self.write_failed = not_written;
+
+            return Err(error);
+        }
 
         let started = Instant::now();
         let response = loop {
@@ -750,11 +766,23 @@ impl McpManager {
         work: impl Fn(&mut McpProcess) -> Result<T, String>,
     ) -> Result<T, String> {
         let process = self.process(config, policy)?;
-        let first = work(&mut process.lock().unwrap());
+        // The flag is read while the lock is still held: another call on this process could otherwise change it between
+        // the work and the check.
+        let (first, write_failed) = {
+            let mut running = process.lock().unwrap();
 
-        let session_gone = matches!(&first, Err(error) if error == SESSION_GONE);
+            running.write_failed = false;
+            let result = work(&mut running);
 
-        if first.is_ok() || (!session_gone && process.lock().unwrap().is_alive()) {
+            (result, running.write_failed)
+        };
+
+        // The server never ran the call when its session ended or its request could not be written: only then may the
+        // call go to a replacement. A server's own error text never counts, whatever it says.
+        let never_ran = matches!(&first, Err(error) if error == SESSION_GONE)
+            || (first.is_err() && write_failed);
+
+        if first.is_ok() || (!never_ran && process.lock().unwrap().is_alive()) {
             return first;
         }
 
@@ -773,7 +801,7 @@ impl McpManager {
                 // A call that waited on the same server meanwhile replaced it: this one goes to the replacement, but
                 // only if the session ended (the server never ran it) and it was started from the same settings.
                 // Never put back what an edit took away, and never send again a call that may have run.
-                Some(current) if session_gone => {
+                Some(current) if never_ran => {
                     let replacement = current.clone();
                     let same = {
                         let running = replacement.lock().unwrap_or_else(PoisonError::into_inner);
@@ -1545,6 +1573,28 @@ sleep 1"#
 
         assert_eq!(first.join().unwrap(), Ok(json!({})));
         assert_eq!(second.join().unwrap(), Ok(json!({})));
+    }
+
+    /// A server's own error can read like a failed write. The server ran that call, so it must not be sent again.
+    #[cfg(unix)]
+    #[test]
+    fn a_server_error_that_reads_like_a_failed_write_is_not_sent_again() {
+        let root = temp_root("server-error-text");
+
+        std::fs::create_dir_all(&root).unwrap();
+
+        let config = idle_server("server-error-text");
+        let manager = McpManager::new(root.to_path_buf());
+        let calls = std::cell::Cell::new(0);
+        let answer = "the server closed its input: answered by the server";
+        let result: Result<(), String> = manager.with(&config, None, |_process| {
+            calls.set(calls.get() + 1);
+
+            Err(answer.to_owned())
+        });
+
+        assert_eq!(result, Err(answer.to_owned()));
+        assert_eq!(calls.get(), 1, "a call the server answered was sent again");
     }
 
     #[cfg(unix)]
