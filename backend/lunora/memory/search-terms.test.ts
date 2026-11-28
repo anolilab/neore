@@ -30,6 +30,12 @@ describe(termCount, () => {
         expect(termCount(termIndexOf("locker LK 4 7 1 9 at the station"), locker)).toBe(1);
         expect(termCount(termIndexOf("locker LK 4 7 1 9 2"), locker)).toBe(0);
         expect(termCount(termIndexOf("kit MX RTA 4471"), { code: true, tokens: ["mx", "rta", "4471"] })).toBe(1);
+        // A code of digits alone spans at most four spaced runs: digits written apart are a list, not that code.
+        const ticket = { code: true, tokens: ["12", "345"] };
+
+        expect(termCount(termIndexOf("steps 1 2 3 4 5"), ticket)).toBe(0);
+        expect(termCount(termIndexOf("ticket 12 345"), ticket)).toBe(1);
+        expect(termCount(termIndexOf("ticket 1 2 345"), ticket)).toBe(1);
         // Each run that starts a spelling counts, overlapping ones too.
         expect(termCount(termIndexOf("AB AB AB"), { code: true, tokens: ["ab", "ab"] })).toBe(2);
         // And the other way: a longer identifier is not in a row holding the shorter one.

@@ -216,7 +216,7 @@ const DIGIT_RE = /\p{N}/u;
  * (`abc def 123` of `ABC-DEF123`), joined (`qz5508`), joined and split where letters meet digits (`qz 5508` of
  * `QZ5508`), split where digits meet letters (`r2 d2` of `R2D2`) and, holding letters, with its digits one by one
  * (`lk 4 7 1 9` of `LK-4719`): at most six searches, so a memory that spells it another way is found too. Digits alone
- * are not searched one by one: single digits are in every numbered list.
+ * are not searched one by one, nor another spelling made only of single characters: those are in every numbered list.
  */
 export const lookupSearchesOf = ({ code, tokens }: { code: boolean; tokens: ReadonlyArray<string> }): string[] => {
     const capped = (parts: ReadonlyArray<string>): string => [...new Set(parts)].slice(0, INDEX_MAX_SEARCH_TERMS).join(" ");
@@ -237,7 +237,9 @@ export const lookupSearchesOf = ({ code, tokens }: { code: boolean; tokens: Read
         ...(LETTER_RE.test(joined) ? [capped(split.flatMap((part) => (DIGIT_RE.test(part) ? [...part] : [part])))] : []),
     ];
 
-    return searches.filter((search, index) => searches.indexOf(search) === index);
+    // Past the spelling as written, a search of single characters only (`r 2 d` of `R2D2`) is dropped: any numbered or
+    // lettered row holds those, so it fills its page and marks the lookup incomplete, which turns off the rare-term rescue.
+    return searches.filter((search, index) => searches.indexOf(search) === index && (index === 0 || search.split(" ").some((token) => token.length > 1)));
 };
 
 /** A term to look up: the index is asked for its spellings (`lookupSearchesOf`), and a row is kept only when it holds the term whole. */

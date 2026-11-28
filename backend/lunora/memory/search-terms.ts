@@ -16,6 +16,7 @@ const LETTERS_THEN_DIGITS_RE = /^\p{L}+[-_./#]?\p{N}/u;
  */
 const LETTER_GROUPS_THEN_DIGITS_RE = /^\p{Lu}+(?:[-_/#]\p{Lu}+)+[-_/#]?\p{N}/u;
 const DIGIT_RE = /\p{N}/u;
+const LETTER_RE = /\p{L}/u;
 /** `v2.3` and `B12` are identifiers; `v2` is too short to tell from a word. */
 const MIN_CODE_LENGTH = 3;
 /** Digit groups joined by `-`, `_`, `/` or `#` (`12-345`); a `.` joins a decimal or a date instead. */
@@ -186,6 +187,9 @@ export interface MatchSteps {
     steps: number;
 }
 
+/** Runs a code of digits alone may be spelled across with spaces (`12 345`): digits written further apart are a list. */
+const MAX_SPACED_DIGIT_RUNS = 4;
+
 /** For each prefix of `text`, the length of its longest proper prefix that is also its suffix (Knuth-Morris-Pratt). */
 const borderLengths = (text: string, work: MatchSteps | undefined): number[] => {
     const borders = [0];
@@ -214,7 +218,8 @@ const borderLengths = (text: string, work: MatchSteps | undefined): number[] => 
 /**
  * How often a memory holds a term: a word as a whole token; an identifier as whole runs, joined by spaces only, that
  * spell it, so `QZ-5508` is in `part QZ 5508.` and `QZ5508`, and not in `AB-5508`, `QZ-5508-9000` or `AB/QZ-5508`.
- * Spelled across spaces, over as many runs as it takes (`LK 4 7 1 9` holds `LK-4719`), it must also end there: a next
+ * Spelled across spaces, over as many runs as it takes (`LK 4 7 1 9` holds `LK-4719`; digits alone over at most
+ * four, so `steps 1 2 3 4 5` does not hold `12-345`), it must also end there: a next
  * run with a digit (`QZ 5508 9000`, `QZ 5508 B2`) makes it a longer code. One pass over each stretch, so a long code
  * against a long row costs their lengths, not their product.
  */
@@ -228,6 +233,7 @@ export const termCount = (index: TermIndex, term: { code: boolean; tokens: Reado
     }
 
     const wanted = canonicalOf(term.tokens);
+    const maxRuns = LETTER_RE.test(wanted) ? Infinity : MAX_SPACED_DIGIT_RUNS;
     const borders = borderLengths(wanted, work);
     let count = 0;
 
@@ -267,7 +273,9 @@ export const termCount = (index: TermIndex, term: { code: boolean; tokens: Reado
                 continue;
             }
 
-            if ((before === undefined ? 0 : before + 1) === last || digits[last + 1] !== true) {
+            const first = before === undefined ? 0 : before + 1;
+
+            if (last - first < maxRuns && (first === last || digits[last + 1] !== true)) {
                 count += 1;
             }
         }
