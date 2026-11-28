@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
     fuseSearchHits,
     INJECT_MIN_KEYWORD_RELEVANCE,
+    KEYWORD_HITS_PER_TERM,
     KEYWORD_LOOKUP_LIMIT,
     keywordLookupOf,
     keywordLookupTerms,
@@ -336,7 +337,7 @@ describe("rankMemories", () => {
         it("never counts another bot's rows: a word only they hold is not rare and does not lower this chat's share", () => {
             const kite = keywordLookupOf(
                 { code: false, term: "kite", tokens: ["kite"] },
-                [{ _id: "other", botId: "bot-b", memory: "flew a kite" }],
+                [[{ _id: "other", botId: "bot-b", memory: "flew a kite" }]],
                 {},
                 undefined,
             );
@@ -626,19 +627,14 @@ describe("keyword hits", () => {
             row("own", "time for tea"),
         ];
         const time = { code: false, term: "time", tokens: ["time"] };
-        const result = keywordLookupOf(time, fetched, {}, "2026-11-27");
+        const result = keywordLookupOf(time, [fetched], {}, "2026-11-27");
 
         expect(result.hits.map((h) => h._id)).toEqual(["own"]);
         // Every usable row of the chat's scopes holding the term, the other bot's not; fewer rows than a lookup reads, so all of them.
         expect(result).toMatchObject({ complete: true, corpusRows: 1 });
-        expect(
-            keywordLookupOf(
-                time,
-                Array.from({ length: KEYWORD_LOOKUP_LIMIT }, (_, i) => row(`t${String(i)}`, "time")),
-                {},
-                undefined,
-            ).complete,
-        ).toBe(false);
+        expect(keywordLookupOf(time, [Array.from({ length: KEYWORD_LOOKUP_LIMIT }, (_, i) => row(`t${String(i)}`, "time"))], {}, undefined).complete).toBe(
+            false,
+        );
     });
 
     it("keeps a row only when it holds the whole identifier: `AB-5508` is no hit for `QZ-5508`", () => {
@@ -646,7 +642,7 @@ describe("keyword hits", () => {
         const fetched = [row("ab", "Ordered part AB-5508"), row("apart", "QZ order and 5508 later"), row("qz", "Ordered part QZ-5508")];
 
         expect(code).toEqual({ code: true, term: "qz5508", tokens: ["qz", "5508"] });
-        expect(keywordLookupOf(code!, fetched, {}, undefined)).toMatchObject({ corpusRows: 1, hits: [{ _id: "qz" }] });
+        expect(keywordLookupOf(code!, [fetched], {}, undefined)).toMatchObject({ corpusRows: 1, hits: [{ _id: "qz" }] });
     });
 
     it("keeps the best hits by BM25", () => {
@@ -708,10 +704,26 @@ describe("keyword hits", () => {
         expect(lookupSearchesOf(serial!).every((search) => search.split(" ").length <= INDEX_MAX_SEARCH_TERMS)).toBe(true);
     });
 
-    it("searches an identifier as written, joined and split where letters meet digits, a word as itself", () => {
-        expect(lookupSearchesOf({ code: true, tokens: ["qz", "5508"] })).toEqual(["qz 5508", "qz5508"]);
-        expect(lookupSearchesOf({ code: true, tokens: ["qz5508"] })).toEqual(["qz5508", "qz 5508"]);
+    it("searches an identifier as written, joined, split where letters meet digits, by its letter-digit groups and digit by digit, a word as itself", () => {
+        expect(lookupSearchesOf({ code: true, tokens: ["qz", "5508"] })).toEqual(["qz 5508", "qz5508", "qz 5 0 8"]);
+        expect(lookupSearchesOf({ code: true, tokens: ["qz5508"] })).toEqual(["qz5508", "qz 5508", "qz 5 0 8"]);
+        // `R2D2` finds a row writing `R2-D2`, and the other way.
+        expect(lookupSearchesOf({ code: true, tokens: ["r2d2"] })).toEqual(["r2d2", "r 2 d", "r2 d2"]);
+        // Digits alone are not searched one by one: single digits are in every numbered list.
+        expect(lookupSearchesOf({ code: true, tokens: ["12", "345"] })).toEqual(["12 345", "12345"]);
         expect(lookupSearchesOf({ code: false, tokens: ["kettle"] })).toEqual(["kettle"]);
+    });
+
+    it("keeps each spelling's rows before the cut, so one spelling's many rows cannot push out another's", () => {
+        const [code] = keywordLookupTerms("did I order QZ-5508");
+        const spaced = Array.from({ length: 30 }, (_, i) => row(`spaced-${String(i)}`, `part QZ 5508 batch ${String(i)}`));
+        const joined = Array.from({ length: 3 }, (_, i) => row(`joined-${String(i)}`, `part QZ5508 batch ${String(i)}`));
+        const lookup = keywordLookupOf(code!, [spaced, joined], {}, undefined);
+
+        expect(lookup.hits).toHaveLength(KEYWORD_HITS_PER_TERM);
+        expect(lookup.hits.map((h) => h._id)).toEqual(expect.arrayContaining(["joined-0", "joined-1", "joined-2"]));
+        // Every held row still counts toward the term's rows.
+        expect(lookup).toMatchObject({ complete: true, corpusRows: 33 });
     });
 
     it("fuses the vector and keyword hits by rank: a row both found leads, each row once", () => {

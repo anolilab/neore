@@ -8,7 +8,8 @@ synthetic; there are no real people and nothing comes from a public benchmark.
 - `retrieval-eval-phrases.json` — the hand-written phrase bank: 16 hobby topics, each with six facts (one per aspect),
   six questions that paraphrase them, an event phrase and five per-persona details; plus questions about topics nobody has,
   and ten facts holding an exact token (a part number, a serial, a name, a rare word) with a question naming it and one
-  naming a token nobody has.
+  naming a token nobody has; and eight `identifiers` of other formats (`MX-RTA-4471`, `LK 4 7 1 9`, `R2-D2`), each with
+  a question naming it, often spelled another way, and one naming a code nobody has that shares its parts.
 - `build-retrieval-eval.mjs` — combines the bank with a seeded random generator into personas, memories and queries.
   The script is deterministic: `node backend/lunora/memory/__fixtures__/build-retrieval-eval.mjs`, then
   `npx oxfmt backend/lunora/memory/__fixtures__`, rewrites `retrieval-eval.json` identically. The phrases and the
@@ -50,18 +51,22 @@ month dimension, as an embedding does not know which day tomorrow is; one that n
 December") carries that month's dimension (40 for December), as the events of that month do. Seven more name a time beside a topic nobody mentioned ("what is the weather like
 tomorrow", "was koche ich heute"), labelled `abstain` and reported as `datedAbstain`, apart from the 30 above.
 
-The `exact` rows are a second pass of the generator with its own seed, so the rows before them are as they were. Each is
+The `exact` rows are a second pass of the generator with its own seed, so the rows before them are as they were. The
+`identifiers` rows are a fourth pass on the first five personas, after the sixth is copied: 8 old rows and 16 questions
+(8 naming the code, 8 naming one nobody has), reported as the `identifier` slice and never in `overall`. On it, Recall@8
+and NDCG@8 read 0.500 → 1.000 and the abstain rate 0.750 → 1.000 once those formats are identifiers and their other
+spellings are searched; every other slice is unchanged. Each is
 older than the window, embedded, and copied onto a superseded, an expired or a `bot-b` row that must never be the answer.
 
 ## Vectors without a model
 
-No embedding model is called. Each memory and each query carries `tags`: sparse weights over 80 dimensions that the test
+No embedding model is called. Each memory and each query carries `tags`: sparse weights over 88 dimensions that the test
 expands and normalises, so cosine similarity is meaningful and stable.
 
 - dims 0-15: topic. 16-21: topics nobody has (for `abstain`). 22-27: aspect (who, likes, setup, recent, history, plan).
 - dim 28: a shared background weight, so unrelated texts are not at cosine 0, as with a real model.
 - dims 29-40: month (events and `temporal` queries). 41-63: two noise dims per row. 64-73: one per `exact` fact. 74-79:
-  the `dated` themes (home, appointments, travel, work, social, contracts).
+  the `dated` themes (home, appointments, travel, work, social, contracts). 80-87: one per `identifiers` fact.
 - An `exact` question embeds on a topic nobody has (16-21), so the vector search misses its fact by construction: the
   category measures the keyword search, not how often a real embedding misses a token.
 

@@ -10,6 +10,11 @@ const CHUNK_RE = /[\p{L}\p{N}]+(?:[-_./#][\p{L}\p{N}]+)*/gu;
 const SEPARATOR_RE = /[-_./#]/gu;
 /** Letters, then digits: `KX-2291`, `E4012`, `ECON-204`. Digits first is an ordinal or a unit (`21st`, `100km`, `1080p`). */
 const LETTERS_THEN_DIGITS_RE = /^\p{L}+[-_./#]?\p{N}/u;
+/**
+ * Several letter groups, then digits: `MX-RTA-4471`, `ABC-DEF123`. Only in capitals, joined by `-`, `_`, `/` or `#`: a
+ * phrase before a number (`state-of-the-art-2024`, `Wi-Fi-6`) is words, and `U.S.A.` an abbreviation.
+ */
+const LETTER_GROUPS_THEN_DIGITS_RE = /^\p{Lu}+(?:[-_/#]\p{Lu}+)+[-_/#]?\p{N}/u;
 const DIGIT_RE = /\p{N}/u;
 /** `v2.3` and `B12` are identifiers; `v2` is too short to tell from a word. */
 const MIN_CODE_LENGTH = 3;
@@ -21,7 +26,12 @@ const GROUP_SEPARATOR_RE = /[-_/#]/u;
 const isDateShaped = (groups: string[]): boolean =>
     groups.some((group) => group.length === 4) && groups.every((group) => group.length === 4 || group.length <= 2);
 
+/** Whether a run, as written (its case kept), is an identifier. */
 const isIdentifier = (chunk: string): boolean => {
+    if (LETTER_GROUPS_THEN_DIGITS_RE.test(chunk)) {
+        return true;
+    }
+
     if (chunk.replaceAll(SEPARATOR_RE, "").length >= MIN_CODE_LENGTH && LETTERS_THEN_DIGITS_RE.test(chunk)) {
         return true;
     }
@@ -38,7 +48,8 @@ const isIdentifier = (chunk: string): boolean => {
 /**
  * The identifiers of `text`, each once, as the tokens it splits into: `qz 5508` of `QZ-5508`, `e4012` of `E4012`,
  * `v2 3` of `v2.3`, `12 345` of `12-345`. Two that share a part (`QZ-5508`, `AB-5508`) are two identifiers. An
- * identifier is letters then digits, at least 3 of them, or digit groups joined by a separator. A number alone never is
+ * identifier is letters then digits, at least 3 of them (`R2-D2` too), several letter groups in capitals then digits
+ * (`MX-RTA-4471`), or digit groups joined by a separator. A number alone never is
  * one: a year, a count, a price, a decimal or a date (`2026-11-27`); nor a mix that starts with digits, a time, an
  * ordinal or a unit (`5pm`, `21st`, `100km`).
  */
@@ -95,7 +106,8 @@ const trimmedRun = function* (text: string, index: number): Generator<{ index: n
 const identifiersOf = (text: string): string[][] => {
     const identifiers = new Map<string, string[]>();
 
-    const runs = runsOf(normalizeForSearch(text));
+    // Runs as written: whether letter groups are capitals decides `LETTER_GROUPS_THEN_DIGITS_RE`.
+    const runs = runsOf(foldMarks(text));
 
     for (const { text: run } of runs) {
         // Any part longer than the index keeps (256 characters) is dropped from the tokens: such a run is no identifier.
@@ -154,14 +166,11 @@ export const termIndexOf = (text: string): TermIndex => {
     return { runs, tokens: searchTokensOf(text) };
 };
 
-/** Runs an identifier may be written across with spaces (`QZ 5508`, `ISO 9001 2015`). */
-const MAX_SPACED_RUNS = 4;
-
 /**
  * How often a memory holds a term: a word as a whole token; an identifier as whole runs, joined by spaces only, that
  * spell it, so `QZ-5508` is in `part QZ 5508.` and `QZ5508`, and not in `AB-5508`, `QZ-5508-9000` or `AB/QZ-5508`.
- * Spelled across spaces, it must also end there: a next run with a digit (`QZ 5508 9000`, `QZ 5508 B2`) makes it a
- * longer code.
+ * Spelled across spaces, over as many runs as it takes (`LK 4 7 1 9` holds `LK-4719`), it must also end there: a next
+ * run with a digit (`QZ 5508 9000`, `QZ 5508 B2`) makes it a longer code.
  */
 export const termCount = (index: TermIndex, term: { code: boolean; tokens: ReadonlyArray<string> }): number => {
     if (term.tokens.length === 0) {
@@ -178,7 +187,8 @@ export const termCount = (index: TermIndex, term: { code: boolean; tokens: Reado
     for (let start = 0; start < index.runs.length; start += 1) {
         let spelled = "";
 
-        for (let next = start; next < Math.min(index.runs.length, start + MAX_SPACED_RUNS); next += 1) {
+        // Each run adds to the spelling, and one that is no longer the identifier's start ends the walk.
+        for (let next = start; next < index.runs.length; next += 1) {
             if (next > start && !index.runs[next]!.spaced) {
                 break;
             }

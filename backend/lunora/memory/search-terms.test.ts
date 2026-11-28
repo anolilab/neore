@@ -24,6 +24,12 @@ describe(termCount, () => {
         expect(termCount(termIndexOf("部品番号はE4012です"), { code: true, tokens: ["e4012"] })).toBe(1);
         // A run longer than the index keeps has no tokens: two such runs never match.
         expect(termCount(termIndexOf(`B${"7".repeat(300)}`), { code: true, tokens: [] })).toBe(0);
+        // Spelled across any number of spaced runs, digit by digit too; still ending there.
+        const locker = { code: true, tokens: ["lk", "4719"] };
+
+        expect(termCount(termIndexOf("locker LK 4 7 1 9 at the station"), locker)).toBe(1);
+        expect(termCount(termIndexOf("locker LK 4 7 1 9 2"), locker)).toBe(0);
+        expect(termCount(termIndexOf("kit MX RTA 4471"), { code: true, tokens: ["mx", "rta", "4471"] })).toBe(1);
         // And the other way: a longer identifier is not in a row holding the shorter one.
         expect(termCount(termIndexOf("ordered part QZ-5508"), { code: true, tokens: ["qz", "5508", "9000"] })).toBe(0);
     });
@@ -32,6 +38,7 @@ describe(termCount, () => {
 describe(salientTermsOf, () => {
     it("drops an identifier with any part longer than the index keeps", () => {
         expect(salientTermsOf(`code A${"1".repeat(300)}`).some(({ code }) => code)).toBe(false);
+        expect(salientTermsOf(`code AB-${"C".repeat(300)}-12`).some(({ code }) => code)).toBe(false);
         expect(salientTermsOf(`code A1-${"1".repeat(300)}`).some(({ code }) => code)).toBe(false);
     });
 
@@ -61,6 +68,10 @@ describe(salientTermsOf, () => {
 
     it.each([
         "in 2019",
+        "state-of-the-art-2024 tooling",
+        "by end-of-2023",
+        "a Wi-Fi-6 router",
+        "my mx-rta-4471",
         "3 times",
         "parcel 77314",
         "budget is 15000",
@@ -91,6 +102,11 @@ describe(salientTermsOf, () => {
         ["my PS5 controller", "ps5"],
         ["call 555-123-4567", "5551234567"],
         ["part QZ5508", "qz5508"],
+        ["fuse kit MX-RTA-4471", "mxrta4471"],
+        ["part ABC-DEF-123", "abcdef123"],
+        ["part ABC-DEF123", "abcdef123"],
+        ["robot R2D2", "r2d2"],
+        ["robot R2-D2", "r2d2"],
     ])("reads %s as an identifier", (searchText, term) => {
         expect(salientTermsOf(searchText)[0]).toMatchObject({ code: true, term });
     });

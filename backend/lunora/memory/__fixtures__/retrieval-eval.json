@@ -1,5 +1,5 @@
 {
-    "meta": { "dimensions": 80, "now": 1795780800000, "today": "2026-11-27" },
+    "meta": { "dimensions": 88, "now": 1795780800000, "today": "2026-11-27" },
     "personas": [
         {
             "botId": "bot-a",
@@ -2077,6 +2077,26 @@
                     "text": "Drinks a smoky lapsang souchong every morning",
                     "type": "context",
                     "supersededBy": "p1-exact-3"
+                },
+                {
+                    "ageDays": 192.4,
+                    "confidence": 88,
+                    "createdDays": 409.6,
+                    "id": "p1-identifier-0",
+                    "importance": 55,
+                    "tags": { "28": 0.5, "55": 0.3, "59": 0.3, "80": 1 },
+                    "text": "Camper van fuse kit is part MX-RTA-4471",
+                    "type": "context"
+                },
+                {
+                    "ageDays": 165.3,
+                    "confidence": 66,
+                    "createdDays": 397.8,
+                    "id": "p1-identifier-5",
+                    "importance": 46,
+                    "tags": { "28": 0.5, "48": 0.3, "58": 0.3, "85": 1 },
+                    "text": "Spare key fob is ABC-DEF-123",
+                    "type": "context"
                 }
             ],
             "userId": "user-p1"
@@ -4330,6 +4350,26 @@
                     "text": "Home router is the HR-7501 model",
                     "type": "context",
                     "supersededBy": "p2-exact-5"
+                },
+                {
+                    "ageDays": 282.4,
+                    "confidence": 85,
+                    "createdDays": 395.9,
+                    "id": "p2-identifier-1",
+                    "importance": 56,
+                    "tags": { "28": 0.5, "61": 0.3, "63": 0.3, "81": 1 },
+                    "text": "Camper van fuse kit is part MXRTA 4471",
+                    "type": "context"
+                },
+                {
+                    "ageDays": 130.7,
+                    "confidence": 71,
+                    "createdDays": 401.4,
+                    "id": "p2-identifier-6",
+                    "importance": 44,
+                    "tags": { "28": 0.5, "45": 0.3, "57": 0.3, "86": 1 },
+                    "text": "Storage unit SU-NORTH-77 holds the winter tyres",
+                    "type": "context"
                 }
             ],
             "userId": "user-p2"
@@ -6844,6 +6884,26 @@
                     "text": "Grandmother grew up in the village of Kleinwaldau",
                     "type": "context",
                     "supersededBy": "p3-exact-7"
+                },
+                {
+                    "ageDays": 146.8,
+                    "confidence": 78,
+                    "createdDays": 412.5,
+                    "id": "p3-identifier-2",
+                    "importance": 52,
+                    "tags": { "28": 0.5, "48": 0.3, "52": 0.3, "82": 1 },
+                    "text": "Station locker number is LK 4 7 1 9",
+                    "type": "context"
+                },
+                {
+                    "ageDays": 290,
+                    "confidence": 65,
+                    "createdDays": 407.7,
+                    "id": "p3-identifier-7",
+                    "importance": 65,
+                    "tags": { "28": 0.5, "43": 0.3, "54": 0.3, "87": 1 },
+                    "text": "Gym locker code is GY 2 0 4 8",
+                    "type": "context"
                 }
             ],
             "userId": "user-p3"
@@ -9453,6 +9513,16 @@
                     "text": "Parcel tracking number ends in 77314",
                     "type": "context",
                     "supersededBy": "p4-exact-9"
+                },
+                {
+                    "ageDays": 299.3,
+                    "confidence": 87,
+                    "createdDays": 392,
+                    "id": "p4-identifier-3",
+                    "importance": 68,
+                    "tags": { "28": 0.5, "48": 0.3, "56": 0.3, "83": 1 },
+                    "text": "The robot vacuum is called R2-D2",
+                    "type": "context"
                 }
             ],
             "userId": "user-p4"
@@ -12385,6 +12455,16 @@
                     "text": "The neighbour's cat is called Pumpernickel",
                     "type": "context",
                     "supersededBy": "p5-exact-1"
+                },
+                {
+                    "ageDays": 252.9,
+                    "confidence": 65,
+                    "createdDays": 409.3,
+                    "id": "p5-identifier-4",
+                    "importance": 70,
+                    "tags": { "28": 0.5, "45": 0.3, "47": 0.3, "84": 1 },
+                    "text": "The robot vacuum is called R2D2",
+                    "type": "context"
                 }
             ],
             "userId": "user-p5"
@@ -16513,6 +16593,150 @@
             "tags": { "19": 1, "28": 0.5, "60": 0.3 },
             "text": "wie wird das Wetter morgen",
             "window": { "end": "2026-11-28", "start": "2026-11-28" }
+        },
+        {
+            "category": "exact",
+            "expected": ["p1-identifier-0"],
+            "id": "p1-identifier-0-0",
+            "persona": "p1",
+            "slice": "identifier",
+            "tags": { "16": 1, "28": 0.5, "44": 0.3, "49": 0.3 },
+            "text": "which fuse kit is MX-RTA-4471"
+        },
+        {
+            "category": "abstain",
+            "expected": [],
+            "id": "p1-identifier-0-1",
+            "persona": "p1",
+            "slice": "identifier",
+            "tags": { "16": 1, "28": 0.5, "46": 0.3, "52": 0.3 },
+            "text": "is MX-RTB-4471 the fuse kit"
+        },
+        {
+            "category": "exact",
+            "expected": ["p2-identifier-1"],
+            "id": "p2-identifier-1-0",
+            "persona": "p2",
+            "slice": "identifier",
+            "tags": { "17": 1, "28": 0.5, "47": 0.3, "58": 0.3 },
+            "text": "which fuse kit is MX-RTA-4471"
+        },
+        {
+            "category": "abstain",
+            "expected": [],
+            "id": "p2-identifier-1-1",
+            "persona": "p2",
+            "slice": "identifier",
+            "tags": { "17": 1, "28": 0.5, "43": 0.3, "48": 0.3 },
+            "text": "did I buy fuse kit MX-RTA-4417"
+        },
+        {
+            "category": "exact",
+            "expected": ["p3-identifier-2"],
+            "id": "p3-identifier-2-0",
+            "persona": "p3",
+            "slice": "identifier",
+            "tags": { "18": 1, "28": 0.5, "43": 0.3, "62": 0.3 },
+            "text": "what is in locker LK-4719"
+        },
+        {
+            "category": "abstain",
+            "expected": [],
+            "id": "p3-identifier-2-1",
+            "persona": "p3",
+            "slice": "identifier",
+            "tags": { "18": 1, "28": 0.5, "51": 0.3, "62": 0.3 },
+            "text": "is LK-4718 my locker"
+        },
+        {
+            "category": "exact",
+            "expected": ["p4-identifier-3"],
+            "id": "p4-identifier-3-0",
+            "persona": "p4",
+            "slice": "identifier",
+            "tags": { "19": 1, "28": 0.5, "46": 0.3, "56": 0.3 },
+            "text": "where does R2D2 charge"
+        },
+        {
+            "category": "abstain",
+            "expected": [],
+            "id": "p4-identifier-3-1",
+            "persona": "p4",
+            "slice": "identifier",
+            "tags": { "19": 1, "28": 0.5, "48": 0.3, "55": 0.3 },
+            "text": "is R2-D3 the robot vacuum"
+        },
+        {
+            "category": "exact",
+            "expected": ["p5-identifier-4"],
+            "id": "p5-identifier-4-0",
+            "persona": "p5",
+            "slice": "identifier",
+            "tags": { "20": 1, "28": 0.5, "44": 0.3 },
+            "text": "where does R2-D2 charge"
+        },
+        {
+            "category": "abstain",
+            "expected": [],
+            "id": "p5-identifier-4-1",
+            "persona": "p5",
+            "slice": "identifier",
+            "tags": { "20": 1, "28": 0.5, "55": 0.3, "62": 0.3 },
+            "text": "is R2-D3 the robot vacuum"
+        },
+        {
+            "category": "exact",
+            "expected": ["p1-identifier-5"],
+            "id": "p1-identifier-5-0",
+            "persona": "p1",
+            "slice": "identifier",
+            "tags": { "21": 1, "28": 0.5, "51": 0.3, "52": 0.3 },
+            "text": "which door does ABC-DEF-123 open"
+        },
+        {
+            "category": "abstain",
+            "expected": [],
+            "id": "p1-identifier-5-1",
+            "persona": "p1",
+            "slice": "identifier",
+            "tags": { "21": 1, "28": 0.5, "45": 0.3, "48": 0.3 },
+            "text": "which door does ABC-DEG-123 open"
+        },
+        {
+            "category": "exact",
+            "expected": ["p2-identifier-6"],
+            "id": "p2-identifier-6-0",
+            "persona": "p2",
+            "slice": "identifier",
+            "tags": { "16": 1, "28": 0.5, "48": 0.3, "59": 0.3 },
+            "text": "what is in SU-NORTH-77"
+        },
+        {
+            "category": "abstain",
+            "expected": [],
+            "id": "p2-identifier-6-1",
+            "persona": "p2",
+            "slice": "identifier",
+            "tags": { "16": 1, "28": 0.5, "42": 0.3, "58": 0.3 },
+            "text": "what is in SU-SOUTH-77"
+        },
+        {
+            "category": "exact",
+            "expected": ["p3-identifier-7"],
+            "id": "p3-identifier-7-0",
+            "persona": "p3",
+            "slice": "identifier",
+            "tags": { "17": 1, "28": 0.5, "44": 0.3, "58": 0.3 },
+            "text": "what is gym locker GY2048"
+        },
+        {
+            "category": "abstain",
+            "expected": [],
+            "id": "p3-identifier-7-1",
+            "persona": "p3",
+            "slice": "identifier",
+            "tags": { "17": 1, "28": 0.5, "45": 0.3, "46": 0.3 },
+            "text": "is GY2049 my gym locker"
         }
     ]
 }

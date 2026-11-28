@@ -57,6 +57,8 @@ interface FixtureQuery {
     expected: string[];
     id: string;
     persona: string;
+    /** `identifier`: a code of a format `exact` lacks, or one nobody has that shares its parts; reported on its own. */
+    slice?: "identifier";
     tags: Tags;
     text: string;
     /** The time a `dated` question asks about, as the generator wrote it (never read from the parser). */
@@ -70,13 +72,16 @@ interface Fixture {
 }
 
 type Category = "abstain" | "dated" | "exact" | "multi" | "single" | "temporal" | "update";
-/** A category, or `datedAbstain`: the sixth persona's questions that name a time but ask about something nobody mentioned. */
-type Slice = Category | "datedAbstain";
+/**
+ * A category, `datedAbstain` (the sixth persona's questions that name a time but ask about something nobody mentioned)
+ * or `identifier` (`FixtureQuery.slice`).
+ */
+type Slice = Category | "datedAbstain" | "identifier";
 const CATEGORIES: Category[] = ["single", "multi", "temporal", "update", "exact", "abstain", "dated"];
-const SLICES: Slice[] = [...CATEGORIES, "datedAbstain"];
-/** The 180 queries of the first five personas; the sixth's (`dated`, `datedAbstain`) are reported on their own, never in `overall`. */
-const isOverall = (query: FixtureQuery): boolean => query.persona !== "p6";
-const sliceOf = (query: FixtureQuery): Slice => (query.persona === "p6" && query.category === "abstain" ? "datedAbstain" : query.category);
+const SLICES: Slice[] = [...CATEGORIES, "datedAbstain", "identifier"];
+/** The 180 queries of the first five personas; the sixth's and the `identifier` ones are reported on their own, never in `overall`. */
+const isOverall = (query: FixtureQuery): boolean => query.persona !== "p6" && query.slice === undefined;
+const sliceOf = (query: FixtureQuery): Slice => query.slice ?? (query.persona === "p6" && query.category === "abstain" ? "datedAbstain" : query.category);
 
 const fixture = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "__fixtures__/retrieval-eval.json"), "utf8")) as Fixture;
 const { now, today } = fixture.meta;
@@ -163,15 +168,8 @@ const run = (query: FixtureQuery, vectors = true, time = true): { ids: string[];
     const lookups = keywordLookupTerms(query.text).map((term) => {
         // What production asks the index for (`lookupSearchesOf`): one search per spelling, each read to the limit.
         const pages = lookupSearchesOf(term).map((search) => indexSearch(rows, search));
-        const fetched = [...new Map(pages.flat().map((m) => [m._id, m])).values()];
 
-        return keywordLookupOf(
-            term,
-            fetched,
-            scope,
-            today,
-            pages.every((page) => page.length < KEYWORD_LOOKUP_LIMIT),
-        );
+        return keywordLookupOf(term, pages, scope, today);
     });
 
     // Production adds the hits the window lacks (vector hits read by embedding id, best first, fused with the keyword
@@ -264,10 +262,15 @@ interface Floor {
     offTopicRate: number;
     recallAt8?: number;
 }
-const BASELINE: Record<"overall" | Category, Floor> & { overall: Required<Floor> & { abstainPrecision: number; abstainRate: number } } = {
+const BASELINE: Record<"overall" | Category, Floor> & {
+    identifier: Required<Floor> & { abstainRate: number };
+    overall: Required<Floor> & { abstainPrecision: number; abstainRate: number };
+} = {
     abstain: { offTopicRate: 1 },
     dated: { inWindow: 1, ndcgAt8: 0.956, offTopicRate: 0.699, recallAt8: 1 },
     exact: { inWindow: 1, ndcgAt8: 1, offTopicRate: 0.048, recallAt8: 1 },
+    // 0.500 / 0.500 / 0.750 (Recall@8, NDCG@8, abstain rate) before these formats were identifiers.
+    identifier: { abstainRate: 1, inWindow: 1, ndcgAt8: 1, offTopicRate: 0, recallAt8: 1 },
     multi: { inWindow: 1, ndcgAt8: 0.726, offTopicRate: 0.771, recallAt8: 0.883 },
     // Abstain rate 0.933: a bare number is no identifier, so "is parcel 52690 mine" is answered with the user's own
     // parcel note (ends in 77314) instead of nothing.
@@ -373,6 +376,8 @@ describe("memory retrieval eval", () => {
         expect(results.overall!.abstainPrecision!).toBeGreaterThanOrEqual(all.abstainPrecision - TOLERANCE);
         expect(results.overall!.inWindow!).toBeGreaterThanOrEqual(all.inWindow - TOLERANCE);
         expect(results.overall!.offTopicRate).toBeLessThanOrEqual(all.offTopicRate + TOLERANCE);
+        // The identifier slice's negatives are gated here, as `overall` gates the abstain queries.
+        expect(results.identifier!.abstainRate!, "identifier abstain rate").toBeGreaterThanOrEqual(categories.identifier.abstainRate - TOLERANCE);
 
         for (const [category, floor] of Object.entries(categories)) {
             const got = results[category]!;
