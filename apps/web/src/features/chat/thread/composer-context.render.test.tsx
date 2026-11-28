@@ -21,15 +21,42 @@ vi.mock("@lingui/react/macro", () => {
 const state = vi.hoisted(() => {
     return {
         isNewThread: true,
+        liveThread: undefined as object | null | undefined,
         project: undefined as { title: string } | undefined,
         thread: undefined as { projectId?: string } | undefined,
+    };
+});
+
+vi.mock("@tanstack/react-query", () => {
+    return {
+        skipToken: Symbol("skipToken"),
+        useQuery: () => {
+            return { data: state.liveThread };
+        },
+    };
+});
+vi.mock("@/lib/lunora/crpc", () => {
+    return {
+        useCRPC: () => {
+            return {
+                chat: {
+                    functions: {
+                        getThread: {
+                            queryOptions: () => {
+                                return {};
+                            },
+                        },
+                    },
+                },
+            };
+        },
     };
 });
 
 vi.mock("@/features/chat/core/context/chat-context", () => {
     return {
         useChatThread: () => {
-            return { isNewThread: state.isNewThread, thread: state.thread };
+            return { isNewThread: state.isNewThread, thread: state.thread, threadId: "t1" };
         },
     };
 });
@@ -44,6 +71,7 @@ vi.mock("./composer-project-hint", () => {
 
 beforeEach(() => {
     state.isNewThread = true;
+    state.liveThread = undefined;
     state.project = undefined;
     state.thread = undefined;
 });
@@ -71,6 +99,17 @@ describe("composer context", () => {
         expect(screen.getByRole("group", { name: "Context" }).textContent).toContain("Billing");
         expect(screen.getByText("Project").className).toContain("sr-only");
         expect(screen.queryByRole("button")).toBeNull();
+    });
+
+    it("shows no project once the chat's own read answers that it is gone (deleted, or no longer shared)", () => {
+        state.isNewThread = false;
+        state.thread = { projectId: "p-billing" };
+        state.project = { title: "Billing" };
+        state.liveThread = null;
+
+        const { container } = render(<ComposerContext busy={false} textMode />);
+
+        expect(container.textContent).toBe("");
     });
 
     it("shows nothing for an existing chat in no project", () => {

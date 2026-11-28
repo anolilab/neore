@@ -2,11 +2,13 @@
 
 import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
+import { skipToken, useQuery } from "@tanstack/react-query";
 import { FolderKanban } from "lucide-react";
 import type { FC } from "react";
 
 import { useChatThread } from "@/features/chat/core/context/chat-context";
 import { useProject } from "@/features/projects/hooks/use-projects";
+import { useCRPC } from "@/lib/lunora/crpc";
 
 import ComposerChip from "./composer-chip";
 import ComposerProjectHint from "./composer-project-hint";
@@ -38,13 +40,19 @@ const ThreadProjectChip: FC<{ projectId: Id<"projects"> }> = ({ projectId }) => 
  * the project of a chat that exists shows in every mode (image, video, audio too).
  */
 const ComposerContext: FC<{ busy: boolean; textMode: boolean }> = ({ busy, textMode }) => {
-    const { isNewThread, thread } = useChatThread();
+    const crpc = useCRPC();
+    const { isNewThread, thread, threadId } = useChatThread();
+    // The chat's own read, the query the chat context runs (no second request). The context falls back to the route's copy of
+    // the chat when that read answers nothing; a chat deleted, or no longer shared, while open has no project to show.
+    const { data: liveThread } = useQuery(
+        crpc.chat.functions.getThread.queryOptions(threadId && !isNewThread ? { threadId: threadId as Id<"threads"> } : skipToken),
+    );
 
     if (isNewThread) {
         return busy || !textMode ? null : <ComposerProjectHint />;
     }
 
-    return thread?.projectId ? <ThreadProjectChip projectId={thread.projectId as Id<"projects">} /> : null;
+    return thread?.projectId && liveThread !== null ? <ThreadProjectChip projectId={thread.projectId as Id<"projects">} /> : null;
 };
 
 export default ComposerContext;
