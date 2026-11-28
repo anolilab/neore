@@ -5,6 +5,7 @@
 import { lunoraTest } from "@lunora/testing";
 import { beforeEach, describe, expect, it } from "vitest";
 
+import { beginAccountMove } from "../lib/account-moves";
 import schema from "../schema";
 import { reapExpiredOn, type SubscribeWrite, subscribeOn, unsubscribeOn } from "./event-webhooks";
 import { MAX_SUBSCRIPTIONS } from "./events-webhook";
@@ -79,6 +80,58 @@ describe("events/subscribe store", () => {
 
         expect(await subscribe(writeOf())).toStrictEqual({ kind: "host_not_approved" });
         expect(await rows()).toHaveLength(0);
+    });
+
+    it("refuses a subscription once the account's erasure has begun, and stores nothing", async () => {
+        await approve();
+        await harness.run(async (ctx: any) => await beginAccountMove(ctx, OWNER, "erasing", NOW));
+
+        expect(await subscribe(writeOf())).toStrictEqual({ kind: "account_erasing" });
+        expect(await rows()).toHaveLength(0);
+    });
+
+    it("refuses a subscription while the account is merging into another, and stores nothing", async () => {
+        await approve();
+        await harness.run(async (ctx: any) => await beginAccountMove(ctx, OWNER, "merging", NOW));
+
+        expect(await subscribe(writeOf())).toStrictEqual({ kind: "account_merging" });
+        expect(await rows()).toHaveLength(0);
+    });
+
+    it("wakes the owner's shard at the subscription's expiry, so a dormant shard's expired rows are reaped", async () => {
+        await approve();
+
+        expect(await subscribe(writeOf())).toMatchObject({ kind: "granted" });
+
+        const census = await harness.run(async (ctx: any) => await ctx.db.shardActivity.findFirst({ where: { shardKey: OWNER } }));
+
+        expect(census?.nextDueAt).toBe(NOW + TTL + 1);
+    });
+
+    it("reaps the account's expired subscriptions at the cap, so they hold no slot", async () => {
+        await approve();
+        await harness.run(async (ctx: any) => {
+            for (let index = 0; index < MAX_SUBSCRIPTIONS; index += 1) {
+                await ctx.db.insert("eventWebhookSubscriptions", {
+                    argumentsKey: "{}",
+                    createdAt: NOW,
+                    expiresAt: NOW - 1,
+                    id: `old_${index}`,
+                    keyHash: `old-${index}`,
+                    minTimestamp: 0,
+                    name: "run.completed",
+                    principal: "key-1",
+                    scanSeq: 0,
+                    secretCiphertext: "ciphertext",
+                    updatedAt: NOW,
+                    url: `https://${HOST}/${index}`,
+                    userId: OWNER,
+                });
+            }
+        });
+
+        expect(await subscribe(writeOf({ keyHash: "fresh" }))).toMatchObject({ kind: "granted" });
+        expect(await rows()).toHaveLength(1);
     });
 
     it("refuses a host approved by a different account: the allowlist is per account", async () => {
@@ -205,7 +258,8 @@ describe("the expiry sweep", () => {
 
         const outcome = await harness.run(async (ctx: any) => await reapExpiredOn(ctx, NOW + TTL + 1));
 
-        expect(outcome).toStrictEqual({ hasMore: false, removed: 1 });
+        // The live row expires at NOW + TTL / 2 + TTL, so the shard is armed to wake one millisecond after that.
+        expect(outcome).toStrictEqual({ hasMore: false, nextWakeAt: NOW + TTL + TTL / 2 + 1, removed: 1 });
         const remaining = await rows();
 
         expect(remaining.map((row: { keyHash: string }) => row.keyHash)).toStrictEqual(["hash-2"]);

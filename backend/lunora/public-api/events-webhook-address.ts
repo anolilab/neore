@@ -3,9 +3,8 @@
  * refused when any answer is not a public address. The public-address rule is #815's (`isPublicAddress`, `lib/egress.ts`), so
  * the two features refuse the same ranges: loopback, private, CGNAT, link-local and reserved, IPv4 and IPv6.
  *
- * This is a check, not a pin. The Worker's `fetch` connects to whatever address its own resolver returns, so the answer checked
- * here may not be the one a later request uses. The window is recorded in `events-webhook.ts`. Part 2b runs this check again
- * before each delivery.
+ * This is an early refusal, not a pin. A delivery (part 2b, #917) checks the address again at connect time and connects to the
+ * address it checked (`lib/egress.ts`), so a delivery never relies on this answer. The window is recorded in `events-webhook.ts`.
  *
  * A lookup that fails, times out or answers with no address is `unresolved`, which the caller reports as a connection failure.
  */
@@ -23,6 +22,7 @@ export type CallbackHostCheck = "private" | "public" | "unresolved";
 interface DnsAnswerBody {
     Answer?: { data?: unknown; type?: unknown }[];
     Status?: unknown;
+    TC?: unknown;
 }
 
 const lookup = async (hostname: string, type: number, fetchFunction: typeof fetch): Promise<string[]> => {
@@ -37,6 +37,11 @@ const lookup = async (hostname: string, type: number, fetchFunction: typeof fetc
 
     if (body.Status !== DNS_STATUS_OK && body.Status !== DNS_STATUS_NXDOMAIN) {
         throw new Error("The lookup failed.");
+    }
+
+    // A truncated answer may leave out the address that is private, so it cannot be classed as public.
+    if (body.TC === true) {
+        throw new Error("The lookup was truncated.");
     }
 
     return (body.Answer ?? []).filter((answer) => answer.type === type && typeof answer.data === "string").map((answer) => answer.data as string);

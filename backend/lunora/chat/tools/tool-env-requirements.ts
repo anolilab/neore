@@ -77,6 +77,8 @@ export const ALWAYS_AVAILABLE_TOOLS = [
     "createPresentation",
     "updateSlide",
     "searchMemory",
+    "searchPastChats",
+    "remember",
     "knowledgeSearch",
     "taskList",
     "canvasAI",

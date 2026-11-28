@@ -7,13 +7,18 @@
  *
  * A subscription is written only after its callback has verified (`recordVerification`): nothing is queued for an unconfirmed URL.
  */
-import { v } from "lunorash/server";
+import { LunoraError, v } from "lunorash/server";
 
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { isHostApproved } from "../auth/event-webhook-hosts";
 import { deleteDeliveriesOf, watermarkFor } from "./event-webhook-deliveries";
+import { hasAccountMove, isErasing } from "../lib/account-moves";
+import { noteShardDue } from "../lib/shard-housekeeping";
 import { MAX_SUBSCRIPTIONS } from "./events-webhook";
+
+/** A subscribe whose expiry wake is not written is refused, so the client retries it (`lib/shard-housekeeping.ts`). */
+const WAKE_NOT_WRITTEN = "The subscription's expiry wake could not be written, so it is not stored; retry the subscribe.";
 
 /** Expired rows reclaimed per sweep call. The sweep runs again on the next tick while it reports more. */
 const REAP_BATCH = 200;
@@ -72,6 +77,8 @@ const recordVerificationOn = async (ctx: Pick<MutationCtx, "db">, key: Verificat
 
 export type SubscribeOutcome =
     | { cursorSeq: number; expiresAt: number; kind: "granted"; truncated: boolean }
+    | { kind: "account_erasing" }
+    | { kind: "account_merging" }
     | { kind: "host_not_approved" }
     | { kind: "limit" };
 
@@ -82,7 +89,7 @@ export type SubscribeOutcome =
 const vSubscribeWire = v.object({
     cursorSeq: v.number(),
     expiresAt: v.number(),
-    refusal: v.union(v.null(), v.literal("host_not_approved"), v.literal("limit")),
+    refusal: v.union(v.null(), v.literal("account_erasing"), v.literal("account_merging"), v.literal("host_not_approved"), v.literal("limit")),
     truncated: v.boolean(),
 });
 
@@ -96,7 +103,8 @@ const toWire = (outcome: SubscribeOutcome) =>
  * (`mcpEventWatermarks`), never a row's: retention may delete the newest rows.
  */
 const oldestSeqOf = async (ctx: Pick<MutationCtx, "db">, userId: string): Promise<number | undefined> => {
-    const row = await ctx.db.mcpEvents.findFirst({ orderBy: [{ seq: "asc" }], where: { userId } });
+    // From the primary: a replica that has not seen the newest event would report an older log, and a replay would pass the event.
+    const row = await ctx.db.mcpEvents.findFirst({ consistency: "primary", orderBy: [{ seq: "asc" }], where: { userId } });
 
     return row?.seq;
 };
@@ -109,6 +117,16 @@ const oldestSeqOf = async (ctx: Pick<MutationCtx, "db">, userId: string): Promis
  * `truncated` is set when the cursor is older than the log keeps (the position then moves to the oldest event still held).
  */
 export const subscribeOn = async (ctx: Pick<MutationCtx, "db">, input: SubscribeWrite, now: number): Promise<SubscribeOutcome> => {
+    // The erasure's final drain of subscriptions runs after its marker is set, so a row written once the marker is there would survive it.
+    if (await isErasing(ctx, input.userId)) {
+        return { kind: "account_erasing" };
+    }
+
+    // A merge into another account ends this account's subscriptions when it clears them, so a subscription written meanwhile would not last.
+    if (await hasAccountMove(ctx, input.userId, "merging")) {
+        return { kind: "account_merging" };
+    }
+
     if (!(await isHostApproved(ctx, input.userId, input.host))) {
         return { kind: "host_not_approved" };
     }
@@ -123,20 +141,34 @@ export const subscribeOn = async (ctx: Pick<MutationCtx, "db">, input: Subscribe
             await recordVerificationOn(ctx, { principal: input.principal, url: input.url, userId: input.userId }, now);
         }
 
+        // A dormant shard is reaped only when the tick reaches it: wake it at this expiry (`lib/shard-housekeeping.ts`).
+        if (!(await noteShardDue(ctx, expiresAt + 1, input.userId))) {
+            throw new LunoraError("INTERNAL", WAKE_NOT_WRITTEN);
+        }
+
         const watermark = await watermarkFor(ctx, input.userId, input.keyHash, existing.scanSeq);
 
         return { cursorSeq: watermark, expiresAt, kind: "granted", truncated: false };
     }
 
     if (!existing) {
-        const { page } = await ctx.db.eventWebhookSubscriptions.findMany({ limit: MAX_SUBSCRIPTIONS, where: { userId: input.userId } });
+        // From the primary: a replica that has not seen a recent subscribe would undercount the slots, and the cap would be exceeded.
+        const { page } = await ctx.db.eventWebhookSubscriptions.findMany({ consistency: "primary", limit: MAX_SUBSCRIPTIONS, where: { userId: input.userId } });
 
-        if (page.length >= MAX_SUBSCRIPTIONS) {
+        // Expired rows hold a slot until the sweep reaps them, so this account's own are reaped here and do not count against the cap.
+        const expired = page.filter((row) => row.expiresAt <= now);
+
+        for (const row of expired) {
+            await ctx.db.delete("eventWebhookSubscriptions", row._id);
+        }
+
+        if (page.length - expired.length >= MAX_SUBSCRIPTIONS) {
             return { kind: "limit" };
         }
     }
 
-    const logWatermark = await ctx.db.mcpEventWatermarks.findFirst({ where: { userId: input.userId } });
+    // From the primary: a lagging replica would give an older position, and a new subscriber would replay events recorded since.
+    const logWatermark = await ctx.db.mcpEventWatermarks.findFirst({ consistency: "primary", where: { userId: input.userId } });
     const latestSeq = logWatermark?.seq ?? 0;
     const oldestSeq = await oldestSeqOf(ctx, input.userId);
     let scanSeq = latestSeq;
@@ -180,6 +212,11 @@ export const subscribeOn = async (ctx: Pick<MutationCtx, "db">, input: Subscribe
         await recordVerificationOn(ctx, { principal: input.principal, url: input.url, userId: input.userId }, now);
     }
 
+    // A dormant shard is reaped only when the tick reaches it: wake it at this expiry (`lib/shard-housekeeping.ts`).
+    if (!(await noteShardDue(ctx, expiresAt + 1, input.userId))) {
+        throw new LunoraError("INTERNAL", WAKE_NOT_WRITTEN);
+    }
+
     const watermark = await watermarkFor(ctx, input.userId, input.keyHash, scanSeq);
 
     return { cursorSeq: watermark, expiresAt, kind: "granted", truncated };
@@ -187,7 +224,8 @@ export const subscribeOn = async (ctx: Pick<MutationCtx, "db">, input: Subscribe
 
 /** Ends the subscription with this key, and its queued deliveries. An expired row is removed too, but it is not one there was to end. */
 export const unsubscribeOn = async (ctx: Pick<MutationCtx, "db">, userId: string, keyHash: string, now: number): Promise<boolean> => {
-    const row = await ctx.db.eventWebhookSubscriptions.findFirst({ where: { keyHash, userId } });
+    // From the primary: a subscribe made a moment ago must be found, or its own cancellation reports NotFound.
+    const row = await ctx.db.eventWebhookSubscriptions.findFirst({ consistency: "primary", where: { keyHash, userId } });
 
     if (!row) {
         return false;
@@ -200,15 +238,27 @@ export const unsubscribeOn = async (ctx: Pick<MutationCtx, "db">, userId: string
 };
 
 /** Removes up to one batch of expired subscriptions, and their deliveries. Each delete is its own call, in order. */
-export const reapExpiredOn = async (ctx: Pick<MutationCtx, "db">, now: number): Promise<{ hasMore: boolean; removed: number }> => {
-    const { page } = await ctx.db.eventWebhookSubscriptions.findMany({ limit: REAP_BATCH, where: { expiresAt: { lt: now } } });
+export const reapExpiredOn = async (ctx: Pick<MutationCtx, "db">, now: number): Promise<{ hasMore: boolean; nextWakeAt?: number; removed: number }> => {
+    // From the primary: a replica that has not seen a refresh would show the row expired, and the reap would delete a live subscription.
+    const { page } = await ctx.db.eventWebhookSubscriptions.findMany({ consistency: "primary", limit: REAP_BATCH, where: { expiresAt: { lt: now } } });
 
     for (const row of page) {
         await deleteDeliveriesOf(ctx, row.userId, row.keyHash);
         await ctx.db.delete("eventWebhookSubscriptions", row._id);
     }
 
-    return { hasMore: page.length === REAP_BATCH, removed: page.length };
+    // The census keeps only the earliest wake, so the next expiry still to come is returned for the tick to arm (at expiresAt + 1, as
+    // `subscribeOn` arms it). A shard holds at most one account's rows, so the page is the whole of them.
+    const { page: remaining } = await ctx.db.eventWebhookSubscriptions.findMany({ consistency: "primary", limit: MAX_SUBSCRIPTIONS });
+    let earliest: number | undefined;
+
+    for (const row of remaining) {
+        if (earliest === undefined || row.expiresAt < earliest) {
+            earliest = row.expiresAt;
+        }
+    }
+
+    return { hasMore: page.length === REAP_BATCH, ...(earliest !== undefined && { nextWakeAt: earliest + 1 }), removed: page.length };
 };
 
 export const subscribe = internalMutation
@@ -250,5 +300,5 @@ export const verificationCached = internalQuery
 
 /** The shard sweep: reclaims expired subscriptions (`lib/shard-housekeeping.ts`). */
 export const reapExpiredEventSubscriptions = internalMutation
-    .output(v.object({ hasMore: v.boolean(), removed: v.number() }))
+    .output(v.object({ hasMore: v.boolean(), nextWakeAt: v.optional(v.number()), removed: v.number() }))
     .mutation(async ({ ctx }) => await reapExpiredOn(ctx, ctx.now));

@@ -79,6 +79,10 @@ export const truncateUserMessage = (message: string, steeredFrom?: number, limit
     return prompt > 0 ? `${message.slice(0, prompt)}\n\n${steered}` : steered;
 };
 
+/** What a requested run gives the model of a typed prompt past the window: its start and its end, so a request typed last is read. */
+export const promptStartAndEnd = (typed: string, limit = EXTRACTION_USER_MESSAGE_CHARS): string =>
+    typed.length <= limit ? typed : `${typed.slice(0, limit / 2)}\n[…]\n${typed.slice(-limit / 2)}`;
+
 /**
  * How many characters of the prompt, from its start, {@link truncateUserMessage} keeps: words past them never reached
  * the model, so no memory can have come from them (`factEvidence`).
@@ -488,16 +492,6 @@ export const hasPrivacyMarker = (text: string): boolean => {
     return lower.includes("[no-memory]") || lower.includes("<no-memory>") || lower.includes("[private]") || lower.includes("<private>");
 };
 
-/**
- * Tool results that may reach the extraction prompt: the same marker rule as the
- * user message, applied per entry. A result carrying a marker — say, a fetched
- * document the user tagged private, or a tool echoing the user's own 🔒 input —
- * is dropped whole rather than redacted, since the marker says nothing about
- * which part of the text is the private one.
- */
-export const filterPrivateToolResults = <T extends { summary: string; toolName: string }>(toolResults: ReadonlyArray<T> | undefined): T[] =>
-    (toolResults ?? []).filter((t) => !hasPrivacyMarker(t.summary) && !hasPrivacyMarker(t.toolName));
-
 // ============================================================================
 // Heuristic gate
 // ============================================================================
@@ -515,6 +509,8 @@ export type GateReason =
     | "classifier_failed"
     | "locked_thread"
     | "no_signal"
+    // The user asked for it to be remembered (`remember.ts`): no gate runs.
+    | "requested"
     | "strong_signal"
     | "temporary_thread"
     | "too_short"

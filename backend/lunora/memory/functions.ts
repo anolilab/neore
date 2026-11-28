@@ -1,12 +1,15 @@
 import { LunoraError } from "lunorash/server";
+import type { Infer } from "lunorash/server";
 import { v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
-import { internalMutation, internalQuery } from "../_generated/server";
+import { internalAction, internalMutation, internalQuery } from "../_generated/server";
+import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { memoryLogger } from "../lib/logger";
+import { noteShardDue } from "../lib/shard-housekeeping";
 import { isThreadLocked } from "../lib/thread-lock";
 import { patchById, patchRow, withoutUndefined } from "../lib/patch";
 import { runAfterOnShard } from "../lib/shard-scheduler";
@@ -14,6 +17,7 @@ import { dateColumns, factDatesOf, hasFactDates, isExpired, normalizeFactDates, 
 import {
     type ImportApp,
     importDedupKey,
+    IMPORT_ACCOUNT_DELETING_MESSAGE,
     IMPORT_MEMORY_OFF_MESSAGE,
     IMPORT_WIDE_WINDOW_ROWS,
     IMPORTED_CONFIDENCE,
@@ -23,15 +27,24 @@ import {
 import { botOwnerRows } from "./bot-owner";
 import { type MemoryEvidence, newestEvidence, vMemoryEvidence } from "./evidence";
 import { logRedaction, redactMemoryText } from "./redact";
-import { localDayOf } from "./reflection-logic";
-import { lastConfirmedOf, type MemoryType, vMemoryType } from "./taxonomy";
+import { DROPPED_DIGEST_SUMMARY, localDayOf } from "./reflection-logic";
+import { byNewest, isUsableOn, KEYWORD_LOOKUP_LIMIT, keywordLookupOf, lookupSearchesOf, mergeScopeWindows, scopesOf } from "./retrieve-ranking";
+import { lastConfirmedOf, MEMORY_TYPES, type MemoryType, vMemoryType } from "./taxonomy";
 import { deleteVectorRow, patchMessage } from "../agent/table-writes";
 import { candidatesOnActivePath } from "../agent/branch-rows";
 import { requireOwnedThread, resolveThreadReadAccess } from "../agent/thread-read-access";
 import { getVectorIdInfo, type VectorTableId, type VectorTableName } from "../agent/vector/tables";
 import { parentKeyOf } from "../lib/rls/scope";
 import { MAX_LENGTH } from "../lib/validators";
-import { storedRow } from "../lib/stored-row";
+import { MAX_KEYWORD_TERMS } from "../knowledge/hybrid";
+import { isSearchIndexBuilding } from "../lib/search-index";
+import { findLiveGrant, threadSharedWithOthers } from "../agent/live-grant";
+import { messageCarriesGuestText, promptCannotBeQuoted } from "../chat/lib/attached-text";
+import type { typedTextOf } from "../chat/lib/attached-text";
+import { GOAL_CONTINUATION_AGENT } from "../chat/goals/shared";
+import { isTypedChatKind } from "../chat/lib/typed-chat-kind";
+import { claimRow, putClaimResult } from "../lib/claim-once";
+import { dropRememberDispatch, takeRememberDispatch } from "./remember-dispatch";
 
 /**
  * Whether the user turned memory on. OPT-IN: absent means off. Memory extraction reads every
@@ -46,6 +59,191 @@ export const readMemoryEnabled = async (ctx: Pick<QueryCtx, "db">, userId: strin
 
     return settings?.memoryEnabled === true;
 };
+
+/** Where a memory the user asked for comes from (`remember.ts`): the chat, its owner, the turn's prompt and its reply. */
+export const vRequestedSource = v.object({ promptMessageId: v.string(), replyKey: v.optional(v.string()), threadId: v.id("threads"), userId: v.string() });
+
+export type RequestedSource = Infer<typeof vRequestedSource>;
+
+/** Why a requested memory may not be written: memory is off, the chat is not the user's alone, or the prompt is not their fresh words. */
+export const vRequestedRefusal = v.union(v.literal("memory_off"), v.literal("not_private"), v.literal("not_your_words"));
+
+export type RequestedRefusal = Infer<typeof vRequestedRefusal>;
+
+/**
+ * The claim of a remember request, keyed on its prompt (`remember.ts`): one request per prompt, and the turn's later
+ * extraction leaves a prompt it holds to it (`extract.ts`).
+ */
+export const REMEMBER_SCOPE = "memory-remember";
+
+/** The `result` a remember request records on its claim once it wrote something or found nothing asked: the prompt is handled. */
+const REMEMBER_DONE = "done";
+
+/** Where a prompt's remember request stands: none (or given back), still running, or handled (`REMEMBER_DONE`). */
+export const rememberClaimState = internalQuery
+    .input({ promptMessageId: v.string() })
+    .output(v.union(v.literal("none"), v.literal("pending"), v.literal("done")))
+    .query(async ({ args, ctx }) => {
+        const row = await claimRow(ctx, REMEMBER_SCOPE, args.promptMessageId);
+
+        if (!row) {
+            return "none" as const;
+        }
+
+        return row.result === REMEMBER_DONE ? ("done" as const) : ("pending" as const);
+    });
+
+/** How long a handled request keeps its prompt: a day, longer than any reply's later extraction job waits. */
+const REMEMBER_DONE_TTL_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Marks the prompt handled and holds it for a day: rows were written, so the reply's extraction must skip the prompt even
+ * when the request's own claim lapsed meanwhile. `false` when a newer request took the prompt after it lapsed: that one's
+ * outcome stands, and this stale call marks nothing.
+ */
+export const markRememberDone = internalMutation
+    .input({ claimedAt: v.number(), promptMessageId: v.string(), userId: v.string() })
+    .output(v.boolean())
+    .mutation(
+        async ({ args, ctx }) =>
+            await putClaimResult(ctx, REMEMBER_SCOPE, args.promptMessageId, {
+                claimedAt: args.claimedAt,
+                result: REMEMBER_DONE,
+                ttlMs: REMEMBER_DONE_TTL_MS,
+                userId: args.userId,
+            }),
+    );
+
+/**
+ * Rows under a prompt the fresh-send check reads per page, and the pages it reads. Another run's reply lies before this
+ * one's rows, so it is found in the first page; past the cap the prompt counts as fresh (see `checkRequestedSource`).
+ */
+const PROMPT_REPLY_PAGE_ROWS = 50;
+const PROMPT_REPLY_PAGES = 2;
+
+/**
+ * Whether the rows under a prompt (its `order`, after it) leave it this reply's: none carries a reply other than this one.
+ * A row with another non-empty `replyId` is another run's reply, so the prompt was answered before: a regenerate, or a
+ * prompt a task or a sub-agent wrote. A row with none counts as this reply's (its pending row, an approval's or a denial's
+ * continuation and its later steps). A concurrent regenerate's pending row is accepted on purpose: both runs answer the
+ * same typed prompt, so remembering the user's own words there exposes nothing. An unknown reply is no answer.
+ */
+const isFreshPrompt = (rows: ReadonlyArray<{ replyId?: string }>, replyKey: string | undefined): boolean =>
+    replyKey !== undefined && rows.every((row) => ["", replyKey, undefined].includes(row.replyId));
+
+/**
+ * Whether a memory the user asked for may be written from this prompt now, with the thread and prompt when it may. Read
+ * before the extractor runs and again inside every write of the request (`saveMemoryBatch`, `reviseExtractedMemory`,
+ * `confirmMemories`), so a chat shared, locked or switched off, or a prompt answered by another run, meanwhile writes nothing.
+ * The chat must be the owner's alone: not shared (an expired grant does not count), public, a group, a messenger
+ * conversation, temporary, locked or being deleted, nor a chat an agent runs in (a sub-agent's or worker's, which carries
+ * none of its parent's privacy state, a task's, a trigger's). The prompt must be the owner's own typed, fresh words.
+ */
+export const checkRequestedSource = async (
+    ctx: Pick<QueryCtx, "db">,
+    source: RequestedSource,
+    now: number,
+): Promise<{ prompt: Doc<"messages">; thread: Doc<"threads"> } | { refused: RequestedRefusal }> => {
+    if (!(await readMemoryEnabled(ctx, source.userId))) {
+        return { refused: "memory_off" };
+    }
+
+    const thread = await ctx.db.get("threads", source.threadId);
+
+    if (
+        !thread ||
+        thread.userId !== source.userId ||
+        thread.deleted === true ||
+        thread.deletingAt !== undefined ||
+        thread.isPublic === true ||
+        thread.isTemporary === true ||
+        thread.groupChat !== undefined ||
+        thread.externalThreadId !== undefined ||
+        thread.messengerConnectionId !== undefined ||
+        isThreadLocked(thread) ||
+        // A tagged chat must be one a person types into (`isTypedChatKind`): a sub-agent's, worker's, task's, trigger's or eval's is not.
+        ((thread.tags ?? []).length > 0 && !isTypedChatKind(thread)) ||
+        (await threadSharedWithOthers(ctx, source.threadId, source.userId, now))
+    ) {
+        return { refused: "not_private" };
+    }
+
+    const promptId = ctx.db.normalizeId("messages", source.promptMessageId);
+    const prompt = promptId ? await ctx.db.get("messages", promptId) : null;
+    const stored = prompt?.message as Parameters<typeof typedTextOf>[0];
+
+    if (
+        !prompt ||
+        prompt.threadId !== source.threadId ||
+        prompt.tool ||
+        stored?.role !== "user" ||
+        (prompt.userId !== undefined && prompt.userId !== source.userId) ||
+        prompt.agentName === GOAL_CONTINUATION_AGENT ||
+        promptCannotBeQuoted(stored) ||
+        messageCarriesGuestText(stored)
+    ) {
+        return { refused: "not_your_words" };
+    }
+
+    // Page by page, stopping at the first row of another run: the reply's own rows never count against the prompt.
+    let cursor: string | null = null;
+
+    for (let page = 0; page < PROMPT_REPLY_PAGES; page += 1) {
+        const rows = await ctx.db
+            .query("messages")
+            .withIndex("by_threadId_order_stepOrder", (q) => q.eq("threadId", source.threadId).eq("order", prompt.order).gt("stepOrder", prompt.stepOrder))
+            .paginate({ cursor, numItems: PROMPT_REPLY_PAGE_ROWS });
+
+        if (!isFreshPrompt(rows.page, source.replyKey)) {
+            return { refused: "not_your_words" };
+        }
+
+        if (rows.isDone) {
+            return { prompt, thread };
+        }
+
+        cursor = rows.continueCursor;
+    }
+
+    // No other run's reply within the cap: fresh. This check attributes the prompt to this reply; it guards no privacy (the
+    // chat checks above do), so it fails open past the cap rather than read a long reply's rows into the transaction.
+    return { prompt, thread };
+};
+
+/**
+ * Lets a requested run's model call leave: checks the source again (`checkRequestedSource`) and takes the call's dispatch
+ * claim on the chat in the same transaction, so a chat locked or shared meanwhile sends the model nothing, and locking it
+ * waits until the call is answered (`memory/remember-dispatch.ts`). The claim's `claimedAt` and `expiresAt`, or why the call must not leave.
+ */
+export const beginRememberDispatch = internalMutation
+    // `request`: the remember request's own prompt claim (`claimedAt`), which keys its dispatch claim.
+    .input({ request: v.number(), requested: vRequestedSource })
+    .output(v.union(v.object({ claimedAt: v.number(), expiresAt: v.number() }), v.object({ refused: vRequestedRefusal })))
+    .mutation(async ({ args, ctx }) => {
+        const check = await checkRequestedSource(ctx, args.requested, ctx.now);
+
+        if ("refused" in check) {
+            return { refused: check.refused };
+        }
+
+        const claim = await takeRememberDispatch(ctx, args.requested.threadId, args.requested.promptMessageId, args.request);
+
+        // Held only by another call for this same prompt, which the prompt's own claim already refuses: it is that call's.
+        return claim ?? { refused: "not_your_words" as const };
+    });
+
+/**
+ * The requested run's model calls are answered: the request's dispatch claim goes, and the chat may be locked. Without a
+ * `claimedAt` (the request's own `finally`, `remember.ts`), whichever claim this request holds; never another request's.
+ */
+export const endRememberDispatch = internalMutation
+    .input({ claimedAt: v.optional(v.number()), promptMessageId: v.string(), request: v.number(), threadId: v.id("threads") })
+    .output(v.null())
+    .mutation(async ({ args, ctx }) => {
+        await dropRememberDispatch(ctx, args);
+
+        return null;
+    });
 
 /** Most memories one user-facing read looks at. */
 const MEMORY_READ_CAP = 2000;
@@ -202,7 +400,7 @@ export const listUserMemories = authQuery
 /** Whether `userId` holds an unexpired grant to another person's thread (`threadAccess`, global, so readable from any shard). */
 const holdsThreadGrant = async (context: Pick<QueryCtx, "db">, threadId: string, userId: string): Promise<boolean> => {
     // Primary: a replica that lags a revocation would still show the grant.
-    const grant = storedRow(await context.db.threadAccess.findFirst({ consistency: "primary", where: { threadId: threadId as Id<"threads">, userId } }));
+    const grant = await findLiveGrant(context, threadId as Id<"threads">, userId, { primary: true });
 
     return grant !== null && (grant.expiresAt === undefined || grant.expiresAt >= Date.now());
 };
@@ -316,6 +514,65 @@ const VECTOR_DELETE_RETRY_BASE_MS = 60_000;
 
 type OrphanedVector = { embeddingId: string; memoryId: string; userId: string };
 
+/** A record younger than this may still have its scheduled vector retries on its way (1 + 2 + 4 + 8 minutes). */
+const CLEANUP_GRACE_MS = 20 * 60 * 1000;
+/** Failed steps a record gets before it is given up on (kept, never retried again). */
+const CLEANUP_MAX_ATTEMPTS = 12;
+/** 30 minutes after the first failure, doubling to a day: twelve attempts span about a week, so an outage of days is outlasted. */
+const CLEANUP_RETRY_BASE_MS = 15 * 60 * 1000;
+const CLEANUP_RETRY_MAX_MS = 24 * 60 * 60 * 1000;
+/** `dueAt` of a record given up on: the latest date there is, so no pass ever takes it, and the row stays to be found. */
+const CLEANUP_NEVER = 8.64e15;
+
+/**
+ * Wakes the owner's shard for a cleanup record due at `dueAt`: the census's `nextDueAt`, which the minute tick answers with
+ * `runShardTick` for every shard that has one, however long ago its owner was last active (housekeeping stops at 30 days). The
+ * same path the retained-rows prune and the stalled guest merges take. A census write that fails is logged by `noteShardDue`
+ * and never fails the caller.
+ */
+const wakeShardForCleanup = async (ctx: Pick<MutationCtx, "db">, userId: string, dueAt: number): Promise<void> => {
+    await noteShardDue(ctx, dueAt, userId);
+};
+
+/**
+ * Starts a scheduler job on the owner's shard that works one cleanup record: the fast path. A failure to schedule is
+ * logged and never thrown: the record's `dueAt` stays, and the census wake ({@link wakeShardForCleanup}) and the
+ * housekeeping sweep arm it again.
+ */
+const armMemoryCleanup = async (scheduler: unknown, cleanupId: Id<"memoryCleanups">, userId: string, delayMs: number): Promise<void> => {
+    try {
+        await runAfterOnShard(scheduler, delayMs, internal.memory.functions.runMemoryCleanup, { cleanupId }, userId);
+    } catch (error) {
+        memoryLogger.error(`Could not schedule cleanup ${cleanupId} of user ${userId}; the housekeeping sweep will arm it`, error);
+    }
+};
+
+/**
+ * Notes a vector whose delete failed in `memoryCleanups`, in the writing transaction: the row that pointed at it is
+ * already cleared or gone, so this is the only reference left. The scheduled retries are a fast path; the record is
+ * what {@link runMemoryCleanup} works from when they are lost or give up.
+ */
+const recordVectorDelete = async (ctx: Pick<MutationCtx, "db" | "now" | "scheduler">, orphan: OrphanedVector): Promise<void> => {
+    const [known] = await ctx.db
+        .query("memoryCleanups")
+        .withIndex("by_embeddingId", (q) => q.eq("embeddingId", orphan.embeddingId))
+        .take(1);
+
+    if (!known) {
+        const dueAt = ctx.now + CLEANUP_GRACE_MS;
+        const cleanupId = await ctx.db.insert("memoryCleanups", {
+            dueAt,
+            embeddingId: orphan.embeddingId,
+            kind: "vector",
+            memoryId: orphan.memoryId,
+            userId: orphan.userId,
+        });
+
+        await wakeShardForCleanup(ctx, orphan.userId, dueAt);
+        await armMemoryCleanup(ctx.scheduler, cleanupId, orphan.userId, CLEANUP_GRACE_MS);
+    }
+};
+
 /**
  * Delete the embedding of a memory whose row is already gone. The vector's table is
  * resolved from its id (a memory's embedding is normally `embeddings_1024`) and the
@@ -324,12 +581,20 @@ type OrphanedVector = { embeddingId: string; memoryId: string; userId: string };
  * This covers the vector ROW in the database. The sync of that delete to the vector
  * index runs after the transaction commits, outside this function, so a failure
  * there is not seen here. When the row delete fails, the failure is never swallowed:
- * it is logged with the ids that find the orphan and retried by
- * {@link retryMemoryVectorDelete} with a growing delay. The retry is scheduled from
- * the mutation, so it exists only if the row delete committed. An id that names no
- * vector table is logged and skipped, so it can never block deleting the memory.
+ * it is logged with the ids that find the orphan, recorded in `memoryCleanups` (in
+ * this same transaction, so the reference is never lost) and retried by
+ * {@link retryMemoryVectorDelete} with a growing delay. That retry is scheduled from
+ * the mutation, so it exists only if the row delete committed; when it cannot be
+ * scheduled, or gives up, the record stays and its own scheduler job works it. A failure to
+ * find the vector's table is handled the same way, never as "gone": the record is what finds it again.
+ *
+ * Resolves `true` when nothing is left to delete (done or already gone) and `false` while the vector may still be there.
  */
-const deleteMemoryVector = async (context: MutationCtx, orphan: OrphanedVector, attempt = 1): Promise<void> => {
+const deleteMemoryVector = async (
+    context: MutationCtx,
+    orphan: OrphanedVector,
+    { attempt = 1, fromCleanup = false }: { attempt?: number; fromCleanup?: boolean } = {},
+): Promise<boolean> => {
     let vectorId: Id<VectorTableName>;
     let vectorTable: VectorTableName;
 
@@ -338,41 +603,79 @@ const deleteMemoryVector = async (context: MutationCtx, orphan: OrphanedVector, 
 
         // In no embeddings table: the vector is already gone (deleted with its thread, or a retried delete landed).
         if (info === null) {
-            return;
+            return true;
         }
 
         vectorTable = info.tableName;
         vectorId = context.db.asId(info.tableName, orphan.embeddingId);
     } catch (error) {
-        memoryLogger.error(`Memory ${orphan.memoryId} of user ${orphan.userId} points at embedding ${orphan.embeddingId}, which is not a vector row id`, error);
+        // Not told apart from a failed read: the vector may still be there, so the record stays and the cleanup retries it.
+        memoryLogger.error(`Could not find the vector table of embedding ${orphan.embeddingId} of memory ${orphan.memoryId} (user ${orphan.userId})`, error);
+        await recordVectorDelete(context, orphan);
 
-        return;
+        return false;
     }
 
     try {
         await deleteVectorRow(context.db, vectorId, vectorTable);
+
+        return true;
     } catch (error) {
         // Already gone (a retry of a delete that did land): nothing is orphaned.
         if ((await context.db.get(vectorTable, vectorId).catch(() => undefined)) === null) {
-            return;
+            return true;
+        }
+
+        await recordVectorDelete(context, orphan);
+
+        // A cleanup step is a retry of its own: the record counts its attempts and logs the one error where they run out
+        // (`noteMemoryCleanupFailure`), and no ladder of scheduled retries is started beside it.
+        if (fromCleanup) {
+            memoryLogger.warn(`Vector delete failed again for memory ${orphan.memoryId} (embedding ${orphan.embeddingId}, user ${orphan.userId})`, error);
+
+            return false;
         }
 
         if (attempt >= VECTOR_DELETE_ATTEMPTS) {
             memoryLogger.error(
-                `Giving up deleting the vector of memory ${orphan.memoryId}: embedding ${orphan.embeddingId} of user ${orphan.userId} is orphaned`,
+                `Giving up the scheduled retries of the vector of memory ${orphan.memoryId}: embedding ${orphan.embeddingId} of user ${orphan.userId} stays recorded for its cleanup job`,
                 error,
             );
 
-            return;
+            return false;
         }
 
         memoryLogger.warn(`Vector delete failed for memory ${orphan.memoryId} (embedding ${orphan.embeddingId}, user ${orphan.userId}); retrying`, error);
 
-        await context.scheduler.runAfter(VECTOR_DELETE_RETRY_BASE_MS * 2 ** (attempt - 1), internal.memory.functions.retryMemoryVectorDelete, {
-            ...orphan,
-            attempt: attempt + 1,
-        });
+        try {
+            await context.scheduler.runAfter(VECTOR_DELETE_RETRY_BASE_MS * 2 ** (attempt - 1), internal.memory.functions.retryMemoryVectorDelete, {
+                ...orphan,
+                attempt: attempt + 1,
+            });
+        } catch (scheduleError) {
+            memoryLogger.error(`Could not schedule the retry of embedding ${orphan.embeddingId}; its cleanup record covers it`, scheduleError);
+        }
+
+        return false;
     }
+};
+
+/** A retry or a sweep pass over a recorded vector delete: when nothing is left of the vector, its record goes. */
+const resumeVectorDelete = async (context: MutationCtx, orphan: OrphanedVector, options: { attempt?: number; fromCleanup?: boolean }): Promise<boolean> => {
+    const done = await deleteMemoryVector(context, orphan, options);
+
+    if (done) {
+        const records = await context.db
+            .query("memoryCleanups")
+            .withIndex("by_embeddingId", (q) => q.eq("embeddingId", orphan.embeddingId))
+            .take(10);
+
+        for (const record of records) {
+            await context.db.delete("memoryCleanups", record._id);
+        }
+    }
+
+    return done;
 };
 
 /**
@@ -398,6 +701,32 @@ export const reembedRewordedMemory = async (ctx: MutationCtx, memoryId: Id<"memo
     await scheduleMemoryReembed(ctx.scheduler, memoryId, userId);
 };
 
+/**
+ * Ends a row's life as a current memory: `supersededBy` points at what replaced it (itself, for a decay, an expiry or a
+ * compression), and its vector goes in the same write, so a retired row never takes a slot in a meaning search. The row
+ * stays as history. The vector delete is a row delete the vector sync follows after commit; a failure of it is logged,
+ * recorded in `memoryCleanups` in this write and retried (`deleteMemoryVector`), and never undoes the retirement. Nothing
+ * here swallows an error: a write that cannot even record the pending delete fails whole, so the row keeps its `embeddingId`.
+ */
+export const supersedeMemory = async (ctx: MutationCtx, memoryId: Id<"memories">, supersededBy: Id<"memories">, now: number): Promise<void> => {
+    // Read again here: the caller's copy may predate an earlier write of the same mutation, and the row is replaced when its vector link is cleared.
+    const row = await ctx.db.get("memories", memoryId);
+
+    if (!row) {
+        return;
+    }
+
+    const { embeddingId } = row;
+
+    await patchRow(ctx.db, "memories", row, { supersededBy, updatedAt: now, ...(embeddingId && { embeddingId: undefined }) });
+
+    if (!embeddingId) {
+        return;
+    }
+
+    await deleteMemoryVector(ctx, { embeddingId, memoryId, userId: row.userId ?? "" });
+};
+
 /** Retry of a memory vector delete that failed (`deleteMemoryVector`). */
 export const retryMemoryVectorDelete = internalMutation
     .input({
@@ -408,13 +737,335 @@ export const retryMemoryVectorDelete = internalMutation
     })
     .output(v.null())
     .mutation(async ({ args: { attempt, ...orphan }, ctx: context }) => {
-        await deleteMemoryVector(context, orphan, attempt);
+        await resumeVectorDelete(context, orphan, { attempt });
 
         return null;
     });
 
+/** Older versions one delete removes per write; a longer chain goes on in a follow-up write. */
+const CHAIN_DELETE_BATCH = 100;
+/** Ids of a chain walk one write looks up (a read each), apart from the rows it deletes; the rest are kept in the record. */
+const CHAIN_LOOKUP_BATCH = 200;
+/** Digests one write cleans; a user with more (a guest merge can copy a whole history in) goes on in a cleanup record. */
+const DIGEST_PAGE = 100;
+
+/** Removes a row and, after it, its vector (a vector with no row can be found by a retry; a row pointing at a gone vector cannot). */
+const removeMemoryRow = async (ctx: MutationCtx, row: Doc<"memories">, userId: string): Promise<void> => {
+    await ctx.db.delete("memories", row._id);
+
+    if (row.embeddingId) {
+        await deleteMemoryVector(ctx, { embeddingId: row.embeddingId, memoryId: row._id, userId });
+    }
+};
+
 /**
- * Delete a specific memory owned by the authenticated user.
+ * Takes the deleted memories out of one page ({@link DIGEST_PAGE}) of the user's reflection digests, from `cursor` on.
+ * An entry of a deleted id goes; a digest whose entries all went is removed, one that still has others keeps them (and
+ * its other fields), without its summary.
+ *
+ * A digest's summary is model-written text with no pointer to the memories it drew on, so a deleted memory's wording can
+ * sit in it with or without an entry in `learned` (a merge or a promotion puts rows in it that the list never names).
+ * Nor can a creation time bound which digests could have quoted a row: a guest merge re-creates its rows. So every
+ * digest of the user loses its summary ({@link DROPPED_DIGEST_SUMMARY}); nothing is regenerated here, and the digest's
+ * other fields stay. Resolves the cursor of the next page, or `null` when the user's digests are all done. The cursor
+ * orders rows by `createdAt` and then by their own id, so any number of digests sharing a `createdAt` is walked once; the
+ * walk ends at `startedAt`, when the delete began, so a digest saved after it (which `saveMemoryDigest` checked) is left alone.
+ */
+const removeFromDigests = async (
+    ctx: Pick<MutationCtx, "db">,
+    userId: string,
+    ids: ReadonlySet<string>,
+    walk: { cursor: string | null; startedAt: number },
+): Promise<string | null> => {
+    const { continueCursor, isDone, page } = await ctx.db
+        .query("memoryDigests")
+        .withIndex("by_userId_createdAt", (q) => q.eq("userId", userId).lte("createdAt", walk.startedAt))
+        .paginate({ cursor: walk.cursor, numItems: DIGEST_PAGE });
+
+    for (const digest of page) {
+        const learned = digest.learned.filter((entry) => !ids.has(entry.memoryId));
+
+        if (learned.length === 0 && digest.learned.length > 0) {
+            await ctx.db.delete("memoryDigests", digest._id);
+
+            continue;
+        }
+
+        const listed = learned.length !== digest.learned.length;
+        const hasSummary = digest.summary !== DROPPED_DIGEST_SUMMARY;
+
+        if (listed || hasSummary) {
+            await ctx.db.patch("memoryDigests", digest._id, { learned, summary: DROPPED_DIGEST_SUMMARY });
+        }
+    }
+
+    return isDone ? null : continueCursor;
+};
+
+/**
+ * Removes the older versions of the memories in `frontier` (ids already deleted, or about to be): every row that was
+ * superseded by one of them, and so on back, with their vectors and digest entries. Rows are found by the pointer the
+ * newer row left in `supersededBy`, so a merge or a promotion by reflection is followed as well as a belief revision.
+ *
+ * One call is ONE write and nothing in it catches an error: the rows it deletes, their digest entries and the saved
+ * frontier move together, or the write throws and none of it happened (the callers' failure handling is outside it, in
+ * {@link runMemoryCleanup}). At most {@link CHAIN_DELETE_BATCH} rows per call. What is left is kept in a `memoryCleanups`
+ * row of the same write (the ids still to walk: the root is already gone, so a lost follow-up could not otherwise
+ * restart the walk), and its id comes back so the caller can continue; `cleanupId` is the row a follow-up continues,
+ * moved on or removed once nothing is left. A repeat finds the same rows (a deleted row is gone, the next read starts
+ * from the survivors).
+ */
+const eraseOlderVersions = async (
+    ctx: MutationCtx,
+    userId: string,
+    frontier: ReadonlyArray<Id<"memories">>,
+    deleted: ReadonlyArray<string>,
+    cleanupId: Id<"memoryCleanups"> | undefined,
+    startedAt: number,
+): Promise<{ cleanupId: Id<"memoryCleanups"> | null; olderVersions: number }> => {
+    const removed = new Set<string>(deleted);
+    const pending: Id<"memories">[] = [];
+    const queue = [...frontier];
+    let budget = CHAIN_DELETE_BATCH;
+    let lookups = CHAIN_LOOKUP_BATCH;
+
+    while (queue.length > 0) {
+        const id = queue.shift() as Id<"memories">;
+
+        // Out of deletes or of lookups (a read per id, however few rows it holds): this id is walked in the follow-up.
+        if (budget <= 0 || lookups <= 0) {
+            pending.push(id);
+            continue;
+        }
+
+        lookups -= 1;
+
+        const older = await ctx.db
+            .query("memories")
+            .withIndex("by_userId_supersededBy", (q) => q.eq("userId", userId).eq("supersededBy", id))
+            .take(budget + 2);
+        // A row retired by itself (decay, expiry, compression) is its own `supersededBy`, never someone's older version. It
+        // can take one slot of the read, so the read is one longer: what is left after it still shows whether more follow.
+        const rows = older.filter((row) => row._id !== id);
+
+        const taken = rows.slice(0, budget);
+
+        for (const row of taken) {
+            await removeMemoryRow(ctx, row, userId);
+            removed.add(row._id);
+            queue.push(row._id);
+            budget -= 1;
+        }
+
+        // More older rows than the budget allowed: this id is walked again in the follow-up.
+        if (rows.length > taken.length) {
+            pending.push(id);
+        }
+    }
+
+    // A step that removed nothing (the rest of a walk that ended) has nothing to take out of the digests.
+    const digestsCursor = removed.size > 0 ? await removeFromDigests(ctx, userId, removed, { cursor: null, startedAt }) : null;
+
+    if (digestsCursor !== null) {
+        // More digests than one write cleans: the rest is a record of its own, which carries the ids to take out.
+        const dueAt = ctx.now + CLEANUP_GRACE_MS;
+        const digestsId = await ctx.db.insert("memoryCleanups", {
+            cursor: digestsCursor,
+            dueAt,
+            ids: [...removed],
+            kind: "digests",
+            startedAt,
+            userId,
+        });
+
+        await wakeShardForCleanup(ctx, userId, dueAt);
+        await armMemoryCleanup(ctx.scheduler, digestsId, userId, 0);
+    }
+
+    const olderVersions = removed.size - deleted.length;
+
+    if (pending.length === 0) {
+        if (cleanupId) {
+            await ctx.db.delete("memoryCleanups", cleanupId);
+        }
+
+        return { cleanupId: null, olderVersions };
+    }
+
+    // Due after the grace period, as a safety net: the job that continues the walk is armed by the caller.
+    const dueAt = ctx.now + CLEANUP_GRACE_MS;
+
+    await wakeShardForCleanup(ctx, userId, dueAt);
+
+    if (cleanupId) {
+        // A saved position is progress: the failures counted so far were not in a row, and the backoff is over.
+        await ctx.db.patch("memoryCleanups", cleanupId, { attempts: 0, dueAt, frontier: pending });
+
+        return { cleanupId, olderVersions };
+    }
+
+    return { cleanupId: await ctx.db.insert("memoryCleanups", { dueAt, frontier: pending, kind: "chain", startedAt, userId }), olderVersions };
+};
+
+/**
+ * ONE step of one cleanup record, in its own write: a vector delete is tried again, a long chain's delete moves on by one
+ * batch, the walk over a user's digests by one page. Atomic: it deletes rows, cleans their digest entries and moves the saved frontier together or throws and changes
+ * nothing, so {@link runMemoryCleanup} can count the failure and try the record again. A record already finished is a no-op.
+ * `again` asks for another step now; `failed` is a vector that is still there.
+ */
+export const stepMemoryCleanup = internalMutation
+    .input({ cleanupId: v.id("memoryCleanups") })
+    .output(v.object({ again: v.boolean(), failed: v.boolean(), userId: v.string() }))
+    .mutation(async ({ args, ctx }) => {
+        const row = await ctx.db.get("memoryCleanups", args.cleanupId);
+
+        // Absent, or given up on: nothing to work.
+        if (!row || (row.attempts ?? 0) >= CLEANUP_MAX_ATTEMPTS) {
+            return { again: false, failed: false, userId: row?.userId ?? "" };
+        }
+
+        // An account being erased: the erasure removes its walks (`gdpr.ts`), so no walk step runs meanwhile. A vector record still
+        // retries: the erasure keeps one whose vector it could not delete.
+        if (row.kind !== "vector" && (await isAccountDeletionUnderway(ctx, row.userId))) {
+            return { again: false, failed: false, userId: row.userId };
+        }
+
+        if (row.kind === "chain") {
+            const next = await eraseOlderVersions(ctx, row.userId, row.frontier ?? [], [], row._id, row.startedAt ?? ctx.now);
+
+            return { again: next.cleanupId !== null, failed: false, userId: row.userId };
+        }
+
+        if (row.kind === "digests") {
+            const next = await removeFromDigests(ctx, row.userId, new Set(row.ids), { cursor: row.cursor ?? null, startedAt: row.startedAt ?? ctx.now });
+
+            if (next === null) {
+                await ctx.db.delete("memoryCleanups", row._id);
+            } else {
+                await ctx.db.patch("memoryCleanups", row._id, { attempts: 0, cursor: next, dueAt: ctx.now + CLEANUP_GRACE_MS });
+                await wakeShardForCleanup(ctx, row.userId, ctx.now + CLEANUP_GRACE_MS);
+            }
+
+            return { again: next !== null, failed: false, userId: row.userId };
+        }
+
+        // A record that names no vector has nothing to retry.
+        if (!row.embeddingId) {
+            await ctx.db.delete("memoryCleanups", row._id);
+
+            return { again: false, failed: false, userId: row.userId };
+        }
+
+        const done = await resumeVectorDelete(ctx, { embeddingId: row.embeddingId, memoryId: row.memoryId ?? "", userId: row.userId }, { fromCleanup: true });
+
+        return { again: false, failed: !done, userId: row.userId };
+    });
+
+/**
+ * Counts a failed step of a cleanup record and moves the record to the back of the line (`dueAt` out by a backoff, so
+ * the oldest-first sweep reaches the others). At {@link CLEANUP_MAX_ATTEMPTS} it is given up on: the row stays, so it can be
+ * found, its `dueAt` is out of reach, and one error with the counts is logged. `retryInMs` is `null` when no retry is due.
+ */
+export const noteMemoryCleanupFailure = internalMutation
+    .input({ cleanupId: v.id("memoryCleanups") })
+    .output(v.object({ retryInMs: v.union(v.number(), v.null()), userId: v.string() }))
+    .mutation(async ({ args, ctx }) => {
+        const row = await ctx.db.get("memoryCleanups", args.cleanupId);
+
+        if (!row) {
+            return { retryInMs: null, userId: "" };
+        }
+
+        const attempts = (row.attempts ?? 0) + 1;
+
+        if (attempts >= CLEANUP_MAX_ATTEMPTS) {
+            await ctx.db.patch("memoryCleanups", row._id, { attempts, dueAt: CLEANUP_NEVER });
+            memoryLogger.error(`Gave up a ${row.kind} memory cleanup after ${attempts} failed attempts; its record ${row._id} stays`);
+
+            return { retryInMs: null, userId: row.userId };
+        }
+
+        const retryInMs = Math.min(CLEANUP_RETRY_BASE_MS * 2 ** attempts, CLEANUP_RETRY_MAX_MS);
+
+        await ctx.db.patch("memoryCleanups", row._id, { attempts, dueAt: ctx.now + retryInMs });
+        await wakeShardForCleanup(ctx, row.userId, ctx.now + retryInMs);
+
+        return { retryInMs, userId: row.userId };
+    });
+
+/**
+ * The scheduler job that works one cleanup record (armed when the record is made, by the housekeeping sweep, and by
+ * itself). Each step is its own write ({@link stepMemoryCleanup}); an error is caught here, outside the write, so what
+ * the step did is rolled back whole before the failure is counted and the record is armed again with a backoff.
+ */
+export const runMemoryCleanup = internalAction
+    .input({ cleanupId: v.id("memoryCleanups") })
+    .output(v.null())
+    .action(async ({ args, ctx }) => {
+        let step: { again: boolean; failed: boolean; userId: string } | undefined;
+
+        try {
+            step = await ctx.runMutation(internal.memory.functions.stepMemoryCleanup, args);
+        } catch (error) {
+            memoryLogger.error(`A step of memory cleanup ${args.cleanupId} failed and was rolled back`, error);
+        }
+
+        if (step && !step.failed) {
+            if (step.again) {
+                await armMemoryCleanup(ctx.scheduler, args.cleanupId, step.userId, 0);
+            }
+
+            return null;
+        }
+
+        const failure = await ctx.runMutation(internal.memory.functions.noteMemoryCleanupFailure, args);
+
+        if (failure.retryInMs !== null) {
+            await armMemoryCleanup(ctx.scheduler, args.cleanupId, failure.userId, failure.retryInMs);
+        }
+
+        return null;
+    });
+
+/** Cleanup records one housekeeping pass arms. */
+const CLEANUP_SWEEP_BATCH = 20;
+
+/**
+ * Housekeeping sweep (`shardSweeps()`) and the shard tick's (`runShardTick`, which reaches a shard past the housekeeping
+ * horizon): arms a job for each cleanup record that is due (its own job having been lost, or never scheduled) and pushes the
+ * record's `dueAt` out by the grace period. It deletes nothing: the work, with its failure handling, is the job's. A record
+ * given up on is never due. Resolves the earliest `dueAt` still to come, which the tick re-arms the shard for.
+ */
+export const sweepMemoryCleanups = internalMutation
+    .input({})
+    .output(v.object({ nextDueAt: v.union(v.number(), v.null()) }))
+    .mutation(async ({ ctx }) => {
+        const rows = await ctx.db
+            .query("memoryCleanups")
+            .withIndex("by_dueAt", (q) => q.lte("dueAt", ctx.now))
+            .take(CLEANUP_SWEEP_BATCH);
+
+        for (const row of rows) {
+            await ctx.db.patch("memoryCleanups", row._id, { dueAt: ctx.now + CLEANUP_GRACE_MS });
+            await armMemoryCleanup(ctx.scheduler, row._id, row.userId, 0);
+        }
+
+        // Past a full batch there are more due: the shard is woken again at once.
+        const [next] = await ctx.db
+            .query("memoryCleanups")
+            .withIndex("by_dueAt", (q) => q.lt("dueAt", CLEANUP_NEVER))
+            .take(1);
+
+        if (!next) {
+            return { nextDueAt: null };
+        }
+
+        return { nextDueAt: rows.length === CLEANUP_SWEEP_BATCH ? ctx.now : next.dueAt };
+    });
+
+/**
+ * Delete a specific memory owned by the authenticated user, and every older version of it: the rows it superseded
+ * (their wording is the same fact, only older) with their vectors, and its entries in the reflection digests.
  */
 export const deleteMemory = authMutation
     .use(rateLimit("memory/update"))
@@ -423,17 +1074,18 @@ export const deleteMemory = authMutation
     })
     .output(v.null())
     .mutation(async ({ args: { memoryId }, ctx: context }) => {
-        const memory = await requireOwnMemory(context, memoryId, context.user.userId);
+        const { userId } = context.user;
+        const memory = await requireOwnMemory(context, memoryId, userId);
 
-        await context.db.delete("memories", memory._id);
+        await removeMemoryRow(context, memory, userId);
 
-        // The row goes first: a vector with no row is an orphan a retry can find, a row
-        // pointing at a deleted vector is not.
-        if (memory.embeddingId) {
-            await deleteMemoryVector(context, { embeddingId: memory.embeddingId, memoryId: memory._id, userId: context.user.userId });
+        const { cleanupId, olderVersions } = await eraseOlderVersions(context, userId, [memory._id], [memory._id], undefined, context.now);
+
+        if (cleanupId) {
+            await armMemoryCleanup(context.scheduler, cleanupId, userId, 0);
         }
 
-        context.log.event("memory.delete_memory", { hadEmbedding: Boolean(memory.embeddingId) });
+        context.log.event("memory.delete_memory", { hadEmbedding: Boolean(memory.embeddingId), olderVersions });
 
         return null;
     });
@@ -654,7 +1306,9 @@ const vMemoryInsertFields = {
     importance: v.optional(v.number()),
     importedFrom: v.optional(vImportApp),
     memory: v.string(),
-    source: v.optional(v.union(v.literal("auto"), v.literal("manual"), v.literal("compressed"), v.literal("reflection"), v.literal("imported"))),
+    source: v.optional(
+        v.union(v.literal("auto"), v.literal("manual"), v.literal("compressed"), v.literal("reflection"), v.literal("imported"), v.literal("requested")),
+    ),
     supersedes: v.optional(v.id("memories")),
     threadId: v.optional(v.id("threads")),
     type: v.union(v.literal("identity"), v.literal("preference"), v.literal("context"), v.literal("activity"), v.literal("experience")),
@@ -671,7 +1325,7 @@ type MemoryInsert = {
     importance?: number;
     importedFrom?: ImportApp;
     memory: string;
-    source?: "auto" | "compressed" | "imported" | "manual" | "reflection";
+    source?: "auto" | "compressed" | "imported" | "manual" | "reflection" | "requested";
     supersedes?: Id<"memories">;
     threadId?: Id<"threads">;
     type: MemoryType;
@@ -683,7 +1337,7 @@ type MemoryInsert = {
  * Inserts one memory and points what it supersedes at it. The backstop for every insert: a fact that is nothing but a
  * secret is not saved (`null`), and what it would have superseded stays active.
  */
-const insertMemory = async (ctx: Pick<MutationCtx, "db">, mem: MemoryInsert, now: number): Promise<Id<"memories"> | null> => {
+const insertMemory = async (ctx: MutationCtx, mem: MemoryInsert, now: number): Promise<Id<"memories"> | null> => {
     const memory = redactMemoryText(mem.memory);
 
     if (memory === null) {
@@ -712,7 +1366,7 @@ const insertMemory = async (ctx: Pick<MutationCtx, "db">, mem: MemoryInsert, now
     });
 
     if (mem.supersedes) {
-        await ctx.db.patch("memories", mem.supersedes, { supersededBy: memoryId, updatedAt: now });
+        await supersedeMemory(ctx, mem.supersedes, memoryId, now);
     }
 
     return memoryId;
@@ -722,6 +1376,28 @@ export const saveMemory = internalMutation
     .input({ ...vMemoryInsertFields })
     .output(v.union(v.id("memories"), v.null()))
     .mutation(async ({ args, ctx }) => insertMemory(ctx, args, ctx.now));
+
+/** Rows of the save's scope, newest first, a requested save reads for a row that already holds its text. */
+const KNOWN_TEXT_READ_ROWS = 2000;
+
+const WHITESPACE_RUN_RE = /\s+/gu;
+
+/** A memory's text as every same-text check compares it: trimmed, in lower case, each run of spaces one space. */
+export const textKey = (text: string): string => text.replaceAll(WHITESPACE_RUN_RE, " ").trim().toLowerCase();
+
+/**
+ * The active rows of one scope in effect on the save's day, newest first: a requested fact whose text one already holds
+ * (spaces and case aside) confirms it, whether a parallel save wrote it or a near match hid it from the action's dedup.
+ */
+const activeRowsOn = async (ctx: Pick<MutationCtx, "db">, userId: string, botId: string | undefined, today: string) => {
+    const { page } = await ctx.db.memories.findMany({
+        limit: KNOWN_TEXT_READ_ROWS,
+        orderBy: [{ _creationTime: "desc" }],
+        where: { botId: botId === undefined ? { isNull: true } : (botId as Id<"bots">), supersededBy: { isNull: true }, userId },
+    });
+
+    return page.filter((row) => row.pinned === true || !isExpired(row, today));
+};
 
 export const saveMemoryBatch = internalMutation
     .input({
@@ -739,15 +1415,33 @@ export const saveMemoryBatch = internalMutation
                 ),
             }),
         ),
+        // Facts the user asked to be remembered (`memory/remember.ts`): nothing is written unless the request may still be
+        // (`checkRequestedSource`), and a fact whose text an active row already holds confirms that row instead of adding one.
+        requested: v.optional(vRequestedSource),
     })
-    // One entry per memory, in order: `null` where the fact was nothing but a secret and was not saved.
-    .output(v.array(v.union(v.id("memories"), v.null())))
+    // One entry per memory, in order: `null` where the fact was nothing but a secret and was not saved, `known` where a
+    // requested fact confirmed the row that already held its text, `refused` (every entry) where the request may not be written.
+    .output(v.array(v.union(v.id("memories"), v.null(), v.object({ known: v.id("memories"), text: v.string() }), v.object({ refused: vRequestedRefusal }))))
     .mutation(async ({ args, ctx }) => {
         const { now } = ctx;
-        const memoryIds: (Id<"memories"> | null)[] = [];
+        const memoryIds: (Id<"memories"> | { known: Id<"memories">; text: string } | null)[] = [];
+        const owner = args.memories[0]?.userId;
+        // One read for the batch: a requested save is one prompt's facts, all of one scope.
+        let activeRows: Doc<"memories">[] | undefined;
+
+        if (args.requested !== undefined) {
+            const check = await checkRequestedSource(ctx, args.requested, now);
+
+            if ("refused" in check) {
+                return args.memories.map(() => check);
+            }
+
+            const { userId } = args.requested;
+
+            activeRows = await activeRowsOn(ctx, userId, args.memories[0]?.botId, localDayOf(now, await userTimeZone(ctx, userId)));
+        }
 
         if (args.compressedFrom !== undefined) {
-            const owner = args.memories[0]?.userId;
             const originals = await Promise.all(args.compressedFrom.map((id) => ctx.db.get("memories", id)));
             const stillCompressible = originals.every(
                 (row) => row && row.userId === owner && !row.supersededBy && row.pinned !== true && !hasFactDates(factDatesOf(row)),
@@ -758,7 +1452,50 @@ export const saveMemoryBatch = internalMutation
             }
         }
 
+        // A row this batch retires is no match for a later fact of it.
+        const retire = (retired: Id<"memories"> | undefined) => {
+            activeRows = retired === undefined ? activeRows : activeRows?.filter((row) => row._id !== retired);
+        };
+
         for (const { evidenceFrom, supersedesBase, supersedesDates, ...mem } of args.memories) {
+            // A supersession applies only while its target still reads as the text, and holds the dates, the decision was
+            // made on, in the same scope, unpinned and active. Otherwise the new memory is saved beside it.
+            const target = mem.supersedes ? await ctx.db.get("memories", mem.supersedes) : null;
+            const supersedes =
+                target &&
+                supersedesBase !== undefined &&
+                target.userId === mem.userId &&
+                (target.botId ?? undefined) === (mem.botId ?? undefined) &&
+                !target.supersededBy &&
+                target.pinned !== true &&
+                target.memory === supersedesBase &&
+                (supersedesDates === undefined || sameFactDates(factDatesOf(target), normalizeFactDates(supersedesDates)))
+                    ? mem.supersedes
+                    : undefined;
+            // A requested save's fact that an active row already states, text and dates alike, is that row: it is confirmed,
+            // and what the fact was to supersede is retired in its favour. Other dates are another statement, saved as one.
+            const text = activeRows === undefined ? null : redactMemoryText(mem.memory);
+            const known =
+                text === null
+                    ? undefined
+                    : activeRows?.find((row) => textKey(row.memory) === textKey(text) && sameFactDates(factDatesOf(row), normalizeFactDates(mem)));
+
+            if (known) {
+                if (supersedes !== undefined && supersedes !== known._id) {
+                    await supersedeMemory(ctx, supersedes, known._id, now);
+                    retire(supersedes);
+                }
+
+                // A restatement brings its quote to a row that has none, as a confirmation does (`confirmMemories`).
+                await ctx.db.patch(
+                    "memories",
+                    known._id,
+                    withoutUndefined({ evidence: known.evidence === undefined ? mem.evidence : undefined, lastConfirmedAt: now }),
+                );
+                memoryIds.push({ known: known._id, text: known.memory });
+                continue;
+            }
+
             // `evidenceFrom` takes the newest quote the named rows hold now, not when the caller read them: a quote
             // the user cleared or a row they deleted meanwhile is not brought back.
             const sources = evidenceFrom
@@ -780,29 +1517,27 @@ export const saveMemoryBatch = internalMutation
                   )
                 : mem.evidence;
 
-            // A supersession applies only while its target still reads as the text, and holds the dates, the decision was
-            // made on, in the same scope, unpinned and active. Otherwise the new memory is saved beside it.
-            const target = mem.supersedes ? await ctx.db.get("memories", mem.supersedes) : null;
-            const supersedes =
-                target &&
-                supersedesBase !== undefined &&
-                target.userId === mem.userId &&
-                (target.botId ?? undefined) === (mem.botId ?? undefined) &&
-                !target.supersededBy &&
-                target.pinned !== true &&
-                target.memory === supersedesBase &&
-                (supersedesDates === undefined || sameFactDates(factDatesOf(target), normalizeFactDates(supersedesDates)))
-                    ? mem.supersedes
-                    : undefined;
+            const inserted = await insertMemory(ctx, { ...mem, evidence, supersedes }, now);
 
-            memoryIds.push(await insertMemory(ctx, { ...mem, evidence, supersedes }, now));
+            memoryIds.push(inserted);
+
+            if (inserted !== null) {
+                retire(supersedes);
+            }
+
+            // A later fact of the same request with this text and dates is this row (`known` above), not a twin of it.
+            const insertedRow = activeRows !== undefined && inserted !== null ? await ctx.db.get("memories", inserted) : null;
+
+            if (insertedRow) {
+                activeRows?.push(insertedRow);
+            }
         }
 
         // The originals are retired by the same write. Each points at itself: `supersededBy` is its own id when compression retired it.
         const compressedFrom = args.compressedFrom ?? [];
 
         for (const id of compressedFrom) {
-            await ctx.db.patch("memories", id, { supersededBy: id, updatedAt: now });
+            await supersedeMemory(ctx, id, id, now);
         }
 
         return memoryIds;
@@ -845,6 +1580,8 @@ export const saveImportedMemoryBatch = internalMutation
                 type: vMemoryType,
             }),
         ),
+        // The background file import sets it: a batch claimed before an account deletion must write nothing once it is under way.
+        refuseDuringDeletion: v.optional(v.boolean()),
         userId: v.string(),
     })
     .output(
@@ -869,6 +1606,11 @@ export const saveImportedMemoryBatch = internalMutation
 
         if (!(await readMemoryEnabled(ctx, args.userId))) {
             throw new LunoraError("FORBIDDEN", IMPORT_MEMORY_OFF_MESSAGE);
+        }
+
+        // In the writing mutation, so a save and the deletion sweep never interleave: nothing is written once deletion is under way.
+        if (args.refuseDuringDeletion === true && (await isAccountDeletionUnderway(ctx, args.userId))) {
+            throw new LunoraError("FORBIDDEN", IMPORT_ACCOUNT_DELETING_MESSAGE);
         }
 
         const today = localDayOf(now, await userTimeZone(ctx, args.userId));
@@ -1032,7 +1774,7 @@ export const saveImportedMemoryBatch = internalMutation
                 await ctx.db.patch("memories", known, { lastConfirmedAt: now });
 
                 if (supersedes) {
-                    await ctx.db.patch("memories", supersedes, { supersededBy: known, updatedAt: now });
+                    await supersedeMemory(ctx, supersedes, known, now);
                 }
 
                 kept.add(known);
@@ -1069,7 +1811,7 @@ export const saveImportedMemoryBatch = internalMutation
         const finished = (list: (ImportOutcome | undefined)[]): ImportOutcome[] =>
             list.map((outcome) => {
                 if (!outcome) {
-                    throw new Error("[memory/import] A fact was left without an outcome");
+                    throw new LunoraError("INTERNAL", "[memory/import] A fact was left without an outcome");
                 }
 
                 return outcome;
@@ -1093,7 +1835,8 @@ export const linkMemoryEmbeddings = internalMutation
         for (const link of args.links) {
             const row = await ctx.db.get("memories", link.memoryId);
 
-            if (row?.userId === args.userId && row.memory === link.text) {
+            // A row retired while its re-embed ran takes no vector: it would only crowd the search again.
+            if (row?.userId === args.userId && !row.supersededBy && row.memory === link.text) {
                 if (row.embeddingId && row.embeddingId !== link.embeddingId) {
                     await deleteMemoryVector(ctx, { embeddingId: row.embeddingId, memoryId: link.memoryId, userId: args.userId });
                 }
@@ -1127,10 +1870,18 @@ export const reviseExtractedMemory = internalMutation
         memoryId: v.id("memories"),
         // The row's dates as the revision was planned: a person's date edit made since then is not overwritten.
         observed: v.optional(v.object({ eventEnd: v.optional(v.string()), eventStart: v.optional(v.string()), validUntil: v.optional(v.string()) })),
+        // A request's revision: refused, not applied, unless the request may still be written (`checkRequestedSource`).
+        requested: v.optional(vRequestedSource),
         userId: v.string(),
     })
-    .output(v.boolean())
+    .output(v.union(v.boolean(), v.object({ refused: vRequestedRefusal })))
     .mutation(async ({ args, ctx }) => {
+        const check = args.requested && (await checkRequestedSource(ctx, args.requested, ctx.now));
+
+        if (check && "refused" in check) {
+            return check;
+        }
+
         const row = await ctx.db.get("memories", args.memoryId);
 
         if (!row || row.userId !== args.userId || (row.botId ?? undefined) !== (args.botId ?? undefined) || row.supersededBy || row.pinned === true) {
@@ -1224,11 +1975,19 @@ export const updateMemoryInternal = internalMutation
 export const confirmMemories = internalMutation
     .input({
         confirms: v.array(v.object({ base: v.string(), evidence: v.optional(vMemoryEvidence), memoryId: v.id("memories") })),
+        // A request's confirmations: nothing is confirmed unless the request may still be written (`checkRequestedSource`).
+        requested: v.optional(vRequestedSource),
         userId: v.string(),
     })
-    .output(v.array(v.number()))
+    .output(v.union(v.array(v.number()), v.object({ refused: vRequestedRefusal })))
     .mutation(async ({ args, ctx }) => {
         const { now } = ctx;
+        const check = args.requested && (await checkRequestedSource(ctx, args.requested, now));
+
+        if (check && "refused" in check) {
+            return check;
+        }
+
         // Indexes of the confirmations that did not apply: their row no longer reads as the text the fact matched.
         const unconfirmed: number[] = [];
 
@@ -1251,7 +2010,7 @@ export const confirmMemories = internalMutation
     });
 
 /** Rows one scope's active read reads at most, unless `limit` (one page) is more. */
-const ACTIVE_READ_MAX_ROWS = 1500;
+export const ACTIVE_READ_MAX_ROWS = 1500;
 
 /**
  * Memories a run may read or dedupe against. Without `botId` only the user's own
@@ -1260,6 +2019,11 @@ const ACTIVE_READ_MAX_ROWS = 1500;
  * pass `botId` WITHOUT `includeUserWide`: a bot's extraction never matches or
  * edits a user memory. With `activeOn` (an instant), an unpinned fact whose end
  * date is before that day in the user's timezone is left out: retrieval never injects it.
+ *
+ * The window is the first `limit` rows of each scope in index order (type descending, then newest) by default.
+ * With `newestFirst` it is the newest `limit` rows whatever the type: retrieval scores only the window, so a
+ * window filled by type would hold `preference` and `identity` rows and never an `activity` one. That reads the
+ * newest rows of each type and merges them, within the same total read budget.
  */
 export const getActiveMemoriesForUser = internalQuery
     .input({
@@ -1267,6 +2031,7 @@ export const getActiveMemoriesForUser = internalQuery
         botId: v.optional(v.string()),
         includeUserWide: v.optional(v.boolean()),
         limit: v.optional(v.number()),
+        newestFirst: v.optional(v.boolean()),
         /** The day of `activeOn` is read in this timezone; without it, in the user's stored one. */
         timeZone: v.optional(v.string()),
         userId: v.string(),
@@ -1277,60 +2042,72 @@ export const getActiveMemoriesForUser = internalQuery
 
         // Each scope is read through its own index, so one scope's rows never use up
         // another's window. A null `botId` is the user's own memories.
-        const scopes: (string | null)[] = [args.botId ?? null];
+        const scopes = scopesOf(args);
 
-        if (args.botId !== undefined && args.includeUserWide === true) {
-            scopes.push(null);
-        }
+        // The active-row index, so superseded rows are never read. The index holds no end date, so an expired row is
+        // dropped after it is read: each range is paged until it has `limit` usable rows or ends. The ranges of a scope
+        // (one, or one per type) share ONE budget of `maxRows` rows (or one page), taken a page per open range per round,
+        // so a type buried in expired rows may use what the others did not need, and the read stays bounded.
+        const readScope = async (scope: string | null, types: ReadonlyArray<MemoryType | undefined>, maxRows: number): Promise<Doc<"memories">[]> => {
+            const ranges = types.map((type) => {
+                return { cursor: null as string | null, done: false, kept: [] as Doc<"memories">[], type };
+            });
+            let read = 0;
 
-        // A pinned fact stays past its end date: pinning is how the user keeps it.
-        const usable = (m: Doc<"memories">): boolean => today === undefined || m.pinned === true || !isExpired(m, today);
+            while (read < maxRows) {
+                const open = ranges.filter((range) => !range.done && range.kept.length < limit);
 
-        // The active-row index, so superseded rows are never read. Paged until `limit` usable rows or the scope ends,
-        // so expired rows cannot fill the window; at most `ACTIVE_READ_MAX_ROWS` rows (or one page), a bounded read.
-        const perScope = await Promise.all(
-            scopes.map(async (scope) => {
-                const kept: Doc<"memories">[] = [];
-                let cursor: string | null = null;
-
-                const maxRows = Math.max(limit, ACTIVE_READ_MAX_ROWS);
-
-                for (let read = 0; read < maxRows && kept.length < limit; read += limit) {
-                    const result = await ctx.db
-                        .query("memories")
-                        .withIndex("by_userId_botId_active", (q) =>
-                            q
-                                .eq("userId", args.userId)
-                                .eq("botId", scope as Id<"bots"> | null)
-                                .eq("supersededBy", null),
-                        )
-                        .order("desc")
-                        .paginate({ cursor, numItems: limit });
-
-                    kept.push(...result.page.filter((m) => usable(m)));
-
-                    if (result.isDone) {
-                        break;
-                    }
-
-                    cursor = result.continueCursor;
+                if (open.length === 0) {
+                    break;
                 }
 
-                return kept;
+                const round = open.slice(0, Math.max(1, Math.floor((maxRows - read) / limit)));
+                const pages = await Promise.all(
+                    round.map(
+                        async (range) =>
+                            await ctx.db
+                                .query("memories")
+                                .withIndex("by_userId_botId_active", (q) => {
+                                    const active = q
+                                        .eq("userId", args.userId)
+                                        .eq("botId", scope as Id<"bots"> | null)
+                                        .eq("supersededBy", null);
+
+                                    return range.type === undefined ? active : active.eq("type", range.type);
+                                })
+                                .order("desc")
+                                .paginate({ cursor: range.cursor, numItems: limit }),
+                    ),
+                );
+
+                for (const [index, page] of pages.entries()) {
+                    const range = round[index]!;
+
+                    // An empty page still counts, so the loop always ends.
+                    read += Math.max(page.page.length, 1);
+                    range.kept.push(...page.page.filter((m) => isUsableOn(m, today)));
+                    range.done = page.isDone;
+                    range.cursor = page.continueCursor;
+                }
+            }
+
+            return ranges.flatMap((range) => range.kept);
+        };
+
+        const perScope = await Promise.all(
+            scopes.map(async (scope) => {
+                if (args.newestFirst !== true) {
+                    return await readScope(scope, [undefined], Math.max(limit, ACTIVE_READ_MAX_ROWS));
+                }
+
+                // Within a type the index is newest first, so the newest `limit` of the scope are among each type's own.
+                const rows = await readScope(scope, MEMORY_TYPES, Math.max(limit, ACTIVE_READ_MAX_ROWS));
+
+                return rows.toSorted(byNewest).slice(0, limit);
             }),
         );
 
-        // Each scope keeps up to `limit` of its own, so a busy bot cannot push the user's memories out. Merged in
-        // the order each index yields: type descending, then newest first.
-        const memories = perScope
-            .flatMap((rows) => rows.slice(0, limit))
-            .toSorted((a, b) => {
-                if (a.type !== b.type) {
-                    return a.type < b.type ? 1 : -1;
-                }
-
-                return b._creationTime - a._creationTime;
-            });
+        const memories = mergeScopeWindows(perScope, limit, args.newestFirst === true ? byNewest : undefined);
 
         return memories.map((m) => {
             return {
@@ -1368,6 +2145,23 @@ export const getMemoryByEmbeddingId = internalQuery.input({ embeddingId: v.strin
     };
 });
 
+/** What retrieval reads of a stored memory. */
+const retrievalRowOf = (memory: Doc<"memories">) => {
+    return {
+        _creationTime: memory._creationTime,
+        _id: memory._id as string,
+        botId: memory.botId,
+        confidence: memory.confidence,
+        embeddingId: memory.embeddingId,
+        importance: memory.importance,
+        lastConfirmedAt: lastConfirmedOf(memory),
+        memory: memory.memory,
+        pinned: memory.pinned === true,
+        type: memory.type,
+        ...factDatesOf(memory),
+    };
+};
+
 export const getMemoriesByEmbeddingIds = internalQuery
     .input({
         /** As in `getActiveMemoriesForUser`: an unpinned fact past its end date on that day is left out. */
@@ -1394,22 +2188,110 @@ export const getMemoriesByEmbeddingIds = internalQuery
                     return null;
                 }
 
-                return {
-                    _creationTime: memory._creationTime,
-                    _id: memory._id as string,
-                    botId: memory.botId,
-                    confidence: memory.confidence,
-                    embeddingId,
-                    importance: memory.importance,
-                    memory: memory.memory,
-                    pinned: memory.pinned === true,
-                    type: memory.type,
-                    ...factDatesOf(memory),
-                };
+                return { ...retrievalRowOf(memory), embeddingId };
             }),
         );
 
         return settled.filter((r): r is NonNullable<typeof r> => r !== null);
+    });
+
+/**
+ * The keyword leg of retrieval: one search-index lookup per term (at most `MAX_KEYWORD_TERMS`, each reading
+ * `KEYWORD_LOOKUP_LIMIT` rows) over the user's rows. Each keeps whole-token matches only and, as in
+ * `getMemoriesByEmbeddingIds`, leaves out a superseded row and an unpinned fact past its end date, and a row of a scope
+ * the chat does not read, before its cut (`keywordLookupOf`); it also says how many usable rows hold the term.
+ */
+export const searchMemoriesByKeyword = internalQuery
+    .input({
+        activeOn: v.optional(v.number()),
+        botId: v.optional(v.string()),
+        includeUserWide: v.optional(v.boolean()),
+        /** `keywordLookupTerms`: the index is asked for every token of a term, so an identifier is looked up whole. */
+        terms: v.array(v.object({ code: v.boolean(), term: v.string(), tokens: v.array(v.string()) })),
+        timeZone: v.optional(v.string()),
+        userId: v.string(),
+    })
+    .output(
+        v.array(
+            v.object({
+                code: v.boolean(),
+                complete: v.boolean(),
+                corpusRows: v.number(),
+                // `retrievalRowOf`: what ranking reads of a stored memory.
+                hits: v.array(
+                    v.object({
+                        _creationTime: v.number(),
+                        _id: v.string(),
+                        botId: v.optional(v.id("bots")),
+                        confidence: v.optional(v.number()),
+                        embeddingId: v.optional(v.string()),
+                        eventEnd: v.optional(v.string()),
+                        eventStart: v.optional(v.string()),
+                        importance: v.optional(v.number()),
+                        lastConfirmedAt: v.number(),
+                        memory: v.string(),
+                        pinned: v.boolean(),
+                        type: vMemoryType,
+                        validUntil: v.optional(v.string()),
+                    }),
+                ),
+                term: v.string(),
+            }),
+        ),
+    )
+    .query(async ({ args, ctx }) => {
+        const today = args.activeOn === undefined ? undefined : localDayOf(args.activeOn, args.timeZone ?? (await userTimeZone(ctx, args.userId)));
+
+        const settled = await Promise.allSettled(
+            args.terms.slice(0, MAX_KEYWORD_TERMS).map(async (term) => {
+                // One search per spelling; the index ANDs each one's tokens (a prefix match on the last), and
+                // `keywordLookupOf` then wants the whole identifier, however the row writes it.
+                const pages = await Promise.all(
+                    lookupSearchesOf(term).map(
+                        async (search) =>
+                            await ctx.db
+                                .query("memories")
+                                .withSearchIndex("search_memory_text", (q) => q.search("memory", search).eq("userId", args.userId))
+                                .take(KEYWORD_LOOKUP_LIMIT),
+                    ),
+                );
+                const rows = [...new Map(pages.flat().map((row) => [row._id, row])).values()];
+                const complete = pages.every((page) => page.length < KEYWORD_LOOKUP_LIMIT);
+                const lookup = keywordLookupOf(term, rows, { botId: args.botId, includeUserWide: args.includeUserWide }, today, complete);
+
+                return { ...lookup, hits: lookup.hits.map((m) => retrievalRowOf(m)) };
+            }),
+        );
+        const failed = settled.filter((result): result is PromiseRejectedResult => result.status === "rejected");
+        const building = failed.find((result) => isSearchIndexBuilding(result.reason));
+
+        // The index still backfilling refuses every term: the caller reports that state, not a failed lookup.
+        if (building !== undefined) {
+            throw building.reason;
+        }
+
+        if (failed.length > 0) {
+            // One term the index refused loses only that term. The cause is logged, never the term: it is the user's words.
+            const causes = failed.map(({ reason }) => {
+                return {
+                    ...(reason instanceof LunoraError && { code: reason.code }),
+                    message: reason instanceof Error ? reason.message : String(reason),
+                    name: reason instanceof Error ? reason.name : typeof reason,
+                };
+            });
+
+            ctx.log.event("memory.keyword_lookup_failed", { failed: failed.length, terms: settled.length });
+
+            if (failed.length === settled.length) {
+                memoryLogger.error(`Every keyword lookup failed (${String(failed.length)} terms)`, causes);
+            } else {
+                for (const cause of causes) {
+                    memoryLogger.warn("A keyword lookup failed; the other terms still count", cause);
+                }
+            }
+        }
+
+        return settled.flatMap((result) => (result.status === "fulfilled" ? [result.value] : []));
     });
 
 export const getMemoryById = internalQuery.input({ memoryId: v.id("memories") }).query(async ({ args, ctx }) => ctx.db.get("memories", args.memoryId));

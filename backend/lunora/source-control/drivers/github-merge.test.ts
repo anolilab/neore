@@ -582,6 +582,8 @@ describe("the newest reviews", () => {
     });
 });
 
+const REVIEW_BY_ID = /\/reviews\/(?<id>\d+)$/u;
+
 describe("reading past the first page", () => {
     /** A host that answers by path and page: `pages[path][page - 1]` is that page's body, with an optional Link header. */
     const paged =
@@ -644,6 +646,231 @@ describe("reading past the first page", () => {
         expect(reviews.items[0]?.body).toBe("r220");
         expect(reviews.items.at(-1)?.body).toBe("r101");
     });
+
+    describe("a full read for a watch (readAll)", () => {
+        const at = (id: number, seconds: number) => {
+            return {
+                body: `r${String(id)}`,
+                id,
+                state: "COMMENTED",
+                submitted_at: new Date(Date.UTC(2026, 0, 1, 0, 0, seconds)).toISOString(),
+                user: { login: "x" },
+            };
+        };
+        const pageOf = (from: number, count: number, submittedAt = (id: number) => id) =>
+            Array.from({ length: count }, (_, index) => at(from + index, submittedAt(from + index)));
+        const linkTo = (last: number) =>
+            `<https://api.github.com/repositories/1/pulls/7/reviews?page=2&per_page=100>; rel="next", <https://api.github.com/repositories/1/pulls/7/reviews?page=${String(last)}&per_page=100>; rel="last"`;
+        const counted = (pages: { body: unknown; link?: string }[]) => {
+            const requests: number[] = [];
+            const request: HostRequest = async (_path, options: HostRequestOptions = {}) => {
+                const page = Number(options.query?.page ?? 1);
+
+                requests.push(page);
+
+                return Response.json(pages[page - 1]?.body, { headers: page === 1 && pages[0]?.link !== undefined ? { link: pages[0].link } : {} });
+            };
+
+            return { request, requests };
+        };
+
+        it("makes exactly one request for a PR with less than a page of reviews", async () => {
+            const { request, requests } = counted([{ body: pageOf(1, 30) }]);
+            const reviews = await githubDriver.listReviews(request, REF, { readAll: true });
+
+            expect(requests).toEqual([1]);
+            expect(reviews.items).toHaveLength(30);
+        });
+
+        it("reads every page when the list fits under the bound, so a review created early and submitted late is listed first", async () => {
+            // Review 40 sits on page 1 (created early) but was submitted after everything else.
+            const pages = [{ body: pageOf(1, 100, (id) => (id === 40 ? 9999 : id)), link: linkTo(3) }, { body: pageOf(101, 100) }, { body: pageOf(201, 20) }];
+            const { request, requests } = counted(pages);
+            const reviews = await githubDriver.listReviews(request, REF, { readAll: true, seenId: "150" });
+
+            expect(requests).toEqual([1, 2, 3]);
+            expect(reviews.total).toBe(220);
+            expect(reviews.items[0]?.id).toBe("40");
+        });
+
+        it("keeps the first page it read when it falls back, so the newest reviews of page 1 are not dropped", async () => {
+            const last = 12;
+            const pages = Array.from({ length: last }, (_, index) => {
+                // Review 55 on page 1 was submitted after everything else.
+                return { body: pageOf(index * 100 + 1, 100, (id) => (id === 55 ? 99_999 : id)), ...(index === 0 && { link: linkTo(last) }) };
+            });
+            const { request, requests } = counted(pages);
+            const reviews = await githubDriver.listReviews(request, REF, { readAll: true });
+
+            expect(requests).toEqual([1, last]);
+            expect(reviews.items[0]?.id).toBe("55");
+            expect(new Set(reviews.items.map((item) => item.id)).size).toBe(reviews.items.length);
+        });
+
+        describe("on a PR past the page bound, with a seen review", () => {
+            // Review n is on page ceil(n / 100) and was submitted at second n: creation and submission agree unless a test says otherwise.
+            const longList = (last: number, submittedAt = (id: number) => id, noTime = new Set<number>()) => {
+                const requests: string[] = [];
+                const request: HostRequest = async (path, options: HostRequestOptions = {}) => {
+                    const lookup = REVIEW_BY_ID.exec(path)?.groups?.id;
+
+                    if (lookup !== undefined) {
+                        requests.push(`review ${lookup}`);
+
+                        return Response.json({ submitted_at: new Date(Date.UTC(2026, 0, 1, 0, 0, submittedAt(Number(lookup)))).toISOString() });
+                    }
+
+                    const page = Number(options.query?.page ?? 1);
+
+                    requests.push(`page ${String(page)}`);
+
+                    // A review in `noTime` has a verdict but no submission time.
+                    const body = pageOf((page - 1) * 100 + 1, 100, submittedAt).map((review) =>
+                        noTime.has(review.id) ? { ...review, submitted_at: null } : review,
+                    );
+
+                    return Response.json(body, { headers: page === 1 ? { link: linkTo(last) } : {} });
+                };
+
+                return { request, requests };
+            };
+
+            it("walks the full budget on every poll, so a review submitted late on an earlier page inside it is found", async () => {
+                // Review 9150 (page 92) was submitted after the seen review 9950 (page 100), whatever its position.
+                const seenAt = 9950;
+                const late = (id: number) => (id === 9150 ? 20_000 : id);
+
+                for (let poll = 0; poll < 2; poll += 1) {
+                    const { request, requests } = longList(100, late);
+                    const reviews = await githubDriver.listReviews(request, REF, { readAll: true, seenId: String(seenAt) });
+
+                    // The first page, the seen review's time, then ten pages from the last (100 down to 91), every time.
+                    expect(requests).toHaveLength(12);
+                    expect(requests.slice(2)).toEqual(Array.from({ length: 10 }, (_, index) => `page ${String(100 - index)}`));
+                    expect(reviews.items[0]?.id).toBe("9150");
+                }
+            });
+
+            it("finds a late-submitted and a same-second review on the page before a last page of older-submitted reviews", async () => {
+                // Seen review 9700 (page 97) was submitted at second 9700. The last page (100) holds only reviews submitted BEFORE it; page 99
+                // holds review 9850, created earlier but submitted late, and review 9851, submitted in the marker's own second.
+                const submittedAt = (id: number) => {
+                    if (id >= 9901) {
+                        return id - 9500;
+                    }
+
+                    if (id === 9850) {
+                        return 20_000;
+                    }
+
+                    return id === 9851 ? 9700 : id;
+                };
+                const { request, requests } = longList(100, submittedAt);
+                const reviews = await githubDriver.listReviews(request, REF, { readAll: true, seenId: "9700" });
+                const ids = reviews.items.map((item) => item.id);
+
+                // Within the budget: the first page, the seen review's time, ten pages from the last.
+                expect(requests).toHaveLength(12);
+                expect(ids).toContain("9850");
+                expect(ids).toContain("9851");
+                expect(ids).toContain("9700");
+                expect(ids[0]).toBe("9850");
+                // The same-second review sorts at or above the seen review, never below it.
+                expect(ids.indexOf("9851")).toBeLessThan(ids.indexOf("9700"));
+            });
+
+            it("does not end the walk at a page of reviews with no submission time, and a review with no time is not newer", async () => {
+                // Pages 100 and 99 hold only reviews with no time; a late-submitted review sits on page 95, inside the budget.
+                const noTime = new Set(Array.from({ length: 200 }, (_, index) => 9801 + index));
+                const { request, requests } = longList(100, (id) => (id === 9450 ? 20_000 : id), noTime);
+                const reviews = await githubDriver.listReviews(request, REF, { readAll: true, seenId: "9950" });
+
+                expect(requests).toHaveLength(12);
+                expect(reviews.items.some((item) => item.id === "9450")).toBe(true);
+                // The no-time reviews come back with no time (0): they sort last and never order as newer than the seen review.
+                expect(reviews.items.filter((item) => item.submittedAt === 0).length).toBeGreaterThan(0);
+                expect(reviews.items[0]?.id).toBe("9450");
+            });
+
+            it("never reads more than the budget when the seen review is far back, and still hands over the newest reviews", async () => {
+                const { request, requests } = longList(100);
+                const reviews = await githubDriver.listReviews(request, REF, { readAll: true, seenId: "10" });
+
+                // The first page, the seen review's time, then the budget of ten pages from the last: 12 requests, never 100.
+                expect(requests).toHaveLength(12);
+                expect(requests.slice(-1)).toEqual(["page 91"]);
+                expect(reviews.items[0]?.id).toBe("10000");
+                // Only the first page and the newest ten pages: nothing from the middle.
+                expect(reviews.items.some((item) => item.id === "5000")).toBe(false);
+            });
+
+            it("falls back to the plain newest-pages read when the seen review's time cannot be read", async () => {
+                const request: HostRequest = async (path, options: HostRequestOptions = {}) => {
+                    if (REVIEW_BY_ID.test(path)) {
+                        throw new HostApiError("not found", 404);
+                    }
+
+                    const page = Number(options.query?.page ?? 1);
+
+                    return Response.json(pageOf((page - 1) * 100 + 1, 100), { headers: page === 1 ? { link: linkTo(100) } : {} });
+                };
+                const reviews = await githubDriver.listReviews(request, REF, { readAll: true, seenId: "50" });
+
+                expect(reviews.items[0]?.id).toBe("10000");
+            });
+        });
+
+        it("falls back to the newest pages without an error when there are more pages than the bound", async () => {
+            const last = 12;
+            const pages = Array.from({ length: last }, (_, index) => {
+                return { body: pageOf(index * 100 + 1, 100), ...(index === 0 && { link: linkTo(last) }) };
+            });
+            const { request, requests } = counted(pages);
+            const reviews = await githubDriver.listReviews(request, REF, { readAll: true, seenId: "50" });
+
+            // Never the whole list: the first page, the last, the one before, then back to the seen one within the usual budget.
+            expect(requests.length).toBeLessThanOrEqual(5);
+            expect(requests).toContain(last);
+            expect(reviews.total).toBe(1200);
+            expect(reviews.items[0]?.id).toBe("1200");
+        });
+    });
+
+    it("goes back through earlier pages until the seen review is listed, within a bound", async () => {
+        const page = (from: number, count: number) =>
+            Array.from({ length: count }, (_, index) => {
+                const id = from + index;
+
+                return {
+                    body: `r${String(id)}`,
+                    id,
+                    state: "COMMENTED",
+                    submitted_at: new Date(Date.UTC(2026, 0, 1, 0, 0, id)).toISOString(),
+                    user: { login: "x" },
+                };
+            });
+        const link = `<https://api.github.com/repositories/1/pulls/7/reviews?page=2&per_page=100>; rel="next", <https://api.github.com/repositories/1/pulls/7/reviews?page=5&per_page=100>; rel="last"`;
+        // Reads in order: the first page, the last, the one before it, then one earlier page at a time.
+        const request = () =>
+            paged({
+                [`${REPO}/pulls/7/reviews`]: [
+                    { body: page(1, 100), link },
+                    { body: page(401, 20) },
+                    { body: page(301, 100) },
+                    { body: page(201, 100) },
+                    { body: page(101, 100) },
+                ],
+            });
+
+        const found = await githubDriver.listReviews(request(), REF, { seenId: "250" });
+        const without = await githubDriver.listReviews(request(), REF);
+        const absent = await githubDriver.listReviews(request(), REF, { seenId: "9999" });
+
+        expect(found.items.some((item) => item.id === "250")).toBe(true);
+        expect(without.items.some((item) => item.id === "250")).toBe(false);
+        // Never found: the read stops at the bound (5 pages in all, the first included), not at the end of the list.
+        expect(absent.items.some((item) => item.id === "101")).toBe(true);
+    });
 });
 
 describe("the review count", () => {
@@ -657,6 +884,38 @@ describe("the review count", () => {
         const reviews = await githubDriver.listReviews(request, REF);
 
         expect(reviews).toMatchObject({ items: [{ body: "seen" }], total: 1 });
+    });
+
+    it("puts the later of two reviews sent in the same second first, and keeps the reviewer's standing", async () => {
+        const at = "2026-01-01T00:00:00Z";
+        const request: HostRequest = async () =>
+            Response.json([
+                { author_association: "MEMBER", body: "fine", id: 10, state: "APPROVED", submitted_at: at, user: { login: "ann" } },
+                { author_association: "MEMBER", body: "on second thought", id: 11, state: "CHANGES_REQUESTED", submitted_at: at, user: { login: "ann" } },
+            ]);
+
+        const reviews = await githubDriver.listReviews(request, REF);
+
+        expect(reviews.items.map((review) => [review.body, review.authorAssociation])).toStrictEqual([
+            ["on second thought", "MEMBER"],
+            ["fine", "MEMBER"],
+        ]);
+    });
+
+    it("hands over the reviewer's id, and no name for a deleted account", async () => {
+        const at = "2026-01-01T00:00:00Z";
+        const request: HostRequest = async () =>
+            Response.json([
+                { body: "a", id: 10, state: "APPROVED", submitted_at: at, user: { id: 42, login: "ann" } },
+                { body: "b", id: 11, state: "CHANGES_REQUESTED", submitted_at: at, user: null },
+            ]);
+
+        const reviews = await githubDriver.listReviews(request, REF);
+
+        expect(reviews.items.map((review) => [review.authorId, review.authorLogin])).toStrictEqual([
+            [undefined, ""],
+            ["42", "ann"],
+        ]);
     });
 });
 

@@ -9,6 +9,7 @@ import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { prefillComposer } from "@/features/chat/thread/composer-prefill";
 import { focusNextArea } from "@/features/keyboard/lib/focus-areas";
 
 const NAME_0 = /^(Send|Queue)$/;
@@ -455,6 +456,56 @@ describe("the coding-agent composer", () => {
         expect(box.value).toBe("ab");
         await waitFor(() => expect(box.selectionStart).toBe(2));
         expect(toast.info).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ id: "host-composer-hidden-text" }));
+    });
+
+    it("takes a fix prompt for its thread after the draft, cleaned and unsent, and leaves another thread's", async () => {
+        mount(session());
+
+        const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+        fireEvent.change(box, { target: { value: "my notes" } });
+        act(() => {
+            prefillComposer("thread-2", "not this one");
+            prefillComposer("thread-1", "Fix checks on octo/hello#7\u{202E}");
+        });
+
+        await waitFor(() => expect(box.value).toBe("my notes\nFix checks on octo/hello#7"));
+        expect(sendCalls()).toEqual([]);
+    });
+
+    it.each([
+        { during: undefined, name: "the sent message goes and the prompt stays" },
+        { during: "rewritten while it went out", name: "an edited sent message goes too" },
+    ])("takes a fix prompt clicked while a send is pending: $name", async ({ during }) => {
+        let open: () => void = () => undefined;
+
+        harness.gate = new Promise<void>((resolve) => {
+            open = () => {
+                resolve();
+            };
+        });
+        mount(session());
+
+        const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+        fireEvent.change(box, { target: { value: "first message" } });
+        fireEvent.click(screen.getByRole("button", { name: "Send" }));
+        await waitFor(() => expect(harness.calls).toHaveLength(1));
+
+        if (during !== undefined) {
+            fireEvent.change(box, { target: { value: during } });
+        }
+
+        act(() => {
+            prefillComposer("thread-1", "Fix checks on octo/hello#7");
+        });
+        await waitFor(() => expect(box.value).toBe(`${during ?? "first message"}\nFix checks on octo/hello#7`));
+        open();
+        harness.gate = undefined;
+
+        // The message went out once; the box keeps only the prompt, so the next Send cannot post it again.
+        await waitFor(() => expect(box.value).toBe("Fix checks on octo/hello#7"));
+        expect(sendCalls().map(([, args]: [string, unknown]) => (args as { text: string }).text)).toEqual(["first message"]);
     });
 
     it("does not send an empty message", async () => {
@@ -938,6 +989,32 @@ describe("the coding-agent composer", () => {
 
         expect(await screen.findByText("This session has ended. Start a new one from the desktop app.")).toBeTruthy();
         expect((screen.getByLabelText("Message to the coding agent") as HTMLTextAreaElement).disabled).toBe(true);
+    });
+
+    describe("a computer older than the backend still serves", () => {
+        const OUTDATED = "Neore on this computer is out of date, so the agent cannot use it. Update the app there to turn it back on.";
+        const mountOn = (devices: unknown) => {
+            mount({ ...session({ deviceId: "device-1" }), "devices.functions.listDevices": devices });
+        };
+
+        it("says so above the message box when the chat's computer reports it needs an update", async () => {
+            mountOn([{ _id: "device-1", name: "Laptop", updateRequired: true }]);
+
+            expect(await screen.findByText(OUTDATED)).toBeTruthy();
+        });
+
+        it.each([
+            ["is up to date", [{ _id: "device-1", name: "Laptop", updateRequired: false }]],
+            ["did not say", [{ _id: "device-1", name: "Laptop" }]],
+            ["is another computer than the chat's", [{ _id: "device-2", name: "Desk", updateRequired: true }]],
+            ["is not in the list", []],
+        ])("says nothing when the computer %s", async (_name, devices) => {
+            mountOn(devices);
+
+            expect(await screen.findByLabelText("Message to the coding agent")).toBeTruthy();
+            await waitFor(() => expect(harness.client?.isFetching()).toBe(0));
+            expect(screen.queryByText(OUTDATED)).toBeNull();
+        });
     });
 
     it("offers Continue after a restart or a timeout, and sends it as a message", async () => {

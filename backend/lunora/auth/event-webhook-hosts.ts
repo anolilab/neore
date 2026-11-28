@@ -8,14 +8,17 @@
  */
 import { LunoraError, v } from "lunorash/server";
 
-import type { MutationCtx, QueryCtx } from "../_generated/server";
+import type { QueryCtx } from "../_generated/server";
 import { internalQuery } from "../_generated/server";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
-import { MAX_APPROVED_HOSTS, normalizeApprovedHost } from "../public-api/events-webhook";
+import { hasAccountMove, isErasing } from "../lib/account-moves";
+import { onOwnShard } from "../lib/own-shard";
+import { MAX_APPROVED_HOSTS, MAX_LISTED_APPROVED_HOSTS, normalizeApprovedHost } from "../public-api/events-webhook";
 
 /** Whether `host` is on `userId`'s approved list. The only read the Events code makes of this table. */
 export const isHostApproved = async (ctx: Pick<QueryCtx, "db">, userId: string, host: string): Promise<boolean> => {
-    const row = await ctx.db.eventWebhookHosts.findFirst({ where: { host, userId } });
+    // From the primary: a host removed a moment ago must not still pass on a replica that has not seen the removal.
+    const row = await ctx.db.eventWebhookHosts.findFirst({ consistency: "primary", where: { host, userId } });
 
     return row !== null && row !== undefined;
 };
@@ -32,7 +35,12 @@ export const listEventWebhookHosts = authQuery
     .input({})
     .output(v.object({ hosts: v.array(v.object({ createdAt: v.number(), host: v.string() })) }))
     .query(async ({ ctx }) => {
-        const { page } = await ctx.db.eventWebhookHosts.findMany({ limit: MAX_APPROVED_HOSTS, where: { userId: ctx.user.userId } });
+        // Off the owner's shard the rows are not there, so an empty list would read as "no hosts": refuse instead, as add and remove do.
+        if (!onOwnShard(ctx.user.userId)) {
+            throw new LunoraError("FORBIDDEN", "Callback hosts are listed on your own account only.");
+        }
+
+        const { page } = await ctx.db.eventWebhookHosts.findMany({ limit: MAX_LISTED_APPROVED_HOSTS, where: { userId: ctx.user.userId } });
 
         return {
             hosts: page.map((row) => {
@@ -50,6 +58,15 @@ export const addEventWebhookHost = authMutation
     .use(rateLimit("eventWebhookHosts/update"))
     .output(v.object({ host: v.string() }))
     .mutation(async ({ args, ctx: context }) => {
+        // An admin acting as the owner must not change the list that authorizes where events are sent.
+        if (context.user.impersonatedBy) {
+            throw new LunoraError("FORBIDDEN", "Callback hosts cannot be approved while impersonating");
+        }
+
+        if (!onOwnShard(context.user.userId)) {
+            throw new LunoraError("FORBIDDEN", "Callback hosts are saved on your own account only.");
+        }
+
         const host = normalizeApprovedHost(args.host);
 
         if (host === null) {
@@ -58,13 +75,24 @@ export const addEventWebhookHost = authMutation
 
         const { userId } = context.user;
 
+        // The erasure's host step runs once, before auth records go: a host approved after it would survive the erasure.
+        if (await isErasing(context, userId)) {
+            throw new LunoraError("FORBIDDEN", "This account is being deleted, so no callback host can be approved.");
+        }
+
+        // A merge clears this account's host rows once it has copied them, so an approval made meanwhile would not last.
+        if (await hasAccountMove(context, userId, "merging")) {
+            throw new LunoraError("FORBIDDEN", "This account is being merged, so no callback host can be approved.");
+        }
+
         if (await isHostApproved(context, userId, host)) {
             return { host };
         }
 
-        const { page } = await context.db.eventWebhookHosts.findMany({ limit: MAX_APPROVED_HOSTS, where: { userId } });
+        // A merge can leave one host in two rows, so the cap counts the distinct host names the owner approves.
+        const { page } = await context.db.eventWebhookHosts.findMany({ limit: MAX_LISTED_APPROVED_HOSTS, where: { userId } });
 
-        if (page.length >= MAX_APPROVED_HOSTS) {
+        if (new Set(page.map((row) => row.host)).size >= MAX_APPROVED_HOSTS) {
             throw new LunoraError("INVALID_INPUT", `An account can approve up to ${String(MAX_APPROVED_HOSTS)} hosts.`);
         }
 
@@ -83,13 +111,32 @@ export const removeEventWebhookHost = authMutation
     .use(rateLimit("eventWebhookHosts/update"))
     .output(v.object({ removed: v.boolean() }))
     .mutation(async ({ args, ctx: context }) => {
+        if (context.user.impersonatedBy) {
+            throw new LunoraError("FORBIDDEN", "Callback hosts cannot be removed while impersonating");
+        }
+
+        // A merge copies this account's approvals to the new account, so a removal made meanwhile would be undone by that copy.
+        if (await hasAccountMove(context, context.user.userId, "merging")) {
+            throw new LunoraError("FORBIDDEN", "Callback hosts cannot be removed while the account is being merged.");
+        }
+
+        if (!onOwnShard(context.user.userId)) {
+            throw new LunoraError("FORBIDDEN", "Callback hosts are saved on your own account only.");
+        }
+
         const host = normalizeApprovedHost(args.host);
 
         if (host === null) {
             return { removed: false };
         }
 
-        const { page } = await context.db.eventWebhookHosts.findMany({ limit: 1, where: { host, userId: context.user.userId } });
+        // Every row of the host: a merge can leave one host in two rows, and removing only one would leave it approved.
+        // From the primary: a duplicate row a replica has not seen would stay, and the host would still be approved.
+        const { page } = await context.db.eventWebhookHosts.findMany({
+            consistency: "primary",
+            limit: MAX_LISTED_APPROVED_HOSTS,
+            where: { host, userId: context.user.userId },
+        });
 
         for (const row of page) {
             await context.db.delete("eventWebhookHosts", row._id);
@@ -99,12 +146,3 @@ export const removeEventWebhookHost = authMutation
 
         return { removed: page.length > 0 };
     });
-
-/** Erases the account's approved hosts (account deletion, `gdpr/steps/deletion-steps.ts`). */
-export const deleteEventWebhookHostsOf = async (ctx: Pick<MutationCtx, "db">, userId: string): Promise<void> => {
-    const { page } = await ctx.db.eventWebhookHosts.findMany({ where: { userId } });
-
-    for (const row of page) {
-        await ctx.db.delete("eventWebhookHosts", row._id);
-    }
-};

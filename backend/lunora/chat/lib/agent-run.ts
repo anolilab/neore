@@ -33,11 +33,12 @@ import { buildAgentTools } from "./agent-tools";
 import { answerFilesMessage, filesTheModelReads, loadAskUserFiles, modelReads, withAnswerFiles } from "./ask-user-files";
 import { loadModelFilterRules } from "./model-filter-rules";
 import { BUILTIN_TOOLS_NEEDING_A_PERSON } from "./person-tools";
-import { backupCanServe, backupCapabilities, backupFilterRejection, eligibleBackupModel, supportsBackupFallback } from "./backup-model";
+import { backupCanServe, backupCapabilities, backupFilterRejection, eligibleBackupModels, supportsBackupFallback } from "./backup-model";
 import { allowsPaidModel, byokPaysFor, paidModelRefusal } from "./paid-model";
 import { compressContextMessages, getFallbackContextWindow, getMaxSteps } from "./auto-continue";
 import { isLocalBrowserProvider, toGatewayFormat } from "./custom-providers";
 import type { GatewayCustomProviderConfig } from "./gateway-language-model";
+import { DEFAULT_USAGE_LIMIT_PREFERENCES, type UsageLimitPreferences, usageLimitPreferencesOf } from "./usage-limit-settings";
 import { gatewayFetch } from "../../lib/services";
 import getAgent from "./get-agent";
 import type { AutoApprovals } from "./low-risk-approval";
@@ -188,32 +189,35 @@ const assertModelAllowed = async (ctx: Pick<ActionCtx, "runQuery">, model: strin
 };
 
 /**
- * The user's backup model for a run on `model` (`FallbackLanguageModel`), or `undefined`: none set, a stale id,
- * the run's own model, or one the user's plan cannot run — a backup must not open a paid model the run's own
- * gate (`canRunPaidModel`) would refuse.
+ * The user's backup models for a run on `model` (`FallbackLanguageModel`), in order: each one that is still a
+ * registry text model, is not the run's own model, passes the user's model filters, and is one the user's plan
+ * can run — a backup must not open a paid model the run's own gate (`canRunPaidModel`) would refuse.
  */
-export const resolveBackupModelId = async (
+export const resolveBackupModelIds = async (
     ctx: Pick<ActionCtx, "runQuery">,
     userId: string,
-    backupModel: string | undefined,
+    backupModels: ReadonlyArray<string> | undefined,
     model: string,
     filterRules?: ModelFilterRules,
-): Promise<string | undefined> => {
-    const definition = supportsBackupFallback(model) ? eligibleBackupModel(backupModel, model) : undefined;
+): Promise<string[]> => {
+    const definitions = supportsBackupFallback(model) ? eligibleBackupModels(backupModels ?? [], model) : [];
 
-    if (!definition) {
-        return undefined;
+    if (definitions.length === 0) {
+        return [];
     }
 
     // The caller may already hold the rules (the interactive run reads them for the gateway); every other path loads them here,
     // since the filters can encode privacy rules (regions, providers) that a backup must honour as much as the chosen model.
     const rules = filterRules ?? (await loadModelFilterRules(ctx, userId));
+    const allowed: string[] = [];
 
-    if (backupFilterRejection(definition, rules) !== null) {
-        return undefined;
+    for (const definition of definitions) {
+        if (backupFilterRejection(definition, rules) === null && (await canRunPaidModel(ctx, userId, definition))) {
+            allowed.push(definition.id);
+        }
     }
 
-    return (await canRunPaidModel(ctx, userId, definition)) ? definition.id : undefined;
+    return allowed;
 };
 
 export const resolveRunModel = async (ctx: Pick<ActionCtx, "runQuery">, model: string, userId: string, plan?: RunPlan): Promise<RunModel> => {
@@ -330,6 +334,18 @@ export const setRunTurn = (ctx: object, turn: Partial<RunTurn> | undefined): voi
 };
 
 /**
+ * The agent forwards the action ctx to tools as their `ToolCtx`, which declares `runToolSources`: the source of each tool
+ * the run offers, read off its permission key (`builtin:…`, `mcp:…`, `connector:…`, `device:…`), never off its name; a
+ * key with no source reads as `unknown`. A continuation passes the keys its snapshot recorded too, so a tool the step
+ * that made the call was offered still counts after it is gone; a snapshot that recorded none sets none.
+ */
+export const setRunToolSources = (ctx: object, ...permissionKeys: ReadonlyArray<Record<string, string> | undefined>): void => {
+    (ctx as { runToolSources?: ReadonlyArray<string> }).runToolSources = permissionKeys.includes(undefined)
+        ? undefined
+        : permissionKeys.flatMap((keys) => Object.values(keys ?? {}).map((key) => (key.includes(":") ? key.slice(0, key.indexOf(":")) : "unknown")));
+};
+
+/**
  * The organization whose policy caps this run's tools. A sub-agent it dispatches records it when the parent thread has no
  * stored organization, so the child is capped as the run was.
  */
@@ -375,7 +391,18 @@ const RETRIEVAL_TEXT_LENGTH = 2000;
 export type RetrievedMemoryRef = { memoryId: string; score: number };
 
 /** A memory as retrieval returns it, for the per-minute cache. */
-type RetrievedMemory = { category: string; confidence: number; memory: string; memoryId: string; score: number };
+type RetrievedMemory = {
+    category: string;
+    confidence: number;
+    eventEnd?: string;
+    eventStart?: string;
+    /** Unset on an entry cached before retrieval returned it. */
+    lastConfirmedAt?: number;
+    memory: string;
+    memoryId: string;
+    score: number;
+    validUntil?: string;
+};
 
 /** Fewer words than this and the prompt is not searched for memories. */
 const MIN_MEMORY_SEARCH_WORDS = 3;
@@ -414,18 +441,35 @@ const retrievalCacheTtl = (timeZone: string | null | undefined): number => {
     return Math.max(0, Math.min(MEMORY_RETRIEVAL_CACHE_TTL_MS, instant - now - RETRIEVAL_SEARCH_MARGIN_MS));
 };
 
-/** The memory block for the system prompt, and which memories went into it. */
+/**
+ * The memory block for the system prompt, built when the prompt is put together: each memory's day is read from its
+ * time in the run's timezone, so a cached retrieval never carries a day of another timezone, and `now` is the run's.
+ */
+const memoryBlock = (memories: RetrievedMemory[], timeZone: string | null | undefined, now: number): string | undefined => {
+    if (memories.length === 0) {
+        return undefined;
+    }
+
+    const dated = memories.map((m) => {
+        return { ...m, ...(m.lastConfirmedAt !== undefined && { confirmedOn: localDayOf(m.lastConfirmedAt, timeZone) }) };
+    });
+
+    // The system prompt states the date only with a timezone (`getSystemPrompt`): without one, the block says the day.
+    return buildMemoryContext(dated, timeZone ? {} : { today: localDayOf(now, "UTC") });
+};
+
+/** The memories for the system prompt, and which of them go into it. */
 const retrieveMemories = async (
     ctx: ActionCtx,
     userId: string,
     searchText: string,
     botId?: string,
     timeZone?: string | null,
-): Promise<{ context: string | undefined; refs: RetrievedMemoryRef[] }> => {
+): Promise<{ memories: RetrievedMemory[]; refs: RetrievedMemoryRef[] }> => {
     // A prompt of two words or fewer ("thanks", "ok", "yes") has nothing to match
     // a memory against, so it skips the embedding and the vector search.
     if (countSearchWords(searchText) < MIN_MEMORY_SEARCH_WORDS) {
-        return { context: undefined, refs: [] };
+        return { memories: [], refs: [] };
     }
 
     try {
@@ -437,20 +481,29 @@ const retrieveMemories = async (
         // from a 60 s cache. A memory deleted in that minute can still reach one
         // reply, which is the cost of skipping the embedding call.
         const memories = servesUser(userId)
-            ? await new ActionCache<{ botId?: string; localDay?: string; searchText: string; userId: string }, RetrievedMemory[]>(undefined, {
-                  action: internal.memory.retrieve.retrieveRelevantMemories,
-                  name: "memory/retrieve",
-                  ttl: retrievalCacheTtl(timeZone),
-              }).fetch(ctx, {
+            ? await new ActionCache<{ botId?: string; localDay?: string; searchText: string; timeZone: string | null; userId: string }, RetrievedMemory[]>(
+                  undefined,
+                  {
+                      action: internal.memory.retrieve.retrieveRelevantMemories,
+                      name: "memory/retrieve",
+                      ttl: retrievalCacheTtl(timeZone),
+                  },
+              ).fetch(ctx, {
                   botId,
                   localDay: timeZone === undefined ? undefined : localDayOf(Date.now(), timeZone),
                   searchText: searchText.trim().toLowerCase(),
+                  // Read with the preferences: `null` is "none stored", so retrieval does not read it again.
+                  timeZone: timeZone ?? null,
                   userId,
               })
-            : await callOnShard(internal.memory.retrieve.retrieveRelevantMemories, { botId, searchText, userId }, { shardKey: userId });
+            : await callOnShard(
+                  internal.memory.retrieve.retrieveRelevantMemories,
+                  { botId, searchText, timeZone: timeZone ?? null, userId },
+                  { shardKey: userId },
+              );
 
         return {
-            context: memories.length > 0 ? buildMemoryContext(memories) : undefined,
+            memories,
             refs: memories.map(({ memoryId, score }) => {
                 return { memoryId, score };
             }),
@@ -458,7 +511,7 @@ const retrieveMemories = async (
     } catch (error) {
         streamLogger.warn("[AgentRun] Memory retrieval failed:", error);
 
-        return { context: undefined, refs: [] };
+        return { memories: [], refs: [] };
     }
 };
 
@@ -469,9 +522,9 @@ export const retrieveMemoryContext = async (
     botId?: string,
     timeZone?: string | null,
 ): Promise<string | undefined> => {
-    const { context } = await retrieveMemories(ctx, userId, searchText, botId, timeZone);
+    const { memories } = await retrieveMemories(ctx, userId, searchText, botId, timeZone);
 
-    return context;
+    return memoryBlock(memories, timeZone, Date.now());
 };
 
 /**
@@ -543,7 +596,7 @@ export const loadRunContext = async (
 
         return bot ? { ...bot, botId: settings.botId } : null;
     });
-    const [prefs, threadSettings, userProviderKeys, memoryContext, knowledgeContext, project, bot, roleCatalog] = await Promise.all([
+    const [prefs, threadSettings, userProviderKeys, retrieved, knowledgeContext, project, bot, roleCatalog] = await Promise.all([
         prefsPromise,
         threadSettingsPromise,
         loadUserProviderKeys(ctx, userId),
@@ -571,10 +624,12 @@ export const loadRunContext = async (
         args.roleCatalog ? ctx.runQuery(internal.sub_agents.role_settings.getRoleCatalogForRun, { threadId, userId }) : null,
     ]);
 
+    // Built here, as the prompt is put together, so its "today" is this run's.
+    const memoryContext = memoryBlock(retrieved?.memories ?? [], prefs.timezone, Date.now());
     const customSystemPrompt = threadSettings?.customSystemPrompt ?? args.customSystemPrompt;
     const partsWith = (projectText: string | null | undefined): string[] =>
         [
-            memoryContext?.context,
+            memoryContext,
             knowledgeContext?.context,
             projectText ? `PROJECT CONTEXT:\n${projectText}` : undefined,
             bot ? `BOT (${bot.name}) INSTRUCTIONS:\n${bot.instructions}` : undefined,
@@ -601,7 +656,7 @@ export const loadRunContext = async (
         memoryEnabled: prefs.memoryEnabled,
         prefs: {
             autoCompactThreshold: prefs.autoCompactThreshold,
-            backupModel: prefs.backupModel,
+            backupModels: prefs.backupModels,
             language: args.threadLanguage || prefs.language,
             location: prefs.location,
             personalization,
@@ -615,14 +670,14 @@ export const loadRunContext = async (
         projectInstructions: project?.instructions ?? [],
         researchDepth: toResearchDepth(args.researchDepth),
         /** Memories injected above; `afterRun` records them on the reply. */
-        retrievedMemories: memoryContext?.refs ?? [],
+        retrievedMemories: retrieved?.refs ?? [],
         /** The sub-agent roles that have a model (`sub-agents/roles.ts`); the run adds it only while it can delegate. */
         roleCatalog: roleCatalog ?? undefined,
         /** One kind per piece of the system prompt above, for the saved-login verdict (`system-context-kinds.ts`). */
         systemContext: systemContextKinds({
             bot,
             knowledge: Boolean(knowledgeContext?.context),
-            memories: Boolean(memoryContext?.context),
+            memories: Boolean(memoryContext),
             personalization: personalization !== undefined || Boolean(prefs.location) || Boolean(prefs.language),
             personalizationByImpersonator: prefs.personalizationByImpersonator,
             project: Boolean(project),
@@ -633,7 +688,7 @@ export const loadRunContext = async (
         /** Knowledge, memory or project context is in the prompt: the quick check for low-risk tool calls never runs (`low-risk-approval.ts`). */
         untrustedContext: injectsUntrustedContext({
             knowledge: knowledgeContext?.context,
-            memory: memoryContext?.context,
+            memory: memoryContext,
             project: [project?.text, renderInstructionList(project?.instructions ?? [])].filter(Boolean).join("\n\n") || undefined,
             threadPrompt: threadSettings?.customSystemPrompt,
         }),
@@ -657,45 +712,12 @@ const readProjectInstructions = async (ctx: ActionCtx, projectId: string | undef
     return project?.instructions ?? [];
 };
 
-/** A saved tool result, cut down for memory extraction. */
-const summariseToolResults = (savedMessages: ReadonlyArray<MessageDoc>): { summary: string; toolName: string }[] => {
-    const toolResults: { summary: string; toolName: string }[] = [];
-
-    for (const savedMessage of savedMessages) {
-        if (!savedMessage.tool || savedMessage.message?.role !== "tool" || !Array.isArray(savedMessage.message.content)) {
-            continue;
-        }
-
-        for (const part of savedMessage.message.content) {
-            if (part.type !== "tool-result") {
-                continue;
-            }
-
-            // A persisted tool-result part carries a discriminated `output`
-            // (see `normalizeToolResult` in agent/mapping.ts). There is no
-            // `content` field on it.
-            const { output } = part;
-            let resultText = "";
-
-            if (output?.type === "text" || output?.type === "error-text") {
-                resultText = output.value;
-            } else if (output?.type === "content") {
-                resultText = output.value.flatMap((c) => (c.type === "text" ? [c.text] : [])).join(" ");
-            }
-
-            if (part.toolName && resultText.length > 20) {
-                toolResults.push({ summary: resultText.slice(0, 500), toolName: part.toolName });
-            }
-        }
-    }
-
-    return toolResults;
-};
-
 /** A message the user sent into a running reply, and when they sent it. */
 interface SteeredText {
     /** The saved message row the steer was delivered in (`deliverSteers`); steers delivered together share it. */
     messageId?: string;
+    /** The owner did not type it (`notTypedSteers`): an admin's, an extension's or a draft from outside. Never quoted as their words, never shown to extraction. */
+    notTyped?: boolean;
     /** When the user sent it (`steerRun`), not when the run took it. */
     sentAt: number;
     text: string;
@@ -710,12 +732,17 @@ const steerOffsets = (
     prompt: string,
     steered: ReadonlyArray<SteeredText>,
     texts: ReadonlyArray<string>,
-): { at: number; from: number; messageId?: string }[] => {
+): { at: number; from: number; messageId?: string; notTyped?: true }[] => {
     // An empty prompt (an approval continuation extracts only its steers) leaves no separator before the first steer.
     let from = prompt.length > 0 ? prompt.length + 2 : 0;
 
     return steered.map((part, index) => {
-        const offset = { at: part.sentAt, from, ...(part.messageId !== undefined && { messageId: part.messageId }) };
+        const offset = {
+            at: part.sentAt,
+            from,
+            ...(part.messageId !== undefined && { messageId: part.messageId }),
+            ...(part.notTyped === true && { notTyped: true as const }),
+        };
 
         from += (texts[index] ?? part.text).length + 2;
 
@@ -911,7 +938,6 @@ const scheduleAfterRun = async (ctx: Pick<ActionCtx, "scheduler">, args: Paramet
         return await Promise.allSettled(scheduled);
     }
 
-    const toolResults = summariseToolResults(savedMessages);
     // Each steer as extraction reads it: one sent on another day than the prompt carries that day (`labelSentDays`).
     const steeredTexts = labelSentDays(
         steered.map((part) => part.text),
@@ -941,7 +967,6 @@ const scheduleAfterRun = async (ctx: Pick<ActionCtx, "scheduler">, args: Paramet
                 steeredFrom: prompt.length > 0 ? prompt.length + 2 : 0,
                 steers: steerOffsets(prompt, steered, steeredTexts),
             }),
-            ...(toolResults.length > 0 && { toolResults: toolResults.slice(0, 10) }),
         }),
     );
 
@@ -954,14 +979,14 @@ const scheduleAfterRun = async (ctx: Pick<ActionCtx, "scheduler">, args: Paramet
  * own prompt / system fields on top.
  */
 export const buildRunStreamArgs = (options: {
-    backupModelId?: string;
+    backupModelIds?: ReadonlyArray<string>;
     /** Whether the calls carry tools: a backup that cannot call them is skipped for such a call, so it does not size the prompt. */
     hasTools?: boolean;
     model: string;
     reasoningEffort: number | undefined;
     shouldAutoContinue?: boolean;
 }): Record<string, unknown> => {
-    const { backupModelId, hasTools, model, reasoningEffort } = options;
+    const { backupModelIds = [], hasTools, model, reasoningEffort } = options;
     const modelDefinition = MODEL_LOOKUP.get(model);
     const supportsReasoningEffort =
         modelDefinition?.filterCapabilities?.includes("effort_control") || modelDefinition?.filterCapabilities?.includes("reasoning");
@@ -983,12 +1008,15 @@ export const buildRunStreamArgs = (options: {
     // run's tool results pile up after the one-shot check in `applyLateCompression`.
     // `shouldAutoContinue` no longer changes this; it stays in the type so callers
     // need no edit.
-    const backupDefinition = backupModelId ? MODEL_LOOKUP.get(backupModelId) : undefined;
-    const backupTraits = backupDefinition ? backupCapabilities(backupDefinition) : undefined;
+    const backups = backupModelIds.map((id) => {
+        const definition = MODEL_LOOKUP.get(id);
+
+        return { id, traits: definition ? backupCapabilities(definition) : undefined };
+    });
 
     streamTextArgs.prepareStep = ({ messages }: { messages: unknown[] }) => {
-        // Sized for the backup only while it could take the call (same rule as the wrapper's switch).
-        const sizedFor = !backupTraits || backupCanServe(backupTraits, { hasTools: hasTools === true, messages }) ? backupModelId : undefined;
+        // Sized for every backup that could take the call (same rule as the wrapper's switch): a run that lands on any of them must fit.
+        const sizedFor = backups.filter(({ traits }) => !traits || backupCanServe(traits, { hasTools: hasTools === true, messages })).map(({ id }) => id);
         const compressed = compressContextMessages(messages as never, getFallbackContextWindow(model, sizedFor));
 
         return compressed === messages ? undefined : { messages: compressed };
@@ -1086,6 +1114,15 @@ export const readResumeInterruptedRuns = async (userId: string): Promise<boolean
         .then((prefs) => prefs.resumeInterruptedRuns !== false)
         .catch(() => false);
 
+/**
+ * The person's usage-limit settings (`usage-limit-settings.ts`), read on their own shard as `readResumeInterruptedRuns` is.
+ * A failed read is the default (resume on, no snooze), as an absent setting is.
+ */
+export const readUsageLimitPreferences = async (userId: string): Promise<UsageLimitPreferences> =>
+    await callOnShard(internal.auth.functions.getUserPreferencesQuery, { userId }, { shardKey: userId })
+        .then(usageLimitPreferencesOf)
+        .catch(() => DEFAULT_USAGE_LIMIT_PREFERENCES);
+
 /** What `stampSavedToolCalls` needs of a run: its labels and auto-approvals, and the rows it saved. */
 export interface SavedToolCallStamp {
     autoApprovals?: AutoApprovals;
@@ -1182,6 +1219,20 @@ export const finishRun = async (
     const run = runEpoch === undefined ? undefined : { epoch: runEpoch, streamId: streamId as Id<"persistentStreams"> };
 
     await stampSavedToolCalls(ctx, { autoApprovals, mcpLabels, run, savedMessages, userId });
+
+    // Each row the run saved is stamped with whether the run ran on the device, now: the suggestion job reads that stamp (`stampRunLocality`).
+    // Best effort, as the tool-call stamp is: a row left unstamped falls back to its endpoint's current type, and the reply is kept.
+    if (savedMessages?.length) {
+        try {
+            await ctx.runMutation(internal.agent.followup_suggestions.stampRunLocality, {
+                messageIds: savedMessages.map((m) => m._id),
+                model: snapshot.model,
+                userId,
+            });
+        } catch (error) {
+            streamLogger.warn("[AgentRun] Could not stamp the run's locality:", error);
+        }
+    }
 
     // With no step left to answer it, a request is not a pause: nothing could resume the run past it.
     const approvalIds = noStepLeft ? [] : collectApprovalRequestIds(savedMessages);
@@ -1373,6 +1424,8 @@ export const resumeApprovedRun = async (
     looped?: LoopFinding;
     messageIds?: string[];
     paused: boolean;
+    /** Whether the continuation saved an assistant row, not only tool results: what a finished reply after an approval is judged by. */
+    savedReply?: boolean;
     stopped: boolean;
     /** A sub-agent child that paused again: whether its run now waits (false: it was refused or ended, its requests closed). */
     subAgentWaits?: boolean;
@@ -1546,9 +1599,9 @@ export const resumeApprovedRun = async (
         }
 
         const modelFilterRules = await loadModelFilterRules(ctx, userId);
-        const backupModelId = await resolveBackupModelId(ctx, userId, preferences.backupModel, config.model, modelFilterRules);
+        const backupModelIds = await resolveBackupModelIds(ctx, userId, preferences.backupModels, config.model, modelFilterRules);
         const agent = await getAgent(config.model, {
-            backupModelId,
+            backupModelIds,
             customProvider,
             gateway: gatewayFetch(ctx),
             maxSteps,
@@ -1586,12 +1639,13 @@ export const resumeApprovedRun = async (
         setRunStartedBy(ctx, config.startedBy);
         // And what the saved-login verdict needs of that turn: a snapshot without any of it sets none.
         setRunTurn(ctx, { impersonated: config.impersonated, promptMessageId: config.promptMessageId, systemContext: config.systemContext });
+        setRunToolSources(ctx, config.toolPermissionKeys, toolResult.permissionKeys);
         setRunOrganizationId(ctx, config.organizationId ?? config.group?.organizationId);
         setRunReplyKey(ctx, config.replyKey ?? streamId);
 
         const stopping = new AbortController();
         const streamTextArgs = buildRunStreamArgs({
-            backupModelId,
+            backupModelIds,
             hasTools: Object.keys(toolResult.tools).length > 0,
             model: config.model,
             reasoningEffort: config.reasoningEffort,
@@ -1800,6 +1854,7 @@ export const resumeApprovedRun = async (
             looped,
             messageIds,
             paused,
+            savedReply: (result.savedMessages ?? []).some((message) => !message.tool),
             stopped: false,
             ...(subAgentWaits !== undefined && { subAgentWaits }),
         };
@@ -1920,10 +1975,20 @@ export const failRun = async (
             endedElsewhere = (await readStatus()) === "done";
 
             if (!endedElsewhere) {
-                await ctx.runMutation(internal.chat.streaming.persistent.library.setStreamStatus, {
-                    status: "error",
-                    streamId: streamId as Id<"persistentStreams">,
-                });
+                try {
+                    await ctx.runMutation(internal.chat.streaming.persistent.library.setStreamStatus, {
+                        status: "error",
+                        ...(runEpoch !== undefined && { runEpoch }),
+                        streamId: streamId as Id<"persistentStreams">,
+                    });
+                } catch (statusError) {
+                    // A newer run took the stream between the refused write and this one: it is not this run's to fail.
+                    if (isRunReplaced(statusError)) {
+                        return { replaced: true };
+                    }
+
+                    throw statusError;
+                }
             }
         }
     }

@@ -92,7 +92,7 @@ export const isPublicIPv4 = (address: string): boolean => {
 /**
  * True for an IPv6 address in global unicast space (2000::/3), without the ranges that embed or stand for another address:
  * 6to4 (2002::/16), Teredo (2001:0::/32), benchmarking (2001:2::/48, refused with its whole /32) and documentation
- * (2001:db8::/32). Everything else, including mapped and
+ * (2001:db8::/32), and the non-routable ORCHID ranges (2001:10::/28, 2001:20::/28). Everything else, including mapped and
  * compatible forms, NAT64, link-local, unique-local, multicast and loopback, is refused. Text it cannot read is refused.
  */
 export const isPublicIPv6 = (address: string): boolean => {
@@ -115,6 +115,11 @@ export const isPublicIPv6 = (address: string): boolean => {
     }
 
     if (first === 0x3f_ff && second < 0x10_00) {
+        return false;
+    }
+
+    // ORCHID (2001:10::/28) and ORCHIDv2 (2001:20::/28): top twelve bits of the second group.
+    if (first === 0x20_01 && ((second & 0xff_f0) === 0x00_10 || (second & 0xff_f0) === 0x00_20)) {
         return false;
     }
 
@@ -244,6 +249,8 @@ export const isCloudflareAddress = (address: string): boolean => {
 /** The socket a connection runs on. The shape of `connect()` from `cloudflare:sockets`, which the caller passes in. */
 export interface EgressSocket {
     close: () => Promise<void>;
+    /** Settles once the connection is up (for a TLS socket, once its handshake is done) or has failed. */
+    opened: Promise<unknown>;
     readable: ReadableStream<Uint8Array>;
     startTls: () => EgressSocket;
     writable: WritableStream<Uint8Array>;
@@ -636,21 +643,29 @@ const checkedPost = async <T>(request: EgressRequest, dependencies: EgressDepend
         await Promise.all(opened.map(async (socket) => await socket.close().catch(() => undefined)));
     };
 
-    const attempt = async (): Promise<T> => {
-        await resolveChecked(target.hostname, dependencies, controller.signal);
-
-        // The deadline can pass while a lookup is in flight. Cleanup has already run by then, so open nothing.
+    // The deadline can pass while a lookup or a connection is in flight. Cleanup has already run by then, so open nothing more.
+    const assertInTime = (): void => {
         if (controller.signal.aborted) {
             throw new EgressError("timeout", "The request timed out.");
         }
+    };
+
+    const attempt = async (): Promise<T> => {
+        await resolveChecked(target.hostname, dependencies, controller.signal);
+        assertInTime();
 
         const plain = dependencies.connect({ hostname: target.hostname, port: HTTPS_PORT }, { allowHalfOpen: false, secureTransport: "starttls" });
 
         opened.push(plain);
+        await plain.opened;
+        assertInTime();
 
         const socket = plain.startTls();
 
         opened.push(socket);
+        await socket.opened;
+        assertInTime();
+
         await writeRequest(socket, target, request);
 
         return await read(socket);

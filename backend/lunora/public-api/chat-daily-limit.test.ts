@@ -61,6 +61,7 @@ registerModule(registry, "agent_sharing", await import("../agent/sharing"));
 registerModule(registry, "agent_threads", await import("../agent/threads"));
 registerModule(registry, "auth_functions", await import("../auth/functions"));
 registerModule(registry, "chat_daily_charge", await import("../chat/daily-charge"));
+registerModule(registry, "source_control_pr_watch_wake_lease", await import("../source-control/pr-watch-wake-lease"));
 registerModule(registry, "chat_functions", await import("../chat/functions"));
 registerModule(registry, "chat_start_claim", await import("../chat/start-claim"));
 registerModule(registry, "chat_streaming", await import("../chat/streaming"));
@@ -207,6 +208,23 @@ describe("POST /chat with a clientMessageId", () => {
 
         expect(reused.status).toBe(422);
         expect(reused.json.error).toMatchObject({ code: "client_message_id_reused" });
+    });
+
+    it("starts a new chat with the effort sent, and refuses one out of range before anything is saved", async () => {
+        const started = await postChat({ prompt: "hello", reasoningEffort: 75 });
+
+        expect(started.status).toBe(202);
+
+        const thread = await harness.run(async (ctx: any) => await ctx.db.get("threads", started.json.threadId));
+
+        expect(thread.reasoningEffort).toBe(75);
+
+        const before = await countMessages();
+        const refused = await postChat({ prompt: "hello", reasoningEffort: 101 });
+
+        expect(refused.status).toBeGreaterThanOrEqual(400);
+        expect(refused.status).toBeLessThan(500);
+        expect(await countMessages()).toBe(before);
     });
 
     it("refuses a malformed clientMessageId before anything is saved", async () => {

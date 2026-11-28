@@ -4,9 +4,13 @@
  * so they read the user's settings the same way and differ only where they say
  * so:
  *
- * - `memory`: memories are retrieved into the system prompt and extracted from
- *   the exchange afterwards. Off for a messenger reply — its sender is a third
- *   party, who must neither read the owner's memories nor write to them.
+ * - `memory`: memories are retrieved into the system prompt. The run's own prompt is
+ *   never learned from: it has no typed words of the user's to quote, so its
+ *   extraction job (no `quotablePrompt`) stores nothing. Only a message the user
+ *   steers into a paused run can be learned, through the continuation's own
+ *   quotable steers (`learn: false` skips both, which triggers use). Off for a
+ *   messenger reply — its sender is a third party, who must neither read the
+ *   owner's memories nor write to them.
  * - `personalization`: `"full"` puts the user's about-me, nickname, profession,
  *   custom instructions and location into the prompt — for runs whose audience
  *   is the user. `"none"` for a messenger reply: its reader is a third party,
@@ -43,7 +47,7 @@ import {
     LEFT_ORGANIZATION_MESSAGE,
     loadModelFilterRules,
     loadUserProviderKeys,
-    resolveBackupModelId,
+    resolveBackupModelIds,
     resolveRunModel,
     retrieveMemoryContext,
     setChainSource,
@@ -57,7 +61,9 @@ import {
     withoutAskToolsOnLastStep,
 } from "./agent-run";
 import { buildAgentTools } from "./agent-tools";
-import { collectApprovalRequestIds } from "./tool-approval-claim";
+import { collectApprovalRequestIds, collectAskUserApprovalIds } from "./tool-approval-claim";
+import { ASK_USER_TOOL_NAME } from "../tools/ask-user-constants";
+import { REQUEST_SECRET_TOOL_NAME } from "../tools/request-secret-constants";
 import type { ToolRunConfig } from "./tool-run-config";
 import { getMaxSteps } from "./auto-continue";
 import { gatewayFetch } from "../../lib/services";
@@ -74,6 +80,45 @@ import { INSTRUCTION_READ_TOOL, renderInstructionList, type RunInstruction } fro
 
 /** No tools, so no permission keys or fingerprints: typed, so the union with the built tools' maps stays a plain record. */
 const NO_PERMISSION_KEYS: Record<string, string> = {};
+
+/** Thrown by a tool call the run's fence refused: the call did not run. */
+export class FencedRunError extends Error {
+    public constructor() {
+        super("The run was fenced: its lease no longer holds");
+        this.name = "FencedRunError";
+    }
+}
+
+/**
+ * The tools with every call checked against `fence` first: a call made once the fence has failed does not run. Only tools that execute
+ * are wrapped; the others pass through untouched.
+ */
+export const fenceTools = <T extends Record<string, unknown>>(tools: T, fence: () => Promise<boolean>): T =>
+    Object.fromEntries(
+        Object.entries(tools).map(([name, tool]) => {
+            const execute = (tool as { execute?: (...args: unknown[]) => unknown } | undefined)?.execute;
+
+            if (typeof execute !== "function") {
+                return [name, tool];
+            }
+
+            return [
+                name,
+                {
+                    ...(tool as object),
+                    // A plain function, not an arrow: `createTool`'s execute reads the run's context from `this` (`wrapTools` puts it on its copy
+                    // of the tool), so the call goes on with the `this` and the arguments the run gave, and only the lease check is added.
+                    async execute(this: unknown, ...args: unknown[]) {
+                        if (!(await fence())) {
+                            throw new FencedRunError();
+                        }
+
+                        return await execute.apply(this, args);
+                    },
+                },
+            ];
+        }),
+    ) as T;
 
 /** Autonomous work benefits from search; a skill's own search mode still wins. */
 const DEFAULT_HEADLESS_SEARCH_MODE: SearchMode = "web";
@@ -103,6 +148,12 @@ export interface HeadlessRunOptions {
      */
     chainSource?: string;
     /**
+     * Asked before every tool call, and after every step before the next model call: `false` ends the run. A tool call that finds it
+     * `false` does not run (it throws {@link FencedRunError}), and a step that finds it `false` is the last. For a run bound to something
+     * that can lapse mid-run (a wake turn's lease): the caller learns of it from its own check, since a stop is not an error.
+     */
+    fence?: () => Promise<boolean>;
+    /**
      * Send the model none of the thread's earlier turns, only this run's prompt: a scheduled task that
      * reuses one thread with a fresh context per run (`tasks/AGENTS.md`). The history stays in the thread.
      */
@@ -116,9 +167,15 @@ export interface HeadlessRunOptions {
     goal?: { maxRounds?: number; text: string };
     /** Leave an existing thread's status as it is, instead of marking it active when the run ends. */
     keepThreadStatus?: boolean;
+    /**
+     * `false`: memories are still read into the prompt, and no extraction job is scheduled, nor is the steers' extraction
+     * after a pause. Without it the run's own prompt still stores nothing (`extractMemories` fails closed without a
+     * `quotablePrompt`); only steers the user typed into a paused run can be learned from.
+     */
+    learn?: boolean;
     /** A step cap for a quick reply. Default: Deep Work's budget, with context compression between steps. */
     maxSteps?: number;
-    /** Retrieve memories before, and extract them after. */
+    /** Retrieve memories before, and extract them after (unless `learn` is `false`). */
     memory: boolean;
     model: string;
     /**
@@ -132,6 +189,12 @@ export interface HeadlessRunOptions {
      * that must give something back when a run never started tells the two apart with it.
      */
     onGenerationStart?: () => Promise<void> | void;
+    /**
+     * Called once, from the first step's `prepareStep`: after the agent has finished its own setup for the turn (context retrieval,
+     * saving the prompt) and immediately before the provider request. A failure before it never reached the provider; one that throws here
+     * stops the run before the request. For a caller that must keep a charge only once the provider is really asked (a wake turn).
+     */
+    onModelRequest?: () => Promise<void> | void;
     /** Called with the new thread's id before generation starts, so a failure can still point at it. */
     onThread?: (threadId: string) => Promise<void> | void;
     /**
@@ -246,6 +309,15 @@ const withoutHiddenText = (options: HeadlessRunOptions): HeadlessRunOptions => {
     };
 };
 
+/**
+ * A headless run's end in the owner's Events log, keyed by its own reply key. A log write that fails is logged, never the run's failure.
+ */
+const recordHeadlessEnd = async (ctx: ActionCtx, runKey: string, threadId: string, outcome: "succeeded" | "failed"): Promise<void> => {
+    await ctx.runMutation(internal.public_api.events.recordHeadlessRunEnd, { outcome, runKey, threadId }).catch((eventError: unknown) => {
+        console.error("[headless-run] could not record the run's end in the Events log", { eventError, threadId });
+    });
+};
+
 export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOptions): Promise<HeadlessRunResult> => {
     const options = withoutHiddenText(rawOptions);
 
@@ -276,7 +348,8 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
         ctx.runQuery(internal.auth.functions.getUserPreferencesQuery, { userId }),
         loadUserProviderKeys(ctx, userId),
     ]);
-    const extractMemory = options.memory && prefs.memoryEnabled;
+    const readMemory = options.memory && prefs.memoryEnabled;
+    const extractMemory = readMemory && options.learn !== false;
 
     // A run that continues a thread gets that thread's tools too (its linked pull requests); a new thread has none yet.
     const continuedThreadId = "threadId" in options.thread ? options.thread.threadId : undefined;
@@ -325,8 +398,14 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
     const toolAllowlist =
         options.toolAllowlist && options.toolAllowlistKeepsMcp ? [...options.toolAllowlist, ...Object.keys(toolResult.mcpLabels)] : options.toolAllowlist;
 
+    // A stop the caller asked for, or the fence failing: either ends the run after the step that just finished.
+    const { fence } = options;
+    const shouldStop = fence ? async () => (await options.shouldStop?.()) === true || !(await fence()) : options.shouldStop;
+
     // This run's own reply (`ToolCtx.replyKey`): two runs on one continued thread are two replies.
     const replyKey = `headless:${crypto.randomUUID()}`;
+    // The thread this run ended on, once it exists: a failure after that is recorded in the Events log (`catch` below).
+    let endedThread: string | undefined;
 
     try {
         setResearchDepth(ctx, "balanced");
@@ -339,14 +418,14 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
         const existingThreadId = "threadId" in options.thread ? options.thread.threadId : undefined;
         const personal = options.personalization === "full";
         const modelFilterRules = await loadModelFilterRules(ctx, userId);
-        const backupModelId = await resolveBackupModelId(ctx, userId, prefs.backupModel, model, modelFilterRules);
+        const backupModelIds = await resolveBackupModelIds(ctx, userId, prefs.backupModels, model, modelFilterRules);
         // The tools the call carries: after the allowlist, so a run it strips bare is sized for a backup that cannot call tools.
         const runTools = applyToolAllowlist(toolResult.tools, toolAllowlist);
         // Listed only while the run still offers `instruction_read`: the cap, the bot's selection, a skill, the permissions or the
         // allowlist may have removed it like any other tool.
         const instructions = Object.hasOwn(runTools, INSTRUCTION_READ_TOOL) ? (options.projectInstructions?.instructions ?? []) : [];
         const agent = await getAgent(model, {
-            backupModelId,
+            backupModelIds,
             customProvider,
             gateway: gatewayFetch(ctx),
             language: prefs.language,
@@ -357,12 +436,12 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
             skillContext: skill ? { config: skill.config, instructions: skill.instructions } : undefined,
             threadId: existingThreadId,
             timezone: prefs.timezone,
-            tools: runTools,
+            tools: options.fence ? fenceTools(runTools, options.fence) : runTools,
             userId,
             userProviderKeys,
         });
 
-        const memoryContext = extractMemory && prompt ? await retrieveMemoryContext(ctx, userId, prompt, options.botId, prefs.timezone) : undefined;
+        const memoryContext = readMemory && prompt ? await retrieveMemoryContext(ctx, userId, prompt, options.botId, prefs.timezone) : undefined;
         // A run that lists none takes the project text chosen without the list's cost, when that differs.
         const runSystem = (instructions.length === 0 && options.projectInstructions?.systemWithoutInstructions) || options.system;
         const extraParts = [runSystem, renderInstructionList(instructions), memoryContext].filter((part): part is string => !!part);
@@ -371,14 +450,14 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
         const shouldAutoContinue = options.maxSteps === undefined;
         const generateArgs: Record<string, unknown> = {
             ...buildRunStreamArgs({
-                backupModelId,
+                backupModelIds,
                 hasTools: Object.keys(runTools).length > 0,
                 model,
                 reasoningEffort: options.reasoningEffort ?? skill?.config?.reasoningEffort,
                 shouldAutoContinue,
             }),
             ...(prompt !== undefined && { prompt }),
-            ...(options.shouldStop && { stopWhen: [stepCountIs(options.maxSteps ?? getMaxSteps(true)), stopWhenRequested(options.shouldStop)] }),
+            ...(shouldStop && { stopWhen: [stepCountIs(options.maxSteps ?? getMaxSteps(true)), stopWhenRequested(shouldStop)] }),
             ...(system !== undefined && { system }),
         };
 
@@ -404,6 +483,7 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
             });
 
             threadId = created.threadId;
+            endedThread = threadId;
             thread = created.thread!;
 
             // As soon as the thread exists, so a failed bot patch below cannot leave it unrecorded.
@@ -424,6 +504,7 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
             }
         } else {
             threadId = existingThreadId;
+            endedThread = threadId;
             ({ thread } = await agent.continueThread(ctx, { threadId, userId }));
         }
 
@@ -435,6 +516,8 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
         const callOptions = options.freshContext ? { contextOptions: { recentMessages: 0 } } : undefined;
         // A generation that fails on a thread this run continues wakes it if the owner snoozed it, as a chat run that fails
         // does; the first generation and every later goal round go through here. The generation's own error is the one thrown.
+        const recordEnd = (outcome: "succeeded" | "failed"): Promise<void> => recordHeadlessEnd(ctx, replyKey, threadId, outcome);
+
         const wakeOnFailure = async (error: unknown): Promise<never> => {
             if (existingThreadId !== undefined) {
                 await ctx
@@ -446,6 +529,22 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
 
             throw error;
         };
+
+        if (options.onModelRequest) {
+            const { onModelRequest } = options;
+            const inner = generateArgs.prepareStep as ((step: unknown) => unknown) | undefined;
+            let requested = false;
+
+            generateArgs.prepareStep = async (step: unknown) => {
+                if (!requested) {
+                    requested = true;
+                    await onModelRequest();
+                }
+
+                return await inner?.(step);
+            };
+        }
+
         const result = await thread.generateText(generateArgs as never, callOptions).catch(wakeOnFailure);
         const text = result.text ?? "";
         // When the prompt was saved, which the generation does after preparing its context: "tomorrow" in it is read against that day.
@@ -481,6 +580,9 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
         const { savedMessages } = result as { savedMessages?: { _id: string; message?: { content?: unknown; role?: string } }[] };
         // Only a run that may pause keeps `ask` tools, so only such a run can have stopped on a request.
         const approvalIds = options.pauseForApproval ? collectApprovalRequestIds(savedMessages) : [];
+        // The same subsets the interactive pause records (`agent-run.ts`): a question or a secret card is labelled as one, not as an approval.
+        const askUserApprovalIds = options.pauseForApproval ? collectAskUserApprovalIds(savedMessages, ASK_USER_TOOL_NAME) : [];
+        const secretApprovalIds = options.pauseForApproval ? collectAskUserApprovalIds(savedMessages, REQUEST_SECRET_TOOL_NAME) : [];
         // What is left of the run's budget. The last step offers no `ask` tool (`withoutAskToolsOnLastStep`); should a request
         // still come from it, it is not recorded: no step would be left to answer it, so the run ends unpaused.
         const stepsLeft = Math.max(0, (options.maxSteps ?? getMaxSteps(true)) - (result.steps?.length ?? 0));
@@ -544,8 +646,10 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
             // The run's first pause (0: never resumed) moves it to `awaiting` before the owner is told, or ends it refused.
             await ctx.runMutation(internal.chat.tool_permissions.recordPendingToolApprovals, {
                 approvalIds,
+                ...(askUserApprovalIds.length > 0 && { askUserApprovalIds }),
                 awaitingInput: "approval",
                 config: snapshot,
+                ...(secretApprovalIds.length > 0 && { secretApprovalIds }),
                 subAgentResumedWith: 0,
                 threadId,
                 userId,
@@ -590,6 +694,11 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
 
         if (!options.goal) {
             extract(text);
+            // A stop writes no run event, as a chat's stop does not.
+
+            if (!(await shouldStop?.())) {
+                await recordEnd("succeeded");
+            }
 
             return { costMicrodollars: first.priced, text, threadId, totalTokens: result.totalUsage?.totalTokens };
         }
@@ -604,10 +713,17 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
             // A further round continues this run, so it reads the run's own turns: only the first generation starts fresh.
             runRound: async (instruction) => settle(await thread.generateText({ ...generateArgs, prompt: instruction } as never).catch(wakeOnFailure)),
             startedAt,
-            stopped: options.shouldStop,
+            stopped: shouldStop,
         });
 
         extract(outcome.result.text);
+
+        // A stop writes no run event. A reviewer that failed leaves the goal unconfirmed, so that run failed; the limits and `met` finished it.
+        if (outcome.ended === "review_failed") {
+            await recordEnd("failed");
+        } else if (outcome.ended !== "user") {
+            await recordEnd("succeeded");
+        }
 
         return {
             costMicrodollars: outcome.costMicrodollars || undefined,
@@ -616,6 +732,13 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
             threadId,
             totalTokens: outcome.totalTokens,
         };
+    } catch (error) {
+        // Any failure after the thread exists ends the run as failed, whichever step threw: a generation's error, or a write after it.
+        if (endedThread !== undefined) {
+            await recordHeadlessEnd(ctx, replyKey, endedThread, "failed");
+        }
+
+        throw error;
     } finally {
         await closeMCPClients(toolResult.mcpClients);
     }

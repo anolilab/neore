@@ -45,6 +45,7 @@ const fakeConnect = (response: string, readable: () => ReadableStream<Uint8Array
     const close = vi.fn(async () => {});
     const tls: EgressSocket = {
         close,
+        opened: Promise.resolve(),
         readable: readable(),
         startTls: vi.fn(() => tls),
         writable: new WritableStream<Uint8Array>({
@@ -55,6 +56,7 @@ const fakeConnect = (response: string, readable: () => ReadableStream<Uint8Array
     };
     const plain: EgressSocket = {
         close: vi.fn(async () => {}),
+        opened: Promise.resolve(),
         readable: silentStream(),
         startTls: vi.fn(() => tls),
         writable: new WritableStream<Uint8Array>(),

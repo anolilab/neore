@@ -14,11 +14,13 @@ import type { Doc, Id } from "../../../_generated/dataModel";
 import { internal } from "../../../_generated/internal";
 import { internalMutation } from "../../../_generated/server";
 import { enqueueJob } from "../../../lib/job-queue";
+import { hasNotTypedMarks } from "../../../lib/not-typed-text";
 import { patchRow } from "../../../lib/patch";
 import { activeGoalsOf } from "../../goals/rows";
 import { runAfterWithRetry } from "../../../lib/shard-scheduler";
 import { interruptionMessage, planInterruption, RUN_STALE_MS, RUN_WATCH_MS, RUN_WATCH_RETRY, type SavedRow, settleSavedRows } from "../../lib/interrupted-run";
 import { recordPausedRunUsage } from "../../lib/pause-usage";
+import { recordRunEnd } from "../../../public-api/events-log";
 import { assertCurrentRun, assertRunHeld, epochOf, RUN_REPLACED } from "../../lib/run-epoch";
 import type { SteerEntry } from "../../lib/steer-queue";
 import { runStreamingAgentFields } from "../../lib/streaming-run-args";
@@ -252,7 +254,9 @@ const vVerdict = v.union(
         /** The steer rows delivered into the reply, in order: their text is what a memory quoting a steer reads. */
         steerRowIds: v.optional(v.array(v.string())),
         /** Each delivered steer with when it was sent and its text length, in order: how a recovered reply splits its rows. */
-        steers: v.optional(v.array(v.object({ messageId: v.string(), sentAt: v.optional(v.number()), textLength: v.optional(v.number()) }))),
+        steers: v.optional(
+            v.array(v.object({ messageId: v.string(), notTyped: v.optional(v.boolean()), sentAt: v.optional(v.number()), textLength: v.optional(v.number()) })),
+        ),
         threadId: v.string(),
         timeZone: v.optional(v.string()),
         userId: v.string(),
@@ -361,6 +365,9 @@ export const inspectRun = internalMutation
 
             await endPausedRun(ctx, { ...stream, pausedRun }, { holdThread: finishedGoals.length > 0 });
 
+            // The saved answer is the reply's end, so the Events log records it as a finished run, as the run's own end would.
+            await recordRunEnd(ctx, { outcome: "succeeded", streamId: stream._id, threadId: stream.threadId });
+
             if (ownGoal) {
                 await enqueueJob(internal.chat.goals.execute.reviewGoalRound, { goalId: ownGoal._id, round: ownGoal.round + 1 });
             }
@@ -374,11 +381,14 @@ export const inspectRun = internalMutation
                 ),
             ];
 
+            // The steers the owner did not type (`notTypedSteers`): a recovered reply must not quote them either.
+            const notTypedIds = new Set((stream.notTypedSteers ?? []).filter((entry) => hasNotTypedMarks(entry.notTyped)).map((entry) => entry.id));
             const steers = ((stream.steers as SteerEntry[] | undefined) ?? []).flatMap((entry) =>
                 entry.status === "delivered" && entry.messageId !== undefined
                     ? [
                           {
                               messageId: entry.messageId,
+                              ...(notTypedIds.has(entry.id) && { notTyped: true }),
                               ...(entry.sentAt !== undefined && { sentAt: entry.sentAt }),
                               ...(entry.textLength !== undefined && { textLength: entry.textLength }),
                           },

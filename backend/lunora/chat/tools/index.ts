@@ -24,7 +24,15 @@ import deepfakeDetectionTool from "./deepfake-detection";
 import fileOperationsTool from "./file-operations";
 import flightTrackerTool from "./flight-tracker";
 import githubSearchTool from "./github-search";
-import { mergePullRequestTool, readFailingChecksTool, readPullRequestTool, replyToReviewCommentTool, rerunFailedChecksTool } from "./pull-request";
+import {
+    mergePullRequestTool,
+    readFailingChecksTool,
+    readPullRequestTool,
+    replyToReviewCommentTool,
+    rerunFailedChecksTool,
+    unwatchPullRequestTool,
+    watchPullRequestTool,
+} from "./pull-request";
 import imageEditingTool from "./image-editing";
 import imageGenerationTool from "./image-generation";
 import imageSearchTool from "./image-search";
@@ -36,10 +44,13 @@ import musicGenerationTool from "./music-generation";
 import peopleSearchTool from "./people-search";
 import redditSearchTool from "./reddit-search";
 import renderUITool from "./render-ui";
+import rememberTool from "./remember";
 import requestSecretTool from "./request-secret";
 import retrieveTool from "./retrieve";
 import { saveSecretAsProviderKeyTool, setMcpServerSecretTool } from "./use-secret";
 import searchMemoryTool from "./search-memory";
+import searchPastChatsTool from "./search-past-chats";
+import signInWithSavedLoginTool from "./site-login";
 import shellExecutionTool from "./shell-execution";
 import spotifySearchTool from "./spotify-search";
 import stockChartTool from "./stock-chart";
@@ -104,9 +115,18 @@ export type { MediaDetails, MediaResult } from "./movie-tv-search";
 export { default as movieTvSearchTool } from "./movie-tv-search";
 export { default as musicGenerationTool } from "./music-generation";
 export { default as peopleSearchTool } from "./people-search";
-export { mergePullRequestTool, readFailingChecksTool, readPullRequestTool, replyToReviewCommentTool, rerunFailedChecksTool } from "./pull-request";
+export {
+    mergePullRequestTool,
+    readFailingChecksTool,
+    readPullRequestTool,
+    replyToReviewCommentTool,
+    rerunFailedChecksTool,
+    unwatchPullRequestTool,
+    watchPullRequestTool,
+} from "./pull-request";
 export type { RedditPost } from "./reddit-search";
 export { default as redditSearchTool } from "./reddit-search";
+export { default as rememberTool } from "./remember";
 export type { RenderUIOutput } from "./render-ui";
 export { default as renderUITool } from "./render-ui";
 export type { RequestSecretInput, RequestSecretOutput } from "./request-secret";
@@ -114,7 +134,9 @@ export { default as requestSecretTool } from "./request-secret";
 export type { RetrievedContent } from "./retrieve";
 export { default as retrieveTool } from "./retrieve";
 export { default as searchMemoryTool } from "./search-memory";
+export { default as searchPastChatsTool } from "./search-past-chats";
 export { default as shellExecutionTool } from "./shell-execution";
+export { default as signInWithSavedLoginTool } from "./site-login";
 export type { SpotifyAlbum, SpotifyArtist, SpotifyPlaylist, SpotifyShow, SpotifyTrack } from "./spotify-search";
 export { default as spotifySearchTool } from "./spotify-search";
 export type { StockNews, StockPrice, StockQuote } from "./stock-chart";
@@ -231,6 +253,9 @@ export enum ToolName {
     ReadPullRequest = "readPullRequest",
     RedditSearch = "redditSearch",
 
+    // Saving a fact the user asked to be remembered
+    Remember = "remember",
+
     // Generative UI Tools
     RenderUI = "renderUI",
 
@@ -246,10 +271,14 @@ export enum ToolName {
     SaveSecretAsProviderKey = "saveSecretAsProviderKey",
     // Memory Tools
     SearchMemory = "searchMemory",
+    SearchPastChats = "searchPastChats",
     SetMcpServerSecret = "setMcpServerSecret",
 
     // Sandbox Tools
     ShellExecution = "shellExecution",
+
+    // Signing the browser in with a saved login
+    SignInWithSavedLogin = "signInWithSavedLogin",
 
     SpotifySearch = "spotifySearch",
     StockChart = "stockChart",
@@ -262,6 +291,7 @@ export enum ToolName {
     TrendingMovies = "trendingMovies",
     TrendingTv = "trendingTv",
 
+    UnwatchPullRequest = "unwatchPullRequest",
     UpdateDesign = "updateDesign",
 
     UpdateDocument = "updateDocument",
@@ -274,6 +304,7 @@ export enum ToolName {
     VisionAnalysis = "visionAnalysis",
 
     // Information Tools
+    WatchPullRequest = "watchPullRequest",
     Weather = "weather",
 
     // Search Tools
@@ -353,6 +384,7 @@ export const getAllTools = () => {
         [ToolName.ReadFailingChecks]: readFailingChecksTool,
         [ToolName.ReadPullRequest]: readPullRequestTool,
         [ToolName.RedditSearch]: redditSearchTool,
+        [ToolName.Remember]: rememberTool,
         [ToolName.RenderUI]: renderUITool,
         [ToolName.ReplyToReviewComment]: replyToReviewCommentTool,
         [ToolName.RequestSecret]: requestSecretTool,
@@ -360,20 +392,24 @@ export const getAllTools = () => {
         [ToolName.Retrieve]: retrieveTool,
         [ToolName.SaveSecretAsProviderKey]: saveSecretAsProviderKeyTool,
         [ToolName.SearchMemory]: searchMemoryTool,
+        [ToolName.SearchPastChats]: searchPastChatsTool,
         [ToolName.SetMcpServerSecret]: setMcpServerSecretTool,
         [ToolName.ShellExecution]: shellExecutionTool,
+        [ToolName.SignInWithSavedLogin]: signInWithSavedLoginTool,
         [ToolName.SpotifySearch]: spotifySearchTool,
         [ToolName.StockChart]: stockChartTool,
         [ToolName.TaskList]: taskListTool,
         [ToolName.TextTranslate]: textTranslateTool,
         [ToolName.TrendingMovies]: trendingMoviesTool,
         [ToolName.TrendingTv]: trendingTvTool,
+        [ToolName.UnwatchPullRequest]: unwatchPullRequestTool,
         [ToolName.UpdateDesign]: updateDesignTool,
         [ToolName.UpdateDocument]: updateDocumentTool,
         [ToolName.UpdateSlide]: updateSlideTool,
         [ToolName.VideoGeneration]: videoGenerationTool,
         [ToolName.VideoSearch]: videoSearchTool,
         [ToolName.VisionAnalysis]: visionAnalysisTool,
+        [ToolName.WatchPullRequest]: watchPullRequestTool,
         [ToolName.Weather]: weatherTool,
         [ToolName.WebSearch]: webSearchTool,
         [ToolName.WolframAlpha]: wolframAlphaTool,
