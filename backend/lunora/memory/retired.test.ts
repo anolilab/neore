@@ -482,6 +482,49 @@ describe("bringBackMemory", () => {
         expect(afterA1).toMatchObject({ retiredReason: "brought_back_over", supersededBy: a1 });
     });
 
+    it("keeps a 20-link row eligible when the list walks the 21-link row first", async () => {
+        // A0 is the newest retirement this time, so the list walks A0 (past the limit) before A1 (exactly 20 links).
+        const ids: Id<"memories">[] = [await active("lives in town 21")];
+
+        for (let index = 20; index >= 0; index -= 1) {
+            ids.unshift(await retired(`lives in town ${String(index)}`, 2000 - index, { by: ids[0], reason: "revised" }));
+        }
+
+        const [a0, a1] = ids;
+        const { page } = await list(OWNER, null, 50);
+
+        expect(page[0]?._id).toBe(a0);
+        expect(page[0]?.replacesCurrent).toBe(false);
+        expect(page.find((row) => row._id === a1)).toMatchObject({ replacesCurrent: true, successor: "lives in town 21" });
+
+        await as(OWNER).mutation(bringBackMemory as never, { memoryId: a1 } as never);
+
+        const replaced = await rowOf(ids[21] as Id<"memories">);
+
+        expect(replaced).toMatchObject({ retiredReason: "brought_back_over", supersededBy: a1 });
+    });
+
+    it("keeps the current version when a fact was merged into a version mid-chain: A to B (D merged in) to C", async () => {
+        const c = await active("lives in Lisbon and works as a nurse");
+        const b = await retired("lives in Coimbra and works as a nurse", 2000, { by: c, reason: "revised" });
+        const a = await retired("lives in Porto", 1000, { by: b, reason: "revised" });
+        const d = await retired("works as a nurse", 1500, { by: b, reason: "merged" });
+
+        const { page } = await list();
+
+        expect(page.find((row) => row._id === a)?.replacesCurrent).toBe(false);
+        expect(page.find((row) => row._id === b)?.replacesCurrent).toBe(true);
+
+        await as(OWNER).mutation(bringBackMemory as never, { memoryId: a } as never);
+
+        const [rowA, rowC, rowD] = await Promise.all([rowOf(a), rowOf(c), rowOf(d)]);
+
+        expect(rowA?.supersededBy).toBeUndefined();
+        expect(rowC?.supersededBy).toBeUndefined();
+        expect(rowC?.memory).toBe("lives in Lisbon and works as a nurse");
+        expect(rowD?.supersededBy).toBe(b);
+    });
+
     it("shows no secret the current version still holds", async () => {
         const next = await active("sk-ant-api03-AbCdEfGhIjKlMnOpQrStUvWxYz0123456789AbCdEfGhIjKlMnOp");
         const old = await retired("likes tea", 2000, { by: next, reason: "revised" });

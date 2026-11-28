@@ -263,6 +263,42 @@ describe("RetiredMemories", () => {
         expect(document.activeElement).toBe(lastRowButtons.at(-1));
     });
 
+    it('reads each page once: "Show more" fetches the next page, and the page shows that answer', async () => {
+        harness.pages = {
+            c1: { continueCursor: null, isDone: true, page: [COLD] },
+            first: { continueCursor: "c1", isDone: false, page: [TEA] },
+        };
+        renderList();
+        fireEvent.click(screen.getByRole("button", { name: RETIRED_HEADING }));
+        fireEvent.click(await screen.findByRole("button", { name: "Show more" }));
+        await screen.findByText("Has a cold");
+
+        expect(harness.listRequests).toBe(2);
+    });
+
+    it("moves focus to the last row when the last page holds only secret-only rows", async () => {
+        const SECRET: RetiredMemoryData = { ...COLD, _id: "m4", canBringBack: false, memory: "" };
+
+        harness.pages = {
+            c1: { continueCursor: null, isDone: true, page: [SECRET] },
+            first: { continueCursor: "c1", isDone: false, page: [TEA] },
+        };
+        renderList();
+        fireEvent.click(screen.getByRole("button", { name: RETIRED_HEADING }));
+
+        const more = await screen.findByRole("button", { name: "Show more" });
+
+        more.focus();
+        fireEvent.click(more);
+
+        await screen.findByText("Contains only a secret, can't be restored");
+
+        const secretRow = screen.getAllByRole("listitem").at(-1);
+
+        // eslint-disable-next-line testing-library/no-node-access -- where keyboard focus lands is what this asserts
+        expect(document.activeElement).toBe(secretRow);
+    });
+
     it("shows a secret-only memory without its text or a button, and says why", async () => {
         harness.pages = {
             first: {

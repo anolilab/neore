@@ -5705,15 +5705,15 @@ msgstr "Breve descrição deste prompt"
 msgid "Brightness"
 msgstr "Brilho"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:70
+#: src/features/settings/components/personalization/retired-memories.tsx:74
 msgid "Bring back"
 msgstr "Recuperar"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:73
+#: src/features/settings/components/personalization/retired-memories.tsx:77
 msgid "Bring back (may replace the current version)"
 msgstr "Recuperar (pode substituir a versão atual)"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:75
+#: src/features/settings/components/personalization/retired-memories.tsx:79
 msgid "Bring back (replaces the current version)"
 msgstr "Recuperar (substitui a versão atual)"
 
@@ -5746,7 +5746,7 @@ msgstr "Use seus próprios tokens de bot para integrar Telegram, Slack, Discord,
 msgid "Bring Your Own Keys (BYOK)"
 msgstr "Traga suas próprias chaves (BYOK)"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:100
+#: src/features/settings/components/personalization/retired-memories.tsx:104
 msgid "Bringing back…"
 msgstr "Recuperando…"
 
@@ -8511,7 +8511,7 @@ msgstr "contém"
 msgid "Contains"
 msgstr "Contém"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:80
+#: src/features/settings/components/personalization/retired-memories.tsx:84
 msgid "Contains only a secret, can't be restored"
 msgstr "Contém apenas um segredo, não pode ser recuperada"
 
@@ -19747,7 +19747,7 @@ msgid "Learn more about MCP"
 msgstr "Saiba mais sobre MCP"
 
 #. placeholder {0}: memory.botName
-#: src/features/settings/components/personalization/retired-memories.tsx:83
+#: src/features/settings/components/personalization/retired-memories.tsx:87
 msgid "Learned by {0}"
 msgstr "Aprendida por {0}"
 
@@ -20381,8 +20381,8 @@ msgstr "Carregando projetos…"
 msgid "Loading repositories…"
 msgstr "A carregar repositórios…"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:134
-#: src/features/settings/components/personalization/retired-memories.tsx:236
+#: src/features/settings/components/personalization/retired-memories.tsx:144
+#: src/features/settings/components/personalization/retired-memories.tsx:251
 msgid "Loading retired memories…"
 msgstr "Carregando memórias retiradas…"
 
@@ -21399,7 +21399,7 @@ msgstr "memórias"
 msgid "Memories"
 msgstr "Memórias"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:296
+#: src/features/settings/components/personalization/retired-memories.tsx:311
 msgid "Memories the AI stopped using, and why. Bring one back to use it again."
 msgstr "Memórias que a IA deixou de usar, e por quê. Recupere uma para que volte a ser usada."
 
@@ -21430,7 +21430,7 @@ msgstr "Memória"
 msgid "Memory — what the agent keeps across chats"
 msgstr "Memória — o que o agente guarda entre chats"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:270
+#: src/features/settings/components/personalization/retired-memories.tsx:285
 msgid "Memory brought back."
 msgstr "Memória recuperada."
 
@@ -23818,7 +23818,7 @@ msgstr "Nenhum resultado encontrado para “{searchTerm}”"
 msgid "No results found."
 msgstr "Nenhum resultado encontrado."
 
-#: src/features/settings/components/personalization/retired-memories.tsx:159
+#: src/features/settings/components/personalization/retired-memories.tsx:170
 msgid "No retired memories."
 msgstr "Nenhuma memória retirada."
 
@@ -24301,7 +24301,7 @@ msgid "Novel diffusion-based language model architecture"
 msgstr "Arquitetura inovadora de modelo de linguagem baseada em difusão"
 
 #. placeholder {0}: memory.successor
-#: src/features/settings/components/personalization/retired-memories.tsx:85
+#: src/features/settings/components/personalization/retired-memories.tsx:89
 msgid "Now remembered as: {0}"
 msgstr "Agora lembrada como: {0}"
 
@@ -29674,12 +29674,12 @@ msgstr "Período de retenção atualizado para {hours} horas"
 msgid "Retired (reason not recorded)"
 msgstr "Retirada (motivo não registrado)"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:288
+#: src/features/settings/components/personalization/retired-memories.tsx:303
 msgid "Retired memories"
 msgstr "Memórias retiradas"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:142
-#: src/features/settings/components/personalization/retired-memories.tsx:241
+#: src/features/settings/components/personalization/retired-memories.tsx:152
+#: src/features/settings/components/personalization/retired-memories.tsx:256
 msgid "Retired memories could not be loaded."
 msgstr "Não foi possível carregar as memórias retiradas."
 
@@ -31926,7 +31926,7 @@ msgid "Show less of the instructions for \"{title}\""
 msgstr "Mostrar menos das instruções de “{title}”"
 
 #: src/features/chat/pins/pin-item.tsx:214
-#: src/features/settings/components/personalization/retired-memories.tsx:236
+#: src/features/settings/components/personalization/retired-memories.tsx:251
 msgid "Show more"
 msgstr "Mostrar mais"
 
@@ -36701,7 +36701,7 @@ msgstr "Este login foi alterado em outro lugar. Recarregue a página para vê-lo
 msgid "This machine is not ready yet."
 msgstr "Esta máquina ainda não está pronta."
 
-#: src/features/settings/components/personalization/retired-memories.tsx:105
+#: src/features/settings/components/personalization/retired-memories.tsx:109
 msgid "This memory could not be brought back. Please try again in a moment."
 msgstr "Não foi possível recuperar esta memória. Tente novamente em instantes."
 
@@ -37863,7 +37863,7 @@ msgstr "Tente ajustar os termos da pesquisa."
 #: src/features/projects/components/repo-rule-file-import.tsx:183
 #: src/features/settings/components/chat/default-models-settings.tsx:455
 #: src/features/settings/components/personalization/memory-file-import.tsx:473
-#: src/features/settings/components/personalization/retired-memories.tsx:143
+#: src/features/settings/components/personalization/retired-memories.tsx:153
 #: src/features/tasks/components/task-form-dialog.tsx:459
 #: src/features/vault/components/site-logins.tsx:480
 #: src/features/vault/components/site-logins.tsx:612

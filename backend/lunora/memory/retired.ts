@@ -5,7 +5,7 @@
  */
 import { LunoraError, v } from "lunorash/server";
 
-import type { Doc } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { patchRow } from "../lib/patch";
@@ -86,12 +86,12 @@ export const successorCache = (hops = PAGE_SUCCESSOR_HOPS): SuccessorCache => {
 };
 
 /**
- * Whether `current` absorbed a row of another fact: one indexed read of the rows retired into it, at most
+ * Whether the version `id` absorbed a row of another fact: one indexed read of the rows retired into it, at most
  * {@link ABSORBED_READ_CAP}. Every row of the brought-back row's own chain points at it with a same-fact reason, so any
  * other reason is another row's fact. Reaching the cap counts as absorbed.
  */
-const holdsOtherFacts = async (ctx: Pick<QueryCtx, "db">, current: Doc<"memories">, userId: string, cache: SuccessorCache): Promise<boolean> => {
-    const known = cache.absorbed.get(current._id as string);
+const holdsOtherFacts = async (ctx: Pick<QueryCtx, "db">, id: Id<"memories">, userId: string, cache: SuccessorCache): Promise<boolean> => {
+    const known = cache.absorbed.get(id as string);
 
     if (known !== undefined) {
         return known;
@@ -99,13 +99,13 @@ const holdsOtherFacts = async (ctx: Pick<QueryCtx, "db">, current: Doc<"memories
 
     const pointers = await ctx.db
         .query("memories")
-        .withIndex("by_userId_supersededBy", (q) => q.eq("userId", userId).eq("supersededBy", current._id))
+        .withIndex("by_userId_supersededBy", (q) => q.eq("userId", userId).eq("supersededBy", id))
         .take(ABSORBED_READ_CAP);
     const absorbed =
         pointers.length >= ABSORBED_READ_CAP ||
         pointers.some((pointer) => pointer.retiredReason === undefined || !SAME_FACT_POINTERS.has(pointer.retiredReason));
 
-    cache.absorbed.set(current._id as string, absorbed);
+    cache.absorbed.set(id as string, absorbed);
 
     return absorbed;
 };
@@ -135,6 +135,9 @@ export const currentSuccessor = async (
     let link = row;
     let found: SuccessorPath = NO_SUCCESSOR;
     let cut = false;
+    let capped = false;
+    // The retired row a cached result was found for, when the walk ended there.
+    let reachedCached: Id<"memories"> | undefined;
 
     for (;;) {
         walked.push(link);
@@ -145,10 +148,18 @@ export const currentSuccessor = async (
 
         if (known) {
             found = known;
+            reachedCached = next;
             break;
         }
 
-        if (!next || visited.has(next as string) || walked.length > SUCCESSOR_HOPS) {
+        if (!next || visited.has(next as string)) {
+            break;
+        }
+
+        // Past the limit for this row, not for every row walked: a nearer one (A1 of A0 → … → A21) may still reach
+        // the end within its own 20, so nothing of this walk is cached.
+        if (walked.length > SUCCESSOR_HOPS) {
+            capped = true;
             break;
         }
 
@@ -179,21 +190,46 @@ export const currentSuccessor = async (
         return { current: null, cut: true, links: 0, sameFact: false };
     }
 
-    if (found.current && (await holdsOtherFacts(ctx, found.current, userId, cache))) {
-        found = { ...found, holdsOtherFacts: true };
+    if (capped) {
+        return NO_SUCCESSOR;
     }
 
-    // Each row walked, nearest the current version first, adds its own link to the result. A row farther than
-    // SUCCESSOR_HOPS links has no current version, however its chain was read.
-    for (const walkedRow of walked.toReversed()) {
+    // Whether a version after the last row walked absorbed another row's fact: the current version, or the cached row
+    // the walk reached and every version after it (its cached result says those).
+    let absorbed = false;
+
+    if (found.current) {
+        absorbed =
+            reachedCached === undefined
+                ? await holdsOtherFacts(ctx, found.current._id, userId, cache)
+                : found.holdsOtherFacts === true || (await holdsOtherFacts(ctx, reachedCached, userId, cache));
+    }
+
+    // Each row walked, nearest the current version first, adds its own link to the result, and is itself a version
+    // after every row farther back: a fact merged into it mid-chain (A → B, D merged into B, B → C) keeps C. A row
+    // farther than SUCCESSOR_HOPS links has no current version, however its chain was read.
+    const nearestFirst = walked.toReversed();
+
+    for (const [index, walkedRow] of nearestFirst.entries()) {
         const reason = walkedRow.retiredReason;
         const links = found.links + 1;
 
         found =
             found.current !== null && links > SUCCESSOR_HOPS
                 ? { ...NO_SUCCESSOR, links }
-                : { ...found, links, sameFact: found.sameFact && reason !== undefined && SWAP_REASONS.has(reason) };
+                : {
+                      // `absorbed` only grows nearer the restored row, so a flag set further on is never cleared here.
+                      ...found,
+                      ...(absorbed && { holdsOtherFacts: true as const }),
+                      links,
+                      sameFact: found.sameFact && reason !== undefined && SWAP_REASONS.has(reason),
+                  };
         cache.resolved.set(walkedRow._id as string, found);
+
+        // One indexed read per version, only while a farther row of this walk still needs it.
+        if (found.current !== null && index < nearestFirst.length - 1 && !absorbed) {
+            absorbed = await holdsOtherFacts(ctx, walkedRow._id, userId, cache);
+        }
     }
 
     return found;
