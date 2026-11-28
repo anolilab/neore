@@ -57,6 +57,7 @@ const RetiredRow: FC<RetiredRowProps> = ({ focusOnMount, memory, onBroughtBack }
     const { i18n, t } = useLingui();
     const crpc = useCRPC();
     const errorId = useId();
+    const textId = useId();
     const buttonRef = useRef<HTMLButtonElement>(null);
     const rowRef = useRef<HTMLLIElement>(null);
 
@@ -81,7 +82,9 @@ const RetiredRow: FC<RetiredRowProps> = ({ focusOnMount, memory, onBroughtBack }
 
     return (
         <li className="border-border space-y-1 rounded-md border p-3 text-sm" ref={rowRef} tabIndex={focusOnMount && !memory.canBringBack ? -1 : undefined}>
-            <p className="text-muted-foreground">{memory.canBringBack ? memory.memory : t`Contains only a secret, can't be restored`}</p>
+            <p className="text-muted-foreground" id={textId}>
+                {memory.canBringBack ? memory.memory : t`Contains only a secret, can't be restored`}
+            </p>
             <p className="text-muted-foreground text-xs">
                 {reasonLabel(memory.retiredReason)} · {i18n.date(new Date(memory.retiredAt), { dateStyle: "medium" })}
                 {memory.botName !== undefined && <> · {t`Learned by ${memory.botName}`}</>}
@@ -90,7 +93,8 @@ const RetiredRow: FC<RetiredRowProps> = ({ focusOnMount, memory, onBroughtBack }
             {memory.canBringBack && (
                 <Button
                     aria-busy={isPending}
-                    aria-describedby={error ? errorId : undefined}
+                    // The row's own text tells one Bring back button from the next to a screen reader.
+                    aria-describedby={error ? `${textId} ${errorId}` : textId}
                     disabled={isPending}
                     focusableWhenDisabled
                     onClick={() => {

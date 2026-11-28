@@ -130,6 +130,14 @@ describe("RetiredMemories", () => {
         expect(screen.getByRole("button", { name: "Bring back" })).toBeTruthy();
     });
 
+    it("describes each Bring back button by its own memory's text", async () => {
+        renderList();
+        fireEvent.click(screen.getByRole("button", { name: RETIRED_HEADING }));
+
+        expect(await screen.findByRole("button", { description: "Likes tea", name: REPLACES_CURRENT })).toBeTruthy();
+        expect(screen.getByRole("button", { description: "Has a cold", name: "Bring back" })).toBeTruthy();
+    });
+
     it("brings one back: the list is read again, focus moves to the section's toggle, and the current list is read again", async () => {
         const onBroughtBack = vi.fn();
 

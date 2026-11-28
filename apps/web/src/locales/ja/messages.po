@@ -5705,15 +5705,15 @@ msgstr "このプロンプトの簡単な説明"
 msgid "Brightness"
 msgstr "明るさ"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:74
+#: src/features/settings/components/personalization/retired-memories.tsx:75
 msgid "Bring back"
 msgstr "元に戻す"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:77
+#: src/features/settings/components/personalization/retired-memories.tsx:78
 msgid "Bring back (may replace the current version)"
 msgstr "元に戻す（現在のバージョンと置き換わる場合があります）"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:79
+#: src/features/settings/components/personalization/retired-memories.tsx:80
 msgid "Bring back (replaces the current version)"
 msgstr "元に戻す（現在のバージョンと置き換えます）"
 
@@ -5746,7 +5746,7 @@ msgstr "Telegram、Slack、Discord、WhatsApp、LINE、Feishu/Lark、Microsoft T
 msgid "Bring Your Own Keys (BYOK)"
 msgstr "独自キーの持ち込み（BYOK）"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:104
+#: src/features/settings/components/personalization/retired-memories.tsx:108
 msgid "Bringing back…"
 msgstr "元に戻しています…"
 
@@ -8511,7 +8511,7 @@ msgstr "含む"
 msgid "Contains"
 msgstr "含む"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:84
+#: src/features/settings/components/personalization/retired-memories.tsx:86
 msgid "Contains only a secret, can't be restored"
 msgstr "秘密情報のみを含むため、元に戻せません"
 
@@ -19747,7 +19747,7 @@ msgid "Learn more about MCP"
 msgstr "MCP について詳しく見る"
 
 #. placeholder {0}: memory.botName
-#: src/features/settings/components/personalization/retired-memories.tsx:87
+#: src/features/settings/components/personalization/retired-memories.tsx:90
 msgid "Learned by {0}"
 msgstr "{0} が学習"
 
@@ -20381,8 +20381,8 @@ msgstr "プロジェクトを読み込み中…"
 msgid "Loading repositories…"
 msgstr "リポジトリを読み込んでいます…"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:144
-#: src/features/settings/components/personalization/retired-memories.tsx:260
+#: src/features/settings/components/personalization/retired-memories.tsx:148
+#: src/features/settings/components/personalization/retired-memories.tsx:267
 msgid "Loading retired memories…"
 msgstr "使われなくなったメモリを読み込んでいます…"
 
@@ -21399,7 +21399,7 @@ msgstr "メモリ"
 msgid "Memories"
 msgstr "メモリ"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:320
+#: src/features/settings/components/personalization/retired-memories.tsx:327
 msgid "Memories the AI stopped using, and why. Bring one back to use it again."
 msgstr "AI が使わなくなったメモリとその理由です。元に戻すと再び使われます。"
 
@@ -21430,7 +21430,7 @@ msgstr "メモリ"
 msgid "Memory — what the agent keeps across chats"
 msgstr "メモリ — エージェントがチャットをまたいで保持する内容"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:294
+#: src/features/settings/components/personalization/retired-memories.tsx:301
 msgid "Memory brought back."
 msgstr "メモリを元に戻しました。"
 
@@ -23818,7 +23818,7 @@ msgstr "“{searchTerm}” の結果が見つかりません"
 msgid "No results found."
 msgstr "結果が見つかりません。"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:170
+#: src/features/settings/components/personalization/retired-memories.tsx:174
 msgid "No retired memories."
 msgstr "使われなくなったメモリはありません。"
 
@@ -24301,7 +24301,7 @@ msgid "Novel diffusion-based language model architecture"
 msgstr "拡散ベースの新しい言語モデルアーキテクチャ"
 
 #. placeholder {0}: memory.successor
-#: src/features/settings/components/personalization/retired-memories.tsx:89
+#: src/features/settings/components/personalization/retired-memories.tsx:92
 msgid "Now remembered as: {0}"
 msgstr "現在の記憶: {0}"
 
@@ -29674,12 +29674,12 @@ msgstr "保持期間を {hours} 時間に更新しました"
 msgid "Retired (reason not recorded)"
 msgstr "使用停止（理由は記録されていません）"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:312
+#: src/features/settings/components/personalization/retired-memories.tsx:319
 msgid "Retired memories"
 msgstr "使われなくなったメモリ"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:152
-#: src/features/settings/components/personalization/retired-memories.tsx:265
+#: src/features/settings/components/personalization/retired-memories.tsx:156
+#: src/features/settings/components/personalization/retired-memories.tsx:272
 msgid "Retired memories could not be loaded."
 msgstr "使われなくなったメモリを読み込めませんでした。"
 
@@ -31926,7 +31926,7 @@ msgid "Show less of the instructions for \"{title}\""
 msgstr "「{title}」の指示を折りたたむ"
 
 #: src/features/chat/pins/pin-item.tsx:214
-#: src/features/settings/components/personalization/retired-memories.tsx:260
+#: src/features/settings/components/personalization/retired-memories.tsx:267
 msgid "Show more"
 msgstr "さらに表示"
 
@@ -36701,7 +36701,7 @@ msgstr "このログインは別の場所で変更されました。再度保存
 msgid "This machine is not ready yet."
 msgstr "このコンピューターはまだ準備ができていません。"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:109
+#: src/features/settings/components/personalization/retired-memories.tsx:113
 msgid "This memory could not be brought back. Please try again in a moment."
 msgstr "このメモリを元に戻せませんでした。しばらくしてからもう一度お試しください。"
 
@@ -37863,7 +37863,7 @@ msgstr "検索キーワードを変えてみてください。"
 #: src/features/projects/components/repo-rule-file-import.tsx:183
 #: src/features/settings/components/chat/default-models-settings.tsx:455
 #: src/features/settings/components/personalization/memory-file-import.tsx:473
-#: src/features/settings/components/personalization/retired-memories.tsx:153
+#: src/features/settings/components/personalization/retired-memories.tsx:157
 #: src/features/tasks/components/task-form-dialog.tsx:459
 #: src/features/vault/components/site-logins.tsx:480
 #: src/features/vault/components/site-logins.tsx:612
