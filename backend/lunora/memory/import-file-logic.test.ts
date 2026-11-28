@@ -317,6 +317,19 @@ describe("parseMemoryFile: text", () => {
         expect(parsed).toMatchObject({ entries: 1, invalid: 1, total: 2 });
     });
 
+    it("redacts a one-line secret whose label an invisible character splits", () => {
+        const parsed = parseMemoryFile(`The user lives in Lisbon and DB_PASS\u{200B}WORD=bluefalcon77\nThe user likes tea`, "text"); // secret-scanner:allow
+
+        expect(parsed.batches.flat().map((entry) => entry.memory)).toStrictEqual(["The user lives in Lisbon and DB_PASSWORD=«redacted»", "The user likes tea"]);
+    });
+
+    it("strips a list prefix inside emphasis, so the line counts as a repeat of the plain one", () => {
+        const parsed = parseMemoryFile("`- The user likes tea`\nThe user likes tea", "text");
+
+        expect(parsed.batches.flat().map((entry) => entry.memory)).toStrictEqual(["The user likes tea"]);
+        expect(parsed).toMatchObject({ duplicates: 1, entries: 1, total: 2 });
+    });
+
     it("counts a line that is only wrapping as invalid, and still ignores a blank one", () => {
         const parsed = parseMemoryFile("-\n**\n\n   \nThe user likes green tea", "text");
 

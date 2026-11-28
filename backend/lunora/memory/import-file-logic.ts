@@ -11,6 +11,7 @@
  * JSON: an array whose items are strings, or objects with a text field (`content`, `text` or `memory`) and an
  * optional `type`. Any other top-level shape is refused; an item of another shape is counted as invalid.
  */
+import { closingQuoteOnLine, QUOTE_CLOSERS } from "../lib/secret-redaction";
 import {
     capImportText,
     IMPORT_MAX_FACT_CHARS,
@@ -186,39 +187,6 @@ const carriesSecretLabel = (line: string): boolean => {
 
         return found;
     });
-};
-
-/**
- * The quotes that open a value, each with the characters that may close it: the ASCII pair, and the typographic pairs
- * of English (`“…”`, `‘…’`), French (`«…»`) and German or Polish (`„…“`, `„…”`, `‚…‘`, `‚…’`).
- */
-const QUOTE_CLOSERS: ReadonlyMap<string, string> = new Map([
-    ["'", "'"],
-    ['"', '"'],
-    ["‘", "’"],
-    ["‚", "‘’"],
-    ["“", "”"],
-    ["„", "“”"],
-    ["«", "»"],
-]);
-
-/**
- * Where a value opened at `from` is closed on this line by one of the characters `closers` (the index after it), or `-1`.
- * In a single-quoted value (`closers` is `'`) YAML writes a literal apostrophe as `''`, so a doubled one is read as part
- * of the value and the scan goes on. One forward pass.
- */
-const closingQuoteOnLine = (line: string, from: number, closers: string): number => {
-    for (let index = from; index < line.length; index += 1) {
-        const char = line[index] as string;
-
-        if (char === "\\" || (closers === "'" && char === "'" && line[index + 1] === "'")) {
-            index += 1;
-        } else if (closers.includes(char)) {
-            return index + 1;
-        }
-    }
-
-    return -1;
 };
 
 /** True when the line ends in an unescaped backslash: an odd run of them, ignoring trailing whitespace. One scan from the end. */

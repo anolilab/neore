@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest";
 
 import { REDACTED } from "../lib/secret-redaction";
-import { applyImportLabels, buildImportLabelPrompt, IMPORT_MAX_FACTS, looksSensitive, sanitizeImportedFacts, splitImportedText } from "./import-logic";
+import {
+    applyImportLabels,
+    buildImportLabelPrompt,
+    IMPORT_MAX_FACTS,
+    importDedupKey,
+    looksSensitive,
+    sanitizeImportedFacts,
+    splitImportedText,
+    unwrapImportLine,
+} from "./import-logic";
 
 /** Assembled at runtime so the file holds no literal that reads as a real credential; no line rule names its shape. */
 const TOKEN = ["Zq8LmV2xR7tYw4", "KpN3bC9dF6hJ1sA5gE0uIo"].join("");
@@ -74,6 +83,20 @@ describe("cleaning a line", () => {
             "The user moved to Lisbon",
             "1.5 years ago the user started running",
         ]);
+    });
+});
+
+describe(unwrapImportLine, () => {
+    it("strips a list prefix inside emphasis, so the line shares its text and dedup key with the plain one", () => {
+        expect.assertions(3);
+
+        expect(["`- The user likes tea`", "` - The user likes tea`", "**1. The user likes tea**"].map((line) => unwrapImportLine(line))).toStrictEqual([
+            "The user likes tea",
+            "The user likes tea",
+            "The user likes tea",
+        ]);
+        expect(importDedupKey(unwrapImportLine("`- The user likes tea`"))).toBe(importDedupKey("The user likes tea"));
+        expect(splitImportedText("`- The user likes tea`\nThe user likes tea")).toStrictEqual({ cut: 0, dropped: 0, lines: ["The user likes tea"] });
     });
 });
 
@@ -200,6 +223,28 @@ describe("a secret in the paste", () => {
         ]);
     });
 
+    it("is redacted when its value starts on the next line or runs past a line break other than a newline", () => {
+        expect.assertions(2);
+
+        const label = ["DB_", "PASSWORD="].join("");
+
+        expect(splitImportedText(`The user lives in Lisbon\n${label}\nalpha beta gamma\nThe user likes tea`).lines).toStrictEqual([
+            "The user lives in Lisbon",
+            "The user likes tea",
+        ]);
+        expect(splitImportedText(`${label}"alpha\u{2028}beta gamma"\u{2028}The user likes tea`).lines).toStrictEqual(["The user likes tea"]);
+    });
+
+    it("is redacted when an invisible character splits its label, and a line without one keeps its joiners", () => {
+        expect.assertions(2);
+
+        const split = ["DB_PASS", "\u{200B}", "WORD=bluefalcon77"].join("");
+        const emoji = "The user codes \u{1F469}\u{200D}\u{1F4BB} at night";
+
+        expect(splitImportedText(`The user lives in Lisbon and ${split}`).lines).toStrictEqual([`The user lives in Lisbon and DB_PASSWORD=${REDACTED}`]);
+        expect(splitImportedText(emoji).lines).toStrictEqual([emoji]);
+    });
+
     it("is redacted when emphasis joins a token across the cut to length", () => {
         expect.assertions(1);
 
@@ -227,6 +272,24 @@ describe(applyImportLabels, () => {
             { memory: "The user is a nurse", type: "identity" },
             { memory: "The user likes tea", type: "preference" },
         ]);
+    });
+});
+
+describe("a line labelled sensitive", () => {
+    it("is dropped, whichever of its labels says so", () => {
+        expect.assertions(1);
+
+        expect(
+            applyImportLabels(
+                ["The user is a nurse", "The user has asthma", "The user likes tea"],
+                [
+                    { line: 1, type: "identity" },
+                    { line: 2, sensitive: true, type: "context" },
+                    { line: 3, type: "preference" },
+                    { line: 3, sensitive: true, type: "preference" },
+                ],
+            ),
+        ).toStrictEqual([{ memory: "The user is a nurse", type: "identity" }]);
     });
 });
 
