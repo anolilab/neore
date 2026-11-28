@@ -10,7 +10,7 @@ import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import type { MutationCtx } from "../_generated/server";
 import { chatLogger } from "../lib/logger";
-import { noteRetentionWake } from "../lib/shard-housekeeping";
+import { noteRetentionWake, noteShardDue } from "../lib/shard-housekeeping";
 import { runAfterOnShard } from "../lib/shard-scheduler";
 import { RUN_COMPLETED_EVENT, RUN_FAILED_EVENT } from "./events-catalog";
 
@@ -120,8 +120,25 @@ export const recordMcpEvent = async (ctx: LogWriteCtx, input: RecordEventInput):
     await setWatermark(ctx, input.userId, watermark?._id, seq);
     // The event expires a window from now: the shard is woken then, so the sweep finds it even with no other retained rows.
     await wakeForExpiry(ctx, input.userId, ctx.now + RETENTION_MS);
+    await wakeForLiveSubscriptions(ctx, input.userId);
 
     return true;
+};
+
+/**
+ * Wakes the shard for a live Events webhook subscription, so the tick matches and sends the event within about a minute rather than
+ * on the daily sweep. Only when the owner has one live; a failed wake is best effort, and the sweep still reaches the event.
+ */
+const wakeForLiveSubscriptions = async (ctx: LogWriteCtx, userId: string): Promise<void> => {
+    try {
+        const { page } = await ctx.db.eventWebhookSubscriptions.findMany({ limit: 1, where: { expiresAt: { gt: ctx.now }, userId } });
+
+        if (page.length > 0) {
+            await noteShardDue(ctx, ctx.now, userId);
+        }
+    } catch (error) {
+        chatLogger.error("[events] could not wake the shard for a live webhook subscription; the sweep still sends the event", error);
+    }
 };
 
 /**

@@ -2,8 +2,9 @@
  * The Events webhook sender (part 2b): the internal actions the jobs queue runs, and one attempt around one POST. Actions are where
  * outbound calls belong; the claim and the outcome are mutations on the owner's shard (`event-webhook-deliveries.ts`).
  *
- * One attempt is one signed POST through `liveCallbackRequest`, which checks the callback's address when it connects. There is no
- * separate check before it, so nothing sits between the check and the request for a name to change in.
+ * One attempt is one signed POST through `liveCallbackRequest`, which checks the callback's address before it connects. That check is an
+ * early refusal, not a pin: the runtime resolves the host name again when it connects, so an answer that changes between the two is
+ * not caught (`lib/egress.ts`). The owner has accepted that window.
  */
 import { v } from "lunorash/server";
 
@@ -70,7 +71,11 @@ export const sendDelivery = internalAction
             url: work.url,
         });
 
-        await ctx.runMutation(internal.public_api.event_webhook_deliveries.recordAttempt, { deliveryId: args.deliveryId, outcome });
+        await ctx.runMutation(internal.public_api.event_webhook_deliveries.recordAttempt, {
+            attempt: work.attempt,
+            deliveryId: args.deliveryId,
+            outcome,
+        });
 
         return null;
     });

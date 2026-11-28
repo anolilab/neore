@@ -9349,6 +9349,12 @@
           "optional": false,
           "unique": false
         },
+        "inFlightUntil": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "keyHash": {
           "kind": "string",
           "nullable": false,
@@ -9434,6 +9440,15 @@
           "fields": [
             "userId",
             "keyHash"
+          ],
+          "unique": false
+        },
+        "by_userId_keyHash_status_seq": {
+          "fields": [
+            "userId",
+            "keyHash",
+            "status",
+            "seq"
           ],
           "unique": false
         }

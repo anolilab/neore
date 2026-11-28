@@ -19,6 +19,7 @@ import type { MutationCtx } from "../_generated/server";
 import { internalMutation } from "../_generated/server";
 import { isHostApproved } from "../auth/event-webhook-hosts";
 import { enqueueJob } from "../lib/job-queue";
+import { noteShardDue } from "../lib/shard-housekeeping";
 import { MAX_SUBSCRIPTIONS, subscriptionIdOf } from "./events-webhook";
 import { messageIdOf } from "./events-webhook-wire";
 
@@ -71,18 +72,20 @@ const oldestPositionOf = async (ctx: Db, userId: string): Promise<number> => {
     return (watermark?.seq ?? 0) + 1;
 };
 
-/** The cursor position for a subscription: its scan position, held back below its lowest pending delivery. */
-export const watermarkFor = async (ctx: Db, userId: string, keyHash: string, scanSeq: number): Promise<number> => {
-    const { page } = await ctx.db.eventWebhookDeliveries.findMany({ limit: PENDING_BATCH, where: { keyHash, userId } });
-    let lowest: number | undefined;
+/**
+ * The cursor position for a subscription: its scan position, held back below its lowest pending delivery. `exceptId` is a row that
+ * does not hold the cursor back: a gap, whose position is its own (the cursor it carries is its seq, not the row below it).
+ */
+export const watermarkFor = async (ctx: Db, userId: string, keyHash: string, scanSeq: number, exceptId?: Id<"eventWebhookDeliveries">): Promise<number> => {
+    // Pending rows only, lowest seq first: settled rows are never read, so the bound holds however many have accumulated.
+    const { page } = await ctx.db.eventWebhookDeliveries.findMany({
+        limit: 2,
+        orderBy: [{ seq: "asc" }],
+        where: { keyHash, status: "pending", userId },
+    });
+    const lowest = page.find((row) => row._id !== exceptId);
 
-    for (const row of page) {
-        if (row.status === "pending" && (lowest === undefined || row.seq < lowest)) {
-            lowest = row.seq;
-        }
-    }
-
-    return lowest === undefined ? scanSeq : Math.min(scanSeq, lowest - 1);
+    return lowest === undefined ? scanSeq : Math.min(scanSeq, lowest.seq - 1);
 };
 
 /** Erases every delivery of a subscription (unsubscribe, expiry, a removed host), one page at a time until none is left. */
@@ -142,7 +145,7 @@ const insertDelivery = async (ctx: Db, input: QueueInput, now: number): Promise<
 };
 
 const finish = async (ctx: Db, row: { _id: Id<"eventWebhookDeliveries"> }, status: string, lastError: string, now: number): Promise<void> => {
-    await ctx.db.patch("eventWebhookDeliveries", row._id, { lastError, leaseUntil: 0, status, updatedAt: now });
+    await ctx.db.patch("eventWebhookDeliveries", row._id, { inFlightUntil: 0, lastError, leaseUntil: 0, status, updatedAt: now });
 };
 
 /**
@@ -152,7 +155,8 @@ const finish = async (ctx: Db, row: { _id: Id<"eventWebhookDeliveries"> }, statu
 export const claimOn = async (ctx: Db, deliveryId: Id<"eventWebhookDeliveries">, now: number): Promise<DeliveryWork | null> => {
     const row = await ctx.db.get("eventWebhookDeliveries", deliveryId);
 
-    if (!row || row.status !== "pending") {
+    // One attempt at a time: a redelivered job, or a second sweep's send, finds the attempt in flight, or a retry not yet due, and leaves it.
+    if (!row || row.status !== "pending" || (row.inFlightUntil ?? 0) > now || row.nextAttemptAt > now) {
         return null;
     }
 
@@ -170,25 +174,36 @@ export const claimOn = async (ctx: Db, deliveryId: Id<"eventWebhookDeliveries">,
         return null;
     }
 
+    // The retry budget, checked before anything is sent: a row whose attempts are used up, or whose window has passed while it waited, is abandoned.
+    // The window is measured from the first attempt, which is 0 until one is made, so a first attempt is never past it.
+    if (row.attempts >= MAX_ATTEMPTS || (row.firstAttemptAt !== 0 && now - row.firstAttemptAt > RETRY_WINDOW_MS)) {
+        await finish(ctx, row, "abandoned", "retry_budget_spent", now);
+
+        return null;
+    }
+
     let data = "{}";
+    // A payload pruned from the log between queueing and claiming is reported as a gap at its position, rather than dropped without a notice.
+    let { kind } = row;
 
     if (row.kind === "event") {
         const event = await ctx.db.mcpEvents.findFirst({ where: { seq: row.seq, userId: row.userId } });
 
-        if (!event) {
-            await finish(ctx, row, "abandoned", "event_pruned", now);
-
-            return null;
+        if (event) {
+            data = event.data;
+        } else {
+            kind = "gap";
         }
-
-        data = event.data;
     }
 
-    const cursorSeq = row.kind === "gap" ? row.seq : await watermarkFor(ctx, row.userId, row.keyHash, sub.scanSeq);
+    // A gap carries its own position, held back only by an earlier pending row. An event carries the position before itself, which its own row also holds back.
+    const cursorSeq =
+        kind === "gap" ? await watermarkFor(ctx, row.userId, row.keyHash, row.seq, row._id) : await watermarkFor(ctx, row.userId, row.keyHash, sub.scanSeq);
 
     await ctx.db.patch("eventWebhookDeliveries", row._id, {
         attempts: row.attempts + 1,
         firstAttemptAt: row.firstAttemptAt === 0 ? now : row.firstAttemptAt,
+        inFlightUntil: now + LEASE_MS,
         leaseUntil: now + LEASE_MS,
         updatedAt: now,
     });
@@ -198,7 +213,7 @@ export const claimOn = async (ctx: Db, deliveryId: Id<"eventWebhookDeliveries">,
         cursorSeq,
         data,
         eventId: row.eventId,
-        kind: row.kind,
+        kind,
         name: row.name,
         secretCiphertext: sub.secretCiphertext,
         subscriptionId: subscriptionIdOf(row.keyHash),
@@ -211,17 +226,19 @@ export const claimOn = async (ctx: Db, deliveryId: Id<"eventWebhookDeliveries">,
 
 /**
  * Records one attempt's outcome. A delivered or refused row settles. A failed row is retried after its backoff, unless it has used
- * its attempts or the next try would fall past the retry window, in which case it is abandoned.
+ * its attempts or the next try would fall past the retry window, in which case it is abandoned. An outcome for an attempt other than
+ * the row's current one (`attempt` is the claim's number) is stale and is ignored.
  */
 export const recordAttemptOn = async (
     ctx: Db,
     deliveryId: Id<"eventWebhookDeliveries">,
+    attempt: number,
     outcome: { category: string; kind: string },
     now: number,
 ): Promise<void> => {
     const row = await ctx.db.get("eventWebhookDeliveries", deliveryId);
 
-    if (!row || row.status !== "pending") {
+    if (!row || row.status !== "pending" || row.attempts !== attempt) {
         return;
     }
 
@@ -246,7 +263,15 @@ export const recordAttemptOn = async (
         return;
     }
 
-    await ctx.db.patch("eventWebhookDeliveries", row._id, { lastError: outcome.category, leaseUntil: 0, nextAttemptAt: retryAt, updatedAt: now });
+    await ctx.db.patch("eventWebhookDeliveries", row._id, {
+        inFlightUntil: 0,
+        lastError: outcome.category,
+        leaseUntil: 0,
+        nextAttemptAt: retryAt,
+        updatedAt: now,
+    });
+    // The retry is due at `retryAt`: the shard's tick is armed for it, so the retry is sent then rather than on the daily sweep.
+    await noteShardDue(ctx, retryAt, row.userId);
 };
 
 /** The effects a sweep asks for: a send of one queued delivery, or the terminated notice for a removed host. */
@@ -330,10 +355,10 @@ export const claimDelivery = internalMutation
     .mutation(async ({ args, ctx }) => await claimOn(ctx, args.deliveryId, ctx.now));
 
 export const recordAttempt = internalMutation
-    .input({ deliveryId: v.id("eventWebhookDeliveries"), outcome: vOutcome })
+    .input({ attempt: v.number(), deliveryId: v.id("eventWebhookDeliveries"), outcome: vOutcome })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
-        await recordAttemptOn(ctx, args.deliveryId, args.outcome, ctx.now);
+        await recordAttemptOn(ctx, args.deliveryId, args.attempt, args.outcome, ctx.now);
 
         return null;
     });

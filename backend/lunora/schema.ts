@@ -1347,6 +1347,8 @@ export const schema = defineSchema({
         createdAt: v.number(),
         eventId: v.string(),
         firstAttemptAt: v.number(),
+        // The attempt in flight: a claim is refused until it lapses. Optional, so rows written before it read as none in flight.
+        inFlightUntil: v.optional(v.number()),
         keyHash: v.string(),
         kind: v.string(),
         lastError: v.string(),
@@ -1362,7 +1364,9 @@ export const schema = defineSchema({
     })
         .shardBy("userId")
         .index("by_status_nextAttemptAt", ["status", "nextAttemptAt"])
-        .index("by_userId_keyHash", ["userId", "keyHash"]),
+        .index("by_userId_keyHash", ["userId", "keyHash"])
+        // The lowest pending position of a subscription (`watermarkFor`), read in seq order without scanning settled rows.
+        .index("by_userId_keyHash_status_seq", ["userId", "keyHash", "status", "seq"]),
 
     // The owner's approved callback hosts for Events webhooks (`auth/event-webhook-hosts.ts`). Written only from the owner's session.
     eventWebhookHosts: defineTable({

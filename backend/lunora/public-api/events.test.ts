@@ -224,6 +224,11 @@ describe("the event log's recorder", () => {
                 return found[0];
             };
         const db = {
+            eventWebhookSubscriptions: {
+                findMany: async () => {
+                    return { page: [] };
+                },
+            },
             insert: async (table: string, document: Record<string, unknown>) => {
                 const list = table === "mcpEvents" ? rows : watermarks;
 

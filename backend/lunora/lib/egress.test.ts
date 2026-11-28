@@ -395,6 +395,23 @@ describe("requestCheckedHttps", () => {
         return { connection, promise: requestCheckedHttps({ body: "{}", headers: {}, url: HOOK }, dependencies(fetch, connection)) };
     };
 
+    it("returns a complete answer by its Content-Length, without waiting for the server to close", async () => {
+        // The stream carries the whole answer and then stays open, as a server that keeps the connection alive does.
+        const open = new ReadableStream<Uint8Array>({
+            start(controller) {
+                controller.enqueue(new TextEncoder().encode("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}"));
+            },
+        });
+        const connection = fakeConnect("", () => open);
+
+        const result = await requestCheckedHttps(
+            { body: "{}", headers: {}, timeoutMs: 1000, url: HOOK },
+            dependencies(dnsFetch({ A: ["93.184.216.34"] }), connection),
+        );
+
+        expect(result).toEqual({ body: "{}", status: 200 });
+    });
+
     it("returns the status and the body the length header names", async () => {
         const { promise } = send("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}");
 

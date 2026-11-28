@@ -650,7 +650,21 @@ export const runShardTick = internalMutation
             ));
         });
 
+        // Queued Events webhook sends and matches (`public-api/event-webhook-deliveries.ts`): the append and a retry arm this tick, so the
+        // send happens on the wake rather than on the daily sweep. Its own transaction, so its reads do not count against this tick's.
+        if (shardKey !== undefined) {
+            await bestEffort("dispatchEventWebhooks", async () => {
+                await runAfterOnShard(ctx.scheduler, 0, internal.public_api.event_webhook_deliveries.dispatchEventWebhooks, {}, shardKey);
+            });
+        }
+
         const { now } = ctx;
+        // The earliest retry still to come on this shard: the tick re-arms for it, so a retry is not dropped by the re-arm below.
+        const { page: nextRetryRows } = await ctx.db.eventWebhookDeliveries.findMany({
+            limit: 1,
+            orderBy: [{ nextAttemptAt: "asc" }],
+            where: { nextAttemptAt: { gt: now }, status: "pending" },
+        });
         // The earliest export run due here. A read that fails must not stop the re-arming below: the shard is then armed for now, as
         // a reap that failed is.
         const exportRunRead = await (async () => {
@@ -702,6 +716,7 @@ export const runShardTick = internalMutation
             subscriptionsNextWakeAt,
             retentionLater,
             ...stuckChecks.map((row) => row?.stuckCheckAt),
+            nextRetryRows[0]?.nextAttemptAt,
         ].filter((at): at is number => at !== undefined);
 
         // The dispatch cleared this shard's due time; a reap, a merge check, a retention prune or an export-run read that failed recorded

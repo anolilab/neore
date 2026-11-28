@@ -499,7 +499,89 @@ const concatBytes = (parts: Uint8Array[]): Uint8Array => {
     return joined;
 };
 
-/** Reads until the server closes the connection (every request says `Connection: close`), or until `MAX_REPLY_BYTES` have come. */
+/** Whether a chunked body is whole: its zero-size last chunk has arrived. A size that cannot be read ends the wait too. */
+const chunkedComplete = (bytes: Uint8Array): boolean => {
+    let position = 0;
+
+    for (;;) {
+        const lineEnd = indexOfCrlf(bytes, position);
+
+        if (lineEnd === -1) {
+            return false;
+        }
+
+        const size = Number.parseInt(new TextDecoder().decode(bytes.subarray(position, lineEnd)).split(";", 1)[0] ?? "", 16);
+
+        if (size === 0) {
+            return true;
+        }
+
+        if (!Number.isSafeInteger(size) || size < 0) {
+            return true;
+        }
+
+        const end = lineEnd + 2 + size;
+
+        if (end > bytes.byteLength) {
+            return false;
+        }
+
+        position = end + 2;
+    }
+};
+
+/**
+ * Whether `bytes` holds a whole final answer by its own framing: its Content-Length, its chunked terminator, or a status that has no
+ * body. A server may keep the connection open after its last byte, so the read stops here rather than waiting for the close. A body
+ * with no framing is only complete at the close.
+ */
+const answerComplete = (bytes: Uint8Array): boolean => {
+    let rest = bytes;
+
+    for (;;) {
+        const end = findHeadEnd(rest);
+
+        if (end === -1) {
+            return false;
+        }
+
+        const lines = new TextDecoder().decode(rest.subarray(0, end)).split("\r\n");
+        const match = STATUS_LINE.exec(lines[0] ?? "");
+
+        // Not HTTP: `readReply` reports it, so there is nothing to wait for.
+        if (match === null) {
+            return true;
+        }
+
+        const status = Number(match[1]);
+        const body = rest.subarray(end + 4);
+
+        if (status < 200) {
+            rest = body;
+
+            continue;
+        }
+
+        if (status === 204 || status === 304) {
+            return true;
+        }
+
+        const headers = headersOf(lines);
+
+        if (CHUNKED_CODING.test(headers.get("transfer-encoding") ?? "")) {
+            return chunkedComplete(body);
+        }
+
+        const length = headers.get("content-length");
+
+        return length !== undefined && DIGITS_ONLY.test(length) && body.byteLength >= Number(length);
+    }
+};
+
+/**
+ * Reads until the answer is whole by its framing, or the server closes the connection, or until `MAX_REPLY_BYTES` have come. A
+ * close-delimited answer has no framing of its own, so it is read to the close.
+ */
 const readRaw = async (socket: EgressSocket): Promise<Uint8Array> => {
     const reader = socket.readable.getReader();
     const parts: Uint8Array[] = [];
@@ -515,6 +597,10 @@ const readRaw = async (socket: EgressSocket): Promise<Uint8Array> => {
 
             parts.push(value);
             total += value.byteLength;
+
+            if (answerComplete(concatBytes(parts))) {
+                break;
+            }
         }
     } finally {
         await reader.cancel().catch(() => undefined);
