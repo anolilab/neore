@@ -15,7 +15,12 @@ const MONTHS = ["January", "February", "March", "April", "May", "June", "July", 
 // label, event phrase ({d} = the persona's detail), six facts (one per aspect), six questions that paraphrase them,
 // five persona details. Hand-written; `unseen` are questions about topics nobody has; `exact` are facts holding an exact
 // token, a question naming it, and a question naming a token nobody has.
-const { exact: EXACT, topics: TOPICS, unseen: UNSEEN } = JSON.parse(readFileSync(new URL("retrieval-eval-phrases.json", import.meta.url), "utf8"));
+const {
+    exact: EXACT,
+    identifiers: IDENTIFIERS,
+    topics: TOPICS,
+    unseen: UNSEEN,
+} = JSON.parse(readFileSync(new URL("retrieval-eval-phrases.json", import.meta.url), "utf8"));
 
 const NOW = Date.UTC(2026, 10, 27, 12, 0, 0);
 const hash = (s) => [...s].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
@@ -533,13 +538,59 @@ const ago = (days) => dayString(NOW - days * DAY);
         });
         const expected = ids?.map((name) => `${pid}-dated-${name}`) ?? memories.filter((m) => !m.botId && inWindow(m, window)).map((m) => m.id);
 
-        queries.push({ category: "dated", expected, id: `${pid}-phrase-${queries.length}`, persona: pid, tags, text, window });
+        queries.push({ category: "dated", expected, id: `${pid}-phrase-${queries.length}`, persona: pid, slice: "datedPhrases", tags, text, window });
+    }
+}
+
+// Identifiers of other formats (several letter groups, digits spaced one by one, letters and digits alternating), a
+// fourth pass with its own seed on the first five personas, after the sixth was copied, so no row above changes. Each
+// fact is old and embedded on a dimension of its own, and its questions embed on a topic nobody has, as for `exact`:
+// only the keyword search finds it. Each has a question naming the code, often spelled another way than the memory
+// (`R2D2` for `R2-D2`, `LK-4719` for `LK 4 7 1 9`), and one naming a code nobody has that shares its parts.
+const IDENT0 = DATED0 + Object.keys(THEMES).length;
+
+for (const [j, [p, text, question, negative]] of IDENTIFIERS.entries()) {
+    const r = rng(`identifier-${j}`);
+    const persona = personas[p];
+    const id = `${persona.id}-identifier-${j}`;
+    const noise = (o) => {
+        o[NOISE0 + between(r, 0, 22)] = 0.3;
+        o[NOISE0 + between(r, 0, 22)] = 0.3;
+
+        return o;
+    };
+    const created = round(380 + r() * 40, 1);
+
+    persona.memories.push({
+        ageDays: round(30 + r() * 300, 1),
+        confidence: between(r, 65, 90),
+        createdDays: created,
+        id,
+        importance: between(r, 40, 70),
+        tags: noise({ [IDENT0 + j]: 1, [COMMON]: 0.5 }),
+        text,
+        type: "context",
+    });
+
+    for (const [k, [ask, expected]] of [
+        [question, [id]],
+        [negative, []],
+    ].entries()) {
+        queries.push({
+            category: expected.length > 0 ? "exact" : "abstain",
+            expected,
+            id: `${persona.id}-identifier-${j}-${k}`,
+            persona: persona.id,
+            slice: "identifier",
+            tags: noise({ [16 + (j % 6)]: 1, [COMMON]: 0.5 }),
+            text: ask,
+        });
     }
 }
 
 const fixture = {
     meta: {
-        dimensions: DATED0 + Object.keys(THEMES).length,
+        dimensions: IDENT0 + IDENTIFIERS.length,
         now: NOW,
         today: dayString(NOW),
     },

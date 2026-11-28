@@ -260,6 +260,19 @@ describe("candidates", () => {
         expect(await retrieve({ searchText: `where is ${serial}` })).toEqual([`router serial ${serial}`]);
     });
 
+    it("finds a memory spelling a code another way: digits one by one, letter-digit groups, letter groups spaced", async () => {
+        await seed([
+            { embeddingId: "emb-locker", lastConfirmedAt: 0, memory: "station locker LK 4 7 1 9" },
+            { embeddingId: "emb-robot", lastConfirmedAt: 0, memory: "the robot vacuum is R2-D2" },
+            { embeddingId: "emb-fob", lastConfirmedAt: 0, memory: "the spare fob is ABC DEF 123" },
+            ...filler(CANDIDATE_WINDOW_SIZE + 5),
+        ]);
+
+        expect(await retrieve({ searchText: "what is in LK-4719" })).toEqual(["station locker LK 4 7 1 9"]);
+        expect(await retrieve({ searchText: "where does R2D2 charge" })).toEqual(["the robot vacuum is R2-D2"]);
+        expect(await retrieve({ searchText: "which door does ABC-DEF123 open" })).toEqual(["the spare fob is ABC DEF 123"]);
+    });
+
     it("scores the words of a search past its first 2,000 characters", async () => {
         await seed([{ memory: "descaled the kettle" }]);
 

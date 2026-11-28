@@ -682,7 +682,7 @@ export const readTimePhrase = (text: string): TimePhrase | undefined => {
         return undefined;
     };
     // `from X until Y`, `von Mai bis Juli`, `vom 3. bis 10. Dezember`: one span from X to Y, each read with the question's
-    // tense, never reaching to today as `until` alone does. A bare day before the end takes the end's month and year.
+    // tense, never reaching to today as `until` alone does.
     const rangeAt = (index: number): Read | undefined => {
         const lexicon = ranked.find(({ lexicon: { rangeStarts } }) => rangeStarts.includes(words[index] ?? ""))?.lexicon;
 
