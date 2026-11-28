@@ -16,10 +16,14 @@ const GitHostStep: FC<{ withAction?: boolean }> = ({ withAction = true }) => {
     const host = useDevelopHost();
     // A failed read wins over what the cache still holds: the query does not retry by itself, so the row offers it.
     const failed = host.isError;
+    // A retry keeps `isError` until it answers: the row says it is checking again, and says so if it fails once more.
+    const retrying = failed && host.isFetching;
     const connected = !failed && host.data?.connected === true;
     let statusLabel = t`To do`;
 
-    if (failed) {
+    if (retrying) {
+        statusLabel = t`Checking`;
+    } else if (failed) {
         statusLabel = t`Could not check`;
     } else if (connected) {
         statusLabel = t`Done`;
@@ -29,9 +33,10 @@ const GitHostStep: FC<{ withAction?: boolean }> = ({ withAction = true }) => {
 
     return (
         <SetupStepRow description={t`Connect a Git host to review pull requests here.`} done={connected} statusLabel={statusLabel} title={title}>
-            {failed && (
-                // Said once as it fails, like the other steps' changes: a user already on the page would not see the row change.
-                <span className="sr-only" role="alert">
+            {failed && !retrying && (
+                // Said once as it fails, like the other steps' changes: a user already on the page would not see the row change. A
+                // new alert for each failure, so a retry that fails again is said again.
+                <span className="sr-only" key={host.errorUpdateCount} role="alert">
                     {t`${title} could not be checked.`}
                 </span>
             )}
