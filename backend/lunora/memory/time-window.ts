@@ -232,6 +232,10 @@ const SMALL_NUMBER_RE = /^\d{1,3}$/u;
 const ISO_DAY_RE = /^\d{1,2}$/u;
 /** The day of an ISO date, a time after it or none: `03`, `3`, `03t10` of a pasted `2026-12-03T10:00`. */
 const ISO_DAY_TIME_RE = /^(\d{1,2})(?:t\d{1,2})?$/u;
+/** A part of a timestamp's time after its hour: `00` of `T10:00`, `00z` of `:00Z`, `000z` of `.000Z`, `01` of `+01:00`. */
+const ISO_TIME_PART_RE = /^\d{1,3}z?$/u;
+/** What joins the parts of a timestamp's time: `:`, fractions `.`, and an offset's `+` or `-`. */
+const ISO_TIME_JOINERS = new Set(["+", "-", ".", ":"]);
 const ISO_MONTH_RE = /^(?:0[1-9]|1[0-2])$/u;
 /** Marks that part two times ("May; June 2024"): a semicolon, a question or exclamation mark, a full stop. */
 const PARTING_MARK_RE = /[!.;?]/u;
@@ -291,6 +295,19 @@ const isoAt = (text: string, tokens: Token[], at: number): Read | undefined => {
         return undefined;
     }
 
+    // A pasted timestamp's time is part of the date (`2026-12-03T10:00:00Z`), so a range reads past it to its other end.
+    let size = withDay ? 3 : 2;
+
+    while (
+        withDay &&
+        day!.word.includes("t") &&
+        tokens[at + size] !== undefined &&
+        ISO_TIME_JOINERS.has(text.slice(tokens[at + size - 1]!.end, tokens[at + size]!.start)) &&
+        ISO_TIME_PART_RE.test(tokens[at + size]!.word)
+    ) {
+        size += 1;
+    }
+
     return {
         phrase: {
             ...(dayDigits !== undefined && { day: Number(dayDigits) }),
@@ -299,7 +316,7 @@ const isoAt = (text: string, tokens: Token[], at: number): Read | undefined => {
             tense: undefined,
             year: Number(year!.word),
         },
-        size: withDay ? 3 : 2,
+        size,
     };
 };
 

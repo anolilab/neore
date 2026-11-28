@@ -438,6 +438,11 @@ describe("timeWindowOf", () => {
     });
 
     it("reads two ISO dates of a range from one to the other as one span", () => {
+        // A pasted timestamp's time is part of its date: the range runs from one to the other.
+        expect(windowOf("between 2026-12-03T10:00 and 2026-12-10T12:00")).toEqual(["2026-12-03", "2026-12-10"]);
+        expect(windowOf("from 2026-03-03T09:00 until 2026-03-10T17:00")).toEqual(["2026-03-03", "2026-03-10"]);
+        expect(windowOf("between 2026-12-03T10:00:00Z and 2026-12-10T12:00:00.000+01:00")).toEqual(["2026-12-03", "2026-12-10"]);
+
         for (const text of ["what is on from 2026-12-03 until 2026-12-10", "was steht vom 2026-12-03 bis 2026-12-10 an", "from 2026-12-03 to 2026-12-10"]) {
             expect(windowOf(text), text).toEqual(["2026-12-03", "2026-12-10"]);
         }
