@@ -100,6 +100,20 @@ describe("knowledge search file ids", () => {
         expect(rows).toMatchObject([{ fileId, fileName: "refunds.txt" }]);
     });
 
+    it("finds a Cyrillic word with ё or й by the keyword leg, as the index stores it", async () => {
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("knowledgeChunks", { chunkIndex: 1, content: "Ёж любит йод.", embeddingId: "emb-2", fileId, userId: USER });
+        });
+
+        for (const query of ["ёж", "йод"]) {
+            const rows = await harness.run(
+                async (ctx: any) => await ctx.runQuery(keywordSearchChunks, { knowledgeFileIds: [fileId], limit: 5, query, userId: USER }),
+            );
+
+            expect(rows, query).toMatchObject([{ content: "Ёж любит йод." }]);
+        }
+    });
+
     it("keeps the file id through fusion, alongside the existing fields, once per chunk", () => {
         const chunk = { chunkId: "c1", chunkIndex: 0, content: "Refunds…", fileId: "f1", fileName: "refunds.txt" };
         const other = { chunkId: "c2", chunkIndex: 3, content: "Shipping…", fileId: "f2", fileName: "shipping.txt" };

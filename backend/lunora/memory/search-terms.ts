@@ -3,63 +3,20 @@
  * and a token it scores are the ones the index holds. Pure, no I/O.
  */
 import { extractKeywordTerms } from "../knowledge/hybrid";
-
-// Lunora's analyzer: diacritics dropped, except the breve and diaeresis on a Cyrillic letter (`й`, `ё` stay apart
-// from `и`, `е`); runs of Han, kana and Hangul split into overlapping pairs, as the index stores them.
-const MARKS_RE = /(?<=\p{Script=Cyrillic})[\u{300}-\u{305}\u{307}\u{309}-\u{36F}]|(?<!\p{Script=Cyrillic})[\u{300}-\u{36F}]/gu;
-const NON_ASCII_RE = /[\u{80}-\u{10FFFF}]/u;
-const TOKEN_RE = /[\p{L}\p{N}]+/gu;
-const CJK_RE = /[\p{Script_Extensions=Han}\p{Script_Extensions=Hiragana}\p{Script_Extensions=Katakana}\p{Script_Extensions=Hangul}]/u;
-const CJK_RUN_RE = /[\p{Script_Extensions=Han}\p{Script_Extensions=Hiragana}\p{Script_Extensions=Katakana}\p{Script_Extensions=Hangul}]+/gu;
-const MAX_TOKEN_LENGTH = 256;
-
-const normalize = (text: string): string =>
-    NON_ASCII_RE.test(text) ? text.normalize("NFD").replaceAll(MARKS_RE, "").normalize("NFC").toLowerCase() : text.toLowerCase();
-
-const splitCjk = (token: string): string[] => {
-    const parts: string[] = [];
-    let end = 0;
-
-    for (const run of token.matchAll(CJK_RUN_RE)) {
-        const chars = [...run[0]];
-
-        if (run.index > end) {
-            parts.push(token.slice(end, run.index));
-        }
-
-        end = run.index + run[0].length;
-
-        if (chars.length === 1) {
-            parts.push(run[0]);
-            continue;
-        }
-
-        for (let index = 0; index + 1 < chars.length; index += 1) {
-            parts.push(chars.slice(index, index + 2).join(""));
-        }
-    }
-
-    if (end < token.length) {
-        parts.push(token.slice(end));
-    }
-
-    return parts;
-};
-
-/** The tokens the search index stores for `text`. */
-export const searchTokensOf = (text: string): string[] => {
-    const normalized = normalize(text);
-    const tokens = normalized.match(TOKEN_RE) ?? [];
-
-    return (CJK_RE.test(normalized) ? tokens.flatMap((token) => splitCjk(token)) : tokens).filter((token) => token.length <= MAX_TOKEN_LENGTH);
-};
+import { CJK_RE, foldMarks, MAX_TOKEN_LENGTH, normalizeForSearch, searchTokensOf, TOKEN_RE } from "../lib/search-tokens";
 
 /** A word joined of letters and digits, with `-`, `_`, `.`, `/` or `#` inside, such as `KX-2291` or `E4012`. */
 const CHUNK_RE = /[\p{L}\p{N}]+(?:[-_./#][\p{L}\p{N}]+)*/gu;
 const SEPARATOR_RE = /[-_./#]/gu;
 /** Letters, then digits: `KX-2291`, `E4012`, `ECON-204`. Digits first is an ordinal or a unit (`21st`, `100km`, `1080p`). */
 const LETTERS_THEN_DIGITS_RE = /^\p{L}+[-_./#]?\p{N}/u;
+/**
+ * Several letter groups, then digits: `MX-RTA-4471`, `ABC-DEF123`. Only in capitals, joined by `-`, `_`, `/` or `#`: a
+ * phrase before a number (`state-of-the-art-2024`, `Wi-Fi-6`) is words, and `U.S.A.` an abbreviation.
+ */
+const LETTER_GROUPS_THEN_DIGITS_RE = /^\p{Lu}+(?:[-_/#]\p{Lu}+)+[-_/#]?\p{N}/u;
 const DIGIT_RE = /\p{N}/u;
+const LETTER_RE = /\p{L}/u;
 /** `v2.3` and `B12` are identifiers; `v2` is too short to tell from a word. */
 const MIN_CODE_LENGTH = 3;
 /** Digit groups joined by `-`, `_`, `/` or `#` (`12-345`); a `.` joins a decimal or a date instead. */
@@ -70,7 +27,42 @@ const GROUP_SEPARATOR_RE = /[-_/#]/u;
 const isDateShaped = (groups: string[]): boolean =>
     groups.some((group) => group.length === 4) && groups.every((group) => group.length === 4 || group.length <= 2);
 
+/** Letter groups a code has before its digits at most (`MX-RTA-4471`); more is a phrase (`STATE-OF-THE-ART-2024`). */
+const MAX_LETTER_GROUPS = 3;
+const DIGITS_ONLY_RE = /^\p{N}+$/u;
+/** Month and weekday names, English and German, full and short: `JAN-MAR-2025` and `MO-FR-9` are times, not codes. */
+const CALENDAR_WORDS = new Set(
+    (
+        "jan january januar feb february februar mar march marz apr april may mai jun june juni jul july juli aug august " +
+        "sep sept september oct october okt oktober nov november dec december dez dezember " +
+        "mon monday montag tue tues tuesday dienstag wed wednesday mittwoch thu thur thurs thursday donnerstag " +
+        "fri friday freitag sat saturday samstag sonnabend sun sunday sonntag mo di mi do fr sa so"
+    ).split(" "),
+);
+
+/** `LETTER_GROUPS_THEN_DIGITS_RE`, unless its letter groups are a phrase or a time, or its digits a date (`ABC-DEF-2026-11`). */
+const isLetterGroupsCode = (chunk: string): boolean => {
+    if (!LETTER_GROUPS_THEN_DIGITS_RE.test(chunk)) {
+        return false;
+    }
+
+    const digitsAt = chunk.search(DIGIT_RE);
+    const letterGroups = chunk.slice(0, digitsAt).split(GROUP_SEPARATOR_RE).filter(Boolean);
+    const digitGroups = chunk.slice(digitsAt).split(GROUP_SEPARATOR_RE);
+
+    return (
+        letterGroups.length <= MAX_LETTER_GROUPS &&
+        letterGroups.some((group) => !CALENDAR_WORDS.has(group.toLowerCase())) &&
+        !(digitGroups.length > 1 && digitGroups.every((group) => DIGITS_ONLY_RE.test(group)) && isDateShaped(digitGroups))
+    );
+};
+
+/** Whether a run, as written (its case kept), is an identifier. */
 const isIdentifier = (chunk: string): boolean => {
+    if (isLetterGroupsCode(chunk)) {
+        return true;
+    }
+
     if (chunk.replaceAll(SEPARATOR_RE, "").length >= MIN_CODE_LENGTH && LETTERS_THEN_DIGITS_RE.test(chunk)) {
         return true;
     }
@@ -87,7 +79,8 @@ const isIdentifier = (chunk: string): boolean => {
 /**
  * The identifiers of `text`, each once, as the tokens it splits into: `qz 5508` of `QZ-5508`, `e4012` of `E4012`,
  * `v2 3` of `v2.3`, `12 345` of `12-345`. Two that share a part (`QZ-5508`, `AB-5508`) are two identifiers. An
- * identifier is letters then digits, at least 3 of them, or digit groups joined by a separator. A number alone never is
+ * identifier is letters then digits, at least 3 of them (`R2-D2` too), several letter groups in capitals then digits
+ * (`MX-RTA-4471`), or digit groups joined by a separator. A number alone never is
  * one: a year, a count, a price, a decimal or a date (`2026-11-27`); nor a mix that starts with digits, a time, an
  * ordinal or a unit (`5pm`, `21st`, `100km`).
  */
@@ -144,7 +137,8 @@ const trimmedRun = function* (text: string, index: number): Generator<{ index: n
 const identifiersOf = (text: string): string[][] => {
     const identifiers = new Map<string, string[]>();
 
-    const runs = runsOf(normalize(text));
+    // Runs as written: whether letter groups are capitals decides `LETTER_GROUPS_THEN_DIGITS_RE`.
+    const runs = runsOf(foldMarks(text));
 
     for (const { text: run } of runs) {
         // Any part longer than the index keeps (256 characters) is dropped from the tokens: such a run is no identifier.
@@ -171,10 +165,18 @@ export interface SalientTerm {
     tokens: string[];
 }
 
-/** What matching reads of a memory: its tokens, and the tokens of each run of letters and digits joined by separators. */
+/**
+ * What matching reads of a memory: its tokens, and each stretch of runs of letters and digits (joined by `-`, `_`, `.`,
+ * `/` or `#`) that only whitespace parts, as one string of their letters and digits.
+ */
 export interface TermIndex {
-    /** Each run of letters and digits joined by `-`, `_`, `.`, `/` or `#`: its letters and digits, and whether only whitespace parts it from the run before. */
-    runs: { canonical: string; spaced: boolean }[];
+    stretches: {
+        /** Whether each run holds a digit. */
+        digits: boolean[];
+        /** Where each run ends in `text`, to that run's position. */
+        ends: Map<number, number>;
+        text: string;
+    }[];
     tokens: string[];
 }
 
@@ -184,35 +186,74 @@ const WHITESPACE_RE = /^\s+$/u;
 export const canonicalOf = (tokens: ReadonlyArray<string>): string => tokens.join("");
 
 export const termIndexOf = (text: string): TermIndex => {
-    const normalized = normalize(text);
-    const runs: TermIndex["runs"] = [];
+    const normalized = normalizeForSearch(text);
+    const stretches: TermIndex["stretches"] = [];
     let end = 0;
 
     const pieces = runsOf(normalized);
 
     for (const run of pieces) {
         const canonical = canonicalOf(searchTokensOf(run.text));
+        const stretch = stretches.at(-1);
 
         if (canonical !== "") {
-            runs.push({ canonical, spaced: runs.length > 0 && WHITESPACE_RE.test(normalized.slice(end, run.index)) });
+            if (stretch !== undefined && WHITESPACE_RE.test(normalized.slice(end, run.index))) {
+                stretch.text += canonical;
+                stretch.ends.set(stretch.text.length, stretch.digits.length);
+                stretch.digits.push(DIGIT_RE.test(canonical));
+            } else {
+                stretches.push({ digits: [DIGIT_RE.test(canonical)], ends: new Map([[canonical.length, 0]]), text: canonical });
+            }
         }
 
         end = run.index + run.text.length;
     }
 
-    return { runs, tokens: searchTokensOf(text) };
+    return { stretches, tokens: searchTokensOf(text) };
 };
 
-/** Runs an identifier may be written across with spaces (`QZ 5508`, `ISO 9001 2015`). */
-const MAX_SPACED_RUNS = 4;
+/** Characters a match compared, counted when a caller passes one (the linear bound is tested by it). */
+export interface MatchSteps {
+    steps: number;
+}
+
+/** Runs a code of digits alone may be spelled across with spaces (`12 345`): digits written further apart are a list. */
+const MAX_SPACED_DIGIT_RUNS = 4;
+
+/** For each prefix of `text`, the length of its longest proper prefix that is also its suffix (Knuth-Morris-Pratt). */
+const borderLengths = (text: string, work: MatchSteps | undefined): number[] => {
+    const borders = [0];
+
+    for (let index = 1; index < text.length; index += 1) {
+        let length = borders[index - 1]!;
+
+        while (length > 0 && text[index] !== text[length]) {
+            if (work) {
+                work.steps += 1;
+            }
+
+            length = borders[length - 1]!;
+        }
+
+        if (work) {
+            work.steps += 1;
+        }
+
+        borders.push(text[index] === text[length] ? length + 1 : length);
+    }
+
+    return borders;
+};
 
 /**
  * How often a memory holds a term: a word as a whole token; an identifier as whole runs, joined by spaces only, that
  * spell it, so `QZ-5508` is in `part QZ 5508.` and `QZ5508`, and not in `AB-5508`, `QZ-5508-9000` or `AB/QZ-5508`.
- * Spelled across spaces, it must also end there: a next run with a digit (`QZ 5508 9000`, `QZ 5508 B2`) makes it a
- * longer code.
+ * Spelled across spaces, over as many runs as it takes (`LK 4 7 1 9` holds `LK-4719`; digits alone over at most
+ * four, so `steps 1 2 3 4 5` does not hold `12-345`), it must also end there: a next
+ * run with a digit (`QZ 5508 9000`, `QZ 5508 B2`) makes it a longer code. One pass over each stretch, so a long code
+ * against a long row costs their lengths, not their product.
  */
-export const termCount = (index: TermIndex, term: { code: boolean; tokens: ReadonlyArray<string> }): number => {
+export const termCount = (index: TermIndex, term: { code: boolean; tokens: ReadonlyArray<string> }, work?: MatchSteps): number => {
     if (term.tokens.length === 0) {
         return 0;
     }
@@ -222,30 +263,50 @@ export const termCount = (index: TermIndex, term: { code: boolean; tokens: Reado
     }
 
     const wanted = canonicalOf(term.tokens);
+    const maxRuns = LETTER_RE.test(wanted) ? Infinity : MAX_SPACED_DIGIT_RUNS;
+    const borders = borderLengths(wanted, work);
     let count = 0;
 
-    for (let start = 0; start < index.runs.length; start += 1) {
-        let spelled = "";
+    for (const { digits, ends, text } of index.stretches) {
+        let matched = 0;
 
-        for (let next = start; next < Math.min(index.runs.length, start + MAX_SPACED_RUNS); next += 1) {
-            if (next > start && !index.runs[next]!.spaced) {
-                break;
-            }
-
-            spelled += index.runs[next]!.canonical;
-
-            if (spelled === wanted) {
-                const after = index.runs[next + 1];
-
-                if (next === start || after === undefined || !after.spaced || !DIGIT_RE.test(after.canonical)) {
-                    count += 1;
+        // Code units, as `ends` counts them.
+        for (const [position, char] of text.split("").entries()) {
+            while (matched > 0 && char !== wanted[matched]) {
+                if (work) {
+                    work.steps += 1;
                 }
 
-                break;
+                matched = borders[matched - 1]!;
             }
 
-            if (!wanted.startsWith(spelled)) {
-                break;
+            if (work) {
+                work.steps += 1;
+            }
+
+            if (char === wanted[matched]) {
+                matched += 1;
+            }
+
+            if (matched < wanted.length) {
+                continue;
+            }
+
+            matched = borders[matched - 1]!;
+
+            const start = position + 1 - wanted.length;
+            const last = ends.get(position + 1);
+            // The run before the spelling, which ends where it starts; at 0 the spelling starts the stretch.
+            const before = ends.get(start);
+
+            if (last === undefined || (start > 0 && before === undefined)) {
+                continue;
+            }
+
+            const first = before === undefined ? 0 : before + 1;
+
+            if (last - first < maxRuns && (first === last || digits[last + 1] !== true)) {
+                count += 1;
             }
         }
     }
@@ -281,7 +342,7 @@ export const salientTermsOf = (searchText: string): SalientTerm[] => {
     // An identifier's tokens are the identifier: its letters (`qz`, `hr`) are no words of their own, or a sibling code
     // (`HR-7501` for `HR-9934`) would share them.
     const inCodes = new Set(identifiers.flat());
-    const words = extractKeywordTerms(text, Infinity, searchTokensOf)
+    const words = extractKeywordTerms(text, Infinity)
         .filter((term) => !inCodes.has(term))
         .toSorted((a, b) => Number(DIGIT_RE.test(a)) - Number(DIGIT_RE.test(b)))
         .map((term) => {
