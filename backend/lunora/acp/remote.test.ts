@@ -486,6 +486,26 @@ describe("forkHostThread", () => {
         expect(await fieldOf(result.threadId, "organizationId")).toBe("org-a");
     });
 
+    it("files the fork under the source chat's team", async () => {
+        const { threadId } = await started();
+
+        await run(async (ctx) => {
+            await ctx.db.patch("threads", threadId, { teamId: "team-1" });
+        });
+
+        const result = (await fork(threadId)) as { threadId: string };
+
+        expect(await fieldOf(result.threadId, "teamId")).toBe("team-1");
+    });
+
+    it("leaves a fork of an unteamed chat unteamed", async () => {
+        const { threadId } = await started();
+        const result = (await fork(threadId)) as { threadId: string };
+
+        expect(await fieldOf(threadId, "teamId")).toBeUndefined();
+        expect(await fieldOf(result.threadId, "teamId")).toBeUndefined();
+    });
+
     it("refuses a chat of an organization the caller is not in now, and one whose cap no longer allows an agent on a computer, whichever organization is active", async () => {
         const { threadId } = await started();
 
@@ -1472,16 +1492,18 @@ describe("forkHostThread", () => {
         it("lets only the attempt that took a claim give it back, so a late failure does not clear a retry's claim", async () => {
             const { device, threadId } = await started();
             const first = await begin(threadId, "late");
+            const retryAt = Date.now() + 11 * 60_000;
 
-            vi.setSystemTime(Date.now() + 11 * 60_000);
+            vi.setSystemTime(retryAt);
             await run(async (ctx) => {
                 await ctx.db.patch("devices", device.deviceId, { lastSeenAt: Date.now() });
             });
 
-            // The first attempt's claim lapsed and a retry took the key.
+            // The first attempt's claim lapsed and a retry took the key, at the moment the clock was moved to.
             const retry = await begin(threadId, "late");
 
-            expect(retry.open.claimedAt).toBeGreaterThan(first.open.claimedAt as number);
+            expect(retry.open.claimedAt).toBe(retryAt);
+            expect(retry.open.claimedAt).not.toBe(first.open.claimedAt);
 
             const release = async (claimedAt: unknown) =>
                 await run(

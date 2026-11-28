@@ -136,6 +136,8 @@ export interface StartHostSessionInput {
     projectId?: Id<"projects">;
     /** What the session the new one forks was handed over (`acpSessions.taintedBy`): carried, so a fork never has less warning than its source. */
     taintedBy?: ReadonlyArray<DeviceTaintSource>;
+    /** The team a forked chat belongs to (`threads.teamId`), carried from its source as a switch and a side chat do; no client names it. */
+    teamId?: string;
 }
 
 /**
@@ -254,6 +256,7 @@ export const startHostSessionFor = async (
         ...(project && { projectId: project._id }),
         ...(organizationId && { organizationId }),
         ...(capOrganizationId && { capOrganizationId }),
+        ...(args.teamId && { teamId: args.teamId }),
         runner: "host",
         status: "active",
         tags: ["chat", "host"],
@@ -422,6 +425,8 @@ export const beginHostFork = internalMutation
             ...(organizationId && { organizationId }),
             ...(!organizationId && capOrganizationId && { capOrganizationId }),
             ...(thread.projectId && { projectId: thread.projectId }),
+            // A team's chat forks into the same team, as a side chat and a switch keep the parent's.
+            ...(thread.teamId && { teamId: thread.teamId }),
             // Whatever the source session was handed over stays warned about: the fork carries the whole of its context.
             ...(session.taintedBy !== undefined && session.taintedBy.length > 0 && { taintedBy: session.taintedBy }),
         });
