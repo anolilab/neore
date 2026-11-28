@@ -46,6 +46,7 @@ const { default: ThreadListDock } = await import("./thread-list-dock");
 const { useThreadListUIStore } = await import("./stores/thread-list-ui-store");
 
 const MAC_KEY_SYMBOL = /[⌃⇧⌥⌘]/u;
+const WINDOWS_SEARCH_CHORD = /Ctrl\W*Shift\W*F/u;
 
 describe("ThreadListDock", () => {
     beforeEach(() => {
@@ -85,11 +86,15 @@ describe("ThreadListDock", () => {
         expect(screen.getByText("⌘⇧F")).toBeTruthy();
     });
 
-    it("prints no Mac key symbols elsewhere, where the chord is too long for the hint and stays in the tooltip", () => {
+    it("prints no Mac key symbols elsewhere, where the chord is too long for the hint and stays in the tooltip", async () => {
         vi.spyOn(navigator, "platform", "get").mockReturnValue("Win32");
         render(<ThreadListDock />);
 
         expect(screen.queryByText(MAC_KEY_SYMBOL)).toBeNull();
+
+        await userEvent.setup().hover(screen.getByRole("button", { name: "Search threads" }));
+
+        expect(await screen.findByText(WINDOWS_SEARCH_CHORD, undefined, { timeout: 3000 })).toBeTruthy();
     });
 
     it("names the closed search button for message search when that mode is selected", () => {
