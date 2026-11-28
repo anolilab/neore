@@ -2,7 +2,7 @@
 
 /** The tags field of the prompt form: every control has a name, and typing, pasting and removing keep the tag list in step. */
 import { useAppForm } from "@neore/ui/components/form";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -95,6 +95,25 @@ describe("PromptTagsField", () => {
         expect(texts(current())).toEqual(["gamma"]);
         expect(onSubmit).not.toHaveBeenCalled();
         expect((screen.getByRole("combobox", { name: "Tags" }) as HTMLInputElement).value).toBe("");
+    });
+
+    it("keeps the text while an input method composes it: the Enter that picks a candidate adds no tag", async () => {
+        const user = userEvent.setup();
+
+        render(<Harness initial={[]} onSubmit={() => {}} options={[]} />);
+
+        const input = screen.getByRole("combobox", { name: "Tags" }) as HTMLInputElement;
+
+        await user.type(input, "にほん");
+        // As a browser sends it: still composing, and keyCode 229, the input method's mark.
+        fireEvent.keyDown(input, { isComposing: true, key: "Enter", keyCode: 229, which: 229 });
+
+        expect(current()).toEqual([]);
+        expect(input.value).toBe("にほん");
+
+        await user.type(input, "{Enter}");
+
+        expect(texts(current())).toEqual(["にほん"]);
     });
 
     it("splits pasted text on commas and skips duplicates", async () => {
