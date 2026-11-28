@@ -127,8 +127,12 @@ export const searchPastChats = internalQuery
         const sources = new Map<string, boolean>();
         let lineageReads = 0;
         // Untagged candidates of the current window not judged yet: a walk reads past its own chat's links only while one read
-        // stays for each of them, so chains ahead of a direct copy (one read from its source) cannot spend its read.
+        // stays for each of them, so chains ahead of a direct copy (one read from its source) cannot spend its read. Each
+        // candidate is walked once (`judged`), so its own first read is the one held for it.
         const unjudged = new Set<string>();
+        // Each candidate's outcome in the current window, an unfinished walk included: a chat is walked once however many of
+        // its rows match, so it costs at most what one walk may read.
+        const judged = new Map<string, boolean>();
 
         // A chat judged by itself, with no link read: a tagged or messenger chat by its kind, an import as no source.
         const judgedWithoutLinks = (thread: ThreadDoc): "no" | "yes" | undefined => {
@@ -210,9 +214,20 @@ export const searchPastChats = internalQuery
             return verdict;
         };
         const isTypedSource = async (thread: ThreadDoc): Promise<boolean> => {
+            const known = judged.get(thread._id);
+
+            if (known !== undefined) {
+                return known;
+            }
+
+            // Its own held read is the walk's to spend.
             unjudged.delete(thread._id);
 
-            return (await walkSource(thread, 0)) === "yes";
+            const verdict = (await walkSource(thread, 0)) === "yes";
+
+            judged.set(thread._id, verdict);
+
+            return verdict;
         };
 
         const collect = async (window: number) => {
@@ -248,6 +263,7 @@ export const searchPastChats = internalQuery
             const listable = (thread: ThreadDoc | null): thread is ThreadDoc => listsSentPrompts(thread, userId) && inScope(thread);
 
             unjudged.clear();
+            judged.clear();
 
             // Only a chat holding a row that is no repeat of an earlier listable one keeps a read: a copy of this chat's prompt,
             // or a branch whose every row an earlier listable chat already holds, is dropped by `seen` below unless that earlier

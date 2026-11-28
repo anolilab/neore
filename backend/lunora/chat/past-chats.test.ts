@@ -429,6 +429,44 @@ describe("searchPastChats", () => {
         }
     });
 
+    it("walks a deep chat once however many of its prompts match, so a later direct branch is still judged", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            const current = await harness.run(async (context: any) => {
+                await withMemory(context);
+
+                const here = await insertThread(context, { title: "Today" });
+                const plain = await insertThread(context, { title: "Plain" });
+                let deep: string | undefined;
+
+                // One chat at the end of a chain deeper than the walk follows: a walk of it reads eight links and finds no source.
+                for (let level = 0; level < 9; level += 1) {
+                    deep = await insertUntaggedThread(context, `Deep ${String(level)}`, deep);
+                }
+
+                // Ten different prompts in it, each ranked ahead of the branch below.
+                for (let index = 0; index < 10; index += 1) {
+                    await insertPrompt(context, { createdAt: SENT_AT + index, order: index, text: `Lisbon Lisbon Lisbon ${String(index)}`, threadId: deep! });
+                }
+
+                await insertPrompt(context, {
+                    createdAt: SENT_AT + 20,
+                    text: "Lisbon in a branch of a typed chat, with more words to rank it last",
+                    threadId: await insertUntaggedThread(context, "Direct branch", plain),
+                });
+
+                return here;
+            });
+
+            const { hits } = await searchIn(harness, { query: "Lisbon", threadId: current });
+
+            expect(hits.map((hit) => hit.title)).toStrictEqual(["Direct branch"]);
+        } finally {
+            harness.close();
+        }
+    });
+
     it("keeps a read for a copy whose first twin is in a chat the search may not list", async () => {
         const harness = lunoraTest(schema as never);
 
