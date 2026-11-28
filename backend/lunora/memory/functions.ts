@@ -2357,9 +2357,7 @@ export const searchMemoriesByKeyword = internalQuery
                                 .take(KEYWORD_LOOKUP_LIMIT),
                     ),
                 );
-                const rows = [...new Map(pages.flat().map((row) => [row._id, row])).values()];
-                const complete = pages.every((page) => page.length < KEYWORD_LOOKUP_LIMIT);
-                const lookup = keywordLookupOf(term, rows, { botId: args.botId, includeUserWide: args.includeUserWide }, today, complete);
+                const lookup = keywordLookupOf(term, pages, { botId: args.botId, includeUserWide: args.includeUserWide }, today);
 
                 return { ...lookup, hits: lookup.hits.map((m) => retrievalRowOf(m)) };
             }),

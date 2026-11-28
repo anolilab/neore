@@ -82,7 +82,11 @@ const RetiredRow: FC<RetiredRowProps> = ({ focusOnMount, memory, onBroughtBack }
     }
 
     return (
-        <li className="border-border space-y-1 rounded-md border p-3 text-sm" ref={rowRef} tabIndex={focusOnMount && !memory.canBringBack ? -1 : undefined}>
+        <li
+            className="not-first:border-border/50 space-y-1 rounded-md py-3 text-sm not-first:border-t"
+            ref={rowRef}
+            tabIndex={focusOnMount && !memory.canBringBack ? -1 : undefined}
+        >
             <p className="text-muted-foreground" id={textId}>
                 {memory.canBringBack ? memory.memory : t`Contains only a secret, can't be restored`}
             </p>
@@ -166,7 +170,7 @@ const RetiredPage: FC<RetiredPageProps> = ({ cursor, focusFirst, onBroughtBack, 
     return (
         <>
             {data.page.length > 0 && (
-                <ul className="space-y-2">
+                <ul>
                     {data.page.map((row: RetiredMemoryData) => (
                         <RetiredRow focusOnMount={row._id === focusId} key={row._id} memory={row} onBroughtBack={onBroughtBack} />
                     ))}
@@ -336,7 +340,7 @@ const RetiredMemories: FC<RetiredMemoriesProps> = ({ onBroughtBack, readCount })
             {open && (
                 <div
                     aria-labelledby={`${regionId}-toggle`}
-                    className="focus-visible:ring-ring/30 max-h-96 space-y-2 overflow-y-auto rounded-md outline-none focus-visible:ring-[2px]"
+                    className="focus-visible:ring-ring/30 -mx-2 max-h-96 space-y-2 overflow-y-auto rounded-md px-2 outline-none focus-visible:ring-[2px]"
                     id={regionId}
                     role="region"
                     // A height-limited list a keyboard must be able to scroll, also when no row holds a button.
