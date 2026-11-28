@@ -43,9 +43,9 @@ describe(termCount, () => {
     });
 
     it("matches long codes of repeated letter groups against spaced rows in steps linear in their lengths", () => {
-        // Each code spells `abab…ab<n>`, and each row `AB AB AB …`: every run starts a spelling that holds for 66 runs.
-        const codes = salientTermsOf([1, 2, 3, 4, 5].map((n) => `${"AB-".repeat(66)}${String(n)}`).join(" "));
-        const memory = `${"AB ".repeat(166)}row`;
+        // Each code spells `b2b2…b2<x>`, and the row `B2 B2 B2 …`: every run starts a spelling that holds for 66 runs.
+        const codes = salientTermsOf(["C", "D", "E", "F", "G"].map((end) => `${"B2-".repeat(66)}${end}`).join(" "));
+        const memory = `${"B2 ".repeat(166)}row`;
         const row = termIndexOf(memory);
 
         expect(codes).toHaveLength(5);
@@ -97,6 +97,12 @@ describe(salientTermsOf, () => {
         "by end-of-2023",
         "a Wi-Fi-6 router",
         "my mx-rta-4471",
+        "from JAN-MAR-2025",
+        "open MON-FRI-9",
+        "offen MO-FR-9",
+        "von MÄRZ-APRIL-2025",
+        "a STATE-OF-THE-ART-2024 build",
+        "since ABC-DEF-2026-11",
         "3 times",
         "parcel 77314",
         "budget is 15000",
@@ -130,6 +136,11 @@ describe(salientTermsOf, () => {
         ["fuse kit MX-RTA-4471", "mxrta4471"],
         ["part ABC-DEF-123", "abcdef123"],
         ["part ABC-DEF123", "abcdef123"],
+        ["ticket JIRA-1234", "jira1234"],
+        ["locker LK-4719", "lk4719"],
+        ["kit MX-RTA-2025", "mxrta2025"],
+        ["kit ABC-DEF-GHI-12", "abcdefghi12"],
+        ["kit MX-JAN-12", "mxjan12"],
         ["robot R2D2", "r2d2"],
         ["robot R2-D2", "r2d2"],
     ])("reads %s as an identifier", (searchText, term) => {

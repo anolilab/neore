@@ -27,9 +27,39 @@ const GROUP_SEPARATOR_RE = /[-_/#]/u;
 const isDateShaped = (groups: string[]): boolean =>
     groups.some((group) => group.length === 4) && groups.every((group) => group.length === 4 || group.length <= 2);
 
+/** Letter groups a code has before its digits at most (`MX-RTA-4471`); more is a phrase (`STATE-OF-THE-ART-2024`). */
+const MAX_LETTER_GROUPS = 3;
+const DIGITS_ONLY_RE = /^\p{N}+$/u;
+/** Month and weekday names, English and German, full and short: `JAN-MAR-2025` and `MO-FR-9` are times, not codes. */
+const CALENDAR_WORDS = new Set(
+    (
+        "jan january januar feb february februar mar march marz apr april may mai jun june juni jul july juli aug august " +
+        "sep sept september oct october okt oktober nov november dec december dez dezember " +
+        "mon monday montag tue tues tuesday dienstag wed wednesday mittwoch thu thur thurs thursday donnerstag " +
+        "fri friday freitag sat saturday samstag sonnabend sun sunday sonntag mo di mi do fr sa so"
+    ).split(" "),
+);
+
+/** `LETTER_GROUPS_THEN_DIGITS_RE`, unless its letter groups are a phrase or a time, or its digits a date (`ABC-DEF-2026-11`). */
+const isLetterGroupsCode = (chunk: string): boolean => {
+    if (!LETTER_GROUPS_THEN_DIGITS_RE.test(chunk)) {
+        return false;
+    }
+
+    const digitsAt = chunk.search(DIGIT_RE);
+    const letterGroups = chunk.slice(0, digitsAt).split(GROUP_SEPARATOR_RE).filter(Boolean);
+    const digitGroups = chunk.slice(digitsAt).split(GROUP_SEPARATOR_RE);
+
+    return (
+        letterGroups.length <= MAX_LETTER_GROUPS &&
+        letterGroups.some((group) => !CALENDAR_WORDS.has(group.toLowerCase())) &&
+        !(digitGroups.length > 1 && digitGroups.every((group) => DIGITS_ONLY_RE.test(group)) && isDateShaped(digitGroups))
+    );
+};
+
 /** Whether a run, as written (its case kept), is an identifier. */
 const isIdentifier = (chunk: string): boolean => {
-    if (LETTER_GROUPS_THEN_DIGITS_RE.test(chunk)) {
+    if (isLetterGroupsCode(chunk)) {
         return true;
     }
 
