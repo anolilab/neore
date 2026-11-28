@@ -186,7 +186,7 @@ const UpdateFieldCard = ({
                             </form.AppField>
                         )}
                         {type !== "boolean" && (
-                            <SettingsFieldRow description={description} instructions={instructions} title={label}>
+                            <SettingsFieldRow description={description} title={label}>
                                 {isPending ? (
                                     <Skeleton className={cn("h-9 w-full", classNames?.skeleton)} />
                                 ) : (
@@ -208,6 +208,9 @@ const UpdateFieldCard = ({
                                                         value={field.state.value as string}
                                                     />
                                                 </field.FormControl>
+                                                {instructions !== undefined && (
+                                                    <field.FormDescription className="text-xs">{instructions}</field.FormDescription>
+                                                )}
 
                                                 <field.FormMessage className={classNames?.error} />
                                             </field.FormItem>
