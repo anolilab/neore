@@ -41,7 +41,7 @@ export const createLineageJudge = (graph: LineageGraph, budget: number) => {
     const exact = new Map<string, number>();
     // A chat's distance is known to be more than this many reads.
     const above = new Map<string, number>();
-    // A candidate chat's outcome: listed or not. A chat the budget cut short lists nothing.
+    // A candidate chat's outcome: listed or not. A chat the budget cut short lists nothing once the depth cap is reached.
     const verdicts = new Map<string, boolean>();
     let reads = 0;
 
@@ -116,13 +116,15 @@ export const createLineageJudge = (graph: LineageGraph, budget: number) => {
         return "over";
     };
 
-    // Judges the chat as far as `limit` reads; settles its verdict once known, or once the depth or the budget ends it.
+    // Judges the chat as far as `limit` reads; settles its verdict once known, or at the depth cap. A refused read leaves it
+    // open below the cap, as a chain longer than `limit` does: a deeper level may prove it through a parent whose links are
+    // already read. At the cap a chat still open lists nothing (fail closed).
     const judge = async (threadId: string, limit: number): Promise<void> => {
         const found = await within(threadId, limit);
 
         if (typeof found === "number") {
             verdicts.set(threadId, found <= PAST_CHAT_LINEAGE_DEPTH);
-        } else if (found === "budget" || limit >= PAST_CHAT_LINEAGE_DEPTH) {
+        } else if (limit >= PAST_CHAT_LINEAGE_DEPTH) {
             verdicts.set(threadId, false);
         }
     };

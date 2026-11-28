@@ -48,7 +48,9 @@ const caseOf = (seed: number): Case => {
         const roll = next();
         const kind = KINDS.find(([, below]) => roll < below)?.[0] ?? "untagged";
         // Mostly a chain to the chat just before, so some chains run past the depth cap; sometimes a link to any earlier one.
-        const parents = kind === "untagged" && index > 0 ? [next() < 0.7 ? index - 1 : pick(index), ...(next() < 0.1 ? [pick(index)] : [])] : [];
+        // Copy links to two or three chats too, so a chat may be proved through one parent while another is cut short.
+        const extra = next() < 0.35 ? 1 + pick(2) : 0;
+        const parents = kind === "untagged" && index > 0 ? [next() < 0.7 ? index - 1 : pick(index), ...Array.from({ length: extra }, () => pick(index))] : [];
 
         chats.push({ kind, listable: next() > 0.1, parents });
     }
@@ -88,8 +90,11 @@ const graphOf = (chats: ReadonlyArray<Chat>): LineageGraph => {
     };
 };
 
-/** What the search should list, from the whole graph at once: each chat's distance to a source, then the first rows in order. */
-const oracle = ({ chats, rows, taken, wanted }: Case): number[] => {
+/**
+ * What the search should list, from the whole graph at once: each chat's distance to a source, then the first rows in order.
+ * With `read`, from only the chats whose links were read: any other untagged chat counts as no source.
+ */
+const oracle = ({ chats, rows, taken, wanted }: Case, read?: ReadonlySet<string>): number[] => {
     const distances = new Map<number, number>();
     const distance = (index: number): number => {
         const known = distances.get(index);
@@ -103,7 +108,7 @@ const oracle = ({ chats, rows, taken, wanted }: Case): number[] => {
 
         if (chat.kind === "typed") {
             found = 0;
-        } else if (chat.kind === "untagged") {
+        } else if (chat.kind === "untagged" && (read === undefined || read.has(`t${String(index)}`))) {
             found = 1 + Math.min(Infinity, ...chat.parents.filter((parent) => chats[parent]!.listable).map((parent) => distance(parent)));
         }
 
@@ -157,6 +162,60 @@ describe("createLineageJudge", () => {
 
         // Enough of the cases fit for the check to mean something.
         expect(fitted).toBeGreaterThan(100);
+    });
+
+    it("lists, whatever the budget, every chat that the links it read prove a source", async () => {
+        for (let seed = 1; seed <= 1500; seed += 1) {
+            const sample = caseOf(seed);
+            const read = new Set<string>();
+            const graph = graphOf(sample.chats);
+            const judge = createLineageJudge(
+                {
+                    ...graph,
+                    readParents: async (threadId) => {
+                        read.add(threadId);
+
+                        return await graph.readParents(threadId);
+                    },
+                },
+                sample.budget,
+            );
+            const chosen = await judge.select(sample.rows, sample.taken, sample.wanted);
+
+            expect(chosen, `seed ${String(seed)}`).toStrictEqual(oracle(sample, read));
+        }
+    });
+
+    it("proves a chat through a parent whose chain is already read when another parent's read is refused", async () => {
+        // A copies both U and B; B copies C, which E's walk read first; C copies T, a typed chat. The budget runs out on U.
+        const chats: Record<string, { parents: string[]; typed?: true }> = {
+            A: { parents: ["B", "U"] },
+            B: { parents: ["C"] },
+            C: { parents: ["T"] },
+            E: { parents: ["C"] },
+            T: { parents: [], typed: true },
+            U: { parents: ["V"] },
+            V: { parents: [] },
+        };
+        const judge = createLineageJudge(
+            {
+                judgedWithoutLinks: (threadId) => (chats[threadId]?.typed ? "yes" : undefined),
+                readParents: async (threadId) => chats[threadId]!.parents,
+            },
+            4,
+        );
+
+        await expect(
+            judge.select(
+                [
+                    { key: "e", threadId: "E" },
+                    { key: "a", threadId: "A" },
+                ],
+                new Set(),
+                5,
+            ),
+        ).resolves.toStrictEqual([0, 1]);
+        expect(judge.reads()).toBe(4);
     });
 
     it("reads each chat's links at most once, however many rows and windows reach it", async () => {
