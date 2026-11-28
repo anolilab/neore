@@ -21399,7 +21399,7 @@ msgstr "memórias"
 msgid "Memories"
 msgstr "Memórias"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:336
+#: src/features/settings/components/personalization/retired-memories.tsx:345
 msgid "Memories the AI stopped using, and why. Bring one back to use it again."
 msgstr "Memórias que a IA deixou de usar, e por quê. Recupere uma para que volte a ser usada."
 
@@ -29674,7 +29674,7 @@ msgstr "Período de retenção atualizado para {hours} horas"
 msgid "Retired (reason not recorded)"
 msgstr "Retirada (motivo não registrado)"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:328
+#: src/features/settings/components/personalization/retired-memories.tsx:329
 msgid "Retired memories"
 msgstr "Memórias retiradas"
 

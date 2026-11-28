@@ -21399,7 +21399,7 @@ msgstr "wspomnienia"
 msgid "Memories"
 msgstr "Wspomnienia"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:336
+#: src/features/settings/components/personalization/retired-memories.tsx:345
 msgid "Memories the AI stopped using, and why. Bring one back to use it again."
 msgstr "Wspomnienia, których AI już nie używa, i powód. Przywróć jedno, aby znów było używane."
 
@@ -29674,7 +29674,7 @@ msgstr "Zmieniono okres przechowywania na {hours} godz."
 msgid "Retired (reason not recorded)"
 msgstr "Wycofane (powód nie został zapisany)"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:328
+#: src/features/settings/components/personalization/retired-memories.tsx:329
 msgid "Retired memories"
 msgstr "Wycofane wspomnienia"
 

@@ -330,7 +330,7 @@ describe("bringBackMemory", () => {
         expect(back).toMatchObject({ retiredReason: "brought_back_over", supersededBy: second });
     });
 
-    it("follows the chain to the current version: A, revised to B, then to C, shows C, and bringing A back retires C", async () => {
+    it("follows the chain to the current version for its text, and swaps only across one link: A to B to C", async () => {
         const c = await active("lives in Lisbon");
         const b = await retired("lives in Porto", 2000, { by: c, reason: "revised" });
         const a = await retired("lives in Braga", 1000, { by: b, reason: "revised" });
@@ -338,15 +338,35 @@ describe("bringBackMemory", () => {
         const { page } = await list();
         const [forB, forA] = page;
 
-        expect(forA).toMatchObject({ _id: a, replacesCurrent: true, successor: "lives in Lisbon" });
+        expect(forA).toMatchObject({ _id: a, replacesCurrent: false, successor: "lives in Lisbon" });
         expect(forB).toMatchObject({ _id: b, replacesCurrent: true, successor: "lives in Lisbon" });
 
         await as(OWNER).mutation(bringBackMemory as never, { memoryId: a } as never);
 
-        const [rowC, rowB] = await Promise.all([rowOf(c), rowOf(b)]);
+        const [rowA, rowB, rowC] = await Promise.all([rowOf(a), rowOf(b), rowOf(c)]);
 
-        expect(rowC).toMatchObject({ retiredReason: "brought_back_over", supersededBy: a });
+        expect(rowA?.supersededBy).toBeUndefined();
         expect(rowB?.supersededBy).toBe(c);
+        expect(rowC?.supersededBy).toBeUndefined();
+    });
+
+    it("keeps both versions when a fact was added mid-chain in place: A to B (an import adds to B) to C", async () => {
+        const c = await active("lives in Lisbon and has a dog");
+        const b = await retired("lives in Lisbon and has a dog", 2000, { by: c, reason: "revised" });
+        const a = await retired("lives in Porto", 1000, { by: b, reason: "revised" });
+
+        // The import's addition to B left no mark: B's update time was overwritten when B itself was retired.
+        const { page } = await list();
+
+        expect(page.find((row) => row._id === a)?.replacesCurrent).toBe(false);
+
+        await as(OWNER).mutation(bringBackMemory as never, { memoryId: a } as never);
+
+        const [rowA, rowC] = await Promise.all([rowOf(a), rowOf(c)]);
+
+        expect(rowA?.supersededBy).toBeUndefined();
+        expect(rowC).toMatchObject({ memory: "lives in Lisbon and has a dog" });
+        expect(rowC?.supersededBy).toBeUndefined();
     });
 
     it("drops a past end date, so the next reflection does not expire it again", async () => {
@@ -463,7 +483,7 @@ describe("bringBackMemory", () => {
         expect(rowD?.supersededBy).toBe(c);
     });
 
-    it("counts cached links against the chain limit, so the list and the bring-back agree: A0 to A21", async () => {
+    it("counts cached links against the chain limit for the current version's text: A0 to A21", async () => {
         // A21 is current; A0 is 21 links from it, A1 exactly 20. Newest first, so the list reads A20 down to A0 and A0
         // reaches A21 through the walks cached for the rows above it.
         const ids: Id<"memories">[] = [await active("lives in city 21")];
@@ -475,24 +495,19 @@ describe("bringBackMemory", () => {
         const [a0, a1] = ids;
         const { page } = await list(OWNER, null, 50);
 
-        expect(page.find((row) => row._id === a0)).toMatchObject({ replacesCurrent: false });
         expect(page.find((row) => row._id === a0)?.successor).toBeUndefined();
-        expect(page.find((row) => row._id === a1)).toMatchObject({ replacesCurrent: true, successor: "lives in city 21" });
-
-        await as(OWNER).mutation(bringBackMemory as never, { memoryId: a0 } as never);
-
-        const afterA0 = await rowOf(ids[21] as Id<"memories">);
-
-        expect(afterA0?.supersededBy).toBeUndefined();
+        expect(page.find((row) => row._id === a1)).toMatchObject({ replacesCurrent: false, successor: "lives in city 21" });
+        // Only the row one link from the current version swaps.
+        expect(page.find((row) => row._id === ids[20])?.replacesCurrent).toBe(true);
 
         await as(OWNER).mutation(bringBackMemory as never, { memoryId: a1 } as never);
 
-        const afterA1 = await rowOf(ids[21] as Id<"memories">);
+        const current = await rowOf(ids[21] as Id<"memories">);
 
-        expect(afterA1).toMatchObject({ retiredReason: "brought_back_over", supersededBy: a1 });
+        expect(current?.supersededBy).toBeUndefined();
     });
 
-    it("keeps a 20-link row eligible when the list walks the 21-link row first", async () => {
+    it("keeps a 20-link row's current version when the list walks the 21-link row first", async () => {
         // A0 is the newest retirement this time, so the list walks A0 (past the limit) before A1 (exactly 20 links).
         const ids: Id<"memories">[] = [await active("lives in town 21")];
 
@@ -504,14 +519,8 @@ describe("bringBackMemory", () => {
         const { page } = await list(OWNER, null, 50);
 
         expect(page[0]?._id).toBe(a0);
-        expect(page[0]?.replacesCurrent).toBe(false);
-        expect(page.find((row) => row._id === a1)).toMatchObject({ replacesCurrent: true, successor: "lives in town 21" });
-
-        await as(OWNER).mutation(bringBackMemory as never, { memoryId: a1 } as never);
-
-        const replaced = await rowOf(ids[21] as Id<"memories">);
-
-        expect(replaced).toMatchObject({ retiredReason: "brought_back_over", supersededBy: a1 });
+        expect(page[0]?.successor).toBeUndefined();
+        expect(page.find((row) => row._id === a1)?.successor).toBe("lives in town 21");
     });
 
     it("keeps the current version when a fact was merged into a version mid-chain: A to B (D merged in) to C", async () => {
@@ -616,33 +625,29 @@ describe("bringBackMemory", () => {
     });
 
     it("marks a row past the page's link budget as maybe replacing, and its bring-back still swaps", async () => {
-        // 50 rows on one page, each five links from its own current version: 250 links, past the page's 200.
-        let last: { current: Id<"memories">; row: Id<"memories"> } | undefined;
-
-        for (let chain = 0; chain < 50; chain += 1) {
-            const current = await active(`fact ${String(chain)} now`);
-            let by = current;
+        // 40 rows, each five links from its own current version, spend the page's 200 before the one-link row after them.
+        for (let chain = 0; chain < 40; chain += 1) {
+            let by = await active(`fact ${String(chain)} now`);
 
             for (let link = 0; link < 4; link += 1) {
                 by = await retired(`fact ${String(chain)} link ${String(link)}`, 100 + chain * 4 + link, { by, reason: "revised" });
             }
 
-            const row = await retired(`fact ${String(chain)} first`, 10_000 - chain, { by, reason: "revised" });
-
-            last = { current, row };
+            await retired(`fact ${String(chain)} first`, 10_000 - chain, { by, reason: "revised" });
         }
 
+        const current = await active("last fact now");
+        const row = await retired("last fact first", 5000, { by: current, reason: "revised" });
         const { page } = await list(OWNER, null, 50);
 
-        expect(page[0]?.replacesCurrent).toBe(true);
-        expect(page.at(-1)).toMatchObject({ _id: last?.row, replacesCurrent: "unknown" });
-        expect(page.at(-1)?.successor).toBeUndefined();
+        expect(page.find((entry) => entry._id === row)).toMatchObject({ replacesCurrent: "unknown" });
+        expect(page.find((entry) => entry._id === row)?.successor).toBeUndefined();
 
-        await as(OWNER).mutation(bringBackMemory as never, { memoryId: last?.row } as never);
+        await as(OWNER).mutation(bringBackMemory as never, { memoryId: row } as never);
 
-        const replaced = await rowOf(last?.current as Id<"memories">);
+        const replaced = await rowOf(current);
 
-        expect(replaced).toMatchObject({ retiredReason: "brought_back_over", supersededBy: last?.row });
+        expect(replaced).toMatchObject({ retiredReason: "brought_back_over", supersededBy: row });
     });
 
     it("saves nothing of a compression when a source was brought back while it was written", async () => {

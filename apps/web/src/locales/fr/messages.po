@@ -21399,7 +21399,7 @@ msgstr "souvenirs"
 msgid "Memories"
 msgstr "Souvenirs"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:336
+#: src/features/settings/components/personalization/retired-memories.tsx:345
 msgid "Memories the AI stopped using, and why. Bring one back to use it again."
 msgstr "Les souvenirs que l’IA n’utilise plus, et pourquoi. Rétablissez-en un pour qu’elle l’utilise à nouveau."
 
@@ -29674,7 +29674,7 @@ msgstr "Durée de conservation mise à jour : {hours} heures"
 msgid "Retired (reason not recorded)"
 msgstr "Retiré (raison non enregistrée)"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:328
+#: src/features/settings/components/personalization/retired-memories.tsx:329
 msgid "Retired memories"
 msgstr "Souvenirs retirés"
 

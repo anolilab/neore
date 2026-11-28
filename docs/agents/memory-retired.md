@@ -41,23 +41,18 @@ How a memory stops being current, and how the person brings it back (`backend/lu
   nothing when only a secret is left. Rows of a page that share a chain
   read it once (`successorCache`). A chain that ends at a row retired by itself, leaves the caller's rows, loops or
   reaches a deleted row has none: no text, no swap.
-- **Swap** (`replacesSuccessor`): only when every link from the row to the current version is another version of the
-  same fact (`revised`, `contradicted`, `brought_back_over`). Bringing it back says that version is wrong, so the
-  current version is retired in the same write as `brought_back_over`, pointing at the brought-back row; bringing that
-  one back swaps them again, so exactly one version is current after each step. Only while the current version is the
-  caller's own active, unpinned row in the same scope; a pinned one stays, and both are current. A merge, promotion,
-  compression or duplicate anywhere on the way protects instead (A revised to B, B merged into M: M stays), and so
-  does a current version that absorbed another row's fact (`holdsOtherFacts`: one indexed read of the rows retired into
-  it, at most 50; a merge or promotion into it, a reason not recorded, or 50 rows means it holds other facts, so A
-  revised to C, then D merged into C, keeps C active beside A). Every version after the brought-back row on its chain
-  is checked the same way, one indexed read each within the 20-link limit and cached per page, so a fact merged into
-  a version mid-chain (A → B, D merged into B, B revised to C) keeps C too. So does a current version rewritten in
-  place after the link into it (an import merge, an extraction UPDATE, a reflection patch or an edit: its `updatedAt`
-  is later than the link's `retiredAt`, or either is unknown). Only the current version is compared: a version mid-chain
-  had its `updatedAt` overwritten when it was itself retired. Each absorption read is charged to the page's link budget,
-  and a row whose reads run out is `replacesCurrent: "unknown"` and swaps nothing from the list's word; one row's own
-  walk (the bring-back) has room for its 20 links and one read per version. The list's
-  `replacesCurrent` says which rows swap, and the button reads "Bring back (replaces the current version)".
+- **Swap** (`replacesSuccessor`): only when the row links straight to the current version (one link) with a same-fact
+  reason (`revised`, `contradicted`, `brought_back_over`). Bringing it back says that version is wrong, so it is
+  retired in the same write as `brought_back_over`, pointing at the brought-back row; bringing that one back swaps
+  them again, so exactly one version is current after each step. Only while the current version is the caller's own
+  active, unpinned row in the same scope, was not rewritten after the link into it (`updatedAt` later than the link's
+  `retiredAt`, or either unknown: an import merge, an extraction UPDATE, a reflection patch or an edit), and absorbed
+  no other row's fact (`holdsOtherFacts`: one indexed read of the rows retired into it, at most 50, charged to the
+  page's budget; a merge or promotion into it, a reason not recorded, 50 rows or a spent budget counts as absorbed).
+  A longer chain never swaps: a version mid-chain may have taken a fact in place and handed it on, and its own
+  `updatedAt` was overwritten when it was itself retired, so A → B (an import adds to B) → C keeps C active beside A.
+  The list's `replacesCurrent` follows the same rule, and the button reads "Bring back (replaces the current
+  version)".
 - **Secret-only rows**: a row whose text redacts to nothing is listed with `canBringBack: false` and no text ("Contains
   only a secret, can't be restored"), and `bringBackMemory` refuses it.
 - **Protect**: a merged, compressed, expired, decayed or duplicate row's successor holds other facts too and stays

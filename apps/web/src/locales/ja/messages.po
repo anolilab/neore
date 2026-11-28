@@ -21399,7 +21399,7 @@ msgstr "メモリ"
 msgid "Memories"
 msgstr "メモリ"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:336
+#: src/features/settings/components/personalization/retired-memories.tsx:345
 msgid "Memories the AI stopped using, and why. Bring one back to use it again."
 msgstr "AI が使わなくなったメモリとその理由です。元に戻すと再び使われます。"
 
@@ -29674,7 +29674,7 @@ msgstr "保持期間を {hours} 時間に更新しました"
 msgid "Retired (reason not recorded)"
 msgstr "使用停止（理由は記録されていません）"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:328
+#: src/features/settings/components/personalization/retired-memories.tsx:329
 msgid "Retired memories"
 msgstr "使われなくなったメモリ"
 

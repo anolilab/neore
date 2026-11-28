@@ -314,7 +314,8 @@ const RetiredMemories: FC<RetiredMemoriesProps> = ({ onBroughtBack, readCount })
     };
 
     return (
-        <section aria-labelledby={`${regionId}-toggle`} className="space-y-2">
+        // The list below is the named region; the section only groups it with its toggle.
+        <section className="space-y-2">
             <Button
                 aria-controls={regionId}
                 aria-expanded={open}
@@ -332,7 +333,15 @@ const RetiredMemories: FC<RetiredMemoriesProps> = ({ onBroughtBack, readCount })
                 {announcement}
             </span>
             {open && (
-                <div className="max-h-96 space-y-2 overflow-y-auto" id={regionId}>
+                <div
+                    aria-labelledby={`${regionId}-toggle`}
+                    className="focus-visible:ring-ring/30 max-h-96 space-y-2 overflow-y-auto rounded-md outline-none focus-visible:ring-[2px]"
+                    id={regionId}
+                    role="region"
+                    // A height-limited list a keyboard must be able to scroll, also when no row holds a button.
+                    // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrollable region takes focus to be scrolled by keyboard
+                    tabIndex={0}
+                >
                     <p className="text-muted-foreground text-xs">{t`Memories the AI stopped using, and why. Bring one back to use it again.`}</p>
                     <RetiredPages key={`${String(readCount)}:${String(broughtBack)}`} onBroughtBack={handleBroughtBack} />
                 </div>

@@ -206,31 +206,22 @@ export const currentSuccessor = async (
         return NO_SUCCESSOR;
     }
 
-    // Whether a version after each row walked (nearest the current version first) holds a fact beyond this one: the
-    // current version changed in place or absorbed a row, or a version mid-chain absorbed one (A → B, D merged into B,
-    // B → C keeps C). Read before anything is cached: a budget that runs out here leaves the whole walk unknown.
-    const nearestFirst = walked.toReversed();
-    const absorbedAfter: boolean[] = [];
+    // Whether the current version holds a fact beyond this one: changed in place after the link into it, or absorbed
+    // another row. Only the row one link from it can swap (`replacesSuccessor`), so only that row's result needs it.
+    // Read before anything is cached: a budget that runs out here leaves the whole walk unknown.
+    let currentHoldsOtherFacts = false;
 
-    if (found.current) {
-        let absorbed: boolean | "unknown" =
-            reachedCached === undefined
-                ? changedInPlace || (await holdsOtherFacts(ctx, found.current._id, userId, cache))
-                : found.holdsOtherFacts === true || (await holdsOtherFacts(ctx, reachedCached, userId, cache));
+    if (found.current && reachedCached === undefined) {
+        const absorbed = changedInPlace || (await holdsOtherFacts(ctx, found.current._id, userId, cache));
 
-        for (const [index, walkedRow] of nearestFirst.entries()) {
-            if (absorbed === "unknown") {
-                return { current: null, cut: true, links: 0, sameFact: false };
-            }
-
-            absorbedAfter.push(absorbed);
-
-            // One indexed read per version, only while a farther row of this walk still needs it.
-            if (index < nearestFirst.length - 1 && !absorbed) {
-                absorbed = await holdsOtherFacts(ctx, walkedRow._id, userId, cache);
-            }
+        if (absorbed === "unknown") {
+            return { current: null, cut: true, links: 0, sameFact: false };
         }
+
+        currentHoldsOtherFacts = absorbed;
     }
+
+    const nearestFirst = walked.toReversed();
 
     // Each row walked adds its own link to the result. A row farther than SUCCESSOR_HOPS links has no current version,
     // however its chain was read.
@@ -242,9 +233,8 @@ export const currentSuccessor = async (
             found.current !== null && links > SUCCESSOR_HOPS
                 ? { ...NO_SUCCESSOR, links }
                 : {
-                      // Absorption only grows nearer the restored row, so a flag set further on is never cleared here.
                       ...found,
-                      ...(absorbedAfter[index] === true && { holdsOtherFacts: true as const }),
+                      ...(index === 0 && currentHoldsOtherFacts && { holdsOtherFacts: true as const }),
                       links,
                       sameFact: found.sameFact && reason !== undefined && SWAP_REASONS.has(reason),
                   };
@@ -255,14 +245,16 @@ export const currentSuccessor = async (
 };
 
 /**
- * Whether bringing `row` back retires the current version of its fact in its place: only when every link on the way
- * was another version of the same fact (a revision, a contradiction, or the person bringing the other version back
- * earlier), so the person keeps the one version they chose. The current version must be their own active, unpinned
- * row in the same scope, and must not have absorbed another row's fact (`holdsOtherFacts`: A revised to C, then D merged
- * into C, keeps C). A merge, a promotion, a compression, an expiry, a decay or a duplicate anywhere on the way keeps it
- * too: it holds other facts.
+ * Whether bringing `row` back retires the current version of its fact in its place: only when the row links straight to
+ * it and that link is another version of the same fact (a revision, a contradiction, or the person bringing the other
+ * version back earlier), so the person keeps the one version they chose. The current version must be their own active,
+ * unpinned row in the same scope, unchanged since the link, and must not have absorbed another row's fact
+ * (`holdsOtherFacts`: A revised to C, then D merged into C, keeps C). Any other case keeps both active.
  */
 export const replacesSuccessor = (row: Doc<"memories">, path: SuccessorPath, userId: string): path is SuccessorPath & { current: Doc<"memories"> } =>
+    // One link only: a version mid-chain may have taken a fact in place (an import, an extraction UPDATE) and handed it
+    // on, and its own record of that was overwritten when it was retired. A longer chain keeps both versions active.
+    path.links === 1 &&
     path.sameFact &&
     path.holdsOtherFacts !== true &&
     path.current !== null &&

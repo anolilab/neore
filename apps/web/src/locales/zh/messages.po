@@ -21399,7 +21399,7 @@ msgstr "记忆"
 msgid "Memories"
 msgstr "记忆"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:336
+#: src/features/settings/components/personalization/retired-memories.tsx:345
 msgid "Memories the AI stopped using, and why. Bring one back to use it again."
 msgstr "AI 不再使用的记忆及其原因。恢复后即可再次使用。"
 
@@ -29674,7 +29674,7 @@ msgstr "保留时长已更新为 {hours} 小时"
 msgid "Retired (reason not recorded)"
 msgstr "已停用（未记录原因）"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:328
+#: src/features/settings/components/personalization/retired-memories.tsx:329
 msgid "Retired memories"
 msgstr "已停用的记忆"
 

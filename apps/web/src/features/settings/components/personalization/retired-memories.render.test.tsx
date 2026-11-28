@@ -141,6 +141,18 @@ describe("RetiredMemories", () => {
         expect(screen.getByRole("button", { name: "Bring back" })).toBeTruthy();
     });
 
+    it("lets a keyboard scroll the list: the region is named by the section and takes focus", async () => {
+        renderList();
+        fireEvent.click(screen.getByRole("button", { name: RETIRED_HEADING }));
+
+        const region = await screen.findByRole("region", { name: RETIRED_HEADING });
+
+        region.focus();
+
+        // eslint-disable-next-line testing-library/no-node-access -- that the region takes keyboard focus is what this asserts
+        expect(document.activeElement).toBe(region);
+    });
+
     it("describes each Bring back button by its own memory's text", async () => {
         renderList();
         fireEvent.click(screen.getByRole("button", { name: RETIRED_HEADING }));
