@@ -411,6 +411,9 @@ describe("timeWindowOf", () => {
         ["from November to February", ["2026-11-01", "2027-02-28"]],
         ["what is planned from March to May 2027", ["2027-03-01", "2027-05-31"]],
         ["von November bis Februar", ["2026-11-01", "2027-02-28"]],
+        // A year after a bare end day is the start's too.
+        ["what did I do from March 3 to 10, 2024", ["2024-03-03", "2024-03-10"]],
+        ["was war vom 3. bis 10. März 2024", ["2024-03-03", "2024-03-10"]],
         // `until` alone still runs from today, and `from` alone is a lead.
         ["until March 10", [TODAY, "2027-03-10"]],
         ["what did I do from May", ["2026-05-01", "2026-05-31"]],

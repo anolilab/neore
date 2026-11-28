@@ -701,7 +701,11 @@ export const readTimePhrase = (text: string): TimePhrase | undefined => {
         }
 
         if (toDay !== undefined && isTime(from) && from.phrase.kind === "date" && from.phrase.day !== undefined) {
-            return { phrase: { from: from.phrase, kind: "between", to: { ...from.phrase, day: toDay } }, size: toAt - index + 1 };
+            // A year after the end is the start's too, when it names none: `from March 3 to 10, 2024`.
+            const endYear = joinedThrough(toAt, toAt + 1) ? yearOf(words[toAt + 1]) : undefined;
+            const start = endYear !== undefined && from.phrase.year === undefined ? { ...from.phrase, year: endYear, yearShift: undefined } : from.phrase;
+
+            return { phrase: { from: start, kind: "between", to: { ...start, day: toDay } }, size: toAt - index + (endYear === undefined ? 1 : 2) };
         }
 
         return undefined;
