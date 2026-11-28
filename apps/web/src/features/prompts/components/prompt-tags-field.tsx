@@ -78,7 +78,10 @@ const PromptTagsField = ({ onChange, options, value }: PromptTagsFieldProps) => 
                             <FormControl>
                                 <ComboboxInput
                                     onKeyDown={(event) => {
-                                        if (event.key !== "Enter" || highlighted.current) {
+                                        // The Enter that confirms an input-method candidate is still text, not a new tag. Safari sends it
+                                        // after `compositionend`, no longer composing, and marks it with keyCode 229 instead.
+                                        // eslint-disable-next-line no-restricted-syntax, unicorn/prefer-keyboard-event-key -- keyCode is the only signal Safari gives for that key
+                                        if (event.key !== "Enter" || event.nativeEvent.isComposing || event.keyCode === 229 || highlighted.current) {
                                             return;
                                         }
 
