@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { DEVICE_PAIRED_EVENT } from "@/features/devices/lib/device-events";
@@ -29,13 +29,18 @@ describe(useServerFormShown, () => {
         native.deviceId = undefined;
         const { result } = renderHook(() => useServerFormShown([{ _id: "d1" }]));
 
-        await waitFor(() => expect(result.current).toBe(false));
+        // The read is a resolved promise: one flush settles it, no polling.
+        await act(async () => {
+            await Promise.resolve();
+        });
+
+        expect(result.current).toBe(false);
 
         native.deviceId = "d1";
-        act(() => {
+        await act(async () => {
             globalThis.dispatchEvent(new Event(DEVICE_PAIRED_EVENT));
         });
 
-        await waitFor(() => expect(result.current).toBe(true));
+        expect(result.current).toBe(true);
     });
 });
