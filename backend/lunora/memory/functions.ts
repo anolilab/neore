@@ -520,7 +520,8 @@ export const getMemorySource = authQuery
  * Get memory statistics for the authenticated user.
  */
 export const getMemoryStats = authQuery
-    .output(v.object({ byType: v.record(v.string(), v.number()), pinned: v.number(), total: v.number() }))
+    // `retired`: rows kept as history, listed or not, which Clear all removes too.
+    .output(v.object({ byType: v.record(v.string(), v.number()), pinned: v.number(), retired: v.number(), total: v.number() }))
     .query(async ({ ctx: context }) => {
         const { userId } = context.user;
 
@@ -543,6 +544,7 @@ export const getMemoryStats = authQuery
         return {
             byType,
             pinned: active.filter((m) => m.pinned === true).length,
+            retired: memories.length - active.length,
             total: active.length,
         };
     });

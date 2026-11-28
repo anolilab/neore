@@ -271,6 +271,20 @@ const replacesCurrentOf = (row: Doc<"memories">, text: string | null, path: Succ
     return path.cut ? "unknown" : replacesSuccessor(row, path, userId);
 };
 
+/**
+ * The rows among `rows` whose `supersededBy` names a memory that no longer exists: older versions of a deleted memory
+ * that the delete has not reached yet (it takes 100 per write and a follow-up job the rest, `eraseOlderVersions`). They
+ * are not listed and not brought back, or a bring-back would clear the link the follow-up matches them by and keep them
+ * after the person deleted their memory. A row retired by itself (a decay, an expiry) points at itself and stays.
+ */
+const deletedSuccessors = async (ctx: Pick<QueryCtx, "db">, rows: ReadonlyArray<Doc<"memories">>): Promise<Set<string>> => {
+    const pointed = [...new Set(rows.flatMap((row) => (row.supersededBy && row.supersededBy !== row._id ? [row.supersededBy] : [])))];
+    const found = await Promise.all(pointed.map(async (id) => [id as string, await ctx.db.get("memories", id)] as const));
+    const missing = new Set(found.flatMap(([id, row]) => (row === null ? [id] : [])));
+
+    return new Set(rows.flatMap((row) => (row.supersededBy && missing.has(row.supersededBy as string) ? [row._id as string] : [])));
+};
+
 /** Rows one page of the retired list holds by default, and at most. */
 const RETIRED_PAGE = 25;
 const RETIRED_PAGE_MAX = 50;
@@ -341,9 +355,14 @@ export const listRetiredMemories = authQuery
                 .query("memories")
                 .withIndex("by_userId_retiredAt", (q) => q.eq("userId", userId).gt("retiredAt", 0))
                 .order("desc")
-                .paginate({ cursor, numItems: numberItems });
+                // Only the rows still missing: a read of k rows shows at most k, so the page never passes `numberItems` and the
+                // cursor stays exactly where the next page starts.
+                .paginate({ cursor, numItems: numberItems - rows.length });
 
-            rows.push(...result.page.filter((row) => row.supersededBy !== undefined && row.retiredAt !== undefined && !hiddenRetiredRow(row)));
+            const candidates = result.page.filter((row) => row.supersededBy !== undefined && row.retiredAt !== undefined && !hiddenRetiredRow(row));
+            const gone = await deletedSuccessors(ctx, candidates);
+
+            rows.push(...candidates.filter((row) => !gone.has(row._id as string)));
             cursor = result.continueCursor;
             isDone = result.isDone;
         }
@@ -407,7 +426,9 @@ export const bringBackMemory = authMutation
             throw new LunoraError("BAD_REQUEST", "This memory is not retired");
         }
 
-        if (hiddenRetiredRow(row)) {
+        const successorGone = await deletedSuccessors(ctx, [row]);
+
+        if (hiddenRetiredRow(row) || successorGone.has(row._id as string)) {
             throw new LunoraError("BAD_REQUEST", "This memory can't be brought back");
         }
 

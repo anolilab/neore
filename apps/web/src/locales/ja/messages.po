@@ -703,7 +703,7 @@ msgid "{0} lines"
 msgstr "{0} 行"
 
 #. placeholder {0}: stats.total
-#: src/features/settings/components/personalization/memory-settings.tsx:224
+#: src/features/settings/components/personalization/memory-settings.tsx:227
 msgid "{0} memories"
 msgstr "{0} 件のメモリ"
 
@@ -795,7 +795,7 @@ msgid "{0} on {1}, in {2}"
 msgstr "{2} の {1} 上の {0}"
 
 #. placeholder {0}: stats.pinned
-#: src/features/settings/components/personalization/memory-settings.tsx:225
+#: src/features/settings/components/personalization/memory-settings.tsx:228
 msgid "{0} pinned"
 msgstr "ピン留め {0} 件"
 
@@ -3568,7 +3568,7 @@ msgid "All"
 msgstr "すべて"
 
 #. placeholder {0}: memories.length
-#: src/features/settings/components/personalization/memory-settings.tsx:246
+#: src/features/settings/components/personalization/memory-settings.tsx:249
 msgid "All ({0})"
 msgstr "すべて（{0}）"
 
@@ -6249,7 +6249,7 @@ msgstr "カナダ"
 #: src/features/settings/components/chat/usage-settings.tsx:581
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx:421
 #: src/features/settings/components/personalization/memory-item.tsx:356
-#: src/features/settings/components/personalization/memory-settings.tsx:200
+#: src/features/settings/components/personalization/memory-settings.tsx:203
 #: src/features/settings/components/privacy/chat-import/data-import.tsx:381
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx:156
 #: src/features/skills/components/bundle-export-dialog.tsx:219
@@ -7176,11 +7176,11 @@ msgstr "すべてクリア"
 msgid "Clear All"
 msgstr "すべてクリア"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:190
+#: src/features/settings/components/personalization/memory-settings.tsx:193
 msgid "Clear All Memories"
 msgstr "すべてのメモリを消去"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:194
+#: src/features/settings/components/personalization/memory-settings.tsx:197
 msgid "Clear all memories?"
 msgstr "すべてのメモリを消去しますか？"
 
@@ -10859,7 +10859,7 @@ msgstr "アカウントを削除"
 msgid "Delete alert \"{ruleName}\""
 msgstr "アラート「{ruleName}」を削除"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:201
+#: src/features/settings/components/personalization/memory-settings.tsx:204
 msgid "Delete All"
 msgstr "すべて削除"
 
@@ -12837,7 +12837,7 @@ msgstr "フォローアップの提案を有効化"
 msgid "Enable for Next Chat"
 msgstr "次のチャットで有効化"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:177
+#: src/features/settings/components/personalization/memory-settings.tsx:180
 msgid "Enable memory"
 msgstr "メモリを有効化"
 
@@ -15511,7 +15511,7 @@ msgstr "種類で絞り込み"
 msgid "Filter condition"
 msgstr "フィルター条件"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:232
+#: src/features/settings/components/personalization/memory-settings.tsx:235
 msgid "Filter memories by type"
 msgstr "種類でメモリを絞り込み"
 
@@ -21499,11 +21499,11 @@ msgid "memories"
 msgstr "メモリ"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx:31
-#: src/features/settings/components/personalization/memory-settings.tsx:258
+#: src/features/settings/components/personalization/memory-settings.tsx:261
 msgid "Memories"
 msgstr "メモリ"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:350
+#: src/features/settings/components/personalization/retired-memories.tsx:364
 msgid "Memories the AI stopped using, and why. Bring one back to use it again."
 msgstr "AI が使わなくなったメモリとその理由です。元に戻すと再び使われます。"
 
@@ -21525,7 +21525,7 @@ msgid "Memories used for this reply ({0})"
 msgstr "この返信で使用したメモリ（{0}）"
 
 #: src/features/marketing/use-cases/use-case-data.ts:114
-#: src/features/settings/components/personalization/memory-settings.tsx:172
+#: src/features/settings/components/personalization/memory-settings.tsx:175
 #: src/features/settings/lib/settings-keywords.ts:114
 msgid "Memory"
 msgstr "メモリ"
@@ -21534,7 +21534,7 @@ msgstr "メモリ"
 msgid "Memory — what the agent keeps across chats"
 msgstr "メモリ — エージェントがチャットをまたいで保持する内容"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:315
+#: src/features/settings/components/personalization/retired-memories.tsx:318
 msgid "Memory brought back."
 msgstr "メモリを元に戻しました。"
 
@@ -23714,11 +23714,11 @@ msgstr "MCP サーバーが設定されていません。サーバーを追加�
 msgid "No members in this team yet"
 msgstr "このチームにはまだメンバーがいません"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:274
+#: src/features/settings/components/personalization/memory-settings.tsx:277
 msgid "No memories of this type."
 msgstr "この種類のメモリはありません。"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:275
+#: src/features/settings/components/personalization/memory-settings.tsx:278
 msgid "No memories yet. The AI will start learning from your conversations automatically."
 msgstr "メモリはまだありません。AI は会話から自動的に学習を始めます。"
 
@@ -29832,7 +29832,7 @@ msgstr "保持期間を {hours} 時間に更新しました"
 msgid "Retired (reason not recorded)"
 msgstr "使用停止（理由は記録されていません）"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:334
+#: src/features/settings/components/personalization/retired-memories.tsx:347
 msgid "Retired memories"
 msgstr "使われなくなったメモリ"
 
@@ -35443,7 +35443,7 @@ msgstr "エージェントのプラン"
 msgid "The agent's tool calls"
 msgstr "エージェントのツール呼び出し"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:171
+#: src/features/settings/components/personalization/memory-settings.tsx:174
 msgid "The AI learns from your conversations to personalize its responses, and reflects on what it learned each night. Everything it remembers is listed here — edit, retype, pin or delete any of it."
 msgstr "AI は会話から学習して応答をパーソナライズし、毎晩学んだことを振り返ります。記憶している内容はすべてここに表示され、編集、種類の変更、ピン留め、削除ができます。"
 
@@ -37214,8 +37214,8 @@ msgstr "この内容で新しいバージョンが作成されます"
 msgid "This will permanently delete {0} anonymous user accounts and all their data. This action cannot be undone."
 msgstr "{0} 件の匿名ユーザーアカウントとそのすべてのデータが完全に削除されます。この操作は元に戻せません。"
 
-#. placeholder {0}: memories.length
-#: src/features/settings/components/personalization/memory-settings.tsx:196
+#. placeholder {0}: clearable.total
+#: src/features/settings/components/personalization/memory-settings.tsx:199
 msgid "This will permanently delete all {0} memories and their daily digests. The AI will start learning fresh from your next conversation."
 msgstr "{0} 件のメモリとその日次ダイジェストがすべて完全に削除されます。AI は次の会話から改めて学習を始めます。"
 

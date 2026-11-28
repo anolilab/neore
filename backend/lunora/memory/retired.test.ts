@@ -171,6 +171,28 @@ describe("listRetiredMemories", () => {
         expect(first.isDone).toBe(true);
     });
 
+    it("fills a page to the size asked and no further, and the next page starts where it ended", async () => {
+        // Newest first: 24 listable rows, one hidden, then 10 more listable ones.
+        for (let index = 0; index < 24; index += 1) {
+            await retired(`newer ${String(index)}`, 9000 - index, { reason: "decayed" });
+        }
+
+        await retired("kept back", 8000);
+
+        for (let index = 0; index < 10; index += 1) {
+            await retired(`older ${String(index)}`, 7000 - index, { reason: "decayed" });
+        }
+
+        const first = await list(OWNER, null, 25);
+        const second = await list(OWNER, first.continueCursor, 25);
+        const shown = [...first.page, ...second.page].map((row) => row.memory);
+
+        expect(first.page).toHaveLength(25);
+        expect(first.page.at(-1)?.memory).toBe("older 0");
+        expect(second.page.map((row) => row.memory)).toStrictEqual(Array.from({ length: 9 }, (_, index) => `older ${String(index + 1)}`));
+        expect(new Set(shown).size).toBe(34);
+    });
+
     it("gives a retirement the list never shows no retired time, so it never enters the list's index", async () => {
         const id = await active("likes tea");
 
@@ -209,6 +231,32 @@ describe("a deleted compression summary", () => {
 
         return { sources, summary: summary as Id<"memories"> };
     };
+
+    it("neither lists nor brings back an older version whose deleted memory's chain is still being erased", async () => {
+        const current = await active("lives in Lisbon");
+        const older: Id<"memories">[] = [];
+
+        // More older versions than one delete write removes (100): the rest wait for the follow-up job.
+        for (let index = 0; index < 105; index += 1) {
+            older.push(await retired(`lived in town ${String(index)}`, 1000 + index, { by: current, reason: "revised" }));
+        }
+
+        await as(OWNER).mutation(deleteMemory as never, { memoryId: current } as never);
+
+        const read = await Promise.all(older.map(async (id) => await rowOf(id)));
+        const left = read.filter((row) => row !== null);
+
+        expect(left.length).toBeGreaterThan(0);
+
+        const { page } = await list();
+
+        expect(page).toHaveLength(0);
+        await expect(as(OWNER).mutation(bringBackMemory as never, { memoryId: left[0]?._id } as never)).rejects.toMatchObject({ code: "BAD_REQUEST" });
+
+        const stillLinked = await rowOf(left[0]?._id as Id<"memories">);
+
+        expect(stillLinked?.supersededBy).toBe(current);
+    });
 
     it("takes its sources with it when deleted in settings: none is listed, and none can be brought back", async () => {
         const { sources, summary } = await compressed();
@@ -314,7 +362,7 @@ describe("bringBackMemory", () => {
         expect(await reflectionTouches(old, restoredAt + RESTORED_PROTECTION_MS)).toBe(true);
     });
 
-    it("keeps a restored memory out of the next compression of its chat, and out of one planned before it came back", async () => {
+    it("keeps a restored memory out of the next compression of its chat, and a compression planned before it came back saves nothing", async () => {
         const threadId = await run(async (ctx) => await ctx.db.insert("threads", { userId: OWNER } as never));
         const old = await retired("likes tea", 2000, { by: await active("likes hot drinks"), reason: "compressed" });
 
@@ -330,8 +378,9 @@ describe("bringBackMemory", () => {
 
         expect(rows).toStrictEqual([]);
 
-        // A compression that read the row before it came back saves its summary, but does not retire the row.
-        await run(
+        // A compression that read the row before it came back saves nothing (the rows it leaves are checked in "saves
+        // nothing of a compression when a source was brought back while it was written").
+        const saved = await run(
             async (ctx) =>
                 await ctx.runMutation(
                     saveMemoryBatch as never,
@@ -339,9 +388,7 @@ describe("bringBackMemory", () => {
                 ),
         );
 
-        const kept = await rowOf(old);
-
-        expect(kept?.supersededBy).toBeUndefined();
+        expect(saved).toStrictEqual([null]);
     });
 
     it("leaves a brought-back row alone when a reflection planned before the bring-back applies", async () => {

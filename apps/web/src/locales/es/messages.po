@@ -703,7 +703,7 @@ msgid "{0} lines"
 msgstr "{0} líneas"
 
 #. placeholder {0}: stats.total
-#: src/features/settings/components/personalization/memory-settings.tsx:224
+#: src/features/settings/components/personalization/memory-settings.tsx:227
 msgid "{0} memories"
 msgstr "{0} recuerdos"
 
@@ -795,7 +795,7 @@ msgid "{0} on {1}, in {2}"
 msgstr "{0} en {1}, en {2}"
 
 #. placeholder {0}: stats.pinned
-#: src/features/settings/components/personalization/memory-settings.tsx:225
+#: src/features/settings/components/personalization/memory-settings.tsx:228
 msgid "{0} pinned"
 msgstr "{0} fijados"
 
@@ -3568,7 +3568,7 @@ msgid "All"
 msgstr "Todos"
 
 #. placeholder {0}: memories.length
-#: src/features/settings/components/personalization/memory-settings.tsx:246
+#: src/features/settings/components/personalization/memory-settings.tsx:249
 msgid "All ({0})"
 msgstr "Todos ({0})"
 
@@ -6249,7 +6249,7 @@ msgstr "Canadá"
 #: src/features/settings/components/chat/usage-settings.tsx:581
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx:421
 #: src/features/settings/components/personalization/memory-item.tsx:356
-#: src/features/settings/components/personalization/memory-settings.tsx:200
+#: src/features/settings/components/personalization/memory-settings.tsx:203
 #: src/features/settings/components/privacy/chat-import/data-import.tsx:381
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx:156
 #: src/features/skills/components/bundle-export-dialog.tsx:219
@@ -7176,11 +7176,11 @@ msgstr "Borrar todo"
 msgid "Clear All"
 msgstr "Borrar todo"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:190
+#: src/features/settings/components/personalization/memory-settings.tsx:193
 msgid "Clear All Memories"
 msgstr "Borrar todos los recuerdos"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:194
+#: src/features/settings/components/personalization/memory-settings.tsx:197
 msgid "Clear all memories?"
 msgstr "¿Borrar todos los recuerdos?"
 
@@ -10859,7 +10859,7 @@ msgstr "Eliminar cuenta"
 msgid "Delete alert \"{ruleName}\""
 msgstr "Eliminar la alerta \"{ruleName}\""
 
-#: src/features/settings/components/personalization/memory-settings.tsx:201
+#: src/features/settings/components/personalization/memory-settings.tsx:204
 msgid "Delete All"
 msgstr "Eliminar todo"
 
@@ -12837,7 +12837,7 @@ msgstr "Activar sugerencias de seguimiento"
 msgid "Enable for Next Chat"
 msgstr "Activar para el próximo chat"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:177
+#: src/features/settings/components/personalization/memory-settings.tsx:180
 msgid "Enable memory"
 msgstr "Activar memoria"
 
@@ -15511,7 +15511,7 @@ msgstr "Filtrar por tipo"
 msgid "Filter condition"
 msgstr "Condición del filtro"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:232
+#: src/features/settings/components/personalization/memory-settings.tsx:235
 msgid "Filter memories by type"
 msgstr "Filtrar recuerdos por tipo"
 
@@ -21499,11 +21499,11 @@ msgid "memories"
 msgstr "recuerdos"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx:31
-#: src/features/settings/components/personalization/memory-settings.tsx:258
+#: src/features/settings/components/personalization/memory-settings.tsx:261
 msgid "Memories"
 msgstr "Recuerdos"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:350
+#: src/features/settings/components/personalization/retired-memories.tsx:364
 msgid "Memories the AI stopped using, and why. Bring one back to use it again."
 msgstr "Recuerdos que la IA dejó de usar, y por qué. Recupera uno para volver a usarlo."
 
@@ -21525,7 +21525,7 @@ msgid "Memories used for this reply ({0})"
 msgstr "Recuerdos usados en esta respuesta ({0})"
 
 #: src/features/marketing/use-cases/use-case-data.ts:114
-#: src/features/settings/components/personalization/memory-settings.tsx:172
+#: src/features/settings/components/personalization/memory-settings.tsx:175
 #: src/features/settings/lib/settings-keywords.ts:114
 msgid "Memory"
 msgstr "Memoria"
@@ -21534,7 +21534,7 @@ msgstr "Memoria"
 msgid "Memory — what the agent keeps across chats"
 msgstr "Memoria: lo que el agente guarda entre chats"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:315
+#: src/features/settings/components/personalization/retired-memories.tsx:318
 msgid "Memory brought back."
 msgstr "Recuerdo recuperado."
 
@@ -23714,11 +23714,11 @@ msgstr "No hay servidores MCP configurados. Añade un servidor para ampliar las 
 msgid "No members in this team yet"
 msgstr "Aún no hay miembros en este equipo"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:274
+#: src/features/settings/components/personalization/memory-settings.tsx:277
 msgid "No memories of this type."
 msgstr "No hay recuerdos de este tipo."
 
-#: src/features/settings/components/personalization/memory-settings.tsx:275
+#: src/features/settings/components/personalization/memory-settings.tsx:278
 msgid "No memories yet. The AI will start learning from your conversations automatically."
 msgstr "Aún no hay recuerdos. La IA empezará a aprender de tus conversaciones automáticamente."
 
@@ -29832,7 +29832,7 @@ msgstr "Periodo de retención actualizado a {hours} horas"
 msgid "Retired (reason not recorded)"
 msgstr "Retirado (motivo no registrado)"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:334
+#: src/features/settings/components/personalization/retired-memories.tsx:347
 msgid "Retired memories"
 msgstr "Recuerdos retirados"
 
@@ -35443,7 +35443,7 @@ msgstr "El plan del agente"
 msgid "The agent's tool calls"
 msgstr "Las llamadas a herramientas del agente"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:171
+#: src/features/settings/components/personalization/memory-settings.tsx:174
 msgid "The AI learns from your conversations to personalize its responses, and reflects on what it learned each night. Everything it remembers is listed here — edit, retype, pin or delete any of it."
 msgstr "La IA aprende de tus conversaciones para personalizar sus respuestas y reflexiona cada noche sobre lo aprendido. Todo lo que recuerda aparece aquí: edita, cambia el tipo, fija o elimina cualquier recuerdo."
 
@@ -37214,8 +37214,8 @@ msgstr "Se creará una nueva versión con este contenido"
 msgid "This will permanently delete {0} anonymous user accounts and all their data. This action cannot be undone."
 msgstr "Se eliminarán de forma permanente {0} cuentas de usuario anónimas y todos sus datos. Esta acción no se puede deshacer."
 
-#. placeholder {0}: memories.length
-#: src/features/settings/components/personalization/memory-settings.tsx:196
+#. placeholder {0}: clearable.total
+#: src/features/settings/components/personalization/memory-settings.tsx:199
 msgid "This will permanently delete all {0} memories and their daily digests. The AI will start learning fresh from your next conversation."
 msgstr "Se eliminarán de forma permanente los {0} recuerdos y sus resúmenes diarios. La IA empezará a aprender de cero a partir de tu próxima conversación."
 

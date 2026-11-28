@@ -163,6 +163,9 @@ const MemorySettings: FC = () => {
     const handleEnableMemory = useCallback(async () => setMemoryEnabled(true), [setMemoryEnabled]);
 
     const visible = (memories ?? []).filter((memory) => typeFilter === "all" || memory.type === typeFilter);
+    // What Clear all removes: the current memories and the history kept behind them. With only history left (a memory
+    // that is only a secret can't be brought back) it is the one way to remove it.
+    const clearable = { total: (memories?.length ?? 0) + (stats?.retired ?? 0) };
     const busy = isDeleting || isUpdating || isPinning;
     const relativeTime = (timestamp: number) => formatRelativeTime(timestamp, t);
 
@@ -182,7 +185,7 @@ const MemorySettings: FC = () => {
             {/* Outside the enabled block: with memory off it offers to turn it on first. */}
             <div className="border-border/50 flex flex-wrap items-center gap-2 border-t py-3">
                 <MemoryImportDialog memoryEnabled={memoryEnabled} onEnableMemory={handleEnableMemory} onImported={refresh} />
-                {memoryEnabled && memories && memories.length > 0 && (
+                {memoryEnabled && clearable.total > 0 && (
                     <AlertDialog>
                         {/* Base UI composes via `render`, not Radix's `asChild`. */}
                         <AlertDialogTrigger render={<Button disabled={isClearingAll} size="sm" variant="destructive" />}>
@@ -193,7 +196,7 @@ const MemorySettings: FC = () => {
                             <AlertDialogHeader>
                                 <AlertDialogTitle>{t`Clear all memories?`}</AlertDialogTitle>
                                 <AlertDialogDescription>
-                                    {t`This will permanently delete all ${memories.length} memories and their daily digests. The AI will start learning fresh from your next conversation.`}
+                                    {t`This will permanently delete all ${clearable.total} memories and their daily digests. The AI will start learning fresh from your next conversation.`}
                                 </AlertDialogDescription>
                             </AlertDialogHeader>
                             <AlertDialogFooter>

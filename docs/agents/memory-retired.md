@@ -5,7 +5,9 @@ How a memory stops being current, and how the person brings it back (`backend/lu
 ## Retiring
 
 - Every retirement goes through `supersedeMemory`, which takes a required reason. It writes `retiredReason` and
-  `retiredAt` beside `supersededBy` and drops the row's vector in the same write.
+  `supersededBy`, and `retiredAt` unless the list would hide the row (below), so a retired row can lack a timestamp.
+  It clears the row's `embeddingId` link in the same write; deleting the vector itself can fail after that write
+  commits, and is then recorded in `memoryCleanups` and retried, so a retired row's vector may still be pending removal.
 - Reasons: `revised` (extraction's belief revision, the import's supersede, a requested save that matched a known
   row), `merged` (a reflection merge, and a promotion of repeated activities), `compressed`, `expired`, `decayed`,
   `contradicted` (a reflection revision that replaced one row by the other), `duplicate` (a belief revision's IGNORE:
@@ -20,9 +22,13 @@ How a memory stops being current, and how the person brings it back (`backend/lu
   be a compression source whose summary is already gone, which nothing ties to it) or as `compressed` (a compression
   that saved nothing) is never listed and never brought back (`hiddenRetiredRow`, `retired-row.ts`). Such a row gets no
   `retiredAt` (`supersedeMemory`, and the backfill skips it), so it never enters the list's index; as a backstop the
-  list reads on (at most four reads a page) until a page has rows to show or the list ends.
+  list reads on (at most four reads a page, each asking only for the rows still missing, so a page never passes the size
+  asked and the cursor stays exact) until a page has rows to show or the list ends.
 - No sweep deletes retired rows. A delete of a memory still removes the older rows that point at it
-  (`deleteMemoryRows`), so a deleted memory's history is gone too and never listed.
+  (`deleteMemoryRows`): 100 in its own write, the rest through a follow-up job (`eraseOlderVersions`), so for a long
+  history some older versions remain until that job finishes. Until then a row whose `supersededBy` names a memory
+  that no longer exists is not listed, and bringing it back is refused (`deletedSuccessors`): a bring-back would clear
+  the link the job finds it by. A row retired by itself (a decay, an expiry) names itself and stays listed.
 
 ## Listing
 

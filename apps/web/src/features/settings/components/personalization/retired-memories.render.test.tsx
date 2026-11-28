@@ -170,6 +170,8 @@ describe("RetiredMemories", () => {
         const first = await screen.findByRole("button", { name: REPLACES_CURRENT });
 
         harness.pages = { first: { continueCursor: null, isDone: true, page: [COLD] } };
+        // A click focuses the button it lands on.
+        first.focus();
         fireEvent.click(first);
 
         await waitFor(() => {
@@ -181,19 +183,99 @@ describe("RetiredMemories", () => {
         // eslint-disable-next-line testing-library/no-node-access -- where focus lands after the row leaves is what this asserts
         expect(document.activeElement).toBe(screen.getByRole("button", { name: RETIRED_HEADING }));
         expect(await screen.findByText("Has a cold")).toBeTruthy();
-        expect(screen.getByRole("status").textContent).toBe("Memory brought back.");
+        await waitFor(() => {
+            expect(screen.getByRole("status").textContent).toBe("Memory brought back.");
+        });
+    });
+
+    it("announces every bring-back, the second as well as the first", async () => {
+        renderList();
+        fireEvent.click(screen.getByRole("button", { name: RETIRED_HEADING }));
+
+        harness.pages = { first: { continueCursor: null, isDone: true, page: [COLD] } };
+        fireEvent.click(await screen.findByRole("button", { name: REPLACES_CURRENT }));
+
+        const status = await screen.findByText("Memory brought back.");
+        const heard: string[] = [];
+        const observer = new MutationObserver(() => {
+            heard.push(status.textContent ?? "");
+        });
+
+        observer.observe(status, { characterData: true, childList: true, subtree: true });
+        harness.pages = { first: { continueCursor: null, isDone: true, page: [] } };
+        fireEvent.click(await screen.findByRole("button", { name: "Bring back" }));
+
+        await waitFor(() => {
+            expect(heard.at(-1)).toBe("Memory brought back.");
+        });
+
+        observer.disconnect();
+
+        // The region was emptied and filled again, so the second bring-back is read out too.
+        expect(heard).toContain("");
+    });
+
+    it("leaves focus where the person moved it while a bring-back ran", async () => {
+        let resolveBringBack = (_value: null): void => undefined;
+
+        harness.bringBack.mockImplementation(
+            async () =>
+                // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- the app's TypeScript lib has no Promise.withResolvers yet
+                await new Promise<null>((resolve) => {
+                    resolveBringBack = resolve;
+                }),
+        );
+
+        const client = new QueryClient({ defaultOptions: { mutations: { retry: false }, queries: { retry: false } } });
+
+        render(
+            <>
+                <button type="button">Enable memory</button>
+                {listAt(client, 0)}
+            </>,
+        );
+        fireEvent.click(screen.getByRole("button", { name: RETIRED_HEADING }));
+
+        const bringBack = await screen.findByRole("button", { name: REPLACES_CURRENT });
+
+        bringBack.focus();
+        fireEvent.click(bringBack);
+
+        await waitFor(() => {
+            expect(harness.bringBack).toHaveBeenCalled();
+        });
+
+        // The person tabs on while the request runs.
+        const elsewhere = screen.getByRole("button", { name: "Enable memory" });
+
+        elsewhere.focus();
+        harness.pages = { first: { continueCursor: null, isDone: true, page: [COLD] } };
+        resolveBringBack(null);
+
+        await waitFor(() => {
+            expect(screen.queryByText("Likes tea")).toBeNull();
+        });
+
+        // eslint-disable-next-line testing-library/no-node-access -- where keyboard focus stays is what this asserts
+        expect(document.activeElement).toBe(elsewhere);
     });
 
     it("shows a memory brought back and retired again since, as the server lists it", async () => {
         renderList();
         fireEvent.click(screen.getByRole("button", { name: RETIRED_HEADING }));
+
+        // Retired again since: the same memory, now faded, on a later day.
+        harness.pages = {
+            first: {
+                continueCursor: null,
+                isDone: true,
+                page: [{ ...TEA, replacesCurrent: false, retiredAt: Date.UTC(2026, 10, 27, 12), retiredReason: "decayed" }],
+            },
+        };
         fireEvent.click(await screen.findByRole("button", { name: REPLACES_CURRENT }));
 
-        await waitFor(() => {
-            expect(harness.listRequests).toBe(2);
-        });
-
-        expect(await screen.findByText("Likes tea")).toBeTruthy();
+        expect(await screen.findByText("Faded after a long time without coming up · Nov 27, 2026")).toBeTruthy();
+        expect(screen.getByText("Likes tea")).toBeTruthy();
     });
 
     it("starts paging over from the first page after a bring-back, so no row is skipped or repeated", async () => {
@@ -343,14 +425,14 @@ describe("RetiredMemories", () => {
         await screen.findByText("Has a cold");
 
         // The memory behind "Has a cold" is deleted, with its older versions: the page shows the list from the start.
-        harness.pages = { ...harness.pages, c1: { continueCursor: null, isDone: true, page: [] } };
+        const BIKE: RetiredMemoryData = { ...COLD, _id: "m5", memory: "Owns a bike" };
+
+        harness.pages = { ...harness.pages, c1: { continueCursor: null, isDone: true, page: [BIKE] } };
         rerender(view(1));
         fireEvent.click(await screen.findByRole("button", { name: "Show more" }));
 
-        await waitFor(() => {
-            expect(screen.queryByRole("button", { name: "Loading retired memories…" })).toBeNull();
-        });
-
+        // The second page is read again: what it holds now shows, and the deleted memory does not.
+        expect(await screen.findByText("Owns a bike")).toBeTruthy();
         expect(screen.queryByText("Has a cold")).toBeNull();
     });
 

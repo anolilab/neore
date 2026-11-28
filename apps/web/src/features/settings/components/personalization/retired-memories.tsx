@@ -305,6 +305,7 @@ const RetiredMemories: FC<RetiredMemoriesProps> = ({ onBroughtBack, readCount })
     const { t } = useLingui();
     const regionId = useId();
     const toggleRef = useRef<HTMLButtonElement>(null);
+    const regionRef = useRef<HTMLDivElement>(null);
     const [open, setOpen] = useState(false);
     // Moved by each bring-back made here: the pages start over from the first.
     const [broughtBack, setBroughtBack] = useState(0);
@@ -312,9 +313,21 @@ const RetiredMemories: FC<RetiredMemoriesProps> = ({ onBroughtBack, readCount })
 
     const handleBroughtBack = (): void => {
         setBroughtBack((count) => count + 1);
-        setAnnouncement(t`Memory brought back.`);
-        // The row and its button are gone: focus goes to the section's own visible control, not to the page's start.
-        toggleRef.current?.focus();
+        // Emptied first, then set on the next tick: the same words again would not change the live region, and a screen
+        // reader would stay silent from the second bring-back on.
+        const message = t`Memory brought back.`;
+
+        setAnnouncement("");
+        globalThis.setTimeout(() => {
+            setAnnouncement(message);
+        }, 0);
+
+        // The row and its button are about to go: focus that was on them moves to the section's own visible control, not to
+        // the page's start. A person who moved on while the bring-back ran keeps their place.
+        if (regionRef.current?.contains(document.activeElement)) {
+            toggleRef.current?.focus();
+        }
+
         onBroughtBack();
     };
 
@@ -342,6 +355,7 @@ const RetiredMemories: FC<RetiredMemoriesProps> = ({ onBroughtBack, readCount })
                     aria-labelledby={`${regionId}-toggle`}
                     className="focus-visible:ring-ring/30 -mx-2 max-h-96 space-y-2 overflow-y-auto rounded-md px-2 outline-none focus-visible:ring-[2px]"
                     id={regionId}
+                    ref={regionRef}
                     role="region"
                     // A height-limited list a keyboard must be able to scroll, also when no row holds a button.
                     // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrollable region takes focus to be scrolled by keyboard
