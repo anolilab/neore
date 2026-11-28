@@ -100,11 +100,14 @@ const DownloadPage = () => {
                         </div>
                     ) : null}
 
-                    {installed ? (
-                        <p className="text-brand-graphite mb-12 text-sm">
-                            <Trans>Neore is installed on this device.</Trans>
-                        </p>
-                    ) : null}
+                    {/* The region exists before its message does, so a screen reader announces the change. */}
+                    <div role="status">
+                        {installed ? (
+                            <p className="text-brand-graphite mb-12 text-sm">
+                                <Trans>Neore is installed on this device.</Trans>
+                            </p>
+                        ) : null}
+                    </div>
 
                     {!installed && canInstall ? (
                         <div className="mb-12">

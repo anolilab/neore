@@ -672,7 +672,8 @@ const windowsByUrl = new Map<string, BrowserWindow>();
  */
 const openOrFocusSiteWindow = (url: URL, pageWindow: boolean): void => {
     const open = windowsByUrl.get(url.href);
-    const stillShows = !pageWindow || open?.webContents.getURL() === url.href;
+    // A window whose first navigation is still loading has no committed URL yet; it is the page being opened.
+    const stillShows = !pageWindow || open?.webContents.isLoading() === true || open?.webContents.getURL() === url.href;
 
     if (stillShows && open !== undefined && !open.isDestroyed()) {
         bringForward(open);
