@@ -31730,7 +31730,7 @@ msgstr "Configurar un webhook"
 
 #: src/features/onboarding/components/onboarding-dialog.tsx:49
 msgid "Set up coding"
-msgstr "Configurar el código"
+msgstr "Configurar los agentes de programación"
 
 #: src/features/onboarding/components/onboarding-dialog.tsx:138
 msgid "Set up coding agents on your computers."

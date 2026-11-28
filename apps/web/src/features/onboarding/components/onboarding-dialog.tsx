@@ -256,13 +256,14 @@ const OnboardingContent = ({ codeEnabled, onComplete }: { codeEnabled: boolean |
         setDirection(1);
 
         if (isLastStep) {
-            trackEvent("onboarding_completed", {});
+            trackEvent("onboarding_completed", { path });
             finishOnboarding(undefined, path === "code" ? "/code" : "/chat");
 
             return;
         }
 
         trackEvent("onboarding_step_completed", {
+            path,
             step_id: String(currentStep?.id ?? "unknown"),
             step_index: currentIndex,
         });
@@ -299,6 +300,12 @@ const OnboardingContent = ({ codeEnabled, onComplete }: { codeEnabled: boolean |
     // Keyboard navigation
     const handleKeyDown = useCallback(
         (event: React.KeyboardEvent) => {
+            // The keys step the tour only from the wizard itself: on a control inside it (the Chat/Code choice, a checklist
+            // button) the arrows and Enter are that control's own.
+            if (event.target !== event.currentTarget && event.key !== "Escape") {
+                return;
+            }
+
             switch (event.key) {
                 case "ArrowLeft": {
                     if (!isFirstStep) {
@@ -310,10 +317,6 @@ const OnboardingContent = ({ codeEnabled, onComplete }: { codeEnabled: boolean |
                 }
                 case "ArrowRight":
                 case "Enter": {
-                    if (event.key === "Enter" && event.target !== event.currentTarget) {
-                        break;
-                    }
-
                     if (!isLastStep || event.key === "Enter") {
                         event.preventDefault();
                         void handleNext();
