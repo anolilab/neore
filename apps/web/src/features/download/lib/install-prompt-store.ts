@@ -102,6 +102,12 @@ export const hasInstalledHref = (manifestHref: string): boolean => state.install
  * before the call. A browser that refuses to show it is reported, not thrown into the click handler.
  */
 export const installApp = async (manifestHref: string): Promise<void> => {
+    // An accepted install is still waiting for its `appinstalled`, which does not name its manifest. Starting another
+    // install now would hand this one's event to the wrong manifest, so the second waits for the first to settle.
+    if (state.pendingInstallHref !== null) {
+        return;
+    }
+
     const event = getInstallPromptFor(manifestHref);
 
     if (!event) {

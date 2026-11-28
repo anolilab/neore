@@ -161,6 +161,30 @@ describe("install-prompt-store", () => {
         expect(store.hasInstalledHref(APP)).toBe(false);
     });
 
+    it("does not start a second install while an accepted one still waits for its appinstalled event", async () => {
+        const store = await loadStore();
+        const appEvent = Object.assign(new Event("beforeinstallprompt", { cancelable: true }), {
+            prompt: vi.fn().mockResolvedValue(undefined),
+            userChoice: Promise.resolve({ outcome: "accepted" as const }),
+        });
+        const pagePrompt = vi.fn().mockResolvedValue(undefined);
+
+        globalThis.dispatchEvent(appEvent);
+        await store.installApp(APP);
+
+        setManifestHref(PAGE);
+        dispatchBeforeInstallPrompt(pagePrompt);
+        await store.installApp(PAGE);
+
+        expect(pagePrompt).not.toHaveBeenCalled();
+
+        setManifestHref(APP);
+        globalThis.dispatchEvent(new Event("appinstalled"));
+
+        expect(store.hasInstalledHref(APP)).toBe(true);
+        expect(store.hasInstalledHref(PAGE)).toBe(false);
+    });
+
     it("clears the pending attribution when the dialog is dismissed, so a later browser install is not credited to it", async () => {
         const store = await loadStore();
         const event = Object.assign(new Event("beforeinstallprompt", { cancelable: true }), {
