@@ -4,6 +4,7 @@ import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { Kbd } from "@neore/ui/components/kbd";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@neore/ui/components/tooltip";
+import cn from "@neore/ui/utils/cn";
 import { formatShortcutForDisplay, getPlatformModifierForEvents } from "@neore/ui/utils/keyboard-shortcuts";
 import { useNavigate } from "@tanstack/react-router";
 import { FolderPlus, Search, SquarePen } from "lucide-react";
@@ -97,7 +98,11 @@ const ThreadListDock: FC<ThreadListDockProperties> = memo(({ isSearchLoading = f
                                         <button
                                             aria-expanded={false}
                                             aria-label={closedSearchLabel}
-                                            className="text-muted-foreground hover:text-foreground focus-visible:ring-ring flex h-[34px] min-w-0 flex-1 items-center gap-2 rounded-[10px] px-2.5 text-[13.5px] focus-visible:ring-2 focus-visible:outline-none"
+                                            className={cn(
+                                                "text-muted-foreground hover:text-foreground focus-visible:ring-ring flex h-[34px] min-w-0 flex-1 items-center gap-2 rounded-[10px] px-2.5 text-[13.5px] focus-visible:ring-2 focus-visible:outline-none",
+                                                // Room for the hint drawn over the end, so the label truncates before it, at any width or text size.
+                                                shownShortcut && "pe-14",
+                                            )}
                                             data-search-toggle=""
                                             onClick={toggleShowSearch}
                                             type="button"
