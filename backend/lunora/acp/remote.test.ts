@@ -1893,6 +1893,33 @@ describe("forkHostThread", () => {
                 expect(await outcomeOfSend(threadId)).toBe("sent");
             });
 
+            it("does not answer session_starting for good for a restored fork whose start expired without the agent opening", async () => {
+                vi.useFakeTimers({ toFake: ["Date"] });
+
+                const { device, threadId } = await started();
+                const result = (await fork(threadId)) as { threadId: string };
+
+                await claim(device, await startCallId(result.threadId));
+                await run(async (ctx) => {
+                    await endHostThread(ctx, (await ctx.db.get("threads", result.threadId)) as never, Date.now());
+                    await restoreHostThread(ctx, (await ctx.db.get("threads", result.threadId)) as never, Date.now());
+                });
+                expect(await sessionStatusOf(result.threadId)).toBe("offline");
+                // The start was taken and may still be answered: the chat waits for the agent's report.
+                expect(await outcomeOfSend(result.threadId)).toBe("session_starting");
+
+                // The start's deadline passes with no open report: nothing will answer it, so the wait is over.
+                const [start] = await rows("deviceCalls", { threadId: result.threadId, toolName: "acp_start" });
+
+                vi.setSystemTime((start?.deadline as number) + 2000);
+                await check(await startCallId(result.threadId));
+                await run(async (ctx) => {
+                    await ctx.db.patch("devices", device.deviceId, { lastSeenAt: Date.now() });
+                });
+
+                expect(await outcomeOfSend(result.threadId)).not.toBe("session_starting");
+            });
+
             it("clears a fork's wait when its agent opened while the chat was deleted, so the restored chat is not held for it", async () => {
                 const { device, threadId } = await started();
                 const result = (await fork(threadId)) as { threadId: string };

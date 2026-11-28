@@ -35,7 +35,7 @@ import { hostOrganizationOf, hostOrganizationRefusalCode } from "./lib/organizat
 import { awaitingReattach, pendingHandoffOf } from "./lib/pending-handoff";
 import { queueHostTurn } from "./lib/send-turn";
 import { sessionOfThread } from "./lib/sessions";
-import { hasUndecidedFork } from "./lib/undecided-fork";
+import { forkStartLapsed, hasUndecidedFork } from "./lib/undecided-fork";
 
 /** How many of a thread's latest streams a retry looks through for its own; a turn is one stream, and a day holds few. */
 const DUPLICATE_SCAN_STREAMS = 50;
@@ -151,7 +151,8 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
 
     // A fork's agent has not said yet whether it forked: if it did not, a summary of the copied history goes with the first prompt, and a
     // prompt taken before that report would be saved ahead of the divider that marks it (`acp/lib/fork-fallback.ts`).
-    if (session.awaitingForkResult === true) {
+    // A restored fork (`offline`) keeps the wait, but only while its start can still be answered: once that lapsed the agent will not open.
+    if (session.awaitingForkResult === true && (session.status === "starting" || !(await forkStartLapsed(ctx, session, now)))) {
         return { outcome: "session_starting" as const };
     }
 

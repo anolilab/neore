@@ -1,9 +1,34 @@
-import type { Id } from "../../_generated/dataModel";
+import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
+import { isTerminalCallStatus } from "../../devices/lib/state";
 import { patchRow } from "../../lib/patch";
+import { START_GRACE_MS } from "./constants";
 
 /** How many of the pending rows one read takes; a page that holds only stale rows is cleared and read again, so none is skipped. */
 const PENDING_FORKS_PAGE = 20;
+
+/**
+ * Whether a fork's own session can still be answered by its agent's open report. A restored fork comes back `offline` with its wait kept
+ * (`restoreHostThread`), and the end of its start no longer ends it (`endStartingSession` only ends a `starting` session), so the wait is
+ * read off the start call itself: still open before its deadline, or answered less than {@link START_GRACE_MS} ago. Past that the agent will
+ * not open, and the chat takes a turn instead of answering `session_starting` for good.
+ */
+export const forkStartLapsed = async (ctx: Pick<MutationCtx, "db">, session: Doc<"acpSessions">, now: number): Promise<boolean> => {
+    const start = await ctx.db.deviceCalls.findFirst({
+        orderBy: [{ _creationTime: "desc" }],
+        where: { deviceId: session.deviceId, threadId: session.threadId, toolName: "acp_start" },
+    });
+
+    if (!start) {
+        return true;
+    }
+
+    if (start.status === "completed") {
+        return now >= (start.completedAt ?? start.deadline) + START_GRACE_MS;
+    }
+
+    return isTerminalCallStatus(start.status) || now >= start.deadline;
+};
 
 /**
  * Whether a chat forked from this one has a session that has not yet reported whether the agent forked (`acpSessions.awaitingForkResult`).
