@@ -11,6 +11,7 @@ import { MAX_LENGTH } from "../lib/validators";
 import { isSearchIndexBuilding } from "../lib/search-index";
 import { readMemoryEnabled } from "../memory/functions";
 import { listsSentPrompts, sentPromptOf } from "./functions";
+import { createLineageJudge } from "./lib/past-chat-lineage";
 import { PAST_CHAT_RESULTS_DEFAULT, PAST_CHAT_RESULTS_MAX, pastChatSnippet, pastChatTitle } from "./lib/past-chat-snippet";
 import { capSearchTerms, matchesQueryTerms, queryTerms } from "./lib/search-terms";
 import { isTypedChatKind } from "./lib/typed-chat-kind";
@@ -24,11 +25,9 @@ const PAST_CHAT_WINDOW = 100;
 const PAST_CHAT_WINDOW_MAX = 400;
 /** Thread lookups that run at once inside one search. */
 const PAST_CHAT_LOOKUP_BATCH = 16;
-/** Parent links followed from an untagged chat to the chat it was copied from; a deeper chain is no source. */
-const PAST_CHAT_LINEAGE_DEPTH = 8;
 /**
- * `threadRelationships` reads one search may make; past it an untagged chat is no source. Each untagged candidate still to be
- * judged keeps one of them, so a deep chain spends only what the others leave.
+ * `threadRelationships` reads one search may make (`past-chat-lineage.ts`: one per untagged chat on the way to a source, each
+ * read once); past it an untagged chat not judged yet is no source.
  */
 const PAST_CHAT_LINEAGE_READS = 64;
 
@@ -124,15 +123,6 @@ export const searchPastChats = internalQuery
         const scopeBot = bot ? current.botId : undefined;
         const inScope = (thread: ThreadDoc): boolean => (thread.botId ?? null) === null || thread.botId === scopeBot;
         const threads = new Map<string, ThreadDoc | null>();
-        const sources = new Map<string, boolean>();
-        let lineageReads = 0;
-        // Untagged candidates of the current window not judged yet: a walk reads past its own chat's links only while one read
-        // stays for each of them, so chains ahead of a direct copy (one read from its source) cannot spend its read. Each
-        // candidate is walked once (`judged`), so its own first read is the one held for it.
-        const unjudged = new Set<string>();
-        // Each candidate's outcome in the current window, an unfinished walk included: a chat is walked once however many of
-        // its rows match, so it costs at most what one walk may read.
-        const judged = new Map<string, boolean>();
 
         // A chat judged by itself, with no link read: a tagged or messenger chat by its kind, an import as no source.
         const judgedWithoutLinks = (thread: ThreadDoc): "no" | "yes" | undefined => {
@@ -155,80 +145,37 @@ export const searchPastChats = internalQuery
         // Whether a chat's prompts are the caller's typed words: a tagged chat by its kind; an untagged one (a branch or side
         // chat) as the chat it was copied from, and only while every chat on the way there is one the search may list
         // (`listsSentPrompts`): a branch made before its parent was locked, trashed or deleted holds that chat's prompts.
-        // An import and a link of another kind are no source. A walk cut short by the depth or the read budget (and the reads
-        // held back for the candidates still to judge) is no source for this search, but is not remembered as one: another
-        // candidate may reach the same chat by a shorter way.
-        const walkSource = async (thread: ThreadDoc, depth: number): Promise<"no" | "unknown" | "yes"> => {
-            const known = judgedWithoutLinks(thread);
+        // An import and a link of another kind are no source. `past-chat-lineage.ts` decides which chats to read and when.
+        const lineage = createLineageJudge(
+            {
+                judgedWithoutLinks: (id) => {
+                    const thread = threads.get(id) ?? null;
 
-            if (known !== undefined) {
-                return known;
-            }
+                    return thread ? judgedWithoutLinks(thread) : "no";
+                },
+                readParents: async (id) => {
+                    const links = await context.db
+                        .query("threadRelationships")
+                        .withIndex("by_thread", (q) => q.eq("threadId", id as Id<"threads">))
+                        .take(PAST_CHAT_LINKS_READ);
+                    const parents: string[] = [];
 
-            const cached = sources.get(thread._id);
+                    // Any copy link to a source makes the chat one: a comparison link beside a branch's does not hide it.
+                    for (const link of links) {
+                        if (
+                            COPY_LINKS.has(link.branchType) &&
+                            (link.userId ?? userId) === userId &&
+                            listsSentPrompts(await threadOf(link.parentThreadId), userId)
+                        ) {
+                            parents.push(link.parentThreadId);
+                        }
+                    }
 
-            if (cached !== undefined) {
-                return cached ? "yes" : "no";
-            }
-
-            if (
-                depth >= PAST_CHAT_LINEAGE_DEPTH ||
-                lineageReads >= PAST_CHAT_LINEAGE_READS ||
-                (depth > 0 && lineageReads + unjudged.size >= PAST_CHAT_LINEAGE_READS)
-            ) {
-                return "unknown";
-            }
-
-            lineageReads += 1;
-
-            const links = await context.db
-                .query("threadRelationships")
-                .withIndex("by_thread", (q) => q.eq("threadId", thread._id as Id<"threads">))
-                .take(PAST_CHAT_LINKS_READ);
-            let verdict: "no" | "unknown" | "yes" = "no";
-
-            // Any copy link to a source makes the chat one: a comparison link beside a branch's does not hide it.
-            for (const link of links) {
-                if (!COPY_LINKS.has(link.branchType) || (link.userId ?? userId) !== userId) {
-                    continue;
-                }
-
-                const parent = await threadOf(link.parentThreadId);
-                const parentVerdict = listsSentPrompts(parent, userId) ? await walkSource(parent, depth + 1) : "no";
-
-                if (parentVerdict === "yes") {
-                    verdict = "yes";
-                    break;
-                }
-
-                if (parentVerdict === "unknown") {
-                    verdict = "unknown";
-                }
-            }
-
-            if (verdict !== "unknown") {
-                sources.set(thread._id, verdict === "yes");
-                unjudged.delete(thread._id);
-            }
-
-            return verdict;
-        };
-        const isTypedSource = async (thread: ThreadDoc): Promise<boolean> => {
-            const known = judged.get(thread._id);
-
-            if (known !== undefined) {
-                return known;
-            }
-
-            // Its own held read is the walk's to spend.
-            unjudged.delete(thread._id);
-
-            const verdict = (await walkSource(thread, 0)) === "yes";
-
-            judged.set(thread._id, verdict);
-
-            return verdict;
-        };
+                    return parents;
+                },
+            },
+            PAST_CHAT_LINEAGE_READS,
+        );
 
         const collect = async (window: number) => {
             const { filled, messages } = await context.runQuery(internal.agent.messages.typedTextSearch, { limit: window, text, userId });
@@ -259,51 +206,26 @@ export const searchPastChats = internalQuery
                 }
             }
 
-            const hits: { sentAt: number; snippet: string; title: string }[] = [];
             const listable = (thread: ThreadDoc | null): thread is ThreadDoc => listsSentPrompts(thread, userId) && inScope(thread);
-
-            unjudged.clear();
-            judged.clear();
-
-            // Only a chat holding a row that is no repeat of an earlier listable one keeps a read: a copy of this chat's prompt,
-            // or a branch whose every row an earlier listable chat already holds, is dropped by `seen` below unless that earlier
-            // row is not listed, and then it is judged within what is left. A row of a chat the search may not list (trashed,
-            // another bot's) claims no key, so a later copy of it keeps its read.
-            const firstKeys = new Set(seen);
-
-            for (const { message, typed: words } of elsewhere) {
-                const key = copyKey(message, words);
+            // A row of a chat the search may not list (trashed, another bot's) is no candidate: it lists nothing and takes no
+            // words from a later copy.
+            const candidates = elsewhere.flatMap(({ message, typed: words }) => {
                 const thread = threads.get(message.threadId) ?? null;
 
-                if (!firstKeys.has(key) && listable(thread)) {
-                    firstKeys.add(key);
+                return listable(thread) ? [{ key: copyKey(message, words), message, thread, words }] : [];
+            });
+            const chosen = await lineage.select(
+                candidates.map(({ key, thread }) => {
+                    return { key, threadId: thread._id };
+                }),
+                seen,
+                wanted,
+            );
+            const hits = chosen.map((index) => {
+                const { message, thread, words } = candidates[index]!;
 
-                    if (judgedWithoutLinks(thread) === undefined && !sources.has(thread._id)) {
-                        unjudged.add(thread._id);
-                    }
-                }
-            }
-
-            for (const { message, typed: words } of elsewhere) {
-                const thread = threads.get(message.threadId) ?? null;
-                const key = copyKey(message, words);
-
-                // A copy already listed (or of this chat's own prompt) is dropped before its chat is judged, so it reads nothing.
-                if (seen.has(key) || !listable(thread) || !(await isTypedSource(thread))) {
-                    continue;
-                }
-
-                seen.add(key);
-                hits.push({
-                    sentAt: sentAt(message),
-                    snippet: pastChatSnippet(words, terms),
-                    title: pastChatTitle(thread.title ?? DEFAULT_THREAD_TITLE),
-                });
-
-                if (hits.length >= wanted) {
-                    break;
-                }
-            }
+                return { sentAt: sentAt(message), snippet: pastChatSnippet(words, terms), title: pastChatTitle(thread.title ?? DEFAULT_THREAD_TITLE) };
+            });
 
             return { filled, hits };
         };
