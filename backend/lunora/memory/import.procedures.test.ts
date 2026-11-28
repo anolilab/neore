@@ -168,6 +168,25 @@ describe("memory import procedures", () => {
             expect(generateText.mock.calls[0]?.[0]).toMatchObject({ system: expect.stringContaining("medical diagnoses") });
         });
 
+        it("drops a file line the labelling model keeps but marks sensitive, and counts it", async () => {
+            expect.assertions(2);
+
+            generateText.mockResolvedValue({
+                output: {
+                    keep: [
+                        { line: 1, sensitive: true, type: "context" },
+                        { line: 2, type: "preference" },
+                    ],
+                },
+            });
+
+            await expect(call(importMemoryFile, { content: "The user takes a daily pill\nThe user likes green tea", format: "text" })).resolves.toMatchObject({
+                imported: 1,
+                invalid: 1,
+            });
+            await expect(stored()).resolves.toStrictEqual(["The user likes green tea"]);
+        });
+
         it("drops a sensitive JSON item and keeps the type the file names for the rest", async () => {
             expect.assertions(2);
 

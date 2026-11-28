@@ -704,10 +704,11 @@ export const closingQuoteOnLine = (line: string, from: number, closers: string):
 
 /**
  * A secret's label whose value may go on to the next line: `DB_PASSWORD=`, `api key:`, `"token":`, or prose before a
- * quote (`my password is "…`). The names are `SECRET_NAME`'s, plus `pwd` and a spaced `api key`.
+ * quote (`my password is "…`). The names are `SECRET_NAME`'s, plus `pwd` and a spaced `api key`, each with an optional
+ * suffix set off by `_` or `-` (`DB_PASSWORD_PROD`), as the file import reads them.
  */
 const CONTINUING_LABEL = new RegExp(
-    String.raw`\b(?:${SECRET_NAME}|[\w-]{0,40}?(?:pwd|(?:api|access|private|secret) key))(?:["']?[^\S\n]*[:=]|[^\S\n]+(?:is|was)(?=[^\S\n]*[${[...QUOTE_CLOSERS.keys()].join("")}]))[^\S\n]*`,
+    String.raw`\b(?:${SECRET_NAME}|[\w-]{0,40}?(?:pwd|(?:api|access|private|secret) key))(?:[_-][\w-]{0,40})?(?:["']?[^\S\n]*[:=]|[^\S\n]+(?:is|was)(?=[^\S\n]*[${[...QUOTE_CLOSERS.keys()].join("")}]))[^\S\n]*`,
     "giu",
 );
 

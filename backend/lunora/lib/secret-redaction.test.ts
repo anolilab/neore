@@ -374,6 +374,12 @@ describe(redactMultilineSecrets, () => {
         expect(redactMultilineSecrets(["api key: \u{201C}alpha", "beta\u{201D}", FACT])).toStrictEqual([`api key: ${REDACTED}`, FACT]);
     });
 
+    it("redacts a label with a suffix after the secret's word, and leaves a name that only contains it", () => {
+        expect(redactMultilineSecrets([join("DB_PASSWORD", '_PROD="alpha'), 'beta gamma"', FACT])).toStrictEqual([`DB_PASSWORD_PROD=${REDACTED}`, FACT]);
+        expect(redactMultilineSecrets(["API_TOKEN_STAGING=", "alpha-beta-1", FACT])).toStrictEqual([`API_TOKEN_STAGING=${REDACTED}`, FACT]);
+        expect(redactMultilineSecrets(["token_limit: 5", "max_tokens:", FACT])).toStrictEqual(["token_limit: 5", "max_tokens:", FACT]);
+    });
+
     it("leaves text with no secret label as it is, invisible joiners included", () => {
         const lines = ["The user codes \u{1F469}\u{200D}\u{1F4BB} at night", 'They said "hello', 'there" once', "max_tokens:", FACT];
 
