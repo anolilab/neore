@@ -54,8 +54,9 @@ How a memory stops being current, and how the person brings it back (`backend/lu
   them again, so exactly one version is current after each step. Only while the current version is the caller's own
   active, unpinned row in the same scope, was not rewritten after the link into it (`updatedAt` later than the link's
   `retiredAt`, or either unknown: an import merge, an extraction UPDATE, a reflection patch or an edit), and absorbed
-  no other row's fact (`holdsOtherFacts`: one indexed read of the rows retired into it, at most 50, charged to the
-  page's budget; a merge or promotion into it, a reason not recorded, 50 rows or a spent budget counts as absorbed).
+  no other row's fact (`holdsOtherFacts`: one `.first()` per absorbing reason (merged, compressed, decayed, expired, none recorded) on
+  `by_userId_supersededBy_retiredReason`, stopping at the first hit, each charged to the page's budget; a hit or a
+  spent budget counts as absorbed).
   A longer chain never swaps: a version mid-chain may have taken a fact in place and handed it on, and its own
   `updatedAt` was overwritten when it was itself retired, so A → B (an import adds to B) → C keeps C active beside A.
   The list's `replacesCurrent` follows the same rule, and the button reads "Bring back (replaces the current

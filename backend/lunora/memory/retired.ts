@@ -9,7 +9,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { patchRow } from "../lib/patch";
-import { MAX_LENGTH, paginationOptionsValidator } from "../lib/validators";
+import { MAX_LENGTH } from "../lib/validators";
 import { isExpired } from "./dates";
 import { reembedRewordedMemory, requireOwnMemory, supersedeMemory, userTimeZone } from "./functions";
 import { logRedaction, redactMemoryText } from "./redact";
@@ -41,17 +41,11 @@ const SUCCESSOR_HOPS = 20;
 export const PAGE_SUCCESSOR_HOPS = 200;
 
 /**
- * Rows read of those retired into one current version, to tell whether it absorbed another row's fact; at this many it
- * is taken to have, and is not swapped away.
+ * Reasons a row retired into a version can carry that mean the version may hold that row's fact: a merge or promotion
+ * into it, a compression, and a reason not recorded (`null`). The rest (`revised`, `contradicted`, `duplicate`,
+ * `brought_back_over`) are versions of the same fact. A decay or an expiry points a row at itself, never at another.
  */
-const ABSORBED_READ_CAP = 50;
-
-/**
- * Reasons a row can point at the current version without that version holding a fact of its own: another version of
- * the same fact (a revision, a contradiction, a bring-back), or a restatement of it (a duplicate). A merge or promotion
- * into it, or a reason not recorded, means it may hold another row's fact.
- */
-const SAME_FACT_POINTERS: ReadonlySet<MemoryRetiredReason> = new Set(["brought_back_over", "contradicted", "duplicate", "revised"]);
+const ABSORBING_REASONS = ["merged", "compressed", "decayed", "expired", null] as const;
 
 /**
  * The version of a retired row's fact that is current now, and whether every link on the way to it was another version
@@ -62,10 +56,7 @@ export interface SuccessorPath {
     current: Doc<"memories"> | null;
     /** The page's link budget ran out before the walk ended: whether there is a current version is not known. */
     cut?: true;
-    /**
-     * The current version absorbed another row (a merge or promotion into it, a reason not recorded, or more rows than
-     * {@link ABSORBED_READ_CAP}): it holds a fact beyond this one, so it is not swapped away.
-     */
+    /** The current version absorbed another row ({@link ABSORBING_REASONS}): it holds a fact beyond this one, so it is not swapped away. */
     holdsOtherFacts?: true;
     /**
      * Links from the row to the current version, kept with a cached result so a row that reaches it through another
@@ -87,9 +78,9 @@ export const successorCache = (hops = PAGE_SUCCESSOR_HOPS): SuccessorCache => {
 };
 
 /**
- * Whether the version `id` absorbed a row of another fact: one indexed read of the rows retired into it, at most
- * {@link ABSORBED_READ_CAP}. Every row of the brought-back row's own chain points at it with a same-fact reason, so any
- * other reason is another row's fact. Reaching the cap counts as absorbed.
+ * Whether the version `id` absorbed a row of another fact: one `.first()` per {@link ABSORBING_REASONS} reason on
+ * `by_userId_supersededBy_retiredReason`, stopping at the first hit. Each reads at most one row and is charged to the
+ * page's budget, so a check never reads more than five rows however much history points at the version.
  */
 const holdsOtherFacts = async (ctx: Pick<QueryCtx, "db">, id: Id<"memories">, userId: string, cache: SuccessorCache): Promise<boolean | "unknown"> => {
     const known = cache.absorbed.get(id as string);
@@ -98,20 +89,26 @@ const holdsOtherFacts = async (ctx: Pick<QueryCtx, "db">, id: Id<"memories">, us
         return known;
     }
 
-    // Each query is charged to the page's budget, as a link is; past it, whether the version absorbed a fact is not known.
-    if (cache.hopsLeft <= 0) {
-        return "unknown";
+    let absorbed = false;
+
+    for (const reason of ABSORBING_REASONS) {
+        // Each read is charged to the page's budget, as a link is; past it, whether the version absorbed a fact is not known.
+        if (cache.hopsLeft <= 0) {
+            return "unknown";
+        }
+
+        cache.hopsLeft -= 1;
+
+        const hit = await ctx.db
+            .query("memories")
+            .withIndex("by_userId_supersededBy_retiredReason", (q) => q.eq("userId", userId).eq("supersededBy", id).eq("retiredReason", reason))
+            .first();
+
+        if (hit) {
+            absorbed = true;
+            break;
+        }
     }
-
-    cache.hopsLeft -= 1;
-
-    const pointers = await ctx.db
-        .query("memories")
-        .withIndex("by_userId_supersededBy", (q) => q.eq("userId", userId).eq("supersededBy", id))
-        .take(ABSORBED_READ_CAP);
-    const absorbed =
-        pointers.length >= ABSORBED_READ_CAP ||
-        pointers.some((pointer) => pointer.retiredReason === undefined || !SAME_FACT_POINTERS.has(pointer.retiredReason));
 
     cache.absorbed.set(id as string, absorbed);
 
@@ -292,7 +289,8 @@ export const BROUGHT_BACK_CONFIDENCE = RETIRE_BELOW_CONFIDENCE + DECAY_STEP;
  * evidence quotes: those stay behind `getMemorySource` and its lock checks.
  */
 export const listRetiredMemories = authQuery
-    .input({ paginationOpts: v.optional(paginationOptionsValidator) })
+    // Paged by "Show more" with a cursor alone: no end cursor or row cap is taken, so none can be ignored.
+    .input({ paginationOpts: v.optional(v.object({ cursor: v.union(v.string().max(MAX_LENGTH.cursor), v.null()), numItems: v.number() })) })
     .output(
         v.object({
             // `null` once the last page was read.

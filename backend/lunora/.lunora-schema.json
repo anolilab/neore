@@ -11927,6 +11927,14 @@
           ],
           "unique": false
         },
+        "by_userId_supersededBy_retiredReason": {
+          "fields": [
+            "userId",
+            "supersededBy",
+            "retiredReason"
+          ],
+          "unique": false
+        },
         "by_userId_type": {
           "fields": [
             "userId",

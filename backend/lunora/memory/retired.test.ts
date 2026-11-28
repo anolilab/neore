@@ -523,7 +523,7 @@ describe("bringBackMemory", () => {
                 query: () => {
                     return {
                         withIndex: () => {
-                            return { take: async () => [] };
+                            return { first: async () => null };
                         },
                     };
                 },
@@ -548,6 +548,18 @@ describe("bringBackMemory", () => {
         const cut = await currentSuccessor(ctx as never, older("a4") as never, OWNER, spent);
 
         expect(cut.current).toBeNull();
+    });
+
+    it("keeps the current version when a row of no recorded reason was retired into it", async () => {
+        const c = await active("lives in Lisbon and has a dog");
+        const a = await retired("lives in Porto", 1000, { by: c, reason: "revised" });
+
+        // Retired into C before reasons were kept: it may have been merged in.
+        await retired("has a dog", 900, { by: c });
+
+        const { page } = await list();
+
+        expect(page.find((row) => row._id === a)?.replacesCurrent).toBe(false);
     });
 
     it("keeps the current version when it absorbed another row: A revised to C, D merged into C", async () => {
@@ -673,10 +685,10 @@ describe("bringBackMemory", () => {
                     return {
                         withIndex: () => {
                             return {
-                                take: async () => {
+                                first: async () => {
                                     queries += 1;
 
-                                    return [];
+                                    return null;
                                 },
                             };
                         },
@@ -684,7 +696,7 @@ describe("bringBackMemory", () => {
                 },
             },
         };
-        const cache = successorCache(8);
+        const cache = successorCache(18);
         const paths = [];
 
         for (let chain = 0; chain < 10; chain += 1) {
@@ -693,10 +705,11 @@ describe("bringBackMemory", () => {
             paths.push(await currentSuccessor(ctx as never, row as never, OWNER, cache));
         }
 
-        // Each chain costs one link and one absorption read: four chains fit in 8, and the next is cut, not guessed.
-        expect(reads + queries).toBeLessThanOrEqual(8);
-        expect(paths.slice(0, 4).every((path) => path.current !== null && path.cut === undefined)).toBe(true);
-        expect(paths.slice(4).every((path) => path.cut === true)).toBe(true);
+        // Each chain costs one link and one read per absorbing reason (five, none found): three chains fit in 18, and the
+        // next is cut, not guessed.
+        expect(reads + queries).toBeLessThanOrEqual(18);
+        expect(paths.slice(0, 3).every((path) => path.current !== null && path.cut === undefined)).toBe(true);
+        expect(paths.slice(3).every((path) => path.cut === true)).toBe(true);
     });
 
     it("shows no secret the current version still holds", async () => {
