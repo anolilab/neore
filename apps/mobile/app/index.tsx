@@ -273,6 +273,11 @@ const ThreadList = () => {
                             <Text style={{ fontWeight: "600" }}>Projects</Text>
                         </Pressable>
                     </Link>
+                    <Link asChild href="/skills">
+                        <Pressable accessibilityRole="link" style={{ padding: 16 }}>
+                            <Text style={{ fontWeight: "600" }}>Skills</Text>
+                        </Pressable>
+                    </Link>
                 </>
               )}
             onEndReached={loadMore}
