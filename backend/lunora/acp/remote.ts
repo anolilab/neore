@@ -545,6 +545,12 @@ export const openHostFork = internalMutation
             throw new LunoraError("CONFLICT", "This fork took too long and was given up. Fork it again.");
         }
 
+        // The new chat was filed under the source's project when the fork began: a source moved to another project meanwhile would otherwise be
+        // forked under the old project's writability and computer scope.
+        if ((source.projectId ?? "") !== (thread.projectId ?? "")) {
+            throw new LunoraError("CONFLICT", "This chat was moved to another project while it was being forked. Fork it again.");
+        }
+
         const refused = await hostOrganizationRefusal(ctx, thread.organizationId || thread.capOrganizationId, userId);
 
         if (refused) {
@@ -555,6 +561,12 @@ export const openHostFork = internalMutation
 
         if (thread.projectId && !project) {
             throw new LunoraError("FORBIDDEN", "Project not found or access denied");
+        }
+
+        // The organization the new chat is filed under is the one a start would file it under now (`startHostSessionFor`: the project's, else the
+        // source's own or the one that caps it): a source moved to another space, or a project moved out of its organization, is another fork.
+        if ((project?.organizationId || source.organizationId || source.capOrganizationId || "") !== (thread.organizationId || "")) {
+            throw new LunoraError("CONFLICT", "This chat was moved to another space while it was being forked. Fork it again.");
         }
 
         if (!isDeviceInScope(device, project?._id)) {
@@ -683,7 +695,12 @@ export const forkHostThreadRun = async (
             }
 
             if (ends === "tail") {
-                throw new LunoraError("BAD_REQUEST", "This chat cannot be forked yet: wait for its reply to finish.");
+                // No reply was streaming when the fork began: what follows the copy's end is a reply that stopped without finishing, or one that began
+                // since. Waiting does not end the first, so the person is told to send another message.
+                throw new LunoraError(
+                    "BAD_REQUEST",
+                    "This chat cannot be forked yet: its last reply did not finish, or is still being written. Send another message once it is done, then fork.",
+                );
             }
         }
 

@@ -201,6 +201,30 @@ describe("HostFork", () => {
         expect(second?.clientId).toBe(first?.clientId);
     });
 
+    it("starts a new fork when the dialog is opened again after a failure whose outcome was unknown, so a later fork is not a replay of the earlier one", async () => {
+        const user = userEvent.setup();
+
+        harness.error = new Error("network lost");
+        mount(FORKS);
+        await user.click(screen.getByRole("button", { name: "Fork here" }));
+        await screen.findByText(WARNING);
+        await user.click(screen.getAllByRole("button", { name: "Fork here" }).at(-1)!);
+        await waitFor(() => expect(harness.toasts).toHaveLength(1));
+
+        // The person gives up, talks on in the chat, and forks again later.
+        await user.click(screen.getByRole("button", { name: "Cancel" }));
+        await waitFor(() => expect(screen.queryByText(WARNING)).toBeNull());
+        harness.error = undefined;
+        await user.click(screen.getByRole("button", { name: "Fork here" }));
+        await screen.findByText(WARNING);
+        await user.click(screen.getAllByRole("button", { name: "Fork here" }).at(-1)!);
+        await waitFor(() => expect(harness.calls).toHaveLength(2));
+
+        const [first, second] = harness.calls as { clientId: string }[];
+
+        expect(second?.clientId).not.toBe(first?.clientId);
+    });
+
     it.each([
         ["BAD_REQUEST", { code: "BAD_REQUEST" }],
         ["FORBIDDEN", { code: "FORBIDDEN" }],

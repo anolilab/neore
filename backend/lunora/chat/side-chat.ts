@@ -171,9 +171,11 @@ export const refusedOutcome = (log: { event: (name: string, fields: { reason: st
  * until the row is gone, then the usual delete clears what is left (streams, pins, routes).
  */
 export const discardNewThread = async (ctx: Pick<ActionCtx, "runMutation">, threadId: Id<"threads">): Promise<void> => {
+    const dropLink = async (): Promise<void> => {
+        await ctx.runMutation(internal.agent.threads.deleteThreadRelationship, { threadId });
+    };
     // A failed link removal must not leave the child behind: the rest is removed first, and the failure is reported after it.
-    const linkFailure = await ctx
-        .runMutation(internal.agent.threads.deleteThreadRelationship, { threadId })
+    const linkFailure = await dropLink()
         .then(() => undefined)
         .catch((error: unknown) => {
             return { error };
@@ -193,8 +195,14 @@ export const discardNewThread = async (ctx: Pick<ActionCtx, "runMutation">, thre
 
     await ctx.runMutation(internal.agent.threads.deleteAllForThreadIdAsync, { threadId });
 
+    // The child is gone, and a link that outlived it would list a chat that does not exist: it is taken once more, now that nothing else
+    // is left to fail first. Only a link that still cannot be removed is reported.
     if (linkFailure !== undefined) {
-        throw linkFailure.error;
+        try {
+            await dropLink();
+        } catch {
+            throw linkFailure.error;
+        }
     }
 };
 

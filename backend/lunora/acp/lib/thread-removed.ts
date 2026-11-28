@@ -5,7 +5,7 @@ import { isWorkerThread } from "../../sub-agents/worker-thread";
 import { LIVE_STREAM_BATCH, sendHostCancel, settleWorkerRun } from "./finish";
 import { isHostRunThread } from "./host-thread";
 import { sessionOfThread } from "./sessions";
-import { withdrawPermissionAnswers, withdrawSend } from "./withdraw";
+import { withdrawPermissionAnswers, withdrawSend, withdrawUnclaimedStart } from "./withdraw";
 
 /**
  * A host thread was deleted (soft or hard): its live turn and its session go with it. Without this the turn stays
@@ -62,6 +62,12 @@ export const endHostThread = async (ctx: MutationCtx, thread: Pick<Doc<"threads"
 
     if (session && session.status !== "ended") {
         await ctx.db.patch("acpSessions", session._id, { status: "ended", updatedAt: now });
+
+        // A fork's start the computer has not taken is taken back with its chat. Only a fork's: a chat deleted and restored comes back
+        // `offline` and may still be waiting on its first start.
+        if (session.awaitingForkResult === true && session.status === "starting") {
+            await withdrawUnclaimedStart(ctx, session, now);
+        }
     }
 };
 

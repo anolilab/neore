@@ -99,7 +99,8 @@ const { internalAction, internalMutation, internalQuery } = await import("../_ge
 const agentBranches = await import("../agent/branches");
 const agentThreads = await import("../agent/threads");
 const { insertAgentSwitchRow } = await import("../agent/table-writes");
-const { restoreHostThread } = await import("./lib/thread-removed");
+const { endHostThread, restoreHostThread } = await import("./lib/thread-removed");
+const { sendHostRunTurn } = await import("../sub-agents/host-runs");
 const { v } = await import("lunorash/server");
 const agentMessages = await import("../agent/messages");
 const { pendingHandoffOf } = await import("./lib/pending-handoff");
@@ -623,6 +624,18 @@ describe("forkHostThread", () => {
         await expect(fork(threadId)).rejects.toThrow("cannot be forked yet");
         expect(await rows("acpSessions")).toHaveLength(1);
         expect(await rows("threads", { createdBy: ownerId })).toHaveLength(1);
+    });
+
+    it("tells the person to send another message when the last reply stopped without finishing, not to wait for it", async () => {
+        const { threadId } = await started();
+
+        // The reply was cut short: nothing is streaming, so waiting never ends it. The agent's session holds it and the copy does not.
+        await say(threadId, [
+            ["asked", "success", 0],
+            ["half an answer", "failed", 1],
+        ]);
+        await expect(fork(threadId)).rejects.toThrow("last reply did not finish");
+        expect(await rows("deviceCalls", { toolName: "acp_start" })).toHaveLength(1);
     });
 
     it("refuses a trashed source, and starts nothing", async () => {
@@ -1575,6 +1588,326 @@ describe("forkHostThread", () => {
                     }),
             );
             expect(await outcomeOfSend(threadId)).toBe("sent");
+        });
+
+        describe("a fork that will never report", () => {
+            const startCallOf = async (threadId: string): Promise<Row> => {
+                const [call] = await rows("deviceCalls", { threadId, toolName: "acp_start" });
+
+                return call as Row;
+            };
+            const startCallId = async (threadId: string): Promise<string> => {
+                const call = await startCallOf(threadId);
+
+                return call._id as string;
+            };
+
+            it("lets the source chat take a turn again once the computer never took the fork's start", async () => {
+                vi.useFakeTimers({ toFake: ["Date"] });
+
+                const { device, threadId } = await started();
+
+                const result = (await fork(threadId)) as { threadId: string };
+
+                expect(await outcomeOfSend(threadId)).toBe("session_starting");
+
+                // The start lapses unclaimed: its session ends, and the report that would have cleared the wait can no longer arrive.
+                vi.setSystemTime(Date.now() + ACP_CLAIM_WINDOW_MS + 2000);
+                await check(await startCallId(result.threadId));
+                expect(await sessionStatusOf(result.threadId)).toBe("ended");
+                await run(async (ctx) => {
+                    await ctx.db.patch("devices", device.deviceId, { lastSeenAt: Date.now() });
+                });
+
+                expect(await outcomeOfSend(threadId)).toBe("sent");
+            });
+
+            it("lets the source chat take a turn again once the fork was deleted, and a restored fork stays ended", async () => {
+                const { threadId } = await started();
+                const result = (await fork(threadId)) as { threadId: string };
+
+                expect(await outcomeOfSend(threadId)).toBe("session_starting");
+
+                await run(async (ctx) => {
+                    await endHostThread(ctx, (await ctx.db.get("threads", result.threadId)) as never, Date.now());
+                });
+                expect(await outcomeOfSend(threadId)).toBe("sent");
+
+                // The wait is not given back by restoring the chat: its start was never taken.
+                await run(async (ctx) => {
+                    await restoreHostThread(ctx, (await ctx.db.get("threads", result.threadId)) as never, Date.now());
+                });
+                expect(await sessionStatusOf(result.threadId)).toBe("ended");
+            });
+
+            it("takes a fork's start back with its chat when the computer has not taken it, but not an ordinary chat's", async () => {
+                const { device, threadId } = await started();
+                const result = (await fork(threadId)) as { threadId: string };
+
+                expect(await startCallOf(result.threadId)).toMatchObject({ status: "pending" });
+                await run(async (ctx) => {
+                    await endHostThread(ctx, (await ctx.db.get("threads", result.threadId)) as never, Date.now());
+                });
+                // A host that comes back finds nothing to claim for the deleted chat.
+                expect(await startCallOf(result.threadId)).toMatchObject({ error: "The chat was deleted", status: "expired" });
+                await expect(claim(device, await startCallId(result.threadId))).resolves.toEqual({ claimed: false });
+
+                // The source chat's own start, still waiting for the computer, is left alone by a delete of another chat.
+                expect(await startCallOf(threadId)).toMatchObject({ status: "pending" });
+            });
+
+            it("keeps the start of an ordinary chat that was deleted, which a restore may still need", async () => {
+                const { threadId } = await started();
+
+                await run(async (ctx) => {
+                    await endHostThread(ctx, (await ctx.db.get("threads", threadId)) as never, Date.now());
+                });
+                expect(await startCallOf(threadId)).toMatchObject({ status: "pending" });
+            });
+
+            it("holds a worker's message to a chat while a fork of it is undecided, without counting it as a failed try", async () => {
+                const { threadId } = await started();
+
+                await fork(threadId);
+
+                const refused = await run(
+                    async (ctx) =>
+                        await sendHostRunTurn(ctx, { childThreadId: threadId, clientId: "typed", task: "carry on", userId: ownerId } as never, Date.now()),
+                );
+
+                expect(refused).toMatchObject({ holdsSession: true, retry: true });
+                expect(await rows("deviceCalls", { toolName: "acp_send" })).toHaveLength(0);
+            });
+
+            it("still waits on a fork whose start is yet to be taken", async () => {
+                const { threadId } = await started();
+
+                await fork(threadId);
+                expect(await outcomeOfSend(threadId)).toBe("session_starting");
+            });
+
+            it("finds an undecided fork beyond the first page of a chat's forks", async () => {
+                const { device, threadId } = await started();
+                const forkLinks = { where: { branchType: "branch", parentThreadId: threadId } };
+
+                // 25 forks, each with a session that has already said whether it forked.
+                await run(async (ctx) => {
+                    for (let index = 0; index < 25; index += 1) {
+                        const child = await ctx.db.insert("threads", {
+                            runner: "host",
+                            status: "active",
+                            title: `fork ${String(index)}`,
+                            userId: ownerId,
+                        } as never);
+
+                        await ctx.db.insert("threadRelationships", {
+                            branchType: "branch",
+                            createdAt: 0,
+                            parentThreadId: threadId,
+                            threadId: child,
+                            userId: ownerId,
+                        } as never);
+                        await ctx.db.insert("acpSessions", {
+                            agentKey: "claude",
+                            agentLabel: "Claude Code",
+                            createdAt: 0,
+                            deviceId: device.deviceId,
+                            folderId: "f1",
+                            folderLabel: "neore",
+                            hostSessionId: `host-fork-${String(index)}`,
+                            status: "idle",
+                            threadId: child,
+                            updatedAt: 0,
+                            userId: ownerId,
+                        } as never);
+                    }
+                });
+                expect(await outcomeOfSend(threadId)).toBe("sent");
+
+                // One that is still waiting, on a link the first page of twenty does not reach.
+                const { page: firstPage } = await run(async (ctx) => await ctx.db.threadRelationships.findMany({ limit: 20, ...forkLinks }));
+                const { page: all } = await run(async (ctx) => await ctx.db.threadRelationships.findMany(forkLinks));
+                const onFirstPage = new Set(firstPage.map((link: Row) => link._id));
+                const beyond = all.find((link: Row) => !onFirstPage.has(link._id)) as Row;
+                const [waiting] = await rows("acpSessions", { threadId: beyond.threadId });
+
+                await run(async (ctx) => {
+                    await ctx.db.patch("acpSessions", waiting!._id, { awaitingForkResult: true, status: "starting" });
+                });
+                expect(await outcomeOfSend(threadId)).toBe("session_starting");
+            });
+        });
+
+        describe("where the source is filed when the fork's session is queued", () => {
+            const joinOrganization = async (organizationId: string) => {
+                await run(async (ctx) => {
+                    await ctx.db.insert("member", { createdAt: 0, organizationId, role: "member", userId: ownerId });
+                    await ctx.db.insert("organizationPolicies", {
+                        document: JSON.stringify({ permissionCap: "auto", schemaVersion: 1 }),
+                        organizationId,
+                        revision: 1,
+                        schemaVersion: 1,
+                        updatedAt: Date.now(),
+                    });
+                });
+            };
+            const newProject = async (fields: Record<string, unknown>): Promise<string> =>
+                (await run(async (ctx) => await ctx.db.insert("projects", { createdAt: 0, title: "Billing", userId: ownerId, ...fields }))) as string;
+            const patchThread = async (id: string, fields: Record<string, unknown>) => {
+                await run(async (ctx) => {
+                    await ctx.db.patch("threads", id, fields);
+                });
+            };
+            const openOf = async (begun: Awaited<ReturnType<typeof begin>>, threadId: string, clientId: string) =>
+                await run(
+                    async (ctx) =>
+                        await ctx.runMutation(remote.openHostFork, {
+                            ...begun.open,
+                            clientId,
+                            forkOfThreadId: threadId,
+                            threadId: begun.threadId,
+                            userId: ownerId,
+                        } as never),
+                );
+
+            it.each([
+                [
+                    "no project and no organization",
+                    async (): Promise<Record<string, unknown>> => {
+                        return {};
+                    },
+                ],
+                [
+                    "only the organization that caps it",
+                    async (): Promise<Record<string, unknown>> => {
+                        await joinOrganization("org-a");
+
+                        return { capOrganizationId: "org-a" };
+                    },
+                ],
+                [
+                    "a personal project",
+                    async (): Promise<Record<string, unknown>> => {
+                        return { projectId: await newProject({}) };
+                    },
+                ],
+                [
+                    "an organization's project",
+                    async (): Promise<Record<string, unknown>> => {
+                        await joinOrganization("org-a");
+
+                        return { projectId: await newProject({ organizationId: "org-a" }) };
+                    },
+                ],
+            ])("queues the session of a source filed under %s, which has not moved", async (_name, filing) => {
+                const { threadId } = await started();
+
+                await patchThread(threadId, await filing());
+
+                const begun = await begin(threadId, "unmoved");
+
+                await openOf(begun, threadId, "unmoved");
+                expect(await rows("deviceCalls", { toolName: "acp_start" })).toHaveLength(2);
+            });
+
+            it("refuses a source moved to another project after the fork began, and queues nothing", async () => {
+                const { threadId } = await started();
+                const first = await newProject({});
+                const second = await newProject({});
+
+                await patchThread(threadId, { projectId: first });
+
+                const begun = await begin(threadId, "moved");
+
+                await patchThread(threadId, { projectId: second });
+                await expect(openOf(begun, threadId, "moved")).rejects.toThrow("moved to another project");
+                expect(await rows("deviceCalls", { toolName: "acp_start" })).toHaveLength(1);
+            });
+
+            it("refuses a source moved out of its project after the fork began", async () => {
+                const { threadId } = await started();
+
+                await patchThread(threadId, { projectId: await newProject({}) });
+
+                const begun = await begin(threadId, "removed");
+
+                await patchThread(threadId, { projectId: null });
+                await expect(openOf(begun, threadId, "removed")).rejects.toThrow("moved to another project");
+                expect(await rows("deviceCalls", { toolName: "acp_start" })).toHaveLength(1);
+            });
+
+            it("refuses a source moved to another organization after the fork began", async () => {
+                const { threadId } = await started();
+
+                await joinOrganization("org-a");
+                await joinOrganization("org-b");
+                await patchThread(threadId, { organizationId: "org-a" });
+
+                const begun = await begin(threadId, "space");
+
+                await patchThread(threadId, { organizationId: "org-b" });
+                await expect(openOf(begun, threadId, "space")).rejects.toThrow("moved to another space");
+                expect(await rows("deviceCalls", { toolName: "acp_start" })).toHaveLength(1);
+            });
+
+            it("refuses a fork whose project left its organization after the fork began", async () => {
+                const { threadId } = await started();
+
+                await joinOrganization("org-a");
+
+                const projectId = await newProject({ organizationId: "org-a" });
+
+                await patchThread(threadId, { projectId });
+
+                const begun = await begin(threadId, "left");
+
+                await run(async (ctx) => {
+                    await ctx.db.patch("projects", projectId, { organizationId: "" });
+                });
+                await expect(openOf(begun, threadId, "left")).rejects.toThrow("moved to another space");
+                expect(await rows("deviceCalls", { toolName: "acp_start" })).toHaveLength(1);
+            });
+        });
+
+        it("does not leave the new chat's link behind when removing it fails once and the chat is then deleted", async () => {
+            const { threadId } = await started();
+            const probe = { fail: true, queued: [] as number[], sessions: [] as number[] };
+            let attempts = 0;
+
+            await say(threadId, [["asked", "success", 0]]);
+            probeCopy(probe);
+            registry.set(
+                "agent_threads:deleteThreadRelationship",
+                internalMutation
+                    .input({ threadId: v.id("threads") })
+                    .output(v.null())
+                    .mutation(async ({ args, ctx }) => {
+                        attempts += 1;
+
+                        if (attempts === 1) {
+                            throw new Error("link removal failed");
+                        }
+
+                        const link = await ctx.db.threadRelationships.findFirst({ where: { threadId: args.threadId } });
+
+                        if (link) {
+                            await ctx.db.delete("threadRelationships", link._id);
+                        }
+
+                        return null;
+                    }),
+            );
+
+            try {
+                await expect(fork(threadId, "dangling")).rejects.toThrow("copy failed");
+                // The chat is gone, and so is the link that named it: a second removal went in after the first failed.
+                expect(await rows("threads", { createdBy: ownerId })).toHaveLength(1);
+                expect(await rows("threadRelationships", { parentThreadId: threadId })).toHaveLength(0);
+                expect(attempts).toBe(2);
+            } finally {
+                registerModule(registry, "agent_threads", agentThreads);
+                registerModule(registry, "agent_messages", agentMessages);
+            }
         });
 
         it("does not give a restored fork a session to wait on when the computer never took its start", async () => {

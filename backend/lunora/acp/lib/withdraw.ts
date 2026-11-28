@@ -51,3 +51,18 @@ export const withdrawSend = async (ctx: MutationCtx, stream: Stream, now: number
 export const withdrawPermissionAnswers = async (ctx: MutationCtx, stream: Stream, now: number): Promise<void> => {
     await withdraw(ctx, stream, now, "The turn ended", (call) => call.toolName === "acp_permission_answer" && call.threadId === stream.threadId);
 };
+
+/**
+ * A fork's `acp_start` the computer has not taken does not run once the chat is gone: a host that comes back finds nothing pending to
+ * claim, so no agent session is forked for a chat that was deleted (a fork whose answer was lost, taken back after its start was queued).
+ */
+export const withdrawUnclaimedStart = async (ctx: MutationCtx, session: Pick<Doc<"acpSessions">, "deviceId" | "threadId">, now: number): Promise<void> => {
+    const { page } = await ctx.db.deviceCalls.findMany({
+        limit: 50,
+        where: { deviceId: session.deviceId, status: "pending", threadId: session.threadId, toolName: "acp_start" },
+    });
+
+    for (const call of page) {
+        await patchDeviceCall(ctx, call._id, { completedAt: now, error: "The chat was deleted", status: "expired", ...ACP_CLEARED });
+    }
+};

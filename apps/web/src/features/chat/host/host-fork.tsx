@@ -37,7 +37,7 @@ const HostFork: FC<{ capabilities: CapabilityReportInput | undefined; disabled?:
     const { t } = useLingui();
     const navigate = useNavigate();
     const [open, setOpen] = useState(false);
-    // One id per click, kept while it is retried: a double tap forks once (`clientId`).
+    // One id per click, kept while it is retried in the same dialog: a double tap forks once (`clientId`). A new dialog is a new click.
     const clientId = useRef<string | undefined>(undefined);
     // Still on this chat? A fork that finishes after the person moved on is not taken from them silently, nor do they get pulled away.
     const mounted = useRef(true);
@@ -92,6 +92,16 @@ const HostFork: FC<{ capabilities: CapabilityReportInput | undefined; disabled?:
         return null;
     }
 
+    // A dialog opened or closed with no fork on its way is a new click: an id kept from an earlier one (an answer lost to a timeout) would
+    // replay that fork, which lacks what was said since. Within one open dialog the id is kept, so the retry of a lost answer is still the same fork.
+    const changeOpen = (next: boolean) => {
+        if (!fork.isPending) {
+            clientId.current = undefined;
+        }
+
+        setOpen(next);
+    };
+
     const confirm = () => {
         // The agent can start again (`disabled`) while the dialog is open: a fork then would be refused, or made from a session not ready.
         if (disabled === true || fork.isPending) {
@@ -105,7 +115,7 @@ const HostFork: FC<{ capabilities: CapabilityReportInput | undefined; disabled?:
 
     return (
         <div className="flex justify-end">
-            <Button disabled={disabled === true || fork.isPending} onClick={() => setOpen(true)} size="sm" type="button" variant="ghost">
+            <Button disabled={disabled === true || fork.isPending} onClick={() => changeOpen(true)} size="sm" type="button" variant="ghost">
                 <GitFork aria-hidden="true" className="size-4" />
                 {t`Fork here`}
             </Button>
@@ -115,7 +125,7 @@ const HostFork: FC<{ capabilities: CapabilityReportInput | undefined; disabled?:
                 description={t`The fork continues from this conversation in a new chat on the same computer and folder. Both chats work in that folder, so they can change the same files, and a git worktree there is shared too.`}
                 loading={fork.isPending}
                 onConfirm={confirm}
-                onOpenChange={setOpen}
+                onOpenChange={changeOpen}
                 open={open}
                 title={t`Fork this chat?`}
             />

@@ -15,7 +15,6 @@ import { v } from "lunorash/server";
 
 import { stripHiddenText } from "@neore/ai/utils";
 
-import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import type { MutationCtx } from "../_generated/server";
 import { internalMutation } from "../_generated/server";
@@ -36,6 +35,7 @@ import { hostOrganizationOf, hostOrganizationRefusalCode } from "./lib/organizat
 import { awaitingReattach, pendingHandoffOf } from "./lib/pending-handoff";
 import { queueHostTurn } from "./lib/send-turn";
 import { sessionOfThread } from "./lib/sessions";
+import { hasUndecidedFork } from "./lib/undecided-fork";
 
 /** How many of a thread's latest streams a retry looks through for its own; a turn is one stream, and a day holds few. */
 const DUPLICATE_SCAN_STREAMS = 50;
@@ -84,21 +84,6 @@ export interface SendToHostInput {
 }
 
 /** The body of {@link sendToHost}, callable from a mutation that sends a prompt as part of its own write. */
-/** Whether a chat forked from this one has a session that has not yet reported whether the agent forked (`acpSessions.awaitingForkResult`). */
-const hasUndecidedFork = async (ctx: MutationCtx, threadId: Id<"threads">): Promise<boolean> => {
-    const { page: links } = await ctx.db.threadRelationships.findMany({ limit: 20, where: { branchType: "branch", parentThreadId: threadId } });
-
-    for (const link of links) {
-        const child = await sessionOfThread(ctx, link.threadId);
-
-        if (child?.awaitingForkResult === true) {
-            return true;
-        }
-    }
-
-    return false;
-};
-
 export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Promise<Infer<typeof vSendResult>> => {
     const { requestId, userId } = args;
     // Every caller passes through here (the HTTP action, and the pull-request guide, whose text carries third-party content),
