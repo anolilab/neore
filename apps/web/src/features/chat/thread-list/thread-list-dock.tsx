@@ -9,7 +9,7 @@ import { formatShortcutForDisplay, getPlatformModifierForEvents } from "@neore/u
 import { useNavigate } from "@tanstack/react-router";
 import { FolderPlus, Search, SquarePen } from "lucide-react";
 import type { FC } from "react";
-import { memo, useRef, useState } from "react";
+import { memo, useRef, useState, useSyncExternalStore } from "react";
 import { useShallow } from "zustand/react/shallow";
 
 import CreateGroupChatButton from "@/features/chat/group/create-group-chat-button";
@@ -20,6 +20,12 @@ import SearchBar from "./search-bar";
 import SectionBar from "./section-bar";
 import { useThreadListUIStore } from "./stores/thread-list-ui-store";
 import ThreadListFilterMenu from "./thread-list-filter-menu";
+
+// The platform never changes while the page is open. Read through `useSyncExternalStore` so hydration renders the server's
+// markup (the server knows no platform, so no Mac hint) and the Mac hint follows right after.
+const noSubscription = (): (() => void) => () => {};
+const isMacPlatform = (): boolean => getPlatformModifierForEvents() === "cmd";
+const notMacOnServer = (): boolean => false;
 
 interface ThreadListDockProperties {
     isSearchLoading?: boolean;
@@ -37,7 +43,7 @@ const ThreadListDock: FC<ThreadListDockProperties> = memo(({ isSearchLoading = f
     const focusSearchShortcut = formatShortcutForDisplay(keyboardShortcuts.focusSearch);
     // The hint beside the label prints the keys as the platform does, like the shortcuts sheet: "⌘⇧F" on a Mac, "Ctrl+Shift+F"
     // elsewhere. It shows only while it fits; a longer chord stays in the tooltip.
-    const isMac = getPlatformModifierForEvents() === "cmd";
+    const isMac = useSyncExternalStore(noSubscription, isMacPlatform, notMacOnServer);
     const shortcutKeys = shortcutToKeys(keyboardShortcuts.focusSearch, isMac);
     const compactShortcut = shortcutKeys.join(isMac ? "" : "+");
     const shownShortcut = compactShortcut.length <= 6 ? compactShortcut : "";
