@@ -247,6 +247,9 @@ describe("timeWindowOf", () => {
         "the 1990s were fun",
         "what was my last ride like",
         // A word that is a key of every object is no lexicon entry.
+        // `to` leads a month only after a time: June is a name here.
+        "I need to talk to June",
+        "a gift from Mark to June",
         "the constructor of the class",
         "der constructor der Klasse",
     ])("names no time in %j", (text) => {
@@ -402,6 +405,12 @@ describe("timeWindowOf", () => {
         ["what did I do from May to June 2024", ["2024-05-01", "2024-06-30"]],
         ["what did I do from May 2024 until June 3", ["2024-05-01", "2024-06-03"]],
         ["from December to January 2025", ["2024-12-01", "2025-01-31"]],
+        // A month after the range's end word, with a year or without, across a year end.
+        ["what did I do from May to June", ["2026-05-01", "2026-06-30"]],
+        ["anything from May till June", ["2026-05-01", "2026-06-30"]],
+        ["from November to February", ["2026-11-01", "2027-02-28"]],
+        ["what is planned from March to May 2027", ["2027-03-01", "2027-05-31"]],
+        ["von November bis Februar", ["2026-11-01", "2027-02-28"]],
         // `until` alone still runs from today, and `from` alone is a lead.
         ["until March 10", [TODAY, "2027-03-10"]],
         ["what did I do from May", ["2026-05-01", "2026-05-31"]],

@@ -152,7 +152,7 @@ const ENGLISH: Lexicon = {
 
         return regular || ["bought", "happened", "lived", "met"].includes(word);
     },
-    rangeEnds: ["to", "until"],
+    rangeEnds: ["till", "to", "until"],
     rangeStarts: ["from"],
     shifts: { coming: 1, last: -1, next: 1, this: 0 },
     twoDays: { "day after tomorrow": 2, "day before yesterday": -2 },
@@ -677,9 +677,17 @@ export const readTimePhrase = (text: string): TimePhrase | undefined => {
             return undefined;
         }
 
-        const to = readAt(toAt) ?? yearAt(toAt);
         const isTime = (read: Read | undefined): read is Read =>
             read !== undefined && read.more === undefined && (read.phrase.kind === "date" || read.phrase.kind === "year");
+        // After a time, the range's end word leads a month as a preposition does: `from May to June`. Without a time before
+        // it, `to June` stays no month ("talk to June").
+        const endMonth = isTime(from) ? monthOf(words[toAt]) : undefined;
+        const to =
+            readAt(toAt) ??
+            yearAt(toAt) ??
+            (endMonth === undefined
+                ? undefined
+                : { phrase: { kind: "date", month: endMonth, tense: from?.phrase.kind === "date" ? from.phrase.tense : undefined }, size: 1 });
 
         if (isTime(from) && isTime(to)) {
             return { phrase: { from: from.phrase, kind: "between", to: to.phrase }, size: toAt - index + to.size };
