@@ -1076,11 +1076,11 @@ msgstr "{duration, plural, one {Ha ragionato per # secondo} other {Ha ragionato 
 msgid "{edgeCount, plural, one {# edge} other {# edges}}"
 msgstr "{edgeCount, plural, one {# collegamento} other {# collegamenti}}"
 
-#: src/features/pages/components/page-view.tsx:506
+#: src/features/pages/components/page-view.tsx:513
 msgid "{editorNames} is editing this page."
 msgstr "{editorNames} sta modificando questa pagina."
 
-#: src/features/pages/components/page-view.tsx:505
+#: src/features/pages/components/page-view.tsx:512
 msgid "{editorNames} is editing this page. If you both change the same version, the second save is stopped and asked what to do."
 msgstr "{editorNames} sta modificando questa pagina. Se modificate entrambi la stessa versione, il secondo salvataggio viene bloccato e ti verrà chiesto cosa fare."
 
@@ -2915,7 +2915,7 @@ msgid "Add title text"
 msgstr "Aggiungi titolo"
 
 #: src/features/pages/components/page-tree-item.tsx:152
-#: src/features/pages/components/page-view.tsx:447
+#: src/features/pages/components/page-view.tsx:454
 msgid "Add to favorites"
 msgstr "Aggiungi ai preferiti"
 
@@ -3637,7 +3637,7 @@ msgstr "Tutte le regole di filtro sono state cancellate"
 msgid "All Icons"
 msgstr "Tutte le icone"
 
-#: src/features/download/components/download-page.tsx:101
+#: src/features/download/components/download-page.tsx:137
 msgid "All installers"
 msgstr "Tutti i programmi di installazione"
 
@@ -3835,7 +3835,7 @@ msgstr "Hai già un account?"
 msgid "Already linked to this thread."
 msgstr "Già collegata a questo thread."
 
-#: src/features/pages/components/page-view.tsx:431
+#: src/features/pages/components/page-view.tsx:436
 msgid "Also viewing"
 msgstr "Stanno visualizzando anche"
 
@@ -7732,7 +7732,7 @@ msgstr "Comandi da {agentLabel}"
 
 #: src/features/develop/components/review-panel.tsx:64
 #: src/features/pages/components/page-comments-panel.tsx:146
-#: src/features/pages/components/page-view.tsx:458
+#: src/features/pages/components/page-view.tsx:465
 #: src/features/workflow/components/nodes/comment-node.tsx:95
 #: src/features/workflow/types/index.ts:461
 #: src/features/workflow/types/index.ts:465
@@ -7776,7 +7776,7 @@ msgstr "Commenta l’intero file {0}"
 
 #: src/features/pages/components/page-comments-panel.tsx:135
 #: src/features/pages/components/page-comments-panel.tsx:137
-#: src/features/pages/components/page-view.tsx:468
+#: src/features/pages/components/page-view.tsx:475
 msgid "Comments"
 msgstr "Commenti"
 
@@ -9487,11 +9487,11 @@ msgstr "Impossibile rimuovere il partecipante"
 msgid "Could not rename the device."
 msgstr "Impossibile rinominare il dispositivo."
 
-#: src/features/pages/components/page-view.tsx:400
+#: src/features/pages/components/page-view.tsx:405
 msgid "Could not rename the page"
 msgstr "Impossibile rinominare la pagina"
 
-#: src/features/pages/components/page-view.tsx:311
+#: src/features/pages/components/page-view.tsx:316
 msgid "Could not restore this version"
 msgstr "Impossibile ripristinare questa versione"
 
@@ -9541,8 +9541,8 @@ msgstr "Impossibile salvare le memorie"
 msgid "Could not save the new order for {label}"
 msgstr "Impossibile salvare il nuovo ordine per {label}"
 
-#: src/features/pages/components/page-view.tsx:179
-#: src/features/pages/components/page-view.tsx:276
+#: src/features/pages/components/page-view.tsx:184
+#: src/features/pages/components/page-view.tsx:281
 msgid "Could not save the page"
 msgstr "Impossibile salvare la pagina"
 
@@ -11357,7 +11357,7 @@ msgstr "Designer che creano loghi, icone e asset di brand in cui la precisione d
 msgid "Designing a system or a change that spans several parts."
 msgstr "Progettare un sistema o una modifica che coinvolge più parti."
 
-#: src/features/download/components/download-page.tsx:65
+#: src/features/download/components/download-page.tsx:69
 msgid "Desktop"
 msgstr "Desktop"
 
@@ -11834,7 +11834,7 @@ msgstr "scarica"
 #: src/features/auth/components/settings/two-factor/backup-codes-dialog.tsx:82
 #: src/features/canvas/canvas-panel.tsx:815
 #: src/features/canvas/canvas-panel.tsx:832
-#: src/features/download/components/download-page.tsx:120
+#: src/features/download/components/download-page.tsx:156
 #: src/features/skills/components/bundle-export-dialog.tsx:227
 #: src/features/workflow/components/nodes/node-expand-modal.tsx:300
 #: src/features/workflow/components/nodes/node-expand-modal.tsx:303
@@ -11913,7 +11913,7 @@ msgid "Download file"
 msgstr "Scarica file"
 
 #. placeholder {0}: PLATFORM_NAMES[primaryPlatform]
-#: src/features/download/components/download-page.tsx:89
+#: src/features/download/components/download-page.tsx:93
 msgid "Download for {0}"
 msgstr "Scarica per {0}"
 
@@ -11934,7 +11934,7 @@ msgstr "Scarica Markdown"
 msgid "Download memories (Markdown)"
 msgstr "Scarica i ricordi (Markdown)"
 
-#: src/features/download/components/download-page.tsx:68
+#: src/features/download/components/download-page.tsx:72
 msgid "Download Neore for desktop"
 msgstr "Scarica Neore per desktop"
 
@@ -11973,7 +11973,7 @@ msgstr "Scarica documento Word"
 msgid "Downloading..."
 msgstr "Download in corso..."
 
-#: src/features/download/components/download-page.tsx:130
+#: src/features/download/components/download-page.tsx:166
 msgid "Downloads open the GitHub releases page. If no installers are listed there yet, the desktop release has not been published."
 msgstr "I download aprono la pagina delle release su GitHub. Se lì non compaiono ancora programmi di installazione, la release desktop non è stata pubblicata."
 
@@ -18720,9 +18720,17 @@ msgstr "Installa un agente di coding"
 msgid "Install a coding agent in the Neore desktop app and approve it for a folder on a paired computer. The install happens in the desktop window, not here."
 msgstr "Installa un agente di coding nell’app desktop di Neore e approvalo per una cartella su un computer abbinato. L’installazione avviene nella finestra desktop, non qui."
 
+#: src/features/download/components/download-page.tsx:124
+msgid "Install Neore as an app"
+msgstr "Installa Neore come app"
+
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx:72
 msgid "Install the bot in Teams (via a Teams app manifest or the Developer Portal) and send it a message."
 msgstr "Installa il bot in Teams (tramite un manifest dell'app Teams o il Developer Portal) e inviagli un messaggio."
+
+#: src/features/pages/components/page-install-button.tsx:30
+msgid "Install this page"
+msgstr "Installa questa pagina"
 
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx:219
 #: src/features/skills/components/skill-item.tsx:120
@@ -19070,7 +19078,7 @@ msgstr "Non esiste, oppure il tuo account {label} non può vederlo."
 msgid "It is on {hostLabel} now."
 msgstr "Ora è su {hostLabel}."
 
-#: src/features/pages/components/page-view.tsx:216
+#: src/features/pages/components/page-view.tsx:221
 msgid "It may have been deleted, or you no longer have access."
 msgstr "Potrebbe essere stata eliminata oppure non hai più accesso."
 
@@ -20438,7 +20446,7 @@ msgstr "Caricamento dell'onboarding"
 msgid "Loading output..."
 msgstr "Caricamento dell'output..."
 
-#: src/features/pages/components/page-view.tsx:51
+#: src/features/pages/components/page-view.tsx:54
 msgid "Loading page…"
 msgstr "Caricamento della pagina…"
 
@@ -22894,7 +22902,7 @@ msgstr "Neore non riesce a raggiungere il server. Continuerà a riprovare la ric
 msgid "Neore Chat"
 msgstr "Neore Chat"
 
-#: src/routes/__root.tsx:611
+#: src/routes/__root.tsx:612
 msgid "Neore Chat is a modern AI chat application. Chat with the latest AI models, organise your conversations, and stay productive."
 msgstr "Neore Chat è una moderna app di chat con IA. Chatta con i modelli di IA più recenti, organizza le tue conversazioni e resta produttivo."
 
@@ -22933,6 +22941,10 @@ msgstr "Neore Gateway supporta OpenAI (GPT-4o, o1, o3, DALL-E), Google (Gemini 2
 #: src/features/marketing/components/landing-page.tsx:257
 msgid "Neore includes 30+ models: GPT-4, Claude, Gemini, and DeepSeek for chat. FLUX, Imagen, Stable Diffusion, and Recraft for images. Runway, Luma, Kling, and Pika for video. Switch between any of them mid-conversation."
 msgstr "Neore include oltre 30 modelli: GPT-4, Claude, Gemini e DeepSeek per la chat. FLUX, Imagen, Stable Diffusion e Recraft per le immagini. Runway, Luma, Kling e Pika per i video. Passa dall’uno all’altro anche a metà conversazione."
+
+#: src/features/download/components/download-page.tsx:107
+msgid "Neore is installed on this device."
+msgstr "Neore è installato su questo dispositivo."
 
 #: src/features/develop/components/watched-repositories.tsx:146
 msgid "Neore keeps these up to date and tells you when someone asks for your review."
@@ -25017,6 +25029,7 @@ msgstr "Apri a schermo intero"
 
 #: src/features/chat/thread-list/thread-node.tsx:608
 #: src/features/chat/thread-list/thread-node.tsx:614
+#: src/features/pages/components/page-window-button.tsx:23
 msgid "Open in new window"
 msgstr "Apri in una nuova finestra"
 
@@ -25673,6 +25686,10 @@ msgstr "Oppure recupera da un link"
 msgid "Or from a terminal:"
 msgstr "Oppure da un terminale:"
 
+#: src/features/download/components/download-page.tsx:115
+msgid "Or install Neore in this browser. It then opens in its own window, like an app."
+msgstr "Oppure installa Neore in questo browser. Si apre poi in una finestra propria, come un'app."
+
 #: src/features/chat/thread/ask-user-prompt.tsx:269
 msgid "Or type your own answer…"
 msgstr "Oppure scrivi la tua risposta…"
@@ -25977,7 +25994,7 @@ msgid "Page address"
 msgstr "Indirizzo della pagina"
 
 #: src/features/pages/components/page-agent-dialog.tsx:91
-#: src/features/pages/components/page-view.tsx:464
+#: src/features/pages/components/page-view.tsx:471
 msgid "Page agent"
 msgstr "Agente della pagina"
 
@@ -25994,11 +26011,11 @@ msgid "Page not available"
 msgstr "Pagina non disponibile"
 
 #: src/components/not-found.tsx:128
-#: src/features/pages/components/page-view.tsx:214
+#: src/features/pages/components/page-view.tsx:219
 msgid "Page not found"
 msgstr "Pagina non trovata"
 
-#: src/features/pages/components/page-view.tsx:516
+#: src/features/pages/components/page-view.tsx:523
 msgid "Page title"
 msgstr "Titolo della pagina"
 
@@ -29166,7 +29183,7 @@ msgid "Remove filter (when focused)"
 msgstr "Rimuovi filtro (quando selezionato)"
 
 #: src/features/pages/components/page-tree-item.tsx:152
-#: src/features/pages/components/page-view.tsx:447
+#: src/features/pages/components/page-view.tsx:454
 msgid "Remove from favorites"
 msgstr "Rimuovi dai preferiti"
 
@@ -31320,7 +31337,7 @@ msgstr "Seleziona ruolo"
 msgid "Select row"
 msgstr "Seleziona riga"
 
-#: src/features/pages/components/page-view.tsx:333
+#: src/features/pages/components/page-view.tsx:338
 msgid "Select some text to comment on"
 msgstr "Seleziona del testo da commentare"
 
@@ -31848,7 +31865,7 @@ msgstr "Shard ancora in misurazione: {0}. Misura altri shard per completarli."
 msgid "Shards that could not be measured are left out of the totals: {0}."
 msgstr "Gli shard che non è stato possibile misurare sono esclusi dai totali: {0}."
 
-#: src/features/pages/components/page-view.tsx:488
+#: src/features/pages/components/page-view.tsx:495
 msgid "Share"
 msgstr "Condividi"
 
@@ -32535,7 +32552,7 @@ msgstr "Salta livelli CLIP (0 = nessuno, 1-2 = più stilizzato)"
 msgid "Skip questions"
 msgstr "Salta le domande"
 
-#: src/routes/__root.tsx:508
+#: src/routes/__root.tsx:509
 msgid "Skip to content"
 msgstr "Vai al contenuto"
 
@@ -35591,7 +35608,7 @@ msgstr "La descrizione è troncata."
 msgid "The description of \"{name}\" must be at most {limit} characters on one line."
 msgstr "La descrizione di \"{name}\" deve avere al massimo {limit} caratteri su una sola riga."
 
-#: src/features/download/components/download-page.tsx:71
+#: src/features/download/components/download-page.tsx:75
 msgid "The desktop app runs on macOS, Windows and Linux. Installers are attached to a desktop release on GitHub, and they appear there once that release is published."
 msgstr "L'app desktop funziona su macOS, Windows e Linux. I programmi di installazione sono allegati a una release desktop su GitHub e compaiono lì quando la release viene pubblicata."
 
@@ -37437,6 +37454,10 @@ msgstr "a {0}"
 msgid "To do"
 msgstr "Da fare"
 
+#: src/features/download/components/download-page.tsx:131
+msgid "To install Neore on iPhone or iPad, tap Share in Safari, then Add to Home Screen."
+msgstr "Per installare Neore su iPhone o iPad, tocca Condividi in Safari, poi Aggiungi alla schermata Home."
+
 #: ../../packages/chat-ui/src/threads/thread-list.tsx:47
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts:652
 #: src/features/pages/components/page-version-panel.tsx:55
@@ -38622,9 +38643,9 @@ msgid "Until a chat is paired, the bot answers only that it is private. Send /pa
 msgstr "Finché una chat non viene abbinata, il bot risponde solo che è privato. Invia /pair con il codice delle impostazioni per collegare il tuo contatto."
 
 #: src/features/pages/components/page-tree-item.tsx:53
-#: src/features/pages/components/page-view.tsx:419
-#: src/features/pages/components/page-view.tsx:426
-#: src/features/pages/components/page-view.tsx:529
+#: src/features/pages/components/page-view.tsx:424
+#: src/features/pages/components/page-view.tsx:431
+#: src/features/pages/components/page-view.tsx:536
 #: src/features/pages/components/pages-sidebar.tsx:69
 #: src/features/pages/components/pages-sidebar.tsx:189
 #: src/features/pages/components/pages-sidebar.tsx:216
@@ -39539,7 +39560,7 @@ msgstr "Versione {position} di {total}"
 #: src/features/canvas/canvas-panel.tsx:792
 #: src/features/pages/components/page-version-panel.tsx:80
 #: src/features/pages/components/page-version-panel.tsx:82
-#: src/features/pages/components/page-view.tsx:477
+#: src/features/pages/components/page-view.tsx:484
 msgid "Version history"
 msgstr "Cronologia delle versioni"
 
@@ -40982,7 +41003,7 @@ msgstr "Ieri"
 msgid "You"
 msgstr "Tu"
 
-#: src/features/pages/components/page-view.tsx:406
+#: src/features/pages/components/page-view.tsx:411
 msgid "You (another tab)"
 msgstr "Tu (un'altra scheda)"
 
@@ -41055,7 +41076,7 @@ msgstr "Stai monitorando il numero massimo di repository consentito."
 msgid "You can add {0} more skills on this plan. Untick some skills or upgrade."
 msgstr "Puoi aggiungere altre {0} skill con questo piano. Deseleziona alcune skill oppure passa a un piano superiore."
 
-#: src/features/pages/components/page-view.tsx:511
+#: src/features/pages/components/page-view.tsx:518
 msgid "You can comment on this page but not edit it."
 msgstr "Puoi commentare questa pagina ma non modificarla."
 
@@ -41075,7 +41096,7 @@ msgstr "Puoi gestire le tue preferenze di consenso per i diversi tipi di trattam
 msgid "You can try again now!"
 msgstr "Ora puoi riprovare!"
 
-#: src/features/pages/components/page-view.tsx:511
+#: src/features/pages/components/page-view.tsx:518
 msgid "You can view this page but not edit it."
 msgstr "Puoi visualizzare questa pagina ma non modificarla."
 
@@ -41329,7 +41350,7 @@ msgstr "Impossibile caricare i tuoi bot. Le modifiche a un accesso salvato si po
 msgid "Your browser blocked access to local network devices for this site. Allow \"Local network access\" in the site settings (the icon left of the address bar), then try again."
 msgstr "Il tuo browser ha bloccato l'accesso ai dispositivi della rete locale per questo sito. Consenti \"Accesso alla rete locale\" nelle impostazioni del sito (l'icona a sinistra della barra degli indirizzi), poi riprova."
 
-#: src/features/download/components/download-page.tsx:93
+#: src/features/download/components/download-page.tsx:97
 msgid "Your browser does not say which processor you have, so choose the matching installer below."
 msgstr "Il browser non indica quale processore hai, quindi scegli il programma di installazione corrispondente qui sotto."
 
