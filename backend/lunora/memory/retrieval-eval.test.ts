@@ -27,7 +27,7 @@ import {
     withSearchHits,
 } from "./retrieve-ranking";
 import type { RankedMemory } from "./retrieve-ranking";
-import { searchTokensOf } from "./search-terms";
+import { searchTokensOf } from "../lib/search-tokens";
 import { timeWindowOf } from "./time-window";
 
 const DAY_MS = 86_400_000;

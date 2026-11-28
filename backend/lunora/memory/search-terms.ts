@@ -3,56 +3,7 @@
  * and a token it scores are the ones the index holds. Pure, no I/O.
  */
 import { extractKeywordTerms } from "../knowledge/hybrid";
-
-// Lunora's analyzer: diacritics dropped, except the breve and diaeresis on a Cyrillic letter (`й`, `ё` stay apart
-// from `и`, `е`); runs of Han, kana and Hangul split into overlapping pairs, as the index stores them.
-const MARKS_RE = /(?<=\p{Script=Cyrillic})[\u{300}-\u{305}\u{307}\u{309}-\u{36F}]|(?<!\p{Script=Cyrillic})[\u{300}-\u{36F}]/gu;
-const NON_ASCII_RE = /[\u{80}-\u{10FFFF}]/u;
-const TOKEN_RE = /[\p{L}\p{N}]+/gu;
-const CJK_RE = /[\p{Script_Extensions=Han}\p{Script_Extensions=Hiragana}\p{Script_Extensions=Katakana}\p{Script_Extensions=Hangul}]/u;
-const CJK_RUN_RE = /[\p{Script_Extensions=Han}\p{Script_Extensions=Hiragana}\p{Script_Extensions=Katakana}\p{Script_Extensions=Hangul}]+/gu;
-const MAX_TOKEN_LENGTH = 256;
-
-const normalize = (text: string): string =>
-    NON_ASCII_RE.test(text) ? text.normalize("NFD").replaceAll(MARKS_RE, "").normalize("NFC").toLowerCase() : text.toLowerCase();
-
-const splitCjk = (token: string): string[] => {
-    const parts: string[] = [];
-    let end = 0;
-
-    for (const run of token.matchAll(CJK_RUN_RE)) {
-        const chars = [...run[0]];
-
-        if (run.index > end) {
-            parts.push(token.slice(end, run.index));
-        }
-
-        end = run.index + run[0].length;
-
-        if (chars.length === 1) {
-            parts.push(run[0]);
-            continue;
-        }
-
-        for (let index = 0; index + 1 < chars.length; index += 1) {
-            parts.push(chars.slice(index, index + 2).join(""));
-        }
-    }
-
-    if (end < token.length) {
-        parts.push(token.slice(end));
-    }
-
-    return parts;
-};
-
-/** The tokens the search index stores for `text`. */
-export const searchTokensOf = (text: string): string[] => {
-    const normalized = normalize(text);
-    const tokens = normalized.match(TOKEN_RE) ?? [];
-
-    return (CJK_RE.test(normalized) ? tokens.flatMap((token) => splitCjk(token)) : tokens).filter((token) => token.length <= MAX_TOKEN_LENGTH);
-};
+import { CJK_RE, foldMarks, MAX_TOKEN_LENGTH, normalizeForSearch, searchTokensOf, TOKEN_RE } from "../lib/search-tokens";
 
 /** A word joined of letters and digits, with `-`, `_`, `.`, `/` or `#` inside, such as `KX-2291` or `E4012`. */
 const CHUNK_RE = /[\p{L}\p{N}]+(?:[-_./#][\p{L}\p{N}]+)*/gu;
@@ -144,7 +95,7 @@ const trimmedRun = function* (text: string, index: number): Generator<{ index: n
 const identifiersOf = (text: string): string[][] => {
     const identifiers = new Map<string, string[]>();
 
-    const runs = runsOf(normalize(text));
+    const runs = runsOf(normalizeForSearch(text));
 
     for (const { text: run } of runs) {
         // Any part longer than the index keeps (256 characters) is dropped from the tokens: such a run is no identifier.
@@ -184,7 +135,7 @@ const WHITESPACE_RE = /^\s+$/u;
 export const canonicalOf = (tokens: ReadonlyArray<string>): string => tokens.join("");
 
 export const termIndexOf = (text: string): TermIndex => {
-    const normalized = normalize(text);
+    const normalized = normalizeForSearch(text);
     const runs: TermIndex["runs"] = [];
     let end = 0;
 
@@ -281,7 +232,7 @@ export const salientTermsOf = (searchText: string): SalientTerm[] => {
     // An identifier's tokens are the identifier: its letters (`qz`, `hr`) are no words of their own, or a sibling code
     // (`HR-7501` for `HR-9934`) would share them.
     const inCodes = new Set(identifiers.flat());
-    const words = extractKeywordTerms(text, Infinity, searchTokensOf)
+    const words = extractKeywordTerms(text, Infinity)
         .filter((term) => !inCodes.has(term))
         .toSorted((a, b) => Number(DIGIT_RE.test(a)) - Number(DIGIT_RE.test(b)))
         .map((term) => {

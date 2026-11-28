@@ -6,7 +6,7 @@
 
 import { bm25Idf, bm25TermFactor, MAX_KEYWORD_TERMS, reciprocalRankFusion, scoreKeywordCandidates } from "../knowledge/hybrid";
 import { factDatesOf } from "./dates";
-import { canonicalOf, salientTermsOf, searchTokensOf, termCount, termIndexOf } from "./search-terms";
+import { canonicalOf, salientTermsOf, termCount, termIndexOf } from "./search-terms";
 import type { SalientTerm } from "./search-terms";
 import { windowDays } from "./time-window";
 import type { Span, TimeWindow } from "./time-window";
@@ -307,7 +307,7 @@ export const topKeywordHits = <T extends { _id: string; memory: string }>(
     // the most rows any of that tells of. The chat's whole active row count is not read here, so N is a lower bound.
     const rows = new Map(lookups.map(({ corpusRows, term }) => [term, corpusRows]));
     const n = Math.max(corpusSize, CANDIDATE_WINDOW_SIZE, ...rows.values());
-    const ranked = scoreKeywordCandidates(termHits, n, { documentFrequency: (term) => rows.get(term), tokenize: searchTokensOf, wholeTokens: true }).map(
+    const ranked = scoreKeywordCandidates(termHits, n, { documentFrequency: (term) => rows.get(term), wholeTokens: true }).map(
         ({ candidate }) => candidate.row,
     );
     const kept = new Map<string, T>();
