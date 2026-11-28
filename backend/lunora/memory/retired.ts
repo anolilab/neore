@@ -33,62 +33,116 @@ export const reflectionRetiredReason = (op: Extract<ReflectionOp, { kind: "super
 /** Reasons that mean another version of the same fact took the row's place: bringing it back swaps the two. */
 const SWAP_REASONS: ReadonlySet<MemoryRetiredReason> = new Set(["brought_back_over", "contradicted", "revised"]);
 
-/** Links of a `supersededBy` chain one lookup follows to the version current now. */
+/** Links of a `supersededBy` chain one row's lookup follows to the version current now. */
 const SUCCESSOR_HOPS = 20;
 
+/** Links one page of the retired list follows in all; a row past it shows no current version. */
+export const PAGE_SUCCESSOR_HOPS = 200;
+
 /**
- * The version of `row`'s fact that is current now: its `supersededBy`, followed past rows retired since (A → B → C gives
- * C), up to {@link SUCCESSOR_HOPS}. `null` when the chain ends at a row retired by itself, leaves the caller's rows,
- * loops, is cut, or reaches a deleted row. `seen` memoizes the reads across one page.
+ * The version of a retired row's fact that is current now, and whether every link on the way to it was another version
+ * of the same fact ({@link SWAP_REASONS}): a merge, promotion, compression or duplicate on the way means the current row
+ * holds other facts too.
+ */
+export interface SuccessorPath {
+    current: Doc<"memories"> | null;
+    sameFact: boolean;
+}
+
+/** Reads shared by the lookups of one page: each row's result, kept by id, and the links left to follow. */
+export interface SuccessorCache {
+    hopsLeft: number;
+    resolved: Map<string, SuccessorPath>;
+}
+
+export const successorCache = (hops = PAGE_SUCCESSOR_HOPS): SuccessorCache => {
+    return { hopsLeft: hops, resolved: new Map() };
+};
+
+const NO_SUCCESSOR: SuccessorPath = { current: null, sameFact: false };
+
+/**
+ * Follows `row`'s `supersededBy` past rows retired since (A → B → C gives C), at most {@link SUCCESSOR_HOPS} links and
+ * within the cache's budget. No current version when the chain ends at a row retired by itself, leaves the caller's
+ * rows, loops, runs out of links, or reaches a deleted row. Every row walked keeps its result in the cache, so rows of
+ * one page that share a chain read it once.
  */
 export const currentSuccessor = async (
     ctx: Pick<QueryCtx, "db">,
     row: Doc<"memories">,
     userId: string,
-    seen: Map<string, Doc<"memories"> | null> = new Map(),
-): Promise<Doc<"memories"> | null> => {
+    cache: SuccessorCache = successorCache(SUCCESSOR_HOPS),
+): Promise<SuccessorPath> => {
+    const walked: Doc<"memories">[] = [];
     const visited = new Set<string>([row._id as string]);
-    let next = row.supersededBy;
+    let link = row;
+    let found: SuccessorPath = NO_SUCCESSOR;
 
-    for (let hop = 0; hop < SUCCESSOR_HOPS && next && !visited.has(next as string); hop += 1) {
-        visited.add(next as string);
+    const own = cache.resolved.get(row._id as string);
 
-        if (!seen.has(next as string)) {
-            seen.set(next as string, await ctx.db.get("memories", next));
-        }
-
-        const link = seen.get(next as string) ?? null;
-
-        if (link?.userId !== userId) {
-            return null;
-        }
-
-        if (!link.supersededBy) {
-            return link;
-        }
-
-        next = link.supersededBy;
+    if (own) {
+        return own;
     }
 
-    return null;
+    for (;;) {
+        walked.push(link);
+
+        const next = link.supersededBy;
+        // A link another row of the page already followed: its result is reused, not read again.
+        const known = next ? cache.resolved.get(next as string) : undefined;
+
+        if (known) {
+            found = known;
+            break;
+        }
+
+        if (!next || visited.has(next as string) || walked.length > SUCCESSOR_HOPS || cache.hopsLeft <= 0) {
+            break;
+        }
+
+        visited.add(next as string);
+        cache.hopsLeft -= 1;
+
+        const read = await ctx.db.get("memories", next);
+
+        if (read?.userId !== userId) {
+            break;
+        }
+
+        if (!read.supersededBy) {
+            found = { current: read, sameFact: true };
+            break;
+        }
+
+        link = read;
+    }
+
+    // Each row walked, nearest the current version first, adds its own link to the result.
+    for (const walkedRow of walked.toReversed()) {
+        const reason = walkedRow.retiredReason;
+
+        found = { current: found.current, sameFact: found.sameFact && reason !== undefined && SWAP_REASONS.has(reason) };
+        cache.resolved.set(walkedRow._id as string, found);
+    }
+
+    return found;
 };
 
 /**
- * Whether bringing `row` back retires `successor` (the version current now, {@link currentSuccessor}) in its place:
- * only when another version of the same fact took its place (a revision, a contradiction, or the person bringing that
- * other version back earlier), so the person keeps the one version they chose. The successor must be their own
- * active, unpinned row in the same scope. A merge, a compression, an expiry, a decay or a duplicate keeps whatever
- * else holds the fact.
+ * Whether bringing `row` back retires the current version of its fact in its place: only when every link on the way
+ * was another version of the same fact (a revision, a contradiction, or the person bringing the other version back
+ * earlier), so the person keeps the one version they chose. The current version must be their own active, unpinned
+ * row in the same scope. A merge, a promotion, a compression, an expiry, a decay or a duplicate anywhere on the way
+ * keeps it: it holds other facts too.
  */
-export const replacesSuccessor = (row: Doc<"memories">, successor: Doc<"memories"> | null, userId: string): successor is Doc<"memories"> =>
-    row.retiredReason !== undefined &&
-    SWAP_REASONS.has(row.retiredReason) &&
-    successor !== null &&
-    successor._id !== row._id &&
-    successor.userId === userId &&
-    !successor.supersededBy &&
-    successor.pinned !== true &&
-    (successor.botId ?? undefined) === (row.botId ?? undefined);
+export const replacesSuccessor = (row: Doc<"memories">, path: SuccessorPath, userId: string): path is SuccessorPath & { current: Doc<"memories"> } =>
+    path.sameFact &&
+    path.current !== null &&
+    path.current._id !== row._id &&
+    path.current.userId === userId &&
+    !path.current.supersededBy &&
+    path.current.pinned !== true &&
+    (path.current.botId ?? undefined) === (row.botId ?? undefined);
 
 /** Rows one page of the retired list holds by default, and at most. */
 const RETIRED_PAGE = 25;
@@ -116,6 +170,8 @@ export const listRetiredMemories = authQuery
                 v.object({
                     _id: v.string(),
                     botName: v.optional(v.string()),
+                    // False for a row whose text is only a secret: it can't come back, and its text is not sent.
+                    canBringBack: v.boolean(),
                     fromBot: v.boolean(),
                     memory: v.string(),
                     // Bringing it back retires the current version it lost to (`replacesSuccessor`).
@@ -149,12 +205,13 @@ export const listRetiredMemories = authQuery
             .paginate({ ...options, numItems: Math.min(Math.max(1, options.numItems), RETIRED_PAGE_MAX) });
         const rows = result.page.filter((row) => row.supersededBy !== undefined && row.retiredAt !== undefined);
 
-        // Each row's current version, the chain followed past rows retired since; reads shared across the page.
-        const seen = new Map<string, Doc<"memories"> | null>();
-        const successors = new Map<string, Doc<"memories"> | null>();
+        // Each row's current version, the chain followed past rows retired since, with reads shared across the page
+        // and bounded by its link budget.
+        const cache = successorCache();
+        const successors = new Map<string, SuccessorPath>();
 
         for (const row of rows) {
-            successors.set(row._id as string, await currentSuccessor(ctx, row, userId, seen));
+            successors.set(row._id as string, await currentSuccessor(ctx, row, userId, cache));
         }
 
         // One read per distinct bot on the page; only the caller's own are named.
@@ -166,17 +223,19 @@ export const listRetiredMemories = authQuery
             continueCursor: result.continueCursor,
             isDone: result.isDone,
             page: rows.map((row) => {
-                const successor = successors.get(row._id as string) ?? null;
+                const path = successors.get(row._id as string) ?? NO_SUCCESSOR;
+                const text = redactMemoryText(row.memory);
 
                 return {
                     _id: row._id as string,
                     botName: row.botId ? botNames.get(row.botId as string) : undefined,
+                    canBringBack: text !== null,
                     fromBot: row.botId !== undefined,
-                    memory: row.memory,
-                    replacesCurrent: replacesSuccessor(row, successor, userId),
+                    memory: text ?? "",
+                    replacesCurrent: text !== null && replacesSuccessor(row, path, userId),
                     retiredAt: row.retiredAt ?? 0,
                     retiredReason: row.retiredReason ?? undefined,
-                    successor: successor?.memory,
+                    successor: path.current?.memory,
                     type: row.type,
                 };
             }),
@@ -188,9 +247,9 @@ export const listRetiredMemories = authQuery
  * confirmed now, stamped `restoredAt` (reflection and compression leave it alone for `RESTORED_PROTECTION_MS`), and
  * re-embedded on the owner's shard (its vector went when it was retired). A row past its end date loses that end date:
  * bringing it back is the person's newest statement that it holds.
- * A revised or contradicted row swaps back: the newer version it lost to is retired in the same write
- * (`brought_back_over`, `replacesSuccessor`). Whatever else replaced a row (a merge, a compression) stays active: it
- * holds other facts too. Works with memory off, as edit and delete do: it is the person's own data.
+ * A row that lost to another version of the same fact swaps back: that version, current now, is retired in the same
+ * write (`brought_back_over`, `replacesSuccessor`). Whatever else replaced a row (a merge, a compression anywhere on the
+ * chain) stays active: it holds other facts too. Works with memory off, as edit and delete do: it is the person's own data.
  */
 export const bringBackMemory = authMutation
     .use(rateLimit("memory/update"))
@@ -213,8 +272,8 @@ export const bringBackMemory = authMutation
 
         const { now } = ctx;
         const expired = isExpired(row, localDayOf(now, await userTimeZone(ctx, userId)));
-        const successor = await currentSuccessor(ctx, row, userId);
-        const swap = replacesSuccessor(row, successor, userId);
+        const path = await currentSuccessor(ctx, row, userId);
+        const swap = replacesSuccessor(row, path, userId);
 
         await patchRow(ctx.db, "memories", row, {
             lastConfirmedAt: now,
@@ -229,7 +288,7 @@ export const bringBackMemory = authMutation
         });
 
         if (swap) {
-            await supersedeMemory(ctx, successor._id, row._id, now, "brought_back_over");
+            await supersedeMemory(ctx, path.current._id, row._id, now, "brought_back_over");
         }
 
         await reembedRewordedMemory(ctx, row._id, userId);

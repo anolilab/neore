@@ -150,9 +150,7 @@ export const getThreadMemoriesForCompression = internalQuery
             memories
                 // Only the same scope compresses together: a bot's memories with that bot's, the user's with the user's.
                 // A row the person brought back recently stays as they chose it (`RESTORED_PROTECTION_MS`).
-                .filter(
-                    (m) => m.userId === args.userId && !m.supersededBy && !recentlyRestored(m, Date.now()) && (m.botId as string | undefined) === args.botId,
-                )
+                .filter((m) => m.userId === args.userId && !m.supersededBy && !recentlyRestored(m, ctx.now) && (m.botId as string | undefined) === args.botId)
                 .map((m) => {
                     return {
                         _id: m._id,

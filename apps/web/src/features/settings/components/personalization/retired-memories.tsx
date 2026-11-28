@@ -14,6 +14,8 @@ export type RetiredReason = "brought_back_over" | "compressed" | "contradicted" 
 export interface RetiredMemoryData {
     _id: string;
     botName?: string;
+    /** False for a memory that is only a secret: its text is not sent, and it can't come back. */
+    canBringBack: boolean;
     fromBot: boolean;
     memory: string;
     /** Bringing it back retires the current version it lost to. */
@@ -60,26 +62,28 @@ const RetiredRow: FC<RetiredRowProps> = ({ memory, onBroughtBack }) => {
 
     return (
         <li className="border-border space-y-1 rounded-md border p-3 text-sm">
-            <p className="text-muted-foreground">{memory.memory}</p>
+            <p className="text-muted-foreground">{memory.canBringBack ? memory.memory : t`Contains only a secret, can't be restored`}</p>
             <p className="text-muted-foreground text-xs">
                 {reasonLabel(memory.retiredReason)} · {i18n.date(new Date(memory.retiredAt), { dateStyle: "medium" })}
                 {memory.botName !== undefined && <> · {t`Learned by ${memory.botName}`}</>}
             </p>
             {memory.successor !== undefined && <p className="text-xs">{t`Now remembered as: ${memory.successor}`}</p>}
-            <Button
-                aria-busy={isPending}
-                aria-describedby={error ? errorId : undefined}
-                disabled={isPending}
-                focusableWhenDisabled
-                onClick={() => {
-                    mutate({ memoryId: memory._id });
-                }}
-                size="sm"
-                variant="outline"
-            >
-                <RotateCcwIcon aria-hidden="true" className="mr-2 h-3 w-3" />
-                {isPending ? t`Bringing back…` : bringBackLabel}
-            </Button>
+            {memory.canBringBack && (
+                <Button
+                    aria-busy={isPending}
+                    aria-describedby={error ? errorId : undefined}
+                    disabled={isPending}
+                    focusableWhenDisabled
+                    onClick={() => {
+                        mutate({ memoryId: memory._id });
+                    }}
+                    size="sm"
+                    variant="outline"
+                >
+                    <RotateCcwIcon aria-hidden="true" className="mr-2 h-3 w-3" />
+                    {isPending ? t`Bringing back…` : bringBackLabel}
+                </Button>
+            )}
             {error && (
                 <p className="text-destructive text-xs" id={errorId} role="alert">
                     {t`This memory could not be brought back. Please try again in a moment.`}

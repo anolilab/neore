@@ -12,7 +12,7 @@ import { getThreadMemoriesForCompression } from "./compress";
 import { saveMemoryBatch } from "./functions";
 import { applyReflectionOps, loadReflectionInputs } from "./reflection";
 import { planReflection, type ReflectionMemory, RESTORED_PROTECTION_MS, splitExpired } from "./reflection-logic";
-import { bringBackMemory, BROUGHT_BACK_CONFIDENCE, listRetiredMemories } from "./retired";
+import { bringBackMemory, BROUGHT_BACK_CONFIDENCE, currentSuccessor, listRetiredMemories, successorCache } from "./retired";
 
 const { sessionFrom } = vi.hoisted(() => {
     return {
@@ -48,7 +48,7 @@ type Ctx = Parameters<Parameters<ReturnType<typeof lunoraTest>["run"]>[0]>[0];
 type RetiredPage = {
     continueCursor: string | null;
     isDone: boolean;
-    page: { _id: string; memory: string; replacesCurrent: boolean; retiredReason?: string; successor?: string }[];
+    page: { _id: string; canBringBack: boolean; memory: string; replacesCurrent: boolean; retiredReason?: string; successor?: string }[];
 };
 type Reason = "brought_back_over" | "compressed" | "contradicted" | "decayed" | "duplicate" | "expired" | "merged" | "revised";
 
@@ -360,6 +360,70 @@ describe("bringBackMemory", () => {
         const afterReflection = await rowOf(old);
 
         expect(afterReflection?.supersededBy).toBeUndefined();
+    });
+
+    it("protects instead of swapping when a merge sits on the way: A revised to B, B merged into M, leaves M active", async () => {
+        const m = await active("lives in Lisbon, near the river");
+        const b = await retired("lives in Lisbon", 2000, { by: m, reason: "merged" });
+        const a = await retired("lives in Porto", 1000, { by: b, reason: "revised" });
+
+        const { page } = await list();
+
+        expect(page.find((row) => row._id === a)).toMatchObject({ replacesCurrent: false, successor: "lives in Lisbon, near the river" });
+
+        await as(OWNER).mutation(bringBackMemory as never, { memoryId: a } as never);
+
+        const [rowM, rowA] = await Promise.all([rowOf(m), rowOf(a)]);
+
+        expect(rowM?.supersededBy).toBeUndefined();
+        expect(rowA?.supersededBy).toBeUndefined();
+        expect(rowA?.restoredAt).toBeTypeOf("number");
+    });
+
+    it("lists a secret-only memory without its text and refuses to bring it back", async () => {
+        const secret = await retired("sk-ant-api03-AbCdEfGhIjKlMnOpQrStUvWxYz0123456789AbCdEfGhIjKlMnOp", 2000, { reason: "decayed" });
+
+        const { page } = await list();
+
+        expect(page).toMatchObject([{ _id: secret, canBringBack: false, memory: "", replacesCurrent: false }]);
+        await expect(as(OWNER).mutation(bringBackMemory as never, { memoryId: secret } as never)).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    });
+
+    it("reads a shared chain once per page, and stops following links past the page's budget", async () => {
+        const current = { _id: "c", memory: "now", userId: OWNER };
+        const rows = new Map<string, Record<string, unknown>>([
+            ["b", { _id: "b", memory: "then", retiredReason: "revised", supersededBy: "c", userId: OWNER }],
+            ["c", current],
+        ]);
+        let reads = 0;
+        const ctx = {
+            db: {
+                get: async (_table: string, id: string) => {
+                    reads += 1;
+
+                    return rows.get(id) ?? null;
+                },
+            },
+        };
+        const older = (id: string) => {
+            return { _id: id, memory: id, retiredReason: "revised", supersededBy: "b", userId: OWNER };
+        };
+        const cache = successorCache(5);
+
+        for (const id of ["a1", "a2", "a3"]) {
+            const path = await currentSuccessor(ctx as never, older(id) as never, OWNER, cache);
+
+            expect(path.current).toBe(current);
+        }
+
+        // b and c are read once, for the first row; the others reuse what it found.
+        expect(reads).toBe(2);
+
+        const spent = successorCache(1);
+
+        const cut = await currentSuccessor(ctx as never, older("a4") as never, OWNER, spent);
+
+        expect(cut.current).toBeNull();
     });
 
     it("refuses another user's row, a deleted id and an active row", async () => {

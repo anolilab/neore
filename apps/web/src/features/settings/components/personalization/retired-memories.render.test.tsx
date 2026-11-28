@@ -67,6 +67,7 @@ vi.mock("@/lib/lunora/crpc", () => {
 const RETIRED_HEADING = "Retired memories";
 const TEA: RetiredMemoryData = {
     _id: "m1",
+    canBringBack: true,
     fromBot: false,
     memory: "Likes tea",
     replacesCurrent: true,
@@ -74,7 +75,14 @@ const TEA: RetiredMemoryData = {
     retiredReason: "revised",
     successor: "Likes green tea",
 };
-const COLD: RetiredMemoryData = { _id: "m2", fromBot: false, memory: "Has a cold", replacesCurrent: false, retiredAt: Date.UTC(2026, 10, 10, 12) };
+const COLD: RetiredMemoryData = {
+    _id: "m2",
+    canBringBack: true,
+    fromBot: false,
+    memory: "Has a cold",
+    replacesCurrent: false,
+    retiredAt: Date.UTC(2026, 10, 10, 12),
+};
 const REPLACES_CURRENT = "Bring back (replaces the current version)";
 
 const renderList = (onBroughtBack: () => void = vi.fn()): void => {
@@ -191,6 +199,21 @@ describe("RetiredMemories", () => {
 
         expect(await screen.findByText("No retired memories.")).toBeTruthy();
         expect(harness.listRequests).toBe(2);
+    });
+
+    it("shows a secret-only memory without its text or a button, and says why", async () => {
+        harness.pages = {
+            first: {
+                continueCursor: null,
+                isDone: true,
+                page: [{ _id: "m3", canBringBack: false, fromBot: false, memory: "", replacesCurrent: false, retiredAt: Date.UTC(2026, 10, 12, 12) }],
+            },
+        };
+        renderList();
+        fireEvent.click(screen.getByRole("button", { name: RETIRED_HEADING }));
+
+        expect(await screen.findByText("Contains only a secret, can't be restored")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Bring back" })).toBeNull();
     });
 
     it("keeps the row and says so when bringing it back fails", async () => {
