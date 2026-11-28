@@ -278,9 +278,9 @@ export const keywordLookupOf = <
     scope: MemoryScope,
     today: string | undefined,
 ): KeywordLookup<T> => {
-    const holds = (row: T): boolean =>
-        !row.supersededBy && isUsableOn(row, today) && inScope(row, scope) && termCount(termIndexOf(row.memory), { code, tokens }) > 0;
-    const heldPages = pages.map((page) => page.filter((row) => holds(row)));
+    const heldPages = pages.map((page) =>
+        page.filter((row) => !row.supersededBy && isUsableOn(row, today) && inScope(row, scope) && termCount(termIndexOf(row.memory), { code, tokens }) > 0),
+    );
     const held = new Map<string, T>();
 
     for (let rank = 0; heldPages.some((page) => rank < page.length); rank += 1) {
