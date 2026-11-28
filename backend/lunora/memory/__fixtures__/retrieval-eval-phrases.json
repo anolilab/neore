@@ -360,5 +360,15 @@
         ["Grandmother grew up in the village of Kleinwaldau", "where is Kleinwaldau", "where is Oberhollenbach"],
         ["Signed up for the evening course ECON-204", "when does ECON-204 meet", "did I sign up for the evening course HIST-318"],
         ["Parcel tracking number ends in 77314", "which parcel ends in 77314", "is parcel 52690 mine"]
+    ],
+    "identifiers": [
+        [0, "Camper van fuse kit is part MX-RTA-4471", "which fuse kit is MX-RTA-4471", "is MX-RTB-4471 the fuse kit"],
+        [1, "Camper van fuse kit is part MXRTA 4471", "which fuse kit is MX-RTA-4471", "did I buy fuse kit MX-RTA-4417"],
+        [2, "Station locker number is LK 4 7 1 9", "what is in locker LK-4719", "is LK-4718 my locker"],
+        [3, "The robot vacuum is called R2-D2", "where does R2D2 charge", "is R2-D3 the robot vacuum"],
+        [4, "The robot vacuum is called R2D2", "where does R2-D2 charge", "is R2-D3 the robot vacuum"],
+        [0, "Spare key fob is ABC-DEF-123", "which door does ABC-DEF-123 open", "which door does ABC-DEG-123 open"],
+        [1, "Storage unit SU-NORTH-77 holds the winter tyres", "what is in SU-NORTH-77", "what is in SU-SOUTH-77"],
+        [2, "Gym locker code is GY 2 0 4 8", "what is gym locker GY2048", "is GY2049 my gym locker"]
     ]
 }
