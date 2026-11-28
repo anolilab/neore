@@ -186,3 +186,11 @@ DODO_PAYMENTS_API_KEY="<your-dodo-payments-api-key>"
 # Dodo Payments webhook signing secret (whsec_…) for verifying event payloads. Obtain at https://app.dodopayments.com/developer/webhooks
 # Docs: https://lunora.sh/docs/packages/payment#dodo-payments
 DODO_PAYMENTS_WEBHOOK_KEY="<your-dodo-payments-webhook-secret>"
+
+# Resend API key for sending transactional email via @lunora/mail. Obtain at https://resend.com/api-keys
+# Docs: https://lunora.sh/docs/packages/mail#secrets
+RESEND_API_KEY="<your-resend-api-key>"
+
+# Signs every request to ShardRegistryDO, which refuses unsigned ones, and the shard-to-shard control channel. Set the same value on the worker and every Durable Object. Generate with: openssl rand -hex 32
+# Docs: https://lunora.sh/docs/concepts/sharding#the-shard-registry
+LUNORA_RELAY_SECRET="replace-with-openssl-rand-hex-32"
