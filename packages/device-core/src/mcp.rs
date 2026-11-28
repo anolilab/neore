@@ -141,14 +141,23 @@ pub struct McpProcess {
 }
 
 fn write_message(stdin: &Mutex<ChildStdin>, message: &Value) -> Result<(), String> {
+    send(stdin, message).map_err(|(error, _)| error)
+}
+
+/// Writes one message. On failure the flag says whether no byte of it reached the server. A flush that fails after every
+/// byte was written is not that: the server may already have read the message, so it must not be sent again.
+fn send(stdin: &Mutex<ChildStdin>, message: &Value) -> Result<(), (String, bool)> {
     let mut line = message.to_string();
     line.push('\n');
 
     let mut stdin = stdin.lock().unwrap();
+    if let Err(error) = stdin.write_all(line.as_bytes()) {
+        return Err((format!("the server closed its input: {error}"), true));
+    }
+
     stdin
-        .write_all(line.as_bytes())
-        .and_then(|()| stdin.flush())
-        .map_err(|error| format!("the server closed its input: {error}"))
+        .flush()
+        .map_err(|error| (format!("the server closed its input: {error}"), false))
 }
 
 /// The error `neore-host mcp-bridge` answers a call with once the HTTP server ended the session. The server never ran
@@ -458,11 +467,11 @@ impl McpProcess {
 
         let (sender, receiver) = channel();
         self.pending.lock().unwrap().insert(id, sender);
-        if let Err(error) = write_message(
+        if let Err((error, not_written)) = send(
             &self.stdin,
             &json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }),
         ) {
-            self.write_failed = true;
+            self.write_failed = not_written;
 
             return Err(error);
         }
@@ -757,17 +766,21 @@ impl McpManager {
         work: impl Fn(&mut McpProcess) -> Result<T, String>,
     ) -> Result<T, String> {
         let process = self.process(config, policy)?;
-        let first = {
+        // The flag is read while the lock is still held: another call on this process could otherwise change it between
+        // the work and the check.
+        let (first, write_failed) = {
             let mut running = process.lock().unwrap();
 
             running.write_failed = false;
-            work(&mut running)
+            let result = work(&mut running);
+
+            (result, running.write_failed)
         };
 
         // The server never ran the call when its session ended or its request could not be written: only then may the
         // call go to a replacement. A server's own error text never counts, whatever it says.
         let never_ran = matches!(&first, Err(error) if error == SESSION_GONE)
-            || (first.is_err() && process.lock().unwrap().write_failed);
+            || (first.is_err() && write_failed);
 
         if first.is_ok() || (!never_ran && process.lock().unwrap().is_alive()) {
             return first;
