@@ -7,3 +7,6 @@
   replacing it (the model is English/Chinese). `AI` is unbound in dev, so the route
   answers 503 by design and retrieval keeps the fused order. `workers-types` lost
   `query` from the model's input type — the request still needs it.
+- **Keyword terms** — `hybrid.ts` splits with `lib/search-tokens.ts`, the mirror of Lunora's analyzer memory search
+  uses too (Cyrillic `ё`/`й` kept, CJK runs as pairs). A CJK question is looked up as its first six pairs
+  (`MAX_KEYWORD_TERMS`), so words later in a long CJK question reach only the vector leg.

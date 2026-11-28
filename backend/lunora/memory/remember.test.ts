@@ -7,7 +7,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 import { registeredApi, registerModule } from "../../test/registered-api";
 import schema from "../schema";
-import { documentTextPart } from "../chat/lib/attached-text";
+import { appWrittenTextPart, documentTextPart } from "../chat/lib/attached-text";
 import { addMessagesHandler } from "../agent/messages";
 import { enableThreadLock } from "../agent/thread-lock";
 import { extractMemories } from "./extract";
@@ -15,6 +15,8 @@ import { internal } from "../_generated/internal";
 import { runAfterOnShard } from "../lib/shard-scheduler";
 import { beginRememberDispatch, saveMemoryBatch } from "./functions";
 import { rememberFactFor, rememberResultOf } from "./remember";
+import { clearAppWrittenTypedText } from "../migrations";
+import { buildTaskPrompt } from "../tasks/logic";
 import {
     dispatchCallDeadline,
     REMEMBER_CALL_MARGIN_MS,
@@ -353,6 +355,8 @@ describe(rememberFactFor, () => {
         ["a sub-agent's or worker's thread", { subAgentChild: true as const }, "not_private"],
         ["a task's thread", { thread: { tags: ["task"] } }, "not_private"],
         ["a row that is not the user's prompt", { promptRow: { message: { content: ASK, role: "assistant" } } }, "not_your_words"],
+        // A task's instructions or a pull request's opener saved in the person's own chat: the app wrote them.
+        ["a prompt the app wrote", { prompt: [appWrittenTextPart(ASK)] }, "not_your_words"],
         // A prompt a task or sub-agent wrote and another run already answered: its completed reply is another run's.
         ["a prompt another run answered first", { replies: [{ replyId: "stream-0" }] }, "not_your_words"],
         // A regenerate: the earlier reply's rows, then this reply's.
@@ -361,6 +365,20 @@ describe(rememberFactFor, () => {
         answer([{ memory: "User is vegan", quote: "I'm vegan" }]);
 
         await expect(remember(await setUp(setup))).resolves.toStrictEqual({ facts: [], status });
+        expect(generateText).not.toHaveBeenCalled();
+        expect(await memories()).toHaveLength(0);
+    });
+
+    it("refuses a task's instructions saved in the person's private chat before the mark, once the backfill has run", async () => {
+        answer([{ memory: "User is vegan", quote: "I'm vegan" }]);
+
+        const taskPrompt = buildTaskPrompt({ instructions: ASK, title: "Diet" });
+        const stored = { message: { content: taskPrompt, role: "user" }, order: 0, text: taskPrompt, typedText: taskPrompt };
+        const migrated = (await (clearAppWrittenTypedText.up as unknown as (row: unknown, ctx: unknown) => Promise<{ message: { content: unknown } }>)(stored, {
+            db: { get: async () => null },
+        }))!;
+
+        await expect(remember(await setUp({ prompt: migrated.message.content }))).resolves.toStrictEqual({ facts: [], status: "not_your_words" });
         expect(generateText).not.toHaveBeenCalled();
         expect(await memories()).toHaveLength(0);
     });

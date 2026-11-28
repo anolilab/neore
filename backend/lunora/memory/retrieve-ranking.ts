@@ -6,7 +6,7 @@
 
 import { bm25Idf, bm25TermFactor, MAX_KEYWORD_TERMS, reciprocalRankFusion, scoreKeywordCandidates } from "../knowledge/hybrid";
 import { factDatesOf } from "./dates";
-import { canonicalOf, salientTermsOf, searchTokensOf, termCount, termIndexOf } from "./search-terms";
+import { canonicalOf, salientTermsOf, termCount, termIndexOf } from "./search-terms";
 import type { SalientTerm } from "./search-terms";
 import { windowDays } from "./time-window";
 import type { Span, TimeWindow } from "./time-window";
@@ -205,12 +205,18 @@ export const keywordLookupTerms = (searchText: string): LookupTerm[] =>
 export const INDEX_MAX_SEARCH_TERMS = 16;
 
 const LETTER_DIGIT_BOUNDARY_RE = /(?<=\p{L})(?=\p{N})|(?<=\p{N})(?=\p{L})/u;
+const DIGIT_LETTER_BOUNDARY_RE = /(?<=\p{N})(?=\p{L})/u;
+const LETTER_RE = /\p{L}/u;
+const DIGIT_RE = /\p{N}/u;
 
 /**
  * What one lookup asks the index for, each search at most `INDEX_MAX_SEARCH_TERMS` distinct tokens (a longer identifier
  * is searched by its first ones; `keywordLookupOf` still checks the whole of it on every row returned). A word is
- * searched as itself. An identifier is searched as written (`qz 5508`), joined (`qz5508`) and split where letters
- * meet digits, so a memory that spells it another way (`QZ5508` for `QZ-5508`) is found too.
+ * searched as itself. An identifier is searched as written (`qz 5508`), with each token split where letters meet digits
+ * (`abc def 123` of `ABC-DEF123`), joined (`qz5508`), joined and split where letters meet digits (`qz 5508` of
+ * `QZ5508`), split where digits meet letters (`r2 d2` of `R2D2`) and, holding letters, with its digits one by one
+ * (`lk 4 7 1 9` of `LK-4719`): at most six searches, so a memory that spells it another way is found too. Digits alone
+ * are not searched one by one, nor another spelling made only of single characters: those are in every numbered list.
  */
 export const lookupSearchesOf = ({ code, tokens }: { code: boolean; tokens: ReadonlyArray<string> }): string[] => {
     const capped = (parts: ReadonlyArray<string>): string => [...new Set(parts)].slice(0, INDEX_MAX_SEARCH_TERMS).join(" ");
@@ -220,10 +226,20 @@ export const lookupSearchesOf = ({ code, tokens }: { code: boolean; tokens: Read
     }
 
     const joined = canonicalOf(tokens);
+    const split = joined.split(LETTER_DIGIT_BOUNDARY_RE);
     // As written first: the order is the order the searches are made in.
-    const searches = [capped(tokens), capped([joined]), capped(joined.split(LETTER_DIGIT_BOUNDARY_RE))];
+    const searches = [
+        capped(tokens),
+        capped(tokens.flatMap((token) => token.split(LETTER_DIGIT_BOUNDARY_RE))),
+        capped([joined]),
+        capped(split),
+        capped(joined.split(DIGIT_LETTER_BOUNDARY_RE)),
+        ...(LETTER_RE.test(joined) ? [capped(split.flatMap((part) => (DIGIT_RE.test(part) ? [...part] : [part])))] : []),
+    ];
 
-    return searches.filter((search, index) => searches.indexOf(search) === index);
+    // Past the spelling as written, a search of single characters only (`r 2 d` of `R2D2`) is dropped: any numbered or
+    // lettered row holds those, so it fills its page and marks the lookup incomplete, which turns off the rare-term rescue.
+    return searches.filter((search, index) => searches.indexOf(search) === index && (index === 0 || search.split(" ").some((token) => token.length > 1)));
 };
 
 /** A term to look up: the index is asked for its spellings (`lookupSearchesOf`), and a row is kept only when it holds the term whole. */
@@ -246,28 +262,57 @@ export interface KeywordLookup<T> {
 }
 
 /**
- * What one lookup keeps of the rows the index returned for `term`, best first: whole-token matches only, not
- * superseded, in effect on `today`, and of the chat's scopes, cut to `KEYWORD_HITS_PER_TERM` only after those checks.
+ * What one lookup keeps of the rows the index returned for `term`, one page per search it made (`lookupSearchesOf`),
+ * each best first: whole-token matches only, not superseded, in effect on `today`, and of the chat's scopes, a row
+ * once. Cut to `KEYWORD_HITS_PER_TERM` only after those checks, taking each page's rows in turn, so one spelling's many
+ * rows (`QZ 5508`) cannot push out another's (`QZ5508`).
  */
 export const keywordLookupOf = <
-    T extends { botId?: string | null; memory: string; pinned?: boolean | null; supersededBy?: string | null; validUntil?: string | null },
+    T extends {
+        _id: string;
+        botId?: string | null;
+        memory: string;
+        pinned?: boolean | null;
+        supersededBy?: string | null;
+        validUntil?: string | null;
+    },
 >(
     { code, term, tokens }: LookupTerm,
-    fetched: T[],
+    pages: T[][],
     scope: MemoryScope,
     today: string | undefined,
-    /** Whether every search the lookup made returned fewer rows than it reads. */
-    complete: boolean = fetched.length < KEYWORD_LOOKUP_LIMIT,
 ): KeywordLookup<T> => {
-    const held = fetched.filter(
-        (row) => !row.supersededBy && isUsableOn(row, today) && inScope(row, scope) && termCount(termIndexOf(row.memory), { code, tokens }) > 0,
-    );
+    // A row several spellings returned is checked once.
+    const checked = new Map<string, boolean>();
+    const holds = (row: T): boolean => {
+        if (!checked.has(row._id)) {
+            checked.set(
+                row._id,
+                !row.supersededBy && isUsableOn(row, today) && inScope(row, scope) && termCount(termIndexOf(row.memory), { code, tokens }) > 0,
+            );
+        }
+
+        return checked.get(row._id)!;
+    };
+    const heldPages = pages.map((page) => page.filter((row) => holds(row)));
+    const held = new Map<string, T>();
+
+    for (let rank = 0; heldPages.some((page) => rank < page.length); rank += 1) {
+        for (const page of heldPages) {
+            const row = page[rank];
+
+            if (row !== undefined && !held.has(row._id)) {
+                held.set(row._id, row);
+            }
+        }
+    }
 
     return {
         code,
-        complete,
-        corpusRows: held.length,
-        hits: held.slice(0, KEYWORD_HITS_PER_TERM),
+        // Every search returned fewer rows than it reads, so the rows held are all the index has.
+        complete: pages.every((page) => page.length < KEYWORD_LOOKUP_LIMIT),
+        corpusRows: held.size,
+        hits: [...held.values()].slice(0, KEYWORD_HITS_PER_TERM),
         term,
     };
 };
@@ -307,7 +352,7 @@ export const topKeywordHits = <T extends { _id: string; memory: string }>(
     // the most rows any of that tells of. The chat's whole active row count is not read here, so N is a lower bound.
     const rows = new Map(lookups.map(({ corpusRows, term }) => [term, corpusRows]));
     const n = Math.max(corpusSize, CANDIDATE_WINDOW_SIZE, ...rows.values());
-    const ranked = scoreKeywordCandidates(termHits, n, { documentFrequency: (term) => rows.get(term), tokenize: searchTokensOf, wholeTokens: true }).map(
+    const ranked = scoreKeywordCandidates(termHits, n, { documentFrequency: (term) => rows.get(term), wholeTokens: true }).map(
         ({ candidate }) => candidate.row,
     );
     const kept = new Map<string, T>();
@@ -663,6 +708,9 @@ export const rankMemories = (input: {
                 const byVector = hit !== undefined && hit >= minRelevance ? hit : undefined;
                 const keyword = keywordScores.get(m._id) ?? 0;
                 const byKeyword = keywordRelevanceOf(keyword, minKeywordRelevance, {
+                    // A hit under the floor is the vector search's verdict, as a miss is. Letting its keyword share count
+                    // (#1046) took the eval's abstain rate from 0.933 to 0.733: a question naming a sibling code
+                    // (`QZ-5508`) got the other code's row (`KX-2291`) through their shared words.
                     counts: hit === undefined && !missed,
                     rare: rareTermMatches.has(m._id),
                 });
