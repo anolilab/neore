@@ -8,12 +8,10 @@ import type { FC } from "react";
 
 import { useImpersonating } from "@/features/admin/hooks/use-is-impersonating";
 import { useChatIsStreaming, useChatThread } from "@/features/chat/core/context/chat-context";
-import useCurrentModel from "@/features/chat/core/hooks/use-current-model";
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import type { ResearchDepth, SearchMode } from "@/features/chat/core/stores/model-store";
 import { getValidThreadId } from "@/features/chat/core/utils/thread-id";
 import { useGoalComposer, usePinOverride } from "@/features/chat/goal/goal-store";
-import { useLocalModelTarget } from "@/features/local-models/hooks/use-local-model-turn";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 import ComposerChip from "./composer-chip";
@@ -60,12 +58,12 @@ interface ComposerStatusLineProps {
  */
 const ComposerStatusLine: FC<ComposerStatusLineProps> = ({ researchDepth, searchMode, textMode }) => {
     const { t } = useLingui();
-    const { sseStreamState } = useChatIsStreaming();
+    // A local model runs one plain turn: no gateway, so no web search, and no tools, so no permission mode; the send drops an
+    // armed goal and never applies a pinned one. None of those chips shows for it. The chat's own model, as the send reads it:
+    // a thread keeps its model while the picker can still hold another chat's.
+    const { isLocalModel: isLocal, sseStreamState } = useChatIsStreaming();
     const goalOn = useGoalComposer((state) => state.enabled);
     const pinned = usePinnedGoalShown();
-    // A local model runs one plain turn: no gateway, so no web search, and no tools, so no permission mode; the send drops an
-    // armed goal and never applies a pinned one. None of those chips shows for it.
-    const isLocal = useLocalModelTarget(useCurrentModel()) !== undefined;
     const attachmentsOnly = useChatUIStore((state) => state.composerText.trim() === "" && state.composerAttachments.length > 0);
     const permission = useShownPermissionMode();
     const { isBotThread } = useBotThread();

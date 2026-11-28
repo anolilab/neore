@@ -19,8 +19,6 @@ export interface SettingsFieldRowProperties {
     /** The field. It is as wide as the row when stacked, and a fixed width beside the title. */
     children: ReactNode;
     description?: ReactNode;
-    /** Help text for the field, under the description. */
-    instructions?: ReactNode;
     title: ReactNode;
 }
 
@@ -28,25 +26,12 @@ export interface SettingsFieldRowProperties {
  * The row's title is the section's heading (the card shows no title of its own), so it sits one level up: under the
  * tab's heading, not under a card title that is not there.
  */
-const SettingsFieldRow: FC<SettingsFieldRowProperties> = ({ children, description, instructions, title }) => {
+const SettingsFieldRow: FC<SettingsFieldRowProperties> = ({ children, description, title }) => {
     const level = useHeadingLevel();
 
     return (
         <HeadingLevelProvider level={level === undefined ? undefined : (Math.max(2, level - 1) as HeadingLevel)}>
-            <SettingsRow
-                control={<div className="w-full @lg/settings-row:w-72">{children}</div>}
-                description={
-                    instructions ? (
-                        <>
-                            {description}
-                            <span className="mt-1 block">{instructions}</span>
-                        </>
-                    ) : (
-                        description
-                    )
-                }
-                title={title}
-            />
+            <SettingsRow control={<div className="w-full @lg/settings-row:w-72">{children}</div>} description={description} title={title} />
         </HeadingLevelProvider>
     );
 };

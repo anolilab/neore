@@ -110,11 +110,7 @@ const OrganizationSlugForm = ({ className, classNames, ...properties }: Settings
                     {...properties}
                 >
                     <CardContent className={classNames?.content}>
-                        <SettingsFieldRow
-                            description={t`Change your organization's unique identifier`}
-                            instructions={t`This is your organization's URL namespace`}
-                            title={t`Organization Slug`}
-                        >
+                        <SettingsFieldRow description={t`Change your organization's unique identifier`} title={t`Organization Slug`}>
                             {isPending ? (
                                 <Skeleton className={cn("h-9 w-full", classNames?.skeleton)} />
                             ) : (
@@ -134,6 +130,7 @@ const OrganizationSlugForm = ({ className, classNames, ...properties }: Settings
                                                     value={field.state.value}
                                                 />
                                             </field.FormControl>
+                                            <field.FormDescription className="text-xs">{t`This is your organization's URL namespace`}</field.FormDescription>
 
                                             <field.FormMessage className={classNames?.error} />
                                         </field.FormItem>
@@ -158,11 +155,7 @@ const OrganizationSlugCard = ({ className, classNames, ...properties }: Settings
         return (
             <SettingsCard actionLabel={t`Save`} className={className} classNames={hideCardHeader(classNames)} isPending {...properties}>
                 <CardContent className={classNames?.content}>
-                    <SettingsFieldRow
-                        description={t`Change your organization's unique identifier`}
-                        instructions={t`This is your organization's URL namespace`}
-                        title={t`Organization Slug`}
-                    >
+                    <SettingsFieldRow description={t`Change your organization's unique identifier`} title={t`Organization Slug`}>
                         <Skeleton className={cn("h-9 w-full", classNames?.skeleton)} />
                     </SettingsFieldRow>
                 </CardContent>
