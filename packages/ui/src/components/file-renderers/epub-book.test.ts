@@ -1217,7 +1217,8 @@ describe("a chapter's style sheets", () => {
         // The unterminated one is left to the parser (it is not well-formed, so it is read as HTML); the other holds an internal subset after 200,000 plain ones.
         await opened.read("c1");
         await expect(opened.read("c2")).rejects.toThrow("chapter declares entities");
-        expect(performance.now() - started).toBeLessThan(1000);
+        // About a second on a slow CI runner; a scan that went quadratic over 4 MB would take minutes, so 5 s still catches it.
+        expect(performance.now() - started).toBeLessThan(5000);
         opened.destroy();
     });
 
