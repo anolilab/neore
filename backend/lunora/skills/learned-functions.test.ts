@@ -39,13 +39,19 @@ beforeAll(async () => {
     registerModule(registry, "skills_learned_functions", await import("./learned-functions"));
 }, 30_000);
 
+/** The clock every test runs at: a write's own time is this, so a stamp is checked exactly. */
+const NOW = Date.parse("2026-11-29T12:00:00Z");
+
 beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
     harness = lunoraTest(schema as never);
 });
 
 afterEach(() => {
     state.by = undefined;
     harness.close();
+    vi.useRealTimers();
 });
 
 const as = (userId: string) => harness.withIdentity({ userId });
@@ -101,7 +107,6 @@ describe("the owner's learned procedures", () => {
 
     it("lock on the owner's edit, which is scrubbed, but not on an edit by an admin acting as them", async () => {
         const id = await procedure();
-        const before = Date.now();
 
         await as(OWNER).mutation(updateLearnedSkill as never, { id, steps: "Pay with 4111 1111 1111 1111", title: "Pay", whenToUse: "When paying" } as never);
 
@@ -109,8 +114,7 @@ describe("the owner's learned procedures", () => {
 
         expect(edited).toMatchObject({ steps: "Pay with «redacted»", title: "Pay", version: 2 });
         // Locked at the edit's own time.
-        expect(edited.lockedAt).toBeGreaterThanOrEqual(before);
-        expect(edited.lockedAt).toBeLessThanOrEqual(Date.now());
+        expect(edited.lockedAt).toBe(NOW);
 
         const other = await procedure();
 
@@ -139,18 +143,13 @@ describe("the owner's learned procedures", () => {
         await as(OWNER).mutation(archiveLearnedSkill as never, { id } as never);
         expect(await rowOf(id)).toMatchObject({ archivedReason: "owner", status: "archived" });
 
-        const before = Date.now();
-
         await as(OWNER).mutation(bringBackLearnedSkill as never, { id } as never);
 
-        const after = Date.now();
         const back = await rowOf(id);
 
-        expect(back).toMatchObject({ status: "active" });
-        expect(back.archivedReason).toBeUndefined();
         // Stamped with the write's own time: just used.
-        expect(back.lastUsedAt).toBeGreaterThanOrEqual(before);
-        expect(back.lastUsedAt).toBeLessThanOrEqual(after);
+        expect(back).toMatchObject({ lastUsedAt: NOW, status: "active" });
+        expect(back.archivedReason).toBeUndefined();
     });
 
     it("refuse a bring-back into a full scope, and push nothing out", async () => {
@@ -219,15 +218,12 @@ describe("the owner's learned procedures", () => {
 
         state.by = undefined;
 
-        const before = Date.now();
-
         await as(OWNER).mutation(updateLearnedSkill as never, { id: marked, steps: "Deploy", title: "Deploy", whenToUse: "When deploying" } as never);
 
         const own = await rowOf(marked);
 
         expect(own.editedByImpersonator).toBeUndefined();
-        expect(own.lockedAt).toBeGreaterThanOrEqual(before);
-        expect(own.lockedAt).toBeLessThanOrEqual(Date.now());
+        expect(own.lockedAt).toBe(NOW);
     });
 
     it("refuse an admin's delete of a procedure the owner locked", async () => {

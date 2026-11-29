@@ -72,6 +72,8 @@ export const listLearnedSkills = authQuery
             .order("desc")
             .take(LEARNED_LIMITS.activePerUser + LEARNED_LIMITS.archivedPerUser);
 
+        ctx.log.event("skills.learned_listed", { count: rows.length, status });
+
         return rows.map((row) => listed(row));
     });
 
@@ -130,6 +132,8 @@ export const archiveLearnedSkill = authMutation
         const row = await requireOwnLearned(ctx, args.id, ctx.user.userId);
 
         if (row.status === "archived") {
+            ctx.log.event("skills.learned_archived", { already: true });
+
             return null;
         }
 
@@ -145,6 +149,7 @@ export const archiveLearnedSkill = authMutation
         }
 
         await archiveLearnedRow(ctx, row, ctx.now, "owner");
+        ctx.log.event("skills.learned_archived", { already: false, locked: row.lockedAt !== undefined });
 
         return null;
     });
@@ -163,6 +168,8 @@ export const bringBackLearnedSkill = authMutation
         const row = await requireOwnLearned(ctx, args.id, userId);
 
         if (row.status === "active") {
+            ctx.log.event("skills.learned_brought_back", { already: true });
+
             return null;
         }
 
@@ -184,6 +191,7 @@ export const bringBackLearnedSkill = authMutation
         }
 
         await patchRow(ctx.db, "learnedSkills", row, { ...fields, archivedReason: undefined, lastUsedAt: ctx.now, status: "active", updatedAt: ctx.now });
+        ctx.log.event("skills.learned_brought_back", { already: false, reason: row.archivedReason ?? "unknown" });
 
         return null;
     });
@@ -201,6 +209,7 @@ export const deleteLearnedSkill = authMutation
         }
 
         await ctx.db.delete("learnedSkills", row._id);
+        ctx.log.event("skills.learned_deleted", { locked: row.lockedAt !== undefined, status: row.status });
 
         return null;
     });
