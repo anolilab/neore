@@ -94,12 +94,15 @@ const BotSkillsForm: FC<BotSkillsDialogProps & { bot: BotSkillsTarget }> = ({ bo
     const projectList = useTaskProjects(bot.homeProjectId ?? "");
     const projects = [...new Map([...projectList.readableProjects, ...projectList.projects].map((project) => [project._id, project])).values()];
     const stored = new Set(bot.skillSelection?.include);
+    const storedExcluded = new Set(bot.skillSelection?.exclude);
     // A skill the user has added: their own, an installed one, or a shared one they turned on. Only those can join a bot's set.
     // One the set holds already stays listed, so it can always be taken out.
     const added = (skills ?? []).filter((skill) => skill.enabled || skill.isInstalled || skill.userId === session?.user.id || stored.has(skill._id));
     // A skill the set holds that is gone (deleted or uninstalled since): listed by its id so it can be taken out.
     const gone = skills ? [...stored].filter((id) => skills.every((skill) => skill._id !== id)) : [];
-    const enabled = added.filter((skill) => skill.enabled && !selection.include.includes(skill._id));
+    const goneExcluded = skills ? [...storedExcluded].filter((id) => skills.every((skill) => skill._id !== id)) : [];
+    // A skill the set leaves out stays listed too, off or gone since, so it can always be let back in.
+    const enabled = added.filter((skill) => (skill.enabled || storedExcluded.has(skill._id)) && !selection.include.includes(skill._id));
 
     const toggle = (list: "exclude" | "include", skillId: Id<"skills">, checked: boolean) => {
         if (checked && selection[list].length >= MAX_ENABLED_SKILLS) {
@@ -237,10 +240,19 @@ const BotSkillsForm: FC<BotSkillsDialogProps & { bot: BotSkillsTarget }> = ({ bo
                         )}
                     </div>
                 )}
-                {selection.mode === "shared" && enabled.length > 0 && (
+                {selection.mode === "shared" && enabled.length + goneExcluded.length > 0 && (
                     <div className="space-y-2">
                         <Label id={excludeLabelId}>{t`Not these`}</Label>
-                        {skillList("exclude", enabled, excludeLabelId)}
+                        {skillList(
+                            "exclude",
+                            [
+                                ...enabled,
+                                ...goneExcluded.map((id) => {
+                                    return { _id: id, name: t`A removed skill` };
+                                }),
+                            ],
+                            excludeLabelId,
+                        )}
                     </div>
                 )}
                 <div className="space-y-2">
@@ -264,6 +276,14 @@ const BotSkillsForm: FC<BotSkillsDialogProps & { bot: BotSkillsTarget }> = ({ bo
                             ))}
                         </SelectContent>
                     </Select>
+                    {projectList.failed && (
+                        <div className="flex flex-wrap items-center gap-2" role="alert">
+                            <p className="text-destructive text-xs">{t`Your projects could not be loaded.`}</p>
+                            <Button onClick={projectList.retry} size="sm" type="button" variant="outline">
+                                {t`Retry`}
+                            </Button>
+                        </div>
+                    )}
                     {projectList.hasMore && (
                         <Button disabled={projectList.isLoadingMore} onClick={projectList.loadMore} size="sm" type="button" variant="outline">
                             {t`Load more`}

@@ -24,6 +24,7 @@ import SettingsCard from "@/components/settings/settings-card";
 import SettingsRow from "@/components/settings/settings-row";
 import ChangedByAdminMark from "@/features/admin/components/changed-by-admin-mark";
 import { useImpersonating } from "@/features/admin/hooks/use-is-impersonating";
+import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { useModalState } from "@/features/layout/hooks/use-ui-state";
 import PromptModelSelector from "@/features/prompts/components/prompt-model-selector";
 import type { BotSkillsTarget } from "@/features/settings/components/chat/bot-skills-dialog";
@@ -189,6 +190,7 @@ const BotsSettings = () => {
     const chatMutation = useMutation(crpc.chat.functions.createThread.mutationOptions());
     // The server refuses a mode change from an admin acting as the owner; held off too while the session is not read yet.
     const impersonating = useImpersonating();
+    const { data: authSession } = useAuthSession();
 
     const [draft, setDraft] = useState<BotDraft>(emptyDraft);
     // Bumped on each create, so the next bot's tool fields start fresh instead of bringing back the last bot's lists.
@@ -253,7 +255,13 @@ const BotsSettings = () => {
 
     const handleChat = async (bot: { _id: string; model: string; name: string }) => {
         try {
-            const threadId = await chatMutation.mutateAsync({ botId: bot._id, model: bot.model, title: bot.name });
+            // Started in the active space, as any new chat is: an organization's home project is filed only on a chat of that organization.
+            const threadId = await chatMutation.mutateAsync({
+                botId: bot._id,
+                model: bot.model,
+                organizationId: authSession?.session.activeOrganizationId ?? null,
+                title: bot.name,
+            });
 
             // This tab lives in the settings modal, which a gear-opened session keeps over the new chat otherwise.
             closeSettings();

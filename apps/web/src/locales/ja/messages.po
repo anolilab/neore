@@ -2028,7 +2028,7 @@ msgstr "{requestNoun}のタイトルは {0} 文字以内です。"
 msgid "A background run never stops to wait for you. Questions to you are dropped from it, so it finishes on its own or fails."
 msgstr "バックグラウンドの実行は、あなたの応答を待って止まることはありません。あなたへの質問は実行から除外されるため、自動で完了するか失敗します。"
 
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:106
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:109
 msgid "A bot can list at most {MAX_ENABLED_SKILLS} skills here."
 msgstr "ボットがここに追加できるスキルは最大 {MAX_ENABLED_SKILLS} 個です。"
 
@@ -2190,7 +2190,7 @@ msgstr "ある時刻になったとき"
 msgid "A new chat opens with the selected messages quoted. Review it, then send."
 msgstr "選択したメッセージを引用した新しいチャットが開きます。確認してから送信してください。"
 
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:272
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:292
 msgid "A new chat with this bot starts in this project, unless you pick another one."
 msgstr "このボットとの新しいチャットは、別のプロジェクトを選ばない限り、このプロジェクトで始まります。"
 
@@ -2242,7 +2242,7 @@ msgstr "1 つのプロジェクトに登録できるリポジトリは最大 {MA
 msgid "A project holds at most {limit} rule files. Remove one first."
 msgstr "1 つのプロジェクトに入れられるルールファイルは最大 {limit} 個です。先に 1 つ削除してください。"
 
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:254
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:266
 msgid "A project you cannot see"
 msgstr "表示できないプロジェクト"
 
@@ -2263,7 +2263,8 @@ msgstr "参照動画の長さは最大 {0} 秒です。"
 msgid "A regular expression the answer must match"
 msgstr "回答が一致すべき正規表現"
 
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:233
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:236
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:251
 msgid "A removed skill"
 msgstr "削除されたスキル"
 
@@ -2300,7 +2301,7 @@ msgstr "実行がロックされたチャットやリンクで共有されたチ
 msgid "A run's thread is filed in this project. Moving the task to another project starts a new thread."
 msgstr "実行のスレッドはこのプロジェクトに保存されます。タスクを別のプロジェクトに移動すると、新しいスレッドが始まります。"
 
-#: src/features/settings/components/chat/bots-settings.tsx:458
+#: src/features/settings/components/chat/bots-settings.tsx:466
 msgid "A sandbox the bot keeps between chats. Paused when idle, not billed while paused."
 msgstr "チャット間でボットが保持するサンドボックス。アイドル時は一時停止され、一時停止中は課金されません。"
 
@@ -2356,8 +2357,8 @@ msgstr "同じツールを追加と無効化の両方に指定することはで
 msgid "A tool that needs your approval pauses the turn with a card. Only the owner answers, and the queued speakers continue afterwards."
 msgstr "承認が必要なツールは、カードを表示してターンを一時停止します。回答できるのは所有者だけで、その後にキューに入っている発言者が続きます。"
 
-#: src/features/settings/components/chat/bots-settings.tsx:228
-#: src/features/settings/components/chat/bots-settings.tsx:282
+#: src/features/settings/components/chat/bots-settings.tsx:230
+#: src/features/settings/components/chat/bots-settings.tsx:290
 msgid "A tool you typed was not added. Add it or clear the field first."
 msgstr "入力したツールが追加されていません。先に追加するか、入力欄を空にしてください。"
 
@@ -3851,7 +3852,7 @@ msgstr "アカウントをお持ちですか？"
 msgid "Already linked to this thread."
 msgstr "すでにこのスレッドにリンクされています。"
 
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:227
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:230
 msgid "Also these"
 msgstr "これらも追加"
 
@@ -4917,7 +4918,7 @@ msgstr "自動"
 #: src/features/chat/thread/composer-video-settings.tsx:24
 #: src/features/chat/thread/media-gallery-view.tsx:65
 #: src/features/chat/thread/media-gallery-view.tsx:519
-#: src/features/settings/components/chat/bots-settings.tsx:136
+#: src/features/settings/components/chat/bots-settings.tsx:137
 #: src/features/settings/components/chat/new-chat-permission-mode-setting.tsx:41
 #: src/features/settings/components/chat/tool-permissions-settings.tsx:64
 msgid "Auto"
@@ -5653,11 +5654,11 @@ msgstr "ボスニア語"
 msgid "Bosnian (Bosnia)"
 msgstr "ボスニア語（ボスニア）"
 
-#: src/features/settings/components/chat/bots-settings.tsx:248
+#: src/features/settings/components/chat/bots-settings.tsx:250
 msgid "Bot created"
 msgstr "ボットを作成しました"
 
-#: src/features/settings/components/chat/bots-settings.tsx:372
+#: src/features/settings/components/chat/bots-settings.tsx:380
 msgid "Bot deleted"
 msgstr "ボットを削除しました"
 
@@ -6252,8 +6253,8 @@ msgstr "カナダ"
 #: src/features/prompts/components/prompt-optimize-dialog.tsx:194
 #: src/features/prompts/components/variable-fill-dialog.tsx:185
 #: src/features/settings/components/chat/api-keys-settings.tsx:437
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:277
-#: src/features/settings/components/chat/bots-settings.tsx:589
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:297
+#: src/features/settings/components/chat/bots-settings.tsx:597
 #: src/features/settings/components/chat/custom-providers-settings.tsx:630
 #: src/features/settings/components/chat/mcp/server-form.tsx:334
 #: src/features/settings/components/chat/native-providers-settings.tsx:705
@@ -6641,7 +6642,7 @@ msgstr "チャット"
 #: src/features/layout/lib/dashboard-page-names.ts:20
 #: src/features/onboarding/components/onboarding-dialog.tsx:135
 #: src/features/settings/components/account/account-settings.tsx:357
-#: src/features/settings/components/chat/bots-settings.tsx:539
+#: src/features/settings/components/chat/bots-settings.tsx:547
 #: src/features/settings/lib/settings-keywords.ts:33
 #: src/features/settings/lib/settings-navigation.ts:121
 msgid "Chat"
@@ -8126,7 +8127,7 @@ msgstr "コンテキストを圧縮しています..."
 #: src/features/chat/host/host-context-row.tsx:29
 #: src/features/chat/sidebar/thread-context.tsx:74
 #: src/features/projects/components/computer-rule-file-import.tsx:502
-#: src/features/settings/components/chat/bots-settings.tsx:460
+#: src/features/settings/components/chat/bots-settings.tsx:468
 msgid "Computer"
 msgstr "コンピュータ"
 
@@ -9189,7 +9190,7 @@ msgstr "Autoを変更できませんでした。もう一度お試しくださ�
 msgid "Could not change push notifications. Try again."
 msgstr "プッシュ通知を変更できませんでした。もう一度お試しください。"
 
-#: src/features/settings/components/chat/bots-settings.tsx:272
+#: src/features/settings/components/chat/bots-settings.tsx:280
 msgid "Could not change the bot's permission mode."
 msgstr "ボットの権限モードを変更できませんでした。"
 
@@ -9220,7 +9221,7 @@ msgstr "会話の圧縮に失敗しました。もう一度お試しください
 msgid "Could not confirm that {0} was started again. Check on {hostLabel} before you try again."
 msgstr "{0} が再開されたことを確認できませんでした。もう一度試す前に {hostLabel} を確認してください。"
 
-#: src/features/settings/components/chat/bots-settings.tsx:335
+#: src/features/settings/components/chat/bots-settings.tsx:343
 msgid "Could not confirm that the bot's tools were saved. Check them and try again."
 msgstr "ボットのツールが保存されたか確認できませんでした。内容を確認して、もう一度お試しください。"
 
@@ -9279,7 +9280,7 @@ msgstr "コピーできませんでした。テキストを選択してくださ
 msgid "Could not create a collection for this import. Try again."
 msgstr "このインポート用のコレクションを作成できませんでした。もう一度お試しください。"
 
-#: src/features/settings/components/chat/bots-settings.tsx:250
+#: src/features/settings/components/chat/bots-settings.tsx:252
 msgid "Could not create the bot."
 msgstr "ボットを作成できませんでした。"
 
@@ -9292,7 +9293,7 @@ msgstr "グループチャットを作成できませんでした"
 msgid "Could not create the page"
 msgstr "ページを作成できませんでした"
 
-#: src/features/settings/components/chat/bots-settings.tsx:374
+#: src/features/settings/components/chat/bots-settings.tsx:382
 msgid "Could not delete the bot."
 msgstr "ボットを削除できませんでした。"
 
@@ -9554,11 +9555,11 @@ msgstr "再試行できませんでした。もう一度お試しください。
 msgid "Could not save that choice. Try again."
 msgstr "その選択を保存できませんでした。もう一度お試しください。"
 
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:155
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:158
 msgid "Could not save the bot's skills and home project."
 msgstr "ボットのスキルとホームプロジェクトを保存できませんでした。"
 
-#: src/features/settings/components/chat/bots-settings.tsx:327
+#: src/features/settings/components/chat/bots-settings.tsx:335
 msgid "Could not save the bot's tools. Its tools are unchanged."
 msgstr "ボットのツールを保存できませんでした。ツールは変更されていません。"
 
@@ -9642,7 +9643,7 @@ msgstr "サインアウトできませんでした"
 msgid "Could not snooze the thread. Please try again."
 msgstr "スレッドをスヌーズできませんでした。もう一度お試しください。"
 
-#: src/features/settings/components/chat/bots-settings.tsx:262
+#: src/features/settings/components/chat/bots-settings.tsx:270
 msgid "Could not start a chat with this bot."
 msgstr "このボットとのチャットを開始できませんでした。"
 
@@ -9853,7 +9854,7 @@ msgstr "アカウントへのプログラムによるアクセス用の API キ�
 msgid "Create API Key"
 msgstr "API キーを作成"
 
-#: src/features/settings/components/chat/bots-settings.tsx:383
+#: src/features/settings/components/chat/bots-settings.tsx:391
 msgid "Create bot"
 msgstr "ボットを作成"
 
@@ -10017,8 +10018,8 @@ msgstr "作成日：{createdAt}"
 msgid "Creates a single-use link, valid for 7 days. Whoever opens it signed in gets access."
 msgstr "7 日間有効な 1 回限りのリンクを作成します。サインインした状態で開いた人がアクセス権を得ます。"
 
-#: src/features/settings/components/chat/bots-settings.tsx:383
-#: src/features/settings/components/chat/bots-settings.tsx:464
+#: src/features/settings/components/chat/bots-settings.tsx:391
+#: src/features/settings/components/chat/bots-settings.tsx:472
 msgid "Creating bot…"
 msgstr "ボットを作成中…"
 
@@ -10274,7 +10275,7 @@ msgstr "カスタムのレート制限"
 msgid "Custom setting (default: {0})"
 msgstr "カスタム設定（既定：{0}）"
 
-#: src/features/settings/components/chat/bots-settings.tsx:484
+#: src/features/settings/components/chat/bots-settings.tsx:492
 msgid "Custom skills"
 msgstr "カスタムスキル"
 
@@ -10288,7 +10289,7 @@ msgstr "カスタムスタイル"
 msgid "Custom System Prompt"
 msgstr "カスタムシステムプロンプト"
 
-#: src/features/settings/components/chat/bots-settings.tsx:483
+#: src/features/settings/components/chat/bots-settings.tsx:491
 msgid "Custom tools"
 msgstr "カスタムツール"
 
@@ -10826,8 +10827,8 @@ msgstr "委任された{0}の作業はこのモデルで実行されます。"
 #: src/features/prompts/components/prompt-list-view.tsx:227
 #: src/features/prompts/components/prompts-sidebar-tab.tsx:751
 #: src/features/prompts/components/prompts-sidebar-tab.tsx:890
-#: src/features/settings/components/chat/bots-settings.tsx:548
-#: src/features/settings/components/chat/bots-settings.tsx:619
+#: src/features/settings/components/chat/bots-settings.tsx:556
+#: src/features/settings/components/chat/bots-settings.tsx:627
 #: src/features/settings/components/chat/system-prompt-preset-settings.tsx:335
 #: src/features/settings/components/chat/trigger-settings.tsx:1094
 #: src/features/skills/components/skill-list.tsx:311
@@ -10855,7 +10856,7 @@ msgstr "「{pendingDeleteTitle}」を削除しますか？"
 #. placeholder {0}: model.name
 #. placeholder {0}: server.name
 #: src/features/local-models/components/ollama-model-manager.tsx:265
-#: src/features/settings/components/chat/bots-settings.tsx:542
+#: src/features/settings/components/chat/bots-settings.tsx:550
 #: src/features/settings/components/chat/mcp/server-list.tsx:174
 #: src/features/skills/components/skill-item.tsx:190
 msgid "Delete {0}"
@@ -10869,7 +10870,7 @@ msgstr "{0} 人のユーザーを削除"
 #. placeholder {0}: deleting.name
 #. placeholder {0}: pendingDelete?.name ?? ""
 #: src/features/local-models/components/ollama-model-manager.tsx:342
-#: src/features/settings/components/chat/bots-settings.tsx:629
+#: src/features/settings/components/chat/bots-settings.tsx:637
 msgid "Delete {0}?"
 msgstr "{0} を削除しますか？"
 
@@ -11355,7 +11356,7 @@ msgstr "ワークフローを説明してください...例：「テキストか
 #: src/features/prompts/components/prompt-list-view.tsx:117
 #: src/features/prompts/components/prompt-list-view.tsx:120
 #: src/features/prompts/components/variable-definitions.tsx:122
-#: src/features/settings/components/chat/bots-settings.tsx:393
+#: src/features/settings/components/chat/bots-settings.tsx:401
 #: src/features/skills/components/bundle-import-dialog.tsx:120
 #: src/features/skills/components/bundle-import-dialog.tsx:153
 #: src/features/skills/components/skill-builder-diff.tsx:28
@@ -13527,7 +13528,7 @@ msgstr "毎週{weekday} {time} UTC"
 msgid "Every 6 hours"
 msgstr "6 時間ごと"
 
-#: src/features/settings/components/chat/bots-settings.tsx:567
+#: src/features/settings/components/chat/bots-settings.tsx:575
 msgid "Every chat and scheduled run of this bot gets only these tools. Your tool permissions still apply."
 msgstr "このボットのすべてのチャットとスケジュール実行はこれらのツールのみを使います。ツールの権限設定は引き続き適用されます。"
 
@@ -16315,7 +16316,7 @@ msgstr "フル 1080p の高精細動画出力"
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx:77
 #: src/features/chat/sidebar/thread-context.tsx:64
 #: src/features/chat/thread/composer-permission-mode.tsx:46
-#: src/features/settings/components/chat/bots-settings.tsx:137
+#: src/features/settings/components/chat/bots-settings.tsx:138
 #: src/features/settings/components/chat/new-chat-permission-mode-setting.tsx:42
 msgid "Full access"
 msgstr "フルアクセス"
@@ -17401,11 +17402,11 @@ msgstr "ハンズフリーの音声を更新しました"
 msgid "Happens on"
 msgstr "日付"
 
-#: src/features/settings/components/chat/bots-settings.tsx:482
+#: src/features/settings/components/chat/bots-settings.tsx:490
 msgid "Has a computer"
 msgstr "コンピュータあり"
 
-#: src/features/settings/components/chat/bots-settings.tsx:485
+#: src/features/settings/components/chat/bots-settings.tsx:493
 msgid "Has a home project"
 msgstr "ホームプロジェクトあり"
 
@@ -17784,7 +17785,7 @@ msgstr "ホーム"
 msgid "Home Ollama"
 msgstr "自宅の Ollama"
 
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:247
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:259
 msgid "Home project"
 msgstr "ホームプロジェクト"
 
@@ -18851,7 +18852,7 @@ msgid "instructions"
 msgstr "指示"
 
 #: src/features/projects/components/project-rule-files.tsx:347
-#: src/features/settings/components/chat/bots-settings.tsx:402
+#: src/features/settings/components/chat/bots-settings.tsx:410
 #: src/features/skills/components/bundle-import-dialog.tsx:121
 #: src/features/skills/components/bundle-import-dialog.tsx:155
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx:155
@@ -20386,7 +20387,7 @@ msgstr "以前のメッセージを読み込む"
 
 #: ../../packages/chat-ui/src/threads/thread-list.tsx:181
 #: src/features/develop/components/inbox-list.tsx:129
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:269
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:289
 #: src/features/settings/components/chat/mcp/server-catalog.tsx:215
 #: src/features/skills/components/skill-marketplace.tsx:227
 msgid "Load more"
@@ -20699,7 +20700,7 @@ msgstr "プロジェクトを読み込み中…"
 msgid "Loading your servers, connectors and computers…"
 msgstr "サーバー、コネクタ、コンピュータを読み込んでいます…"
 
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:216
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:219
 msgid "Loading your skills…"
 msgstr "スキルを読み込んでいます…"
 
@@ -20731,7 +20732,7 @@ msgstr "読み込んでいます..."
 #: src/features/code/components/code-workspace.tsx:105
 #: src/features/code/components/code-workspace.tsx:122
 #: src/features/pages/components/public-page-view.tsx:66
-#: src/features/settings/components/chat/bots-settings.tsx:471
+#: src/features/settings/components/chat/bots-settings.tsx:479
 #: src/features/settings/components/personalization/memory-item.tsx:139
 #: src/routes/auth/extension.tsx:68
 msgid "Loading…"
@@ -22162,7 +22163,7 @@ msgstr "モード: {0}"
 #: src/features/evals/components/model-comparison.tsx:110
 #: src/features/evals/components/run-dialog.tsx:212
 #: src/features/prompts/components/prompt-form-dialog.tsx:351
-#: src/features/settings/components/chat/bots-settings.tsx:421
+#: src/features/settings/components/chat/bots-settings.tsx:429
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx:257
 #: src/features/settings/components/chat/usage-settings.tsx:328
 #: src/features/tasks/components/task-form-dialog.tsx:407
@@ -22787,7 +22788,7 @@ msgstr "名前"
 #: src/features/prompts/components/prompt-form-dialog.tsx:232
 #: src/features/prompts/components/prompt-list-view.tsx:98
 #: src/features/prompts/components/prompt-list-view.tsx:101
-#: src/features/settings/components/chat/bots-settings.tsx:384
+#: src/features/settings/components/chat/bots-settings.tsx:392
 #: src/features/settings/components/chat/custom-providers-settings.tsx:486
 #: src/features/settings/components/chat/mcp/server-form.tsx:194
 #: src/features/settings/components/chat/native-providers-settings.tsx:503
@@ -22806,7 +22807,7 @@ msgid "Name (A to Z)"
 msgstr "名前（A から Z）"
 
 #. placeholder {0}: bot.name
-#: src/features/settings/components/chat/bots-settings.tsx:488
+#: src/features/settings/components/chat/bots-settings.tsx:496
 msgid "Name and instructions of {0}"
 msgstr "{0} の名前と指示"
 
@@ -23180,7 +23181,7 @@ msgstr "新規"
 msgid "New Azure Bots are single-tenant: set the Teams Tenant ID key, or replies cannot authenticate."
 msgstr "新しい Azure Bot はシングルテナントです。Teams Tenant ID キーを設定しないと、返信を認証できません。"
 
-#: src/features/settings/components/chat/bots-settings.tsx:383
+#: src/features/settings/components/chat/bots-settings.tsx:391
 #: src/features/settings/lib/settings-keywords.ts:84
 msgid "New bot"
 msgstr "新規ボット"
@@ -23230,7 +23231,7 @@ msgstr "新しいチャットは永続で開始"
 msgid "New chats start temporary"
 msgstr "新しいチャットは一時で開始"
 
-#: src/features/settings/components/chat/bots-settings.tsx:270
+#: src/features/settings/components/chat/bots-settings.tsx:278
 msgid "New chats with this bot start in the chosen mode"
 msgstr "このボットとの新しいチャットは選択したモードで始まります"
 
@@ -23565,7 +23566,7 @@ msgstr "監査ログが見つかりません"
 msgid "No bot"
 msgstr "ボットなし"
 
-#: src/features/settings/components/chat/bots-settings.tsx:474
+#: src/features/settings/components/chat/bots-settings.tsx:482
 msgid "No bots yet."
 msgstr "ボットはまだありません。"
 
@@ -23769,8 +23770,8 @@ msgstr "履歴はありません"
 msgid "No history yet"
 msgstr "履歴はまだありません"
 
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:253
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:259
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:265
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:271
 msgid "No home project"
 msgstr "ホームプロジェクトなし"
 
@@ -24446,7 +24447,7 @@ msgstr "未開始"
 msgid "Not submitted"
 msgstr "未送信"
 
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:242
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:245
 msgid "Not these"
 msgstr "これらは除外"
 
@@ -25025,7 +25026,7 @@ msgstr "このプロジェクトのリポジトリを変更できるのはプロ
 msgid "Only the project's owner can change its roles."
 msgstr "ロールを変更できるのはプロジェクトのオーナーだけです。"
 
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:210
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:213
 msgid "Only these"
 msgstr "これらのみ"
 
@@ -26645,12 +26646,12 @@ msgstr "権限レベル"
 
 #: src/features/chat/sidebar/thread-context.tsx:116
 #: src/features/chat/thread/composer-permission-mode.tsx:99
-#: src/features/settings/components/chat/bots-settings.tsx:437
+#: src/features/settings/components/chat/bots-settings.tsx:445
 msgid "Permission mode"
 msgstr "権限モード"
 
 #. placeholder {0}: bot.name
-#: src/features/settings/components/chat/bots-settings.tsx:502
+#: src/features/settings/components/chat/bots-settings.tsx:510
 msgid "Permission mode for {0}"
 msgstr "{0} の権限モード"
 
@@ -30023,6 +30024,7 @@ msgstr "再試行"
 #: src/features/local-models/components/ollama-model-manager.tsx:188
 #: src/features/onboarding/components/setup-checklist.tsx:296
 #: src/features/settings/components/chat/agent-settings.tsx:213
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:283
 #: src/features/settings/components/chat/bot-tool-selection.tsx:495
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx:485
 #: src/features/tasks/components/task-detail-dialog.tsx:108
@@ -30673,7 +30675,7 @@ msgstr "サウジアラビア"
 #: src/features/develop/components/pull-request-edit-action.tsx:174
 #: src/features/knowledge/components/collection-dialog.tsx:100
 #: src/features/settings/components/chat/api-keys-settings.tsx:434
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:280
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:300
 #: src/features/settings/components/chat/custom-providers-settings.tsx:633
 #: src/features/settings/components/chat/native-providers-settings.tsx:708
 #: src/features/settings/components/personalization/memory-item.tsx:372
@@ -30774,7 +30776,7 @@ msgstr "スキルを保存"
 msgid "Save these backup codes in a safe place. You can use them to access your account if you lose your two-factor authentication device."
 msgstr "これらのバックアップコードを安全な場所に保存してください。二要素認証のデバイスを紛失した場合に、アカウントへのアクセスに使えます。"
 
-#: src/features/settings/components/chat/bots-settings.tsx:592
+#: src/features/settings/components/chat/bots-settings.tsx:600
 msgid "Save tools"
 msgstr "ツールを保存"
 
@@ -30832,8 +30834,8 @@ msgstr "{hostLabel} に保存しました。"
 msgid "Saved to \"{0}\""
 msgstr "「{0}」に保存しました"
 
-#: src/features/settings/components/chat/bots-settings.tsx:592
-#: src/features/settings/components/chat/bots-settings.tsx:595
+#: src/features/settings/components/chat/bots-settings.tsx:600
+#: src/features/settings/components/chat/bots-settings.tsx:603
 msgid "Saving tools…"
 msgstr "ツールを保存中…"
 
@@ -30859,8 +30861,8 @@ msgstr "保存しています..."
 
 #: src/features/canvas/canvas-panel.tsx:244
 #: src/features/develop/components/pull-request-edit-action.tsx:174
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:280
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:283
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:300
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:303
 #: src/features/skills/components/skill-builder-dialog.tsx:182
 #: src/features/skills/components/skill-form-dialog.tsx:515
 msgid "Saving…"
@@ -32109,7 +32111,7 @@ msgstr "共有されたページ"
 msgid "Shared Prompt"
 msgstr "共有プロンプト"
 
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:206
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:209
 msgid "Shared skills"
 msgstr "共有スキル"
 
@@ -32719,8 +32721,8 @@ msgstr "SKILL.md"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx:33
 #: src/features/layout/components/sidebar-shortcut.tsx:96
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:195
-#: src/features/settings/components/chat/bots-settings.tsx:536
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:198
+#: src/features/settings/components/chat/bots-settings.tsx:544
 #: src/features/skills/components/bundle-export-dialog.tsx:177
 #: src/features/skills/components/skill-header.tsx:10
 msgid "Skills"
@@ -32731,8 +32733,8 @@ msgid "Skills could not be loaded. You can still forward without one."
 msgstr "スキルを読み込めませんでした。スキルなしで転送することもできます。"
 
 #. placeholder {0}: bot.name
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:190
-#: src/features/settings/components/chat/bots-settings.tsx:529
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:193
+#: src/features/settings/components/chat/bots-settings.tsx:537
 msgid "Skills for {0}"
 msgstr "{0} のスキル"
 
@@ -34503,7 +34505,7 @@ msgstr "複雑な視覚的コンセプトへの優れた理解"
 
 #: src/features/chat/sidebar/thread-context.tsx:65
 #: src/features/chat/thread/composer-permission-mode.tsx:47
-#: src/features/settings/components/chat/bots-settings.tsx:138
+#: src/features/settings/components/chat/bots-settings.tsx:139
 #: src/features/settings/components/chat/new-chat-permission-mode-setting.tsx:43
 msgid "Supervised"
 msgstr "監督付き"
@@ -35648,7 +35650,7 @@ msgstr "アシスタントがシークレットを求めています"
 msgid "The assistant needs a secret"
 msgstr "アシスタントにシークレットが必要です"
 
-#: src/features/settings/components/chat/bots-settings.tsx:620
+#: src/features/settings/components/chat/bots-settings.tsx:628
 msgid "The bot and its computer are removed. Its chats stay, as plain chats."
 msgstr "ボットとそのコンピュータは削除されます。チャットは通常のチャットとして残ります。"
 
@@ -35660,11 +35662,11 @@ msgstr "ボットは許可したツールのみを使います。何も許可し
 msgid "The bot sets the model for this chat."
 msgstr "このチャットのモデルはボットが設定します。"
 
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:161
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:164
 msgid "The bot's skills and home project were saved"
 msgstr "ボットのスキルとホームプロジェクトを保存しました"
 
-#: src/features/settings/components/chat/bots-settings.tsx:361
+#: src/features/settings/components/chat/bots-settings.tsx:369
 msgid "The bot's tools were saved"
 msgstr "ボットのツールを保存しました"
 
@@ -36165,7 +36167,7 @@ msgstr "MCP レジストリは現在利用できません。代わりに人気�
 msgid "The message could not be sent. Check your connection and try again."
 msgstr "メッセージを送信できませんでした。接続を確認して、もう一度お試しください。"
 
-#: src/features/settings/components/chat/bots-settings.tsx:434
+#: src/features/settings/components/chat/bots-settings.tsx:442
 msgid "The mode each new chat with this bot starts in. You can still change it per chat. Scheduled runs use it only when it asks more."
 msgstr "このボットとの新しいチャットが開始するモードです。チャットごとに変更することもできます。スケジュール実行では、確認がより多く求められる場合にのみ使用されます。"
 
@@ -36435,7 +36437,7 @@ msgstr "サインインページは、同じサイトの https:// アドレス�
 msgid "The skill could not be imported."
 msgstr "スキルをインポートできませんでした。"
 
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:191
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:194
 msgid "The skills this bot's chats list and can run with a slash command, and the project its new chats start in."
 msgstr "このボットのチャットが一覧に表示し、スラッシュコマンドで実行できるスキルと、新しいチャットが始まるプロジェクトです。"
 
@@ -36588,7 +36590,7 @@ msgstr "これらのプロバイダーがリクエストに使われることは
 msgid "These rule files were changed meanwhile. Discard your changes to see the saved ones, then edit again."
 msgstr "これらのルールファイルはその間に変更されました。変更を破棄して保存済みの内容を表示してから、もう一度編集してください。"
 
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:227
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:230
 msgid "These skills"
 msgstr "これらのスキル"
 
@@ -36697,15 +36699,15 @@ msgstr "この操作は元に戻せません。組織と関連するすべての
 msgid "This agent cannot resume its own session, so the conversation was handed over"
 msgstr "このエージェントは自身のセッションを再開できないため、会話を引き継ぎました"
 
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:149
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:152
 msgid "This bot's skills or home project were changed elsewhere. Close this dialog and open it again to see them."
 msgstr "このボットのスキルまたはホームプロジェクトが別の場所で変更されました。このダイアログを閉じて開き直すと確認できます。"
 
-#: src/features/settings/components/chat/bots-settings.tsx:306
+#: src/features/settings/components/chat/bots-settings.tsx:314
 msgid "This bot's tools were changed elsewhere. Close this dialog and open it again to see them."
 msgstr "このボットのツールは別の場所で変更されました。このダイアログを閉じて、もう一度開くと確認できます。"
 
-#: src/features/settings/components/chat/bots-settings.tsx:320
+#: src/features/settings/components/chat/bots-settings.tsx:328
 msgid "This bot's tools were changed elsewhere. They are shown as saved now; make your change again."
 msgstr "このボットのツールは別の場所で変更されました。保存済みの内容を表示しています。もう一度変更してください。"
 
@@ -37936,7 +37938,7 @@ msgid "Tool results of 64 KB or more, in threads idle at least {0} days"
 msgstr "{0} 日以上非アクティブなスレッド内の 64 KB 以上のツール結果"
 
 #: src/features/settings/components/chat/bot-tool-selection.tsx:467
-#: src/features/settings/components/chat/bots-settings.tsx:526
+#: src/features/settings/components/chat/bots-settings.tsx:534
 #: src/features/settings/components/chat/custom-providers-settings.tsx:365
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx:134
 #: src/features/skills/components/skill-form-dialog.tsx:408
@@ -37946,8 +37948,8 @@ msgstr "ツール"
 
 #. placeholder {0}: bot.name
 #. placeholder {0}: editingTools?.name ?? ""
-#: src/features/settings/components/chat/bots-settings.tsx:508
-#: src/features/settings/components/chat/bots-settings.tsx:566
+#: src/features/settings/components/chat/bots-settings.tsx:516
+#: src/features/settings/components/chat/bots-settings.tsx:574
 msgid "Tools for {0}"
 msgstr "{0} のツール"
 
@@ -41417,7 +41419,7 @@ msgstr "スケジュールや Webhook がありません。"
 msgid "You have no skills of your own yet."
 msgstr "自分のスキルはまだありません。"
 
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:224
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:227
 msgid "You have no skills yet."
 msgstr "スキルはまだありません。"
 
@@ -41593,7 +41595,7 @@ msgstr "AI があなたをより理解できるよう、経歴、好み、所在
 msgid "Your backup models were changed in another tab. The saved list is shown again."
 msgstr "バックアップモデルが別のタブで変更されました。保存済みのリストを再表示しています。"
 
-#: src/features/settings/components/chat/bots-settings.tsx:468
+#: src/features/settings/components/chat/bots-settings.tsx:476
 #: src/features/settings/lib/settings-keywords.ts:85
 msgid "Your bots"
 msgstr "自分のボット"
@@ -41845,6 +41847,10 @@ msgstr "あなたのプラン"
 msgid "Your plan and credit allowance follow your subscription."
 msgstr "プランとクレジット枠はサブスクリプションに応じて決まります。"
 
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:281
+msgid "Your projects could not be loaded."
+msgstr "プロジェクトを読み込めませんでした。"
+
 #: src/components/command-palette.tsx:908
 msgid "Your projects could not be loaded. Try again in a moment."
 msgstr "プロジェクトを読み込めませんでした。しばらくしてからもう一度お試しください。"
@@ -41924,7 +41930,7 @@ msgstr "セッションが最新ではありません。アカウントを削除
 msgid "Your side question"
 msgstr "あなたのサイドクエスチョン"
 
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:221
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:224
 msgid "Your skills could not be loaded."
 msgstr "スキルを読み込めませんでした。"
 

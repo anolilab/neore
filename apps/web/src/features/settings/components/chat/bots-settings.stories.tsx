@@ -904,9 +904,18 @@ const openSkills = async (canvas: ReturnType<typeof within>): Promise<HTMLElemen
     return await screen.findByRole("dialog");
 };
 
-/** Shared skills: a skill that is off in plain chats is added for this bot, an enabled one is left out, and the save sends both lists. */
+/**
+ * Shared skills: a skill that is off in plain chats is added for this bot, an enabled one is left out, and the save sends both
+ * lists. A skill the set left out that is gone since is still listed, so it can be let back in.
+ */
 export const SharedSkills: Story = {
-    parameters: { msw: { handlers: { lunora: lunoraHandlers(...skillFixtures(BOT)) } } },
+    parameters: {
+        msw: {
+            handlers: {
+                lunora: lunoraHandlers(...skillFixtures({ ...BOT, skillSelection: { exclude: ["skill_gone" as Id<"skills">], include: [], mode: "shared" } })),
+            },
+        },
+    },
     play: async ({ canvas }) => {
         savedSkills.args = undefined;
         await lunoraAnswered(api.bots.functions.listBots);
@@ -915,14 +924,18 @@ export const SharedSkills: Story = {
 
         await expect(await body.findByRole("radio", { name: "Shared skills" })).toBeChecked();
         await userEvent.click(within(body.getByRole("group", { name: "Also these" })).getByRole("checkbox", { name: /Code review/u }));
-        await userEvent.click(within(body.getByRole("group", { name: "Not these" })).getByRole("checkbox", { name: /Weekly update/u }));
+        const leftOut = within(body.getByRole("group", { name: "Not these" }));
+
+        await expect(leftOut.getByRole("checkbox", { name: "A removed skill" })).toBeChecked();
+        await userEvent.click(leftOut.getByRole("checkbox", { name: /Weekly update/u }));
         await userEvent.click(body.getByRole("button", { name: "Save" }));
 
         await waitFor(
             async () =>
                 await expect(savedSkills.args).toMatchObject({
                     botId: "bot-1",
-                    patch: { skillSelection: { exclude: ["skill_1"], include: ["skill_2"], mode: "shared" } },
+                    expectedSkills: { homeProjectId: null, skillSelection: { exclude: ["skill_gone"], include: [], mode: "shared" } },
+                    patch: { skillSelection: { exclude: ["skill_gone", "skill_1"], include: ["skill_2"], mode: "shared" } },
                 }),
         );
     },
