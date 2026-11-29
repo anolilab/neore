@@ -187,9 +187,10 @@ DODO_PAYMENTS_API_KEY="<your-dodo-payments-api-key>"
 # Docs: https://lunora.sh/docs/packages/payment#dodo-payments
 DODO_PAYMENTS_WEBHOOK_KEY="<your-dodo-payments-webhook-secret>"
 
-# Resend API key for sending transactional email via @lunora/mail. Obtain at https://resend.com/api-keys
-# Docs: https://lunora.sh/docs/packages/mail#secrets
-RESEND_API_KEY="<your-resend-api-key>"
+# Not used: mail goes out through Cloudflare Email Service only, and lunora/email/mailer.ts drops this key
+# before building the mailer, so setting it sends nothing through Resend. It stays listed because
+# `lunora dev` adds it back to this file for any app that uses @lunora/mail. Leave it empty.
+RESEND_API_KEY=""
 
 # Signs every request to ShardRegistryDO, which refuses unsigned ones, and the shard-to-shard control channel. Set the same value on the worker and every Durable Object. Generate with: openssl rand -hex 32
 # Docs: https://lunora.sh/docs/concepts/sharding#the-shard-registry
