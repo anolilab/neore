@@ -28,6 +28,8 @@ import { useUpdateUserSettings, useUserSettings } from "@/features/auth/hooks/us
 import { useMemoryStats } from "@/features/settings/hooks/use-memory-stats";
 import { trackEvent } from "@/lib/analytics";
 import { useCRPC, useLunoraActionOptions } from "@/lib/lunora/crpc";
+import { notifyNative } from "@/lib/native/bridge";
+import { TOUCH_TARGET } from "@/lib/touch-target";
 
 import MemoryDigestCard from "./memory-digest-card";
 import MemoryExportButton from "./memory-export-button";
@@ -72,15 +74,8 @@ const formatRelativeTime = (timestamp: number | undefined, t: ReturnType<typeof 
     return t`${days}d ago`;
 };
 
-/**
- * Runs `run` unless a request it guards is still in flight (`running`), or, for a toast's "Try again", unless another
- * request began since the toast was shown (`since`: the count of requests then, and the count now).
- */
-const unlessRunning = (running: { current: boolean }, run: () => void, since?: { runs: { current: number }; seen: number }): void => {
-    if (!running.current && (since === undefined || since.runs.current === since.seen)) {
-        run();
-    }
-};
+/** An erase that stopped early with no retired memory left counts as finished: a "Try again" would find nothing. */
+const eraseFinished = (result: { done: boolean; left: number | null }): boolean => result.done || result.left === 0;
 
 interface ConfirmDeleteDialogProps {
     busy: boolean;
@@ -110,7 +105,7 @@ const ConfirmDeleteDialog: FC<ConfirmDeleteDialogProps> = ({ busy, confirmLabel,
     return (
         <AlertDialog onOpenChange={setOpen} open={open && visible}>
             {/* Base UI composes via `render`, not Radix's `asChild`. Hidden, not removed: the dialog keeps its trigger. */}
-            <AlertDialogTrigger render={<Button disabled={busy} hidden={!visible} size="sm" variant="destructive" />}>
+            <AlertDialogTrigger render={<Button className={TOUCH_TARGET} disabled={busy} hidden={!visible} size="sm" variant="destructive" />}>
                 <Trash2Icon aria-hidden="true" className="mr-2 h-4 w-4" />
                 {triggerLabel}
             </AlertDialogTrigger>
@@ -120,8 +115,10 @@ const ConfirmDeleteDialog: FC<ConfirmDeleteDialogProps> = ({ busy, confirmLabel,
                     <AlertDialogDescription>{description}</AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
-                    <AlertDialogCancel>{t`Cancel`}</AlertDialogCancel>
+                    <AlertDialogCancel className={TOUCH_TARGET}>{t`Cancel`}</AlertDialogCancel>
                     <AlertDialogAction
+                        className={TOUCH_TARGET}
+                        disabled={busy}
                         onClick={() => {
                             setOpen(false);
                             onConfirm();
@@ -195,6 +192,27 @@ const MemorySettings: FC = () => {
         onSuccess: refresh,
     });
 
+    // One bulk action at a time, Clear all or an erase, whichever control starts it: a dialog, or a toast's "Try again".
+    const bulkRunning = useRef(false);
+    // Erases begun: a toast's "Try again" acts only while none began after it, so a toast left from an earlier erase never
+    // starts a new one, unconfirmed, after a later erase. The toasts of a stopped erase, dismissed once another begins.
+    const eraseRuns = useRef(0);
+    const stoppedToasts = useRef<(number | string)[]>([]);
+
+    /**
+     * Starts a bulk action unless one is still in flight (cleared when it settles), or, for an erase toast's "Try again",
+     * unless another erase began since the toast was shown (`seen`: the count of erases then). Marked running here, not
+     * in `onMutate`, which runs a tick later.
+     */
+    const startBulk = (run: () => void, seen?: number): void => {
+        if (bulkRunning.current || (seen !== undefined && eraseRuns.current !== seen)) {
+            return;
+        }
+
+        bulkRunning.current = true;
+        run();
+    };
+
     // Clear all: the server removes everything there was when it began, or stops early and says so. What it did not reach
     // stays listed, and "Try again" goes on from there.
     const { isPending: isClearingAll, mutate: clearAll } = useMutation({
@@ -216,7 +234,10 @@ const MemorySettings: FC = () => {
                 return;
             }
 
-            toast.error(t`Failed to clear memories`, { action: { label: t`Try again`, onClick: () => clearAll({}) } });
+            toast.error(t`Failed to clear memories`, { action: { label: t`Try again`, onClick: () => startBulk(() => clearAll({})) } });
+        },
+        onSettled: () => {
+            bulkRunning.current = false;
         },
         retry: 0,
     });
@@ -224,23 +245,21 @@ const MemorySettings: FC = () => {
     // Where a stopped erase goes on, for "Try again" and the next press of the button: the rows before it stay (current
     // memories), and a walk from the first row would read them again. Kept until an erase finishes, never across a reload.
     const [eraseFrom, setEraseFrom] = useState<string | undefined>(undefined);
-    // One erase at a time: a "Try again" from an older toast, pressed while one runs, could hand back an older cursor.
-    const erasing = useRef(false);
     // The cursor the last erase failed from: a second failure in a row from it drops it (`onError`).
     const failedFrom = useRef<string | undefined>(undefined);
-    // Erases begun: a toast's "Try again" acts only while none began after it, so a toast left from an earlier erase never
-    // starts a new one, unconfirmed, after a later erase. The toasts of a stopped erase, dismissed once one is done.
-    const eraseRuns = useRef(0);
-    const stoppedToasts = useRef<(number | string)[]>([]);
-
     // Erase retired memories: every retired row, the ones the retired list hides included (sources of a summary deleted
     // before sources pointed at their summary), each removed as a delete removes it. Current memories stay.
     const { isPending: isErasingRetired, mutate: eraseRetired } = useMutation({
         ...useLunoraActionOptions(api.memory.functions.eraseRetiredMemories),
         networkMode: "always",
         onMutate: () => {
-            erasing.current = true;
             eraseRuns.current += 1;
+
+            for (const id of stoppedToasts.current) {
+                toast.dismiss(id);
+            }
+
+            stoppedToasts.current = [];
         },
         // Earlier writes of the call may have committed: the page reads again, and a retry goes on from the same place,
         // unless it failed from there twice in a row. Then the next erase starts from the first row, whose pass to the end
@@ -261,28 +280,25 @@ const MemorySettings: FC = () => {
 
             stoppedToasts.current.push(
                 toast.error(t`Failed to erase retired memories`, {
-                    action: { label: t`Try again`, onClick: () => unlessRunning(erasing, () => eraseRetired(retry), { runs: eraseRuns, seen }) },
+                    action: { label: t`Try again`, onClick: () => startBulk(() => eraseRetired(retry), seen) },
                 }),
             );
         },
-        onSettled: () => {
-            erasing.current = false;
+        // It can run for about 20 seconds: the desktop shell tells a person who moved to another window (it drops the
+        // notice while its window is focused).
+        onSettled: (result) => {
+            bulkRunning.current = false;
+            void notifyNative({ title: result !== undefined && eraseFinished(result) ? t`Retired memories erased` : t`Erasing retired memories stopped` });
         },
         onSuccess: (result) => {
             refresh();
             failedFrom.current = undefined;
 
-            if (result.done) {
+            if (eraseFinished(result)) {
                 const count = result.deleted;
 
                 setEraseFrom(undefined);
-
-                for (const id of stoppedToasts.current) {
-                    toast.dismiss(id);
-                }
-
-                stoppedToasts.current = [];
-                toast.success(t`Erased ${count} retired memories`);
+                toast.success(result.done ? t`Erased ${count} retired memories` : t`Erased ${count} retired memories. None are left.`);
 
                 return;
             }
@@ -295,7 +311,7 @@ const MemorySettings: FC = () => {
 
             stoppedToasts.current.push(
                 toast.error(t`Failed to erase retired memories`, {
-                    action: { label: t`Try again`, onClick: () => unlessRunning(erasing, () => eraseRetired({ cursor: from }), { runs: eraseRuns, seen }) },
+                    action: { label: t`Try again`, onClick: () => startBulk(() => eraseRetired({ cursor: from }), seen) },
                 }),
             );
         },
@@ -327,7 +343,8 @@ const MemorySettings: FC = () => {
     const somethingStored = statsFailed || clearableCount > 0 || stats?.hasDigests === true;
     const clearable = { total: stats?.capped === true ? `${String(clearableCount)}+` : clearableCount };
     const retiredCount = stats?.retired ?? 0;
-    const retired = { total: stats?.capped === true ? `${String(retiredCount)}+` : retiredCount };
+    // Its own read's cap: many current memories do not make the retired count a lower bound.
+    const retired = { total: stats?.retiredCapped === true ? `${String(retiredCount)}+` : retiredCount };
     // Counted by the retired index, so a count of none is none. A failed read is not "none": the erase stays offered.
     const retiredStored = statsFailed || retiredCount > 0;
     const busy = isDeleting || isUpdating || isPinning;
@@ -362,7 +379,7 @@ const MemorySettings: FC = () => {
                             {memoryEnabled && <> {t`The AI will start learning fresh from your next conversation.`}</>}
                         </>
                     }
-                    onConfirm={() => clearAll({})}
+                    onConfirm={() => startBulk(() => clearAll({}))}
                     title={t`Clear all memories?`}
                     triggerLabel={t`Clear All Memories`}
                     visible={somethingStored}
@@ -375,7 +392,7 @@ const MemorySettings: FC = () => {
                             ? t`This will permanently delete all retired memories, including ones the retired list doesn't show, such as facts a deleted summary replaced. Your current memories stay. Daily digests that drew on them lose their summary, and so may older digests.`
                             : t`This will permanently delete ${retired.total} retired memories, including ones the retired list doesn't show, such as facts a deleted summary replaced. Your current memories stay. Daily digests that drew on them lose their summary, and so may older digests.`
                     }
-                    onConfirm={() => unlessRunning(erasing, () => eraseRetired({ cursor: eraseFrom }))}
+                    onConfirm={() => startBulk(() => eraseRetired({ cursor: eraseFrom }))}
                     title={t`Erase retired memories?`}
                     triggerLabel={t`Erase Retired Memories`}
                     visible={retiredStored}
@@ -384,7 +401,7 @@ const MemorySettings: FC = () => {
                 {statsFailed && (
                     <div className="flex items-center gap-2" role="alert">
                         <p className="text-destructive text-xs">{t`Memory counts could not be loaded.`}</p>
-                        <Button onClick={async () => await refetchStats()} size="sm" variant="outline">
+                        <Button className={TOUCH_TARGET} onClick={async () => await refetchStats()} size="sm" variant="outline">
                             {t`Try again`}
                         </Button>
                     </div>
