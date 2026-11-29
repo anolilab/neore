@@ -44,3 +44,8 @@ plus one key for the uncounted confirmations when it had any, so such a row neve
 
 Retrieval does not read the status: the eval fixture (`__fixtures__/retrieval-eval.json`) has no source or evidence
 field, so a status weight would score every row alike and the eval could not show a change.
+
+## Auto-retirement
+
+A row that stays *mentioned once* for 60 days is retired by the nightly reflection as `unconfirmed`, and stays under
+Retired memories, where it can be brought back. Rules: [memory-retired.md](memory-retired.md).

@@ -21,6 +21,10 @@ export type MemoryRetiredReason = NonNullable<Doc<"memories">["retiredReason"]>;
 /** Why reflection retired a row, read from the op's shape (`reflection-logic.ts`). */
 export const reflectionRetiredReason = (op: Extract<ReflectionOp, { kind: "supersede" }>): MemoryRetiredReason => {
     if (op.byMemoryId === op.memoryId) {
+        if (op.unconfirmed === true) {
+            return "unconfirmed";
+        }
+
         return op.expiredOn === undefined ? "decayed" : "expired";
     }
 
@@ -231,6 +235,7 @@ export const listRetiredMemories = authQuery
                             v.literal("expired"),
                             v.literal("decayed"),
                             v.literal("contradicted"),
+                            v.literal("unconfirmed"),
                             v.literal("duplicate"),
                         ),
                     ),

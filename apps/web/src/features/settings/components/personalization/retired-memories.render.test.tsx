@@ -293,17 +293,17 @@ describe("RetiredMemories", () => {
         renderList();
         fireEvent.click(screen.getByRole("button", { name: RETIRED_HEADING }));
 
-        // Retired again since: the same memory, now faded, on a later day.
+        // Retired again since: the same memory, never confirmed after it came back, on a later day.
         harness.pages = {
             first: {
                 continueCursor: null,
                 isDone: true,
-                page: [{ ...TEA, retiredAt: Date.UTC(2026, 10, 27, 12), retiredReason: "decayed" }],
+                page: [{ ...TEA, retiredAt: Date.UTC(2026, 10, 27, 12), retiredReason: "unconfirmed" }],
             },
         };
         fireEvent.click(await screen.findByRole("button", TEA_BUTTON));
 
-        expect(await screen.findByText("Faded after a long time without coming up · Nov 27, 2026")).toBeTruthy();
+        expect(await screen.findByText("Not confirmed in 60 days · Nov 27, 2026")).toBeTruthy();
         expect(screen.getByText("Likes tea")).toBeTruthy();
     });
 
