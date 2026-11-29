@@ -43,6 +43,24 @@ How a memory stops being current, and how the person brings it back (`backend/lu
   listed (its chain ends at a deleted memory); a new Clear all removes it. "Try again" is a new press with a new
   cutoff, like pressing Clear all again: it removes what is there then. A vector delete that fails is recorded for a
   retry in its write, as for any delete.
+- Erase retired memories (`eraseRetiredMemories`, an action) removes every retired row of the user, the rows the list
+  hides included: before sources pointed at their summary, a compression retired each source by pointing it at itself,
+  so deleting such a summary never reaches its sources, and no stored link tells which summary of a run a source fed.
+  It walks the rows as Clear all does (`clearMemoriesBatch` with `retiredOnly`, 200 rows a write, the same write and
+  time limits), and each retired row goes through `deleteMemoryRows`: its vector, its older versions and its digest
+  entries by `digestAfterRemoval`, so a digest that drew on one loses its summary, as does any digest saved without
+  `sourceIds`. Current memories and the other digests stay. A write takes one page of 100 digests; the rest, and older
+  versions past its budget, go through `memoryCleanups` records the cleanup job works after the erase returns, as for
+  any delete, so `done` speaks of the rows, and a digest may lose its entries a little later.
+- When a pass reaches the end, the erase reads the retired index (`by_userId_supersededBy`, `countMemoriesToClear`): none
+  left created before it began, and it is done; a row retired or moved behind the walk meanwhile, and it starts again
+  from the first row, as Clear all does, until the index has none or a whole pass from the first row erased nothing.
+  Each index read counts as a write against the limits, and one that fails never counts as done. Stopped early, it returns `left` from that index and a `cursor`;
+  settings keeps the cursor (component state, not across a reload) for "Try again", for a retry whose own call failed,
+  and for the next press of the button, and drops it once an erase is done, or after two failures in a row from it (the next erase starts from the first row). One erase runs at a time: a "Try again" pressed while one runs does nothing. A toast's "Try again" acts only while no erase began after it, and the toasts of a stopped erase are dismissed once one is done.
+- Settings offers it while `getMemoryStats.retired`, read from the same index up to 2,000 rows, is above zero, and when
+  the stats could not be read. The confirmation names the count, with a trailing "+" when either stats read stopped at
+  its cap (`capped`), and no number only when the stats failed.
 - Clear all is offered whenever anything is stored, with memory on or off: a memory, a retired row
   (`getMemoryStats.retired`, so a secret-only retired row can always be removed) or a digest (`hasDigests`). The stats
   are read with memory off too. A failed stats read is shown as an error with "Try again", never as nothing stored:

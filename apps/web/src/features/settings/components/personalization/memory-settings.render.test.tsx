@@ -2,7 +2,7 @@
 
 /**
  * Clear all is offered whenever anything is stored, with memory on or off, or when what is stored could not be read,
- * and a clear that stopped early offers to try again.
+ * and a clear that stopped early offers to try again. Erasing retired memories is offered while any is stored.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -13,6 +13,9 @@ const harness = vi.hoisted(() => {
         clear: vi.fn((_args: unknown): Promise<{ deleted: number; done: boolean; left: number | null }> =>
             Promise.resolve({ deleted: 0, done: true, left: 0 }),
         ),
+        erase: vi.fn((_args: unknown): Promise<{ cursor?: string | null; deleted: number; done: boolean; left: number | null }> =>
+            Promise.resolve({ deleted: 0, done: true, left: 0 }),
+        ),
         stats: { byType: {}, capped: false, hasDigests: false, pinned: 0, retired: 0, total: 0 },
         /** While set, the stats read fails. */
         statsFail: false,
@@ -21,7 +24,7 @@ const harness = vi.hoisted(() => {
 });
 
 const toast = vi.hoisted(() => {
-    return { error: vi.fn(), success: vi.fn() };
+    return { dismiss: vi.fn(), error: vi.fn((_message: string, _options?: unknown) => "toast-id"), success: vi.fn() };
 });
 
 vi.mock("@lingui/react/macro", () => {
@@ -41,7 +44,7 @@ vi.mock("@/lib/analytics", () => {
 });
 
 vi.mock("@neore/backend/api", () => {
-    return { api: { memory: { functions: { clearAllUserMemories: "clearAllUserMemories" } } } };
+    return { api: { memory: { functions: { clearAllUserMemories: "clearAllUserMemories", eraseRetiredMemories: "eraseRetiredMemories" } } } };
 });
 
 vi.mock("@/features/auth/hooks/use-user-settings", () => {
@@ -97,8 +100,8 @@ vi.mock("@/lib/lunora/crpc", () => {
                 },
             };
         },
-        useLunoraActionOptions: () => {
-            return { mutationFn: harness.clear };
+        useLunoraActionOptions: (reference: string) => {
+            return { mutationFn: reference === "eraseRetiredMemories" ? harness.erase : harness.clear };
         },
     };
 });
@@ -123,6 +126,8 @@ const { default: MemorySettings } = await import("./memory-settings");
 const NO_COUNT_CONFIRMATION = /^This will permanently delete all memories and their daily digests/;
 const TWO_MEMORIES_CONFIRMATION = /^This will permanently delete all 2 memories/;
 const LEARNING_RESUMES = /start learning fresh/;
+const FOUR_RETIRED_CONFIRMATION = /^This will permanently delete 4 retired memories/;
+const ALL_RETIRED_CONFIRMATION = /^This will permanently delete all retired memories/;
 
 const renderSettings = (): { client: QueryClient } => {
     const client = new QueryClient({ defaultOptions: { mutations: { retry: false }, queries: { retry: false } } });
@@ -147,6 +152,7 @@ beforeEach(() => {
     harness.statsFail = false;
     harness.statsReads = 0;
     harness.clear.mockResolvedValue({ deleted: 0, done: true, left: 0 });
+    harness.erase.mockResolvedValue({ deleted: 0, done: true, left: 0 });
 });
 
 describe("MemorySettings with memory off", () => {
@@ -278,5 +284,236 @@ describe("MemorySettings with memory off", () => {
         await screen.findByText("Enable memory");
 
         expect(screen.queryByRole("button", { name: "Clear All Memories" })).toBeNull();
+    });
+});
+
+describe("erasing retired memories", () => {
+    it("is offered while retired memories are stored, names their count, and erases only them", async () => {
+        harness.stats = { ...harness.stats, retired: 4, total: 2 };
+        harness.erase.mockResolvedValue({ deleted: 4, done: true, left: 0 });
+        renderSettings();
+
+        fireEvent.click(await screen.findByRole("button", { name: "Erase Retired Memories" }));
+
+        expect(await screen.findByText(FOUR_RETIRED_CONFIRMATION)).toBeTruthy();
+
+        fireEvent.click(screen.getByRole("button", { name: "Erase" }));
+
+        await waitFor(() => {
+            expect(toast.success).toHaveBeenCalledWith("Erased 4 retired memories");
+        });
+        expect(harness.erase).toHaveBeenCalledTimes(1);
+        expect(harness.clear).not.toHaveBeenCalled();
+    });
+
+    it("offers to try again from where the erase stopped", async () => {
+        harness.stats = { ...harness.stats, retired: 1 };
+        harness.erase.mockResolvedValueOnce({ cursor: "stopped-here", deleted: 0, done: false, left: 1 });
+        renderSettings();
+
+        fireEvent.click(await screen.findByRole("button", { name: "Erase Retired Memories" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Erase" }));
+
+        await waitFor(() => {
+            expect(toast.error).toHaveBeenCalledWith("Failed to erase retired memories", { action: { label: "Try again", onClick: expect.any(Function) } });
+        });
+
+        const [, options] = toast.error.mock.calls[0] as [string, { action: { onClick: () => void } }];
+
+        options.action.onClick();
+
+        await waitFor(() => {
+            expect(harness.erase).toHaveBeenCalledTimes(2);
+        });
+        expect(harness.erase.mock.calls[1]?.[0]).toStrictEqual({ cursor: "stopped-here" });
+    });
+
+    it("is offered once a retired memory is stored, and not before", async () => {
+        harness.stats = { ...harness.stats, hasDigests: true, total: 3 };
+
+        const { client } = renderSettings();
+
+        await screen.findByRole("button", { name: "Clear All Memories" });
+
+        expect(screen.queryByRole("button", { name: "Erase Retired Memories" })).toBeNull();
+
+        harness.stats = { ...harness.stats, retired: 1 };
+        await act(async () => {
+            await client.refetchQueries({ queryKey: ["stats"] });
+        });
+
+        expect(await screen.findByRole("button", { name: "Erase Retired Memories" })).toBeTruthy();
+    });
+
+    it("is not offered to a large account with no retired row", async () => {
+        harness.stats = { ...harness.stats, capped: true, total: 2000 };
+        renderSettings();
+
+        await screen.findByRole("button", { name: "Clear All Memories" });
+
+        expect(screen.queryByRole("button", { name: "Erase Retired Memories" })).toBeNull();
+    });
+
+    it("stays offered when the counts could not be read, and names no count", async () => {
+        harness.statsFail = true;
+        renderSettings();
+
+        expect(await screen.findByText("Memory counts could not be loaded.")).toBeTruthy();
+
+        fireEvent.click(screen.getByRole("button", { name: "Erase Retired Memories" }));
+
+        expect(await screen.findByText(ALL_RETIRED_CONFIRMATION)).toBeTruthy();
+    });
+
+    it("keeps where a stopped erase goes on: a failed retry offers it again, and so does the button", async () => {
+        harness.stats = { ...harness.stats, retired: 1 };
+        harness.erase.mockResolvedValueOnce({ cursor: "stopped-here", deleted: 0, done: false, left: 1 });
+        harness.erase.mockRejectedValueOnce(new Error("offline"));
+        harness.erase.mockResolvedValueOnce({ cursor: "further-on", deleted: 1, done: false, left: 1 });
+        renderSettings();
+
+        fireEvent.click(await screen.findByRole("button", { name: "Erase Retired Memories" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Erase" }));
+
+        await waitFor(() => {
+            expect(toast.error).toHaveBeenCalledTimes(1);
+        });
+
+        (toast.error.mock.calls[0] as [string, { action: { onClick: () => void } }])[1].action.onClick();
+
+        await waitFor(() => {
+            expect(toast.error).toHaveBeenCalledTimes(2);
+        });
+
+        // The retry failed: its toast retries from the same place.
+        (toast.error.mock.calls[1] as [string, { action: { onClick: () => void } }])[1].action.onClick();
+
+        await waitFor(() => {
+            expect(harness.erase).toHaveBeenCalledTimes(3);
+        });
+
+        // The button goes on from where the last erase stopped.
+        fireEvent.click(await screen.findByRole("button", { name: "Erase Retired Memories" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Erase" }));
+
+        await waitFor(() => {
+            expect(harness.erase).toHaveBeenCalledTimes(4);
+        });
+        expect(harness.erase.mock.calls.map(([variables]) => variables)).toStrictEqual([
+            { cursor: undefined },
+            { cursor: "stopped-here" },
+            { cursor: "stopped-here" },
+            { cursor: "further-on" },
+        ]);
+    });
+
+    it("runs one erase at a time: a Try again pressed while one runs does nothing", async () => {
+        harness.stats = { ...harness.stats, retired: 1 };
+        harness.erase.mockResolvedValueOnce({ cursor: "first-stop", deleted: 0, done: false, left: 1 });
+
+        type Result = { deleted: number; done: boolean; left: number };
+        const held = {} as { finish: (result: Result) => void };
+        // The tsconfig lib predates `Promise.withResolvers`.
+        const running = new Promise<Result>((resolve) => {
+            held.finish = resolve;
+        });
+
+        harness.erase.mockImplementationOnce(async () => await running);
+        renderSettings();
+
+        fireEvent.click(await screen.findByRole("button", { name: "Erase Retired Memories" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Erase" }));
+
+        await waitFor(() => {
+            expect(toast.error).toHaveBeenCalledTimes(1);
+        });
+
+        const [, options] = toast.error.mock.calls[0] as [string, { action: { onClick: () => void } }];
+
+        options.action.onClick();
+
+        await waitFor(() => {
+            expect(harness.erase).toHaveBeenCalledTimes(2);
+        });
+
+        // The same toast pressed again while that erase runs: no second request, and the button waits too.
+        options.action.onClick();
+
+        expect(harness.erase).toHaveBeenCalledTimes(2);
+        expect(screen.getByRole("button", { name: "Erase Retired Memories" }).hasAttribute("disabled")).toBe(true);
+
+        await act(async () => {
+            held.finish({ deleted: 1, done: true, left: 0 });
+        });
+
+        expect(harness.erase).toHaveBeenCalledTimes(2);
+    });
+
+    it("drops a cursor that failed twice in a row, so the next erase starts from the first row", async () => {
+        harness.stats = { ...harness.stats, retired: 1 };
+        harness.erase.mockResolvedValueOnce({ cursor: "stuck-here", deleted: 0, done: false, left: 1 });
+        harness.erase.mockRejectedValueOnce(new Error("refused"));
+        harness.erase.mockRejectedValueOnce(new Error("refused"));
+        renderSettings();
+
+        fireEvent.click(await screen.findByRole("button", { name: "Erase Retired Memories" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Erase" }));
+
+        const retryFrom = async (toastIndex: number, calls: number): Promise<void> => {
+            await waitFor(() => {
+                expect(toast.error).toHaveBeenCalledTimes(toastIndex + 1);
+            });
+            (toast.error.mock.calls[toastIndex] as [string, { action: { onClick: () => void } }])[1].action.onClick();
+            await waitFor(() => {
+                expect(harness.erase).toHaveBeenCalledTimes(calls);
+            });
+        };
+
+        // Two failures in a row from "stuck-here"; the second failure's Try again starts from the first row.
+        await retryFrom(0, 2);
+        await retryFrom(1, 3);
+        await retryFrom(2, 4);
+
+        // So does the button.
+        fireEvent.click(await screen.findByRole("button", { name: "Erase Retired Memories" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Erase" }));
+
+        await waitFor(() => {
+            expect(harness.erase).toHaveBeenCalledTimes(5);
+        });
+        expect(harness.erase.mock.calls.map(([variables]) => variables)).toStrictEqual([
+            { cursor: undefined },
+            { cursor: "stuck-here" },
+            { cursor: "stuck-here" },
+            {},
+            { cursor: undefined },
+        ]);
+    });
+
+    it("leaves an earlier stop's Try again inert once a later erase finished, and dismisses its toast", async () => {
+        harness.stats = { ...harness.stats, retired: 1 };
+        harness.erase.mockResolvedValueOnce({ cursor: "old-stop", deleted: 0, done: false, left: 1 });
+        renderSettings();
+
+        fireEvent.click(await screen.findByRole("button", { name: "Erase Retired Memories" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Erase" }));
+
+        await waitFor(() => {
+            expect(toast.error).toHaveBeenCalledTimes(1);
+        });
+
+        // A second erase, from the button, finishes.
+        fireEvent.click(await screen.findByRole("button", { name: "Erase Retired Memories" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Erase" }));
+
+        await waitFor(() => {
+            expect(toast.success).toHaveBeenCalledTimes(1);
+        });
+        expect(toast.dismiss).toHaveBeenCalledWith("toast-id");
+
+        // The first stop's toast, pressed now, starts nothing.
+        (toast.error.mock.calls[0] as [string, { action: { onClick: () => void } }])[1].action.onClick();
+
+        expect(harness.erase).toHaveBeenCalledTimes(2);
     });
 });
