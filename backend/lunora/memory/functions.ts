@@ -74,25 +74,34 @@ import { alignVectorScope } from "./vector-scope";
 /**
  * Whether the user turned memory on. OPT-IN: absent means off. Memory extraction reads every
  * conversation and derives statements about the user, so it must not start because nobody
- * has visited the setting yet. Enabling it is a deliberate act.
+ * has visited the setting yet. Enabling it is a deliberate act. With no `space` it is the person's own setting
+ * (`PERSONAL_SPACE`): the per-user jobs (import, reflection, schedule ideas, a messenger digest) pass none.
  */
 export const readMemoryEnabled = async (
     ctx: Pick<QueryCtx, "db">,
     userId: string,
-    /** The space the run is in: an organization named outright, else the one a thread is filed under. None reads no policy. */
+    /** The space the run is in (`policyOrganizationOf`): the thread's organization, else the one the run started in. None reads no policy. */
     space: { organizationId?: string | null; threadId?: Id<"threads"> } = {},
 ): Promise<boolean> => {
     const settings = await ctx.db
         .query("userSettings")
         .withIndex("by_userId", (q) => q.eq("userId", userId))
         .unique();
-    const organizationId = space.organizationId ?? (space.threadId ? policyOrganizationOf(await ctx.db.get("threads", space.threadId)) : null);
+    const thread = space.threadId ? await ctx.db.get("threads", space.threadId) : null;
+    const organizationId = policyOrganizationOf(thread, space.organizationId);
 
     return (await readRunSetting(ctx, organizationId, "memoryEnabled", settings?.memoryEnabled)) === true;
 };
 
 /** Where a memory the user asked for comes from (`remember.ts`): the chat, its owner, the turn's prompt and its reply. */
-export const vRequestedSource = v.object({ promptMessageId: v.string(), replyKey: v.optional(v.string()), threadId: v.id("threads"), userId: v.string() });
+export const vRequestedSource = v.object({
+    /** The organization the run started in: the space of a thread with none of its own (`policyOrganizationOf`). */
+    organizationId: v.optional(v.string()),
+    promptMessageId: v.string(),
+    replyKey: v.optional(v.string()),
+    threadId: v.id("threads"),
+    userId: v.string(),
+});
 
 export type RequestedSource = Infer<typeof vRequestedSource>;
 
@@ -212,7 +221,7 @@ export const checkRequestedSource = async (
     source: RequestedSource,
     now: number,
 ): Promise<{ prompt: Doc<"messages">; thread: Doc<"threads"> } | { refused: RequestedRefusal }> => {
-    if (!(await readMemoryEnabled(ctx, source.userId, { threadId: source.threadId }))) {
+    if (!(await readMemoryEnabled(ctx, source.userId, { organizationId: source.organizationId, threadId: source.threadId }))) {
         return { refused: "memory_off" };
     }
 

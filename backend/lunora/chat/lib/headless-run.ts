@@ -692,6 +692,7 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
                     assistantResponse: answer.slice(0, 4000),
                     ...(options.botId && { botId: options.botId }),
                     messageAt: promptAt,
+                    ...(options.organizationId && { organizationId: options.organizationId }),
                     threadId: threadId as Id<"threads">,
                     // The timezone the run read, UTC when none is set: a change before the job runs does not move its dates.
                     timeZone: resolveTimeZone(prefs.timezone),

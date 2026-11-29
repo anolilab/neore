@@ -9,6 +9,7 @@ import type { HttpActionCtx } from "lunorash/server";
 
 import { internal } from "../../_generated/internal";
 import { requestSignIn, requestSignInIsGrant } from "../../auth/lib/request-sign-in";
+import { policyOrganizationOf } from "../../auth/lib/run-settings";
 import type { Id } from "../../_generated/dataModel";
 import type { ActionCtx } from "../../_generated/server";
 import { toolsLogger } from "../../lib/logger";
@@ -55,7 +56,7 @@ export const readRunPermissionCap = async (
         // the chat is not filed under it), so a later turn from another space cannot lift it. A thread with neither
         // (created before the stamp, or by a path that does not write one) takes the organization its run was started
         // from, so it is never uncapped by default.
-        return await readPermissionCap(ctx, thread.organizationId ?? thread.capOrganizationId ?? organizationId);
+        return await readPermissionCap(ctx, policyOrganizationOf(thread, organizationId));
     } catch (error: unknown) {
         toolsLogger.warn("[TOOLS] Run thread unavailable for its permission cap; capping at ask:", error);
 

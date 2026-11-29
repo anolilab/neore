@@ -67,6 +67,8 @@ export const searchPastChats = internalQuery
         limit: v.optional(v.number()),
         /** The caller's clock, so the query stays deterministic: a grant past its `expiresAt` shares nothing. */
         now: v.number(),
+        /** The organization the run started in: the space of a thread with none of its own (`policyOrganizationOf`). */
+        organizationId: v.optional(v.string().max(MAX_LENGTH.id)),
         query: v.string().max(MAX_LENGTH.long),
         threadId: v.id("threads"),
         userId: v.string().max(MAX_LENGTH.short),
@@ -79,8 +81,8 @@ export const searchPastChats = internalQuery
             unavailable: v.optional(vPastChatUnavailable),
         }),
     )
-    .query(async ({ args: { limit, now, query, threadId, userId }, ctx: context }) => {
-        if (!(await readMemoryEnabled(context, userId, { threadId }))) {
+    .query(async ({ args: { limit, now, organizationId, query, threadId, userId }, ctx: context }) => {
+        if (!(await readMemoryEnabled(context, userId, { organizationId, threadId }))) {
             context.log.event("chat.search_past_chats", { listed: 0, unavailable: "memory_off" });
 
             return { hits: [], unavailable: "memory_off" as const };

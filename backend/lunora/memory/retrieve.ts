@@ -138,6 +138,8 @@ export const retrieveRelevantMemories = internalAction
         /** The `search_memory` tool: a lower relevance floor, no score threshold, and `limit` rows instead of the injection cap. */
         search: v.optional(v.boolean()),
         searchText: v.string(),
+        /** The run's chat: its organization comes first (`policyOrganizationOf`), then `organizationId`. */
+        threadId: v.optional(v.id("threads")),
         /**
          * The run's timezone, for a time the search names ("last week"); `null` = the user has none (UTC). Unset = the
          * user's stored one, read only then.
@@ -168,6 +170,7 @@ export const retrieveRelevantMemories = internalAction
         const [memoryEnabled] = await Promise.all([
             ctx.runQuery(internal.memory.functions.isMemoryEnabled, {
                 ...(args.organizationId && { organizationId: args.organizationId }),
+                ...(args.threadId && { threadId: args.threadId }),
                 userId: args.userId,
             }),
             startMemoryVectorScope(ctx, args.userId),
