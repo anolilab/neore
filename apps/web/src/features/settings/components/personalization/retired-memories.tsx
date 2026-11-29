@@ -8,9 +8,7 @@ import type { FC } from "react";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 
 import { useCRPC } from "@/lib/lunora/crpc";
-
-/** A 44 px hit area on a touch screen (`docs/agents/review-checklist.md`), the desktop size unchanged. */
-const TOUCH_TARGET = "any-pointer-coarse:min-h-11 any-pointer-coarse:min-w-11";
+import { TOUCH_TARGET } from "@/lib/touch-target";
 
 export type RetiredReason = "compressed" | "contradicted" | "decayed" | "duplicate" | "expired" | "merged" | "revised";
 

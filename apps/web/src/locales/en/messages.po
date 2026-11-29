@@ -702,7 +702,7 @@ msgid "{0} lines"
 msgstr "{0} lines"
 
 #. placeholder {0}: stats.total
-#: src/features/settings/components/personalization/memory-settings.tsx:410
+#: src/features/settings/components/personalization/memory-settings.tsx:427
 msgid "{0} memories"
 msgstr "{0} memories"
 
@@ -794,7 +794,7 @@ msgid "{0} on {1}, in {2}"
 msgstr "{0} on {1}, in {2}"
 
 #. placeholder {0}: stats.pinned
-#: src/features/settings/components/personalization/memory-settings.tsx:411
+#: src/features/settings/components/personalization/memory-settings.tsx:428
 msgid "{0} pinned"
 msgstr "{0} pinned"
 
@@ -3568,7 +3568,7 @@ msgid "All"
 msgstr "All"
 
 #. placeholder {0}: memories.length
-#: src/features/settings/components/personalization/memory-settings.tsx:432
+#: src/features/settings/components/personalization/memory-settings.tsx:449
 msgid "All ({0})"
 msgstr "All ({0})"
 
@@ -5748,7 +5748,7 @@ msgstr "Brief description of this prompt"
 msgid "Brightness"
 msgstr "Brightness"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:106
+#: src/features/settings/components/personalization/retired-memories.tsx:104
 msgid "Bring back"
 msgstr "Bring back"
 
@@ -5781,7 +5781,7 @@ msgstr "Bring your own bot tokens for Telegram, Slack, Discord, WhatsApp, LINE, 
 msgid "Bring Your Own Keys (BYOK)"
 msgstr "Bring Your Own Keys (BYOK)"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:106
+#: src/features/settings/components/personalization/retired-memories.tsx:104
 msgid "Bringing back…"
 msgstr "Bringing back…"
 
@@ -5802,8 +5802,8 @@ msgid "Browse, fork, and remix workflows shared by the community"
 msgstr "Browse, fork, and remix workflows shared by the community"
 
 #: ../../packages/chat-ui/src/chat/message-content.tsx:808
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1035
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1264
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1033
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1262
 msgid "Browser"
 msgstr "Browser"
 
@@ -6242,7 +6242,7 @@ msgstr "Canada"
 #: src/features/settings/components/chat/usage-settings.tsx:581
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx:421
 #: src/features/settings/components/personalization/memory-item.tsx:368
-#: src/features/settings/components/personalization/memory-settings.tsx:123
+#: src/features/settings/components/personalization/memory-settings.tsx:118
 #: src/features/settings/components/privacy/chat-import/data-import.tsx:381
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx:156
 #: src/features/skills/components/bundle-export-dialog.tsx:219
@@ -7174,11 +7174,11 @@ msgstr "Clear all"
 msgid "Clear All"
 msgstr "Clear All"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:367
+#: src/features/settings/components/personalization/memory-settings.tsx:384
 msgid "Clear All Memories"
 msgstr "Clear All Memories"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:366
+#: src/features/settings/components/personalization/memory-settings.tsx:383
 msgid "Clear all memories?"
 msgstr "Clear all memories?"
 
@@ -7229,7 +7229,7 @@ msgstr "Clear tag filter"
 msgid "Clear the queue"
 msgstr "Clear the queue"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:214
+#: src/features/settings/components/personalization/memory-settings.tsx:232
 msgid "Cleared {count} memories"
 msgstr "Cleared {count} memories"
 
@@ -7708,7 +7708,7 @@ msgstr "Columns"
 msgid "combine images"
 msgstr "combine images"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:34
+#: src/features/settings/components/personalization/retired-memories.tsx:32
 msgid "Combined into a shorter summary"
 msgstr "Combined into a shorter summary"
 
@@ -8585,7 +8585,7 @@ msgstr "contains"
 msgid "Contains"
 msgstr "Contains"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:83
+#: src/features/settings/components/personalization/retired-memories.tsx:81
 msgid "Contains only a secret, can't be restored"
 msgstr "Contains only a secret, can't be restored"
 
@@ -8738,11 +8738,11 @@ msgstr "Control depth of field with aperture setting"
 msgid "Control how your personal information is displayed in the UI."
 msgstr "Control how your personal information is displayed in the UI."
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:504
+#: src/features/chat/browser-live-view/browser-live-view.tsx:502
 msgid "Control of the browser is back with the agent: the server did not confirm in time that you still have it."
 msgstr "Control of the browser is back with the agent: the server did not confirm in time that you still have it."
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:505
+#: src/features/chat/browser-live-view/browser-live-view.tsx:503
 msgid "Control of the browser is back with the agent."
 msgstr "Control of the browser is back with the agent."
 
@@ -10870,7 +10870,7 @@ msgstr "Delete Account"
 msgid "Delete alert \"{ruleName}\""
 msgstr "Delete alert \"{ruleName}\""
 
-#: src/features/settings/components/personalization/memory-settings.tsx:354
+#: src/features/settings/components/personalization/memory-settings.tsx:371
 msgid "Delete All"
 msgstr "Delete All"
 
@@ -12849,7 +12849,7 @@ msgstr "Enable Follow-up Suggestions"
 msgid "Enable for Next Chat"
 msgstr "Enable for Next Chat"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:344
+#: src/features/settings/components/personalization/memory-settings.tsx:361
 msgid "Enable memory"
 msgstr "Enable memory"
 
@@ -13329,21 +13329,25 @@ msgstr "Epic film grain, grand scale"
 msgid "equals"
 msgstr "equals"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:372
+#: src/features/settings/components/personalization/memory-settings.tsx:389
 msgid "Erase"
 msgstr "Erase"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:380
+#: src/features/settings/components/personalization/memory-settings.tsx:397
 msgid "Erase Retired Memories"
 msgstr "Erase Retired Memories"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:379
+#: src/features/settings/components/personalization/memory-settings.tsx:396
 msgid "Erase retired memories?"
 msgstr "Erase retired memories?"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:285
+#: src/features/settings/components/personalization/memory-settings.tsx:301
 msgid "Erased {count} retired memories"
 msgstr "Erased {count} retired memories"
+
+#: src/features/settings/components/personalization/memory-settings.tsx:301
+msgid "Erased {count} retired memories. None are left."
+msgstr "Erased {count} retired memories. None are left."
 
 #: src/features/chat/thread/composer-draw-dialog.tsx:284
 msgid "Eraser"
@@ -13353,6 +13357,10 @@ msgstr "Eraser"
 #: src/features/workflow/components/nodes/mask-editor.tsx:244
 msgid "Eraser (remove mask)"
 msgstr "Eraser (remove mask)"
+
+#: src/features/settings/components/personalization/memory-settings.tsx:291
+msgid "Erasing retired memories stopped"
+msgstr "Erasing retired memories stopped"
 
 #: src/routes/admin/gateway/index.tsx:140
 msgid "Err%"
@@ -14092,7 +14100,7 @@ msgstr "Fact check: Does sugar cause hyperactivity in children?"
 msgid "Facts to save"
 msgstr "Facts to save"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:36
+#: src/features/settings/components/personalization/retired-memories.tsx:34
 msgid "Faded after a long time without coming up"
 msgstr "Faded after a long time without coming up"
 
@@ -14181,8 +14189,8 @@ msgstr "Failed to change tag color"
 msgid "Failed to clear filter rules"
 msgstr "Failed to clear filter rules"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:206
-#: src/features/settings/components/personalization/memory-settings.tsx:219
+#: src/features/settings/components/personalization/memory-settings.tsx:224
+#: src/features/settings/components/personalization/memory-settings.tsx:237
 msgid "Failed to clear memories"
 msgstr "Failed to clear memories"
 
@@ -14279,7 +14287,7 @@ msgstr "Failed to delete file. Please try again."
 msgid "Failed to delete files"
 msgstr "Failed to delete files"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:174
+#: src/features/settings/components/personalization/memory-settings.tsx:171
 msgid "Failed to delete memory"
 msgstr "Failed to delete memory"
 
@@ -14392,8 +14400,8 @@ msgstr "Failed to enable models by provider"
 msgid "Failed to enable temporary mode"
 msgstr "Failed to enable temporary mode"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:263
-#: src/features/settings/components/personalization/memory-settings.tsx:297
+#: src/features/settings/components/personalization/memory-settings.tsx:282
+#: src/features/settings/components/personalization/memory-settings.tsx:313
 msgid "Failed to erase retired memories"
 msgstr "Failed to erase retired memories"
 
@@ -14813,8 +14821,8 @@ msgstr "Failed to update keyboard shortcuts"
 msgid "Failed to update MCP server"
 msgstr "Failed to update MCP server"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:185
-#: src/features/settings/components/personalization/memory-settings.tsx:193
+#: src/features/settings/components/personalization/memory-settings.tsx:182
+#: src/features/settings/components/personalization/memory-settings.tsx:190
 msgid "Failed to update memory"
 msgstr "Failed to update memory"
 
@@ -14842,7 +14850,7 @@ msgstr "Failed to update pull request settings"
 msgid "Failed to update reply tools"
 msgstr "Failed to update reply tools"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:312
+#: src/features/settings/components/personalization/memory-settings.tsx:328
 #: src/features/settings/components/personalization/schedule-ideas-switch.tsx:41
 msgid "Failed to update setting"
 msgstr "Failed to update setting"
@@ -15549,7 +15557,7 @@ msgstr "Filter by type"
 msgid "Filter condition"
 msgstr "Filter condition"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:418
+#: src/features/settings/components/personalization/memory-settings.tsx:435
 msgid "Filter memories by type"
 msgstr "Filter memories by type"
 
@@ -16728,7 +16736,7 @@ msgstr "Give people access to this page, or publish a read-only link."
 msgid "Global analyst research, market analysis, and investment data"
 msgstr "Global analyst research, market analysis, and investment data"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1135
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1133
 msgid "Go"
 msgstr "Go"
 
@@ -17314,7 +17322,7 @@ msgstr "H"
 msgid "Hand (pan)"
 msgstr "Hand (pan)"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1058
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1056
 msgid "Hand back"
 msgstr "Hand back"
 
@@ -17479,7 +17487,7 @@ msgstr "Hide column"
 msgid "Hide follow-up suggestions"
 msgstr "Hide follow-up suggestions"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1053
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1051
 msgid "Hide live view"
 msgstr "Hide live view"
 
@@ -19309,7 +19317,7 @@ msgstr "Keep as mine"
 msgid "Keep chats with an open pull request"
 msgstr "Keep chats with an open pull request"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1078
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1076
 msgid "Keep control"
 msgstr "Keep control"
 
@@ -19906,7 +19914,7 @@ msgid "Learn more about MCP"
 msgstr "Learn more about MCP"
 
 #. placeholder {0}: memory.botName
-#: src/features/settings/components/personalization/retired-memories.tsx:87
+#: src/features/settings/components/personalization/retired-memories.tsx:85
 msgid "Learned by {0}"
 msgstr "Learned by {0}"
 
@@ -20301,11 +20309,11 @@ msgstr "Live preview — renders when the component finishes streaming"
 msgid "Live preview — updating as the artifact streams"
 msgstr "Live preview — updating as the artifact streams"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1169
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1167
 msgid "Live view of the agent's browser (read-only)"
 msgstr "Live view of the agent's browser (read-only)"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1169
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1167
 msgid "Live view of the agent's browser (you have control)"
 msgstr "Live view of the agent's browser (you have control)"
 
@@ -20541,8 +20549,8 @@ msgstr "Loading projects…"
 msgid "Loading repositories…"
 msgstr "Loading repositories…"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:150
-#: src/features/settings/components/personalization/retired-memories.tsx:280
+#: src/features/settings/components/personalization/retired-memories.tsx:148
+#: src/features/settings/components/personalization/retired-memories.tsx:278
 msgid "Loading retired memories…"
 msgstr "Loading retired memories…"
 
@@ -21555,11 +21563,11 @@ msgid "memories"
 msgstr "memories"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx:31
-#: src/features/settings/components/personalization/memory-settings.tsx:444
+#: src/features/settings/components/personalization/memory-settings.tsx:461
 msgid "Memories"
 msgstr "Memories"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:363
+#: src/features/settings/components/personalization/retired-memories.tsx:361
 msgid "Memories the AI stopped using, and why. Bring one back to use it again."
 msgstr "Memories the AI stopped using, and why. Bring one back to use it again."
 
@@ -21581,7 +21589,7 @@ msgid "Memories used for this reply ({0})"
 msgstr "Memories used for this reply ({0})"
 
 #: src/features/marketing/use-cases/use-case-data.ts:114
-#: src/features/settings/components/personalization/memory-settings.tsx:339
+#: src/features/settings/components/personalization/memory-settings.tsx:356
 #: src/features/settings/lib/settings-keywords.ts:114
 msgid "Memory"
 msgstr "Memory"
@@ -21590,23 +21598,23 @@ msgstr "Memory"
 msgid "Memory — what the agent keeps across chats"
 msgstr "Memory — what the agent keeps across chats"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:317
+#: src/features/settings/components/personalization/retired-memories.tsx:315
 msgid "Memory brought back."
 msgstr "Memory brought back."
 
-#: src/features/settings/components/personalization/memory-settings.tsx:386
+#: src/features/settings/components/personalization/memory-settings.tsx:403
 msgid "Memory counts could not be loaded."
 msgstr "Memory counts could not be loaded."
 
-#: src/features/settings/components/personalization/memory-settings.tsx:178
+#: src/features/settings/components/personalization/memory-settings.tsx:175
 msgid "Memory deleted"
 msgstr "Memory deleted"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:310
+#: src/features/settings/components/personalization/memory-settings.tsx:326
 msgid "Memory disabled"
 msgstr "Memory disabled"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:310
+#: src/features/settings/components/personalization/memory-settings.tsx:326
 msgid "Memory enabled"
 msgstr "Memory enabled"
 
@@ -21709,7 +21717,7 @@ msgstr "Merged chats stay as they are"
 msgid "Merged chats will be archived"
 msgstr "Merged chats will be archived"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:39
+#: src/features/settings/components/personalization/retired-memories.tsx:37
 msgid "Merged into a similar memory"
 msgstr "Merged into a similar memory"
 
@@ -23735,7 +23743,7 @@ msgstr "No images yet"
 msgid "No indexed files available. Files are still being processed."
 msgstr "No indexed files available. Files are still being processed."
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1075
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1073
 msgid "No input for a while: control goes back to the agent in under a minute."
 msgstr "No input for a while: control goes back to the agent in under a minute."
 
@@ -23788,11 +23796,11 @@ msgstr "No MCP servers configured. Add a server to extend AI capabilities."
 msgid "No members in this team yet"
 msgstr "No members in this team yet"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:460
+#: src/features/settings/components/personalization/memory-settings.tsx:477
 msgid "No memories of this type."
 msgstr "No memories of this type."
 
-#: src/features/settings/components/personalization/memory-settings.tsx:461
+#: src/features/settings/components/personalization/memory-settings.tsx:478
 msgid "No memories yet. The AI will start learning from your conversations automatically."
 msgstr "No memories yet. The AI will start learning from your conversations automatically."
 
@@ -24008,7 +24016,7 @@ msgstr "No results found for “{searchTerm}”"
 msgid "No results found."
 msgstr "No results found."
 
-#: src/features/settings/components/personalization/retired-memories.tsx:179
+#: src/features/settings/components/personalization/retired-memories.tsx:177
 msgid "No retired memories."
 msgstr "No retired memories."
 
@@ -24499,7 +24507,7 @@ msgid "now"
 msgstr "now"
 
 #. placeholder {0}: memory.successor
-#: src/features/settings/components/personalization/retired-memories.tsx:89
+#: src/features/settings/components/personalization/retired-memories.tsx:87
 msgid "Now remembered as: {0}"
 msgstr "Now remembered as: {0}"
 
@@ -25614,11 +25622,11 @@ msgstr "Opening pull request…"
 msgid "Opening the assistant without a conversation takes you to your most recent one instead of a blank chat."
 msgstr "Opening the assistant without a conversation takes you to your most recent one instead of a blank chat."
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1086
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1084
 msgid "Opening the live view…"
 msgstr "Opening the live view…"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1141
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1139
 msgid "Opening the page. This can take up to a minute."
 msgstr "Opening the page. This can take up to a minute."
 
@@ -26076,7 +26084,7 @@ msgstr "Page {currentPage} of {totalPages}"
 msgid "Page added. It is being fetched and indexed."
 msgstr "Page added. It is being fetched and indexed."
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1120
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1118
 #: src/features/settings/components/chat/event-trigger-fields.tsx:224
 msgid "Page address"
 msgstr "Page address"
@@ -26364,7 +26372,7 @@ msgstr "Passwords do not match"
 msgid "Past cleanup runs and their results"
 msgstr "Past cleanup runs and their results"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:38
+#: src/features/settings/components/personalization/retired-memories.tsx:36
 msgid "Past its end date"
 msgstr "Past its end date"
 
@@ -29480,11 +29488,11 @@ msgstr "Repeats ({cronExpression} UTC)"
 msgid "Replace"
 msgstr "Replace"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:40
+#: src/features/settings/components/personalization/retired-memories.tsx:38
 msgid "Replaced by a newer version"
 msgstr "Replaced by a newer version"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:35
+#: src/features/settings/components/personalization/retired-memories.tsx:33
 msgid "Replaced by a newer, conflicting memory"
 msgstr "Replaced by a newer, conflicting memory"
 
@@ -29904,18 +29912,22 @@ msgstr "Resuming your latest chat"
 msgid "Retention period updated to {hours} hours"
 msgstr "Retention period updated to {hours} hours"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:43
+#: src/features/settings/components/personalization/retired-memories.tsx:41
 msgid "Retired (reason not recorded)"
 msgstr "Retired (reason not recorded)"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:346
+#: src/features/settings/components/personalization/retired-memories.tsx:344
 msgid "Retired memories"
 msgstr "Retired memories"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:158
-#: src/features/settings/components/personalization/retired-memories.tsx:285
+#: src/features/settings/components/personalization/retired-memories.tsx:156
+#: src/features/settings/components/personalization/retired-memories.tsx:283
 msgid "Retired memories could not be loaded."
 msgstr "Retired memories could not be loaded."
+
+#: src/features/settings/components/personalization/memory-settings.tsx:291
+msgid "Retired memories erased"
+msgstr "Retired memories erased"
 
 #: src/features/tasks/components/task-detail-dialog.tsx:129
 msgid "retried after review"
@@ -30537,7 +30549,7 @@ msgstr "Safari blocks this secure page from calling http://localhost. Use Chrome
 msgid "Safari is not supported: it blocks a secure page from calling http://localhost."
 msgstr "Safari is not supported: it blocks a secure page from calling http://localhost."
 
-#: src/features/settings/components/personalization/retired-memories.tsx:37
+#: src/features/settings/components/personalization/retired-memories.tsx:35
 msgid "Same as an existing memory"
 msgstr "Same as an existing memory"
 
@@ -32199,7 +32211,7 @@ msgid "Show less of the instructions for \"{title}\""
 msgstr "Show less of the instructions for \"{title}\""
 
 #: src/features/chat/pins/pin-item.tsx:214
-#: src/features/settings/components/personalization/retired-memories.tsx:280
+#: src/features/settings/components/personalization/retired-memories.tsx:278
 msgid "Show more"
 msgstr "Show more"
 
@@ -32937,8 +32949,8 @@ msgid "Some steps had no pricing data; the total is a minimum."
 msgstr "Some steps had no pricing data; the total is a minimum."
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx:435
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1039
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1098
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1037
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1096
 msgid "Someone else has control of this browser."
 msgstr "Someone else has control of this browser."
 
@@ -34678,7 +34690,7 @@ msgid "Take an input image, remove the background, then apply style transfer"
 msgstr "Take an input image, remove the background, then apply style transfer"
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx:588
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1063
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1061
 msgid "Take control"
 msgstr "Take control"
 
@@ -34694,7 +34706,7 @@ msgstr "Take control, clear it, then hand the browser back."
 msgid "Take turns"
 msgstr "Take turns"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:353
+#: src/features/chat/browser-live-view/browser-live-view.tsx:351
 msgid "Taking control is not available while impersonating."
 msgstr "Taking control is not available while impersonating."
 
@@ -35345,12 +35357,12 @@ msgid "That message was already sent."
 msgstr "That message was already sent."
 
 #. placeholder {0}: result.error
-#: src/features/chat/browser-live-view/browser-live-view.tsx:939
+#: src/features/chat/browser-live-view/browser-live-view.tsx:937
 msgid "That page could not be opened: {0}"
 msgstr "That page could not be opened: {0}"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:653
-#: src/features/chat/browser-live-view/browser-live-view.tsx:959
+#: src/features/chat/browser-live-view/browser-live-view.tsx:651
+#: src/features/chat/browser-live-view/browser-live-view.tsx:957
 msgid "That page could not be opened."
 msgstr "That page could not be opened."
 
@@ -35459,7 +35471,7 @@ msgstr "the agent does not offer that choice"
 msgid "The agent finished without giving a guide. Write it again."
 msgstr "The agent finished without giving a guide. Write it again."
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1097
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1095
 msgid "The agent is finishing a browser action, which can take over a minute. Try again shortly."
 msgstr "The agent is finishing a browser action, which can take over a minute. Try again shortly."
 
@@ -35471,7 +35483,7 @@ msgstr "The agent is still opening its session. Try again in a moment."
 msgid "The agent is still working on the last message."
 msgstr "The agent is still working on the last message."
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1036
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1034
 msgid "The agent is using a browser"
 msgstr "The agent is using a browser"
 
@@ -35495,7 +35507,7 @@ msgstr "The agent made no file changes."
 msgid "The agent on your computer is reading the change…"
 msgstr "The agent on your computer is reading the change…"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:933
+#: src/features/chat/browser-live-view/browser-live-view.tsx:931
 msgid "The agent's browser closed while the page loaded."
 msgstr "The agent's browser closed while the page loaded."
 
@@ -35507,7 +35519,7 @@ msgstr "The agent's browser reached a page on {site} only a person can clear. Th
 msgid "The agent's browser reached a page only a person can clear. The agent waits and will not try to get around it."
 msgstr "The agent's browser reached a page only a person can clear. The agent waits and will not try to get around it."
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:815
+#: src/features/chat/browser-live-view/browser-live-view.tsx:813
 msgid "The agent's browser was replaced, and control went back to the agent. You can take control again."
 msgstr "The agent's browser was replaced, and control went back to the agent. You can take control again."
 
@@ -35524,7 +35536,7 @@ msgstr "The agent's plan"
 msgid "The agent's tool calls"
 msgstr "The agent's tool calls"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:338
+#: src/features/settings/components/personalization/memory-settings.tsx:355
 msgid "The AI learns from your conversations to personalize its responses, and reflects on what it learned each night. Everything it remembers is listed here — edit, retype, pin or delete any of it."
 msgstr "The AI learns from your conversations to personalize its responses, and reflects on what it learned each night. Everything it remembers is listed here — edit, retype, pin or delete any of it."
 
@@ -35533,7 +35545,7 @@ msgstr "The AI learns from your conversations to personalize its responses, and 
 msgid "The AI will lose access to {0}, and the access token is revoked at the provider where possible."
 msgstr "The AI will lose access to {0}, and the access token is revoked at the provider where possible."
 
-#: src/features/settings/components/personalization/memory-settings.tsx:362
+#: src/features/settings/components/personalization/memory-settings.tsx:379
 msgid "The AI will start learning fresh from your next conversation."
 msgstr "The AI will start learning fresh from your next conversation."
 
@@ -35589,7 +35601,7 @@ msgstr "The browser cannot be taken over right now. Ask the agent to look at the
 msgid "The browser cannot read this video to capture a frame"
 msgstr "The browser cannot read this video to capture a frame"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:908
+#: src/features/chat/browser-live-view/browser-live-view.tsx:906
 msgid "The browser could not be handed back. The agent gets it back on its own after two minutes without input."
 msgstr "The browser could not be handed back. The agent gets it back on its own after two minutes without input."
 
@@ -36010,11 +36022,11 @@ msgstr "The link may be wrong, or its owner has made the conversation private or
 msgid "The link may be wrong, or its owner has unpublished or deleted the page."
 msgstr "The link may be wrong, or its owner has unpublished or deleted the page."
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1106
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1104
 msgid "The live view could not be opened."
 msgstr "The live view could not be opened."
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1091
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1089
 msgid "The live view is not available right now."
 msgstr "The live view is not available right now."
 
@@ -36169,7 +36181,7 @@ msgstr "The page now shows the other version. Copy anything you want to keep fro
 msgid "The page with the login form. Leave empty to start at the site's front page."
 msgstr "The page with the login form. Leave empty to start at the site's front page."
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1146
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1144
 msgid "The page you opened is still loading."
 msgstr "The page you opened is still loading."
 
@@ -37005,7 +37017,7 @@ msgstr "This login was changed elsewhere. Reload the page to see it before savin
 msgid "This machine is not ready yet."
 msgstr "This machine is not ready yet."
 
-#: src/features/settings/components/personalization/retired-memories.tsx:111
+#: src/features/settings/components/personalization/retired-memories.tsx:109
 msgid "This memory could not be brought back. Please try again in a moment."
 msgstr "This memory could not be brought back. Please try again in a moment."
 
@@ -37300,12 +37312,12 @@ msgid "This will permanently delete {0} anonymous user accounts and all their da
 msgstr "This will permanently delete {0} anonymous user accounts and all their data. This action cannot be undone."
 
 #. placeholder {0}: retired.total
-#: src/features/settings/components/personalization/memory-settings.tsx:376
+#: src/features/settings/components/personalization/memory-settings.tsx:393
 msgid "This will permanently delete {0} retired memories, including ones the retired list doesn't show, such as facts a deleted summary replaced. Your current memories stay. Daily digests that drew on them lose their summary, and so may older digests."
 msgstr "This will permanently delete {0} retired memories, including ones the retired list doesn't show, such as facts a deleted summary replaced. Your current memories stay. Daily digests that drew on them lose their summary, and so may older digests."
 
 #. placeholder {0}: clearable.total
-#: src/features/settings/components/personalization/memory-settings.tsx:360
+#: src/features/settings/components/personalization/memory-settings.tsx:377
 msgid "This will permanently delete all {0} memories and their daily digests."
 msgstr "This will permanently delete all {0} memories and their daily digests."
 
@@ -37314,11 +37326,11 @@ msgstr "This will permanently delete all {0} memories and their daily digests."
 #~ msgid "This will permanently delete all {0} memories and their daily digests. The AI will start learning fresh from your next conversation."
 #~ msgstr "This will permanently delete all {0} memories and their daily digests. The AI will start learning fresh from your next conversation."
 
-#: src/features/settings/components/personalization/memory-settings.tsx:359
+#: src/features/settings/components/personalization/memory-settings.tsx:376
 msgid "This will permanently delete all memories and their daily digests."
 msgstr "This will permanently delete all memories and their daily digests."
 
-#: src/features/settings/components/personalization/memory-settings.tsx:375
+#: src/features/settings/components/personalization/memory-settings.tsx:392
 msgid "This will permanently delete all retired memories, including ones the retired list doesn't show, such as facts a deleted summary replaced. Your current memories stay. Daily digests that drew on them lose their summary, and so may older digests."
 msgstr "This will permanently delete all retired memories, including ones the retired list doesn't show, such as facts a deleted summary replaced. Your current memories stay. Daily digests that drew on them lose their summary, and so may older digests."
 
@@ -37768,7 +37780,7 @@ msgstr "Too many attempts. Wait a few seconds, then try again."
 msgid "too many files"
 msgstr "too many files"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1105
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1103
 msgid "Too many live views were opened. Try again later."
 msgstr "Too many live views were opened. Try again later."
 
@@ -38191,8 +38203,8 @@ msgstr "Try adjusting your search terms."
 #: src/features/auth/components/device-approval.tsx:95
 #: src/features/auth/components/device-approval.tsx:338
 #: src/features/chat/browser-live-view/browser-human-check.tsx:578
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1110
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1277
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1108
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1275
 #: src/features/chat/guest-links/guest-page.tsx:269
 #: src/features/connection/components/offline-screen.tsx:64
 #: src/features/develop/components/files-tab.tsx:403
@@ -38205,11 +38217,11 @@ msgstr "Try adjusting your search terms."
 #: src/features/projects/components/repo-rule-file-import.tsx:183
 #: src/features/settings/components/chat/default-models-settings.tsx:467
 #: src/features/settings/components/personalization/memory-file-import.tsx:512
-#: src/features/settings/components/personalization/memory-settings.tsx:219
-#: src/features/settings/components/personalization/memory-settings.tsx:264
-#: src/features/settings/components/personalization/memory-settings.tsx:298
-#: src/features/settings/components/personalization/memory-settings.tsx:388
-#: src/features/settings/components/personalization/retired-memories.tsx:160
+#: src/features/settings/components/personalization/memory-settings.tsx:237
+#: src/features/settings/components/personalization/memory-settings.tsx:283
+#: src/features/settings/components/personalization/memory-settings.tsx:314
+#: src/features/settings/components/personalization/memory-settings.tsx:405
+#: src/features/settings/components/personalization/retired-memories.tsx:158
 #: src/features/tasks/components/task-form-dialog.tsx:459
 #: src/features/vault/components/site-logins.tsx:480
 #: src/features/vault/components/site-logins.tsx:612
@@ -40327,7 +40339,7 @@ msgstr "Want to continue from here?"
 msgid "Watch"
 msgstr "Watch"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1053
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1051
 msgid "Watch live"
 msgstr "Watch live"
 
@@ -40773,7 +40785,7 @@ msgstr "Where thoughts<0/><1>become actions.</1>"
 msgid "Where you stay in control"
 msgstr "Where you stay in control"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1266
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1264
 msgid "Whether the agent is using a browser could not be checked."
 msgstr "Whether the agent is using a browser could not be checked."
 
@@ -41277,8 +41289,8 @@ msgstr "You declined this check. The agent will not use this site again in this 
 msgid "You get a notification when a run finishes, needs your review or fails. A finished run links to its chat, and a run that needs review links to the tasks board."
 msgstr "You get a notification when a run finishes, needs your review or fails. A finished run links to its chat, and a run that needs review links to the tasks board."
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:538
-#: src/features/chat/browser-live-view/browser-live-view.tsx:887
+#: src/features/chat/browser-live-view/browser-live-view.tsx:536
+#: src/features/chat/browser-live-view/browser-live-view.tsx:885
 msgid "You handed the browser back to the agent."
 msgstr "You handed the browser back to the agent."
 
@@ -41344,7 +41356,7 @@ msgstr "You have used today's translations. Try again later."
 msgid "You marked this check done. The agent looks at the page again before it goes on."
 msgstr "You marked this check done. The agent looks at the page again before it goes on."
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:353
+#: src/features/chat/browser-live-view/browser-live-view.tsx:351
 msgid "You may not take control of this browser."
 msgstr "You may not take control of this browser."
 
@@ -41352,10 +41364,10 @@ msgstr "You may not take control of this browser."
 msgid "You need to sign in to access this page."
 msgstr "You need to sign in to access this page."
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:543
-#: src/features/chat/browser-live-view/browser-live-view.tsx:706
-#: src/features/chat/browser-live-view/browser-live-view.tsx:887
-#: src/features/chat/browser-live-view/browser-live-view.tsx:935
+#: src/features/chat/browser-live-view/browser-live-view.tsx:541
+#: src/features/chat/browser-live-view/browser-live-view.tsx:704
+#: src/features/chat/browser-live-view/browser-live-view.tsx:885
+#: src/features/chat/browser-live-view/browser-live-view.tsx:933
 msgid "You no longer have control of the browser."
 msgstr "You no longer have control of the browser."
 
@@ -41524,7 +41536,7 @@ msgstr "Your chats and {0}"
 msgid "Your chats and the bots you chose"
 msgstr "Your chats and the bots you chose"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1155
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1153
 msgid "Your clicks, typing and scrolling in the view go to the browser. The agent waits until you hand it back."
 msgstr "Your clicks, typing and scrolling in the view go to the browser. The agent waits until you hand it back."
 

@@ -703,7 +703,7 @@ msgid "{0} lines"
 msgstr "{0} 行"
 
 #. placeholder {0}: stats.total
-#: src/features/settings/components/personalization/memory-settings.tsx:410
+#: src/features/settings/components/personalization/memory-settings.tsx:427
 msgid "{0} memories"
 msgstr "{0} 件のメモリ"
 
@@ -795,7 +795,7 @@ msgid "{0} on {1}, in {2}"
 msgstr "{2} の {1} 上の {0}"
 
 #. placeholder {0}: stats.pinned
-#: src/features/settings/components/personalization/memory-settings.tsx:411
+#: src/features/settings/components/personalization/memory-settings.tsx:428
 msgid "{0} pinned"
 msgstr "ピン留め {0} 件"
 
@@ -3569,7 +3569,7 @@ msgid "All"
 msgstr "すべて"
 
 #. placeholder {0}: memories.length
-#: src/features/settings/components/personalization/memory-settings.tsx:432
+#: src/features/settings/components/personalization/memory-settings.tsx:449
 msgid "All ({0})"
 msgstr "すべて（{0}）"
 
@@ -5749,7 +5749,7 @@ msgstr "このプロンプトの簡単な説明"
 msgid "Brightness"
 msgstr "明るさ"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:106
+#: src/features/settings/components/personalization/retired-memories.tsx:104
 msgid "Bring back"
 msgstr "元に戻す"
 
@@ -5782,7 +5782,7 @@ msgstr "Telegram、Slack、Discord、WhatsApp、LINE、Feishu/Lark、Microsoft T
 msgid "Bring Your Own Keys (BYOK)"
 msgstr "独自キーの持ち込み（BYOK）"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:106
+#: src/features/settings/components/personalization/retired-memories.tsx:104
 msgid "Bringing back…"
 msgstr "元に戻しています…"
 
@@ -5803,8 +5803,8 @@ msgid "Browse, fork, and remix workflows shared by the community"
 msgstr "コミュニティが共有したワークフローを閲覧、フォーク、リミックス"
 
 #: ../../packages/chat-ui/src/chat/message-content.tsx:808
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1035
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1264
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1033
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1262
 msgid "Browser"
 msgstr "ブラウザー"
 
@@ -6243,7 +6243,7 @@ msgstr "カナダ"
 #: src/features/settings/components/chat/usage-settings.tsx:581
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx:421
 #: src/features/settings/components/personalization/memory-item.tsx:368
-#: src/features/settings/components/personalization/memory-settings.tsx:123
+#: src/features/settings/components/personalization/memory-settings.tsx:118
 #: src/features/settings/components/privacy/chat-import/data-import.tsx:381
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx:156
 #: src/features/skills/components/bundle-export-dialog.tsx:219
@@ -7175,11 +7175,11 @@ msgstr "すべてクリア"
 msgid "Clear All"
 msgstr "すべてクリア"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:367
+#: src/features/settings/components/personalization/memory-settings.tsx:384
 msgid "Clear All Memories"
 msgstr "すべてのメモリを消去"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:366
+#: src/features/settings/components/personalization/memory-settings.tsx:383
 msgid "Clear all memories?"
 msgstr "すべてのメモリを消去しますか？"
 
@@ -7230,7 +7230,7 @@ msgstr "タグフィルターをクリア"
 msgid "Clear the queue"
 msgstr "キューをクリア"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:214
+#: src/features/settings/components/personalization/memory-settings.tsx:232
 msgid "Cleared {count} memories"
 msgstr "{count} 件のメモリを消去しました"
 
@@ -7709,7 +7709,7 @@ msgstr "列"
 msgid "combine images"
 msgstr "画像を合成"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:34
+#: src/features/settings/components/personalization/retired-memories.tsx:32
 msgid "Combined into a shorter summary"
 msgstr "より短い要約にまとめられました"
 
@@ -8586,7 +8586,7 @@ msgstr "含む"
 msgid "Contains"
 msgstr "含む"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:83
+#: src/features/settings/components/personalization/retired-memories.tsx:81
 msgid "Contains only a secret, can't be restored"
 msgstr "秘密情報のみを含むため、元に戻せません"
 
@@ -8739,11 +8739,11 @@ msgstr "絞り設定で被写界深度を調整します"
 msgid "Control how your personal information is displayed in the UI."
 msgstr "UI での個人情報の表示方法を管理します。"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:504
+#: src/features/chat/browser-live-view/browser-live-view.tsx:502
 msgid "Control of the browser is back with the agent: the server did not confirm in time that you still have it."
 msgstr "ブラウザーの操作はエージェントに戻りました。まだ操作権があることをサーバーが時間内に確認できませんでした。"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:505
+#: src/features/chat/browser-live-view/browser-live-view.tsx:503
 msgid "Control of the browser is back with the agent."
 msgstr "ブラウザーの操作はエージェントに戻りました。"
 
@@ -10871,7 +10871,7 @@ msgstr "アカウントを削除"
 msgid "Delete alert \"{ruleName}\""
 msgstr "アラート「{ruleName}」を削除"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:354
+#: src/features/settings/components/personalization/memory-settings.tsx:371
 msgid "Delete All"
 msgstr "すべて削除"
 
@@ -12850,7 +12850,7 @@ msgstr "フォローアップの提案を有効化"
 msgid "Enable for Next Chat"
 msgstr "次のチャットで有効化"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:344
+#: src/features/settings/components/personalization/memory-settings.tsx:361
 msgid "Enable memory"
 msgstr "メモリを有効化"
 
@@ -13330,21 +13330,25 @@ msgstr "壮大なフィルムグレイン、壮大なスケール"
 msgid "equals"
 msgstr "等しい"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:372
+#: src/features/settings/components/personalization/memory-settings.tsx:389
 msgid "Erase"
 msgstr "消去"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:380
+#: src/features/settings/components/personalization/memory-settings.tsx:397
 msgid "Erase Retired Memories"
 msgstr "使われなくなったメモリを消去"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:379
+#: src/features/settings/components/personalization/memory-settings.tsx:396
 msgid "Erase retired memories?"
 msgstr "使われなくなったメモリを消去しますか？"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:285
+#: src/features/settings/components/personalization/memory-settings.tsx:301
 msgid "Erased {count} retired memories"
 msgstr "使われなくなったメモリを {count} 件消去しました"
+
+#: src/features/settings/components/personalization/memory-settings.tsx:301
+msgid "Erased {count} retired memories. None are left."
+msgstr "使われなくなったメモリを {count} 件消去しました。残っているものはありません。"
 
 #: src/features/chat/thread/composer-draw-dialog.tsx:284
 msgid "Eraser"
@@ -13354,6 +13358,10 @@ msgstr "消しゴム"
 #: src/features/workflow/components/nodes/mask-editor.tsx:244
 msgid "Eraser (remove mask)"
 msgstr "消しゴム（マスクを消去）"
+
+#: src/features/settings/components/personalization/memory-settings.tsx:291
+msgid "Erasing retired memories stopped"
+msgstr "使われなくなったメモリの消去が停止しました"
 
 #: src/routes/admin/gateway/index.tsx:140
 msgid "Err%"
@@ -14093,7 +14101,7 @@ msgstr "ファクトチェック：砂糖は子どもの多動を引き起こし
 msgid "Facts to save"
 msgstr "保存する事実"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:36
+#: src/features/settings/components/personalization/retired-memories.tsx:34
 msgid "Faded after a long time without coming up"
 msgstr "長い間話題に上らなかったため薄れました"
 
@@ -14182,8 +14190,8 @@ msgstr "タグの色を変更できませんでした"
 msgid "Failed to clear filter rules"
 msgstr "フィルタールールをクリアできませんでした"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:206
-#: src/features/settings/components/personalization/memory-settings.tsx:219
+#: src/features/settings/components/personalization/memory-settings.tsx:224
+#: src/features/settings/components/personalization/memory-settings.tsx:237
 msgid "Failed to clear memories"
 msgstr "メモリを消去できませんでした"
 
@@ -14280,7 +14288,7 @@ msgstr "ファイルを削除できませんでした。もう一度お試しく
 msgid "Failed to delete files"
 msgstr "ファイルを削除できませんでした"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:174
+#: src/features/settings/components/personalization/memory-settings.tsx:171
 msgid "Failed to delete memory"
 msgstr "メモリを削除できませんでした"
 
@@ -14393,8 +14401,8 @@ msgstr "プロバイダー単位でモデルを有効にできませんでした
 msgid "Failed to enable temporary mode"
 msgstr "一時モードを有効にできませんでした"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:263
-#: src/features/settings/components/personalization/memory-settings.tsx:297
+#: src/features/settings/components/personalization/memory-settings.tsx:282
+#: src/features/settings/components/personalization/memory-settings.tsx:313
 msgid "Failed to erase retired memories"
 msgstr "使われなくなったメモリを消去できませんでした"
 
@@ -14814,8 +14822,8 @@ msgstr "キーボードショートカットを更新できませんでした"
 msgid "Failed to update MCP server"
 msgstr "MCP サーバーを更新できませんでした"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:185
-#: src/features/settings/components/personalization/memory-settings.tsx:193
+#: src/features/settings/components/personalization/memory-settings.tsx:182
+#: src/features/settings/components/personalization/memory-settings.tsx:190
 msgid "Failed to update memory"
 msgstr "メモリを更新できませんでした"
 
@@ -14843,7 +14851,7 @@ msgstr "プルリクエストの設定を更新できませんでした"
 msgid "Failed to update reply tools"
 msgstr "返信ツールを更新できませんでした"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:312
+#: src/features/settings/components/personalization/memory-settings.tsx:328
 #: src/features/settings/components/personalization/schedule-ideas-switch.tsx:41
 msgid "Failed to update setting"
 msgstr "設定を更新できませんでした"
@@ -15550,7 +15558,7 @@ msgstr "種類で絞り込み"
 msgid "Filter condition"
 msgstr "フィルター条件"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:418
+#: src/features/settings/components/personalization/memory-settings.tsx:435
 msgid "Filter memories by type"
 msgstr "種類でメモリを絞り込み"
 
@@ -16729,7 +16737,7 @@ msgstr "このページへのアクセス権を付与するか、読み取り専
 msgid "Global analyst research, market analysis, and investment data"
 msgstr "グローバルなアナリストリサーチ、市場分析、投資データ"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1135
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1133
 msgid "Go"
 msgstr "移動"
 
@@ -17315,7 +17323,7 @@ msgstr "H"
 msgid "Hand (pan)"
 msgstr "ハンド（パン）"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1058
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1056
 msgid "Hand back"
 msgstr "操作を返す"
 
@@ -17480,7 +17488,7 @@ msgstr "列を非表示"
 msgid "Hide follow-up suggestions"
 msgstr "フォローアップの提案を非表示"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1053
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1051
 msgid "Hide live view"
 msgstr "ライブビューを隠す"
 
@@ -19310,7 +19318,7 @@ msgstr "自分のものとして保持"
 msgid "Keep chats with an open pull request"
 msgstr "オープンなプルリクエストがあるチャットを保持する"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1078
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1076
 msgid "Keep control"
 msgstr "操作を続ける"
 
@@ -19907,7 +19915,7 @@ msgid "Learn more about MCP"
 msgstr "MCP について詳しく見る"
 
 #. placeholder {0}: memory.botName
-#: src/features/settings/components/personalization/retired-memories.tsx:87
+#: src/features/settings/components/personalization/retired-memories.tsx:85
 msgid "Learned by {0}"
 msgstr "{0} が学習"
 
@@ -20302,11 +20310,11 @@ msgstr "ライブプレビュー — コンポーネントのストリーミン�
 msgid "Live preview — updating as the artifact streams"
 msgstr "ライブプレビュー — アーティファクトのストリーミングに合わせて更新中"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1169
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1167
 msgid "Live view of the agent's browser (read-only)"
 msgstr "エージェントのブラウザーのライブビュー（閲覧のみ）"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1169
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1167
 msgid "Live view of the agent's browser (you have control)"
 msgstr "エージェントのブラウザーのライブビュー（操作中）"
 
@@ -20542,8 +20550,8 @@ msgstr "プロジェクトを読み込み中…"
 msgid "Loading repositories…"
 msgstr "リポジトリを読み込んでいます…"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:150
-#: src/features/settings/components/personalization/retired-memories.tsx:280
+#: src/features/settings/components/personalization/retired-memories.tsx:148
+#: src/features/settings/components/personalization/retired-memories.tsx:278
 msgid "Loading retired memories…"
 msgstr "使われなくなったメモリを読み込んでいます…"
 
@@ -21556,11 +21564,11 @@ msgid "memories"
 msgstr "メモリ"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx:31
-#: src/features/settings/components/personalization/memory-settings.tsx:444
+#: src/features/settings/components/personalization/memory-settings.tsx:461
 msgid "Memories"
 msgstr "メモリ"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:363
+#: src/features/settings/components/personalization/retired-memories.tsx:361
 msgid "Memories the AI stopped using, and why. Bring one back to use it again."
 msgstr "AI が使わなくなったメモリとその理由です。元に戻すと再び使われます。"
 
@@ -21582,7 +21590,7 @@ msgid "Memories used for this reply ({0})"
 msgstr "この返信で使用したメモリ（{0}）"
 
 #: src/features/marketing/use-cases/use-case-data.ts:114
-#: src/features/settings/components/personalization/memory-settings.tsx:339
+#: src/features/settings/components/personalization/memory-settings.tsx:356
 #: src/features/settings/lib/settings-keywords.ts:114
 msgid "Memory"
 msgstr "メモリ"
@@ -21591,23 +21599,23 @@ msgstr "メモリ"
 msgid "Memory — what the agent keeps across chats"
 msgstr "メモリ — エージェントがチャットをまたいで保持する内容"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:317
+#: src/features/settings/components/personalization/retired-memories.tsx:315
 msgid "Memory brought back."
 msgstr "メモリを元に戻しました。"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:386
+#: src/features/settings/components/personalization/memory-settings.tsx:403
 msgid "Memory counts could not be loaded."
 msgstr "メモリの件数を読み込めませんでした。"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:178
+#: src/features/settings/components/personalization/memory-settings.tsx:175
 msgid "Memory deleted"
 msgstr "メモリを削除しました"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:310
+#: src/features/settings/components/personalization/memory-settings.tsx:326
 msgid "Memory disabled"
 msgstr "メモリを無効にしました"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:310
+#: src/features/settings/components/personalization/memory-settings.tsx:326
 msgid "Memory enabled"
 msgstr "メモリを有効にしました"
 
@@ -21710,7 +21718,7 @@ msgstr "マージ済みのチャットはそのままになります"
 msgid "Merged chats will be archived"
 msgstr "マージ済みのチャットはアーカイブされます"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:39
+#: src/features/settings/components/personalization/retired-memories.tsx:37
 msgid "Merged into a similar memory"
 msgstr "似たメモリに統合されました"
 
@@ -23736,7 +23744,7 @@ msgstr "画像はまだありません"
 msgid "No indexed files available. Files are still being processed."
 msgstr "インデックス済みのファイルはありません。ファイルはまだ処理中です。"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1075
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1073
 msgid "No input for a while: control goes back to the agent in under a minute."
 msgstr "しばらく入力がありません。1 分以内に操作がエージェントに戻ります。"
 
@@ -23789,11 +23797,11 @@ msgstr "MCP サーバーが設定されていません。サーバーを追加�
 msgid "No members in this team yet"
 msgstr "このチームにはまだメンバーがいません"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:460
+#: src/features/settings/components/personalization/memory-settings.tsx:477
 msgid "No memories of this type."
 msgstr "この種類のメモリはありません。"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:461
+#: src/features/settings/components/personalization/memory-settings.tsx:478
 msgid "No memories yet. The AI will start learning from your conversations automatically."
 msgstr "メモリはまだありません。AI は会話から自動的に学習を始めます。"
 
@@ -24009,7 +24017,7 @@ msgstr "“{searchTerm}” の結果が見つかりません"
 msgid "No results found."
 msgstr "結果が見つかりません。"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:179
+#: src/features/settings/components/personalization/retired-memories.tsx:177
 msgid "No retired memories."
 msgstr "使われなくなったメモリはありません。"
 
@@ -24500,7 +24508,7 @@ msgid "now"
 msgstr "今"
 
 #. placeholder {0}: memory.successor
-#: src/features/settings/components/personalization/retired-memories.tsx:89
+#: src/features/settings/components/personalization/retired-memories.tsx:87
 msgid "Now remembered as: {0}"
 msgstr "現在の記憶: {0}"
 
@@ -25615,11 +25623,11 @@ msgstr "プルリクエストを作成しています…"
 msgid "Opening the assistant without a conversation takes you to your most recent one instead of a blank chat."
 msgstr "会話なしでアシスタントを開くと、空のチャットではなく最新の会話に移動します。"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1086
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1084
 msgid "Opening the live view…"
 msgstr "ライブビューを開いています…"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1141
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1139
 msgid "Opening the page. This can take up to a minute."
 msgstr "ページを開いています。最大 1 分ほどかかることがあります。"
 
@@ -26077,7 +26085,7 @@ msgstr "{currentPage} / {totalPages} ページ"
 msgid "Page added. It is being fetched and indexed."
 msgstr "ページを追加しました。取得とインデックス作成を行っています。"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1120
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1118
 #: src/features/settings/components/chat/event-trigger-fields.tsx:224
 msgid "Page address"
 msgstr "ページのアドレス"
@@ -26365,7 +26373,7 @@ msgstr "パスワードが一致しません"
 msgid "Past cleanup runs and their results"
 msgstr "過去のクリーンアップの実行とその結果"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:38
+#: src/features/settings/components/personalization/retired-memories.tsx:36
 msgid "Past its end date"
 msgstr "終了日を過ぎました"
 
@@ -29481,11 +29489,11 @@ msgstr "繰り返し（{cronExpression} UTC）"
 msgid "Replace"
 msgstr "置換"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:40
+#: src/features/settings/components/personalization/retired-memories.tsx:38
 msgid "Replaced by a newer version"
 msgstr "新しいバージョンに置き換えられました"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:35
+#: src/features/settings/components/personalization/retired-memories.tsx:33
 msgid "Replaced by a newer, conflicting memory"
 msgstr "矛盾する新しいメモリに置き換えられました"
 
@@ -29905,18 +29913,22 @@ msgstr "最新のチャットを再開しています"
 msgid "Retention period updated to {hours} hours"
 msgstr "保持期間を {hours} 時間に更新しました"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:43
+#: src/features/settings/components/personalization/retired-memories.tsx:41
 msgid "Retired (reason not recorded)"
 msgstr "使用停止（理由は記録されていません）"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:346
+#: src/features/settings/components/personalization/retired-memories.tsx:344
 msgid "Retired memories"
 msgstr "使われなくなったメモリ"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:158
-#: src/features/settings/components/personalization/retired-memories.tsx:285
+#: src/features/settings/components/personalization/retired-memories.tsx:156
+#: src/features/settings/components/personalization/retired-memories.tsx:283
 msgid "Retired memories could not be loaded."
 msgstr "使われなくなったメモリを読み込めませんでした。"
+
+#: src/features/settings/components/personalization/memory-settings.tsx:291
+msgid "Retired memories erased"
+msgstr "使われなくなったメモリを消去しました"
 
 #: src/features/tasks/components/task-detail-dialog.tsx:129
 msgid "retried after review"
@@ -30538,7 +30550,7 @@ msgstr "Safari はこの安全なページから http://localhost への通信�
 msgid "Safari is not supported: it blocks a secure page from calling http://localhost."
 msgstr "Safari には対応していません。安全なページから http://localhost への通信がブロックされます。"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:37
+#: src/features/settings/components/personalization/retired-memories.tsx:35
 msgid "Same as an existing memory"
 msgstr "既存のメモリと同じ内容"
 
@@ -32200,7 +32212,7 @@ msgid "Show less of the instructions for \"{title}\""
 msgstr "「{title}」の指示を折りたたむ"
 
 #: src/features/chat/pins/pin-item.tsx:214
-#: src/features/settings/components/personalization/retired-memories.tsx:280
+#: src/features/settings/components/personalization/retired-memories.tsx:278
 msgid "Show more"
 msgstr "さらに表示"
 
@@ -32938,8 +32950,8 @@ msgid "Some steps had no pricing data; the total is a minimum."
 msgstr "一部のステップに料金データがありませんでした。合計は最小値です。"
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx:435
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1039
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1098
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1037
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1096
 msgid "Someone else has control of this browser."
 msgstr "このブラウザーは別の人が操作しています。"
 
@@ -34679,7 +34691,7 @@ msgid "Take an input image, remove the background, then apply style transfer"
 msgstr "入力画像の背景を削除し、スタイル転送を適用"
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx:588
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1063
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1061
 msgid "Take control"
 msgstr "操作を代わる"
 
@@ -34695,7 +34707,7 @@ msgstr "操作を引き継いで確認を済ませたら、ブラウザーを返
 msgid "Take turns"
 msgstr "順番に回答"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:353
+#: src/features/chat/browser-live-view/browser-live-view.tsx:351
 msgid "Taking control is not available while impersonating."
 msgstr "なりすまし中はブラウザーを操作できません。"
 
@@ -35346,12 +35358,12 @@ msgid "That message was already sent."
 msgstr "そのメッセージはすでに送信されています。"
 
 #. placeholder {0}: result.error
-#: src/features/chat/browser-live-view/browser-live-view.tsx:939
+#: src/features/chat/browser-live-view/browser-live-view.tsx:937
 msgid "That page could not be opened: {0}"
 msgstr "そのページを開けませんでした: {0}"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:653
-#: src/features/chat/browser-live-view/browser-live-view.tsx:959
+#: src/features/chat/browser-live-view/browser-live-view.tsx:651
+#: src/features/chat/browser-live-view/browser-live-view.tsx:957
 msgid "That page could not be opened."
 msgstr "そのページを開けませんでした。"
 
@@ -35460,7 +35472,7 @@ msgstr "エージェントはその選択肢を提示していません"
 msgid "The agent finished without giving a guide. Write it again."
 msgstr "エージェントがガイドを作成せずに終了しました。もう一度作成してください。"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1097
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1095
 msgid "The agent is finishing a browser action, which can take over a minute. Try again shortly."
 msgstr "エージェントがブラウザー操作を終えるところです。1 分以上かかることがあります。少ししてからもう一度お試しください。"
 
@@ -35472,7 +35484,7 @@ msgstr "エージェントはまだセッションを開いています。しば
 msgid "The agent is still working on the last message."
 msgstr "エージェントはまだ最後のメッセージを処理中です。"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1036
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1034
 msgid "The agent is using a browser"
 msgstr "エージェントがブラウザーを使用しています"
 
@@ -35496,7 +35508,7 @@ msgstr "エージェントはファイルを変更しませんでした。"
 msgid "The agent on your computer is reading the change…"
 msgstr "お使いのコンピュータ上のエージェントが変更を読み取っています…"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:933
+#: src/features/chat/browser-live-view/browser-live-view.tsx:931
 msgid "The agent's browser closed while the page loaded."
 msgstr "ページの読み込み中にエージェントのブラウザーが閉じられました。"
 
@@ -35508,7 +35520,7 @@ msgstr "エージェントのブラウザーが、人にしか通過できない
 msgid "The agent's browser reached a page only a person can clear. The agent waits and will not try to get around it."
 msgstr "エージェントのブラウザーが、人にしか通過できないページに到達しました。エージェントは待機し、回避を試みません。"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:815
+#: src/features/chat/browser-live-view/browser-live-view.tsx:813
 msgid "The agent's browser was replaced, and control went back to the agent. You can take control again."
 msgstr "エージェントのブラウザーが置き換えられ、操作はエージェントに戻りました。もう一度操作を代わることができます。"
 
@@ -35525,7 +35537,7 @@ msgstr "エージェントのプラン"
 msgid "The agent's tool calls"
 msgstr "エージェントのツール呼び出し"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:338
+#: src/features/settings/components/personalization/memory-settings.tsx:355
 msgid "The AI learns from your conversations to personalize its responses, and reflects on what it learned each night. Everything it remembers is listed here — edit, retype, pin or delete any of it."
 msgstr "AI は会話から学習して応答をパーソナライズし、毎晩学んだことを振り返ります。記憶している内容はすべてここに表示され、編集、種類の変更、ピン留め、削除ができます。"
 
@@ -35534,7 +35546,7 @@ msgstr "AI は会話から学習して応答をパーソナライズし、毎晩
 msgid "The AI will lose access to {0}, and the access token is revoked at the provider where possible."
 msgstr "AI は {0} にアクセスできなくなり、可能な場合はプロバイダー側でアクセストークンが取り消されます。"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:362
+#: src/features/settings/components/personalization/memory-settings.tsx:379
 msgid "The AI will start learning fresh from your next conversation."
 msgstr "AI は次の会話から改めて学習を始めます。"
 
@@ -35590,7 +35602,7 @@ msgstr "現在、このブラウザーを操作できません。ページがま
 msgid "The browser cannot read this video to capture a frame"
 msgstr "ブラウザーがこの動画を読み取れないため、フレームをキャプチャできません"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:908
+#: src/features/chat/browser-live-view/browser-live-view.tsx:906
 msgid "The browser could not be handed back. The agent gets it back on its own after two minutes without input."
 msgstr "ブラウザーを返せませんでした。2 分間入力がないと、エージェントに自動的に戻ります。"
 
@@ -36011,11 +36023,11 @@ msgstr "リンクが間違っているか、所有者が会話を非公開にし
 msgid "The link may be wrong, or its owner has unpublished or deleted the page."
 msgstr "リンクが間違っているか、所有者がページの公開を停止したか削除した可能性があります。"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1106
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1104
 msgid "The live view could not be opened."
 msgstr "ライブビューを開けませんでした。"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1091
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1089
 msgid "The live view is not available right now."
 msgstr "現在ライブビューは利用できません。"
 
@@ -36170,7 +36182,7 @@ msgstr "ページには相手のバージョンが表示されています。残
 msgid "The page with the login form. Leave empty to start at the site's front page."
 msgstr "ログインフォームがあるページです。空欄にすると、サイトのトップページから始めます。"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1146
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1144
 msgid "The page you opened is still loading."
 msgstr "開いたページはまだ読み込み中です。"
 
@@ -37006,7 +37018,7 @@ msgstr "このログインは別の場所で変更されました。再度保存
 msgid "This machine is not ready yet."
 msgstr "このコンピューターはまだ準備ができていません。"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:111
+#: src/features/settings/components/personalization/retired-memories.tsx:109
 msgid "This memory could not be brought back. Please try again in a moment."
 msgstr "このメモリを元に戻せませんでした。しばらくしてからもう一度お試しください。"
 
@@ -37301,12 +37313,12 @@ msgid "This will permanently delete {0} anonymous user accounts and all their da
 msgstr "{0} 件の匿名ユーザーアカウントとそのすべてのデータが完全に削除されます。この操作は元に戻せません。"
 
 #. placeholder {0}: retired.total
-#: src/features/settings/components/personalization/memory-settings.tsx:376
+#: src/features/settings/components/personalization/memory-settings.tsx:393
 msgid "This will permanently delete {0} retired memories, including ones the retired list doesn't show, such as facts a deleted summary replaced. Your current memories stay. Daily digests that drew on them lose their summary, and so may older digests."
 msgstr "使われなくなったメモリ {0} 件を完全に削除します。削除された要約に置き換えられた事実など、一覧に表示されないものも含まれます。現在のメモリは残ります。これらをもとにした日次ダイジェストは要約文を失い、古いダイジェストも失うことがあります。"
 
 #. placeholder {0}: clearable.total
-#: src/features/settings/components/personalization/memory-settings.tsx:360
+#: src/features/settings/components/personalization/memory-settings.tsx:377
 msgid "This will permanently delete all {0} memories and their daily digests."
 msgstr "{0} 件のメモリとその日次ダイジェストがすべて完全に削除されます。"
 
@@ -37315,11 +37327,11 @@ msgstr "{0} 件のメモリとその日次ダイジェストがすべて完全�
 #~ msgid "This will permanently delete all {0} memories and their daily digests. The AI will start learning fresh from your next conversation."
 #~ msgstr "{0} 件のメモリとその日次ダイジェストがすべて完全に削除されます。AI は次の会話から改めて学習を始めます。"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:359
+#: src/features/settings/components/personalization/memory-settings.tsx:376
 msgid "This will permanently delete all memories and their daily digests."
 msgstr "すべてのメモリとその日次ダイジェストが完全に削除されます。"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:375
+#: src/features/settings/components/personalization/memory-settings.tsx:392
 msgid "This will permanently delete all retired memories, including ones the retired list doesn't show, such as facts a deleted summary replaced. Your current memories stay. Daily digests that drew on them lose their summary, and so may older digests."
 msgstr "使われなくなったメモリをすべて完全に削除します。削除された要約に置き換えられた事実など、一覧に表示されないものも含まれます。現在のメモリは残ります。これらをもとにした日次ダイジェストは要約文を失い、古いダイジェストも失うことがあります。"
 
@@ -37769,7 +37781,7 @@ msgstr "試行回数が多すぎます。数秒待ってから、もう一度お
 msgid "too many files"
 msgstr "ファイルが多すぎます"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1105
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1103
 msgid "Too many live views were opened. Try again later."
 msgstr "ライブビューを開いた回数が多すぎます。後でもう一度お試しください。"
 
@@ -38192,8 +38204,8 @@ msgstr "検索キーワードを変えてみてください。"
 #: src/features/auth/components/device-approval.tsx:95
 #: src/features/auth/components/device-approval.tsx:338
 #: src/features/chat/browser-live-view/browser-human-check.tsx:578
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1110
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1277
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1108
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1275
 #: src/features/chat/guest-links/guest-page.tsx:269
 #: src/features/connection/components/offline-screen.tsx:64
 #: src/features/develop/components/files-tab.tsx:403
@@ -38206,11 +38218,11 @@ msgstr "検索キーワードを変えてみてください。"
 #: src/features/projects/components/repo-rule-file-import.tsx:183
 #: src/features/settings/components/chat/default-models-settings.tsx:467
 #: src/features/settings/components/personalization/memory-file-import.tsx:512
-#: src/features/settings/components/personalization/memory-settings.tsx:219
-#: src/features/settings/components/personalization/memory-settings.tsx:264
-#: src/features/settings/components/personalization/memory-settings.tsx:298
-#: src/features/settings/components/personalization/memory-settings.tsx:388
-#: src/features/settings/components/personalization/retired-memories.tsx:160
+#: src/features/settings/components/personalization/memory-settings.tsx:237
+#: src/features/settings/components/personalization/memory-settings.tsx:283
+#: src/features/settings/components/personalization/memory-settings.tsx:314
+#: src/features/settings/components/personalization/memory-settings.tsx:405
+#: src/features/settings/components/personalization/retired-memories.tsx:158
 #: src/features/tasks/components/task-form-dialog.tsx:459
 #: src/features/vault/components/site-logins.tsx:480
 #: src/features/vault/components/site-logins.tsx:612
@@ -40328,7 +40340,7 @@ msgstr "ここから続けますか？"
 msgid "Watch"
 msgstr "監視"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1053
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1051
 msgid "Watch live"
 msgstr "ライブで見る"
 
@@ -40774,7 +40786,7 @@ msgstr "思考が<0/><1>行動に変わる場所。</1>"
 msgid "Where you stay in control"
 msgstr "コントロールを保てる場面"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1266
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1264
 msgid "Whether the agent is using a browser could not be checked."
 msgstr "エージェントがブラウザーを使用しているか確認できませんでした。"
 
@@ -41278,8 +41290,8 @@ msgstr "この確認を拒否しました。この返信の間、エージェン
 msgid "You get a notification when a run finishes, needs your review or fails. A finished run links to its chat, and a run that needs review links to the tasks board."
 msgstr "実行が完了したとき、レビューが必要なとき、または失敗したときに通知を受け取ります。完了した実行はそのチャットにリンクされ、レビューが必要な実行はタスクボードにリンクされます。"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:538
-#: src/features/chat/browser-live-view/browser-live-view.tsx:887
+#: src/features/chat/browser-live-view/browser-live-view.tsx:536
+#: src/features/chat/browser-live-view/browser-live-view.tsx:885
 msgid "You handed the browser back to the agent."
 msgstr "ブラウザーの操作をエージェントに返しました。"
 
@@ -41345,7 +41357,7 @@ msgstr "本日の翻訳の上限に達しました。後でもう一度お試し
 msgid "You marked this check done. The agent looks at the page again before it goes on."
 msgstr "この確認を完了にしました。エージェントは続ける前にもう一度ページを確認します。"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:353
+#: src/features/chat/browser-live-view/browser-live-view.tsx:351
 msgid "You may not take control of this browser."
 msgstr "このブラウザーを操作する権限がありません。"
 
@@ -41353,10 +41365,10 @@ msgstr "このブラウザーを操作する権限がありません。"
 msgid "You need to sign in to access this page."
 msgstr "このページにアクセスするにはサインインが必要です。"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:543
-#: src/features/chat/browser-live-view/browser-live-view.tsx:706
-#: src/features/chat/browser-live-view/browser-live-view.tsx:887
-#: src/features/chat/browser-live-view/browser-live-view.tsx:935
+#: src/features/chat/browser-live-view/browser-live-view.tsx:541
+#: src/features/chat/browser-live-view/browser-live-view.tsx:704
+#: src/features/chat/browser-live-view/browser-live-view.tsx:885
+#: src/features/chat/browser-live-view/browser-live-view.tsx:933
 msgid "You no longer have control of the browser."
 msgstr "このブラウザーの操作権はもうありません。"
 
@@ -41525,7 +41537,7 @@ msgstr "自分のチャットと {0}"
 msgid "Your chats and the bots you chose"
 msgstr "自分のチャットと選択したボット"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1155
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1153
 msgid "Your clicks, typing and scrolling in the view go to the browser. The agent waits until you hand it back."
 msgstr "ビュー内でのクリック、入力、スクロールはブラウザーに送られます。操作を返すまでエージェントは待機します。"
 

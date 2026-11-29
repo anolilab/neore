@@ -120,7 +120,9 @@ const notify = () => {
     }
 };
 
-// A save applies at once, as the optimistic cache update does; a refused one is rolled back before it rejects.
+// A save applies at once, as the optimistic cache update does; a refused one is rolled back before it rejects. Focus
+// moves in an effect once the save has settled, which can run after `userEvent` has returned (its last step is a timer
+// a loaded runner can run first), so the tests wait for focus rather than read it at once.
 vi.mock("@/features/auth/hooks/use-user-settings", async () => {
     const { useSyncExternalStore } = await import("react");
 
@@ -249,7 +251,7 @@ describe("BackupModelsSetting", () => {
 
         expect(state.settings.backupModels).toEqual(["openai/first", "openai/second", "openai/third"]);
         expect(screen.queryByRole("combobox")).toBeNull();
-        expect(document.activeElement).toBe(screen.getByRole("button", { name: "Remove Third" }));
+        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Remove Third" })));
     });
 
     it("marks nothing unavailable before the catalog has been read", () => {
@@ -273,7 +275,7 @@ describe("BackupModelsSetting", () => {
         await userEvent.click(await screen.findByRole("option", { name: "Third" }));
 
         expect(state.settings.backupModels).toEqual(["openai/first", "openai/second"]);
-        expect(document.activeElement).toBe(screen.getByRole("combobox", { name: "Add another backup model" }));
+        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("combobox", { name: "Add another backup model" })));
     });
 
     it("marks nothing unavailable while the user's filters cannot be read", () => {
@@ -308,12 +310,12 @@ describe("BackupModelsSetting", () => {
         await userEvent.click(screen.getByRole("button", { name: "Move Third up" }));
 
         expect(state.settings.backupModels).toEqual(["openai/first", "openai/third", "openai/second"]);
-        expect(document.activeElement).toBe(screen.getByRole("button", { name: "Move Third up" }));
+        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Move Third up" })));
 
         await userEvent.click(screen.getByRole("button", { name: "Move Third up" }));
 
         expect(state.settings.backupModels).toEqual(["openai/third", "openai/first", "openai/second"]);
-        expect(document.activeElement).toBe(screen.getByRole("button", { name: "Move Third down" }));
+        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Move Third down" })));
     });
 
     it("puts focus back on the arrow used when a move that disabled it is refused", async () => {
@@ -324,7 +326,7 @@ describe("BackupModelsSetting", () => {
         await userEvent.click(screen.getByRole("button", { name: "Move Second up" }));
 
         expect(state.settings.backupModels).toEqual(["openai/first", "openai/second"]);
-        expect(document.activeElement).toBe(screen.getByRole("button", { name: "Move Second up" }));
+        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Move Second up" })));
     });
 
     it("does not offer a model the user's filters exclude, which the save would refuse", async () => {
@@ -353,7 +355,7 @@ describe("BackupModelsSetting", () => {
 
         await userEvent.click(screen.getByRole("button", { name: "Remove First" }));
 
-        expect(document.activeElement).toBe(screen.getByRole("group", { name: "Backup models" }));
+        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("group", { name: "Backup models" })));
     });
 
     it("moves focus to the add picker when a re-read after a conflict removes the entry whose button had focus", async () => {
@@ -365,14 +367,13 @@ describe("BackupModelsSetting", () => {
         await userEvent.click(screen.getByRole("button", { name: "Remove First" }));
 
         // The refusal put the old list back and focus on the control used; the stored list has not arrived yet.
-        expect(document.activeElement).toBe(screen.getByRole("button", { name: "Remove First" }));
+        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Remove First" })));
 
         state.settings = { backupModels: ["openai/second"] };
         state.rerender();
 
         expect(screen.queryByRole("button", { name: "Remove First" })).toBeNull();
-        expect(document.activeElement).not.toBe(document.body);
-        expect(document.activeElement).toBe(screen.getByRole("combobox", { name: "Add another backup model" }));
+        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("combobox", { name: "Add another backup model" })));
     });
 
     it("moves focus to the section when a re-read after a conflict leaves nothing to add", async () => {
@@ -388,7 +389,7 @@ describe("BackupModelsSetting", () => {
         state.rerender();
 
         expect(screen.queryByRole("button", { name: "Remove First" })).toBeNull();
-        expect(document.activeElement).toBe(screen.getByRole("group", { name: "Backup models" }));
+        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("group", { name: "Backup models" })));
     });
 
     it("moves focus to the add picker when the stored list arrives before the conflict is handled and lacks the entry", async () => {
@@ -402,8 +403,7 @@ describe("BackupModelsSetting", () => {
 
         await waitFor(() => expect(screen.getByRole("combobox", { name: "Add another backup model" }).hasAttribute("disabled")).toBe(false));
         expect(screen.queryByRole("button", { name: "Remove First" })).toBeNull();
-        expect(document.activeElement).not.toBe(document.body);
-        expect(document.activeElement).toBe(screen.getByRole("combobox", { name: "Add another backup model" }));
+        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("combobox", { name: "Add another backup model" })));
     });
 
     it("leaves focus alone when a re-read changes the list and focus was elsewhere", () => {
@@ -438,7 +438,7 @@ describe("BackupModelsSetting", () => {
         await userEvent.click(screen.getByRole("button", { name: "Remove First" }));
 
         expect(state.settings.backupModels).toEqual(["openai/second", "openai/third"]);
-        expect(document.activeElement).toBe(screen.getByRole("button", { name: "Remove Second" }));
+        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Remove Second" })));
     });
 
     it("moves focus to the previous backup's remove button when the last is removed", async () => {
@@ -447,7 +447,7 @@ describe("BackupModelsSetting", () => {
 
         await userEvent.click(screen.getByRole("button", { name: "Remove Second" }));
 
-        expect(document.activeElement).toBe(screen.getByRole("button", { name: "Remove First" }));
+        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Remove First" })));
     });
 
     it("moves focus to the add picker when the only backup is removed", async () => {
@@ -457,7 +457,7 @@ describe("BackupModelsSetting", () => {
         await userEvent.click(screen.getByRole("button", { name: "Remove First" }));
 
         expect(screen.queryAllByRole("listitem")).toHaveLength(0);
-        expect(document.activeElement).toBe(screen.getByRole("combobox", { name: "Add a backup model" }));
+        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("combobox", { name: "Add a backup model" })));
     });
 
     it("says the models to add could not be loaded when the user's filters fail to read, and retries them", async () => {
@@ -490,7 +490,7 @@ describe("BackupModelsSetting", () => {
         await userEvent.click(screen.getByRole("button", { name: "Try again" }));
 
         expect(screen.queryByRole("alert")).toBeNull();
-        expect(document.activeElement).toBe(screen.getByRole("combobox", { name: "Add a backup model" }));
+        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("combobox", { name: "Add a backup model" })));
     });
 
     it("says the models to add could not be loaded when the catalog fails to read, and retries it", async () => {

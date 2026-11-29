@@ -703,7 +703,7 @@ msgid "{0} lines"
 msgstr "{0} 行"
 
 #. placeholder {0}: stats.total
-#: src/features/settings/components/personalization/memory-settings.tsx:410
+#: src/features/settings/components/personalization/memory-settings.tsx:427
 msgid "{0} memories"
 msgstr "{0} 条记忆"
 
@@ -795,7 +795,7 @@ msgid "{0} on {1}, in {2}"
 msgstr "{0}，位于 {1}，目录 {2}"
 
 #. placeholder {0}: stats.pinned
-#: src/features/settings/components/personalization/memory-settings.tsx:411
+#: src/features/settings/components/personalization/memory-settings.tsx:428
 msgid "{0} pinned"
 msgstr "{0} 条已置顶"
 
@@ -3569,7 +3569,7 @@ msgid "All"
 msgstr "全部"
 
 #. placeholder {0}: memories.length
-#: src/features/settings/components/personalization/memory-settings.tsx:432
+#: src/features/settings/components/personalization/memory-settings.tsx:449
 msgid "All ({0})"
 msgstr "全部（{0}）"
 
@@ -5749,7 +5749,7 @@ msgstr "此提示词的简短描述"
 msgid "Brightness"
 msgstr "亮度"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:106
+#: src/features/settings/components/personalization/retired-memories.tsx:104
 msgid "Bring back"
 msgstr "恢复"
 
@@ -5782,7 +5782,7 @@ msgstr "为 Telegram、Slack、Discord、WhatsApp、LINE、Feishu/Lark、Microso
 msgid "Bring Your Own Keys (BYOK)"
 msgstr "自带密钥（BYOK）"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:106
+#: src/features/settings/components/personalization/retired-memories.tsx:104
 msgid "Bringing back…"
 msgstr "正在恢复…"
 
@@ -5803,8 +5803,8 @@ msgid "Browse, fork, and remix workflows shared by the community"
 msgstr "浏览、复刻并改编社区分享的工作流"
 
 #: ../../packages/chat-ui/src/chat/message-content.tsx:808
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1035
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1264
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1033
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1262
 msgid "Browser"
 msgstr "浏览器"
 
@@ -6243,7 +6243,7 @@ msgstr "加拿大"
 #: src/features/settings/components/chat/usage-settings.tsx:581
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx:421
 #: src/features/settings/components/personalization/memory-item.tsx:368
-#: src/features/settings/components/personalization/memory-settings.tsx:123
+#: src/features/settings/components/personalization/memory-settings.tsx:118
 #: src/features/settings/components/privacy/chat-import/data-import.tsx:381
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx:156
 #: src/features/skills/components/bundle-export-dialog.tsx:219
@@ -7175,11 +7175,11 @@ msgstr "全部清除"
 msgid "Clear All"
 msgstr "全部清除"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:367
+#: src/features/settings/components/personalization/memory-settings.tsx:384
 msgid "Clear All Memories"
 msgstr "清除所有记忆"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:366
+#: src/features/settings/components/personalization/memory-settings.tsx:383
 msgid "Clear all memories?"
 msgstr "清除所有记忆？"
 
@@ -7230,7 +7230,7 @@ msgstr "清除标签筛选"
 msgid "Clear the queue"
 msgstr "清空队列"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:214
+#: src/features/settings/components/personalization/memory-settings.tsx:232
 msgid "Cleared {count} memories"
 msgstr "已清除 {count} 条记忆"
 
@@ -7709,7 +7709,7 @@ msgstr "列"
 msgid "combine images"
 msgstr "合并图片"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:34
+#: src/features/settings/components/personalization/retired-memories.tsx:32
 msgid "Combined into a shorter summary"
 msgstr "已合并为更简短的摘要"
 
@@ -8586,7 +8586,7 @@ msgstr "包含"
 msgid "Contains"
 msgstr "包含"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:83
+#: src/features/settings/components/personalization/retired-memories.tsx:81
 msgid "Contains only a secret, can't be restored"
 msgstr "仅包含机密信息，无法恢复"
 
@@ -8739,11 +8739,11 @@ msgstr "通过光圈设置控制景深"
 msgid "Control how your personal information is displayed in the UI."
 msgstr "控制个人信息在界面中的显示方式。"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:504
+#: src/features/chat/browser-live-view/browser-live-view.tsx:502
 msgid "Control of the browser is back with the agent: the server did not confirm in time that you still have it."
 msgstr "浏览器的控制权已交还给智能体：服务器未能及时确认你仍拥有控制权。"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:505
+#: src/features/chat/browser-live-view/browser-live-view.tsx:503
 msgid "Control of the browser is back with the agent."
 msgstr "浏览器的控制权已交还给智能体。"
 
@@ -10871,7 +10871,7 @@ msgstr "删除账号"
 msgid "Delete alert \"{ruleName}\""
 msgstr "删除提醒“{ruleName}”"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:354
+#: src/features/settings/components/personalization/memory-settings.tsx:371
 msgid "Delete All"
 msgstr "全部删除"
 
@@ -12850,7 +12850,7 @@ msgstr "启用后续建议"
 msgid "Enable for Next Chat"
 msgstr "为下一个聊天启用"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:344
+#: src/features/settings/components/personalization/memory-settings.tsx:361
 msgid "Enable memory"
 msgstr "启用记忆"
 
@@ -13330,21 +13330,25 @@ msgstr "史诗般的胶片颗粒，宏大场面"
 msgid "equals"
 msgstr "等于"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:372
+#: src/features/settings/components/personalization/memory-settings.tsx:389
 msgid "Erase"
 msgstr "清除"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:380
+#: src/features/settings/components/personalization/memory-settings.tsx:397
 msgid "Erase Retired Memories"
 msgstr "清除已停用的记忆"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:379
+#: src/features/settings/components/personalization/memory-settings.tsx:396
 msgid "Erase retired memories?"
 msgstr "清除已停用的记忆？"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:285
+#: src/features/settings/components/personalization/memory-settings.tsx:301
 msgid "Erased {count} retired memories"
 msgstr "已清除 {count} 条已停用的记忆"
+
+#: src/features/settings/components/personalization/memory-settings.tsx:301
+msgid "Erased {count} retired memories. None are left."
+msgstr "已清除 {count} 条已停用的记忆。已没有剩余。"
 
 #: src/features/chat/thread/composer-draw-dialog.tsx:284
 msgid "Eraser"
@@ -13354,6 +13358,10 @@ msgstr "橡皮擦"
 #: src/features/workflow/components/nodes/mask-editor.tsx:244
 msgid "Eraser (remove mask)"
 msgstr "橡皮擦（移除蒙版）"
+
+#: src/features/settings/components/personalization/memory-settings.tsx:291
+msgid "Erasing retired memories stopped"
+msgstr "已停用记忆的清除已停止"
 
 #: src/routes/admin/gateway/index.tsx:140
 msgid "Err%"
@@ -14093,7 +14101,7 @@ msgstr "事实核查：糖会导致儿童多动吗？"
 msgid "Facts to save"
 msgstr "要保存的事实"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:36
+#: src/features/settings/components/personalization/retired-memories.tsx:34
 msgid "Faded after a long time without coming up"
 msgstr "长时间未被提及，已逐渐淡去"
 
@@ -14182,8 +14190,8 @@ msgstr "更改标签颜色失败"
 msgid "Failed to clear filter rules"
 msgstr "清除筛选规则失败"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:206
-#: src/features/settings/components/personalization/memory-settings.tsx:219
+#: src/features/settings/components/personalization/memory-settings.tsx:224
+#: src/features/settings/components/personalization/memory-settings.tsx:237
 msgid "Failed to clear memories"
 msgstr "清除记忆失败"
 
@@ -14280,7 +14288,7 @@ msgstr "删除文件失败，请重试。"
 msgid "Failed to delete files"
 msgstr "删除文件失败"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:174
+#: src/features/settings/components/personalization/memory-settings.tsx:171
 msgid "Failed to delete memory"
 msgstr "删除记忆失败"
 
@@ -14393,8 +14401,8 @@ msgstr "按提供商启用模型失败"
 msgid "Failed to enable temporary mode"
 msgstr "启用临时模式失败"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:263
-#: src/features/settings/components/personalization/memory-settings.tsx:297
+#: src/features/settings/components/personalization/memory-settings.tsx:282
+#: src/features/settings/components/personalization/memory-settings.tsx:313
 msgid "Failed to erase retired memories"
 msgstr "清除已停用的记忆失败"
 
@@ -14814,8 +14822,8 @@ msgstr "更新键盘快捷键失败"
 msgid "Failed to update MCP server"
 msgstr "更新 MCP 服务器失败"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:185
-#: src/features/settings/components/personalization/memory-settings.tsx:193
+#: src/features/settings/components/personalization/memory-settings.tsx:182
+#: src/features/settings/components/personalization/memory-settings.tsx:190
 msgid "Failed to update memory"
 msgstr "更新记忆失败"
 
@@ -14843,7 +14851,7 @@ msgstr "无法更新拉取请求设置"
 msgid "Failed to update reply tools"
 msgstr "无法更新回复工具"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:312
+#: src/features/settings/components/personalization/memory-settings.tsx:328
 #: src/features/settings/components/personalization/schedule-ideas-switch.tsx:41
 msgid "Failed to update setting"
 msgstr "更新设置失败"
@@ -15550,7 +15558,7 @@ msgstr "按类型筛选"
 msgid "Filter condition"
 msgstr "筛选条件"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:418
+#: src/features/settings/components/personalization/memory-settings.tsx:435
 msgid "Filter memories by type"
 msgstr "按类型筛选记忆"
 
@@ -16729,7 +16737,7 @@ msgstr "授予他人访问此页面的权限，或发布一个只读链接。"
 msgid "Global analyst research, market analysis, and investment data"
 msgstr "全球分析师研究、市场分析和投资数据"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1135
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1133
 msgid "Go"
 msgstr "前往"
 
@@ -17315,7 +17323,7 @@ msgstr "高"
 msgid "Hand (pan)"
 msgstr "抓手（平移）"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1058
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1056
 msgid "Hand back"
 msgstr "交还"
 
@@ -17480,7 +17488,7 @@ msgstr "隐藏列"
 msgid "Hide follow-up suggestions"
 msgstr "隐藏后续建议"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1053
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1051
 msgid "Hide live view"
 msgstr "隐藏实时画面"
 
@@ -19310,7 +19318,7 @@ msgstr "保留为我的"
 msgid "Keep chats with an open pull request"
 msgstr "保留有打开的拉取请求的聊天"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1078
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1076
 msgid "Keep control"
 msgstr "保持控制"
 
@@ -19907,7 +19915,7 @@ msgid "Learn more about MCP"
 msgstr "了解更多关于 MCP 的信息"
 
 #. placeholder {0}: memory.botName
-#: src/features/settings/components/personalization/retired-memories.tsx:87
+#: src/features/settings/components/personalization/retired-memories.tsx:85
 msgid "Learned by {0}"
 msgstr "由 {0} 学习"
 
@@ -20302,11 +20310,11 @@ msgstr "实时预览——组件流式输出完成后渲染"
 msgid "Live preview — updating as the artifact streams"
 msgstr "实时预览——随工件流式输出实时更新"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1169
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1167
 msgid "Live view of the agent's browser (read-only)"
 msgstr "智能体浏览器的实时画面（只读）"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1169
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1167
 msgid "Live view of the agent's browser (you have control)"
 msgstr "智能体浏览器的实时画面（由你控制）"
 
@@ -20542,8 +20550,8 @@ msgstr "正在加载项目…"
 msgid "Loading repositories…"
 msgstr "正在加载仓库…"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:150
-#: src/features/settings/components/personalization/retired-memories.tsx:280
+#: src/features/settings/components/personalization/retired-memories.tsx:148
+#: src/features/settings/components/personalization/retired-memories.tsx:278
 msgid "Loading retired memories…"
 msgstr "正在加载已停用的记忆…"
 
@@ -21556,11 +21564,11 @@ msgid "memories"
 msgstr "记忆"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx:31
-#: src/features/settings/components/personalization/memory-settings.tsx:444
+#: src/features/settings/components/personalization/memory-settings.tsx:461
 msgid "Memories"
 msgstr "记忆"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:363
+#: src/features/settings/components/personalization/retired-memories.tsx:361
 msgid "Memories the AI stopped using, and why. Bring one back to use it again."
 msgstr "AI 不再使用的记忆及其原因。恢复后即可再次使用。"
 
@@ -21582,7 +21590,7 @@ msgid "Memories used for this reply ({0})"
 msgstr "此回复使用的记忆（{0}）"
 
 #: src/features/marketing/use-cases/use-case-data.ts:114
-#: src/features/settings/components/personalization/memory-settings.tsx:339
+#: src/features/settings/components/personalization/memory-settings.tsx:356
 #: src/features/settings/lib/settings-keywords.ts:114
 msgid "Memory"
 msgstr "记忆"
@@ -21591,23 +21599,23 @@ msgstr "记忆"
 msgid "Memory — what the agent keeps across chats"
 msgstr "记忆——智能体跨聊天保留的内容"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:317
+#: src/features/settings/components/personalization/retired-memories.tsx:315
 msgid "Memory brought back."
 msgstr "记忆已恢复。"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:386
+#: src/features/settings/components/personalization/memory-settings.tsx:403
 msgid "Memory counts could not be loaded."
 msgstr "无法加载记忆数量。"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:178
+#: src/features/settings/components/personalization/memory-settings.tsx:175
 msgid "Memory deleted"
 msgstr "记忆已删除"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:310
+#: src/features/settings/components/personalization/memory-settings.tsx:326
 msgid "Memory disabled"
 msgstr "记忆已关闭"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:310
+#: src/features/settings/components/personalization/memory-settings.tsx:326
 msgid "Memory enabled"
 msgstr "记忆已开启"
 
@@ -21710,7 +21718,7 @@ msgstr "已合并的聊天保持不变"
 msgid "Merged chats will be archived"
 msgstr "已合并的聊天将被归档"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:39
+#: src/features/settings/components/personalization/retired-memories.tsx:37
 msgid "Merged into a similar memory"
 msgstr "已与相似的记忆合并"
 
@@ -23736,7 +23744,7 @@ msgstr "还没有图片"
 msgid "No indexed files available. Files are still being processed."
 msgstr "没有已索引的文件。文件仍在处理中。"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1075
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1073
 msgid "No input for a while: control goes back to the agent in under a minute."
 msgstr "已有一段时间没有输入：控制权将在一分钟内交还给智能体。"
 
@@ -23789,11 +23797,11 @@ msgstr "未配置 MCP 服务器。添加服务器以扩展 AI 能力。"
 msgid "No members in this team yet"
 msgstr "此团队还没有成员"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:460
+#: src/features/settings/components/personalization/memory-settings.tsx:477
 msgid "No memories of this type."
 msgstr "没有此类型的记忆。"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:461
+#: src/features/settings/components/personalization/memory-settings.tsx:478
 msgid "No memories yet. The AI will start learning from your conversations automatically."
 msgstr "还没有记忆。AI 会自动从你的对话中开始学习。"
 
@@ -24009,7 +24017,7 @@ msgstr "未找到“{searchTerm}”的结果"
 msgid "No results found."
 msgstr "未找到结果。"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:179
+#: src/features/settings/components/personalization/retired-memories.tsx:177
 msgid "No retired memories."
 msgstr "没有已停用的记忆。"
 
@@ -24500,7 +24508,7 @@ msgid "now"
 msgstr "刚刚"
 
 #. placeholder {0}: memory.successor
-#: src/features/settings/components/personalization/retired-memories.tsx:89
+#: src/features/settings/components/personalization/retired-memories.tsx:87
 msgid "Now remembered as: {0}"
 msgstr "现在记为：{0}"
 
@@ -25615,11 +25623,11 @@ msgstr "正在创建拉取请求…"
 msgid "Opening the assistant without a conversation takes you to your most recent one instead of a blank chat."
 msgstr "在没有对话的情况下打开助手，会带你到最近的对话，而不是空白对话。"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1086
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1084
 msgid "Opening the live view…"
 msgstr "正在打开实时画面…"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1141
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1139
 msgid "Opening the page. This can take up to a minute."
 msgstr "正在打开页面，最多可能需要一分钟。"
 
@@ -26077,7 +26085,7 @@ msgstr "第 {currentPage} 页，共 {totalPages} 页"
 msgid "Page added. It is being fetched and indexed."
 msgstr "已添加网页，正在获取并建立索引。"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1120
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1118
 #: src/features/settings/components/chat/event-trigger-fields.tsx:224
 msgid "Page address"
 msgstr "页面地址"
@@ -26365,7 +26373,7 @@ msgstr "两次输入的密码不一致"
 msgid "Past cleanup runs and their results"
 msgstr "过去的清理运行及其结果"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:38
+#: src/features/settings/components/personalization/retired-memories.tsx:36
 msgid "Past its end date"
 msgstr "已过结束日期"
 
@@ -29481,11 +29489,11 @@ msgstr "重复（{cronExpression} UTC）"
 msgid "Replace"
 msgstr "替换"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:40
+#: src/features/settings/components/personalization/retired-memories.tsx:38
 msgid "Replaced by a newer version"
 msgstr "已被更新的版本取代"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:35
+#: src/features/settings/components/personalization/retired-memories.tsx:33
 msgid "Replaced by a newer, conflicting memory"
 msgstr "已被更新的、相互矛盾的记忆取代"
 
@@ -29905,18 +29913,22 @@ msgstr "正在继续最近的对话"
 msgid "Retention period updated to {hours} hours"
 msgstr "保留时长已更新为 {hours} 小时"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:43
+#: src/features/settings/components/personalization/retired-memories.tsx:41
 msgid "Retired (reason not recorded)"
 msgstr "已停用（未记录原因）"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:346
+#: src/features/settings/components/personalization/retired-memories.tsx:344
 msgid "Retired memories"
 msgstr "已停用的记忆"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:158
-#: src/features/settings/components/personalization/retired-memories.tsx:285
+#: src/features/settings/components/personalization/retired-memories.tsx:156
+#: src/features/settings/components/personalization/retired-memories.tsx:283
 msgid "Retired memories could not be loaded."
 msgstr "无法加载已停用的记忆。"
+
+#: src/features/settings/components/personalization/memory-settings.tsx:291
+msgid "Retired memories erased"
+msgstr "已停用的记忆已清除"
 
 #: src/features/tasks/components/task-detail-dialog.tsx:129
 msgid "retried after review"
@@ -30538,7 +30550,7 @@ msgstr "Safari 会阻止此安全页面调用 http://localhost。请使用 Chrom
 msgid "Safari is not supported: it blocks a secure page from calling http://localhost."
 msgstr "不支持 Safari：它会阻止安全页面调用 http://localhost。"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:37
+#: src/features/settings/components/personalization/retired-memories.tsx:35
 msgid "Same as an existing memory"
 msgstr "与已有的记忆相同"
 
@@ -32200,7 +32212,7 @@ msgid "Show less of the instructions for \"{title}\""
 msgstr "收起“{title}”的说明"
 
 #: src/features/chat/pins/pin-item.tsx:214
-#: src/features/settings/components/personalization/retired-memories.tsx:280
+#: src/features/settings/components/personalization/retired-memories.tsx:278
 msgid "Show more"
 msgstr "展开"
 
@@ -32938,8 +32950,8 @@ msgid "Some steps had no pricing data; the total is a minimum."
 msgstr "部分步骤缺少价格数据；总额为最低值。"
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx:435
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1039
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1098
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1037
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1096
 msgid "Someone else has control of this browser."
 msgstr "其他人正在控制此浏览器。"
 
@@ -34679,7 +34691,7 @@ msgid "Take an input image, remove the background, then apply style transfer"
 msgstr "输入一张图像，移除背景，然后应用风格迁移"
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx:588
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1063
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1061
 msgid "Take control"
 msgstr "接管控制"
 
@@ -34695,7 +34707,7 @@ msgstr "接管控制，完成验证，然后把浏览器交还。"
 msgid "Take turns"
 msgstr "轮流发言"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:353
+#: src/features/chat/browser-live-view/browser-live-view.tsx:351
 msgid "Taking control is not available while impersonating."
 msgstr "模拟登录期间无法接管控制。"
 
@@ -35346,12 +35358,12 @@ msgid "That message was already sent."
 msgstr "该消息已发送。"
 
 #. placeholder {0}: result.error
-#: src/features/chat/browser-live-view/browser-live-view.tsx:939
+#: src/features/chat/browser-live-view/browser-live-view.tsx:937
 msgid "That page could not be opened: {0}"
 msgstr "无法打开该页面：{0}"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:653
-#: src/features/chat/browser-live-view/browser-live-view.tsx:959
+#: src/features/chat/browser-live-view/browser-live-view.tsx:651
+#: src/features/chat/browser-live-view/browser-live-view.tsx:957
 msgid "That page could not be opened."
 msgstr "无法打开该页面。"
 
@@ -35460,7 +35472,7 @@ msgstr "智能体未提供该选项"
 msgid "The agent finished without giving a guide. Write it again."
 msgstr "智能体已结束，但未给出指南。请重新撰写。"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1097
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1095
 msgid "The agent is finishing a browser action, which can take over a minute. Try again shortly."
 msgstr "智能体正在完成一项浏览器操作，可能需要一分钟以上。请稍后再试。"
 
@@ -35472,7 +35484,7 @@ msgstr "智能体仍在打开会话。请稍后重试。"
 msgid "The agent is still working on the last message."
 msgstr "智能体仍在处理上一条消息。"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1036
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1034
 msgid "The agent is using a browser"
 msgstr "智能体正在使用浏览器"
 
@@ -35496,7 +35508,7 @@ msgstr "智能体未更改任何文件。"
 msgid "The agent on your computer is reading the change…"
 msgstr "你电脑上的智能体正在读取此变更…"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:933
+#: src/features/chat/browser-live-view/browser-live-view.tsx:931
 msgid "The agent's browser closed while the page loaded."
 msgstr "页面加载期间，智能体的浏览器已关闭。"
 
@@ -35508,7 +35520,7 @@ msgstr "代理的浏览器在 {site} 上遇到了只有真人才能通过的页�
 msgid "The agent's browser reached a page only a person can clear. The agent waits and will not try to get around it."
 msgstr "代理的浏览器遇到了只有真人才能通过的页面。代理会等待，不会尝试绕过它。"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:815
+#: src/features/chat/browser-live-view/browser-live-view.tsx:813
 msgid "The agent's browser was replaced, and control went back to the agent. You can take control again."
 msgstr "智能体的浏览器已被替换，控制权已交还给智能体。你可以再次接管控制。"
 
@@ -35525,7 +35537,7 @@ msgstr "智能体的计划"
 msgid "The agent's tool calls"
 msgstr "智能体的工具调用"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:338
+#: src/features/settings/components/personalization/memory-settings.tsx:355
 msgid "The AI learns from your conversations to personalize its responses, and reflects on what it learned each night. Everything it remembers is listed here — edit, retype, pin or delete any of it."
 msgstr "AI 会从你的对话中学习以个性化回复，并在每晚反思所学内容。它记住的一切都列在这里——你可以编辑、修改类型、置顶或删除其中任何一条。"
 
@@ -35534,7 +35546,7 @@ msgstr "AI 会从你的对话中学习以个性化回复，并在每晚反思所
 msgid "The AI will lose access to {0}, and the access token is revoked at the provider where possible."
 msgstr "AI 将无法再访问 {0}，并会尽可能在提供商处撤销访问令牌。"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:362
+#: src/features/settings/components/personalization/memory-settings.tsx:379
 msgid "The AI will start learning fresh from your next conversation."
 msgstr "AI 将从你的下一次对话开始重新学习。"
 
@@ -35590,7 +35602,7 @@ msgstr "目前无法接管此浏览器。如果仍需要该页面，请让代理
 msgid "The browser cannot read this video to capture a frame"
 msgstr "浏览器无法读取此视频，因此无法截取帧"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:908
+#: src/features/chat/browser-live-view/browser-live-view.tsx:906
 msgid "The browser could not be handed back. The agent gets it back on its own after two minutes without input."
 msgstr "无法交还浏览器。两分钟内没有输入后，它会自动回到智能体手中。"
 
@@ -36011,11 +36023,11 @@ msgstr "链接可能有误，或者所有者已将该对话设为私有或删除
 msgid "The link may be wrong, or its owner has unpublished or deleted the page."
 msgstr "链接可能有误，或者所有者已取消发布或删除该页面。"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1106
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1104
 msgid "The live view could not be opened."
 msgstr "无法打开实时画面。"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1091
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1089
 msgid "The live view is not available right now."
 msgstr "实时画面暂时不可用。"
 
@@ -36170,7 +36182,7 @@ msgstr "页面现在显示的是另一个版本。请从你的版本中复制想
 msgid "The page with the login form. Leave empty to start at the site's front page."
 msgstr "包含登录表单的页面。留空则从网站首页开始。"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1146
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1144
 msgid "The page you opened is still loading."
 msgstr "你打开的页面仍在加载。"
 
@@ -37006,7 +37018,7 @@ msgstr "此登录信息已在别处更改。请先刷新页面查看，再重新
 msgid "This machine is not ready yet."
 msgstr "此设备尚未就绪。"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:111
+#: src/features/settings/components/personalization/retired-memories.tsx:109
 msgid "This memory could not be brought back. Please try again in a moment."
 msgstr "无法恢复这条记忆。请稍后再试。"
 
@@ -37301,12 +37313,12 @@ msgid "This will permanently delete {0} anonymous user accounts and all their da
 msgstr "这将永久删除 {0} 个匿名用户账号及其所有数据。此操作无法撤销。"
 
 #. placeholder {0}: retired.total
-#: src/features/settings/components/personalization/memory-settings.tsx:376
+#: src/features/settings/components/personalization/memory-settings.tsx:393
 msgid "This will permanently delete {0} retired memories, including ones the retired list doesn't show, such as facts a deleted summary replaced. Your current memories stay. Daily digests that drew on them lose their summary, and so may older digests."
 msgstr "这将永久删除 {0} 条已停用的记忆，包括停用列表中不显示的记忆，例如被已删除的摘要取代的事实。你当前的记忆会保留。基于它们写成的每日摘要将失去摘要文本，较早的摘要也可能如此。"
 
 #. placeholder {0}: clearable.total
-#: src/features/settings/components/personalization/memory-settings.tsx:360
+#: src/features/settings/components/personalization/memory-settings.tsx:377
 msgid "This will permanently delete all {0} memories and their daily digests."
 msgstr "这将永久删除全部 {0} 条记忆及其每日摘要。"
 
@@ -37315,11 +37327,11 @@ msgstr "这将永久删除全部 {0} 条记忆及其每日摘要。"
 #~ msgid "This will permanently delete all {0} memories and their daily digests. The AI will start learning fresh from your next conversation."
 #~ msgstr "这将永久删除全部 {0} 条记忆及其每日摘要。AI 将从你的下一次对话开始重新学习。"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:359
+#: src/features/settings/components/personalization/memory-settings.tsx:376
 msgid "This will permanently delete all memories and their daily digests."
 msgstr "这将永久删除全部记忆及其每日摘要。"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:375
+#: src/features/settings/components/personalization/memory-settings.tsx:392
 msgid "This will permanently delete all retired memories, including ones the retired list doesn't show, such as facts a deleted summary replaced. Your current memories stay. Daily digests that drew on them lose their summary, and so may older digests."
 msgstr "这将永久删除所有已停用的记忆，包括停用列表中不显示的记忆，例如被已删除的摘要取代的事实。你当前的记忆会保留。基于它们写成的每日摘要将失去摘要文本，较早的摘要也可能如此。"
 
@@ -37769,7 +37781,7 @@ msgstr "尝试次数过多。请稍等几秒后重试。"
 msgid "too many files"
 msgstr "文件过多"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1105
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1103
 msgid "Too many live views were opened. Try again later."
 msgstr "打开的实时画面过多，请稍后再试。"
 
@@ -38192,8 +38204,8 @@ msgstr "尝试调整搜索词。"
 #: src/features/auth/components/device-approval.tsx:95
 #: src/features/auth/components/device-approval.tsx:338
 #: src/features/chat/browser-live-view/browser-human-check.tsx:578
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1110
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1277
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1108
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1275
 #: src/features/chat/guest-links/guest-page.tsx:269
 #: src/features/connection/components/offline-screen.tsx:64
 #: src/features/develop/components/files-tab.tsx:403
@@ -38206,11 +38218,11 @@ msgstr "尝试调整搜索词。"
 #: src/features/projects/components/repo-rule-file-import.tsx:183
 #: src/features/settings/components/chat/default-models-settings.tsx:467
 #: src/features/settings/components/personalization/memory-file-import.tsx:512
-#: src/features/settings/components/personalization/memory-settings.tsx:219
-#: src/features/settings/components/personalization/memory-settings.tsx:264
-#: src/features/settings/components/personalization/memory-settings.tsx:298
-#: src/features/settings/components/personalization/memory-settings.tsx:388
-#: src/features/settings/components/personalization/retired-memories.tsx:160
+#: src/features/settings/components/personalization/memory-settings.tsx:237
+#: src/features/settings/components/personalization/memory-settings.tsx:283
+#: src/features/settings/components/personalization/memory-settings.tsx:314
+#: src/features/settings/components/personalization/memory-settings.tsx:405
+#: src/features/settings/components/personalization/retired-memories.tsx:158
 #: src/features/tasks/components/task-form-dialog.tsx:459
 #: src/features/vault/components/site-logins.tsx:480
 #: src/features/vault/components/site-logins.tsx:612
@@ -40328,7 +40340,7 @@ msgstr "想从这里继续吗？"
 msgid "Watch"
 msgstr "监视"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1053
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1051
 msgid "Watch live"
 msgstr "观看实时画面"
 
@@ -40774,7 +40786,7 @@ msgstr "让想法<0/><1>化为行动。</1>"
 msgid "Where you stay in control"
 msgstr "你始终掌控"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1266
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1264
 msgid "Whether the agent is using a browser could not be checked."
 msgstr "无法检查智能体是否正在使用浏览器。"
 
@@ -41278,8 +41290,8 @@ msgstr "你已拒绝此验证。在本次回复中，智能体不会再使用此
 msgid "You get a notification when a run finishes, needs your review or fails. A finished run links to its chat, and a run that needs review links to the tasks board."
 msgstr "运行完成、需要你审阅或失败时，你会收到通知。已完成的运行会链接到其聊天，需要审阅的运行会链接到任务看板。"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:538
-#: src/features/chat/browser-live-view/browser-live-view.tsx:887
+#: src/features/chat/browser-live-view/browser-live-view.tsx:536
+#: src/features/chat/browser-live-view/browser-live-view.tsx:885
 msgid "You handed the browser back to the agent."
 msgstr "你已将浏览器交还给智能体。"
 
@@ -41345,7 +41357,7 @@ msgstr "今天的翻译次数已用完。请稍后再试。"
 msgid "You marked this check done. The agent looks at the page again before it goes on."
 msgstr "你已将此验证标记为完成。智能体会在继续之前再次查看页面。"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:353
+#: src/features/chat/browser-live-view/browser-live-view.tsx:351
 msgid "You may not take control of this browser."
 msgstr "你无法控制此浏览器。"
 
@@ -41353,10 +41365,10 @@ msgstr "你无法控制此浏览器。"
 msgid "You need to sign in to access this page."
 msgstr "你需要登录才能访问此页面。"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:543
-#: src/features/chat/browser-live-view/browser-live-view.tsx:706
-#: src/features/chat/browser-live-view/browser-live-view.tsx:887
-#: src/features/chat/browser-live-view/browser-live-view.tsx:935
+#: src/features/chat/browser-live-view/browser-live-view.tsx:541
+#: src/features/chat/browser-live-view/browser-live-view.tsx:704
+#: src/features/chat/browser-live-view/browser-live-view.tsx:885
+#: src/features/chat/browser-live-view/browser-live-view.tsx:933
 msgid "You no longer have control of the browser."
 msgstr "你已不再控制此浏览器。"
 
@@ -41525,7 +41537,7 @@ msgstr "你的聊天和 {0}"
 msgid "Your chats and the bots you chose"
 msgstr "你的聊天和你选择的机器人"
 
-#: src/features/chat/browser-live-view/browser-live-view.tsx:1155
+#: src/features/chat/browser-live-view/browser-live-view.tsx:1153
 msgid "Your clicks, typing and scrolling in the view go to the browser. The agent waits until you hand it back."
 msgstr "你在画面中的点击、输入和滚动都会发送到浏览器。在你交还之前，智能体会等待。"
 

@@ -16,10 +16,17 @@ export const MAX_TAG_ATTRIBUTES = 256;
 
 /**
  * The most work the parser does for a served page, about 0.2 s of it: each tag costs the open elements and open
- * formatting elements it may walk (more for each attribute a formatting element compares), each element made and each
- * attribute given to one. Nothing interrupts the parse, and its work grows with the square of the nesting.
+ * formatting elements it may walk (more for each attribute a formatting element compares), each element made
+ * (`ELEMENT_WORK`) and each attribute given to one. Nothing interrupts the parse, and its work grows with the square of
+ * the nesting.
  */
 export const MAX_PARSE_WORK = 20_000_000;
+
+/**
+ * What making and appending one element costs, in steps of a walk: about 50 times one. Charged one, text that reopens a
+ * thousand formatting elements each time made three million of them, five times the budget's time, before the limit.
+ */
+const ELEMENT_WORK = 48;
 
 /** Thrown inside the parser when a page is past a limit. */
 const TOO_LARGE = new Error("The served page is too large to read");
@@ -91,7 +98,7 @@ const parseBounded = (html: string): DefaultTreeAdapterTypes.Document | null => 
             defaultTreeAdapter.adoptAttributes(recipient, attributes);
         },
         createElement: (tagName, namespaceURI, attributes) => {
-            spend(1 + attributes.length);
+            spend(ELEMENT_WORK + attributes.length);
 
             return defaultTreeAdapter.createElement(tagName, namespaceURI, attributes);
         },
