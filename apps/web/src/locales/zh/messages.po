@@ -2028,6 +2028,10 @@ msgstr "{requestNoun}标题最多 {0} 个字符。"
 msgid "A background run never stops to wait for you. Questions to you are dropped from it, so it finishes on its own or fails."
 msgstr "后台运行不会停下来等你。它不会向你提问，因此会自行完成或失败。"
 
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:106
+msgid "A bot can list at most {MAX_ENABLED_SKILLS} skills here."
+msgstr "一个机器人在此最多可列出 {MAX_ENABLED_SKILLS} 个技能。"
+
 #: src/features/settings/components/chat/bot-tool-selection.tsx:517
 msgid "A built-in tool by its name, a server's tool as server:tool, or a whole server as server:*."
 msgstr "内置工具用其名称，服务器的工具用 server:tool，整个服务器用 server:*。"
@@ -2186,7 +2190,7 @@ msgstr "某个时刻到来"
 msgid "A new chat opens with the selected messages quoted. Review it, then send."
 msgstr "将打开一个引用所选消息的新聊天。检查后再发送。"
 
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:245
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:272
 msgid "A new chat with this bot starts in this project, unless you pick another one."
 msgstr "与此机器人的新聊天会在此项目中开始，除非你选择其他项目。"
 
@@ -2238,7 +2242,7 @@ msgstr "一个项目最多可列出 {MAX_REPOSITORIES} 个仓库。"
 msgid "A project holds at most {limit} rule files. Remove one first."
 msgstr "一个项目最多包含 {limit} 个规则文件。请先删除一个。"
 
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:232
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:254
 msgid "A project you cannot see"
 msgstr "你无法查看的项目"
 
@@ -2258,6 +2262,10 @@ msgstr "参考视频最长 {0} 秒。"
 #: src/features/evals/components/case-fields.tsx:30
 msgid "A regular expression the answer must match"
 msgstr "答案必须匹配的正则表达式"
+
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:233
+msgid "A removed skill"
+msgstr "已删除的技能"
 
 #: src/features/develop/components/review-thread.tsx:83
 msgid "A reply is posted straight away, not with the rest of your review."
@@ -3843,7 +3851,7 @@ msgstr "已有账号？"
 msgid "Already linked to this thread."
 msgstr "已关联到此对话。"
 
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:214
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:227
 msgid "Also these"
 msgstr "另外添加这些"
 
@@ -6244,7 +6252,7 @@ msgstr "加拿大"
 #: src/features/prompts/components/prompt-optimize-dialog.tsx:194
 #: src/features/prompts/components/variable-fill-dialog.tsx:185
 #: src/features/settings/components/chat/api-keys-settings.tsx:437
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:250
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:277
 #: src/features/settings/components/chat/bots-settings.tsx:589
 #: src/features/settings/components/chat/custom-providers-settings.tsx:630
 #: src/features/settings/components/chat/mcp/server-form.tsx:334
@@ -9546,7 +9554,7 @@ msgstr "无法重试。请重试。"
 msgid "Could not save that choice. Try again."
 msgstr "无法保存该选择，请重试。"
 
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:143
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:155
 msgid "Could not save the bot's skills and home project."
 msgstr "无法保存机器人的技能和主项目。"
 
@@ -10819,7 +10827,7 @@ msgstr "委派的{0}工作在此模型上运行。"
 #: src/features/prompts/components/prompts-sidebar-tab.tsx:751
 #: src/features/prompts/components/prompts-sidebar-tab.tsx:890
 #: src/features/settings/components/chat/bots-settings.tsx:548
-#: src/features/settings/components/chat/bots-settings.tsx:608
+#: src/features/settings/components/chat/bots-settings.tsx:619
 #: src/features/settings/components/chat/system-prompt-preset-settings.tsx:335
 #: src/features/settings/components/chat/trigger-settings.tsx:1094
 #: src/features/skills/components/skill-list.tsx:311
@@ -10861,7 +10869,7 @@ msgstr "删除 {0} 个用户"
 #. placeholder {0}: deleting.name
 #. placeholder {0}: pendingDelete?.name ?? ""
 #: src/features/local-models/components/ollama-model-manager.tsx:342
-#: src/features/settings/components/chat/bots-settings.tsx:618
+#: src/features/settings/components/chat/bots-settings.tsx:629
 msgid "Delete {0}?"
 msgstr "删除 {0}？"
 
@@ -17776,7 +17784,7 @@ msgstr "首页"
 msgid "Home Ollama"
 msgstr "家用 Ollama"
 
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:225
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:247
 msgid "Home project"
 msgstr "主项目"
 
@@ -20378,6 +20386,7 @@ msgstr "加载更早的消息"
 
 #: ../../packages/chat-ui/src/threads/thread-list.tsx:181
 #: src/features/develop/components/inbox-list.tsx:129
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:269
 #: src/features/settings/components/chat/mcp/server-catalog.tsx:215
 #: src/features/skills/components/skill-marketplace.tsx:227
 msgid "Load more"
@@ -20690,7 +20699,7 @@ msgstr "正在加载你的项目…"
 msgid "Loading your servers, connectors and computers…"
 msgstr "正在加载你的服务器、连接器和电脑…"
 
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:203
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:216
 msgid "Loading your skills…"
 msgstr "正在加载你的技能…"
 
@@ -23760,8 +23769,8 @@ msgstr "没有历史记录"
 msgid "No history yet"
 msgstr "还没有历史记录"
 
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:231
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:237
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:253
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:259
 msgid "No home project"
 msgstr "无主项目"
 
@@ -24437,7 +24446,7 @@ msgstr "未开始"
 msgid "Not submitted"
 msgstr "未提交"
 
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:220
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:242
 msgid "Not these"
 msgstr "排除这些"
 
@@ -25016,7 +25025,7 @@ msgstr "只有项目所有者可以更改其仓库。"
 msgid "Only the project's owner can change its roles."
 msgstr "只有项目所有者可以更改其角色。"
 
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:197
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:210
 msgid "Only these"
 msgstr "仅这些"
 
@@ -30664,7 +30673,7 @@ msgstr "沙特阿拉伯"
 #: src/features/develop/components/pull-request-edit-action.tsx:174
 #: src/features/knowledge/components/collection-dialog.tsx:100
 #: src/features/settings/components/chat/api-keys-settings.tsx:434
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:253
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:280
 #: src/features/settings/components/chat/custom-providers-settings.tsx:633
 #: src/features/settings/components/chat/native-providers-settings.tsx:708
 #: src/features/settings/components/personalization/memory-item.tsx:372
@@ -30850,8 +30859,8 @@ msgstr "正在保存..."
 
 #: src/features/canvas/canvas-panel.tsx:244
 #: src/features/develop/components/pull-request-edit-action.tsx:174
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:253
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:256
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:280
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:283
 #: src/features/skills/components/skill-builder-dialog.tsx:182
 #: src/features/skills/components/skill-form-dialog.tsx:515
 msgid "Saving…"
@@ -32100,7 +32109,7 @@ msgstr "共享的页面"
 msgid "Shared Prompt"
 msgstr "共享提示词"
 
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:193
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:206
 msgid "Shared skills"
 msgstr "共享技能"
 
@@ -32710,7 +32719,7 @@ msgstr "SKILL.md"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx:33
 #: src/features/layout/components/sidebar-shortcut.tsx:96
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:184
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:195
 #: src/features/settings/components/chat/bots-settings.tsx:536
 #: src/features/skills/components/bundle-export-dialog.tsx:177
 #: src/features/skills/components/skill-header.tsx:10
@@ -32722,7 +32731,7 @@ msgid "Skills could not be loaded. You can still forward without one."
 msgstr "无法加载技能。你仍可以不使用技能进行转发。"
 
 #. placeholder {0}: bot.name
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:179
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:190
 #: src/features/settings/components/chat/bots-settings.tsx:529
 msgid "Skills for {0}"
 msgstr "{0} 的技能"
@@ -35639,7 +35648,7 @@ msgstr "助手正在请求一个密钥"
 msgid "The assistant needs a secret"
 msgstr "助手需要一个密钥"
 
-#: src/features/settings/components/chat/bots-settings.tsx:609
+#: src/features/settings/components/chat/bots-settings.tsx:620
 msgid "The bot and its computer are removed. Its chats stay, as plain chats."
 msgstr "机器人及其电脑将被移除。它的聊天会保留，成为普通聊天。"
 
@@ -35651,7 +35660,7 @@ msgstr "机器人只获得你允许的工具。未允许任何工具时，它不
 msgid "The bot sets the model for this chat."
 msgstr "机器人为此聊天设置模型。"
 
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:150
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:161
 msgid "The bot's skills and home project were saved"
 msgstr "已保存机器人的技能和主项目"
 
@@ -36426,7 +36435,7 @@ msgstr "登录页面必须是同一网站的 https:// 地址，且不含用户�
 msgid "The skill could not be imported."
 msgstr "无法导入该技能。"
 
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:180
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:191
 msgid "The skills this bot's chats list and can run with a slash command, and the project its new chats start in."
 msgstr "此机器人的聊天会列出并可通过斜杠命令运行的技能，以及其新聊天开始所在的项目。"
 
@@ -36579,7 +36588,7 @@ msgstr "这些提供商将永远不会用于处理你的请求。"
 msgid "These rule files were changed meanwhile. Discard your changes to see the saved ones, then edit again."
 msgstr "这些规则文件在此期间已被更改。请放弃你的更改以查看已保存的版本，然后重新编辑。"
 
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:214
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:227
 msgid "These skills"
 msgstr "这些技能"
 
@@ -36687,6 +36696,10 @@ msgstr "此操作无法撤销。这将永久删除该组织及所有相关数据
 #: src/features/chat/thread/agent-switch-divider.tsx:19
 msgid "This agent cannot resume its own session, so the conversation was handed over"
 msgstr "此智能体无法恢复其自身会话，因此已移交对话"
+
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:149
+msgid "This bot's skills or home project were changed elsewhere. Close this dialog and open it again to see them."
+msgstr "此机器人的技能或主项目已在其他地方更改。关闭此对话框并重新打开即可查看。"
 
 #: src/features/settings/components/chat/bots-settings.tsx:306
 msgid "This bot's tools were changed elsewhere. Close this dialog and open it again to see them."
@@ -41404,7 +41417,7 @@ msgstr "你没有计划任务或 webhook。"
 msgid "You have no skills of your own yet."
 msgstr "你还没有自己的技能。"
 
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:211
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:224
 msgid "You have no skills yet."
 msgstr "你还没有技能。"
 
@@ -41911,7 +41924,7 @@ msgstr "你的会话不是最新的。请退出后重新登录，再删除你的
 msgid "Your side question"
 msgstr "你的旁支问题"
 
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:208
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:221
 msgid "Your skills could not be loaded."
 msgstr "无法加载你的技能。"
 

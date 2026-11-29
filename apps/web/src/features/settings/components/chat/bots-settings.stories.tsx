@@ -928,7 +928,10 @@ export const SharedSkills: Story = {
     },
 };
 
-/** Only these: the bot's stored set is shown under "These skills", with no list to leave skills out of, and its home project is named. */
+/**
+ * Only these: the bot's stored set is shown under "These skills", a skill deleted since included, with no list to leave
+ * skills out of, and its home project is named.
+ */
 export const OnlySkills: Story = {
     parameters: {
         msw: {
@@ -937,7 +940,8 @@ export const OnlySkills: Story = {
                     ...skillFixtures({
                         ...BOT,
                         homeProjectId: "project-1" as Id<"projects">,
-                        skillSelection: { exclude: [], include: ["skill_3" as Id<"skills">], mode: "only" },
+                        // `skill_gone` was deleted since the save: it is still listed, so it can be taken out.
+                        skillSelection: { exclude: [], include: ["skill_3" as Id<"skills">, "skill_gone" as Id<"skills">], mode: "only" },
                     }),
                 ),
             },
@@ -952,7 +956,10 @@ export const OnlySkills: Story = {
         const body = within(dialog);
 
         await expect(await body.findByRole("radio", { name: "Only these" })).toBeChecked();
-        await expect(within(body.getByRole("group", { name: "These skills" })).getByRole("checkbox", { name: /Literature scan/u })).toBeChecked();
+        const set = within(body.getByRole("group", { name: "These skills" }));
+
+        await expect(set.getByRole("checkbox", { name: /Literature scan/u })).toBeChecked();
+        await expect(set.getByRole("checkbox", { name: "A removed skill" })).toBeChecked();
         await expect(body.queryByRole("group", { name: "Not these" })).toBeNull();
         await expect(await body.findByText("Website")).toBeVisible();
     },

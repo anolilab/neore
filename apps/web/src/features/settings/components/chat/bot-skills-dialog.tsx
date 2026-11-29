@@ -3,6 +3,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { api } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
+import { MAX_ENABLED_SKILLS } from "@neore/backend/skills/constants";
 import { Button } from "@neore/ui/components/button";
 import { Checkbox } from "@neore/ui/components/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/dialog";
@@ -36,14 +37,14 @@ export interface BotSkillsTarget {
 /** The Select's value for "no home project": a project id is never empty. */
 const NO_PROJECT = "";
 
-/** Runs the save, kept out of the component, whose compiler skips a try with conditionals. */
-const runSave = async (save: () => Promise<unknown>): Promise<boolean> => {
+/** Runs the save and sorts out how it ended; kept out of the component, whose compiler skips a try with conditionals. */
+const runSave = async (save: () => Promise<unknown>): Promise<"conflict" | "failed" | "saved"> => {
     try {
         await save();
 
-        return true;
-    } catch {
-        return false;
+        return "saved";
+    } catch (error: unknown) {
+        return typeof error === "object" && error !== null && (error as { code?: unknown }).code === "CONFLICT" ? "conflict" : "failed";
     }
 };
 
@@ -51,14 +52,21 @@ const runSave = async (save: () => Promise<unknown>): Promise<boolean> => {
 const storedSelection = (selection: BotSkillSelection): BotSkillSelection | null =>
     selection.mode === "shared" && selection.include.length === 0 && selection.exclude.length === 0 ? null : selection;
 
-interface BotSkillsDialogProps {
-    bot: BotSkillsTarget | null;
-    onClose: () => void;
-    /** Refreshed after a save, so the bot row shows the stored set. */
-    onSaved: () => Promise<void>;
+/** What a save stored: the bots list takes it before the dialog closes. */
+export interface SavedBotSkills {
+    homeProjectId: Id<"projects"> | null;
+    skillSelection: BotSkillSelection | null;
 }
 
-const BotSkillsForm: FC<{ bot: BotSkillsTarget; onClose: () => void; onSaved: () => Promise<void> }> = ({ bot, onClose, onSaved }) => {
+interface BotSkillsDialogProps {
+    bot: BotSkillsTarget | null;
+    /** Closes the dialog of this bot, never one opened for another bot since. */
+    onClose: (botId: string) => void;
+    /** Called once a save landed, before the dialog closes. */
+    onSaved: (botId: string, saved: SavedBotSkills) => Promise<void>;
+}
+
+const BotSkillsForm: FC<BotSkillsDialogProps & { bot: BotSkillsTarget }> = ({ bot, onClose, onSaved }) => {
     const { t } = useLingui();
     const crpc = useCRPC();
     const modeLabelId = useId();
@@ -79,16 +87,27 @@ const BotSkillsForm: FC<{ bot: BotSkillsTarget; onClose: () => void; onSaved: ()
     } = useQuery({
         // The listing adds each skill's state for this user (`skills/functions.ts#calculateSkills`), as the skills page reads it.
         queryFn: async (): Promise<ListedSkill[]> => await getSkills({ sortBy: "alphabetical" }),
-        queryKey: ["bot-skills-dialog", "skills"],
+        // The listing depends on the active organization (its shared skills), so each organization reads its own.
+        queryKey: ["bot-skills-dialog", "skills", session?.session.activeOrganizationId ?? null],
         staleTime: 60_000,
     });
     const projectList = useTaskProjects(bot.homeProjectId ?? "");
     const projects = [...new Map([...projectList.readableProjects, ...projectList.projects].map((project) => [project._id, project])).values()];
+    const stored = new Set(bot.skillSelection?.include);
     // A skill the user has added: their own, an installed one, or a shared one they turned on. Only those can join a bot's set.
-    const added = (skills ?? []).filter((skill) => skill.enabled || skill.isInstalled || skill.userId === session?.user.id);
+    // One the set holds already stays listed, so it can always be taken out.
+    const added = (skills ?? []).filter((skill) => skill.enabled || skill.isInstalled || skill.userId === session?.user.id || stored.has(skill._id));
+    // A skill the set holds that is gone (deleted or uninstalled since): listed by its id so it can be taken out.
+    const gone = skills ? [...stored].filter((id) => skills.every((skill) => skill._id !== id)) : [];
     const enabled = added.filter((skill) => skill.enabled && !selection.include.includes(skill._id));
 
     const toggle = (list: "exclude" | "include", skillId: Id<"skills">, checked: boolean) => {
+        if (checked && selection[list].length >= MAX_ENABLED_SKILLS) {
+            toast.error(t`A bot can list at most ${MAX_ENABLED_SKILLS} skills here.`);
+
+            return;
+        }
+
         const next = checked ? [...selection[list], skillId] : selection[list].filter((id) => id !== skillId);
 
         setSelection({
@@ -104,34 +123,46 @@ const BotSkillsForm: FC<{ bot: BotSkillsTarget; onClose: () => void; onSaved: ()
         const projectChanged = homeProject !== (bot.homeProjectId ?? NO_PROJECT);
 
         if (!skillsChanged && !projectChanged) {
-            onClose();
+            onClose(bot._id);
 
             return;
         }
 
-        const saved = await runSave(
+        const next: SavedBotSkills = {
+            homeProjectId: homeProject === NO_PROJECT ? null : (homeProject as Id<"projects">),
+            skillSelection: storedSelection(selection),
+        };
+        const outcome = await runSave(
             async () =>
                 await updateMutation.mutateAsync({
                     botId: bot._id as Id<"bots">,
+                    // Made from what the dialog opened with: a set or project saved elsewhere since is never overwritten.
+                    expectedSkills: { homeProjectId: bot.homeProjectId ?? null, skillSelection: bot.skillSelection ?? null },
                     patch: {
-                        ...(skillsChanged && { skillSelection: storedSelection(selection) }),
-                        ...(projectChanged && { homeProjectId: homeProject === NO_PROJECT ? null : (homeProject as Id<"projects">) }),
+                        ...(skillsChanged && { skillSelection: next.skillSelection }),
+                        ...(projectChanged && { homeProjectId: next.homeProjectId }),
                     },
                 }),
         );
 
-        if (!saved) {
+        if (outcome === "conflict") {
+            toast.error(t`This bot's skills or home project were changed elsewhere. Close this dialog and open it again to see them.`);
+
+            return;
+        }
+
+        if (outcome === "failed") {
             toast.error(t`Could not save the bot's skills and home project.`);
 
             return;
         }
 
-        await onSaved();
+        await onSaved(bot._id, next);
         toast.success(t`The bot's skills and home project were saved`);
-        onClose();
+        onClose(bot._id);
     };
 
-    const skillList = (list: "exclude" | "include", offered: typeof added, labelId: string) => (
+    const skillList = (list: "exclude" | "include", offered: { _id: Id<"skills">; name: string; slug?: string }[], labelId: string) => (
         <div aria-labelledby={labelId} className="max-h-56 space-y-2 overflow-y-auto" role="group">
             {offered.map((skill) => {
                 const id = `${labelId}-${skill._id}`;
@@ -145,7 +176,7 @@ const BotSkillsForm: FC<{ bot: BotSkillsTarget; onClose: () => void; onSaved: ()
                             onCheckedChange={(checked) => toggle(list, skill._id, checked)}
                         />
                         <Label className="font-normal" htmlFor={id}>
-                            {skill.name} <span className="text-muted-foreground">/{skill.slug}</span>
+                            {skill.name} {skill.slug && <span className="text-muted-foreground">/{skill.slug}</span>}
                         </Label>
                     </div>
                 );
@@ -190,11 +221,20 @@ const BotSkillsForm: FC<{ bot: BotSkillsTarget; onClose: () => void; onSaved: ()
                         {t`Your skills could not be loaded.`}
                     </p>
                 )}
-                {skills && added.length === 0 && <p className="text-muted-foreground text-sm">{t`You have no skills yet.`}</p>}
-                {added.length > 0 && (
+                {skills && added.length === 0 && gone.length === 0 && <p className="text-muted-foreground text-sm">{t`You have no skills yet.`}</p>}
+                {added.length + gone.length > 0 && (
                     <div className="space-y-2">
                         <Label id={includeLabelId}>{selection.mode === "only" ? t`These skills` : t`Also these`}</Label>
-                        {skillList("include", added, includeLabelId)}
+                        {skillList(
+                            "include",
+                            [
+                                ...added,
+                                ...gone.map((id) => {
+                                    return { _id: id, name: t`A removed skill` };
+                                }),
+                            ],
+                            includeLabelId,
+                        )}
                     </div>
                 )}
                 {selection.mode === "shared" && enabled.length > 0 && (
@@ -224,11 +264,16 @@ const BotSkillsForm: FC<{ bot: BotSkillsTarget; onClose: () => void; onSaved: ()
                             ))}
                         </SelectContent>
                     </Select>
+                    {projectList.hasMore && (
+                        <Button disabled={projectList.isLoadingMore} onClick={projectList.loadMore} size="sm" type="button" variant="outline">
+                            {t`Load more`}
+                        </Button>
+                    )}
                     <p className="text-muted-foreground text-xs">{t`A new chat with this bot starts in this project, unless you pick another one.`}</p>
                 </div>
             </DialogPanel>
             <DialogFooter>
-                <Button onClick={onClose} type="button" variant="outline">
+                <Button onClick={() => onClose(bot._id)} type="button" variant="outline">
                     {t`Cancel`}
                 </Button>
                 <Button disabled={updateMutation.isPending || isPending} onClick={handleSave} type="button">
@@ -250,8 +295,8 @@ const BotSkillsForm: FC<{ bot: BotSkillsTarget; onClose: () => void; onSaved: ()
 const BotSkillsDialog: FC<BotSkillsDialogProps> = ({ bot, onClose, onSaved }) => (
     <Dialog
         onOpenChange={(open: boolean) => {
-            if (!open) {
-                onClose();
+            if (!open && bot) {
+                onClose(bot._id);
             }
         }}
         open={bot !== null}

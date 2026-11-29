@@ -600,8 +600,19 @@ const BotsSettings = () => {
 
             <BotSkillsDialog
                 bot={editingSkills}
-                onClose={() => setEditingSkills(null)}
-                onSaved={async () => await queryClient.invalidateQueries({ queryKey: botsQuery.queryKey })}
+                onClose={(botId) => setEditingSkills((current) => (current?._id === botId ? null : current))}
+                onSaved={async (botId, saved) => {
+                    // The list takes the stored values before the dialog closes, as for a tools save: a refetch while the list is
+                    // subscribed would answer from the copy read before the save.
+                    await queryClient.cancelQueries({ queryKey: botsQuery.queryKey });
+                    queryClient.setQueryData<typeof bots>(botsQuery.queryKey, (current) =>
+                        current?.map((row) =>
+                            row._id === botId
+                                ? { ...row, homeProjectId: saved.homeProjectId ?? undefined, skillSelection: saved.skillSelection ?? undefined }
+                                : row,
+                        ),
+                    );
+                }}
             />
 
             <ConfirmDialog
