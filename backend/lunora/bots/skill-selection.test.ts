@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { MAX_ENABLED_SKILLS } from "../skills/constants";
-import { botSkillIds, normalizeSkillSelection } from "./skill-selection";
+import { botSkillIds, inSkillSet, normalizeSkillSelection } from "./skill-selection";
 
 describe(botSkillIds, () => {
     const enabled = ["a", "b", "c"];
@@ -55,5 +55,17 @@ describe("the runs that resolve skills", () => {
                 expect(call, file).toContain("botThreadId:");
             }
         }
+    });
+});
+
+describe(inSkillSet, () => {
+    it("holds an included skill whatever its state, and an enabled one shared mode does not exclude", () => {
+        const shared = { exclude: ["b"], include: ["x"], mode: "shared" as const };
+
+        expect(inSkillSet(shared, "x", false)).toBe(true);
+        expect(inSkillSet(shared, "a", true)).toBe(true);
+        expect(inSkillSet(shared, "a", false)).toBe(false);
+        expect(inSkillSet(shared, "b", true)).toBe(false);
+        expect(inSkillSet({ ...shared, mode: "only" }, "a", true)).toBe(false);
     });
 });

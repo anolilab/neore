@@ -34,6 +34,10 @@ export const normalizeSkillSelection = <Id extends string>(selection: { exclude:
     return { exclude, include, mode: selection.mode };
 };
 
+/** Whether a skill is in the bot's set, whatever the list's cap: `enabled` is the user's `userSkills` row's state. */
+export const inSkillSet = (selection: BotSkillSelection, skillId: string, enabled: boolean): boolean =>
+    selection.include.includes(skillId) || (selection.mode === "shared" && enabled && !selection.exclude.includes(skillId));
+
 /**
  * The skill ids a run lists, in order: `include` first, then the enabled skills the selection keeps, cut at
  * {@link MAX_ENABLED_SKILLS}. `enabled` is the user's enabled list as a plain chat reads it.

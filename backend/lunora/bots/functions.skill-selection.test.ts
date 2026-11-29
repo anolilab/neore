@@ -10,6 +10,7 @@ import { registeredApi, registerModule } from "../../test/registered-api";
 
 import schema from "../schema";
 import { createThread } from "../chat/functions";
+import { MAX_ENABLED_SKILLS } from "../skills/constants";
 import { resolveSkillsForRun } from "../skills/executor";
 import { createBot, updateBot } from "./functions";
 
@@ -159,6 +160,26 @@ describe("a bot's skill set", () => {
         await expect(resolve({ botThreadId: threadId, skillSlug: "etc" })).resolves.toStrictEqual({ enabledSkills: [expect.anything()], invocation: null });
         // In a plain chat the off skill stays off.
         await expect(resolve({ skillSlug: "deploy" })).resolves.toMatchObject({ error: expect.stringContaining("not enabled"), invocation: null });
+    });
+
+    it("runs `/<slug>` for a skill of the set the list's cap left out", async () => {
+        const deploy = await skill("deploy", { enabled: false });
+
+        for (let index = 0; index < MAX_ENABLED_SKILLS; index += 1) {
+            await skill(`enabled-${index}`, { enabled: true });
+        }
+
+        const botId = await bot();
+
+        await update(botId, { skillSelection: { exclude: [], include: [deploy], mode: "shared" } });
+
+        const threadId = await botThread(botId);
+        const listed = slugsOf(await resolve({ botThreadId: threadId }));
+        const cut = Array.from({ length: MAX_ENABLED_SKILLS }, (_, index) => `enabled-${index}`).find((slug) => !listed.includes(slug));
+
+        expect(listed).toHaveLength(MAX_ENABLED_SKILLS);
+        expect(cut).toBeDefined();
+        await expect(resolve({ botThreadId: threadId, skillSlug: cut })).resolves.toMatchObject({ invocation: { slug: cut } });
     });
 
     it("skips an included skill whose row was removed since the save, and lists no skill outside the set", async () => {

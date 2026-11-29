@@ -13,7 +13,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx as QueryContext } from "../_generated/server";
 import { internalQuery } from "../_generated/server";
 import { findRunBot } from "../bots/functions";
-import { type BotSkillSelection, botSkillIds } from "../bots/skill-selection";
+import { type BotSkillSelection, botSkillIds, inSkillSet } from "../bots/skill-selection";
 import type { SkillAccessSubject } from "./access";
 import { canReadSkill } from "./access";
 import { MAX_ENABLED_SKILLS } from "./constants";
@@ -458,13 +458,27 @@ export const resolveSkillsForRun = internalQuery
             const enabledSkills = botSkills.map((botSkill) => {
                 return { description: botSkill.description, name: botSkill.name, slug: botSkill.slug };
             });
-            const skill = skillSlug ? botSkills.find((candidate) => candidate.slug === skillSlug) : undefined;
+            let skill = skillSlug ? botSkills.find((candidate) => candidate.slug === skillSlug) : undefined;
 
             if (skillSlug && !skill) {
-                // A skill outside the set is refused, never run; a slug naming no skill at all is ordinary text, as in a plain chat.
-                return (await findSkillBySlug(ctx, userId, skillSlug, organizationId))
-                    ? { enabledSkills, error: `/${skillSlug} is not one of this bot's skills.`, invocation: null }
-                    : { enabledSkills, invocation: null };
+                // The list stops at its cap, the set does not: a skill of the set past the cut still runs. A skill outside the set
+                // is refused, never run; a slug naming no skill at all is ordinary text, as in a plain chat.
+                const found = await findSkillBySlug(ctx, userId, skillSlug, organizationId);
+
+                if (!found) {
+                    return { enabledSkills, invocation: null };
+                }
+
+                const link = await ctx.db
+                    .query("userSkills")
+                    .withIndex("by_user_and_skill", (query) => query.eq("userId", userId).eq("skillId", found._id))
+                    .first();
+
+                if (!link || !inSkillSet(selection, found._id, link.enabled)) {
+                    return { enabledSkills, error: `/${skillSlug} is not one of this bot's skills.`, invocation: null };
+                }
+
+                skill = found;
             }
 
             if (!skill) {
