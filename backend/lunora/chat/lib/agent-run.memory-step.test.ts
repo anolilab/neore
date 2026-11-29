@@ -173,7 +173,7 @@ describe(recheckMemoryEachStep, () => {
         const { runQuery, share, threadId } = await ownerChat();
         const model = new MockLanguageModelV3({
             doGenerate: async () => {
-                // The first call asks for a search; the chat is shared before the second is made.
+                // The first call asks for a web search; the chat is shared before the second is made.
                 if (model.doGenerateCalls.length === 1) {
                     await share();
 

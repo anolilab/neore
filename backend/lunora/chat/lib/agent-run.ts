@@ -541,9 +541,9 @@ const MEMORY_CHAT_TOOLS: ReadonlySet<string> = new Set(["searchMemory", "searchP
  * out without the memory block in its instructions (`withoutMemoryContext`) and without {@link MEMORY_CHAT_TOOLS}, with no
  * further check. A step in a chat still theirs alone gets what the inner `prepareStep` returned, as it was.
  *
- * Wraps `args.prepareStep` (call it after every wrapper that changes the step) only when `system` holds a memory block or `toolNames` one of
- * those tools, so a run with neither costs no query. The returned check is for a call outside the step loop (the step-cap
- * wrap-up), on the same terms; `undefined` when nothing was wrapped.
+ * Wraps `args.prepareStep` (call it after every wrapper that changes the step) only when `system` holds a memory block or
+ * `toolNames` one of those tools, so a run with neither costs no query. The returned check is for a call outside the step
+ * loop (the step-cap wrap-up), on the same terms; `undefined` when nothing was wrapped.
  */
 export const recheckMemoryEachStep = (
     ctx: Pick<ActionCtx, "runQuery">,
