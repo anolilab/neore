@@ -44,7 +44,10 @@ const runSave = async (save: () => Promise<unknown>): Promise<"conflict" | "fail
 
         return "saved";
     } catch (error: unknown) {
-        return typeof error === "object" && error !== null && (error as { code?: unknown }).code === "CONFLICT" ? "conflict" : "failed";
+        // The client error carries the server's code on `data`, and on itself as well in some paths: both are read.
+        const { code, data } = (typeof error === "object" && error !== null ? error : {}) as { code?: unknown; data?: { code?: unknown } };
+
+        return (data?.code ?? code) === "CONFLICT" ? "conflict" : "failed";
     }
 };
 

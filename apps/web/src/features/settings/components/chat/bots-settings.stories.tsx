@@ -1003,3 +1003,33 @@ export const OnlySkills: Story = {
         await expect(await body.findByText("Website")).toBeVisible();
     },
 };
+
+/** A save made from a skill set changed in another tab since: refused as a conflict, and the dialog says to reopen it. */
+export const SkillsConflict: Story = {
+    parameters: {
+        msw: {
+            handlers: {
+                lunora: lunoraHandlers(
+                    ...skillFixtures(BOT),
+                    lunoraError(api.bots.functions.updateBot, "CONFLICT", "The bot's skills or home project were changed elsewhere.", 409),
+                ),
+            },
+        },
+    },
+    play: async ({ canvas }) => {
+        await lunoraAnswered(api.bots.functions.listBots);
+        const dialog = await openSkills(canvas);
+        const body = within(dialog);
+
+        await userEvent.click(await body.findByRole("radio", { name: "Only these" }));
+        await userEvent.click(body.getByRole("button", { name: "Save" }));
+
+        await expect(
+            await screen.findByText(
+                "This bot's skills or home project were changed elsewhere. Close this dialog and open it again to see them.",
+                undefined,
+                STATE_WAIT,
+            ),
+        ).toBeInTheDocument();
+    },
+};
