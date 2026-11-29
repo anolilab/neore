@@ -76,10 +76,13 @@ export interface ImportedFact {
 }
 
 /**
- * Bullets, numbering ("1." but not "1.5") and checkboxes that wrap a line, stacked or not. A bullet is followed by
- * whitespace, so a code flag (`-v`, once its ticks are removed) keeps its dash.
+ * Bullets, numbering ("1." but not "1.5") and checkboxes that wrap a line, stacked or not. An ASCII bullet (`-`, `*`,
+ * `+`) is followed by whitespace, so a code flag (`-v`, once its ticks are removed) keeps its dash; a typographic one
+ * (`•The user…`) needs none.
  */
-const LINE_PREFIX_RE = /^(?:(?:[-*+•·–>#]+(?=\s)|\d{1,3}[.)](?=\s)|\[[ x]\])\s*)+/iu; // eslint-disable-line sonarjs/regex-complexity -- one alternative per list marker a paste carries
+const LINE_PREFIX_RE = /^(?:(?:[-*+]+(?=\s)|[•·–>#]+|\d{1,3}[.)](?=\s)|\[[ x]\])\s*)+/iu; // eslint-disable-line sonarjs/regex-complexity -- one alternative per list marker a paste carries
+/** A line wrapped in single-star emphasis: `*The user likes tea*`. */
+const STAR_WRAP_RE = /^\*(?=\S)(.*\S)\*$/u;
 /** A forged data tag of the labelling or the belief-revision prompt: removed so it cannot close the block it sits in. */
 const DATA_TAG_RE = /<\/?(?:pasted_memories|existing_memory|new_fact)\b[^>]*>?/giu;
 const EMPHASIS_RE = /\*\*|__|`/g;
@@ -145,7 +148,7 @@ const stripDataTags = (text: string): string => {
  * bullet inside it (`` `- The user likes tea` ``) is stripped too. Tags go last, after every step that could form one.
  */
 export const unwrapImportLine = (raw: string): string =>
-    stripDataTags(raw.replaceAll(EMPHASIS_RE, "").trim().replace(LINE_PREFIX_RE, "").replaceAll(WHITESPACE_RE, " ").trim()).trim();
+    stripDataTags(raw.replaceAll(EMPHASIS_RE, "").trim().replace(LINE_PREFIX_RE, "").replace(STAR_WRAP_RE, "$1").replaceAll(WHITESPACE_RE, " ").trim()).trim();
 
 /** One line as stored: wrapping removed, whitespace collapsed, capped. Empty when nothing is left. */
 export const cleanImportLine = (raw: string): string => stripDataTags(unwrapImportLine(raw).slice(0, IMPORT_MAX_FACT_CHARS)).trim();

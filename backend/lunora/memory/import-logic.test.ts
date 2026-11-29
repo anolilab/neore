@@ -97,10 +97,27 @@ describe(unwrapImportLine, () => {
             "The user likes tea",
         ]);
         expect(importDedupKey(unwrapImportLine("`- The user likes tea`"))).toBe(importDedupKey("The user likes tea"));
-        // A bullet is followed by whitespace: a code flag keeps its dash, a phone number its plus.
+        // An ASCII bullet is followed by whitespace: a code flag keeps its dash, a phone number its plus. A typographic
+        // one, typed against the text, is stripped all the same, and so is single-star emphasis around the line.
         expect(
-            ["`-v` is the user's preferred flag", "+49 30 is the user's area code", "* The user likes tea"].map((line) => unwrapImportLine(line)),
-        ).toStrictEqual(["-v is the user's preferred flag", "+49 30 is the user's area code", "The user likes tea"]);
+            [
+                "`-v` is the user's preferred flag",
+                "+49 30 is the user's area code",
+                "* The user likes tea",
+                "\u{2022}The user likes tea",
+                "\u{2013}The user likes tea",
+                ">The user likes tea",
+                "*The user likes tea*",
+            ].map((line) => unwrapImportLine(line)),
+        ).toStrictEqual([
+            "-v is the user's preferred flag",
+            "+49 30 is the user's area code",
+            "The user likes tea",
+            "The user likes tea",
+            "The user likes tea",
+            "The user likes tea",
+            "The user likes tea",
+        ]);
         expect(splitImportedText("`- The user likes tea`\nThe user likes tea")).toStrictEqual({ cut: 0, dropped: 0, lines: ["The user likes tea"] });
     });
 });
