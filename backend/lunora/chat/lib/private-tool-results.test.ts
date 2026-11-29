@@ -348,4 +348,33 @@ describe("private-chat-only tool results at save time", () => {
             harness.close();
         }
     });
+    it("keeps a refusal of the tool's own (memory off) in a shared chat, cuts only its input, and logs no withheld result", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            const threadId = await sharedThread(harness);
+            const remembered = { facts: [], status: "memory_off" };
+            const forgotten = { deleted: [], status: "memory_off" };
+            const input = { memories: [{ id: "m1", text: "User lives in Berlin" }] };
+            const { events, stored } = await harness.run(async (ctx: any) => {
+                const event = vi.spyOn(ctx.log, "event");
+                const { messages } = await addMessagesHandler(ctx, {
+                    messages: [{ message: { content: [resultPart("remember", remembered), { ...resultPart("forget", forgotten), input }], role: "tool" } }],
+                    threadId,
+                    userId: OWNER,
+                } as never);
+
+                return { events: event.mock.calls.map(([name]) => name), stored: (messages[0] as { message: { content: unknown[] } }).message.content };
+            });
+
+            expect(stored).toMatchObject([
+                { output: { type: "json", value: remembered } },
+                { input: { memories: [{ id: "m1" }] }, output: { type: "json", value: forgotten } },
+            ]);
+            expect(JSON.stringify(stored)).not.toMatch(MEMORY_TEXT);
+            expect(events).not.toContain("chat.private_tool_result_withheld");
+        } finally {
+            harness.close();
+        }
+    });
 });

@@ -22,16 +22,21 @@ const FORGET_COUNTS = ["changed", "gone", "merged", "unchecked"] as const;
 
 type Rule = {
     chat: ChatCheck;
+    /** Whether a result's output holds the user's private text; one that holds none (a refusal of the tool's own) is kept. */
+    holdsPrivateText: (output: Record<string, unknown>) => boolean;
     /** The call's input as a chat it no longer belongs to may store it: what it names, never memory text. */
     input: (input: unknown) => unknown;
     refusal: (output: unknown, why: Refusal) => unknown;
 };
+
+const listed = (value: unknown): boolean => Array.isArray(value) && value.length > 0;
 
 const RULES: Record<PrivateTool, Rule> = {
     // What a confirmed call deleted stays told as a count, as the tool tells a refusal that came after the delete. A
     // confirm's input names each memory by id and the text the user was shown: only the ids stay.
     forget: {
         chat: "requested",
+        holdsPrivateText: (output) => listed(output.deleted) || listed(output.candidates),
         input: (input) => {
             const { memories } = (input ?? {}) as { memories?: unknown };
 
@@ -60,6 +65,7 @@ const RULES: Record<PrivateTool, Rule> = {
     // no text); the facts' text is withheld. The tool takes no input.
     remember: {
         chat: "requested",
+        holdsPrivateText: (output) => listed(output.facts),
         input: () => {
             return {};
         },
@@ -79,6 +85,7 @@ const RULES: Record<PrivateTool, Rule> = {
     // A query can repeat words of an earlier result: it is stored empty.
     searchPastChats: {
         chat: "pastChats",
+        holdsPrivateText: (output) => listed(output.hits),
         input: () => {
             return { query: "" };
         },
@@ -93,16 +100,27 @@ type SavedPart = { input?: unknown; output?: { type?: string; value?: unknown };
 /** The rule of a listed tool's call or result part. */
 const ruleOf = (part: unknown): Rule | undefined => {
     const saved = (part ?? {}) as SavedPart;
-    const listed = BUILTIN_TOOLS_PRIVATE_CHAT_ONLY.find((name) => name === saved.toolName);
+    const tool = BUILTIN_TOOLS_PRIVATE_CHAT_ONLY.find((name) => name === saved.toolName);
 
-    return (saved.type === "tool-call" || saved.type === "tool-result") && listed !== undefined ? RULES[listed] : undefined;
+    return (saved.type === "tool-call" || saved.type === "tool-result") && tool !== undefined ? RULES[tool] : undefined;
 };
 
-/** A call or result as a chat it is no longer private to may store it: its input cut, a result's output its tool's refusal. */
+/**
+ * Whether a result's output may stay as the tool returned it in a chat it is no longer private to: a JSON value that holds
+ * no private text, such as the tool's own refusal (`memory_off`), which keeps its reason. Any other output (an error's text)
+ * is replaced.
+ */
+const outputIsSafe = (saved: SavedPart, rule: Rule): boolean => {
+    const value = saved.output?.type === "json" ? saved.output.value : undefined;
+
+    return typeof value === "object" && value !== null && !rule.holdsPrivateText(value as Record<string, unknown>);
+};
+
+/** A call or result as a chat it is no longer private to may store it: its input cut, an unsafe output its tool's refusal. */
 const withheldPart = (saved: SavedPart, rule: Rule, why: Refusal): SavedPart => {
     const input = rule.input(saved.input);
 
-    if (saved.type === "tool-call") {
+    if (saved.type === "tool-call" || outputIsSafe(saved, rule)) {
         return { ...saved, input };
     }
 
@@ -110,8 +128,6 @@ const withheldPart = (saved: SavedPart, rule: Rule, why: Refusal): SavedPart => 
 };
 
 const contentOf = (entry: { message: { content?: unknown } }): unknown[] => (Array.isArray(entry.message.content) ? entry.message.content : []);
-
-const sameJson = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
 /** Why `chat`'s check refuses the chat now, or `undefined` while it still holds. */
 const chatRefusal = async (
@@ -182,14 +198,13 @@ export const withholdPrivateToolResults = async <M extends { message: { content?
                         return part;
                     }
 
-                    const next = withheldPart(part as SavedPart, rule, why);
+                    const saved = part as SavedPart;
+                    const next = withheldPart(saved, rule, why);
 
-                    // A part already in its withheld form (a result the tool's own check refused, with no input) is left as it is.
-                    if (sameJson(next, part)) {
-                        return part;
+                    // The event marks a result the save replaced: the race between the tool's own check and the save.
+                    if (next.output !== saved.output) {
+                        ctx.log.event("chat.private_tool_result_withheld", { reason: why, threadId, tool: next.toolName ?? "" });
                     }
-
-                    ctx.log.event("chat.private_tool_result_withheld", { part: next.type ?? "", reason: why, threadId, tool: next.toolName ?? "" });
 
                     return next;
                 }),
