@@ -90,11 +90,23 @@ const RULES: Record<PrivateTool, Rule> = {
 
 type SavedPart = { input?: unknown; output?: { type?: string; value?: unknown }; toolCallId?: string; toolName?: string; type?: string };
 
-const ruleOf = (part: unknown, type = "tool-result"): Rule | undefined => {
+/** The rule of a listed tool's call or result part. */
+const ruleOf = (part: unknown): Rule | undefined => {
     const saved = (part ?? {}) as SavedPart;
     const listed = BUILTIN_TOOLS_PRIVATE_CHAT_ONLY.find((name) => name === saved.toolName);
 
-    return saved.type === type && listed !== undefined ? RULES[listed] : undefined;
+    return (saved.type === "tool-call" || saved.type === "tool-result") && listed !== undefined ? RULES[listed] : undefined;
+};
+
+/** A call or result as a chat it is no longer private to may store it: its input cut, a result's output its tool's refusal. */
+const withheldPart = (saved: SavedPart, rule: Rule, why: Refusal): SavedPart => {
+    const input = rule.input(saved.input);
+
+    if (saved.type === "tool-call") {
+        return { ...saved, input };
+    }
+
+    return { ...saved, input, output: { type: "json", value: rule.refusal(saved.output?.type === "json" ? saved.output.value : undefined, why) } };
 };
 
 const contentOf = (entry: { message: { content?: unknown } }): unknown[] => (Array.isArray(entry.message.content) ? entry.message.content : []);
@@ -117,9 +129,10 @@ const chatRefusal = async (
 };
 
 /**
- * `messages` as they may be saved now: a result of a private-chat-only tool in a chat that is no longer `userId`'s alone is
- * replaced by that tool's refusal, and its input, on the result and on the call saved beside it, by a form with no private
- * text. Reads nothing unless a row carries such a result.
+ * `messages` as they may be saved now: in a chat that is no longer the user's alone, a private-chat-only tool's result is
+ * replaced by that tool's refusal, and the input of its calls and results (a call waiting for approval included) by a form
+ * with no private text. `userId` is the run's user; the thread's owner when the save names none. Reads nothing unless a row
+ * carries such a part.
  */
 export const withholdPrivateToolResults = async <M extends { message: { content?: unknown; role?: string } }>(
     ctx: Pick<QueryCtx, "db" | "log" | "now">,
@@ -127,28 +140,34 @@ export const withholdPrivateToolResults = async <M extends { message: { content?
     userId: string | undefined,
     messages: M[],
 ): Promise<M[]> => {
-    const carries = (entry: M): boolean => entry.message.role === "tool" && contentOf(entry).some((part) => ruleOf(part) !== undefined);
+    const carries = (entry: M): boolean => contentOf(entry).some((part) => ruleOf(part) !== undefined);
 
     if (messages.every((entry) => !carries(entry))) {
         return messages;
     }
 
     const thread = await ctx.db.get("threads", threadId);
+    const owner = userId ?? thread?.userId ?? undefined;
+
+    // No user to be private to: every listed part is withheld, and the save is logged as such.
+    if (owner === undefined) {
+        ctx.log.event("chat.private_tool_result_no_owner", { threadId });
+    }
+
     const { now } = ctx;
     const checks = new Map<ChatCheck, Promise<Refusal | undefined>>();
     const refusalOf = async (chat: ChatCheck): Promise<Refusal | undefined> => {
         let check = checks.get(chat);
 
         if (!check) {
-            check = chatRefusal(ctx, chat, thread, userId, now);
+            check = chatRefusal(ctx, chat, thread, owner, now);
             checks.set(chat, check);
         }
 
         return await check;
     };
-    // The calls whose results are withheld, by id: a call saved in the same step carries the same input.
-    const withheld = new Map<string, Rule>();
-    const replaced = await Promise.all(
+
+    return await Promise.all(
         messages.map(async (entry) => {
             if (!carries(entry)) {
                 return entry;
@@ -163,20 +182,14 @@ export const withholdPrivateToolResults = async <M extends { message: { content?
                         return part;
                     }
 
-                    const saved = part as SavedPart;
-                    const stored = saved.output?.type === "json" ? saved.output.value : undefined;
-                    const next = { ...saved, input: rule.input(saved.input), output: { type: "json", value: rule.refusal(stored, why) } };
+                    const next = withheldPart(part as SavedPart, rule, why);
 
-                    if (saved.toolCallId !== undefined) {
-                        withheld.set(saved.toolCallId, rule);
-                    }
-
-                    // A result that already is the refusal (the tool's own check refused) is left as it is.
-                    if (sameJson(next.output.value, stored) && sameJson(next.input, saved.input)) {
+                    // A part already in its withheld form (a result the tool's own check refused, with no input) is left as it is.
+                    if (sameJson(next, part)) {
                         return part;
                     }
 
-                    ctx.log.event("chat.private_tool_result_withheld", { reason: why, threadId, tool: saved.toolName });
+                    ctx.log.event("chat.private_tool_result_withheld", { part: next.type ?? "", reason: why, threadId, tool: next.toolName ?? "" });
 
                     return next;
                 }),
@@ -185,24 +198,4 @@ export const withholdPrivateToolResults = async <M extends { message: { content?
             return { ...entry, message: { ...entry.message, content } };
         }),
     );
-
-    const withheldCall = (part: unknown): Rule | undefined => {
-        const { toolCallId } = (part ?? {}) as SavedPart;
-
-        return ruleOf(part, "tool-call") && toolCallId !== undefined ? withheld.get(toolCallId) : undefined;
-    };
-
-    return replaced.map((entry) => {
-        if (contentOf(entry).every((part) => withheldCall(part) === undefined)) {
-            return entry;
-        }
-
-        const content = contentOf(entry).map((part) => {
-            const rule = withheldCall(part);
-
-            return rule ? { ...(part as SavedPart), input: rule.input((part as SavedPart).input) } : part;
-        });
-
-        return { ...entry, message: { ...entry.message, content } };
-    });
 };

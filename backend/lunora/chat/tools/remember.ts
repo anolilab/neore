@@ -6,17 +6,25 @@ import type { ToolCtx as ToolContext } from "../../agent/client";
 import { createTool } from "../../agent/client";
 import { servesUser } from "../../lib/shard-context";
 import type { AskedRefusal } from "../../memory/extract";
+import type { RequestedRefusal } from "../../memory/functions";
 import type { RememberResult, RememberStatus } from "../../memory/remember";
 import { WITHHELD_REASON_NOTES } from "../lib/person-tools";
 import toonEncodeOutput from "./toon-encode";
+
+/** Why a request was refused or stopped part-way, as both notes word it. */
+const STOP_REASONS: Record<RequestedRefusal, string> = {
+    memory_off: "the user has memory turned off",
+    not_private: "facts are remembered only in a chat that is the user's alone (not shared, temporary, locked or run by an agent)",
+    not_your_words: "only a message the user just typed in this chat can be remembered, not a regenerated, forwarded or attached one",
+};
 
 /** What the model is told for each outcome, so it never reports a save that did not happen. */
 const NOTES: Record<RememberStatus, string> = {
     already_known: "Already in memory: it was confirmed, nothing new was saved.",
     already_requested: "This message was already handled by an earlier call; nothing more was saved.",
-    memory_off: "Nothing was saved: the user has memory turned off. They can turn it on in Settings → Personalization.",
-    not_private: "Nothing was saved: facts are remembered only in a chat that is the user's alone (not shared, temporary, locked or run by an agent).",
-    not_your_words: "Nothing was saved: only a message the user just typed in this chat can be remembered, not a regenerated, forwarded or attached one.",
+    memory_off: `Nothing was saved: ${STOP_REASONS.memory_off}. They can turn it on in Settings → Personalization.`,
+    not_private: `Nothing was saved: ${STOP_REASONS.not_private}.`,
+    not_your_words: `Nothing was saved: ${STOP_REASONS.not_your_words}.`,
     nothing_asked:
         "No fact the user asked to remember was found in the message that started this reply, or memory does not keep it; facts listed were learned from it as usual. A request they sent while you were replying is not read: ask them to send it as a new message.",
     private_marker: "Nothing was saved: the user's message carries a privacy marker.",
@@ -51,12 +59,12 @@ const noteOf = (output: RememberResult): string => {
     }
 
     // A request stopped part-way: what is listed was written, nothing after it.
-    // Beside a count, the stop's own note ("Nothing was saved: …") would contradict it: what stopped it is the reason given above.
+    // Beside a count, the stop's own note ("Nothing was saved: …") would contradict it, so only its reason is given.
     if (output.stopped !== undefined) {
         parts.push(
             output.savedCount === undefined
                 ? `Then it stopped, and nothing more was saved: ${NOTES[output.stopped]}`
-                : "Then it stopped, and nothing more was saved.",
+                : `Then it stopped, and nothing more was saved: ${STOP_REASONS[output.stopped]}.`,
         );
     }
 

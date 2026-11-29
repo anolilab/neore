@@ -264,7 +264,9 @@ describe("private-chat-only tool results at save time", () => {
             expect(note).toContain("1 facts from the user's message are in memory");
             expect(note).toContain("about their health");
             expect(note).toContain("No memory text is shown, because the chat was shared with someone else.");
-            expect(note).toContain("Then it stopped, and nothing more was saved.");
+            expect(note).toContain(
+                "Then it stopped, and nothing more was saved: facts are remembered only in a chat that is the user's alone (not shared, temporary, locked or run by an agent).",
+            );
             expect(note).not.toContain("Nothing was saved");
             expect(note).not.toMatch(MEMORY_TEXT);
         } finally {
@@ -291,6 +293,57 @@ describe("private-chat-only tool results at save time", () => {
             expect(callRow).toMatchObject([{ input: { query: "" } }]);
             expect(resultRow).toMatchObject([{ input: { query: "" }, output: { value: { hits: [], unavailable: "not_private" } } }]);
             expect(JSON.stringify([callRow, resultRow])).not.toMatch(SEARCH_TEXT);
+        } finally {
+            harness.close();
+        }
+    });
+    it("stores an approved forget's real result in a still-private chat when the save names no user, and logs no withheld part", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            const threadId = await setUp(harness);
+            const input = { memories: [{ id: "m1", text: "User lives in Berlin" }] };
+            const result = { ...resultPart("forget", { deleted: ["User lives in Berlin"], status: "deleted" }), input };
+            const { events, stored } = await harness.run(async (ctx: any) => {
+                const event = vi.spyOn(ctx.log, "event");
+                // As an approval's save writes it: the result alone, and no user named.
+                const { messages } = await addMessagesHandler(ctx, { messages: [{ message: { content: [result], role: "tool" } }], threadId } as never);
+
+                return { events: event.mock.calls.map(([name]) => name), stored: (messages[0] as { message: { content: unknown[] } }).message.content };
+            });
+
+            expect(stored).toStrictEqual([result]);
+            expect(events).not.toContain("chat.private_tool_result_withheld");
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("cuts the input of a forget call waiting for approval in a shared chat, and leaves it in a private one", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            const input = { memories: [{ id: "m1", text: "User lives in Berlin" }] };
+            const call = { input, toolCallId: "call-forget", toolName: "forget", type: "tool-call" };
+            const saveCall = async (threadId: string) =>
+                await harness.run(async (ctx: any) => {
+                    const { messages } = await addMessagesHandler(ctx, {
+                        messages: [{ message: { content: [call], role: "assistant" } }],
+                        threadId,
+                        userId: OWNER,
+                    } as never);
+
+                    return (messages[0] as { message: { content: unknown[] } }).message.content;
+                });
+
+            const privateId = await setUp(harness);
+
+            expect(await saveCall(privateId)).toStrictEqual([call]);
+
+            const shared = await saveCall(await sharedThread(harness));
+
+            expect(shared).toMatchObject([{ input: { memories: [{ id: "m1" }] }, toolCallId: "call-forget", type: "tool-call" }]);
+            expect(JSON.stringify(shared)).not.toMatch(MEMORY_TEXT);
         } finally {
             harness.close();
         }

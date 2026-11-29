@@ -35,7 +35,7 @@ Paths are relative to `backend/lunora/`.
   `remember` or `forget` result (`chat/lib/private-tool-results.ts`): in a chat shared or locked after the tool's own
   checks, the stored result is `not_private` with no memory text, and what was already written or deleted is told as a
   count (`savedCount`, `deletedCount`) with the reason (`withheldBecause`: locked, shared, or no longer the user's alone).
-  The call's stored input is cut too, on the result and on the call saved beside it: `forget` keeps only the memory ids,
+  The call's stored input is cut too, on the result and on any call to the tool (one waiting for approval included): `forget` keeps only the memory ids,
   `remember` has none. Only what is stored changes, the result and the input: the writes themselves stand.
 - Fresh unless a row under the prompt carries another non-empty `replyId` (another run's reply: a regenerate, or an
   agent-written prompt that was answered). A row with none is the reply's own (its pending row, approval
