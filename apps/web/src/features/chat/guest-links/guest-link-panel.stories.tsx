@@ -6,7 +6,7 @@ import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import { GUEST_NOTES, guestLinksFixtures } from "@/storybook/fixtures/guest-links";
 import { userFixtures } from "@/storybook/fixtures/user";
 import { lunora, lunoraAnswered, lunoraError, lunoraHandlers, lunoraIdle, lunoraPending } from "@/storybook/lunora";
-import { pressable } from "@/storybook/play";
+import { exitAnimationEnded, pressable } from "@/storybook/play";
 
 import GuestLinkPanel from "./guest-link-panel";
 import useGuestLinkRevoke from "./use-guest-link-revoke";
@@ -143,7 +143,11 @@ export const RevokeDeclined: Story = {
     play: async ({ canvas }) => {
         revokeCalled.mockClear();
         await userEvent.click(await pressable(canvas, "Revoke link"));
+
+        const dialog = await screen.findByRole("alertdialog");
+
         await userEvent.click(await pressable(screen, "Cancel"));
+        await exitAnimationEnded(dialog);
         await waitFor(async () => {
             await expect(screen.queryByRole("alertdialog")).toBeNull();
         });
