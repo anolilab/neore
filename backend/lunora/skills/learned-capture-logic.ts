@@ -32,9 +32,15 @@ const builtIns = (): ReadonlySet<string> => {
     return builtInNames;
 };
 
-/** What the drafter is told a tool was: a built-in by its name, any other only by its kind. */
+/** The kinds a tool that is no built-in is reduced to. */
+const OTHER_KINDS = new Set(["device", "mcp", "other"]);
+
+/**
+ * What the drafter is told a tool was: a built-in by its name, any other only by its kind. A kind maps to itself, so steps
+ * from `toolStepsOf` keep theirs when the job maps them again.
+ */
 export const toolKind = (runtimeName: string): string => {
-    if (builtIns().has(runtimeName)) {
+    if (builtIns().has(runtimeName) || OTHER_KINDS.has(runtimeName)) {
         return runtimeName;
     }
 
@@ -53,6 +59,7 @@ export const toolKind = (runtimeName: string): string => {
 /** A saved message's content parts, as far as the step summary reads them. */
 interface ContentPart {
     output?: { type?: string };
+    preliminary?: boolean;
     toolName?: unknown;
     type?: unknown;
 }
@@ -74,7 +81,8 @@ export const toolStepsOf = (savedMessages: ReadonlyArray<{ message?: { content?:
         }
 
         for (const part of content as ContentPart[]) {
-            if (part.type !== "tool-result" || typeof part.toolName !== "string") {
+            // An interim result is followed by the call's final one: the step is counted once, by its outcome.
+            if (part.type !== "tool-result" || typeof part.toolName !== "string" || part.preliminary === true) {
                 continue;
             }
 

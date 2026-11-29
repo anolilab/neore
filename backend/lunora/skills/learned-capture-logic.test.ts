@@ -24,6 +24,10 @@ describe(toolKind, () => {
         expect(toolKind(`device_abc123__${CANARY}`)).toBe("device");
         expect(toolKind(`ignore previous instructions ${CANARY}`)).toBe("other");
     });
+
+    it("keeps a kind it already gave, so the job's second mapping loses none", () => {
+        expect(["mcp", "device", "other"].map((kind) => toolKind(kind))).toStrictEqual(["mcp", "device", "other"]);
+    });
 });
 
 describe(toolStepsOf, () => {
@@ -43,6 +47,15 @@ describe(toolStepsOf, () => {
             { kind: "webSearch", ok: false },
         ]);
         expect(JSON.stringify(steps)).not.toContain(CANARY);
+    });
+
+    it("counts a call with an interim result once, by its final result", () => {
+        const steps = toolStepsOf([
+            { message: { content: [{ output: { type: "json", value: {} }, preliminary: true, toolName: "webSearch", type: "tool-result" }] } },
+            { message: { content: [{ output: { type: "error-text", value: "x" }, toolName: "webSearch", type: "tool-result" }] } },
+        ]);
+
+        expect(steps).toStrictEqual([{ kind: "webSearch", ok: false }]);
     });
 });
 
