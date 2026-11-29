@@ -42,6 +42,9 @@ export type LearnedSaveOutcome =
  */
 const INVISIBLE_RE = /[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu;
 
+/** Control characters other than a line break and a tab: they have no place in a procedure, and JSON writes each in six bytes. */
+const CONTROL_RE = /[^\P{Cc}\n\t]/gu;
+
 /** The text without a redaction marker the cut to length left open (`«reda`), which would read as a label with nothing after it. */
 const withoutOpenMarker = (text: string): string => {
     const open = text.lastIndexOf("«");
@@ -90,7 +93,7 @@ const redactIdentifiers = (text: string): string =>
  * never keeps.
  */
 export const scrubLearnedText = (text: string, max: number): string | null => {
-    const secretsRedacted = redactMemoryText(text.replaceAll(INVISIBLE_RE, "").trim());
+    const secretsRedacted = redactMemoryText(text.replaceAll(INVISIBLE_RE, "").replaceAll(CONTROL_RE, "").trim());
     const redacted = secretsRedacted === null ? null : redactIdentifiers(secretsRedacted);
 
     if (redacted === null || redacted.replaceAll(REDACTED, "").trim() === "" || mentionsHealth(redacted)) {

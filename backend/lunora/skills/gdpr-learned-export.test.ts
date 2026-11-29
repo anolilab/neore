@@ -5,7 +5,8 @@
 import { describe, expect, it } from "vitest";
 
 import { browserExportPrefix } from "../browser/export-pages";
-import { learnedSkillsExportKey, storeLearnedSkillsExport } from "./gdpr";
+import { LEARNED_SKILLS_EXPORT_MAX_BYTES, learnedSkillsExportKey, storeLearnedSkillsExport } from "./gdpr";
+import { LEARNED_LIMITS, scrubLearnedText } from "./learned";
 
 type Handler = { handler: (ctx: unknown, args: unknown) => Promise<unknown> };
 
@@ -60,5 +61,36 @@ describe("storeLearnedSkillsExport", () => {
 
         await expect(store(ctx, learnedSkillsExportKey(browserExportPrefix("user-other", RUN)))).rejects.toThrow("own export prefix");
         expect([...objects.keys()]).toStrictEqual([]);
+    });
+});
+
+describe("the stored section's size", () => {
+    it("holds every procedure the caps allow at their longest fields, in characters JSON writes longest", () => {
+        // A character of three UTF-8 bytes in every place, after the scrub, at every field's limit: the worst a row can be.
+        const field = (max: number): string => scrubLearnedText("\u{20AC}".repeat(max), max) ?? "";
+        const row = {
+            _creationTime: 1,
+            _id: "x".repeat(32),
+            createdAt: 1,
+            lastUsedAt: 1,
+            source: { at: 1, messageId: "m".repeat(32), threadId: "t".repeat(32) },
+            status: "archived",
+            steps: field(LEARNED_LIMITS.steps),
+            title: field(LEARNED_LIMITS.title),
+            updatedAt: 1,
+            useCount: 1,
+            userId: "u".repeat(32),
+            version: 1,
+            whenToUse: field(LEARNED_LIMITS.whenToUse),
+        };
+        const rows = Array.from({ length: LEARNED_LIMITS.activePerUser + LEARNED_LIMITS.archivedPerUser }, (_, index) => {
+            return { ...row, version: index };
+        });
+
+        expect(new TextEncoder().encode(JSON.stringify(rows)).length).toBeLessThan(LEARNED_SKILLS_EXPORT_MAX_BYTES);
+    });
+
+    it("never stores a control character, which JSON would write in six bytes", () => {
+        expect(scrubLearnedText("Run\u{1}\u{1} the tests\n\tthen push", 200)).toBe("Run the tests\n\tthen push");
     });
 });

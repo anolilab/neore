@@ -95,8 +95,12 @@ export const eraseSkillsForUser = async (ctx: MutationCtx, userId: string): Prom
 /** Where a run's learned procedures are stored for the export file: under its browser prefix, deleted with the browser pages. */
 export const learnedSkillsExportKey = (prefix: string): string => `${prefix}learned-skills.json`;
 
-/** The most the stored section can be: the caps' 300 rows at their longest fields, with room. */
-const LEARNED_SKILLS_EXPORT_MAX_BYTES = 4 * 1024 * 1024;
+/**
+ * The most the stored section can be. The caps keep 300 rows (`LEARNED_LIMITS`), each at most 4,280 UTF-16 units of text.
+ * A unit is at most 3 bytes in UTF-8 and in JSON (a quote, a backslash and a line break escape to 2; other control
+ * characters are scrubbed away), so the text is under 4 MB; the rest of a row is a few hundred bytes. Twice that, for room.
+ */
+export const LEARNED_SKILLS_EXPORT_MAX_BYTES = 8 * 1024 * 1024;
 
 /**
  * The user's learned procedures stored at `key` for the export file (`gdpr/steps.ts#generateExportFile`): at the caps they can
