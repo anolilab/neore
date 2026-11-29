@@ -243,14 +243,14 @@ describe("a secret in the paste", () => {
         expect(sanitizeImportedFacts([{ memory: line, type: "context" }])).toStrictEqual([]);
     });
 
-    it("is redacted whole when its quoted value spans lines, and the lines around it are kept", () => {
+    it("is redacted whole when its quoted value spans lines, up to the next blank line, and the lines around it are kept", () => {
         expect.assertions(1);
 
         const value = ["alpha", "\n", "mycontinuation", "looksfine"].join("");
 
-        expect(splitImportedText(`The user lives in Lisbon\nDB_PASSWORD="${value}"\nThe user likes "green" tea`).lines).toStrictEqual([
+        expect(splitImportedText(`The user lives in Lisbon\nDB_PASSWORD="${value}"\nThe user likes "green" tea\n\nThe user runs`).lines).toStrictEqual([
             "The user lives in Lisbon",
-            'The user likes "green" tea',
+            "The user runs",
         ]);
     });
 
@@ -259,11 +259,11 @@ describe("a secret in the paste", () => {
 
         const label = ["DB_", "PASSWORD="].join("");
 
-        expect(splitImportedText(`The user lives in Lisbon\n${label}\nalpha beta gamma\nThe user likes tea`).lines).toStrictEqual([
+        expect(splitImportedText(`The user lives in Lisbon\n${label}\nalpha beta gamma\n\nThe user likes tea`).lines).toStrictEqual([
             "The user lives in Lisbon",
             "The user likes tea",
         ]);
-        expect(splitImportedText(`${label}"alpha\u{2028}beta gamma"\u{2028}The user likes tea`).lines).toStrictEqual(["The user likes tea"]);
+        expect(splitImportedText(`${label}"alpha\u{2028}beta gamma"\u{2028}\u{2028}The user likes tea`).lines).toStrictEqual(["The user likes tea"]);
     });
 
     it("is redacted when an invisible character splits its label, and a line without one keeps its joiners", () => {
