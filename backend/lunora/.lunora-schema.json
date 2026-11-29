@@ -14988,6 +14988,39 @@
           "unique": false,
           "refined": true
         },
+        "bookedRefunds": {
+          "kind": "array",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "of": {
+            "kind": "object",
+            "nullable": false,
+            "optional": false,
+            "unique": false,
+            "fields": {
+              "dispute": {
+                "kind": "boolean",
+                "nullable": false,
+                "optional": true,
+                "unique": false
+              },
+              "id": {
+                "kind": "string",
+                "nullable": false,
+                "optional": false,
+                "unique": false
+              },
+              "minor": {
+                "kind": "number",
+                "nullable": false,
+                "optional": false,
+                "unique": false,
+                "refined": true
+              }
+            }
+          }
+        },
         "capturedMinor": {
           "kind": "number",
           "nullable": false,
@@ -15006,6 +15039,13 @@
           "nullable": false,
           "optional": false,
           "unique": false
+        },
+        "disputedMinor": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "refined": true
         },
         "provider": {
           "kind": "string",
