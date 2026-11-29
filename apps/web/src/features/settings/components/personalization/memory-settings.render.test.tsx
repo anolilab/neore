@@ -24,7 +24,7 @@ const harness = vi.hoisted(() => {
 });
 
 const toast = vi.hoisted(() => {
-    return { error: vi.fn(), success: vi.fn() };
+    return { dismiss: vi.fn(), error: vi.fn((_message: string, _options?: unknown) => "toast-id"), success: vi.fn() };
 });
 
 vi.mock("@lingui/react/macro", () => {
@@ -488,5 +488,32 @@ describe("erasing retired memories", () => {
             {},
             { cursor: undefined },
         ]);
+    });
+
+    it("leaves an earlier stop's Try again inert once a later erase finished, and dismisses its toast", async () => {
+        harness.stats = { ...harness.stats, retired: 1 };
+        harness.erase.mockResolvedValueOnce({ cursor: "old-stop", deleted: 0, done: false, left: 1 });
+        renderSettings();
+
+        fireEvent.click(await screen.findByRole("button", { name: "Erase Retired Memories" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Erase" }));
+
+        await waitFor(() => {
+            expect(toast.error).toHaveBeenCalledTimes(1);
+        });
+
+        // A second erase, from the button, finishes.
+        fireEvent.click(await screen.findByRole("button", { name: "Erase Retired Memories" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Erase" }));
+
+        await waitFor(() => {
+            expect(toast.success).toHaveBeenCalledTimes(1);
+        });
+        expect(toast.dismiss).toHaveBeenCalledWith("toast-id");
+
+        // The first stop's toast, pressed now, starts nothing.
+        (toast.error.mock.calls[0] as [string, { action: { onClick: () => void } }])[1].action.onClick();
+
+        expect(harness.erase).toHaveBeenCalledTimes(2);
     });
 });

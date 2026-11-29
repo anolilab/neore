@@ -72,9 +72,12 @@ const formatRelativeTime = (timestamp: number | undefined, t: ReturnType<typeof 
     return t`${days}d ago`;
 };
 
-/** Runs `run` unless a request it guards is still in flight (`running`). */
-const unlessRunning = (running: { current: boolean }, run: () => void): void => {
-    if (!running.current) {
+/**
+ * Runs `run` unless a request it guards is still in flight (`running`), or, for a toast's "Try again", unless another
+ * request began since the toast was shown (`since`: the count of requests then, and the count now).
+ */
+const unlessRunning = (running: { current: boolean }, run: () => void, since?: { runs: { current: number }; seen: number }): void => {
+    if (!running.current && (since === undefined || since.runs.current === since.seen)) {
         run();
     }
 };
@@ -225,6 +228,10 @@ const MemorySettings: FC = () => {
     const erasing = useRef(false);
     // The cursor the last erase failed from: a second failure in a row from it drops it (`onError`).
     const failedFrom = useRef<string | undefined>(undefined);
+    // Erases begun: a toast's "Try again" acts only while none began after it, so a toast left from an earlier erase never
+    // starts a new one, unconfirmed, after a later erase. The toasts of a stopped erase, dismissed once one is done.
+    const eraseRuns = useRef(0);
+    const stoppedToasts = useRef<(number | string)[]>([]);
 
     // Erase retired memories: every retired row, the ones the retired list hides included (sources of a summary deleted
     // before sources pointed at their summary), each removed as a delete removes it. Current memories stay.
@@ -233,6 +240,7 @@ const MemorySettings: FC = () => {
         networkMode: "always",
         onMutate: () => {
             erasing.current = true;
+            eraseRuns.current += 1;
         },
         // Earlier writes of the call may have committed: the page reads again, and a retry goes on from the same place,
         // unless it failed from there twice in a row. Then the next erase starts from the first row, whose pass to the end
@@ -249,9 +257,13 @@ const MemorySettings: FC = () => {
                 setEraseFrom(undefined);
             }
 
-            toast.error(t`Failed to erase retired memories`, {
-                action: { label: t`Try again`, onClick: () => unlessRunning(erasing, () => eraseRetired(retry)) },
-            });
+            const seen = eraseRuns.current;
+
+            stoppedToasts.current.push(
+                toast.error(t`Failed to erase retired memories`, {
+                    action: { label: t`Try again`, onClick: () => unlessRunning(erasing, () => eraseRetired(retry), { runs: eraseRuns, seen }) },
+                }),
+            );
         },
         onSettled: () => {
             erasing.current = false;
@@ -264,6 +276,12 @@ const MemorySettings: FC = () => {
                 const count = result.deleted;
 
                 setEraseFrom(undefined);
+
+                for (const id of stoppedToasts.current) {
+                    toast.dismiss(id);
+                }
+
+                stoppedToasts.current = [];
                 toast.success(t`Erased ${count} retired memories`);
 
                 return;
@@ -272,9 +290,14 @@ const MemorySettings: FC = () => {
             const from = result.cursor ?? undefined;
 
             setEraseFrom(from);
-            toast.error(t`Failed to erase retired memories`, {
-                action: { label: t`Try again`, onClick: () => unlessRunning(erasing, () => eraseRetired({ cursor: from })) },
-            });
+
+            const seen = eraseRuns.current;
+
+            stoppedToasts.current.push(
+                toast.error(t`Failed to erase retired memories`, {
+                    action: { label: t`Try again`, onClick: () => unlessRunning(erasing, () => eraseRetired({ cursor: from }), { runs: eraseRuns, seen }) },
+                }),
+            );
         },
         retry: 0,
     });

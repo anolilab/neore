@@ -57,7 +57,7 @@ How a memory stops being current, and how the person brings it back (`backend/lu
   from the first row, as Clear all does, until the index has none or a whole pass from the first row erased nothing.
   Each index read counts as a write against the limits, and one that fails never counts as done. Stopped early, it returns `left` from that index and a `cursor`;
   settings keeps the cursor (component state, not across a reload) for "Try again", for a retry whose own call failed,
-  and for the next press of the button, and drops it once an erase is done, or after two failures in a row from it (the next erase starts from the first row). One erase runs at a time: a "Try again" pressed while one runs does nothing.
+  and for the next press of the button, and drops it once an erase is done, or after two failures in a row from it (the next erase starts from the first row). One erase runs at a time: a "Try again" pressed while one runs does nothing. A toast's "Try again" acts only while no erase began after it, and the toasts of a stopped erase are dismissed once one is done.
 - Settings offers it while `getMemoryStats.retired`, read from the same index up to 2,000 rows, is above zero, and when
   the stats could not be read. The confirmation names the count, with a trailing "+" when either stats read stopped at
   its cap (`capped`), and no number only when the stats failed.
