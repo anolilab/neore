@@ -110,6 +110,8 @@ describe(unwrapImportLine, () => {
                 "*The user likes tea*",
                 "*- The user likes tea*",
                 "- *The user likes tea*",
+                "*Coffee* in the morning, *tea* at night",
+                "*Coffee* in the morning, *tea*",
             ].map((line) => unwrapImportLine(line)),
         ).toStrictEqual([
             "-v is the user's preferred flag",
@@ -121,6 +123,9 @@ describe(unwrapImportLine, () => {
             "The user likes tea",
             "The user likes tea",
             "The user likes tea",
+            // Two starred words are no wrapper: the line keeps both.
+            "*Coffee* in the morning, *tea* at night",
+            "*Coffee* in the morning, *tea*",
         ]);
         expect(splitImportedText("`- The user likes tea`\nThe user likes tea")).toStrictEqual({ cut: 0, dropped: 0, lines: ["The user likes tea"] });
     });

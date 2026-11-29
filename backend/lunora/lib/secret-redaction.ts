@@ -731,11 +731,12 @@ export const readingWithout = (text: string, pattern: RegExp): { at: number[]; v
 };
 
 /**
- * The quotes a value has open: the parity of `"` and `'`, and, for a value opened by a typographic quote, how many of
- * its openers its closers have not yet matched. Counting every quote, not matching the first one, is what keeps a
- * second label's opening quote (`A_TOKEN="one B_PASSWORD="abc`) from reading as the first value's close.
+ * The quotes a value has open, of the kind that opened it alone: `"`, `'`, or a typographic pair (`„…“`). Counting
+ * every quote of that kind, not matching the first one, is what keeps a second label's opening quote
+ * (`A_TOKEN="one B_PASSWORD="abc`) from reading as the first value's close; other kinds (an apostrophe after a
+ * double-quoted value) never keep it open.
  */
-type OpenQuotes = { balance: number; closers: string; double: boolean; opener: string; single: boolean };
+type OpenQuotes = { closers: string; open: number; opener: string };
 
 type ContinuingValue = { quotes: OpenQuotes | undefined; start: number };
 
@@ -744,46 +745,25 @@ const countQuotes = (text: string, quotes: OpenQuotes): OpenQuotes => {
     for (let index = 0; index < text.length; index += 1) {
         const char = text[index] as string;
 
-        switch (char) {
-            case '"': {
-                quotes.double = !quotes.double;
-                break;
-            }
-            case "'": {
-                quotes.single = !quotes.single;
-                break;
-            }
-            case "\\": {
-                index += 1;
-                break;
-            }
-            default: {
-                if (quotes.closers.includes(char)) {
-                    quotes.balance = Math.max(0, quotes.balance - 1);
-                } else if (char === quotes.opener) {
-                    quotes.balance += 1;
-                }
-            }
+        if (char === "\\") {
+            index += 1;
+        } else if (quotes.open > 0 && quotes.closers.includes(char)) {
+            quotes.open -= 1;
+        } else if (char === quotes.opener) {
+            quotes.open += 1;
         }
     }
 
     return quotes;
 };
 
-const isOpen = ({ balance, double, single }: OpenQuotes): boolean => double || single || balance > 0;
+const isOpen = ({ open }: OpenQuotes): boolean => open > 0;
 
-/** The quotes `text` leaves open, read from its first character, a quote (`"`, `'` or a typographic one). */
+/** The quotes `text` leaves open, read from its first character, the quote that opens the value. */
 const quotesOf = (text: string): OpenQuotes => {
     const opener = text[0] ?? "";
-    const typographic = opener !== '"' && opener !== "'";
 
-    return countQuotes(text, {
-        balance: 0,
-        closers: typographic ? (QUOTE_CLOSERS.get(opener) ?? "") : "",
-        double: false,
-        opener: typographic ? opener : "",
-        single: false,
-    });
+    return countQuotes(text, { closers: QUOTE_CLOSERS.get(opener) ?? "", open: 0, opener });
 };
 
 /**
@@ -806,6 +786,9 @@ export const continuingValue = (line: string): ContinuingValue | undefined => {
 
     return last !== undefined && line.slice(last).trim() === "" ? { quotes: undefined, start: last } : undefined;
 };
+
+/** Leading space and a list marker before a value on the next line (`- "alpha`), read past to find its quote. */
+const LIST_PREFIX = /^\s*(?:(?:[-*+•·–>#]+|\d{1,3}[.)])\s+)?/u;
 
 const viewOf = (line: string | undefined): string => line?.replaceAll(EMPHASIS_AND_INVISIBLE, "") ?? "";
 
@@ -836,7 +819,7 @@ const valueEnd = (lines: ReadonlyArray<string>, from: number, value: ContinuingV
             return valueEnd(lines, index + 1, own);
         }
 
-        const start = next.length - next.trimStart().length;
+        const start = LIST_PREFIX.exec(next)?.[0].length ?? 0;
 
         quotes = QUOTE_CLOSERS.has(next[start] ?? "") ? quotesOf(next.slice(start)) : undefined;
 

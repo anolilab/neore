@@ -48,7 +48,7 @@
   facts (`redactMemoryFacts`, before embedding), extraction revisions (planned redacted, and `reviseExtractedMemory`
   again), reflection ops (`redactReflectionOps`), import lines (redacted before the cut to length, again after
   cleaning and after the cut, so preview and save agree; a secret whose value runs past its label's line, empty or quoted,
-  is redacted before the paste is read line by line, `redactMultilineSecrets`: an empty value takes the next non-blank line, a quoted value runs while any quote counted since its label is open, or past 20 lines to the next blank line, every line removed counted as dropped; a label split by an invisible character is read without it, the text around the redacted span keeping its invisible characters) and merged texts, the manual edit (a text that is only a secret is refused),
+  is redacted before the paste is read line by line, `redactMultilineSecrets`: an empty value takes the next non-blank line, a quoted value runs while a quote of the kind that opened it, counted since its label, is open, or past 20 lines to the next blank line, every line removed counted as dropped; a label split by an invisible character is read without it, the text around the redacted span keeping its invisible characters) and merged texts, the manual edit (a text that is only a secret is refused),
   and `insertMemory` / `saveImportedMemoryBatch` / `updateMemoryInternal` / `applyReflectionOps` as the backstop.
   Confirmations write no memory text; one may add a quote that passed `evidenceQuote` to a row that has none. A fact
   that is nothing but a secret is dropped (`redactMemoryText` returns `null`), never saved as `«redacted»`:

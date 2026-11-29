@@ -341,6 +341,16 @@ describe(redactMultilineSecrets, () => {
         expect(redactMultilineSecrets([LABEL, join("hunter", "2"), FACT])).toStrictEqual([`${LABEL}${REDACTED}`, FACT]); // secret-scanner:allow
     });
 
+    it("counts only the kind of quote that opened the value, so an apostrophe after it keeps nothing open", () => {
+        const lines = ['API_KEY="abc" (it\'s the old one)', FACT, "The user runs on Sundays"];
+
+        expect(redactMultilineSecrets(lines)).toStrictEqual(lines);
+    });
+
+    it("reads past a list marker before a value on the next line, and follows the value from its quote", () => {
+        expect(redactMultilineSecrets([LABEL, '- "alpha', "beta gamma", 'delta"', FACT])).toStrictEqual([`${LABEL}${REDACTED}`, FACT]);
+    });
+
     it("leaves the lines after a value that closes on its own line, a stray quote after it included", () => {
         const lines = ['Wifi password: "guest"!', FACT, 'The user buys 27" monitors']; // secret-scanner:allow
 

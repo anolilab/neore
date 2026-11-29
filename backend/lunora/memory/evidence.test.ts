@@ -337,6 +337,7 @@ describe(factEvidence, () => {
         const ordinary = [
             "I love anti-aging creams",
             "I prefer e-mail",
+            "I had a check-up",
             "I care about well-being",
             "a follow-up with co-workers",
             "state-of-the-art T-shirts",

@@ -337,6 +337,7 @@ describe("parseMemoryFile: text", () => {
         // A closing line that opens another value, and a value that closes on its own line, the line after kept.
         expect(refusal(["DB_TOKEN='alpha\nomega' DB_PASS", 'WORD="start\nend"'].join(""), "text")).toMatchObject({ code: "secret_continues" }); // secret-scanner:allow
         expect(refusal('DB_TOKEN="alpha"\nThe user likes tea', "text")).toBeUndefined();
+        expect(refusal('API_KEY="abc" (it\'s the old one)\nThe user likes tea', "text")).toBeUndefined();
     });
 
     it("strips a list prefix inside emphasis, so the line counts as a repeat of the plain one", () => {

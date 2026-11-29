@@ -81,8 +81,8 @@ export interface ImportedFact {
  * (`•The user…`) needs none.
  */
 const LINE_PREFIX_RE = /^(?:(?:[-*+]+(?=\s)|[•·–>#]+|\d{1,3}[.)](?=\s)|\[[ x]\])\s*)+/iu; // eslint-disable-line sonarjs/regex-complexity -- one alternative per list marker a paste carries
-/** A line wrapped in single-star emphasis: `*The user likes tea*`. */
-const STAR_WRAP_RE = /^\*(?=\S)(.*\S)\*$/u;
+/** A line wrapped in one single-star emphasis, with no other star inside: `*The user likes tea*`, not `*Coffee* and *tea*`. */
+const STAR_WRAP_RE = /^\*(?=\S)([^*]*[^\s*])\*$/u;
 /** A forged data tag of the labelling or the belief-revision prompt: removed so it cannot close the block it sits in. */
 const DATA_TAG_RE = /<\/?(?:pasted_memories|existing_memory|new_fact)\b[^>]*>?/giu;
 const EMPHASIS_RE = /\*\*|__|`/g;
