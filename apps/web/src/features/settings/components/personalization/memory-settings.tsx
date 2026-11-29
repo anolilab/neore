@@ -71,6 +71,61 @@ const formatRelativeTime = (timestamp: number | undefined, t: ReturnType<typeof 
     return t`${days}d ago`;
 };
 
+interface ClearAllDialogProps {
+    busy: boolean;
+    clearable: { total: number | string };
+    /** False when the stats could not be read: the confirmation names no count. */
+    countKnown: boolean;
+    onConfirm: () => void;
+    /** Whether anything is stored: only then is Clear all offered. */
+    visible: boolean;
+}
+
+/**
+ * Clear all and its confirmation. The dialog stays mounted and only its trigger hides when nothing is stored; a
+ * confirmation open then is closed, so it never comes back on its own when something is stored again.
+ */
+const ClearAllDialog: FC<ClearAllDialogProps> = ({ busy, clearable, countKnown, onConfirm, visible }) => {
+    const { t } = useLingui();
+    // Its action is not a close button, so confirming closes it here.
+    const [open, setOpen] = useState(false);
+
+    if (open && !visible) {
+        setOpen(false);
+    }
+
+    return (
+        <AlertDialog onOpenChange={setOpen} open={open && visible}>
+            {/* Base UI composes via `render`, not Radix's `asChild`. Hidden, not removed: the dialog keeps its trigger. */}
+            <AlertDialogTrigger render={<Button disabled={busy} hidden={!visible} size="sm" variant="destructive" />}>
+                <Trash2Icon aria-hidden="true" className="mr-2 h-4 w-4" />
+                {t`Clear All Memories`}
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+                <AlertDialogHeader>
+                    <AlertDialogTitle>{t`Clear all memories?`}</AlertDialogTitle>
+                    <AlertDialogDescription>
+                        {countKnown
+                            ? t`This will permanently delete all ${clearable.total} memories and their daily digests. The AI will start learning fresh from your next conversation.`
+                            : t`This will permanently delete all memories and their daily digests. The AI will start learning fresh from your next conversation.`}
+                    </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                    <AlertDialogCancel>{t`Cancel`}</AlertDialogCancel>
+                    <AlertDialogAction
+                        onClick={() => {
+                            setOpen(false);
+                            onConfirm();
+                        }}
+                    >
+                        {t`Delete All`}
+                    </AlertDialogAction>
+                </AlertDialogFooter>
+            </AlertDialogContent>
+        </AlertDialog>
+    );
+};
+
 const MemorySettings: FC = () => {
     const { t } = useLingui();
     const crpc = useCRPC();
@@ -79,8 +134,6 @@ const MemorySettings: FC = () => {
     const typeLabels = useMemoryTypeLabels();
     const filterLabelId = useId();
     const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
-    // The Clear all confirmation: its action is not a close button, so confirming closes it here.
-    const [confirmClear, setConfirmClear] = useState(false);
 
     // OPT-IN: absent means off, matching the backend's `isMemoryEnabled`.
     const memoryEnabled = userSettings?.memoryEnabled ?? false;
@@ -203,36 +256,7 @@ const MemorySettings: FC = () => {
             {/* Outside the enabled block: with memory off the import offers to turn it on first, and what is stored can still be cleared. */}
             <div className="border-border/50 flex flex-wrap items-center gap-2 border-t py-3">
                 <MemoryImportDialog memoryEnabled={memoryEnabled} onEnableMemory={handleEnableMemory} onImported={refresh} />
-                {somethingStored && (
-                    <AlertDialog onOpenChange={setConfirmClear} open={confirmClear}>
-                        {/* Base UI composes via `render`, not Radix's `asChild`. */}
-                        <AlertDialogTrigger render={<Button disabled={isClearingAll} size="sm" variant="destructive" />}>
-                            <Trash2Icon aria-hidden="true" className="mr-2 h-4 w-4" />
-                            {t`Clear All Memories`}
-                        </AlertDialogTrigger>
-                        <AlertDialogContent>
-                            <AlertDialogHeader>
-                                <AlertDialogTitle>{t`Clear all memories?`}</AlertDialogTitle>
-                                <AlertDialogDescription>
-                                    {statsFailed
-                                        ? t`This will permanently delete all memories and their daily digests. The AI will start learning fresh from your next conversation.`
-                                        : t`This will permanently delete all ${clearable.total} memories and their daily digests. The AI will start learning fresh from your next conversation.`}
-                                </AlertDialogDescription>
-                            </AlertDialogHeader>
-                            <AlertDialogFooter>
-                                <AlertDialogCancel>{t`Cancel`}</AlertDialogCancel>
-                                <AlertDialogAction
-                                    onClick={() => {
-                                        setConfirmClear(false);
-                                        clearAll({});
-                                    }}
-                                >
-                                    {t`Delete All`}
-                                </AlertDialogAction>
-                            </AlertDialogFooter>
-                        </AlertDialogContent>
-                    </AlertDialog>
-                )}
+                <ClearAllDialog busy={isClearingAll} clearable={clearable} countKnown={!statsFailed} onConfirm={() => clearAll({})} visible={somethingStored} />
                 {/* A server error shows as one, never as an empty state. */}
                 {statsFailed && (
                     <div className="flex items-center gap-2" role="alert">

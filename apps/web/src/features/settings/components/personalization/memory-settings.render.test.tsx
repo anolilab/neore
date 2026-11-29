@@ -5,7 +5,7 @@
  * and a clear that stopped early offers to try again.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const harness = vi.hoisted(() => {
@@ -121,8 +121,9 @@ const { default: MemorySettings } = await import("./memory-settings");
 
 /** The confirmation's wording when the stats could not be read: no count. */
 const NO_COUNT_CONFIRMATION = /^This will permanently delete all memories and their daily digests/;
+const TWO_MEMORIES_CONFIRMATION = /^This will permanently delete all 2 memories/;
 
-const renderSettings = (): void => {
+const renderSettings = (): { client: QueryClient } => {
     const client = new QueryClient({ defaultOptions: { mutations: { retry: false }, queries: { retry: false } } });
 
     render(
@@ -130,6 +131,8 @@ const renderSettings = (): void => {
             <MemorySettings />
         </QueryClientProvider>,
     );
+
+    return { client };
 };
 
 const clearAll = async (): Promise<void> => {
@@ -195,12 +198,14 @@ describe("MemorySettings with memory off", () => {
         await waitFor(() => {
             expect(harness.clear).toHaveBeenCalledTimes(1);
         });
+        // The clear reads the stats again too, and that read fails as well: two reads so far.
+        await waitFor(() => {
+            expect(harness.statsReads).toBe(2);
+        });
 
-        // Try again reads the stats again; once they load, the error goes.
+        // Try again reads the stats once more; once they load, the error goes and the counts read now are shown.
         harness.statsFail = false;
         harness.stats = { ...harness.stats, retired: 2 };
-
-        const reads = harness.statsReads;
 
         // Found once the confirmation has closed.
         fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
@@ -208,7 +213,41 @@ describe("MemorySettings with memory off", () => {
         await waitFor(() => {
             expect(screen.queryByText("Memory counts could not be loaded.")).toBeNull();
         });
-        expect(harness.statsReads).toBeGreaterThan(reads);
+        expect(harness.statsReads).toBe(3);
+
+        fireEvent.click(screen.getByRole("button", { name: "Clear All Memories" }));
+
+        expect(await screen.findByText(TWO_MEMORIES_CONFIRMATION)).toBeTruthy();
+    });
+
+    it("keeps the confirmation closed when the list empties while it is open and something is stored again", async () => {
+        harness.stats = { ...harness.stats, retired: 1 };
+
+        const { client } = renderSettings();
+
+        fireEvent.click(await screen.findByRole("button", { name: "Clear All Memories" }));
+        await screen.findByRole("button", { name: "Delete All" });
+
+        // Cleared elsewhere: the next read finds nothing, and Clear all goes with its open confirmation.
+        harness.stats = { ...harness.stats, retired: 0 };
+        await act(async () => {
+            await client.refetchQueries({ queryKey: ["stats"] });
+        });
+
+        // The open confirmation closes, and Clear all goes.
+        await waitFor(() => {
+            expect(screen.queryByRole("button", { hidden: true, name: "Delete All" })).toBeNull();
+        });
+        expect(screen.queryByRole("button", { name: "Clear All Memories" })).toBeNull();
+
+        // A memory is stored again: Clear all is back, and its confirmation stays closed.
+        harness.stats = { ...harness.stats, retired: 1 };
+        await act(async () => {
+            await client.refetchQueries({ queryKey: ["stats"] });
+        });
+
+        expect(await screen.findByRole("button", { name: "Clear All Memories" })).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Delete All" })).toBeNull();
     });
 
     it("offers no Clear all when nothing is stored", async () => {
