@@ -750,6 +750,41 @@ export const rankMemories = (input: {
     );
 };
 
+/**
+ * What one injection logs (`memory.inject`), so the cosines the production embedding model gives can be read after a
+ * deploy and the relevance floor tuned on them: counts and the best cosine only, never a memory's text, the question or
+ * an id. `topCosine` is the best in-scope vector hit before the floor, rounded to 2 decimals, so a run that abstained
+ * still carries it; it is left out when there was no hit, as when no vector search ran (`vectorSearch` false), so a
+ * missing search never reads as cosine 0. `cleared` counts the rows that cleared the floor and the score threshold,
+ * before the cut to what is injected. A type, not an interface: `ctx.log.event` takes fields with an index signature.
+ */
+export type InjectionStats = {
+    abstained: boolean;
+    cleared: number;
+    injected: number;
+    topCosine?: number;
+    vectorHits: number;
+    vectorSearch: boolean;
+};
+
+export const injectionStatsOf = (input: {
+    cleared: number;
+    injected: number;
+    vectorScores: ReadonlyMap<string, number>;
+    vectorSearch: boolean;
+}): InjectionStats => {
+    const { cleared, injected, vectorScores, vectorSearch } = input;
+
+    return {
+        abstained: injected === 0,
+        cleared,
+        injected,
+        ...(vectorScores.size > 0 && { topCosine: Math.round(Math.max(...vectorScores.values()) * 100) / 100 }),
+        vectorHits: vectorScores.size,
+        vectorSearch,
+    };
+};
+
 /** A reranker score for the row at `index` of the list that was sent. */
 export interface MemoryRerankScore {
     index: number;

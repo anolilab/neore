@@ -166,6 +166,26 @@ vectors). The `german` questions (30, a
 relevance floor gates far less than with tags (abstain rate 0.167): the tags decide the floors, real vectors only check
 a change's direction.
 
+**The floor with real vectors.** On `bge-m3` the best in-scope cosine of an `abstain` question runs from 0.29 to 0.68
+(median 0.51; one naming a code nobody has reaches 0.86, and abstains only by the keyword rules), and that of an
+answerable one from 0.47 (`morgen?`) to 0.86: the ranges overlap. Swept through this eval, each rule chosen on a tune
+half and checked on a report half (queries alternated by id within each slice; at these sizes one question moves a
+slice by 0.04 to 0.2); the table is the whole set, against the abstain rate (0.167) and Recall@8 / NDCG@8 at 0.45:
+
+| Rule                               | Abstain (bge-m3) | Worst slice (bge-m3)     | Tags                                   |
+| ---------------------------------- | ---------------- | ------------------------ | -------------------------------------- |
+| floor 0.50                         | 0.400            | german Recall@8 −0.067   | `datedAbstain` 0.857 → 1.000           |
+| floor 0.55                         | 0.567            | german Recall@8 −0.233   | `datedAbstain` 0.857 → 1.000           |
+| best hit − 0.10 (at least 0.45)    | 0.167            | temporal Recall@8 −0.200 | off-topic 0.838 → 0.624, update −0.012 |
+| nothing unless the best hit ≥ 0.48 | 0.300            | none                     | `datedAbstain` 0.857 → 1.000           |
+| nothing unless the best hit ≥ 0.50 | 0.400            | single Recall@8 −0.040   | `datedAbstain` 0.857 → 1.000           |
+| nothing unless the best hit ≥ 0.55 | 0.567            | german Recall@8 −0.200   | `datedAbstain` 0.857 → 1.000           |
+
+Only a best-hit gate up to 0.48 loses no slice, and it sits 0.002 under one question ("what is my skill level", 0.482)
+on an int8 stand-in of the production model, so the floor stays 0.45. Injection logs `memory.inject` (`retrieve.ts`:
+the best cosine, the rows that cleared the floor, those injected, whether it abstained) to tune it on production's own
+cosines.
+
 **The asked time** (`../time-window.ts`), measured with and without it on this fixture (the test prints both):
 
 | Slice        | Recall@8      | NDCG@8        | Off-topic rate | Abstain rate  |

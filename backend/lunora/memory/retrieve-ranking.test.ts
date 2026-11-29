@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
     fuseSearchHits,
     INJECT_MIN_KEYWORD_RELEVANCE,
+    injectionStatsOf,
     KEYWORD_HITS_PER_TERM,
     KEYWORD_LOOKUP_LIMIT,
     keywordLookupOf,
@@ -915,5 +916,42 @@ describe("search ranking", () => {
         expect(rank(many, scores)).toHaveLength(8);
         expect(search(many, scores, SEARCH_MAX_RESULTS)).toHaveLength(10);
         expect(search(many, scores, 3)).toHaveLength(3);
+    });
+});
+
+describe(injectionStatsOf, () => {
+    it("reports the best in-scope cosine before the floor, rounded, and whether the run abstained", () => {
+        expect(
+            injectionStatsOf({
+                cleared: 0,
+                injected: 0,
+                vectorScores: new Map([
+                    ["a", 0.4321],
+                    ["b", 0.2],
+                ]),
+                vectorSearch: true,
+            }),
+        ).toStrictEqual({
+            abstained: true,
+            cleared: 0,
+            injected: 0,
+            topCosine: 0.43,
+            vectorHits: 2,
+            vectorSearch: true,
+        });
+        expect(injectionStatsOf({ cleared: 12, injected: 8, vectorScores: new Map([["a", 0.876]]), vectorSearch: true })).toMatchObject({
+            abstained: false,
+            topCosine: 0.88,
+        });
+    });
+
+    it("leaves the cosine out when there was no hit, so a missing search never reads as cosine 0", () => {
+        expect(injectionStatsOf({ cleared: 1, injected: 1, vectorScores: new Map(), vectorSearch: false })).toStrictEqual({
+            abstained: false,
+            cleared: 1,
+            injected: 1,
+            vectorHits: 0,
+            vectorSearch: false,
+        });
     });
 });
