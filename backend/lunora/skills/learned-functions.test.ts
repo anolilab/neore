@@ -101,13 +101,16 @@ describe("the owner's learned procedures", () => {
 
     it("lock on the owner's edit, which is scrubbed, but not on an edit by an admin acting as them", async () => {
         const id = await procedure();
+        const before = Date.now();
 
         await as(OWNER).mutation(updateLearnedSkill as never, { id, steps: "Pay with 4111 1111 1111 1111", title: "Pay", whenToUse: "When paying" } as never);
 
         const edited = await rowOf(id);
 
         expect(edited).toMatchObject({ steps: "Pay with «redacted»", title: "Pay", version: 2 });
-        expect(edited.lockedAt).toBeDefined();
+        // Locked at the edit's own time.
+        expect(edited.lockedAt).toBeGreaterThanOrEqual(before);
+        expect(edited.lockedAt).toBeLessThanOrEqual(Date.now());
 
         const other = await procedure();
 
@@ -136,13 +139,18 @@ describe("the owner's learned procedures", () => {
         await as(OWNER).mutation(archiveLearnedSkill as never, { id } as never);
         expect(await rowOf(id)).toMatchObject({ archivedReason: "owner", status: "archived" });
 
+        const before = Date.now();
+
         await as(OWNER).mutation(bringBackLearnedSkill as never, { id } as never);
 
+        const after = Date.now();
         const back = await rowOf(id);
 
         expect(back).toMatchObject({ status: "active" });
         expect(back.archivedReason).toBeUndefined();
-        expect(back.lastUsedAt).toBeGreaterThan(1);
+        // Stamped with the write's own time: just used.
+        expect(back.lastUsedAt).toBeGreaterThanOrEqual(before);
+        expect(back.lastUsedAt).toBeLessThanOrEqual(after);
     });
 
     it("refuse a bring-back into a full scope, and push nothing out", async () => {
@@ -205,12 +213,16 @@ describe("the owner's learned procedures", () => {
         const marked = await procedure({ editedByImpersonator: true });
 
         state.by = undefined;
+
+        const before = Date.now();
+
         await as(OWNER).mutation(updateLearnedSkill as never, { id: marked, steps: "Deploy", title: "Deploy", whenToUse: "When deploying" } as never);
 
         const own = await rowOf(marked);
 
         expect(own.editedByImpersonator).toBeUndefined();
-        expect(own.lockedAt).toBeDefined();
+        expect(own.lockedAt).toBeGreaterThanOrEqual(before);
+        expect(own.lockedAt).toBeLessThanOrEqual(Date.now());
     });
 
     it("delete for good", async () => {
