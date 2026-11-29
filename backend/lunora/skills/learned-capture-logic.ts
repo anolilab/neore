@@ -78,7 +78,8 @@ export const toolStepsOf = (savedMessages: ReadonlyArray<{ message?: { content?:
                 continue;
             }
 
-            const failed = part.output?.type === "error-text" || part.output?.type === "error-json";
+            // A denied call did not run: it is no step that worked.
+            const failed = part.output?.type === "error-text" || part.output?.type === "error-json" || part.output?.type === "execution-denied";
 
             steps.push({ kind: toolKind(part.toolName), ok: !failed });
         }

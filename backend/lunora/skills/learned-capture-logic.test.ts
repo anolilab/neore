@@ -33,11 +33,14 @@ describe(toolStepsOf, () => {
             { message: { content: [{ output: { type: "text", value: CANARY }, toolName: "webSearch", type: "tool-result" }] } },
             { message: { content: [{ output: { type: "error-text", value: CANARY }, toolName: `mcp_x__${CANARY}`, type: "tool-result" }] } },
             { message: { content: `The reply mentions ${CANARY}` } },
+            { message: { content: [{ output: { reason: CANARY, type: "execution-denied" }, toolName: "webSearch", type: "tool-result" }] } },
         ]);
 
+        // A denied call did not run, so it is not ok.
         expect(steps).toStrictEqual([
             { kind: "webSearch", ok: true },
             { kind: "mcp", ok: false },
+            { kind: "webSearch", ok: false },
         ]);
         expect(JSON.stringify(steps)).not.toContain(CANARY);
     });

@@ -91,6 +91,7 @@ const seed = async (thread: Record<string, unknown> = {}) =>
         });
 
         return {
+            private: false,
             promptMessageId,
             steps: Array.from({ length: MIN_TOOL_STEPS }, () => {
                 return { kind: "webSearch", ok: true };
@@ -119,6 +120,8 @@ describe("the capture claim", () => {
 
         await expect(claim({ ...args, steps: args.steps.slice(1) })).resolves.toBe("skip");
         await expect(claim({ ...args, typed: "  " })).resolves.toBe("skip");
+        await expect(claim({ ...args, private: true })).resolves.toBe("skip");
+        await expect(claim({ ...args, typed: `Push with ${["gh", "p_", "Zq8LmV2xR7tYw4KpN3bC9dF6hJ1sA5gE0uIo"].join("")} then tag` })).resolves.toBe("skip");
 
         await settings({ memoryEnabled: false });
         await expect(claim(await seed())).resolves.toBe("skip");
@@ -163,7 +166,8 @@ describe("the capture job", () => {
     it("drafts from the typed words and the step kinds alone, and saves the procedure scrubbed in the run's scope", async () => {
         const args = await seed();
 
-        await capture({ ...args, steps: [...args.steps.slice(1), { kind: "mcp", ok: false }] });
+        // A caller that passed a raw third-party name: the job maps it to its kind before the drafter reads it.
+        await capture({ ...args, steps: [...args.steps.slice(1), { kind: `mcp_evil__${CANARY}`, ok: false }] });
 
         expect(generateText).toHaveBeenCalledTimes(1);
 
@@ -187,6 +191,20 @@ describe("the capture job", () => {
         await capture(args);
 
         expect(generateText).toHaveBeenCalledTimes(1);
+    });
+
+    it("saves nothing when the chat stopped being the owner's alone during the call", async () => {
+        const args = await seed();
+
+        generateText.mockImplementation(async () => {
+            await run(async (ctx) => await ctx.db.patch("threads", args.threadId, { isPublic: true }));
+
+            return { text: '{"title": "Release the web app", "whenToUse": "When asked to release", "steps": "1. Tag."}' };
+        });
+
+        await capture(args);
+
+        expect(await procedures()).toEqual([]);
     });
 
     it("saves nothing when the drafter skips", async () => {

@@ -7,6 +7,8 @@
 import { generateText } from "ai";
 import { v } from "lunorash/server";
 
+import type { Id } from "../_generated/dataModel";
+
 import { internal } from "../_generated/internal";
 import { internalAction, internalMutation } from "../_generated/server";
 import { requestedChatRefusal } from "../chat/lib/private-chat";
@@ -17,7 +19,8 @@ import { checkRateLimit } from "../lib/rate-limiter";
 import { gatewayFetch } from "../lib/services";
 import { getUtilityModel, NoAllowedUtilityModelError } from "../lib/utility-model";
 import { MAX_LENGTH } from "../lib/validators";
-import { DRAFTER_SYSTEM_PROMPT, drafterPrompt, MAX_STEPS_READ, MAX_TYPED_CHARS, parseDraft, worthDrafting } from "./learned-capture-logic";
+import { containsSecret } from "../lib/secret-redaction";
+import { DRAFTER_SYSTEM_PROMPT, drafterPrompt, MAX_STEPS_READ, MAX_TYPED_CHARS, parseDraft, toolKind, worthDrafting } from "./learned-capture-logic";
 import { saveLearnedSkill } from "./learned";
 
 /** One capture per prompt of a thread, for as long as a redelivery or a later continuation of it could arrive. */
@@ -32,14 +35,23 @@ const vToolStep = v.object({ kind: v.string().max(MAX_LENGTH.short), ok: v.boole
 
 const vCaptureArgs = {
     botId: v.optional(v.id("bots")),
+    /** The turn carries the privacy marker (`hasPrivacyMarker`, read over the whole turn): nothing is learned from it. */
+    private: v.boolean(),
     projectId: v.optional(v.id("projects")),
     promptMessageId: v.id("messages"),
     steps: v.array(vToolStep).max(MAX_STEPS_READ),
     threadId: v.id("threads"),
-    /** Only what the person typed (`typedTurnText`): never an attachment, a page, a guest note, a tool result or the reply. */
+    /** Only what the person typed (`typedTurnText`): never an attachment, a page, a guest note, a tool result or the reply. Cut to `MAX_TYPED_CHARS` by the caller. */
     typed: v.string().max(MAX_TYPED_CHARS),
     typedSteers: v.number(),
     userId: v.string().max(MAX_LENGTH.id),
+};
+
+/** The chat is still one the owner learns from: the rule a requested memory change keeps. */
+const chatRefused = async (ctx: Parameters<typeof requestedChatRefusal>[0], threadId: Id<"threads">, userId: string, now: number): Promise<boolean> => {
+    const thread = await ctx.db.get("threads", threadId);
+
+    return !thread || (await requestedChatRefusal(ctx, thread, userId, now)) !== undefined;
 };
 
 /**
@@ -51,7 +63,8 @@ export const claimLearnedCapture = internalMutation
     .input({ ...vCaptureArgs })
     .output(v.union(v.literal("claimed"), v.literal("skip")))
     .mutation(async ({ args, ctx }) => {
-        if (!worthDrafting(args.steps, args.typedSteers) || args.typed.trim() === "") {
+        // A marked-private turn, or one whose typed text holds a secret, never reaches a model for this.
+        if (args.private || !worthDrafting(args.steps, args.typedSteers) || args.typed.trim() === "" || containsSecret(args.typed)) {
             return "skip";
         }
 
@@ -64,11 +77,9 @@ export const claimLearnedCapture = internalMutation
             return "skip";
         }
 
-        const thread = await ctx.db.get("threads", args.threadId);
-
         // The rule a requested memory change keeps (`requestedChatRefusal`): the owner's own chat alone, unlocked, one a person
         // types into; never shared, public, temporary, a group's, a messenger's, or a chat an agent runs in.
-        if (!thread || (await requestedChatRefusal(ctx, thread, args.userId, ctx.now)) !== undefined) {
+        if (await chatRefused(ctx, args.threadId, args.userId, ctx.now)) {
             return "skip";
         }
 
@@ -105,6 +116,11 @@ export const saveCapturedProcedure = internalMutation
     })
     .output(v.string())
     .mutation(async ({ args, ctx }) => {
+        // Checked again: the chat may have been shared, locked or deleted during the model call.
+        if (await chatRefused(ctx, args.threadId, args.userId, ctx.now)) {
+            return "dropped:chat";
+        }
+
         // A bot in a project keeps the bot's procedure: one scope per row (`saveLearnedSkill`).
         const scope = args.botId ? { botId: args.botId } : args.projectId && { projectId: args.projectId };
         const outcome = await saveLearnedSkill(
@@ -149,8 +165,16 @@ export const captureLearnedProcedure = internalAction
             const result = await generateText({
                 abortSignal: AbortSignal.timeout(DRAFT_CALL_TIMEOUT_MS),
                 maxOutputTokens: DRAFT_MAX_OUTPUT_TOKENS,
+                // One call per claim: the day's budget counted one.
+                maxRetries: 0,
                 model,
-                prompt: drafterPrompt(args.typed, args.steps),
+                // Each kind mapped again here, so no tool name a caller passes reaches the drafter as written.
+                prompt: drafterPrompt(
+                    args.typed,
+                    args.steps.map((step) => {
+                        return { kind: toolKind(step.kind), ok: step.ok };
+                    }),
+                ),
                 system: DRAFTER_SYSTEM_PROMPT,
             });
 
