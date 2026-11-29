@@ -1,0 +1,337 @@
+/**
+ * Cloning a repository onto the computer a host thread runs on (`cloneRepository`, `getHostClone`): the owner's alone, for an open
+ * session on this computer, an address the parser accepts, queued as a signed `acp_clone` with the session's folder id, one at a
+ * time. The status read gives back only the caller's own clone of that thread, with a short fixed reason when it failed.
+ */
+import { lunoraTest } from "@lunora/testing";
+import { MIN_DEVICE_PROTOCOL } from "../devices/lib/constants";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const { sessionFrom } = vi.hoisted(() => {
+    return {
+        sessionFrom: async (context: { auth: { userId?: string | null } }) =>
+            context.auth.userId ? { activeOrganization: null, id: context.auth.userId, isAdmin: false, userId: context.auth.userId } : null,
+    };
+});
+
+vi.mock("../lib/crpc-auth-helpers", async (importOriginal) => {
+    return {
+        ...(await importOriginal<typeof import("../lib/crpc-auth-helpers")>()),
+        getSessionUser: sessionFrom,
+        getSessionUserForQuery: sessionFrom,
+        getSessionUserForQueryLite: sessionFrom,
+    };
+});
+
+const registry = vi.hoisted(() => new Map<string, unknown>());
+
+vi.mock("../_generated/internal", async (importOriginal) => {
+    const { registeredApi } = await import("../../test/registered-api");
+
+    return registeredApi(await importOriginal(), registry);
+});
+
+const keyBytes = new Uint8Array(32);
+
+crypto.getRandomValues(keyBytes);
+vi.stubEnv("ENCRYPTION_KEY", btoa(String.fromCodePoint(...keyBytes)));
+
+const { registerModule } = await import("../../test/registered-api");
+const { default: schema } = await import("../schema");
+const devices = await import("../devices/functions");
+const { signDevicePayload } = await import("../devices/lib/signing");
+const { MAX_OPEN_ACP_CALLS_PER_DEVICE } = await import("../devices/lib/constants");
+const { applyHostEvents } = await import("./ingest");
+const calls = await import("./calls");
+const remote = await import("./remote");
+
+registerModule(registry, "acp_calls", calls);
+registerModule(registry, "acp_ingest", await import("./ingest"));
+registerModule(registry, "agent_sharing", await import("../agent/sharing"));
+registerModule(registry, "agent_streams", await import("../agent/streams"));
+registerModule(registry, "chat_streaming_persistent_library", await import("../chat/streaming/persistent/library"));
+registerModule(registry, "lib_shard_routes", await import("../lib/shard-routes"));
+registerModule(registry, "lib_shard_housekeeping", await import("../lib/shard-housekeeping"));
+
+type Row = Record<string, any>;
+
+let harness: ReturnType<typeof lunoraTest>;
+let ownerId: string;
+
+const OFFER = { agentKey: "claude", agentLabel: "Claude Code", folderId: "f1", folderLabel: "neore" };
+
+const as = (userId: string) => harness.withIdentity({ userId } as never);
+
+const insertUser = async () =>
+    (await harness.run(
+        async (ctx: any) =>
+            await ctx.db.insert("user", { createdAt: 0, email: `u${String(Math.random())}@example.com`, emailVerified: true, name: "U", updatedAt: 0 }),
+    )) as string;
+
+interface Device {
+    deviceId: string;
+    secret: string;
+}
+
+const pairedDevice = async (userId: string): Promise<Device> => {
+    const { deviceId, secret } = (await as(userId).mutation(devices.registerDevice as never, { name: "Laptop", platform: "linux" } as never)) as Device;
+    const payload = JSON.stringify({ acpOffers: [OFFER], deviceId, issuedAt: Date.now() + 1, kind: "manifest", tools: [], v: 1 });
+
+    await as(userId).mutation(
+        devices.updateDeviceManifest as never,
+        { deviceId, payload, signature: await signDevicePayload(secret, "manifest", payload) } as never,
+    );
+
+    return { deviceId, secret };
+};
+
+const run = async <T>(read: (ctx: any) => Promise<T>): Promise<T> => (await harness.run(read)) as T;
+
+const rows = async (table: string, where: Row = {}): Promise<Row[]> =>
+    await run(async (ctx) => {
+        const { page } = await ctx.db[table].findMany({ where });
+
+        return page as Row[];
+    });
+
+const REPO = "https://github.com/anolilab/neore";
+const NOT_FOUND = /not found/u;
+
+const clone = async (threadId: string, repo = REPO, userId = ownerId) =>
+    await as(userId).mutation(remote.cloneRepository as never, { repo, threadId } as never);
+
+const cloneStatus = async (threadId: string, callId: string, userId = ownerId) =>
+    await as(userId).query(remote.getHostClone as never, { callId, threadId } as never);
+
+const readySession = async () => {
+    const device = await pairedDevice(ownerId);
+    const opened = await run(
+        async (ctx) =>
+            await ctx.runMutation(applyHostEvents, { deviceId: device.deviceId, events: [{ ...OFFER, kind: "session_open" }], sessionId: "host-s1" }),
+    );
+
+    return { device, threadId: opened.threadId as string };
+};
+
+const cloneCalls = async () => await rows("deviceCalls", { toolName: "acp_clone" });
+
+/** The computer's answer to a clone call: claims it, then reports `fields` over the call's signed result. */
+const answer = async (device: Device, callId: string, fields: Record<string, unknown>) => {
+    await as(ownerId).mutation(devices.claimDeviceCall as never, { callId, deviceId: device.deviceId } as never);
+
+    const payload = JSON.stringify({ callId, deviceId: device.deviceId, kind: "result", v: 1, ...fields });
+
+    await as(ownerId).mutation(
+        devices.completeDeviceCall as never,
+        { callId, deviceId: device.deviceId, payload, signature: await signDevicePayload(device.secret, "result", payload) } as never,
+    );
+};
+
+/** Starts a clone and answers it as failed with `error`; returns what the status read shows. */
+const failedWith = async (error: string) => {
+    const { device, threadId } = await readySession();
+    const { callId } = (await clone(threadId)) as { callId: string };
+
+    await answer(device, callId, { error, status: "failed" });
+
+    return await cloneStatus(threadId, callId);
+};
+
+beforeEach(async () => {
+    harness = lunoraTest(schema as never);
+    ownerId = await insertUser();
+});
+
+afterEach(() => {
+    harness.close();
+});
+
+describe("cloneRepository", () => {
+    it("queues a signed acp_clone with the session's folder id and the parsed address, and names the new folder", async () => {
+        const { device, threadId } = await readySession();
+        const result = (await clone(threadId, "https://github.com/anolilab/neore/")) as Row;
+
+        expect(result).toMatchObject({ directory: "neore", sent: true });
+
+        const [call] = await cloneCalls();
+        const envelope = JSON.parse(call?.envelope as string) as Row;
+
+        expect(call?._id).toBe(result.callId);
+        expect(call?.threadId).toBe(threadId);
+        expect(envelope).toMatchObject({ deviceId: device.deviceId, tool: "acp_clone" });
+        expect(envelope.input).toEqual({ folderId: "f1", repo: "https://github.com/anolilab/neore.git" });
+    });
+
+    it("is the owner's alone: a stranger's thread id is not found, and nothing is queued", async () => {
+        const { threadId } = await readySession();
+        const stranger = await insertUser();
+
+        await expect(clone(threadId, REPO, stranger)).rejects.toThrow(NOT_FOUND);
+        expect(await cloneCalls()).toHaveLength(0);
+    });
+
+    it("refuses a thread that is not a host thread", async () => {
+        const threadId = await run(async (ctx) => await ctx.db.insert("threads", { status: "active", title: "Chat", userId: ownerId }));
+
+        await expect(clone(threadId)).rejects.toThrow(NOT_FOUND);
+    });
+
+    it("refuses an ended session", async () => {
+        const { threadId } = await readySession();
+        const [session] = await rows("acpSessions", { threadId });
+
+        await run(async (ctx) => await ctx.db.patch("acpSessions", session?._id as never, { status: "ended" }));
+        await expect(clone(threadId)).resolves.toEqual({ reason: "ended", sent: false });
+        expect(await cloneCalls()).toHaveLength(0);
+    });
+
+    it.each([
+        // eslint-disable-next-line unicorn/prefer-https -- the refusal of a plain-http address is the case
+        "http://github.com/a/b",
+        "git@github.com:a/b.git",
+        "https://example.com/a/b",
+        "https://someone@github.com/a/b",
+        "https://github.com/a/b?x=1",
+        "",
+        "x",
+    ])("refuses the address %j before any call is made", async (repo) => {
+        const { threadId } = await readySession();
+
+        await expect(clone(threadId, repo)).resolves.toEqual({ reason: "invalid", sent: false });
+        expect(await cloneCalls()).toHaveLength(0);
+    });
+
+    it("refuses an address over 300 bytes at the input", async () => {
+        const { threadId } = await readySession();
+
+        await expect(clone(threadId, `https://github.com/a/${"b".repeat(300)}`)).rejects.toThrow();
+        expect(await cloneCalls()).toHaveLength(0);
+    });
+
+    it("reports an unpaired computer, a server, an outdated one and an offline one with a reason", async () => {
+        const unpaired = await readySession();
+
+        await run(async (ctx) => await ctx.db.patch("devices", unpaired.device.deviceId, { encryptedSecret: "" }));
+        await expect(clone(unpaired.threadId)).resolves.toEqual({ reason: "unpaired", sent: false });
+
+        const server = await readySession();
+
+        await run(async (ctx) => await ctx.db.patch("devices", server.device.deviceId, { transport: "ssh" }));
+        await expect(clone(server.threadId)).resolves.toEqual({ reason: "unpaired", sent: false });
+
+        const outdated = await readySession();
+
+        await run(async (ctx) => await ctx.db.patch("devices", outdated.device.deviceId, { hostProtocol: MIN_DEVICE_PROTOCOL - 1 }));
+        await expect(clone(outdated.threadId)).resolves.toEqual({ reason: "outdated", sent: false });
+
+        const offline = await readySession();
+
+        await run(async (ctx) => await ctx.db.patch("devices", offline.device.deviceId, { lastSeenAt: 0 }));
+        await expect(clone(offline.threadId)).resolves.toEqual({ reason: "offline", sent: false });
+        expect(await cloneCalls()).toHaveLength(0);
+    });
+
+    it("refuses a second clone while the first is on its way, and takes one again once it ended", async () => {
+        const { device, threadId } = await readySession();
+        const first = (await clone(threadId)) as { callId: string };
+
+        await expect(clone(threadId, "https://github.com/anolilab/other")).resolves.toEqual({ reason: "busy", sent: false });
+        expect(await cloneCalls()).toHaveLength(1);
+
+        await answer(device, first.callId, { status: "completed" });
+        await expect(clone(threadId, "https://github.com/anolilab/other")).resolves.toMatchObject({ sent: true });
+    });
+
+    it("has a budget of its own: sends and answers filling theirs do not block it", async () => {
+        const { device, threadId } = await readySession();
+
+        for (let index = 0; index < MAX_OPEN_ACP_CALLS_PER_DEVICE; index += 1) {
+            await run(
+                async (ctx) =>
+                    await ctx.db.insert("deviceCalls", {
+                        createdAt: Date.now(),
+                        deadline: Date.now() + 600_000,
+                        deviceId: device.deviceId,
+                        deviceName: "Laptop",
+                        envelope: "",
+                        input: "{}",
+                        signature: "",
+                        status: "pending",
+                        taintedBy: [],
+                        threadId,
+                        toolName: "acp_send",
+                        userId: ownerId,
+                    }),
+            );
+        }
+
+        await expect(clone(threadId)).resolves.toMatchObject({ sent: true });
+    });
+});
+
+describe("getHostClone", () => {
+    it("reads running while the call is open and done once the computer completed it", async () => {
+        const { device, threadId } = await readySession();
+        const { callId } = (await clone(threadId)) as { callId: string };
+
+        await expect(cloneStatus(threadId, callId)).resolves.toEqual({ state: "running" });
+        await answer(device, callId, { status: "completed" });
+        await expect(cloneStatus(threadId, callId)).resolves.toEqual({ state: "done" });
+    });
+
+    it("shows a fixed phrase for a refusal the computer signed, with or without the refusal prefix", async () => {
+        await expect(failedWith("refused: not approved on this computer")).resolves.toEqual({
+            reason: "Not approved on this computer.",
+            state: "failed",
+        });
+        await expect(failedWith("a folder named neore already exists in the shared folder")).resolves.toEqual({
+            reason: "A folder named neore already exists in the shared folder.",
+            state: "failed",
+        });
+    });
+
+    it("never shows git's own output or text it does not know", async () => {
+        const git = (await failedWith("git could not clone the repository: fatal: unable to access /home/someone/secret")) as Row;
+        const other = (await failedWith("ENOENT: /home/someone/.ssh/id_ed25519")) as Row;
+
+        expect(git).toEqual({ reason: "Git could not clone that repository.", state: "failed" });
+        expect(other).toEqual({ reason: "The computer could not clone that repository.", state: "failed" });
+    });
+
+    it("reads a call nobody answered as failed with a generic phrase", async () => {
+        const { threadId } = await readySession();
+        const { callId } = (await clone(threadId)) as { callId: string };
+
+        await run(async (ctx) => await ctx.db.patch("deviceCalls", callId, { error: "host did not answer", status: "expired" }));
+        await expect(cloneStatus(threadId, callId)).resolves.toEqual({ reason: "The computer did not answer.", state: "failed" });
+    });
+
+    it("reads another user's call, another thread's call, another kind of call and a made-up id as unknown", async () => {
+        const mine = await readySession();
+        const { callId } = (await clone(mine.threadId)) as { callId: string };
+        const stranger = await insertUser();
+        const other = await readySession();
+        const sendId = await run(
+            async (ctx) =>
+                await ctx.db.insert("deviceCalls", {
+                    createdAt: Date.now(),
+                    deadline: Date.now() + 600_000,
+                    deviceId: mine.device.deviceId,
+                    deviceName: "Laptop",
+                    envelope: "",
+                    input: "{}",
+                    signature: "",
+                    status: "completed",
+                    taintedBy: [],
+                    threadId: mine.threadId,
+                    toolName: "acp_send",
+                    userId: ownerId,
+                }),
+        );
+
+        await expect(cloneStatus(mine.threadId, callId, stranger)).resolves.toEqual({ state: "unknown" });
+        await expect(cloneStatus(other.threadId, callId)).resolves.toEqual({ state: "unknown" });
+        await expect(cloneStatus(mine.threadId, sendId as string)).resolves.toEqual({ state: "unknown" });
+        await expect(cloneStatus(mine.threadId, "not-an-id")).resolves.toEqual({ state: "unknown" });
+    });
+});

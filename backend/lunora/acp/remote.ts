@@ -39,6 +39,8 @@ import { withdrawSend } from "./lib/withdraw";
 import { isThreadLocked } from "../lib/thread-lock";
 import { isHostRunThread } from "./lib/host-thread";
 import { forkReplyStamp } from "./lib/fork-reply-stamp";
+import { REFUSAL_PREFIX } from "./lib/calls";
+import { parseCloneRepo, fitsCloneUrlBytes } from "./lib/clone-repo";
 import { hostOrganizationRefusal } from "./lib/organization-cap";
 import { nativeIdFits } from "./lib/reattach";
 import { sessionOfThread } from "./lib/sessions";
@@ -1529,4 +1531,159 @@ export const setHostOption = authMutation
         ctx.log.event("acp.set_host_option", { sent: true });
 
         return { callId: call.callId, sent: true };
+    });
+
+/**
+ * The only reasons a clone shows: the fixed phrases the computer signs when it refuses or cannot make the clone (`acp_clone.rs`,
+ * `acp_call.rs`, `apps/desktop/src/acp/clone.ts`). What else a failed call carries (git's own last lines, a relay's exception) can
+ * quote the environment or a private address, so it is never shown, and neither is the call's input.
+ */
+const CLONE_REASONS: ReadonlySet<string> = new Set([
+    "a clone names a repository by its https address",
+    "a clone runs on this computer, not on a server",
+    "git is not installed on this computer",
+    "not approved on this computer",
+    "that host is not one a clone may name",
+    "the clone's folder could not be created in the shared folder",
+    "the clone's folder would not be inside the shared folder",
+    "the request was too close to its end to clone in time",
+    "the shared folder is not available on this computer",
+]);
+
+/** The folder name is the repository's, which the parser limits to letters, digits and `-_.`. */
+const FOLDER_EXISTS = /^a folder named [\w.-]{1,100} already exists in the shared folder$/u;
+
+const OTHER_CLONE_REASON = "The computer could not clone that repository.";
+
+const cloneReasonOf = (call: Pick<Doc<"deviceCalls">, "error" | "status">): string => {
+    if (call.status === "expired") {
+        return "The computer did not answer.";
+    }
+
+    const signed = (call.error ?? "").replace(REFUSAL_PREFIX, "").trim();
+
+    if (signed.startsWith("git could not clone the repository")) {
+        // Whatever follows the colon is git's own output.
+        return "Git could not clone that repository.";
+    }
+
+    if (CLONE_REASONS.has(signed) || FOLDER_EXISTS.test(signed)) {
+        return `${signed.charAt(0).toUpperCase()}${signed.slice(1)}.`;
+    }
+
+    return OTHER_CLONE_REASON;
+};
+
+/**
+ * Asks the paired computer a thread's coding agent runs on to clone a public repository into a NEW folder inside the folder the
+ * person already shared with that agent: the share is the consent, and the computer asks nothing more. The owner's own host thread
+ * only, with its newest session open on this computer (a server reached over SSH is refused). `repo` is judged here
+ * (`parseCloneRepo`) so a bad address costs no call, and the computer judges it again; the call carries the session's folder id and
+ * the parsed address, nothing else. A clone does not start an agent or send it a turn, so the organization's cap is not checked: it
+ * runs `git` on the owner's own computer, and no agent runs or approves anything. One at a time per thread (and per computer).
+ */
+// eslint-disable-next-line unicorn/name-replacements -- the name the web client calls (`api.acp.remote.cloneRepository`)
+export const cloneRepository = authMutation
+    .use(rateLimit("hosts/answer"))
+    .input({ repo: v.string().check(fitsCloneUrlBytes, { message: "An address is at most 300 bytes" }), threadId: v.id("threads") })
+    .output(
+        v.object({
+            callId: v.optional(v.string()),
+            directory: v.optional(v.string()),
+            reason: v.optional(
+                v.union(v.literal("busy"), v.literal("ended"), v.literal("invalid"), v.literal("offline"), v.literal("outdated"), v.literal("unpaired")),
+            ),
+            sent: v.boolean(),
+        }),
+    )
+    .mutation(async ({ args, ctx }) => {
+        const { userId } = ctx.user;
+
+        if (!(await ownHostThread(ctx, args.threadId, userId))) {
+            throw new LunoraError("NOT_FOUND", "Thread not found");
+        }
+
+        const session = await sessionOfThread(ctx, args.threadId);
+
+        if (!session || session.status === "ended") {
+            return { reason: "ended" as const, sent: false };
+        }
+
+        const repo = parseCloneRepo(args.repo);
+
+        if (!repo) {
+            return { reason: "invalid" as const, sent: false };
+        }
+
+        // From the primary: the pairing decides whether the computer is still the caller's and not a server.
+        const device = await ctx.db.devices.findFirst({ consistency: "primary", where: { _id: session.deviceId, userId } });
+
+        if (!device || device.viaDeviceId !== undefined || device.transport === "ssh") {
+            return { reason: "unpaired" as const, sent: false };
+        }
+
+        // One clone at a time in this thread: a double tap, or the phone and the web at once, finds the first still on its way.
+        // A pending clone past its claim window can no longer be claimed, so it does not count.
+        const queued = await countOpenCalls(
+            ctx,
+            session.deviceId,
+            (open) =>
+                open.toolName === "acp_clone" &&
+                open.threadId === args.threadId &&
+                !(open.status === "pending" && open.claimedAt === undefined && ctx.now - open.createdAt > ACP_CLAIM_WINDOW_MS),
+            1,
+        );
+
+        if (queued > 0) {
+            return { reason: "busy" as const, sent: false };
+        }
+
+        const call = await createAcpCall(
+            ctx,
+            { deviceId: session.deviceId, input: { folderId: session.folderId, repo: repo.url }, kind: "acp_clone", threadId: args.threadId, userId },
+            ctx.now,
+        );
+
+        if ("error" in call) {
+            const { error } = call;
+
+            if (error === "offline" || error === "outdated") {
+                return { reason: error, sent: false };
+            }
+
+            return { reason: error === "ineligible" ? ("unpaired" as const) : ("busy" as const), sent: false };
+        }
+
+        ctx.log.event("acp.clone_repository", { sent: true });
+
+        return { callId: call.callId, directory: repo.directory, sent: true };
+    });
+
+/**
+ * How a clone the caller asked for stands, for the web to show. Reads only the caller's own `acp_clone` call of this thread: any
+ * other id, thread or kind, and a call already pruned, reads as `unknown`. A failed or unanswered clone carries a short phrase from
+ * the fixed list the computer signs, never the call's input or git's own output.
+ */
+export const getHostClone = authQuery
+    .input({ callId: v.string().max(MAX_LENGTH.id), threadId: v.id("threads") })
+    .output(v.object({ reason: v.optional(v.string()), state: v.union(v.literal("done"), v.literal("failed"), v.literal("running"), v.literal("unknown")) }))
+    .query(async ({ args, ctx }) => {
+        const callId = ctx.db.normalizeId("deviceCalls", args.callId);
+        const call = callId
+            ? await ctx.db.deviceCalls.findFirst({ where: { _id: callId, threadId: args.threadId, toolName: "acp_clone", userId: ctx.user.userId } })
+            : null;
+
+        if (!call) {
+            return { state: "unknown" as const };
+        }
+
+        if (call.status === "completed") {
+            return { state: "done" as const };
+        }
+
+        if (call.status === "pending" || call.status === "claimed") {
+            return { state: "running" as const };
+        }
+
+        return { reason: cloneReasonOf(call), state: "failed" as const };
     });

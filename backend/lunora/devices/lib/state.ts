@@ -25,7 +25,7 @@ export const recordFirstSignedUse = async (ctx: Pick<MutationCtx, "db">, device:
 
 const ACP_TOOL_NAMES: ReadonlySet<string> = new Set(ACP_TOOLS);
 
-/** A coding-agent call (`acp_start`, `acp_send`, `acp_cancel`, `acp_permission_answer`, `acp_set_config`), not a device tool. */
+/** A coding-agent call (`acp_start`, `acp_send`, `acp_cancel`, `acp_permission_answer`, `acp_set_config`, `acp_clone`), not a device tool. */
 export const isAcpTool = (toolName: string): boolean => ACP_TOOL_NAMES.has(toolName);
 
 /** How long a call may wait for its device to claim it. */
