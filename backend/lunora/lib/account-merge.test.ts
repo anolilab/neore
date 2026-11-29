@@ -20,6 +20,7 @@ import {
     beginMergeRun,
     canonicalValue,
     deleteShardRows,
+    DIGEST_SOURCE_LOOKUPS_PER_PAGE,
     dropImportMarkersPage,
     dropRowsGoneFromGuest,
     drainTakenBackThread,
@@ -634,6 +635,8 @@ describe("shardLocalTables", () => {
         expect(tables).not.toContain("prompts");
         expect(tables).not.toContain("rateLimits");
         expect(tables).not.toContain("cronRuns");
+        // A guest digest is checked against the memories already copied (`withoutGoneMemories`).
+        expect(tables.indexOf("memories")).toBeLessThan(tables.indexOf("memoryDigests"));
     });
 });
 
@@ -6506,6 +6509,73 @@ describe("guest merge: memories the account deleted or retired while the merge c
         expect(merged.summary).toBe("");
         // No sources to go by: a guest digest saved without them is always copied without its summary.
         expect(legacy.summary).toBe("");
+    });
+
+    it("reads at most a capped number of sources for a page of guest digests, and drops the summaries it could not check", async () => {
+        const [keptId, laterId] = await freshIds(2);
+        // Not on this shard, more than the page has lookups left for once the first digest read its one source.
+        const absent = await freshIds(DIGEST_SOURCE_LOOKUPS_PER_PAGE);
+        const digest = (id: string, sourceIds: string[], summary: string): Row => {
+            return {
+                _id: id,
+                createdAt: 1,
+                learned: [],
+                localDay: "2026-11-28",
+                sourceIds,
+                stats: { contradictionsResolved: 0, decayed: 0, merged: 0, newMemories: 1, promoted: 0, retired: 0 },
+                summary,
+                userId: "guest",
+            };
+        };
+        const ids = await harness.run(async (context: any) => {
+            const made: string[] = [];
+
+            for (let index = 0; index < 4; index += 1) {
+                made.push(await context.db.insert("memoryDigests", digest("x", [], "x") as never));
+            }
+
+            for (const id of made) {
+                await context.db.delete("memoryDigests", id);
+            }
+
+            return made;
+        });
+
+        await importMemories([guest(keptId!), guest(laterId!)]);
+
+        const reads: string[] = [];
+        const copy = (await harness.run(async (context: any) => {
+            const db = new Proxy(context.db, {
+                get: (target, key) =>
+                    key === "get"
+                        ? async (table: string, id: string) => {
+                              if (table === "memories") {
+                                  reads.push(id);
+                              }
+
+                              return await target.get(table, id);
+                          }
+                        : Reflect.get(target, key),
+            });
+
+            return await asLeaseHolder(Object.create(context, { db: { value: db } }), importShardRows, {
+                rows: [
+                    digest(ids[0]!, [keptId!], "Learned a kept fact."),
+                    digest(ids[1]!, absent, "Learned many facts."),
+                    // Its source is here, but the page has no lookups left: the summary cannot be checked.
+                    digest(ids[2]!, [laterId!], "Learned a later fact."),
+                    // Already read for the first digest: no lookup needed.
+                    digest(ids[3]!, [keptId!], "Learned the kept fact again."),
+                ],
+                table: "memoryDigests",
+            });
+        })) as { imported: number };
+        const rows = await harness.run(async (context: any) => await Promise.all(ids.map((id) => context.db.get("memoryDigests", id))));
+
+        expect(copy.imported).toBe(4);
+        expect(rows.map((row: { summary: string }) => row.summary)).toStrictEqual(["Learned a kept fact.", "", "", "Learned the kept fact again."]);
+        // Neither the capped digest's sources nor the later one's were read.
+        expect(reads.filter((id) => id === laterId || absent.includes(id))).toStrictEqual([]);
     });
 
     it("drops the summary only of an account digest written from a removed row, through every step of the cleanup", async () => {

@@ -1870,8 +1870,9 @@ export const schema = defineSchema({
         // `digests`: the deleted memories' ids. `chain`, from a guest merge: the rows it did not copy, taken out of the digests too.
         ids: v.optional(v.array(v.string())),
         kind: v.union(v.literal("vector"), v.literal("chain"), v.literal("digests")),
-        // No longer written or read (every walk prunes digests by one rule); it stays so stored records still fit the blessed
-        // schema baseline, and can go once none holds it (a record is deleted when its walk ends).
+        // @deprecated, unused: nothing writes or reads it (every walk prunes digests by one rule). It stays because stored cleanup
+        // records may still hold it, and `prepare:deploy` blocks dropping the column as a breaking change; it can go once no
+        // record holds it (a record is deleted when its walk ends).
         listedOnly: v.optional(v.boolean()),
         memoryId: v.optional(v.string()),
         // `chain` and `digests`: when the delete began, kept through every continuation. The walks over the user's digests read
