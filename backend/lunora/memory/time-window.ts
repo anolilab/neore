@@ -940,7 +940,8 @@ const calendarSpan = (year: number, month: number, day: number | undefined): Spa
  * The window a phrase names, read on `today` (the user's local day): its span, and one per other phrase of the question.
  * A month or day without a year is the latest one on or before today for a question about what was, the next one ending
  * on or after today for one about what will be, and this year's otherwise; a part of a month or a range asked of the
- * past is moved back as `pastReading` says. `undefined` when the first phrase names a day that does not exist (`31
+ * past is moved back as `pastReading` says, and a range asked of the future is moved on only once its end has passed
+ * (`futureReading`). `undefined` when the first phrase names a day that does not exist (`31
  * February`, `29 February 2027`); such a day among the others is left out.
  */
 export const windowOf = (phrase: TimePhrase, today: string): TimeWindow | undefined => {
@@ -1089,7 +1090,25 @@ const pastReading = (phrase: TimePhrase, today: string): TimePhrase => {
     return phrase;
 };
 
-const askedSpanOf = (phrase: TimePhrase, today: string): Span | undefined => spanOf(pastReading(phrase, today), today);
+/**
+ * A question about what will be reads a range named without a year as this year's while its end is still ahead, and as
+ * next year's only once that end has passed: "what is planned from November 20 until January 5" asked on 27 November
+ * is under way, 2026-11-20 to 2027-01-05, and "from March to May" is next spring. Each end is read without the tense
+ * first, or a passed start alone would move the whole range a year on. A single month or day keeps `dateSpanOf`'s
+ * future reading.
+ */
+const futureReading = (phrase: TimePhrase, today: string): TimePhrase => {
+    if (phrase.kind !== "between" || !isYearless(phrase.from) || !isYearless(phrase.to) || phrase.from.tense !== "future") {
+        return phrase;
+    }
+
+    const plain = { ...phrase, from: { ...phrase.from, tense: undefined }, to: { ...phrase.to, tense: undefined } };
+    const span = spanOf(plain, today);
+
+    return span === undefined || span.end >= today ? plain : { ...plain, from: { ...plain.from, year: Number(today.slice(0, 4)) + 1 } };
+};
+
+const askedSpanOf = (phrase: TimePhrase, today: string): Span | undefined => spanOf(futureReading(pastReading(phrase, today), today), today);
 
 function spanOf(phrase: TimePhrase, today: string): Span | undefined {
     const [year, month, day] = today.split("-").map(Number) as [number, number, number];
@@ -1117,7 +1136,8 @@ function spanOf(phrase: TimePhrase, today: string): Span | undefined {
         // A month or day named without a year takes the year of the other end, the latest that keeps the range in order:
         // "from May to June 2024" is May 2024, "from May 2024 until June 3" ends in 2024, and "from December 20 to January
         // 5" runs into the January after. Asked of the past, a range from this year into the next is last year's
-        // (`pastReading`); "from November 20 until December 5" stays in this one.
+        // (`pastReading`); "from November 20 until December 5" stays in this one. Asked of the future, a range is next
+        // year's only once its end has passed (`futureReading`).
         const endYear = Number(to.start.slice(0, 4));
         const startYear = Number(from.start.slice(0, 4));
 

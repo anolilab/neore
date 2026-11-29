@@ -11,9 +11,10 @@ pins every phrasing below with today at 2026-11-27.
   over two ISO dates are one span from X to Y. An ISO date is digits only with a month 1–12 (`2026-QA`, `2026-13` and
   `2026-12-QA` are none, so the words around them are read); a pasted timestamp (`2026-12-03T10:00`) is its day.
 - `from X until/to Y`, `vom X bis Y` and `von X bis Y` over words are one span too, each end read with the question's
-  tense. A bare day at one end takes the other end's month and year (`vom 3. bis 10. Dezember`, `from March 3 to 10`);
+  tense, except asked of the future (below). A bare day at one end takes the other end's month and year (`vom 3. bis 10. Dezember`, `from March 3 to 10`);
   an end without a year takes the start's year when the start names one, or the next year when it would fall before
-  the start (`from December 20 to January 5`). Asked of the past, such a range may then move back a year (below).
+  the start (`from December 20 to January 5`). Asked of the past, such a range may then move back a year, and asked
+  of the future, on a year (below).
 
 ## The tense, and past questions read back
 
@@ -36,6 +37,17 @@ pins every phrasing below with today at 2026-11-27.
   already begun ("Anfang November", "Ende November" on 2026-11-25), a range within this year ("from November 20 until
   December 5"), and every future or neutral question ("what's planned from November to February" is 2026-11-01 to
   2027-02-28). Asked in January, last winter starts last year and is read as named.
+
+## Future questions read ahead
+
+- A month or day without a year asked of the future is the next one that has not ended (`dateSpanOf`): "what is
+  planned for November 20" asked on 2026-11-27 is 2027-11-20.
+- A range with both ends without a year is read with no tense first (`futureReading`), then moved on a year only when
+  that reading has ended before today. "what is planned from November 20 until January 5" asked on 2026-11-27 is under
+  way, 2026-11-20 to 2027-01-05, as is a range that ends today ("vom 20. bis 27. November"). "from March to May" and
+  "from November 1 until November 26" have ended: they are 2027-03-01 to 2027-05-31 and 2027-11-01 to 2027-11-26.
+- Asked in January, a range named from November starts in the November ahead: "what is planned from November 20 until
+  January 5" on 2027-01-03 is 2027-11-20 to 2028-01-05.
 - Range words (`before`, `after`, `since`, `until`) keep their own year rule below.
 
 ## Range words
