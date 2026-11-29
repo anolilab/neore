@@ -300,7 +300,7 @@ export const updateBot = authMutation
             );
         }
 
-        if (homeProjectId && homeProjectId !== bot.homeProjectId && !(await readableProject(context, homeProjectId, userId))) {
+        if (homeProjectId && homeProjectId !== bot.homeProjectId && !(await readableProject(context, homeProjectId, userId, { primary: true }))) {
             throw new LunoraError("FORBIDDEN", "Project not found or access denied");
         }
 

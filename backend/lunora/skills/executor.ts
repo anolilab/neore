@@ -266,7 +266,18 @@ const readBotSkills = async (context: QueryContext, subject: SkillAccessSubject,
         }),
     );
 
-    return skills.filter((skill): skill is Doc<"skills"> => skill !== null);
+    const slugs = new Set<string>();
+
+    // Two skills of the set may share a slug (an own one and an installed one): only the first is listed, the one `/<slug>` runs.
+    return skills.filter((skill): skill is Doc<"skills"> => {
+        if (skill === null || slugs.has(skill.slug)) {
+            return false;
+        }
+
+        slugs.add(skill.slug);
+
+        return true;
+    });
 };
 
 /**
@@ -466,7 +477,7 @@ export const resolveSkillsForRun = internalQuery
                 const found = await findSkillBySlug(ctx, userId, skillSlug, organizationId);
 
                 if (!found) {
-                    return { enabledSkills, invocation: null };
+                    return { enabledSkills, invocation: threadId ? await loadTestDriveDraft(ctx, threadId, userId) : null };
                 }
 
                 const link = await ctx.db
@@ -482,7 +493,7 @@ export const resolveSkillsForRun = internalQuery
             }
 
             if (!skill) {
-                return { enabledSkills, invocation: null };
+                return { enabledSkills, invocation: threadId ? await loadTestDriveDraft(ctx, threadId, userId) : null };
             }
 
             try {

@@ -80,16 +80,20 @@ afterEach(() => {
 const as = (userId: string) => harness.withIdentity({ userId });
 const run = async <T>(work: (ctx: any) => Promise<T>): Promise<T> => (await harness.run(work)) as T;
 
-/** A skill of `userId`'s, with their `userSkills` row when `enabled` is given. */
-const skill = async (slug: string, { enabled, userId = OWNER }: { enabled?: boolean; userId?: string } = {}): Promise<string> =>
+/** A skill of `userId`'s, with the owner's `userSkills` row when `enabled` is given. */
+const skill = async (
+    slug: string,
+    { enabled, name = slug, userId = OWNER, visibility }: { enabled?: boolean; name?: string; userId?: string; visibility?: "public" } = {},
+): Promise<string> =>
     await run(async (ctx) => {
         const skillId = await ctx.db.insert("skills", {
             description: `${slug} skill`,
-            instructions: `Do ${slug}.`,
-            name: slug,
+            instructions: `Do ${name}.`,
+            name,
             slug,
             source: { type: "editor" },
             userId,
+            ...(visibility && { visibility }),
         });
 
         if (enabled !== undefined) {
@@ -107,7 +111,7 @@ const update = async (botId: string, patch: Record<string, unknown>) => await as
 const botThread = async (botId: string): Promise<string> =>
     (await as(OWNER).mutation(createThread as never, { botId, model: DEFAULT_CHAT_MODEL } as never)) as string;
 
-const resolve = async (args: { botThreadId?: string; skillSlug?: string }) =>
+const resolve = async (args: { botThreadId?: string; skillSlug?: string; threadId?: string }) =>
     await run(async (ctx) => await ctx.runQuery(resolveSkillsForRun as never, { userId: OWNER, ...args }));
 
 /** The listed slugs, sorted: rows written in one millisecond come back in either order (the include-first order is `skill-selection.test.ts`'s). */
@@ -180,6 +184,41 @@ describe("a bot's skill set", () => {
         expect(listed).toHaveLength(MAX_ENABLED_SKILLS);
         expect(cut).toBeDefined();
         await expect(resolve({ botThreadId: threadId, skillSlug: cut })).resolves.toMatchObject({ invocation: { slug: cut } });
+    });
+
+    it("lists one skill per slug, the one `/<slug>` runs", async () => {
+        const own = await skill("review", { enabled: true, name: "own review" });
+        // An installed public skill of someone else's with the same slug.
+        const installed = await skill("review", { enabled: true, name: "installed review", userId: "someone-else", visibility: "public" });
+        const botId = await bot();
+
+        await update(botId, { skillSelection: { exclude: [], include: [installed, own], mode: "only" } });
+
+        const threadId = await botThread(botId);
+        const answer = await resolve({ botThreadId: threadId });
+
+        expect(answer.enabledSkills).toStrictEqual([{ description: "review skill", name: "installed review", slug: "review" }]);
+        await expect(resolve({ botThreadId: threadId, skillSlug: "review" })).resolves.toMatchObject({ invocation: { instructions: "Do installed review." } });
+    });
+
+    it("keeps a test drive's draft for a message that invokes no skill of the set", async () => {
+        const botId = await bot();
+
+        await update(botId, { skillSelection: { exclude: [], include: [], mode: "only" } });
+
+        const threadId = await botThread(botId);
+
+        await run(async (ctx) => {
+            await ctx.db.insert("temporaryThreads", {
+                expiresAt: Date.now() + 60_000,
+                skillDraft: { instructions: "Draft steps.", name: "draft" },
+                threadId,
+                userId: OWNER,
+            });
+        });
+
+        await expect(resolve({ botThreadId: threadId, threadId })).resolves.toMatchObject({ invocation: { instructions: "Draft steps.", slug: "draft" } });
+        await expect(resolve({ botThreadId: threadId, skillSlug: "etc", threadId })).resolves.toMatchObject({ invocation: { slug: "draft" } });
     });
 
     it("skips an included skill whose row was removed since the save, and lists no skill outside the set", async () => {

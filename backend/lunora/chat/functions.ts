@@ -563,7 +563,7 @@ export const createThread = authMutation
                 };
             } else if (bot?.homeProjectId && !temporary) {
                 // A new chat with the bot starts in its home project, unless the caller picked one or can no longer read it.
-                const home = await readableProject(context, bot.homeProjectId as Id<"projects">, userId);
+                const home = await readableProject(context, bot.homeProjectId as Id<"projects">, userId, { primary: true });
 
                 if (home) {
                     threadProjectId = home._id;
@@ -679,7 +679,7 @@ export const createThread = authMutation
             context.log.event("chat.create_thread", {
                 enabledFeatureCount: effectiveEnabledFeatures.length,
                 model: effectiveModel,
-                projectScoped: projectId !== undefined,
+                projectScoped: !temporary && threadProjectId !== undefined,
                 statelessMode: statelessMode === true,
                 teamScoped: Boolean(teamId && organizationId),
                 temporary: temporary === true,
