@@ -562,10 +562,11 @@ export const createThread = authMutation
                     defaultReasoningEffort: project.defaultReasoningEffort,
                 };
             } else if (bot?.homeProjectId && !temporary) {
-                // A new chat with the bot starts in its home project, unless the caller picked one or can no longer read it.
+                // A new chat with the bot starts in its home project, unless the caller picked one or can no longer read it. An
+                // organization's project is filed only on a chat of that organization: its rules and the chat's policy must agree.
                 const home = await readableProject(context, bot.homeProjectId as Id<"projects">, userId, { primary: true });
 
-                if (home) {
+                if (home && (!home.organizationId || home.organizationId === organizationId)) {
                     threadProjectId = home._id;
                     projectDefaults = {
                         defaultEnabledFeatures: home.defaultEnabledFeatures,

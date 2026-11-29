@@ -253,8 +253,11 @@ describe("a bot's skill set", () => {
 });
 
 describe("a bot's home project", () => {
-    const project = async (userId: string): Promise<string> =>
-        await run(async (ctx) => await ctx.db.insert("projects", { createdAt: 0, defaultModel: "gpt-4o", title: "p", userId }));
+    const project = async (userId: string, organizationId?: string): Promise<string> =>
+        await run(
+            async (ctx) =>
+                await ctx.db.insert("projects", { createdAt: 0, defaultModel: "gpt-4o", title: "p", userId, ...(organizationId && { organizationId }) }),
+        );
     const projectOf = async (threadId: string): Promise<unknown> => {
         const thread = await run(async (ctx) => await ctx.db.get("threads", threadId));
 
@@ -277,6 +280,16 @@ describe("a bot's home project", () => {
         const temporary = (await as(OWNER).mutation(createThread as never, { botId, model: DEFAULT_CHAT_MODEL, temporary: true } as never)) as string;
 
         expect(await projectOf(temporary)).toBeUndefined();
+    });
+
+    it("files no chat outside its organization in an organization's home project", async () => {
+        const home = await project(OWNER, "org-a");
+        const botId = await bot();
+
+        await update(botId, { homeProjectId: home });
+
+        // Started with no organization: the project's rules would run under another space's policy.
+        expect(await projectOf(await botThread(botId))).toBeUndefined();
     });
 
     it("refuses a project the owner cannot read on save, and is passed over once they can no longer read it", async () => {
