@@ -221,6 +221,34 @@ describe("a bot's skill set", () => {
         await expect(resolve({ botThreadId: threadId, skillSlug: "etc", threadId })).resolves.toMatchObject({ invocation: { slug: "draft" } });
     });
 
+    it("narrows a sub-agent under the bot's chat after the run's row was pruned, by the child's link", async () => {
+        const review = await skill("review", { enabled: true });
+
+        await skill("notes", { enabled: true });
+
+        const botId = await bot();
+
+        await update(botId, { skillSelection: { exclude: [], include: [review], mode: "only" } });
+
+        const threadId = await botThread(botId);
+        const childThreadId = await run(async (ctx) => {
+            const child = await ctx.db.insert("threads", { status: "active", title: "Child", userId: OWNER });
+
+            await ctx.db.insert("threadRelationships", {
+                branchPoint: 0,
+                branchType: "subagent",
+                createdAt: 0,
+                parentThreadId: threadId,
+                threadId: child,
+                userId: OWNER,
+            });
+
+            return child;
+        });
+
+        await expect(resolve({ botThreadId: childThreadId, skillSlug: "notes" })).resolves.toMatchObject({ error: "/notes is not one of this bot's skills." });
+    });
+
     it("skips an included skill whose row was removed since the save, and lists no skill outside the set", async () => {
         await skill("review", { enabled: true });
         const deploy = await skill("deploy", { enabled: false });

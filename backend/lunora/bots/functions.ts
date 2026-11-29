@@ -18,7 +18,7 @@ import { SUB_AGENT_MAX_DEPTH } from "../sub-agents/logic";
 import { isTaskModelAllowed } from "../tasks/logic";
 import { markBotOwnerDeleted } from "./owner";
 import type { BotToolSelection } from "./tool-selectors";
-import { readRunToolSelection, savedServerUrlsOf } from "./run-tool-selection";
+import { readRunToolSelection, savedServerUrlsOf, subAgentParentOf } from "./run-tool-selection";
 import { normalizeSkillSelection, vSkillSelection, vSkillSelectionInput } from "./skill-selection";
 import { BOT_TOOL_SELECTOR_MAX_COUNT, BOT_TOOL_SELECTOR_MAX_LENGTH, normalizeBotToolSelection } from "./tool-selectors";
 
@@ -486,16 +486,22 @@ export const findRunBot = async (ctx: QueryCtx, { botId, threadId, userId }: { b
 
         id = thread.botId;
 
-        const childOf: string = next;
-        const run =
-            id === undefined
-                ? await ctx.db
-                      .query("subAgentRuns")
-                      .withIndex("by_childThreadId", (q) => q.eq("childThreadId", childOf))
-                      .first()
-                : null;
+        if (id !== undefined) {
+            break;
+        }
 
-        next = run?.userId === userId ? run.parentThreadId : undefined;
+        const childOf: string = next;
+        const run = await ctx.db
+            .query("subAgentRuns")
+            .withIndex("by_childThreadId", (q) => q.eq("childThreadId", childOf))
+            .first();
+
+        if (run) {
+            next = run.userId === userId ? run.parentThreadId : undefined;
+        } else {
+            // A finished run's row is pruned after a while; the child's `subagent` link to its parent stays, so the chain is still followed.
+            next = await subAgentParentOf(ctx, thread._id);
+        }
     }
 
     const bot = id === undefined ? null : await ctx.db.get("bots", id as Id<"bots">);
