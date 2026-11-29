@@ -338,6 +338,7 @@ describe("parseMemoryFile: text", () => {
         expect(refusal(["DB_TOKEN='alpha\nomega' DB_PASS", 'WORD="start\nend"'].join(""), "text")).toMatchObject({ code: "secret_continues" }); // secret-scanner:allow
         expect(refusal('DB_TOKEN="alpha"\nThe user likes tea', "text")).toBeUndefined();
         expect(refusal('API_KEY="abc" (it\'s the old one)\nThe user likes tea', "text")).toBeUndefined();
+        expect(refusal("Wi-Fi password: \u{201C}guest\u{201D} (ask the host)\nThe user likes tea", "text")).toBeUndefined(); // secret-scanner:allow
         expect(refusal(['A_TOKEN="one B_PASS', "WORD='correct horse\nfoo\"\nbattery staple'"].join(""), "text")).toMatchObject({ code: "secret_continues" }); // secret-scanner:allow
     });
 

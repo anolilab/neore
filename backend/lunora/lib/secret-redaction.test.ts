@@ -379,8 +379,26 @@ describe(redactMultilineSecrets, () => {
         }
     });
 
-    it("counts a typographic value closed only when its closer ends its text on the line", () => {
-        expect(redactMultilineSecrets(block(`api key: \u{201E}alpha\u{201C} and more`, NEXT))).toStrictEqual([`api key: ${REDACTED}`, "", FACT]);
+    it("closes a value at its first closer, and no later quote on the line reopens it", () => {
+        // Each followed by a fact with no blank line between: the fact is kept.
+        for (const value of [
+            "Wifi password: 'guest' at the user's flat",
+            'DB_PASSWORD="hunter2" # "example',
+            "Wi-Fi password: \u{201C}guest\u{201D} (ask the host)",
+            "The user's secret is \u{201C}patience\u{201D}.",
+            `api key: \u{201E}alpha\u{201C} and more`,
+            "api key: \u{BB}alpha\u{AB} too",
+        ]) {
+            expect(redactMultilineSecrets([value, FACT])).toStrictEqual([value, FACT]); // secret-scanner:allow
+        }
+    });
+
+    it("reads a German value closed at its first closer, even one that opens an English quotation inside it", () => {
+        // Given up on purpose: `„correct “quoted phrase”` reads as closed at `“`, so a tail on the next line is kept and
+        // left to the per-line redaction.
+        const lines = [`${LABEL}\u{201E}correct \u{201C}quoted phrase\u{201D}`, "the tail\u{201C}", FACT];
+
+        expect(redactMultilineSecrets(lines)).toStrictEqual(lines);
     });
 
     it("redacts a list-formatted value after an empty label", () => {

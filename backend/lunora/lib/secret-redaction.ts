@@ -671,16 +671,18 @@ export const redactSecrets = (text: string): string => {
 
 /**
  * The quotes that open a value, each with the characters that may close it: the ASCII pair, and the typographic pairs
- * of English (`“…”`, `‘…’`), French (`«…»`) and German or Polish (`„…“`, `„…”`, `‚…‘`, `‚…’`).
+ * of English (`“…”`, `‘…’`, or written with the opening shape twice), French and German guillemets (`«…»`, `»…«`) and
+ * German or Polish (`„…“`, `„…”`, `‚…‘`, `‚…’`).
  */
 const QUOTE_CLOSERS: ReadonlyMap<string, string> = new Map([
     ["'", "'"],
     ['"', '"'],
-    ["‘", "’"],
+    ["‘", "’‘"],
     ["‚", "‘’"],
-    ["“", "”"],
+    ["“", "”“"],
     ["„", "“”"],
     ["«", "»"],
+    ["»", "«"],
 ]);
 
 /**
@@ -728,54 +730,40 @@ export const readingWithout = (text: string, pattern: RegExp): { at: number[]; v
 const MAX_LINE_VALUES = 32;
 
 /**
- * Whether a quote opens a typographic pair. Its closers also open quotes in other languages (`“` closes `„` and
- * opens an English quote), so such a value counts as closed only when its closer ends its text on the line.
- */
-const isTypographic = (opener: string): boolean => opener !== '"' && opener !== "'";
-
-/** One labelled value's quote on its line: its kind, where it opens, and how many of its openers are unmatched. */
-type LineQuote = { closers: string; open: number; opener: string; start: number };
-
-type ContinuingValue = { empty: boolean; start: number };
-
-/**
  * Whether a labelled quoted value on `line` stays open at its end. Each label's opening quote opens a value of its own
- * and belongs to that value alone, so a second label's opening quote never reads as the first one's close; every
- * other quote counts for each value of its kind. A typographic value is closed only when its closer is the last
- * character, spaces aside, of its text (up to the next label). A backslash escapes the character after it.
+ * and belongs to that value alone, so a second label's opening quote never reads as the first one's close. A value
+ * closes at the first of its closers after it (`“guest” (ask the host)`), and once closed no later quote reopens it
+ * (`'guest' at the user's flat`); only a new label opens a new value. A doubled apostrophe in a single-quoted value is
+ * a literal one, as YAML writes it, and a backslash escapes the character after it.
  */
-const holdsUnclosedValue = (line: string, labels: ReadonlyArray<{ end: number; index: number }>, opening: ReadonlyArray<number>): boolean => {
+const holdsUnclosedValue = (line: string, opening: ReadonlyArray<number>): boolean => {
     if (opening.length > MAX_LINE_VALUES) {
         return true;
     }
 
-    const quotes: LineQuote[] = [];
+    const open: string[] = [];
     const opens = new Set(opening);
 
     for (let index = 0; index < line.length; index += 1) {
         const char = line[index] as string;
 
-        if (char === "\\") {
+        if (char === "\\" || (char === "'" && line[index + 1] === "'" && open.includes("'"))) {
             index += 1;
         } else if (opens.has(index)) {
-            quotes.push({ closers: QUOTE_CLOSERS.get(char) ?? "", open: 1, opener: char, start: index });
+            open.push(QUOTE_CLOSERS.get(char) ?? "");
         } else {
-            for (const quote of quotes) {
-                if (quote.open > 0 && quote.closers.includes(char)) {
-                    quote.open -= 1;
-                } else if (char === quote.opener) {
-                    quote.open += 1;
-                }
+            const closed = open.findIndex((closers) => closers.includes(char));
+
+            if (closed !== -1) {
+                open.splice(closed, 1);
             }
         }
     }
 
-    return quotes.some(({ closers, open, opener, start }) => {
-        const text = line.slice(start, labels.find((label) => label.index > start)?.index ?? line.length).trimEnd();
-
-        return open > 0 || (isTypographic(opener) && !closers.includes(text.at(-1) ?? ""));
-    });
+    return open.length > 0;
 };
+
+type ContinuingValue = { empty: boolean; start: number };
 
 /**
  * Where the value of a secret label on `line` starts, when a value does not end on the line: a labelled quoted value
@@ -783,16 +771,14 @@ const holdsUnclosedValue = (line: string, labels: ReadonlyArray<{ end: number; i
  * quoted one, removing more, or else at the empty one.
  */
 export const continuingValue = (line: string): ContinuingValue | undefined => {
-    const labels = [...line.matchAll(CONTINUING_LABEL)].map((match) => {
-        return { end: match.index + match[0].length, index: match.index };
-    });
-    const opening = labels.map(({ end }) => end).filter((start) => QUOTE_CLOSERS.has(line[start] ?? ""));
+    const starts = [...line.matchAll(CONTINUING_LABEL)].map((match) => match.index + match[0].length);
+    const opening = starts.filter((start) => QUOTE_CLOSERS.has(line[start] ?? ""));
 
-    if (opening.length > 0 && holdsUnclosedValue(line, labels, opening)) {
+    if (opening.length > 0 && holdsUnclosedValue(line, opening)) {
         return { empty: false, start: opening[0] as number };
     }
 
-    const last = labels.at(-1)?.end;
+    const last = starts.at(-1);
 
     return last !== undefined && line.slice(last).trim() === "" ? { empty: true, start: last } : undefined;
 };
