@@ -41,14 +41,16 @@ How a memory stops being current, and how the person brings it back (`backend/lu
   retry in its write, as for any delete.
 - Clear all is offered whenever anything is stored, with memory on or off: a memory, a retired row
   (`getMemoryStats.retired`, so a secret-only retired row can always be removed) or a digest (`hasDigests`). The stats
-  are read with memory off too. The count comes from one read that stops at 2,000 rows (`capped`); past it the dialog
+  are read with memory off too. A failed stats read is shown as an error with "Try again", never as nothing stored:
+  Clear all stays offered, and its confirmation names no count. The count comes from one read that stops at 2,000 rows (`capped`); past it the dialog
   says "2000+", never fewer than it deletes.
 - No sweep deletes retired rows. A delete of a memory still removes the older rows that point at it
   (`deleteMemoryRows`): 100 in its own write, the rest through a follow-up job (`eraseOlderVersions`), so for a long
   history some older versions remain until that job finishes. Until then a row whose chain ends at a memory that no
   longer exists, however long the chain (`currentSuccessor` marks it `deleted`), is not listed, and bringing it back
   is refused: a bring-back would cut the link the job finds it and the versions older than it by. So is a row whose
-  walk cannot reach the end of its chain within 20 links (`cut`), since its end may be a deleted memory. A row the
+  walk cannot reach the end of its chain within 20 links (`cut`), since its end may be a deleted memory, and a row
+  whose chain ends at a row the list hides (`hidden`: `hiddenRetiredRow`, possibly a source of a deleted summary). A row the
   page's budget stops at (`cut` and `budget`) is not skipped: the page ends before it, and the next page, with a fresh
   budget, starts at it. A row retired by itself (a decay, an expiry) names itself and stays listed.
 

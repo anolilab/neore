@@ -79,6 +79,8 @@ const MemorySettings: FC = () => {
     const typeLabels = useMemoryTypeLabels();
     const filterLabelId = useId();
     const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
+    // The Clear all confirmation: its action is not a close button, so confirming closes it here.
+    const [confirmClear, setConfirmClear] = useState(false);
 
     // OPT-IN: absent means off, matching the backend's `isMemoryEnabled`.
     const memoryEnabled = userSettings?.memoryEnabled ?? false;
@@ -94,7 +96,7 @@ const MemorySettings: FC = () => {
     });
 
     // Read with memory off too: what is stored can still be cleared.
-    const { data: stats, refetch: refetchStats } = useQuery(crpc.memory.functions.getMemoryStats.queryOptions({}));
+    const { data: stats, isError: statsFailed, refetch: refetchStats } = useQuery(crpc.memory.functions.getMemoryStats.queryOptions({}));
 
     // Moved by every change made here, so the open retired list is read again too (a delete takes retired rows with it).
     const [readCount, setReadCount] = useState(0);
@@ -179,7 +181,8 @@ const MemorySettings: FC = () => {
     // that is only a secret can't be brought back) it is the one way to remove it. The count comes from one read that
     // stops at 2,000 rows: past it the dialog says "2000+", never fewer than it deletes. Digests alone keep it offered.
     const clearableCount = (stats?.total ?? 0) + (stats?.retired ?? 0);
-    const somethingStored = clearableCount > 0 || stats?.hasDigests === true;
+    // A failed read is not "nothing stored": Clear all stays offered, and the clear finds what there is.
+    const somethingStored = statsFailed || clearableCount > 0 || stats?.hasDigests === true;
     const clearable = { total: stats?.capped === true ? `${String(clearableCount)}+` : clearableCount };
     const busy = isDeleting || isUpdating || isPinning;
     const relativeTime = (timestamp: number) => formatRelativeTime(timestamp, t);
@@ -201,7 +204,7 @@ const MemorySettings: FC = () => {
             <div className="border-border/50 flex flex-wrap items-center gap-2 border-t py-3">
                 <MemoryImportDialog memoryEnabled={memoryEnabled} onEnableMemory={handleEnableMemory} onImported={refresh} />
                 {somethingStored && (
-                    <AlertDialog>
+                    <AlertDialog onOpenChange={setConfirmClear} open={confirmClear}>
                         {/* Base UI composes via `render`, not Radix's `asChild`. */}
                         <AlertDialogTrigger render={<Button disabled={isClearingAll} size="sm" variant="destructive" />}>
                             <Trash2Icon aria-hidden="true" className="mr-2 h-4 w-4" />
@@ -211,15 +214,33 @@ const MemorySettings: FC = () => {
                             <AlertDialogHeader>
                                 <AlertDialogTitle>{t`Clear all memories?`}</AlertDialogTitle>
                                 <AlertDialogDescription>
-                                    {t`This will permanently delete all ${clearable.total} memories and their daily digests. The AI will start learning fresh from your next conversation.`}
+                                    {statsFailed
+                                        ? t`This will permanently delete all memories and their daily digests. The AI will start learning fresh from your next conversation.`
+                                        : t`This will permanently delete all ${clearable.total} memories and their daily digests. The AI will start learning fresh from your next conversation.`}
                                 </AlertDialogDescription>
                             </AlertDialogHeader>
                             <AlertDialogFooter>
                                 <AlertDialogCancel>{t`Cancel`}</AlertDialogCancel>
-                                <AlertDialogAction onClick={() => clearAll({})}>{t`Delete All`}</AlertDialogAction>
+                                <AlertDialogAction
+                                    onClick={() => {
+                                        setConfirmClear(false);
+                                        clearAll({});
+                                    }}
+                                >
+                                    {t`Delete All`}
+                                </AlertDialogAction>
                             </AlertDialogFooter>
                         </AlertDialogContent>
                     </AlertDialog>
+                )}
+                {/* A server error shows as one, never as an empty state. */}
+                {statsFailed && (
+                    <div className="flex items-center gap-2" role="alert">
+                        <p className="text-destructive text-xs">{t`Memory counts could not be loaded.`}</p>
+                        <Button onClick={async () => await refetchStats()} size="sm" variant="outline">
+                            {t`Try again`}
+                        </Button>
+                    </div>
                 )}
             </div>
 

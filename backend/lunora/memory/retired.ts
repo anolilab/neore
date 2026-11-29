@@ -59,6 +59,12 @@ export interface SuccessorPath {
      */
     deleted?: true;
     /**
+     * The chain ends at a row the list hides (`hiddenRetiredRow`: retired by itself with no reason, or as `compressed`),
+     * possibly a source of a deleted summary. Neither listed nor brought back, as for a deleted end: bringing an older
+     * version back would bring back a fact the person deleted.
+     */
+    hidden?: true;
+    /**
      * Links a walk from the row reads to the end of its chain, kept with a cached result so a row that reaches the end
      * through another row's walk counts the whole chain against {@link SUCCESSOR_HOPS}, as its own walk would.
      */
@@ -115,6 +121,10 @@ export const currentSuccessor = async (
         }
 
         if (!next || visited.has(next as string)) {
+            if (link !== row && hiddenRetiredRow(link)) {
+                found = { ...NO_SUCCESSOR, hidden: true };
+            }
+
             break;
         }
 
@@ -166,12 +176,13 @@ export const currentSuccessor = async (
 };
 
 /**
- * A row whose chain ends at a deleted memory, or whose end its walk could not reach within {@link SUCCESSOR_HOPS}:
+ * A row whose chain ends at a deleted memory or at a row the list hides, or whose end its walk could not reach within
+ * {@link SUCCESSOR_HOPS}:
  * possibly an older version of a memory the person deleted, so it is neither listed nor brought back (a row the page's
  * budget stopped at never gets here: the page ends before it). A row retired by itself (a decay, an expiry)
  * names itself and stays.
  */
-const keptBack = (path: SuccessorPath): boolean => path.deleted === true || path.cut === true;
+const keptBack = (path: SuccessorPath): boolean => path.deleted === true || path.cut === true || path.hidden === true;
 
 /** Rows one page of the retired list holds by default, and at most. */
 const RETIRED_PAGE = 25;

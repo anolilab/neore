@@ -258,6 +258,35 @@ describe("a deleted compression summary", () => {
         expect(stillLinked?.supersededBy).toBe(current);
     });
 
+    it("neither lists nor brings back an older version whose chain ends at a hidden source: A to B, B retired by itself with no reason", async () => {
+        // Legacy: B was compressed by itself before reasons were kept, and its summary was deleted since.
+        const b = await retired("has a peanut allergy", 1000);
+        const a = await retired("is allergic to nuts", 900, { by: b, reason: "revised" });
+
+        const { page } = await list();
+
+        expect(page).toStrictEqual([]);
+        await expect(as(OWNER).mutation(bringBackMemory as never, { memoryId: a } as never)).rejects.toMatchObject({ code: "BAD_REQUEST" });
+        const kept = await rowOf(a);
+
+        expect(kept?.supersededBy).toBe(b);
+    });
+
+    it("still lists and brings back an older version whose chain ends at a row that faded: A to B, B decayed", async () => {
+        const b = await retired("runs on Mondays", 1000, { reason: "decayed" });
+        const a = await retired("runs on weekdays", 900, { by: b, reason: "revised" });
+
+        const { page } = await list();
+
+        expect(page.map((row) => row._id)).toStrictEqual([b, a]);
+
+        await as(OWNER).mutation(bringBackMemory as never, { memoryId: a } as never);
+
+        const restored = await rowOf(a);
+
+        expect(restored?.supersededBy).toBeUndefined();
+    });
+
     it("takes its sources with it when deleted in settings: none is listed, and none can be brought back", async () => {
         const { sources, summary } = await compressed();
 
