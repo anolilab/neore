@@ -90,19 +90,30 @@ export const updateLearnedSkill = authMutation
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
         const row = await requireOwnLearned(ctx, args.id, ctx.user.userId);
+
+        // Only an active procedure is edited: an archived one is brought back first, so the archive holds no new locks.
+        if (row.status === "archived") {
+            throw new LunoraError("CONFLICT", "Bring this procedure back before you edit it");
+        }
+
+        const impersonated = Boolean(ctx.user.impersonatedBy);
+
+        // A lock is the owner's word on the text: an admin acting as the owner may not replace it.
+        if (impersonated && row.lockedAt !== undefined) {
+            throw new LunoraError("FORBIDDEN", "A procedure its owner edited can't be changed while impersonating");
+        }
+
         const fields = scrubLearnedDraft(args);
 
         if (fields === null) {
             throw new LunoraError("BAD_REQUEST", "A procedure can't hold only a secret, an account number or a health detail");
         }
 
-        const impersonated = Boolean(ctx.user.impersonatedBy);
-
         await patchRow(ctx.db, "learnedSkills", row, {
             ...fields,
             updatedAt: ctx.now,
             version: row.version + 1,
-            ...(impersonated ? { editedByImpersonator: true as const } : { lockedAt: ctx.now }),
+            ...(impersonated ? { editedByImpersonator: true as const } : { editedByImpersonator: undefined, lockedAt: ctx.now }),
         });
 
         ctx.log.event("skills.learned_edited", { impersonated, locked: !impersonated });
@@ -120,6 +131,18 @@ export const archiveLearnedSkill = authMutation
 
         if (row.status === "archived") {
             return null;
+        }
+
+        // A locked procedure is never pruned, so locked ones may not fill the archive: past its cap of them, one is deleted first.
+        if (row.lockedAt !== undefined) {
+            const archived = await ctx.db
+                .query("learnedSkills")
+                .withIndex("by_userId_status", (q) => q.eq("userId", ctx.user.userId).eq("status", "archived"))
+                .take(LEARNED_LIMITS.archivedPerUser + 10);
+
+            if (archived.filter((candidate) => candidate.lockedAt !== undefined).length >= LEARNED_LIMITS.archivedPerUser) {
+                throw new LunoraError("CONFLICT", "The archive is full of procedures you edited: delete one before you archive this one");
+            }
         }
 
         await archiveLearnedRow(ctx, row, ctx.now, "owner");

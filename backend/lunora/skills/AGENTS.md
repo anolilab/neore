@@ -14,8 +14,9 @@
       oldest unlocked deleted first. Text loses invisible characters before redaction, and identity and account numbers (an SSN, an IBAN, a
       Luhn-valid card number) are redacted too; a near copy updates the most alike. The write re-reads both opt-ins (`off`).
 - **Owner procedures** (`learned-functions.ts`): list, edit, archive, bring back, delete, each NOT_FOUND on another user's row.
-  An edit is scrubbed and locks the row (an admin acting as the owner sets `editedByImpersonator` instead). A bring-back past
-  a cap is refused (CONFLICT) and evicts nothing, and it counts as just used.
+  An edit is scrubbed and locks the row (an admin acting as the owner sets `editedByImpersonator` instead). Only an active row is edited,
+  and an admin may not edit a locked one. Archiving spares the archived row from the prune, and a locked one is refused
+  once the archive holds its cap of locked rows. A bring-back past a cap is refused (CONFLICT) and evicts nothing.
 - Opt-in: `userSettings.learnedSkillsEnabled`, absent = off, and memory must be on too. Turning it off stops capture
   and keeps the rows. They are erased with the account (`gdpr.ts`) and exported (`collectLearnedSkillsForExport`).
 - **A bot's skill set** (`bots/skill-selection.ts`) is applied by `resolveSkillsForRun`; the rules are in

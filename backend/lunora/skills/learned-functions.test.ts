@@ -160,6 +160,59 @@ describe("the owner's learned procedures", () => {
         expect(await rowOf(archived)).toMatchObject({ status: "archived" });
     });
 
+    it("keep a procedure the owner archives into a full archive, deleting an older one instead", async () => {
+        for (let index = 0; index < LEARNED_LIMITS.archivedPerUser; index += 1) {
+            await procedure({ archivedReason: "evicted", lastUsedAt: 100 + index, status: "archived", title: `Old ${String(index)}` });
+        }
+
+        // Older by use than every archived one: the prune would take it first if it did not spare it.
+        const id = await procedure({ lastUsedAt: 2 });
+
+        await as(OWNER).mutation(archiveLearnedSkill as never, { id } as never);
+
+        const archived = await as(OWNER).query(listLearnedSkills as never, { status: "archived" } as never);
+
+        expect(await rowOf(id)).toMatchObject({ archivedReason: "owner", status: "archived" });
+        expect(archived).toHaveLength(LEARNED_LIMITS.archivedPerUser);
+    });
+
+    it("refuse to archive a locked procedure into an archive full of locked ones, and to edit an archived one", async () => {
+        for (let index = 0; index < LEARNED_LIMITS.archivedPerUser; index += 1) {
+            await procedure({ archivedReason: "owner", lockedAt: 1, status: "archived", title: `Kept ${String(index)}` });
+        }
+
+        const locked = await procedure({ lockedAt: 1 });
+
+        await expect(as(OWNER).mutation(archiveLearnedSkill as never, { id: locked } as never)).rejects.toMatchObject({ code: "CONFLICT" });
+        expect(await rowOf(locked)).toMatchObject({ status: "active" });
+
+        const archived = await procedure({ archivedReason: "owner", status: "archived" });
+
+        await expect(as(OWNER).mutation(updateLearnedSkill as never, { id: archived, steps: "x", title: "x", whenToUse: "x" } as never)).rejects.toMatchObject({
+            code: "CONFLICT",
+        });
+    });
+
+    it("refuse an admin's edit of a procedure the owner locked, and clear an admin's mark on the owner's own edit", async () => {
+        const locked = await procedure({ lockedAt: 1 });
+
+        state.by = "admin-1";
+        await expect(as(OWNER).mutation(updateLearnedSkill as never, { id: locked, steps: "x", title: "x", whenToUse: "x" } as never)).rejects.toThrow(
+            "while impersonating",
+        );
+        expect(await rowOf(locked)).toMatchObject({ title: "Release" });
+
+        const marked = await procedure({ editedByImpersonator: true });
+
+        state.by = undefined;
+        await as(OWNER).mutation(updateLearnedSkill as never, { id: marked, steps: "Deploy", title: "Deploy", whenToUse: "When deploying" } as never);
+
+        const own = await rowOf(marked);
+
+        expect(own.editedByImpersonator).toBeUndefined();
+        expect(own.lockedAt).toBeDefined();
+    });
+
     it("delete for good", async () => {
         const id = await procedure();
 
