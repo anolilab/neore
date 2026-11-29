@@ -1189,6 +1189,26 @@ export const deleteMemoryRows = async (context: MutationCtx, rows: ReadonlyArray
     return { olderVersions };
 };
 
+/**
+ * For a guest merge (`lib/account-merge.ts`), which does not copy a guest's row that is an older version of a memory the
+ * account deleted meanwhile: what the merge already copied of it goes, as the delete would have taken it. That is its
+ * vector (vectors are copied before memories) and the older versions that already point at it, with their vectors and
+ * digest entries; a longer chain goes on through a cleanup record.
+ */
+export const eraseUncopiedOlderVersion = async (context: MutationCtx, row: { _id: string; embeddingId?: string }, userId: string): Promise<void> => {
+    const id = row._id as Id<"memories">;
+
+    if (row.embeddingId) {
+        await deleteMemoryVector(context, { embeddingId: row.embeddingId, memoryId: id, userId });
+    }
+
+    const { cleanupId } = await eraseOlderVersions(context, userId, [id], [id], undefined, context.now);
+
+    if (cleanupId) {
+        await armMemoryCleanup(context.scheduler, cleanupId, userId, 0);
+    }
+};
+
 /** Delete a specific memory owned by the authenticated user, with its older versions and digest entries (`deleteMemoryRows`). */
 export const deleteMemory = authMutation
     .use(rateLimit("memory/update"))

@@ -10,6 +10,7 @@ import { hasEnoughTurns } from "../agent/thread-search-plan";
 import { deleteMergedGuest } from "../auth/hooks";
 import { FOLLOW_MERGE_PAGE_SIZE } from "../chat/follows/follow-writes";
 import { requireOwnCollectionId } from "../knowledge/documents-shared";
+import { deleteMemoryRows } from "../memory/functions";
 import type { MergeProgress, MergeReferences, ShardCall } from "./account-merge";
 import { ORGANIZATION_RECORD_LATE_MS } from "../usage/activity-logic";
 import { reconcileOrganizationContributor } from "../usage/organization";
@@ -6308,6 +6309,77 @@ describe("a merge that stops for good", () => {
             expect(await progressRecordOf(harness, "guest")).toBeNull();
             expect(await movesOf(harness, "guest")).toStrictEqual([]);
             expect(await harness.run(async (context: any) => await context.db.get("threads", threadId))).toMatchObject({ userId: "guest" });
+        } finally {
+            harness.close();
+        }
+    });
+});
+
+describe("guest merge: a memory the account deleted while its older versions were still being copied", () => {
+    it("copies none of its older versions that arrive later, nor their vectors, and erases those already copied", async () => {
+        const harness = lunoraTest(schemaWithShardedTables([]) as never);
+        const vector = Array.from({ length: 768 }, (_, index) => index / 768);
+        // The guest's chain, oldest first: A was superseded by B, B by the current memory C. Each row carries a vector.
+        const guest = (id: string, supersededBy?: string): Row => {
+            return {
+                _id: id,
+                embeddingId: `vec-${id}`,
+                memory: `fact ${id}`,
+                type: "preference",
+                userId: "guest",
+                ...(supersededBy !== undefined && { retiredReason: "revised", supersededBy }),
+            };
+        };
+        const ids = await harness.run(async (context: any) => {
+            const made: Record<string, string> = {};
+
+            for (const name of ["a", "b", "c", "d"]) {
+                made[name] = await context.db.insert("memories", { memory: name, type: "preference", userId: "guest" });
+            }
+
+            for (const id of Object.values(made)) {
+                await context.db.delete("memories", id);
+            }
+
+            return made;
+        });
+        const [a, b, c, d] = [guest(ids.a!, ids.b), guest(ids.b!, ids.c), guest(ids.c!), guest(ids.d!, ids.b)];
+        const copyVector = async () =>
+            await harness.run(async (context: any) => await context.db.insert("embeddings_768", { model: "m", table: "memories", userId: "user", vector }));
+        const importMemories = async (rows: Row[]) =>
+            await harness.run(async (context: any) => await asLeaseHolder(context, importShardRows, { rows, table: "memories" }));
+
+        try {
+            // The copy reaches A and C first (a reflection merge can point a row at an older one, so the order is not the chain's).
+            a["embeddingId"] = await copyVector();
+            b["embeddingId"] = await copyVector();
+            d["embeddingId"] = await copyVector();
+            await importMemories([a, c]);
+
+            // The person deletes C: nothing on this shard points at it yet.
+            await harness.run(async (context: any) => {
+                const row = await context.db.get("memories", c._id);
+
+                await deleteMemoryRows(context, [row], "user");
+            });
+
+            // B arrives, pointing at the deleted C, and D after it, pointing at B: neither is copied, and A goes with B.
+            const result = (await importMemories([b, d])) as { imported: number; present: string[] };
+
+            expect(result.imported).toBe(0);
+            expect(result.present).toStrictEqual([b._id, d._id]);
+
+            const left = await harness.run(async (context: any) => {
+                const rows = await Promise.all([a, b, c, d].map(async (row) => await context.db.get("memories", row._id)));
+                const vectors = await Promise.all([b, d].map(async (row) => await context.db.get("embeddings_768", row["embeddingId"])));
+
+                return { rows: rows.filter(Boolean).length, vectors: vectors.filter(Boolean).length };
+            });
+
+            expect(left).toStrictEqual({ rows: 0, vectors: 0 });
+
+            // A repeat of the page copies nothing either.
+            expect(((await importMemories([b, d])) as { imported: number }).imported).toBe(0);
         } finally {
             harness.close();
         }

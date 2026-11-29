@@ -103,6 +103,7 @@ import { patchRow } from "./patch";
 import { deleteShardRoute, setShardRoute } from "./shard-routes";
 import { SEARCH_INTERNAL_FIELDS } from "../agent/thread-search-plan";
 import { countUserTurns } from "../agent/thread-search-triggers";
+import { eraseUncopiedOlderVersion } from "../memory/functions";
 import { copyMergedRunWebhooks } from "../run-webhooks/table-writes";
 import { copyMergedMcpEvents, deleteMcpEventsOfThread, storedThreadOf } from "../public-api/events-log";
 import { runAfterOnShard } from "./shard-scheduler";
@@ -1426,6 +1427,20 @@ const stoppedForErasure = async (ctx: Pick<MutationCtx, "db">, from: string, to:
 };
 
 /**
+ * Whether a guest's memory row is an older version (`supersededBy`) of a row the merge copied here and the new account
+ * has deleted since: absent from this shard, with its import marker left.
+ */
+const olderVersionOfDeleted = async (ctx: Pick<MutationCtx, "db">, from: string, row: Record<string, unknown>): Promise<boolean> => {
+    const newer = row["supersededBy"];
+
+    if (typeof newer !== "string" || newer === row._id || (await ctx.db.get("memories", newer as Id<"memories">)) !== null) {
+        return false;
+    }
+
+    return (await storedClaim(ctx.db, IMPORT_MARKER_SCOPE, markerKey(from, "memories", newer))) !== null;
+};
+
+/**
  * On the NEW user's shard: insert `rows` of `table` under their own ids, re-owned. An id already here is brought up to
  * the guest's row as it is now (a row edited after the copy) only while it still holds what the merge last wrote there
  * (its import marker): a row the new account changed, or one written here by anything but the merge, stays as it is,
@@ -1607,7 +1622,11 @@ export const importShardRows = internalMutation
                 // No marker: never here. A marker: the merge wrote it and the new account deleted it since.
                 write = written === null;
 
-                if (write) {
+                if (write && args.table === "memories" && (await olderVersionOfDeleted(ctx, args.from, row))) {
+                    // An older version of a memory the account deleted after the merge copied it: the delete's walk ran before this
+                    // row was here, so it is not copied either. Its marker is still written, so a row pointing at it is skipped too.
+                    await eraseUncopiedOlderVersion(ctx, row as { _id: string; embeddingId?: string }, args.to);
+                } else if (write) {
                     // The guest's count is its shard's, moved by its own trigger: here it is the user turns this shard
                     // already holds for the thread, and this shard's trigger counts each one imported after.
                     const own = args.table === "threads" ? { userTurnCount: await countUserTurns(ctx.db, id as Id<"threads">) } : {};
