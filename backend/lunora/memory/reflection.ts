@@ -81,6 +81,7 @@ import { logRedaction, redactDigestSummary, redactMemoryText, redactReflectionOp
 import { factDatesOf, hasFactDates, isExpired, normalizeFactDates, sameFactDates } from "./dates";
 import { lastConfirmedOf } from "./taxonomy";
 import { MAX_LENGTH } from "../lib/validators";
+import { rowScope, sameScope } from "./retrieve-ranking";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -284,12 +285,12 @@ export const loadReflectionInputs = internalQuery
         }),
     )
     .query(async ({ args: { botId, now, userId }, ctx }) => {
-        // One scope per call: the user's own memories (no bot), or one bot's. Merging, decay and
-        // promotion never cross a scope, so one bot's memory never merges into another's or the user's.
+        // One scope per call: the user's own memories (no bot, no project), or one bot's. Merging, decay and promotion never
+        // cross a scope, so one bot's memory never merges into another's, a project's, or the user's.
         const scopeBot = (botId ?? null) as Id<"bots"> | null;
         const rows = await ctx.db
             .query("memories")
-            .withIndex("by_userId_botId", (q) => q.eq("userId", userId).eq("botId", scopeBot))
+            .withIndex("by_userId_scope", (q) => q.eq("userId", userId).eq("botId", scopeBot).eq("projectId", null))
             .take(REFLECTION_READ_CAP);
         // A row the person brought back recently is not reflection's to plan at all: not merged, revised, decayed or promoted,
         // and never a merge's survivor either (`RESTORED_PROTECTION_MS`).
@@ -326,10 +327,11 @@ export const loadExpiredMemoriesPage = internalQuery
         const today = localDayOf(now, timeZone);
         const result = await ctx.db
             .query("memories")
-            .withIndex("by_userId_botId_active", (q) =>
+            .withIndex("by_userId_scope_active", (q) =>
                 q
                     .eq("userId", userId)
                     .eq("botId", (botId ?? null) as Id<"bots"> | null)
+                    .eq("projectId", null)
                     .eq("supersededBy", null),
             )
             .order("desc")
@@ -418,7 +420,7 @@ export const applyReflectionOps = internalMutation
             const row = await ctx.db.get("memories", id as Id<"memories">);
 
             // A row brought back after the plan read it is left as the person chose it: no op rewrites or retires it.
-            return row?.userId === userId && (row.botId as string | undefined) === botId && !row.supersededBy && !recentlyRestored(row, now) ? row : null;
+            return row?.userId === userId && sameScope(row, rowScope({ botId })) && !row.supersededBy && !recentlyRestored(row, now) ? row : null;
         };
 
         // A merge applies whole or not at all: when its survivor was edited, or a row it absorbs was revised, deleted,

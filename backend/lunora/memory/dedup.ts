@@ -12,6 +12,7 @@ import { searchVectors } from "../agent/vector/index";
 import { validateVectorDimension, type VectorDimension } from "../agent/vector/tables";
 import { gatewayFetch, type ServiceFetch } from "../lib/services";
 import type { FactDates } from "./dates";
+import { rowScope, sameScope } from "./retrieve-ranking";
 
 const WHITESPACE_RE = /\s+/;
 
@@ -83,6 +84,7 @@ export interface DedupMemory extends FactDates {
     embeddingId?: string;
     memory: string;
     pinned?: boolean;
+    projectId?: string | null;
 }
 
 export interface SimilarMemoryResult {
@@ -144,7 +146,8 @@ export const findSimilarMemoryByVector = async (
         if (!row) {
             const found = read.find((memory) => memory.embeddingId === hit._id);
 
-            if (!found || (found.botId ?? undefined) !== botId || retired?.has(found._id)) {
+            // A hit of another scope (another bot's, a project's, or the user's own for a bot) is passed over: the pair decides.
+            if (!found || !sameScope(found, rowScope({ botId })) || retired?.has(found._id)) {
                 continue;
             }
 

@@ -115,7 +115,7 @@ export interface RankedMemory {
 export const isUsableOn = (memory: { pinned?: boolean | null; validUntil?: string | null }, today: string | undefined): boolean =>
     today === undefined || memory.pinned === true || typeof memory.validUntil !== "string" || memory.validUntil >= today;
 
-/** The order `by_userId_botId_active` reads in, newest first: type descending, then creation time descending. */
+/** The order `by_userId_scope_active` reads in, newest first: type descending, then creation time descending. */
 export const byIndexOrder = (a: { _creationTime: number; type: string }, b: { _creationTime: number; type: string }): number => {
     if (a.type !== b.type) {
         return a.type < b.type ? 1 : -1;
@@ -127,18 +127,53 @@ export const byIndexOrder = (a: { _creationTime: number; type: string }, b: { _c
 /** Newest first, whatever the type. */
 export const byNewest = (a: { _creationTime: number }, b: { _creationTime: number }): number => b._creationTime - a._creationTime;
 
-/** Whose rows a chat reads: the bot's own, plus the user's own when `includeUserWide`. No bot = the user's own only. */
+/**
+ * Whose rows a chat reads: the bot's own and the project's own, plus the user's own when `includeUserWide`. Naming neither
+ * a bot nor a project reads the user's own only.
+ */
 export interface MemoryScope {
     botId?: string;
     includeUserWide?: boolean;
+    projectId?: string;
 }
 
-/** The scopes a chat reads, as the `botId` each stores (`null` = the user's own rows). */
-export const scopesOf = (scope: MemoryScope): (string | null)[] =>
-    scope.botId !== undefined && scope.includeUserWide === true ? [scope.botId, null] : [scope.botId ?? null];
+/** One scope a row lives in, as the pair it stores: the user's own is both `null`; a bot's or a project's names one. */
+export interface ScopePair {
+    botId: string | null;
+    projectId: string | null;
+}
 
-/** Whether a row belongs to a scope a chat reads. A hit of another bot's row never does. */
-const inScope = (row: { botId?: string | null }, scope: MemoryScope): boolean => scopesOf(scope).includes(row.botId ?? null);
+/** The user's own scope. */
+export const USER_SCOPE: ScopePair = { botId: null, projectId: null };
+
+/** The scope a row lives in. */
+export const rowScope = (row: { botId?: string | null; projectId?: string | null }): ScopePair => {
+    return { botId: row.botId ?? null, projectId: row.projectId ?? null };
+};
+
+/**
+ * Whether a row lives in `pair`, the whole pair compared: a project's row is never the user's own, though it names no bot.
+ * A row naming both a bot and a project (refused at write, `insertMemory`) lives in no scope.
+ */
+export const sameScope = (row: { botId?: string | null; projectId?: string | null }, pair: ScopePair): boolean => {
+    const { botId, projectId } = rowScope(row);
+
+    return (botId === null || projectId === null) && botId === pair.botId && projectId === pair.projectId;
+};
+
+/** The scopes a chat reads, each as the pair its rows store. */
+export const scopesOf = (scope: MemoryScope): ScopePair[] => {
+    const named: ScopePair[] = [
+        ...(scope.botId === undefined ? [] : [{ botId: scope.botId, projectId: null }]),
+        ...(scope.projectId === undefined ? [] : [{ botId: null, projectId: scope.projectId }]),
+    ];
+
+    return named.length === 0 || scope.includeUserWide === true ? [...named, USER_SCOPE] : named;
+};
+
+/** Whether a row belongs to a scope a chat reads. A hit of another bot's or another project's row never does. */
+const inScope = (row: { botId?: string | null; projectId?: string | null }, scope: MemoryScope): boolean =>
+    scopesOf(scope).some((pair) => sameScope(row, pair));
 
 /**
  * The rows of every scope joined into one candidate window. Each scope keeps up to `limit` of its own, so a
@@ -159,7 +194,7 @@ export const mergeScopeWindows = <T extends { _creationTime: number; type: strin
  * `isUsableOn` and `mergeScopeWindows`.
  */
 export const selectCandidateWindow = <
-    T extends { _creationTime: number; botId?: string | null; pinned?: boolean | null; type: string; validUntil?: string | null },
+    T extends { _creationTime: number; botId?: string | null; pinned?: boolean | null; projectId?: string | null; type: string; validUntil?: string | null },
 >(
     activeRows: T[],
     options: MemoryScope & { limit?: number; today?: string },
@@ -167,7 +202,7 @@ export const selectCandidateWindow = <
     const limit = options.limit ?? CANDIDATE_WINDOW_SIZE;
     const perScope = scopesOf(options).map((scope) =>
         activeRows
-            .filter((row) => (row.botId ?? null) === scope)
+            .filter((row) => sameScope(row, scope))
             .filter((row) => isUsableOn(row, options.today))
             .toSorted(byNewest)
             .slice(0, limit),
@@ -177,8 +212,11 @@ export const selectCandidateWindow = <
 };
 
 /** The best `limit` of the hits (best first) that are rows of a scope the chat reads; the rest are other bots' rows. */
-export const topScopedHits = <T extends { botId?: string | null }>(hits: T[], scope: MemoryScope, limit: number = VECTOR_TOP_K): T[] =>
-    hits.filter((row) => inScope(row, scope)).slice(0, limit);
+export const topScopedHits = <T extends { botId?: string | null; projectId?: string | null }>(
+    hits: T[],
+    scope: MemoryScope,
+    limit: number = VECTOR_TOP_K,
+): T[] => hits.filter((row) => inScope(row, scope)).slice(0, limit);
 
 /**
  * Whether the in-scope hits fill the cut. Only then is a row missing from them known to be less near than all of
@@ -279,6 +317,7 @@ export const keywordLookupOf = <
         botId?: string | null;
         memory: string;
         pinned?: boolean | null;
+        projectId?: string | null;
         supersededBy?: string | null;
         validUntil?: string | null;
     },
@@ -385,7 +424,7 @@ export const VECTOR_SYNC_WINDOW_MS = 10 * 60 * 1000;
  * The candidates to score: the window, plus the search hits (vector and keyword, fused) that fall outside it. A hit of
  * another scope (another bot's row) or of a fact past its end date is never added, and a row is a candidate once.
  */
-export const withSearchHits = <T extends RankCandidate & { botId?: string | null; validUntil?: string | null }>(
+export const withSearchHits = <T extends RankCandidate & { botId?: string | null; projectId?: string | null; validUntil?: string | null }>(
     window: T[],
     hits: T[],
     options: MemoryScope & { today?: string },
