@@ -38,7 +38,7 @@
             "dependsOn": ["codegen"]
         },
         "dev": {
-            "//": "`dependsOn: codegen` so a checkout with no (or a stale) `_generated/` converges BEFORE the worker boots, rather than serving a half-inferred API and failing somewhere unrelated. It is cached on the sources, so a warm start pays nothing and a cold one pays ~11s. `scripts/dev.mjs` raises V8's heap limit (through NODE_OPTIONS): `lunora dev` ran out of the default ~4 GB while starting wrangler and the studio.",
+            "//": "`dependsOn: codegen` so a checkout with no (or a stale) `_generated/` converges BEFORE the worker boots, rather than serving a half-inferred API and failing somewhere unrelated. It is cached on the sources, so a warm start pays nothing and a cold one pays ~11s. `scripts/dev.mjs` gives the start a ten-minute readiness wait, which a fresh checkout needs.",
             "dependsOn": ["codegen"],
             "command": "PATH=\"./node_modules/.bin:$PATH\" node scripts/dev.mjs --no-codegen --worker-port 8788 --inspector-port 9235",
             "preset": "server",
