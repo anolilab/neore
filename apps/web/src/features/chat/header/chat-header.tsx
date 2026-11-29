@@ -20,6 +20,7 @@ import { useThreadContextShown } from "@/features/chat/sidebar/use-thread-contex
 import ThreadPullRequests from "@/features/develop/components/thread-pull-requests";
 import SiteHeader from "@/features/layout/components/site-header";
 
+import CommitButton from "./commit-button";
 import KBAttachmentButton from "./kb-attachment-button";
 import TemporaryChatDropdown from "./temporary-chat-dropdown";
 import ThemeRow from "./theme-row";
@@ -184,6 +185,7 @@ const ChatSiteHeader: FC<{ threadId?: string }> = ({ threadId }) => {
                 {/* The context box lists the same pull requests: with it on screen the header leaves them out. Otherwise a chat that
                     runs code on a computer (`runner: "host"`) can link a pull request here; any other chat only shows the ones linked. */}
                 {!isContextShown && <ThreadPullRequests compact key={validThreadId} showLinkButton={threadData?.runner === "host"} threadId={validThreadId} />}
+                {threadData?.runner === "host" && validThreadId && <CommitButton threadId={validThreadId} />}
             </div>
         </SiteHeader>
     );

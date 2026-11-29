@@ -1,0 +1,25 @@
+import type { I18n } from "@lingui/core";
+import { msg } from "@lingui/core/macro";
+
+/**
+ * The prompt that asks a chat's computer agent to commit what it changed, push it and open a pull request. The agent
+ * writes the commit message, the branch name and the pull request text itself, and runs with its own tools on the
+ * computer, under the approvals the person already set there. The text goes into the composer for the person to read and
+ * send; nothing is sent from here.
+ *
+ * The folder can be shared with another chat or with the person, and a cloned repository sits in a folder inside it. So
+ * the prompt has the agent find the repository its own changes are in, and stop and ask whenever it cannot tell which
+ * branch, pull request or edits belong to this chat, instead of committing to someone else's work.
+ */
+export const buildCommitPrompt = (i18n: Pick<I18n, "_">): string =>
+    i18n._(
+        msg`Commit the changes you made in this chat and push them. Work through these steps and stop at the first one that fails or that you cannot do with certainty.
+1. Find the repository your changes are in: this chat's folder, or the folder you cloned in this chat. Run git status there, and list any commits not yet pushed. If nothing has changed and no commit of this chat is waiting to be pushed, say so and stop.
+2. Include only the changes this chat made. Leave out other edits and name the files you left out. If a file also holds changes you did not make and you cannot separate them, stop and ask me before you commit it.
+3. If the repository is on its default branch, create a new branch from it, named for the change, and switch to it. If it is on any other branch, stay on it only when this chat created that branch, or when its open pull request is one this chat opened. If you cannot tell whose branch it is, stop and ask me which branch to use. Do not commit on the default branch.
+4. Run the project's tests or checks locally and show that they pass before you commit.
+5. Commit with a message you write: a short subject in the imperative, then a body that says why the change was made. If this chat's changes are already committed, skip this step.
+6. Push the branch to origin. Do not force-push, and do not skip git hooks or commit signing.
+7. If the branch has no open pull request, open one against the default branch, with a title and a description you write. The description says what changed, why, and how it was tested. If the branch already has an open pull request, do not open another one; the push updates it.
+8. Reply with the pull request link, the commit SHA, and the checks you ran.`,
+    );

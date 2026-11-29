@@ -7824,9 +7824,37 @@ msgstr "diseño comercial"
 msgid "Commercial projects demanding the absolute best image quality from Black Forest Labs"
 msgstr "Proyectos comerciales que exigen la mejor calidad de imagen de Black Forest Labs"
 
+#: src/features/chat/header/commit-button.tsx
+msgid "Commit"
+msgstr "Hacer commit"
+
+#: src/features/chat/header/commit-button.tsx
+msgid "Commit and open a pull request"
+msgstr "Hacer commit y abrir una pull request"
+
 #: src/features/settings/components/chat/agent-settings.tsx
 msgid "Commit as me"
 msgstr "Hacer commit como yo"
+
+#: src/features/chat/header/commit-prompt.ts
+msgid "Commit the changes you made in this chat and push them. Work through these steps and stop at the first one that fails or that you cannot do with certainty.\n"
+"1. Find the repository your changes are in: this chat's folder, or the folder you cloned in this chat. Run git status there, and list any commits not yet pushed. If nothing has changed and no commit of this chat is waiting to be pushed, say so and stop.\n"
+"2. Include only the changes this chat made. Leave out other edits and name the files you left out. If a file also holds changes you did not make and you cannot separate them, stop and ask me before you commit it.\n"
+"3. If the repository is on its default branch, create a new branch from it, named for the change, and switch to it. If it is on any other branch, stay on it only when this chat created that branch, or when its open pull request is one this chat opened. If you cannot tell whose branch it is, stop and ask me which branch to use. Do not commit on the default branch.\n"
+"4. Run the project's tests or checks locally and show that they pass before you commit.\n"
+"5. Commit with a message you write: a short subject in the imperative, then a body that says why the change was made. If this chat's changes are already committed, skip this step.\n"
+"6. Push the branch to origin. Do not force-push, and do not skip git hooks or commit signing.\n"
+"7. If the branch has no open pull request, open one against the default branch, with a title and a description you write. The description says what changed, why, and how it was tested. If the branch already has an open pull request, do not open another one; the push updates it.\n"
+"8. Reply with the pull request link, the commit SHA, and the checks you ran."
+msgstr "Haz commit de los cambios que hiciste en este chat y súbelos. Sigue estos pasos y detente en el primero que falle o que no puedas hacer con certeza.\n"
+"1. Encuentra el repositorio donde están tus cambios: la carpeta de este chat o la carpeta que clonaste en este chat. Ejecuta git status allí y lista los commits que aún no se han subido. Si nada ha cambiado y ningún commit de este chat espera a subirse, dilo y detente.\n"
+"2. Incluye solo los cambios que hizo este chat. Deja fuera otras ediciones y nombra los archivos que dejaste fuera. Si un archivo también contiene cambios que no hiciste tú y no puedes separarlos, detente y pregúntame antes de hacer commit de él.\n"
+"3. Si el repositorio está en la rama predeterminada, crea desde ella una rama nueva, con un nombre que describa el cambio, y cámbiate a ella. Si está en otra rama, quédate en ella solo si este chat creó esa rama, o si su pull request abierta es una que abrió este chat. Si no puedes saber de quién es la rama, detente y pregúntame qué rama usar. No hagas commit en la rama predeterminada.\n"
+"4. Ejecuta las pruebas o comprobaciones del proyecto en local y muestra que pasan antes de hacer commit.\n"
+"5. Haz commit con un mensaje que escribas tú: un asunto corto en imperativo y luego un cuerpo que explique por qué se hizo el cambio. Si los cambios de este chat ya están en un commit, omite este paso.\n"
+"6. Sube la rama a origin. No hagas force-push, y no omitas los hooks de git ni la firma de los commits.\n"
+"7. Si la rama no tiene una pull request abierta, abre una contra la rama predeterminada, con un título y una descripción que escribas tú. La descripción dice qué cambió, por qué y cómo se probó. Si la rama ya tiene una pull request abierta, no abras otra; el push la actualiza.\n"
+"8. Responde con el enlace a la pull request, el SHA del commit y las comprobaciones que ejecutaste."
 
 #: src/features/develop/components/pull-request-view.tsx
 msgid "Commits"
