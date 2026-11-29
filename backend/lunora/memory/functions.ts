@@ -26,7 +26,15 @@ import {
 } from "./import-logic";
 import { botOwnerRows } from "./bot-owner";
 import { type MemoryEvidence, newestEvidence, vMemoryEvidence } from "./evidence";
-import { evidenceSourceKey, evidenceStatusOf, importSourceKey, initialSourceKeys, mergedSourceKeys, sourceKeysWith, vEvidenceStatus } from "./evidence-status";
+import {
+    confirmationSourceKey,
+    evidenceStatusOf,
+    importSourceKey,
+    initialSourceKeys,
+    mergedSourceKeys,
+    sourceKeysWith,
+    vEvidenceStatus,
+} from "./evidence-status";
 import { logRedaction, redactMemoryText } from "./redact";
 import { digestAfterRemoval, localDayOf, recentlyRestored } from "./reflection-logic";
 import { byNewest, isUsableOn, KEYWORD_LOOKUP_LIMIT, keywordLookupOf, lookupSearchesOf, mergeScopeWindows, scopesOf } from "./retrieve-ranking";
@@ -1809,8 +1817,9 @@ export const saveMemoryBatch = internalMutation
             activeRows = await activeRowsOn(ctx, userId, args.memories[0]?.botId, localDayOf(now, await userTimeZone(ctx, userId)));
         }
 
-        if (args.compressedFrom !== undefined) {
-            const originals = await Promise.all(args.compressedFrom.map((id) => ctx.db.get("memories", id)));
+        const originals = args.compressedFrom === undefined ? undefined : await Promise.all(args.compressedFrom.map((id) => ctx.db.get("memories", id)));
+
+        if (originals !== undefined) {
             // A source the person brought back while the summary was written stays as they chose it: nothing of the batch is
             // saved, so the summary never stands beside the row it was written to replace.
             const stillCompressible = originals.every(
@@ -1872,7 +1881,7 @@ export const saveMemoryBatch = internalMutation
                     withoutUndefined({
                         evidence: known.evidence === undefined ? mem.evidence : undefined,
                         lastConfirmedAt: now,
-                        sourceKeys: sourceKeysWith(known, evidenceSourceKey(mem.evidence)),
+                        sourceKeys: sourceKeysWith(known, confirmationSourceKey(mem.evidence, now)),
                     }),
                 );
                 memoryIds.push({ known: known._id, text: known.memory });
@@ -1894,8 +1903,9 @@ export const saveMemoryBatch = internalMutation
                 row?.userId === mem.userId && !row.supersededBy && (row.botId ?? undefined) === (mem.botId ?? undefined) && row.memory === memory ? [row] : [],
             );
             const evidence = current ? newestEvidence(current) : mem.evidence;
-            // A summary is backed by every source it folds in.
-            const sourceKeys = current && current.length > 0 ? mergedSourceKeys(current) : undefined;
+            // A summary is backed by every source it folds in; one that names none, by the rows the compression read.
+            const folded = current && current.length > 0 ? current : originals?.filter((row): row is Doc<"memories"> => row !== null);
+            const sourceKeys = folded && folded.length > 0 ? mergedSourceKeys(folded) : undefined;
 
             const inserted = await insertMemory(ctx, { ...mem, evidence, sourceKeys, supersedes }, now);
 
@@ -2017,8 +2027,8 @@ export const saveImportedMemoryBatch = internalMutation
         const today = localDayOf(now, await userTimeZone(ctx, args.userId));
         const ownActive = (row: Doc<"memories"> | null): row is Doc<"memories"> =>
             row?.userId === args.userId && !row.botId && !row.supersededBy && (row.pinned === true || !isExpired(row, today));
-        // Every line of this save comes from one app: a repeat import from it is no new source.
-        const importKey = importSourceKey(args.app);
+        // Every line of this save comes from one app: a repeat import from a named app is no new source.
+        const importKey = importSourceKey(args.app, now);
 
         // The user's own active rows, newest first: a bot's rows and superseded history never use up the read. Kept in step
         // with every reword and retirement below, so each check sees the texts as this save leaves them.
@@ -2201,6 +2211,7 @@ export const saveImportedMemoryBatch = internalMutation
                         importedFrom: args.app,
                         memory: text,
                         source: "imported",
+                        sourceKeys: [importKey],
                         supersedes,
                         type: fact.type,
                         userId: args.userId,
@@ -2338,7 +2349,7 @@ export const reviseExtractedMemory = internalMutation
                 // labelled "Added by you". Any other source (imported, compressed, reflection) keeps its label and its
                 // place in compression, and a revision that keeps the wording changes no source.
                 source: row.source === "manual" && memory !== row.memory ? ("auto" as const) : undefined,
-                sourceKeys: sourceKeysWith(row, evidenceSourceKey(evidence)),
+                sourceKeys: sourceKeysWith(row, confirmationSourceKey(evidence, ctx.now)),
                 updatedAt: ctx.now,
             }),
             ...(args.dates && dateColumns(args.dates)),
@@ -2435,7 +2446,7 @@ export const confirmMemories = internalMutation
                     withoutUndefined({
                         evidence: memory.evidence === undefined ? evidence : undefined,
                         lastConfirmedAt: now,
-                        sourceKeys: sourceKeysWith(memory, evidenceSourceKey(evidence)),
+                        sourceKeys: sourceKeysWith(memory, confirmationSourceKey(evidence, now)),
                     }),
                 );
             } else {

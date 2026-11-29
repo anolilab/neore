@@ -16,11 +16,14 @@ A row can be both stated and confirmed; the list shows `stated`.
 ## Sources
 
 - `sourceKeys` holds distinct keys, at most `MAX_SOURCE_KEYS` (6): `m:<messageId>` for a quote with a message, else
-  `t:<threadId>@<at>`, and `import:<app>` for an import. The same message or the same app twice is one source, so a
-  retried extraction or a repeated import never makes a row confirmed.
+  `t:<threadId>@<at>` (a confirmation with neither is `c:<now>`, so it is never lost), and `import:<app>` for an
+  import. The same message or the same named app twice is one source, so a retried extraction or a repeated import
+  never makes a row confirmed. A file or paste of no named app (`other`, which every file import is) may come from any
+  assistant, so each save is its own source (`import:other@<now>`): a second file can confirm a line.
 - Keys are added only where a write already confirms a row, after its own checks: `confirmMemories`, the `known`
   path of `saveMemoryBatch`, `reviseExtractedMemory`, and the import save's merge, twin, confirmation and known-text
-  paths. A compression summary and a reflection promotion start with the union of their sources' keys; a reflection
+  paths. A compression summary (one that names no source: the rows the compression read) and a reflection promotion
+  start with the union of their sources' keys; a reflection
   merge, IGNORE (`duplicate`) and UPDATE (`revised`) hand the retired row's keys to the survivor. A contradiction
   (`contradicted`) and a retirement by itself hand nothing on.
 - The person's own acts (an edit, a bring-back) add no key: they set `lastConfirmedAt`, nothing else.
@@ -30,7 +33,8 @@ A row can be both stated and confirmed; the list shows `stated`.
 
 A row without `sourceKeys` reads as `mentionedOnce` while nothing confirmed it after its save (`lastConfirmedAt` within
 a minute of `_creationTime`), and as unknown (no status) otherwise, since earlier confirmations were not counted. The
-first write that adds a key starts from the row's own origin (its quote's message, its import's app, else the row).
+first write that adds a key starts from the row's own origin (its quote's message, its import's app, else the row),
+plus one key for the uncounted confirmations when it had any, so such a row never turns into mentioned once.
 
 ## Retrieval
 

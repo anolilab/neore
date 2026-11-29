@@ -562,8 +562,7 @@ export const applyReflectionOps = internalMutation
                     // A survivor the user wrote (`manual`) takes none: its words are theirs, not anything they were quoted saying.
                     const newest = by._id === row._id || op.merge !== true || by.source === "manual" ? undefined : newestEvidence([by, row]);
                     const evidence = newest === by.evidence ? undefined : newest;
-                    // A merge, a restatement (IGNORE) and a combined wording (UPDATE) keep the retired row's statement in the
-                    // survivor, so its sources count there; a contradiction and a retirement by itself hand nothing on.
+                    // A contradiction and a retirement by itself hand no sources on (`HANDS_ON_SOURCES`).
                     const sourceKeys = by._id !== row._id && HANDS_ON_SOURCES.has(reason) ? mergedSourceKeys([by, row]) : undefined;
 
                     if (evidence !== undefined || sourceKeys !== undefined) {

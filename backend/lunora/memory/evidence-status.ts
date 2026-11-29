@@ -55,12 +55,18 @@ export const evidenceSourceKey = (evidence: MemoryEvidence | null | undefined): 
     return evidence.at === undefined ? undefined : `t:${evidence.threadId ?? ""}@${String(evidence.at)}`;
 };
 
-/** An import's source: the app, so importing the same list twice is one source. */
-export const importSourceKey = (app: ImportApp): string => `import:${app}`;
+/**
+ * An import's source: the app, so importing the same list twice is one source. A file or a paste of no named app
+ * (`other`) may come from any assistant, so each save is a source of its own.
+ */
+export const importSourceKey = (app: ImportApp, now: number): string => (app === "other" ? `import:other@${String(now)}` : `import:${app}`);
 
-/** The keys a new row starts with: the quote's message, else the import's app; none when neither is known. */
+/** A confirmation's source: its quote's, else the confirmation itself, so one never goes uncounted. */
+export const confirmationSourceKey = (evidence: MemoryEvidence | null | undefined, now: number): string => evidenceSourceKey(evidence) ?? `c:${String(now)}`;
+
+/** The keys a row starts with: the quote's message, else the import's app (an import save passes its own); none when neither is known. */
 export const initialSourceKeys = (row: { evidence?: MemoryEvidence | null; importedFrom?: ImportApp | null; source?: string | null }): string[] | undefined => {
-    const key = evidenceSourceKey(row.evidence) ?? (row.source === "imported" ? importSourceKey(row.importedFrom ?? "other") : undefined);
+    const key = evidenceSourceKey(row.evidence) ?? (row.source === "imported" ? `import:${row.importedFrom ?? "other"}` : undefined);
 
     return key === undefined ? undefined : [key];
 };
@@ -69,14 +75,24 @@ export const initialSourceKeys = (row: { evidence?: MemoryEvidence | null; impor
 const neverReconfirmed = (row: EvidenceStatusRow): boolean =>
     row.lastConfirmedAt !== undefined && row.lastConfirmedAt !== null && row.lastConfirmedAt - row._creationTime < NEVER_RECONFIRMED_MS;
 
-/** The sources a row is known to have: its stored keys, else its own origin (one source, whatever it was). */
-const knownSourceKeys = (row: EvidenceStatusRow): ReadonlyArray<string> => row.sourceKeys ?? initialSourceKeys(row) ?? [`row:${row._id}`];
+/**
+ * The sources a row is known to have: its stored keys, else its own origin (one source, whatever it was), and, when
+ * something confirmed it before sources were counted, one more for that, so it never reads as mentioned once.
+ */
+const knownSourceKeys = (row: EvidenceStatusRow): ReadonlyArray<string> => {
+    if (row.sourceKeys) {
+        return row.sourceKeys;
+    }
+
+    const origin = initialSourceKeys(row) ?? [`row:${row._id}`];
+
+    return neverReconfirmed(row) ? origin : [...origin, `uncounted:${row._id}`];
+};
 
 const capped = (keys: Iterable<string>): string[] => [...new Set(keys)].slice(0, MAX_SOURCE_KEYS);
 
 /** The row's keys with `added` (a confirmation's source); the same source twice counts once. */
-export const sourceKeysWith = (row: EvidenceStatusRow, added: string | undefined): string[] =>
-    capped(added === undefined ? knownSourceKeys(row) : [...knownSourceKeys(row), added]);
+export const sourceKeysWith = (row: EvidenceStatusRow, added: string): string[] => capped([...knownSourceKeys(row), added]);
 
 /** The keys of rows folded into one (a merge, a duplicate, a revision's combined wording, a promotion, a compression). */
 export const mergedSourceKeys = (rows: ReadonlyArray<EvidenceStatusRow>): string[] => capped(rows.flatMap((row) => knownSourceKeys(row)));
