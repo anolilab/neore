@@ -110,8 +110,10 @@ const BotSkillsForm: FC<BotSkillsDialogProps & { bot: BotSkillsTarget; onSavingC
     const stored = new Set(bot.skillSelection?.include);
     const storedExcluded = new Set(bot.skillSelection?.exclude);
     // A skill the user has added: their own, an installed one, or a shared one they turned on. Only those can join a bot's set.
-    // One the set holds already stays listed, so it can always be taken out.
-    const added = (skills ?? []).filter((skill) => skill.enabled || skill.isInstalled || skill.userId === session?.user.id || stored.has(skill._id));
+    // One the set holds or leaves out already stays listed, so it can always be changed back.
+    const added = (skills ?? []).filter(
+        (skill) => skill.enabled || skill.isInstalled || skill.userId === session?.user.id || stored.has(skill._id) || storedExcluded.has(skill._id),
+    );
     // A skill the set holds that is gone (deleted or uninstalled since): listed by its id so it can be taken out.
     const gone = skills ? [...stored].filter((id) => skills.every((skill) => skill._id !== id)) : [];
     const goneExcluded = skills ? [...storedExcluded].filter((id) => skills.every((skill) => skill._id !== id)) : [];

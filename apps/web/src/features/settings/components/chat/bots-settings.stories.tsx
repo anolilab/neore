@@ -872,6 +872,21 @@ export const ChangedByAdmin: Story = {
     },
 };
 
+/** A teammate's skill shared with the organization, which this user turned off: listed as off, owned by someone else. */
+const TEAM_SKILL = {
+    _creationTime: ago(2 * DAY),
+    _id: "skill_team",
+    canEdit: false,
+    description: "Notes the team keeps.",
+    enabled: false,
+    instructions: "Take notes.",
+    name: "Team notes",
+    slug: "team-notes",
+    source: { type: "editor" },
+    userId: "user_teammate",
+    visibility: "organization",
+} as unknown as (typeof SKILLS)[number];
+
 const WEBSITE = { _creationTime: ago(DAY), _id: "project-1", createdAt: ago(DAY), title: "Website", userId: "user_pro" };
 
 /** What the skills dialog saved last; the story resets it on each run. */
@@ -883,7 +898,7 @@ const skillFixtures = (bot: ReturnOf<typeof api.bots.functions.listBots>[number]
     lunora(api.bots.functions.listBots, [bot]),
     ...skillsFixtures(),
     // The persona's own skills carry its user id, as the server answers them: the dialog offers a user's own skill even when it is off.
-    lunora(api.skills.functions.getSkills, () => SKILLS.map((row) => ownedBy(row))),
+    lunora(api.skills.functions.getSkills, () => [...SKILLS.map((row) => ownedBy(row)), TEAM_SKILL]),
     lunora(api.projects.functions.listProjects, () => pageOf([WEBSITE]) as never),
     lunora(api.projects.functions.getProject, WEBSITE as never),
     lunora(api.bots.functions.updateBot, (args) => {
@@ -912,7 +927,12 @@ export const SharedSkills: Story = {
     parameters: {
         msw: {
             handlers: {
-                lunora: lunoraHandlers(...skillFixtures({ ...BOT, skillSelection: { exclude: ["skill_gone" as Id<"skills">], include: [], mode: "shared" } })),
+                lunora: lunoraHandlers(
+                    ...skillFixtures({
+                        ...BOT,
+                        skillSelection: { exclude: ["skill_gone" as Id<"skills">, "skill_team" as Id<"skills">], include: [], mode: "shared" },
+                    }),
+                ),
             },
         },
     },
@@ -931,6 +951,8 @@ export const SharedSkills: Story = {
         const leftOut = within(body.getByRole("group", { name: "Not these" }));
 
         await expect(leftOut.getByRole("checkbox", { name: "A removed skill" })).toBeChecked();
+        // Left out while it was on, turned off since: still listed once, so it can be let back in.
+        await expect(leftOut.getAllByRole("checkbox", { name: /Team notes/u })).toHaveLength(1);
         await userEvent.click(leftOut.getByRole("checkbox", { name: /Weekly update/u }));
         await userEvent.click(body.getByRole("button", { name: "Save" }));
 
@@ -938,8 +960,8 @@ export const SharedSkills: Story = {
             async () =>
                 await expect(savedSkills.args).toMatchObject({
                     botId: "bot-1",
-                    expectedSkills: { homeProjectId: null, skillSelection: { exclude: ["skill_gone"], include: [], mode: "shared" } },
-                    patch: { skillSelection: { exclude: ["skill_gone", "skill_1"], include: ["skill_2"], mode: "shared" } },
+                    expectedSkills: { homeProjectId: null, skillSelection: { exclude: ["skill_gone", "skill_team"], include: [], mode: "shared" } },
+                    patch: { skillSelection: { exclude: ["skill_gone", "skill_team", "skill_1"], include: ["skill_2"], mode: "shared" } },
                 }),
         );
     },
