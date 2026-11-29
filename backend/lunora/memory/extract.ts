@@ -210,6 +210,8 @@ interface GateArgs {
     assistantResponse: string;
     /** When the message was sent: the day its relative dates are read against. */
     messageAt?: number;
+    /** The organization the run started in: the space of a thread with none of its own (`policyOrganizationOf`). */
+    organizationId?: string;
     /** Where the messages sent into the reply start in `userMessage`. */
     steeredFrom?: number;
     threadId?: Id<"threads">;
@@ -257,8 +259,9 @@ const runExtractionGate = async (ctx: ActionContext, args: GateArgs): Promise<Ga
         return heuristic;
     }
 
-    // In the space of the thread the turn ran in, so its organization's policy applies.
+    // In the space of the turn's thread, else of the organization the run started in: that organization's policy applies.
     const memoryEnabled = await ctx.runQuery(internal.memory.functions.isMemoryEnabled, {
+        ...(args.organizationId && { organizationId: args.organizationId }),
         ...(args.threadId && { threadId: args.threadId }),
         userId: args.userId,
     });
@@ -329,6 +332,8 @@ export const extractMemories = internalAction
         botId: v.optional(v.string()),
         /** When the user wrote the message: relative dates in it resolve against this day. Unset = now. */
         messageAt: v.optional(v.number()),
+        /** The organization the run started in: the space of a thread with none of its own (`policyOrganizationOf`). */
+        organizationId: v.optional(v.string()),
         /** When the user sent the prompt: a quote from it is ranked by this, not by when the job ran. */
         promptAt: v.optional(v.number()),
         /** The user's message the turn answered; a memory's quote links to it. */
@@ -540,7 +545,13 @@ export const extractMemories = internalAction
             const request = args.rememberRequest ?? 0;
             const begun = await ctx.runMutation(internal.memory.functions.beginRememberDispatch, {
                 request,
-                requested: { promptMessageId: args.promptMessageId, replyKey: args.replyKey, threadId: args.threadId, userId: args.userId },
+                requested: {
+                    ...(args.organizationId && { organizationId: args.organizationId }),
+                    promptMessageId: args.promptMessageId,
+                    replyKey: args.replyKey,
+                    threadId: args.threadId,
+                    userId: args.userId,
+                },
             });
 
             if ("refused" in begun) {
@@ -1032,7 +1043,13 @@ ${args.requested ? REQUESTED_RULE : "Extract NEW facts about the user not alread
         // the rest, and nothing is saved in its place.
         const requested =
             args.requested && args.threadId !== undefined && args.promptMessageId !== undefined
-                ? { promptMessageId: args.promptMessageId, replyKey: args.replyKey, threadId: args.threadId, userId: args.userId }
+                ? {
+                      ...(args.organizationId && { organizationId: args.organizationId }),
+                      promptMessageId: args.promptMessageId,
+                      replyKey: args.replyKey,
+                      threadId: args.threadId,
+                      userId: args.userId,
+                  }
                 : undefined;
         let blocked: RequestedRefusal | undefined;
 

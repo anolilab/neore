@@ -988,6 +988,8 @@ export const afterRun = async (
          * continuation carries no prompt). Absent or off schedules no capture job; the job's claim re-checks every rule.
          */
         learnedSkills?: boolean;
+        /** The space the run is in (`policyOrganizationOf`): its policy applies to the memory and summary jobs this schedules. */
+        organizationId?: string | null;
         /** The run's project, the scope a procedure captured outside a bot is saved in. */
         projectId?: string;
         prompt: string;
@@ -1093,6 +1095,7 @@ const scheduleAfterRun = async (ctx: Pick<ActionCtx, "scheduler">, args: Paramet
         scheduled.push(
             ctx.scheduler.runAfter(SUMMARY_IDLE_MS, internal.agent.thread_summaries.runThreadSummary, {
                 afterMessageId: lastSaved._id as Id<"messages">,
+                ...(args.organizationId && { organizationId: args.organizationId }),
                 threadId: threadId as Id<"threads">,
             }),
         );
@@ -1185,6 +1188,7 @@ const scheduleAfterRun = async (ctx: Pick<ActionCtx, "scheduler">, args: Paramet
             assistantResponse: replyText.slice(0, 4000),
             // When it was said, not when the reply ended or the job runs: a reply or a pause can cross midnight.
             messageAt: args.promptAt ?? args.timingStart ?? Date.now(),
+            ...(args.organizationId && { organizationId: args.organizationId }),
             ...(args.promptAt !== undefined && { promptAt: args.promptAt }),
             ...(args.promptMessageId && { promptMessageId: args.promptMessageId }),
             // Extraction reads only the start of the prompt, so a quote comes from there; the cap keeps a long prompt from doubling the job's payload.
@@ -2007,6 +2011,7 @@ export const resumeApprovedRun = async (
                 ...(config.memory?.botId && { botId: config.memory.botId }),
                 extractMemory: extractMemory && config.memory !== undefined && prefs.memoryEnabled,
                 firstTokenTime,
+                organizationId: runOrganizationId,
                 // No prompt here: the steers are what this run took. `quotablePrompt: ""` (not unset) lets a quote come from
                 // them: `factEvidence` reads a steer's text only once the turn names a quotable prompt. The first steer's
                 // send time stands for the prompt's, so relative dates in each steer still read against its own day:

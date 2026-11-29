@@ -63,11 +63,16 @@ describe("recoverFinishedReply organization policy", () => {
         await recoverFinishedReply(contextWithBot(null, { _id: "t1", organizationId: "org-1" }) as never, reply);
         await recoverFinishedReply(contextWithBot(null, { _id: "t1", capOrganizationId: "org-2" }) as never, reply);
         await recoverFinishedReply(contextWithBot(null, undefined) as never, reply);
+        // An unstamped thread takes the organization the run started in; a stamped one keeps its own.
+        await recoverFinishedReply(contextWithBot(null, undefined) as never, { ...reply, organizationId: "org-3" });
+        await recoverFinishedReply(contextWithBot(null, { _id: "t1", organizationId: "org-1" }) as never, { ...reply, organizationId: "org-3" });
 
         expect(shardReads).toEqual([
             { organizationId: "org-1", userId: "collaborator" },
             { organizationId: "org-2", userId: "collaborator" },
             { userId: "collaborator" },
+            { organizationId: "org-3", userId: "collaborator" },
+            { organizationId: "org-1", userId: "collaborator" },
         ]);
     });
 });

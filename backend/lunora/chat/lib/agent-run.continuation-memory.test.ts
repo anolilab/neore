@@ -180,6 +180,14 @@ describe("a tool-approval continuation", () => {
         });
     });
 
+    it("hands the run's organization to the extraction it schedules, and none for a personal run", async () => {
+        const inOrganization = await resume({ ...BASE_CONFIG, memory: CARRIED, organizationId: "org-1" }, [reply]);
+        const personal = await resume({ ...BASE_CONFIG, memory: CARRIED }, [reply]);
+
+        expect(inOrganization.jobs(internal.memory.extract.extractMemories)[0]).toMatchObject({ organizationId: "org-1" });
+        expect(personal.jobs(internal.memory.extract.extractMemories)[0]).not.toHaveProperty("organizationId");
+    });
+
     it("extracts the exchange once in all: the prompt and the earlier steer at the pause, the later steer after it", async () => {
         const runAfter = vi.fn(async () => "job");
 

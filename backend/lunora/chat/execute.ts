@@ -865,6 +865,7 @@ export const runStreamingAgent = internalAction
 
                     await afterRun(ctx, {
                         knowledgeSources: runContext.knowledgeSources,
+                        organizationId: policyOrganization,
                         retrievedMemories: runContext.retrievedMemories,
                         // A run resumed after a pause records the whole reply: its earlier rows come first, so the key is the reply's first row.
                         savedMessages: [...priorRows, ...(result.savedMessages ?? []), ...wrapUpRows],

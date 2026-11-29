@@ -28,6 +28,7 @@ import { v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
 import type { MutationCtx } from "../_generated/server";
+import { PERSONAL_SPACE, readRunSetting } from "../auth/lib/run-settings";
 import { internalAction, internalMutation, internalQuery } from "../_generated/server";
 import { saveUserSettings } from "../auth/lib/preference-writes";
 import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
@@ -109,7 +110,7 @@ export const noteDailyBriefActivity = internalMutation
 
         const settings = await loadUserSettings(ctx, userId);
 
-        if (settings?.dailyBriefEnabled === true) {
+        if (settings && (await readRunSetting(ctx, PERSONAL_SPACE, "dailyBriefEnabled", settings.dailyBriefEnabled)) === true) {
             await ensureScheduled(ctx, userId, settings.timezone);
         }
 

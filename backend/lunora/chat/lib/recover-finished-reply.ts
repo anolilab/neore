@@ -26,6 +26,8 @@ export interface FinishedReply {
     goal: boolean;
     labels?: McpToolLabels;
     messageId: string;
+    /** The organization the run started in: the space of a thread with none of its own. */
+    organizationId?: string;
     /** `outside_agent`: an outside agent wrote the prompt, so none of it is quoted as the user's words. */
     origin?: "lead" | "outside_agent";
     replyRowIds: string[];
@@ -139,7 +141,7 @@ export const recoverFinishedReply = async (ctx: Pick<ActionCtx, "runMutation" | 
     ]);
     // After the thread: its organization's policy applies to the settings. A failed read only costs the memory and the
     // summary: the other work still runs.
-    const organizationId = policyOrganizationOf(thread);
+    const organizationId = policyOrganizationOf(thread, reply.organizationId);
     const prefs = await callOnShard(
         internal.auth.functions.getUserPreferencesQuery,
         { ...(organizationId && { organizationId }), userId },
@@ -168,6 +170,7 @@ export const recoverFinishedReply = async (ctx: Pick<ActionCtx, "runMutation" | 
         ...(bot && settings?.botId && { botId: settings.botId }),
         extractMemory,
         firstTokenTime: undefined,
+        ...(organizationId && { organizationId }),
         prompt: userPrompt,
         // Relative dates read against the prompt's day, whoever wrote it.
         ...(prompt[0] && { promptAt: prompt[0]._creationTime }),

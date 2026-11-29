@@ -3,8 +3,8 @@
  * `runSetting`, so a lock overrides what the user stored before it was set, and a default fills a setting the user never chose.
  *
  * The policy applies to a run in the organization's space only: a run with no organization reads no policy and keeps the
- * user's own value. A policy that cannot be read fails in the direction the entry went: a LOCKED setting takes its
- * `SAFE_VALUE`, a default is not applied and the user's value stands (decision 2 of `org-policy.md`).
+ * user's own value. A policy that cannot be read fails closed only for the locks that can still be read: such a setting
+ * takes its `SAFE_VALUE`, and every other setting, defaults included, keeps the user's own value.
  */
 import type { Doc } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
@@ -26,10 +26,17 @@ export const SAFE_VALUE = {
 export type RunPolicy =
     | { kind: "none" }
     | { kind: "policy"; policy: OrganizationPolicy }
-    /** `locked`: the keys the stored text still marks locked, or `"all"` when it says nothing usable (every entry is then treated as locked). */
-    | { kind: "unreadable"; locked: ReadonlySet<string> | "all" };
+    /** `locked`: the keys the stored text still marks locked; none when it says nothing usable. */
+    | { kind: "unreadable"; locked: ReadonlySet<string> };
 
 export const NO_RUN_POLICY: RunPolicy = { kind: "none" };
+
+/**
+ * The space of a job that belongs to the person and not to a run: the daily brief, memory reflection, import and schedule
+ * ideas work on the whole account, across every chat, so they run in no organization's space and read no policy. Their
+ * lock holds at write time (`assertSettingsWritable`). A job tied to one chat takes that chat's space instead.
+ */
+export const PERSONAL_SPACE = null;
 
 /** The space a run is in: its thread's organization, else the one a temporary chat started in, else the one the run was started from. */
 export const policyOrganizationOf = (
@@ -37,31 +44,20 @@ export const policyOrganizationOf = (
     startedIn?: string | null,
 ): string | null => thread?.organizationId ?? thread?.capOrganizationId ?? startedIn ?? null;
 
-/**
- * The keys a stored document that no longer parses still marks `locked: true`, read without the strict parser. Only ever
- * tightens: anything it cannot make sense of counts every key as locked.
- */
-const salvageLockedKeys = (document: string): ReadonlySet<string> | "all" => {
+/** The keys a stored document that no longer parses still marks `locked: true`, read without the strict parser. None when it is not JSON. */
+const salvageLockedKeys = (document: string): ReadonlySet<string> => {
     let parsed: unknown;
 
     try {
         parsed = JSON.parse(document);
     } catch {
-        return "all";
-    }
-
-    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-        return "all";
-    }
-
-    const { settings } = parsed as { settings?: unknown };
-
-    if (settings === undefined) {
         return new Set();
     }
 
+    const settings = (parsed as { settings?: unknown } | null)?.settings;
+
     if (typeof settings !== "object" || settings === null || Array.isArray(settings)) {
-        return "all";
+        return new Set();
     }
 
     return new Set(
@@ -70,8 +66,8 @@ const salvageLockedKeys = (document: string): ReadonlySet<string> | "all" => {
 };
 
 /**
- * What the organization's policy says for a run in `organizationId`. Never throws: a read that fails is `unreadable` for
- * every key. Read from the primary, as the cap is: a lock an admin just set must hold for the next run.
+ * What the organization's policy says for a run in `organizationId`. Never throws: a read that fails is `unreadable` with
+ * no known lock. Read from the primary, as the cap is: a lock an admin just set must hold for the next run.
  */
 export const readRunPolicy = async (context: Pick<QueryCtx, "db">, organizationId: string | null | undefined): Promise<RunPolicy> => {
     if (!organizationId) {
@@ -91,13 +87,13 @@ export const readRunPolicy = async (context: Pick<QueryCtx, "db">, organizationI
             return state;
         }
 
-        policyLogger.error("A stored organization policy no longer parses; its locked settings read as off", { organizationId });
+        policyLogger.error("A stored organization policy no longer parses; only the locks that can still be read apply", { organizationId });
 
         return { kind: "unreadable", locked: salvageLockedKeys(row.document) };
     } catch (error: unknown) {
-        policyLogger.warn("The organization policy could not be read; its locked settings read as off", { error, organizationId });
+        policyLogger.warn("The organization policy could not be read; the person's own values apply", { error, organizationId });
 
-        return { kind: "unreadable", locked: "all" };
+        return { kind: "unreadable", locked: new Set() };
     }
 };
 
@@ -114,7 +110,7 @@ export const runSetting = (key: ManagedSettingKey, stored: boolean | undefined, 
         return effectiveSetting(key, stored, policy);
     }
 
-    return policy.locked === "all" || policy.locked.has(key) ? SAFE_VALUE[key] : stored;
+    return policy.locked.has(key) ? SAFE_VALUE[key] : stored;
 };
 
 /** `runSetting` for a caller with a database and an organization: reads the policy only when there is an organization. */

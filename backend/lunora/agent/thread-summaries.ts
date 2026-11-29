@@ -184,20 +184,20 @@ export const hardBlockerOf = (thread: OwnedThread): string | null => {
 
 /**
  * Whether the owner switched idle summaries on. OPT-IN, like memory: absent means off. A thread in an organization's space
- * reads the setting as that organization's policy sets it (`readRunSetting`).
+ * (else the one the run started in, `startedIn`) reads the setting as that organization's policy sets it (`readRunSetting`).
  */
-export const summariesOptedIn = async (ctx: Reader, thread: OwnedThread): Promise<boolean> => {
+export const summariesOptedIn = async (ctx: Reader, thread: OwnedThread, startedIn?: string | null): Promise<boolean> => {
     const settings = await ctx.db
         .query("userSettings")
         .withIndex("by_userId", (q) => q.eq("userId", thread.userId))
         .first();
 
-    return (await readRunSetting(ctx, policyOrganizationOf(thread), "threadSummariesEnabled", settings?.threadSummariesEnabled)) === true;
+    return (await readRunSetting(ctx, policyOrganizationOf(thread, startedIn), "threadSummariesEnabled", settings?.threadSummariesEnabled)) === true;
 };
 
 /** Why an IDLE summary must not be made or read for the thread, or `null` when it may. */
-const blockerOf = async (ctx: Reader, thread: OwnedThread): Promise<string | null> =>
-    hardBlockerOf(thread) ?? ((await summariesOptedIn(ctx, thread)) ? null : "disabled");
+const blockerOf = async (ctx: Reader, thread: OwnedThread, startedIn?: string | null): Promise<string | null> =>
+    hardBlockerOf(thread) ?? ((await summariesOptedIn(ctx, thread, startedIn)) ? null : "disabled");
 
 /** Of `candidates` (rows of a thread), the ids that are `tip` or among its `reach` nearest ancestors. */
 const ancestorIds = async (ctx: Reader, threadId: Id<"threads">, tip: Row, candidates: ReadonlyArray<Row>, reach: number): Promise<Set<string>> => {
@@ -306,7 +306,7 @@ const markPathTooLong = async (ctx: MutationCtx, thread: Thread): Promise<null> 
  * now. Claims the cut, so a second delivery of the job gets `null`.
  */
 export const prepareThreadSummary = internalMutation
-    .input({ afterMessageId: v.id("messages"), threadId: v.id("threads") })
+    .input({ afterMessageId: v.id("messages"), organizationId: v.optional(v.string()), threadId: v.id("threads") })
     .output(v.union(preparedValidator, v.null()))
     .mutation(async ({ args, ctx }) => {
         const thread = ownedBy(await ctx.db.get("threads", args.threadId));
@@ -316,7 +316,7 @@ export const prepareThreadSummary = internalMutation
             return null;
         }
 
-        if ((await blockerOf(ctx, thread)) !== null) {
+        if ((await blockerOf(ctx, thread, args.organizationId)) !== null) {
             return null;
         }
 
@@ -478,6 +478,8 @@ export const finishThreadSummary = internalMutation
         foldClaimedAt: v.optional(v.number()),
         /** `"compact"` stores a compaction (`agent/thread-compaction.ts`): its claim scope and gate differ, see below. */
         kind: v.optional(v.literal("compact")),
+        /** The organization the run started in: the space of a thread with none of its own (`policyOrganizationOf`). */
+        organizationId: v.optional(v.string()),
         previousSummaryId: v.optional(v.id("threadContextSummaries")),
         summary: v.optional(v.string().max(MAX_LENGTH.long)),
         taintedBy: v.array(vDeviceTaintSource),
@@ -511,7 +513,7 @@ export const finishThreadSummary = internalMutation
         };
 
         // A compaction was asked for by the owner, so it does not depend on the idle-summary opt-in.
-        if (!thread || (args.kind === "compact" ? hardBlockerOf(thread) : await blockerOf(ctx, thread)) !== null) {
+        if (!thread || (args.kind === "compact" ? hardBlockerOf(thread) : await blockerOf(ctx, thread, args.organizationId)) !== null) {
             return await refuse();
         }
 
@@ -620,7 +622,7 @@ export const summariseTranscript = async (
 
 /** Scheduled by `afterRun`; see the module comment. Never throws: a failed summary changes nothing. */
 export const runThreadSummary = internalAction
-    .input({ afterMessageId: v.id("messages"), threadId: v.id("threads") })
+    .input({ afterMessageId: v.id("messages"), organizationId: v.optional(v.string()), threadId: v.id("threads") })
     .output(v.null())
     .action(async ({ args, ctx }) => {
         const job = await ctx.runMutation(internal.agent.thread_summaries.prepareThreadSummary, args);
@@ -635,6 +637,7 @@ export const runThreadSummary = internalAction
             cutClaimedAt: job.cutClaimedAt,
             epoch: job.epoch,
             foldClaimedAt: job.foldClaimedAt,
+            ...(args.organizationId && { organizationId: args.organizationId }),
             taintedBy: job.taintedBy,
             threadId: args.threadId,
         };
