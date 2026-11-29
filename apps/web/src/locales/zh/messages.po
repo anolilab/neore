@@ -1040,7 +1040,7 @@ msgstr "{days}天"
 msgid "{days}d ago"
 msgstr "{days} 天前"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:388
+#: src/features/settings/components/personalization/memory-file-import.tsx:412
 msgid "{done} of {total} entries processed"
 msgstr "已处理 {done} / {total} 条"
 
@@ -6271,7 +6271,7 @@ msgstr "取消深度工作"
 msgid "Cancel Export"
 msgstr "取消导出"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:462
+#: src/features/settings/components/personalization/memory-file-import.tsx:499
 msgid "Cancel import"
 msgstr "取消导入"
 
@@ -6837,6 +6837,10 @@ msgstr "检查中"
 msgid "Checking code, a draft or a plan for mistakes."
 msgstr "检查代码、草稿或计划中的错误。"
 
+#: src/features/settings/components/personalization/memory-file-import.tsx:460
+msgid "Checking for a running import…"
+msgstr "正在检查是否有正在进行的导入…"
+
 #: ../../packages/chat-ui/src/chat/message-content.tsx:435
 msgid "Checking image safety..."
 msgstr "正在检查图片安全性..."
@@ -6902,11 +6906,11 @@ msgstr "中文（繁体）"
 msgid "Choose .md or .zip"
 msgstr "选择 .md 或 .zip"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:406
+#: src/features/settings/components/personalization/memory-file-import.tsx:430
 msgid "Choose a .txt file with one memory per line, or a .json file with a list of memories. The file can be up to {maxSize}."
 msgstr "请选择每行一条记忆的 .txt 文件，或包含记忆列表的 .json 文件。文件大小最多为 {maxSize}。"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:301
+#: src/features/settings/components/personalization/memory-file-import.tsx:321
 msgid "Choose a .txt or .json file."
 msgstr "请选择 .txt 或 .json 文件。"
 
@@ -9140,7 +9144,7 @@ msgstr "无法附加该聊天"
 msgid "could not be saved"
 msgstr "无法保存"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:379
+#: src/features/settings/components/personalization/memory-file-import.tsx:403
 msgid "Could not cancel the import."
 msgstr "无法取消导入。"
 
@@ -9295,7 +9299,7 @@ msgstr "无法导出工作流"
 msgid "Could not generate a draft. Try again."
 msgstr "无法生成草稿，请重试。"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:346
+#: src/features/settings/components/personalization/memory-file-import.tsx:367
 msgid "Could not import the file."
 msgstr "无法导入该文件。"
 
@@ -9462,11 +9466,11 @@ msgstr "无法读取该聊天"
 msgid "Could not read that chat. If it is locked, unlock it first."
 msgstr "无法读取该聊天。如果已锁定，请先解锁。"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:334
+#: src/features/settings/components/personalization/memory-file-import.tsx:355
 msgid "Could not read the file."
 msgstr "无法读取该文件。"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:397
+#: src/features/settings/components/personalization/memory-file-import.tsx:421
 msgid "Could not read the import's progress."
 msgstr "无法读取导入进度。"
 
@@ -15365,7 +15369,7 @@ msgstr "文件大小超过 {maxSize}"
 msgid "File size too large. Maximum 5MB allowed."
 msgstr "文件过大，最大允许 5MB。"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:410
+#: src/features/settings/components/personalization/memory-file-import.tsx:434
 msgid "File to import"
 msgstr "要导入的文件"
 
@@ -18271,7 +18275,7 @@ msgstr "从 ChatGPT、Google Gemini、Claude、Neore 数据导出，或本地 Cl
 msgid "Import failed"
 msgstr "导入失败"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:423
+#: src/features/settings/components/personalization/memory-file-import.tsx:455
 msgid "Import file"
 msgstr "导入文件"
 
@@ -18279,7 +18283,7 @@ msgstr "导入文件"
 msgid "Import files"
 msgstr "导入文件"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:448
+#: src/features/settings/components/personalization/memory-file-import.tsx:485
 msgid "Import finished."
 msgstr "导入完成。"
 
@@ -18293,7 +18297,7 @@ msgstr "从仓库导入"
 msgid "Import from this computer"
 msgstr "从此电脑导入"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:403
+#: src/features/settings/components/personalization/memory-file-import.tsx:427
 msgid "Import memories from a file"
 msgstr "从文件导入记忆"
 
@@ -18309,11 +18313,11 @@ msgstr "导入 Notion 导出文件（.zip）"
 msgid "Import one kind of export at a time."
 msgstr "每次只能导入一种导出。"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:454
+#: src/features/settings/components/personalization/memory-file-import.tsx:491
 msgid "Import progress"
 msgstr "导入进度"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:440
+#: src/features/settings/components/personalization/memory-file-import.tsx:477
 msgid "Import result"
 msgstr "导入结果"
 
@@ -18363,7 +18367,7 @@ msgstr "已导入 {added} 个 Notion 页面；跳过了 {skipped} 个附件。"
 msgid "Imported {added} Notion page(s)."
 msgstr "已导入 {added} 个 Notion 页面。"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:395
+#: src/features/settings/components/personalization/memory-file-import.tsx:419
 msgid "Imported {imported} · Updated {updated} · Duplicates {duplicates} · Too long {tooLong} · Invalid {invalid}"
 msgstr "已导入 {imported} · 已更新 {updated} · 重复 {duplicates} · 过长 {tooLong} · 无效 {invalid}"
 
@@ -18386,7 +18390,7 @@ msgstr "已导入技能“{0}”"
 msgid "Importing from {0}..."
 msgstr "正在从 {0} 导入..."
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:447
+#: src/features/settings/components/personalization/memory-file-import.tsx:484
 msgid "Importing memories…"
 msgstr "正在导入记忆…"
 
@@ -21582,11 +21586,11 @@ msgstr "记忆已关闭"
 msgid "Memory enabled"
 msgstr "记忆已开启"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:257
+#: src/features/settings/components/personalization/memory-file-import.tsx:277
 msgid "Memory import finished"
 msgstr "记忆导入已完成"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:257
+#: src/features/settings/components/personalization/memory-file-import.tsx:277
 msgid "Memory import stopped"
 msgstr "记忆导入已停止"
 
@@ -35765,7 +35769,7 @@ msgstr "该扩展将能够以 {0} 的身份读取和发送聊天。你可以随�
 msgid "The file is larger than {0} KB, which is more than a bundle can be."
 msgstr "文件大于 {0} KB，超出了捆绑包的大小上限。"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:294
+#: src/features/settings/components/personalization/memory-file-import.tsx:314
 msgid "The file is larger than {maxSize}. Choose a smaller file."
 msgstr "文件大于 {maxSize}。请选择更小的文件。"
 
@@ -35926,7 +35930,7 @@ msgstr "主机软件已过时"
 msgid "The icons could not be loaded."
 msgstr "无法加载图标。"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:396
+#: src/features/settings/components/personalization/memory-file-import.tsx:420
 msgid "The import stopped before it finished."
 msgstr "导入在完成前已停止。"
 
@@ -38159,7 +38163,7 @@ msgstr "尝试调整搜索词。"
 #: src/features/projects/components/project-repositories.tsx:291
 #: src/features/projects/components/repo-rule-file-import.tsx:183
 #: src/features/settings/components/chat/default-models-settings.tsx:467
-#: src/features/settings/components/personalization/memory-file-import.tsx:473
+#: src/features/settings/components/personalization/memory-file-import.tsx:514
 #: src/features/settings/components/personalization/memory-settings.tsx:214
 #: src/features/settings/components/personalization/memory-settings.tsx:275
 #: src/features/settings/components/personalization/retired-memories.tsx:160
@@ -38262,7 +38266,7 @@ msgstr "要关闭自动合并吗？"
 msgid "Turn on memory"
 msgstr "开启记忆"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:428
+#: src/features/settings/components/personalization/memory-file-import.tsx:465
 msgid "Turn on memory to import a file."
 msgstr "请先开启记忆，再导入文件。"
 

@@ -1040,7 +1040,7 @@ msgstr "{days} d"
 msgid "{days}d ago"
 msgstr "{days} d temu"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:388
+#: src/features/settings/components/personalization/memory-file-import.tsx:412
 msgid "{done} of {total} entries processed"
 msgstr "Przetworzono {done} z {total} wpisów"
 
@@ -6271,7 +6271,7 @@ msgstr "Anuluj głęboką pracę"
 msgid "Cancel Export"
 msgstr "Anuluj eksport"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:462
+#: src/features/settings/components/personalization/memory-file-import.tsx:499
 msgid "Cancel import"
 msgstr "Anuluj import"
 
@@ -6837,6 +6837,10 @@ msgstr "Sprawdzanie"
 msgid "Checking code, a draft or a plan for mistakes."
 msgstr "Sprawdzanie kodu, szkicu lub planu pod kątem błędów."
 
+#: src/features/settings/components/personalization/memory-file-import.tsx:460
+msgid "Checking for a running import…"
+msgstr "Sprawdzanie, czy trwa import…"
+
 #: ../../packages/chat-ui/src/chat/message-content.tsx:435
 msgid "Checking image safety..."
 msgstr "Sprawdzanie bezpieczeństwa obrazu..."
@@ -6902,11 +6906,11 @@ msgstr "Chiński (tradycyjny)"
 msgid "Choose .md or .zip"
 msgstr "Wybierz .md lub .zip"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:406
+#: src/features/settings/components/personalization/memory-file-import.tsx:430
 msgid "Choose a .txt file with one memory per line, or a .json file with a list of memories. The file can be up to {maxSize}."
 msgstr "Wybierz plik .txt z jednym wspomnieniem w wierszu albo plik .json z listą wspomnień. Plik może mieć do {maxSize}."
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:301
+#: src/features/settings/components/personalization/memory-file-import.tsx:321
 msgid "Choose a .txt or .json file."
 msgstr "Wybierz plik .txt lub .json."
 
@@ -9140,7 +9144,7 @@ msgstr "Nie udało się dołączyć czatu"
 msgid "could not be saved"
 msgstr "nie udało się zapisać"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:379
+#: src/features/settings/components/personalization/memory-file-import.tsx:403
 msgid "Could not cancel the import."
 msgstr "Nie udało się anulować importu."
 
@@ -9295,7 +9299,7 @@ msgstr "Nie udało się wyeksportować przepływu pracy"
 msgid "Could not generate a draft. Try again."
 msgstr "Nie udało się wygenerować szkicu. Spróbuj ponownie."
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:346
+#: src/features/settings/components/personalization/memory-file-import.tsx:367
 msgid "Could not import the file."
 msgstr "Nie udało się zaimportować pliku."
 
@@ -9462,11 +9466,11 @@ msgstr "Nie udało się odczytać tego czatu"
 msgid "Could not read that chat. If it is locked, unlock it first."
 msgstr "Nie udało się odczytać tego czatu. Jeśli jest zablokowany, najpierw go odblokuj."
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:334
+#: src/features/settings/components/personalization/memory-file-import.tsx:355
 msgid "Could not read the file."
 msgstr "Nie udało się odczytać pliku."
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:397
+#: src/features/settings/components/personalization/memory-file-import.tsx:421
 msgid "Could not read the import's progress."
 msgstr "Nie udało się odczytać postępu importu."
 
@@ -15365,7 +15369,7 @@ msgstr "Rozmiar pliku przekracza {maxSize}"
 msgid "File size too large. Maximum 5MB allowed."
 msgstr "Plik jest za duży. Maksymalnie 5 MB."
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:410
+#: src/features/settings/components/personalization/memory-file-import.tsx:434
 msgid "File to import"
 msgstr "Plik do zaimportowania"
 
@@ -18271,7 +18275,7 @@ msgstr "Importuj rozmowy z ChatGPT, Google Gemini, Claude, eksportu danych Neore
 msgid "Import failed"
 msgstr "Import nie powiódł się"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:423
+#: src/features/settings/components/personalization/memory-file-import.tsx:455
 msgid "Import file"
 msgstr "Importuj plik"
 
@@ -18279,7 +18283,7 @@ msgstr "Importuj plik"
 msgid "Import files"
 msgstr "Importuj pliki"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:448
+#: src/features/settings/components/personalization/memory-file-import.tsx:485
 msgid "Import finished."
 msgstr "Import zakończony."
 
@@ -18293,7 +18297,7 @@ msgstr "Importuj z repozytorium"
 msgid "Import from this computer"
 msgstr "Importuj z tego komputera"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:403
+#: src/features/settings/components/personalization/memory-file-import.tsx:427
 msgid "Import memories from a file"
 msgstr "Importuj wspomnienia z pliku"
 
@@ -18309,11 +18313,11 @@ msgstr "Importuj eksport z Notion (.zip)"
 msgid "Import one kind of export at a time."
 msgstr "Importuj jeden rodzaj eksportu naraz."
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:454
+#: src/features/settings/components/personalization/memory-file-import.tsx:491
 msgid "Import progress"
 msgstr "Postęp importu"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:440
+#: src/features/settings/components/personalization/memory-file-import.tsx:477
 msgid "Import result"
 msgstr "Wynik importu"
 
@@ -18363,7 +18367,7 @@ msgstr "Zaimportowano strony z Notion: {added}; pominięto załączniki: {skippe
 msgid "Imported {added} Notion page(s)."
 msgstr "Zaimportowano strony z Notion: {added}."
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:395
+#: src/features/settings/components/personalization/memory-file-import.tsx:419
 msgid "Imported {imported} · Updated {updated} · Duplicates {duplicates} · Too long {tooLong} · Invalid {invalid}"
 msgstr "Zaimportowano {imported} · Zaktualizowano {updated} · Duplikaty {duplicates} · Za długie {tooLong} · Nieprawidłowe {invalid}"
 
@@ -18386,7 +18390,7 @@ msgstr "Zaimportowano umiejętność „{0}”"
 msgid "Importing from {0}..."
 msgstr "Importowanie z {0}..."
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:447
+#: src/features/settings/components/personalization/memory-file-import.tsx:484
 msgid "Importing memories…"
 msgstr "Importowanie wspomnień…"
 
@@ -21582,11 +21586,11 @@ msgstr "Wyłączono pamięć"
 msgid "Memory enabled"
 msgstr "Włączono pamięć"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:257
+#: src/features/settings/components/personalization/memory-file-import.tsx:277
 msgid "Memory import finished"
 msgstr "Import wspomnień zakończony"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:257
+#: src/features/settings/components/personalization/memory-file-import.tsx:277
 msgid "Memory import stopped"
 msgstr "Import wspomnień zatrzymany"
 
@@ -35765,7 +35769,7 @@ msgstr "Rozszerzenie będzie mogło czytać i wysyłać czaty jako {0}. Możesz 
 msgid "The file is larger than {0} KB, which is more than a bundle can be."
 msgstr "Plik jest większy niż {0} KB, czyli więcej, niż może mieć pakiet."
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:294
+#: src/features/settings/components/personalization/memory-file-import.tsx:314
 msgid "The file is larger than {maxSize}. Choose a smaller file."
 msgstr "Plik jest większy niż {maxSize}. Wybierz mniejszy plik."
 
@@ -35926,7 +35930,7 @@ msgstr "oprogramowanie hosta jest nieaktualne"
 msgid "The icons could not be loaded."
 msgstr "Nie udało się wczytać ikon."
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:396
+#: src/features/settings/components/personalization/memory-file-import.tsx:420
 msgid "The import stopped before it finished."
 msgstr "Import zatrzymał się, zanim się zakończył."
 
@@ -38159,7 +38163,7 @@ msgstr "Spróbuj zmienić wyszukiwane hasła."
 #: src/features/projects/components/project-repositories.tsx:291
 #: src/features/projects/components/repo-rule-file-import.tsx:183
 #: src/features/settings/components/chat/default-models-settings.tsx:467
-#: src/features/settings/components/personalization/memory-file-import.tsx:473
+#: src/features/settings/components/personalization/memory-file-import.tsx:514
 #: src/features/settings/components/personalization/memory-settings.tsx:214
 #: src/features/settings/components/personalization/memory-settings.tsx:275
 #: src/features/settings/components/personalization/retired-memories.tsx:160
@@ -38262,7 +38266,7 @@ msgstr "Wyłączyć automatyczne scalanie?"
 msgid "Turn on memory"
 msgstr "Włącz pamięć"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:428
+#: src/features/settings/components/personalization/memory-file-import.tsx:465
 msgid "Turn on memory to import a file."
 msgstr "Włącz pamięć, aby zaimportować plik."
 
