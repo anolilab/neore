@@ -126,21 +126,26 @@ const markForkFellBack = async (ctx: MutationCtx, session: Doc<"acpSessions">): 
     return true;
 };
 
-/**
- * Settles a fork whose agent did not fork its session, or never opened it (a restored fork whose start lapsed): the chat is not a branch of
- * the source, so the link made when the fork was queued is taken back; the agent starts fresh, so the copied history is handed over
- * ({@link markForkFellBack}) and the session is warned about as one that took over from another agent is (`switch.ts#takeoverTaint`), with
- * what the source session carried kept. The wait ends in this same write, so the first turn is never signed without the taint, and the
- * mark (`forkFallbackAt`) makes a report sent again a no-op. A chat with no history to hand over is left unmarked.
- */
-export const settleForkFallback = async (ctx: MutationCtx, session: Doc<"acpSessions">, now: number): Promise<void> => {
-    const { page: links } = await ctx.db.threadRelationships.findMany({ where: { threadId: session.threadId } });
+/** Takes back the branch link made when a fork was queued: the chat is not a branch of a source whose conversation its agent does not hold. */
+export const dropBranchLinks = async (ctx: MutationCtx, threadId: Doc<"acpSessions">["threadId"]): Promise<void> => {
+    const { page: links } = await ctx.db.threadRelationships.findMany({ where: { threadId } });
 
     for (const link of links) {
         if (link.branchType === "branch") {
             await ctx.db.delete("threadRelationships", link._id);
         }
     }
+};
+
+/**
+ * Settles a fork whose agent did not fork its session, or never opened it (a restored fork whose start lapsed): the link made when the fork was
+ * queued is taken back ({@link dropBranchLinks}); the agent starts fresh, so the copied history is handed over
+ * ({@link markForkFellBack}) and the session is warned about as one that took over from another agent is (`switch.ts#takeoverTaint`), with
+ * what the source session carried kept. The wait ends in this same write, so the first turn is never signed without the taint, and the
+ * mark (`forkFallbackAt`) makes a report sent again a no-op. A chat with no history to hand over is left unmarked.
+ */
+export const settleForkFallback = async (ctx: MutationCtx, session: Doc<"acpSessions">, now: number): Promise<void> => {
+    await dropBranchLinks(ctx, session.threadId);
 
     const handedOver = await markForkFellBack(ctx, session);
 
