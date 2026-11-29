@@ -349,12 +349,17 @@ const BASELINE: Record<"datedPhrases" | "german" | "overall" | Category, Floor> 
     update: { inWindow: 1, ndcgAt8: 0.876, offTopicRate: 0.873, recallAt8: 1 },
 };
 
-describe("memory retrieval eval", () => {
+// Each test walks every question once or more, ranking each in full: CPU work that outlasts the default 5 s on a shared CI runner.
+describe("memory retrieval eval", { timeout: 20_000 }, () => {
     const overall = empty();
     const byCategory = new Map(SLICES.map((c) => [c, empty()]));
+    /** Every question ranked as production ranks it, once, for the tests below to compare against. */
+    const ranked = new Map<string, ReturnType<typeof run>>();
 
     for (const query of fixture.queries) {
-        const { ids, inWindow } = run(query);
+        ranked.set(query.id, run(query));
+
+        const { ids, inWindow } = ranked.get(query.id)!;
 
         if (isOverall(query)) {
             record(overall, query, ids, inWindow);
@@ -478,11 +483,11 @@ describe("memory retrieval eval", () => {
             // A question naming a time and a topic nobody mentioned never injects more with the step than without it, so one
             // that abstained without it still abstains.
             if (sliceOf(query) === "datedAbstain") {
-                expect(run(query).ids.length, query.text).toBeLessThanOrEqual(off.ids.length);
+                expect(ranked.get(query.id)!.ids.length, query.text).toBeLessThanOrEqual(off.ids.length);
             }
 
             if (window === undefined) {
-                expect(run(query).ranked, query.id).toEqual(off.ranked);
+                expect(ranked.get(query.id)!.ranked, query.id).toEqual(off.ranked);
             } else if (isOverall(query)) {
                 named.push(query.text);
             }
@@ -541,7 +546,7 @@ describe("memory retrieval eval", () => {
 
         for (const query of fixture.queries) {
             const off = run(query, true, true, false);
-            const on = run(query);
+            const on = ranked.get(query.id)!;
 
             record(without.get(sliceOf(query))!, query, off.ids, off.inWindow);
 
