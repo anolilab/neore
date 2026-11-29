@@ -537,6 +537,7 @@ describe("memory retrieval eval", () => {
 
         for (const query of fixture.queries) {
             const off = run(query, true, true, false);
+            const on = run(query);
 
             record(without.get(sliceOf(query))!, query, off.ids, off.inWindow);
 
@@ -545,10 +546,10 @@ describe("memory retrieval eval", () => {
             }
 
             // The reranker only orders rows that cleared the floor: what is injected at all never depends on it.
-            expect(run(query).ids.length, query.id).toBe(off.ids.length);
+            expect(on.ids.length, query.id).toBe(off.ids.length);
 
             if (timeWindowOf(query.text, today) !== undefined) {
-                expect(run(query).ranked, query.id).toEqual(off.ranked);
+                expect(on.ranked, query.id).toEqual(off.ranked);
             }
         }
 
