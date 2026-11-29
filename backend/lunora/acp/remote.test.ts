@@ -1907,6 +1907,50 @@ describe("forkHostThread", () => {
                 expect(await outcomeOfSend(threadId)).toBe("sent");
             });
 
+            it("does not hand a retry the chat of a fork whose start lapsed before its agent opened, but still replays one that opened and closed", async () => {
+                vi.useFakeTimers({ toFake: ["Date"] });
+
+                const { device, threadId } = await started();
+                const lapsed = (await fork(threadId, "lapsed")) as { threadId: string };
+
+                // Still waiting for the computer: a double tap replays the same chat.
+                expect(await fork(threadId, "lapsed")).toEqual({ started: false, threadId: lapsed.threadId });
+
+                vi.setSystemTime(Date.now() + ACP_CLAIM_WINDOW_MS + 2000);
+                await check(await startCallId(lapsed.threadId));
+                expect(await sessionStatusOf(lapsed.threadId)).toBe("ended");
+                await run(async (ctx) => {
+                    await ctx.db.patch("devices", device.deviceId, { lastSeenAt: Date.now() });
+                });
+
+                // The chat is not deleted, but its session never opened and cannot: the retry is refused, not sent to an ended chat.
+                await expect(fork(threadId, "lapsed")).rejects.toThrow("did not start");
+
+                // A fork whose agent opened and was closed since is a finished fork: its retry still finds it.
+                const opened = (await fork(threadId, "opened")) as { threadId: string };
+                const [opening] = await rows("acpSessions", { threadId: opened.threadId });
+
+                await run(
+                    async (ctx) =>
+                        await ctx.runMutation(applyHostEvents, {
+                            deviceId: device.deviceId,
+                            events: [{ ...SESSION_OPEN, fork: { forked: true } }],
+                            sessionId: opening?.hostSessionId as string,
+                        }),
+                );
+                await run(
+                    async (ctx) =>
+                        await ctx.runMutation(applyHostEvents, {
+                            close: true,
+                            deviceId: device.deviceId,
+                            events: [],
+                            sessionId: opening?.hostSessionId as string,
+                        }),
+                );
+                expect(await sessionStatusOf(opened.threadId)).toBe("ended");
+                expect(await fork(threadId, "opened")).toEqual({ started: false, threadId: opened.threadId });
+            });
+
             it("lets the source chat take a turn again once the fork was deleted, and a restored fork stays ended", async () => {
                 const { threadId } = await started();
                 const result = (await fork(threadId)) as { threadId: string };
