@@ -27,10 +27,10 @@ export type EvidenceStatus = Infer<typeof vEvidenceStatus>;
 export const MAX_SOURCE_KEYS = 6;
 
 /**
- * A save's own write sets `lastConfirmedAt` a moment after `_creationTime`; a later confirmation moves it further. Within
- * this margin the row was never confirmed again.
+ * A save's own write sets `lastConfirmedAt` within that write, a moment from `_creationTime`; any later confirmation is
+ * another write, which moves it past this margin. Kept to one write's span so a restatement soon after is not missed.
  */
-const NEVER_RECONFIRMED_MS = 60_000;
+const NEVER_RECONFIRMED_MS = 5000;
 
 export interface EvidenceStatusRow {
     _creationTime: number;
@@ -59,7 +59,7 @@ export const evidenceSourceKey = (evidence: MemoryEvidence | null | undefined): 
  * An import's source: the app, so importing the same list twice is one source. A file or a paste of no named app
  * (`other`) may come from any assistant, so each save is a source of its own.
  */
-export const importSourceKey = (app: ImportApp, now: number): string => (app === "other" ? `import:other@${String(now)}` : `import:${app}`);
+export const importSourceKey = (app: ImportApp, importId: string): string => (app === "other" ? `import:other@${importId}` : `import:${app}`);
 
 /** A confirmation's source: its quote's, else the confirmation itself, so one never goes uncounted. */
 export const confirmationSourceKey = (evidence: MemoryEvidence | null | undefined, now: number): string => evidenceSourceKey(evidence) ?? `c:${String(now)}`;

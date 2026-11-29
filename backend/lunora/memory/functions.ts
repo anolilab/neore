@@ -1323,6 +1323,8 @@ export const updateMemory = authMutation
                 lastConfirmedAt: now,
                 memory: textChanged || redactedOnly ? text : undefined,
                 source: textChanged ? ("manual" as const) : undefined,
+                // The rewritten text is the person's own statement; what backed the old wording no longer does.
+                sourceKeys: textChanged ? [`u:${String(now)}`] : undefined,
                 type,
                 updatedAt: now,
             }),
@@ -1904,7 +1906,7 @@ export const saveMemoryBatch = internalMutation
             );
             const evidence = current ? newestEvidence(current) : mem.evidence;
             // A summary is backed by every source it folds in; one that names none, by the rows the compression read.
-            const folded = current && current.length > 0 ? current : originals?.filter((row): row is Doc<"memories"> => row !== null);
+            const folded = sources === undefined || sources.length === 0 ? originals?.filter((row): row is Doc<"memories"> => row !== null) : current;
             const sourceKeys = folded && folded.length > 0 ? mergedSourceKeys(folded) : undefined;
 
             const inserted = await insertMemory(ctx, { ...mem, evidence, sourceKeys, supersedes }, now);
@@ -1991,6 +1993,8 @@ export const saveImportedMemoryBatch = internalMutation
                 type: vMemoryType,
             }),
         ),
+        // One id per import, shared by its batches: the source of a line of no named app (`importSourceKey`).
+        importId: v.optional(v.string().max(MAX_LENGTH.id)),
         // The background file import sets it: a batch claimed before an account deletion must write nothing once it is under way.
         refuseDuringDeletion: v.optional(v.boolean()),
         userId: v.string(),
@@ -2027,8 +2031,8 @@ export const saveImportedMemoryBatch = internalMutation
         const today = localDayOf(now, await userTimeZone(ctx, args.userId));
         const ownActive = (row: Doc<"memories"> | null): row is Doc<"memories"> =>
             row?.userId === args.userId && !row.botId && !row.supersededBy && (row.pinned === true || !isExpired(row, today));
-        // Every line of this save comes from one app: a repeat import from a named app is no new source.
-        const importKey = importSourceKey(args.app, now);
+        // Every line of this save comes from one import: a repeat import from a named app is no new source.
+        const importKey = importSourceKey(args.app, args.importId ?? String(now));
 
         // The user's own active rows, newest first: a bot's rows and superseded history never use up the read. Kept in step
         // with every reword and retirement below, so each check sees the texts as this save leaves them.

@@ -109,7 +109,14 @@ interface PlannedFact {
  */
 export const importFacts = async (
     ctx: ActionCtx,
-    args: { app: ImportApp; facts: ReadonlyArray<ImportedFact>; refuseDuringDeletion?: boolean; userId: string },
+    args: {
+        app: ImportApp;
+        facts: ReadonlyArray<ImportedFact>;
+        /** One id for every batch of one import, so a file split into batches is one source (`importSourceKey`); unset, each save is one. */
+        importId?: string;
+        refuseDuringDeletion?: boolean;
+        userId: string;
+    },
 ): Promise<ImportResult> => {
     await requireMemoryEnabled(ctx, args.userId);
 
@@ -307,6 +314,7 @@ export const importFacts = async (
         facts: writes.map(({ fact, merge, supersede }) => {
             return { memory: fact.memory, merge, supersede, type: fact.type };
         }),
+        ...(args.importId !== undefined && { importId: args.importId }),
         ...(args.refuseDuringDeletion === true && { refuseDuringDeletion: true }),
         userId: args.userId,
     });
@@ -524,6 +532,8 @@ export const importMemoryFile = authAction
         // Duplicates inside the file were left out by the parse; those against stored memories are counted by the write.
         const result = { duplicates: parsed.duplicates, imported: 0, invalid: parsed.invalid, tooLong: parsed.tooLong, updated: 0 };
 
+        const importId = crypto.randomUUID();
+
         for (const batch of parsed.batches) {
             // The paste's labelling rule (no sensitive personal information, such as a medical diagnosis) holds for a file too.
             // A model call, so it stays here in the action, once per batch; an inline file is one batch. Counted as invalid.
@@ -535,7 +545,7 @@ export const importMemoryFile = authAction
                 continue;
             }
 
-            const saved = await importFacts(ctx, { app: "other", facts, userId });
+            const saved = await importFacts(ctx, { app: "other", facts, importId, userId });
 
             result.duplicates += saved.alreadyKnown;
             result.imported += saved.added;

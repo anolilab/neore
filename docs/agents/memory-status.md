@@ -19,20 +19,23 @@ A row can be both stated and confirmed; the list shows `stated`.
   `t:<threadId>@<at>` (a confirmation with neither is `c:<now>`, so it is never lost), and `import:<app>` for an
   import. The same message or the same named app twice is one source, so a retried extraction or a repeated import
   never makes a row confirmed. A file or paste of no named app (`other`, which every file import is) may come from any
-  assistant, so each save is its own source (`import:other@<now>`): a second file can confirm a line.
+  assistant, so each import is its own source (`import:other@<importId>`, one id for every batch of one file or paste):
+  a second file can confirm a line, and one file split into batches never confirms itself.
 - Keys are added only where a write already confirms a row, after its own checks: `confirmMemories`, the `known`
   path of `saveMemoryBatch`, `reviseExtractedMemory`, and the import save's merge, twin, confirmation and known-text
-  paths. A compression summary (one that names no source: the rows the compression read) and a reflection promotion
+  paths. A compression summary (one that names no source at all: the rows the compression read; one whose named
+  sources all changed since: none) and a reflection promotion
   start with the union of their sources' keys; a reflection
   merge, IGNORE (`duplicate`) and UPDATE (`revised`) hand the retired row's keys to the survivor. A contradiction
   (`contradicted`) and a retirement by itself hand nothing on.
-- The person's own acts (an edit, a bring-back) add no key: they set `lastConfirmedAt`, nothing else.
+- The person's own acts add no source: a bring-back or a type or date edit sets `lastConfirmedAt` only. A rewrite of
+  the text replaces the keys with one for the person's own wording (`u:<now>`): what backed the old text no longer does.
 - The keys never leave the server: the list returns `status` only. The GDPR export carries the column with the row.
 
 ## Rows saved before the column
 
 A row without `sourceKeys` reads as `mentionedOnce` while nothing confirmed it after its save (`lastConfirmedAt` within
-a minute of `_creationTime`), and as unknown (no status) otherwise, since earlier confirmations were not counted. The
+5 seconds of `_creationTime`, one write), and as unknown (no status) otherwise, since earlier confirmations were not counted. The
 first write that adds a key starts from the row's own origin (its quote's message, its import's app, else the row),
 plus one key for the uncounted confirmations when it had any, so such a row never turns into mentioned once.
 

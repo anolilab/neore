@@ -8,7 +8,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { registeredApi, registerModule } from "../../test/registered-api";
 import schema from "../schema";
 import { evidenceStatusOf, importSourceKey, sourceKeysWith } from "./evidence-status";
-import { confirmMemories, listUserMemories, saveImportedMemoryBatch, saveMemoryBatch } from "./functions";
+import { confirmMemories, listUserMemories, saveImportedMemoryBatch, saveMemoryBatch, updateMemory } from "./functions";
 import { applyReflectionOps } from "./reflection";
 
 const { registry } = vi.hoisted(() => {
@@ -19,6 +19,7 @@ vi.mock("../_generated/api", async (importOriginal) => registeredApi(await impor
 vi.mock("../_generated/internal", async (importOriginal) => registeredApi(await importOriginal(), registry));
 
 const MINUTE = 60_000;
+const USER_KEY_RE = /^u:/u;
 
 describe(evidenceStatusOf, () => {
     const row = (fields: Record<string, unknown>) => {
@@ -44,9 +45,9 @@ describe(evidenceStatusOf, () => {
         expect(evidenceStatusOf({ ...confirmedBefore, sourceKeys: sourceKeysWith(confirmedBefore, "import:chatgpt") })).toBe("confirmed");
     });
 
-    it("counts each save of an import from no named app as its own source, and a named app's once", () => {
-        expect(importSourceKey("other", 1)).not.toBe(importSourceKey("other", 2));
-        expect(importSourceKey("chatgpt", 1)).toBe(importSourceKey("chatgpt", 2));
+    it("counts each import of no named app as its own source, and a named app's once", () => {
+        expect(importSourceKey("other", "file-1")).not.toBe(importSourceKey("other", "file-2"));
+        expect(importSourceKey("chatgpt", "paste-1")).toBe(importSourceKey("chatgpt", "paste-2"));
     });
 });
 
@@ -90,13 +91,14 @@ describe("counting sources", () => {
 
         return row?.sourceKeys;
     };
-    const importSave = async (app: string, base: string, memoryId: string) =>
+    const importSave = async (app: string, base: string, memoryId: string, importId = "import-1") =>
         await harness.run(
             async (ctx: any) =>
                 await ctx.runMutation(saveImportedMemoryBatch, {
                     app,
                     confirms: [{ base, memory: base, memoryId, type: "preference" }],
                     facts: [],
+                    importId,
                     userId: USER,
                 }),
         );
@@ -145,6 +147,20 @@ describe("counting sources", () => {
         expect(await status()).toBe("confirmed");
     });
 
+    it("counts the batches of one file as one source, and a second file as another", async () => {
+        expect.assertions(2);
+
+        const id = await insert({ importedFrom: "other", source: "imported", sourceKeys: ["import:other@file-1"] });
+
+        await importSave("other", "The user skis", id, "file-1");
+
+        expect(await keysOf(id)).toStrictEqual(["import:other@file-1"]);
+
+        await importSave("other", "The user skis", id, "file-2");
+
+        expect(await keysOf(id)).toStrictEqual(["import:other@file-1", "import:other@file-2"]);
+    });
+
     it("backs a compression summary that names no source by the rows the compression read", async () => {
         expect.assertions(1);
 
@@ -159,6 +175,43 @@ describe("counting sources", () => {
         );
 
         expect(await keysOf(summary)).toStrictEqual(["import:chatgpt", "import:claude"]);
+    });
+
+    it("backs a summary by none of its named sources once each has changed since it was written", async () => {
+        expect.assertions(1);
+
+        const first = await insert({ importedFrom: "chatgpt", memory: "The user likes tea", source: "imported", sourceKeys: ["import:chatgpt"] });
+        const second = await insert({ importedFrom: "claude", memory: "The user likes coffee", source: "imported", sourceKeys: ["import:claude"] });
+        const [summary] = await harness.run(
+            async (ctx: any) =>
+                await ctx.runMutation(saveMemoryBatch, {
+                    compressedFrom: [first, second],
+                    memories: [
+                        {
+                            evidenceFrom: [
+                                { id: first, memory: "The user liked tea" },
+                                { id: second, memory: "The user liked coffee" },
+                            ],
+                            memory: "The user likes tea and coffee",
+                            source: "compressed",
+                            type: "preference",
+                            userId: USER,
+                        },
+                    ],
+                }),
+        );
+
+        expect(await keysOf(summary)).toBeUndefined();
+    });
+
+    it("drops the sources of the old wording when the person rewrites a memory", async () => {
+        expect.assertions(1);
+
+        const id = await insert({ importedFrom: "chatgpt", source: "imported", sourceKeys: ["import:chatgpt", "import:claude"] });
+
+        await harness.withIdentity({ userId: USER } as never).mutation(updateMemory, { memory: "The user skis every winter", memoryId: id });
+
+        expect(await keysOf(id)).toStrictEqual([expect.stringMatching(USER_KEY_RE)]);
     });
 
     it("hands a merged row's sources to the survivor, and a contradicted row's to no one", async () => {
