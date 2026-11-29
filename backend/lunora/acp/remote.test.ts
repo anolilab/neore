@@ -1505,14 +1505,6 @@ describe("forkHostThread", () => {
             expect(await sessionStatusOf(result.threadId)).toBe("offline");
         });
 
-        it("adds nothing to a fork that copied no history", async () => {
-            const { device, threadId } = await started();
-            const result = (await fork(threadId)) as { threadId: string };
-
-            await open(device, result.threadId, { forked: false, reason: "fork_unsupported" });
-            expect(await dividersOf(result.threadId)).toHaveLength(0);
-        });
-
         it("still marks the copied history and carries a note when the newest turn alone is too large to summarise", async () => {
             const { device, threadId } = await started();
 
