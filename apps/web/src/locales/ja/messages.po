@@ -529,7 +529,7 @@ msgstr "{0, plural, other {未対応のクエリパラメーター}}：{1}"
 
 #. placeholder {0}: day(memory.eventStart)
 #. placeholder {1}: day(memory.eventEnd)
-#: src/features/settings/components/personalization/memory-item.tsx:178
+#: src/features/settings/components/personalization/memory-item.tsx:188
 msgid "{0} – {1}"
 msgstr "{0} – {1}"
 
@@ -703,7 +703,7 @@ msgid "{0} lines"
 msgstr "{0} 行"
 
 #. placeholder {0}: stats.total
-#: src/features/settings/components/personalization/memory-settings.tsx:428
+#: src/features/settings/components/personalization/memory-settings.tsx:427
 msgid "{0} memories"
 msgstr "{0} 件のメモリ"
 
@@ -795,7 +795,7 @@ msgid "{0} on {1}, in {2}"
 msgstr "{2} の {1} 上の {0}"
 
 #. placeholder {0}: stats.pinned
-#: src/features/settings/components/personalization/memory-settings.tsx:429
+#: src/features/settings/components/personalization/memory-settings.tsx:428
 msgid "{0} pinned"
 msgstr "ピン留め {0} 件"
 
@@ -2981,7 +2981,7 @@ msgstr "{added} 件のドキュメントを追加しました。"
 msgid "Added after the built-in instructions for this role, e.g. \"Check every change against our style guide.\""
 msgstr "このロールの組み込み指示の後に追加されます。例：「すべての変更をスタイルガイドに照らして確認してください。」"
 
-#: src/features/settings/components/personalization/memory-item.tsx:72
+#: src/features/settings/components/personalization/memory-item.tsx:82
 msgid "Added by you · {learnedOn}"
 msgstr "あなたが追加 · {learnedOn}"
 
@@ -3569,7 +3569,7 @@ msgid "All"
 msgstr "すべて"
 
 #. placeholder {0}: memories.length
-#: src/features/settings/components/personalization/memory-settings.tsx:450
+#: src/features/settings/components/personalization/memory-settings.tsx:449
 msgid "All ({0})"
 msgstr "すべて（{0}）"
 
@@ -3946,7 +3946,7 @@ msgstr "応答の生成中にエラーが発生しました。"
 msgid "An error occurred while loading the {routeName} page."
 msgstr "{routeName} ページの読み込み中にエラーが発生しました。"
 
-#: src/features/settings/components/personalization/memory-item.tsx:352
+#: src/features/settings/components/personalization/memory-item.tsx:364
 msgid "An event cannot end before it starts."
 msgstr "イベントは開始前に終了できません。"
 
@@ -6242,8 +6242,8 @@ msgstr "カナダ"
 #: src/features/settings/components/chat/usage-settings.tsx:573
 #: src/features/settings/components/chat/usage-settings.tsx:581
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx:421
-#: src/features/settings/components/personalization/memory-item.tsx:356
-#: src/features/settings/components/personalization/memory-settings.tsx:132
+#: src/features/settings/components/personalization/memory-item.tsx:368
+#: src/features/settings/components/personalization/memory-settings.tsx:118
 #: src/features/settings/components/privacy/chat-import/data-import.tsx:381
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx:156
 #: src/features/skills/components/bundle-export-dialog.tsx:219
@@ -7175,11 +7175,11 @@ msgstr "すべてクリア"
 msgid "Clear All"
 msgstr "すべてクリア"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:385
+#: src/features/settings/components/personalization/memory-settings.tsx:384
 msgid "Clear All Memories"
 msgstr "すべてのメモリを消去"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:384
+#: src/features/settings/components/personalization/memory-settings.tsx:383
 msgid "Clear all memories?"
 msgstr "すべてのメモリを消去しますか？"
 
@@ -7230,7 +7230,7 @@ msgstr "タグフィルターをクリア"
 msgid "Clear the queue"
 msgstr "キューをクリア"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:228
+#: src/features/settings/components/personalization/memory-settings.tsx:232
 msgid "Cleared {count} memories"
 msgstr "{count} 件のメモリを消去しました"
 
@@ -8230,6 +8230,10 @@ msgstr "確認用パスワードは必須です"
 #: src/features/auth/components/auth/convert-anonymous-account.tsx:230
 msgid "Confirm your password"
 msgstr "パスワードを再入力してください"
+
+#: src/features/settings/components/personalization/memory-item.tsx:51
+msgid "Confirmed"
+msgstr "確認済み"
 
 #: src/features/develop/components/pull-request-fixes.tsx:109
 msgid "Conflicts with {base}"
@@ -9386,7 +9390,7 @@ msgstr "このプロジェクトの使用状況を読み込めませんでした
 msgid "Could not load tools: {error}"
 msgstr "ツールを読み込めませんでした：{error}"
 
-#: src/features/settings/components/personalization/memory-item.tsx:123
+#: src/features/settings/components/personalization/memory-item.tsx:133
 msgid "Could not load where this memory came from."
 msgstr "このメモリの取得元を読み込めませんでした。"
 
@@ -10867,7 +10871,7 @@ msgstr "アカウントを削除"
 msgid "Delete alert \"{ruleName}\""
 msgstr "アラート「{ruleName}」を削除"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:372
+#: src/features/settings/components/personalization/memory-settings.tsx:371
 msgid "Delete All"
 msgstr "すべて削除"
 
@@ -10929,7 +10933,7 @@ msgstr "{0} のログインを削除"
 msgid "Delete Logo"
 msgstr "ロゴを削除"
 
-#: src/features/settings/components/personalization/memory-item.tsx:310
+#: src/features/settings/components/personalization/memory-item.tsx:322
 msgid "Delete memory"
 msgstr "メモリを削除"
 
@@ -12443,7 +12447,7 @@ msgstr "MCP サーバーを編集"
 msgid "Edit me"
 msgstr "編集してください"
 
-#: src/features/settings/components/personalization/memory-item.tsx:306
+#: src/features/settings/components/personalization/memory-item.tsx:318
 msgid "Edit memory"
 msgstr "メモリを編集"
 
@@ -12846,7 +12850,7 @@ msgstr "フォローアップの提案を有効化"
 msgid "Enable for Next Chat"
 msgstr "次のチャットで有効化"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:362
+#: src/features/settings/components/personalization/memory-settings.tsx:361
 msgid "Enable memory"
 msgstr "メモリを有効化"
 
@@ -13326,23 +13330,23 @@ msgstr "壮大なフィルムグレイン、壮大なスケール"
 msgid "equals"
 msgstr "等しい"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:390
+#: src/features/settings/components/personalization/memory-settings.tsx:389
 msgid "Erase"
 msgstr "消去"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:398
+#: src/features/settings/components/personalization/memory-settings.tsx:397
 msgid "Erase Retired Memories"
 msgstr "使われなくなったメモリを消去"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:397
+#: src/features/settings/components/personalization/memory-settings.tsx:396
 msgid "Erase retired memories?"
 msgstr "使われなくなったメモリを消去しますか？"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:302
+#: src/features/settings/components/personalization/memory-settings.tsx:301
 msgid "Erased {count} retired memories"
 msgstr "使われなくなったメモリを {count} 件消去しました"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:302
+#: src/features/settings/components/personalization/memory-settings.tsx:301
 msgid "Erased {count} retired memories. None are left."
 msgstr "使われなくなったメモリを {count} 件消去しました。残っているものはありません。"
 
@@ -13355,7 +13359,7 @@ msgstr "消しゴム"
 msgid "Eraser (remove mask)"
 msgstr "消しゴム（マスクを消去）"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:292
+#: src/features/settings/components/personalization/memory-settings.tsx:291
 msgid "Erasing retired memories stopped"
 msgstr "使われなくなったメモリの消去が停止しました"
 
@@ -13482,7 +13486,7 @@ msgstr "JS を評価"
 msgid "Event"
 msgstr "イベント"
 
-#: src/features/settings/components/personalization/memory-item.tsx:207
+#: src/features/settings/components/personalization/memory-item.tsx:218
 msgid "Event ends on"
 msgstr "イベント終了日"
 
@@ -14186,8 +14190,8 @@ msgstr "タグの色を変更できませんでした"
 msgid "Failed to clear filter rules"
 msgstr "フィルタールールをクリアできませんでした"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:220
-#: src/features/settings/components/personalization/memory-settings.tsx:233
+#: src/features/settings/components/personalization/memory-settings.tsx:224
+#: src/features/settings/components/personalization/memory-settings.tsx:237
 msgid "Failed to clear memories"
 msgstr "メモリを消去できませんでした"
 
@@ -14284,7 +14288,7 @@ msgstr "ファイルを削除できませんでした。もう一度お試しく
 msgid "Failed to delete files"
 msgstr "ファイルを削除できませんでした"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:185
+#: src/features/settings/components/personalization/memory-settings.tsx:171
 msgid "Failed to delete memory"
 msgstr "メモリを削除できませんでした"
 
@@ -14397,8 +14401,8 @@ msgstr "プロバイダー単位でモデルを有効にできませんでした
 msgid "Failed to enable temporary mode"
 msgstr "一時モードを有効にできませんでした"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:283
-#: src/features/settings/components/personalization/memory-settings.tsx:314
+#: src/features/settings/components/personalization/memory-settings.tsx:282
+#: src/features/settings/components/personalization/memory-settings.tsx:313
 msgid "Failed to erase retired memories"
 msgstr "使われなくなったメモリを消去できませんでした"
 
@@ -14818,8 +14822,8 @@ msgstr "キーボードショートカットを更新できませんでした"
 msgid "Failed to update MCP server"
 msgstr "MCP サーバーを更新できませんでした"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:196
-#: src/features/settings/components/personalization/memory-settings.tsx:204
+#: src/features/settings/components/personalization/memory-settings.tsx:182
+#: src/features/settings/components/personalization/memory-settings.tsx:190
 msgid "Failed to update memory"
 msgstr "メモリを更新できませんでした"
 
@@ -14847,7 +14851,7 @@ msgstr "プルリクエストの設定を更新できませんでした"
 msgid "Failed to update reply tools"
 msgstr "返信ツールを更新できませんでした"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:329
+#: src/features/settings/components/personalization/memory-settings.tsx:328
 #: src/features/settings/components/personalization/schedule-ideas-switch.tsx:41
 msgid "Failed to update setting"
 msgstr "設定を更新できませんでした"
@@ -15554,7 +15558,7 @@ msgstr "種類で絞り込み"
 msgid "Filter condition"
 msgstr "フィルター条件"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:436
+#: src/features/settings/components/personalization/memory-settings.tsx:435
 msgid "Filter memories by type"
 msgstr "種類でメモリを絞り込み"
 
@@ -17364,7 +17368,7 @@ msgstr "ハンズフリー音声モード — 話しかけると返信が読み�
 msgid "Hands-free voice updated"
 msgstr "ハンズフリーの音声を更新しました"
 
-#: src/features/settings/components/personalization/memory-item.tsx:206
+#: src/features/settings/components/personalization/memory-item.tsx:217
 msgid "Happens on"
 msgstr "日付"
 
@@ -17732,7 +17736,7 @@ msgstr "このブラウザーは HLS 再生に対応していません。"
 msgid "Hold Ctrl, Cmd or the middle mouse button to open it in the other place. The side panel needs Split View, turned on in Account settings."
 msgstr "Ctrl、Cmd、またはマウスの中ボタンを押しながらクリックすると、もう一方の場所で開きます。サイドパネルには分割ビューが必要です。アカウント設定でオンにしてください。"
 
-#: src/features/settings/components/personalization/memory-item.tsx:208
+#: src/features/settings/components/personalization/memory-item.tsx:219
 msgid "Holds until"
 msgstr "有効期限"
 
@@ -18405,7 +18409,7 @@ msgstr "インポート済み {imported} · 更新 {updated} · 重複 {duplicat
 msgid "Imported as /{0}."
 msgstr "/{0} としてインポートしました。"
 
-#: src/features/settings/components/personalization/memory-item.tsx:280
+#: src/features/settings/components/personalization/memory-item.tsx:292
 msgid "Imported from {importedFromLabel}"
 msgstr "{importedFromLabel} からインポート"
 
@@ -19654,7 +19658,7 @@ msgid "Last activity {lastActivityAgo}"
 msgstr "最終アクティビティ {lastActivityAgo}"
 
 #. placeholder {0}: relativeTime(memory.lastConfirmedAt)
-#: src/features/settings/components/personalization/memory-item.tsx:279
+#: src/features/settings/components/personalization/memory-item.tsx:290
 msgid "Last confirmed {0}"
 msgstr "最終確認 {0}"
 
@@ -19915,23 +19919,23 @@ msgstr "MCP について詳しく見る"
 msgid "Learned by {0}"
 msgstr "{0} が学習"
 
-#: src/features/settings/components/personalization/memory-item.tsx:86
+#: src/features/settings/components/personalization/memory-item.tsx:96
 msgid "Learned by {botName} · {learnedOn}"
 msgstr "{botName} が学習 · {learnedOn}"
 
-#: src/features/settings/components/personalization/memory-item.tsx:95
+#: src/features/settings/components/personalization/memory-item.tsx:105
 msgid "Learned by a bot · {learnedOn}"
 msgstr "ボットが学習 · {learnedOn}"
 
-#: src/features/settings/components/personalization/memory-item.tsx:95
+#: src/features/settings/components/personalization/memory-item.tsx:105
 msgid "Learned by a deleted bot · {learnedOn}"
 msgstr "削除されたボットが学習 · {learnedOn}"
 
-#: src/features/settings/components/personalization/memory-item.tsx:92
+#: src/features/settings/components/personalization/memory-item.tsx:102
 msgid "Learned by the shared chat's bot · {learnedOn}"
 msgstr "共有チャットのボットが学習 · {learnedOn}"
 
-#: src/features/settings/components/personalization/memory-item.tsx:80
+#: src/features/settings/components/personalization/memory-item.tsx:90
 msgid "Learned in chat · {learnedOn}"
 msgstr "チャットで学習 · {learnedOn}"
 
@@ -20686,7 +20690,7 @@ msgstr "読み込んでいます..."
 #: src/features/code/components/code-workspace.tsx:122
 #: src/features/pages/components/public-page-view.tsx:66
 #: src/features/settings/components/chat/bots-settings.tsx:468
-#: src/features/settings/components/personalization/memory-item.tsx:129
+#: src/features/settings/components/personalization/memory-item.tsx:139
 #: src/routes/auth/extension.tsx:68
 msgid "Loading…"
 msgstr "読み込んでいます…"
@@ -21560,7 +21564,7 @@ msgid "memories"
 msgstr "メモリ"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx:31
-#: src/features/settings/components/personalization/memory-settings.tsx:462
+#: src/features/settings/components/personalization/memory-settings.tsx:461
 msgid "Memories"
 msgstr "メモリ"
 
@@ -21586,7 +21590,7 @@ msgid "Memories used for this reply ({0})"
 msgstr "この返信で使用したメモリ（{0}）"
 
 #: src/features/marketing/use-cases/use-case-data.ts:114
-#: src/features/settings/components/personalization/memory-settings.tsx:357
+#: src/features/settings/components/personalization/memory-settings.tsx:356
 #: src/features/settings/lib/settings-keywords.ts:114
 msgid "Memory"
 msgstr "メモリ"
@@ -21599,19 +21603,19 @@ msgstr "メモリ — エージェントがチャットをまたいで保持す�
 msgid "Memory brought back."
 msgstr "メモリを元に戻しました。"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:404
+#: src/features/settings/components/personalization/memory-settings.tsx:403
 msgid "Memory counts could not be loaded."
 msgstr "メモリの件数を読み込めませんでした。"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:189
+#: src/features/settings/components/personalization/memory-settings.tsx:175
 msgid "Memory deleted"
 msgstr "メモリを削除しました"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:327
+#: src/features/settings/components/personalization/memory-settings.tsx:326
 msgid "Memory disabled"
 msgstr "メモリを無効にしました"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:327
+#: src/features/settings/components/personalization/memory-settings.tsx:326
 msgid "Memory enabled"
 msgstr "メモリを有効にしました"
 
@@ -21635,7 +21639,7 @@ msgstr "オンにするまでメモリは無効です。一時チャットとロ
 msgid "Memory is off. Turn it on to bring in memories; nothing is saved while it is off."
 msgstr "メモリは無効です。メモリを取り込むにはオンにしてください。無効の間は何も保存されません。"
 
-#: src/features/settings/components/personalization/memory-item.tsx:318
+#: src/features/settings/components/personalization/memory-item.tsx:330
 msgid "Memory text"
 msgstr "メモリの内容"
 
@@ -21643,13 +21647,17 @@ msgstr "メモリの内容"
 msgid "Memory the agent keeps across chats"
 msgstr "エージェントがチャットをまたいで保持するメモリ"
 
-#: src/features/settings/components/personalization/memory-item.tsx:265
+#: src/features/settings/components/personalization/memory-item.tsx:276
 msgid "Memory type"
 msgstr "メモリの種類"
 
 #: src/features/marketing/use-cases/visuals/memory-visual.tsx:13
 msgid "Memory. A new preference is saved as a memory, then a later question uses two saved memories, which are listed as memories used."
 msgstr "メモリ。新しい好みはメモリとして保存され、後の質問では保存済みのメモリが 2 件使われ、使用されたメモリとして一覧表示されます。"
+
+#: src/features/settings/components/personalization/memory-item.tsx:51
+msgid "Mentioned once"
+msgstr "1回だけ言及"
 
 #: src/features/chat/group/group-mode.ts:67
 msgid "Mentions only"
@@ -23789,11 +23797,11 @@ msgstr "MCP サーバーが設定されていません。サーバーを追加�
 msgid "No members in this team yet"
 msgstr "このチームにはまだメンバーがいません"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:478
+#: src/features/settings/components/personalization/memory-settings.tsx:477
 msgid "No memories of this type."
 msgstr "この種類のメモリはありません。"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:479
+#: src/features/settings/components/personalization/memory-settings.tsx:478
 msgid "No memories yet. The AI will start learning from your conversations automatically."
 msgstr "メモリはまだありません。AI は会話から自動的に学習を始めます。"
 
@@ -23961,7 +23969,7 @@ msgstr "検索に一致する公開スキルはありません。"
 msgid "No public skills yet. Publish one by setting a skill's visibility to Public."
 msgstr "公開スキルはまだありません。スキルの公開範囲を「公開」に設定すると公開できます。"
 
-#: src/features/settings/components/personalization/memory-item.tsx:138
+#: src/features/settings/components/personalization/memory-item.tsx:148
 msgid "No quote was kept for this memory."
 msgstr "このメモリには引用が保持されていません。"
 
@@ -24687,7 +24695,7 @@ msgid "Ollama or LM Studio on localhost, called by your browser. Text only, not 
 msgstr "localhost 上の Ollama または LM Studio をブラウザーから呼び出します。テキストのみ、課金なし。"
 
 #. placeholder {0}: day(memory.eventStart)
-#: src/features/settings/components/personalization/memory-item.tsx:180
+#: src/features/settings/components/personalization/memory-item.tsx:190
 msgid "On {0}"
 msgstr "{0}"
 
@@ -25054,7 +25062,7 @@ msgstr "この{requestNoun}のリバートを開きますか？"
 msgid "Open as page"
 msgstr "ページとして開く"
 
-#: src/features/settings/components/personalization/memory-item.tsx:159
+#: src/features/settings/components/personalization/memory-item.tsx:169
 msgid "Open chat"
 msgstr "チャットを開く"
 
@@ -25143,7 +25151,7 @@ msgstr "リンクを開く"
 msgid "Open menu"
 msgstr "メニューを開く"
 
-#: src/features/settings/components/personalization/memory-item.tsx:159
+#: src/features/settings/components/personalization/memory-item.tsx:169
 msgid "Open message"
 msgstr "メッセージを開く"
 
@@ -26780,7 +26788,7 @@ msgstr "目標をピン留め"
 msgid "Pin image"
 msgstr "画像をピン留め"
 
-#: src/features/settings/components/personalization/memory-item.tsx:296
+#: src/features/settings/components/personalization/memory-item.tsx:308
 msgid "Pin memory"
 msgstr "メモリをピン留め"
 
@@ -29918,7 +29926,7 @@ msgstr "使われなくなったメモリ"
 msgid "Retired memories could not be loaded."
 msgstr "使われなくなったメモリを読み込めませんでした。"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:292
+#: src/features/settings/components/personalization/memory-settings.tsx:291
 msgid "Retired memories erased"
 msgstr "使われなくなったメモリを消去しました"
 
@@ -30612,7 +30620,7 @@ msgstr "サウジアラビア"
 #: src/features/settings/components/chat/api-keys-settings.tsx:434
 #: src/features/settings/components/chat/custom-providers-settings.tsx:633
 #: src/features/settings/components/chat/native-providers-settings.tsx:708
-#: src/features/settings/components/personalization/memory-item.tsx:360
+#: src/features/settings/components/personalization/memory-item.tsx:372
 #: src/features/slides/components/slide-editor-dialog.tsx:118
 #: src/features/workflow/components/canvas/workflow-controls.tsx:401
 msgid "Save"
@@ -33646,6 +33654,10 @@ msgstr "あらゆるベンチマークで最先端の性能"
 msgid "State:"
 msgstr "状態:"
 
+#: src/features/settings/components/personalization/memory-item.tsx:51
+msgid "Stated by you"
+msgstr "あなたが明言"
+
 #: src/features/chat/header/chat-header.tsx:180
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts:651
 msgid "Stateless"
@@ -35525,7 +35537,7 @@ msgstr "エージェントのプラン"
 msgid "The agent's tool calls"
 msgstr "エージェントのツール呼び出し"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:356
+#: src/features/settings/components/personalization/memory-settings.tsx:355
 msgid "The AI learns from your conversations to personalize its responses, and reflects on what it learned each night. Everything it remembers is listed here — edit, retype, pin or delete any of it."
 msgstr "AI は会話から学習して応答をパーソナライズし、毎晩学んだことを振り返ります。記憶している内容はすべてここに表示され、編集、種類の変更、ピン留め、削除ができます。"
 
@@ -35534,7 +35546,7 @@ msgstr "AI は会話から学習して応答をパーソナライズし、毎晩
 msgid "The AI will lose access to {0}, and the access token is revoked at the provider where possible."
 msgstr "AI は {0} にアクセスできなくなり、可能な場合はプロバイダー側でアクセストークンが取り消されます。"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:380
+#: src/features/settings/components/personalization/memory-settings.tsx:379
 msgid "The AI will start learning fresh from your next conversation."
 msgstr "AI は次の会話から改めて学習を始めます。"
 
@@ -36232,7 +36244,7 @@ msgstr "キューは一時停止中です。「次を送信」を押すと、キ
 msgid "The quick check only looks at tools from servers you trust. A trusted server's tool descriptions reach the model, so they can influence which calls are approved automatically. Changing a server's address ends its trust."
 msgstr "クイックチェックは、信頼しているサーバーのツールのみを確認します。信頼しているサーバーのツールの説明はモデルに渡されるため、どの呼び出しが自動的に承認されるかに影響する可能性があります。サーバーのアドレスを変更すると、信頼は解除されます。"
 
-#: src/features/settings/components/personalization/memory-item.tsx:138
+#: src/features/settings/components/personalization/memory-item.tsx:148
 msgid "The quote stays hidden while you can't open its chat."
 msgstr "このチャットを開けない間、引用は非表示のままです。"
 
@@ -37301,12 +37313,12 @@ msgid "This will permanently delete {0} anonymous user accounts and all their da
 msgstr "{0} 件の匿名ユーザーアカウントとそのすべてのデータが完全に削除されます。この操作は元に戻せません。"
 
 #. placeholder {0}: retired.total
-#: src/features/settings/components/personalization/memory-settings.tsx:394
+#: src/features/settings/components/personalization/memory-settings.tsx:393
 msgid "This will permanently delete {0} retired memories, including ones the retired list doesn't show, such as facts a deleted summary replaced. Your current memories stay. Daily digests that drew on them lose their summary, and so may older digests."
 msgstr "使われなくなったメモリ {0} 件を完全に削除します。削除された要約に置き換えられた事実など、一覧に表示されないものも含まれます。現在のメモリは残ります。これらをもとにした日次ダイジェストは要約文を失い、古いダイジェストも失うことがあります。"
 
 #. placeholder {0}: clearable.total
-#: src/features/settings/components/personalization/memory-settings.tsx:378
+#: src/features/settings/components/personalization/memory-settings.tsx:377
 msgid "This will permanently delete all {0} memories and their daily digests."
 msgstr "{0} 件のメモリとその日次ダイジェストがすべて完全に削除されます。"
 
@@ -37315,11 +37327,11 @@ msgstr "{0} 件のメモリとその日次ダイジェストがすべて完全�
 #~ msgid "This will permanently delete all {0} memories and their daily digests. The AI will start learning fresh from your next conversation."
 #~ msgstr "{0} 件のメモリとその日次ダイジェストがすべて完全に削除されます。AI は次の会話から改めて学習を始めます。"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:377
+#: src/features/settings/components/personalization/memory-settings.tsx:376
 msgid "This will permanently delete all memories and their daily digests."
 msgstr "すべてのメモリとその日次ダイジェストが完全に削除されます。"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:393
+#: src/features/settings/components/personalization/memory-settings.tsx:392
 msgid "This will permanently delete all retired memories, including ones the retired list doesn't show, such as facts a deleted summary replaced. Your current memories stay. Daily digests that drew on them lose their summary, and so may older digests."
 msgstr "使われなくなったメモリをすべて完全に削除します。削除された要約に置き換えられた事実など、一覧に表示されないものも含まれます。現在のメモリは残ります。これらをもとにした日次ダイジェストは要約文を失い、古いダイジェストも失うことがあります。"
 
@@ -38206,10 +38218,10 @@ msgstr "検索キーワードを変えてみてください。"
 #: src/features/projects/components/repo-rule-file-import.tsx:183
 #: src/features/settings/components/chat/default-models-settings.tsx:467
 #: src/features/settings/components/personalization/memory-file-import.tsx:512
-#: src/features/settings/components/personalization/memory-settings.tsx:233
-#: src/features/settings/components/personalization/memory-settings.tsx:284
-#: src/features/settings/components/personalization/memory-settings.tsx:315
-#: src/features/settings/components/personalization/memory-settings.tsx:406
+#: src/features/settings/components/personalization/memory-settings.tsx:237
+#: src/features/settings/components/personalization/memory-settings.tsx:283
+#: src/features/settings/components/personalization/memory-settings.tsx:314
+#: src/features/settings/components/personalization/memory-settings.tsx:405
 #: src/features/settings/components/personalization/retired-memories.tsx:158
 #: src/features/tasks/components/task-form-dialog.tsx:459
 #: src/features/vault/components/site-logins.tsx:480
@@ -38735,7 +38747,7 @@ msgstr "左の固定を解除"
 msgid "Unpin from right"
 msgstr "右の固定を解除"
 
-#: src/features/settings/components/personalization/memory-item.tsx:296
+#: src/features/settings/components/personalization/memory-item.tsx:308
 msgid "Unpin memory"
 msgstr "メモリのピン留めを解除"
 
@@ -38784,7 +38796,7 @@ msgid "until {0}"
 msgstr "{0} まで"
 
 #. placeholder {0}: day(memory.validUntil)
-#: src/features/settings/components/personalization/memory-item.tsx:183
+#: src/features/settings/components/personalization/memory-item.tsx:193
 msgid "Until {0}"
 msgstr "{0}まで"
 
@@ -40817,11 +40829,11 @@ msgstr "{0} を選ぶ理由"
 msgid "Why <0>Neore.</0>"
 msgstr "なぜ <0>Neore</0> なのか。"
 
-#: src/features/settings/components/personalization/memory-item.tsx:285
+#: src/features/settings/components/personalization/memory-item.tsx:297
 msgid "Why was this remembered?"
 msgstr "なぜこれが記憶されたのですか？"
 
-#: src/features/settings/components/personalization/memory-item.tsx:290
+#: src/features/settings/components/personalization/memory-item.tsx:302
 msgid "Why?"
 msgstr "なぜですか？"
 
