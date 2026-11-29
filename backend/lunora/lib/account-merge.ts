@@ -1427,18 +1427,23 @@ const stoppedForErasure = async (ctx: Pick<MutationCtx, "db">, from: string, to:
 };
 
 /**
- * Source memories one import page of digests may read to check their `sourceIds`. A memory read counts its whole document
- * against the write's read limit, and a page of 100 digests could name 200 sources each. The learned entries are always
- * checked (at most 10 a digest); past this cap a digest's sources go unread and its summary is dropped, as for one saved
- * without them.
+ * Source memories one import page of digests may read to check their `sourceIds`, and the bytes of them it may read: a page
+ * of 100 digests could name 200 sources each, and a memory read counts its whole document against the write's read limit.
+ * Nothing caps a memory's text but the row size limit, so the bytes are counted as the rows come back (as
+ * {@link withinClearBytes} counts them): a page reads at most the byte budget and one row past it. The learned entries are
+ * always checked (at most 10 a digest); past either cap a digest's sources go unread and its summary is dropped, as for one
+ * saved without them.
  */
 export const DIGEST_SOURCE_LOOKUPS_PER_PAGE = 500;
+export const DIGEST_SOURCE_BYTES_PER_PAGE = 8 * 1024 * 1024;
 
 /** What one import page of digests knows of the memories on this shard, shared across its digests. */
 interface DigestPageLookups {
     /** Whether each memory read so far is on this shard. */
     present: Map<string, boolean>;
-    /** Source lookups left for the page, from {@link DIGEST_SOURCE_LOOKUPS_PER_PAGE}. */
+    /** Bytes of source rows the page may still read, from {@link DIGEST_SOURCE_BYTES_PER_PAGE}. */
+    sourceBytesLeft: number;
+    /** Source reads left for the page, from {@link DIGEST_SOURCE_LOOKUPS_PER_PAGE}. */
     sourceLookupsLeft: number;
 }
 
@@ -1448,40 +1453,53 @@ interface DigestPageLookups {
  * `memories` first), so by now each one is here or gone, and a repeat of the page leaves the same entries out. The rule is
  * every delete's (`digestAfterRemoval`): the summary goes when an entry went or one of its `sourceIds` is gone. A guest
  * digest saved before its sources were stored cannot show what its summary quotes, and the merge's own cleanup has already
- * run by now, so it is copied without its summary; so is one whose sources the page has no lookups left for. One whose
- * entries all went is `null`, not copied.
+ * run by now, so it is copied without its summary; so is one whose sources the page has no reads left for. One whose
+ * entries all went is `null`, not copied. Each memory is read once a page, and only a read is charged to the caps.
  */
 const withoutGoneMemories = async (
     ctx: Pick<MutationCtx, "db">,
     digest: Record<string, unknown>,
     lookups: DigestPageLookups,
 ): Promise<Record<string, unknown> | null> => {
-    const isHere = async (id: string): Promise<boolean> => {
-        let here = lookups.present.get(id);
+    const read = async (id: string): Promise<Record<string, unknown> | null> => {
+        const row = (await ctx.db.get("memories", id as Id<"memories">)) as Record<string, unknown> | null;
 
-        if (here === undefined) {
-            here = (await ctx.db.get("memories", id as Id<"memories">)) !== null;
-            lookups.present.set(id, here);
-        }
+        lookups.present.set(id, row !== null);
 
-        return here;
+        return row;
     };
     const learned = (digest["learned"] as { memoryId: string }[] | undefined) ?? [];
     const sourceIds = digest["sourceIds"] as string[] | undefined;
-    const unread = (sourceIds ?? []).filter((id) => !lookups.present.has(id)).length;
-    // Past the page's cap the sources are left unread: the summary then fails closed, as for a digest saved without them.
-    const checkSources = sourceIds !== undefined && unread <= lookups.sourceLookupsLeft;
-    const gone = new Set<string>();
 
-    lookups.sourceLookupsLeft = checkSources ? lookups.sourceLookupsLeft - unread : 0;
-
-    for (const id of [...learned.map((entry) => entry.memoryId), ...(checkSources ? sourceIds : [])]) {
-        if (!(await isHere(id))) {
-            gone.add(id);
+    for (const { memoryId } of learned) {
+        if (!lookups.present.has(memoryId)) {
+            await read(memoryId);
         }
     }
 
-    const sources: DigestSources = { learned, summary: digest["summary"] as string, ...(checkSources && { sourceIds }) };
+    // After the learned entries, so a source they read costs nothing; each id once, however often the list names it.
+    const unread = [...new Set(sourceIds)].filter((id) => !lookups.present.has(id));
+    // A digest left unchecked charges nothing, so a later one that fits is still checked.
+    let checkSources = sourceIds !== undefined && unread.length <= lookups.sourceLookupsLeft;
+    const toRead = checkSources ? unread : [];
+
+    for (const id of toRead) {
+        // Out of bytes: the rest go unread, and the summary fails closed, as for a digest saved without sources.
+        if (lookups.sourceBytesLeft <= 0) {
+            checkSources = false;
+            break;
+        }
+
+        const row = await read(id);
+
+        lookups.sourceLookupsLeft -= 1;
+        lookups.sourceBytesLeft -= row === null ? 0 : new TextEncoder().encode(canonicalValue(row)).byteLength;
+    }
+
+    const gone = new Set(
+        [...learned.map((entry) => entry.memoryId), ...(checkSources ? (sourceIds ?? []) : [])].filter((id) => lookups.present.get(id) === false),
+    );
+    const sources: DigestSources = { learned, summary: digest["summary"] as string, ...(checkSources && sourceIds !== undefined && { sourceIds }) };
     const next = digestAfterRemoval(sources, gone, true);
 
     if (next === "delete") {
@@ -1639,7 +1657,11 @@ export const importShardRows = internalMutation
         const uncopiedMemories: string[] = [];
         const droppedVectors: { embeddingId: string; memoryId: string }[] = [];
         // What the page's digests read of the memories on this shard (`withoutGoneMemories`).
-        const digestLookups: DigestPageLookups = { present: new Map(), sourceLookupsLeft: DIGEST_SOURCE_LOOKUPS_PER_PAGE };
+        const digestLookups: DigestPageLookups = {
+            present: new Map(),
+            sourceBytesLeft: DIGEST_SOURCE_BYTES_PER_PAGE,
+            sourceLookupsLeft: DIGEST_SOURCE_LOOKUPS_PER_PAGE,
+        };
 
         for (const row of rows) {
             const id = row._id as string;

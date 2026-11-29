@@ -20,6 +20,7 @@ import {
     beginMergeRun,
     canonicalValue,
     deleteShardRows,
+    DIGEST_SOURCE_BYTES_PER_PAGE,
     DIGEST_SOURCE_LOOKUPS_PER_PAGE,
     dropImportMarkersPage,
     dropRowsGoneFromGuest,
@@ -6511,27 +6512,26 @@ describe("guest merge: memories the account deleted or retired while the merge c
         expect(legacy.summary).toBe("");
     });
 
-    it("reads at most a capped number of sources for a page of guest digests, and drops the summaries it could not check", async () => {
-        const [keptId, laterId] = await freshIds(2);
-        // Not on this shard, more than the page has lookups left for once the first digest read its one source.
-        const absent = await freshIds(DIGEST_SOURCE_LOOKUPS_PER_PAGE);
-        const digest = (id: string, sourceIds: string[], summary: string): Row => {
-            return {
-                _id: id,
-                createdAt: 1,
-                learned: [],
-                localDay: "2026-11-28",
-                sourceIds,
-                stats: { contradictionsResolved: 0, decayed: 0, merged: 0, newMemories: 1, promoted: 0, retired: 0 },
-                summary,
-                userId: "guest",
-            };
+    /** A guest digest of no learned entries; `sourceIds` absent is one saved before sources were stored. */
+    const sourcedDigest = (id: string, sourceIds: string[] | undefined, summary: string): Row => {
+        return {
+            _id: id,
+            createdAt: 1,
+            learned: [],
+            localDay: "2026-11-28",
+            ...(sourceIds !== undefined && { sourceIds }),
+            stats: { contradictionsResolved: 0, decayed: 0, merged: 0, newMemories: 1, promoted: 0, retired: 0 },
+            summary,
+            userId: "guest",
         };
-        const ids = await harness.run(async (context: any) => {
+    };
+    /** Ids for guest digests this shard does not hold yet. */
+    const freshDigestIds = async (count: number): Promise<string[]> =>
+        await harness.run(async (context: any) => {
             const made: string[] = [];
 
-            for (let index = 0; index < 4; index += 1) {
-                made.push(await context.db.insert("memoryDigests", digest("x", [], "x") as never));
+            for (let index = 0; index < count; index += 1) {
+                made.push(await context.db.insert("memoryDigests", sourcedDigest("x", [], "x") as never));
             }
 
             for (const id of made) {
@@ -6540,11 +6540,11 @@ describe("guest merge: memories the account deleted or retired while the merge c
 
             return made;
         });
-
-        await importMemories([guest(keptId!), guest(laterId!)]);
-
+    /** Imports one page of digests, recording every memory the import reads; resolves the summaries as copied. */
+    const importDigestsReading = async (rows: Row[]): Promise<{ reads: string[]; summaries: string[] }> => {
         const reads: string[] = [];
-        const copy = (await harness.run(async (context: any) => {
+
+        await harness.run(async (context: any) => {
             const db = new Proxy(context.db, {
                 get: (target, key) =>
                     key === "get"
@@ -6558,24 +6558,95 @@ describe("guest merge: memories the account deleted or retired while the merge c
                         : Reflect.get(target, key),
             });
 
-            return await asLeaseHolder(Object.create(context, { db: { value: db } }), importShardRows, {
-                rows: [
-                    digest(ids[0]!, [keptId!], "Learned a kept fact."),
-                    digest(ids[1]!, absent, "Learned many facts."),
-                    // Its source is here, but the page has no lookups left: the summary cannot be checked.
-                    digest(ids[2]!, [laterId!], "Learned a later fact."),
-                    // Already read for the first digest: no lookup needed.
-                    digest(ids[3]!, [keptId!], "Learned the kept fact again."),
-                ],
-                table: "memoryDigests",
-            });
-        })) as { imported: number };
-        const rows = await harness.run(async (context: any) => await Promise.all(ids.map((id) => context.db.get("memoryDigests", id))));
+            const { generation } = (await context.runMutation(acquireMergeLease, { from: "guest", to: "user" })) as { generation: number };
 
-        expect(copy.imported).toBe(4);
-        expect(rows.map((row: { summary: string }) => row.summary)).toStrictEqual(["Learned a kept fact.", "", "", "Learned the kept fact again."]);
-        // Neither the capped digest's sources nor the later one's were read.
-        expect(reads.filter((id) => id === laterId || absent.includes(id))).toStrictEqual([]);
+            // The handler itself, so it reads through the proxy (`runMutation` would hand it a context of its own).
+            return await (importShardRows as any).handler(Object.create(context, { db: { value: db } }), {
+                from: "guest",
+                generation,
+                rows,
+                table: "memoryDigests",
+                to: "user",
+            });
+        });
+
+        const copied = await harness.run(async (context: any) => await Promise.all(rows.map((row) => context.db.get("memoryDigests", row._id))));
+
+        return { reads, summaries: copied.map((row: { summary: string }) => row.summary) };
+    };
+
+    it("reads at most a capped number of sources for a page of guest digests, and drops the summaries it could not check", async () => {
+        const [keptId, laterId] = await freshIds(2);
+        // Not on this shard: one more than the page has reads left for once the first digest read its one source.
+        const absent = await freshIds(DIGEST_SOURCE_LOOKUPS_PER_PAGE);
+        const ids = await freshDigestIds(6);
+
+        await importMemories([guest(keptId!), guest(laterId!)]);
+
+        const { reads, summaries } = await importDigestsReading([
+            // No sources to check: it charges nothing.
+            sourcedDigest(ids[0]!, undefined, "Learned a fact, long ago."),
+            sourcedDigest(ids[1]!, [keptId!], "Learned a kept fact."),
+            // More than the page has left: unread, and it charges nothing either.
+            sourcedDigest(ids[2]!, absent, "Learned many facts."),
+            // Exactly what is left: read, and gone.
+            sourcedDigest(ids[3]!, absent.slice(1), "Learned most of the facts."),
+            // Its source is here, but the page has no reads left: the summary cannot be checked.
+            sourcedDigest(ids[4]!, [laterId!], "Learned a later fact."),
+            // Already read: no read needed.
+            sourcedDigest(ids[5]!, [keptId!], "Learned the kept fact again."),
+        ]);
+
+        expect(summaries).toStrictEqual(["", "Learned a kept fact.", "", "", "", "Learned the kept fact again."]);
+        expect(reads.filter((id) => id === laterId || id === absent[0])).toStrictEqual([]);
+        expect(reads).toHaveLength(DIGEST_SOURCE_LOOKUPS_PER_PAGE);
+    });
+
+    it("reads each memory once a page, however many digests or entries name it, and charges only the reads", async () => {
+        const [keptId, laterId] = await freshIds(2);
+        // Not on this shard: exactly what the page has left once the first digest read its one new source.
+        const absent = await freshIds(DIGEST_SOURCE_LOOKUPS_PER_PAGE - 1);
+        const [first, second, third] = await freshDigestIds(3);
+
+        await importMemories([guest(keptId!), guest(laterId!)]);
+
+        const { reads, summaries } = await importDigestsReading([
+            // The learned entry reads `keptId`, which the list names again; it names `laterId` twice: one source read in all.
+            {
+                ...sourcedDigest(first!, [keptId!, laterId!, laterId!, keptId!], "Learned two facts."),
+                learned: [{ memory: `fact ${keptId}`, memoryId: keptId, type: "preference" }],
+            },
+            sourcedDigest(second!, absent, "Learned many facts."),
+            sourcedDigest(third!, [laterId!, keptId!], "Learned them again."),
+        ]);
+
+        expect(summaries).toStrictEqual(["Learned two facts.", "", "Learned them again."]);
+        // Every id read once, the absent ones included: the first digest was charged one read, not four.
+        expect(reads).toHaveLength(absent.length + 2);
+        expect(new Set(reads)).toStrictEqual(new Set([keptId, laterId, ...absent]));
+    });
+
+    it("stops reading sources once a page has read its byte budget, and drops the summaries it could not check", async () => {
+        const large = await freshIds(3);
+        const [smallId] = await freshIds(1);
+        const [first, second] = await freshDigestIds(2);
+        // Three rows of more than a third of the budget each: the third read passes it, by no more than one row.
+        const text = "x".repeat(Math.ceil(DIGEST_SOURCE_BYTES_PER_PAGE / 3) + 1);
+
+        await importMemories(
+            large.map((id) => {
+                return { ...guest(id), memory: text };
+            }),
+        );
+        await importMemories([guest(smallId!)]);
+
+        const { reads, summaries } = await importDigestsReading([
+            sourcedDigest(first!, large, "Learned three long facts."),
+            sourcedDigest(second!, [smallId!], "Learned a short fact."),
+        ]);
+
+        expect(summaries).toStrictEqual(["Learned three long facts.", ""]);
+        expect(reads).not.toContain(smallId);
     });
 
     it("drops the summary only of an account digest written from a removed row, through every step of the cleanup", async () => {
