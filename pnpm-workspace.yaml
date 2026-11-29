@@ -303,7 +303,7 @@ catalogs:
     "@lunora/auth": 1.0.0-alpha.282
     "@lunora/bindings": 1.0.0-alpha.154
     "@lunora/client": 1.0.0-alpha.306
-    "@lunora/cli": 1.0.0-alpha.513
+    "@lunora/cli": 1.0.0-alpha.514
     "@lunora/d1": 1.0.0-alpha.242
     "@lunora/mail": 1.0.0-alpha.141
     "@lunora/notify": 1.0.0-alpha.113
