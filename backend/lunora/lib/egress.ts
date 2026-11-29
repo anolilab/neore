@@ -582,16 +582,19 @@ const answerComplete = (bytes: Uint8Array): boolean => {
  * Reads until the answer is whole by its framing, or the server closes the connection, or until `MAX_REPLY_BYTES` have come. A
  * close-delimited answer has no framing of its own, so it is read to the close.
  */
-const readRaw = async (socket: EgressSocket): Promise<Uint8Array> => {
+const readRaw = async (socket: EgressSocket): Promise<{ bytes: Uint8Array; ended: boolean }> => {
     const reader = socket.readable.getReader();
     const parts: Uint8Array[] = [];
     let total = 0;
+    let ended = false;
 
     try {
         while (total < MAX_REPLY_BYTES) {
             const { done, value } = await reader.read();
 
             if (done) {
+                ended = true;
+
                 break;
             }
 
@@ -608,7 +611,7 @@ const readRaw = async (socket: EgressSocket): Promise<Uint8Array> => {
 
     const joined = concatBytes(parts);
 
-    return joined.byteLength > MAX_REPLY_BYTES ? joined.subarray(0, MAX_REPLY_BYTES) : joined;
+    return { bytes: joined.byteLength > MAX_REPLY_BYTES ? joined.subarray(0, MAX_REPLY_BYTES) : joined, ended };
 };
 
 /**
@@ -680,7 +683,8 @@ const payloadOf = (rest: Uint8Array, headers: Map<string, string>): Uint8Array =
  * cut to its `Content-Length` when it has one, and otherwise taken as it came, up to the reply limit.
  */
 const readReply = async (socket: EgressSocket): Promise<EgressBodyResponse> => {
-    let bytes = await readRaw(socket);
+    const raw = await readRaw(socket);
+    let { bytes } = raw;
 
     for (;;) {
         const end = findHeadEnd(bytes);
@@ -709,7 +713,15 @@ const readReply = async (socket: EgressSocket): Promise<EgressBodyResponse> => {
             continue;
         }
 
-        return { body: new TextDecoder().decode(payloadOf(rest, headersOf(lines))), status };
+        const headers = headersOf(lines);
+
+        // A server that closed before a framed answer was whole sent a short body. Only a close-delimited answer ends at the close,
+        // and a read cut off by the reply limit keeps its prefix (`raw.ended` is false then).
+        if (raw.ended && (CHUNKED_CODING.test(headers.get("transfer-encoding") ?? "") || headers.has("content-length")) && !answerComplete(raw.bytes)) {
+            throw new EgressError("bad_response", "The server closed the connection before the response was complete.");
+        }
+
+        return { body: new TextDecoder().decode(payloadOf(rest, headers)), status };
     }
 };
 
