@@ -61,6 +61,15 @@ const RERANK_TIMEOUT_MS = 1000;
  */
 export const RERANK_MAX_QUERY_CHARS = 300;
 
+/** What a failed rerank call logs: the status or the error's name, never its message, so no text reaches the log. */
+const rerankFailureOf = (error: unknown): string => {
+    if (error instanceof HttpError) {
+        return `HTTP ${String(error.status)}`;
+    }
+
+    return error instanceof Error ? error.name : "unknown";
+};
+
 /**
  * The gateway reranker's scores for the rows, or `null` on every failure: an unbound reranker (503, the normal case in
  * local dev) is silent, anything else logs once, without the text. The scored order then stands.
@@ -96,7 +105,7 @@ const rerankScoresFor = async (ctx: ActionCtx, searchText: string, rows: Readonl
         return results;
     } catch (error) {
         if (!(error instanceof HttpError && error.status === 503)) {
-            console.warn("[memory/retrieve] Rerank failed, keeping the scored order:", error instanceof Error ? error.name : "unknown");
+            console.warn("[memory/retrieve] Rerank failed, keeping the scored order:", rerankFailureOf(error));
         }
 
         return null;

@@ -466,6 +466,12 @@ describe("reranker", () => {
         gateway.mockRejectedValue(new DOMException("timed out", "TimeoutError"));
         expect(await retrieve({ searchText: "what rows do I have" })).toEqual(scored);
         expect(warn).toHaveBeenCalledTimes(1);
+        expect(warn).toHaveBeenLastCalledWith("[memory/retrieve] Rerank failed, keeping the scored order:", "TimeoutError");
+
+        // Any other refusal logs its status, so a rejected request reads apart from a gateway fault.
+        gateway.mockImplementation(async () => new Response("{}", { status: 400 }));
+        expect(await retrieve({ searchText: "what rows do I have" })).toEqual(scored);
+        expect(warn).toHaveBeenLastCalledWith("[memory/retrieve] Rerank failed, keeping the scored order:", "HTTP 400");
 
         reranked(11, 11);
         expect(await retrieve({ searchText: "what rows do I have" })).toEqual(scored);
@@ -491,7 +497,7 @@ describe("reranker", () => {
             }),
         );
         expect(await retrieve({ searchText: "what rows do I have" })).toEqual(scored);
-        expect(gateway).toHaveBeenCalledTimes(5);
+        expect(gateway).toHaveBeenCalledTimes(6);
     });
 
     it("is not asked for a search, a question naming a time, a long prompt, a provider the rules exclude or 8 rows", async () => {
