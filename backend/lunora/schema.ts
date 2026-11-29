@@ -1817,8 +1817,6 @@ export const schema = defineSchema({
                 v.literal("expired"),
                 v.literal("decayed"),
                 v.literal("contradicted"),
-                // The person brought back the earlier version this row had replaced.
-                v.literal("brought_back_over"),
                 // Reflection found it only restated an older row, which stands (a belief revision's IGNORE).
                 v.literal("duplicate"),
             ),
@@ -1842,8 +1840,6 @@ export const schema = defineSchema({
         .index("embeddingId", ["embeddingId"])
         .index("by_userId_type", ["userId", "type"])
         .index("by_userId_supersededBy", ["userId", "supersededBy"])
-        // Whether a version absorbed another row: one `.first()` per absorbing reason (`memory/retired.ts`, `holdsOtherFacts`).
-        .index("by_userId_supersededBy_retiredReason", ["userId", "supersededBy", "retiredReason"])
         // Retired rows, newest retirement first (Memory settings, "Retired"); an active row has no `retiredAt`.
         .index("by_userId_retiredAt", ["userId", "retiredAt"])
         // A scope's rows read directly: the user's own (`botId` null) or one bot's. `type` keeps

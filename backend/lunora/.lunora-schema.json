@@ -11703,13 +11703,6 @@
               "nullable": false,
               "optional": false,
               "unique": false,
-              "literal": "\"brought_back_over\""
-            },
-            {
-              "kind": "literal",
-              "nullable": false,
-              "optional": false,
-              "unique": false,
               "literal": "\"compressed\""
             },
             {
@@ -11924,14 +11917,6 @@
           "fields": [
             "userId",
             "supersededBy"
-          ],
-          "unique": false
-        },
-        "by_userId_supersededBy_retiredReason": {
-          "fields": [
-            "userId",
-            "supersededBy",
-            "retiredReason"
           ],
           "unique": false
         },

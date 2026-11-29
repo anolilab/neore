@@ -3,8 +3,8 @@
  * current again: the list is read again from its first page, focus moves to the section's visible toggle, and a
  * failure is shown on the row.
  */
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { focusManager, onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { RetiredMemoryData } from "./retired-memories";
@@ -79,7 +79,6 @@ const TEA: RetiredMemoryData = {
     canBringBack: true,
     fromBot: false,
     memory: "Likes tea",
-    replacesCurrent: true,
     retiredAt: Date.UTC(2026, 10, 20, 12),
     retiredReason: "revised",
     successor: "Likes green tea",
@@ -89,10 +88,10 @@ const COLD: RetiredMemoryData = {
     canBringBack: true,
     fromBot: false,
     memory: "Has a cold",
-    replacesCurrent: false,
     retiredAt: Date.UTC(2026, 10, 10, 12),
 };
-const REPLACES_CURRENT = "Bring back (replaces the current version)";
+/** The Bring back button of the first row, "Likes tea". */
+const TEA_BUTTON = { description: "Likes tea", name: "Bring back" };
 
 /** The list on `client`, as Memory settings renders it after `readCount` changes. */
 const listAt = (client: QueryClient, readCount: number) => (
@@ -136,9 +135,8 @@ describe("RetiredMemories", () => {
         expect(screen.getByText("Replaced by a newer version · Nov 20, 2026")).toBeTruthy();
         expect(screen.getByText("Now remembered as: Likes green tea")).toBeTruthy();
         expect(screen.getByText("Retired (reason not recorded) · Nov 10, 2026")).toBeTruthy();
-        // Bringing back the revised one swaps it with the current version, and the button says so.
-        expect(screen.getByRole("button", { name: REPLACES_CURRENT })).toBeTruthy();
-        expect(screen.getByRole("button", { name: "Bring back" })).toBeTruthy();
+        // Every row that can come back has the same button: bringing one back leaves the current version as it is.
+        expect(screen.getAllByRole("button", { name: "Bring back" })).toHaveLength(2);
     });
 
     it("lets a keyboard scroll the list: the region is named by the section and takes focus", async () => {
@@ -164,7 +162,7 @@ describe("RetiredMemories", () => {
 
         fireEvent.click(toggle);
 
-        const buttons = [toggle, await screen.findByRole("button", { name: REPLACES_CURRENT }), await screen.findByRole("button", { name: "Show more" })];
+        const buttons = [toggle, await screen.findByRole("button", TEA_BUTTON), await screen.findByRole("button", { name: "Show more" })];
 
         for (const button of buttons) {
             expect(button.className).toContain("any-pointer-coarse:min-h-11");
@@ -188,7 +186,7 @@ describe("RetiredMemories", () => {
         renderList();
         fireEvent.click(screen.getByRole("button", { name: RETIRED_HEADING }));
 
-        expect(await screen.findByRole("button", { description: "Likes tea", name: REPLACES_CURRENT })).toBeTruthy();
+        expect(await screen.findByRole("button", TEA_BUTTON)).toBeTruthy();
         expect(screen.getByRole("button", { description: "Has a cold", name: "Bring back" })).toBeTruthy();
     });
 
@@ -198,7 +196,7 @@ describe("RetiredMemories", () => {
         renderList(onBroughtBack);
         fireEvent.click(screen.getByRole("button", { name: RETIRED_HEADING }));
 
-        const first = await screen.findByRole("button", { name: REPLACES_CURRENT });
+        const first = await screen.findByRole("button", TEA_BUTTON);
 
         harness.pages = { first: { continueCursor: null, isDone: true, page: [COLD] } };
         // A click focuses the button it lands on.
@@ -224,7 +222,7 @@ describe("RetiredMemories", () => {
         fireEvent.click(screen.getByRole("button", { name: RETIRED_HEADING }));
 
         harness.pages = { first: { continueCursor: null, isDone: true, page: [COLD] } };
-        fireEvent.click(await screen.findByRole("button", { name: REPLACES_CURRENT }));
+        fireEvent.click(await screen.findByRole("button", TEA_BUTTON));
 
         const status = await screen.findByText("Memory brought back.");
         const heard: string[] = [];
@@ -267,7 +265,7 @@ describe("RetiredMemories", () => {
         );
         fireEvent.click(screen.getByRole("button", { name: RETIRED_HEADING }));
 
-        const bringBack = await screen.findByRole("button", { name: REPLACES_CURRENT });
+        const bringBack = await screen.findByRole("button", TEA_BUTTON);
 
         bringBack.focus();
         fireEvent.click(bringBack);
@@ -300,10 +298,10 @@ describe("RetiredMemories", () => {
             first: {
                 continueCursor: null,
                 isDone: true,
-                page: [{ ...TEA, replacesCurrent: false, retiredAt: Date.UTC(2026, 10, 27, 12), retiredReason: "decayed" }],
+                page: [{ ...TEA, retiredAt: Date.UTC(2026, 10, 27, 12), retiredReason: "decayed" }],
             },
         };
-        fireEvent.click(await screen.findByRole("button", { name: REPLACES_CURRENT }));
+        fireEvent.click(await screen.findByRole("button", TEA_BUTTON));
 
         expect(await screen.findByText("Faded after a long time without coming up · Nov 27, 2026")).toBeTruthy();
         expect(screen.getByText("Likes tea")).toBeTruthy();
@@ -321,7 +319,7 @@ describe("RetiredMemories", () => {
 
         // The row moved up a page once Tea left the list.
         harness.pages = { first: { continueCursor: null, isDone: true, page: [COLD] } };
-        fireEvent.click(screen.getByRole("button", { name: REPLACES_CURRENT }));
+        fireEvent.click(screen.getByRole("button", TEA_BUTTON));
 
         await waitFor(() => {
             expect(screen.queryByText("Likes tea")).toBeNull();
@@ -512,6 +510,31 @@ describe("RetiredMemories", () => {
         expect(harness.listRequests).toBe(2);
     });
 
+    it("reads no loaded page again on its own when the window regains focus or the connection comes back", async () => {
+        harness.pages = {
+            c1: { continueCursor: null, isDone: true, page: [COLD] },
+            first: { continueCursor: "c1", isDone: false, page: [TEA] },
+        };
+        renderList();
+        fireEvent.click(screen.getByRole("button", { name: RETIRED_HEADING }));
+        fireEvent.click(await screen.findByRole("button", { name: "Show more" }));
+        await screen.findByText("Has a cold");
+
+        // A page read again alone would move its boundary under the next page's cursor.
+        await act(async () => {
+            focusManager.setFocused(false);
+            focusManager.setFocused(true);
+            onlineManager.setOnline(false);
+            onlineManager.setOnline(true);
+            // A refetch would start on a later tick.
+            await new Promise((resolve) => {
+                setTimeout(resolve, 0);
+            });
+        });
+
+        expect(harness.requested).toStrictEqual(["first", "c1"]);
+    });
+
     it("moves focus to the last row when the last page holds only secret-only rows", async () => {
         const SECRET: RetiredMemoryData = { ...COLD, _id: "m4", canBringBack: false, memory: "" };
 
@@ -540,7 +563,7 @@ describe("RetiredMemories", () => {
             first: {
                 continueCursor: null,
                 isDone: true,
-                page: [{ _id: "m3", canBringBack: false, fromBot: false, memory: "", replacesCurrent: false, retiredAt: Date.UTC(2026, 10, 12, 12) }],
+                page: [{ _id: "m3", canBringBack: false, fromBot: false, memory: "", retiredAt: Date.UTC(2026, 10, 12, 12) }],
             },
         };
         renderList();
@@ -557,7 +580,7 @@ describe("RetiredMemories", () => {
         renderList(onBroughtBack);
         fireEvent.click(screen.getByRole("button", { name: RETIRED_HEADING }));
 
-        const first = await screen.findByRole("button", { name: REPLACES_CURRENT });
+        const first = await screen.findByRole("button", TEA_BUTTON);
 
         fireEvent.click(first);
 

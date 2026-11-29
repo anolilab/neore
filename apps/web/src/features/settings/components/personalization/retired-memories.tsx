@@ -12,7 +12,7 @@ import { useCRPC } from "@/lib/lunora/crpc";
 /** A 44 px hit area on a touch screen (`docs/agents/review-checklist.md`), the desktop size unchanged. */
 const TOUCH_TARGET = "any-pointer-coarse:min-h-11 any-pointer-coarse:min-w-11";
 
-export type RetiredReason = "brought_back_over" | "compressed" | "contradicted" | "decayed" | "duplicate" | "expired" | "merged" | "revised";
+export type RetiredReason = "compressed" | "contradicted" | "decayed" | "duplicate" | "expired" | "merged" | "revised";
 
 export interface RetiredMemoryData {
     _id: string;
@@ -21,8 +21,6 @@ export interface RetiredMemoryData {
     canBringBack: boolean;
     fromBot: boolean;
     memory: string;
-    /** Bringing it back retires the current version it lost to. */
-    replacesCurrent: boolean;
     retiredAt: number;
     /** Absent for a memory retired before reasons were kept. */
     retiredReason?: RetiredReason;
@@ -33,7 +31,6 @@ export interface RetiredMemoryData {
 const useReasonLabel = (): ((reason: RetiredReason | undefined) => string) => {
     const { t } = useLingui();
     const labels: Record<RetiredReason, string> = {
-        brought_back_over: t`Replaced when you brought back an earlier version`,
         compressed: t`Combined into a shorter summary`,
         contradicted: t`Replaced by a newer, conflicting memory`,
         decayed: t`Faded after a long time without coming up`,
@@ -76,8 +73,6 @@ const RetiredRow: FC<RetiredRowProps> = ({ focusOnMount, memory, onBroughtBack }
         onSuccess: onBroughtBack,
     });
 
-    const bringBackLabel = memory.replacesCurrent ? t`Bring back (replaces the current version)` : t`Bring back`;
-
     return (
         <li
             className="not-first:border-border/50 space-y-1 rounded-md py-3 text-sm not-first:border-t"
@@ -108,7 +103,7 @@ const RetiredRow: FC<RetiredRowProps> = ({ focusOnMount, memory, onBroughtBack }
                     variant="outline"
                 >
                     <RotateCcwIcon aria-hidden="true" className="mr-2 h-3 w-3" />
-                    {isPending ? t`Bringing back…` : bringBackLabel}
+                    {isPending ? t`Bringing back…` : t`Bring back`}
                 </Button>
             )}
             {error && (
@@ -143,6 +138,10 @@ const RetiredPage: FC<RetiredPageProps> = ({ cursor, focusFirst, onBroughtBack, 
         ...crpc.memory.retired.listRetiredMemories.queryOptions({ paginationOpts: { cursor, numItems: PAGE_SIZE } }, { live: false }),
         // Mounted again after each change on the page (see `readCount`): a delete may have taken retired rows with it.
         refetchOnMount: readOnMount ? "always" : false,
+        // Read only as a whole, from the first page: one page read again alone would move its boundary under the cursor
+        // the next page was read from, and a row could be skipped or shown twice.
+        refetchOnReconnect: false,
+        refetchOnWindowFocus: false,
     });
 
     if (isPending) {

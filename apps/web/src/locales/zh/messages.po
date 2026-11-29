@@ -703,7 +703,7 @@ msgid "{0} lines"
 msgstr "{0} 行"
 
 #. placeholder {0}: stats.total
-#: src/features/settings/components/personalization/memory-settings.tsx:246
+#: src/features/settings/components/personalization/memory-settings.tsx:244
 msgid "{0} memories"
 msgstr "{0} 条记忆"
 
@@ -795,7 +795,7 @@ msgid "{0} on {1}, in {2}"
 msgstr "{0}，位于 {1}，目录 {2}"
 
 #. placeholder {0}: stats.pinned
-#: src/features/settings/components/personalization/memory-settings.tsx:247
+#: src/features/settings/components/personalization/memory-settings.tsx:245
 msgid "{0} pinned"
 msgstr "{0} 条已置顶"
 
@@ -3569,7 +3569,7 @@ msgid "All"
 msgstr "全部"
 
 #. placeholder {0}: memories.length
-#: src/features/settings/components/personalization/memory-settings.tsx:268
+#: src/features/settings/components/personalization/memory-settings.tsx:266
 msgid "All ({0})"
 msgstr "全部（{0}）"
 
@@ -5749,13 +5749,9 @@ msgstr "此提示词的简短描述"
 msgid "Brightness"
 msgstr "亮度"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:79
+#: src/features/settings/components/personalization/retired-memories.tsx:106
 msgid "Bring back"
 msgstr "恢复"
-
-#: src/features/settings/components/personalization/retired-memories.tsx:79
-msgid "Bring back (replaces the current version)"
-msgstr "恢复（替换当前版本）"
 
 #: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:614
 msgid "Bring Forward"
@@ -5786,7 +5782,7 @@ msgstr "为 Telegram、Slack、Discord、WhatsApp、LINE、Feishu/Lark、Microso
 msgid "Bring Your Own Keys (BYOK)"
 msgstr "自带密钥（BYOK）"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:111
+#: src/features/settings/components/personalization/retired-memories.tsx:106
 msgid "Bringing back…"
 msgstr "正在恢复…"
 
@@ -7709,7 +7705,7 @@ msgstr "列"
 msgid "combine images"
 msgstr "合并图片"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:37
+#: src/features/settings/components/personalization/retired-memories.tsx:34
 msgid "Combined into a shorter summary"
 msgstr "已合并为更简短的摘要"
 
@@ -8582,7 +8578,7 @@ msgstr "包含"
 msgid "Contains"
 msgstr "包含"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:88
+#: src/features/settings/components/personalization/retired-memories.tsx:83
 msgid "Contains only a secret, can't be restored"
 msgstr "仅包含机密信息，无法恢复"
 
@@ -10867,7 +10863,7 @@ msgstr "删除账号"
 msgid "Delete alert \"{ruleName}\""
 msgstr "删除提醒“{ruleName}”"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:222
+#: src/features/settings/components/personalization/memory-settings.tsx:221
 msgid "Delete All"
 msgstr "全部删除"
 
@@ -14073,7 +14069,7 @@ msgstr "事实核查：糖会导致儿童多动吗？"
 msgid "Facts to save"
 msgstr "要保存的事实"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:39
+#: src/features/settings/components/personalization/retired-memories.tsx:36
 msgid "Faded after a long time without coming up"
 msgstr "长时间未被提及，已逐渐淡去"
 
@@ -15525,7 +15521,7 @@ msgstr "按类型筛选"
 msgid "Filter condition"
 msgstr "筛选条件"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:254
+#: src/features/settings/components/personalization/memory-settings.tsx:252
 msgid "Filter memories by type"
 msgstr "按类型筛选记忆"
 
@@ -19874,7 +19870,7 @@ msgid "Learn more about MCP"
 msgstr "了解更多关于 MCP 的信息"
 
 #. placeholder {0}: memory.botName
-#: src/features/settings/components/personalization/retired-memories.tsx:92
+#: src/features/settings/components/personalization/retired-memories.tsx:87
 msgid "Learned by {0}"
 msgstr "由 {0} 学习"
 
@@ -20509,8 +20505,8 @@ msgstr "正在加载项目…"
 msgid "Loading repositories…"
 msgstr "正在加载仓库…"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:151
-#: src/features/settings/components/personalization/retired-memories.tsx:281
+#: src/features/settings/components/personalization/retired-memories.tsx:150
+#: src/features/settings/components/personalization/retired-memories.tsx:280
 msgid "Loading retired memories…"
 msgstr "正在加载已停用的记忆…"
 
@@ -21523,11 +21519,11 @@ msgid "memories"
 msgstr "记忆"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx:31
-#: src/features/settings/components/personalization/memory-settings.tsx:280
+#: src/features/settings/components/personalization/memory-settings.tsx:278
 msgid "Memories"
 msgstr "记忆"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:364
+#: src/features/settings/components/personalization/retired-memories.tsx:363
 msgid "Memories the AI stopped using, and why. Bring one back to use it again."
 msgstr "AI 不再使用的记忆及其原因。恢复后即可再次使用。"
 
@@ -21558,7 +21554,7 @@ msgstr "记忆"
 msgid "Memory — what the agent keeps across chats"
 msgstr "记忆——智能体跨聊天保留的内容"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:318
+#: src/features/settings/components/personalization/retired-memories.tsx:317
 msgid "Memory brought back."
 msgstr "记忆已恢复。"
 
@@ -21669,7 +21665,7 @@ msgstr "已合并的聊天保持不变"
 msgid "Merged chats will be archived"
 msgstr "已合并的聊天将被归档"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:42
+#: src/features/settings/components/personalization/retired-memories.tsx:39
 msgid "Merged into a similar memory"
 msgstr "已与相似的记忆合并"
 
@@ -23744,11 +23740,11 @@ msgstr "未配置 MCP 服务器。添加服务器以扩展 AI 能力。"
 msgid "No members in this team yet"
 msgstr "此团队还没有成员"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:296
+#: src/features/settings/components/personalization/memory-settings.tsx:294
 msgid "No memories of this type."
 msgstr "没有此类型的记忆。"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:297
+#: src/features/settings/components/personalization/memory-settings.tsx:295
 msgid "No memories yet. The AI will start learning from your conversations automatically."
 msgstr "还没有记忆。AI 会自动从你的对话中开始学习。"
 
@@ -23964,7 +23960,7 @@ msgstr "未找到“{searchTerm}”的结果"
 msgid "No results found."
 msgstr "未找到结果。"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:180
+#: src/features/settings/components/personalization/retired-memories.tsx:179
 msgid "No retired memories."
 msgstr "没有已停用的记忆。"
 
@@ -24455,7 +24451,7 @@ msgid "now"
 msgstr "刚刚"
 
 #. placeholder {0}: memory.successor
-#: src/features/settings/components/personalization/retired-memories.tsx:94
+#: src/features/settings/components/personalization/retired-memories.tsx:89
 msgid "Now remembered as: {0}"
 msgstr "现在记为：{0}"
 
@@ -26315,7 +26311,7 @@ msgstr "两次输入的密码不一致"
 msgid "Past cleanup runs and their results"
 msgstr "过去的清理运行及其结果"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:41
+#: src/features/settings/components/personalization/retired-memories.tsx:38
 msgid "Past its end date"
 msgstr "已过结束日期"
 
@@ -29431,17 +29427,13 @@ msgstr "重复（{cronExpression} UTC）"
 msgid "Replace"
 msgstr "替换"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:43
+#: src/features/settings/components/personalization/retired-memories.tsx:40
 msgid "Replaced by a newer version"
 msgstr "已被更新的版本取代"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:38
+#: src/features/settings/components/personalization/retired-memories.tsx:35
 msgid "Replaced by a newer, conflicting memory"
 msgstr "已被更新的、相互矛盾的记忆取代"
-
-#: src/features/settings/components/personalization/retired-memories.tsx:36
-msgid "Replaced when you brought back an earlier version"
-msgstr "恢复较早版本时被替换"
 
 #: src/features/settings/components/personalization/personalization-settings.tsx:387
 msgid "Replay Onboarding"
@@ -29859,16 +29851,16 @@ msgstr "正在继续最近的对话"
 msgid "Retention period updated to {hours} hours"
 msgstr "保留时长已更新为 {hours} 小时"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:46
+#: src/features/settings/components/personalization/retired-memories.tsx:43
 msgid "Retired (reason not recorded)"
 msgstr "已停用（未记录原因）"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:347
+#: src/features/settings/components/personalization/retired-memories.tsx:346
 msgid "Retired memories"
 msgstr "已停用的记忆"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:159
-#: src/features/settings/components/personalization/retired-memories.tsx:286
+#: src/features/settings/components/personalization/retired-memories.tsx:158
+#: src/features/settings/components/personalization/retired-memories.tsx:285
 msgid "Retired memories could not be loaded."
 msgstr "无法加载已停用的记忆。"
 
@@ -30492,7 +30484,7 @@ msgstr "Safari 会阻止此安全页面调用 http://localhost。请使用 Chrom
 msgid "Safari is not supported: it blocks a secure page from calling http://localhost."
 msgstr "不支持 Safari：它会阻止安全页面调用 http://localhost。"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:40
+#: src/features/settings/components/personalization/retired-memories.tsx:37
 msgid "Same as an existing memory"
 msgstr "与已有的记忆相同"
 
@@ -32154,7 +32146,7 @@ msgid "Show less of the instructions for \"{title}\""
 msgstr "收起“{title}”的说明"
 
 #: src/features/chat/pins/pin-item.tsx:214
-#: src/features/settings/components/personalization/retired-memories.tsx:281
+#: src/features/settings/components/personalization/retired-memories.tsx:280
 msgid "Show more"
 msgstr "展开"
 
@@ -36952,7 +36944,7 @@ msgstr "此登录信息已在别处更改。请先刷新页面查看，再重新
 msgid "This machine is not ready yet."
 msgstr "此设备尚未就绪。"
 
-#: src/features/settings/components/personalization/retired-memories.tsx:116
+#: src/features/settings/components/personalization/retired-memories.tsx:111
 msgid "This memory could not be brought back. Please try again in a moment."
 msgstr "无法恢复这条记忆。请稍后再试。"
 
@@ -38131,7 +38123,7 @@ msgstr "尝试调整搜索词。"
 #: src/features/settings/components/chat/default-models-settings.tsx:467
 #: src/features/settings/components/personalization/memory-file-import.tsx:473
 #: src/features/settings/components/personalization/memory-settings.tsx:159
-#: src/features/settings/components/personalization/retired-memories.tsx:161
+#: src/features/settings/components/personalization/retired-memories.tsx:160
 #: src/features/tasks/components/task-form-dialog.tsx:459
 #: src/features/vault/components/site-logins.tsx:480
 #: src/features/vault/components/site-logins.tsx:612
