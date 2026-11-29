@@ -11799,6 +11799,18 @@
             }
           ]
         },
+        "sourceKeys": {
+          "kind": "array",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "of": {
+            "kind": "string",
+            "nullable": false,
+            "optional": false,
+            "unique": false
+          }
+        },
         "supersededBy": {
           "kind": "id",
           "nullable": false,

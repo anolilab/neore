@@ -26,6 +26,7 @@ import {
 } from "./import-logic";
 import { botOwnerRows } from "./bot-owner";
 import { type MemoryEvidence, newestEvidence, vMemoryEvidence } from "./evidence";
+import { evidenceSourceKey, evidenceStatusOf, importSourceKey, initialSourceKeys, mergedSourceKeys, sourceKeysWith, vEvidenceStatus } from "./evidence-status";
 import { logRedaction, redactMemoryText } from "./redact";
 import { digestAfterRemoval, localDayOf, recentlyRestored } from "./reflection-logic";
 import { byNewest, isUsableOn, KEYWORD_LOOKUP_LIMIT, keywordLookupOf, lookupSearchesOf, mergeScopeWindows, scopesOf } from "./retrieve-ranking";
@@ -309,6 +310,8 @@ const toMemoryView = (m: Doc<"memories">, botNames: ReadonlyMap<string, string>,
         pinned: m.pinned === true,
         ...factDatesOf(m),
         source: m.source ?? undefined,
+        // How well the memory is backed; the sources themselves stay on the server.
+        status: evidenceStatusOf(m),
         supersededBy: m.supersededBy ?? undefined,
         supersedes: m.supersedes ?? undefined,
         threadId: (m.threadId as string | undefined) ?? undefined,
@@ -376,6 +379,7 @@ export const listUserMemories = authQuery
                 memory: v.string(),
                 pinned: v.boolean(),
                 source: v.optional(v.string()),
+                status: v.optional(vEvidenceStatus),
                 supersededBy: v.optional(v.string()),
                 supersedes: v.optional(v.string()),
                 threadId: v.optional(v.string()),
@@ -1684,6 +1688,8 @@ type MemoryInsert = {
     importedFrom?: ImportApp;
     memory: string;
     source?: "auto" | "compressed" | "imported" | "manual" | "reflection" | "requested";
+    /** The sources of rows this one is folded from (compression); otherwise the row's own quote or import names its source. */
+    sourceKeys?: string[];
     supersedes?: Id<"memories">;
     threadId?: Id<"threads">;
     type: MemoryType;
@@ -1714,6 +1720,7 @@ const insertMemory = async (ctx: MutationCtx, mem: MemoryInsert, now: number): P
         lastConfirmedAt: now,
         memory,
         source: mem.source ?? "auto",
+        sourceKeys: mem.sourceKeys ?? initialSourceKeys(mem),
         supersedes: mem.supersedes,
         threadId: mem.threadId,
         type: mem.type,
@@ -1859,7 +1866,11 @@ export const saveMemoryBatch = internalMutation
                 await ctx.db.patch(
                     "memories",
                     known._id,
-                    withoutUndefined({ evidence: known.evidence === undefined ? mem.evidence : undefined, lastConfirmedAt: now }),
+                    withoutUndefined({
+                        evidence: known.evidence === undefined ? mem.evidence : undefined,
+                        lastConfirmedAt: now,
+                        sourceKeys: sourceKeysWith(known, evidenceSourceKey(mem.evidence)),
+                    }),
                 );
                 memoryIds.push({ known: known._id, text: known.memory });
                 continue;
@@ -1876,17 +1887,14 @@ export const saveMemoryBatch = internalMutation
                 : undefined;
             // Only a source still active, in the new memory's scope, and still reading the text the fact was made from: a
             // superseded input's quote is obsolete, and a row revised since would lend its newer quote to older wording.
-            const evidence = sources
-                ? newestEvidence(
-                      sources.flatMap(({ memory, row }) =>
-                          row?.userId === mem.userId && !row.supersededBy && (row.botId ?? undefined) === (mem.botId ?? undefined) && row.memory === memory
-                              ? [row]
-                              : [],
-                      ),
-                  )
-                : mem.evidence;
+            const current = sources?.flatMap(({ memory, row }) =>
+                row?.userId === mem.userId && !row.supersededBy && (row.botId ?? undefined) === (mem.botId ?? undefined) && row.memory === memory ? [row] : [],
+            );
+            const evidence = current ? newestEvidence(current) : mem.evidence;
+            // A summary is backed by every source it folds in.
+            const sourceKeys = current && current.length > 0 ? mergedSourceKeys(current) : undefined;
 
-            const inserted = await insertMemory(ctx, { ...mem, evidence, supersedes }, now);
+            const inserted = await insertMemory(ctx, { ...mem, evidence, sourceKeys, supersedes }, now);
 
             memoryIds.push(inserted);
 
@@ -2006,6 +2014,8 @@ export const saveImportedMemoryBatch = internalMutation
         const today = localDayOf(now, await userTimeZone(ctx, args.userId));
         const ownActive = (row: Doc<"memories"> | null): row is Doc<"memories"> =>
             row?.userId === args.userId && !row.botId && !row.supersededBy && (row.pinned === true || !isExpired(row, today));
+        // Every line of this save comes from one app: a repeat import from it is no new source.
+        const importKey = importSourceKey(args.app);
 
         // The user's own active rows, newest first: a bot's rows and superseded history never use up the read. Kept in step
         // with every reword and retirement below, so each check sees the texts as this save leaves them.
@@ -2082,7 +2092,9 @@ export const saveImportedMemoryBatch = internalMutation
 
             // The merged text is already another row's: that row is confirmed, and the target keeps its own text.
             if (twin !== undefined && twin !== target._id) {
-                await ctx.db.patch("memories", twin, { lastConfirmedAt: now });
+                const twinRow = await ctx.db.get("memories", twin);
+
+                await ctx.db.patch("memories", twin, { lastConfirmedAt: now, ...(twinRow && { sourceKeys: sourceKeysWith(twinRow, importKey) }) });
                 kept.add(twin);
 
                 outcomes[index] = { memoryId: twin, status: "known" };
@@ -2090,7 +2102,13 @@ export const saveImportedMemoryBatch = internalMutation
                 continue;
             }
 
-            await ctx.db.patch("memories", target._id, { confidence: merge.confidence, lastConfirmedAt: now, memory: merged, updatedAt: now });
+            await ctx.db.patch("memories", target._id, {
+                confidence: merge.confidence,
+                lastConfirmedAt: now,
+                memory: merged,
+                sourceKeys: sourceKeysWith(target, importKey),
+                updatedAt: now,
+            });
             reword(target._id, key);
             kept.add(target._id);
             reworded.set(target._id, new Set([...(reworded.get(target._id) ?? []), merge.base]));
@@ -2112,7 +2130,7 @@ export const saveImportedMemoryBatch = internalMutation
 
             // A row this save reworded still holds what the confirmation matched, in its merged text.
             if (ownActive(row) && (reworded.get(memoryId)?.has(base) || row.memory === base)) {
-                await ctx.db.patch("memories", memoryId, { lastConfirmedAt: now });
+                await ctx.db.patch("memories", memoryId, { lastConfirmedAt: now, sourceKeys: sourceKeysWith(row, importKey) });
                 kept.add(memoryId);
 
                 confirmOutcomes[index] = { memoryId, status: "known" };
@@ -2161,7 +2179,9 @@ export const saveImportedMemoryBatch = internalMutation
             let outcome: ImportOutcome;
 
             if (known) {
-                await ctx.db.patch("memories", known, { lastConfirmedAt: now });
+                const knownRow = await ctx.db.get("memories", known);
+
+                await ctx.db.patch("memories", known, { lastConfirmedAt: now, ...(knownRow && { sourceKeys: sourceKeysWith(knownRow, importKey) }) });
 
                 if (supersedes) {
                     await supersedeMemory(ctx, supersedes, known, now, "revised");
@@ -2315,6 +2335,7 @@ export const reviseExtractedMemory = internalMutation
                 // labelled "Added by you". Any other source (imported, compressed, reflection) keeps its label and its
                 // place in compression, and a revision that keeps the wording changes no source.
                 source: row.source === "manual" && memory !== row.memory ? ("auto" as const) : undefined,
+                sourceKeys: sourceKeysWith(row, evidenceSourceKey(evidence)),
                 updatedAt: ctx.now,
             }),
             ...(args.dates && dateColumns(args.dates)),
@@ -2408,7 +2429,11 @@ export const confirmMemories = internalMutation
                 await ctx.db.patch(
                     "memories",
                     memoryId,
-                    withoutUndefined({ evidence: memory.evidence === undefined ? evidence : undefined, lastConfirmedAt: now }),
+                    withoutUndefined({
+                        evidence: memory.evidence === undefined ? evidence : undefined,
+                        lastConfirmedAt: now,
+                        sourceKeys: sourceKeysWith(memory, evidenceSourceKey(evidence)),
+                    }),
                 );
             } else {
                 unconfirmed.push(index);

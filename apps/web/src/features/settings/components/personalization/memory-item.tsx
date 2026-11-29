@@ -36,10 +36,20 @@ export interface MemoryItemData {
     memory: string;
     pinned: boolean;
     source?: string;
+    /** How well the memory is backed; unset when nobody counted its sources. */
+    status?: MemoryStatus;
     threadId?: string;
     type: MemoryType;
     validUntil?: string;
 }
+
+export type MemoryStatus = "confirmed" | "mentionedOnce" | "stated";
+
+const useStatusLabels = (): Record<MemoryStatus, string> => {
+    const { t } = useLingui();
+
+    return { confirmed: t`Confirmed`, mentionedOnce: t`Mentioned once`, stated: t`Stated by you` };
+};
 
 /** The three dates as the editor holds them: an empty string is no date. */
 export type MemoryDates = Required<Pick<MemoryItemData, "eventEnd" | "eventStart" | "validUntil">>;
@@ -190,6 +200,7 @@ const MemoryItem: FC<MemoryItemProps> = ({ busy, memory, onDelete, onSave, onTog
     // A rewrite drops the evidence, so a memory the user wrote shows one only when a later statement backed it again.
     const hasSource = memory.hasEvidence || (memory.source !== "manual" && memory.threadId !== undefined);
     const typeLabels = useMemoryTypeLabels();
+    const statusLabels = useStatusLabels();
     const appLabels = useImportAppLabels();
     const importedFromLabel = appLabels[memory.importedFrom ?? "other"];
     const [isEditing, setIsEditing] = useState(false);
@@ -277,6 +288,7 @@ const MemoryItem: FC<MemoryItemProps> = ({ busy, memory, onDelete, onSave, onTog
                 {untilLabel && <span className="text-[10px] font-medium">{untilLabel}</span>}
                 <span className="text-muted-foreground text-[10px]">{learnedLabel}</span>
                 <span className="text-muted-foreground text-[10px]">{t`Last confirmed ${relativeTime(memory.lastConfirmedAt)}`}</span>
+                {memory.status && <span className="text-muted-foreground text-[10px]">{statusLabels[memory.status]}</span>}
                 {memory.source === "imported" && <span className="text-muted-foreground text-[10px]">{t`Imported from ${importedFromLabel}`}</span>}
                 {hasSource && (
                     <button

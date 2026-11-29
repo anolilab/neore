@@ -1824,6 +1824,9 @@ export const schema = defineSchema({
         source: v.optional(
             v.union(v.literal("auto"), v.literal("manual"), v.literal("compressed"), v.literal("reflection"), v.literal("imported"), v.literal("requested")),
         ),
+        // The distinct sources that stated or confirmed the memory (a message, an import's app), capped: the evidence
+        // status reads its count (`memory/evidence-status.ts`). Unset on a row saved before it was kept.
+        sourceKeys: v.optional(v.array(v.string())),
         supersededBy: v.optional(v.id("memories")),
         supersedes: v.optional(v.id("memories")),
         threadId: v.optional(v.id("threads")),

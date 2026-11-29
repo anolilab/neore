@@ -529,7 +529,7 @@ msgstr "{0, plural, one {Nicht unterstützter Query-Parameter} other {Nicht unte
 
 #. placeholder {0}: day(memory.eventStart)
 #. placeholder {1}: day(memory.eventEnd)
-#: src/features/settings/components/personalization/memory-item.tsx:178
+#: src/features/settings/components/personalization/memory-item.tsx:188
 msgid "{0} – {1}"
 msgstr "{0} – {1}"
 
@@ -703,7 +703,7 @@ msgid "{0} lines"
 msgstr "{0} Zeilen"
 
 #. placeholder {0}: stats.total
-#: src/features/settings/components/personalization/memory-settings.tsx:297
+#: src/features/settings/components/personalization/memory-settings.tsx:410
 msgid "{0} memories"
 msgstr "{0} Erinnerungen"
 
@@ -795,7 +795,7 @@ msgid "{0} on {1}, in {2}"
 msgstr "{0} auf {1}, in {2}"
 
 #. placeholder {0}: stats.pinned
-#: src/features/settings/components/personalization/memory-settings.tsx:298
+#: src/features/settings/components/personalization/memory-settings.tsx:411
 msgid "{0} pinned"
 msgstr "{0} angeheftet"
 
@@ -1040,7 +1040,7 @@ msgstr "{days} T."
 msgid "{days}d ago"
 msgstr "vor {days} T."
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:412
+#: src/features/settings/components/personalization/memory-file-import.tsx:410
 msgid "{done} of {total} entries processed"
 msgstr "{done} von {total} Einträgen verarbeitet"
 
@@ -2981,7 +2981,7 @@ msgstr "{added} Dokument(e) hinzugefügt."
 msgid "Added after the built-in instructions for this role, e.g. \"Check every change against our style guide.\""
 msgstr "Wird nach den eingebauten Anweisungen für diese Rolle angefügt, z. B. „Prüfe jede Änderung anhand unseres Styleguides.“"
 
-#: src/features/settings/components/personalization/memory-item.tsx:72
+#: src/features/settings/components/personalization/memory-item.tsx:82
 msgid "Added by you · {learnedOn}"
 msgstr "Von dir hinzugefügt · {learnedOn}"
 
@@ -3569,7 +3569,7 @@ msgid "All"
 msgstr "Alle"
 
 #. placeholder {0}: memories.length
-#: src/features/settings/components/personalization/memory-settings.tsx:319
+#: src/features/settings/components/personalization/memory-settings.tsx:432
 msgid "All ({0})"
 msgstr "Alle ({0})"
 
@@ -3946,7 +3946,7 @@ msgstr "Beim Generieren der Antwort ist ein Fehler aufgetreten."
 msgid "An error occurred while loading the {routeName} page."
 msgstr "Beim Laden der Seite {routeName} ist ein Fehler aufgetreten."
 
-#: src/features/settings/components/personalization/memory-item.tsx:352
+#: src/features/settings/components/personalization/memory-item.tsx:364
 msgid "An event cannot end before it starts."
 msgstr "Ein Ereignis kann nicht vor seinem Beginn enden."
 
@@ -6242,8 +6242,8 @@ msgstr "Kanada"
 #: src/features/settings/components/chat/usage-settings.tsx:573
 #: src/features/settings/components/chat/usage-settings.tsx:581
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx:421
-#: src/features/settings/components/personalization/memory-item.tsx:356
-#: src/features/settings/components/personalization/memory-settings.tsx:118
+#: src/features/settings/components/personalization/memory-item.tsx:368
+#: src/features/settings/components/personalization/memory-settings.tsx:123
 #: src/features/settings/components/privacy/chat-import/data-import.tsx:381
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx:156
 #: src/features/skills/components/bundle-export-dialog.tsx:219
@@ -6271,7 +6271,7 @@ msgstr "Deep Work abbrechen"
 msgid "Cancel Export"
 msgstr "Export abbrechen"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:499
+#: src/features/settings/components/personalization/memory-file-import.tsx:497
 msgid "Cancel import"
 msgstr "Import abbrechen"
 
@@ -6506,7 +6506,7 @@ msgstr "In den Einstellungen ändern"
 msgid "Change passcode"
 msgstr "Passcode ändern"
 
-#: src/features/auth/components/settings/security/change-password-card.tsx:256
+#: src/features/auth/components/settings/security/change-password-card.tsx:266
 msgid "Change Password"
 msgstr "Passwort ändern"
 
@@ -6519,7 +6519,7 @@ msgstr "Angeheftetes Ziel ändern: {0}"
 msgid "Change tone"
 msgstr "Ton ändern"
 
-#: src/features/auth/components/settings/security/change-password-card.tsx:252
+#: src/features/auth/components/settings/security/change-password-card.tsx:262
 msgid "Change your account password"
 msgstr "Kontopasswort ändern"
 
@@ -6837,7 +6837,7 @@ msgstr "Wird geprüft"
 msgid "Checking code, a draft or a plan for mistakes."
 msgstr "Code, einen Entwurf oder einen Plan auf Fehler prüfen."
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:460
+#: src/features/settings/components/personalization/memory-file-import.tsx:479
 msgid "Checking for a running import…"
 msgstr "Es wird geprüft, ob bereits ein Import läuft…"
 
@@ -6906,7 +6906,7 @@ msgstr "Chinesisch (Traditionell)"
 msgid "Choose .md or .zip"
 msgstr ".md oder .zip auswählen"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:430
+#: src/features/settings/components/personalization/memory-file-import.tsx:428
 msgid "Choose a .txt file with one memory per line, or a .json file with a list of memories. The file can be up to {maxSize}."
 msgstr "Wähle eine .txt-Datei mit einer Erinnerung pro Zeile oder eine .json-Datei mit einer Liste von Erinnerungen. Die Datei darf bis zu {maxSize} groß sein."
 
@@ -7175,11 +7175,11 @@ msgstr "Alle löschen"
 msgid "Clear All"
 msgstr "Alle löschen"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:105
+#: src/features/settings/components/personalization/memory-settings.tsx:367
 msgid "Clear All Memories"
 msgstr "Alle Erinnerungen löschen"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:109
+#: src/features/settings/components/personalization/memory-settings.tsx:366
 msgid "Clear all memories?"
 msgstr "Alle Erinnerungen löschen?"
 
@@ -7230,7 +7230,7 @@ msgstr "Tag-Filter zurücksetzen"
 msgid "Clear the queue"
 msgstr "Warteschlange leeren"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:209
+#: src/features/settings/components/personalization/memory-settings.tsx:214
 msgid "Cleared {count} memories"
 msgstr "{count} Erinnerungen gelöscht"
 
@@ -8206,7 +8206,7 @@ msgid "Confirm cleanup"
 msgstr "Bereinigung bestätigen"
 
 #: src/features/auth/components/auth/forms/reset-password-form.tsx:207
-#: src/features/auth/components/settings/security/change-password-card.tsx:350
+#: src/features/auth/components/settings/security/change-password-card.tsx:349
 msgid "Confirm new password"
 msgstr "Neues Passwort bestätigen"
 
@@ -8216,20 +8216,24 @@ msgstr "Passwort bestätigen"
 
 #: src/features/auth/components/auth/convert-anonymous-account.tsx:221
 #: src/features/auth/components/auth/forms/sign-up-form.tsx:580
-#: src/features/auth/components/settings/security/change-password-card.tsx:342
-#: src/features/auth/components/settings/security/change-password-card.tsx:358
+#: src/features/auth/components/settings/security/change-password-card.tsx:341
+#: src/features/auth/components/settings/security/change-password-card.tsx:357
 msgid "Confirm Password"
 msgstr "Passwort bestätigen"
 
 #: src/features/auth/components/auth/forms/reset-password-form.tsx:40
 #: src/features/auth/components/auth/forms/sign-up-form.tsx:134
-#: src/features/auth/components/settings/security/change-password-card.tsx:59
+#: src/features/auth/components/settings/security/change-password-card.tsx:69
 msgid "Confirm password is required"
 msgstr "Passwortbestätigung ist erforderlich"
 
 #: src/features/auth/components/auth/convert-anonymous-account.tsx:230
 msgid "Confirm your password"
 msgstr "Passwort bestätigen"
+
+#: src/features/settings/components/personalization/memory-item.tsx:51
+msgid "Confirmed"
+msgstr "Bestätigt"
 
 #: src/features/develop/components/pull-request-fixes.tsx:109
 msgid "Conflicts with {base}"
@@ -9144,7 +9148,7 @@ msgstr "Der Chat konnte nicht angehängt werden"
 msgid "could not be saved"
 msgstr "konnte nicht gespeichert werden"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:403
+#: src/features/settings/components/personalization/memory-file-import.tsx:401
 msgid "Could not cancel the import."
 msgstr "Der Import konnte nicht abgebrochen werden."
 
@@ -9386,7 +9390,7 @@ msgstr "Die Nutzung dieses Projekts konnte nicht geladen werden."
 msgid "Could not load tools: {error}"
 msgstr "Tools konnten nicht geladen werden: {error}"
 
-#: src/features/settings/components/personalization/memory-item.tsx:123
+#: src/features/settings/components/personalization/memory-item.tsx:133
 msgid "Could not load where this memory came from."
 msgstr "Es konnte nicht geladen werden, woher diese Erinnerung stammt."
 
@@ -9470,7 +9474,7 @@ msgstr "Dieser Chat konnte nicht gelesen werden. Ist er gesperrt, entsperre ihn 
 msgid "Could not read the file."
 msgstr "Die Datei konnte nicht gelesen werden."
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:421
+#: src/features/settings/components/personalization/memory-file-import.tsx:419
 msgid "Could not read the import's progress."
 msgstr "Der Fortschritt des Imports konnte nicht gelesen werden."
 
@@ -10155,12 +10159,12 @@ msgid "Current passcode"
 msgstr "Aktueller Passcode"
 
 #: src/components/settings/session-freshness-dialog.tsx:90
-#: src/features/auth/components/settings/security/change-password-card.tsx:286
-#: src/features/auth/components/settings/security/change-password-card.tsx:301
+#: src/features/auth/components/settings/security/change-password-card.tsx:285
+#: src/features/auth/components/settings/security/change-password-card.tsx:300
 msgid "Current Password"
 msgstr "Aktuelles Passwort"
 
-#: src/features/auth/components/settings/security/change-password-card.tsx:85
+#: src/features/auth/components/settings/security/change-password-card.tsx:95
 msgid "Current password is required"
 msgstr "Aktuelles Passwort ist erforderlich"
 
@@ -10867,7 +10871,7 @@ msgstr "Konto löschen"
 msgid "Delete alert \"{ruleName}\""
 msgstr "Alarm \"{ruleName}\" löschen"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:125
+#: src/features/settings/components/personalization/memory-settings.tsx:354
 msgid "Delete All"
 msgstr "Alle löschen"
 
@@ -10929,7 +10933,7 @@ msgstr "Login für {0} löschen"
 msgid "Delete Logo"
 msgstr "Logo löschen"
 
-#: src/features/settings/components/personalization/memory-item.tsx:310
+#: src/features/settings/components/personalization/memory-item.tsx:322
 msgid "Delete memory"
 msgstr "Erinnerung löschen"
 
@@ -12443,7 +12447,7 @@ msgstr "MCP-Server bearbeiten"
 msgid "Edit me"
 msgstr "Bearbeite mich"
 
-#: src/features/settings/components/personalization/memory-item.tsx:306
+#: src/features/settings/components/personalization/memory-item.tsx:318
 msgid "Edit memory"
 msgstr "Erinnerung bearbeiten"
 
@@ -12846,7 +12850,7 @@ msgstr "Folgevorschläge aktivieren"
 msgid "Enable for Next Chat"
 msgstr "Für nächsten Chat aktivieren"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:254
+#: src/features/settings/components/personalization/memory-settings.tsx:344
 msgid "Enable memory"
 msgstr "Erinnerungen aktivieren"
 
@@ -13075,7 +13079,7 @@ msgstr "Abrechnungs-E-Mail eingeben"
 msgid "Enter branch title (optional)"
 msgstr "Branch-Titel eingeben (optional)"
 
-#: src/features/auth/components/settings/security/change-password-card.tsx:293
+#: src/features/auth/components/settings/security/change-password-card.tsx:292
 msgid "Enter current password"
 msgstr "Aktuelles Passwort eingeben"
 
@@ -13097,7 +13101,7 @@ msgid "Enter model ID (e.g., \"llama-4-scout\")..."
 msgstr "Modell-ID eingeben (z. B. \"llama-4-scout\")..."
 
 #: src/features/auth/components/auth/forms/reset-password-form.tsx:182
-#: src/features/auth/components/settings/security/change-password-card.tsx:321
+#: src/features/auth/components/settings/security/change-password-card.tsx:320
 msgid "Enter new password"
 msgstr "Neues Passwort eingeben"
 
@@ -13173,7 +13177,7 @@ msgstr "Gib deine Zugangsdaten ein, um fortzufahren"
 msgid "Enter your current password"
 msgstr "Aktuelles Passwort eingeben"
 
-#: src/features/auth/components/settings/security/change-password-card.tsx:254
+#: src/features/auth/components/settings/security/change-password-card.tsx:264
 msgid "Enter your current password and choose a new one"
 msgstr "Gib dein aktuelles Passwort ein und wähle ein neues"
 
@@ -13326,19 +13330,19 @@ msgstr "Epische Filmkörnung, großer Maßstab"
 msgid "equals"
 msgstr "ist gleich"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:304
+#: src/features/settings/components/personalization/memory-settings.tsx:372
 msgid "Erase"
 msgstr "Löschen"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:308
+#: src/features/settings/components/personalization/memory-settings.tsx:380
 msgid "Erase Retired Memories"
 msgstr "Ausgemusterte Erinnerungen löschen"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:307
+#: src/features/settings/components/personalization/memory-settings.tsx:379
 msgid "Erase retired memories?"
 msgstr "Ausgemusterte Erinnerungen löschen?"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:229
+#: src/features/settings/components/personalization/memory-settings.tsx:285
 msgid "Erased {count} retired memories"
 msgstr "{count} ausgemusterte Erinnerungen gelöscht"
 
@@ -13474,7 +13478,7 @@ msgstr "JS auswerten"
 msgid "Event"
 msgstr "Event"
 
-#: src/features/settings/components/personalization/memory-item.tsx:207
+#: src/features/settings/components/personalization/memory-item.tsx:218
 msgid "Event ends on"
 msgstr "Ereignis endet am"
 
@@ -14178,8 +14182,8 @@ msgstr "Tag-Farbe konnte nicht geändert werden"
 msgid "Failed to clear filter rules"
 msgstr "Filterregeln konnten nicht gelöscht werden"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:201
-#: src/features/settings/components/personalization/memory-settings.tsx:214
+#: src/features/settings/components/personalization/memory-settings.tsx:206
+#: src/features/settings/components/personalization/memory-settings.tsx:219
 msgid "Failed to clear memories"
 msgstr "Erinnerungen konnten nicht gelöscht werden"
 
@@ -14276,7 +14280,7 @@ msgstr "Datei konnte nicht gelöscht werden. Bitte versuch es erneut."
 msgid "Failed to delete files"
 msgstr "Dateien konnten nicht gelöscht werden"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:169
+#: src/features/settings/components/personalization/memory-settings.tsx:174
 msgid "Failed to delete memory"
 msgstr "Erinnerung konnte nicht gelöscht werden"
 
@@ -14389,8 +14393,8 @@ msgstr "Modelle konnten nicht nach Anbieter aktiviert werden"
 msgid "Failed to enable temporary mode"
 msgstr "Temporärer Modus konnte nicht aktiviert werden"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:221
-#: src/features/settings/components/personalization/memory-settings.tsx:234
+#: src/features/settings/components/personalization/memory-settings.tsx:263
+#: src/features/settings/components/personalization/memory-settings.tsx:297
 msgid "Failed to erase retired memories"
 msgstr "Ausgemusterte Erinnerungen konnten nicht gelöscht werden"
 
@@ -14810,8 +14814,8 @@ msgstr "Tastenkürzel konnten nicht aktualisiert werden"
 msgid "Failed to update MCP server"
 msgstr "MCP-Server konnte nicht aktualisiert werden"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:180
-#: src/features/settings/components/personalization/memory-settings.tsx:188
+#: src/features/settings/components/personalization/memory-settings.tsx:185
+#: src/features/settings/components/personalization/memory-settings.tsx:193
 msgid "Failed to update memory"
 msgstr "Erinnerung konnte nicht aktualisiert werden"
 
@@ -14839,7 +14843,7 @@ msgstr "Die Pull-Request-Einstellungen konnten nicht aktualisiert werden"
 msgid "Failed to update reply tools"
 msgstr "Antwort-Tools konnten nicht aktualisiert werden"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:226
+#: src/features/settings/components/personalization/memory-settings.tsx:312
 #: src/features/settings/components/personalization/schedule-ideas-switch.tsx:41
 msgid "Failed to update setting"
 msgstr "Einstellung konnte nicht aktualisiert werden"
@@ -15390,7 +15394,7 @@ msgstr "Dateigröße überschreitet {maxSize}"
 msgid "File size too large. Maximum 5MB allowed."
 msgstr "Datei zu groß. Maximal 5 MB erlaubt."
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:434
+#: src/features/settings/components/personalization/memory-file-import.tsx:432
 msgid "File to import"
 msgstr "Zu importierende Datei"
 
@@ -15546,7 +15550,7 @@ msgstr "Nach Typ filtern"
 msgid "Filter condition"
 msgstr "Filterbedingung"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:305
+#: src/features/settings/components/personalization/memory-settings.tsx:418
 msgid "Filter memories by type"
 msgstr "Erinnerungen nach Typ filtern"
 
@@ -17356,7 +17360,7 @@ msgstr "Freihand-Sprachmodus — sprich, und Antworten werden vorgelesen"
 msgid "Hands-free voice updated"
 msgstr "Stimme für den Freihandmodus aktualisiert"
 
-#: src/features/settings/components/personalization/memory-item.tsx:206
+#: src/features/settings/components/personalization/memory-item.tsx:217
 msgid "Happens on"
 msgstr "Findet statt am"
 
@@ -17724,7 +17728,7 @@ msgstr "HLS-Wiedergabe wird in diesem Browser nicht unterstützt."
 msgid "Hold Ctrl, Cmd or the middle mouse button to open it in the other place. The side panel needs Split View, turned on in Account settings."
 msgstr "Halte Strg, Cmd oder die mittlere Maustaste gedrückt, um es am anderen Ort zu öffnen. Das Seitenpanel braucht die geteilte Ansicht, die du in den Kontoeinstellungen einschaltest."
 
-#: src/features/settings/components/personalization/memory-item.tsx:208
+#: src/features/settings/components/personalization/memory-item.tsx:219
 msgid "Holds until"
 msgstr "Gilt bis"
 
@@ -18296,7 +18300,7 @@ msgstr "Importiere Unterhaltungen aus ChatGPT, Google Gemini, Claude, einem Neor
 msgid "Import failed"
 msgstr "Import fehlgeschlagen"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:455
+#: src/features/settings/components/personalization/memory-file-import.tsx:453
 msgid "Import file"
 msgstr "Datei importieren"
 
@@ -18304,7 +18308,7 @@ msgstr "Datei importieren"
 msgid "Import files"
 msgstr "Dateien importieren"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:485
+#: src/features/settings/components/personalization/memory-file-import.tsx:483
 msgid "Import finished."
 msgstr "Import abgeschlossen."
 
@@ -18318,7 +18322,7 @@ msgstr "Aus Repository importieren"
 msgid "Import from this computer"
 msgstr "Von diesem Computer importieren"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:427
+#: src/features/settings/components/personalization/memory-file-import.tsx:425
 msgid "Import memories from a file"
 msgstr "Erinnerungen aus einer Datei importieren"
 
@@ -18334,11 +18338,11 @@ msgstr "Notion-Export importieren (.zip)"
 msgid "Import one kind of export at a time."
 msgstr "Importiere jeweils nur eine Art von Export."
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:491
+#: src/features/settings/components/personalization/memory-file-import.tsx:489
 msgid "Import progress"
 msgstr "Importfortschritt"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:477
+#: src/features/settings/components/personalization/memory-file-import.tsx:470
 msgid "Import result"
 msgstr "Importergebnis"
 
@@ -18388,7 +18392,7 @@ msgstr "{added} Notion-Seite(n) importiert; {skipped} Anhang/Anhänge übersprun
 msgid "Imported {added} Notion page(s)."
 msgstr "{added} Notion-Seite(n) importiert."
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:419
+#: src/features/settings/components/personalization/memory-file-import.tsx:417
 msgid "Imported {imported} · Updated {updated} · Duplicates {duplicates} · Too long {tooLong} · Invalid {invalid}"
 msgstr "Importiert {imported} · Aktualisiert {updated} · Duplikate {duplicates} · Zu lang {tooLong} · Ungültig {invalid}"
 
@@ -18397,7 +18401,7 @@ msgstr "Importiert {imported} · Aktualisiert {updated} · Duplikate {duplicates
 msgid "Imported as /{0}."
 msgstr "Als /{0} importiert."
 
-#: src/features/settings/components/personalization/memory-item.tsx:280
+#: src/features/settings/components/personalization/memory-item.tsx:292
 msgid "Imported from {importedFromLabel}"
 msgstr "Importiert aus {importedFromLabel}"
 
@@ -18411,7 +18415,7 @@ msgstr "Skill „{0}“ importiert"
 msgid "Importing from {0}..."
 msgstr "Wird aus {0} importiert..."
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:484
+#: src/features/settings/components/personalization/memory-file-import.tsx:482
 msgid "Importing memories…"
 msgstr "Erinnerungen werden importiert…"
 
@@ -18920,9 +18924,9 @@ msgstr "Ungültiger OAuth-Callback"
 #: src/features/auth/components/auth/forms/sign-in-form.tsx:150
 #: src/features/auth/components/auth/forms/sign-up-form.tsx:122
 #: src/features/auth/components/auth/forms/sign-up-form.tsx:151
-#: src/features/auth/components/settings/security/change-password-card.tsx:76
-#: src/features/auth/components/settings/security/change-password-card.tsx:102
-#: src/features/auth/components/settings/security/change-password-card.tsx:127
+#: src/features/auth/components/settings/security/change-password-card.tsx:86
+#: src/features/auth/components/settings/security/change-password-card.tsx:112
+#: src/features/auth/components/settings/security/change-password-card.tsx:137
 msgid "Invalid password"
 msgstr "Ungültiges Passwort"
 
@@ -19646,7 +19650,7 @@ msgid "Last activity {lastActivityAgo}"
 msgstr "Letzte Aktivität {lastActivityAgo}"
 
 #. placeholder {0}: relativeTime(memory.lastConfirmedAt)
-#: src/features/settings/components/personalization/memory-item.tsx:279
+#: src/features/settings/components/personalization/memory-item.tsx:290
 msgid "Last confirmed {0}"
 msgstr "Zuletzt bestätigt {0}"
 
@@ -19907,23 +19911,23 @@ msgstr "Mehr über MCP erfahren"
 msgid "Learned by {0}"
 msgstr "Gelernt von {0}"
 
-#: src/features/settings/components/personalization/memory-item.tsx:86
+#: src/features/settings/components/personalization/memory-item.tsx:96
 msgid "Learned by {botName} · {learnedOn}"
 msgstr "Gelernt von {botName} · {learnedOn}"
 
-#: src/features/settings/components/personalization/memory-item.tsx:95
+#: src/features/settings/components/personalization/memory-item.tsx:105
 msgid "Learned by a bot · {learnedOn}"
 msgstr "Von einem Bot gelernt · {learnedOn}"
 
-#: src/features/settings/components/personalization/memory-item.tsx:95
+#: src/features/settings/components/personalization/memory-item.tsx:105
 msgid "Learned by a deleted bot · {learnedOn}"
 msgstr "Von einem gelöschten Bot gelernt · {learnedOn}"
 
-#: src/features/settings/components/personalization/memory-item.tsx:92
+#: src/features/settings/components/personalization/memory-item.tsx:102
 msgid "Learned by the shared chat's bot · {learnedOn}"
 msgstr "Gelernt vom Bot des geteilten Chats · {learnedOn}"
 
-#: src/features/settings/components/personalization/memory-item.tsx:80
+#: src/features/settings/components/personalization/memory-item.tsx:90
 msgid "Learned in chat · {learnedOn}"
 msgstr "Im Chat gelernt · {learnedOn}"
 
@@ -20678,7 +20682,7 @@ msgstr "Wird geladen..."
 #: src/features/code/components/code-workspace.tsx:122
 #: src/features/pages/components/public-page-view.tsx:66
 #: src/features/settings/components/chat/bots-settings.tsx:468
-#: src/features/settings/components/personalization/memory-item.tsx:129
+#: src/features/settings/components/personalization/memory-item.tsx:139
 #: src/routes/auth/extension.tsx:68
 msgid "Loading…"
 msgstr "Wird geladen…"
@@ -21552,7 +21556,7 @@ msgid "memories"
 msgstr "Erinnerungen"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx:31
-#: src/features/settings/components/personalization/memory-settings.tsx:331
+#: src/features/settings/components/personalization/memory-settings.tsx:444
 msgid "Memories"
 msgstr "Erinnerungen"
 
@@ -21578,7 +21582,7 @@ msgid "Memories used for this reply ({0})"
 msgstr "Für diese Antwort verwendete Erinnerungen ({0})"
 
 #: src/features/marketing/use-cases/use-case-data.ts:114
-#: src/features/settings/components/personalization/memory-settings.tsx:249
+#: src/features/settings/components/personalization/memory-settings.tsx:339
 #: src/features/settings/lib/settings-keywords.ts:114
 msgid "Memory"
 msgstr "Erinnerungen"
@@ -21591,19 +21595,19 @@ msgstr "Erinnerung – was der Agent über Chats hinweg behält"
 msgid "Memory brought back."
 msgstr "Erinnerung zurückgeholt."
 
-#: src/features/settings/components/personalization/memory-settings.tsx:273
+#: src/features/settings/components/personalization/memory-settings.tsx:386
 msgid "Memory counts could not be loaded."
 msgstr "Die Anzahl der Erinnerungen konnte nicht geladen werden."
 
-#: src/features/settings/components/personalization/memory-settings.tsx:173
+#: src/features/settings/components/personalization/memory-settings.tsx:178
 msgid "Memory deleted"
 msgstr "Erinnerung gelöscht"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:224
+#: src/features/settings/components/personalization/memory-settings.tsx:310
 msgid "Memory disabled"
 msgstr "Erinnerungen deaktiviert"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:224
+#: src/features/settings/components/personalization/memory-settings.tsx:310
 msgid "Memory enabled"
 msgstr "Erinnerungen aktiviert"
 
@@ -21627,7 +21631,7 @@ msgstr "Erinnerung ist aus, bis du sie einschaltest. Temporäre und gesperrte Ch
 msgid "Memory is off. Turn it on to bring in memories; nothing is saved while it is off."
 msgstr "Erinnerung ist aus. Schalte sie ein, um Erinnerungen zu übernehmen; solange sie aus ist, wird nichts gespeichert."
 
-#: src/features/settings/components/personalization/memory-item.tsx:318
+#: src/features/settings/components/personalization/memory-item.tsx:330
 msgid "Memory text"
 msgstr "Text der Erinnerung"
 
@@ -21635,13 +21639,17 @@ msgstr "Text der Erinnerung"
 msgid "Memory the agent keeps across chats"
 msgstr "Erinnerung, die der Agent chatübergreifend behält"
 
-#: src/features/settings/components/personalization/memory-item.tsx:265
+#: src/features/settings/components/personalization/memory-item.tsx:276
 msgid "Memory type"
 msgstr "Art der Erinnerung"
 
 #: src/features/marketing/use-cases/visuals/memory-visual.tsx:13
 msgid "Memory. A new preference is saved as a memory, then a later question uses two saved memories, which are listed as memories used."
 msgstr "Erinnerung. Eine neue Vorliebe wird als Erinnerung gespeichert, dann nutzt eine spätere Frage zwei gespeicherte Erinnerungen, die als verwendete Erinnerungen aufgeführt werden."
+
+#: src/features/settings/components/personalization/memory-item.tsx:51
+msgid "Mentioned once"
+msgstr "Einmal erwähnt"
 
 #: src/features/chat/group/group-mode.ts:67
 msgid "Mentions only"
@@ -23242,13 +23250,13 @@ msgstr "Neuer Passcode"
 msgid "New password"
 msgstr "Neues Passwort"
 
-#: src/features/auth/components/settings/security/change-password-card.tsx:313
-#: src/features/auth/components/settings/security/change-password-card.tsx:329
+#: src/features/auth/components/settings/security/change-password-card.tsx:312
+#: src/features/auth/components/settings/security/change-password-card.tsx:328
 msgid "New Password"
 msgstr "Neues Passwort"
 
 #: src/features/auth/components/auth/forms/reset-password-form.tsx:66
-#: src/features/auth/components/settings/security/change-password-card.tsx:110
+#: src/features/auth/components/settings/security/change-password-card.tsx:120
 msgid "New password is required"
 msgstr "Neues Passwort ist erforderlich"
 
@@ -23781,11 +23789,11 @@ msgstr "Keine MCP-Server konfiguriert. Füge einen Server hinzu, um die KI zu er
 msgid "No members in this team yet"
 msgstr "Noch keine Mitglieder in diesem Team"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:347
+#: src/features/settings/components/personalization/memory-settings.tsx:460
 msgid "No memories of this type."
 msgstr "Keine Erinnerungen dieser Art."
 
-#: src/features/settings/components/personalization/memory-settings.tsx:348
+#: src/features/settings/components/personalization/memory-settings.tsx:461
 msgid "No memories yet. The AI will start learning from your conversations automatically."
 msgstr "Noch keine Erinnerungen. Die KI lernt automatisch aus deinen Unterhaltungen."
 
@@ -23953,7 +23961,7 @@ msgstr "Keine öffentlichen Skills entsprechen deiner Suche."
 msgid "No public skills yet. Publish one by setting a skill's visibility to Public."
 msgstr "Noch keine öffentlichen Skills. Veröffentliche einen, indem du die Sichtbarkeit eines Skills auf Öffentlich setzt."
 
-#: src/features/settings/components/personalization/memory-item.tsx:138
+#: src/features/settings/components/personalization/memory-item.tsx:148
 msgid "No quote was kept for this memory."
 msgstr "Für diese Erinnerung wurde kein Zitat gespeichert."
 
@@ -24679,7 +24687,7 @@ msgid "Ollama or LM Studio on localhost, called by your browser. Text only, not 
 msgstr "Ollama oder LM Studio auf localhost, direkt von deinem Browser aufgerufen. Nur Text, wird nicht abgerechnet."
 
 #. placeholder {0}: day(memory.eventStart)
-#: src/features/settings/components/personalization/memory-item.tsx:180
+#: src/features/settings/components/personalization/memory-item.tsx:190
 msgid "On {0}"
 msgstr "Am {0}"
 
@@ -25046,7 +25054,7 @@ msgstr "Einen Revert dieses {requestNoun} öffnen?"
 msgid "Open as page"
 msgstr "Als Seite öffnen"
 
-#: src/features/settings/components/personalization/memory-item.tsx:159
+#: src/features/settings/components/personalization/memory-item.tsx:169
 msgid "Open chat"
 msgstr "Chat öffnen"
 
@@ -25135,7 +25143,7 @@ msgstr "Links öffnen"
 msgid "Open menu"
 msgstr "Menü öffnen"
 
-#: src/features/settings/components/personalization/memory-item.tsx:159
+#: src/features/settings/components/personalization/memory-item.tsx:169
 msgid "Open message"
 msgstr "Nachricht öffnen"
 
@@ -26299,7 +26307,7 @@ msgstr "Passkeys ermöglichen es dir, dich sicher mit der biometrischen Authenti
 msgid "Password"
 msgstr "Passwort"
 
-#: src/features/auth/components/settings/security/change-password-card.tsx:155
+#: src/features/auth/components/settings/security/change-password-card.tsx:165
 msgid "Password changed successfully"
 msgstr "Passwort erfolgreich geändert"
 
@@ -26316,9 +26324,9 @@ msgstr "Passwort ist erforderlich"
 #: src/features/auth/components/auth/forms/sign-in-form.tsx:144
 #: src/features/auth/components/auth/forms/sign-up-form.tsx:116
 #: src/features/auth/components/auth/forms/sign-up-form.tsx:145
-#: src/features/auth/components/settings/security/change-password-card.tsx:70
-#: src/features/auth/components/settings/security/change-password-card.tsx:96
-#: src/features/auth/components/settings/security/change-password-card.tsx:121
+#: src/features/auth/components/settings/security/change-password-card.tsx:80
+#: src/features/auth/components/settings/security/change-password-card.tsx:106
+#: src/features/auth/components/settings/security/change-password-card.tsx:131
 msgid "Password is too long"
 msgstr "Passwort ist zu lang"
 
@@ -26328,13 +26336,13 @@ msgstr "Passwort ist zu lang"
 #: src/features/auth/components/auth/forms/sign-in-form.tsx:138
 #: src/features/auth/components/auth/forms/sign-up-form.tsx:110
 #: src/features/auth/components/auth/forms/sign-up-form.tsx:139
-#: src/features/auth/components/settings/security/change-password-card.tsx:64
-#: src/features/auth/components/settings/security/change-password-card.tsx:90
-#: src/features/auth/components/settings/security/change-password-card.tsx:115
+#: src/features/auth/components/settings/security/change-password-card.tsx:74
+#: src/features/auth/components/settings/security/change-password-card.tsx:100
+#: src/features/auth/components/settings/security/change-password-card.tsx:125
 msgid "Password is too short"
 msgstr "Passwort ist zu kurz"
 
-#: src/features/auth/components/settings/security/change-password-card.tsx:192
+#: src/features/auth/components/settings/security/change-password-card.tsx:202
 msgid "Password reset email sent"
 msgstr "E-Mail zum Zurücksetzen des Passworts gesendet"
 
@@ -26349,7 +26357,7 @@ msgstr "Passwort gesetzt"
 #: src/features/auth/components/auth/convert-anonymous-account.tsx:83
 #: src/features/auth/components/auth/forms/reset-password-form.tsx:91
 #: src/features/auth/components/auth/forms/sign-up-form.tsx:237
-#: src/features/auth/components/settings/security/change-password-card.tsx:135
+#: src/features/auth/components/settings/security/change-password-card.tsx:145
 msgid "Passwords do not match"
 msgstr "Passwörter stimmen nicht überein"
 
@@ -26772,7 +26780,7 @@ msgstr "Ziel anheften"
 msgid "Pin image"
 msgstr "Bild anheften"
 
-#: src/features/settings/components/personalization/memory-item.tsx:296
+#: src/features/settings/components/personalization/memory-item.tsx:308
 msgid "Pin memory"
 msgstr "Erinnerung anheften"
 
@@ -30584,7 +30592,7 @@ msgstr "Saudi-Arabien"
 #: src/features/auth/components/organization/organization-slug-card.tsx:156
 #: src/features/auth/components/settings/account/update-field-card.tsx:157
 #: src/features/auth/components/settings/security/change-email-card.tsx:137
-#: src/features/auth/components/settings/security/change-password-card.tsx:249
+#: src/features/auth/components/settings/security/change-password-card.tsx:259
 #: src/features/auth/components/team/team-settings-dialog.tsx:218
 #: src/features/chat/goal/pinned-goal.tsx:134
 #: src/features/chat/host/host-composer.tsx:1035
@@ -30600,7 +30608,7 @@ msgstr "Saudi-Arabien"
 #: src/features/settings/components/chat/api-keys-settings.tsx:434
 #: src/features/settings/components/chat/custom-providers-settings.tsx:633
 #: src/features/settings/components/chat/native-providers-settings.tsx:708
-#: src/features/settings/components/personalization/memory-item.tsx:360
+#: src/features/settings/components/personalization/memory-item.tsx:372
 #: src/features/slides/components/slide-editor-dialog.tsx:118
 #: src/features/workflow/components/canvas/workflow-controls.tsx:401
 msgid "Save"
@@ -31844,7 +31852,7 @@ msgstr "Sitzungen für {userName}"
 msgid "Sessions Revoked"
 msgstr "Sitzungen widerrufen"
 
-#: src/features/auth/components/settings/security/change-password-card.tsx:227
+#: src/features/auth/components/settings/security/change-password-card.tsx:237
 msgid "Set a password for your account"
 msgstr "Passwort für dein Konto festlegen"
 
@@ -31864,8 +31872,8 @@ msgstr "Als {header}-Header auf deinem MCP-Server {serverName} gesetzt ({address
 msgid "Set color to {color}"
 msgstr "Farbe auf {color} setzen"
 
-#: src/features/auth/components/settings/security/change-password-card.tsx:224
-#: src/features/auth/components/settings/security/change-password-card.tsx:231
+#: src/features/auth/components/settings/security/change-password-card.tsx:234
+#: src/features/auth/components/settings/security/change-password-card.tsx:241
 msgid "Set Password"
 msgstr "Passwort festlegen"
 
@@ -33633,6 +33641,10 @@ msgstr "Spitzenleistung in allen Benchmarks"
 #: src/features/settings/components/chat/models-settings.tsx:453
 msgid "State:"
 msgstr "Status:"
+
+#: src/features/settings/components/personalization/memory-item.tsx:51
+msgid "Stated by you"
+msgstr "Von dir gesagt"
 
 #: src/features/chat/header/chat-header.tsx:180
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts:651
@@ -35513,7 +35525,7 @@ msgstr "Der Plan des Agenten"
 msgid "The agent's tool calls"
 msgstr "Die Tool-Aufrufe des Agenten"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:248
+#: src/features/settings/components/personalization/memory-settings.tsx:338
 msgid "The AI learns from your conversations to personalize its responses, and reflects on what it learned each night. Everything it remembers is listed here — edit, retype, pin or delete any of it."
 msgstr "Die KI lernt aus deinen Unterhaltungen, um ihre Antworten zu personalisieren, und reflektiert jede Nacht, was sie gelernt hat. Alles, woran sie sich erinnert, ist hier aufgelistet – bearbeite, ändere den Typ, hefte an oder lösche beliebige Einträge."
 
@@ -35522,7 +35534,7 @@ msgstr "Die KI lernt aus deinen Unterhaltungen, um ihre Antworten zu personalisi
 msgid "The AI will lose access to {0}, and the access token is revoked at the provider where possible."
 msgstr "Die KI verliert den Zugriff auf {0}, und das Access Token wird beim Anbieter widerrufen, sofern möglich."
 
-#: src/features/settings/components/personalization/memory-settings.tsx:114
+#: src/features/settings/components/personalization/memory-settings.tsx:362
 msgid "The AI will start learning fresh from your next conversation."
 msgstr "Die KI lernt ab deiner nächsten Unterhaltung von vorn."
 
@@ -35951,7 +35963,7 @@ msgstr "die Host-Software ist veraltet"
 msgid "The icons could not be loaded."
 msgstr "Die Symbole konnten nicht geladen werden."
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:420
+#: src/features/settings/components/personalization/memory-file-import.tsx:418
 msgid "The import stopped before it finished."
 msgstr "Der Import wurde beendet, bevor er fertig war."
 
@@ -36220,7 +36232,7 @@ msgstr "Die Warteschlange ist pausiert. Wähle „Als Nächstes senden“, um mi
 msgid "The quick check only looks at tools from servers you trust. A trusted server's tool descriptions reach the model, so they can influence which calls are approved automatically. Changing a server's address ends its trust."
 msgstr "Die Schnellprüfung betrachtet nur Tools von Servern, denen du vertraust. Die Tool-Beschreibungen eines vertrauenswürdigen Servers erreichen das Modell und können beeinflussen, welche Aufrufe automatisch genehmigt werden. Wird die Adresse eines Servers geändert, endet das Vertrauen."
 
-#: src/features/settings/components/personalization/memory-item.tsx:138
+#: src/features/settings/components/personalization/memory-item.tsx:148
 msgid "The quote stays hidden while you can't open its chat."
 msgstr "Das Zitat bleibt verborgen, solange du seinen Chat nicht öffnen kannst."
 
@@ -37289,12 +37301,12 @@ msgid "This will permanently delete {0} anonymous user accounts and all their da
 msgstr "Dies wird {0} anonyme Benutzerkonten und alle ihre Daten dauerhaft löschen. Diese Aktion kann nicht rückgängig gemacht werden."
 
 #. placeholder {0}: retired.total
-#: src/features/settings/components/personalization/memory-settings.tsx:312
+#: src/features/settings/components/personalization/memory-settings.tsx:376
 msgid "This will permanently delete {0} retired memories, including ones the retired list doesn't show, such as facts a deleted summary replaced. Your current memories stay. Daily digests that drew on them lose their summary, and so may older digests."
 msgstr "Dadurch werden {0} ausgemusterte Erinnerungen dauerhaft gelöscht, auch solche, die die Liste der ausgemusterten nicht zeigt, etwa Fakten, die eine gelöschte Zusammenfassung ersetzt hat. Deine aktuellen Erinnerungen bleiben. Tägliche Zusammenfassungen, die auf ihnen beruhen, verlieren ihren Text, ältere womöglich auch."
 
 #. placeholder {0}: clearable.total
-#: src/features/settings/components/personalization/memory-settings.tsx:112
+#: src/features/settings/components/personalization/memory-settings.tsx:360
 msgid "This will permanently delete all {0} memories and their daily digests."
 msgstr "Dadurch werden alle {0} Erinnerungen und ihre täglichen Zusammenfassungen dauerhaft gelöscht."
 
@@ -37303,11 +37315,11 @@ msgstr "Dadurch werden alle {0} Erinnerungen und ihre täglichen Zusammenfassung
 #~ msgid "This will permanently delete all {0} memories and their daily digests. The AI will start learning fresh from your next conversation."
 #~ msgstr "Dadurch werden alle {0} Erinnerungen und ihre täglichen Zusammenfassungen dauerhaft gelöscht. Die KI lernt ab deiner nächsten Unterhaltung von vorn."
 
-#: src/features/settings/components/personalization/memory-settings.tsx:113
+#: src/features/settings/components/personalization/memory-settings.tsx:359
 msgid "This will permanently delete all memories and their daily digests."
 msgstr "Dadurch werden alle Erinnerungen und ihre täglichen Zusammenfassungen dauerhaft gelöscht."
 
-#: src/features/settings/components/personalization/memory-settings.tsx:313
+#: src/features/settings/components/personalization/memory-settings.tsx:375
 msgid "This will permanently delete all retired memories, including ones the retired list doesn't show, such as facts a deleted summary replaced. Your current memories stay. Daily digests that drew on them lose their summary, and so may older digests."
 msgstr "Dadurch werden alle ausgemusterten Erinnerungen dauerhaft gelöscht, auch solche, die die Liste der ausgemusterten nicht zeigt, etwa Fakten, die eine gelöschte Zusammenfassung ersetzt hat. Deine aktuellen Erinnerungen bleiben. Tägliche Zusammenfassungen, die auf ihnen beruhen, verlieren ihren Text, ältere womöglich auch."
 
@@ -38193,9 +38205,11 @@ msgstr "Versuche, deine Suchbegriffe anzupassen."
 #: src/features/projects/components/project-repositories.tsx:291
 #: src/features/projects/components/repo-rule-file-import.tsx:183
 #: src/features/settings/components/chat/default-models-settings.tsx:467
-#: src/features/settings/components/personalization/memory-file-import.tsx:514
-#: src/features/settings/components/personalization/memory-settings.tsx:214
-#: src/features/settings/components/personalization/memory-settings.tsx:275
+#: src/features/settings/components/personalization/memory-file-import.tsx:512
+#: src/features/settings/components/personalization/memory-settings.tsx:219
+#: src/features/settings/components/personalization/memory-settings.tsx:264
+#: src/features/settings/components/personalization/memory-settings.tsx:298
+#: src/features/settings/components/personalization/memory-settings.tsx:388
 #: src/features/settings/components/personalization/retired-memories.tsx:160
 #: src/features/tasks/components/task-form-dialog.tsx:459
 #: src/features/vault/components/site-logins.tsx:480
@@ -38296,7 +38310,7 @@ msgstr "Auto-Merge ausschalten?"
 msgid "Turn on memory"
 msgstr "Erinnerung einschalten"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:465
+#: src/features/settings/components/personalization/memory-file-import.tsx:458
 msgid "Turn on memory to import a file."
 msgstr "Aktiviere Erinnerungen, um eine Datei zu importieren."
 
@@ -38721,7 +38735,7 @@ msgstr "Links lösen"
 msgid "Unpin from right"
 msgstr "Rechts lösen"
 
-#: src/features/settings/components/personalization/memory-item.tsx:296
+#: src/features/settings/components/personalization/memory-item.tsx:308
 msgid "Unpin memory"
 msgstr "Erinnerung nicht mehr anheften"
 
@@ -38770,7 +38784,7 @@ msgid "until {0}"
 msgstr "bis {0}"
 
 #. placeholder {0}: day(memory.validUntil)
-#: src/features/settings/components/personalization/memory-item.tsx:183
+#: src/features/settings/components/personalization/memory-item.tsx:193
 msgid "Until {0}"
 msgstr "Bis {0}"
 
@@ -40803,11 +40817,11 @@ msgstr "Warum {0}"
 msgid "Why <0>Neore.</0>"
 msgstr "Warum <0>Neore.</0>"
 
-#: src/features/settings/components/personalization/memory-item.tsx:285
+#: src/features/settings/components/personalization/memory-item.tsx:297
 msgid "Why was this remembered?"
 msgstr "Warum wurde das gemerkt?"
 
-#: src/features/settings/components/personalization/memory-item.tsx:290
+#: src/features/settings/components/personalization/memory-item.tsx:302
 msgid "Why?"
 msgstr "Warum?"
 

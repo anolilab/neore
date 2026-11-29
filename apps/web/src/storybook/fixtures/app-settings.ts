@@ -128,6 +128,7 @@ export const MEMORIES = [
         memory: "Works as a product designer in Berlin and prefers metric units.",
         pinned: true,
         source: "auto",
+        status: "stated" as const,
         threadId: undefined,
         type: "identity" as const,
     },
@@ -143,6 +144,7 @@ export const MEMORIES = [
         memory: "Travels to Lisbon for a design conference.",
         pinned: false,
         source: "reflection",
+        status: "confirmed" as const,
         type: "activity" as const,
     },
     {
@@ -155,6 +157,7 @@ export const MEMORIES = [
         memory: "Likes short answers with the conclusion first.",
         pinned: false,
         source: "manual",
+        status: "stated" as const,
         type: "preference" as const,
     },
     {
@@ -168,6 +171,7 @@ export const MEMORIES = [
         memory: "Writes TypeScript with React and runs everything on Cloudflare.",
         pinned: false,
         source: "imported",
+        status: "mentionedOnce" as const,
         type: "context" as const,
     },
 ];
