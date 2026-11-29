@@ -206,18 +206,25 @@ What `backend/lunora/chat/AGENTS.md` states as the rule, in detail:
   (a collaborator's turn), or a sub-agent's or worker's chat (`background_run`). A locked chat passes: it is still the
   owner's alone. Unlike `searchPastChats`, `searchMemory` does not refuse every headless run: a trigger or task runs on a new
   chat of the owner's.
-- The check runs once per run, before retrieval, beside the bot read. A failed check reads no memory and the run goes on.
-  Skipping retrieval also leaves `retrievedMemories`, the `memories` system-context kind and `untrustedContext` empty. A
-  headless run on a new thread is not checked (the thread is the owner's alone); one that continues a thread is.
+- The check runs at the start of a run, before retrieval, beside the bot read. A failed check reads no memory and the run
+  goes on. Skipping retrieval also leaves `retrievedMemories`, the `memories` system-context kind and `untrustedContext`
+  empty. A headless run on a new thread is not checked at its start (the thread is the owner's alone); one that continues a
+  thread is.
+- Each later step checks again (`recheckMemoryEachStep` in `chat/lib/agent-run.ts`, the outermost `prepareStep` wrapper of
+  a chat run, an approval continuation and a headless run; the step-cap wrap-up reads the same check). The first call goes
+  on the start's check, so it costs nothing; every later call, a goal round's or a context retry's too, costs one query. A
+  refusal (or a failed check) latches: that step and every later one goes out with `withoutMemoryContext` applied to its
+  `instructions` (where the SDK holds the system prompt; the messages carry none) and without `searchMemory` and
+  `searchPastChats` in `activeTools`, with no further query. A run whose prompt holds no block and that offers neither
+  tool is not wrapped, so it pays nothing. `remember` and `forget` keep their own checks.
 - The step save checks the chat again for a `searchMemory` result (`BUILTIN_TOOLS_PRIVATE_CHAT_ONLY`, rule `pastChats`): a
   chat shared between the search and the save stores the refusal and an empty query.
 - An approval continuation replays the system prompt its snapshot saved (`resumeApprovedRun`). When that prompt holds a
   memory block, the chat is checked again before the model call, and a chat no longer the owner's alone (shared during the
   pause, or a failed check) gets the prompt without it (`withoutMemoryContext` in `@neore/ai/prompts`, which matches the
   block's whole frame, so the rest of the prompt is sent byte for byte). A prompt without a block is not checked.
-- Not covered: the rest of a run that is in flight when the chat is shared keeps its block until the run ends. The same
-  check could run per step from the run's `prepareStep`, which may return `instructions`: one query per step, latched on the
-  first refusal. Results saved before the chat was shared stay in its transcript. A guest link grants no read of the chat,
-  so the check does not count one.
+- Not covered: a `searchMemory` result a step returned before the chat was shared stays in the run's later messages (the
+  save rule above covers what is stored, not what the run still holds), and results saved before the share stay in the
+  transcript. A guest link grants no read of the chat, so the check does not count one.
 - Extraction is unchanged (`mayExtractMemory`): a turn mines only its speaker's own typed prompt, into the speaker's own
   memory on their shard; a locked chat or a guest's note is never mined.

@@ -532,6 +532,68 @@ export const memoryAllowedInChat = async (ctx: Pick<ActionCtx, "runQuery">, thre
     }
 };
 
+/** The private-chat-only tools that answer by the memory block's own check (`getMemoryChatRefusal`): a step in a chat no longer the owner's alone is not offered them. */
+const MEMORY_CHAT_TOOLS: ReadonlySet<string> = new Set(["searchMemory", "searchPastChats"]);
+
+/**
+ * Checks the chat again before each step of a run after its first, which goes on the check the run made at its start: once the
+ * chat is no longer `userId`'s alone (shared while the reply runs; a failed check counts), that step and every later one goes
+ * out without the memory block in its instructions (`withoutMemoryContext`) and without {@link MEMORY_CHAT_TOOLS}, with no
+ * further check. A step in a chat still theirs alone gets what the inner `prepareStep` returned, as it was.
+ *
+ * Wraps `args.prepareStep` (call it after every other wrapper) only when `system` holds a memory block or `toolNames` one of
+ * those tools, so a run with neither costs no query. The returned check is for a call outside the step loop (the step-cap
+ * wrap-up), on the same terms; `undefined` when nothing was wrapped.
+ */
+export const recheckMemoryEachStep = (
+    ctx: Pick<ActionCtx, "runQuery">,
+    args: Record<string, unknown>,
+    run: { system: string | undefined; threadId: string; toolNames: ReadonlyArray<string>; userId: string },
+): (() => Promise<boolean>) | undefined => {
+    const { system, threadId, toolNames, userId } = run;
+    const holdsBlock = system !== undefined && withoutMemoryContext(system) !== system;
+
+    if (!holdsBlock && toolNames.every((name) => !MEMORY_CHAT_TOOLS.has(name))) {
+        return undefined;
+    }
+
+    let refused = false;
+    let firstStep = true;
+    const allowed = async (): Promise<boolean> => {
+        if (!refused && !(await memoryAllowedInChat(ctx, threadId, userId))) {
+            refused = true;
+            streamLogger.info("[AgentRun] The chat is no longer the owner's alone: the run's next steps go without memory");
+        }
+
+        return !refused;
+    };
+    const inner = args.prepareStep as ((step: unknown) => unknown) | undefined;
+
+    args.prepareStep = async (step: { instructions?: unknown }) => {
+        const adjusted = (await inner?.(step)) as { activeTools?: ReadonlyArray<string>; instructions?: unknown } | undefined;
+        // The first call the run makes goes on the check at its start; a later run of the same arguments (a goal round, a retry) is checked.
+        const stepAllowed = firstStep || (await allowed());
+
+        firstStep = false;
+
+        if (stepAllowed) {
+            return adjusted;
+        }
+
+        const current = adjusted?.instructions ?? step.instructions;
+        // Instructions held as system messages are never built here: the run's own prompt stands in for them.
+        const instructions = typeof current === "string" ? current : system;
+
+        return {
+            ...adjusted,
+            activeTools: (adjusted?.activeTools ?? toolNames).filter((name) => !MEMORY_CHAT_TOOLS.has(name)),
+            ...(instructions !== undefined && { instructions: withoutMemoryContext(instructions) }),
+        };
+    };
+
+    return allowed;
+};
+
 export const retrieveMemoryContext = async (
     ctx: ActionCtx,
     userId: string,
@@ -622,7 +684,8 @@ export const loadRunContext = async (
                 return undefined;
             }
 
-            // Memory reaches the model only in a chat that is the user's alone: checked once per run, beside the bot read.
+            // Memory reaches the model only in a chat that is the user's alone: checked here, beside the bot read, for the
+            // run's first step, and again before each later one (`recheckMemoryEachStep`).
             const [allowed, memoryBot] = await Promise.all([memoryAllowedInChat(ctx, threadId, userId), botPromise]);
 
             if (!allowed) {
@@ -1739,6 +1802,9 @@ export const resumeApprovedRun = async (
         if (childStepsLeft !== undefined) {
             withoutAskToolsOnLastStep(streamTextArgs, Object.keys(toolResult.tools), toolResult.requiresApproval, maxSteps);
         }
+
+        // Its first step goes on the check `replayedInstructions` made; each later one checks the chat again.
+        recheckMemoryEachStep(ctx, streamTextArgs, { system: instructions, threadId, toolNames: Object.keys(toolResult.tools), userId });
 
         await options.beforeStream?.();
 
