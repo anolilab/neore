@@ -41,7 +41,7 @@ const savedServerKeysOf = async (ctx: QueryCtx, userId: string): Promise<string[
 const MAX_THREAD_LINKS = 10;
 
 /** The parent a sub-agent child thread was linked under (`threadRelationships`, `branchType: "subagent"`), if any. */
-const subAgentParentOf = async (ctx: QueryCtx, threadId: Id<"threads">): Promise<string | undefined> => {
+export const subAgentParentOf = async (ctx: QueryCtx, threadId: Id<"threads">): Promise<string | undefined> => {
     const links = await ctx.db
         .query("threadRelationships")
         .withIndex("by_thread", (q) => q.eq("threadId", threadId))
