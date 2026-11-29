@@ -73,7 +73,7 @@ const streaming = await import("../chat/streaming/index");
 const library = await import("../chat/streaming/persistent/library");
 const steering = await import("../chat/steering");
 const { signDevicePayload } = await import("../devices/lib/signing");
-const { floodAllowed, hostIngestHttpAction, readCappedBody, resetFloodGuard, resetOwnerCache } = await import("./http");
+const { floodAllowed, hostForkHoldHttpAction, hostIngestHttpAction, readCappedBody, resetFloodGuard, resetOwnerCache } = await import("./http");
 const { applyHostEvents, reapHostStreams } = await import("./ingest");
 const { createHostStream } = await import("../chat/streaming/persistent/host");
 const { deleteSessionsOfThread, getHostSession, getThreadCapabilities, listHostSessions } = await import("./functions");
@@ -88,6 +88,7 @@ const { MAX_OPEN_ACP_CALLS_PER_DEVICE, MAX_OPEN_ACP_CANCELS_PER_DEVICE } = await
 registerModule(registry, "lib_shard_routes", await import("../lib/shard-routes"));
 registerModule(registry, "lib_shard_housekeeping", await import("../lib/shard-housekeeping"));
 registerModule(registry, "acp_ingest", await import("./ingest"));
+registerModule(registry, "acp_fork_hold", await import("./fork-hold"));
 registerModule(registry, "acp_upload", await import("./upload"));
 registerModule(registry, "lib_action_cache", await import("../lib/action-cache"));
 registerModule(registry, "agent_sharing", await import("../agent/sharing"));
@@ -2886,5 +2887,107 @@ describe("what the agent reports about its options", () => {
 
             expect(refused.status).toBe(400);
         }
+    });
+});
+
+describe("the fork hold question", () => {
+    const forkHoldRequest = (body: unknown): Request =>
+        new Request("https://example.test/hosts/fork-hold", { body: typeof body === "string" ? body : JSON.stringify(body), method: "POST" });
+
+    const HOLD_CHECK = { check: "fork_hold" };
+
+    /** What a computer sends before it hands its agent a prompt typed in its own window: signed like a turn post, naming its own session. */
+    const holdQuestion = async (device: Paired, sessionId = "host-s1", fields: Record<string, unknown> | undefined = HOLD_CHECK, secret = device.secret) => {
+        const payload = JSON.stringify({ deviceId: device.deviceId, issuedAt: Date.now(), kind: "turn", sessionId, v: 1, ...fields });
+        const response = await hostForkHoldHttpAction(httpContext(), forkHoldRequest({ payload, signature: await signDevicePayload(secret, "turn", payload) }));
+
+        return { json: (await response.json()) as Record<string, unknown>, status: response.status };
+    };
+
+    /** A fork of `sourceThreadId`, queued but not yet decided: its chat and its `starting` session carry the marks `forkChat` leaves. */
+    const queueFork = async (device: Paired, sourceThreadId: string, hostSessionId: string): Promise<string> =>
+        (await harness.run(async (ctx: any) => {
+            const child = await ctx.db.insert("threads", { runner: "host", status: "active", title: "fork", userId: device.userId } as never);
+
+            await ctx.db.insert("acpSessions", {
+                agentKey: "claude",
+                agentLabel: "Claude Code",
+                awaitingForkResult: true,
+                createdAt: Date.now(),
+                deviceId: device.deviceId,
+                folderId: "f1",
+                folderLabel: "neore",
+                forkSourceThreadId: sourceThreadId,
+                hostSessionId,
+                status: "starting",
+                threadId: child,
+                updatedAt: Date.now(),
+                userId: device.userId,
+            } as never);
+
+            return child;
+        })) as string;
+
+    it("says a chat is held while a fork of it waits for its agent, and not once the fork's agent has reported", async () => {
+        const device = await pair(ownerId);
+        const source = await openSession(device);
+
+        expect(await holdQuestion(device)).toMatchObject({ json: { pending: false }, status: 200 });
+
+        await queueFork(device, source, "fork-s1");
+
+        expect(await holdQuestion(device)).toMatchObject({ json: { pending: true }, status: 200 });
+
+        // The fork's own agent reports that it forked: the real `session_open`, not an edit of the row.
+        const opened = await ingest(device, { events: [{ ...SESSION_OPEN, fork: { forked: true } }], sessionId: "fork-s1" });
+
+        expect(opened.status).toBe(200);
+        expect(await holdQuestion(device)).toMatchObject({ json: { pending: false }, status: 200 });
+    });
+
+    it("answers only for the asking computer's own chats, and refuses a session row that is another user's", async () => {
+        const device = await pair(ownerId);
+        const source = await openSession(device);
+        const stranger = await pair(await insertUser());
+        const strangerSource = await openSession(stranger);
+
+        await queueFork(stranger, strangerSource, "fork-s1");
+
+        // The stranger's own computer is told its chat is held; the owner's computer, naming the same session id, is asked about its own chat.
+        expect(await holdQuestion(stranger)).toMatchObject({ json: { pending: true }, status: 200 });
+        expect(await holdQuestion(device)).toMatchObject({ json: { pending: false }, status: 200 });
+
+        // A session row this computer's id holds for a chat that is not its owner's (never written by the ingest) is refused, not answered.
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("acpSessions", {
+                agentKey: "claude",
+                agentLabel: "Claude Code",
+                createdAt: Date.now(),
+                deviceId: device.deviceId,
+                folderId: "f1",
+                folderLabel: "neore",
+                hostSessionId: "not-mine",
+                status: "idle",
+                threadId: strangerSource,
+                updatedAt: Date.now(),
+                userId: stranger.userId,
+            } as never);
+        });
+
+        expect(source).not.toBe(strangerSource);
+        expect(await holdQuestion(device, "not-mine")).toMatchObject({ json: { error: "refused" }, status: 403 });
+    });
+
+    it("refuses a question that is not signed by the computer, or is not a hold question", async () => {
+        const device = await pair(ownerId);
+
+        await openSession(device);
+
+        const badSignature = await holdQuestion(device, "host-s1", HOLD_CHECK, "00".repeat(32));
+        const notAHoldQuestion = await holdQuestion(device, "host-s1", {});
+        const noSession = await holdQuestion(device, "");
+        const notJson = await hostForkHoldHttpAction(httpContext(), forkHoldRequest("not json"));
+
+        expect([badSignature.status, notAHoldQuestion.status, noSession.status, notJson.status]).toEqual([401, 400, 400, 401]);
     });
 });

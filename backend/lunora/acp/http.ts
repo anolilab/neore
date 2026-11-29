@@ -423,3 +423,79 @@ export const hostIngestHttpAction = async (context: HttpActionCtx, request: Requ
     // Verified: the host has no session, so the crossing is as the system.
     return await inSystemShard(context, ownerId, async (shardContext) => await handleOnShard(shardContext, ownerId, deviceId, payload));
 };
+
+/** A question is two ids and a timestamp. */
+const MAX_FORK_HOLD_BYTES = 4096;
+
+/**
+ * `POST /hosts/fork-hold` — a paired computer asks whether the chat of one of its sessions has a fork still waiting for its
+ * agent's report, before it hands the agent a prompt typed in its own window. Body `{ payload, signature }`, the payload signed
+ * under the `turn` domain like an ingest post: `{ v: 1, kind: "turn", check: "fork_hold", deviceId, issuedAt, sessionId }`.
+ * It has no `events`, so the ingest refuses it as a post. The checks run in the ingest's order (flood guard, route owner,
+ * signature, then the per-device limit and the owner comparisons inside `checkForkHold`); the answer is `{ pending: boolean }`.
+ */
+export const hostForkHoldHttpAction = async (context: HttpActionCtx, request: Request): Promise<Response> => {
+    const now = Date.now();
+
+    if (!floodAllowed(request.headers.get("cf-connecting-ip") ?? "unknown", now)) {
+        return json({ error: "rate_limited" }, 429);
+    }
+
+    const text = await readCappedBody(request, MAX_FORK_HOLD_BYTES);
+
+    if (text === null) {
+        return json({ error: "too_large" }, 413);
+    }
+
+    const body = parseJson(text);
+    const payload = isRecord(body) ? body.payload : undefined;
+    const signature = isRecord(body) ? body.signature : undefined;
+
+    if (typeof payload !== "string" || typeof signature !== "string" || !isDeviceSignature(signature)) {
+        return unauthorized();
+    }
+
+    const claimed = parseJson(payload);
+    const deviceId = isRecord(claimed) ? claimed.deviceId : undefined;
+
+    if (typeof deviceId !== "string" || deviceId.length === 0 || deviceId.length > MAX_LENGTH.id) {
+        return unauthorized();
+    }
+
+    const ownerId = await deviceOwner(context, deviceId, now);
+
+    if (ownerId === null) {
+        return unauthorized();
+    }
+
+    const verified = await systemRunners(ownerId).runQuery(internal.acp.ingest.verifyHostPost, { deviceId, now: Date.now(), payload, signature });
+
+    if (verified?.userId !== ownerId) {
+        return unauthorized();
+    }
+
+    // Signed, so the question is the computer's own; but only a hold question: any other signed turn payload is not one.
+    const { check, sessionId } = isRecord(claimed) ? claimed : {};
+
+    if (check !== "fork_hold" || typeof sessionId !== "string" || sessionId.length === 0 || sessionId.length > MAX_LENGTH.id) {
+        return json({ error: "malformed" }, 400);
+    }
+
+    const result = await inSystemShard(
+        context,
+        ownerId,
+        async (shardContext) => await shardContext.runMutation(internal.acp.fork_hold.checkForkHold, { deviceId, sessionId }),
+    );
+
+    switch (result.outcome) {
+        case "answered": {
+            return json({ pending: result.pending }, 200);
+        }
+        case "limited": {
+            return json({ error: "rate_limited" }, 429);
+        }
+        default: {
+            return json({ error: "refused" }, 403);
+        }
+    }
+};
