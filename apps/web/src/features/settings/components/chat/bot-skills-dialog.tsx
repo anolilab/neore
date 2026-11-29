@@ -48,9 +48,17 @@ const runSave = async (save: () => Promise<unknown>): Promise<"conflict" | "fail
     }
 };
 
-/** The stored form of a pick: shared mode with no list is the default, stored as none. */
-const storedSelection = (selection: BotSkillSelection): BotSkillSelection | null =>
-    selection.mode === "shared" && selection.include.length === 0 && selection.exclude.length === 0 ? null : selection;
+/**
+ * The stored form of a pick: "only" keeps no exclusions (the dialog keeps them meanwhile, so a switch back to shared loses
+ * none), and shared mode with no list is the default, stored as none.
+ */
+const storedSelection = (selection: BotSkillSelection): BotSkillSelection | null => {
+    if (selection.mode === "only") {
+        return { ...selection, exclude: [] };
+    }
+
+    return selection.include.length === 0 && selection.exclude.length === 0 ? null : selection;
+};
 
 /** What a save stored: the bots list takes it before the dialog closes. */
 export interface SavedBotSkills {
@@ -66,7 +74,12 @@ interface BotSkillsDialogProps {
     onSaved: (botId: string, saved: SavedBotSkills) => Promise<void>;
 }
 
-const BotSkillsForm: FC<BotSkillsDialogProps & { bot: BotSkillsTarget }> = ({ bot, onClose, onSaved }) => {
+const BotSkillsForm: FC<BotSkillsDialogProps & { bot: BotSkillsTarget; onSavingChange: (saving: boolean) => void }> = ({
+    bot,
+    onClose,
+    onSaved,
+    onSavingChange,
+}) => {
     const { t } = useLingui();
     const crpc = useCRPC();
     const modeLabelId = useId();
@@ -89,7 +102,8 @@ const BotSkillsForm: FC<BotSkillsDialogProps & { bot: BotSkillsTarget }> = ({ bo
         queryFn: async (): Promise<ListedSkill[]> => await getSkills({ sortBy: "alphabetical" }),
         // The listing depends on the active organization (its shared skills), so each organization reads its own.
         queryKey: ["bot-skills-dialog", "skills", session?.session.activeOrganizationId ?? null],
-        staleTime: 60_000,
+        // Read anew each time the dialog opens: a skill installed, enabled or removed elsewhere since must show as it is now.
+        staleTime: 0,
     });
     const projectList = useTaskProjects(bot.homeProjectId ?? "");
     const projects = [...new Map([...projectList.readableProjects, ...projectList.projects].map((project) => [project._id, project])).values()];
@@ -135,6 +149,9 @@ const BotSkillsForm: FC<BotSkillsDialogProps & { bot: BotSkillsTarget }> = ({ bo
             homeProjectId: homeProject === NO_PROJECT ? null : (homeProject as Id<"projects">),
             skillSelection: storedSelection(selection),
         };
+
+        onSavingChange(true);
+
         const outcome = await runSave(
             async () =>
                 await updateMutation.mutateAsync({
@@ -147,6 +164,8 @@ const BotSkillsForm: FC<BotSkillsDialogProps & { bot: BotSkillsTarget }> = ({ bo
                     },
                 }),
         );
+
+        onSavingChange(false);
 
         if (outcome === "conflict") {
             toast.error(t`This bot's skills or home project were changed elsewhere. Close this dialog and open it again to see them.`);
@@ -199,9 +218,7 @@ const BotSkillsForm: FC<BotSkillsDialogProps & { bot: BotSkillsTarget }> = ({ bo
                     <RadioGroup
                         aria-labelledby={modeLabelId}
                         disabled={updateMutation.isPending}
-                        onValueChange={(next: unknown) =>
-                            setSelection({ ...selection, exclude: next === "only" ? [] : selection.exclude, mode: next === "only" ? "only" : "shared" })
-                        }
+                        onValueChange={(next: unknown) => setSelection({ ...selection, mode: next === "only" ? "only" : "shared" })}
                         value={selection.mode}
                     >
                         <div className="flex items-center gap-2">
@@ -293,7 +310,7 @@ const BotSkillsForm: FC<BotSkillsDialogProps & { bot: BotSkillsTarget }> = ({ bo
                 </div>
             </DialogPanel>
             <DialogFooter>
-                <Button onClick={() => onClose(bot._id)} type="button" variant="outline">
+                <Button disabled={updateMutation.isPending} onClick={() => onClose(bot._id)} type="button" variant="outline">
                     {t`Cancel`}
                 </Button>
                 <Button disabled={updateMutation.isPending || isPending} onClick={handleSave} type="button">
@@ -312,17 +329,22 @@ const BotSkillsForm: FC<BotSkillsDialogProps & { bot: BotSkillsTarget }> = ({ bo
  * enabled skills, less "Not these", plus "Also these"; "Only these" keeps just "Also these". A skill can be on for one bot
  * while it is off in plain chats.
  */
-const BotSkillsDialog: FC<BotSkillsDialogProps> = ({ bot, onClose, onSaved }) => (
-    <Dialog
-        onOpenChange={(open: boolean) => {
-            if (!open && bot) {
-                onClose(bot._id);
-            }
-        }}
-        open={bot !== null}
-    >
-        <DialogContent>{bot && <BotSkillsForm bot={bot} key={bot._id} onClose={onClose} onSaved={onSaved} />}</DialogContent>
-    </Dialog>
-);
+const BotSkillsDialog: FC<BotSkillsDialogProps> = ({ bot, onClose, onSaved }) => {
+    // While a save is out the dialog stays open: closed and reopened meanwhile, the save's end would close the new one.
+    const [saving, setSaving] = useState(false);
+
+    return (
+        <Dialog
+            onOpenChange={(open: boolean) => {
+                if (!open && bot && !saving) {
+                    onClose(bot._id);
+                }
+            }}
+            open={bot !== null}
+        >
+            <DialogContent>{bot && <BotSkillsForm bot={bot} key={bot._id} onClose={onClose} onSaved={onSaved} onSavingChange={setSaving} />}</DialogContent>
+        </Dialog>
+    );
+};
 
 export default BotSkillsDialog;

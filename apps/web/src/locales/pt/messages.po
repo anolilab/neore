@@ -2028,7 +2028,7 @@ msgstr "O título de um {requestNoun} tem no máximo {0} caracteres."
 msgid "A background run never stops to wait for you. Questions to you are dropped from it, so it finishes on its own or fails."
 msgstr "Uma execução em segundo plano nunca para para esperar por você. Perguntas para você são descartadas, então ela termina sozinha ou falha."
 
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:109
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:123
 msgid "A bot can list at most {MAX_ENABLED_SKILLS} skills here."
 msgstr "Um bot pode listar aqui no máximo {MAX_ENABLED_SKILLS} habilidades."
 
@@ -2190,7 +2190,7 @@ msgstr "Chega um momento"
 msgid "A new chat opens with the selected messages quoted. Review it, then send."
 msgstr "Um novo chat será aberto com as mensagens selecionadas citadas. Revise e depois envie."
 
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:292
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:309
 msgid "A new chat with this bot starts in this project, unless you pick another one."
 msgstr "Um novo chat com este bot começa neste projeto, a menos que você escolha outro."
 
@@ -2242,7 +2242,7 @@ msgstr "Um projeto pode listar no máximo {MAX_REPOSITORIES} repositórios."
 msgid "A project holds at most {limit} rule files. Remove one first."
 msgstr "Um projeto tem no máximo {limit} arquivos de regras. Remova um primeiro."
 
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:266
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:283
 msgid "A project you cannot see"
 msgstr "Um projeto que você não pode ver"
 
@@ -2263,8 +2263,8 @@ msgstr "Um vídeo de referência pode ter no máximo {0} segundos."
 msgid "A regular expression the answer must match"
 msgstr "Uma expressão regular à qual a resposta deve corresponder"
 
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:236
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:251
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:253
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:268
 msgid "A removed skill"
 msgstr "Uma habilidade removida"
 
@@ -3852,7 +3852,7 @@ msgstr "Já tem uma conta?"
 msgid "Already linked to this thread."
 msgstr "Já vinculado a esta conversa."
 
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:230
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:247
 msgid "Also these"
 msgstr "Também estas"
 
@@ -6253,7 +6253,7 @@ msgstr "Canadá"
 #: src/features/prompts/components/prompt-optimize-dialog.tsx:194
 #: src/features/prompts/components/variable-fill-dialog.tsx:185
 #: src/features/settings/components/chat/api-keys-settings.tsx:437
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:297
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:314
 #: src/features/settings/components/chat/bots-settings.tsx:597
 #: src/features/settings/components/chat/custom-providers-settings.tsx:630
 #: src/features/settings/components/chat/mcp/server-form.tsx:334
@@ -9555,7 +9555,7 @@ msgstr "Não foi possível tentar novamente. Tente de novo."
 msgid "Could not save that choice. Try again."
 msgstr "Não foi possível salvar essa escolha. Tente novamente."
 
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:158
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:177
 msgid "Could not save the bot's skills and home project."
 msgstr "Não foi possível salvar as habilidades e o projeto principal do bot."
 
@@ -17785,7 +17785,7 @@ msgstr "Início"
 msgid "Home Ollama"
 msgstr "Ollama de casa"
 
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:259
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:276
 msgid "Home project"
 msgstr "Projeto principal"
 
@@ -20387,7 +20387,7 @@ msgstr "Carregar mensagens anteriores"
 
 #: ../../packages/chat-ui/src/threads/thread-list.tsx:181
 #: src/features/develop/components/inbox-list.tsx:129
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:289
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:306
 #: src/features/settings/components/chat/mcp/server-catalog.tsx:215
 #: src/features/skills/components/skill-marketplace.tsx:227
 msgid "Load more"
@@ -20700,7 +20700,7 @@ msgstr "Carregando seus projetos…"
 msgid "Loading your servers, connectors and computers…"
 msgstr "Carregando seus servidores, conectores e computadores…"
 
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:219
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:236
 msgid "Loading your skills…"
 msgstr "Carregando suas habilidades…"
 
@@ -23770,8 +23770,8 @@ msgstr "Nenhum histórico disponível"
 msgid "No history yet"
 msgstr "Nenhum histórico ainda"
 
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:265
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:271
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:282
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:288
 msgid "No home project"
 msgstr "Sem projeto principal"
 
@@ -24447,7 +24447,7 @@ msgstr "Não iniciado"
 msgid "Not submitted"
 msgstr "Não enviado"
 
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:245
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:262
 msgid "Not these"
 msgstr "Estas não"
 
@@ -25026,7 +25026,7 @@ msgstr "Somente o proprietário do projeto pode alterar seus repositórios."
 msgid "Only the project's owner can change its roles."
 msgstr "Só o proprietário do projeto pode alterar suas funções."
 
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:213
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:230
 msgid "Only these"
 msgstr "Apenas estas"
 
@@ -30024,7 +30024,7 @@ msgstr "tentar novamente"
 #: src/features/local-models/components/ollama-model-manager.tsx:188
 #: src/features/onboarding/components/setup-checklist.tsx:296
 #: src/features/settings/components/chat/agent-settings.tsx:213
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:283
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:300
 #: src/features/settings/components/chat/bot-tool-selection.tsx:495
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx:485
 #: src/features/tasks/components/task-detail-dialog.tsx:108
@@ -30675,7 +30675,7 @@ msgstr "Arábia Saudita"
 #: src/features/develop/components/pull-request-edit-action.tsx:174
 #: src/features/knowledge/components/collection-dialog.tsx:100
 #: src/features/settings/components/chat/api-keys-settings.tsx:434
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:300
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:317
 #: src/features/settings/components/chat/custom-providers-settings.tsx:633
 #: src/features/settings/components/chat/native-providers-settings.tsx:708
 #: src/features/settings/components/personalization/memory-item.tsx:372
@@ -30861,8 +30861,8 @@ msgstr "Salvando..."
 
 #: src/features/canvas/canvas-panel.tsx:244
 #: src/features/develop/components/pull-request-edit-action.tsx:174
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:300
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:303
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:317
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:320
 #: src/features/skills/components/skill-builder-dialog.tsx:182
 #: src/features/skills/components/skill-form-dialog.tsx:515
 msgid "Saving…"
@@ -32111,7 +32111,7 @@ msgstr "Página compartilhada"
 msgid "Shared Prompt"
 msgstr "Prompt compartilhado"
 
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:209
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:226
 msgid "Shared skills"
 msgstr "Habilidades compartilhadas"
 
@@ -32721,7 +32721,7 @@ msgstr "SKILL.md"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx:33
 #: src/features/layout/components/sidebar-shortcut.tsx:96
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:198
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:217
 #: src/features/settings/components/chat/bots-settings.tsx:544
 #: src/features/skills/components/bundle-export-dialog.tsx:177
 #: src/features/skills/components/skill-header.tsx:10
@@ -32733,7 +32733,7 @@ msgid "Skills could not be loaded. You can still forward without one."
 msgstr "Não foi possível carregar as habilidades. Você ainda pode encaminhar sem uma."
 
 #. placeholder {0}: bot.name
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:193
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:212
 #: src/features/settings/components/chat/bots-settings.tsx:537
 msgid "Skills for {0}"
 msgstr "Habilidades de {0}"
@@ -35662,7 +35662,7 @@ msgstr "O bot recebe apenas as ferramentas que você permitir. Sem nenhuma permi
 msgid "The bot sets the model for this chat."
 msgstr "O bot define o modelo deste chat."
 
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:164
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:183
 msgid "The bot's skills and home project were saved"
 msgstr "As habilidades e o projeto principal do bot foram salvos"
 
@@ -36437,7 +36437,7 @@ msgstr "A página de login deve ser um endereço https:// do mesmo site, sem nom
 msgid "The skill could not be imported."
 msgstr "Não foi possível importar a habilidade."
 
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:194
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:213
 msgid "The skills this bot's chats list and can run with a slash command, and the project its new chats start in."
 msgstr "As habilidades que os chats deste bot listam e podem executar com um comando de barra, e o projeto em que seus novos chats começam."
 
@@ -36590,7 +36590,7 @@ msgstr "Esses provedores nunca serão usados nas suas solicitações."
 msgid "These rule files were changed meanwhile. Discard your changes to see the saved ones, then edit again."
 msgstr "Estes arquivos de regras foram alterados nesse meio-tempo. Descarte suas alterações para ver os salvos e edite novamente."
 
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:230
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:247
 msgid "These skills"
 msgstr "Estas habilidades"
 
@@ -36699,7 +36699,7 @@ msgstr "Essa ação não pode ser desfeita. A organização e todos os dados ass
 msgid "This agent cannot resume its own session, so the conversation was handed over"
 msgstr "Este agente não consegue retomar a própria sessão, então a conversa foi transferida"
 
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:152
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:171
 msgid "This bot's skills or home project were changed elsewhere. Close this dialog and open it again to see them."
 msgstr "As habilidades ou o projeto principal deste bot foram alterados em outro lugar. Feche esta caixa de diálogo e abra-a novamente para vê-los."
 
@@ -41419,7 +41419,7 @@ msgstr "Você não tem agendamentos nem webhooks."
 msgid "You have no skills of your own yet."
 msgstr "Você ainda não tem habilidades próprias."
 
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:227
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:244
 msgid "You have no skills yet."
 msgstr "Você ainda não tem habilidades."
 
@@ -41847,7 +41847,7 @@ msgstr "Seu plano"
 msgid "Your plan and credit allowance follow your subscription."
 msgstr "Seu plano e sua cota de créditos acompanham sua assinatura."
 
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:281
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:298
 msgid "Your projects could not be loaded."
 msgstr "Não foi possível carregar seus projetos."
 
@@ -41930,7 +41930,7 @@ msgstr "Sua sessão não é recente. Saia e entre novamente para excluir sua con
 msgid "Your side question"
 msgstr "Sua pergunta paralela"
 
-#: src/features/settings/components/chat/bot-skills-dialog.tsx:224
+#: src/features/settings/components/chat/bot-skills-dialog.tsx:241
 msgid "Your skills could not be loaded."
 msgstr "Não foi possível carregar suas habilidades."
 

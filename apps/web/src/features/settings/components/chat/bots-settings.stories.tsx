@@ -924,6 +924,10 @@ export const SharedSkills: Story = {
 
         await expect(await body.findByRole("radio", { name: "Shared skills" })).toBeChecked();
         await userEvent.click(within(body.getByRole("group", { name: "Also these" })).getByRole("checkbox", { name: /Code review/u }));
+        // A trip to "Only these" and back keeps the exclusions the set has.
+        await userEvent.click(body.getByRole("radio", { name: "Only these" }));
+        await userEvent.click(body.getByRole("radio", { name: "Shared skills" }));
+
         const leftOut = within(body.getByRole("group", { name: "Not these" }));
 
         await expect(leftOut.getByRole("checkbox", { name: "A removed skill" })).toBeChecked();
