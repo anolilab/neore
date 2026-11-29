@@ -46,7 +46,7 @@ import { isHostRunThread } from "./lib/host-thread";
 import { applyImportTurns, isImportEvent, openImport } from "./lib/import";
 import { rememberOpenedRunner } from "./lib/project-runner";
 import { reapExpiredHostStreams } from "./lib/reap";
-import { settleForkFallback } from "./lib/fork-fallback";
+import { dropBranchLinks, settleForkFallback } from "./lib/fork-fallback";
 import { markReattachFailed, nativeIdFits, reattachFailureOf } from "./lib/reattach";
 import { endSessionRow, sessionOfThread, touchSession } from "./lib/sessions";
 import { recordFirstSignedUse } from "../devices/lib/state";
@@ -315,6 +315,12 @@ const closeSession = async (ctx: MutationCtx, device: Doc<"devices">, hostSessio
 
     // Ended first: a worker run that finishes with its turn starts the next queued message, and must find the session gone.
     await endSessionRow(ctx, session, now);
+
+    // A fork closed before its agent opened never held the source's conversation: the chat is not a branch of it, as a fork that did not fork.
+    if (session.awaitingForkResult === true) {
+        await dropBranchLinks(ctx, session.threadId);
+    }
+
     await endLiveHostTurns(ctx, session.threadId, { reason: "interrupted" }, now);
 
     return { ended: true, next: 0, outcome: "applied", threadId: session.threadId as string };

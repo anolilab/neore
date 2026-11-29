@@ -2308,6 +2308,27 @@ describe("forkHostThread", () => {
                 ]);
             });
 
+            it("takes back a fork's branch link when the computer closes it before its agent ever opened", async () => {
+                const { device, threadId } = await started();
+                const result = (await fork(threadId)) as { threadId: string };
+                const [opening] = await rows("acpSessions", { threadId: result.threadId });
+
+                expect(await rows("threadRelationships", { branchType: "branch", threadId: result.threadId })).toHaveLength(1);
+                await run(
+                    async (ctx) =>
+                        await ctx.runMutation(applyHostEvents, {
+                            close: true,
+                            deviceId: device.deviceId,
+                            events: [],
+                            sessionId: opening?.hostSessionId as string,
+                        }),
+                );
+
+                // Its agent never held the source's conversation, so the chat is not a branch of it.
+                expect(await sessionStatusOf(result.threadId)).toBe("ended");
+                expect(await rows("threadRelationships", { branchType: "branch", threadId: result.threadId })).toHaveLength(0);
+            });
+
             it("clears a fork's wait when its agent opened while the chat was deleted, so the restored chat is not held for it", async () => {
                 const { device, threadId } = await started();
                 const result = (await fork(threadId)) as { threadId: string };
