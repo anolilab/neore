@@ -190,7 +190,7 @@ const BotsSettings = () => {
     const chatMutation = useMutation(crpc.chat.functions.createThread.mutationOptions());
     // The server refuses a mode change from an admin acting as the owner; held off too while the session is not read yet.
     const impersonating = useImpersonating();
-    const { data: authSession } = useAuthSession();
+    const { data: authSession, isPending: sessionPending } = useAuthSession();
 
     const [draft, setDraft] = useState<BotDraft>(emptyDraft);
     // Bumped on each create, so the next bot's tool fields start fresh instead of bringing back the last bot's lists.
@@ -543,7 +543,8 @@ const BotsSettings = () => {
                                 >
                                     {t`Skills`}
                                 </Button>
-                                <Button onClick={() => handleChat(bot)} size="sm" type="button" variant="outline">
+                                {/* Held until the session is read: the chat starts in the active space, which is not known before. */}
+                                <Button disabled={sessionPending} onClick={() => handleChat(bot)} size="sm" type="button" variant="outline">
                                     {t`Chat`}
                                 </Button>
                                 <Button

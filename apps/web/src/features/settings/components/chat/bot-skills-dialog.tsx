@@ -109,7 +109,11 @@ const BotSkillsForm: FC<BotSkillsDialogProps & { bot: BotSkillsTarget; onSavingC
         staleTime: 0,
     });
     const projectList = useTaskProjects(bot.homeProjectId ?? "");
+    const activeOrganizationId = session?.session.activeOrganizationId ?? undefined;
     const projects = [...new Map([...projectList.readableProjects, ...projectList.projects].map((project) => [project._id, project])).values()];
+    const picked = projects.find((project) => project._id === homeProject);
+    // A chat is filed in an organization's project only when it starts in that organization (`chat/functions.ts#createThread`).
+    const elsewhere = Boolean(picked?.organizationId) && picked?.organizationId !== activeOrganizationId;
     const stored = new Set(bot.skillSelection?.include);
     const storedExcluded = new Set(bot.skillSelection?.exclude);
     // A skill the user has added: their own, an installed one, or a shared one they turned on. Only those can join a bot's set.
@@ -310,6 +314,12 @@ const BotSkillsForm: FC<BotSkillsDialogProps & { bot: BotSkillsTarget; onSavingC
                         <Button disabled={projectList.isLoadingMore} onClick={projectList.loadMore} size="sm" type="button" variant="outline">
                             {t`Load more`}
                         </Button>
+                    )}
+                    <p className="sr-only" role="status">
+                        {projectList.isLoadingMore && t`Loading more projects…`}
+                    </p>
+                    {elsewhere && (
+                        <p className="text-muted-foreground text-xs">{t`This project belongs to another organization: only chats with this bot started there use it.`}</p>
                     )}
                     <p className="text-muted-foreground text-xs">{t`A new chat with this bot starts in this project, unless you pick another one.`}</p>
                 </div>
