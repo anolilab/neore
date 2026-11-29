@@ -32,18 +32,26 @@ export interface LearnedDraft {
 
 export type LearnedSaveOutcome = { id: Id<"learnedSkills">; kind: "added" | "updated" } | { kind: "dropped"; reason: "locked" | "scrubbed" } | { kind: "full" };
 
+/** Invisible format characters (zero-width spaces and joiners, soft hyphens): one inside a token would hide it from redaction. */
+const INVISIBLE_RE = /\p{Cf}/gu;
+
+/** A redaction marker the cut to length left open (`«reda`), which would read as a label with nothing after it. */
+const OPEN_MARKER_RE = /«[^»]*$/u;
+
 /**
- * A field as it may be stored: secrets redacted, cut to its length. `null` when nothing would be left but a secret, or when
- * it names a health condition, which a procedure never keeps.
+ * A field as it may be stored: invisible characters dropped, secrets redacted, cut to its length. `null` when nothing
+ * would be left but a secret, or when it names a health condition, which a procedure never keeps.
  */
 export const scrubLearnedText = (text: string, max: number): string | null => {
-    const redacted = redactMemoryText(text.trim());
+    const redacted = redactMemoryText(text.replaceAll(INVISIBLE_RE, "").trim());
 
     if (redacted === null || redacted.trim() === "" || mentionsHealth(redacted)) {
         return null;
     }
 
-    return redacted.slice(0, max).trim();
+    const cut = redacted.slice(0, max).replace(OPEN_MARKER_RE, "").trim();
+
+    return cut === "" ? null : cut;
 };
 
 /** The three fields scrubbed, or `null` when any one of them may not be kept. */
@@ -96,7 +104,17 @@ const pruneArchived = async (ctx: MutationCtx, userId: string): Promise<void> =>
         .order("desc")
         .take(LEARNED_LIMITS.archivedPerUser + 10);
 
-    for (const row of archived.slice(LEARNED_LIMITS.archivedPerUser)) {
+    const excess = archived.length - LEARNED_LIMITS.archivedPerUser;
+
+    if (excess <= 0) {
+        return;
+    }
+
+    // Every archived row counts, but a locked one, the owner's edited procedure, is never deleted to make room: the oldest
+    // unlocked ones go.
+    const unlocked = archived.filter((row) => row.lockedAt === undefined);
+
+    for (const row of unlocked.slice(-excess)) {
         await ctx.db.delete("learnedSkills", row._id);
     }
 };
@@ -125,7 +143,11 @@ export const saveLearnedSkill = async (ctx: MutationCtx, draft: LearnedDraft, no
     }
 
     const scope = await activeInScope(ctx, draft.userId, draft.botId, draft.projectId);
-    const same = scope.find((row) => procedureLikeness(row, fields) >= SAME_PROCEDURE_LIKENESS);
+    // The most alike of the near copies, so a locked older one never stands in for an unlocked closer one.
+    const same = scope
+        .map((row) => ({ likeness: procedureLikeness(row, fields), row }))
+        .filter((candidate) => candidate.likeness >= SAME_PROCEDURE_LIKENESS)
+        .toSorted((a, b) => b.likeness - a.likeness)[0]?.row;
 
     if (same) {
         if (same.lockedAt !== undefined) {

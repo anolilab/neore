@@ -52,6 +52,16 @@ describe(scrubLearnedText, () => {
         expect(scrubLearnedText(TOKEN, 80)).toBeNull();
         expect(scrubLearnedText("Remind me to take my diabetes medication", 200)).toBeNull();
     });
+
+    it("redacts a token split by an invisible character, and never ends on half a redaction marker", () => {
+        const split = `${TOKEN.slice(0, 10)}\u200B${TOKEN.slice(10)}`;
+
+        expect(scrubLearnedText(`Push with ${split}, then open the pull request and wait for its checks`, 200)).not.toContain(TOKEN.slice(10));
+
+        const cut = scrubLearnedText(`Open the pull request and wait for its checks, then push the release ${TOKEN}`, 76);
+
+        expect(cut).not.toMatch(/«[^»]*$/u);
+    });
 });
 
 describe(procedureLikeness, () => {
@@ -96,6 +106,36 @@ describe(saveLearnedSkill, () => {
         const own = stored.find((row) => row._id === (first as { id: string }).id);
 
         expect(own).toMatchObject({ steps: "1. Tag.\n2. Push.", version: 2 });
+    });
+
+    it("updates the most alike of two near copies, even when the older one is locked", async () => {
+        const older = await save(await draft("Release the web app to staging"), 1000);
+        const source = (await draft("x")).source;
+        // Written past the save's own near-copy check, as two rows saved before they read alike would be.
+        const closer = await run(async (ctx) => {
+            const id = await ctx.db.insert("learnedSkills", {
+                createdAt: 2000,
+                lastUsedAt: 2000,
+                source,
+                status: "active",
+                steps: "s",
+                title: "Release the web app today",
+                updatedAt: 2000,
+                useCount: 0,
+                userId: USER,
+                version: 1,
+                whenToUse: "When asked to release the web app",
+            });
+
+            return { id };
+        });
+
+        await run(async (ctx) => await ctx.db.patch("learnedSkills", (older as { id: string }).id, { lockedAt: 1 }));
+
+        await expect(save(await draft("Release the web app today", { whenToUse: "When asked to release the web app" }), 3000)).resolves.toEqual({
+            id: (closer as { id: string }).id,
+            kind: "updated",
+        });
     });
 
     it("archives the least recently used unlocked procedure of a full scope, and saves nothing when all are locked", async () => {
@@ -158,6 +198,39 @@ describe(saveLearnedSkill, () => {
         expect(archived).toHaveLength(LEARNED_LIMITS.archivedPerUser);
         // The oldest archived row made room for the one the cap pushed out.
         expect(archived.some((row) => row.title === "archived 0")).toBe(false);
+    });
+
+    it("never deletes a locked archived procedure to make room", async () => {
+        const thread = await threadId();
+
+        await run(async (ctx) => {
+            for (let index = 0; index < LEARNED_LIMITS.archivedPerUser; index += 1) {
+                await ctx.db.insert("learnedSkills", {
+                    archivedReason: "owner",
+                    createdAt: 0,
+                    lastUsedAt: index,
+                    source: { at: 0, threadId: thread },
+                    status: "archived",
+                    steps: "s",
+                    title: `archived ${index}`,
+                    updatedAt: 0,
+                    useCount: 0,
+                    userId: USER,
+                    version: 1,
+                    whenToUse: "w",
+                    ...(index === 0 && { lockedAt: 1 }),
+                });
+            }
+        });
+
+        for (let index = 0; index <= LEARNED_LIMITS.activePerScope; index += 1) {
+            await save(await draft(`Entry${index} mark${index}`), 10_000 + index);
+        }
+
+        const stored = await rows();
+
+        expect(stored.some((row) => row.title === "archived 0")).toBe(true);
+        expect(stored.some((row) => row.title === "archived 1")).toBe(false);
     });
 });
 

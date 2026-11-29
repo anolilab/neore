@@ -10,8 +10,8 @@
     - a draft alike an active procedure of its scope (word overlap ≥ `SAME_PROCEDURE_LIKENESS`) updates it, unless that one
       is locked, and then nothing is written;
     - the caps are `LEARNED_LIMITS`: 20 active per scope and 200 per user. Past one, the least recently used unlocked
-      procedure is archived (`evicted`); when every one is locked nothing is saved (`full`). The archive keeps 100, oldest
-      deleted first.
+      procedure is archived (`evicted`); when every one is locked nothing is saved (`full`). The archive keeps 100,
+      oldest unlocked deleted first. Text loses invisible characters before redaction; a near copy updates the most alike.
 - Opt-in: `userSettings.learnedSkillsEnabled`, absent = off, and memory must be on too. Turning it off stops capture
   and keeps the rows. They are erased with the account (`gdpr.ts`) and exported (`collectLearnedSkillsForExport`).
 - **A bot's skill set** (`bots/skill-selection.ts`) is applied by `resolveSkillsForRun`; the rules are in
