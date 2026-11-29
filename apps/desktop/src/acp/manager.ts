@@ -296,6 +296,7 @@ export class AcpManager {
                         cancelGraceMs: this.options.cancelGraceMs,
                         folder: plan.cwd,
                         folderIsRemote: this.options.folderIsRemote,
+                        forkSourceBusy: (source) => this.sourceTakingTurn(agentKey, source),
                         gate: this.options.gate ?? declineGate,
                         lifecycle:
                             hooks === undefined
@@ -628,6 +629,24 @@ export class AcpManager {
     public retire(): void {
         this.refuse();
         this.killAll();
+    }
+
+    /**
+     * Whether a live session of this agent holds the agent's own session `source` and is taking a turn (or has one queued). A session still
+     * opening has no agent session id yet (empty), which matches nothing.
+     */
+    private sourceTakingTurn(agentKey: string, source: string): boolean {
+        if (source === "") {
+            return false;
+        }
+
+        for (const session of this.sessions.values()) {
+            if (session.agentKey === agentKey && session.nativeSessionId === source && session.summary().status === "busy") {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private refuseHeld(agentKey: string): void {

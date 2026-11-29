@@ -167,6 +167,13 @@ export interface SessionOptions {
      * and the backend is told why (`fork` on the session it hears opened). The source session is never written to.
      */
     forkSessionId?: string;
+
+    /**
+     * Whether the agent session being forked is taking a turn on this computer right now (a prompt typed here, or a hook's, that the backend
+     * has not heard of when it checked the source). Forking it would carry a turn into the new session that the copied chat does not show,
+     * so no fork is asked for and the session opens fresh, handed the copied history.
+     */
+    forkSourceBusy?: (sourceSessionId: string) => boolean;
     gate: PermissionGate;
     /** What the backend shows for this session (labels only). With `observer`, opening the session makes its thread. */
     hostInfo?: HostSessionInfo;
@@ -661,6 +668,16 @@ export class AgentSession {
         return this.status === "ended" ? undefined : this.options.process.pid;
     }
 
+    /** The agent's own id of the session; empty until it has opened. */
+    public get nativeSessionId(): string {
+        return this.agentSessionId;
+    }
+
+    /** The agent this session runs. */
+    public get agentKey(): string {
+        return this.options.agentKey;
+    }
+
     /** The thread a session the backend started runs in; `undefined` for one started on this computer. */
     public get threadId(): string | undefined {
         return this.options.threadId;
@@ -855,8 +872,11 @@ export class AgentSession {
     private async forkAgentSession(source: string): Promise<string> {
         const { folder, startupTimeoutMs } = this.options;
 
-        // No `session/fork` frame goes to an agent that did not say it forks them.
-        if (isAvailable(capabilityOf(this.report, "sessions.fork"))) {
+        // No `session/fork` frame goes to an agent that did not say it forks them, nor while the source is in the middle of a turn: that turn
+        // would be in the fork's agent session and not in the chat copied for it, which the backend could not have seen when it began the fork.
+        if (this.options.forkSourceBusy?.(source) === true) {
+            this.fork = { forked: false, reason: "fork_failed" };
+        } else if (isAvailable(capabilityOf(this.report, "sessions.fork"))) {
             try {
                 const forked = await forkSession(this.connection, source, folder);
 
