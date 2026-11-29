@@ -476,9 +476,9 @@ const retrieveMemories = async (
     }
 
     try {
-        // A turn in a thread someone shared runs on THEIR shard, and this user's
-        // memories live on their own — read there (`servesUser`). Only the
-        // caller's own memories, for the caller's own turn: no wider access.
+        // Only the caller's own memories, read on their own shard (`servesUser`). A
+        // collaborator's turn on the owner's shard never gets here: memory is read
+        // only in a chat that is the caller's alone (`memoryAllowedInChat`).
         //
         // The same question twice in a minute (a regenerate, a retry) is answered
         // from a 60 s cache. A memory deleted in that minute can still reach one
@@ -515,6 +515,20 @@ const retrieveMemories = async (
         streamLogger.warn("[AgentRun] Memory retrieval failed:", error);
 
         return { memories: [], refs: [] };
+    }
+};
+
+/**
+ * Whether a run in `threadId` may read `userId`'s memory: only in a chat that is theirs alone (`getMemoryChatRefusal`; a
+ * locked chat is). A failed check reads none, and the run goes on without memory.
+ */
+export const memoryAllowedInChat = async (ctx: Pick<ActionCtx, "runQuery">, threadId: string, userId: string): Promise<boolean> => {
+    try {
+        return (await ctx.runQuery(internal.chat.memory_chat.getMemoryChatRefusal, { now: Date.now(), threadId: threadId as Id<"threads">, userId })) === null;
+    } catch (error) {
+        streamLogger.warn("[AgentRun] Memory chat check failed, reading no memory:", error);
+
+        return false;
     }
 };
 
@@ -608,7 +622,12 @@ export const loadRunContext = async (
                 return undefined;
             }
 
-            const memoryBot = await botPromise;
+            // Memory reaches the model only in a chat that is the user's alone: checked once per run, beside the bot read.
+            const [allowed, memoryBot] = await Promise.all([memoryAllowedInChat(ctx, threadId, userId), botPromise]);
+
+            if (!allowed) {
+                return undefined;
+            }
 
             return await retrieveMemories(ctx, userId, retrievalText, memoryBot?.botId, loaded.timezone);
         }),

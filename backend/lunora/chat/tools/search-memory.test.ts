@@ -1,5 +1,6 @@
 /**
- * The search_memory tool: what it hands the model for the memories the search found.
+ * The search_memory tool: what it hands the model for the memories the search found, and that it searches only in a chat
+ * that is the owner's alone (`memory-chat.ts`).
  */
 import { describe, expect, it, vi } from "vitest";
 
@@ -17,16 +18,35 @@ const run = (context: unknown, query = "what does the user drink") =>
         {},
     );
 
-const contextWith = (timeZone: () => Promise<string | null>) => {
+const NOT_SEARCHED = /not searched/u;
+
+const modelText = (output: unknown): string =>
+    (searchMemoryTool as unknown as { toModelOutput: (options: { output: unknown }) => { value: string } }).toModelOutput.call(
+        { ...searchMemoryTool, ctx: {} },
+        { output },
+    ).value;
+
+/** A run in `thread-1`, whose chat check answers `refusal` (`null`: the owner's alone). */
+const contextWith = (timeZone: () => Promise<string | null>, refusal: string | null = null) => {
     return {
         runAction: vi.fn(async () => FOUND),
         runQuery: vi.fn(async (reference: unknown) => {
-            if (reference === internal.memory.functions.getUserTimeZone) {
-                return await timeZone();
+            switch (reference) {
+                case internal.agent.threads.getThreadInternal: {
+                    return { _id: "thread-1", userId: "user-1" };
+                }
+                case internal.chat.memory_chat.getMemoryChatRefusal: {
+                    return refusal;
+                }
+                case internal.memory.functions.getUserTimeZone: {
+                    return await timeZone();
+                }
+                default: {
+                    throw new Error("unexpected query");
+                }
             }
-
-            throw new Error("unexpected query");
         }),
+        threadId: "thread-1",
         userId: "user-1",
     };
 };
@@ -43,7 +63,7 @@ describe("search_memory", () => {
 
         await run(context, "what did I drink last week");
 
-        expect(context.runQuery).toHaveBeenCalledTimes(1);
+        expect(context.runQuery.mock.calls.filter(([reference]) => reference === internal.memory.functions.getUserTimeZone)).toHaveLength(1);
         expect(context.runAction).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ timeZone: "Pacific/Auckland" }));
         await run(context);
         expect(context.runAction).toHaveBeenLastCalledWith(expect.anything(), expect.not.objectContaining({ timeZone: expect.anything() }));
@@ -63,5 +83,32 @@ describe("search_memory", () => {
         } finally {
             warn.mockRestore();
         }
+    });
+
+    it("checks the chat before it searches, and searches a chat the check allows", async () => {
+        const context = contextWith(async () => "UTC");
+
+        await expect(run(context)).resolves.toStrictEqual({ memories: [expect.objectContaining({ memory: "Likes tea" })] });
+        expect(context.runQuery).toHaveBeenCalledWith(internal.chat.memory_chat.getMemoryChatRefusal, {
+            now: expect.any(Number),
+            threadId: "thread-1",
+            userId: "user-1",
+        });
+    });
+
+    it.each(["not_private", "background_run"])("refuses with %s and searches nothing in a chat that is not the owner's alone", async (refusal) => {
+        const context = contextWith(async () => "UTC", refusal);
+        const output = await run(context);
+
+        expect(output).toStrictEqual({ memories: [], unavailable: refusal });
+        expect(context.runAction).not.toHaveBeenCalled();
+        expect(modelText(output)).toMatch(NOT_SEARCHED);
+    });
+
+    it("refuses with no chat to check", async () => {
+        const context = { ...contextWith(async () => "UTC"), threadId: undefined };
+
+        await expect(run(context)).resolves.toStrictEqual({ memories: [], unavailable: "not_private" });
+        expect(context.runAction).not.toHaveBeenCalled();
     });
 });

@@ -12,7 +12,8 @@ import { internal } from "../../_generated/internal";
  * rather than always injected wholesale into every prompt.
  *
  * Usage: The model calls this tool when the current topic likely has
- * relevant context in memory that wasn't auto-injected at startup.
+ * relevant context in memory that wasn't auto-injected at startup. It answers only in a chat that is the user's alone,
+ * as the injected block (`chat/memory-chat.ts`), and the step save checks the chat again (`private-tool-results.ts`).
  */
 import type { ToolCtx as ToolContext } from "../../agent/client";
 import { createTool } from "../../agent/client";
@@ -33,6 +34,13 @@ type FoundMemory = {
     memory: string;
     /** The last day it holds. */
     validUntil: string | null;
+};
+
+type SearchMemoryOutput = { memories: FoundMemory[]; unavailable?: "background_run" | "not_private" };
+
+const UNAVAILABLE_NOTES: Record<NonNullable<SearchMemoryOutput["unavailable"]>, string> = {
+    background_run: "Memory is not searched in a sub-agent's or worker's chat: its answer is posted where others may read it.",
+    not_private: "Memory is not searched in a chat other people can read.",
 };
 
 const eventDays = (start: string | undefined, end: string | undefined): string | null => {
@@ -59,30 +67,35 @@ export const readTimeZone = async (context: ToolContext, userId: string, onUserS
     }
 };
 
-const searchMemoryTool = createTool<{ limit?: number; query: string }, { memories: FoundMemory[] }, ToolContext>({
+const searchMemoryTool = createTool<{ limit?: number; query: string }, SearchMemoryOutput, ToolContext>({
     description:
         "Search your memory about the user for context relevant to the current topic. " +
         "Use this when you need to recall past preferences, projects, skills, or corrections " +
         "that may not have been automatically provided in the conversation context.",
     execute: async (context, { limit = 5, query }) => {
-        if (!context.userId) {
-            return { memories: [] };
+        // The run's chat lives on its owner's shard: a collaborator's run there is not the caller's own chat.
+        if (!context.userId || !context.threadId || !servesUser(context.userId)) {
+            return { memories: [], unavailable: "not_private" };
         }
 
+        const threadId = context.threadId as Id<"threads">;
+
         try {
-            // In a thread shared with them, this user's memories are on their own
-            // shard, not the owner's this turn runs on (`servesUser`).
-            // On a bot thread the bot's memories are searched too. A collaborator's own memories never
-            // carry the owner's bot id, so this adds nothing for them.
-            const thread = context.threadId
-                ? await context.runQuery(internal.agent.threads.getThreadInternal, { threadId: context.threadId as Id<"threads"> })
-                : null;
+            // Only in a chat that is the user's alone, as the injected block (`getMemoryChatRefusal`); a failed check
+            // searches nothing.
+            const refused = await context.runQuery(internal.chat.memory_chat.getMemoryChatRefusal, { now: Date.now(), threadId, userId: context.userId });
+
+            if (refused !== null) {
+                return { memories: [], unavailable: refused };
+            }
+
+            // On a bot thread the bot's memories are searched too.
+            const thread = await context.runQuery(internal.agent.threads.getThreadInternal, { threadId });
             // A deleted bot's memories are not searched: the bot must still be the caller's.
             const bot = thread?.botId ? await context.runQuery(internal.bots.functions.getBotForRun, { botId: thread.botId, userId: context.userId }) : null;
             // A search of its own: a lower relevance floor than the injection's and the tool's own `limit`, so it
             // finds what the 8 injected memories left out.
-            const onUserShard = servesUser(context.userId);
-            const timeZoneRead = readTimeZone(context, context.userId, onUserShard);
+            const timeZoneRead = readTimeZone(context, context.userId, true);
             // A search naming a time ("last week") reads it on the user's day: the one zone read serves both, so the
             // search waits for it then, and runs beside it otherwise.
             const memoryArgs = {
@@ -93,10 +106,7 @@ const searchMemoryTool = createTool<{ limit?: number; query: string }, { memorie
                 ...(readTimePhrase(query) !== undefined && { timeZone: await timeZoneRead }),
                 userId: context.userId,
             };
-            const search = onUserShard
-                ? context.runAction(internal.memory.retrieve.retrieveRelevantMemories, memoryArgs)
-                : callOnShard(internal.memory.retrieve.retrieveRelevantMemories, memoryArgs, { shardKey: context.userId });
-            const [memories, timeZone] = await Promise.all([search, timeZoneRead]);
+            const [memories, timeZone] = await Promise.all([context.runAction(internal.memory.retrieve.retrieveRelevantMemories, memoryArgs), timeZoneRead]);
 
             return {
                 memories: memories.map((m) => {
@@ -124,7 +134,8 @@ const searchMemoryTool = createTool<{ limit?: number; query: string }, { memorie
             .max(2000)
             .meta({ description: "Natural language query describing what to search for, e.g. 'user programming preferences' or 'user current projects'" }),
     }),
-    toModelOutput: (_context, { output }) => toonEncodeOutput(output),
+    toModelOutput: (_context, { output }) =>
+        toonEncodeOutput(output.unavailable === undefined ? output : { memories: output.memories, note: UNAVAILABLE_NOTES[output.unavailable] }),
 });
 
 export default searchMemoryTool;

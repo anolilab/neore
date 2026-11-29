@@ -196,3 +196,23 @@ What `backend/lunora/chat/AGENTS.md` states as the rule, in detail:
   `thread-category` claim. A kept answer is written before any model is resolved; an unanswered claim is taken over after
   `CATEGORY_LEASE_MS`; a delivery that finds it in flight fails for the scheduler's retry; only a failed call releases it.
 - A goal `startGoal` refused after the save is recorded on the claim: every resend gets that 400, and it is never resumed.
+
+## Memory in a chat that is not the owner's alone
+
+- Memory reaches a run in two ways: the block in the system prompt (`loadRunContext`, and `runHeadlessAgent` for a trigger)
+  and the `searchMemory` tool. Both read it only where `chat/memory-chat.ts#getMemoryChatRefusal` allows the chat. That is
+  `pastChatsRefusal`, the check past-chat search uses, so the two agree on what "the owner's alone" means: not shared (an
+  expired grant does not count; grants read on the primary), public, a group, a messenger conversation, someone else's chat
+  (a collaborator's turn), or a sub-agent's or worker's chat (`background_run`). A locked chat passes: it is still the
+  owner's alone. Unlike `searchPastChats`, `searchMemory` does not refuse every headless run: a trigger or task runs on a new
+  chat of the owner's.
+- The check runs once per run, before retrieval, beside the bot read. A failed check reads no memory and the run goes on.
+  Skipping retrieval also leaves `retrievedMemories`, the `memories` system-context kind and `untrustedContext` empty. A
+  headless run on a new thread is not checked (the thread is the owner's alone); one that continues a thread is.
+- The step save checks the chat again for a `searchMemory` result (`BUILTIN_TOOLS_PRIVATE_CHAT_ONLY`, rule `pastChats`): a
+  chat shared between the search and the save stores the refusal and an empty query.
+- Not covered: an approval continuation replays the system prompt its snapshot saved, memory block included, even when the
+  chat was shared during the pause; so does the rest of a run that is in flight when the chat is shared. Results saved before
+  the chat was shared stay in its transcript. A guest link grants no read of the chat, so the check does not count one.
+- Extraction is unchanged (`mayExtractMemory`): a turn mines only its speaker's own typed prompt, into the speaker's own
+  memory on their shard; a locked chat or a guest's note is never mined.

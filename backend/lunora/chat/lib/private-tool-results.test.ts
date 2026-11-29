@@ -39,6 +39,8 @@ const OTHER = "user-other";
 const PRIVATE_WORDS = "Lisbon apartment near Alfama";
 /** Any memory text the remember and forget results below carry. */
 const MEMORY_TEXT = /Lisbon|Berlin|owns a cat/u;
+/** The memory a `searchMemory` result found and the query that asked for it. */
+const MEMORY_SEARCH_TEXT = /Lisbon|where does/u;
 /** The past-chat words and the query that could repeat them. */
 const SEARCH_TEXT = /Lisbon|Alfama/u;
 
@@ -146,16 +148,44 @@ describe("private-chat-only tool results at save time", () => {
         try {
             const threadId = await setUp(harness);
             const found = await searchNow(harness, threadId);
-            const memories = { memories: [{ category: "context", memory: "User rents in Lisbon" }] };
+            const page = { results: [{ title: "Lisbon guide", url: "https://example.com" }] };
 
             await harness.run(async (ctx: any) => await shareWithOther(ctx, threadId));
 
-            const stored = await saveToolRow(harness, threadId, [resultPart("searchPastChats", found), resultPart("searchMemory", memories)]);
+            const stored = await saveToolRow(harness, threadId, [resultPart("searchPastChats", found), resultPart("webSearch", page)]);
 
             expect(stored.map((part) => [part.toolName, part.output.value])).toStrictEqual([
                 ["searchPastChats", { hits: [], unavailable: "not_private" }],
-                ["searchMemory", memories],
+                ["webSearch", page],
             ]);
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("keeps searchMemory's result in a private or locked chat, and withholds it and its query once the chat was shared after the search", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            const memories = { memories: [{ category: "context", memory: "User rents in Lisbon" }] };
+            const found = { ...resultPart("searchMemory", memories), input: { query: "where does the user live" } };
+            const threadId = await setUp(harness);
+            const kept = await saveToolRow(harness, threadId, [found]);
+
+            expect(kept[0]).toMatchObject({ input: { query: "where does the user live" }, output: { value: memories } });
+
+            const lockedId = await setUp(harness, { lockedAt: Date.now() });
+            const locked = await saveToolRow(harness, lockedId, [found]);
+
+            expect(locked[0]).toMatchObject({ input: { query: "where does the user live" }, output: { value: memories } });
+
+            // Shared between the tool's own check and the save.
+            await harness.run(async (ctx: any) => await shareWithOther(ctx, threadId));
+
+            const shared = await saveToolRow(harness, threadId, [{ ...found, toolCallId: "call-2" }]);
+
+            expect(shared[0]).toMatchObject({ input: { query: "" }, output: { value: { memories: [], unavailable: "not_private" } } });
+            expect(JSON.stringify(shared)).not.toMatch(MEMORY_SEARCH_TEXT);
         } finally {
             harness.close();
         }
