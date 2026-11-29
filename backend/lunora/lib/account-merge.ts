@@ -103,7 +103,7 @@ import { patchRow } from "./patch";
 import { deleteShardRoute, setShardRoute } from "./shard-routes";
 import { SEARCH_INTERNAL_FIELDS } from "../agent/thread-search-plan";
 import { countUserTurns } from "../agent/thread-search-triggers";
-import { DROPPED_DIGEST_SUMMARY } from "../memory/reflection-logic";
+import { digestAfterRemoval, type DigestSources } from "../memory/reflection-logic";
 import { copyMergedRunWebhooks } from "../run-webhooks/table-writes";
 import { copyMergedMcpEvents, deleteMcpEventsOfThread, storedThreadOf } from "../public-api/events-log";
 import { runAfterOnShard } from "./shard-scheduler";
@@ -1429,24 +1429,44 @@ const stoppedForErasure = async (ctx: Pick<MutationCtx, "db">, from: string, to:
 /**
  * A guest digest without its entries for memories this shard does not hold: the account deleted them, or the merge did not
  * copy them (an older version of a deleted memory). The memories are copied before the digests, so by now each one is here or
- * gone, and a repeat of the page leaves the same entries out. A digest that lost one loses its summary, which may quote it;
- * one that lost them all is `null`, not copied, as a delete removes a digest whose entries all went.
+ * gone, and a repeat of the page leaves the same entries out. The rule is every delete's (`digestAfterRemoval`): the summary
+ * goes when an entry went or one of its `sourceIds` is gone. A guest digest saved before its sources were stored cannot show
+ * what its summary quotes, and the merge's own cleanup has already run by now, so it is copied without its summary. One
+ * whose entries all went is `null`, not copied. `present` caches the lookups across the page.
  */
-const withoutGoneMemories = async (ctx: Pick<MutationCtx, "db">, digest: Record<string, unknown>): Promise<Record<string, unknown> | null> => {
-    const learned = (digest["learned"] as { memoryId: string }[] | undefined) ?? [];
-    const kept: typeof learned = [];
+const withoutGoneMemories = async (
+    ctx: Pick<MutationCtx, "db">,
+    digest: Record<string, unknown>,
+    present: Map<string, boolean>,
+): Promise<Record<string, unknown> | null> => {
+    const sourceIds = digest["sourceIds"] as string[] | undefined;
+    const sources: DigestSources = {
+        learned: (digest["learned"] as { memoryId: string }[] | undefined) ?? [],
+        summary: digest["summary"] as string,
+        ...(sourceIds !== undefined && { sourceIds }),
+    };
+    const gone = new Set<string>();
 
-    for (const entry of learned) {
-        if ((await ctx.db.get("memories", entry.memoryId as Id<"memories">)) !== null) {
-            kept.push(entry);
+    for (const id of [...sources.learned.map((entry) => entry.memoryId), ...(sources.sourceIds ?? [])]) {
+        let here = present.get(id);
+
+        if (here === undefined) {
+            here = (await ctx.db.get("memories", id as Id<"memories">)) !== null;
+            present.set(id, here);
+        }
+
+        if (!here) {
+            gone.add(id);
         }
     }
 
-    if (kept.length === learned.length) {
-        return digest;
+    const next = digestAfterRemoval(sources, gone, true);
+
+    if (next === "delete") {
+        return null;
     }
 
-    return kept.length === 0 ? null : { ...digest, learned: kept, summary: DROPPED_DIGEST_SUMMARY };
+    return next === "keep" ? digest : { ...digest, ...next };
 };
 
 /**
@@ -1596,6 +1616,8 @@ export const importShardRows = internalMutation
         // Memory cleanup this page leaves, recorded once after it (`recordMergedMemoryCleanups`): the work runs in writes of its own.
         const uncopiedMemories: string[] = [];
         const droppedVectors: { embeddingId: string; memoryId: string }[] = [];
+        // Whether a memory is on this shard, for the page's digests (`withoutGoneMemories`).
+        const presentMemories = new Map<string, boolean>();
 
         for (const row of rows) {
             const id = row._id as string;
@@ -1613,7 +1635,7 @@ export const importShardRows = internalMutation
             if (retiredVector !== undefined) {
                 reowned = Object.fromEntries(Object.entries(reowned).filter(([field]) => field !== "embeddingId"));
             } else if (args.table === "memoryDigests") {
-                filteredDigest = await withoutGoneMemories(ctx, reowned);
+                filteredDigest = await withoutGoneMemories(ctx, reowned, presentMemories);
                 reowned = filteredDigest ?? reowned;
             }
 

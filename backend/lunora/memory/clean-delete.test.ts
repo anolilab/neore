@@ -430,7 +430,7 @@ describe("deleting a memory", () => {
         await asOwner().mutation(deleteMemory as never, { memoryId: newest } as never);
 
         // A digest the reflection saves after the delete, before the rest of the chain is erased.
-        const fresh = await insertDigest([], "Learned that you like jasmine tea.", START + 1000);
+        const fresh = await insertDigest([], "Learned that you like jasmine tea.", START + 1000, []);
 
         vi.setSystemTime(START + 60_000);
         await runCleanup(continuationJobs()[0]?.args);
@@ -471,8 +471,11 @@ describe("deleting a memory", () => {
             ],
             "Learned version 2.",
             START + 1000,
+            [versions[2]!, unrelated],
         );
-        const other = await insertDigest([{ memory: "likes hiking", memoryId: unrelated, type: "preference" }], "Learned that you like hiking.", START + 2000);
+        const other = await insertDigest([{ memory: "likes hiking", memoryId: unrelated, type: "preference" }], "Learned that you like hiking.", START + 2000, [
+            unrelated,
+        ]);
 
         vi.setSystemTime(START + 60_000);
         await runCleanup(continuationJobs()[0]?.args);
@@ -485,6 +488,57 @@ describe("deleting a memory", () => {
         expect(quoted?.learned).toStrictEqual([{ memory: "likes hiking", memoryId: unrelated, type: "preference" }]);
         expect(quoted?.summary).not.toBe("Learned version 2.");
         expect(kept?.summary).toBe("Learned that you like hiking.");
+    });
+
+    /**
+     * Deletes the newest of 106 versions, so versions 0 to 4 wait for the next step, saves the digests `digests` writes
+     * meanwhile, and runs that step. A digest saved after the delete began is pruned only by the follow-up's own pass.
+     */
+    const deleteWithDigestsMidChain = async (
+        digests: (versions: Id<"memories">[], hiking: { memory: string; memoryId: string; type: string }[]) => Promise<Id<"memoryDigests">[]>,
+    ) => {
+        const START = 1_800_000_000_000;
+
+        vi.useFakeTimers({ now: START, toFake: ["Date"] });
+
+        const origin = await seed("version 0");
+        const versions = [origin.memoryId];
+
+        for (let index = 1; index <= 105; index += 1) {
+            versions.push(await supersede(versions.at(-1)!, `version ${index}`));
+        }
+
+        const { memoryId: unrelated } = await seed("likes hiking");
+        const hiking = [{ memory: "likes hiking", memoryId: unrelated, type: "preference" }];
+
+        await asOwner().mutation(deleteMemory as never, { memoryId: versions.at(-1) } as never);
+
+        const ids = await digests(versions, hiking);
+
+        vi.setSystemTime(START + 60_000);
+        await runCleanup(continuationJobs()[0]?.args);
+
+        return { hiking, rows: await Promise.all(ids.map(async (id) => await run(async (ctx) => await ctx.db.get("memoryDigests", id)))) };
+    };
+
+    it("drops the summary of a digest saved mid-chain that was written from a row a later step deletes, without listing it", async () => {
+        const { hiking, rows } = await deleteWithDigestsMidChain(async (versions, entries) => [
+            // A merge put version 2 in this summary without listing it.
+            await insertDigest(entries, "Merged version 2 into your hiking notes.", 1_800_000_001_000, [versions[2]!, entries[0]!.memoryId]),
+        ]);
+
+        expect(rows[0]?.learned).toStrictEqual(hiking);
+        expect(rows[0]?.summary).toBe("");
+    });
+
+    it("drops the summary of a digest saved mid-chain without its sources, though it lists none of the deleted rows", async () => {
+        const { hiking, rows } = await deleteWithDigestsMidChain(async (_versions, entries) => [
+            await insertDigest(entries, "Learned that you like hiking.", 1_800_000_001_000),
+        ]);
+
+        // No sources to go by: it fails closed.
+        expect(rows[0]?.learned).toStrictEqual(hiking);
+        expect(rows[0]?.summary).toBe("");
     });
 });
 
@@ -728,8 +782,20 @@ describe("clearing all memories", () => {
 
 const STATS = { contradictionsResolved: 0, decayed: 0, merged: 0, newMemories: 0, promoted: 0, retired: 0 };
 
-const insertDigest = async (learned: { memory: string; memoryId: string; type: string }[], summary: string, createdAt: number) =>
-    await run(async (ctx) => await ctx.db.insert("memoryDigests", { createdAt, learned, localDay: "2026-09-24", stats: STATS, summary, userId: OWNER }));
+/** A stored digest; `sourceIds` absent is one saved before its sources were stored. */
+const insertDigest = async (learned: { memory: string; memoryId: string; type: string }[], summary: string, createdAt: number, sourceIds?: string[]) =>
+    await run(
+        async (ctx) =>
+            await ctx.db.insert("memoryDigests", {
+                createdAt,
+                learned,
+                localDay: "2026-09-24",
+                stats: STATS,
+                summary,
+                userId: OWNER,
+                ...(sourceIds !== undefined && { sourceIds }),
+            }),
+    );
 
 const cleanups = async () => await run(async (ctx) => await ctx.db.query("memoryCleanups").collect());
 const cleanupCount = async () => {
@@ -783,7 +849,27 @@ const seedChain = async (count: number): Promise<{ cleanupId: Id<"memoryCleanups
 const sweep = async () => await run(async (ctx) => await ctx.runMutation(sweepMemoryCleanups as never, {} as never));
 
 describe("a digest summary after a delete", () => {
-    it("drops the summary of every digest of the user, whatever it lists and whenever it was written", async () => {
+    it("keeps the summary of a digest whose sources do not include the deleted memory", async () => {
+        const gone = await seed("likes tea");
+        const other = await seed("owns a bike");
+        const bike = [{ memory: "owns a bike", memoryId: other.memoryId, type: "preference" }];
+        const unrelated = await insertDigest(bike, "You own a bike.", 1, [other.memoryId]);
+        const quoting = await insertDigest(bike, "Merged your tea notes.", 2, [other.memoryId, gone.memoryId]);
+
+        await asOwner().mutation(deleteMemory as never, { memoryId: gone.memoryId } as never);
+
+        const [unrelatedRow, quotingRow] = await Promise.all([
+            run(async (ctx) => await ctx.db.get("memoryDigests", unrelated)),
+            run(async (ctx) => await ctx.db.get("memoryDigests", quoting)),
+        ]);
+
+        expect(unrelatedRow?.summary).toBe("You own a bike.");
+        // Listed nowhere, but written from it.
+        expect(quotingRow?.summary).toBe("");
+        expect(quotingRow?.learned).toStrictEqual(bike);
+    });
+
+    it("drops the summary of every digest saved without its sources, whatever it lists and whenever it was written", async () => {
         const unrelated = await insertDigest([], "Learned that you drink coffee.", 1);
         const first = await seed("likes tea");
         const second = await supersede(first.memoryId, "likes green tea");
@@ -988,6 +1074,36 @@ describe("saving a digest while a memory is deleted", () => {
         const [digest] = await run(async (ctx) => await ctx.db.query("memoryDigests").collect());
 
         expect(digest?.summary).toBe("You own a bike.");
+    });
+
+    it("stores the sources the summary was written from, and none past the check's cap", async () => {
+        const kept = await seed("owns a bike");
+        const save = async (sourceIds: string[], localDay: string) =>
+            await run(
+                async (ctx) =>
+                    await ctx.runMutation(
+                        saveMemoryDigest as never,
+                        {
+                            learned: [{ memory: "owns a bike", memoryId: kept.memoryId, type: "preference" }],
+                            localDay,
+                            sourceIds,
+                            stats: STATS,
+                            summary: "You own a bike.",
+                            userId: OWNER,
+                        } as never,
+                    ),
+            );
+
+        await save([kept.memoryId], "2026-09-24");
+        // Past the cap the save checks only a part: a stored list would miss the rest, so none is stored.
+        await save([kept.memoryId, ...Array.from({ length: 200 }, (_, index) => `source-${String(index)}`)], "2026-09-25");
+
+        const digests = await run(async (ctx) => await ctx.db.query("memoryDigests").collect());
+        const byDay = new Map(digests.map((digest) => [digest.localDay, digest]));
+
+        expect(byDay.get("2026-09-24")?.sourceIds).toStrictEqual([kept.memoryId]);
+        expect(byDay.get("2026-09-25")).toBeDefined();
+        expect(byDay.get("2026-09-25")?.sourceIds).toBeUndefined();
     });
 });
 

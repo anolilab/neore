@@ -606,7 +606,7 @@ export const saveMemoryDigest = internalMutation
     .mutation(async ({ args: { sourceIds, ...args }, ctx }) => {
         // The run read its memories some time ago: a delete since then must not come back through this write. An entry
         // stays only while its memory still exists, is the user's and is active, checked here in the write that inserts it.
-        // The summary is free text with no pointer to its sources, so a digest that lost an entry is saved without it.
+        // A digest that lost an entry is saved without its summary, which may quote it.
         const learned: typeof args.learned = [];
 
         for (const entry of args.learned) {
@@ -637,7 +637,11 @@ export const saveMemoryDigest = internalMutation
             return null;
         }
 
-        await ctx.db.insert("memoryDigests", { ...args, createdAt: ctx.now, learned, summary: lost ? DROPPED_DIGEST_SUMMARY : args.summary });
+        // The sources are kept so a later delete drops only a summary written from it (`digestAfterRemoval`). A list past the
+        // cap is not stored at all: a cut one would miss a source, and a digest without it fails closed on every delete.
+        const stored = sourceIds !== undefined && sourceIds.length <= SOURCE_CHECK_CAP ? { sourceIds } : {};
+
+        await ctx.db.insert("memoryDigests", { ...args, ...stored, createdAt: ctx.now, learned, summary: lost ? DROPPED_DIGEST_SUMMARY : args.summary });
 
         const older = await ctx.db
             .query("memoryDigests")

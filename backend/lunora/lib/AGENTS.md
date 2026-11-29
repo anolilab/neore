@@ -72,8 +72,8 @@
   during the clear) is taken back only while it matches its import marker; the marker stays. A guest memory that is an older version
   (`supersededBy`) of a copy the account deleted is not copied; its marker is written, and a cleanup record
   takes what was copied of it and its digest entries; a retired memory is copied without its vector
-  (`recordMergedMemoryCleanups`: cheap rows in the import's write, the work in the cleanup jobs). A guest digest, copied after the memories, loses the
-  entries (and the summary) of memories not on the new shard (`withoutGoneMemories`). Trigger- or sync-kept
+  (`recordMergedMemoryCleanups`: cheap rows in the import's write, the work in the cleanup jobs). A guest digest, copied after the memories, is pruned of memories
+  not on the new shard by the delete rule (`withoutGoneMemories`, `digestAfterRemoval`); one without `sourceIds` loses its summary. Trigger- or sync-kept
   fields (`DERIVED_FIELDS`) stay out of digests and keep the new shard's value. A run-cap stop leaves a stop record,
   read before any lease or record. A row the new shard keeps (`kept`) is read past, and the `guest` step then stops
   for good, keeping the guest.

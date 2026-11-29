@@ -6441,9 +6441,10 @@ describe("guest merge: memories the account deleted or retired while the merge c
         expect(await harness.run(async (context: any) => await context.db.get("memoryDigests", digestId))).toBeNull();
     });
 
-    it("copies a guest digest after the memories without the entries of rows it did not copy, and keeps the others' summaries", async () => {
+    it("copies a guest digest after the memories without the entries of rows it did not copy, and keeps only the summaries not written from one", async () => {
         const [keptId, olderId, newerId] = await freshIds(3);
-        const digest = (id: string, learned: string[], summary: string): Row => {
+        // `sources` `null`: a digest saved before its sources were stored.
+        const digest = (id: string, learned: string[], summary: string, sources: string[] | null = learned): Row => {
             return {
                 _id: id,
                 createdAt: 1,
@@ -6451,15 +6452,16 @@ describe("guest merge: memories the account deleted or retired while the merge c
                     return { memory: `fact ${memoryId}`, memoryId, type: "preference" };
                 }),
                 localDay: "2026-11-28",
+                ...(sources !== null && { sourceIds: sources }),
                 stats: { contradictionsResolved: 0, decayed: 0, merged: 0, newMemories: 1, promoted: 0, retired: 0 },
                 summary,
                 userId: "guest",
             };
         };
-        const [quotingId, otherId] = await harness.run(async (context: any) => {
+        const [quotingId, otherId, mergedId, legacyId] = await harness.run(async (context: any) => {
             const made: string[] = [];
 
-            for (let index = 0; index < 2; index += 1) {
+            for (let index = 0; index < 4; index += 1) {
                 made.push(await context.db.insert("memoryDigests", digest("x", [], "x") as never));
             }
 
@@ -6477,27 +6479,40 @@ describe("guest merge: memories the account deleted or retired while the merge c
         // The skip's cleanup record is armed at once, so it runs before the digests arrive.
         await drainCleanups();
 
-        const digests = [digest(quotingId!, [olderId!, keptId!], `Learned fact ${olderId}.`), digest(otherId!, [keptId!], "Learned a kept fact.")];
+        const digests = [
+            digest(quotingId!, [olderId!, keptId!], `Learned fact ${olderId}.`),
+            digest(otherId!, [keptId!], "Learned a kept fact."),
+            // Quotes the older version it does not list: a merge put it in the summary.
+            digest(mergedId!, [keptId!], `Merged fact ${olderId}.`, [keptId!, olderId!]),
+            digest(legacyId!, [keptId!], "Learned a kept fact, long ago.", null),
+        ];
         const copy = (await harness.run(async (context: any) => await asLeaseHolder(context, importShardRows, { rows: digests, table: "memoryDigests" }))) as {
             imported: number;
         };
 
         await drainCleanups();
 
-        const [quoting, other] = await harness.run(
-            async (context: any) => await Promise.all([context.db.get("memoryDigests", quotingId), context.db.get("memoryDigests", otherId)]),
+        const [quoting, other, merged, legacy] = await harness.run(
+            async (context: any) => await Promise.all([quotingId, otherId, mergedId, legacyId].map((id) => context.db.get("memoryDigests", id))),
         );
 
-        expect(copy.imported).toBe(2);
+        expect(copy.imported).toBe(4);
         expect(quoting.learned.map((entry: { memoryId: string }) => entry.memoryId)).toStrictEqual([keptId]);
         expect(quoting.summary).toBe("");
         expect(other.summary).toBe("Learned a kept fact.");
+        // Copied with its sources, so a later delete on the account still knows what it quotes.
+        expect(other.sourceIds).toStrictEqual([keptId]);
+        expect(merged.learned.map((entry: { memoryId: string }) => entry.memoryId)).toStrictEqual([keptId]);
+        expect(merged.summary).toBe("");
+        // No sources to go by: a guest digest saved without them is always copied without its summary.
+        expect(legacy.summary).toBe("");
     });
 
-    it("drops the summary only of an account digest that lists a removed row, through every step of the cleanup", async () => {
+    it("drops the summary only of an account digest written from a removed row, through every step of the cleanup", async () => {
         const OLDER = 150;
         const [rootId, skippedId, ...olderIds] = await freshIds(OLDER + 2);
-        const accountDigest = async (learned: string[], summary: string) =>
+        // `sources` `null`: a digest saved before its sources were stored.
+        const accountDigest = async (learned: string[], summary: string, sources: string[] | null = learned) =>
             (await harness.run(
                 async (context: any) =>
                     await context.db.insert("memoryDigests", {
@@ -6506,6 +6521,7 @@ describe("guest merge: memories the account deleted or retired while the merge c
                             return { memory: `fact ${memoryId}`, memoryId, type: "preference" };
                         }),
                         localDay: "2026-11-28",
+                        ...(sources !== null && { sourceIds: sources }),
                         stats: { contradictionsResolved: 0, decayed: 0, merged: 0, newMemories: 1, promoted: 0, retired: 0 },
                         summary,
                         userId: "user",
@@ -6520,18 +6536,25 @@ describe("guest merge: memories the account deleted or retired while the merge c
 
         const unrelated = await accountDigest([], "Learned that you like hiking.");
         const listing = await accountDigest([olderIds.at(-1)!, rootId!], "Learned an older fact.");
+        // Quotes a copied older version, one the last step removes, without listing it.
+        const quoting = await accountDigest([rootId!], "Merged an older fact.", [rootId!, olderIds.at(-1)!]);
+        const legacy = await accountDigest([rootId!], "Learned a fact, long ago.", null);
 
         await importMemories([guest(skippedId!, rootId)]);
         await drainCleanups();
 
-        const [kept, cleaned] = await harness.run(
-            async (context: any) => await Promise.all([context.db.get("memoryDigests", unrelated), context.db.get("memoryDigests", listing)]),
+        const [kept, cleaned, quoted, failedClosed] = await harness.run(
+            async (context: any) => await Promise.all([unrelated, listing, quoting, legacy].map((id) => context.db.get("memoryDigests", id))),
         );
 
         expect(await existing("memories", olderIds)).toBe(0);
         expect(kept.summary).toBe("Learned that you like hiking.");
         expect(cleaned.learned.map((entry: { memoryId: string }) => entry.memoryId)).toStrictEqual([rootId]);
         expect(cleaned.summary).toBe("");
+        expect(quoted.learned.map((entry: { memoryId: string }) => entry.memoryId)).toStrictEqual([rootId]);
+        expect(quoted.summary).toBe("");
+        // No sources to go by: it fails closed.
+        expect(failedClosed.summary).toBe("");
     });
 
     it("does not copy a guest digest whose every entry names a memory not on the new shard", async () => {

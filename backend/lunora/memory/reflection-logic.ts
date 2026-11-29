@@ -17,11 +17,47 @@ import type { MemoryType } from "./taxonomy";
 
 /**
  * What a digest's generated `summary` becomes once it may quote a memory that is gone. The summary is free text the
- * model wrote from the day's memories, merges and promotions and carries no pointer to the rows it drew on, so it
- * cannot be edited down to what is left: it is cleared (the card then shows its stock line, not the deleted wording),
- * never regenerated in a mutation. The digest's other fields stay.
+ * model wrote from the day's memories, merges and promotions, so it cannot be edited down to what is left: it is
+ * cleared (the card then shows its stock line, not the deleted wording), never regenerated in a mutation. The digest's
+ * other fields stay.
  */
 export const DROPPED_DIGEST_SUMMARY = "";
+
+/** The fields of a stored digest that {@link digestAfterRemoval} reads. */
+export interface DigestSources {
+    learned: ReadonlyArray<{ memoryId: string }>;
+    /** The memories the summary was written from; absent on a digest saved before they were stored. */
+    sourceIds?: ReadonlyArray<string>;
+    summary: string;
+}
+
+/**
+ * What one digest becomes once the memories in `removed` are gone: `"keep"` (no write), `"delete"` (it listed entries and
+ * every one went), or the entries and summary to write. An entry naming a removed id goes. The summary goes when its
+ * `sourceIds` name a removed id or an entry went. A digest without `sourceIds` cannot tell what its summary quotes, so it
+ * fails closed: the summary goes whenever `removedAny` (by default, whenever anything of the user's was removed).
+ */
+export const digestAfterRemoval = <D extends DigestSources>(
+    digest: D,
+    removed: ReadonlySet<string>,
+    removedAny = removed.size > 0,
+): "delete" | "keep" | { learned: D["learned"]; summary: string } => {
+    const learned = digest.learned.filter((entry) => !removed.has(entry.memoryId));
+    const entriesLost = learned.length < digest.learned.length;
+
+    if (entriesLost && learned.length === 0) {
+        return "delete";
+    }
+
+    const quotesRemoved = digest.sourceIds === undefined ? removedAny : digest.sourceIds.some((id) => removed.has(id));
+    const dropSummary = digest.summary !== DROPPED_DIGEST_SUMMARY && (entriesLost || quotesRemoved);
+
+    if (!entriesLost && !dropSummary) {
+        return "keep";
+    }
+
+    return { learned, summary: dropSummary ? DROPPED_DIGEST_SUMMARY : digest.summary };
+};
 
 // ============================================================================
 // Limits
