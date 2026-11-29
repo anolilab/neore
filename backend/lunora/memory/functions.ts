@@ -876,7 +876,7 @@ const removeFromDigests = async (
         }
 
         const listed = learned.length !== digest.learned.length;
-        // `listedOnly`: rows a guest merge removed, which only a digest that lists them can quote (a merge's own copies are filtered).
+        // `listedOnly`: rows a guest merge removed, which only a digest that lists them can quote.
         const hasSummary = digest.summary !== DROPPED_DIGEST_SUMMARY && walk.listedOnly !== true;
 
         if (listed || hasSummary) {
