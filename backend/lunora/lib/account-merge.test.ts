@@ -6417,7 +6417,7 @@ describe("guest merge: memories the account deleted or retired while the merge c
         expect(repeat.imported).toBe(0);
     });
 
-    it("takes a row it does not copy out of a digest the merge copied before the memories", async () => {
+    it("takes a row it does not copy out of a digest already on the shard", async () => {
         const [olderId, newerId] = await freshIds(2);
 
         await importMemories([guest(newerId!)]);
@@ -6439,6 +6439,59 @@ describe("guest merge: memories the account deleted or retired while the merge c
         await drainCleanups();
 
         expect(await harness.run(async (context: any) => await context.db.get("memoryDigests", digestId))).toBeNull();
+    });
+
+    it("copies a guest digest after the memories without the entries of rows it did not copy, and keeps the others' summaries", async () => {
+        const [keptId, olderId, newerId] = await freshIds(3);
+        const digest = (id: string, learned: string[], summary: string): Row => {
+            return {
+                _id: id,
+                createdAt: 1,
+                learned: learned.map((memoryId) => {
+                    return { memory: `fact ${memoryId}`, memoryId, type: "preference" };
+                }),
+                localDay: "2026-11-28",
+                stats: { contradictionsResolved: 0, decayed: 0, merged: 0, newMemories: 1, promoted: 0, retired: 0 },
+                summary,
+                userId: "guest",
+            };
+        };
+        const [quotingId, otherId] = await harness.run(async (context: any) => {
+            const made: string[] = [];
+
+            for (let index = 0; index < 2; index += 1) {
+                made.push(await context.db.insert("memoryDigests", digest("x", [], "x") as never));
+            }
+
+            for (const id of made) {
+                await context.db.delete("memoryDigests", id);
+            }
+
+            return made;
+        });
+
+        // The tables go in order: the memories first, with one row skipped, then the digests.
+        await importMemories([guest(keptId!), guest(newerId!)]);
+        await deleteOnNewShard(newerId!);
+        await importMemories([guest(olderId!, newerId)]);
+        // The skip's cleanup record is armed at once, so it runs before the digests arrive.
+        await drainCleanups();
+
+        const digests = [digest(quotingId!, [olderId!, keptId!], `Learned fact ${olderId}.`), digest(otherId!, [keptId!], "Learned a kept fact.")];
+        const copy = (await harness.run(async (context: any) => await asLeaseHolder(context, importShardRows, { rows: digests, table: "memoryDigests" }))) as {
+            imported: number;
+        };
+
+        await drainCleanups();
+
+        const [quoting, other] = await harness.run(
+            async (context: any) => await Promise.all([context.db.get("memoryDigests", quotingId), context.db.get("memoryDigests", otherId)]),
+        );
+
+        expect(copy.imported).toBe(2);
+        expect(quoting.learned.map((entry: { memoryId: string }) => entry.memoryId)).toStrictEqual([keptId]);
+        expect(quoting.summary).toBe("");
+        expect(other.summary).toBe("Learned a kept fact.");
     });
 
     it("commits a page of many skipped rows by recording their cleanup, which the cleanup jobs then finish", async () => {

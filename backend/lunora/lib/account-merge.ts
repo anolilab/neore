@@ -103,6 +103,7 @@ import { patchRow } from "./patch";
 import { deleteShardRoute, setShardRoute } from "./shard-routes";
 import { SEARCH_INTERNAL_FIELDS } from "../agent/thread-search-plan";
 import { countUserTurns } from "../agent/thread-search-triggers";
+import { DROPPED_DIGEST_SUMMARY } from "../memory/reflection-logic";
 import { copyMergedRunWebhooks } from "../run-webhooks/table-writes";
 import { copyMergedMcpEvents, deleteMcpEventsOfThread, storedThreadOf } from "../public-api/events-log";
 import { runAfterOnShard } from "./shard-scheduler";
@@ -1426,6 +1427,24 @@ const stoppedForErasure = async (ctx: Pick<MutationCtx, "db">, from: string, to:
 };
 
 /**
+ * A guest digest without its entries for memories this shard does not hold: the account deleted them, or the merge did not
+ * copy them (an older version of a deleted memory). The memories are copied before the digests, so by now each one is here or
+ * gone, and a repeat of the page leaves the same entries out. A digest that lost one loses its summary, which may quote it.
+ */
+const withoutGoneMemories = async (ctx: Pick<MutationCtx, "db">, digest: Record<string, unknown>): Promise<Record<string, unknown>> => {
+    const learned = (digest["learned"] as { memoryId: string }[] | undefined) ?? [];
+    const kept: typeof learned = [];
+
+    for (const entry of learned) {
+        if ((await ctx.db.get("memories", entry.memoryId as Id<"memories">)) !== null) {
+            kept.push(entry);
+        }
+    }
+
+    return kept.length === learned.length ? digest : { ...digest, learned: kept, summary: DROPPED_DIGEST_SUMMARY };
+};
+
+/**
  * Whether a guest's memory row is an older version (`supersededBy`) of a row the merge copied here and the new account
  * has deleted since: absent from this shard, with its import marker left.
  */
@@ -1586,6 +1605,8 @@ export const importShardRows = internalMutation
 
             if (retiredVector !== undefined) {
                 reowned = Object.fromEntries(Object.entries(reowned).filter(([field]) => field !== "embeddingId"));
+            } else if (args.table === "memoryDigests") {
+                reowned = await withoutGoneMemories(ctx, reowned);
             }
 
             // An organization ledger row older than `ORGANIZATION_RECORD_LATE_MS` is in a week the organization view may already show. It
