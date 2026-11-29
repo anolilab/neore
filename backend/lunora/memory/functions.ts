@@ -44,7 +44,7 @@ import { findLiveGrant } from "../agent/live-grant";
 import { messageCarriesGuestText, promptCannotBeQuoted } from "../chat/lib/attached-text";
 import type { typedTextOf } from "../chat/lib/attached-text";
 import { GOAL_CONTINUATION_AGENT } from "../chat/goals/shared";
-import { isRequestedChatPrivate } from "../chat/lib/private-chat";
+import { requestedChatRefusal } from "../chat/lib/private-chat";
 import { claimFence, claimRow, putClaimResult } from "../lib/claim-once";
 import { dropRememberDispatch, takeRememberDispatch } from "./remember-dispatch";
 
@@ -189,7 +189,7 @@ export const checkRequestedSource = async (
 
     const thread = await ctx.db.get("threads", source.threadId);
 
-    if (!thread || !(await isRequestedChatPrivate(ctx, thread, source.userId, now))) {
+    if (!thread || (await requestedChatRefusal(ctx, thread, source.userId, now)) !== undefined) {
         return { refused: "not_private" };
     }
 

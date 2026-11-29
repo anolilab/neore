@@ -7,6 +7,7 @@ import type { QueryCtx } from "../../_generated/server";
 import { threadSharedWithOthers } from "../../agent/live-grant";
 import { isDeviceEligibleThread } from "../../devices/internal";
 import { isThreadLocked } from "../../lib/thread-lock";
+import type { WithheldReason } from "./person-tools";
 import { isTypedChatKind } from "./typed-chat-kind";
 
 /** Chats a sub-agent or a worker runs in (`sub-agents/`): what they post goes to the chat that started them, not here. */
@@ -32,21 +33,35 @@ export const pastChatsRefusal = async (
 };
 
 /**
- * Whether a chat is the owner's alone, as a requested memory change needs (`checkRequestedSource`): not shared (an expired
- * grant does not count; grants read on the primary), public, a group, a messenger conversation, temporary, locked or being
- * deleted, nor a chat an agent runs in. Also re-read when a `remember` or `forget` result is saved
- * (`private-tool-results.ts`).
+ * Why a chat is not the owner's alone, as a requested memory change needs it (`checkRequestedSource`), or `undefined` when
+ * it is: locked; shared (an expired grant does not count; grants read on the primary); or anything else, `not_private`:
+ * someone else's, public, a group, a messenger conversation, temporary or being deleted, or a chat an agent runs in. Also
+ * re-read when a `remember` or `forget` result is saved (`private-tool-results.ts`).
  */
-export const isRequestedChatPrivate = async (ctx: Pick<QueryCtx, "db">, thread: Doc<"threads">, userId: string, now: number): Promise<boolean> =>
-    thread.userId === userId &&
-    thread.deleted !== true &&
-    thread.deletingAt === undefined &&
-    thread.isPublic !== true &&
-    thread.isTemporary !== true &&
-    thread.groupChat === undefined &&
-    thread.externalThreadId === undefined &&
-    thread.messengerConnectionId === undefined &&
-    !isThreadLocked(thread) &&
-    // A tagged chat must be one a person types into (`isTypedChatKind`): a sub-agent's, worker's, task's, trigger's or eval's is not.
-    ((thread.tags ?? []).length === 0 || isTypedChatKind(thread)) &&
-    !(await threadSharedWithOthers(ctx, thread._id, userId, now));
+export const requestedChatRefusal = async (
+    ctx: Pick<QueryCtx, "db">,
+    thread: Doc<"threads">,
+    userId: string,
+    now: number,
+): Promise<WithheldReason | undefined> => {
+    if (
+        thread.userId !== userId ||
+        thread.deleted === true ||
+        thread.deletingAt !== undefined ||
+        thread.isPublic === true ||
+        thread.isTemporary === true ||
+        thread.groupChat !== undefined ||
+        thread.externalThreadId !== undefined ||
+        thread.messengerConnectionId !== undefined ||
+        // A tagged chat must be one a person types into (`isTypedChatKind`): a sub-agent's, worker's, task's, trigger's or eval's is not.
+        ((thread.tags ?? []).length > 0 && !isTypedChatKind(thread))
+    ) {
+        return "not_private";
+    }
+
+    if (isThreadLocked(thread)) {
+        return "locked";
+    }
+
+    return (await threadSharedWithOthers(ctx, thread._id, userId, now)) ? "shared" : undefined;
+};

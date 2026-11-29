@@ -39,6 +39,8 @@ const OTHER = "user-other";
 const PRIVATE_WORDS = "Lisbon apartment near Alfama";
 /** Any memory text the remember and forget results below carry. */
 const MEMORY_TEXT = /Lisbon|Berlin|owns a cat/u;
+/** The past-chat words and the query that could repeat them. */
+const SEARCH_TEXT = /Lisbon|Alfama/u;
 
 const insertThread = (ctx: any, fields: Record<string, unknown> = {}) =>
     ctx.db.insert("threads", { model: "gpt-4o", status: "active", tags: ["chat"], title: "Today", userId: OWNER, ...fields });
@@ -170,7 +172,7 @@ describe("private-chat-only tool results at save time", () => {
             const stored = await saveToolRow(harness, threadId, [resultPart("searchPastChats", found), resultPart("remember", remembered)]);
 
             expect(stored[0]?.output.value).toStrictEqual(found);
-            expect(stored[1]?.output.value).toStrictEqual({ facts: [], savedCount: 1, status: "not_private" });
+            expect(stored[1]?.output.value).toStrictEqual({ facts: [], savedCount: 1, status: "not_private", withheldBecause: "not_private" });
         } finally {
             harness.close();
         }
@@ -190,8 +192,8 @@ describe("private-chat-only tool results at save time", () => {
             const locked = await saveToolRow(harness, threadId, [resultPart("remember", remembered), resultPart("forget", forgotten)]);
 
             expect(locked.map((part) => part.output.value)).toStrictEqual([
-                { facts: [], savedCount: 1, status: "not_private" },
-                { changed: 1, deleted: [], deletedCount: 2, status: "not_private" },
+                { facts: [], savedCount: 1, status: "not_private", withheldBecause: "locked" },
+                { changed: 1, deleted: [], deletedCount: 2, status: "not_private", withheldBecause: "locked" },
             ]);
 
             const sharedId = await sharedThread(harness);
@@ -221,7 +223,10 @@ describe("private-chat-only tool results at save time", () => {
 
             expect(callRow).toMatchObject([{ input: { memories: [{ id: "m1" }, { id: "m2" }] }, toolCallId: "call-forget", type: "tool-call" }]);
             expect(resultRow).toMatchObject([
-                { input: { memories: [{ id: "m1" }, { id: "m2" }] }, output: { value: { deleted: [], deletedCount: 2, status: "not_private" } } },
+                {
+                    input: { memories: [{ id: "m1" }, { id: "m2" }] },
+                    output: { value: { deleted: [], deletedCount: 2, status: "not_private", withheldBecause: "shared" } },
+                },
             ]);
             expect(JSON.stringify([callRow, resultRow])).not.toMatch(MEMORY_TEXT);
         } finally {
@@ -244,15 +249,48 @@ describe("private-chat-only tool results at save time", () => {
             const stored = await saveToolRow(harness, threadId, [resultPart("remember", remembered)]);
             const value = stored[0]?.output.value;
 
-            expect(value).toStrictEqual({ facts: [], refused: ["health"], savedCount: 1, status: "not_private", stopped: "not_private" });
+            expect(value).toStrictEqual({
+                facts: [],
+                refused: ["health"],
+                savedCount: 1,
+                status: "not_private",
+                stopped: "not_private",
+                withheldBecause: "shared",
+            });
 
             const tool = rememberTool as unknown as { toModelOutput: (options: { input: unknown; output: unknown; toolCallId: string }) => unknown };
             const note = JSON.stringify(tool.toModelOutput({ input: {}, output: value, toolCallId: "call-remember" }));
 
             expect(note).toContain("1 facts from the user's message are in memory");
             expect(note).toContain("about their health");
-            expect(note).toContain("Then it stopped, and nothing more was saved");
+            expect(note).toContain("No memory text is shown, because the chat was shared with someone else.");
+            expect(note).toContain("Then it stopped, and nothing more was saved.");
+            expect(note).not.toContain("Nothing was saved");
             expect(note).not.toMatch(MEMORY_TEXT);
+        } finally {
+            harness.close();
+        }
+    });
+    it("stores a withheld searchPastChats call and result with an empty query, as a later query can repeat an earlier result's words", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            const threadId = await setUp(harness);
+            const found = await searchNow(harness, threadId);
+            const input = { query: "Alfama" };
+
+            await harness.run(async (ctx: any) => await shareWithOther(ctx, threadId));
+
+            const [callRow, resultRow] = await saveStep(
+                harness,
+                threadId,
+                { input, toolCallId: "call-search", toolName: "searchPastChats", type: "tool-call" },
+                { ...resultPart("searchPastChats", found, "call-search"), input },
+            );
+
+            expect(callRow).toMatchObject([{ input: { query: "" } }]);
+            expect(resultRow).toMatchObject([{ input: { query: "" }, output: { value: { hits: [], unavailable: "not_private" } } }]);
+            expect(JSON.stringify([callRow, resultRow])).not.toMatch(SEARCH_TEXT);
         } finally {
             harness.close();
         }

@@ -9,13 +9,13 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
 import type { ForgetResult } from "../../memory/forget";
 import type { RememberResult } from "../../memory/remember";
-import { BUILTIN_TOOLS_PRIVATE_CHAT_ONLY } from "./person-tools";
-import { isRequestedChatPrivate, pastChatsRefusal } from "./private-chat";
+import { BUILTIN_TOOLS_PRIVATE_CHAT_ONLY, type WithheldReason } from "./person-tools";
+import { pastChatsRefusal, requestedChatRefusal } from "./private-chat";
 
 type PrivateTool = (typeof BUILTIN_TOOLS_PRIVATE_CHAT_ONLY)[number];
 /** The predicate a tool's own check uses: `searchPastChats`'s, or the one a requested memory change runs under. */
 type ChatCheck = "pastChats" | "requested";
-type Refusal = "background_run" | "not_private";
+type Refusal = "background_run" | WithheldReason;
 
 /** The counts of a forget result, which hold no memory text. */
 const FORGET_COUNTS = ["changed", "gone", "merged", "unchecked"] as const;
@@ -43,12 +43,17 @@ const RULES: Record<PrivateTool, Rule> = {
                   }
                 : {};
         },
-        refusal: (output): ForgetResult => {
+        refusal: (output, why): ForgetResult => {
             const result = (output ?? {}) as Partial<ForgetResult>;
             const deletedCount = (result.deletedCount ?? 0) + (Array.isArray(result.deleted) ? result.deleted.length : 0);
             const counts = FORGET_COUNTS.filter((key) => typeof result[key] === "number").map((key) => [key, result[key]]);
 
-            return { deleted: [], status: "not_private", ...(deletedCount > 0 && { deletedCount }), ...Object.fromEntries(counts) };
+            return {
+                deleted: [],
+                status: "not_private",
+                ...(deletedCount > 0 && { deletedCount, withheldBecause: why as WithheldReason }),
+                ...Object.fromEntries(counts),
+            };
         },
     },
     // What was written stays told as a count, beside why an asked fact was refused and what stopped the request (reasons,
@@ -58,23 +63,25 @@ const RULES: Record<PrivateTool, Rule> = {
         input: () => {
             return {};
         },
-        refusal: (output): RememberResult => {
+        refusal: (output, why): RememberResult => {
             const { facts, refused, stopped } = (output ?? {}) as Partial<RememberResult>;
             const savedCount = Array.isArray(facts) ? facts.length : 0;
 
             return {
                 facts: [],
                 status: "not_private",
-                ...(savedCount > 0 && { savedCount }),
+                ...(savedCount > 0 && { savedCount, withheldBecause: why as WithheldReason }),
                 ...(Array.isArray(refused) && refused.length > 0 && { refused }),
                 ...(stopped !== undefined && { stopped }),
             };
         },
     },
-    // The query is the words the model chose to search for, before any past chat was read.
+    // A query can repeat words of an earlier result: it is stored empty.
     searchPastChats: {
         chat: "pastChats",
-        input: (input) => input,
+        input: () => {
+            return { query: "" };
+        },
         refusal: (_output, why) => {
             return { hits: [], unavailable: why };
         },
@@ -106,7 +113,7 @@ const chatRefusal = async (
         return await pastChatsRefusal(ctx, thread, userId ?? "", now);
     }
 
-    return thread && userId && (await isRequestedChatPrivate(ctx, thread, userId, now)) ? undefined : "not_private";
+    return thread && userId ? await requestedChatRefusal(ctx, thread, userId, now) : "not_private";
 };
 
 /**
@@ -115,7 +122,7 @@ const chatRefusal = async (
  * text. Reads nothing unless a row carries such a result.
  */
 export const withholdPrivateToolResults = async <M extends { message: { content?: unknown; role?: string } }>(
-    ctx: Pick<QueryCtx, "db" | "log">,
+    ctx: Pick<QueryCtx, "db" | "log" | "now">,
     threadId: Id<"threads">,
     userId: string | undefined,
     messages: M[],
@@ -127,7 +134,7 @@ export const withholdPrivateToolResults = async <M extends { message: { content?
     }
 
     const thread = await ctx.db.get("threads", threadId);
-    const now = Date.now();
+    const { now } = ctx;
     const checks = new Map<ChatCheck, Promise<Refusal | undefined>>();
     const refusalOf = async (chat: ChatCheck): Promise<Refusal | undefined> => {
         let check = checks.get(chat);

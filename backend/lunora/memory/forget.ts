@@ -18,6 +18,7 @@ import { internalAction, internalMutation } from "../_generated/server";
 import { checkRequestedSource, deleteMemoryRows, markForgetPrompt, type RequestedSource, textKey, vRequestedSource } from "./functions";
 import { typedTextOf } from "../chat/lib/attached-text";
 import { hasPrivacyMarker } from "./gate";
+import type { WithheldReason } from "../chat/lib/person-tools";
 import { dropRememberDispatch, takeRememberDispatch } from "./remember-dispatch";
 import { scopesOf } from "./retrieve-ranking";
 
@@ -57,6 +58,8 @@ export type ForgetResult = {
     status: ForgetStatus;
     /** Confirmed memories that changed and could not be checked now, neither deleted nor offered: the user can ask again in a moment. */
     unchecked?: number;
+    /** Why the deleted texts are withheld when the save found the chat no longer the user's alone, beside `deletedCount`. */
+    withheldBecause?: WithheldReason;
 };
 
 /** Newer versions a confirmed memory's supersede chain is followed through to reach the one in effect. */

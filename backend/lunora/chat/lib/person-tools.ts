@@ -21,3 +21,13 @@ export const BUILTIN_TOOLS_NOT_HEADLESS: ReadonlySet<string> = new Set(["forget"
  * refusal there.
  */
 export const BUILTIN_TOOLS_PRIVATE_CHAT_ONLY = ["forget", "remember", "searchPastChats"] as const;
+
+/** Why a private-chat-only tool's result was withheld at save: the chat was locked, shared, or is no longer the user's alone otherwise. */
+export type WithheldReason = "locked" | "not_private" | "shared";
+
+/** The reason as the model is told it, beside what was written or deleted. */
+export const WITHHELD_REASON_NOTES: Record<WithheldReason, string> = {
+    locked: "the chat was locked",
+    not_private: "the chat is no longer the user's alone",
+    shared: "the chat was shared with someone else",
+};

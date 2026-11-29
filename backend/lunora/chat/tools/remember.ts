@@ -7,6 +7,7 @@ import { createTool } from "../../agent/client";
 import { servesUser } from "../../lib/shard-context";
 import type { AskedRefusal } from "../../memory/extract";
 import type { RememberResult, RememberStatus } from "../../memory/remember";
+import { WITHHELD_REASON_NOTES } from "../lib/person-tools";
 import toonEncodeOutput from "./toon-encode";
 
 /** What the model is told for each outcome, so it never reports a save that did not happen. */
@@ -40,7 +41,7 @@ const noteOf = (output: RememberResult): string => {
     const parts = [
         output.savedCount === undefined
             ? NOTES[output.status]
-            : `${output.savedCount} facts from the user's message are in memory (saved, or already there). No memory text is shown, because the chat is no longer the user's alone.`,
+            : `${output.savedCount} facts from the user's message are in memory (saved, or already there). No memory text is shown, because ${WITHHELD_REASON_NOTES[output.withheldBecause ?? "not_private"]}.`,
     ];
 
     if (reasons.length > 0) {
@@ -50,8 +51,13 @@ const noteOf = (output: RememberResult): string => {
     }
 
     // A request stopped part-way: what is listed was written, nothing after it.
+    // Beside a count, the stop's own note ("Nothing was saved: …") would contradict it: what stopped it is the reason given above.
     if (output.stopped !== undefined) {
-        parts.push(`Then it stopped, and nothing more was saved: ${NOTES[output.stopped]}`);
+        parts.push(
+            output.savedCount === undefined
+                ? `Then it stopped, and nothing more was saved: ${NOTES[output.stopped]}`
+                : "Then it stopped, and nothing more was saved.",
+        );
     }
 
     return parts.join(" ");

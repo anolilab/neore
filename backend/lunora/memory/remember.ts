@@ -18,6 +18,7 @@ import { typedTextOf } from "../chat/lib/attached-text";
 import { type AskedRefusal, type ExtractionOutcome, vAskedRefusal, vRunFact } from "./extract";
 import { checkRequestedSource, REMEMBER_SCOPE, type RequestedRefusal, vRequestedRefusal } from "./functions";
 import { hasPrivacyMarker } from "./gate";
+import type { WithheldReason } from "../chat/lib/person-tools";
 
 /**
  * One request per prompt (`REMEMBER_SCOPE`): a second call for the same message, parallel or later, does not ask again.
@@ -52,6 +53,8 @@ export type RememberResult = {
     savedCount?: number;
     status: RememberStatus;
     stopped?: RequestedRefusal;
+    /** Why the facts' texts are withheld, beside `savedCount`. */
+    withheldBecause?: WithheldReason;
 };
 
 /**

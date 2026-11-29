@@ -6,6 +6,7 @@ import type { ToolCtx as ToolContext } from "../../agent/client";
 import { createTool } from "../../agent/client";
 import { servesUser } from "../../lib/shard-context";
 import { FORGET_MAX_CANDIDATES, type ForgetCandidate, type ForgetResult, type ForgetStatus } from "../../memory/forget";
+import { WITHHELD_REASON_NOTES } from "../lib/person-tools";
 import toonEncodeOutput from "./toon-encode";
 
 type ForgetInput = { memories?: ForgetCandidate[]; query?: string };
@@ -37,12 +38,16 @@ const WITHHELD_BECAUSE: Partial<Record<ForgetStatus, string>> = {
     unavailable: "the chat's privacy could not be checked",
 };
 
+/** Why the deleted texts are withheld: the save's own reason, else the refusal that came after the delete. */
+const withheldBecause = (output: ForgetResult): string =>
+    output.withheldBecause === undefined ? (WITHHELD_BECAUSE[output.status] ?? "the request was refused") : WITHHELD_REASON_NOTES[output.withheldBecause];
+
 const noteOf = (output: ForgetResult): string => {
     // Deleted before the refusal: the status's own note would say nothing was deleted.
     const parts = [
         output.deletedCount === undefined
             ? NOTES[output.status]
-            : `${output.deletedCount} confirmed memories were deleted as the user approved. No memory text is shown, because ${WITHHELD_BECAUSE[output.status] ?? "the request was refused"}.`,
+            : `${output.deletedCount} confirmed memories were deleted as the user approved. No memory text is shown, because ${withheldBecause(output)}.`,
     ];
 
     if (output.changed !== undefined && output.candidates === undefined) {
