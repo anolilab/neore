@@ -535,3 +535,53 @@ describe("reranker", () => {
         expect(gateway).toHaveBeenCalledTimes(1);
     });
 });
+
+describe("injection log", () => {
+    /** The run's `memory.inject` events, from an injection or a search. */
+    const injectEvents = async (args: { search?: boolean; searchText?: string } = {}): Promise<unknown[]> => {
+        const events: unknown[] = [];
+
+        await harness.action(async (ctx: any) => {
+            vi.spyOn(ctx.log, "event").mockImplementation((...call: unknown[]) => {
+                if (call[0] === "memory.inject") {
+                    events.push(call[1]);
+                }
+            });
+
+            return await ctx.runAction(retrieveRelevantMemories, { searchText: "what did I do on my trip", userId: USER, ...args });
+        });
+
+        return events;
+    };
+
+    it("logs counts and the best cosine of each injection, rows past the 8 injected included, and no text", async () => {
+        const rows = Array.from({ length: 12 }, (_, i) => {
+            return { embeddingId: `emb-${String(i)}`, memory: `secret row ${String(i)}` };
+        });
+
+        await seed([...rows, { embeddingId: "emb-low", memory: "keeps a garden" }]);
+        hits(...rows.map((row, i): [string, number] => [row.embeddingId, 0.904 - i / 100]), ["emb-low", 0.3]);
+
+        expect(await injectEvents({ searchText: "what rows do I have" })).toStrictEqual([
+            { abstained: false, cleared: 12, injected: 8, topCosine: 0.9, vectorHits: 13, vectorSearch: true },
+        ]);
+    });
+
+    it("logs an abstaining run with its best cosine, and one without a vector search without any", async () => {
+        await seed([{ embeddingId: "emb-loose", memory: "keeps a garden" }]);
+        hits(["emb-loose", 0.4]);
+
+        expect(await injectEvents()).toStrictEqual([{ abstained: true, cleared: 0, injected: 0, topCosine: 0.4, vectorHits: 1, vectorSearch: true }]);
+
+        embeddingModelAllowed.mockReturnValue(false);
+
+        expect(await injectEvents()).toStrictEqual([{ abstained: true, cleared: 0, injected: 0, vectorHits: 0, vectorSearch: false }]);
+    });
+
+    it("logs nothing for a search", async () => {
+        await seed([{ embeddingId: "emb-loose", memory: "keeps a garden" }]);
+        hits(["emb-loose", 0.4]);
+
+        expect(await injectEvents({ search: true })).toStrictEqual([]);
+    });
+});
