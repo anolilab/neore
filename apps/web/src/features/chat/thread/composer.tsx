@@ -21,17 +21,15 @@ import { ANONYMOUS_FREE_MODEL } from "@neore/ai/constants";
 import type { ImageSize } from "@neore/ai/models";
 import type { api } from "@neore/backend/api";
 import type { Id } from "@neore/backend/dataModel";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@neore/ui/components/responsive-dropdown-menu";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@neore/ui/components/tooltip";
+import { ToggleGroup, ToggleGroupItem } from "@neore/ui/components/toggle-group";
 import cn from "@neore/ui/utils/cn";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Check, ChevronDown, ChevronUp, FileText, Image, Mic, Video } from "lucide-react";
+import { FileText, Image, Mic, Video } from "lucide-react";
 import { AnimatePresence, domAnimation, LazyMotion, m, useReducedMotion } from "motion/react";
 import type { FC, RefObject } from "react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import useIsAnonymous from "@/features/auth/hooks/use-is-anonymous";
-import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import ComposerAskAside from "@/features/chat/aside/composer-ask-aside";
 import BrowserLiveView from "@/features/chat/browser-live-view/browser-live-view";
 import CompactionChip from "@/features/chat/compaction/compaction-chip";
@@ -63,6 +61,7 @@ import useFeatureFlaggedModels from "@/hooks/use-feature-flagged-models";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 import { ComposerBase } from "./composer-base";
+import ComposerContext from "./composer-context";
 import ComposerContextCount from "./composer-context-count";
 import ComposerFollowupSuggestions from "./composer-followup-suggestions";
 import type { ComposerInputRef } from "./composer-input";
@@ -71,11 +70,11 @@ import ComposerLanguageSelector from "./composer-language-selector";
 import ComposerMCPSelector from "./composer-mcp-selector";
 import ComposerModelSelector from "./composer-model-selector";
 import ComposerThreadPermissionMode, { usePermissionModeSaving } from "./composer-permission-mode";
-import ComposerProjectHint from "./composer-project-hint";
 import ComposerReferencesButton from "./composer-references-button";
 import ComposerResearchDepth from "./composer-research-depth";
 import ComposerSearchMode from "./composer-search-mode";
 import ComposerSearchSuggestions from "./composer-search-suggestions";
+import ComposerStatusLine from "./composer-status-line";
 import ThreadWelcomeSuggestions from "./thread-welcome-suggestions";
 
 // Shared animation config
@@ -122,6 +121,13 @@ interface ComposerProps {
     placeholder?: string;
     /** A split pane's composer remounts on every focus change, so its initial message is written once per chat. */
     splitPane?: boolean;
+
+    /**
+     * The thread can centre this composer under its greeting (an empty chat): where the layout does (`md:pointer-fine:`), the welcome
+     * suggestions go under the box. Both places are rendered and the same classes as the layout pick one, so a server render and the
+     * browser agree and nothing moves when the page hydrates.
+     */
+    welcomeBelow?: boolean;
 }
 
 type ComposerModeOption = { icon: typeof FileText; id: ComposerMode; label: MessageDescriptor };
@@ -134,9 +140,6 @@ const COMPOSER_MODE_OPTIONS: ComposerModeOption[] = [
     { icon: Mic, id: "audio", label: msg`Audio` },
 ];
 
-// Mode order for cycling through with arrows / scroll
-const MODES_ORDER: ComposerMode[] = ["text", "image", "video", "audio"];
-
 // Icon accent color per mode
 const MODE_ICON_COLOR: Record<ComposerMode, string> = {
     audio: "text-rose-500 dark:text-rose-400",
@@ -145,122 +148,45 @@ const MODE_ICON_COLOR: Record<ComposerMode, string> = {
     video: "text-sky-500 dark:text-sky-400",
 };
 
-/**
- * Vertical mode switcher — lives on the left side of the input area.
- * ↑/↓ arrows (or scroll wheel) cycle through modes; clicking the icon opens a full picker.
- */
+const isComposerMode = (value: unknown): value is ComposerMode => COMPOSER_MODE_OPTIONS.some((option) => option.id === value);
+
+/** The output mode switch: tabs on the composer's top edge, the current one joined to the panel below it. */
 export const ComposerModeSwitcher: FC<{
     disabled?: boolean;
     mode: ComposerMode;
     onModeChange: (mode: ComposerMode) => void;
 }> = ({ disabled, mode, onModeChange }) => {
     const { i18n, t } = useLingui();
-    const containerRef = useRef<HTMLDivElement>(null);
-    const safeIndex = Math.max(0, MODES_ORDER.indexOf(mode));
-
-    const cyclePrevious = useCallback(() => {
-        const previousMode = MODES_ORDER[(safeIndex - 1 + MODES_ORDER.length) % MODES_ORDER.length];
-
-        if (previousMode) {
-            onModeChange(previousMode);
-        }
-    }, [safeIndex, onModeChange]);
-
-    const cycleNext = useCallback(() => {
-        const nextMode = MODES_ORDER[(safeIndex + 1) % MODES_ORDER.length];
-
-        if (nextMode) {
-            onModeChange(nextMode);
-        }
-    }, [safeIndex, onModeChange]);
-
-    // Passive-false wheel listener so we can prevent page scroll
-    useEffect(() => {
-        const element = containerRef.current;
-
-        if (!element) {
-            return undefined;
-        }
-
-        const onWheel = (e: WheelEvent) => {
-            e.preventDefault();
-
-            if (e.deltaY > 0) {
-                cycleNext();
-            } else {
-                cyclePrevious();
-            }
-        };
-
-        element.addEventListener("wheel", onWheel, { passive: false });
-
-        return () => element.removeEventListener("wheel", onWheel);
-    }, [cyclePrevious, cycleNext]);
-
-    const currentOption = (COMPOSER_MODE_OPTIONS.find((opt) => opt.id === mode) ?? COMPOSER_MODE_OPTIONS[0]) as ComposerModeOption;
-    const CurrentIcon = currentOption.icon;
-    const modeLabel = i18n._(currentOption.label);
 
     return (
-        <DropdownMenu>
-            <div className="flex w-7 flex-col items-center justify-between py-1.5" ref={containerRef}>
-                {/* Up arrow — previous mode */}
-                <button
-                    aria-label={t`Previous output mode`}
-                    className="text-muted-foreground/40 hover:text-muted-foreground flex size-4 items-center justify-center rounded transition-colors"
-                    disabled={disabled}
-                    onClick={cyclePrevious}
-                    type="button"
+        <ToggleGroup
+            aria-label={t`Output mode`}
+            className="gap-0.5"
+            disabled={disabled}
+            onValueChange={(value) => {
+                const next = value?.[0];
+
+                // Pressing the current mode again would leave none selected; a mode is always on.
+                if (next && next !== mode && isComposerMode(next)) {
+                    onModeChange(next);
+                }
+            }}
+            value={[mode]}
+        >
+            {COMPOSER_MODE_OPTIONS.map(({ icon: Icon, id, label }) => (
+                <ToggleGroupItem
+                    className={cn(
+                        "text-muted-foreground hover:text-foreground h-7 gap-1.5 rounded-none rounded-t-[9px] px-2.5 text-xs font-normal hover:bg-transparent aria-pressed:bg-transparent",
+                        "aria-pressed:surface-raised aria-pressed:text-foreground aria-pressed:[clip-path:inset(-4px_-4px_0_-4px)]",
+                    )}
+                    key={id}
+                    value={id}
                 >
-                    <ChevronUp aria-hidden="true" className="size-3" />
-                </button>
-
-                {/* Current mode icon — click to open full picker */}
-                <Tooltip>
-                    <TooltipTrigger
-                        render={
-                            <DropdownMenuTrigger
-                                disabled={disabled}
-                                render={
-                                    <button
-                                        aria-label={t`Mode`}
-                                        className="flex size-6 items-center justify-center rounded-md transition-colors hover:bg-black/[0.06] dark:hover:bg-white/[0.08]"
-                                        type="button"
-                                    >
-                                        <CurrentIcon className={cn("size-3.5 shrink-0", MODE_ICON_COLOR[mode])} />
-                                    </button>
-                                }
-                            />
-                        }
-                    />
-                    <TooltipContent side="right" sideOffset={10}>
-                        <p>{t`${modeLabel} mode — click to change`}</p>
-                    </TooltipContent>
-                </Tooltip>
-
-                {/* Down arrow — next mode */}
-                <button
-                    aria-label={t`Next output mode`}
-                    className="text-muted-foreground/40 hover:text-muted-foreground flex size-4 items-center justify-center rounded transition-colors"
-                    disabled={disabled}
-                    onClick={cycleNext}
-                    type="button"
-                >
-                    <ChevronDown aria-hidden="true" className="size-3" />
-                </button>
-            </div>
-
-            <DropdownMenuContent align="start" className="min-w-[160px] p-1.5" side="right" sideOffset={6}>
-                <div className="text-muted-foreground px-2 py-1.5 text-xs font-semibold">{t`Output Mode`}</div>
-                {COMPOSER_MODE_OPTIONS.map(({ icon: Icon, id, label }) => (
-                    <DropdownMenuItem className="gap-2.5 py-2" key={id} onClick={() => onModeChange(id)}>
-                        <Icon className={cn("size-4 shrink-0", MODE_ICON_COLOR[id])} />
-                        <span className="font-medium">{i18n._(label)}</span>
-                        {mode === id && <Check className="text-muted-foreground ml-auto size-3.5 shrink-0" />}
-                    </DropdownMenuItem>
-                ))}
-            </DropdownMenuContent>
-        </DropdownMenu>
+                    <Icon aria-hidden="true" className={cn("size-3.5 shrink-0", mode === id && MODE_ICON_COLOR[id])} />
+                    {i18n._(label)}
+                </ToggleGroupItem>
+            ))}
+        </ToggleGroup>
     );
 };
 
@@ -303,7 +229,9 @@ const ComposerInputWrapper: FC<{
     onSubmit: () => void;
     onSubmitOverride?: (text: string, attachments: PendingAttachment[], draftFrom?: DraftOrigin) => Promise<void>;
     placeholder?: string;
-}> = ({ compact, disabled, inputRef, onOpenDraw, onSubmit, onSubmitOverride, placeholder }) => {
+    /** Whether the suggested next prompt may show here: text chats only. */
+    suggestPrompt?: boolean;
+}> = ({ compact, disabled, inputRef, onOpenDraw, onSubmit, onSubmitOverride, placeholder, suggestPrompt = true }) => {
     const cyclingPlaceholder = useCyclingPlaceholder();
 
     return (
@@ -318,6 +246,7 @@ const ComposerInputWrapper: FC<{
             onSubmitOverride={onSubmitOverride}
             placeholder={placeholder ?? cyclingPlaceholder}
             ref={inputRef}
+            suggestPrompt={suggestPrompt}
         />
     );
 };
@@ -331,6 +260,7 @@ const Composer: FC<ComposerProps> = ({
     onSubmitOverride,
     placeholder,
     splitPane = false,
+    welcomeBelow = false,
 }) => {
     const { t } = useLingui();
     const crpc = useCRPC();
@@ -342,6 +272,11 @@ const Composer: FC<ComposerProps> = ({
         composerInputRef.current?.addFile(file);
     }, []);
     const { isNewThread, threadId } = useChatThread();
+    // The welcome suggestions' open category, one for both placements (above the box, or under it in a centred chat), so
+    // crossing the layout's breakpoint keeps it. Each chat starts closed.
+    const [welcomeOpen, setWelcomeOpen] = useState<{ tab: string; threadId: string | undefined }>({ tab: "", threadId });
+    const welcomeTab = welcomeOpen.threadId === threadId ? welcomeOpen.tab : "";
+    const setWelcomeTab = useCallback((tab: string) => setWelcomeOpen({ tab, threadId }), [threadId]);
     const validThreadId = getValidThreadId(threadId);
     // A message sent while the mode is being saved would run under the old mode, so the input waits for the save.
     const modeSaving = usePermissionModeSaving(validThreadId);
@@ -352,7 +287,6 @@ const Composer: FC<ComposerProps> = ({
 
     // favoriteModelIds is handled by the tiptap editor internally
     useFavoriteModels();
-    const { data: userSettings } = useUserSettings();
     const { isAnonymous } = useIsAnonymous();
     const currentModel = useCurrentModel();
     const flaggedModels = useFeatureFlaggedModels();
@@ -455,7 +389,6 @@ const Composer: FC<ComposerProps> = ({
         return mode;
     }, [isNewThread, threadId, storeNewThreadMode, storeUserChangedMode, storeThreadMode, thread?.mode]);
 
-    const isEnableFollowupSuggestions = userSettings?.enableFollowupSuggestions !== false;
     const prefersReducedMotion = useReducedMotion();
 
     // Get model mode and default models (memoized together since they share the same data source)
@@ -708,16 +641,20 @@ const Composer: FC<ComposerProps> = ({
                             key="text-suggestions"
                             transition={SLIDE_TRANSITION}
                         >
-                            {/* Welcome suggestions for empty threads */}
-                            {!minimal && isEmpty && <ThreadWelcomeSuggestions className="-mb-5 pb-5.5" key={threadId} />}
-
-                            {/* Followup suggestions - only for text mode, hide while streaming or regenerating */}
-                            {!minimal && isEnableFollowupSuggestions && !isImageModel && !isVideoModel && !isAudioModel && !isStreaming && !isSubmitting && (
-                                <ComposerFollowupSuggestions />
+                            {/* Welcome suggestions for empty threads; under the box instead where the thread centres the composer (below) */}
+                            {!minimal && isEmpty && (
+                                <ThreadWelcomeSuggestions
+                                    className={cn("mb-3", welcomeBelow && "md:pointer-fine:hidden")}
+                                    key={threadId}
+                                    onOpenTabChange={setWelcomeTab}
+                                    openTab={welcomeTab}
+                                />
                             )}
 
-                            {/* Project hint for a new thread's first message - not in a comparison fan-out, which files nothing */}
-                            {!minimal && !onSubmitOverride && !isStreaming && !isSubmitting && <ComposerProjectHint />}
+                            {/* Followup suggestions - only for text mode, hide while streaming or regenerating */}
+                            {/* The owner's setting decides whether a thread has suggestions (the cache is written only when it is on), so a viewer's own
+                                setting does not hide a shared thread's panel. */}
+                            {!minimal && !isImageModel && !isVideoModel && !isAudioModel && !isStreaming && !isSubmitting && <ComposerFollowupSuggestions />}
 
                             {/* Search suggestions while typing - only in search modes */}
                             {composerMode === "text" && searchMode !== "chat" && !isStreaming && !isSubmitting && <ComposerSearchSuggestions />}
@@ -797,7 +734,7 @@ const Composer: FC<ComposerProps> = ({
                                 )}
                             </AnimatePresence>
                             {/* Run until done - a goal needs an account and a text message */}
-                            {composerMode === "text" && !isAnonymous && <ComposerGoal disabled={isSSEStreaming} />}
+                            {composerMode === "text" && !isAnonymous && <ComposerGoal disabled={isSSEStreaming} threadId={validThreadId} />}
                             {/* MCP server selector - only for text mode */}
                             <AnimatePresence initial={animateEntrance} mode="popLayout">
                                 {composerMode === "text" && (
@@ -834,10 +771,9 @@ const Composer: FC<ComposerProps> = ({
                         </>
                     }
                     compact={compact}
-                    leftPanel={
-                        !compact && !validThreadId ? (
-                            <ComposerModeSwitcher disabled={isSSEStreaming} mode={composerMode} onModeChange={handleModeChange} />
-                        ) : undefined
+                    // Where the chat is filed, under the panel. Not in a comparison fan-out, which files nothing.
+                    context={
+                        !minimal && !onSubmitOverride ? <ComposerContext busy={isStreaming || isSubmitting} textMode={composerMode === "text"} /> : undefined
                     }
                     mode={composerMode}
                     modeSettings={
@@ -847,6 +783,12 @@ const Composer: FC<ComposerProps> = ({
                             </AnimatePresence>
                         )
                     }
+                    modeTabs={
+                        !compact && !validThreadId ? (
+                            <ComposerModeSwitcher disabled={isSSEStreaming} mode={composerMode} onModeChange={handleModeChange} />
+                        ) : undefined
+                    }
+                    status={<ComposerStatusLine researchDepth={researchDepth} searchMode={searchMode} textMode={composerMode === "text"} />}
                 >
                     <ComposerInputWrapper
                         compact={compact}
@@ -859,8 +801,20 @@ const Composer: FC<ComposerProps> = ({
                         onSubmit={() => {}}
                         onSubmitOverride={onSubmitOverride}
                         placeholder={placeholder}
+                        suggestPrompt={composerMode === "text" && !minimal}
                     />
                 </ComposerBase>
+
+                {/* Welcome suggestions under the box, where the thread centres the composer under its greeting. Their list opens downwards. */}
+                {!minimal && isEmpty && welcomeBelow && composerMode === "text" && !isDrawOpen && (
+                    <ThreadWelcomeSuggestions
+                        className="mt-3 hidden md:pointer-fine:flex"
+                        key={threadId}
+                        onOpenTabChange={setWelcomeTab}
+                        opensBelow
+                        openTab={welcomeTab}
+                    />
+                )}
             </div>
         </LazyMotion>
     );

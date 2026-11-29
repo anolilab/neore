@@ -3,9 +3,11 @@
  */
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
+
+import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 
 import { DeviceRow, StartAgents } from "./devices-settings";
 
@@ -37,6 +39,10 @@ vi.mock("./device-scope", () => {
     return { default: () => null };
 });
 
+const { navigate, startCalls, startResult } = vi.hoisted(() => {
+    return { navigate: vi.fn(), startCalls: [] as unknown[], startResult: { current: { started: true } as { started: boolean; threadId?: string } } };
+});
+
 const { bridge } = vi.hoisted(() => {
     return {
         bridge: {
@@ -55,7 +61,7 @@ vi.mock("@/lib/native/device-bridge", () => {
 });
 
 vi.mock("@tanstack/react-router", () => {
-    return { useNavigate: () => vi.fn() };
+    return { useNavigate: () => navigate };
 });
 
 vi.mock("@/lib/lunora/crpc", () => {
@@ -80,7 +86,13 @@ vi.mock("@/lib/lunora/crpc", () => {
                     remote: {
                         startHostSession: {
                             mutationOptions: () => {
-                                return { mutationFn: vi.fn(async () => null) };
+                                return {
+                                    mutationFn: vi.fn(async (input: unknown) => {
+                                        startCalls.push(input);
+
+                                        return startResult.current;
+                                    }),
+                                };
                             },
                         },
                     },
@@ -122,6 +134,97 @@ describe("<StartAgents>", () => {
 
         expect(button.disabled).toBe(false);
         expect(button.getAttribute("aria-describedby")).toBeNull();
+    });
+
+    it("closes the settings modal it sits in when the agent's chat opens", async () => {
+        startResult.current = { started: true, threadId: "t1" };
+        onTestFinished(() => {
+            startResult.current = { started: true };
+        });
+        useUIStateStore.getState().openModal("settings");
+        renderStart(false);
+
+        await userEvent.click(screen.getByRole("button", { name: "Start Claude in app" }));
+
+        await waitFor(() => expect(navigate).toHaveBeenCalledWith({ params: { threadId: "t1" }, to: "/chat/$threadId" }));
+        expect(useUIStateStore.getState().modals.settings?.isOpen).toBe(false);
+    });
+});
+
+describe("<StartAgents> on a computer limited to some projects", () => {
+    // `scopeProjects` is what `listDevices` returns: the still-existing projects of `projectIds`, with their titles.
+    const renderLimited = (projectIds: string[] | undefined, scopeProjects: { _id: string; title: string }[] | undefined) => {
+        startCalls.length = 0;
+
+        return render(
+            <QueryClientProvider client={new QueryClient()}>
+                <StartAgents device={{ ...device, projectIds, scopeProjects } as never} online />
+            </QueryClientProvider>,
+        );
+    };
+    const startButton = () => screen.getByRole("button", { name: "Start Claude in app" }) as HTMLButtonElement;
+
+    it("starts in the one allowed project without asking", async () => {
+        renderLimited(["p1"], [{ _id: "p1", title: "Billing" }]);
+
+        expect(screen.queryByRole("combobox")).toBeNull();
+        expect(screen.getByText("Starts in Billing, the one project this computer may be used in.")).toBeTruthy();
+        expect(startButton().disabled).toBe(false);
+
+        await userEvent.click(startButton());
+        await waitFor(() => expect(startCalls).toHaveLength(1));
+        expect(startCalls[0]).toMatchObject({ deviceId: "d1", folderId: "f1", projectId: "p1" });
+    });
+
+    it("asks which of several allowed projects, and starts only once one is chosen", async () => {
+        renderLimited(
+            ["p1", "p2"],
+            [
+                { _id: "p1", title: "Billing" },
+                { _id: "p2", title: "Search" },
+            ],
+        );
+
+        const picker = screen.getByRole("combobox", { name: "Project" });
+
+        expect(
+            within(picker)
+                .getAllByRole("option")
+                .map((option) => option.textContent),
+        ).toEqual(["Choose a project", "Billing", "Search"]);
+        expect(startButton().disabled).toBe(true);
+        expect(startButton().getAttribute("aria-describedby")).toBe(
+            screen.getByText("This computer may only be used in some projects. Choose the project to start the agent in.").id,
+        );
+
+        await userEvent.selectOptions(picker, "p2");
+
+        expect(startButton().disabled).toBe(false);
+        await userEvent.click(startButton());
+        await waitFor(() => expect(startCalls).toHaveLength(1));
+        expect(startCalls[0]).toMatchObject({ projectId: "p2" });
+    });
+
+    it("cannot start, and says why, when none of the allowed projects is available", () => {
+        renderLimited([], []);
+
+        expect(screen.queryByRole("combobox")).toBeNull();
+        expect(startButton().disabled).toBe(true);
+        expect(startButton().getAttribute("aria-describedby")).toBe(
+            screen.getByText("This computer may only be used in some projects, and none of them is available to you. Change where it is offered below.").id,
+        );
+    });
+
+    it("starts with no project on a computer offered in any chat", async () => {
+        renderLimited(undefined, undefined);
+
+        expect(screen.queryByRole("combobox")).toBeNull();
+        expect(startButton().disabled).toBe(false);
+        expect(startButton().getAttribute("aria-describedby")).toBeNull();
+
+        await userEvent.click(startButton());
+        await waitFor(() => expect(startCalls).toHaveLength(1));
+        expect(startCalls[0]).not.toHaveProperty("projectId");
     });
 });
 

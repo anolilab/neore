@@ -11,13 +11,17 @@ import {
     claimKey,
     claimKeyFenced,
     claimOnce,
+    claimRow,
     completeKey,
     holdClaim,
     holdKey,
     holdTtlFrom,
     purgeExpiredClaims,
+    putClaimResult,
     reapLapsedClaims,
+    recordClaimResult,
     releaseKey,
+    swapClaimResult,
 } from "./claim-once";
 
 const NOW = 1_800_000_000_000;
@@ -224,6 +228,43 @@ describe("holdClaim", () => {
     });
 });
 
+describe("putClaimResult", () => {
+    const put = async (claimedAt: number): Promise<boolean> =>
+        await harness.run(async (ctx: any) => await putClaimResult(ctx, "s", "a", { claimedAt, result: "done", ttlMs: 10 * TTL, userId: "u" }));
+    const claims = async () => await harness.run(async (ctx: any) => await ctx.db.query("idempotencyClaims").collect());
+
+    it("records the result on its own claim, lapsed or not, and holds it from claimedAt", async () => {
+        const claimedAt = await mutate(claimKeyFenced, { key: "a", scope: "s", ttlMs: TTL });
+
+        vi.setSystemTime(NOW + TTL + 1);
+        await expect(put(claimedAt)).resolves.toBe(true);
+        expect(await claims()).toEqual([expect.objectContaining({ claimedAt, expiresAt: NOW + 10 * TTL, result: "done" })]);
+    });
+
+    it("writes the claim again under claimedAt once its lapsed row was purged", async () => {
+        const claimedAt = await mutate(claimKeyFenced, { key: "a", scope: "s", ttlMs: TTL });
+
+        vi.setSystemTime(NOW + TTL + 1);
+        await mutate(purgeExpiredClaims, {});
+        await expect(put(claimedAt)).resolves.toBe(true);
+        expect(await claims()).toEqual([expect.objectContaining({ claimedAt, result: "done", userId: "u" })]);
+    });
+
+    it("writes nothing when a newer claim took the key after this one lapsed", async () => {
+        const claimedAt = await mutate(claimKeyFenced, { key: "a", scope: "s", ttlMs: TTL });
+
+        vi.setSystemTime(NOW + TTL + 1);
+
+        const newer = await mutate(claimKeyFenced, { key: "a", scope: "s", ttlMs: TTL });
+
+        await expect(put(claimedAt)).resolves.toBe(false);
+        const [row] = await claims();
+
+        expect(row).toMatchObject({ claimedAt: newer });
+        expect(row?.result).toBeUndefined();
+    });
+});
+
 describe("purgeExpiredClaims", () => {
     it("drops only claims past their expiry", async () => {
         await claim("old");
@@ -272,5 +313,39 @@ describe("holdTtlFrom", () => {
         // The hold ended at the request's clock (ten minutes from the request), so a second request takes the key mid-run.
         vi.setSystemTime(NOW + TTL * 25);
         await expect(claim("late", { scope: "rt" })).resolves.toBe(true);
+    });
+});
+
+describe("swapClaimResult", () => {
+    it("moves nothing on once another caller lapsed the claim between its read and its write", async () => {
+        expect.assertions(3);
+
+        const outcome = await harness.run(async (ctx: any) => {
+            await holdClaim(ctx, "s", "k", NOW, TTL, "u");
+            await recordClaimResult(ctx, "s", "k", NOW, "r0");
+
+            // The other caller lapses the claim after this one read it, right before this one's conditional write.
+            const racing = {
+                ...ctx,
+                db: new Proxy(ctx.db, {
+                    get: (target, property, receiver) =>
+                        property === "patchIf"
+                            ? async (...args: unknown[]) => {
+                                  await swapClaimResult(ctx, "s", "k", NOW, "r0", null);
+
+                                  return await target.patchIf(...args);
+                              }
+                            : Reflect.get(target, property, receiver),
+                }),
+            };
+
+            const swapped = await swapClaimResult(racing, "s", "k", NOW, "r0", "r1");
+
+            return { claim: (await claimRow(ctx, "s", "k")) !== null, swapped };
+        });
+
+        expect(outcome.swapped).toBe(false);
+        expect(outcome.claim).toBe(false);
+        await expect(harness.run(async (ctx: any) => await claimRow(ctx, "s", "k"))).resolves.toBeNull();
     });
 });

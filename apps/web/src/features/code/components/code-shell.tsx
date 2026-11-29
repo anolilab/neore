@@ -2,13 +2,15 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import cn from "@neore/ui/utils/cn";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { ArrowLeftIcon } from "lucide-react";
 import type { FC, ReactNode } from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 
+import SettingsLink from "@/components/settings/settings-link";
+import CodeSetup from "@/features/code/components/code-setup";
 import CodeWorkspace from "@/features/code/components/code-workspace";
 import { useCodeModeEnabled } from "@/features/code/hooks/use-code-mode-enabled";
+import { useCodeSetup } from "@/features/code/hooks/use-code-setup";
 import { hostTabId } from "@/features/code/lib/layout";
 import { useCodeLayoutStore } from "@/features/code/stores/code-layout-store";
 import { isDeviceOnline } from "@/features/devices/lib/device-relay";
@@ -21,7 +23,7 @@ const useDevices = (enabled: boolean) => {
 };
 
 const ROW =
-    "flex min-h-11 w-full items-center gap-2 rounded-md px-2 text-left text-sm outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 md:min-h-9";
+    "flex min-h-11 w-full items-center gap-2 rounded-lg px-2 text-left text-sm outline-none hover:bg-surface-row-hover focus-visible:ring-2 focus-visible:ring-ring/50 md:min-h-9";
 
 const useNow = (): number => {
     const [now, setNow] = useState(() => Date.now());
@@ -37,7 +39,7 @@ const useNow = (): number => {
 
 const Section: FC<{ children: ReactNode; id: string; title: string }> = ({ children, id, title }) => (
     <section aria-labelledby={id} className="space-y-1 p-3">
-        <h2 className="text-muted-foreground px-2 text-xs font-semibold tracking-wide uppercase" id={id}>
+        <h2 className="text-muted-foreground px-2 font-mono text-xs" id={id}>
             {title}
         </h2>
         {children}
@@ -59,9 +61,9 @@ const HostsSection: FC<{ devices: Devices | undefined; now: number; onSelect: (i
             {devices && devices.length === 0 && (
                 <p className="text-muted-foreground px-2 text-sm">
                     <Trans>No paired computer yet.</Trans>{" "}
-                    <Link className="text-foreground underline underline-offset-2" to="/dashboard/settings/chat/devices">
+                    <SettingsLink className="text-foreground underline underline-offset-2" tab="chat-devices">
                         <Trans>Pair one in Settings</Trans>
-                    </Link>
+                    </SettingsLink>
                 </p>
             )}
             <ul className="space-y-0.5">
@@ -72,11 +74,11 @@ const HostsSection: FC<{ devices: Devices | undefined; now: number; onSelect: (i
                         <li key={device._id}>
                             <button
                                 aria-pressed={selected === device._id}
-                                className={cn(ROW, selected === device._id && "bg-muted")}
+                                className={cn(ROW, selected === device._id && "bg-surface-row-active")}
                                 onClick={() => onSelect(device._id)}
                                 type="button"
                             >
-                                <span aria-hidden="true" className={cn("size-2 shrink-0 rounded-full", online ? "bg-green-500" : "bg-muted-foreground/40")} />
+                                <span aria-hidden="true" className={cn("size-2 shrink-0 rounded-full", online ? "bg-success" : "bg-muted-foreground/40")} />
                                 <span className="min-w-0 flex-1 truncate">{device.name}</span>
                                 <span className="text-muted-foreground text-xs">{online ? t`Online` : t`Offline`}</span>
                             </button>
@@ -95,9 +97,9 @@ const PullRequestsSection: FC = () => {
         <Section id="code-pull-requests" title={t`Pull requests`}>
             <p className="text-muted-foreground px-2 text-sm">
                 <Trans>Connect a Git host to review pull requests here.</Trans>{" "}
-                <Link className="text-foreground underline underline-offset-2" to="/dashboard/settings/connectors">
+                <SettingsLink className="text-foreground underline underline-offset-2" tab="connectors">
                     <Trans>Open Connectors</Trans>
-                </Link>
+                </SettingsLink>
             </p>
         </Section>
     );
@@ -119,11 +121,15 @@ const RunsSection: FC = () => {
 const CodeShell: FC = () => {
     const { t } = useLingui();
     const enabled = useCodeModeEnabled();
-    const [listOpen, setListOpen] = useState(true);
+    // On a phone the list and the workspace take turns; the first view is settled below once setup has answered.
+    const [listChoice, setListChoice] = useState<boolean | undefined>(undefined);
+    const [setupInList, setSetupInList] = useState(false);
+    const setupPanelId = useId();
     const now = useNow();
     const dispatch = useCodeLayoutStore((state) => state.dispatch);
     const activeTab = useCodeLayoutStore((state) => state.layout.panes[state.layout.activePane]?.active);
-    const { data: devices } = useDevices(enabled === true);
+    const { data: devices, isError: devicesFailed } = useDevices(enabled === true);
+    const setup = useCodeSetup(devices, devicesFailed);
 
     if (enabled === undefined) {
         return null;
@@ -131,39 +137,71 @@ const CodeShell: FC = () => {
 
     if (!enabled) {
         return (
-            <main className="flex flex-1 items-center justify-center p-6">
+            <div className="flex flex-1 items-center justify-center p-6">
                 <p className="text-muted-foreground text-sm">
                     <Trans>Code mode is not available for your account yet.</Trans>
                 </p>
-            </main>
+            </div>
         );
     }
 
+    // A device still waiting for its pairing to be confirmed has never been seen, and is not a host to pick yet.
+    const hasPairedHost = devices?.some((device) => device.lastSeenAt !== undefined) === true;
+    // The list comes first (hosts, pull requests, runs) unless setup steps are waiting and there is no host to pick yet.
+    const listFirst = setup !== "needed" || hasPairedHost;
+
+    // Settled once setup and the device list have answered (the list may have failed): a computer paired, or a step skipped,
+    // while the user looks must not swap the view, and a failed settings read must not settle it before the hosts arrive.
+    if (listChoice === undefined && setup !== "loading" && (devices !== undefined || devicesFailed)) {
+        setListChoice(listFirst);
+    }
+
+    const listOpen = listChoice ?? listFirst;
     const selectedId = activeTab?.startsWith("host:") ? activeTab.slice("host:".length) : undefined;
     const openHost = (id: string) => {
         dispatch({ tabId: hostTabId(id), type: "open" });
-        setListOpen(false);
+        setListChoice(false);
     };
 
     return (
         <>
             <aside
                 aria-label={t`Code navigation`}
-                className={cn("border-border w-full shrink-0 overflow-y-auto md:block md:w-72 md:border-r", listOpen ? "block" : "hidden")}
+                className={cn("bg-background border-border/50 w-full shrink-0 overflow-y-auto md:block md:w-72 md:border-r", listOpen ? "block" : "hidden")}
             >
+                {/* On a phone the steps open here in the list: the workspace may hold a host tab, and the steps show only in an empty
+                    pane. Once opened they stay while open, so skipping the last step keeps the focused button and its messages. */}
+                {(setup === "needed" || setupInList) && (
+                    <div className="p-2 md:hidden">
+                        <Button
+                            aria-controls={setupInList ? setupPanelId : undefined}
+                            aria-expanded={setupInList}
+                            className="min-h-11"
+                            onClick={() => setSetupInList((open) => !open)}
+                            variant="outline"
+                        >
+                            {t`Coding setup`}
+                        </Button>
+                        {setupInList && (
+                            <div id={setupPanelId}>
+                                <CodeSetup devices={devices ?? []} />
+                            </div>
+                        )}
+                    </div>
+                )}
                 <HostsSection devices={devices} now={now} onSelect={openHost} selected={selectedId} />
                 <PullRequestsSection />
                 <RunsSection />
             </aside>
-            <main className={cn("min-w-0 flex-1 flex-col md:flex", listOpen ? "hidden" : "flex")}>
+            <div className={cn("min-w-0 flex-1 flex-col md:flex", listOpen ? "hidden" : "flex")}>
                 <div className="p-2 md:hidden">
-                    <Button className="min-h-11" onClick={() => setListOpen(true)} variant="ghost">
+                    <Button className="min-h-11" onClick={() => setListChoice(true)} variant="ghost">
                         <ArrowLeftIcon aria-hidden="true" className="size-4" />
                         <Trans>Back</Trans>
                     </Button>
                 </div>
-                <CodeWorkspace devices={devices} now={now} />
-            </main>
+                <CodeWorkspace devices={devices} devicesFailed={devicesFailed} now={now} setup={setup} />
+            </div>
         </>
     );
 };

@@ -9,9 +9,9 @@
  * Not implemented: `deliveryStatus`, which the spec allows a server to omit.
  *
  * Address checks: every callback POST goes through `requestCheckedHttps` (`lib/egress.ts`), which resolves the host name, refuses
- * any private or reserved answer, and connects to the checked address. The connection is pinned, so a name that changes its
- * answer between a check and a request cannot send the request somewhere else. The subscribe-time check in
- * `events-webhook-address.ts` is an early refusal only; the connect-time check is the one that decides.
+ * any private or reserved answer, and then connects by host name. The runtime resolves the name again, so a name that changes
+ * its answer between the check and the connect is not caught. The subscribe-time check in `events-webhook-address.ts` and the
+ * connect-time check are both early refusals.
  */
 import { base64ToBytes, bytesToBase64, sha256Hex } from "../lib/crypto";
 import { type EventArguments, findEvent, parseEventArguments } from "./events-catalog";
@@ -30,6 +30,9 @@ export const DEFAULT_TTL_MS = 60 * 60 * 1000;
 export const MAX_SUBSCRIPTIONS = 100;
 /** Hosts one account may approve. */
 export const MAX_APPROVED_HOSTS = 50;
+
+/** The most hosts the owner's list shows: a merge of guests can leave more than the add cap holds (`auth/event-webhook-hosts.ts`). */
+export const MAX_LISTED_APPROVED_HOSTS = 500;
 
 const MAX_URL_LENGTH = 2048;
 const MAX_HOST_LENGTH = 253;
@@ -127,12 +130,22 @@ const parseCallbackUrl = (value: unknown): Parsed<CallbackUrl> => {
         return refuse(INVALID_PARAMS, "`delivery.url` must be an absolute https URL.");
     }
 
+    // The stored URL is the canonical one: percent-encoding can grow a short raw value past the limit.
+    if (parsed.href.length > MAX_URL_LENGTH) {
+        return refuse(INVALID_PARAMS, "`delivery.url` must be an https URL.");
+    }
+
     if (parsed.protocol !== "https:") {
         return refuse(INVALID_PARAMS, "`delivery.url` must use https.");
     }
 
     if (parsed.username !== "" || parsed.password !== "") {
         return refuse(INVALID_PARAMS, "`delivery.url` must not carry credentials.");
+    }
+
+    // A fragment is never sent, so two URLs that differ only in it would be two subscriptions to one callback; an empty one ("#") leaves no hash.
+    if (value.includes("#")) {
+        return refuse(INVALID_PARAMS, "`delivery.url` must not carry a fragment.");
     }
 
     if (parsed.port !== "") {

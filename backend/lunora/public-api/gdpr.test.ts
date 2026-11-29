@@ -1,0 +1,400 @@
+import { lunoraTest } from "@lunora/testing";
+import { describe, expect, it } from "vitest";
+
+import { schemaWithShardedTables } from "../lib/test-schema";
+import { collectEventWebhooksForExport, collectMcpEventsForExport, deleteUserMcpEvents, EXPORT_EVENT_BYTES, MAX_EXPORT_EVENTS } from "./gdpr";
+
+const BATCH = 200;
+
+describe("collectEventWebhooksForExport", () => {
+    it("exports the owner's hosts and each subscription's fields, and never the secret, the key hash or the key", async () => {
+        const harness = lunoraTest(schemaWithShardedTables([]) as never);
+
+        try {
+            await harness.run(async (context: any) => {
+                await context.db.insert("eventWebhookHosts", { createdAt: 1, host: "hooks.example.com", userId: "user" });
+                await context.db.insert("eventWebhookSubscriptions", {
+                    argumentsKey: "{}",
+                    createdAt: 2,
+                    expiresAt: 3,
+                    id: "sub_1",
+                    keyHash: "hash-1",
+                    minTimestamp: 0,
+                    name: "run.completed",
+                    principal: "key-1",
+                    scanSeq: 0,
+                    secretCiphertext: "ciphertext",
+                    updatedAt: 2,
+                    url: "https://hooks.example.com/neore",
+                    userId: "user",
+                });
+                await context.db.insert("eventWebhookDeliveries", {
+                    attempts: 1,
+                    createdAt: 4,
+                    eventId: "evt-1",
+                    firstAttemptAt: 0,
+                    keyHash: "hash-1",
+                    kind: "event",
+                    lastError: "",
+                    leaseUntil: 0,
+                    name: "run.completed",
+                    nextAttemptAt: 4,
+                    seq: 7,
+                    status: "pending",
+                    timestamp: 4,
+                    updatedAt: 5,
+                    userId: "user",
+                    webhookId: "msg_1",
+                });
+                await context.db.insert("eventWebhookVerifications", {
+                    createdAt: 6,
+                    principal: "key-1",
+                    url: "https://hooks.example.com/neore",
+                    userId: "user",
+                    verifiedUntil: 9,
+                });
+            });
+
+            const exported = await harness.run(async (context: any) => await context.runQuery(collectEventWebhooksForExport, { userId: "user" }));
+
+            expect(exported).toStrictEqual({
+                deliveries: [
+                    {
+                        attempts: 1,
+                        createdAt: 4,
+                        eventId: "evt-1",
+                        kind: "event",
+                        lastError: "",
+                        name: "run.completed",
+                        seq: 7,
+                        status: "pending",
+                        timestamp: 4,
+                        updatedAt: 5,
+                    },
+                ],
+                deliveriesTruncated: false,
+                hosts: [{ createdAt: 1, host: "hooks.example.com" }],
+                hostsTruncated: false,
+                subscriptions: [{ argumentsKey: "{}", createdAt: 2, expiresAt: 3, name: "run.completed", url: "https://hooks.example.com/neore" }],
+                verifications: [{ createdAt: 6, principal: "key-1", url: "https://hooks.example.com/neore", verifiedUntil: 9 }],
+                verificationsTruncated: false,
+            });
+        } finally {
+            harness.close();
+        }
+    });
+});
+
+describe("collectEventWebhooksForExport hosts past one page", () => {
+    it("exports every host, across pages, without saying it was cut", async () => {
+        const harness = lunoraTest(schemaWithShardedTables([]) as never);
+
+        try {
+            await harness.run(async (context: any) => {
+                for (let index = 0; index < 501; index += 1) {
+                    await context.db.insert("eventWebhookHosts", { createdAt: index, host: `host-${index}.example.com`, userId: "user" });
+                }
+            });
+
+            const exported = (await harness.run(async (context: any) => await context.runQuery(collectEventWebhooksForExport, { userId: "user" }))) as {
+                hosts: unknown[];
+                hostsTruncated: boolean;
+            };
+
+            expect(exported.hosts).toHaveLength(501);
+            expect(exported.hostsTruncated).toBe(false);
+        } finally {
+            harness.close();
+        }
+    });
+});
+
+describe("collectMcpEventsForExport", () => {
+    it("stops the scan at the read budget, so rows past it are never read", async () => {
+        const harness = lunoraTest(schemaWithShardedTables([]) as never);
+        // Newest 950 rows are about 9 KiB each: the 8 MiB read budget runs out near row 920, before the oldest 50 are reached. Those
+        // are tiny, and the byte budget still has room for them, so a scan that reads past the read budget would keep them.
+        const big = JSON.stringify({ blob: "x".repeat(9000) });
+        const tiny = JSON.stringify({ blob: "t" });
+
+        try {
+            await harness.run(async (context: any) => {
+                for (let index = 0; index < 1000; index += 1) {
+                    const isTiny = index < 50;
+
+                    await context.db.insert("mcpEvents", {
+                        createdAt: 1,
+                        data: isTiny ? tiny : big,
+                        eventId: isTiny ? `run:tiny-${String(index)}` : `run:big-${String(index)}`,
+                        name: "run.completed",
+                        seq: index + 1,
+                        timestamp: 1,
+                        userId: "user",
+                    });
+                }
+            });
+
+            const { events, truncated } = (await harness.run(
+                async (context: any) => await context.runQuery(collectMcpEventsForExport, { userId: "user" }),
+            )) as { events: { eventId: string }[]; truncated: boolean };
+
+            expect(truncated).toBe(true);
+            expect(events.length).toBeGreaterThan(0);
+            expect(events.every((event) => event.eventId.startsWith("run:big-"))).toBe(true);
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("keeps the newest events, oldest first, and says the history was cut past the cap", async () => {
+        const harness = lunoraTest(schemaWithShardedTables([]) as never);
+
+        try {
+            await harness.run(async (context: any) => {
+                for (let index = 0; index < MAX_EXPORT_EVENTS + 1; index += 1) {
+                    await context.db.insert("mcpEvents", {
+                        createdAt: 1,
+                        data: "{}",
+                        eventId: `run:${index}`,
+                        name: "run.completed",
+                        seq: index + 1,
+                        timestamp: 1,
+                        userId: "user",
+                    });
+                }
+            });
+
+            const { events, truncated } = (await harness.run(
+                async (context: any) => await context.runQuery(collectMcpEventsForExport, { userId: "user" }),
+            )) as { events: { seq: number }[]; truncated: boolean };
+
+            expect(truncated).toBe(true);
+            expect(events).toHaveLength(MAX_EXPORT_EVENTS);
+            // The oldest (seq 1) is the one left out; the kept run is seq 2 to the newest, in order.
+            expect(events[0]?.seq).toBe(2);
+            expect(events.at(-1)?.seq).toBe(MAX_EXPORT_EVENTS + 1);
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("returns every page of the user's events, and no other user's", async () => {
+        const harness = lunoraTest(schemaWithShardedTables([]) as never);
+
+        try {
+            await harness.run(async (context: any) => {
+                for (let index = 0; index < BATCH + 1; index += 1) {
+                    await context.db.insert("mcpEvents", {
+                        createdAt: 1,
+                        data: "{}",
+                        eventId: `run:${index}`,
+                        name: "run.completed",
+                        seq: index + 1,
+                        timestamp: 1,
+                        userId: "user",
+                    });
+                }
+
+                await context.db.insert("mcpEvents", {
+                    createdAt: 1,
+                    data: "{}",
+                    eventId: "run:stranger",
+                    name: "run.completed",
+                    seq: 1,
+                    timestamp: 1,
+                    userId: "stranger",
+                });
+            });
+
+            const { events } = (await harness.run(async (context: any) => await context.runQuery(collectMcpEventsForExport, { userId: "user" }))) as {
+                events: { eventId: string }[];
+            };
+
+            expect(events).toHaveLength(BATCH + 1);
+            expect(events.some((event) => event.eventId === "run:stranger")).toBe(false);
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("leaves out an event larger than the whole budget, and says the history was cut", async () => {
+        const harness = lunoraTest(schemaWithShardedTables([]) as never);
+
+        try {
+            await harness.run(async (context: any) => {
+                await context.db.insert("mcpEvents", {
+                    createdAt: 1,
+                    data: "x".repeat(EXPORT_EVENT_BYTES + 1024),
+                    eventId: "run:huge",
+                    name: "run.completed",
+                    seq: 1,
+                    timestamp: 1,
+                    userId: "user",
+                });
+            });
+
+            const { events, truncated } = (await harness.run(
+                async (context: any) => await context.runQuery(collectMcpEventsForExport, { userId: "user" }),
+            )) as { events: { seq: number }[]; truncated: boolean };
+
+            expect(events).toStrictEqual([]);
+            expect(truncated).toBe(true);
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("keeps the newest events that fit the byte budget, and says the rest was cut", async () => {
+        const harness = lunoraTest(schemaWithShardedTables([]) as never);
+
+        try {
+            // Each payload is about 300 KB, so only the newest one fits the budget.
+            const payload = "x".repeat(300 * 1024);
+
+            await harness.run(async (context: any) => {
+                for (let seq = 1; seq <= 3; seq += 1) {
+                    await context.db.insert("mcpEvents", {
+                        createdAt: 1,
+                        data: payload,
+                        eventId: `run:${String(seq)}`,
+                        name: "run.completed",
+                        seq,
+                        timestamp: 1,
+                        userId: "user",
+                    });
+                }
+            });
+
+            const { events, truncated } = (await harness.run(
+                async (context: any) => await context.runQuery(collectMcpEventsForExport, { userId: "user" }),
+            )) as { events: { seq: number }[]; truncated: boolean };
+
+            expect(events.map((event) => event.seq)).toStrictEqual([3]);
+            expect(truncated).toBe(true);
+            expect(payload.length * 3).toBeGreaterThan(EXPORT_EVENT_BYTES);
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("counts a payload's escaped size, so one that doubles when written is cut even though its raw bytes fit", async () => {
+        const harness = lunoraTest(schemaWithShardedTables([]) as never);
+
+        try {
+            // Each quote is one byte raw but two once JSON escapes it: 300 K raw, about 600 K written, over the budget.
+            const payload = '"'.repeat(300 * 1024);
+
+            await harness.run(async (context: any) => {
+                await context.db.insert("mcpEvents", {
+                    createdAt: 1,
+                    data: payload,
+                    eventId: "run:quoted",
+                    name: "run.completed",
+                    seq: 1,
+                    timestamp: 1,
+                    userId: "user",
+                });
+            });
+
+            const { events, truncated } = (await harness.run(
+                async (context: any) => await context.runQuery(collectMcpEventsForExport, { userId: "user" }),
+            )) as { events: { seq: number }[]; truncated: boolean };
+
+            expect(payload.length).toBeLessThan(EXPORT_EVENT_BYTES);
+            expect(events).toStrictEqual([]);
+            expect(truncated).toBe(true);
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("leaves out the oversized newest event and keeps the older ones that fit, saying the history was cut", async () => {
+        const harness = lunoraTest(schemaWithShardedTables([]) as never);
+
+        try {
+            await harness.run(async (context: any) => {
+                await context.db.insert("mcpEvents", {
+                    createdAt: 1,
+                    data: "{}",
+                    eventId: "run:small",
+                    name: "run.completed",
+                    seq: 1,
+                    timestamp: 1,
+                    userId: "user",
+                });
+                await context.db.insert("mcpEvents", {
+                    createdAt: 2,
+                    data: "x".repeat(EXPORT_EVENT_BYTES + 1024),
+                    eventId: "run:huge",
+                    name: "run.completed",
+                    seq: 2,
+                    timestamp: 2,
+                    userId: "user",
+                });
+            });
+
+            const { events, truncated } = (await harness.run(
+                async (context: any) => await context.runQuery(collectMcpEventsForExport, { userId: "user" }),
+            )) as { events: { seq: number }[]; truncated: boolean };
+
+            expect(events.map((event) => event.seq)).toStrictEqual([1]);
+            expect(truncated).toBe(true);
+        } finally {
+            harness.close();
+        }
+    });
+});
+
+describe("deleteUserMcpEvents", () => {
+    it.each([
+        { events: BATCH, firstHasMore: false, remainingAfterFirst: 0, watermarksAfterFirst: 0 },
+        { events: BATCH + 1, firstHasMore: true, remainingAfterFirst: 1, watermarksAfterFirst: 1 },
+    ])("reports more only while rows remain, for a log of $events events", async ({ events, firstHasMore, remainingAfterFirst, watermarksAfterFirst }) => {
+        const harness = lunoraTest(schemaWithShardedTables([]) as never);
+
+        try {
+            await harness.run(async (context: any) => {
+                for (let index = 0; index < events; index += 1) {
+                    await context.db.insert("mcpEvents", {
+                        createdAt: 1,
+                        data: "{}",
+                        eventId: `run:${index}`,
+                        name: "run.completed",
+                        seq: index + 1,
+                        timestamp: 1,
+                        userId: "user",
+                    });
+                }
+
+                await context.db.insert("mcpEventWatermarks", { seq: events, userId: "user" });
+            });
+
+            const remaining = async (table: "mcpEvents" | "mcpEventWatermarks"): Promise<number> =>
+                (await harness.run(async (context: any) => {
+                    const { page } = await context.db[table].findMany({ limit: 1000, where: { userId: "user" } });
+
+                    return page.length;
+                })) as number;
+
+            const first = (await harness.run(async (context: any) => await context.runMutation(deleteUserMcpEvents, { userId: "user" }))) as {
+                hasMore: boolean;
+            };
+
+            expect(first.hasMore).toBe(firstHasMore);
+            expect(await remaining("mcpEvents")).toBe(remainingAfterFirst);
+            expect(await remaining("mcpEventWatermarks")).toBe(watermarksAfterFirst);
+
+            if (firstHasMore) {
+                const second = (await harness.run(async (context: any) => await context.runMutation(deleteUserMcpEvents, { userId: "user" }))) as {
+                    hasMore: boolean;
+                };
+
+                expect(second.hasMore).toBe(false);
+                expect(await remaining("mcpEvents")).toBe(0);
+                expect(await remaining("mcpEventWatermarks")).toBe(0);
+            }
+        } finally {
+            harness.close();
+        }
+    });
+});

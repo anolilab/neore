@@ -21,7 +21,6 @@ import type { FC } from "react";
 import { useEffect, useMemo, useRef } from "react";
 
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
-import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import AskAsideShortcutListener from "@/features/chat/aside/ask-aside-shortcut-listener";
 import TooltipIconButton from "@/features/chat/components/tooltip-icon-button";
 import { useChatActions, useChatIsEmpty, useChatIsStreaming, useChatMessages, useChatThread } from "@/features/chat/core/context/chat-context";
@@ -34,7 +33,7 @@ import type { DraftOrigin } from "@/features/chat/core/utils/draft-origin";
 import ForwardSelectionBar from "@/features/chat/forward/forward-selection-bar";
 import ChatImageGallery from "@/features/chat/image-gallery/chat-image-gallery";
 import { useImageGalleryStore } from "@/features/chat/image-gallery/image-gallery-store";
-import useStoredDrafts, { keepsStoredDraft } from "@/features/chat/split/use-stored-drafts";
+import useStoredDrafts, { keepsStoredDraft, storedDraftKnown } from "@/features/chat/split/use-stored-drafts";
 import { hasUnseenReply } from "@/features/chat/thread-list/lib/thread-state-rules";
 import { isThreadLocked } from "@/features/chat/thread-list/thread-lock";
 import WorkerComposer from "@/features/sub-agents/components/worker-composer";
@@ -86,7 +85,7 @@ interface ThreadProps {
     splitPane?: boolean;
 }
 
-const FLOATING_BUTTON_CLASS = cn("rounded-full shadow-md", "bg-background hover:bg-accent border", "transition-all duration-200");
+const FLOATING_BUTTON_CLASS = cn("surface-raised rounded-full", "hover:bg-surface-row-hover", "transition-colors duration-200");
 
 /**
  * Scroll buttons - appear when user scrolls up
@@ -132,11 +131,10 @@ const ScrollToBottomButton: FC<{ canJumpToPrompt: boolean; className?: string; o
 const ThreadContent: FC<ThreadProps> = ({ className, composerActive = true, initialMessage, maxWidth = "65ch", onActivateComposer, splitPane = false }) => {
     const { t } = useLingui();
     const viewportRef = useRef<ThreadViewportRef>(null);
-    const userSettings = useUserSettings();
     const isEmpty = useChatIsEmpty();
-    const { activeStreamId, isStreaming } = useChatIsStreaming();
-    const { isNewThread, thread, threadId } = useChatThread();
-    const { data: sessionData } = useAuthSession();
+    const { isStreaming } = useChatIsStreaming();
+    const { isNewThread, thread, threadId, threadLoad } = useChatThread();
+    const { data: sessionData, isPending: isSessionPending } = useAuthSession();
     // Only the owner may archive or delete from the keyboard; a shared thread's viewer gets the server's refusal otherwise.
     const isOwner = !!thread?.userId && thread.userId === sessionData?.user?.id;
 
@@ -153,6 +151,8 @@ const ThreadContent: FC<ThreadProps> = ({ className, composerActive = true, init
         isNewThread || !threadId ? "new" : threadId,
         keepsStoredDraft(composerActive, isNewThread, thread, Boolean(worker) || isWorkerLoading) ? sessionData?.user?.id : undefined,
         isThreadLocked(thread?.lockedAt),
+        // Until the session, the chat and its worker are known, whether it keeps a stored draft is not: nothing may fill the composer yet.
+        storedDraftKnown({ isNewThread, isSessionPending, isWorkerLoading, threadId, threadLoad }),
     );
 
     const crpc = useCRPC();
@@ -299,11 +299,13 @@ const ThreadContent: FC<ThreadProps> = ({ className, composerActive = true, init
         );
     }
 
-    const isEnableFollowupSuggestions = userSettings?.data?.enableFollowupSuggestions !== false;
-
     // Show message list when we have messages OR when streaming is active.
     // isStreaming covers the brief transition after activeStreamId clears.
     const showMessageList = !isEmpty || isStreaming;
+    // A new text chat (no thread id yet, so the `/chat` page) in the one-chat view puts the composer under the greeting in the vertical
+    // centre. The first send navigates to the chat's own page, where `isNewThread` is already false: the composer is at the bottom from its
+    // first render there, with no second centred one. A failed send does not navigate, so the draft stays where it was typed.
+    const centredLayout = isNewThread && composerMode === "text" && !showMessageList && !splitPane;
 
     const handleScrollToBottom = () => {
         viewportRef.current?.scrollToBottom();
@@ -334,6 +336,8 @@ const ThreadContent: FC<ThreadProps> = ({ className, composerActive = true, init
                     <div
                         className={clsx("assistant-message flex min-h-full w-full flex-col", {
                             "prose prose-slate dark:prose-invert max-w-(--thread-max-width)": composerMode === "text",
+                            // The greeting and the composer sit together in the vertical centre (no phone, no touch screen: see `use-centred-composer.ts`).
+                            "md:pointer-fine:justify-center": centredLayout,
                         })}
                     >
                         {composerMode !== "text" && (
@@ -344,11 +348,9 @@ const ThreadContent: FC<ThreadProps> = ({ className, composerActive = true, init
                         {composerMode === "text" && showMessageList && (
                             <div className="flex w-full flex-1">
                                 <div className="flex min-w-0 flex-1 flex-col">
-                                    <MessageList
-                                        className={isEnableFollowupSuggestions && !activeStreamId ? "pb-[190px]" : "pb-6"}
-                                        editComposerComponent={EditComposer}
-                                        maxWidth={maxWidth}
-                                    />
+                                    {/* Room for the suggestion panel above the composer, so it never covers the end of the newest reply. The panel opens for any
+                                        viewer with a cached suggestion (the owner's setting decides that), so the room does not depend on the viewer's setting. */}
+                                    <MessageList className={isStreaming ? "pb-6" : "pb-[190px]"} editComposerComponent={EditComposer} maxWidth={maxWidth} />
                                     <div className="flex-1" />
                                     {hasWorkers && <WorkerList className="mb-4 w-full" threadId={threadId} />}
                                 </div>
@@ -357,13 +359,24 @@ const ThreadContent: FC<ThreadProps> = ({ className, composerActive = true, init
                             </div>
                         )}
                         {composerMode === "text" && !showMessageList && (
-                            <div className="flex flex-1 flex-col items-center justify-center">
+                            <div
+                                className={clsx(
+                                    "flex flex-1 flex-col items-center justify-center",
+                                    centredLayout && "md:pointer-fine:flex-none md:pointer-fine:pb-6",
+                                )}
+                            >
                                 <ThreadWelcome />
                             </div>
                         )}
 
-                        {/* Footer with composer */}
-                        <div className="sticky bottom-0 mx-auto flex w-full max-w-(--thread-max-width) flex-col items-center justify-end rounded-t-lg bg-inherit">
+                        {/* Footer with composer. Centred layout: it stays in the flow under the greeting instead of sticking to the bottom, and
+                            stays the box the scroll-to-bottom control sits above (`relative`, not `static`). */}
+                        <div
+                            className={clsx(
+                                "sticky bottom-0 mx-auto flex w-full max-w-(--thread-max-width) flex-col items-center justify-end rounded-t-lg bg-inherit pb-7",
+                                centredLayout && "md:pointer-fine:relative",
+                            )}
+                        >
                             <ScrollToBottomButton canJumpToPrompt={composerMode === "text"} className="z-10" onClick={handleScrollToBottom} />
                             {/* Error display. In split view the focused pane shows the same failed read, so it is not announced twice. */}
                             {paneReadFailed && !splitPane && (
@@ -411,6 +424,7 @@ const ThreadContent: FC<ThreadProps> = ({ className, composerActive = true, init
                                         initialMessage={initialMessage}
                                         key={threadId}
                                         splitPane={splitPane}
+                                        welcomeBelow={centredLayout}
                                     />
                                 ) : (
                                     <ComposerStub onActivate={onActivateComposer} />

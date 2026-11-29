@@ -2,7 +2,6 @@ import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import { Badge } from "@neore/ui/components/badge";
 import { Button } from "@neore/ui/components/button";
-import { CardContent } from "@neore/ui/components/card";
 import ConfirmDialog from "@neore/ui/components/confirm-dialog";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
@@ -10,11 +9,13 @@ import { formatDateTime } from "@neore/ui/utils/locale-format";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import type { FC } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import SettingsCard from "@/components/settings/settings-card";
+import SettingsRow from "@/components/settings/settings-row";
 import { useAuth } from "@/features/auth/lib/auth-ui-provider";
+import { useModalState } from "@/features/layout/hooks/use-ui-state";
 import SetupChecklist from "@/features/onboarding/components/setup-checklist";
 import { useCRPC } from "@/lib/lunora/crpc";
 import type { NativeDevicePlatform, NativeDeviceStatus, NativeHostReconnect, NativeHostSpec } from "@/lib/native/bridge";
@@ -46,6 +47,8 @@ interface DeviceView {
     platform: NativeDevicePlatform;
     /** Unset: offered in any chat. A list: only threads of these projects (empty: nowhere). */
     projectIds?: string[];
+    /** The projects of `projectIds` with their titles. */
+    scopeProjects?: { _id: string; title: string }[];
     toolNames: string[];
     /** `ssh`: a server this desktop reaches over SSH and speaks for. */
     transport?: "headless" | "ssh";
@@ -70,51 +73,116 @@ const useNow = (): number => {
 /** The id of the update notice of a row, which the disabled Start buttons point at as their reason. */
 const updateNoticeId = (deviceId: string): string => `device-update-${deviceId}`;
 
+/** The class of the project picker, as the host options' selects. */
+const SELECT_CLASS = "border-input bg-background h-9 max-w-full min-w-0 rounded-md border px-2 py-1 text-sm disabled:opacity-60";
+
 /**
  * Starts a coding agent on the computer, for a pair the user approved in the desktop app's own window. Only a pair
- * the computer offered is listed, and the computer checks again before it starts anything.
+ * the computer offered is listed, and the computer checks again before it starts anything. A computer limited to some
+ * projects starts agents only in one of them, so the person picks which first (the only one is picked for them); the
+ * backend checks the choice again, both that they may use the project and that the computer is allowed in it.
  */
 export const StartAgents: FC<{ device: DeviceView; online: boolean }> = ({ device, online }) => {
     const { t } = useLingui();
     const crpc = useCRPC();
     const navigate = useNavigate();
+    const { close: closeSettings } = useModalState("settings");
+    const baseId = useId();
     const start = useMutation(crpc.acp.remote.startHostSession.mutationOptions());
     const offers = device.acpOffers ?? [];
+    const scope = device.projectIds;
+    const [picked, setPicked] = useState<string>("");
 
     if (offers.length === 0) {
         return null;
     }
 
     const outdated = device.updateRequired === true;
+    // The computer's projects come with the device row, so one past the first page of the person's projects is offered too.
+    const allowed = scope === undefined ? [] : (device.scopeProjects ?? []);
+    // The only allowed project is the one; of several, the person's pick while it is still allowed.
+    const projectId = allowed.length === 1 ? allowed[0]?._id : allowed.find((project) => project._id === picked)?._id;
+    const needsProject = scope !== undefined && projectId === undefined;
+    const onlyProject = allowed.length === 1 ? (allowed[0]?.title ?? "") : "";
+    const hintId = `${baseId}-project-hint`;
+
+    let hint: string | null = null;
+
+    if (scope !== undefined && allowed.length === 0) {
+        hint = t`This computer may only be used in some projects, and none of them is available to you. Change where it is offered below.`;
+    } else if (needsProject) {
+        hint = t`This computer may only be used in some projects. Choose the project to start the agent in.`;
+    }
+
+    const describedBy = [outdated ? updateNoticeId(device._id) : undefined, hint === null ? undefined : hintId].filter(Boolean).join(" ") || undefined;
 
     return (
-        <ul aria-label={t`Coding agents you can start on ${device.name}`} className="flex basis-full flex-wrap gap-2">
-            {offers.map((offer) => (
-                <li key={`${offer.agentKey}:${offer.folderId}`}>
-                    <Button
-                        aria-describedby={outdated ? updateNoticeId(device._id) : undefined}
-                        disabled={!online || outdated || start.isPending}
-                        onClick={() => {
-                            start.mutate(
-                                { agentKey: offer.agentKey, clientId: crypto.randomUUID(), deviceId: device._id as Id<"devices">, folderId: offer.folderId },
-                                {
-                                    onError: (error) => toast.error(error.message),
-                                    onSuccess: (result) => {
-                                        if (result.threadId !== undefined) {
-                                            void navigate({ params: { threadId: result.threadId }, to: "/chat/$threadId" });
-                                        }
-                                    },
-                                },
-                            );
-                        }}
-                        size="sm"
-                        variant="outline"
+        <div className="basis-full space-y-2">
+            {allowed.length > 1 && (
+                <div className="flex items-center gap-2">
+                    <Label className="text-xs font-normal" htmlFor={`${baseId}-project`}>{t`Project`}</Label>
+                    <select
+                        className={SELECT_CLASS}
+                        disabled={start.isPending}
+                        id={`${baseId}-project`}
+                        onChange={(event) => setPicked(event.target.value)}
+                        value={projectId ?? ""}
                     >
-                        {t`Start ${offer.agentLabel} in ${offer.folderLabel}`}
-                    </Button>
-                </li>
-            ))}
-        </ul>
+                        <option value="">{t`Choose a project`}</option>
+                        {allowed.map((project) => (
+                            <option key={project._id} value={project._id}>
+                                {project.title}
+                            </option>
+                        ))}
+                    </select>
+                </div>
+            )}
+            {allowed.length === 1 && (
+                <p className="text-muted-foreground text-xs">{t`Starts in ${onlyProject}, the one project this computer may be used in.`}</p>
+            )}
+            {hint !== null && (
+                <p className="text-muted-foreground text-xs" id={hintId}>
+                    {hint}
+                </p>
+            )}
+            <ul aria-label={t`Coding agents you can start on ${device.name}`} className="flex flex-wrap gap-2">
+                {offers.map((offer) => (
+                    <li key={`${offer.agentKey}:${offer.folderId}`}>
+                        <Button
+                            aria-describedby={describedBy}
+                            disabled={!online || outdated || needsProject || start.isPending}
+                            onClick={() => {
+                                start.mutate(
+                                    {
+                                        agentKey: offer.agentKey,
+                                        clientId: crypto.randomUUID(),
+                                        deviceId: device._id as Id<"devices">,
+                                        folderId: offer.folderId,
+                                        ...(projectId !== undefined && { projectId: projectId as Id<"projects"> }),
+                                    },
+                                    {
+                                        onError: (error) => toast.error(error.message),
+                                        onSuccess: (result) => {
+                                            if (result.threadId === undefined) {
+                                                return;
+                                            }
+
+                                            // Shown in the settings modal, which would otherwise stay over the new chat.
+                                            closeSettings();
+                                            void navigate({ params: { threadId: result.threadId }, to: "/chat/$threadId" });
+                                        },
+                                    },
+                                );
+                            }}
+                            size="sm"
+                            variant="outline"
+                        >
+                            {t`Start ${offer.agentLabel} in ${offer.folderLabel}`}
+                        </Button>
+                    </li>
+                ))}
+            </ul>
+        </div>
     );
 };
 
@@ -267,72 +335,75 @@ export const DeviceRow: FC<{
     };
 
     return (
-        <li className="flex flex-wrap items-center gap-3 border-b py-3 last:border-b-0">
-            <div className="min-w-0 flex-1 space-y-1">
-                <Label className="sr-only" htmlFor={nameId}>{t`Device name`}</Label>
-                <Input
-                    className="max-w-xs"
-                    id={nameId}
-                    maxLength={80}
-                    onBlur={() => {
-                        const next = name.trim();
+        <li className="border-border/50 @container/device-row flex flex-col gap-3 py-3 not-first:border-t">
+            {/* The row decides from its own width: the actions drop under the name and the tool list until there is room beside them. */}
+            <div className="flex flex-col gap-3 @3xl/device-row:grid @3xl/device-row:grid-cols-[minmax(0,1fr)_auto] @3xl/device-row:items-center @3xl/device-row:gap-8">
+                <div className="min-w-0 space-y-1">
+                    <Label className="sr-only" htmlFor={nameId}>{t`Device name`}</Label>
+                    <Input
+                        className="max-w-xs"
+                        id={nameId}
+                        maxLength={80}
+                        onBlur={() => {
+                            const next = name.trim();
 
-                        if (next && next !== device.name) {
-                            rename.mutate(
-                                { deviceId: device._id as Id<"devices">, name: next },
-                                { onError: () => toast.error(t`Could not rename the device.`) },
-                            );
-                        }
-                    }}
-                    onChange={(event) => setName(event.target.value)}
-                    value={name}
-                />
-                <p className="text-muted-foreground text-xs">
-                    {device.toolNames.length > 0 ? t`${device.toolNames.length} tools: ${device.toolNames.join(", ")}` : t`No tools shared yet`}
-                </p>
-                {/* A server over SSH runs the host software, not the desktop app, so it has no app version to report. */}
-                {device.transport !== "ssh" && (
-                    <p className="text-muted-foreground text-xs text-pretty tabular-nums">
-                        {device.appVersion === undefined ? t`Neore version not reported` : t`Neore ${device.appVersion}`}
+                            if (next && next !== device.name) {
+                                rename.mutate(
+                                    { deviceId: device._id as Id<"devices">, name: next },
+                                    { onError: () => toast.error(t`Could not rename the device.`) },
+                                );
+                            }
+                        }}
+                        onChange={(event) => setName(event.target.value)}
+                        value={name}
+                    />
+                    <p className="text-muted-foreground text-xs break-words">
+                        {device.toolNames.length > 0 ? t`${device.toolNames.length} tools: ${device.toolNames.join(", ")}` : t`No tools shared yet`}
                     </p>
-                )}
-                {/* Always in the accessibility tree, so the first failure is announced too. `ph-no-capture`: ssh text can carry anything. */}
-                <p className="ph-no-capture text-destructive text-xs" id={errorId} role="status">
-                    {failure === undefined ? null : failureText(failure)}
-                </p>
-                {device.updateRequired === true && (
-                    <p className="text-destructive text-xs" id={updateNoticeId(device._id)} role="status">
-                        {t`Neore on this computer is out of date, so the agent cannot use it. Update the app there to turn it back on.`}
+                    {/* A server over SSH runs the host software, not the desktop app, so it has no app version to report. */}
+                    {device.transport !== "ssh" && (
+                        <p className="text-muted-foreground text-xs text-pretty tabular-nums">
+                            {device.appVersion === undefined ? t`Neore version not reported` : t`Neore ${device.appVersion}`}
+                        </p>
+                    )}
+                    {/* Always in the accessibility tree, so the first failure is announced too. `ph-no-capture`: ssh text can carry anything. */}
+                    <p className="ph-no-capture text-destructive text-xs" id={errorId} role="status">
+                        {failure === undefined ? null : failureText(failure)}
                     </p>
-                )}
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-                {isThisComputer && <Badge variant="outline">{t`This computer`}</Badge>}
-                {device.transport === "ssh" && <Badge variant="outline">{t`Server over SSH`}</Badge>}
-                <Badge variant={online ? "default" : "secondary"}>{online ? t`Online` : t`Offline`}</Badge>
-                {reconnect?.phase === "gaveUp" && <Badge variant="destructive">{t`Connection lost`}</Badge>}
-                {(reconnect?.phase === "waiting" || reconnect?.phase === "connecting") && <Badge variant="secondary">{t`Reconnecting`}</Badge>}
-                {connected !== undefined && (
-                    <Button
-                        aria-describedby={failure === undefined ? undefined : errorId}
-                        onClick={() => connection(() => (stoppable ? disconnectNativeHost(device._id) : connectNativeHost(device._id)))}
-                        size="sm"
-                        variant="outline"
-                    >
-                        {buttonLabel}
+                    {device.updateRequired === true && (
+                        <p className="text-destructive text-xs" id={updateNoticeId(device._id)} role="status">
+                            {t`Neore on this computer is out of date, so the agent cannot use it. Update the app there to turn it back on.`}
+                        </p>
+                    )}
+                </div>
+                <div className="flex min-w-0 flex-wrap items-center gap-2 @3xl/device-row:justify-end">
+                    {isThisComputer && <Badge variant="outline">{t`This computer`}</Badge>}
+                    {device.transport === "ssh" && <Badge variant="outline">{t`Server over SSH`}</Badge>}
+                    <Badge variant={online ? "default" : "secondary"}>{online ? t`Online` : t`Offline`}</Badge>
+                    {reconnect?.phase === "gaveUp" && <Badge variant="destructive">{t`Connection lost`}</Badge>}
+                    {(reconnect?.phase === "waiting" || reconnect?.phase === "connecting") && <Badge variant="secondary">{t`Reconnecting`}</Badge>}
+                    {connected !== undefined && (
+                        <Button
+                            aria-describedby={failure === undefined ? undefined : errorId}
+                            onClick={() => connection(() => (stoppable ? disconnectNativeHost(device._id) : connectNativeHost(device._id)))}
+                            size="sm"
+                            variant="outline"
+                        >
+                            {buttonLabel}
+                        </Button>
+                    )}
+                    {reconnect?.phase === "gaveUp" && (
+                        <Button onClick={() => connection(() => disconnectNativeHost(device._id))} size="sm" variant="outline">
+                            {t`Dismiss`}
+                        </Button>
+                    )}
+                    <Button aria-label={t`Copy diagnostics for ${device.name}`} onClick={copyDiagnostics} size="sm" variant="outline">
+                        {t`Copy diagnostics`}
                     </Button>
-                )}
-                {reconnect?.phase === "gaveUp" && (
-                    <Button onClick={() => connection(() => disconnectNativeHost(device._id))} size="sm" variant="outline">
-                        {t`Dismiss`}
+                    <Button onClick={() => setConfirming(true)} size="sm" variant="outline">
+                        {t`Remove`}
                     </Button>
-                )}
-                <Button aria-label={t`Copy diagnostics for ${device.name}`} onClick={copyDiagnostics} size="sm" variant="outline">
-                    {t`Copy diagnostics`}
-                </Button>
-                <Button onClick={() => setConfirming(true)} size="sm" variant="outline">
-                    {t`Remove`}
-                </Button>
+                </div>
             </div>
             <StartAgents device={device} online={online} />
             <DeviceScope deviceId={device._id} projectIds={device.projectIds} />
@@ -375,7 +446,7 @@ const DeviceActivity: FC = () => {
     const { data: calls } = useQuery(crpc.devices.functions.listDeviceCalls.queryOptions({ limit: 30 }));
 
     if (!calls || calls.length === 0) {
-        return <p className="text-muted-foreground text-sm">{t`Nothing has run on a device yet.`}</p>;
+        return <p className="text-muted-foreground py-3 text-sm">{t`Nothing has run on a device yet.`}</p>;
     }
 
     const statusLabel: Record<string, string> = {
@@ -388,9 +459,9 @@ const DeviceActivity: FC = () => {
     };
 
     return (
-        <ul className="space-y-2">
+        <ul>
             {calls.map((call) => (
-                <li className="rounded-md border p-2 text-sm" key={call._id}>
+                <li className="border-border/50 py-3 text-sm not-first:border-t" key={call._id}>
                     <details>
                         <summary className="flex cursor-pointer flex-wrap items-center gap-2">
                             <span className="font-mono">{call.toolName}</span>
@@ -425,6 +496,7 @@ const AddServer: FC<{ desktopId: string; onAdded: () => void }> = ({ desktopId, 
     const crpc = useCRPC();
     const register = useMutation(crpc.devices.functions.registerDevice.mutationOptions());
     const revoke = useMutation(crpc.devices.functions.revokeDevice.mutationOptions());
+    const announcePaired = useMutation(crpc.devices.functions.announcePairedDevice.mutationOptions());
     const [busy, setBusy] = useState(false);
 
     const add = async (form: HTMLFormElement): Promise<void> => {
@@ -454,6 +526,8 @@ const AddServer: FC<{ desktopId: string; onAdded: () => void }> = ({ desktopId, 
                 return;
             }
 
+            // Confirmed on this computer: the owner is told now (`announcePairedDevice`), never for a pairing that was cancelled.
+            void announcePaired.mutateAsync({ deviceId: deviceId as Id<"devices"> }).catch(() => undefined);
             form.reset();
             onAdded();
             toast.success(t`Server added. Choose which of its folders to share in the desktop app.`);
@@ -522,6 +596,7 @@ const DevicesSettings: FC = () => {
     const { data: devices } = useQuery(crpc.devices.functions.listDevices.queryOptions({}));
     const register = useMutation(crpc.devices.functions.registerDevice.mutationOptions());
     const revoke = useMutation(crpc.devices.functions.revokeDevice.mutationOptions());
+    const announcePaired = useMutation(crpc.devices.functions.announcePairedDevice.mutationOptions());
 
     // Once, and again on each change of the shell (a reconnect in the background, say): the buttons follow it.
     useEffect(
@@ -558,6 +633,8 @@ const DevicesSettings: FC = () => {
                 return;
             }
 
+            // Confirmed on this computer: the owner is told now (`announcePairedDevice`), never for a pairing that was cancelled.
+            void announcePaired.mutateAsync({ deviceId: deviceId as Id<"devices"> }).catch(() => undefined);
             globalThis.dispatchEvent(new Event(DEVICE_PAIRED_EVENT));
             setNative(await getNativeDeviceStatus());
             toast.success(t`This computer is paired. Choose which folders to share in the desktop app.`);
@@ -577,15 +654,12 @@ const DevicesSettings: FC = () => {
                 id="devices-pairing"
                 title={t`Devices`}
             >
-                <CardContent className="space-y-4">
-                    {native === undefined && (
-                        <p className="text-muted-foreground text-sm">{t`Open Neore in the desktop app to pair this computer. Devices you paired before are listed below.`}</p>
-                    )}
-                    {native !== undefined && pairedHere === undefined && (
-                        <div className="flex flex-wrap items-center gap-3">
-                            <p className="text-sm">
-                                {native.deviceId ? t`This computer is paired with another account.` : t`This computer is not paired yet.`}
-                            </p>
+                {native === undefined && (
+                    <SettingsRow title={t`Open Neore in the desktop app to pair this computer. Devices you paired before are listed below.`} />
+                )}
+                {native !== undefined && pairedHere === undefined && (
+                    <SettingsRow
+                        control={
                             <Button
                                 aria-busy={pairing}
                                 disabled={pairing || session?.user?.isAnonymous === true}
@@ -593,43 +667,48 @@ const DevicesSettings: FC = () => {
                                     // `pairThisComputer` reports its own failures.
                                     pairThisComputer().catch(() => {});
                                 }}
+                                size="sm"
                             >
                                 {t`Use this computer for agent tools`}
                             </Button>
-                        </div>
-                    )}
-                    {pairedHere !== undefined && (
-                        <div className="flex flex-wrap items-center gap-3">
-                            <p className="text-sm">{t`This computer is paired as “${pairedHere.name}”.`}</p>
+                        }
+                        title={native.deviceId ? t`This computer is paired with another account.` : t`This computer is not paired yet.`}
+                    />
+                )}
+                {pairedHere !== undefined && (
+                    <SettingsRow
+                        control={
                             <Button
                                 onClick={() => {
                                     openNativeDeviceSettings().catch(() => {});
                                 }}
+                                size="sm"
                                 variant="outline"
                             >
                                 {t`Shared folders and local servers…`}
                             </Button>
-                        </div>
-                    )}
-                    {devices && devices.length > 0 ? (
-                        <ul aria-label={t`Paired devices`}>
-                            {devices.map((device) => (
-                                <DeviceRow
-                                    connected={native?.hosts?.find((host) => host.deviceId === device._id)?.connected}
-                                    device={device}
-                                    isThisComputer={device._id === native?.deviceId}
-                                    key={device._id}
-                                    now={now}
-                                    onConnectionChange={refreshNative}
-                                    reconnect={native?.hosts?.find((host) => host.deviceId === device._id)?.reconnect}
-                                    viaName={devices.find((other) => other._id === device.viaDeviceId)?.name}
-                                />
-                            ))}
-                        </ul>
-                    ) : (
-                        <p className="text-muted-foreground text-sm">{t`No devices paired.`}</p>
-                    )}
-                </CardContent>
+                        }
+                        title={t`This computer is paired as “${pairedHere.name}”.`}
+                    />
+                )}
+                {devices && devices.length > 0 ? (
+                    <ul aria-label={t`Paired devices`} className="border-border/50 border-t">
+                        {devices.map((device) => (
+                            <DeviceRow
+                                connected={native?.hosts?.find((host) => host.deviceId === device._id)?.connected}
+                                device={device}
+                                isThisComputer={device._id === native?.deviceId}
+                                key={device._id}
+                                now={now}
+                                onConnectionChange={refreshNative}
+                                reconnect={native?.hosts?.find((host) => host.deviceId === device._id)?.reconnect}
+                                viaName={devices.find((other) => other._id === device.viaDeviceId)?.name}
+                            />
+                        ))}
+                    </ul>
+                ) : (
+                    <p className="text-muted-foreground border-border/50 border-t py-3 text-sm">{t`No devices paired.`}</p>
+                )}
             </SettingsCard>
             {pairedHere !== undefined && native?.deviceId && (
                 <SettingsCard
@@ -637,15 +716,13 @@ const DevicesSettings: FC = () => {
                     id="devices-ssh"
                     title={t`Servers over SSH`}
                 >
-                    <CardContent>
+                    <div className="py-3">
                         <AddServer desktopId={native.deviceId} onAdded={refreshNative} />
-                    </CardContent>
+                    </div>
                 </SettingsCard>
             )}
             <SettingsCard description={t`What the agent asked your devices to do in the last 30 days.`} title={t`Device activity`}>
-                <CardContent>
-                    <DeviceActivity />
-                </CardContent>
+                <DeviceActivity />
             </SettingsCard>
         </div>
     );

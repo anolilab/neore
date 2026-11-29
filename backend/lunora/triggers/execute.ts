@@ -5,7 +5,7 @@
  * in a new thread (`runHeadlessAgent` — text only, with memory) and logs the
  * execution.
  */
-import { v } from "lunorash/server";
+import { LunoraError, v } from "lunorash/server";
 
 import { parseCustomModelId } from "@neore/ai/models";
 
@@ -337,7 +337,7 @@ export const executeTrigger = internalAction
                 const rendered = webhookPrompt ?? renderWebhookPrompt(trigger.inputTemplate, { body: payload ?? "", headers: {}, query: {} }, randomFrameId());
 
                 if (rendered === undefined) {
-                    throw new Error("The payload cannot be rendered into the trigger's Input Template.");
+                    throw new LunoraError("UNPROCESSABLE", "The payload cannot be rendered into the trigger's Input Template.");
                 }
 
                 inputMessage = rendered;
@@ -358,6 +358,9 @@ export const executeTrigger = internalAction
             const { text: responseText, threadId } = await runHeadlessAgent(ctx, {
                 botId: bot ? trigger.botId : undefined,
                 chainSource: chainSourceKey("trigger", triggerId),
+                // Memories are read into the run, never written from it. A webhook or event run's prompt is an outside payload,
+                // and a schedule run's is a saved instruction (or a manual test input), none of it the owner's words in a chat.
+                learn: false,
                 memory: true,
                 model,
                 onGenerationStart: () => {

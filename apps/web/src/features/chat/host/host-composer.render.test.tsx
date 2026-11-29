@@ -9,6 +9,7 @@ import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { prefillComposer } from "@/features/chat/thread/composer-prefill";
 import { focusNextArea } from "@/features/keyboard/lib/focus-areas";
 
 const NAME_0 = /^(Send|Queue)$/;
@@ -455,6 +456,56 @@ describe("the coding-agent composer", () => {
         expect(box.value).toBe("ab");
         await waitFor(() => expect(box.selectionStart).toBe(2));
         expect(toast.info).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ id: "host-composer-hidden-text" }));
+    });
+
+    it("takes a fix prompt for its thread after the draft, cleaned and unsent, and leaves another thread's", async () => {
+        mount(session());
+
+        const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+        fireEvent.change(box, { target: { value: "my notes" } });
+        act(() => {
+            prefillComposer("thread-2", "not this one");
+            prefillComposer("thread-1", "Fix checks on octo/hello#7\u{202E}");
+        });
+
+        await waitFor(() => expect(box.value).toBe("my notes\nFix checks on octo/hello#7"));
+        expect(sendCalls()).toEqual([]);
+    });
+
+    it.each([
+        { during: undefined, name: "the sent message goes and the prompt stays" },
+        { during: "rewritten while it went out", name: "an edited sent message goes too" },
+    ])("takes a fix prompt clicked while a send is pending: $name", async ({ during }) => {
+        let open: () => void = () => undefined;
+
+        harness.gate = new Promise<void>((resolve) => {
+            open = () => {
+                resolve();
+            };
+        });
+        mount(session());
+
+        const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+        fireEvent.change(box, { target: { value: "first message" } });
+        fireEvent.click(screen.getByRole("button", { name: "Send" }));
+        await waitFor(() => expect(harness.calls).toHaveLength(1));
+
+        if (during !== undefined) {
+            fireEvent.change(box, { target: { value: during } });
+        }
+
+        act(() => {
+            prefillComposer("thread-1", "Fix checks on octo/hello#7");
+        });
+        await waitFor(() => expect(box.value).toBe(`${during ?? "first message"}\nFix checks on octo/hello#7`));
+        open();
+        harness.gate = undefined;
+
+        // The message went out once; the box keeps only the prompt, so the next Send cannot post it again.
+        await waitFor(() => expect(box.value).toBe("Fix checks on octo/hello#7"));
+        expect(sendCalls().map(([, args]: [string, unknown]) => (args as { text: string }).text)).toEqual(["first message"]);
     });
 
     it("does not send an empty message", async () => {
@@ -938,6 +989,139 @@ describe("the coding-agent composer", () => {
 
         expect(await screen.findByText("This session has ended. Start a new one from the desktop app.")).toBeTruthy();
         expect((screen.getByLabelText("Message to the coding agent") as HTMLTextAreaElement).disabled).toBe(true);
+    });
+
+    describe("a computer older than the backend still serves", () => {
+        const OUTDATED = "Neore on this computer is out of date, so the agent cannot use it. Update the app there to turn it back on.";
+        const mountOn = (devices: unknown) => {
+            mount({ ...session({ deviceId: "device-1" }), "devices.functions.listDevices": devices });
+        };
+
+        it("says so above the message box when the chat's computer reports it needs an update", async () => {
+            mountOn([{ _id: "device-1", name: "Laptop", updateRequired: true }]);
+
+            expect(await screen.findByText(OUTDATED)).toBeTruthy();
+        });
+
+        it.each([
+            ["is up to date", [{ _id: "device-1", name: "Laptop", updateRequired: false }]],
+            ["did not say", [{ _id: "device-1", name: "Laptop" }]],
+            ["is another computer than the chat's", [{ _id: "device-2", name: "Desk", updateRequired: true }]],
+            ["is not in the list", []],
+        ])("says nothing when the computer %s", async (_name, devices) => {
+            mountOn(devices);
+
+            expect(await screen.findByLabelText("Message to the coding agent")).toBeTruthy();
+            await waitFor(() => expect(harness.client?.isFetching()).toBe(0));
+            expect(screen.queryByText(OUTDATED)).toBeNull();
+        });
+    });
+
+    describe("the context row under the message box", () => {
+        const mountWithRow = (devices: unknown) => {
+            mount({
+                ...session({ agentLabel: "Example agent", deviceId: "device-1", folderLabel: "~/Projects/billing" }),
+                "devices.functions.listDevices": devices,
+            });
+        };
+
+        it("waits for this mount's session read: a cached session can be the agent the thread ran before a switch", async () => {
+            const { promise, release } = gate();
+
+            harness.gate = promise;
+            harness.hold = ["acp.functions.getHostSession"];
+            harness.data = session({ agentLabel: "New agent", deviceId: "device-1", folderLabel: "~/Projects/new" });
+
+            const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+
+            harness.client = client;
+            client.setQueryData(["acp.functions.getHostSession", { threadId: "thread-1" }], {
+                _id: "session-0",
+                agentLabel: "Old agent",
+                deviceId: "device-1",
+                folderLabel: "~/Projects/old",
+                status: "idle",
+            });
+            render(
+                <QueryClientProvider client={client}>
+                    <HostComposer threadId="thread-1" />
+                </QueryClientProvider>,
+            );
+
+            await screen.findByLabelText("Message to the coding agent");
+
+            expect(screen.queryByRole("group", { name: "Context" })).toBeNull();
+
+            release();
+
+            const row = await screen.findByRole("group", { name: "Context" });
+
+            expect(row.textContent).toContain("New agent");
+            expect(row.textContent).not.toContain("Old agent");
+        });
+
+        it("shows no context while the session read since this mount has failed: the cache can hold the agent from before a switch", async () => {
+            harness.fail = ["acp.functions.getHostSession"];
+
+            const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+
+            harness.client = client;
+            client.setQueryData(["acp.functions.getHostSession", { threadId: "thread-1" }], {
+                _id: "session-0",
+                agentLabel: "Old agent",
+                deviceId: "device-1",
+                folderLabel: "~/Projects/old",
+                status: "idle",
+            });
+            render(
+                <QueryClientProvider client={client}>
+                    <HostComposer threadId="thread-1" />
+                </QueryClientProvider>,
+            );
+
+            await waitFor(() => expect(client.getQueryState(["acp.functions.getHostSession", { threadId: "thread-1" }])?.status).toBe("error"));
+
+            expect(screen.queryByRole("group", { name: "Context" })).toBeNull();
+        });
+
+        it("does not call a computer removed from a device list cached before this mount, until the list is read again", async () => {
+            const { promise, release } = gate();
+
+            harness.gate = promise;
+            harness.hold = ["devices.functions.listDevices"];
+            harness.data = {
+                ...session({ agentLabel: "Example agent", deviceId: "device-2", folderLabel: "~/Projects/billing" }),
+                "devices.functions.listDevices": [{ _id: "device-2", name: "New laptop", updateRequired: false }],
+            };
+
+            const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+
+            harness.client = client;
+            // Read before the computer was paired.
+            client.setQueryData(["devices.functions.listDevices", {}], [{ _id: "device-1", name: "Old laptop", updateRequired: false }]);
+            render(
+                <QueryClientProvider client={client}>
+                    <HostComposer threadId="thread-1" />
+                </QueryClientProvider>,
+            );
+
+            const row = await screen.findByRole("group", { name: "Context" });
+
+            expect(row.textContent).not.toContain("Device removed");
+
+            release();
+
+            await waitFor(() => expect(row.textContent).toContain("New laptop"));
+        });
+
+        // The row prints what it is given (`host-context-row.render.test.tsx`); whether the computer is gone is decided here.
+        it("calls the computer removed once a device list read since this mount lacks it", async () => {
+            mountWithRow([]);
+
+            const row = await screen.findByRole("group", { name: "Context" });
+
+            await waitFor(() => expect(row.textContent).toContain("Device removed"));
+        });
     });
 
     it("offers Continue after a restart or a timeout, and sends it as a message", async () => {
@@ -2156,11 +2340,13 @@ describe("the agent's slash commands", () => {
         expect(screen.queryByRole("listbox")).toBeNull();
         typeInto(box, "/");
 
-        expect(await screen.findByRole("listbox", { name: "Commands from Example agent" })).toBeTruthy();
+        const list = await screen.findByRole("listbox", { name: "Commands from Example agent" });
+
         // The suggestions are filtered from what was typed, so assistive technology is told the box autocompletes into a list.
         expect(box.getAttribute("aria-autocomplete")).toBe("list");
         expect(screen.getAllByRole("option")).toHaveLength(3);
-        expect(screen.getAllByText("Example agent")).toHaveLength(3);
+        // Each option names the agent; the context row under the box names it too, so the count is the list's own.
+        expect(within(list).getAllByText("Example agent")).toHaveLength(3);
 
         typeInto(box, "/re");
 

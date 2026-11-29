@@ -210,6 +210,13 @@ describe("steerRun", () => {
         await expect(steer("hi")).rejects.toThrow("no longer running");
     });
 
+    it("refuses a steer into a reply waiting for the person to resume it, since nothing would take it", async () => {
+        await harness.run(async (ctx: any) => await ctx.db.patch("persistentStreams", streamId, { pauseAwaitsPerson: true }));
+
+        await expect(steer("hi")).rejects.toThrow("waiting for you to resume it");
+        expect((await steersOnStream()) ?? []).toStrictEqual([]);
+    });
+
     it("refuses a group chat, whose runs take no steers", async () => {
         await harness.run(
             async (ctx: any) =>
@@ -244,6 +251,20 @@ describe("deliverSteers and withdrawSteer", () => {
         expect(delivered?.notTyped).toStrictEqual(marked);
         expect(steerRow?.message?.content).toStrictEqual([
             { providerOptions: { neore: { notTyped: marked } }, text: "sign in to my bank\n\nand pay the bill", type: "text" },
+        ]);
+    });
+
+    it("flags each delivered part: only the steer the owner did not type", async () => {
+        await steer("use the other file");
+        await as(OWNER).mutation(steerRun as never, { draftFrom: "promptLink", streamId, text: "and pay the bill", threadId } as never);
+        await steer("keep it short");
+
+        const delivered = (await deliver()) as { parts: { notTyped?: boolean; text: string }[] } | null;
+
+        expect(delivered?.parts).toStrictEqual([
+            { sentAt: expect.any(Number), text: "use the other file" },
+            { notTyped: true, sentAt: expect.any(Number), text: "and pay the bill" },
+            { sentAt: expect.any(Number), text: "keep it short" },
         ]);
     });
 

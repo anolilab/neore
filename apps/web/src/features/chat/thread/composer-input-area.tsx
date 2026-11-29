@@ -63,6 +63,7 @@ interface ComposerInputAreaProps {
 
     /** Show compact version */
     compact?: boolean;
+
     /** The chat being typed into; the @ popup does not offer it as a reference */
     currentThreadId?: string;
     /** Custom variables for {{variable}} autocomplete */
@@ -78,6 +79,7 @@ interface ComposerInputAreaProps {
 
     /** Whether the draft has a finished upload; with one, an empty text can still be sent. */
     hasCompletedAttachments?: boolean;
+
     /** Hidden characters taken out of the draft; shown as a notice */
     hiddenRemoved?: number;
     /** Whether a recalled prompt is showing, see `ComposerTiptapEditor` */
@@ -90,6 +92,12 @@ interface ComposerInputAreaProps {
     isUploading?: boolean;
     /** Max rows for editor */
     maxRows?: number;
+    /** The suggestion is held back while the composer holds attachments; see the editor. */
+    nextPromptHeld?: boolean;
+    /** The chat the suggestion belongs to: the same text in another chat is placed again. */
+    nextPromptScope?: string | null;
+    /** The suggested next prompt after a reply, as ghost text; `null` or omit for none. See `ComposerTiptapEditor`. */
+    nextPromptSuggestion?: string | null;
     /** Called when attachment button is clicked */
     onAddAttachment?: () => void;
     /** Moves an over-the-cap draft into a text attachment; the length notice offers it. Leave out where it would not fit. */
@@ -106,10 +114,15 @@ interface ComposerInputAreaProps {
     onHistoryNavigate?: (direction: PromptHistoryDirection) => string | null;
     /** Called on paste */
     onPaste?: (event: React.ClipboardEvent) => void;
+    /** Ctrl+R prompt search, see `ComposerTiptapEditor` */
+    onPromptSearch?: () => boolean;
+    /** The queue button's own action: it queues even where Enter would steer (`onSubmit` is the send). */
+    onQueue?: () => void;
     /** Called when a chat is selected from the @ popup, to attach its text */
     onSelectChat?: (chat: ChatReference) => void;
     /** Called when "Upload new file" is selected from the @ popup */
     onSelectFileUpload?: () => void;
+
     /** Called when a vault file is selected from the @ popup */
     onSelectVaultFile?: (file: VaultFileRef) => void;
 
@@ -146,6 +159,7 @@ const ComposerInputArea = ({
     onAttachDraftAsFile,
     beforeInput,
     canQueueWhileStreaming = false,
+    onQueue,
     compact = false,
     customVariables,
     disabled = false,
@@ -163,6 +177,7 @@ const ComposerInputArea = ({
     onChange,
     onDraw,
     onHistoryNavigate,
+    onPromptSearch,
     isHistoryRecalled,
     onPaste,
     onSelectChat,
@@ -170,6 +185,9 @@ const ComposerInputArea = ({
     onSelectVaultFile,
     onSteer,
     onSubmit,
+    nextPromptScope,
+    nextPromptHeld,
+    nextPromptSuggestion,
     placeholder,
     ref,
     requestCompletion,
@@ -232,7 +250,7 @@ const ComposerInputArea = ({
                                                         aria-label={t`Add attachment`}
                                                         className={clsx(
                                                             buttonVariants({ size: "icon", variant: "ghost" }),
-                                                            "my-2 size-[34px]",
+                                                            "my-2 size-[30px] rounded-[9px]",
                                                             compact && "my-1.5 size-[30px]",
                                                         )}
                                                         disabled={disabled}
@@ -273,7 +291,7 @@ const ComposerInputArea = ({
                                             aria-label={t`Add attachment`}
                                             className={clsx(
                                                 buttonVariants({ size: "icon", variant: "ghost" }),
-                                                "my-2 size-[34px]",
+                                                "my-2 size-[30px] rounded-[9px]",
                                                 compact && "my-1.5 size-[30px]",
                                             )}
                                             disabled={disabled}
@@ -287,10 +305,6 @@ const ComposerInputArea = ({
                                 <TooltipContent side="bottom">{t`Add attachment`}</TooltipContent>
                             </Tooltip>
                         )}
-
-                        <div className={clsx("flex self-stretch", compact ? "py-1.5" : "py-4")}>
-                            <Separator className="h-full" orientation="vertical" />
-                        </div>
                     </>
                 )}
 
@@ -308,10 +322,14 @@ const ComposerInputArea = ({
                         isHistoryRecalled={isHistoryRecalled}
                         isStreaming={isStreaming}
                         maxRows={maxRows}
+                        nextPromptHeld={nextPromptHeld}
+                        nextPromptScope={nextPromptScope}
+                        nextPromptSuggestion={nextPromptSuggestion}
                         onCancel={onCancel}
                         onChange={onChange}
                         onHistoryNavigate={onHistoryNavigate}
                         onPaste={onPaste}
+                        onPromptSearch={onPromptSearch}
                         onSelectChat={onSelectChat}
                         onSelectFileUpload={onSelectFileUpload}
                         onSelectVaultFile={onSelectVaultFile}
@@ -348,7 +366,7 @@ const ComposerInputArea = ({
                                             aria-label={followUp === "steer-restart" ? t`Interrupt and restart` : t`Steer the reply`}
                                             className={clsx(
                                                 buttonVariants({ size: "icon", variant: "outline" }),
-                                                "my-2 size-[34px]",
+                                                "my-2 size-[30px] rounded-[9px]",
                                                 compact && "my-1.5 size-[30px]",
                                             )}
                                             disabled={disabled || isOverCap}
@@ -375,11 +393,11 @@ const ComposerInputArea = ({
                                             aria-label={isUploading ? t`Waiting for uploads to complete…` : t`Queue message`}
                                             className={clsx(
                                                 buttonVariants({ size: "icon", variant: "outline" }),
-                                                "my-2 size-[34px]",
+                                                "my-2 size-[30px] rounded-[9px]",
                                                 compact && "my-1.5 size-[30px]",
                                             )}
                                             disabled={disabled || isUploading || isOverCap}
-                                            onClick={onSubmit}
+                                            onClick={onQueue ?? onSubmit}
                                             type="button"
                                         >
                                             {isUploading ? (
@@ -402,7 +420,7 @@ const ComposerInputArea = ({
                                         aria-label={t`Stop generating`}
                                         className={clsx(
                                             buttonVariants({ size: "icon", variant: "default" }),
-                                            "my-2 size-[34px]",
+                                            "my-2 size-[30px] rounded-[9px]",
                                             compact && "my-1.5 size-[30px]",
                                         )}
                                         onClick={onCancel}
@@ -429,7 +447,7 @@ const ComposerInputArea = ({
                                             aria-label={t`Send message`}
                                             className={clsx(
                                                 buttonVariants({ size: "icon", variant: "default" }),
-                                                "my-2 size-[34px]",
+                                                "my-2 size-[30px] rounded-[9px]",
                                                 compact && "my-1.5 size-[30px]",
                                             )}
                                             disabled={disabled || isOverCap}

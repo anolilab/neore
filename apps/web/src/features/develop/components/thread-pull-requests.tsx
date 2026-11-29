@@ -8,17 +8,180 @@ import { Button } from "@neore/ui/components/button";
 import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, DialogPopup, DialogTitle } from "@neore/ui/components/dialog";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
+import cn from "@neore/ui/utils/cn";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { GitPullRequestArrow } from "lucide-react";
-import { useId, useState } from "react";
+import { GitPullRequestArrow, GitPullRequestCreate } from "lucide-react";
+import type { ReactNode, RefObject } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import useAfterFirstPaint from "@/hooks/use-after-first-paint";
+import { focusIsLost, useReportFocusLossWithin } from "@/lib/focus-loss";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 import { createDialogVisits } from "../lib/dialog-visit";
 import { MAX_PULL_REQUESTS_PER_ATTACH, parsePullRequestAddresses } from "../lib/pull-request-address";
+import { linkKey, MAX_STATUS_READS, pickStatusReads } from "../lib/status-reads";
+import type { PullRequestAddress } from "../lib/use-develop";
 import { useAttachPullRequests, useThreadPullRequests } from "../lib/use-develop";
+import PullRequestFixes from "./pull-request-fixes";
+import ThreadPullRequestCatchUp from "./thread-pull-request-catch-up";
+
+const pullRequestKey = (link: PullRequestAddress): string => `${link.repository}#${String(link.number)}`;
+
+/**
+ * A row's status controls (what blocks it, Catch up). A read that drops the row out of the newest few unmounts all of them at
+ * once, so none of their own effects can move focus: this reports it, a focused popover's item too.
+ */
+const StatusControls = ({ children, onFocusLost }: { children: ReactNode; onFocusLost: () => void }) => {
+    const within = useReportFocusLossWithin(onFocusLost);
+
+    return (
+        <span className="contents" onFocus={within.onFocus}>
+            {children}
+        </span>
+    );
+};
+
+interface LinkedPullRequestProps {
+    link: PullRequestAddress;
+    /** The row went away while something in it held focus. */
+    onFocusLost: () => void;
+    readStatus: boolean;
+    threadId: string;
+}
+
+/**
+ * One linked pull request: its link, and what blocks it. The link takes focus when a read removes the focused chip, and when
+ * the row stops reading its status (a newer link pushed it out of the newest few) while one of its controls held focus.
+ */
+const LinkedPullRequest = ({ link, onFocusLost, readStatus, threadId }: LinkedPullRequestProps) => {
+    const { t } = useLingui();
+    const linkRef = useRef<HTMLAnchorElement>(null);
+    const controlsLostFocus = useRef(false);
+    const within = useReportFocusLossWithin(onFocusLost);
+
+    useEffect(() => {
+        if (!controlsLostFocus.current) {
+            return;
+        }
+
+        controlsLostFocus.current = false;
+
+        if (focusIsLost()) {
+            linkRef.current?.focus();
+        }
+    });
+
+    return (
+        <li className="inline-flex items-center gap-1" data-linked-pull-request={pullRequestKey(link)} onFocus={within.onFocus}>
+            <Link
+                aria-label={t`Open the pull request ${link.repository}#${link.number}`}
+                className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs hover:underline"
+                ref={linkRef}
+                search={{ number: link.number, repository: link.repository }}
+                to="/develop"
+            >
+                <GitPullRequestArrow aria-hidden className="size-3" />
+                <span>
+                    {link.repository}#{link.number}
+                </span>
+            </Link>
+            <StatusControls
+                onFocusLost={() => {
+                    controlsLostFocus.current = true;
+                }}
+            >
+                <PullRequestFixes
+                    address={{ number: link.number, repository: link.repository }}
+                    readStatus={readStatus}
+                    returnFocusTo={linkRef}
+                    threadId={threadId}
+                />
+                {readStatus && <ThreadPullRequestCatchUp link={link} returnFocusTo={linkRef} threadId={threadId} />}
+            </StatusControls>
+        </li>
+    );
+};
+
+/**
+ * The linked pull requests, the newest few reading their status. When a row goes away while it holds focus (it was unlinked),
+ * focus moves to the link of the next row that is still there, else the one before it, else to `fallbackFocus`; focus that is
+ * somewhere else is left where it is.
+ */
+export const LinkedPullRequestList = ({
+    compact = false,
+    fallbackFocus,
+    links,
+    threadId,
+}: {
+    /** One row that never wraps: links past the width are clipped, not stacked under the header. */
+    compact?: boolean;
+    fallbackFocus: RefObject<HTMLElement | null>;
+    links: ReadonlyArray<PullRequestAddress & { statusReadAt?: number }>;
+    threadId: string;
+}) => {
+    const listRef = useRef<HTMLUListElement>(null);
+    // The links that read the host when the view opens (the least recently read), and the links it already had: a link added while it
+    // is open is read too. A read that stamps its link does not move the reads of this view.
+    const [view] = useState(() => {
+        return {
+            known: new Set(links.map((link) => linkKey(link))),
+            reads: pickStatusReads(links, MAX_STATUS_READS),
+        };
+    });
+    // The row that went away holding focus, and the rows of the last commit, in order, to find its neighbours.
+    const lostRow = useRef<string | undefined>(undefined);
+    const shownRows = useRef<ReadonlyArray<string>>([]);
+    const keys = links.map((link) => pullRequestKey(link));
+
+    useEffect(() => {
+        const lost = lostRow.current;
+        const before = shownRows.current;
+
+        lostRow.current = undefined;
+        shownRows.current = keys;
+
+        if (lost === undefined || !focusIsLost()) {
+            return;
+        }
+
+        const at = before.indexOf(lost);
+        const neighbours = [...before.slice(at + 1), ...before.slice(0, Math.max(at, 0)).toReversed()].filter((key) => keys.includes(key));
+        const rows = [...(listRef.current?.querySelectorAll<HTMLElement>("[data-linked-pull-request]") ?? [])];
+        const row = neighbours.map((key) => rows.find((node) => node.dataset.linkedPullRequest === key)).find((node) => node !== undefined);
+
+        (row?.querySelector<HTMLElement>("a") ?? fallbackFocus.current)?.focus();
+    });
+
+    if (links.length === 0) {
+        return null;
+    }
+
+    // Compact: one row that scrolls sideways, with no bar, so a link that Tab reaches past the edge scrolls into view.
+    return (
+        <ul
+            className={cn("flex items-center gap-2", compact ? "max-w-80 min-w-0 flex-nowrap overflow-x-auto [scrollbar-width:none]" : "flex-wrap")}
+            ref={listRef}
+        >
+            {links.map((link) => {
+                const key = linkKey(link);
+
+                return (
+                    <LinkedPullRequest
+                        key={pullRequestKey(link)}
+                        link={link}
+                        onFocusLost={() => {
+                            lostRow.current = pullRequestKey(link);
+                        }}
+                        readStatus={view.reads.has(key) || !view.known.has(key)}
+                        threadId={threadId}
+                    />
+                );
+            })}
+        </ul>
+    );
+};
 
 type AttachStatus =
     | "already_linked"
@@ -33,11 +196,27 @@ type AttachStatus =
     | "thread_full";
 
 /**
- * The pull requests a thread is linked to, in the chat header: each opens the pull request in Develop, and a dialog
- * links more by hand. Only the thread's owner sees it, and the list is asked for after first paint, so the header does
+ * The pull requests a thread is linked to, in the chat header: each opens the pull request in Develop, an open one
+ * shows what blocks it with an action that writes a fix prompt into the composer, and a dialog links more by hand. Only the thread's owner sees it, and the list is asked for after first paint, so the header does
  * not add to the queries that wait for it.
  */
-const ThreadPullRequests = ({ threadId }: { threadId: string | undefined }) => {
+
+/**
+ * `compact` is the header's form: one row that never wraps, the Link button an icon with its name kept for screen readers. The
+ * thread's context box shows the full button.
+ *
+ * `showLinkButton: false` offers the Link button only once the thread has a linked pull request (the header: an ordinary chat has
+ * no code to link); the linked ones always show.
+ */
+const ThreadPullRequests = ({
+    compact = false,
+    showLinkButton = true,
+    threadId,
+}: {
+    compact?: boolean;
+    showLinkButton?: boolean;
+    threadId: string | undefined;
+}) => {
     const { t } = useLingui();
     const dialogId = useId();
     const ready = useAfterFirstPaint();
@@ -57,6 +236,15 @@ const ThreadPullRequests = ({ threadId }: { threadId: string | undefined }) => {
     const [inputProblem, setInputProblem] = useState(false);
     const [busy, setBusy] = useState(false);
     const [visits] = useState(createDialogVisits);
+    const linkButtonRef = useRef<HTMLButtonElement>(null);
+    // Once shown, the button stays (the focus fallback when the last linked pull request goes away): a thread that stops having a link
+    // keeps the way to add one.
+    const [linkButtonShown, setLinkButtonShown] = useState(false);
+    const wantsLinkButton = showLinkButton || (links.data?.length ?? 0) > 0;
+
+    if (wantsLinkButton && !linkButtonShown) {
+        setLinkButtonShown(true);
+    }
 
     // Only the owner can link: the attach action refuses anyone else, so the control is not shown to them.
     if (threadId === undefined || access.data?.isOwner !== true) {
@@ -156,7 +344,7 @@ const ThreadPullRequests = ({ threadId }: { threadId: string | undefined }) => {
     };
 
     return (
-        <div className="flex flex-wrap items-center gap-2">
+        <div className={cn("flex items-center gap-2", compact ? "min-w-0 flex-nowrap" : "flex-wrap")}>
             {links.isPending && links.fetchStatus === "fetching" && (
                 <span className="sr-only" role="status">
                     {t`Loading the linked pull requests…`}
@@ -170,28 +358,20 @@ const ThreadPullRequests = ({ threadId }: { threadId: string | undefined }) => {
                     </Button>
                 </p>
             )}
-            {(links.data ?? []).length > 0 && (
-                <ul className="flex flex-wrap items-center gap-2">
-                    {(links.data ?? []).map((link) => (
-                        <li key={`${link.repository}#${link.number}`}>
-                            <Link
-                                aria-label={t`Open the pull request ${link.repository}#${link.number}`}
-                                className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs hover:underline"
-                                search={{ number: link.number, repository: link.repository }}
-                                to="/develop"
-                            >
-                                <GitPullRequestArrow aria-hidden className="size-3" />
-                                <span>
-                                    {link.repository}#{link.number}
-                                </span>
-                            </Link>
-                        </li>
-                    ))}
-                </ul>
+            <LinkedPullRequestList compact={compact} fallbackFocus={linkButtonRef} links={links.data ?? []} threadId={threadId} />
+            {(linkButtonShown || wantsLinkButton) && (
+                <Button
+                    className={cn(compact && "size-7 shrink-0 p-0")}
+                    onClick={() => setOpen(true)}
+                    ref={linkButtonRef}
+                    size="sm"
+                    title={compact ? t`Link pull request` : undefined}
+                    variant="ghost"
+                >
+                    {compact && <GitPullRequestCreate aria-hidden="true" className="size-4" />}
+                    <span className={cn(compact && "sr-only")}>{t`Link pull request`}</span>
+                </Button>
             )}
-            <Button onClick={() => setOpen(true)} size="sm" variant="ghost">
-                {t`Link pull request`}
-            </Button>
             <Dialog
                 onOpenChange={(next) => {
                     // Opening or closing ends the visit: a request still in flight writes nothing into the next one.

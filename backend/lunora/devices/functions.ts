@@ -27,6 +27,7 @@ import { decryptKey } from "../lib/encryption";
 import {
     ACP_CLAIM_LEASE_MS,
     DEVICE_SIGNATURE_WINDOW_MS,
+    isGlobalInstructionsTool,
     MAX_APP_VERSION_INPUT_LENGTH,
     MAX_DEVICE_OUTPUT_BYTES,
     MAX_DEVICE_SCOPE_PROJECTS,
@@ -34,10 +35,11 @@ import {
     MAX_MANIFEST_BYTES,
 } from "./lib/constants";
 import { isAppVersion } from "./lib/app-version";
-import { scheduleClearDeviceProjects } from "./internal";
-import { assertRoomForDevice, insertDevice } from "./lib/register";
+import { scheduleClearDeviceProjects, scheduleRemovedDeviceAlert } from "./internal";
+import { noteShardActivity } from "../lib/shard-housekeeping";
+import { announceNewDevice, assertRoomForDevice, insertDevice } from "./lib/register";
 import { parseAcpOffers, parseManifestTools } from "./lib/manifest";
-import { filterOwnProjectIds } from "./lib/scope";
+import { filterOwnProjectIds, ownProjectTitles } from "./lib/scope";
 import { claimWindowMs, expireOpenCalls, isAcpTool, isDeviceOutdated, isForwardPhase } from "./lib/state";
 import { capUtf8, clockSkewData, clockSkewMessage, isFreshTimestamp, parseSignedPayload, verifyDevicePayload } from "./lib/signing";
 import { vDeviceCallView, vDevicePlatform, vDeviceView, vDeviceCallStatusView } from "./validators";
@@ -137,15 +139,40 @@ export const registerDevice = authMutation
         }
 
         const { deviceId, secret } = await insertDevice(ctx, {
+            alertPending: true,
             name: args.name.trim(),
             platform: args.platform,
             userId,
             ...(args.viaDeviceId !== undefined && { transport: "ssh" as const, viaDeviceId: args.viaDeviceId }),
         });
 
+        // Makes the owner's shard eligible for the pending-alert sweep even if it has been dormant for a while. Best-effort.
+        await noteShardActivity(ctx, userId);
+
         ctx.log.event("devices.register_device", { platform: args.platform, ssh: args.viaDeviceId !== undefined });
 
         return { deviceId, secret };
+    });
+
+/**
+ * Tells the owner that a device was just paired from the web. A separate call after `registerDevice` returns, not part of
+ * it: the alert is scheduled work, and a failure to hand that work off after the commit must never cost the caller the
+ * device's secret. Idempotent per device (the notification's dedupe key), so a repeat call adds nothing.
+ */
+export const announcePairedDevice = authMutation
+    .input({ deviceId: v.id("devices") })
+    .output(v.null())
+    .mutation(async ({ args, ctx }) => {
+        const { userId } = ctx.user;
+        const device = await ctx.db.devices.findFirst({ where: { _id: args.deviceId, userId } });
+
+        if (!device) {
+            throw new LunoraError("NOT_FOUND", "Device not found");
+        }
+
+        await announceNewDevice(ctx, device);
+
+        return null;
     });
 
 /** The caller's paired devices. Online state is the client's to derive from `lastSeenAt` (`DEVICE_ONLINE_WINDOW_MS`). */
@@ -155,7 +182,7 @@ export const listDevices = authQuery
     .query(async ({ ctx }) => {
         const { page } = await ctx.db.devices.findMany({ limit: MAX_DEVICES_PER_USER, orderBy: [{ createdAt: "asc" }], where: { userId: ctx.user.userId } });
         // A deleted project silently drops out of a device's list.
-        const liveProjects = await filterOwnProjectIds(
+        const liveProjects = await ownProjectTitles(
             ctx,
             ctx.user.userId,
             page.flatMap((device) => device.projectIds ?? []),
@@ -172,7 +199,14 @@ export const listDevices = authQuery
                 ...(device.acpOffers !== undefined && device.acpOffers.length > 0 && { acpOffers: device.acpOffers }),
                 ...(device.appVersion !== undefined && { appVersion: device.appVersion }),
                 ...(device.lastSeenAt !== undefined && { lastSeenAt: device.lastSeenAt }),
-                ...(device.projectIds !== undefined && { projectIds: device.projectIds.filter((id) => liveProjects.has(id)) }),
+                ...(device.projectIds !== undefined && {
+                    projectIds: device.projectIds.filter((id) => liveProjects.has(id)),
+                    scopeProjects: device.projectIds.flatMap((id) => {
+                        const title = liveProjects.get(id);
+
+                        return title === undefined ? [] : [{ _id: id as string, title }];
+                    }),
+                }),
                 ...(device.transport !== undefined && { transport: device.transport }),
                 ...(device.viaDeviceId !== undefined && { viaDeviceId: device.viaDeviceId as string }),
             };
@@ -284,6 +318,15 @@ export const revokeDevice = authMutation
             // device delete would leave them cleared. A scheduled run clears them instead, and the scheduler call commits
             // with the revoke, so a revoke that fails queues nothing and can be retried.
             await scheduleClearDeviceProjects(ctx.scheduler, { machineId: revoked._id, userId });
+
+            // A device whose owner was not told yet is still announced when a revoke removes it: a quick revoke must not hide it.
+            // It counts as confirmed once it has signed a request (`lastSeenAt`), or once a machine paired by code has redeemed its
+            // code (`pairedByCode`). Queued, not sent here, so a failing notification write cannot keep the device from being removed.
+            // A device that did neither was cancelled on the computer, and stays silent.
+            if (revoked.alertPending === true && (revoked.lastSeenAt !== undefined || revoked.pairedByCode !== undefined)) {
+                await scheduleRemovedDeviceAlert(ctx.scheduler, { deviceId: revoked._id as string, name: revoked.name, userId });
+            }
+
             await ctx.db.delete("devices", revoked._id);
         }
 
@@ -694,7 +737,10 @@ export const releaseDeviceCall = authMutation
         return null;
     });
 
-/** The audit list: the caller's recent device calls, newest first, optionally for one device. */
+/**
+ * The audit list: the caller's recent device calls, newest first, optionally for one device. An impersonating admin
+ * sees no output of a call that read the person's local instruction files (`global-instructions.ts`).
+ */
 export const listDeviceCalls = authQuery
     .input({
         deviceId: v.optional(v.id("devices")),
@@ -708,7 +754,11 @@ export const listDeviceCalls = authQuery
             where: { userId: ctx.user.userId, ...(args.deviceId !== undefined && { deviceId: args.deviceId }) },
         });
 
+        const { impersonatedBy } = ctx.user;
+
         return page.map((call) => {
+            const output = impersonatedBy && isGlobalInstructionsTool(call.toolName) ? undefined : call.output;
+
             return {
                 _id: call._id as string,
                 createdAt: call.createdAt,
@@ -717,14 +767,14 @@ export const listDeviceCalls = authQuery
                 input: call.input.slice(0, OUTPUT_PREVIEW_CHARS),
                 status: call.status,
                 taintedBy: call.taintedBy,
-                threadId: call.threadId as string,
                 toolName: call.toolName,
+                ...(call.threadId !== undefined && { threadId: call.threadId as string }),
                 ...(call.claimedAt !== undefined && { claimedAt: call.claimedAt }),
                 ...(call.completedAt !== undefined && { completedAt: call.completedAt }),
                 ...(call.decision !== undefined && { decision: call.decision }),
                 ...(call.error !== undefined && { error: call.error }),
                 ...(call.exitCode !== undefined && { exitCode: call.exitCode }),
-                ...(call.output !== undefined && { output: call.output.slice(0, OUTPUT_PREVIEW_CHARS) }),
+                ...(output !== undefined && { output: output.slice(0, OUTPUT_PREVIEW_CHARS) }),
                 ...(call.truncated !== undefined && { truncated: call.truncated }),
             };
         });

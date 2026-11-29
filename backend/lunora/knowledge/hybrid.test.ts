@@ -4,7 +4,8 @@
 import { describe, expect, it } from "vitest";
 
 import type { KeywordTermHits } from "./hybrid";
-import { extractKeywordTerms, MAX_KEYWORD_TERMS, reciprocalRankFusion, RRF_K, scoreKeywordCandidates, tokenize } from "./hybrid";
+import { searchTokensOf } from "../lib/search-tokens";
+import { extractKeywordTerms, MAX_KEYWORD_TERMS, reciprocalRankFusion, RRF_K, scoreKeywordCandidates } from "./hybrid";
 
 interface Chunk {
     content: string;
@@ -74,12 +75,6 @@ describe("reciprocalRankFusion", () => {
     });
 });
 
-describe("tokenize", () => {
-    it("lowercases, strips diacritics and splits on non-alphanumerics like the search index", () => {
-        expect(tokenize("Café-Überblick ERR_CONN_RESET v2.1")).toStrictEqual(["cafe", "uberblick", "err", "conn", "reset", "v2", "1"]);
-    });
-});
-
 describe("extractKeywordTerms", () => {
     it("drops stopwords and single letters and leads with digit-bearing terms", () => {
         expect(extractKeywordTerms("What does error E4012 mean in the billing service?")).toStrictEqual(["e4012", "billing", "service", "error", "mean"]);
@@ -94,6 +89,14 @@ describe("extractKeywordTerms", () => {
 
         expect(terms).toHaveLength(MAX_KEYWORD_TERMS);
         expect(new Set(terms).size).toBe(terms.length);
+    });
+
+    it("keeps the breve and diaeresis of a Cyrillic letter, as the index stores the word", () => {
+        expect(extractKeywordTerms("Где живёт ёж?")).toStrictEqual(["живёт", "где", "ёж"]);
+    });
+
+    it("looks up a Han, kana or Hangul run as its overlapping pairs, the first six", () => {
+        expect(extractKeywordTerms("退款政策是什么意思")).toStrictEqual(["退款", "款政", "政策", "策是", "是什", "什么"]);
     });
 
     it("returns nothing for a query made only of stopwords", () => {
@@ -167,7 +170,7 @@ describe("hybrid retrieval fixture: exact identifiers", () => {
 
         // What the FTS5 index returns per term (prefix match, userId-filtered).
         const termHits: KeywordTermHits<Chunk>[] = terms.map((term) => {
-            return { hits: Object.values(corpus).filter((c) => tokenize(c.content).some((t) => t.startsWith(term))), term };
+            return { hits: Object.values(corpus).filter((c) => searchTokensOf(c.content).some((t) => t.startsWith(term))), term };
         });
         const keyword = scoreKeywordCandidates(termHits, Object.keys(corpus).length).map((r) => r.candidate);
 

@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Id } from "../_generated/dataModel";
 import schema from "../schema";
 import { subscribeOn, type SubscribeWrite, unsubscribeOn } from "./event-webhooks";
-import { BACKOFF_MS, claimOn, dispatchOn, LEASE_MS, MAX_ATTEMPTS, recordAttemptOn } from "./event-webhook-deliveries";
+import { BACKOFF_MS, claimOn, dispatchOn, LEASE_MS, MAX_ATTEMPTS, RETRY_WINDOW_MS, recordAttemptOn, watermarkFor } from "./event-webhook-deliveries";
 
 const OWNER = "owner-user";
 const HOST = "hooks.example.com";
@@ -119,8 +119,13 @@ const sweep = async (now: number, effect = effects()) => {
 
 const claim = async (id: Id<"eventWebhookDeliveries">, now: number) => await harness.run(async (ctx: any) => await claimOn(ctx, id, now));
 
+/** Records the outcome of the attempt the row is on (its current `attempts`), as the sender does for the attempt it claimed. */
 const record = async (id: Id<"eventWebhookDeliveries">, outcome: { category: string; kind: string }, now: number) =>
-    await harness.run(async (ctx: any) => await recordAttemptOn(ctx, id, outcome, now));
+    await harness.run(async (ctx: any) => {
+        const row = await ctx.db.get("eventWebhookDeliveries", id);
+
+        await recordAttemptOn(ctx, id, row.attempts, outcome, now);
+    });
 
 describe("the sweep", () => {
     it("queues a delivery for each matching event and no other", async () => {
@@ -232,6 +237,65 @@ describe("the claim", () => {
         expect(await claim(id, NOW + TTL + 1)).toBeNull();
         expect(await deliveryAt(1)).toMatchObject({ lastError: "subscription_ended", status: "abandoned" });
     });
+
+    it("refuses a second claim while an attempt is in flight, and takes one once that attempt's lease lapses", async () => {
+        await approve();
+        await seed([{ seq: 1 }]);
+        await subscribe(writeOf({ cursorSeq: 0 }));
+        await sweep(NOW);
+        const id = await idAt(1);
+
+        expect(await claim(id, NOW)).toMatchObject({ attempt: 1 });
+        expect(await claim(id, NOW + 1)).toBeNull();
+        expect(await claim(id, NOW + LEASE_MS)).toMatchObject({ attempt: 2 });
+    });
+
+    it("sends a pruned event as a gap at its position, held below an earlier pending delivery", async () => {
+        await approve();
+        await seed([{ seq: 1 }, { seq: 2 }, { seq: 3 }]);
+        await subscribe(writeOf({ cursorSeq: 0 }));
+        await sweep(NOW);
+        await prune([2]);
+
+        expect(await claim(await idAt(2), NOW)).toMatchObject({ cursorSeq: 0, kind: "gap" });
+    });
+
+    it("holds the watermark below a pending delivery, however many settled rows the subscription has", async () => {
+        await approve();
+        const { keyHash } = writeOf();
+        const cursor = await harness.run(async (ctx: any) => {
+            const row = (seq: number, status: string) => {
+                return {
+                    attempts: 0,
+                    createdAt: NOW,
+                    eventId: `evt-${seq}`,
+                    firstAttemptAt: 0,
+                    keyHash,
+                    kind: "event",
+                    lastError: "",
+                    leaseUntil: 0,
+                    name: "run.completed",
+                    nextAttemptAt: NOW,
+                    seq,
+                    status,
+                    timestamp: NOW,
+                    updatedAt: NOW,
+                    userId: OWNER,
+                    webhookId: "msg_test",
+                };
+            };
+
+            for (let index = 0; index < 501; index += 1) {
+                await ctx.db.insert("eventWebhookDeliveries", row(100 + index, "delivered"));
+            }
+
+            await ctx.db.insert("eventWebhookDeliveries", row(5, "pending"));
+
+            return await watermarkFor(ctx, OWNER, keyHash, 1000);
+        });
+
+        expect(cursor).toBe(4);
+    });
 });
 
 describe("retries", () => {
@@ -274,6 +338,48 @@ describe("retries", () => {
         await record(second, { category: "gone", kind: "refused" }, NOW);
 
         expect(await deliveryAt(2)).toMatchObject({ attempts: 1, lastError: "gone", status: "abandoned" });
+    });
+
+    it("refuses a retry before its backoff has passed", async () => {
+        await approve();
+        await seed([{ seq: 1 }]);
+        await subscribe(writeOf({ cursorSeq: 0 }));
+        await sweep(NOW);
+        const id = await idAt(1);
+
+        await claim(id, NOW);
+        await record(id, { category: "http_5xx", kind: "failed" }, NOW);
+
+        expect(await claim(id, NOW + 1000)).toBeNull();
+        expect(await claim(id, NOW + (BACKOFF_MS[0] ?? 0))).toMatchObject({ attempt: 2 });
+    });
+
+    it("abandons a retry that comes past the retry window, sending nothing", async () => {
+        await approve();
+        await seed([{ seq: 1 }]);
+        await subscribe(writeOf({ cursorSeq: 0 }));
+        await sweep(NOW);
+        const id = await idAt(1);
+
+        await claim(id, NOW);
+        await record(id, { category: "http_5xx", kind: "failed" }, NOW);
+
+        expect(await claim(id, NOW + RETRY_WINDOW_MS + 1)).toBeNull();
+        expect(await deliveryAt(1)).toMatchObject({ lastError: "retry_budget_spent", status: "abandoned" });
+    });
+
+    it("ignores the outcome of an attempt that is not the row's current one", async () => {
+        await approve();
+        await seed([{ seq: 1 }]);
+        await subscribe(writeOf({ cursorSeq: 0 }));
+        await sweep(NOW);
+        const id = await idAt(1);
+
+        await claim(id, NOW);
+        await harness.run(async (ctx: any) => await recordAttemptOn(ctx, id, 0, { category: "http_5xx", kind: "failed" }, NOW));
+
+        expect(await deliveryAt(1)).toMatchObject({ attempts: 1, status: "pending" });
+        expect(await claim(id, NOW + 1)).toBeNull();
     });
 });
 

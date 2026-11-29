@@ -5,6 +5,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { settingsLocation } from "@/features/settings/lib/settings-link";
 import { useLunoraActionOptions } from "@/lib/lunora/crpc";
 
 /**
@@ -30,7 +31,7 @@ const OAuthCallback = () => {
         started.current = true;
 
         const finish = async (): Promise<void> => {
-            const backToConnectors = async () => await navigate({ replace: true, to: "/dashboard/settings/connectors" });
+            const backToConnectors = async () => await navigate({ replace: true, ...settingsLocation("connectors") });
 
             if (searchParams.error) {
                 // The provider's own text; shown, never interpreted.
@@ -52,14 +53,20 @@ const OAuthCallback = () => {
             }
 
             try {
-                const { accountLabel, kind, name } = await completeOAuth({ code: searchParams.code, state: searchParams.state });
+                // The root route's search validator keeps only its own keys, so the router's search never carries `iss`. Read it from the redirect itself.
+                const iss = new URLSearchParams(globalThis.location.search).get("iss");
+                const { accountLabel, kind, name } = await completeOAuth({
+                    code: searchParams.code,
+                    ...(iss !== null && { iss }),
+                    state: searchParams.state,
+                });
 
                 setMessage(t`${name} connected.`);
                 toast.success(accountLabel ? t`${name} connected to ${accountLabel}` : t`${name} connected`);
 
                 // A sign-in to one of the user's own MCP servers returns to that list.
                 if (kind === "mcp") {
-                    await navigate({ replace: true, to: "/dashboard/settings/chat/mcp" });
+                    await navigate({ replace: true, ...settingsLocation("chat-mcp") });
 
                     return;
                 }

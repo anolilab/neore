@@ -102,7 +102,8 @@ vi.mock("electron", () => {
         themeWatches: [],
         trayFails: false,
         trays: 0,
-        userData: path.join(os.tmpdir(), "neore-desktop-test"),
+        // This worker's own: the app writes into it, and the teardown removes it.
+        userData: path.join(os.tmpdir(), `neore-desktop-test-${process.pid}`),
         windows: [],
     };
 
@@ -826,6 +827,36 @@ describe("IPC", () => {
 
         expect(fake().windows).toHaveLength(opened);
     });
+
+    it("opens a page in its own window, refuses an untrusted sender or a bad id, and brings an open page forward", () => {
+        const openPage = fake().ipc.get("neore:open-page-window");
+        const untrusted = { ...siteSender(), senderFrame: null };
+
+        expect(() => openPage?.(untrusted, "page-1")).toThrow("untrusted");
+        expect(() => openPage?.(siteSender(), "../settings")).toThrow("invalid page id");
+
+        const before = fake().windows.length;
+
+        openPage?.(siteSender(), "page-1");
+        expect(fake().windows).toHaveLength(before + 1);
+        expect(topFrameOf(fake().windows.at(-1) as FakeWindow, `${SITE}/pages/page-1`)).toBeDefined();
+
+        openPage?.(siteSender(), "page-1");
+        expect(fake().windows).toHaveLength(before + 1);
+    });
+
+    it("brings forward a page window that navigated to the requested page, instead of opening a copy", () => {
+        const openPage = fake().ipc.get("neore:open-page-window");
+
+        openPage?.(siteSender(), "page-1");
+        const win = fake().windows.at(-1) as FakeWindow;
+        const before = fake().windows.length;
+
+        win.webContents.loadURL(`${SITE}/pages/page-2`);
+        openPage?.(siteSender(), "page-2");
+
+        expect(fake().windows).toHaveLength(before);
+    });
 });
 
 describe("look and application menu", () => {
@@ -869,8 +900,8 @@ describe("look and application menu", () => {
 
         const win = fake().windows.at(-1) as FakeWindow;
 
-        expect(mainWindow().options).toMatchObject({ backgroundColor: "#212121", show: false });
-        expect(win.options).toMatchObject({ backgroundColor: "#212121", show: false });
+        expect(mainWindow().options).toMatchObject({ backgroundColor: "#0e0f11", show: false });
+        expect(win.options).toMatchObject({ backgroundColor: "#0e0f11", show: false });
         expect(win.shown).toBe(false);
         (win.handlers.get("ready-to-show") as unknown as () => void)();
         expect(win.shown).toBe(true);
@@ -1424,7 +1455,7 @@ describe("tray failure", () => {
 const temporaryDirectories: string[] = [];
 
 afterAll(() => {
-    for (const directory of temporaryDirectories) {
+    for (const directory of [...temporaryDirectories, path.join(os.tmpdir(), `neore-desktop-test-${process.pid}`)]) {
         rmSync(directory, { force: true, recursive: true });
     }
 
@@ -1645,7 +1676,7 @@ describe("main window reveal and saved state", () => {
         const { win } = await restart("linux");
 
         expect(win.options).not.toHaveProperty("vibrancy");
-        expect(win.options).toMatchObject({ backgroundColor: "#212121" });
+        expect(win.options).toMatchObject({ backgroundColor: "#0e0f11" });
         expect(capabilitiesOf(win)).not.toContain("vibrancy");
     });
 
@@ -1660,7 +1691,7 @@ describe("main window reveal and saved state", () => {
 
             const { win } = await restart("linux", undefined, { dark: true });
 
-            expect(win.options).toMatchObject({ backgroundColor: "#212121" });
+            expect(win.options).toMatchObject({ backgroundColor: "#0e0f11" });
         });
 
         it("keeps the theme a loaded site page shows for the next window, and asks no other page", async () => {
@@ -1670,7 +1701,7 @@ describe("main window reveal and saved state", () => {
             const finished = (): void => guardOf(win, "did-finish-load")?.({ preventDefault: () => {} }, "");
             const appearanceFile = path.join(userData, APPEARANCE_FILE);
 
-            expect(win.options).toMatchObject({ backgroundColor: "#f2f2f2" });
+            expect(win.options).toMatchObject({ backgroundColor: "#f0efeb" });
 
             win.webContents.loadURL("data:text/html,recovery");
             finished();
@@ -1685,7 +1716,7 @@ describe("main window reveal and saved state", () => {
             await vi.waitFor(() => expect(JSON.parse(readFileSync(appearanceFile, "utf8"))).toStrictEqual({ dark: true }));
 
             fake().ipc.get("neore:open-thread-window")?.(topFrameOf(win, `${SITE}/chat`), "thread-theme");
-            expect(fake().windows.at(-1)?.options).toMatchObject({ backgroundColor: "#212121" });
+            expect(fake().windows.at(-1)?.options).toMatchObject({ backgroundColor: "#0e0f11" });
         });
 
         it("follows a theme toggle without a reload, until the window leaves the site, loads another page or is destroyed", async () => {

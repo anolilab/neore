@@ -2,8 +2,9 @@
  * The Events webhook sender (part 2b): the internal actions the jobs queue runs, and one attempt around one POST. Actions are where
  * outbound calls belong; the claim and the outcome are mutations on the owner's shard (`event-webhook-deliveries.ts`).
  *
- * One attempt is one signed POST through `liveCallbackRequest`, which checks the callback's address when it connects. There is no
- * separate check before it, so nothing sits between the check and the request for a name to change in.
+ * One attempt is one signed POST through `liveDeliveryRequest`, which checks the callback's address before it connects. That check is an
+ * early refusal, not a pin: the runtime resolves the host name again when it connects, so an answer that changes between the two is
+ * not caught (`lib/egress.ts`). The owner has accepted that window.
  */
 import { v } from "lunorash/server";
 
@@ -12,7 +13,7 @@ import { internalAction } from "../_generated/server";
 import { BETTER_AUTH_SECRET } from "../env";
 import { decryptKey } from "../lib/encryption";
 import { encodeEventCursor } from "./events-cursor";
-import { liveCallbackRequest } from "./events-webhook-request";
+import { liveDeliveryRequest } from "./events-webhook-request";
 import { type CallbackRequest, eventBody, gapBody, messageIdOf, postOnce, type PostOutcome, terminatedBody, webhookHeaders } from "./events-webhook-wire";
 
 /** One attempt at one URL: one signed POST, classed. The request checks the address; a refused address is a refusal. */
@@ -64,13 +65,17 @@ export const sendDelivery = internalAction
             body,
             id: work.webhookId,
             now: Date.now(),
-            request: liveCallbackRequest,
+            request: liveDeliveryRequest,
             secret,
             subscriptionId: work.subscriptionId,
             url: work.url,
         });
 
-        await ctx.runMutation(internal.public_api.event_webhook_deliveries.recordAttempt, { deliveryId: args.deliveryId, outcome });
+        await ctx.runMutation(internal.public_api.event_webhook_deliveries.recordAttempt, {
+            attempt: work.attempt,
+            deliveryId: args.deliveryId,
+            outcome,
+        });
 
         return null;
     });
@@ -89,7 +94,7 @@ export const sendTerminated = internalAction
             body: terminatedBody("host_not_approved"),
             id: messageIdOf("terminated"),
             now: Date.now(),
-            request: liveCallbackRequest,
+            request: liveDeliveryRequest,
             secret,
             subscriptionId: args.subscriptionId,
             url: args.url,

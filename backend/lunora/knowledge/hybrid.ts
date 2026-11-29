@@ -16,7 +16,11 @@
  * term frequency, so a natural-language question would match nothing. We
  * therefore issue one single-term search per salient query term and re-rank the
  * union here with BM25 (`scoreKeywordCandidates`).
+ *
+ * Terms are split as the index splits them (`lib/search-tokens.ts`), so `ёж` is looked up as the `ёж` it stores and
+ * a Han, kana or Hangul run as its overlapping pairs.
  */
+import { searchTokensOf } from "../lib/search-tokens";
 
 /** Standard RRF constant (Cormack et al., 2009). Larger k flattens rank differences. */
 export const RRF_K = 60;
@@ -27,20 +31,7 @@ export const MAX_KEYWORD_TERMS = 6;
 const BM25_K1 = 1.2;
 const BM25_B = 0.75;
 
-const TOKEN_RE = /[\p{L}\p{N}]+/gu;
 const DIGIT_RE = /\p{N}/u;
-const COMBINING_MARKS_RE = /[\u{300}-\u{36F}]/gu;
-
-/**
- * Lowercases, strips diacritics and splits on anything that is not a letter or
- * number — the same token boundaries Lunora's search tokenizer uses, so a term
- * we extract is a term the index can hold.
- */
-export const tokenize = (text: string): string[] => {
-    const normalized = text.normalize("NFD").replaceAll(COMBINING_MARKS_RE, "").normalize("NFC").toLowerCase();
-
-    return normalized.match(TOKEN_RE) ?? [];
-};
 
 /**
  * English + German function words. The FTS5 index itself keeps stopwords (the
@@ -57,7 +48,7 @@ const STOPWORDS = new Set<string>(
     )
         .split(" ")
         // Through the tokenizer, so "für" is stored as the "fur" a query produces.
-        .flatMap((word) => tokenize(word)),
+        .flatMap((word) => searchTokensOf(word)),
 );
 
 /**
@@ -71,7 +62,7 @@ export const extractKeywordTerms = (query: string, maxTerms: number = MAX_KEYWOR
     const seen = new Set<string>();
     const terms: { hasDigit: boolean; position: number; term: string }[] = [];
 
-    for (const [position, token] of tokenize(query).entries()) {
+    for (const [position, token] of searchTokensOf(query).entries()) {
         if (seen.has(token) || STOPWORDS.has(token)) {
             continue;
         }
@@ -92,18 +83,25 @@ export const extractKeywordTerms = (query: string, maxTerms: number = MAX_KEYWOR
         .map((t) => t.term);
 };
 
-/** Occurrences of `term` under the index's matching rule (exact or prefix), floored at 1. */
-const termFrequency = (tokens: string[], term: string): number => {
+/** Occurrences of `term` under the index's matching rule (exact or prefix), or as whole tokens only, floored at 1. */
+const termFrequency = (tokens: string[], term: string, wholeTokens: boolean): number => {
     let tf = 0;
 
     for (const token of tokens) {
-        if (token.startsWith(term)) {
+        if (wholeTokens ? token === term : token.startsWith(term)) {
             tf += 1;
         }
     }
 
     return Math.max(1, tf);
 };
+
+/** BM25's term-frequency factor of a term held `tf` times by a document `length` tokens long: 1 at tf 1 and average length. */
+export const bm25TermFactor = (tf: number, length: number, avgLength: number): number =>
+    (tf * (BM25_K1 + 1)) / (tf + BM25_K1 * (1 - BM25_B + (BM25_B * length) / avgLength));
+
+/** BM25's inverse document frequency of a term `df` of `n` documents hold; never negative. */
+export const bm25Idf = (df: number, n: number): number => Math.log(1 + (n - df + 0.5) / (df + 0.5));
 
 export interface KeywordCandidate {
     content: string;
@@ -126,9 +124,16 @@ export interface KeywordTermHits<T extends KeywordCandidate = KeywordCandidate> 
  * wins so IDF never goes negative.
  *
  * Term frequency is floored at 1: the index returned the chunk for that term, so
- * it matches even where our tokenizer disagrees with the index (e.g. CJK bigrams).
+ * it matches even where a prefix match finds no whole token. `wholeTokens` counts
+ * only whole matches, and `documentFrequency` gives a term's row count when the
+ * hits are a cut of them; knowledge uses neither.
  */
-export const scoreKeywordCandidates = <T extends KeywordCandidate>(termHits: KeywordTermHits<T>[], corpusSize: number): { candidate: T; score: number }[] => {
+export const scoreKeywordCandidates = <T extends KeywordCandidate>(
+    termHits: KeywordTermHits<T>[],
+    corpusSize: number,
+    options: { documentFrequency?: (term: string) => number | undefined; wholeTokens?: boolean } = {},
+): { candidate: T; score: number }[] => {
+    const { documentFrequency, wholeTokens = false } = options;
     const candidates = new Map<string, { candidate: T; matchedTerms: Set<string>; tokens: string[] }>();
 
     for (const { hits, term } of termHits) {
@@ -136,7 +141,7 @@ export const scoreKeywordCandidates = <T extends KeywordCandidate>(termHits: Key
             let entry = candidates.get(hit.id);
 
             if (!entry) {
-                entry = { candidate: hit, matchedTerms: new Set(), tokens: tokenize(hit.content) };
+                entry = { candidate: hit, matchedTerms: new Set(), tokens: searchTokensOf(hit.content) };
                 candidates.set(hit.id, entry);
             }
 
@@ -158,10 +163,11 @@ export const scoreKeywordCandidates = <T extends KeywordCandidate>(termHits: Key
     const idf = new Map<string, number>();
 
     for (const { hits, term } of termHits) {
-        const df = hits.length;
+        // A caller that counted the term's rows beyond the hits it passes gives that count; the hits are a lower bound.
+        const df = Math.max(hits.length, documentFrequency?.(term) ?? 0);
         const n = Math.max(corpusSize, df, candidates.size);
 
-        idf.set(term, Math.log(1 + (n - df + 0.5) / (df + 0.5)));
+        idf.set(term, bm25Idf(df, n));
     }
 
     const scored: { candidate: T; score: number }[] = [];
@@ -171,9 +177,9 @@ export const scoreKeywordCandidates = <T extends KeywordCandidate>(termHits: Key
         let score = 0;
 
         for (const term of entry.matchedTerms) {
-            const tf = termFrequency(entry.tokens, term);
+            const tf = termFrequency(entry.tokens, term, wholeTokens);
 
-            score += (idf.get(term) ?? 0) * ((tf * (BM25_K1 + 1)) / (tf + BM25_K1 * (1 - BM25_B + (BM25_B * length) / avgLength)));
+            score += (idf.get(term) ?? 0) * bm25TermFactor(tf, length, avgLength);
         }
 
         scored.push({ candidate: entry.candidate, score });

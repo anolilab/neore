@@ -134,23 +134,38 @@ pub struct McpProcess {
     /// Set once `kill` has waited the child: from then on its pid, and the group id it gave, may belong to
     /// somebody else, so nothing is signalled.
     reaped: bool,
+    /// Set when the last request could not be written: the server never read it. Cleared before each call.
+    write_failed: bool,
     stderr: Arc<Mutex<Vec<u8>>>,
     stdin: Arc<Mutex<ChildStdin>>,
 }
 
 fn write_message(stdin: &Mutex<ChildStdin>, message: &Value) -> Result<(), String> {
+    send(stdin, message).map_err(|(error, _)| error)
+}
+
+/// Writes one message. On failure the flag says whether no byte of it reached the server. A flush that fails after every
+/// byte was written is not that: the server may already have read the message, so it must not be sent again.
+fn send(stdin: &Mutex<ChildStdin>, message: &Value) -> Result<(), (String, bool)> {
     let mut line = message.to_string();
     line.push('\n');
 
     let mut stdin = stdin.lock().unwrap();
+    if let Err(error) = stdin.write_all(line.as_bytes()) {
+        return Err((format!("the server closed its input: {error}"), true));
+    }
+
     stdin
-        .write_all(line.as_bytes())
-        .and_then(|()| stdin.flush())
-        .map_err(|error| format!("the server closed its input: {error}"))
+        .flush()
+        .map_err(|error| (format!("the server closed its input: {error}"), false))
 }
 
-/// Parses one line of server output: a response goes to its waiter; a request
-/// FROM the server (sampling, roots…) is refused — this client offers none.
+/// The error `neore-host mcp-bridge` answers a call with once the HTTP server ended the session. The server never ran
+/// that call, so `McpManager::with` stops the bridge and sends the call once more to a new one (a new session).
+pub const SESSION_GONE: &str = "the MCP server ended the session";
+
+/// Parses one line of server output: a response goes to its waiter; a `ping` FROM the server gets the empty result the
+/// protocol asks for, any other request (sampling, roots…) is refused — this client offers none.
 pub fn route_line(line: &str, pending: &Pending, stdin: &Mutex<ChildStdin>) {
     let Ok(message) = serde_json::from_str::<Value>(line) else {
         return;
@@ -160,6 +175,9 @@ pub fn route_line(line: &str, pending: &Pending, stdin: &Mutex<ChildStdin>) {
     let is_request = message.get("method").is_some();
 
     match (id, is_request) {
+        (Some(id), true) if message["method"] == "ping" => {
+            let _ = write_message(stdin, &json!({ "jsonrpc": "2.0", "id": id, "result": {} }));
+        }
         (Some(id), true) => {
             let _ = write_message(
                 stdin,
@@ -419,6 +437,7 @@ impl McpProcess {
             next_id: 1,
             pending,
             reaped: false,
+            write_failed: false,
             stderr,
             stdin,
         };
@@ -448,10 +467,14 @@ impl McpProcess {
 
         let (sender, receiver) = channel();
         self.pending.lock().unwrap().insert(id, sender);
-        write_message(
+        if let Err((error, not_written)) = send(
             &self.stdin,
             &json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }),
-        )?;
+        ) {
+            self.write_failed = not_written;
+
+            return Err(error);
+        }
 
         let started = Instant::now();
         let response = loop {
@@ -743,9 +766,23 @@ impl McpManager {
         work: impl Fn(&mut McpProcess) -> Result<T, String>,
     ) -> Result<T, String> {
         let process = self.process(config, policy)?;
-        let first = work(&mut process.lock().unwrap());
+        // The flag is read while the lock is still held: another call on this process could otherwise change it between
+        // the work and the check.
+        let (first, write_failed) = {
+            let mut running = process.lock().unwrap();
 
-        if first.is_ok() || process.lock().unwrap().is_alive() {
+            running.write_failed = false;
+            let result = work(&mut running);
+
+            (result, running.write_failed)
+        };
+
+        // The server never ran the call when its session ended or its request could not be written: only then may the
+        // call go to a replacement. A server's own error text never counts, whatever it says.
+        let never_ran = matches!(&first, Err(error) if error == SESSION_GONE)
+            || (first.is_err() && write_failed);
+
+        if first.is_ok() || (!never_ran && process.lock().unwrap().is_alive()) {
             return first;
         }
 
@@ -754,10 +791,31 @@ impl McpManager {
 
             match processes.get(&config.name) {
                 Some(current) if Arc::ptr_eq(current, &process) => {
-                    processes.remove(&config.name);
+                    // A bridge whose session ended keeps running: it must not run beside its replacement.
+                    if let Some(stale) = processes.remove(&config.name) {
+                        stale.lock().unwrap_or_else(PoisonError::into_inner).kill();
+                    }
+
                     self.process_locked(&mut processes, config, policy)?
                 }
-                _ => return first,
+                // A call that waited on the same server meanwhile replaced it: this one goes to the replacement, but
+                // only if the session ended (the server never ran it) and it was started from the same settings.
+                // Never put back what an edit took away, and never send again a call that may have run.
+                Some(current) if never_ran => {
+                    let replacement = current.clone();
+                    let same = {
+                        let running = replacement.lock().unwrap_or_else(PoisonError::into_inner);
+
+                        running.config == *config && running.policy.as_ref() == policy
+                    };
+
+                    if !same {
+                        return first;
+                    }
+
+                    replacement
+                }
+                Some(_) | None => return first,
             }
         };
         let mut guard = restarted.lock().unwrap();
@@ -844,10 +902,11 @@ impl McpManager {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_dir::TestDir;
 
-    /// A state root of this test's own, under the OS temp folder.
-    fn temp_root(name: &str) -> PathBuf {
-        std::env::temp_dir().join(format!("neore-mcp-test-{name}-{}", std::process::id()))
+    /// A state root of this test's own, under the OS temp folder, removed when the test ends.
+    fn temp_root(name: &str) -> TestDir {
+        TestDir::at(&format!("mcp-test-{name}"))
     }
 
     #[test]
@@ -877,7 +936,8 @@ sleep 1
             name: "fake".into(),
             network: NetworkTier::Off,
         };
-        let mut process = McpProcess::spawn(&config, None, &temp_root("speaks")).unwrap();
+        let root = temp_root("speaks");
+        let mut process = McpProcess::spawn(&config, None, &root).unwrap();
 
         let tools = process.list_tools().unwrap();
         assert_eq!(tools.len(), 1);
@@ -903,7 +963,8 @@ sleep 1
             name: "fake".into(),
             network: NetworkTier::Off,
         };
-        let manager = McpManager::new(temp_root("restart-config"));
+        let root = temp_root("restart-config");
+        let manager = McpManager::new(root.to_path_buf());
 
         let first = manager.process(&config("1"), None).unwrap();
         assert!(Arc::ptr_eq(
@@ -927,7 +988,9 @@ sleep 1
             network: NetworkTier::Off,
         };
 
-        assert!(McpProcess::spawn(&config, None, &temp_root("dead")).is_err());
+        let root = temp_root("dead");
+
+        assert!(McpProcess::spawn(&config, None, &root).is_err());
     }
 
     // ── Sandboxed servers ────────────────────────────────────────────────────
@@ -935,7 +998,7 @@ sleep 1
     /// Folders for a sandbox test: a shared folder, an outside one holding a secret, and a stand-in home.
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     struct Folders {
-        base: PathBuf,
+        base: TestDir,
         home: PathBuf,
         outside: PathBuf,
         shared: PathBuf,
@@ -966,13 +1029,6 @@ sleep 1
                 network,
                 ..Policy::for_roots(std::slice::from_ref(&self.shared), Some(&self.home))
             }
-        }
-    }
-
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
-    impl Drop for Folders {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.base);
         }
     }
 
@@ -1162,6 +1218,60 @@ sleep 1"#
         }
     }
 
+    /// A server that reaches a host on the person's own network (here a listener on the loopback, which Off blocks
+    /// like any other address) needs its tier set to On. On opens the network and nothing else: the filesystem
+    /// sandbox stays as it is.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn a_server_set_to_on_reaches_a_local_host_and_keeps_its_filesystem_confinement() {
+        if !sandbox_or_skip() {
+            return;
+        }
+
+        if !Path::new("/bin/bash").exists() {
+            eprintln!("skipping: no /bin/bash for the /dev/tcp probe");
+            return;
+        }
+
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                drop(stream);
+            }
+        });
+
+        let folders = Folders::new("mcp-on");
+        let probe = format!(
+            r#"
+            (/bin/bash -c 'exec 3<>/dev/tcp/127.0.0.1/{port}') 2>/dev/null && printf 'net:open ' || printf 'net:blocked '
+            (echo x > "$OUTSIDE/bad.txt") 2>/dev/null && printf 'outside:WROTE ' || printf 'outside:denied '
+            (cat "$FAKEHOME/secret.txt") 2>/dev/null && printf 'LEAKED ' || printf 'home:hidden '
+        "#
+        );
+        let read = |network| {
+            let config = probing_server("on", &folders, &probe, network);
+            let policy = folders.policy(network);
+
+            probe_output(&config, Some(&policy), &folders.base.join("state"))
+        };
+
+        let off = read(NetworkTier::Off);
+
+        assert!(off.contains("net:blocked"), "{off}");
+
+        let on = read(NetworkTier::On);
+
+        assert!(on.contains("net:open"), "{on}");
+        assert!(
+            on.contains("outside:denied") && on.contains("home:hidden"),
+            "{on}"
+        );
+        assert!(!on.contains("WROTE") && !on.contains("LEAKED"), "{on}");
+        assert!(!folders.outside.join("bad.txt").exists());
+    }
+
     #[test]
     fn a_missing_sandbox_refuses_the_server_unless_the_user_allowed_it() {
         // The planning every start goes through, on a computer posed as having no sandbox.
@@ -1273,7 +1383,8 @@ sleep 1"#
     #[cfg(unix)]
     #[test]
     fn a_replacement_that_cannot_start_leaves_the_old_server_stopped() {
-        let manager = McpManager::new(temp_root("replace-fails"));
+        let root = temp_root("replace-fails");
+        let manager = McpManager::new(root.to_path_buf());
         let old = manager.process(&idle_server("svc"), None).unwrap();
         let pid = old.lock().unwrap().child.id() as libc::pid_t;
 
@@ -1297,7 +1408,7 @@ sleep 1"#
         use std::time::{Duration, Instant};
 
         let root = temp_root("forget-in-flight");
-        let manager = Arc::new(McpManager::new(root.clone()));
+        let manager = Arc::new(McpManager::new(root.to_path_buf()));
         let entered = Arc::new(AtomicBool::new(false));
 
         // A call on `gone` holds its server's lock, then the server dies under it.
@@ -1349,9 +1460,268 @@ sleep 1"#
 
     #[cfg(unix)]
     #[test]
+    fn a_call_whose_session_ended_is_sent_once_more_to_a_new_bridge_and_the_old_one_is_stopped() {
+        let root = temp_root("session-gone");
+        let starts = root.join("starts");
+        // Like the bridge: answers `initialize`, then answers the call (id 2) with the session-gone error and keeps
+        // running.
+        let script = format!(
+            r#"echo $$ >> '{}'; read l; echo '{{"jsonrpc":"2.0","id":1,"result":{{"protocolVersion":"2025-06-18","capabilities":{{}},"serverInfo":{{"name":"f","version":"1"}}}}}}'; read l; read l; echo '{{"jsonrpc":"2.0","id":2,"error":{{"code":-32000,"message":"{SESSION_GONE}"}}}}'; sleep 30"#,
+            starts.display()
+        );
+
+        std::fs::create_dir_all(&root).unwrap();
+
+        let config = McpServerConfig {
+            args: vec!["-c".into(), script],
+            ..idle_server("session-gone")
+        };
+        let manager = McpManager::new(root.to_path_buf());
+        let pids = || -> Vec<libc::pid_t> {
+            std::fs::read_to_string(&starts)
+                .unwrap()
+                .lines()
+                .map(|pid| pid.parse().unwrap())
+                .collect()
+        };
+        let old_stopped_first = std::cell::Cell::new(false);
+        let called = manager.with(&config, None, |process| {
+            if let [old, _] = pids()[..] {
+                old_stopped_first.set(pid_gone(old));
+            }
+
+            process.request("tools/list", json!({}), Duration::from_secs(10))
+        });
+
+        assert_eq!(called, Err(SESSION_GONE.to_owned()));
+        assert_eq!(pids().len(), 2, "the call was not sent to a new bridge");
+        assert!(
+            old_stopped_first.get(),
+            "the old bridge ran beside the new one"
+        );
+    }
+
+    /// Returns once another call holds the server table while it waits on the server this call holds.
+    #[cfg(unix)]
+    fn until_another_call_waits(manager: &McpManager) {
+        assert!(
+            wait_until(|| manager.processes.try_lock().is_err()),
+            "the other call never came"
+        );
+    }
+
+    /// A server like the bridge: its first copy (counted in `starts`) answers every call with the session-gone error,
+    /// any later copy answers with a result.
+    #[cfg(unix)]
+    fn gone_once_args(starts: &Path) -> Vec<String> {
+        // The path goes in as `$1`, never into the script's text, so no character in it can change the script.
+        let script = r#"echo $$ >> "$1"; n=$(wc -l < "$1"); read l; echo '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-18","capabilities":{},"serverInfo":{"name":"f","version":"1"}}}'; read l; while read l; do id=$(printf '%s' "$l" | sed 's/.*"id":\([0-9]*\).*/\1/'); if [ $n -eq 1 ]; then echo "{\"jsonrpc\":\"2.0\",\"id\":$id,\"error\":{\"code\":-32000,\"message\":\"GONE\"}}"; else echo "{\"jsonrpc\":\"2.0\",\"id\":$id,\"result\":{}}"; fi; done"#
+            .replace("GONE", SESSION_GONE);
+
+        vec![
+            "-c".into(),
+            script,
+            "sh".into(),
+            starts.display().to_string(),
+        ]
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_call_that_waited_on_a_bridge_whose_session_ended_goes_to_its_replacement() {
+        use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+        let root = temp_root("session-gone-two");
+        let starts = root.join("starts");
+
+        std::fs::create_dir_all(&root).unwrap();
+
+        let config = McpServerConfig {
+            args: gone_once_args(&starts),
+            ..idle_server("session-gone-two")
+        };
+        let manager = Arc::new(McpManager::new(root.to_path_buf()));
+        let (entered, calls) = (
+            Arc::new(AtomicBool::new(false)),
+            Arc::new(AtomicUsize::new(0)),
+        );
+        let call = || {
+            let (manager, config, entered, calls) = (
+                manager.clone(),
+                config.clone(),
+                entered.clone(),
+                calls.clone(),
+            );
+
+            std::thread::spawn(move || {
+                manager.with(&config, None, |process| {
+                    // The first call holds the old copy, so the second waits on it.
+                    if calls.fetch_add(1, Ordering::SeqCst) == 0 {
+                        entered.store(true, Ordering::SeqCst);
+                        until_another_call_waits(&manager);
+                    }
+
+                    process.request("tools/list", json!({}), Duration::from_secs(10))
+                })
+            })
+        };
+        let first = call();
+
+        assert!(wait_until(|| entered.load(Ordering::SeqCst)));
+
+        let second = call();
+
+        assert_eq!(first.join().unwrap(), Ok(json!({})));
+        assert_eq!(second.join().unwrap(), Ok(json!({})));
+    }
+
+    /// A server's own error can read like a failed write. The server ran that call, so it must not be sent again.
+    #[cfg(unix)]
+    #[test]
+    fn a_server_error_that_reads_like_a_failed_write_is_not_sent_again() {
+        let root = temp_root("server-error-text");
+
+        std::fs::create_dir_all(&root).unwrap();
+
+        let config = idle_server("server-error-text");
+        let manager = McpManager::new(root.to_path_buf());
+        let calls = std::cell::Cell::new(0);
+        let answer = "the server closed its input: answered by the server";
+        let result: Result<(), String> = manager.with(&config, None, |_process| {
+            calls.set(calls.get() + 1);
+
+            Err(answer.to_owned())
+        });
+
+        assert_eq!(result, Err(answer.to_owned()));
+        assert_eq!(calls.get(), 1, "a call the server answered was sent again");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_call_that_waited_on_a_bridge_whose_settings_changed_does_not_bring_the_old_ones_back() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        let root = temp_root("session-gone-edited");
+        let starts = root.join("starts");
+
+        std::fs::create_dir_all(&root).unwrap();
+
+        let old = McpServerConfig {
+            args: gone_once_args(&starts),
+            ..idle_server("session-gone-edited")
+        };
+        // The person edits the server while a call on the old settings is still running.
+        let edited = McpServerConfig {
+            env: BTreeMap::from([("EDITED".to_owned(), "1".to_owned())]),
+            ..old.clone()
+        };
+        let manager = Arc::new(McpManager::new(root.to_path_buf()));
+        let entered = Arc::new(AtomicBool::new(false));
+        let first = {
+            let (manager, old, entered) = (manager.clone(), old.clone(), entered.clone());
+
+            std::thread::spawn(move || {
+                manager.with(&old, None, |process| {
+                    entered.store(true, Ordering::SeqCst);
+                    until_another_call_waits(&manager);
+                    process.request("tools/list", json!({}), Duration::from_secs(10))
+                })
+            })
+        };
+
+        assert!(wait_until(|| entered.load(Ordering::SeqCst)));
+        assert_eq!(
+            manager.with(&edited, None, |process| process.request(
+                "tools/list",
+                json!({}),
+                Duration::from_secs(10)
+            )),
+            Ok(json!({}))
+        );
+
+        // The old call is not sent again, and the edited server keeps running.
+        assert_eq!(first.join().unwrap(), Err(SESSION_GONE.to_owned()));
+
+        let running = manager.processes.lock().unwrap()["session-gone-edited"].clone();
+
+        assert_eq!(running.lock().unwrap().config, edited);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_call_that_failed_on_its_own_is_not_sent_again_to_a_server_another_call_started() {
+        use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+        let root = temp_root("failed-own");
+        let manager = Arc::new(McpManager::new(root.to_path_buf()));
+        let (entered, calls) = (
+            Arc::new(AtomicBool::new(false)),
+            Arc::new(AtomicUsize::new(0)),
+        );
+        // The call fails on its own and its server dies; meanwhile another call replaced the server.
+        let first = {
+            let (manager, entered, calls) = (manager.clone(), entered.clone(), calls.clone());
+
+            std::thread::spawn(move || {
+                manager.with(&idle_server("failed-own"), None, |process| {
+                    calls.fetch_add(1, Ordering::SeqCst);
+                    entered.store(true, Ordering::SeqCst);
+                    until_another_call_waits(&manager);
+                    process.kill();
+
+                    Err::<(), String>("the tool failed".into())
+                })
+            })
+        };
+
+        assert!(wait_until(|| entered.load(Ordering::SeqCst)));
+        assert_eq!(
+            manager.with(&idle_server("failed-own"), None, |_| Ok(())),
+            Ok(())
+        );
+        assert_eq!(first.join().unwrap(), Err("the tool failed".to_owned()));
+        assert_eq!(calls.load(Ordering::SeqCst), 1, "the failed call ran again");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_ping_from_the_server_gets_an_empty_result_and_other_requests_are_refused() {
+        let mut child = Command::new("cat")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let stdin = Mutex::new(child.stdin.take().unwrap());
+        let mut replies = BufReader::new(child.stdout.take().unwrap()).lines();
+        let pending = Pending::default();
+
+        route_line(
+            r#"{"jsonrpc":"2.0","id":"p","method":"ping"}"#,
+            &pending,
+            &stdin,
+        );
+        route_line(
+            r#"{"jsonrpc":"2.0","id":"s","method":"sampling/createMessage"}"#,
+            &pending,
+            &stdin,
+        );
+
+        let ping: Value = serde_json::from_str(&replies.next().unwrap().unwrap()).unwrap();
+        let other: Value = serde_json::from_str(&replies.next().unwrap().unwrap()).unwrap();
+
+        assert_eq!(ping, json!({ "jsonrpc": "2.0", "id": "p", "result": {} }));
+        assert_eq!(other["error"]["code"], -32601);
+
+        drop(stdin);
+        let _ = child.wait();
+    }
+
+    #[cfg(unix)]
+    #[test]
     fn stopping_a_refused_server_kills_it_and_keeps_its_folder() {
         let root = temp_root("refused");
-        let manager = McpManager::new(root.clone());
+        let manager = McpManager::new(root.to_path_buf());
         let old = manager.process(&idle_server("svc"), None).unwrap();
         let folder = root.join(sanitize("svc"));
 
@@ -1416,15 +1786,13 @@ sleep 1"#
             wait_until(|| pid_gone(orphan)),
             "the group outlived the server"
         );
-
-        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[cfg(unix)]
     #[test]
     fn stopping_a_server_twice_signals_its_group_once() {
-        let mut process =
-            McpProcess::spawn(&idle_server("twice"), None, &temp_root("twice")).unwrap();
+        let root = temp_root("twice");
+        let mut process = McpProcess::spawn(&idle_server("twice"), None, &root).unwrap();
 
         process.kill();
         assert!(process.reaped);
@@ -1440,7 +1808,6 @@ sleep 1"#
         use std::os::unix::fs::{symlink, PermissionsExt};
 
         let root = temp_root("state-trust");
-        let _ = std::fs::remove_dir_all(&root);
 
         let state = prepare_state(&root, "ok").unwrap();
 
@@ -1471,17 +1838,13 @@ sleep 1"#
         std::fs::create_dir_all(&loose).unwrap();
         std::fs::set_permissions(&loose, std::fs::Permissions::from_mode(0o777)).unwrap();
         assert!(prepare_state(&loose, "x").unwrap_err().contains("private"));
-
-        let _ = std::fs::remove_dir_all(&root);
-        let _ = std::fs::remove_dir_all(&elsewhere);
-        let _ = std::fs::remove_dir_all(&loose);
     }
 
     #[cfg(unix)]
     #[test]
     fn forgetting_waits_for_a_call_in_flight_before_deleting_its_folder() {
         let root = temp_root("forget-busy");
-        let manager = Arc::new(McpManager::new(root.clone()));
+        let manager = Arc::new(McpManager::new(root.to_path_buf()));
         let config = idle_server("busy");
         let folder = root.join(sanitize("busy"));
 
@@ -1515,15 +1878,13 @@ sleep 1"#
             "the folder was deleted under a running call"
         );
         assert!(manager.processes.lock().unwrap().is_empty());
-
-        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[cfg(unix)]
     #[test]
     fn forgetting_a_name_stops_a_server_whose_name_shares_its_folder() {
         let root = temp_root("forget-alias");
-        let manager = McpManager::new(root.clone());
+        let manager = McpManager::new(root.to_path_buf());
 
         std::fs::create_dir_all(root.join("old_name")).unwrap();
         manager.process(&idle_server("old_name"), None).unwrap();
@@ -1534,14 +1895,12 @@ sleep 1"#
 
         assert!(manager.processes.lock().unwrap().is_empty());
         assert!(!root.join(sanitize("old_name")).exists());
-
-        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
     fn forgetting_a_server_removes_its_private_folder() {
         let root = temp_root("forget");
-        let manager = McpManager::new(root.clone());
+        let manager = McpManager::new(root.to_path_buf());
         let state = prepare_state(&root, "Docs Server").unwrap();
 
         std::fs::write(state.join("cache.bin"), "x").unwrap();
@@ -1551,8 +1910,6 @@ sleep 1"#
         manager.forget(&["Docs Server".to_owned()]);
 
         assert!(!state.exists());
-
-        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

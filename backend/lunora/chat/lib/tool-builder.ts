@@ -3,9 +3,11 @@
  * Creates and configures tools for chat streaming context
  */
 import { isToolCallUnsupportedModel, staticUnsupportedModels } from "@neore/ai/models";
-import type { LanguageModel, ToolSet } from "ai";
+import type { LanguageModel, Tool, ToolSet } from "ai";
 
 import { toolsLogger } from "../../lib/logger";
+import { INSTRUCTION_READ_TOOL } from "../../projects/rule-files";
+import { instructionReadTool } from "../tools/instruction-read";
 import {
     academicSearchTool,
     askUserTool,
@@ -35,6 +37,8 @@ import {
     readPullRequestTool,
     replyToReviewCommentTool,
     rerunFailedChecksTool,
+    unwatchPullRequestTool,
+    watchPullRequestTool,
     imageEditingTool,
     imageGenerationTool,
     imageSearchTool,
@@ -48,12 +52,16 @@ import {
     nearbyPlacesSearchTool,
     peopleSearchTool,
     redditSearchTool,
+    rememberTool,
+    forgetTool,
     renderUITool,
     requestSecretTool,
     retrieveTool,
     saveSecretAsProviderKeyTool,
     searchMemoryTool,
+    searchPastChatsTool,
     setMcpServerSecretTool,
+    signInWithSavedLoginTool,
     shellExecutionTool,
     spotifySearchTool,
     stockChartTool,
@@ -129,7 +137,7 @@ export const SEARCH_MODES: SearchModeInfo[] = [
 // Document tools are available in all search modes
 const DOCUMENT_TOOLS = [ToolName.CreateDocument, ToolName.UpdateDocument, ToolName.RenderUI];
 // Memory search is available in all modes for progressive disclosure
-const MEMORY_TOOLS = [ToolName.SearchMemory];
+const MEMORY_TOOLS = [ToolName.SearchMemory, ToolName.SearchPastChats, ToolName.Remember, ToolName.Forget];
 // Knowledge base search is available in all modes
 const KNOWLEDGE_TOOLS = [ToolName.KnowledgeSearch];
 
@@ -150,6 +158,8 @@ export const PULL_REQUEST_TOOLS: ReadonlyArray<string> = [
     ToolName.ReplyToReviewComment,
     ToolName.RerunFailedChecks,
     ToolName.MergePullRequest,
+    ToolName.WatchPullRequest,
+    ToolName.UnwatchPullRequest,
 ];
 // Delegating a self-contained piece of work to a headless sub-agent (`sub-agents/`)
 const SUB_AGENT_TOOLS = [ToolName.DelegateToSubAgent, ToolName.MessageWorker];
@@ -168,6 +178,7 @@ const SEARCH_MODE_TOOLS: Record<SearchMode, ToolName[]> = {
     chat: [
         ToolName.CodeExecution,
         ToolName.Browser,
+        ToolName.SignInWithSavedLogin,
         ToolName.DateTime,
         ...SANDBOX_TOOLS,
         ...CODING_AGENT_TOOLS,
@@ -222,6 +233,7 @@ const SEARCH_MODE_TOOLS: Record<SearchMode, ToolName[]> = {
         ToolName.CodeExecution,
         ToolName.CurrencyConverter,
         ToolName.Browser,
+        ToolName.SignInWithSavedLogin,
         ...SANDBOX_TOOLS,
         ...SUB_AGENT_TOOLS,
         ...DOCUMENT_TOOLS,
@@ -376,33 +388,37 @@ const ALL_TOOLS: Record<ToolName, unknown> = {
 
     // Travel Tools
     [ToolName.FlightTracker]: flightTrackerTool,
+    [ToolName.Forget]: forgetTool,
+
     [ToolName.GithubSearch]: githubSearchTool,
 
     // Image Editing Tools
     [ToolName.ImageEditing]: imageEditingTool,
-
     // Image/Video/Music Generation Tools
     [ToolName.ImageGeneration]: imageGenerationTool,
     // Image/Video Search Tools
     [ToolName.ImageSearch]: imageSearchTool,
+
     // Knowledge Base Tools
     [ToolName.KnowledgeSearch]: knowledgeSearchTool,
-
     [ToolName.ListCurrencies]: listCurrenciesTool,
     [ToolName.ListLanguages]: listLanguagesTool,
     [ToolName.MergePullRequest]: mergePullRequestTool,
-    [ToolName.MessageWorker]: messageWorkerTool,
 
+    [ToolName.MessageWorker]: messageWorkerTool,
     // Entertainment Tools
     [ToolName.MovieTvSearch]: movieTvSearchTool,
     [ToolName.MusicGeneration]: musicGenerationTool,
     [ToolName.NearbyPlacesSearch]: nearbyPlacesSearchTool,
+
     // People & Company Search Tools
     [ToolName.PeopleSearch]: peopleSearchTool,
-
     [ToolName.ReadFailingChecks]: readFailingChecksTool,
     [ToolName.ReadPullRequest]: readPullRequestTool,
+
     [ToolName.RedditSearch]: redditSearchTool,
+    // Saving a fact the user asked to be remembered, and deleting one they asked to be forgotten
+    [ToolName.Remember]: rememberTool,
 
     // Generative UI Tools
     [ToolName.RenderUI]: renderUITool,
@@ -417,9 +433,11 @@ const ALL_TOOLS: Record<ToolName, unknown> = {
 
     // Memory Tools
     [ToolName.SearchMemory]: searchMemoryTool,
+    [ToolName.SearchPastChats]: searchPastChatsTool,
     [ToolName.SetMcpServerSecret]: setMcpServerSecretTool,
     // Sandbox Tools
     [ToolName.ShellExecution]: shellExecutionTool,
+    [ToolName.SignInWithSavedLogin]: signInWithSavedLoginTool,
 
     [ToolName.SpotifySearch]: spotifySearchTool,
     [ToolName.StockChart]: stockChartTool,
@@ -432,6 +450,7 @@ const ALL_TOOLS: Record<ToolName, unknown> = {
     [ToolName.TrendingMovies]: trendingMoviesTool,
     [ToolName.TrendingTv]: trendingTvTool,
 
+    [ToolName.UnwatchPullRequest]: unwatchPullRequestTool,
     [ToolName.UpdateDesign]: updateDesignTool,
 
     [ToolName.UpdateDocument]: updateDocumentTool,
@@ -443,6 +462,8 @@ const ALL_TOOLS: Record<ToolName, unknown> = {
 
     // Vision / Analysis Tools
     [ToolName.VisionAnalysis]: visionAnalysisTool,
+
+    [ToolName.WatchPullRequest]: watchPullRequestTool,
     // Information Tools
     [ToolName.Weather]: weatherTool,
 
@@ -456,10 +477,23 @@ const ALL_TOOLS: Record<ToolName, unknown> = {
 };
 
 /**
+ * The built-in tool named `name`, whether or not a run offers it: its `toModelOutput` formats a saved result of it for a
+ * later model call (`agent/client/tool-approval.ts#withApprovedToolModelOutputs`), which a call offering no tools, or a
+ * tool switched off since, must format all the same. `undefined` for any other name (MCP, device, connector tools).
+ */
+export const builtInToolNamed = (name: string): Tool | undefined => {
+    if (name === INSTRUCTION_READ_TOOL) {
+        return instructionReadTool([]) as Tool;
+    }
+
+    return Object.hasOwn(ALL_TOOLS, name) ? (ALL_TOOLS[name as ToolName] as Tool) : undefined;
+};
+
+/**
  * Tools grouped by category
  */
 const TOOLS_BY_CATEGORY = {
-    browser: [ToolName.Browser],
+    browser: [ToolName.Browser, ToolName.SignInWithSavedLogin],
     codeExecution: [ToolName.CodeExecution],
     codingAgent: [ToolName.DelegateToCodingAgent],
     computation: [ToolName.WolframAlpha],
@@ -479,8 +513,16 @@ const TOOLS_BY_CATEGORY = {
     interaction: [ToolName.AskUser, ToolName.RequestSecret, ToolName.SaveSecretAsProviderKey, ToolName.SetMcpServerSecret],
     knowledge: [ToolName.KnowledgeSearch],
     location: [ToolName.FindPlace, ToolName.NearbyPlacesSearch, ToolName.Weather],
-    memory: [ToolName.SearchMemory],
-    pullRequest: [ToolName.ReadPullRequest, ToolName.ReadFailingChecks, ToolName.ReplyToReviewComment, ToolName.RerunFailedChecks, ToolName.MergePullRequest],
+    memory: [ToolName.SearchMemory, ToolName.SearchPastChats, ToolName.Remember, ToolName.Forget],
+    pullRequest: [
+        ToolName.ReadPullRequest,
+        ToolName.ReadFailingChecks,
+        ToolName.ReplyToReviewComment,
+        ToolName.RerunFailedChecks,
+        ToolName.MergePullRequest,
+        ToolName.WatchPullRequest,
+        ToolName.UnwatchPullRequest,
+    ],
     research: [ToolName.DeepResearch],
     sandbox: [ToolName.ShellExecution, ToolName.FileOperations],
     search: [

@@ -2,7 +2,8 @@
  * Memory Retrieval Pipeline
  *
  * Fetches relevant user memories before AI response generation.
- * Uses hybrid scoring: vector cosine similarity (primary) + keyword fallback +
+ * Two searches find candidates beyond the newest rows: the vector index (cosine similarity) and the keyword index
+ * (BM25 over one lookup per salient term), fused by rank. Scoring: relevance (cosine, else the IDF-weighted keyword share) +
  * confidence + importance + recency decay.
  *
  * Implemented as an internalAction (not internalQuery) because ctx.vectorSearch()
@@ -15,90 +16,36 @@ import { internalAction } from "../_generated/server";
 import { searchVectors } from "../agent/vector/index";
 import { validateVectorDimension, type VectorDimension } from "../agent/vector/tables";
 import { loadModelFilterRules } from "../chat/lib/model-filter-rules";
+import { isSearchIndexBuilding } from "../lib/search-index";
 import { gatewayFetch } from "../lib/services";
 import { getMemoryEmbeddingModel, MEMORY_EMBEDDING_MODEL_NAME } from "./dedup";
-
-const WHITESPACE_RE = /\s+/;
-// ============================================================================
-// Scoring Weights
-// ============================================================================
-
-const WEIGHTS = {
-    confidence: 0.18, // How clearly the fact was stated (0-100)
-    importance: 0.12, // How useful for future conversations (0-100)
-    recency: 0.25, // Exponential decay with 30-day half-life
-    semantic: 0.45, // Vector cosine similarity (or keyword fallback)
-};
-
-const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
-
-// Threshold for auto-injecting into system prompt (high-confidence memories only).
-// Lower-scoring memories are still discoverable via the search_memory tool.
-const AUTO_INJECT_THRESHOLD = 0.4;
-const MAX_AUTO_INJECT = 8;
-
-// ============================================================================
-// Multi-Signal Scoring
-// ============================================================================
-
-/** A pinned memory never ages; anything else ages from when it was last confirmed. */
-const recencyScore = (lastConfirmedAt: number, pinned: boolean): number => {
-    if (pinned) {
-        return 1;
-    }
-
-    const ageMs = Date.now() - lastConfirmedAt;
-
-    if (ageMs <= 0) {
-        return 1;
-    }
-
-    return 2 ** (-ageMs / THIRTY_DAYS_MS);
-};
-
-const computeScore = (
-    memory: {
-        confidence?: number | null;
-        importance?: number | null;
-        lastConfirmedAt: number;
-        pinned?: boolean;
-    },
-    semanticScore: number,
-): number => {
-    const confidenceNorm = (memory.confidence ?? 70) / 100;
-    const importanceNorm = (memory.importance ?? 50) / 100;
-    const recency = recencyScore(memory.lastConfirmedAt, memory.pinned === true);
-
-    return WEIGHTS.semantic * semanticScore + WEIGHTS.confidence * confidenceNorm + WEIGHTS.importance * importanceNorm + WEIGHTS.recency * recency;
-};
-
-/**
- * Keyword-based semantic score (fallback when no embedding exists).
- */
-const keywordScore = (memoryText: string, searchWords: Set<string>): number => {
-    if (searchWords.size === 0) {
-        return 0;
-    }
-
-    const memoryWords = memoryText.toLowerCase().split(WHITESPACE_RE);
-    const matchCount = memoryWords.filter((w) => searchWords.has(w)).length;
-
-    return memoryWords.length > 0 ? Math.min(matchCount / Math.max(searchWords.size, 1), 1) : 0;
-};
+import { localDayOf } from "./reflection-logic";
+import { withClaimDeadline } from "./remember-dispatch";
+import {
+    CANDIDATE_WINDOW_SIZE,
+    fuseSearchHits,
+    keywordLookupTerms,
+    keywordSignalsFor,
+    rankMemories,
+    SEARCH_MAX_RESULTS,
+    SEARCH_MIN_KEYWORD_RELEVANCE,
+    SEARCH_MIN_RELEVANCE,
+    SEARCH_THRESHOLD,
+    topKeywordHits,
+    topScopedHits,
+    VECTOR_FETCH_K,
+    vectorCutIsFull,
+    withSearchHits,
+} from "./retrieve-ranking";
+import type { RankedMemory } from "./retrieve-ranking";
+import { readTimePhrase, windowOf } from "./time-window";
+import type { TimeWindow } from "./time-window";
 
 // ============================================================================
 // Retrieval Types
 // ============================================================================
 
-export interface RetrievedMemory {
-    /** The memory's type (`taxonomy.ts`). Named `category` for the prompt builder and `search_memory`, which predate the taxonomy. */
-    category: string;
-    confidence: number;
-    memory: string;
-    /** Recorded on the reply for the "why was this used" view. */
-    memoryId: string;
-    score: number;
-}
+export type RetrievedMemory = RankedMemory;
 
 // ============================================================================
 // Main Retrieval Action
@@ -108,9 +55,25 @@ export const retrieveRelevantMemories = internalAction
     .input({
         /** The bot the chat runs as: its memories join the user's own. Unset = the user's own only. */
         botId: v.optional(v.string()),
+        /**
+         * When the chat's dispatch claim the caller holds lapses (`forget.ts`): the embedding call ends before it, and is not
+         * made with no time left (`withClaimDeadline`), so the search is by keyword. Unset: no claim, no deadline.
+         */
+        dispatchExpiresAt: v.optional(v.number()),
+        /** Most memories returned for a `search`: up to `SEARCH_MAX_RESULTS`. Unused for injection, which keeps its own cap. */
+        limit: v.optional(v.number()),
         // The user's local day when the caller asked: part of the chat-side cache key, not read by the search.
         localDay: v.optional(v.string()),
+        /** A `search` ordered by relevance alone before its `limit`, not by `score` (`forget.ts`). */
+        orderByRelevance: v.optional(v.boolean()),
+        /** The `search_memory` tool: a lower relevance floor, no score threshold, and `limit` rows instead of the injection cap. */
+        search: v.optional(v.boolean()),
         searchText: v.string(),
+        /**
+         * The run's timezone, for a time the search names ("last week"); `null` = the user has none (UTC). Unset = the
+         * user's stored one, read only then.
+         */
+        timeZone: v.optional(v.union(v.string(), v.null())),
         userId: v.string(),
     })
     .output(
@@ -118,9 +81,14 @@ export const retrieveRelevantMemories = internalAction
             v.object({
                 category: v.string(),
                 confidence: v.number(),
+                eventEnd: v.optional(v.string()),
+                eventStart: v.optional(v.string()),
+                lastConfirmedAt: v.number(),
                 memory: v.string(),
                 memoryId: v.string(),
+                relevance: v.number(),
                 score: v.number(),
+                validUntil: v.optional(v.string()),
             }),
         ),
     )
@@ -137,48 +105,80 @@ export const retrieveRelevantMemories = internalAction
         // 2. Fetch the user's active memories still in effect today
         type ActiveMemory = {
             _id: string;
+            botId?: string | null;
             confidence?: number | null;
-            createdAt: number;
+            createdAt?: number;
             embeddingId?: string;
+            eventEnd?: string;
+            eventStart?: string;
             importance?: number | null;
             lastConfirmedAt: number;
             memory: string;
             pinned?: boolean;
             type: string;
+            validUntil?: string | null;
         };
-        // A fact past its end date in the user's timezone is never injected (`activeOn`).
-        const activeMemories = (await ctx.runQuery(internal.memory.functions.getActiveMemoriesForUser, {
-            activeOn: Date.now(),
-            botId: args.botId,
-            includeUserWide: true,
-            limit: 100,
+        const scope = { botId: args.botId, includeUserWide: true };
+        const now = Date.now();
+        // The keyword leg runs beside the window read and the vector search, and fails alone: without it, the vector hits
+        // and the window still count.
+        const terms = keywordLookupTerms(args.searchText);
+        const keywordLookups =
+            terms.length === 0
+                ? Promise.resolve([])
+                : ctx
+                      .runQuery(internal.memory.functions.searchMemoriesByKeyword, { activeOn: now, ...scope, terms, userId: args.userId })
+                      .catch((error: unknown) => {
+                          // After a deploy that adds `search_memory_text`, Lunora refuses the index until its backfill covers
+                          // the existing rows: not ready yet rather than a failure, so the vector hits and the window decide.
+                          if (isSearchIndexBuilding(error)) {
+                              ctx.log.event("memory.keyword_search", { preparing: true });
+                          } else {
+                              console.warn("[memory/retrieve] Keyword search failed, continuing without it:", error);
+                          }
+
+                          return [];
+                      });
+        // A fact past its end date in the user's timezone is never injected (`activeOn`). The window is the newest
+        // rows, not the first by type: the vector hits below add the ones it leaves out.
+        const windowMemories = (await ctx.runQuery(internal.memory.functions.getActiveMemoriesForUser, {
+            activeOn: now,
+            ...scope,
+            limit: CANDIDATE_WINDOW_SIZE,
+            newestFirst: true,
             userId: args.userId,
         })) as ActiveMemory[];
 
-        if (activeMemories.length === 0) {
-            return [];
-        }
-
-        // 3. Try vector search for semantic similarity
+        // 3. Try vector search for semantic similarity. An empty window does not end it: the window is the newest rows
+        // only, and the hits add the ones it left out (an old fact behind many newer, expired ones).
         const vectorScoreMap = new Map<string, number>(); // memoryId → cosine score
+        let hitMemories: ActiveMemory[] = [];
+        // Whether the search answered with a full in-scope cut: then an old embedded memory it lacks is not relevant.
+        let vectorSearched = false;
 
         try {
             const rules = await loadModelFilterRules(ctx, args.userId);
             const { embeddingModelAllowed } = await import("../chat/lib/gateway-embedding-model");
 
-            // Rules that refuse the embedding model leave keyword scoring alone: the gateway would refuse the call.
+            // Rules that refuse the embedding model leave keyword scoring alone: the gateway would refuse the call. So does a
+            // dispatch claim with no time left once the model is set up (`withClaimDeadline`).
             if (embeddingModelAllowed(rules)) {
                 const embeddingModel = await getMemoryEmbeddingModel(gatewayFetch(ctx), rules);
                 const { embedMany } = await import("../agent/client/search");
 
-                const { embeddings } = await embedMany(ctx, {
-                    embeddingModel,
-                    threadId: undefined,
-                    userId: args.userId,
-                    values: [args.searchText.slice(0, 2000)],
-                });
+                const embedded = await withClaimDeadline(
+                    args.dispatchExpiresAt,
+                    async (abortSignal) =>
+                        await embedMany(ctx, {
+                            abortSignal,
+                            embeddingModel,
+                            threadId: undefined,
+                            userId: args.userId,
+                            values: [args.searchText.slice(0, 2000)],
+                        }),
+                );
 
-                const queryVector = embeddings[0];
+                const queryVector = embedded?.embeddings[0];
 
                 if (queryVector && queryVector.length > 0) {
                     const dimension = queryVector.length;
@@ -187,7 +187,7 @@ export const retrieveRelevantMemories = internalAction
 
                     const vectorResults = await searchVectors(ctx, queryVector, {
                         dimension: dimension as VectorDimension,
-                        limit: 30,
+                        limit: VECTOR_FETCH_K,
                         model: MEMORY_EMBEDDING_MODEL_NAME,
                         searchAllMessagesForUserId: args.userId,
                         table: "memories",
@@ -196,19 +196,25 @@ export const retrieveRelevantMemories = internalAction
                     if (vectorResults.length > 0) {
                         // Bulk-lookup memory records for the vector hits
                         const embeddingIds = vectorResults.map((r) => r._id as string);
+                        // Every scope of the user comes back (the index holds other bots' rows too, and cannot filter
+                        // on them), so more hits than `VECTOR_TOP_K` were asked for and the best in scope are kept.
+                        // An expired or superseded fact is already left out.
                         const matched = (await ctx.runQuery(internal.memory.functions.getMemoriesByEmbeddingIds, {
+                            activeOn: now,
                             embeddingIds,
                             userId: args.userId,
-                        })) as { _id: string; embeddingId: string }[];
-
-                        // Build map: memoryId → cosine score
+                        })) as (ActiveMemory & { embeddingId: string })[];
                         const embeddingScores = new Map(vectorResults.map((r) => [r._id as string, r._score]));
+                        const scopedHits = topScopedHits(matched, scope);
 
-                        for (const mem of matched) {
-                            const score = embeddingScores.get(mem.embeddingId) ?? 0;
-
-                            vectorScoreMap.set(mem._id, score);
+                        // Only now, with every hit resolved, are the scores and hits taken: a lookup that threw above
+                        // leaves them empty and the memories are found by keyword, as with no vector search.
+                        for (const mem of scopedHits) {
+                            vectorScoreMap.set(mem._id, embeddingScores.get(mem.embeddingId) ?? 0);
                         }
+
+                        hitMemories = scopedHits;
+                        vectorSearched = vectorCutIsFull(scopedHits);
                     }
                 }
             }
@@ -217,38 +223,48 @@ export const retrieveRelevantMemories = internalAction
             console.warn("[memory/retrieve] Vector search failed, falling back to keyword scoring:", error);
         }
 
-        // 4. Build keyword search set as fallback
-        const searchWords = new Set(
-            args.searchText
-                .toLowerCase()
-                .split(WHITESPACE_RE)
-                .filter((w) => w.length >= 2),
-        );
+        // 4. The window plus the hits it lacks, vector and keyword fused by rank, each only in scope (a hit on another
+        // bot's row is never added). Both lookups already left out a fact past its end date, so no day is passed here.
+        const lookups = await keywordLookups;
+        const keywordHits = topKeywordHits(lookups, windowMemories.length);
+        const candidates = withSearchHits(windowMemories, fuseSearchHits(hitMemories, keywordHits), scope);
 
-        // 5. Score each memory using hybrid approach
-        const scored = activeMemories
-            .map((m) => {
-                // Vector hit: cosine similarity is the semantic score. No embedding
-                // yet: pure keyword fallback — zero means no relevance signal, so the
-                // memory is still discoverable via the search_memory tool but will not
-                // auto-inject unconditionally.
-                const semanticScore = vectorScoreMap.has(m._id) ? vectorScoreMap.get(m._id)! : keywordScore(m.memory, searchWords);
+        // 5. The time the search asks about ("last week", "im Dezember"), as days of the user's timezone; UTC without one,
+        // or when it cannot be read.
+        const phrase = readTimePhrase(args.searchText);
+        let timeWindow: TimeWindow | undefined;
 
-                const finalScore = computeScore(m, semanticScore);
+        // Only a search naming a time reads the zone, and only when the caller passed none (`null` is "none stored").
+        if (phrase !== undefined) {
+            const timeZone =
+                args.timeZone === undefined
+                    ? await ctx.runQuery(internal.memory.functions.getUserTimeZone, { userId: args.userId }).catch((error: unknown) => {
+                          console.warn("[memory/retrieve] Timezone read failed, reading the asked time in UTC:", error);
 
-                return {
-                    category: m.type,
-                    confidence: m.confidence ?? 70,
-                    memory: m.memory,
-                    memoryId: m._id,
-                    score: finalScore,
-                };
-            })
-            .filter((m) => m.score >= AUTO_INJECT_THRESHOLD)
-            .toSorted((a, b) => b.score - a.score)
-            .slice(0, MAX_AUTO_INJECT);
+                          return null;
+                      })
+                    : args.timeZone;
 
-        return scored;
+            timeWindow = windowOf(phrase, localDayOf(now, timeZone));
+        }
+
+        // 6. Score each memory (vector hit, else keyword) and keep the ones to inject, or for a search the ones to return
+        return rankMemories({
+            candidates,
+            // The whole search text: only the lookups and the embedding are bounded.
+            ...keywordSignalsFor(candidates, args.searchText, lookups),
+            ...(args.search === true && {
+                limit: Math.min(Math.max(Math.trunc(args.limit ?? SEARCH_MAX_RESULTS), 1), SEARCH_MAX_RESULTS),
+                minKeywordRelevance: SEARCH_MIN_KEYWORD_RELEVANCE,
+                minRelevance: SEARCH_MIN_RELEVANCE,
+                orderByRelevance: args.orderByRelevance === true,
+                threshold: SEARCH_THRESHOLD,
+            }),
+            now,
+            ...(timeWindow !== undefined && { timeWindow }),
+            vectorScores: vectorScoreMap,
+            vectorSearched,
+        });
     });
 
 export default retrieveRelevantMemories;

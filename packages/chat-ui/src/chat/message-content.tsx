@@ -59,6 +59,7 @@ type FileRenderer = ComponentType<{ filename?: string; mediaType?: string; url: 
 const FILE_RENDERERS: Record<Exclude<FileRendererType, "image">, FileRenderer> = {
     audio: lazy(() => import("@neore/ui/components/file-renderers/audio-waveform-player")),
     docx: lazy(() => import("@neore/ui/components/file-renderers/docx-preview")),
+    epub: lazy(() => import("@neore/ui/components/file-renderers/epub-preview")),
     generic: LazyGenericFileCard,
     jsonl: lazy(() => import("@neore/ui/components/file-renderers/jsonl-viewer")),
     mermaid: lazy(() => import("@neore/ui/components/file-renderers/mermaid-preview")),
@@ -77,6 +78,23 @@ const NO_COMPONENTS: NonNullable<MessageContentProps["components"]> = {};
 const IMAGE_GENERATING_MARKER = "__IMAGE_GENERATING__";
 const VIDEO_GENERATING_MARKER = "__VIDEO_GENERATING__";
 const AUDIO_GENERATING_MARKER = "__AUDIO_GENERATING__";
+
+/**
+ * The error kinds older builds saved for a local reply in place of a sentence (`unreachable`, `stream`). Matched exactly: a server
+ * message that merely looks like a code is shown as written.
+ */
+const LEGACY_LOCAL_ERROR_CODES: ReadonlySet<string> = new Set([
+    "aborted",
+    "cors",
+    "http",
+    "mixed-content",
+    "not-found",
+    "permission-denied",
+    "stream",
+    "timeout",
+    "unknown",
+    "unreachable",
+]);
 
 /** Where an image sits in its message, so an `Image` override can act on that one image (pin it, open it). */
 export interface ImagePlace {
@@ -104,7 +122,7 @@ interface MessageContentProps {
          * progress (approval prompt on the device, running) lives outside the message.
          */
         DeviceToolCall?: FC<{ part: ToolPart }>;
-        DocumentArtifact?: FC<{ documentId: string; kind: string; title: string; version: number }>;
+        DocumentArtifact?: FC<{ documentId: string; kind: string; threadId?: string; title: string; version: number }>;
         File?: FC<{ part: FilePart }>;
         Image?: FC<ImageRendererProps>;
         McpApp?: FC<{ part: ToolPart; resourceUri: string; serverName: string; toolName: string }>;
@@ -205,56 +223,39 @@ const makeDefaultToolCall = (
         // By real names first; the runtime-name key only matches unlabelled (older) parts.
         const meta = toolMeta && mcpInfo ? (toolMeta.get(mcpToolMetaKey(mcpInfo.serverName, mcpInfo.toolName)) ?? toolMeta.get(rawToolName)) : undefined;
         const hasMcpApp = !!meta && !!McpApp && hasOutput;
+        // On the error tint the muted grey is too faint to read; the labels take the card's red there instead.
+        const detailLabelClass = cn("font-mono text-xs", !isError && "text-muted-foreground");
 
         return (
-            <div
-                className={cn(
-                    "mb-4 rounded-lg border",
-                    isError
-                        ? "border-red-200 bg-red-50 dark:border-red-800 dark:bg-red-950/50"
-                        : "border-gray-200 bg-gray-50 dark:border-gray-700 dark:bg-gray-900/50",
-                )}
-            >
+            <div className={cn("surface-edge mb-4 rounded-xl", isError ? "bg-destructive/10" : "bg-surface-panel")}>
                 <button
                     aria-expanded={isExpanded}
-                    className={cn(
-                        "flex w-full items-center gap-2 p-3 text-left text-sm font-medium",
-                        isError ? "text-red-800 dark:text-red-200" : "text-gray-800 dark:text-gray-200",
-                    )}
+                    className={cn("flex w-full items-center gap-2 p-3 text-left text-sm font-medium", isError && "text-destructive")}
                     onClick={() => setIsExpanded(!isExpanded)}
                     type="button"
                 >
                     {isExpanded ? <ChevronDown aria-hidden="true" className="size-4" /> : <ChevronRight aria-hidden="true" className="size-4" />}
                     <span className="font-mono">{displayName}</span>
                     {mcpInfo && (
-                        <span className="rounded-full bg-purple-100 px-1.5 py-0.5 text-[10px] font-medium text-purple-700 dark:bg-purple-900/50 dark:text-purple-300">
-                            {mcpInfo.serverName}
-                        </span>
+                        <span className="surface-well text-muted-foreground rounded-full px-1.5 py-0.5 font-mono text-[10px]">{mcpInfo.serverName}</span>
                     )}
                     {isLoading && <span className="ml-2 animate-pulse text-xs opacity-80 dark:opacity-100">{t`Running...`}</span>}
-                    {isError && <AlertCircle aria-hidden="true" className="ml-2 size-4 text-red-700 dark:text-red-400" />}
+                    {isError && <AlertCircle aria-hidden="true" className="text-destructive ml-2 size-4" />}
                 </button>
 
                 {/* MCP App interactive view — shown directly below the header when available */}
                 {hasMcpApp && McpApp && (
-                    <div className="border-t border-gray-200 p-3 dark:border-gray-700">
+                    <div className="border-border/50 border-t p-3">
                         <McpApp part={part} resourceUri={meta.resourceUri} serverName={meta.serverName} toolName={mcpInfo!.toolName} />
                     </div>
                 )}
 
                 {/* Collapsible JSON details — always available for debugging */}
                 {isExpanded && (
-                    <div
-                        className={cn(
-                            "border-t p-3 text-sm",
-                            isError
-                                ? "border-red-200 text-red-700 dark:border-red-800 dark:text-red-300"
-                                : "border-gray-200 text-gray-700 dark:border-gray-700 dark:text-gray-300",
-                        )}
-                    >
+                    <div className={cn("border-border/50 border-t p-3 text-sm", isError ? "text-destructive" : "text-foreground")}>
                         {!!part.input && (
                             <div className="mb-2">
-                                <span className="text-xs font-semibold uppercase opacity-80 dark:opacity-100">{t`Input:`}</span>
+                                <span className={detailLabelClass}>{t`Input:`}</span>
                                 <pre className="mt-1 overflow-x-auto font-mono text-xs whitespace-pre-wrap">
                                     {String(typeof part.input === "string" ? part.input : JSON.stringify(part.input, null, 2))}
                                 </pre>
@@ -262,7 +263,7 @@ const makeDefaultToolCall = (
                         )}
                         {!!part.output && (
                             <div>
-                                <span className="text-xs font-semibold uppercase opacity-80 dark:opacity-100">{t`Output:`}</span>
+                                <span className={detailLabelClass}>{t`Output:`}</span>
                                 <pre className="mt-1 overflow-x-auto font-mono text-xs whitespace-pre-wrap">
                                     {String(typeof part.output === "string" ? part.output : JSON.stringify(part.output, null, 2))}
                                 </pre>
@@ -270,14 +271,14 @@ const makeDefaultToolCall = (
                         )}
                         {part.output === undefined && part.outputRef && (
                             <div>
-                                <span className="text-xs font-semibold uppercase opacity-80 dark:opacity-100">{t`Output:`}</span>
+                                <span className={detailLabelClass}>{t`Output:`}</span>
                                 {/* Keyed by the ref: a live update that swaps the part must not show the previous output. */}
                                 <TrimmedToolOutput key={`${part.outputRef.messageId}:${part.outputRef.toolCallId}`} outputRef={part.outputRef} />
                             </div>
                         )}
                         {part.errorText && (
-                            <div className="text-red-700 dark:text-red-400">
-                                <span className="text-xs font-semibold uppercase opacity-80 dark:opacity-100">{t`Error:`}</span>
+                            <div className="text-destructive">
+                                <span className={detailLabelClass}>{t`Error:`}</span>
                                 <pre className="mt-1 font-mono text-xs whitespace-pre-wrap">{part.errorText}</pre>
                             </div>
                         )}
@@ -333,8 +334,8 @@ const PresentationGenerating: FC<{ title?: string }> = memo(({ title }) => {
     const { t } = useLingui();
 
     return (
-        <div className="my-2 flex w-full max-w-sm items-center gap-3 rounded-lg border p-3">
-            <div className="bg-muted flex size-10 shrink-0 items-center justify-center rounded-md">
+        <div className="surface-raised my-2 flex w-full max-w-sm items-center gap-3 rounded-xl p-3">
+            <div className="surface-well flex size-10 shrink-0 items-center justify-center rounded-lg">
                 <Presentation className="text-muted-foreground size-5" />
             </div>
             <div className="min-w-0 flex-1">
@@ -357,8 +358,8 @@ const FileLoadingFallback: FC<{ name?: string }> = memo(({ name }) => {
     const { t } = useLingui();
 
     return (
-        <div className="my-2 flex w-full max-w-sm items-center gap-3 rounded-lg border p-3">
-            <div className="bg-muted flex size-10 shrink-0 animate-pulse items-center justify-center rounded-md" />
+        <div className="surface-raised my-2 flex w-full max-w-sm items-center gap-3 rounded-xl p-3">
+            <div className="surface-well flex size-10 shrink-0 animate-pulse items-center justify-center rounded-lg" />
             <div className="min-w-0 flex-1">
                 <div className="truncate text-sm font-medium">{name || t`Loading file…`}</div>
                 <div className="text-muted-foreground flex items-center gap-1.5 text-xs">
@@ -1120,7 +1121,7 @@ const MessageContent: FC<MessageContentProps> = memo(({ citationLabel, className
                         typeof toolPart.output === "object" &&
                         toolPart.state === "output-available"
                     ) {
-                        const output = toolPart.output as { documentId?: string; kind?: string; title?: string; version?: number };
+                        const output = toolPart.output as { documentId?: string; kind?: string; threadId?: string; title?: string; version?: number };
 
                         if (output.documentId && output.title && output.kind && DocumentArtifact) {
                             renderedParts.push(
@@ -1128,6 +1129,7 @@ const MessageContent: FC<MessageContentProps> = memo(({ citationLabel, className
                                     documentId={output.documentId}
                                     key={key}
                                     kind={output.kind}
+                                    threadId={output.threadId}
                                     title={output.title}
                                     version={output.version ?? 1}
                                 />,
@@ -1176,8 +1178,8 @@ const MessageContent: FC<MessageContentProps> = memo(({ citationLabel, className
                             const { slideNumber } = output;
 
                             renderedParts.push(
-                                <div className="my-2 flex w-full max-w-sm items-center gap-3 rounded-lg border p-3" key={key}>
-                                    <div className="bg-muted flex size-10 shrink-0 items-center justify-center rounded-md">
+                                <div className="surface-raised my-2 flex w-full max-w-sm items-center gap-3 rounded-xl p-3" key={key}>
+                                    <div className="surface-well flex size-10 shrink-0 items-center justify-center rounded-lg">
                                         <Presentation className="text-muted-foreground size-5" />
                                     </div>
                                     <div className="min-w-0 flex-1">
@@ -1242,27 +1244,36 @@ const MessageContent: FC<MessageContentProps> = memo(({ citationLabel, className
         renderedParts.unshift(<SourceGroup key={`${message.id}-sources`} sources={sourceParts} />);
     }
 
-    // If no parts rendered, show placeholder for streaming or error for failed
-    if (renderedParts.length === 0) {
-        if (isAnimating) {
-            renderedParts.push(
-                <span className="text-muted-foreground animate-pulse" key="loading">
-                    {t`Thinking...`}
-                </span>,
-            );
-        } else if (message.status === "failed") {
-            const errorMessage = message.error || t`An error occurred while generating the response.`;
+    // A placeholder while nothing has rendered yet
+    if (renderedParts.length === 0 && isAnimating) {
+        renderedParts.push(
+            <span className="text-muted-foreground animate-pulse" key="loading">
+                {t`Thinking...`}
+            </span>,
+        );
+    }
 
-            renderedParts.push(
-                <div
-                    className="mb-2 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-800 dark:bg-red-950/50 dark:text-red-300"
-                    key="error"
-                >
-                    <AlertCircle className="mt-0.5 size-4 shrink-0" />
-                    <span>{errorMessage}</span>
-                </div>,
-            );
-        }
+    // A failed reply with text shows its cause beside the partial reply, but only for a local reply: a gateway failure already
+    // shows its error in the chat banner, so repeating it in the thread would show it twice.
+    const isLocalReply = message.localReply === true;
+
+    if (message.status === "failed" && !isAnimating && (renderedParts.length === 0 || isLocalReply)) {
+        // An error that is only an old kind code (`unreachable`) is what older builds saved for a local reply: never show the code.
+        // A gateway failure keeps the error it saved, as before.
+        const errorMessage =
+            message.error && !(isLocalReply && LEGACY_LOCAL_ERROR_CODES.has(message.error))
+                ? message.error
+                : t`An error occurred while generating the response.`;
+
+        renderedParts.push(
+            <div
+                className="mb-2 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-800 dark:bg-red-950/50 dark:text-red-300"
+                key="error"
+            >
+                <AlertCircle className="mt-0.5 size-4 shrink-0" />
+                <span>{errorMessage}</span>
+            </div>,
+        );
     }
 
     const containerRef = useRef<HTMLDivElement>(null);

@@ -2,9 +2,16 @@ import { clickUntilVisible, expect, settle, test } from "./chat-helpers";
 import { findShardDatabase, queryBackend, shardRowsMentioning } from "./seed";
 
 const SIGN_IN_URL_RE = /\/auth\/sign-in/;
+const ACCOUNT_TAB_URL_RE = /\/chat\?(?:.*&)?settingsTab=auth-account(?:&|$)/;
 
 test.describe("Account deletion", () => {
     test("deleting the account signs the user out and removes their rows", async ({ user, userPage: page }) => {
+        // Before the identity rows go, the deletion workflow sleeps 2 minutes (`erase-pins-grace`), plus
+        // a minute per round of `pin-writes-wait-*` or `usage-exports-live-*` while a pin write or a usage
+        // export is in flight (this user has neither). The budget below covers the sign-out wait (60 s),
+        // the identity poll (300 s) and the shard poll (120 s); revisit all three if those waits change.
+        test.setTimeout(540_000);
+
         const [row] = await queryBackend<{ id: string }>('SELECT id FROM "user" WHERE email = ?', user.email);
 
         expect(row?.id, "the seeded user exists before deletion").toBeTruthy();
@@ -18,10 +25,15 @@ test.describe("Account deletion", () => {
 
         await settle(page);
 
+        // The old account page URL redirects to the chat with the settings modal open at the Account tab.
         await page.goto("/dashboard/settings/auth/account");
+        await expect(page).toHaveURL(ACCOUNT_TAB_URL_RE, { timeout: 60_000 });
+
+        const settings = page.getByRole("dialog", { name: "Settings" });
         const dialog = page.getByRole("dialog", { name: "Delete Account" });
 
-        await clickUntilVisible(page.getByRole("button", { name: "Delete Account" }).first(), dialog);
+        await expect(settings).toBeVisible({ timeout: 60_000 });
+        await clickUntilVisible(settings.getByRole("button", { name: "Delete Account" }).first(), dialog);
 
         await expect(dialog.getByText("This permanently deletes your account")).toBeVisible();
         await dialog.getByRole("button", { name: "Delete Account" }).click();
@@ -43,7 +55,7 @@ test.describe("Account deletion", () => {
 
                     return users.length + sessions.length + accounts.length;
                 },
-                { intervals: [1000, 2000, 5000], timeout: 120_000 },
+                { intervals: [1000, 2000, 5000], timeout: 300_000 },
             )
             .toBe(0);
 

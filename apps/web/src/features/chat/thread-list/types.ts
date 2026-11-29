@@ -2,6 +2,9 @@ import type { ThreadTag } from "@/features/chat/tags/thread-tag-logic";
 
 // Type definitions for thread hierarchy
 export interface BranchNode {
+    /** After an agent switch, the agent's model is the one the thread runs on (`threads.activeAgent`); `model` stays the creation model. */
+    activeAgent?: { model?: string };
+    autoModel?: boolean; // Chosen by Auto: no single model to name
     /** Set while the thread waits for its owner: a tool approval or a question. Owned threads only. */
     awaitingInput?: "approval" | "question";
     branchPoint: number;
@@ -43,6 +46,8 @@ export interface ThreadGroup {
     isCollapsed?: boolean;
     /** A stand-in or derived group (stored project chats before the project list answers; Needs you, Working, Snoozed): read-only, nothing in it may be reordered or moved. */
     isPlaceholder?: boolean;
+    /** Shown only to keep the open thread in the list, its section being filtered out: the path down to that thread stays open. */
+    keepsOpenThread?: boolean;
     projectColor?: string;
     projectIcon?: string;
     projectId?: string;
@@ -103,4 +108,4 @@ export interface HierarchicalThreadListProperties {
 }
 
 // Define a minimal type for threadRelationships to avoid deep type recursion
-export type MinimalThreadRelationship = { parentThreadId?: string; threadId: string };
+export type MinimalThreadRelationship = { branchType?: string; parentThreadId?: string; threadId: string };

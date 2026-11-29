@@ -102,14 +102,23 @@ export const CONVERSATION: ChatMessage[] = [
 
 const listItem = (value: Thread): ThreadListItem => value as unknown as ThreadListItem;
 
+/** A branch: `threadId` was forked from `parentThreadId`, so the sidebar nests it under its parent. */
+export interface ThreadRelationship {
+    parentThreadId: string;
+    threadId: string;
+}
+
 /** The sidebar's thread list: pinned, today, yesterday and older, plus one project thread. */
-export const threadList = (threads: Thread[] = Object.values(THREADS)): ThreadList => {
+export const threadList = (threads: Thread[] = Object.values(THREADS), relationships: ThreadRelationship[] = [], tags: ThreadList["tags"] = []): ThreadList => {
+    // A thread that expires is a temporary chat: the list reads those from their own page.
+    const isTemporary = (item: Thread): boolean => (item as { expiresAt?: number }).expiresAt !== undefined;
+
     return {
         pinnedThreads: threads.filter((item) => item.pinnedAt !== undefined).map(listItem),
-        relationships: [],
-        tags: [],
-        temporaryThreads: pageOf([]),
-        threads: pageOf(threads.map(listItem)),
+        relationships,
+        tags,
+        temporaryThreads: pageOf(threads.filter(isTemporary).map(listItem)),
+        threads: pageOf(threads.filter((item) => !isTemporary(item)).map(listItem)),
     } as unknown as ThreadList;
 };
 
@@ -145,6 +154,10 @@ interface ChatFixtureOptions {
     messages?: ChatMessage[];
     permission?: "admin" | "read" | "write";
     suggestions?: string[];
+    /** Branches, nested under their parent in the sidebar. */
+    relationships?: ThreadRelationship[];
+    /** The user's tags, which threads name in `tagIds`. */
+    tags?: ThreadList["tags"];
     thread?: Thread;
     threads?: Thread[];
 }
@@ -160,7 +173,7 @@ export const chatFixtures = (options: ChatFixtureOptions = {}): LunoraFixture[] 
     const messages = options.messages ?? CONVERSATION;
 
     return [
-        lunora(api.chat.composite.getThreadListData, () => threadList(options.threads)),
+        lunora(api.chat.composite.getThreadListData, () => threadList(options.threads, options.relationships, options.tags)),
         lunora(api.projects.functions.listProjects, () => pageOf([]) as ReturnOf<typeof api.projects.functions.listProjects>),
         lunora(api.chat.functions.getThread, () => ownedBy(current)),
         lunora(api.chat.composite.getThreadWithData, () => {
@@ -174,7 +187,11 @@ export const chatFixtures = (options: ChatFixtureOptions = {}): LunoraFixture[] 
         lunora(api.chat.functions.getThreadUIMessages, () => pageOf(messages.map(ownedBy)) as ReturnOf<typeof api.chat.functions.getThreadUIMessages>),
         lunora(api.chat.sharing.resolveThreadShard, null),
         lunora(api.chat.slides.functions.getGeneratingPresentation, null),
-        lunora(api.chat.functions.getFollowupSuggestions, { suggestions: options.suggestions ?? [] }),
+        // The suggestions are for the latest reply: a cache entry for any other id is not shown.
+        lunora(api.chat.functions.getCachedFollowupSuggestions, {
+            lastMessageId: messages.findLast((message) => message.role === "assistant")?.id ?? "",
+            suggestions: options.suggestions ?? [],
+        }),
         lunora(api.chat.composite.getThreadPaneState, {
             childThreads: [],
             goal: null,
@@ -190,7 +207,7 @@ export const chatFixtures = (options: ChatFixtureOptions = {}): LunoraFixture[] 
         lunora(api.chat.sharing.getThreadInvites, []),
         lunora(api.chat.streaming.getActiveStreamForThread, options.activeStream ? { streamId: STREAM_ID, ...options.activeStream } : null),
         // No cloud browser runs for the thread: the composer's Browser card stays away.
-        lunora(api.browser.live_view.getThreadBrowser, null),
+        lunora(api.browser.live_view.getThreadBrowser, { kind: "none", now: STORY_NOW }),
         lunora(api.chat.streaming.getStreamBody, options.streamBody ?? ({ reasoning: "", status: "pending", text: "" } as StreamBody)),
         lunora(api.chat.thread_state.markThreadViewed, { updated: true }),
         lunora(api.knowledge.functions.getThreadKnowledge, []),

@@ -1,20 +1,25 @@
+import type { ReturnOf } from "@lunora/react";
 import { api } from "@neore/backend/api";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { onlineManager } from "@tanstack/react-query";
-import { expect, userEvent, waitFor } from "storybook/test";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 
+import { useCommandDialogStore } from "@/components/command-dialog-store";
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
+import { useModelStore } from "@/features/chat/core/stores/model-store";
+import { useGoalComposer } from "@/features/chat/goal/goal-store";
+import { useThreadListUIStore } from "@/features/chat/thread-list/stores/thread-list-ui-store";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import { Route as ThreadRoute } from "@/routes/(chat)/chat/$threadId";
 import { Route as ChatIndexRoute } from "@/routes/(chat)/chat/index";
 import { Route as ChatLayoutRoute } from "@/routes/(chat)/route";
-import { ago, MINUTE } from "@/storybook/clock";
+import { ago, DAY, HOUR, MINUTE } from "@/storybook/clock";
 import type { ChatMessage } from "@/storybook/fixtures/chat";
-import { assistantMessage, chatFixtures, CONVERSATION, streamingBody, THREAD_IDS, userMessage } from "@/storybook/fixtures/chat";
+import { assistantMessage, chatFixtures, CONVERSATION, pageOf, streamingBody, thread, THREAD_IDS, userMessage } from "@/storybook/fixtures/chat";
 import { gatewayModelsHandler } from "@/storybook/fixtures/models";
 import { shellFixtures } from "@/storybook/fixtures/shell";
 import { userFixtures } from "@/storybook/fixtures/user";
-import { lunoraError, lunoraHandlers, lunoraIdle } from "@/storybook/lunora";
+import { lunora, lunoraError, lunoraHandlers, lunoraIdle } from "@/storybook/lunora";
 import { StoryPage } from "@/storybook/page";
 
 // Page data arrives after the route loads; under a loaded machine that can outlast the 1 s default of `find*`.
@@ -96,6 +101,89 @@ export const RoutePromptWrittenAgain: Story = {
     ],
     play: async ({ canvas }) => {
         await waitFor(() => expect(canvas.getByRole("textbox", { name: "Message" })).toHaveTextContent(ROUTE_PROMPT), PAGE_WAIT);
+        await settle(canvas);
+    },
+};
+
+/**
+ * Web search with research depth, a goal armed for the next message and tools that run without asking: the composer's status
+ * line names each of them, and the settings strip stays on one row.
+ */
+export const StatusLineArmed: Story = {
+    beforeEach: () => {
+        useModelStore.getState().setSearchMode("web");
+        useModelStore.getState().setResearchDepth("thorough");
+        useGoalComposer.getState().setEnabled(true);
+
+        return () => {
+            useModelStore.getState().setSearchMode("chat");
+            useModelStore.getState().setResearchDepth("balanced");
+            useGoalComposer.getState().setEnabled(false);
+        };
+    },
+    parameters: {
+        msw: {
+            handlers: {
+                gateway: gatewayModelsHandler(),
+                lunora: lunoraHandlers(
+                    ...userFixtures(),
+                    ...shellFixtures(),
+                    ...chatFixtures(),
+                    lunora(api.chat.thread_state.getEffectivePermissionMode, "full"),
+                ),
+            },
+        },
+    },
+    play: async ({ canvas }) => {
+        const status = await canvas.findByRole("group", { name: "Composer status" }, PAGE_WAIT);
+
+        await expect(status).toHaveTextContent("Web · Thorough");
+        await expect(status).toHaveTextContent("Goal: run until done");
+        await expect(await canvas.findByText("Tools run without asking", undefined, STATE_WAIT)).toBeInTheDocument();
+    },
+};
+
+/** Web search with depth and full access, no goal: the busiest strip that is not wrapped by a goal's own pills. */
+export const StatusLineSearchFullAccess: Story = {
+    beforeEach: () => {
+        useModelStore.getState().setSearchMode("web");
+        useModelStore.getState().setResearchDepth("thorough");
+
+        return () => {
+            useModelStore.getState().setSearchMode("chat");
+            useModelStore.getState().setResearchDepth("balanced");
+        };
+    },
+    parameters: StatusLineArmed.parameters,
+    play: async ({ canvas }) => {
+        const status = await canvas.findByRole("group", { name: "Composer status" }, PAGE_WAIT);
+
+        await expect(status).toHaveTextContent("Web · Thorough");
+        await expect(status).not.toHaveTextContent("Goal");
+        // The search suggestions fade in after the status line: axe reads them settled.
+        await settle(canvas);
+    },
+};
+
+/** A bot's thread: the bot sets the model, said once in the status line, and the picker is locked. */
+export const BotThread: Story = {
+    parameters: {
+        msw: {
+            handlers: {
+                gateway: gatewayModelsHandler(),
+                lunora: lunoraHandlers(
+                    ...userFixtures(),
+                    ...shellFixtures(),
+                    ...chatFixtures({ thread: thread({ _id: THREAD_IDS.main, botId: "bot_weekly", title: "Weekly numbers" } as Parameters<typeof thread>[0]) }),
+                    lunora(api.bots.functions.listBots, [
+                        { _id: "bot_weekly", model: "anthropic/claude-sonnet-4.5", name: "Weekly Bot" },
+                    ] as unknown as ReturnOf<typeof api.bots.functions.listBots>),
+                ),
+            },
+        },
+    },
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByText("The bot sets the model for this chat.", undefined, PAGE_WAIT)).toBeInTheDocument();
     },
 };
 
@@ -250,6 +338,191 @@ export const OnlineAfterOffline: Story = {
     },
 };
 
+/** The composer's permission menu: each mode with what it allows, the widest one marked. */
+export const PermissionMenuOpen: Story = {
+    play: async ({ canvas }) => {
+        await settle(canvas);
+        const [trigger] = await canvas.findAllByRole("button", { name: /^Permission mode:/ }, PAGE_WAIT);
+
+        await userEvent.click(trigger as HTMLElement);
+
+        const menu = within(document.body);
+        const full = await menu.findByRole("menuitemradio", { name: /Full access/ }, PAGE_WAIT);
+
+        await waitFor(() => expect(full).toBeVisible());
+        await expect(menu.getByRole("menuitemradio", { name: /Supervised/ })).toBeVisible();
+        // The trigger names itself as a mode, not as a second bare "Auto" beside the model's toggle.
+        await expect(trigger).toHaveTextContent("Mode: Auto");
+    },
+};
+
+/**
+ * The header keeps Share and the side panel; the rest is one labelled overflow menu. An ordinary chat has no "Link pull request"
+ * button: it is offered on chats that run code on a computer, or once a pull request is linked.
+ */
+export const HeaderOverflowOpen: Story = {
+    play: async ({ canvas }) => {
+        await settle(canvas);
+        await expect(canvas.queryByRole("button", { name: "Link pull request" })).not.toBeInTheDocument();
+        await userEvent.click(await canvas.findByRole("button", { name: "More actions" }, PAGE_WAIT));
+
+        const menu = within(document.body);
+
+        await waitFor(() => expect(menu.getByRole("button", { name: "Toggle theme" })).toBeVisible());
+        await expect(menu.getByRole("button", { name: "Chat actions" })).toBeVisible();
+        await expect(menu.getByRole("button", { name: "Knowledge base" })).toBeVisible();
+    },
+};
+
+/** A chat that runs on a paired computer offers "Link pull request" next to its title. */
+export const HostThreadHeader: Story = {
+    parameters: {
+        // The host composer's textarea carries `role="combobox"` (axe `aria-allowed-role`): it predates this story and belongs to the host
+        // composer, not the header this story shows.
+        a11y: { test: "todo" },
+        msw: {
+            handlers: {
+                gateway: gatewayModelsHandler(),
+                lunora: lunoraHandlers(
+                    ...userFixtures(),
+                    ...shellFixtures(),
+                    ...chatFixtures({
+                        thread: thread({ _id: THREAD_IDS.main, runner: "host", title: "Refactor the billing worker" } as Parameters<typeof thread>[0]),
+                    }),
+                ),
+            },
+        },
+    },
+    play: async ({ canvas }) => {
+        await expect(await canvas.findAllByRole("button", { name: "Link pull request" }, STATE_WAIT)).not.toHaveLength(0);
+        await lunoraIdle();
+    },
+};
+
+const PROJECT_Q1 = { _creationTime: ago(20 * DAY), _id: "project_q1", createdAt: ago(20 * DAY), title: "Q1 Launch", updatedAt: ago(DAY), userId: "user-pro" };
+
+/** A chat on a paired computer: the composer names the computer, the folder and the coding agent in a row under the message box. */
+export const HostThreadComposer: Story = {
+    parameters: {
+        // The host composer's textarea carries `role="combobox"` (axe `aria-allowed-role`): it predates this story, as in `HostThreadHeader`.
+        // Axe checks the context row alone.
+        a11y: { context: { include: ['[aria-label="Context"]'] } },
+        msw: {
+            handlers: {
+                gateway: gatewayModelsHandler(),
+                lunora: lunoraHandlers(
+                    ...userFixtures(),
+                    ...shellFixtures(),
+                    ...chatFixtures({
+                        thread: thread({ _id: THREAD_IDS.main, runner: "host", title: "Refactor the billing worker" } as Parameters<typeof thread>[0]),
+                    }),
+                    lunora(api.acp.functions.getHostSession, {
+                        _id: "acp_session_1",
+                        agentKey: "claude-code",
+                        agentLabel: "Claude Code",
+                        createdAt: ago(HOUR),
+                        deviceId: "device_nova",
+                        agentState: {
+                            configOptions: [
+                                {
+                                    category: "model",
+                                    choices: [
+                                        { name: "Sonnet", value: "sonnet" },
+                                        { name: "Opus", value: "opus" },
+                                    ],
+                                    currentValue: "sonnet",
+                                    id: "model",
+                                    name: "Model",
+                                },
+                            ],
+                            usage: { size: 200_000, used: 48_000 },
+                        },
+                        folderLabel: "~/Projects/billing",
+                        status: "idle",
+                        threadId: THREAD_IDS.main,
+                    } as never),
+                    lunora(api.devices.functions.listDevices, [
+                        {
+                            _id: "device_nova",
+                            appVersion: "1.14.2",
+                            createdAt: ago(60 * DAY),
+                            lastSeenAt: ago(MINUTE),
+                            name: "nova",
+                            platform: "linux",
+                            toolNames: ["read_file", "write_file", "run_command"],
+                            updateRequired: false,
+                        },
+                    ] as never),
+                ),
+            },
+        },
+    },
+    play: async ({ canvas }) => {
+        const context = await canvas.findByRole("group", { name: "Context" }, STATE_WAIT);
+
+        await waitFor(() => expect(context).toHaveTextContent("nova"), STATE_WAIT);
+        await expect(context).toHaveTextContent("~/Projects/billing");
+        await expect(context).toHaveTextContent("Claude Code");
+        await lunoraIdle();
+    },
+};
+
+/** A chat filed in a project: a quiet chip under the composer names it. */
+export const ThreadInProject: Story = {
+    parameters: {
+        msw: {
+            handlers: {
+                gateway: gatewayModelsHandler(),
+                lunora: lunoraHandlers(
+                    ...userFixtures(),
+                    ...shellFixtures(),
+                    ...chatFixtures({ thread: thread({ _id: THREAD_IDS.main, projectId: "project_q1" } as Parameters<typeof thread>[0]) }),
+                    lunora(api.projects.functions.getProject, PROJECT_Q1 as never),
+                ),
+            },
+        },
+    },
+    play: async ({ canvas }) => {
+        // The sidebar names the project too, so the chip is read inside the composer's context group.
+        const context = await canvas.findByRole("group", { name: "Context" }, STATE_WAIT);
+
+        await expect(await within(context).findByText("Q1 Launch", undefined, STATE_WAIT)).toBeVisible();
+        await settle(canvas);
+    },
+};
+
+/** The command palette open: filters, the groups with their shortcuts and the footer legend. */
+export const CommandPaletteOpen: Story = {
+    // The thread rows hold archive and delete buttons inside their option (axe `nested-interactive`): a palette row problem that predates this
+    // story, kept out of this change. The story still checks everything else the palette renders.
+    parameters: { a11y: { test: "todo" } },
+    // The palette and the shortcuts sheet live in stores: left open they would cover the next story.
+    beforeEach: () => () => {
+        useCommandDialogStore.getState().close();
+        useThreadListUIStore.getState().setShowKeyboardHelp(false);
+    },
+    play: async ({ canvas }) => {
+        await settle(canvas);
+        useCommandDialogStore.getState().openCommandPalette();
+
+        const dialog = within(document.body);
+        const input = await dialog.findByPlaceholderText("Search threads, navigate, or perform actions...", undefined, PAGE_WAIT);
+
+        await waitFor(() => expect(input).toBeVisible());
+        // The footer legend: move, open, the `#` state filter and close.
+        await expect(await dialog.findByText("Navigate", undefined, PAGE_WAIT)).toBeVisible();
+        await expect(dialog.getByText("Open")).toBeVisible();
+        await expect(dialog.getByText("Filter")).toBeVisible();
+        await expect(dialog.getByText("Esc")).toBeVisible();
+
+        // "Keyboard shortcuts" is an entry of the palette, and it opens the sheet.
+        await userEvent.click(dialog.getByRole("option", { name: /Keyboard shortcuts/ }));
+        const sheet = await dialog.findByRole("dialog", { name: /Keyboard shortcuts/ }, PAGE_WAIT);
+
+        await waitFor(() => expect(sheet).toBeVisible());
+    },
+};
+
 /** A fresh chat, before the first message. */
 export const NewChat: Story = {
     play: async ({ canvas }) => {
@@ -261,6 +534,58 @@ export const NewChat: Story = {
             { path: "chat/", route: ChatIndexRoute },
         ],
         url: "/chat",
+    },
+};
+
+/** A fresh chat with a project picked: the choice sits under the box, in the context row. */
+export const NewChatInProject: Story = {
+    args: NewChat.args,
+    beforeEach: () => () => useModelStore.getState().setPendingSettings(undefined),
+    parameters: {
+        // With a project listed, the sidebar's project header (a draggable `role="button"` that holds its own buttons) trips axe
+        // `nested-interactive`: the sidebar's, tracked as #547. Axe checks the composer's own row.
+        a11y: { context: { include: ["button[aria-pressed]"] } },
+        msw: {
+            handlers: {
+                gateway: gatewayModelsHandler(),
+                lunora: lunoraHandlers(
+                    ...userFixtures(),
+                    ...shellFixtures(),
+                    ...chatFixtures(),
+                    lunora(api.projects.functions.listProjects, () => pageOf([PROJECT_Q1]) as never),
+                ),
+            },
+        },
+    },
+    play: async ({ canvas }) => {
+        // Picked once the page has set up its new chat: the page's own setup would otherwise clear a pick made before it.
+        await settle(canvas);
+        useModelStore.getState().setPendingSettings({ projectId: PROJECT_Q1._id } as never);
+        await expect(await canvas.findByRole("button", { name: "File in Q1 Launch", pressed: true }, STATE_WAIT)).toBeVisible();
+    },
+};
+
+/** A suggestion category opened under the centred composer: the list drops below the chips, over the page, and a pick fills the editor. */
+export const NewChatSuggestionsOpen: Story = {
+    args: NewChat.args,
+    play: async ({ canvas }) => {
+        await settle(canvas);
+        await canvas.findByRole("tab", { name: "Ideas" }, PAGE_WAIT);
+        // Both places are in the page; the layout's classes show one (under the box at desktop width, above it on a phone).
+        const lists = [...document.querySelectorAll("[role=tablist]")].filter((list) => list.textContent?.includes("Ideas"));
+
+        await expect(lists).toHaveLength(2);
+        await expect(lists.filter((list) => list.getClientRects().length > 0)).toHaveLength(1);
+        await userEvent.click(await canvas.findByRole("tab", { name: "Ideas" }, PAGE_WAIT));
+        // One open category for both placements: crossing the breakpoint shows the other one as it was.
+        await waitFor(() => expect(lists.map((list) => list.querySelector("[aria-selected='true']")?.textContent)).toEqual(["Ideas", "Ideas"]));
+
+        const pick = await canvas.findByRole("button", { name: "Brainstorm creative marketing strategies for a new product" }, PAGE_WAIT);
+
+        await waitFor(() => expect(pick).toBeVisible());
+        await expect(pick.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight);
+        await userEvent.click(pick);
+        await waitFor(() => expect(canvas.getByRole("textbox", { name: "Message" })).toHaveTextContent("Brainstorm creative marketing strategies"));
     },
 };
 

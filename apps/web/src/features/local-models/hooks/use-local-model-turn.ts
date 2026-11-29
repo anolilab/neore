@@ -19,6 +19,7 @@ import { acquireUnloadGuard } from "@/lib/unload-guard";
 import type { LatestPerFrame } from "../lib/latest-per-frame";
 import { createLatestPerFrame } from "../lib/latest-per-frame";
 import { describeLocalError } from "../lib/local-errors";
+import { isReplyStopKind } from "../lib/reply-guard";
 import type { HistoryMessage } from "../lib/run-local-turn";
 import { runLocalTurn } from "../lib/run-local-turn";
 
@@ -68,6 +69,16 @@ interface LiveReply {
     threadId?: string;
 }
 
+/** The local model `model` runs on, or `undefined` when its turns go through the gateway. */
+export const useLocalModelTarget = (model: string): LocalModelTarget | undefined => {
+    const crpc = useCRPC();
+    const { isAnonymous } = useIsAnonymous();
+    // Only a `custom:` model can be local; every other chat skips the query.
+    const { data: providers } = useQuery(crpc.chat.custom_providers.listCustomProviders.queryOptions(isCustomModelId(model) && !isAnonymous ? {} : skipToken));
+
+    return useMemo(() => findLocalModelTarget(providers, model), [providers, model]);
+};
+
 /**
  * The browser path for `local-browser` models: stream from the user's own
  * Ollama / LM Studio, show the reply as it arrives, then persist the turn via
@@ -82,11 +93,8 @@ interface LiveReply {
 const useLocalModelTurn = (model: string, savedMessageIds: ReadonlySet<string>): LocalModelTurn => {
     const { i18n } = useLingui();
     const crpc = useCRPC();
-    const { isAnonymous } = useIsAnonymous();
-    // Only a `custom:` model can be local; every other chat skips the query.
-    const { data: providers } = useQuery(crpc.chat.custom_providers.listCustomProviders.queryOptions(isCustomModelId(model) && !isAnonymous ? {} : skipToken));
     const { mutateAsync: saveLocalTurn } = useMutation(crpc.chat.local_models.saveLocalTurn.mutationOptions());
-    const target = useMemo(() => findLocalModelTarget(providers, model), [providers, model]);
+    const target = useLocalModelTarget(model);
     const [live, setLive] = useState<LiveReply | null>(null);
     const abortRef = useRef<AbortController | null>(null);
     const lastSendIdRef = useRef(0);
@@ -142,6 +150,7 @@ const useLocalModelTurn = (model: string, savedMessageIds: ReadonlySet<string>):
             try {
                 const result = await runLocalTurn({
                     baseUrl: target.baseUrl,
+                    describeError: (info) => i18n._(describeLocalError(info)),
                     history,
                     modelId: target.modelId,
                     onUpdate: (text, reasoning) => {
@@ -180,7 +189,8 @@ const useLocalModelTurn = (model: string, savedMessageIds: ReadonlySet<string>):
                 setLive((current) => (current && assistantMessageId ? { ...current, persistedId: assistantMessageId } : null));
                 onSaved({
                     isNewThread: !threadId,
-                    message: result.error ? i18n._(describeLocalError(result.error)) : undefined,
+                    // A reply guard stop is shown in the thread, on the reply itself: no banner for it too.
+                    message: result.error && !isReplyStopKind(result.error.kind) ? i18n._(describeLocalError(result.error)) : undefined,
                     threadId: result.threadId,
                 });
             } catch (error) {

@@ -45,6 +45,7 @@ const fakeConnect = (response: string, readable: () => ReadableStream<Uint8Array
     const close = vi.fn(async () => {});
     const tls: EgressSocket = {
         close,
+        opened: Promise.resolve(),
         readable: readable(),
         startTls: vi.fn(() => tls),
         writable: new WritableStream<Uint8Array>({
@@ -55,6 +56,7 @@ const fakeConnect = (response: string, readable: () => ReadableStream<Uint8Array
     };
     const plain: EgressSocket = {
         close: vi.fn(async () => {}),
+        opened: Promise.resolve(),
         readable: silentStream(),
         startTls: vi.fn(() => tls),
         writable: new WritableStream<Uint8Array>(),
@@ -144,7 +146,7 @@ describe("isCloudflareAddress", () => {
 });
 
 describe("postCheckedHttps", () => {
-    it("connects to the checked address and keeps the host name for the certificate", async () => {
+    it("checks the host name's addresses, then connects by host name and starts TLS with no options", async () => {
         const connection = fakeConnect("HTTP/1.1 204 No Content\r\n\r\n");
         const fetch = dnsFetch({ A: ["93.184.216.34"] });
 
@@ -154,8 +156,8 @@ describe("postCheckedHttps", () => {
         );
 
         expect(result).toEqual({ status: 204 });
-        expect(connection.connect).toHaveBeenCalledWith({ hostname: "93.184.216.34", port: 443 }, { allowHalfOpen: false, secureTransport: "starttls" });
-        expect(connection.startTls).toHaveBeenCalledWith({ expectedServerHostname: "hooks.example.com" });
+        expect(connection.connect).toHaveBeenCalledWith({ hostname: "hooks.example.com", port: 443 }, { allowHalfOpen: false, secureTransport: "starttls" });
+        expect(connection.startTls).toHaveBeenCalledWith();
 
         const sent = connection.written.join("");
 
@@ -392,6 +394,23 @@ describe("requestCheckedHttps", () => {
 
         return { connection, promise: requestCheckedHttps({ body: "{}", headers: {}, url: HOOK }, dependencies(fetch, connection)) };
     };
+
+    it("returns a complete answer by its Content-Length, without waiting for the server to close", async () => {
+        // The stream carries the whole answer and then stays open, as a server that keeps the connection alive does.
+        const open = new ReadableStream<Uint8Array>({
+            start(controller) {
+                controller.enqueue(new TextEncoder().encode("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}"));
+            },
+        });
+        const connection = fakeConnect("", () => open);
+
+        const result = await requestCheckedHttps(
+            { body: "{}", headers: {}, timeoutMs: 1000, url: HOOK },
+            dependencies(dnsFetch({ A: ["93.184.216.34"] }), connection),
+        );
+
+        expect(result).toEqual({ body: "{}", status: 200 });
+    });
 
     it("returns the status and the body the length header names", async () => {
         const { promise } = send("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}");

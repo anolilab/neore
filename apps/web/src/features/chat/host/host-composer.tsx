@@ -23,11 +23,13 @@ import { toast } from "sonner";
 import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import { allowPromptQueueRestore, selectThreadQueue, usePromptQueueStore } from "@/features/chat/core/stores/prompt-queue-store";
 import { cleanPromptText } from "@/features/chat/core/utils/prompt-queue";
+import { useComposerPrefill } from "@/features/chat/thread/composer-prefill";
 import ContextUsageMeter from "@/features/chat/thread/context-usage-meter";
 import { useCRPC, useLunoraAuth } from "@/lib/lunora/crpc";
 
 import DiffCommentsDraft from "./diff-comments-draft";
 import { caretAfterRemoval } from "./host-caret";
+import HostContextRow from "./host-context-row";
 import { exceedsRawInputLimit } from "./host-input";
 import HostOptions from "./host-options";
 import type { HostQueueEffect, HostQueueEvent, HostQueueState } from "./host-queue";
@@ -201,6 +203,8 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     const refusals = useRef(0);
     // The box's text as the last change left it, read by a send that finishes after the person has typed.
     const boxText = useRef("");
+    // The fix prompts added while a direct send runs (`null` when none runs): they were not sent, so they outlast it.
+    const prefillsDuringSend = useRef<string[] | null>(null);
     // `mayBeTaken`: a send under the id failed in a way that does not say the backend refused it, so it may have started a turn.
     const attempt = useRef<{ id: string; mayBeTaken?: boolean; text: string } | undefined>(undefined);
     // Mirrors `attempt.current?.mayBeTaken` for render: a direct send whose answer was lost may be the turn running now.
@@ -216,6 +220,16 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         isFetchedAfterMount: sessionFetched,
         refetch: refetchSession,
     } = useQuery(crpc.acp.functions.getHostSession.queryOptions({ threadId }));
+    // The computer this chat runs on is older than the backend still serves (`updateRequired`, the floor the refusal uses): said before a send
+    // is refused, not after. Read like the Devices page reads it; no computer found, or none reported, is not a skew.
+    const {
+        data: devices,
+        dataUpdatedAt: devicesAt,
+        isError: devicesFailed,
+        isFetchedAfterMount: devicesFetched,
+        refetch: refetchDevices,
+    } = useQuery(crpc.devices.functions.listDevices.queryOptions({}));
+    const computerOutdated = session?.deviceId !== undefined && devices?.find((device) => device._id === session.deviceId)?.updateRequired === true;
     // A locked chat answers its stream query only with the passcode proof, so the proof goes with it; otherwise a turn that
     // is running reads as idle and the queue retries against it.
     const unlockProof = useUnlockProof(threadId);
@@ -230,6 +244,14 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     // a cached result and nothing refetches it: only an answer after the mount counts.
     const [mountedAt] = useState(() => Date.now());
     const sessionFresh = sessionFetched || sessionAt > mountedAt;
+    // The device list as this mount read it: one cached from before can predate a computer paired or renamed since.
+    const devicesConfirmed = devicesAt > mountedAt || (devicesFetched && !devicesFailed);
+    // Removed only on a list this mount read: a cached or failed one keeps the name it has, or says nothing, rather than "removed".
+    const sessionDeviceName = session ? devices?.find((device) => device._id === session.deviceId)?.name : undefined;
+    const deviceName = sessionDeviceName ?? (devices && devicesConfirmed ? null : undefined);
+    // What the context row may show: an answer since the mount. A failed refetch also counts as fetched, but leaves the cached
+    // session, perhaps the agent from before a switch.
+    const sessionConfirmed = sessionAt > mountedAt || (sessionFetched && !sessionFailed);
     const liveFresh = liveFetched || liveAt > mountedAt;
 
     // A cached result from before the mount is asked again, once: a live query may not deliver a new value on its own.
@@ -238,6 +260,11 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             void refetchSession();
         }
     }, [session, sessionFresh, refetchSession]);
+    useEffect(() => {
+        if (devices !== undefined && !devicesConfirmed && !devicesFailed) {
+            void refetchDevices();
+        }
+    }, [devices, devicesConfirmed, devicesFailed, refetchDevices]);
     useEffect(() => {
         if (live !== undefined && !liveFresh) {
             void refetchLive();
@@ -467,7 +494,13 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         }
 
         const refusalsBefore = refusals.current;
+
+        prefillsDuringSend.current = queuedId === undefined && draft !== undefined ? [] : null;
+
         const result = await sendHostMessage({ requestId, text: prompt, threadId });
+        const prefills = prefillsDuringSend.current ?? [];
+
+        prefillsDuringSend.current = null;
 
         if (result.ok) {
             // A direct send's retry id is spent when it lands; a queued message never used it, so the draft's id is kept.
@@ -481,10 +514,22 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             dispatch({ duplicate: result.duplicate, itemId: queuedId, streamId: result.streamId, type: "accepted" });
 
             // Only a textarea send has a draft; Continue sends a fixed prompt and leaves the box alone. A draft typed while the
-            // send was pending is not the one sent: the box and any refusal stay as they are.
-            if (queuedId === undefined && draft !== undefined && boxText.current === draft) {
-                boxText.current = "";
-                setText("");
+            // send was pending is not the one sent: the box and any refusal stay as they are. A fix prompt added meanwhile
+            // (the header's chip) was not sent either, but the sent text before it was: that text goes, so it is not sent twice,
+            // and the prompts stay. If the draft was also edited, what is left is the sent message: only the prompts stay.
+            if (queuedId === undefined && draft !== undefined && (boxText.current === draft || prefills.length > 0)) {
+                const now = boxText.current;
+                const sent = draft.trimEnd();
+                let rest = "";
+
+                if (now !== draft) {
+                    rest = now.startsWith(sent) ? now.slice(sent.length).trimStart() : prefills.filter((prefill) => now.includes(prefill)).join("\n");
+                }
+
+                // An unchanged box gets no text effect to place the caret, so none waits for a later edit.
+                pendingCursor.current = rest === "" || rest === now ? undefined : rest.length;
+                boxText.current = rest;
+                setText(rest);
 
                 if (refusals.current === refusalsBefore) {
                     setRefusedPaste(false);
@@ -782,6 +827,30 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
         setText(next.text);
     };
 
+    // A fix prompt from the header's pull request chip (`composer-prefill.ts`): added after the draft, never sent, cleaned of
+    // hidden characters as typed text is. One that would make the draft too long to send is refused, as a command pick is.
+    useComposerPrefill(threadId, (prefill) => {
+        const { current } = boxText;
+        const { text: prompt } = stripHiddenText(prefill);
+
+        if (!current.includes(prompt)) {
+            const { text: clean } = stripHiddenText(current.trim() === "" ? prompt : `${current.trimEnd()}\n${prompt}`, { keepTrailingJoiner: true });
+
+            if (clean.length > MAX_HOST_PROMPT_CHARS) {
+                toast.error(messages.too_large);
+
+                return;
+            }
+
+            prefillsDuringSend.current?.push(prompt);
+            pendingCursor.current = clean.length;
+            boxText.current = clean;
+            setText(clean);
+        }
+
+        boxRef.current?.focus();
+    });
+
     // A caret move that lands in another slash query lists other commands: the highlight starts again at the first, as an edit does.
     // A move within the same query keeps it.
     const moveCaret = (element: HTMLTextAreaElement) => {
@@ -907,6 +976,11 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             {status === "ended" && (
                 <p className="text-muted-foreground text-sm" role="status">
                     {t`This session has ended. Start a new one from the desktop app.`}
+                </p>
+            )}
+            {computerOutdated && (
+                <p className="text-destructive text-sm" role="status">
+                    {t`Neore on this computer is out of date, so the agent cannot use it. Update the app there to turn it back on.`}
                 </p>
             )}
             {offerContinue && (
@@ -1085,7 +1159,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                     {menuOpen && (
                         <ul
                             aria-label={t`Commands from ${agentLabel}`}
-                            className="bg-popover absolute bottom-full left-0 z-10 mb-1 max-h-64 w-full max-w-md overflow-auto rounded-lg border p-1 text-sm shadow-md"
+                            className="bg-popover surface-edge absolute bottom-full left-0 z-10 mb-1 max-h-64 w-full max-w-md overflow-auto rounded-xl p-1 text-sm"
                             id={listId}
                             ref={list}
                             role="listbox"
@@ -1200,6 +1274,11 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                     {sendLabel}
                 </Button>
             </div>
+            {/* Where the agent works, under the box; the controls above it are what changes the next message. Only a session read
+                since this mount: a cached one can be the agent this thread ran before a switch. */}
+            {sessionConfirmed && session !== undefined && session !== null && (
+                <HostContextRow agentLabel={session.agentLabel} deviceName={deviceName} folderLabel={session.folderLabel} />
+            )}
             {waitsForSetting && (
                 <p className="text-muted-foreground text-xs" role="status">
                     {t`Checking whether a message sent now interrupts the reply or waits behind it.`}

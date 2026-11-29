@@ -2,17 +2,18 @@
 
 import { useLingui } from "@lingui/react/macro";
 import { CardContent } from "@neore/ui/components/card";
-import { Label } from "@neore/ui/components/label";
 import { Switch } from "@neore/ui/components/switch";
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { FC } from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import SettingsCard from "@/components/settings/settings-card";
+import SettingsRow from "@/components/settings/settings-row";
 import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import { useCRPC } from "@/lib/lunora/crpc";
 
+import type { ChatToastEvent } from "../lib/chat-toasts";
 import type { PushSupport } from "../lib/web-push-client";
 import { getCurrentPushSubscription, getPushSupport, subscribeBrowser, unsubscribeBrowser } from "../lib/web-push-client";
 
@@ -33,29 +34,42 @@ type SettingMutation = {
  * so; a saved one confirms with a toast.
  */
 const useOptimisticSetting = (
-    saved: boolean | undefined,
+    saved: boolean | null | undefined,
     mutation: SettingMutation,
     messages: { error: string; off: string; on: string },
+    // What an absent value means: off for an opt-in setting, on for one that defaults on.
+    absent = false,
 ): { checked: boolean; disabled: boolean; onCheckedChange: (checked: boolean) => void } => {
     const [pending, setPending] = useState<boolean | undefined>(undefined);
+    // Each change gets a number: only the newest change may clear the switch when it fails. An older one failing must not
+    // reset a newer change that is still on its way.
+    const latestChange = useRef(0);
+    const current = saved ?? absent;
 
     // Once the saved value catches up with the switch, the local value is no longer needed.
     useEffect(() => {
-        if (pending !== undefined && saved === pending) {
+        if (pending !== undefined && current === pending) {
             setPending(undefined);
         }
-    }, [pending, saved]);
+    }, [pending, current]);
 
     return {
-        checked: pending ?? saved === true,
+        checked: pending ?? current,
         disabled: mutation.isPending,
         onCheckedChange: (checked) => {
+            latestChange.current += 1;
+
+            const change = latestChange.current;
+
             setPending(checked);
             mutation.mutate(
                 { enabled: checked },
                 {
                     onError: () => {
-                        setPending(undefined);
+                        if (latestChange.current === change) {
+                            setPending(undefined);
+                        }
+
                         toast.error(messages.error);
                     },
                     onSuccess: () => toast.success(checked ? messages.on : messages.off),
@@ -104,6 +118,44 @@ const NotificationSettings: FC = () => {
         off: t`Task emails turned off`,
         on: t`Task emails turned on`,
     });
+
+    // The in-app toasts for chat events. Each defaults on: an absent setting keeps the toast.
+    // One mutation observer per switch: a shared one would drop an earlier change's callbacks when a later change starts.
+    // Until the settings load, an absent value is not yet known to mean on: the three switches stay off and disabled.
+    const chatToastsLoaded = userSettings.data !== undefined;
+    const chatToastOptions = crpc.notifications.chat_toast_settings.setChatToastEnabled.mutationOptions();
+    const setChatFinishedToast = useMutation(chatToastOptions);
+    const setChatFailedToast = useMutation(chatToastOptions);
+    const setChatInputToast = useMutation(chatToastOptions);
+    const chatToastMutation = (event: ChatToastEvent, observer: typeof setChatFinishedToast): SettingMutation => {
+        return {
+            isPending: observer.isPending,
+            mutate: (variables, options) => observer.mutate({ enabled: variables.enabled, event }, options),
+        };
+    };
+    const chatToastMessages = {
+        error: t`Could not save the chat notification setting.`,
+        off: t`Chat notification turned off`,
+        on: t`Chat notification turned on`,
+    };
+    const chatFinishedToast = useOptimisticSetting(
+        userSettings.data?.chatFinishedToastEnabled,
+        chatToastMutation("finished", setChatFinishedToast),
+        chatToastMessages,
+        true,
+    );
+    const chatFailedToast = useOptimisticSetting(
+        userSettings.data?.chatFailedToastEnabled,
+        chatToastMutation("failed", setChatFailedToast),
+        chatToastMessages,
+        true,
+    );
+    const chatInputToast = useOptimisticSetting(
+        userSettings.data?.chatInputToastEnabled,
+        chatToastMutation("input", setChatInputToast),
+        chatToastMessages,
+        true,
+    );
 
     const pushAvailable = Boolean(config?.publicKey) && support === "supported";
     const dailyBrief = useOptimisticSetting(userSettings.data?.dailyBriefEnabled, setDailyBrief, {
@@ -198,60 +250,99 @@ const NotificationSettings: FC = () => {
     return (
         <SettingsCard description={t`Choose how Neore tells you about finished work and things that need you.`} title={t`Notifications`}>
             <CardContent className="space-y-4">
-                <div className="flex items-center justify-between gap-4">
-                    <div className="space-y-0.5">
-                        <Label className="text-base font-medium" htmlFor="push-notifications">
-                            {t`Push notifications on this browser`}
-                        </Label>
-                        <p className="text-muted-foreground text-sm" id="push-notifications-hint">
-                            {pushHint}
-                        </p>
-                    </div>
-                    <Switch
-                        aria-describedby="push-notifications-hint"
-                        checked={pushAvailable && subscribed}
-                        disabled={!pushAvailable || busy}
-                        id="push-notifications"
-                        onCheckedChange={(checked) => {
-                            // `togglePush` reports its own failures.
-                            togglePush(checked).catch(() => {});
-                        }}
-                    />
-                </div>
-                <div className="flex items-center justify-between gap-4">
-                    <div className="space-y-0.5">
-                        <Label className="text-base font-medium" htmlFor="daily-brief">
-                            {t`Daily Brief`}
-                        </Label>
-                        <p className="text-muted-foreground text-sm" id="daily-brief-hint">
-                            {t`A short summary each morning of what finished, what is running and what needs you. It counts toward your daily usage.`}
-                        </p>
-                    </div>
-                    <Switch
-                        aria-describedby="daily-brief-hint"
-                        checked={dailyBrief.checked}
-                        disabled={dailyBrief.disabled}
-                        id="daily-brief"
-                        onCheckedChange={dailyBrief.onCheckedChange}
-                    />
-                </div>
-                <div className="flex items-center justify-between gap-4">
-                    <div className="space-y-0.5">
-                        <Label className="text-base font-medium" htmlFor="task-email">
-                            {t`Email when a task finishes`}
-                        </Label>
-                        <p className="text-muted-foreground text-sm" id="task-email-hint">
-                            {t`Get an email with a link to the result when a task or trigger run finishes with one.`}
-                        </p>
-                    </div>
-                    <Switch
-                        aria-describedby="task-email-hint"
-                        checked={taskEmail.checked}
-                        disabled={taskEmail.disabled}
-                        id="task-email"
-                        onCheckedChange={taskEmail.onCheckedChange}
-                    />
-                </div>
+                <SettingsRow
+                    control={
+                        <Switch
+                            aria-describedby="push-notifications-hint"
+                            checked={pushAvailable && subscribed}
+                            disabled={!pushAvailable || busy}
+                            id="push-notifications"
+                            onCheckedChange={(checked) => {
+                                // `togglePush` reports its own failures.
+                                togglePush(checked).catch(() => {});
+                            }}
+                        />
+                    }
+                    description={pushHint}
+                    descriptionId="push-notifications-hint"
+                    htmlFor="push-notifications"
+                    title={t`Push notifications on this browser`}
+                />
+                <SettingsRow
+                    control={
+                        <Switch
+                            aria-describedby="daily-brief-hint"
+                            checked={dailyBrief.checked}
+                            disabled={dailyBrief.disabled}
+                            id="daily-brief"
+                            onCheckedChange={dailyBrief.onCheckedChange}
+                        />
+                    }
+                    description={t`A short summary each morning of what finished, what is running and what needs you. It counts toward your daily usage.`}
+                    descriptionId="daily-brief-hint"
+                    htmlFor="daily-brief"
+                    title={t`Daily Brief`}
+                />
+                <SettingsRow
+                    control={
+                        <Switch
+                            aria-describedby="task-email-hint"
+                            checked={taskEmail.checked}
+                            disabled={taskEmail.disabled}
+                            id="task-email"
+                            onCheckedChange={taskEmail.onCheckedChange}
+                        />
+                    }
+                    description={t`Get an email with a link to the result when a task or trigger run finishes with one.`}
+                    descriptionId="task-email-hint"
+                    htmlFor="task-email"
+                    title={t`Email when a task finishes`}
+                />
+                <SettingsRow
+                    control={
+                        <Switch
+                            aria-describedby="chat-finished-toast-hint"
+                            checked={chatToastsLoaded && chatFinishedToast.checked}
+                            disabled={chatFinishedToast.disabled || !chatToastsLoaded}
+                            id="chat-finished-toast"
+                            onCheckedChange={chatFinishedToast.onCheckedChange}
+                        />
+                    }
+                    description={t`Show a message in the app when a chat reply finishes.`}
+                    descriptionId="chat-finished-toast-hint"
+                    htmlFor="chat-finished-toast"
+                    title={t`Chat finished`}
+                />
+                <SettingsRow
+                    control={
+                        <Switch
+                            aria-describedby="chat-failed-toast-hint"
+                            checked={chatToastsLoaded && chatFailedToast.checked}
+                            disabled={chatFailedToast.disabled || !chatToastsLoaded}
+                            id="chat-failed-toast"
+                            onCheckedChange={chatFailedToast.onCheckedChange}
+                        />
+                    }
+                    description={t`Show a message in the app when a chat reply fails.`}
+                    descriptionId="chat-failed-toast-hint"
+                    htmlFor="chat-failed-toast"
+                    title={t`Chat failed`}
+                />
+                <SettingsRow
+                    control={
+                        <Switch
+                            aria-describedby="chat-input-toast-hint"
+                            checked={chatToastsLoaded && chatInputToast.checked}
+                            disabled={chatInputToast.disabled || !chatToastsLoaded}
+                            id="chat-input-toast"
+                            onCheckedChange={chatInputToast.onCheckedChange}
+                        />
+                    }
+                    description={t`Show a message in the app when a chat waits for your answer or your approval.`}
+                    descriptionId="chat-input-toast-hint"
+                    htmlFor="chat-input-toast"
+                    title={t`Chat needs your input or approval`}
+                />
             </CardContent>
         </SettingsCard>
     );

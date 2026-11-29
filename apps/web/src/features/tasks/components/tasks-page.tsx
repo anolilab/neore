@@ -8,7 +8,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@n
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@neore/ui/components/tabs";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Columns3, List, ListChecks, Plus, Target } from "lucide-react";
-import { useCallback, useId, useMemo, useState } from "react";
+import { useCallback, useId, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { useCRPC } from "@/lib/lunora/crpc";
@@ -23,6 +23,7 @@ import TaskCard from "./task-card";
 import TaskDetailDialog from "./task-detail-dialog";
 import TaskFormDialog from "./task-form-dialog";
 import { TaskStatusIcon, useTaskStatusLabels } from "./task-status";
+import TaskSuggestions from "./task-suggestions";
 
 type PendingDelete = { goal: BoardGoal; kind: "goal" } | { kind: "task"; task: BoardTask };
 
@@ -38,6 +39,7 @@ const TasksPage = () => {
     const { t } = useLingui();
     const crpc = useCRPC();
     const headingId = useId();
+    const titleRef = useRef<HTMLHeadingElement>(null);
     const statusLabels = useTaskStatusLabels();
 
     const queryClient = useQueryClient();
@@ -188,7 +190,12 @@ const TasksPage = () => {
         <div className="mx-auto max-w-7xl space-y-8">
             <header className="flex flex-wrap items-start justify-between gap-4">
                 <div className="space-y-1">
-                    <h1 className="text-xl font-semibold" id={headingId}>
+                    <h1
+                        className="focus:ring-ring/30 text-xl font-semibold tracking-tight outline-none focus:ring-[2px]"
+                        id={headingId}
+                        ref={titleRef}
+                        tabIndex={-1}
+                    >
                         {t`Tasks`}
                     </h1>
                     <p className="text-muted-foreground text-sm">
@@ -207,6 +214,8 @@ const TasksPage = () => {
                 </div>
             </header>
 
+            <TaskSuggestions fallbackFocus={titleRef} />
+
             {isLoading && (
                 <p className="text-muted-foreground text-sm" role="status">
                     {t`Loading tasks…`}
@@ -220,7 +229,7 @@ const TasksPage = () => {
 
             {goals.length > 0 && (
                 <section aria-labelledby={`${headingId}-goals`} className="space-y-3">
-                    <h2 className="text-sm font-medium" id={`${headingId}-goals`}>
+                    <h2 className="text-[15px] font-semibold" id={`${headingId}-goals`}>
                         {t`Goals`}
                     </h2>
                     <GoalList
@@ -234,7 +243,7 @@ const TasksPage = () => {
             )}
 
             {board && allTasks.length === 0 ? (
-                <Empty>
+                <Empty className="surface-raised py-16">
                     <EmptyHeader>
                         <EmptyMedia variant="icon">
                             <ListChecks aria-hidden />
@@ -247,7 +256,7 @@ const TasksPage = () => {
                 board && (
                     <section aria-labelledby={`${headingId}-tasks`} className="space-y-3">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                            <h2 className="text-sm font-medium" id={`${headingId}-tasks`}>
+                            <h2 className="text-[15px] font-semibold" id={`${headingId}-tasks`}>
                                 {selectedGoalId ? t`Tasks for ${goalTitleById.get(selectedGoalId) ?? ""}` : t`All tasks`}
                             </h2>
                         </div>
@@ -270,7 +279,7 @@ const TasksPage = () => {
                                         const columnId = `${headingId}-${status}`;
 
                                         return (
-                                            <section aria-labelledby={columnId} className="bg-muted/40 w-72 shrink-0 space-y-2 rounded-lg p-2" key={status}>
+                                            <section aria-labelledby={columnId} className="surface-well w-72 shrink-0 space-y-2 rounded-xl p-2" key={status}>
                                                 <h3 className="flex items-center gap-2 px-1 text-xs font-medium" id={columnId}>
                                                     <TaskStatusIcon status={status} />
                                                     {statusLabels[status]}

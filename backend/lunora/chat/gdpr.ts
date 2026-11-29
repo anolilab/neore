@@ -4,27 +4,123 @@
  * `ctx`, so the deletes stay in the orchestrator's mutation and the writes are
  * the owner's. Batching follows `gdpr/batch.ts`.
  */
+import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { dropGuestLinkRoutes } from "./lib/guest-link-store";
 import { BATCH, type BatchResult, deleteParentsWithChildren } from "../gdpr/batch";
 
 /**
- * The user's pins and tags (relationships, grants and passcodes are `agent/gdpr.ts`; goals go in batches
- * with the run state, {@link erasePersistentStreamsForUser}).
+ * Rows one erasure call deletes from the pin routes and owed restores together. Each delete counts as two global statements (a read and a
+ * write), and each read as one, so a call makes at most 4 reads and 2 * ERASE_DRAIN_ROWS writes: {@link ERASE_DRAIN_WORST}, under the
+ * Worker's 50-statement budget (`backend/AGENTS.md`). The drain repeats the call until it reports no more rows.
  */
-export const eraseThreadPinsAndTagsForUser = async (ctx: MutationCtx, userId: string): Promise<void> => {
+export const ERASE_DRAIN_ROWS = 20;
+export const ERASE_DRAIN_WORST = 4 + 2 * ERASE_DRAIN_ROWS;
+
+/**
+ * Owed restores one materialize call takes. Per row: one route read, one insert and one delete, each counted as two statements where a
+ * write is involved, plus the page read, so {@link MATERIALIZE_WORST} stays under the 50-statement budget.
+ */
+export const MATERIALIZE_ROWS = 8;
+export const MATERIALIZE_WORST = 1 + MATERIALIZE_ROWS * 5;
+
+/**
+ * The pin routes that name the user, as the collaborator who pinned or as the owner of the thread: a route names no one else, so
+ * it goes with the account. The routes and the owed restores share one budget of {@link ERASE_DRAIN_ROWS} rows per call.
+ */
+export const eraseSharedPinRoutesBatch = async (ctx: MutationCtx, userId: string): Promise<{ hasMore: boolean }> => {
+    let budget = ERASE_DRAIN_ROWS;
+    let hasMore = false;
+
+    for (const where of [{ userId }, { ownerId: userId }]) {
+        const limit = budget;
+
+        // Spent: the rest waits for the next call, and this one reports that rows may remain.
+        if (limit === 0) {
+            hasMore = true;
+            break;
+        }
+
+        const { page } = await ctx.db.sharedPinRoutes.findMany({ consistency: "primary", limit, where });
+
+        for (const route of page) {
+            await ctx.db.delete("sharedPinRoutes", route._id);
+        }
+
+        budget -= page.length;
+        hasMore ||= page.length === limit;
+    }
+
+    // Owed restores name the user the same way. This drain runs after the owner-shard sweeps, so each write that could need one has passed:
+    // a row still here needs no route any more. It is never dropped before the sweeps, which turn it into a route (`materializePendingPinRoutesBatch`).
+    for (const where of [{ userId }, { ownerId: userId }]) {
+        const limit = budget;
+
+        if (limit === 0) {
+            hasMore = true;
+            break;
+        }
+
+        const { page } = await ctx.db.pendingPinRestores.findMany({ consistency: "primary", limit, where });
+
+        for (const row of page) {
+            await ctx.db.delete("pendingPinRestores", row._id);
+        }
+
+        budget -= page.length;
+        hasMore ||= page.length === limit;
+    }
+
+    return { hasMore };
+};
+
+/**
+ * One batch of the owed restores (`pendingPinRestores`) that name the user as the collaborator, each made into its route where the route is not
+ * already there. The owner-shard sweep that follows then finds the pins they lead to. The restore may not have run yet: the cron pass is a minute
+ * behind the queue. The route it would write exists now, so its row is settled here. The route is looked up for its owner, so a route on a later
+ * page of the collaborator's routes is found too.
+ */
+export const materializePendingPinRoutesBatch = async (ctx: MutationCtx, userId: string): Promise<{ hasMore: boolean }> => {
+    const { page } = await ctx.db.pendingPinRestores.findMany({ consistency: "primary", limit: MATERIALIZE_ROWS, where: { userId } });
+
+    for (const row of page) {
+        if (row.ownerId !== userId) {
+            const route = await ctx.db.sharedPinRoutes.findFirst({
+                consistency: "primary",
+                where: { ownerId: row.ownerId, threadId: row.threadId, userId },
+            });
+
+            if (route === null) {
+                await ctx.db.insert("sharedPinRoutes", { createdAt: row.routeCreatedAt, ownerId: row.ownerId, threadId: row.threadId, userId });
+            }
+        }
+
+        await ctx.db.delete("pendingPinRestores", row._id);
+    }
+
+    return { hasMore: page.length === MATERIALIZE_ROWS };
+};
+
+/**
+ * One batch of the user's pins and tags (relationships, grants and passcodes are `agent/gdpr.ts`; goals go in batches with the run
+ * state, {@link erasePersistentStreamsForUser}). The deletion workflow drains it (`gdpr/steps/deletion-steps.ts`), so no call holds an
+ * unbounded set.
+ */
+export const eraseThreadPinsAndTagsBatch = async (ctx: MutationCtx, userId: string): Promise<BatchResult> => {
     const [pins, threadTags] = await Promise.all([
         ctx.db
             .query("threadPins")
             .withIndex("by_user_and_thread", (q) => q.eq("userId", userId))
-            .collect(),
+            .take(BATCH),
         ctx.db
             .query("threadTags")
             .withIndex("by_user_and_order", (q) => q.eq("userId", userId))
-            .collect(),
+            .take(BATCH),
     ]);
 
     await Promise.all([...pins.map((p) => ctx.db.delete("threadPins", p._id)), ...threadTags.map((tag) => ctx.db.delete("threadTags", tag._id))]);
+
+    return { hasMore: pins.length >= BATCH || threadTags.length >= BATCH };
 };
 
 /**
@@ -128,4 +224,80 @@ export const erasePresentationsForUser = async (ctx: MutationCtx, userId: string
     );
 
     return { hasMore };
+};
+
+/**
+ * Deletes the pins that name each of the given documents, one batch per document, on the thread's shard where the document is. Returns
+ * the ids of the documents whose pins are all gone; a document with more pins left than one batch is not in it, and the caller keeps it
+ * for the next round.
+ */
+export const erasePinsNamingDocuments = async (ctx: MutationCtx, documents: ReadonlyArray<Doc<"documents">>): Promise<Set<string>> => {
+    const drained = new Set<string>();
+    // One budget for the whole call: a call deletes at most one batch of pins across every document, so its transaction stays bounded.
+    let budget = BATCH;
+
+    for (const documentRow of documents) {
+        if (budget === 0) {
+            break;
+        }
+
+        const take = budget;
+        const pins = await ctx.db
+            .query("threadPins")
+            .withIndex("by_thread_and_document", (q) => q.eq("threadId", documentRow.threadId).eq("documentId", documentRow._id))
+            .take(take);
+
+        for (const pin of pins) {
+            await ctx.db.delete("threadPins", pin._id);
+        }
+
+        budget -= pins.length;
+
+        if (pins.length < take) {
+            drained.add(documentRow._id);
+        }
+    }
+
+    return drained;
+};
+
+/**
+ * A deleted thread takes its pins and the collaborator routes that name it: both sit on the thread owner's shard (the routes in the
+ * global table), so the owner's hard delete removes them. One batch of each per call, so no call grows with the thread: the caller
+ * repeats it while `hasMore` (the thread's delete chain, `agent/threads.ts`, reschedules itself).
+ */
+export const eraseThreadPinsAndRoutesBatch = async (ctx: MutationCtx, threadId: Id<"threads">): Promise<BatchResult> => {
+    const pins = await ctx.db
+        .query("threadPins")
+        .withIndex("by_thread", (q) => q.eq("threadId", threadId))
+        .take(BATCH);
+
+    for (const pin of pins) {
+        await ctx.db.delete("threadPins", pin._id);
+    }
+
+    // The routes and the owed restores are global statements, so they share the erasure drain's budget (`ERASE_DRAIN_ROWS`, one call's
+    // reads and writes stay under the Worker's 50-statement limit). The owed restores take what the routes leave.
+    const { page } = await ctx.db.sharedPinRoutes.findMany({ consistency: "primary", limit: ERASE_DRAIN_ROWS, where: { threadId } });
+
+    for (const route of page) {
+        await ctx.db.delete("sharedPinRoutes", route._id);
+    }
+
+    // An owed restore names the thread, and so it goes with the thread: there is no route left for it to write.
+    const left = ERASE_DRAIN_ROWS - page.length;
+    let owedFull = false;
+
+    if (left > 0) {
+        const { page: owed } = await ctx.db.pendingPinRestores.findMany({ consistency: "primary", limit: left, where: { threadId } });
+
+        for (const row of owed) {
+            await ctx.db.delete("pendingPinRestores", row._id);
+        }
+
+        owedFull = owed.length === left;
+    }
+
+    // A full routes page means the budget went to routes and more may remain; the owed restores are read only if the budget was not spent.
+    return { hasMore: pins.length >= BATCH || page.length === ERASE_DRAIN_ROWS || owedFull };
 };

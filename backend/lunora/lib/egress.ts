@@ -1,10 +1,12 @@
 /**
- * Outbound POSTs to a user-configured https URL, with the address checked at connect time.
+ * Outbound POSTs to a user-configured https URL, with the host name's addresses checked before connect.
  *
  * A Worker's `fetch` does not say which address a host name connected to, so a name that resolves to a private address
- * cannot be refused there. This module resolves the name itself (DNS over HTTPS), refuses the request if any answer is not
- * a public address, and then connects to the checked address. The host name is still used for the TLS certificate check,
- * so the connection is to the checked address and the certificate is for the host the user named.
+ * cannot be refused there. This module resolves the name itself (DNS over HTTPS) and refuses the request if any answer is
+ * not a public address. It then connects by host name and starts TLS with no options, the documented call shape: the
+ * deployed runtime rejects the certificate when the connect target is an IP and the TLS name is given separately.
+ * The runtime resolves the name again when it connects, so the check is an early refusal, not a pin: an answer that changes
+ * between the two lookups is not caught.
  *
  * Only https on port 443 is allowed, with no credentials. Redirects are not followed: the status comes back as it is.
  * `postCheckedHttps` reads the status and no body; `requestCheckedHttps` also returns the body, up to `MAX_REPLY_BYTES`.
@@ -90,7 +92,7 @@ export const isPublicIPv4 = (address: string): boolean => {
 /**
  * True for an IPv6 address in global unicast space (2000::/3), without the ranges that embed or stand for another address:
  * 6to4 (2002::/16), Teredo (2001:0::/32), benchmarking (2001:2::/48, refused with its whole /32) and documentation
- * (2001:db8::/32). Everything else, including mapped and
+ * (2001:db8::/32), and the non-routable ORCHID ranges (2001:10::/28, 2001:20::/28). Everything else, including mapped and
  * compatible forms, NAT64, link-local, unique-local, multicast and loopback, is refused. Text it cannot read is refused.
  */
 export const isPublicIPv6 = (address: string): boolean => {
@@ -113,6 +115,11 @@ export const isPublicIPv6 = (address: string): boolean => {
     }
 
     if (first === 0x3f_ff && second < 0x10_00) {
+        return false;
+    }
+
+    // ORCHID (2001:10::/28) and ORCHIDv2 (2001:20::/28): top twelve bits of the second group.
+    if (first === 0x20_01 && ((second & 0xff_f0) === 0x00_10 || (second & 0xff_f0) === 0x00_20)) {
         return false;
     }
 
@@ -242,8 +249,10 @@ export const isCloudflareAddress = (address: string): boolean => {
 /** The socket a connection runs on. The shape of `connect()` from `cloudflare:sockets`, which the caller passes in. */
 export interface EgressSocket {
     close: () => Promise<void>;
+    /** Settles once the connection is up (for a TLS socket, once its handshake is done) or has failed. */
+    opened: Promise<unknown>;
     readable: ReadableStream<Uint8Array>;
-    startTls: (options: { expectedServerHostname: string }) => EgressSocket;
+    startTls: () => EgressSocket;
     writable: WritableStream<Uint8Array>;
 }
 
@@ -490,7 +499,89 @@ const concatBytes = (parts: Uint8Array[]): Uint8Array => {
     return joined;
 };
 
-/** Reads until the server closes the connection (every request says `Connection: close`), or until `MAX_REPLY_BYTES` have come. */
+/** Whether a chunked body is whole: its zero-size last chunk has arrived. A size that cannot be read ends the wait too. */
+const chunkedComplete = (bytes: Uint8Array): boolean => {
+    let position = 0;
+
+    for (;;) {
+        const lineEnd = indexOfCrlf(bytes, position);
+
+        if (lineEnd === -1) {
+            return false;
+        }
+
+        const size = Number.parseInt(new TextDecoder().decode(bytes.subarray(position, lineEnd)).split(";", 1)[0] ?? "", 16);
+
+        if (size === 0) {
+            return true;
+        }
+
+        if (!Number.isSafeInteger(size) || size < 0) {
+            return true;
+        }
+
+        const end = lineEnd + 2 + size;
+
+        if (end > bytes.byteLength) {
+            return false;
+        }
+
+        position = end + 2;
+    }
+};
+
+/**
+ * Whether `bytes` holds a whole final answer by its own framing: its Content-Length, its chunked terminator, or a status that has no
+ * body. A server may keep the connection open after its last byte, so the read stops here rather than waiting for the close. A body
+ * with no framing is only complete at the close.
+ */
+const answerComplete = (bytes: Uint8Array): boolean => {
+    let rest = bytes;
+
+    for (;;) {
+        const end = findHeadEnd(rest);
+
+        if (end === -1) {
+            return false;
+        }
+
+        const lines = new TextDecoder().decode(rest.subarray(0, end)).split("\r\n");
+        const match = STATUS_LINE.exec(lines[0] ?? "");
+
+        // Not HTTP: `readReply` reports it, so there is nothing to wait for.
+        if (match === null) {
+            return true;
+        }
+
+        const status = Number(match[1]);
+        const body = rest.subarray(end + 4);
+
+        if (status < 200) {
+            rest = body;
+
+            continue;
+        }
+
+        if (status === 204 || status === 304) {
+            return true;
+        }
+
+        const headers = headersOf(lines);
+
+        if (CHUNKED_CODING.test(headers.get("transfer-encoding") ?? "")) {
+            return chunkedComplete(body);
+        }
+
+        const length = headers.get("content-length");
+
+        return length !== undefined && DIGITS_ONLY.test(length) && body.byteLength >= Number(length);
+    }
+};
+
+/**
+ * Reads until the answer is whole by its framing, or the server closes the connection, or until `MAX_REPLY_BYTES` have come. A
+ * close-delimited answer has no framing of its own, so it is read to the close.
+ */
 const readRaw = async (socket: EgressSocket): Promise<Uint8Array> => {
     const reader = socket.readable.getReader();
     const parts: Uint8Array[] = [];
@@ -506,6 +597,10 @@ const readRaw = async (socket: EgressSocket): Promise<Uint8Array> => {
 
             parts.push(value);
             total += value.byteLength;
+
+            if (answerComplete(concatBytes(parts))) {
+                break;
+            }
         }
     } finally {
         await reader.cancel().catch(() => undefined);
@@ -619,8 +714,8 @@ const readReply = async (socket: EgressSocket): Promise<EgressBodyResponse> => {
 };
 
 /**
- * POSTs `request.body` to `request.url` at the first checked address, and reads the answer with `read`. Shared by the two
- * public entry points below, so the address check, the pin, the deadline and the cleanup are written once.
+ * POSTs `request.body` to `request.url` after the address check, and reads the answer with `read`. Shared by the two
+ * public entry points below, so the address check, the deadline and the cleanup are written once.
  */
 const checkedPost = async <T>(request: EgressRequest, dependencies: EgressDependencies, read: (socket: EgressSocket) => Promise<T>): Promise<T> => {
     const target = parseTarget(request.url);
@@ -634,21 +729,29 @@ const checkedPost = async <T>(request: EgressRequest, dependencies: EgressDepend
         await Promise.all(opened.map(async (socket) => await socket.close().catch(() => undefined)));
     };
 
-    const attempt = async (): Promise<T> => {
-        const [address] = await resolveChecked(target.hostname, dependencies, controller.signal);
-
-        // The deadline can pass while a lookup is in flight. Cleanup has already run by then, so open nothing.
+    // The deadline can pass while a lookup or a connection is in flight. Cleanup has already run by then, so open nothing more.
+    const assertInTime = (): void => {
         if (controller.signal.aborted) {
             throw new EgressError("timeout", "The request timed out.");
         }
+    };
 
-        const plain = dependencies.connect({ hostname: address as string, port: HTTPS_PORT }, { allowHalfOpen: false, secureTransport: "starttls" });
+    const attempt = async (): Promise<T> => {
+        await resolveChecked(target.hostname, dependencies, controller.signal);
+        assertInTime();
+
+        const plain = dependencies.connect({ hostname: target.hostname, port: HTTPS_PORT }, { allowHalfOpen: false, secureTransport: "starttls" });
 
         opened.push(plain);
+        await plain.opened;
+        assertInTime();
 
-        const socket = plain.startTls({ expectedServerHostname: target.hostname });
+        const socket = plain.startTls();
 
         opened.push(socket);
+        await socket.opened;
+        assertInTime();
+
         await writeRequest(socket, target, request);
 
         return await read(socket);
@@ -687,7 +790,7 @@ const checkedPost = async <T>(request: EgressRequest, dependencies: EgressDepend
 };
 
 /**
- * POSTs `request.body` to `request.url` at the first checked address, and returns the status. A 3xx is returned as it is, and
+ * POSTs `request.body` to `request.url` after the address check, and returns the status. A 3xx is returned as it is, and
  * no body is read. Any refusal, failure or timeout throws an `EgressError` with a code and no URL or body in the message.
  */
 export const postCheckedHttps = async (request: EgressRequest, dependencies: EgressDependencies): Promise<EgressResponse> =>

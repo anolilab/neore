@@ -87,7 +87,7 @@ const start = (work: Promise<void>): undefined => {
 };
 
 const ROW_CLASS =
-    "hover:bg-muted focus-visible:ring-ring flex min-h-11 w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-60";
+    "hover:bg-surface-row-hover focus-visible:ring-ring flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-60";
 
 interface AddProjectContentProps extends Omit<AddProjectDialogProps, "open"> {
     /** Reports whether a project is being added; the owner refuses to close the dialog then. */
@@ -105,6 +105,7 @@ const AddProjectContent = ({ onAddingChange, onClose, onCreateNew, pairedHosts, 
     const { mutateAsync: createProject } = useMutation({ ...crpc.projects.functions.createProject.mutationOptions(), networkMode: "always" });
     const { mutateAsync: registerDevice } = useMutation({ ...crpc.devices.functions.registerDevice.mutationOptions(), networkMode: "always" });
     const { mutateAsync: revokeDevice } = useMutation(crpc.devices.functions.revokeDevice.mutationOptions());
+    const { mutateAsync: announcePairedDevice } = useMutation(crpc.devices.functions.announcePairedDevice.mutationOptions());
     const titleReference = useRef<HTMLHeadingElement>(null);
 
     const [machines, setMachines] = useState<AddProjectMachine[] | null>(null);
@@ -379,6 +380,9 @@ const AddProjectContent = ({ onAddingChange, onClose, onCreateNew, pairedHosts, 
         }
 
         pairedHosts.add(sshAlias);
+        // Confirmed on this computer: the owner is told now (`announcePairedDevice`), never for a pairing that was cancelled.
+        // Not awaited: an offline pause must not hold the connection, and the server's sweep announces it anyway if this is lost.
+        void attempt(() => announcePairedDevice({ deviceId: deviceId as Id<"devices"> }));
 
         return attempt(() => bridge.connectAddProjectMachine(sshAlias));
     };
@@ -672,7 +676,7 @@ const AddProjectContent = ({ onAddingChange, onClose, onCreateNew, pairedHosts, 
                     </>
                 )}
             </DialogPanel>
-            <DialogFooter>
+            <DialogFooter className="border-border/50 border-t" variant="bare">
                 {machine === null ? (
                     <>
                         <Button onClick={onCreateNew} type="button" variant="ghost">
