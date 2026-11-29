@@ -16,7 +16,9 @@ How a memory stops being current, and how the person brings it back (`backend/lu
   other, which stands), `unconfirmed` (see below). Reflection reads the reason from the op's shape
   (`reflectionRetiredReason`). There is no `manual` reason: settings has no retire action, only delete.
 - `unconfirmed`: nightly reflection retires a row by itself once it is *mentioned once* (`memory-status.md`) and has
-  gone 60 days (`UNCONFIRMED_RETIRE_AFTER_MS`) since `lastConfirmedAt` (`retiresUnconfirmed`). Never a stated row, one
+  gone 60 days (`UNCONFIRMED_RETIRE_AFTER_MS`) since its last write, `lastConfirmedAt` or `updatedAt` (an unpin), and
+  never from before `UNCONFIRMED_COUNTED_SINCE` (2026-11-30): a row last confirmed before the status was shown has its
+  60 days counted from that day, so nothing is retired before 2027-01-29 (`retiresUnconfirmed`). Never a stated row, one
   with two sources or an unknown count, a summary or promotion without counted sources, a pinned row, or one brought
   back within `RESTORED_PROTECTION_MS`; a bring-back or an edit sets `lastConfirmedAt`, so the 60 days start again.
   Like expiry it reads every active row of a scope page by page (`loadExpiredMemoriesPage`), leaves a row the night's

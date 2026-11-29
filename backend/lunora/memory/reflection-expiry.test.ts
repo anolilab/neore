@@ -9,7 +9,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { registeredApi, registerModule } from "../../test/registered-api";
 import schema from "../schema";
 import { applyReflectionOps, runMemoryReflection } from "./reflection";
-import { REFLECTION_LIMITS, retiresUnconfirmed, UNCONFIRMED_RETIRE_AFTER_MS } from "./reflection-logic";
+import { REFLECTION_LIMITS, retiresUnconfirmed, UNCONFIRMED_COUNTED_SINCE, UNCONFIRMED_RETIRE_AFTER_MS } from "./reflection-logic";
 
 const { registry } = vi.hoisted(() => {
     return { registry: new Map<string, unknown>() };
@@ -113,39 +113,61 @@ describe("reflection and expired facts", () => {
 });
 
 describe("reflection and memories nobody confirmed", () => {
+    // A night well past the day the 60 days start from, inside the night window.
+    const LATER_NIGHT = Date.UTC(2027, 1, 26, 3, 0);
+    const SINCE = UNCONFIRMED_COUNTED_SINCE;
     const stored = async (id: string) => await harness.run(async (ctx: any) => await ctx.db.get("memories", id));
-    const once = { importedFrom: "chatgpt", source: "imported", sourceKeys: ["import:chatgpt"] };
+    const once = { importedFrom: "chatgpt" as const, source: "imported", sourceKeys: ["import:chatgpt"] };
 
     it.each([
         ["mentioned once for 60 days", {}, true],
-        ["mentioned once for a day less", { lastConfirmedAt: 1 * DAY }, false],
+        ["mentioned once for a day less", { lastConfirmedAt: SINCE + DAY }, false],
         ["confirmed by a second source", { sourceKeys: ["import:chatgpt", "import:claude"] }, false],
         ["stated by the person", { evidence: { quote: "I ski" }, source: "auto" }, false],
         ["pinned", { pinned: true }, false],
-        ["brought back 10 days ago", { restoredAt: UNCONFIRMED_RETIRE_AFTER_MS - 10 * DAY }, false],
+        ["unpinned 10 days ago", { updatedAt: SINCE + 50 * DAY }, false],
+        ["brought back 10 days ago", { restoredAt: SINCE + 50 * DAY }, false],
+        ["saved before sources were counted, never confirmed since", { sourceKeys: undefined }, true],
+        ["saved before sources were counted, confirmed after its save", { _creationTime: SINCE - 90 * DAY, sourceKeys: undefined }, false],
+        ["a summary without counted sources", { source: "compressed", sourceKeys: undefined }, false],
     ])("decides for a row %s", (_label, fields, retired) => {
-        // Saved at 0, checked exactly 60 days later.
-        const row = { _creationTime: 0, _id: "r1", lastConfirmedAt: 0, ...once, ...fields };
+        // Saved on the day the 60 days start from, checked 60 days later.
+        const row = { _creationTime: SINCE, _id: "r1", lastConfirmedAt: SINCE, ...once, ...fields };
 
-        expect(retiresUnconfirmed(row, UNCONFIRMED_RETIRE_AFTER_MS)).toBe(retired);
+        expect(retiresUnconfirmed(row, SINCE + UNCONFIRMED_RETIRE_AFTER_MS)).toBe(retired);
+    });
+
+    it("counts the 60 days of a row last confirmed long before the rule from the day it starts", () => {
+        const row = { _creationTime: SINCE - 300 * DAY, _id: "r1", lastConfirmedAt: SINCE - 300 * DAY, ...once };
+
+        expect(retiresUnconfirmed(row, SINCE + UNCONFIRMED_RETIRE_AFTER_MS - DAY)).toBe(false);
+        expect(retiresUnconfirmed(row, SINCE + UNCONFIRMED_RETIRE_AFTER_MS)).toBe(true);
     });
 
     it("retires a one-off past 60 days with its reason, and keeps the stated, confirmed, pinned and newer ones", async () => {
-        vi.setSystemTime(NIGHT - 61 * DAY);
+        vi.setSystemTime(LATER_NIGHT - 61 * DAY);
 
         const oneOff = await insert("User owns a red kayak", once);
         const confirmed = await insert("Partner works night shifts at the harbour", { ...once, sourceKeys: ["import:chatgpt", "import:claude"] });
-        const stated = await insert("Speaks Portuguese with the grandparents", { evidence: { quote: "I love soul" } });
+        const stated = await insert("Speaks Portuguese with the grandparents", { evidence: { quote: "we speak Portuguese at home" } });
         const pinned = await insert("Allergic to cat hair since childhood", { ...once, pinned: true });
 
-        vi.setSystemTime(NIGHT - 30 * DAY);
+        vi.setSystemTime(LATER_NIGHT - 30 * DAY);
 
         const newer = await insert("Collects vintage fountain pens", once);
 
-        vi.setSystemTime(NIGHT);
+        vi.setSystemTime(LATER_NIGHT);
+        await harness.run(async (ctx: any) => {
+            const state = await ctx.db
+                .query("memoryReflectionState")
+                .withIndex("by_userId", (q: any) => q.eq("userId", USER))
+                .unique();
+
+            await ctx.db.patch("memoryReflectionState", state._id, { lastActiveAt: LATER_NIGHT - 60 * 60 * 1000 });
+        });
         await harness.action(async (ctx: any) => await ctx.runAction(runMemoryReflection, { userId: USER }));
 
-        expect(await stored(oneOff)).toMatchObject({ retiredAt: NIGHT, retiredReason: "unconfirmed", supersededBy: oneOff });
+        expect(await stored(oneOff)).toMatchObject({ retiredAt: LATER_NIGHT, retiredReason: "unconfirmed", supersededBy: oneOff });
 
         for (const id of [confirmed, stated, pinned, newer]) {
             expect(await supersededBy(id)).toBeUndefined();
@@ -153,11 +175,11 @@ describe("reflection and memories nobody confirmed", () => {
     });
 
     it("keeps a row confirmed after its retirement was planned", async () => {
-        vi.setSystemTime(NIGHT - 61 * DAY);
+        vi.setSystemTime(LATER_NIGHT - 61 * DAY);
 
-        const id = await insert("User likes jazz", { ...once, sourceKeys: ["import:chatgpt", "import:claude"] });
+        const id = await insert("User owns a red kayak", { ...once, sourceKeys: ["import:chatgpt", "import:claude"] });
 
-        vi.setSystemTime(NIGHT);
+        vi.setSystemTime(LATER_NIGHT);
         await harness.run(
             async (ctx: any) =>
                 await ctx.runMutation(applyReflectionOps, { ops: [{ byMemoryId: id, kind: "supersede", memoryId: id, unconfirmed: true }], userId: USER }),

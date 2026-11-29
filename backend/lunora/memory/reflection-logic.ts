@@ -137,6 +137,12 @@ export const RESTORED_PROTECTION_MS = 30 * DAY_MS;
 /** A memory mentioned once and not confirmed for this long is retired as `unconfirmed`. */
 export const UNCONFIRMED_RETIRE_AFTER_MS = 60 * DAY_MS;
 
+/**
+ * When the 60 days start for a row last confirmed before the rule existed: nobody could confirm it against a status
+ * that was not shown, so no row is retired before this day plus {@link UNCONFIRMED_RETIRE_AFTER_MS}.
+ */
+export const UNCONFIRMED_COUNTED_SINCE = Date.UTC(2026, 10, 30);
+
 /** Whether a row was brought back recently enough to be left alone ({@link RESTORED_PROTECTION_MS}). */
 export const recentlyRestored = (row: { restoredAt?: number | null }, now: number): boolean =>
     typeof row.restoredAt === "number" && now - row.restoredAt < RESTORED_PROTECTION_MS;
@@ -749,9 +755,10 @@ export const promotionToOp = (
 
 /**
  * Whether reflection retires a row as `unconfirmed`: mentioned once (one source, never backed again; never a stated row,
- * whose words are the person's, nor one whose count is unknown), not confirmed or touched by the person for
- * {@link UNCONFIRMED_RETIRE_AFTER_MS}, not pinned, and not brought back within {@link RESTORED_PROTECTION_MS}. A
- * bring-back or an edit sets `lastConfirmedAt`, so it starts the 60 days again.
+ * whose words are the person's, nor one whose count is unknown), not confirmed or written for
+ * {@link UNCONFIRMED_RETIRE_AFTER_MS} (counted from {@link UNCONFIRMED_COUNTED_SINCE} at the earliest), not pinned, and
+ * not brought back within {@link RESTORED_PROTECTION_MS}. Any write to the row starts the 60 days again: a bring-back
+ * or an edit sets `lastConfirmedAt`, an unpin sets `updatedAt`.
  */
 export const retiresUnconfirmed = (
     row: EvidenceStatusRow & { pinned?: boolean | null; restoredAt?: number | null; updatedAt?: number | null },
@@ -759,7 +766,7 @@ export const retiresUnconfirmed = (
 ): boolean =>
     row.pinned !== true &&
     !recentlyRestored(row, now) &&
-    now - lastConfirmedOf(row) >= UNCONFIRMED_RETIRE_AFTER_MS &&
+    now - Math.max(lastConfirmedOf(row), row.updatedAt ?? 0, UNCONFIRMED_COUNTED_SINCE) >= UNCONFIRMED_RETIRE_AFTER_MS &&
     evidenceStatusOf(row) === "mentionedOnce";
 
 /** Retirements of unconfirmed rows, re-checked by {@link retiresUnconfirmed} when applied. */

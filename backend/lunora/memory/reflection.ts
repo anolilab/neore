@@ -885,6 +885,11 @@ const reflectScope = async (
             }),
     ].slice(0, REFLECTION_LIMITS.maxDigestItems);
 
+    // A retirement is a supersession of a row by itself (decay, expiry or unconfirmed); count only those the write committed.
+    const retiredCount = [...retirementOps, ...writeOps].filter(
+        (op) => op.kind === "supersede" && op.byMemoryId === op.memoryId && superseded.has(op.memoryId),
+    ).length;
+
     return {
         applied: retirementApplied + result.applied,
         learned,
@@ -897,9 +902,7 @@ const reflectScope = async (
             merged: countAppliedMerges(plan.merges, committedOps),
             newMemories: learnedToday.length,
             promoted: result.promotedIds.filter((id) => id !== null).length,
-            // A retirement is a supersession of a row by itself (decay, expiry or unconfirmed); count only those the write committed.
-            retired: [...retirementOps, ...writeOps].filter((op) => op.kind === "supersede" && op.byMemoryId === op.memoryId && superseded.has(op.memoryId))
-                .length,
+            retired: retiredCount,
         },
         summary: redactDigestSummary(synthesis?.summary ?? "", REFLECTION_LIMITS.maxSummaryChars),
     };
