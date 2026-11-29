@@ -194,6 +194,11 @@ describe("the owner's learned procedures", () => {
         await expect(as(OWNER).mutation(archiveLearnedSkill as never, { id: locked } as never)).rejects.toMatchObject({ code: "CONFLICT" });
         expect(await rowOf(locked)).toMatchObject({ status: "active" });
 
+        // An unlocked one is refused as well: the archive keeps it, and nothing is left there to prune.
+        const unlocked = await procedure();
+
+        await expect(as(OWNER).mutation(archiveLearnedSkill as never, { id: unlocked } as never)).rejects.toMatchObject({ code: "CONFLICT" });
+
         const archived = await procedure({ archivedReason: "owner", status: "archived" });
 
         await expect(as(OWNER).mutation(updateLearnedSkill as never, { id: archived, steps: "x", title: "x", whenToUse: "x" } as never)).rejects.toMatchObject({

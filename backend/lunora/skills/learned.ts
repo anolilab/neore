@@ -153,8 +153,8 @@ export const activeInScope = async (ctx: Pick<MutationCtx, "db">, userId: string
         )
         .take(LEARNED_LIMITS.activePerScope + 1);
 
-/** Deletes the oldest archived procedures past `archivedPerUser`, never `spare` (the one just archived). */
-const pruneArchived = async (ctx: MutationCtx, userId: string, spare: Id<"learnedSkills">): Promise<void> => {
+/** Deletes the oldest archived procedures past `archivedPerUser`, never `spare` (one the owner just archived). */
+const pruneArchived = async (ctx: MutationCtx, userId: string, spare: Id<"learnedSkills"> | undefined): Promise<void> => {
     const archived = await ctx.db
         .query("learnedSkills")
         .withIndex("by_userId_status", (q) => q.eq("userId", userId).eq("status", "archived"))
@@ -176,10 +176,13 @@ const pruneArchived = async (ctx: MutationCtx, userId: string, spare: Id<"learne
     }
 };
 
-/** Archives a procedure (pushed out by the cap, or by its owner), then keeps the archive to its own cap. */
+/**
+ * Archives a procedure (pushed out by the cap, or by its owner), then keeps the archive to its own cap. One the owner
+ * archived is kept, so they can bring it back; one the cap pushed out may be the oldest, and then it goes at once.
+ */
 export const archiveLearnedRow = async (ctx: MutationCtx, row: Doc<"learnedSkills">, now: number, reason: "evicted" | "owner"): Promise<void> => {
     await ctx.db.patch("learnedSkills", row._id, { archivedReason: reason, status: "archived", updatedAt: now });
-    await pruneArchived(ctx, row.userId, row._id);
+    await pruneArchived(ctx, row.userId, reason === "owner" ? row._id : undefined);
 };
 
 /**

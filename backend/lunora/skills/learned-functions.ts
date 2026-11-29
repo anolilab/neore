@@ -133,16 +133,15 @@ export const archiveLearnedSkill = authMutation
             return null;
         }
 
-        // A locked procedure is never pruned, so locked ones may not fill the archive: past its cap of them, one is deleted first.
-        if (row.lockedAt !== undefined) {
-            const archived = await ctx.db
-                .query("learnedSkills")
-                .withIndex("by_userId_status", (q) => q.eq("userId", ctx.user.userId).eq("status", "archived"))
-                .take(LEARNED_LIMITS.archivedPerUser + 10);
+        // Locked procedures are never pruned, and the owner's archive keeps the row it archives: an archive holding its cap of
+        // locked ones takes no more from the owner until one is deleted.
+        const archived = await ctx.db
+            .query("learnedSkills")
+            .withIndex("by_userId_status", (q) => q.eq("userId", ctx.user.userId).eq("status", "archived"))
+            .take(LEARNED_LIMITS.archivedPerUser + 10);
 
-            if (archived.filter((candidate) => candidate.lockedAt !== undefined).length >= LEARNED_LIMITS.archivedPerUser) {
-                throw new LunoraError("CONFLICT", "The archive is full of procedures you edited: delete one before you archive this one");
-            }
+        if (archived.filter((candidate) => candidate.lockedAt !== undefined).length >= LEARNED_LIMITS.archivedPerUser) {
+            throw new LunoraError("CONFLICT", "The archive is full of procedures you edited: delete one before you archive another");
         }
 
         await archiveLearnedRow(ctx, row, ctx.now, "owner");

@@ -646,7 +646,7 @@ for a schema table that is neither policed nor listed:
 | `saas_usage_functions.deleteMyNotificationRule` | action | authAction | — | caller-scoped (ctx.user) | ok |
 | `saas_usage_functions.getMyUsage` | action | authAction | — | caller-scoped (ctx.user) | ok |
 | `saas_usage_functions.listMyNotificationRules` | action | authAction | — | caller-scoped (ctx.user) | ok |
-| `skills_learned_functions.archiveLearnedSkill` | mutation | authMutation + RL | learnedSkills | row.userId == caller (NOT_FOUND otherwise); archived as `owner`; the archive is pruned to its cap, never deleting a locked row or the one just archived; a locked row is refused (CONFLICT) once the archive holds its cap of locked rows | ok — new |
+| `skills_learned_functions.archiveLearnedSkill` | mutation | authMutation + RL | learnedSkills | row.userId == caller (NOT_FOUND otherwise); archived as `owner`; the archive is pruned to its cap, never deleting a locked row or the one just archived; refused (CONFLICT) once the archive holds its cap of locked rows | ok — new |
 | `skills_learned_functions.bringBackLearnedSkill` | mutation | authMutation + RL | learnedSkills | row.userId == caller (NOT_FOUND otherwise); re-scrubbed, refused when the text no longer passes; refused (CONFLICT) past the scope's or the user's active cap, nothing evicted | ok — new |
 | `skills_learned_functions.deleteLearnedSkill` | mutation | authMutation + RL | learnedSkills | row.userId == caller (NOT_FOUND otherwise) | ok — new |
 | `skills_learned_functions.listLearnedSkills` | query | authQuery | learnedSkills | caller's own rows by `userId` index, bounded by the caps; never returns the owner id or the source run | ok — new |

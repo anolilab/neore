@@ -15,8 +15,8 @@
       Luhn-valid card number) are redacted too; a near copy updates the most alike. The write re-reads both opt-ins (`off`).
 - **Owner procedures** (`learned-functions.ts`): list, edit, archive, bring back, delete, each NOT_FOUND on another user's row.
   An edit is scrubbed and locks the row (an admin acting as the owner sets `editedByImpersonator` instead). Only an active row is edited,
-  and an admin may not edit a locked one. Archiving spares the archived row from the prune, and a locked one is refused
-  once the archive holds its cap of locked rows. A bring-back past a cap is refused (CONFLICT) and evicts nothing.
+  and an admin may not edit a locked one. The owner's archive spares its row from the prune and is refused once
+  the archive holds its cap of locked rows; a row the cap evicts may be pruned at once. A bring-back past a cap is refused (CONFLICT) and evicts nothing.
 - Opt-in: `userSettings.learnedSkillsEnabled`, absent = off, and memory must be on too. Turning it off stops capture
   and keeps the rows. They are erased with the account (`gdpr.ts`) and exported (`collectLearnedSkillsForExport`).
 - **A bot's skill set** (`bots/skill-selection.ts`) is applied by `resolveSkillsForRun`; the rules are in
