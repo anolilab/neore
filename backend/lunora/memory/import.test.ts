@@ -161,7 +161,9 @@ describe("importing another assistant's memory", () => {
         await harness.run(async (ctx: any) => {
             await ctx.db.insert("memories", { memory: "The user lives in Berlin near the river with a garden and bikes", type: "context", userId: USER });
         });
-        generateText.mockResolvedValueOnce({ output: { keep: [{ line: 1, type: "identity" }] } }).mockResolvedValueOnce({ output: { action: "ADD" } });
+        generateText
+            .mockResolvedValueOnce({ output: { keep: [{ line: 1, sensitive: false, type: "identity" }] } })
+            .mockResolvedValueOnce({ output: { action: "ADD" } });
 
         await harness.action(async (ctx: any) => await labelImportedText(ctx, USER, "The user is a nurse in Hamburg"));
         await save([{ memory: "The user lives in Berlin near the river with a garden and bikes daily", type: "context" }]);

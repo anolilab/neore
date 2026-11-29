@@ -95,7 +95,7 @@ describe("memory import procedures", () => {
     it("previews and saves through the declared output shapes", async () => {
         expect.assertions(2);
 
-        generateText.mockResolvedValue({ output: { keep: [{ line: 1, type: "identity" }] } });
+        generateText.mockResolvedValue({ output: { keep: [{ line: 1, sensitive: false, type: "identity" }] } });
 
         await expect(call(previewMemoryImport, { text: `- ${FACT.memory}\nHere is what I know` })).resolves.toStrictEqual({
             cut: 0,
@@ -103,6 +103,15 @@ describe("memory import procedures", () => {
             facts: [FACT],
         });
         await expect(call(saveImportedMemories, { app: "claude", facts: [FACT] })).resolves.toStrictEqual({ added: 1, alreadyKnown: 0, updated: 0 });
+    });
+
+    it("fails the preview, never offers an empty one, when the labelling answer does not fit its schema", async () => {
+        expect.assertions(1);
+
+        // What the SDK throws for an answer that leaves out a required field, such as `sensitive`.
+        generateText.mockRejectedValue(new Error("No object generated: response did not match schema."));
+
+        await expect(call(previewMemoryImport, { text: FACT.memory })).rejects.toThrow("did not match schema");
     });
 
     it("refuses a paste or a fact list past its bound before any model call", async () => {
@@ -140,7 +149,7 @@ describe("memory import procedures", () => {
                         keep: [...prompt.matchAll(LABEL_LINE_RE)]
                             .filter((match) => !dropped?.test(match[2] ?? ""))
                             .map((match) => {
-                                return { line: Number(match[1]), type: "context" };
+                                return { line: Number(match[1]), sensitive: false, type: "context" };
                             }),
                     },
                 };
@@ -166,6 +175,25 @@ describe("memory import procedures", () => {
             await expect(stored()).resolves.toStrictEqual(["The user likes green tea"]);
             expect(generateText).toHaveBeenCalledTimes(1);
             expect(generateText.mock.calls[0]?.[0]).toMatchObject({ system: expect.stringContaining("medical diagnoses") });
+        });
+
+        it("drops a file line the labelling model keeps but marks sensitive, and counts it", async () => {
+            expect.assertions(2);
+
+            generateText.mockResolvedValue({
+                output: {
+                    keep: [
+                        { line: 1, sensitive: true, type: "context" },
+                        { line: 2, sensitive: false, type: "preference" },
+                    ],
+                },
+            });
+
+            await expect(call(importMemoryFile, { content: "The user takes a daily pill\nThe user likes green tea", format: "text" })).resolves.toMatchObject({
+                imported: 1,
+                invalid: 1,
+            });
+            await expect(stored()).resolves.toStrictEqual(["The user likes green tea"]);
         });
 
         it("drops a sensitive JSON item and keeps the type the file names for the rest", async () => {

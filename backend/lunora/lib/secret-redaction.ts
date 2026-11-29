@@ -669,18 +669,188 @@ export const redactSecrets = (text: string): string => {
         });
 };
 
-/** A quoted value that spans lines after a secret's name: `DB_PASSWORD="alpha⏎beta"`. */
-const MULTILINE_ASSIGNED = new RegExp(
-    String.raw`(?<name>\b${SECRET_NAME}["']?[^\S\n]*[:=][^\S\n]*)(?<value>"(?:[^"\\\s]|\\\S|\r?\n){0,1000}"(?![^\s,.;:)\]}]))`,
+/**
+ * The quotes that open a value, each with the characters that may close it: the ASCII pair, and the typographic pairs
+ * of English (`“…”`, `‘…’`, or written with the opening shape twice), French and German guillemets (`«…»`, `»…«`) and
+ * German or Polish (`„…“`, `„…”`, `‚…‘`, `‚…’`).
+ */
+const QUOTE_CLOSERS: ReadonlyMap<string, string> = new Map([
+    ["'", "'"],
+    ['"', '"'],
+    ["‘", "’‘"],
+    ["‚", "‘’"],
+    ["“", "”“"],
+    ["„", "“”"],
+    ["«", "»"],
+    ["»", "«"],
+]);
+
+/**
+ * A secret's word, as a name ends in it: `passwordless` and `max_tokens` do not. No left boundary and no cap on what
+ * comes before (`DB_PASSWORD`, or forty characters and more before `_password`): the word and the separator after it
+ * make a label.
+ */
+const CONTINUING_LABEL_WORDS = `passw(?:or)?d|pwd|passphrase|secret|token|(?:api|access|private|secret)[ _-]?key|authorization|credentials?`;
+
+/**
+ * A secret's label whose value may go on to the next line, for the paste's redaction and the file import's refusal:
+ * `DB_PASSWORD=`, `api key:`, `"token":`, or prose before a quote (`my password is "…`). A suffix set off by `_` or `-`
+ * (`DB_PASSWORD_PROD`) is let through, capped at 40 characters, so a line of `passwordpassword…` with no separator
+ * costs a bounded read at each word.
+ */
+export const CONTINUING_LABEL = new RegExp(
+    String.raw`(?:${CONTINUING_LABEL_WORDS})(?:[_-][\w-]{0,40})?(?:["']?[^\S\n]*[:=]|[^\S\n]+(?:is|was)(?=[^\S\n]*[${[...QUOTE_CLOSERS.keys()].join("")}]))[^\S\n]*`,
     "giu",
 );
 
+/** What the label test reads past: emphasis (`**`, `__`, code ticks) and invisible format characters (`pass\u200Bword`). */
+const EMPHASIS_AND_INVISIBLE = /__|[*`\p{Cf}]/gu;
+
+/** `text` without what the global `pattern` matches, and for each code unit kept, its index in `text`. */
+export const readingWithout = (text: string, pattern: RegExp): { at: number[]; view: string } => {
+    const at: number[] = [];
+    let last = 0;
+
+    for (const match of text.matchAll(pattern)) {
+        for (let index = last; index < match.index; index += 1) {
+            at.push(index);
+        }
+
+        last = match.index + match[0].length;
+    }
+
+    for (let index = last; index < text.length; index += 1) {
+        at.push(index);
+    }
+
+    return { at, view: at.map((index) => text[index]).join("") };
+};
+
+/** Most quoted values one label line is read for; a line with more is read as holding an unclosed one. */
+const MAX_LINE_VALUES = 32;
+
 /**
- * `text` with each quoted secret value that spans lines redacted, for a caller that reads `text` line by line next:
- * split first, a value's later lines would read as ordinary text.
+ * Whether a labelled quoted value on `line` stays open at its end. Each label's opening quote opens a value of its own
+ * and belongs to that value alone, so a second label's opening quote never reads as the first one's close. A value
+ * closes at the first of its closers after it (`“guest” (ask the host)`), and once closed no later quote reopens it
+ * (`'guest' at the user's flat`); only a new label opens a new value. A doubled apostrophe in a single-quoted value is
+ * a literal one, as YAML writes it, and a backslash escapes the character after it.
  */
-export const redactMultilineSecrets = (text: string): string =>
-    text.replaceAll(MULTILINE_ASSIGNED, (match: string, name: string, value: string) => (value.includes("\n") ? `${name}${REDACTED}` : match));
+const holdsUnclosedValue = (line: string, opening: ReadonlyArray<number>): boolean => {
+    if (opening.length > MAX_LINE_VALUES) {
+        return true;
+    }
+
+    const open: string[] = [];
+    const opens = new Set(opening);
+
+    for (let index = 0; index < line.length; index += 1) {
+        const char = line[index] as string;
+
+        if (char === "\\" || (char === "'" && line[index + 1] === "'" && open.includes("'"))) {
+            index += 1;
+        } else if (opens.has(index)) {
+            open.push(QUOTE_CLOSERS.get(char) ?? "");
+        } else {
+            const closed = open.findIndex((closers) => closers.includes(char));
+
+            if (closed !== -1) {
+                open.splice(closed, 1);
+            }
+        }
+    }
+
+    return open.length > 0;
+};
+
+type ContinuingValue = { empty: boolean; start: number };
+
+/** Invisible format characters: a line of only these and whitespace is blank. */
+const INVISIBLE = /\p{Cf}/gu;
+
+/**
+ * Whether what follows a label, which the emphasis-free reading shows as empty, is a masked value (`********`): stars
+ * alone, unless two or three of them close emphasis opened before it (`**DB_PASSWORD=**`).
+ */
+const STARS = /^\*+$/u;
+
+const isMask = (rest: string, before: string): boolean => STARS.test(rest) && (rest.length > 3 || !before.includes("*"));
+
+/**
+ * Where the value of a secret label on `line` starts (an index into `line`), when a value does not end on the line: a
+ * labelled quoted value is left open ({@link holdsUnclosedValue}), or nothing follows the last label (`empty`). Labels
+ * and quotes are read on `reading`, the line without emphasis and invisible characters by default, so `DB_PASS**WORD=`
+ * is a label; whether a value is empty is read on the line itself, so a masked one (`DB_PASSWORD=********`) is not.
+ * The value starts at the first quoted one, removing more, or else at the empty one.
+ */
+export const continuingValue = (line: string, reading = readingWithout(line, EMPHASIS_AND_INVISIBLE)): ContinuingValue | undefined => {
+    const { at, view } = reading;
+    const starts = [...view.matchAll(CONTINUING_LABEL)].map((match) => match.index + match[0].length);
+    const opening = starts.filter((start) => QUOTE_CLOSERS.has(view[start] ?? ""));
+
+    if (opening.length > 0 && holdsUnclosedValue(view, opening)) {
+        return { empty: false, start: at[opening[0] as number] ?? line.length };
+    }
+
+    const last = starts.at(-1);
+
+    if (last === undefined || view.slice(last).trim() !== "") {
+        return undefined;
+    }
+
+    const end = last === 0 ? 0 : (at[last - 1] as number) + 1;
+
+    return isMask(line.slice(end).replaceAll(INVISIBLE, "").trim(), line.slice(0, end)) ? undefined : { empty: true, start: at[last] ?? line.length };
+};
+
+/** Whether a line ends a continuing value: whitespace and invisible characters only. A Markdown rule (`***`) is text. */
+const isBlank = (line: string | undefined): boolean => line?.replaceAll(INVISIBLE, "").trim() === "";
+
+/**
+ * The index of the last line a continuing value takes, from `from` on: every line up to the next blank one. No quote
+ * is read past the label's line, so no shape of quotes inside the value can end it early. An empty value first skips
+ * the blank lines before it, so its value is never the blank line itself.
+ */
+const valueEnd = (lines: ReadonlyArray<string>, from: number, empty: boolean): number => {
+    let index = from;
+
+    while (empty && index < lines.length && isBlank(lines[index])) {
+        index += 1;
+    }
+
+    while (index < lines.length && !isBlank(lines[index])) {
+        index += 1;
+    }
+
+    return index - 1;
+};
+
+/**
+ * `lines` with each secret value that goes on past its label's line redacted, for a caller that reads them one by one:
+ * read alone, a value's later lines would be ordinary text. The label's line keeps what comes before the value, as
+ * written, and ends in the marker; the value's later lines are removed. Where the value's end is unclear this removes
+ * more, never less. A line with no such label is returned as it is.
+ */
+export const redactMultilineSecrets = (lines: ReadonlyArray<string>): string[] => {
+    const kept: string[] = [];
+    let index = 0;
+
+    while (index < lines.length) {
+        const line = lines[index] as string;
+        const value = continuingValue(line);
+
+        if (value === undefined) {
+            kept.push(line);
+        } else {
+            kept.push(`${line.slice(0, value.start)}${REDACTED}`);
+            index = valueEnd(lines, index + 1, value.empty);
+        }
+
+        index += 1;
+    }
+
+    return kept;
+};
 
 /** True when `text` holds a value `redactSecrets` would remove. */
 export const containsSecret = (text: string): boolean => redactSecrets(text) !== text;

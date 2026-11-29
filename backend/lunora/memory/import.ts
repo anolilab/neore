@@ -8,7 +8,6 @@
  */
 import { generateText, Output } from "ai";
 import { LunoraError, v } from "lunorash/server";
-import z from "zod/v4";
 
 import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
@@ -40,6 +39,7 @@ import {
 import {
     applyImportLabels,
     buildImportLabelPrompt,
+    importLabelSchema,
     IMPORT_LABEL_SYSTEM_PROMPT,
     IMPORTED_CONFIDENCE,
     cleanImportLine,
@@ -55,6 +55,8 @@ import {
     isLongEnoughFact,
     type ImportApp,
     type ImportedFact,
+    type ImportLabel,
+    keptLabelTypes,
     looksSensitive,
     sanitizeImportedFacts,
     splitImportedText,
@@ -62,7 +64,7 @@ import {
 } from "./import-logic";
 import { logRedaction, redactMemoryText } from "./redact";
 import { REFLECTION_LIMITS } from "./reflection-logic";
-import { MEMORY_TYPES, type MemoryType, vMemoryType } from "./taxonomy";
+import { vMemoryType } from "./taxonomy";
 
 /**
  * Existing memories the near-match dedup reads (`getActiveMemoriesForUser`: by type, then
@@ -382,21 +384,16 @@ export const labelImportedText = async (ctx: ActionCtx, userId: string, text: st
 /**
  * The labelling model's answer for the lines: the numbered lines it keeps, each with a type. It is the rule that drops
  * what is not a durable fact about the person, and sensitive personal information such as a medical diagnosis
- * (`IMPORT_LABEL_SYSTEM_PROMPT`). One model call; fails closed when no model is allowed.
+ * (`IMPORT_LABEL_SYSTEM_PROMPT`); a kept line it marks `sensitive` (about the person's health, in any language) is
+ * dropped by `keptLabelTypes`, for a paste and a file alike. One model call; fails closed when no model is allowed.
  */
-const askImportLabels = async (ctx: ActionCtx, userId: string, lines: ReadonlyArray<string>): Promise<ReadonlyArray<{ line: number; type: MemoryType }>> => {
+const askImportLabels = async (ctx: ActionCtx, userId: string, lines: ReadonlyArray<string>): Promise<ReadonlyArray<ImportLabel>> => {
     const model = await getUtilityModelForUser(ctx, gatewayFetch(ctx), { userId });
     const { output } = await generateText({
         // One short label per kept line, at most `IMPORT_MAX_FACTS` of them.
         maxOutputTokens: LABEL_MAX_OUTPUT_TOKENS,
         model,
-        output: Output.object({
-            schema: z.object({
-                // A repeated or out-of-range line number is dropped by `applyImportLabels`, not a reason to refuse the whole
-                // answer; the output cap bounds the list.
-                keep: z.array(z.object({ line: z.int(), type: z.enum(MEMORY_TYPES) })),
-            }),
-        }),
+        output: Output.object({ schema: importLabelSchema }),
         prompt: buildImportLabelPrompt(lines),
         providerOptions: lowReasoningUtilityOptions(model),
         system: IMPORT_LABEL_SYSTEM_PROMPT,
@@ -416,7 +413,7 @@ export const keepLabelledEntries = async (ctx: ActionCtx, userId: string, entrie
         userId,
         entries.map(({ memory }) => memory),
     );
-    const kept = new Set(labels.map(({ line }) => line));
+    const kept = keptLabelTypes(labels);
 
     return entries.filter((_, index) => kept.has(index + 1));
 };

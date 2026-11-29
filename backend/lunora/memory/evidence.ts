@@ -121,11 +121,23 @@ const HEALTH_PATTERNS: ReadonlyArray<RegExp> = [
 ];
 
 /**
- * Whether the text names a health condition, a diagnosis or a treatment. Both readings, as `looksSecret` reads them: an
- * invisible character inside a word (`dia\u200Bbetes`) hides it until dropped.
+ * Hyphens, dashes, connectors and the middle dots that join a word (`di-abetes`, `di_abetes`, `dia·betes`) between two
+ * letters: dropped for a third reading. Not a full stop, which joins two words in a name (`habit.is`, `node.js`), and
+ * only inside a word, so a word on either side of a space or at an edge is never joined to another.
  */
-export const mentionsHealth = (text: string): boolean =>
-    [text, text.replaceAll(INVISIBLE_RE, "")].some((reading) => HEALTH_PATTERNS.some((pattern) => pattern.test(reading.normalize("NFKC"))));
+const IN_WORD_JOINER_RE = /(?<=\p{L})[\p{Pd}\p{Pc}\u{B7}\u{2027}]+(?=\p{L})/gu;
+
+/**
+ * Whether the text names a health condition, a diagnosis or a treatment. Three readings: as written; with invisible
+ * characters dropped, as `looksSecret` reads it (`dia\u200Bbetes`); and with joiners inside a word dropped too
+ * (`di-abetes`). The last only adds matches where the joined word is a health word: `anti-aging` reads `antiaging`.
+ */
+export const mentionsHealth = (text: string): boolean => {
+    const visible = text.replaceAll(INVISIBLE_RE, "").normalize("NFKC");
+    const readings = [text.normalize("NFKC"), visible, visible.replaceAll(IN_WORD_JOINER_RE, "")];
+
+    return readings.some((reading) => HEALTH_PATTERNS.some((pattern) => pattern.test(reading)));
+};
 
 // `%` stays inside a token: a percent-encoded token (`%2F`) is one token, not pieces too short to read as a key.
 const TOKEN_SPLIT_RE = /[^\w+/=%-]+/u;

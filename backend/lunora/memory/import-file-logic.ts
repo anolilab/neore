@@ -11,6 +11,7 @@
  * JSON: an array whose items are strings, or objects with a text field (`content`, `text` or `memory`) and an
  * optional `type`. Any other top-level shape is refused; an item of another shape is counted as invalid.
  */
+import { CONTINUING_LABEL, continuingValue, readingWithout } from "../lib/secret-redaction";
 import {
     capImportText,
     IMPORT_MAX_FACT_CHARS,
@@ -138,19 +139,6 @@ export const toBatches = <T>(items: ReadonlyArray<T>, size: number): T[][] => {
     return batches;
 };
 
-/**
- * A secret's word, an optional suffix, and its separator: `password=`, `DB_PASSWORD_PROD :`, `"token":`. Run on
- * {@link detectionView} (lower case, no emphasis), so it has no `i` flag, no left boundary and no cap on the name in
- * front of the word (`DB_PASSWORD`, or forty characters and more before `_password`): matching the word and the
- * separator is what makes that name irrelevant. The word ends the identifier, as in the shared redactor (a name that
- * ends in a secret's word, not one that only contains it): `passwordless:` and `max_tokens:` are not labels. Only a
- * suffix set off by `_` or `-` (`_PROD`, the closing `__` of `__DB_PASSWORD__`) is let through, and it is capped at 40
- * characters, so a line of `passwordpassword…` with no separator costs a bounded read at each word, never a rescan of
- * the rest of the line.
- */
-const SECRET_LABEL_WORDS = `passw(?:or)?d|pwd|passphrase|secret|token|(?:api|access|private|secret)[ _-]?key|authorization|credentials?`;
-const SECRET_LABEL = new RegExp(String.raw`(?:${SECRET_LABEL_WORDS})(?:[_-][\w-]{0,40})?["']?[^\S\n]*[:=]`, "gu");
-
 /** What the label test ignores apart from tags: emphasis (`**`, `__`, code ticks) and invisible format characters (`Cf`: zero-width spaces and joiners, soft hyphens). */
 const EMPHASIS_AND_INVISIBLE_RE = /__|[*`\p{Cf}]/gu;
 
@@ -178,47 +166,14 @@ const carriesSecretLabel = (line: string): boolean => {
     const withTags = emphasisFreeView(line);
 
     return [withTags, withTags.replaceAll(DATA_TAG_MARKER_RE, "")].some((view) => {
-        SECRET_LABEL.lastIndex = 0;
+        CONTINUING_LABEL.lastIndex = 0;
 
-        const found = SECRET_LABEL.test(view);
+        const found = CONTINUING_LABEL.test(view);
 
-        SECRET_LABEL.lastIndex = 0;
+        CONTINUING_LABEL.lastIndex = 0;
 
         return found;
     });
-};
-
-/**
- * The quotes that open a value, each with the characters that may close it: the ASCII pair, and the typographic pairs
- * of English (`“…”`, `‘…’`), French (`«…»`) and German or Polish (`„…“`, `„…”`, `‚…‘`, `‚…’`).
- */
-const QUOTE_CLOSERS: ReadonlyMap<string, string> = new Map([
-    ["'", "'"],
-    ['"', '"'],
-    ["‘", "’"],
-    ["‚", "‘’"],
-    ["“", "”"],
-    ["„", "“”"],
-    ["«", "»"],
-]);
-
-/**
- * Where a value opened at `from` is closed on this line by one of the characters `closers` (the index after it), or `-1`.
- * In a single-quoted value (`closers` is `'`) YAML writes a literal apostrophe as `''`, so a doubled one is read as part
- * of the value and the scan goes on. One forward pass.
- */
-const closingQuoteOnLine = (line: string, from: number, closers: string): number => {
-    for (let index = from; index < line.length; index += 1) {
-        const char = line[index] as string;
-
-        if (char === "\\" || (closers === "'" && char === "'" && line[index + 1] === "'")) {
-            index += 1;
-        } else if (closers.includes(char)) {
-            return index + 1;
-        }
-    }
-
-    return -1;
 };
 
 /** True when the line ends in an unescaped backslash: an odd run of them, ignoring trailing whitespace. One scan from the end. */
@@ -258,45 +213,31 @@ const startsBlockScalar = (line: string, start: number): boolean => {
 };
 
 /**
- * True when one line names a secret (`DB_PASSWORD=`, `api_token:`) and its value does not end on that line: nothing
- * follows the `=` or `:`, a quote opened right after it has no matching one later on the line, the value is only a YAML
- * block header (`DB_PASSWORD: |`, `>-`), or the line ends in an unescaped backslash (a line continuation). Such a value
- * goes on to the next line, and the redaction reads one line at a time, so its continuation would be read as a memory.
- * The file is refused rather than guessing where the value ends. A label inside a quoted value already read is skipped.
+ * True when one line names a secret (`DB_PASSWORD=`, `api_token:`, `my password is "`) and its value does not end on
+ * that line: the paste's {@link continuingValue} reads one there (nothing after the label, or a labelled quoted value
+ * not closed on the line), the value is only a YAML block header (`DB_PASSWORD: |`, `>-`), or the line ends in
+ * an unescaped backslash (a line continuation). Such a value goes on to the next line, and the redaction reads one line
+ * at a time, so its continuation would be read as a memory. The file is refused rather than guessing where it ends.
+ * The label rule is the paste's ({@link CONTINUING_LABEL}), read on {@link detectionView}.
  */
 const secretContinues = (raw: string): boolean => {
     const line = detectionView(raw);
+    // The same reading as `detectionView`, each character mapped back to `raw`, so a masked value is read on `raw`.
+    const visible = readingWithout(raw, EMPHASIS_AND_INVISIBLE_RE);
+    const untagged = readingWithout(visible.view, DATA_TAG_MARKER_RE);
+
+    if (continuingValue(raw, { at: untagged.at.map((index) => visible.at[index] as number), view: untagged.view }) !== undefined) {
+        return true;
+    }
+
     let named = false;
-    let readUntil = 0;
 
-    for (const match of line.matchAll(SECRET_LABEL)) {
-        if (match.index < readUntil) {
-            continue;
-        }
-
-        let start = match.index + match[0].length;
-
-        while (start < line.length && line[start]?.trim() === "") {
-            start += 1;
-        }
-
-        if (start === line.length) {
-            return true;
-        }
-
-        const closers = QUOTE_CLOSERS.get(line[start] as string);
-
-        if (closers !== undefined) {
-            readUntil = closingQuoteOnLine(line, start + 1, closers);
-
-            if (readUntil === -1) {
-                return true;
-            }
-        } else if (startsBlockScalar(line, start)) {
-            return true;
-        }
-
+    for (const match of line.matchAll(CONTINUING_LABEL)) {
         named = true;
+
+        if (startsBlockScalar(line, match.index + match[0].length)) {
+            return true;
+        }
     }
 
     return named && endsInLineContinuation(line);
