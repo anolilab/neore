@@ -758,13 +758,28 @@ export interface MemoryRerankScore {
 
 /**
  * Whether `scores` give one finite score to every row of `count`, each index once: anything less is no answer, since a
- * partial one would hand its first scored row the reranker's top rank over rows it never saw.
+ * partial one would hand its first scored row the reranker's top rank over rows it never saw. Each entry is read as
+ * the gateway's untrusted answer: one that is not an object is no answer either.
  */
-const scoresEveryRow = (scores: ReadonlyArray<MemoryRerankScore>, count: number): boolean => {
+const scoresEveryRow = (scores: ReadonlyArray<unknown>, count: number): boolean => {
     const seen = new Set<number>();
 
-    for (const { index, score } of scores) {
-        if (!Number.isSafeInteger(index) || index < 0 || index >= count || seen.has(index) || !Number.isFinite(score)) {
+    for (const entry of scores) {
+        if (typeof entry !== "object" || entry === null) {
+            return false;
+        }
+
+        const { index, score } = entry as Partial<Record<keyof MemoryRerankScore, unknown>>;
+
+        if (
+            typeof index !== "number" ||
+            !Number.isSafeInteger(index) ||
+            index < 0 ||
+            index >= count ||
+            seen.has(index) ||
+            typeof score !== "number" ||
+            !Number.isFinite(score)
+        ) {
             return false;
         }
 

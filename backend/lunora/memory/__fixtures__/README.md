@@ -20,7 +20,8 @@ synthetic; there are no real people and nothing comes from a public benchmark.
 - `retrieval-eval.json` — the fixture the test reads.
 - `retrieval-eval-rerank.json` — the reranker's score for each question and each row retrieval sends it, written by
   `score-reranker.mjs` (the production model, `bge-reranker-base`, as its fp32 ONNX export, run locally; the recipe is at
-  the top of the script). A question whose candidates changed since is answered as a failed reranker is: in the scored
+  the top of the script), each question trimmed and lowercased as injection sends it (`agent-run.ts` keys its retrieval
+  cache on that text). A question whose candidates changed since is answered as a failed reranker is: in the scored
   order. Regenerate it after a change to what reaches the reranker.
 
 ## What is in it
@@ -149,17 +150,18 @@ candidates as `MEMORY_EVAL_RERANK`):
 
 | Slice    | Recall@8 (tags) | NDCG@8 (tags) | Recall@8 (bge-m3) | NDCG@8 (bge-m3) |
 | -------- | --------------- | ------------- | ----------------- | --------------- |
-| overall  | 0.957 → 0.947   | 0.853 → 0.883 | 0.837 → 0.917     | 0.676 → 0.766   |
-| single   | 0.940 → 0.920   | 0.822 → 0.845 | 0.760 → 0.880     | 0.563 → 0.654   |
-| multi    | 0.883 → 0.867   | 0.725 → 0.766 | 0.650 → 0.783     | 0.470 → 0.633   |
-| update   | 1.000 → 1.000   | 0.776 → 0.876 | 0.900 → 1.000     | 0.529 → 0.735   |
-| german   | 0.900 → 0.900   | 0.758 → 0.762 | 0.733 → 0.767     | 0.497 → 0.534   |
+| overall  | 0.957 → 0.947   | 0.853 → 0.885 | 0.837 → 0.920     | 0.676 → 0.772   |
+| single   | 0.940 → 0.920   | 0.822 → 0.853 | 0.760 → 0.880     | 0.563 → 0.669   |
+| multi    | 0.883 → 0.867   | 0.725 → 0.764 | 0.650 → 0.800     | 0.470 → 0.630   |
+| update   | 1.000 → 1.000   | 0.776 → 0.876 | 0.900 → 1.000     | 0.529 → 0.746   |
+| german   | 0.900 → 0.900   | 0.758 → 0.743 | 0.733 → 0.733     | 0.497 → 0.520   |
 | temporal | 1.000 → 1.000   | 1.000 → 1.000 | 1.000 → 1.000     | 0.951 → 0.951   |
 
 Every abstain rate is unchanged by construction: the reranker sees only rows that are injected either way. Reranking a
 question that names a time took temporal NDCG@8 from 1.000 to 0.765 (it reads no dates, and buried the asked month's
 event), so those keep the scored order. With tags, one `single` question loses its row ("what was my last ride like":
-a low-signal row of the topic scores higher) and one `multi` question its second fact. The `german` questions (30, a
+a low-signal row of the topic scores higher) and one `multi` question its second fact, and the `german` questions order a little worse (NDCG@8 −0.015, better with real
+vectors). The `german` questions (30, a
 `single` question asked in German of a fact stored in English) are reported on their own. With real vectors the
 relevance floor gates far less than with tags (abstain rate 0.167): the tags decide the floors, real vectors only check
 a change's direction.

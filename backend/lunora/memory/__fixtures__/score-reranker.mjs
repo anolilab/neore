@@ -24,7 +24,7 @@ for (const [id, { docs, query }] of Object.entries(dump)) {
         { padding: true, text_pair: docs.map((doc) => doc.text), truncation: true },
     );
     const { logits } = await model(inputs);
-    scored[id] = Object.fromEntries(logits.tolist().map(([score], k) => [docs[k].id, Math.round(score * 1000) / 1000]));
+    scored[id] = Object.fromEntries(logits.tolist().map(([score], k) => [docs[k].id, Math.round(score * 10_000) / 10_000]));
 }
 
 writeFileSync(out, `${JSON.stringify(scored)}\n`);

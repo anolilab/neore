@@ -232,7 +232,8 @@ const run = (query: FixtureQuery, vectors = true, time = true, rerank = true): {
             docs: pool.map((m) => {
                 return { id: m.memoryId, text: m.memory };
             }),
-            query: query.text,
+            // As injection sends it: `agent-run.ts` trims and lowercases the search text, its retrieval cache key.
+            query: query.text.trim().toLowerCase(),
         };
     }
 
@@ -325,20 +326,21 @@ const BASELINE: Record<"datedPhrases" | "german" | "overall" | Category, Floor> 
     // retrieval at all is `agent-run.load-context.test.ts`.
     datedPhrases: { inWindow: 1, ndcgAt8: 0.993, offTopicRate: 0.75, recallAt8: 1 },
     exact: { inWindow: 1, ndcgAt8: 1, offTopicRate: 0.048, recallAt8: 1 },
-    // 0.758 NDCG@8 without the reranker, which reads the German question beside the English row.
-    german: { inWindow: 1, ndcgAt8: 0.762, offTopicRate: 0.882, recallAt8: 0.9 },
+    // 0.758 NDCG@8 without the reranker, which reads the German question beside the English row (0.520 from 0.497 with
+    // real vectors).
+    german: { inWindow: 1, ndcgAt8: 0.743, offTopicRate: 0.882, recallAt8: 0.9 },
     // 0.500 / 0.500 / 0.750 (Recall@8, NDCG@8, abstain rate) before these formats were identifiers.
     identifier: { abstainRate: 1, inWindow: 1, ndcgAt8: 1, offTopicRate: 0, recallAt8: 1 },
     // 0.725 / 0.883 (NDCG@8, Recall@8) without the reranker: it orders the two facts higher, and in one question puts a
     // third row of the topic above the second fact, out of the 8.
-    multi: { inWindow: 1, ndcgAt8: 0.766, offTopicRate: 0.775, recallAt8: 0.867 },
+    multi: { inWindow: 1, ndcgAt8: 0.764, offTopicRate: 0.775, recallAt8: 0.867 },
     // Abstain rate 0.933: a bare number is no identifier, so "is parcel 52690 mine" is answered with the user's own
     // parcel note (ends in 77314) instead of nothing.
     // NDCG@8 0.853 and Recall@8 0.957 without the reranker (`rerankMemories`), which trades one `single` question's row and
     // one `multi` row out of the 8 for a better order: with real vectors (README) it gains in both.
-    overall: { abstainPrecision: 1, abstainRate: 0.933, inWindow: 1, ndcgAt8: 0.883, offTopicRate: 0.838, recallAt8: 0.947 },
+    overall: { abstainPrecision: 1, abstainRate: 0.933, inWindow: 1, ndcgAt8: 0.885, offTopicRate: 0.838, recallAt8: 0.947 },
     // 0.822 / 0.940 without the reranker; "what was my last ride like" loses its row to a low-signal row of the topic.
-    single: { inWindow: 1, ndcgAt8: 0.845, offTopicRate: 0.883, recallAt8: 0.92 },
+    single: { inWindow: 1, ndcgAt8: 0.853, offTopicRate: 0.883, recallAt8: 0.92 },
     // NDCG@8 0.715 before the asked time was read: the month's event now ranks first.
     temporal: { inWindow: 1, ndcgAt8: 1, offTopicRate: 0.872, recallAt8: 1 },
     // 0.776 without the reranker: the newest statement now ranks above the older one more often.
@@ -573,12 +575,13 @@ describe("memory retrieval eval", () => {
                 ]),
             ),
         );
-        // Measured 0.853 → 0.883 overall; the floors gate the numbers, here the step only has to order better than without it.
-        expect(results.overall!.ndcgAt8!).toBeGreaterThan(before.overall!.ndcgAt8!);
 
         if (process.env["MEMORY_EVAL_RERANK_DUMP"]) {
             writeFileSync(process.env["MEMORY_EVAL_RERANK_DUMP"], JSON.stringify(rerankDump));
         }
+
+        // Measured 0.853 → 0.885 overall; the floors gate the numbers, here the step only has to order better than without it.
+        expect(results.overall!.ndcgAt8!).toBeGreaterThan(before.overall!.ndcgAt8!);
     });
 
     it("still finds a memory by its words when no vector search ran", () => {

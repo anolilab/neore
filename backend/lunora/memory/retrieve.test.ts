@@ -478,7 +478,19 @@ describe("reranker", () => {
             }),
         );
         expect(await retrieve({ searchText: "what rows do I have" })).toEqual(scored);
-        expect(gateway).toHaveBeenCalledTimes(4);
+
+        gateway.mockImplementation(async () =>
+            Response.json({
+                results: [
+                    null,
+                    ...rows.slice(1).map((_, index) => {
+                        return { index: index + 1, score: 1 };
+                    }),
+                ],
+            }),
+        );
+        expect(await retrieve({ searchText: "what rows do I have" })).toEqual(scored);
+        expect(gateway).toHaveBeenCalledTimes(5);
     });
 
     it("is not asked for a search, a question naming a time, a long prompt, a provider the rules exclude or 8 rows", async () => {
