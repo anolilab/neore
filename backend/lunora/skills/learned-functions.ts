@@ -188,13 +188,17 @@ export const bringBackLearnedSkill = authMutation
         return null;
     });
 
-/** The owner deletes a procedure for good. */
+/** The owner deletes a procedure for good. An admin acting as the owner may not delete one the owner locked, as with an edit. */
 export const deleteLearnedSkill = authMutation
     .use(rateLimit("skills/delete"))
     .input({ id: v.string().max(MAX_LENGTH.id) })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
         const row = await requireOwnLearned(ctx, args.id, ctx.user.userId);
+
+        if (ctx.user.impersonatedBy && row.lockedAt !== undefined) {
+            throw new LunoraError("FORBIDDEN", "A procedure its owner edited can't be deleted while impersonating");
+        }
 
         await ctx.db.delete("learnedSkills", row._id);
 

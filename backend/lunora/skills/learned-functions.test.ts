@@ -230,6 +230,14 @@ describe("the owner's learned procedures", () => {
         expect(own.lockedAt).toBeLessThanOrEqual(Date.now());
     });
 
+    it("refuse an admin's delete of a procedure the owner locked", async () => {
+        const locked = await procedure({ lockedAt: 1 });
+
+        state.by = "admin-1";
+        await expect(as(OWNER).mutation(deleteLearnedSkill as never, { id: locked } as never)).rejects.toThrow("while impersonating");
+        expect(await rowOf(locked)).not.toBeNull();
+    });
+
     it("delete for good", async () => {
         const id = await procedure();
 
