@@ -1812,6 +1812,9 @@ export const schema = defineSchema({
         memory: v.string(),
         // Pinned by the user: nightly reflection never decays, retires or merges it away.
         pinned: v.optional(v.boolean()),
+        // Set = the memory of one project, read only in chats that run in it. Never set beside `botId`
+        // (`insertMemory`). Nothing writes or reads it yet: its indexes build first.
+        projectId: v.optional(v.id("projects")),
         // When and why the row stopped being a current memory (`memory/retired.ts`); set beside `supersededBy` by
         // `supersedeMemory`, cleared by a bring-back. A row retired before these columns has `retiredAt` from the
         // `backfill-memory-retired-at` migration and no reason.
@@ -1857,6 +1860,9 @@ export const schema = defineSchema({
         .index("by_userId_botId", ["userId", "botId", "type"])
         // The same scope, active rows only: superseded history never enters a read. `supersededBy` is null for an active row.
         .index("by_userId_botId_active", ["userId", "botId", "supersededBy", "type"])
+        // The whole scope pair (`botId`, `projectId`), in the same orders as the two above, which they replace.
+        .index("by_userId_scope", ["userId", "botId", "projectId", "type"])
+        .index("by_userId_scope_active", ["userId", "botId", "projectId", "supersededBy", "type"])
         // Keyword leg of memory retrieval (memory/retrieve.ts), one lookup per salient term. FTS5 in the user's shard;
         // its shadow tables are `memories__fts_search_memory_text_*`, which no other index of this table owns.
         .searchIndex("search_memory_text", { field: "memory", filterFields: ["userId"] }),
