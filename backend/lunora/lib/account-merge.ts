@@ -103,7 +103,6 @@ import { patchRow } from "./patch";
 import { deleteShardRoute, setShardRoute } from "./shard-routes";
 import { SEARCH_INTERNAL_FIELDS } from "../agent/thread-search-plan";
 import { countUserTurns } from "../agent/thread-search-triggers";
-import { eraseUncopiedOlderVersion } from "../memory/functions";
 import { copyMergedRunWebhooks } from "../run-webhooks/table-writes";
 import { copyMergedMcpEvents, deleteMcpEventsOfThread, storedThreadOf } from "../public-api/events-log";
 import { runAfterOnShard } from "./shard-scheduler";
@@ -1625,6 +1624,9 @@ export const importShardRows = internalMutation
                 if (write && args.table === "memories" && (await olderVersionOfDeleted(ctx, args.from, row))) {
                     // An older version of a memory the account deleted after the merge copied it: the delete's walk ran before this
                     // row was here, so it is not copied either. Its marker is still written, so a row pointing at it is skipped too.
+                    // Loaded here: `memory/functions` reaches the auth hooks, which import this file.
+                    const { eraseUncopiedOlderVersion } = await import("../memory/functions");
+
                     await eraseUncopiedOlderVersion(ctx, row as { _id: string; embeddingId?: string }, args.to);
                 } else if (write) {
                     // The guest's count is its shard's, moved by its own trigger: here it is the user turns this shard

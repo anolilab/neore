@@ -29,6 +29,10 @@ import {
 } from "./functions";
 import { applyReflectionOps, saveMemoryDigest } from "./reflection";
 import { bringBackMemory, listRetiredMemories } from "./retired";
+import { RETIRED_VECTORS_PAGE, stepRetiredMemoryVectors, sweepRetiredMemoryVectors } from "./retired-vectors";
+import { cronsLogger } from "../lib/logger";
+import { runInShard } from "../lib/shard-context";
+import { runShardHousekeeping } from "../lib/shard-housekeeping";
 
 const { registry, sessionFrom } = vi.hoisted(() => {
     return {
@@ -117,6 +121,7 @@ beforeAll(async () => {
     registry.set("memory_functions:noteMemoryCleanupFailure", functions.noteMemoryCleanupFailure);
     registry.set("memory_functions:clearMemoriesBatch", functions.clearMemoriesBatch);
     registry.set("memory_functions:countMemoriesToClear", functions.countMemoriesToClear);
+    registry.set("memory_retired_vectors:sweepRetiredMemoryVectors", (await import("./retired-vectors")).sweepRetiredMemoryVectors);
 });
 
 beforeEach(() => {
@@ -1450,5 +1455,123 @@ describe("erasing an account", () => {
         expect(rounds).toBe(1);
         expect(embeddings.every((id) => tried.has(id))).toBe(true);
         expect(await cleanups()).toHaveLength(total);
+    });
+});
+
+describe("vectors of rows retired before retirement dropped them", () => {
+    const inShard = async <T>(body: (ctx: Ctx) => Promise<T>): Promise<T> => await runInShard(OWNER, async () => await harness.run(body));
+    const stepJobs = () => harness.scheduler.list().filter((job) => job.functionPath?.includes("stepRetiredMemoryVectors") === true);
+    let stepsRun = 0;
+
+    /** The shard housekeeping run, then every backfill step it chains, as the scheduler would run them. */
+    const houseKeep = async () => {
+        await runInShard(OWNER, async () => await harness.action(async (ctx: any) => await ctx.runAction(runShardHousekeeping, {})));
+
+        while (stepJobs().length > stepsRun) {
+            const job = stepJobs()[stepsRun]!;
+
+            stepsRun += 1;
+            await inShard(async (ctx) => await ctx.runMutation(stepRetiredMemoryVectors as never, job.args as never));
+        }
+    };
+
+    /** `count` retired rows that still hold a vector, as rows retired before the fix left them, and one active row. */
+    const seedOldRetired = async (count: number) =>
+        await run(async (ctx) => {
+            const vector = Array.from({ length: 768 }, (_, index) => index / 768);
+            const current = await ctx.db.insert("memories", {
+                embeddingId: await ctx.db.insert("embeddings_768", { model: "m", table: "memories", userId: OWNER, vector }),
+                memory: "current",
+                type: "preference",
+                userId: OWNER,
+            });
+            const retired: { embeddingId: Id<"embeddings_768">; memoryId: Id<"memories"> }[] = [];
+
+            for (let index = 0; index < count; index += 1) {
+                const embeddingId = await ctx.db.insert("embeddings_768", { model: "m", table: "memories", userId: OWNER, vector });
+
+                retired.push({
+                    embeddingId,
+                    memoryId: await ctx.db.insert("memories", {
+                        embeddingId,
+                        memory: `old ${index}`,
+                        supersededBy: current,
+                        type: "preference",
+                        userId: OWNER,
+                    }),
+                });
+            }
+
+            return { current, retired };
+        });
+
+    beforeEach(() => {
+        stepsRun = 0;
+        vi.spyOn(cronsLogger, "error").mockImplementation(() => undefined);
+    });
+
+    it("drops every retired row's vector over several pages, keeps the rows and the active row's vector, then costs nothing", async () => {
+        const { current, retired } = await seedOldRetired(RETIRED_VECTORS_PAGE + 50);
+
+        await houseKeep();
+
+        const after = await run(async (ctx) => {
+            const rows = await Promise.all(retired.map(async ({ memoryId }) => await ctx.db.get("memories", memoryId)));
+            const vectors = await Promise.all(retired.map(async ({ embeddingId }) => await ctx.db.get("embeddings_768", embeddingId)));
+
+            return { kept: rows.filter((row) => row !== null && row.embeddingId === undefined).length, vectors: vectors.filter(Boolean).length };
+        });
+
+        expect(after).toStrictEqual({ kept: retired.length, vectors: 0 });
+        expect(await embeddingOf(current)).toBeDefined();
+        expect(stepsRun).toBe(2);
+
+        // A later housekeeping run of a finished shard schedules nothing.
+        await houseKeep();
+
+        expect(stepJobs()).toHaveLength(2);
+    });
+
+    it("writes nothing for a step delivered again, and resumes a dead chain from its place", async () => {
+        const { retired } = await seedOldRetired(RETIRED_VECTORS_PAGE + 1);
+
+        await inShard(async (ctx) => await ctx.runMutation(sweepRetiredMemoryVectors as never, {} as never));
+
+        const first = stepJobs()[0]!;
+
+        await inShard(async (ctx) => await ctx.runMutation(stepRetiredMemoryVectors as never, first.args as never));
+        // The first page is repeated: it is no longer the saved place, so it neither writes nor schedules.
+        await inShard(async (ctx) => await ctx.runMutation(stepRetiredMemoryVectors as never, first.args as never));
+
+        expect(stepJobs()).toHaveLength(2);
+
+        // The second step's job is lost: once its lease lapses, the next sweep starts it again from the saved place.
+        vi.useFakeTimers({ now: Date.now() + 2 * 60 * 60 * 1000, toFake: ["Date"] });
+        await inShard(async (ctx) => await ctx.runMutation(sweepRetiredMemoryVectors as never, {} as never));
+
+        expect(stepJobs()[2]?.args).toStrictEqual(stepJobs()[1]?.args);
+
+        await inShard(async (ctx) => await ctx.runMutation(stepRetiredMemoryVectors as never, stepJobs()[2]!.args as never));
+
+        expect(await vectorExists(retired.at(-1)!.embeddingId)).toBe(false);
+    });
+
+    it("stands down for an account being erased", async () => {
+        const { retired } = await seedOldRetired(3);
+
+        await run(
+            async (ctx) =>
+                await ctx.db.insert("gdprRequests", {
+                    requestedAt: 1,
+                    requestType: "deletion",
+                    status: "processing",
+                    userEmail: "a@example.com",
+                    userId: OWNER,
+                }),
+        );
+        await houseKeep();
+
+        expect(stepJobs()).toHaveLength(0);
+        expect(await vectorExists(retired[0]!.embeddingId)).toBe(true);
     });
 });
