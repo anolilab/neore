@@ -6,7 +6,7 @@
  */
 import { v } from "lunorash/server";
 
-import { containsSecret, redactMultilineSecrets } from "../lib/secret-redaction";
+import { readingWithout, redactMultilineSecrets, redactSecrets } from "../lib/secret-redaction";
 import { capMemoryText, recheckCutMemoryText, redactMemoryText } from "./redact";
 import { MEMORY_TYPE_GUIDE, type MemoryType } from "./taxonomy";
 
@@ -74,8 +74,11 @@ export interface ImportedFact {
     type: MemoryType;
 }
 
-/** Bullets, numbering ("1." but not "1.5"), checkboxes and markdown emphasis that wrap a line, stacked or not. */
-const LINE_PREFIX_RE = /^(?:(?:[-*•·–>#]+|\d{1,3}[.)](?=\s)|\[[ x]\])\s*)+/iu;
+/**
+ * Bullets, numbering ("1." but not "1.5") and checkboxes that wrap a line, stacked or not. A bullet is followed by
+ * whitespace, so a code flag (`-v`, once its ticks are removed) keeps its dash.
+ */
+const LINE_PREFIX_RE = /^(?:(?:[-*+•·–>#]+(?=\s)|\d{1,3}[.)](?=\s)|\[[ x]\])\s*)+/iu; // eslint-disable-line sonarjs/regex-complexity -- one alternative per list marker a paste carries
 /** A forged data tag of the labelling or the belief-revision prompt: removed so it cannot close the block it sits in. */
 const DATA_TAG_RE = /<\/?(?:pasted_memories|existing_memory|new_fact)\b[^>]*>?/giu;
 const EMPHASIS_RE = /\*\*|__|`/g;
@@ -150,14 +153,39 @@ export const cleanImportLine = (raw: string): string => stripDataTags(unwrapImpo
 const INVISIBLE_RE = /\p{Cf}/gu;
 
 /**
+ * `raw` with the secrets its reading without invisible characters holds redacted (`DB_PASS\u200BWORD=…`). Only the
+ * span the redaction changed is taken from that reading; the text around it keeps its invisible characters, as an
+ * emoji sequence needs its joiners.
+ */
+const redactVisibleReading = (raw: string): string => {
+    const { at, view } = readingWithout(raw, INVISIBLE_RE);
+    const redacted = redactSecrets(view);
+
+    if (view === raw || redacted === view) {
+        return raw;
+    }
+
+    let head = 0;
+    let tail = 0;
+
+    while (view[head] === redacted[head]) {
+        head += 1;
+    }
+
+    while (tail < view.length - head && tail < redacted.length - head && view.at(-1 - tail) === redacted.at(-1 - tail)) {
+        tail += 1;
+    }
+
+    return `${raw.slice(0, at[head])}${redacted.slice(head, redacted.length - tail)}${tail === 0 ? "" : raw.slice(at[view.length - tail])}`;
+};
+
+/**
  * A raw line cleaned with its secrets redacted, not yet cut to length, or `null` when it was only a secret. Redacted as
- * pasted and again once unwrapped, since removing emphasis can join a token split by it (`github_**pat_…`). A line
- * whose secret shows only without its invisible characters (`DB_PASS\u200BWORD=…`) is redacted from that reading; any
- * other line keeps them, as an emoji sequence needs its joiners.
+ * pasted and again once unwrapped, since removing emphasis can join a token split by it (`github_**pat_…`), and read
+ * without invisible characters, which can split a label.
  */
 export const redactImportText = (raw: string): string | null => {
-    const visible = raw.replaceAll(INVISIBLE_RE, "");
-    const redacted = redactMemoryText(visible !== raw && containsSecret(visible) ? visible : raw);
+    const redacted = redactMemoryText(redactVisibleReading(raw));
 
     return redacted === null ? null : redactMemoryText(unwrapImportLine(redacted));
 };
@@ -238,7 +266,7 @@ Keep a line only when it states something about the person: who they are, what t
 ${MEMORY_TYPE_GUIDE}
 
 ALWAYS drop: passwords, API keys, tokens, credit card numbers, SSNs, medical diagnoses, or other sensitive PII.
-Set "sensitive": true on any line you do keep that is about the person's health: a physical or mental condition, a diagnosis, symptoms, a treatment, or a medication (by its name or not). Such a line is never kept. A job, a field of study or a workplace in medicine or health is not sensitive.`;
+Give every line you keep "sensitive": true when it is about the person's health (a physical or mental condition, a diagnosis, symptoms, a treatment, or a medication, by its name or not), and "sensitive": false otherwise. A sensitive line is never kept. A job, a field of study or a workplace in medicine or health is not sensitive.`;
 
 /** The labelling prompt, with the paste wrapped as data: the same prompt-injection defence as extraction. */
 export const buildImportLabelPrompt = (lines: ReadonlyArray<string>): string => `<pasted_memories>
@@ -255,10 +283,13 @@ export interface ImportLabel {
     type: MemoryType;
 }
 
-/** The type of each line number the labels keep. A line labelled `sensitive` by any of its labels is left out. */
+/**
+ * The type of each line number the labels keep. A line is left out when any of its labels marks it `sensitive` or
+ * leaves the field out: only a stated `false` keeps it.
+ */
 export const keptLabelTypes = (labels: ReadonlyArray<ImportLabel>): Map<number, MemoryType> => {
     const typeOf = new Map<number, MemoryType>();
-    const sensitive = new Set(labels.flatMap((label) => (label.sensitive === true ? [label.line] : [])));
+    const sensitive = new Set(labels.flatMap((label) => (label.sensitive === false ? [] : [label.line])));
 
     for (const label of labels) {
         if (!sensitive.has(label.line)) {
@@ -269,7 +300,7 @@ export const keptLabelTypes = (labels: ReadonlyArray<ImportLabel>): Map<number, 
     return typeOf;
 };
 
-/** The facts the labels keep, in paste order. An unlabelled, out-of-range or `sensitive` line is dropped. */
+/** The facts the labels keep, in paste order. An unlabelled, out-of-range or `sensitive` line (or one not stated) is dropped. */
 export const applyImportLabels = (lines: ReadonlyArray<string>, labels: ReadonlyArray<ImportLabel>): ImportedFact[] => {
     const typeOf = keptLabelTypes(labels);
 

@@ -88,7 +88,7 @@ describe("cleaning a line", () => {
 
 describe(unwrapImportLine, () => {
     it("strips a list prefix inside emphasis, so the line shares its text and dedup key with the plain one", () => {
-        expect.assertions(3);
+        expect.assertions(4);
 
         expect(["`- The user likes tea`", "` - The user likes tea`", "**1. The user likes tea**"].map((line) => unwrapImportLine(line))).toStrictEqual([
             "The user likes tea",
@@ -96,6 +96,10 @@ describe(unwrapImportLine, () => {
             "The user likes tea",
         ]);
         expect(importDedupKey(unwrapImportLine("`- The user likes tea`"))).toBe(importDedupKey("The user likes tea"));
+        // A bullet is followed by whitespace: a code flag keeps its dash, a phone number its plus.
+        expect(
+            ["`-v` is the user's preferred flag", "+49 30 is the user's area code", "* The user likes tea"].map((line) => unwrapImportLine(line)),
+        ).toStrictEqual(["-v is the user's preferred flag", "+49 30 is the user's area code", "The user likes tea"]);
         expect(splitImportedText("`- The user likes tea`\nThe user likes tea")).toStrictEqual({ cut: 0, dropped: 0, lines: ["The user likes tea"] });
     });
 });
@@ -236,13 +240,17 @@ describe("a secret in the paste", () => {
     });
 
     it("is redacted when an invisible character splits its label, and a line without one keeps its joiners", () => {
-        expect.assertions(2);
+        expect.assertions(3);
 
         const split = ["DB_PASS", "\u{200B}", "WORD=bluefalcon77"].join("");
         const emoji = "The user codes \u{1F469}\u{200D}\u{1F4BB} at night";
 
-        expect(splitImportedText(`The user lives in Lisbon and ${split}`).lines).toStrictEqual([`The user lives in Lisbon and DB_PASSWORD=${REDACTED}`]);
+        expect(splitImportedText(`The user lives in Lisbon and ${split}`).lines).toStrictEqual([
+            `The user lives in Lisbon and DB_PASS\u{200B}WORD=${REDACTED}`,
+        ]);
         expect(splitImportedText(emoji).lines).toStrictEqual([emoji]);
+        // Only the redacted span is read without its invisible characters: the emoji on the same line keeps its joiner.
+        expect(splitImportedText(`${emoji} and ${split}`).lines).toStrictEqual([`${emoji} and DB_PASS\u{200B}WORD=${REDACTED}`]);
     });
 
     it("is redacted when emphasis joins a token across the cut to length", () => {
@@ -263,9 +271,9 @@ describe(applyImportLabels, () => {
             applyImportLabels(
                 ["The user is a nurse", "Here is what I remember", "The user likes tea"],
                 [
-                    { line: 3, type: "preference" },
-                    { line: 1, type: "identity" },
-                    { line: 9, type: "context" },
+                    { line: 3, sensitive: false, type: "preference" },
+                    { line: 1, sensitive: false, type: "identity" },
+                    { line: 9, sensitive: false, type: "context" },
                 ],
             ),
         ).toStrictEqual([
@@ -276,17 +284,18 @@ describe(applyImportLabels, () => {
 });
 
 describe("a line labelled sensitive", () => {
-    it("is dropped, whichever of its labels says so", () => {
+    it("is dropped, whichever of its labels says so, and so is one whose label leaves the field out", () => {
         expect.assertions(1);
 
         expect(
             applyImportLabels(
-                ["The user is a nurse", "The user has asthma", "The user likes tea"],
+                ["The user is a nurse", "The user has asthma", "The user likes tea", "The user takes a daily pill"],
                 [
-                    { line: 1, type: "identity" },
+                    { line: 1, sensitive: false, type: "identity" },
                     { line: 2, sensitive: true, type: "context" },
-                    { line: 3, type: "preference" },
+                    { line: 3, sensitive: false, type: "preference" },
                     { line: 3, sensitive: true, type: "preference" },
+                    { line: 4, type: "context" },
                 ],
             ),
         ).toStrictEqual([{ memory: "The user is a nurse", type: "identity" }]);

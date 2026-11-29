@@ -351,23 +351,35 @@ describe(redactMultilineSecrets, () => {
         expect(redactMultilineSecrets(['My password is "blue falcon 77', 'and more"', FACT])).toStrictEqual([`My password is ${REDACTED}`, FACT]); // secret-scanner:allow
     });
 
-    it("takes no value from a blank line or the next setting after an empty one", () => {
-        expect(redactMultilineSecrets([LABEL, "", FACT])).toStrictEqual([`${LABEL}${REDACTED}`, "", FACT]);
-        expect(redactMultilineSecrets([LABEL, "DB_HOST=localhost", FACT])).toStrictEqual([`${LABEL}${REDACTED}`, "DB_HOST=localhost", FACT]);
+    it("takes the next line that is not blank after an empty value, whatever it looks like", () => {
+        expect(redactMultilineSecrets([LABEL, "c2VjcmV0==", FACT])).toStrictEqual([`${LABEL}${REDACTED}`, FACT]);
+        expect(redactMultilineSecrets([LABEL, "", join("hunter", "2=x"), FACT])).toStrictEqual([`${LABEL}${REDACTED}`, FACT]); // secret-scanner:allow
+        expect(redactMultilineSecrets([LABEL, "DB_HOST=localhost", FACT])).toStrictEqual([`${LABEL}${REDACTED}`, FACT]);
     });
 
-    it("takes only the next line of a value never closed within its line cap, and keeps the lines after", () => {
-        const facts = ["The user lives in Lisbon", FACT, "The user runs on Sundays", "The user reads at night", "The user plays chess"];
+    it("drops a value never closed within its line cap up to the next blank line, and keeps the lines after", () => {
+        const block = Array.from({ length: 25 }, (_, index) => `The user line ${String(index)} with no quote`);
 
-        expect(redactMultilineSecrets([`${LABEL}"abc`, ...facts, 'end"'])).toStrictEqual([`${LABEL}${REDACTED}`, ...facts.slice(1), 'end"']);
+        expect(redactMultilineSecrets([`${LABEL}"abc`, ...block, "", FACT])).toStrictEqual([`${LABEL}${REDACTED}`, "", FACT]);
     });
 
-    it("stops at a blank line inside a value never closed, keeping the lines after it", () => {
-        expect(redactMultilineSecrets([`${LABEL}"abc`, "", FACT])).toStrictEqual([`${LABEL}${REDACTED}`, FACT]);
+    it("drops a value cut by a blank line before its closing quote up to that line, and keeps the lines after", () => {
+        expect(redactMultilineSecrets([`${LABEL}"abc`, "def ghi", "", 'jkl"', FACT])).toStrictEqual([`${LABEL}${REDACTED}`, "", 'jkl"', FACT]);
     });
 
-    it("finds a label split by emphasis or an invisible character", () => {
-        expect(redactMultilineSecrets([join("DB_**PASS**\u{200B}", "WORD=", '"abc'), 'def"', FACT])).toStrictEqual([`${LABEL}${REDACTED}`, FACT]);
+    it("reads each of two labels on one line on its own, so the second one's continuation is redacted", () => {
+        const line = join('A_TOKEN="one B_', 'PASSWORD="abc');
+
+        expect(redactMultilineSecrets([line, 'def"', FACT])).toStrictEqual([`A_TOKEN="one B_PASSWORD=${REDACTED}`, FACT]);
+    });
+
+    it("finds a label split by emphasis or an invisible character, and keeps the line as written before the value", () => {
+        const label = join("DB_**PASS**\u{200B}", "WORD=");
+
+        expect(redactMultilineSecrets([`${label}"abc`, 'def"', FACT])).toStrictEqual([`${label}${REDACTED}`, FACT]);
+        expect(redactMultilineSecrets([`The user \u{1F469}\u{200D}\u{1F4BB} ${LABEL}"abc`, 'def"'])).toStrictEqual([
+            `The user \u{1F469}\u{200D}\u{1F4BB} ${LABEL}${REDACTED}`,
+        ]);
     });
 
     it("redacts a typographic quote and a spaced api key label", () => {

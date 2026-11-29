@@ -320,7 +320,20 @@ describe("parseMemoryFile: text", () => {
     it("redacts a one-line secret whose label an invisible character splits", () => {
         const parsed = parseMemoryFile(`The user lives in Lisbon and DB_PASS\u{200B}WORD=bluefalcon77\nThe user likes tea`, "text"); // secret-scanner:allow
 
-        expect(parsed.batches.flat().map((entry) => entry.memory)).toStrictEqual(["The user lives in Lisbon and DB_PASSWORD=«redacted»", "The user likes tea"]);
+        expect(parsed.batches.flat().map((entry) => entry.memory)).toStrictEqual([
+            "The user lives in Lisbon and DB_PASS\u{200B}WORD=«redacted»",
+            "The user likes tea",
+        ]);
+    });
+
+    it("refuses a password given in prose whose quoted value goes on to the next line, as the paste reads it", () => {
+        const content = 'The user lives in Lisbon\nMy password is "correct horse\nbattery staple xyz"'; // secret-scanner:allow
+
+        expect(refusal(content, "text")).toMatchObject({ code: "secret_continues", message: expect.stringContaining("Line 2") });
+    });
+
+    it("refuses a second label on a line whose quote looks like the first one's closing quote", () => {
+        expect(refusal('A_TOKEN="one B_PASSWORD="abc\ndef"', "text")).toMatchObject({ code: "secret_continues" }); // secret-scanner:allow
     });
 
     it("strips a list prefix inside emphasis, so the line counts as a repeat of the plain one", () => {

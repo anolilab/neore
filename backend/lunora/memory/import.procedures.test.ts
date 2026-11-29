@@ -95,7 +95,7 @@ describe("memory import procedures", () => {
     it("previews and saves through the declared output shapes", async () => {
         expect.assertions(2);
 
-        generateText.mockResolvedValue({ output: { keep: [{ line: 1, type: "identity" }] } });
+        generateText.mockResolvedValue({ output: { keep: [{ line: 1, sensitive: false, type: "identity" }] } });
 
         await expect(call(previewMemoryImport, { text: `- ${FACT.memory}\nHere is what I know` })).resolves.toStrictEqual({
             cut: 0,
@@ -140,7 +140,7 @@ describe("memory import procedures", () => {
                         keep: [...prompt.matchAll(LABEL_LINE_RE)]
                             .filter((match) => !dropped?.test(match[2] ?? ""))
                             .map((match) => {
-                                return { line: Number(match[1]), type: "context" };
+                                return { line: Number(match[1]), sensitive: false, type: "context" };
                             }),
                     },
                 };
@@ -168,21 +168,24 @@ describe("memory import procedures", () => {
             expect(generateText.mock.calls[0]?.[0]).toMatchObject({ system: expect.stringContaining("medical diagnoses") });
         });
 
-        it("drops a file line the labelling model keeps but marks sensitive, and counts it", async () => {
+        it("drops a file line the labelling model keeps but marks sensitive, or leaves unmarked, and counts both", async () => {
             expect.assertions(2);
 
             generateText.mockResolvedValue({
                 output: {
                     keep: [
                         { line: 1, sensitive: true, type: "context" },
-                        { line: 2, type: "preference" },
+                        { line: 2, sensitive: false, type: "preference" },
+                        { line: 3, type: "context" },
                     ],
                 },
             });
 
-            await expect(call(importMemoryFile, { content: "The user takes a daily pill\nThe user likes green tea", format: "text" })).resolves.toMatchObject({
+            await expect(
+                call(importMemoryFile, { content: "The user takes a daily pill\nThe user likes green tea\nThe user sees a specialist", format: "text" }),
+            ).resolves.toMatchObject({
                 imported: 1,
-                invalid: 1,
+                invalid: 2,
             });
             await expect(stored()).resolves.toStrictEqual(["The user likes green tea"]);
         });

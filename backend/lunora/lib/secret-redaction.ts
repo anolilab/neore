@@ -703,38 +703,70 @@ export const closingQuoteOnLine = (line: string, from: number, closers: string):
 };
 
 /**
- * A secret's label whose value may go on to the next line: `DB_PASSWORD=`, `api key:`, `"token":`, or prose before a
- * quote (`my password is "…`). The names are `SECRET_NAME`'s, plus `pwd` and a spaced `api key`, each with an optional
- * suffix set off by `_` or `-` (`DB_PASSWORD_PROD`), as the file import reads them.
+ * A secret's word, as a name ends in it: `passwordless` and `max_tokens` do not. No left boundary and no cap on what
+ * comes before (`DB_PASSWORD`, or forty characters and more before `_password`): the word and the separator after it
+ * make a label.
  */
-const CONTINUING_LABEL = new RegExp(
-    String.raw`\b(?:${SECRET_NAME}|[\w-]{0,40}?(?:pwd|(?:api|access|private|secret) key))(?:[_-][\w-]{0,40})?(?:["']?[^\S\n]*[:=]|[^\S\n]+(?:is|was)(?=[^\S\n]*[${[...QUOTE_CLOSERS.keys()].join("")}]))[^\S\n]*`,
+const CONTINUING_LABEL_WORDS = `passw(?:or)?d|pwd|passphrase|secret|token|(?:api|access|private|secret)[ _-]?key|authorization|credentials?`;
+
+/**
+ * A secret's label whose value may go on to the next line, for the paste's redaction and the file import's refusal:
+ * `DB_PASSWORD=`, `api key:`, `"token":`, or prose before a quote (`my password is "…`). A suffix set off by `_` or `-`
+ * (`DB_PASSWORD_PROD`) is let through, capped at 40 characters, so a line of `passwordpassword…` with no separator
+ * costs a bounded read at each word.
+ */
+export const CONTINUING_LABEL = new RegExp(
+    String.raw`(?:${CONTINUING_LABEL_WORDS})(?:[_-][\w-]{0,40})?(?:["']?[^\S\n]*[:=]|[^\S\n]+(?:is|was)(?=[^\S\n]*[${[...QUOTE_CLOSERS.keys()].join("")}]))[^\S\n]*`,
     "giu",
 );
 
 /** What the label test reads past: emphasis (`**`, `__`, code ticks) and invisible format characters (`pass\u200Bword`). */
 const EMPHASIS_AND_INVISIBLE = /__|[*`\p{Cf}]/gu;
 
-/** A line that is the next setting (`DB_HOST=localhost`), never the value of an empty `DB_PASSWORD=` above it. */
-const NEXT_SETTING = /^[^\S\n]*[\w.-]+=/u;
+/**
+ * Lines a quoted value is read across for its closing quote. A value not closed within them, or cut by a blank line
+ * first, runs to the next blank line.
+ */
+const MAX_VALUE_LINES = 20;
 
-/** Most lines after its label a quoted value is read across. One left open past them ends at the next line. */
-const MAX_VALUE_LINES = 4;
+/** `text` without what the global `pattern` matches, and for each code unit kept, its index in `text`. */
+export const readingWithout = (text: string, pattern: RegExp): { at: number[]; view: string } => {
+    const at: number[] = [];
+    let last = 0;
+
+    for (const match of text.matchAll(pattern)) {
+        for (let index = last; index < match.index; index += 1) {
+            at.push(index);
+        }
+
+        last = match.index + match[0].length;
+    }
+
+    for (let index = last; index < text.length; index += 1) {
+        at.push(index);
+    }
+
+    return { at, view: at.map((index) => text[index]).join("") };
+};
+
+type ContinuingValue = { closers: string | undefined; opener: string; start: number };
 
 /**
- * Where the value of the last secret label on `line` starts, when that value does not end on the line: nothing follows
- * the label, or a quote opened right after it is not closed on the line (the first closer closes it). `closers` is
- * `undefined` for an empty value. A label inside a quoted value already read is skipped.
+ * Where the value of a secret label on `line` starts, when that value does not end on the line: nothing follows the
+ * label, or a quote opened right after it is not closed on the line (the first closer closes it). `closers` is
+ * `undefined` for an empty value. A label inside a quoted value already read is skipped, except one whose own opening
+ * quote is what closed it (`A_TOKEN="one B_PASSWORD="abc`): each value is then read on its own.
  */
-const continuingValue = (line: string): { closers: string | undefined; opener: string; start: number } | undefined => {
+export const continuingValue = (line: string): ContinuingValue | undefined => {
     let readUntil = 0;
 
     for (const match of line.matchAll(CONTINUING_LABEL)) {
-        if (match.index < readUntil) {
+        const start = match.index + match[0].length;
+
+        if (match.index < readUntil && start !== readUntil - 1) {
             continue;
         }
 
-        const start = match.index + match[0].length;
         const opener = line[start] ?? "";
         const closers = QUOTE_CLOSERS.get(opener);
 
@@ -777,55 +809,66 @@ const closesOn = (line: string, opener: string, closers: string): boolean => {
     return !open;
 };
 
+const viewOf = (line: string | undefined): string => line?.replaceAll(EMPHASIS_AND_INVISIBLE, "") ?? "";
+
 /**
- * The index of the last line, from `from` on, that holds the rest of a value. An empty value takes the next line,
- * unless it is blank or the next setting. A quoted one runs to the line that closes it, within {@link MAX_VALUE_LINES}
- * and before a blank line; one not closed there takes only the next line, so a stray quote never costs the lines after.
+ * The index of the last line, from `from` on, that holds the rest of a value, removing more where its end is unclear.
+ * An empty value takes the next line that is not blank, whatever it looks like; a line with a continuing label of its
+ * own is read on from that label. A quoted value runs to the line that closes it within {@link MAX_VALUE_LINES}, or
+ * else to the next blank line.
  */
-const valueEnd = (lines: ReadonlyArray<string>, from: number, value: { closers: string | undefined; opener: string }): number => {
+const valueEnd = (lines: ReadonlyArray<string>, from: number, value: ContinuingValue): number => {
     let { closers, opener } = value;
     let first = from;
 
-    if (closers === undefined) {
-        const next = lines[from]?.replaceAll(EMPHASIS_AND_INVISIBLE, "") ?? "";
-
-        // A line that holds a continuing label of its own is redacted from that label, as the next line read.
-        if (next.trim() === "" || NEXT_SETTING.test(next) || continuingValue(next) !== undefined) {
-            return from - 1;
+    while (closers === undefined) {
+        while (first < lines.length && viewOf(lines[first]).trim() === "") {
+            first += 1;
         }
 
-        const start = next.length - next.trimStart().length;
-
-        opener = next[start] ?? "";
-        closers = QUOTE_CLOSERS.get(opener);
-
-        if (closers === undefined || closingQuoteOnLine(next, start + 1, closers) !== -1) {
-            return from;
+        if (first >= lines.length) {
+            return lines.length - 1;
         }
 
-        first = from + 1;
+        const next = viewOf(lines[first]);
+        const own = continuingValue(next);
+
+        if (own === undefined) {
+            const start = next.length - next.trimStart().length;
+
+            opener = next[start] ?? "";
+            closers = QUOTE_CLOSERS.get(opener);
+
+            if (closers === undefined || closingQuoteOnLine(next, start + 1, closers) !== -1) {
+                return first;
+            }
+        } else {
+            ({ closers, opener } = own);
+        }
+
+        first += 1;
     }
 
-    for (let index = first; index < Math.min(lines.length, from + MAX_VALUE_LINES); index += 1) {
-        const line = (lines[index] as string).replaceAll(EMPHASIS_AND_INVISIBLE, "");
+    for (let index = first; index < lines.length; index += 1) {
+        const line = viewOf(lines[index]);
 
         if (line.trim() === "") {
-            break;
+            return index - 1;
         }
 
-        if (closesOn(line, opener, closers)) {
+        if (index < first + MAX_VALUE_LINES && closesOn(line, opener, closers)) {
             return index;
         }
     }
 
-    return Math.min(from, lines.length - 1);
+    return lines.length - 1;
 };
 
 /**
  * `lines` with each secret value that goes on past its label's line redacted, for a caller that reads them one by one:
- * read alone, a value's later lines would be ordinary text. The label's line keeps what comes before the value (read
- * without emphasis and invisible characters) and ends in the marker; the value's later lines are removed. Where the
- * value's end is unclear this removes more, never less. A line with no such label is returned as it is.
+ * read alone, a value's later lines would be ordinary text. The label's line keeps what comes before the value, as
+ * written, and ends in the marker; the value's later lines are removed. Where the value's end is unclear this removes
+ * more, never less. A line with no such label is returned as it is.
  */
 export const redactMultilineSecrets = (lines: ReadonlyArray<string>): string[] => {
     const kept: string[] = [];
@@ -833,13 +876,13 @@ export const redactMultilineSecrets = (lines: ReadonlyArray<string>): string[] =
 
     while (index < lines.length) {
         const line = lines[index] as string;
-        const view = line.replaceAll(EMPHASIS_AND_INVISIBLE, "");
+        const { at, view } = readingWithout(line, EMPHASIS_AND_INVISIBLE);
         const value = continuingValue(view);
 
         if (value === undefined) {
             kept.push(line);
         } else {
-            kept.push(`${view.slice(0, value.start)}${REDACTED}`);
+            kept.push(`${line.slice(0, at[value.start] ?? line.length)}${REDACTED}`);
             index = valueEnd(lines, index + 1, value);
         }
 
