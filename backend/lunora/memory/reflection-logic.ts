@@ -13,7 +13,8 @@
  * already selected, never reach others.
  */
 import { differentEventDays, type FactDates, factDatesOf, hasFactDates, isExpired, sameFactDates } from "./dates";
-import type { MemoryType } from "./taxonomy";
+import { type EvidenceStatusRow, evidenceStatusOf } from "./evidence-status";
+import { lastConfirmedOf, type MemoryType } from "./taxonomy";
 
 /**
  * What a digest's generated `summary` becomes once it may quote a memory that is gone. The summary is free text the
@@ -133,6 +134,9 @@ export const RETIRE_BELOW_CONFIDENCE = 40;
  */
 export const RESTORED_PROTECTION_MS = 30 * DAY_MS;
 
+/** A memory mentioned once and not confirmed for this long is retired as `unconfirmed`. */
+export const UNCONFIRMED_RETIRE_AFTER_MS = 60 * DAY_MS;
+
 /** Whether a row was brought back recently enough to be left alone ({@link RESTORED_PROTECTION_MS}). */
 export const recentlyRestored = (row: { restoredAt?: number | null }, now: number): boolean =>
     typeof row.restoredAt === "number" && now - row.restoredAt < RESTORED_PROTECTION_MS;
@@ -210,6 +214,8 @@ export type ReflectionOp =
           merge?: true;
           /** A belief revision's UPDATE: the newer row took the combined wording, so the older one is an earlier version of it. */
           revised?: true;
+          /** Retired by itself as mentioned once and unconfirmed for too long: only while that still holds when it is written. */
+          unconfirmed?: true;
       }
     | {
           checkDates?: { memory: { eventEnd?: string; eventStart?: string; validUntil?: string } };
@@ -740,6 +746,36 @@ export const promotionToOp = (
         ...(latest?.threadId && { threadId: latest.threadId }),
     };
 };
+
+/**
+ * Whether reflection retires a row as `unconfirmed`: mentioned once (one source, never backed again; never a stated row,
+ * whose words are the person's, nor one whose count is unknown), not confirmed or touched by the person for
+ * {@link UNCONFIRMED_RETIRE_AFTER_MS}, not pinned, and not brought back within {@link RESTORED_PROTECTION_MS}. A
+ * bring-back or an edit sets `lastConfirmedAt`, so it starts the 60 days again.
+ */
+export const retiresUnconfirmed = (
+    row: EvidenceStatusRow & { pinned?: boolean | null; restoredAt?: number | null; updatedAt?: number | null },
+    now: number,
+): boolean =>
+    row.pinned !== true &&
+    !recentlyRestored(row, now) &&
+    now - lastConfirmedOf(row) >= UNCONFIRMED_RETIRE_AFTER_MS &&
+    evidenceStatusOf(row) === "mentionedOnce";
+
+/** Retirements of unconfirmed rows, re-checked by {@link retiresUnconfirmed} when applied. */
+export const unconfirmedToOps = (memoryIds: ReadonlyArray<string>): ReflectionOp[] =>
+    memoryIds.map((memoryId): ReflectionOp => {
+        return { byMemoryId: memoryId, kind: "supersede", memoryId, unconfirmed: true };
+    });
+
+/** The rows a plan writes or reads for a merge, promotion, revision or decay retirement: no other step takes them. */
+export const plannedIds = (plan: ReflectionPlan): Set<string> =>
+    new Set([
+        ...plan.promotions.flatMap((p) => p.sourceIds),
+        ...plan.merges.flatMap((m) => [m.survivorId, ...m.absorbedIds]),
+        ...plan.contradictions.flatMap((c) => [c.olderId, c.newerId]),
+        ...plan.retire,
+    ]);
 
 /** Retirements of rows past their end date, re-checked against `today` when applied. */
 export const expiryToOps = (memoryIds: ReadonlyArray<string>, today: string): ReflectionOp[] =>

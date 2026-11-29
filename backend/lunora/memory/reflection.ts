@@ -71,6 +71,9 @@ import {
     countResolvedContradictions,
     selectReflectionInputs,
     splitExpired,
+    plannedIds,
+    retiresUnconfirmed,
+    unconfirmedToOps,
 } from "./reflection-logic";
 import { newestEvidence } from "./evidence";
 import { mergedSourceKeys } from "./evidence-status";
@@ -310,10 +313,15 @@ export const loadReflectionInputs = internalQuery
         return { memories, threadTitles };
     });
 
-/** One page of a scope's active rows, keeping those past their end date (unpinned): expiry reads the whole scope, page by page. */
+/**
+ * One page of a scope's active rows, keeping those past their end date (unpinned) and the ids of those to retire as
+ * unconfirmed (`retiresUnconfirmed`): both read the whole scope, page by page.
+ */
 export const loadExpiredMemoriesPage = internalQuery
     .input({ botId: v.optional(v.string()), cursor: v.union(v.string(), v.null()), now: v.number(), timeZone: v.optional(v.string()), userId: v.string() })
-    .output(v.object({ continueCursor: v.union(v.string(), v.null()), expired: v.array(vReflectionRow), isDone: v.boolean() }))
+    .output(
+        v.object({ continueCursor: v.union(v.string(), v.null()), expired: v.array(vReflectionRow), isDone: v.boolean(), unconfirmed: v.array(v.string()) }),
+    )
     .query(async ({ args: { botId, cursor, now, timeZone, userId }, ctx }) => {
         const today = localDayOf(now, timeZone);
         const result = await ctx.db
@@ -331,6 +339,7 @@ export const loadExpiredMemoriesPage = internalQuery
             continueCursor: result.continueCursor,
             expired: result.page.filter((m) => m.pinned !== true && !recentlyRestored(m, now) && isExpired(m, today)).map((m) => toReflectionRow(m)),
             isDone: result.isDone,
+            unconfirmed: result.page.filter((m) => !isExpired(m, today) && retiresUnconfirmed(m, now)).map((m) => m._id as string),
         };
     });
 
@@ -350,6 +359,7 @@ const vReflectionOp = v.union(
         memoryId: v.string(),
         merge: v.optional(v.literal(true)),
         revised: v.optional(v.literal(true)),
+        unconfirmed: v.optional(v.literal(true)),
     }),
     v.object({
         checkDates: v.optional(
@@ -538,6 +548,8 @@ export const applyReflectionOps = internalMutation
                         !by ||
                         row.pinned === true ||
                         (op.expiredOn !== undefined && !isExpired(row, op.expiredOn)) ||
+                        // Confirmed, pinned, edited or brought back since the plan: it is no longer an unconfirmed one-off.
+                        (op.unconfirmed === true && !retiresUnconfirmed(row, now)) ||
                         (op.merge === true && staleMerges.has(op.byMemoryId))
                     ) {
                         break;
@@ -702,15 +714,17 @@ const reflectScope = async (
     const today = localDayOf(now, timeZone);
     // The capped read plans the rest; expiry also sees every active row, page by page, so an old expired fact is retired.
     const expiredRows: ReflectionMemory[] = [];
+    const unconfirmedIds: string[] = [];
     let cursor: string | null = null;
 
     for (let page = 0; page < EXPIRY_READ_PAGES; page += 1) {
-        const result: { continueCursor: string | null; expired: ReflectionMemory[]; isDone: boolean } = await ctx.runQuery(
+        const result: { continueCursor: string | null; expired: ReflectionMemory[]; isDone: boolean; unconfirmed: string[] } = await ctx.runQuery(
             internal.memory.reflection.loadExpiredMemoriesPage,
             { botId, cursor, now, timeZone, userId },
         );
 
         expiredRows.push(...result.expired);
+        unconfirmedIds.push(...result.unconfirmed);
 
         if (result.isDone) {
             break;
@@ -725,8 +739,10 @@ const reflectScope = async (
     const byId = new Map(memories.map((m) => [m.id, m]));
     const plan = planReflection(memories, now);
     const learnedToday = memories.filter((m) => m.createdAt >= now - DAY_MS);
-    // Retirements for expiry are written apart, in bounded batches: a scope can hold thousands of expired rows.
-    const expiryOps = expiryToOps(expire, today);
+    // Retirements for expiry and of unconfirmed rows are written apart, in bounded batches: a scope can hold thousands. A
+    // row the plan merges, promotes or revises is left to it: folded into another row, its source may count there.
+    const planned = plannedIds(plan);
+    const retirementOps = [...expiryToOps(expire, today), ...unconfirmedToOps(unconfirmedIds.filter((id) => !planned.has(id)))];
     const ops: ReflectionOp[] = decayToOps(plan);
 
     // 1. One synthesis call: merge wording, promotion decisions, the digest.
@@ -816,21 +832,21 @@ const reflectScope = async (
     const writeOps = redaction.ops;
 
     logRedaction(ctx.log, "reflection", redaction);
-    let expiryApplied = 0;
-    const expirySuperseded: string[] = [];
+    let retirementApplied = 0;
+    const retirementSuperseded: string[] = [];
 
     // A batch that fails does not stop the run, which still writes the rest and its digest. The batch is written again
     // on its own, without waiting for another run (which needs the user to be active): each retirement rechecks its row.
-    for (let start = 0; start < expiryOps.length; start += EXPIRY_WRITE_BATCH) {
-        const batchOps = expiryOps.slice(start, start + EXPIRY_WRITE_BATCH);
+    for (let start = 0; start < retirementOps.length; start += EXPIRY_WRITE_BATCH) {
+        const batchOps = retirementOps.slice(start, start + EXPIRY_WRITE_BATCH);
 
         try {
             const batch = await ctx.runMutation(internal.memory.reflection.applyReflectionOps, { botId, ops: batchOps, userId });
 
-            expiryApplied += batch.applied;
-            expirySuperseded.push(...batch.supersededIds);
+            retirementApplied += batch.applied;
+            retirementSuperseded.push(...batch.supersededIds);
         } catch (error) {
-            console.warn("[memory/reflection] An expiry batch failed; retrying it on its own:", error);
+            console.warn("[memory/reflection] A retirement batch failed; retrying it on its own:", error);
             // On the owner's shard, where the rows live.
             await runAfterOnShard(
                 ctx.scheduler,
@@ -849,7 +865,7 @@ const reflectScope = async (
 
     // 4. What the digest says about this scope, from what the write committed: a source pinned meanwhile stays active
     // and is still listed, and a row it reworded is listed with its new wording.
-    const superseded = new Set([...expirySuperseded, ...result.supersededIds]);
+    const superseded = new Set([...retirementSuperseded, ...result.supersededIds]);
     const committed = new Map(result.written.map(({ memory, memoryId }) => [memoryId, memory]));
     const promoteOps = writeOps.filter((op): op is Extract<ReflectionOp, { kind: "promote" }> => op.kind === "promote");
     const committedOps = committedReflectionOps(writeOps, result.supersededIds);
@@ -870,7 +886,7 @@ const reflectScope = async (
     ].slice(0, REFLECTION_LIMITS.maxDigestItems);
 
     return {
-        applied: expiryApplied + result.applied,
+        applied: retirementApplied + result.applied,
         learned,
         // What the synthesis prompt showed: its summary may quote any of it.
         sourceIds: reflectionSourceIds(learnedToday, plan),
@@ -881,8 +897,9 @@ const reflectScope = async (
             merged: countAppliedMerges(plan.merges, committedOps),
             newMemories: learnedToday.length,
             promoted: result.promotedIds.filter((id) => id !== null).length,
-            // A retirement is a supersession of a row by itself (decay or expiry); count only those the write committed.
-            retired: [...expiryOps, ...writeOps].filter((op) => op.kind === "supersede" && op.byMemoryId === op.memoryId && superseded.has(op.memoryId)).length,
+            // A retirement is a supersession of a row by itself (decay, expiry or unconfirmed); count only those the write committed.
+            retired: [...retirementOps, ...writeOps].filter((op) => op.kind === "supersede" && op.byMemoryId === op.memoryId && superseded.has(op.memoryId))
+                .length,
         },
         summary: redactDigestSummary(synthesis?.summary ?? "", REFLECTION_LIMITS.maxSummaryChars),
     };

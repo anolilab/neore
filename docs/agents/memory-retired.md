@@ -13,8 +13,16 @@ How a memory stops being current, and how the person brings it back (`backend/lu
   row, and a reflection UPDATE, which writes the combined wording into the newer row), `merged` (a reflection merge,
   and a promotion of repeated activities), `compressed`, `expired`, `decayed`, `contradicted` (only a reflection
   SUPERSEDE: the newer row contradicts the older), `duplicate` (a belief revision's IGNORE: one row only restated the
-  other, which stands). Reflection reads the reason from the op's shape
+  other, which stands), `unconfirmed` (see below). Reflection reads the reason from the op's shape
   (`reflectionRetiredReason`). There is no `manual` reason: settings has no retire action, only delete.
+- `unconfirmed`: nightly reflection retires a row by itself once it is *mentioned once* (`memory-status.md`) and has
+  gone 60 days (`UNCONFIRMED_RETIRE_AFTER_MS`) since `lastConfirmedAt` (`retiresUnconfirmed`). Never a stated row, one
+  with two sources or an unknown count, a summary or promotion without counted sources, a pinned row, or one brought
+  back within `RESTORED_PROTECTION_MS`; a bring-back or an edit sets `lastConfirmedAt`, so the 60 days start again.
+  Like expiry it reads every active row of a scope page by page (`loadExpiredMemoriesPage`), leaves a row the night's
+  plan merges, promotes or revises to that plan, writes in the bounded retirement batches, and is checked again in the
+  write (`applyReflectionOps`), so a confirmation, pin or edit after the plan keeps the row. The reason is stable:
+  other code reads the literal.
 - Rows retired before these columns get `retiredAt` from the `backfill-memory-retired-at` migration (their last write,
   else their creation time) and no reason; the list shows "reason not recorded".
 - A compression's sources point at the summary that names them (`evidenceFrom`, else the first one saved), so deleting

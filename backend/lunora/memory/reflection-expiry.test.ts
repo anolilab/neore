@@ -1,6 +1,7 @@
 /**
  * Nightly reflection retires a fact past its end date wherever it sits in the scope, and an expiry planned before a
- * restatement moved the end date leaves the fact in place.
+ * restatement moved the end date leaves the fact in place. It retires a memory mentioned once and unconfirmed for 60
+ * days the same way, and never a stated, confirmed, pinned or recently brought-back one.
  */
 import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,7 +9,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { registeredApi, registerModule } from "../../test/registered-api";
 import schema from "../schema";
 import { applyReflectionOps, runMemoryReflection } from "./reflection";
-import { REFLECTION_LIMITS } from "./reflection-logic";
+import { REFLECTION_LIMITS, retiresUnconfirmed, UNCONFIRMED_RETIRE_AFTER_MS } from "./reflection-logic";
 
 const { registry } = vi.hoisted(() => {
     return { registry: new Map<string, unknown>() };
@@ -108,5 +109,60 @@ describe("reflection and expired facts", () => {
 
         expect(await supersededBy(renewed)).toBeUndefined();
         expect(await supersededBy(ended)).toBe(ended);
+    });
+});
+
+describe("reflection and memories nobody confirmed", () => {
+    const stored = async (id: string) => await harness.run(async (ctx: any) => await ctx.db.get("memories", id));
+    const once = { importedFrom: "chatgpt", source: "imported", sourceKeys: ["import:chatgpt"] };
+
+    it.each([
+        ["mentioned once for 60 days", {}, true],
+        ["mentioned once for a day less", { lastConfirmedAt: 1 * DAY }, false],
+        ["confirmed by a second source", { sourceKeys: ["import:chatgpt", "import:claude"] }, false],
+        ["stated by the person", { evidence: { quote: "I ski" }, source: "auto" }, false],
+        ["pinned", { pinned: true }, false],
+        ["brought back 10 days ago", { restoredAt: UNCONFIRMED_RETIRE_AFTER_MS - 10 * DAY }, false],
+    ])("decides for a row %s", (_label, fields, retired) => {
+        // Saved at 0, checked exactly 60 days later.
+        const row = { _creationTime: 0, _id: "r1", lastConfirmedAt: 0, ...once, ...fields };
+
+        expect(retiresUnconfirmed(row, UNCONFIRMED_RETIRE_AFTER_MS)).toBe(retired);
+    });
+
+    it("retires a one-off past 60 days with its reason, and keeps the stated, confirmed, pinned and newer ones", async () => {
+        vi.setSystemTime(NIGHT - 61 * DAY);
+
+        const oneOff = await insert("User owns a red kayak", once);
+        const confirmed = await insert("Partner works night shifts at the harbour", { ...once, sourceKeys: ["import:chatgpt", "import:claude"] });
+        const stated = await insert("Speaks Portuguese with the grandparents", { evidence: { quote: "I love soul" } });
+        const pinned = await insert("Allergic to cat hair since childhood", { ...once, pinned: true });
+
+        vi.setSystemTime(NIGHT - 30 * DAY);
+
+        const newer = await insert("Collects vintage fountain pens", once);
+
+        vi.setSystemTime(NIGHT);
+        await harness.action(async (ctx: any) => await ctx.runAction(runMemoryReflection, { userId: USER }));
+
+        expect(await stored(oneOff)).toMatchObject({ retiredAt: NIGHT, retiredReason: "unconfirmed", supersededBy: oneOff });
+
+        for (const id of [confirmed, stated, pinned, newer]) {
+            expect(await supersededBy(id)).toBeUndefined();
+        }
+    });
+
+    it("keeps a row confirmed after its retirement was planned", async () => {
+        vi.setSystemTime(NIGHT - 61 * DAY);
+
+        const id = await insert("User likes jazz", { ...once, sourceKeys: ["import:chatgpt", "import:claude"] });
+
+        vi.setSystemTime(NIGHT);
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.runMutation(applyReflectionOps, { ops: [{ byMemoryId: id, kind: "supersede", memoryId: id, unconfirmed: true }], userId: USER }),
+        );
+
+        expect(await supersededBy(id)).toBeUndefined();
     });
 });
