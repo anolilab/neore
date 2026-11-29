@@ -51,19 +51,22 @@ const hasCopiedMessages = async (ctx: MutationCtx, threadId: Doc<"threads">["_id
  * divider and summary it would run with none of the history while the report is recorded as handled. Does nothing for a chat that no
  * longer exists or is being deleted for good, or one with no copied history (no message at all, or only what a context reset cleared). A
  * copied history with messages but no text (images and files) still gets the divider and a note that earlier content is not included.
+ *
+ * Answers whether the divider and handoff were written. The caller then marks the session with {@link HOST_HANDOFF_TAINT} in its own write
+ * (`ingest.ts`): the fresh agent reads local files and pages the copied rows never show, as one that took over from another agent does.
  */
-export const markForkFellBack = async (ctx: MutationCtx, session: Doc<"acpSessions">): Promise<void> => {
+export const markForkFellBack = async (ctx: MutationCtx, session: Doc<"acpSessions">): Promise<boolean> => {
     const thread = await ctx.db.threads.findFirst({ where: { _id: session.threadId } });
 
     if (!thread || thread.deletingAt !== undefined) {
-        return;
+        return false;
     }
 
     const leaf = await leafRowOf(ctx, thread);
 
     // A divider as the leaf (a native switch copied in) does not end the fallback: the fresh session still needs the handoff after it.
     if (!leaf) {
-        return;
+        return false;
     }
 
     // Bounded: this runs inside the open report's mutation, and a path of images and files has no text to reach the summary's limit, so an
@@ -73,7 +76,7 @@ export const markForkFellBack = async (ctx: MutationCtx, session: Doc<"acpSessio
     // No text to summarise is no history only when there is no message either: a copied history of images and files alone still left the
     // agent without it, and the chat still says so with a note that earlier content is not included. Rows left unread are history too.
     if (source.turns.length === 0 && !source.omittedEarlier && !(await hasCopiedMessages(ctx, thread._id, leaf))) {
-        return;
+        return false;
     }
 
     let handoff: string;
@@ -117,4 +120,6 @@ export const markForkFellBack = async (ctx: MutationCtx, session: Doc<"acpSessio
 
     await patchAgentSwitchRow(ctx.db, dividerId, { ...part, startMessageId: dividerId });
     await patchThread(ctx.db, thread._id, { hasHandoff: true });
+
+    return true;
 };

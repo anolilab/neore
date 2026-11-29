@@ -23,6 +23,7 @@ import { internal } from "../_generated/internal";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { addMessagesHandler } from "../agent/messages";
 import { insertThread } from "../agent/table-writes";
+import { HOST_HANDOFF_TAINT } from "../agent/thread-summary-taint";
 import {
     appendHostChunk,
     bumpedExpiry,
@@ -50,6 +51,7 @@ import { markForkFellBack } from "./lib/fork-fallback";
 import { markReattachFailed, nativeIdFits, reattachFailureOf } from "./lib/reattach";
 import { endSessionRow, sessionOfThread, touchSession } from "./lib/sessions";
 import { recordFirstSignedUse } from "../devices/lib/state";
+import { mergeTaint } from "../devices/lib/taint";
 import { verifyDeviceRequest } from "./lib/verify-device";
 import type { vAgentUsage } from "./validators";
 import { vHostEvent } from "./validators";
@@ -111,6 +113,7 @@ const openSession = async (ctx: MutationCtx, device: Doc<"devices">, hostSession
         const notForked = open.fork === undefined ? existing.awaitingForkResult === true : open.fork.forked === false;
         const currentSession = notForked && existing.forkFallbackAt === undefined ? await sessionOfThread(ctx, existing.threadId) : null;
         const handleFallback = currentSession?._id === existing._id;
+        let handedOver = false;
 
         if (handleFallback) {
             const { page: links } = await ctx.db.threadRelationships.findMany({ where: { threadId: existing.threadId } });
@@ -122,7 +125,7 @@ const openSession = async (ctx: MutationCtx, device: Doc<"devices">, hostSession
             }
 
             // The agent did not fork, so it starts fresh: the copied history is marked as handed over, and a summary of it goes in the first turn.
-            await markForkFellBack(ctx, existing);
+            handedOver = await markForkFellBack(ctx, existing);
         }
 
         // The agent has answered, whichever way (an older desktop sends no fork report), and a fallback is handled in this same transaction:
@@ -132,6 +135,10 @@ const openSession = async (ctx: MutationCtx, device: Doc<"devices">, hostSession
                 awaitingForkResult: undefined,
                 forkSourceThreadId: undefined,
                 ...(handleFallback && { forkFallbackAt: now }),
+                // The fresh agent was handed the copied conversation and reads local files and pages no copied row shows: it is warned about
+                // as one that took over from another agent is (`switch.ts#takeoverTaint`), with what the source session carried kept. In this
+                // write, so the first turn is never signed without it; a chat with no history to hand over stays as it was.
+                ...(handedOver && { taintedBy: mergeTaint(existing.taintedBy, HOST_HANDOFF_TAINT) }),
             });
         }
 

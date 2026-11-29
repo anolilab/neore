@@ -1184,6 +1184,65 @@ describe("forkHostThread", () => {
             expect(await dividersOf(result.threadId)).toHaveLength(1);
         });
 
+        it("warns the fresh session like a takeover from another agent, keeping what the source carried, and signs its first turn with it", async () => {
+            const { device, threadId } = await started();
+            const [source] = await rows("acpSessions", { threadId });
+
+            await run(async (ctx) => {
+                await ctx.db.patch("acpSessions", source!._id, { taintedBy: ["mcp"] });
+            });
+            await say(threadId, [["asked", "success", 0]]);
+
+            const result = (await fork(threadId, "warned")) as { threadId: string };
+
+            await open(device, result.threadId, { forked: false, reason: "fork_unsupported" });
+
+            const [opened] = await rows("acpSessions", { threadId: result.threadId });
+
+            expect(opened?.taintedBy).toEqual(["web", "mcp", "device"]);
+            // The same write ended the wait, and the source session's own mark is untouched.
+            expect(opened?.forkFallbackAt).toBeDefined();
+            expect((await rows("acpSessions", { threadId }))[0]?.taintedBy).toEqual(["mcp"]);
+
+            expect(await outcomeOfSend(result.threadId)).toBe("sent");
+
+            const [call] = (await rows("deviceCalls", { threadId: result.threadId, toolName: "acp_send" })) as Row[];
+
+            expect(call?.taintedBy).toEqual(["web", "mcp", "device"]);
+        });
+
+        it("marks a fresh session that carried nothing with the takeover taint alone", async () => {
+            const { device, threadId } = await started();
+
+            await say(threadId, [["asked", "success", 0]]);
+
+            const result = (await fork(threadId, "plain")) as { threadId: string };
+
+            expect((await rows("acpSessions", { threadId: result.threadId }))[0]?.taintedBy).toBeUndefined();
+            await open(device, result.threadId, { forked: false, reason: "fork_failed" });
+            expect((await rows("acpSessions", { threadId: result.threadId }))[0]?.taintedBy).toEqual(["web", "device"]);
+        });
+
+        it("leaves a fork the agent made unmarked", async () => {
+            const { device, threadId } = await started();
+
+            await say(threadId, [["asked", "success", 0]]);
+
+            const forked = (await fork(threadId, "real")) as { threadId: string };
+
+            await open(device, forked.threadId, { forked: true });
+            expect((await rows("acpSessions", { threadId: forked.threadId }))[0]?.taintedBy).toBeUndefined();
+        });
+
+        it("leaves a fallback with no history to hand over unmarked, as it has no divider or handoff", async () => {
+            const { device, threadId } = await started();
+            const empty = (await fork(threadId, "empty")) as { threadId: string };
+
+            await open(device, empty.threadId, { forked: false, reason: "fork_unsupported" });
+            expect(await dividersOf(empty.threadId)).toHaveLength(0);
+            expect((await rows("acpSessions", { threadId: empty.threadId }))[0]?.taintedBy).toBeUndefined();
+        });
+
         it("marks it once when the report arrives again after a prompt, though the newest row is then no divider", async () => {
             const { device, threadId } = await started();
 
