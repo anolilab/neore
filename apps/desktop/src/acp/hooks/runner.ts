@@ -21,6 +21,7 @@ import path from "node:path";
 
 import { showHidden } from "@neore/ai/utils";
 
+import { ForkHeldError } from "../fork-held";
 import type { HookApprovals } from "./approvals";
 import { HOOKS_PATH, loadHooksFile } from "./file";
 import type { HookFs } from "./fs";
@@ -33,6 +34,9 @@ export const DEBOUNCE_MS = 500;
 export const QUIET_MS = 2000;
 export const HOOK_MIN_INTERVAL_MS = 30_000;
 export const MAX_FIRES_PER_HOUR = 20;
+/** A trigger the fork hold refused is asked again this often, and given up on after the deadline (the hold also answers for a backend that could not be reached). */
+export const FORK_RETRY_MS = 5000;
+export const FORK_HOLD_DEADLINE_MS = 120_000;
 const HOUR_MS = 3_600_000;
 const MAX_PENDING = 500;
 const MAX_TOUCHED = 2000;
@@ -51,14 +55,26 @@ export interface HookRunnerOptions {
     approvals: Pick<HookApprovals, "approve" | "get" | "revoke">;
     /** The approved folder, as the session has it. */
     folder: string;
+    /** How long a trigger refused by the fork hold waits before it is asked again (default {@link FORK_RETRY_MS}); a test makes it short. */
+    forkRetryMs?: number;
     fs: HookFs;
     /** True only while the session can take a prompt right now (not starting, busy or ended). */
     isIdle: () => boolean;
     log?: (message: string) => void;
     /** The hooks file changed, or an approval did: the window reads the hooks again. */
     onChange: () => void;
-    /** The session's normal prompt path. It may refuse (a fork of the chat is being copied): the rejection says why. */
+    /** The session's normal prompt path. It may refuse: a fork of the chat being copied rejects with a `ForkHeldError`, which the runner waits out. */
     send: (prompt: string) => Promise<void> | void;
+}
+
+/** A file-event trigger the fork hold refused: kept, with the rate-limit marks its attempt left, until the hold clears or it is given up on. */
+interface HeldTrigger {
+    /** When the attempt was made: the mark it left in `fires`. */
+    at: number;
+    hookId: string;
+    paths: string[];
+    /** What `lastFired` held for the hook before the attempt, put back when the trigger is never delivered. */
+    previous: number | undefined;
 }
 
 /** A relative path from the watcher, as `/`-separated segments, or `undefined` when it cannot be a path inside the folder. */
@@ -151,6 +167,11 @@ export class HookRunner {
     /** A prompt is being handed over (the backend is being asked about a fork first): nothing else fires meanwhile, so two cannot both be sent. */
     private sending = false;
 
+    /** The one trigger waiting for the fork hold to clear (nothing else fires meanwhile), and the timer that asks again. */
+    private held: HeldTrigger | undefined;
+
+    private retryTimer: ReturnType<typeof setTimeout> | undefined;
+
     private stopped = false;
 
     private watcher: { close: () => void } | undefined;
@@ -198,6 +219,8 @@ export class HookRunner {
 
     public turnStarted(): void {
         this.busy = true;
+        // What was waiting for the fork hold is older than this turn, like what was waiting out its debounce: dropped, as the agent's own writes are.
+        this.release("a turn started first");
         // What was waiting out its debounce was this turn's own, or older than it: drop it.
         clearTimeout(this.debounce);
         this.debounce = undefined;
@@ -220,6 +243,7 @@ export class HookRunner {
         clearTimeout(this.debounce);
         this.debounce = undefined;
         this.pending.clear();
+        this.release("the session ended");
         this.watcher?.close();
         this.watcher = undefined;
     }
@@ -337,7 +361,7 @@ export class HookRunner {
     }
 
     private suppressed(): boolean {
-        return this.stopped || this.busy || this.sending || Date.now() < this.quietUntil;
+        return this.stopped || this.busy || this.sending || this.held !== undefined || Date.now() < this.quietUntil;
     }
 
     private touch(relative: string): void {
@@ -535,12 +559,15 @@ export class HookRunner {
             return false;
         }
 
+        const trigger: HeldTrigger = { at: now, hookId: hook.id, paths, previous: this.lastFired.get(hook.id) };
+
         this.lastFired.set(hook.id, now);
         this.fires.push(now);
 
-        // A refusal (a fork of the chat is being copied) comes after the watcher moved on: it is logged, there is no caller to tell.
+        // A refusal (a fork of the chat is being copied) comes after the watcher moved on: the trigger is kept and asked again, any other
+        // refusal is logged, there is no caller to tell.
         // eslint-disable-next-line unicorn/prefer-await -- `fire` is synchronous, and `deliver` never rejects
-        this.deliver(promptFor(hook, paths)).catch(() => {});
+        this.deliver(hook, trigger).catch(() => {});
 
         return true;
     }
@@ -555,10 +582,140 @@ export class HookRunner {
         }
     }
 
-    private async deliver(prompt: string): Promise<void> {
+    private async deliver(hook: Hook, trigger: HeldTrigger): Promise<void> {
         try {
-            await this.handOver(prompt);
+            await this.handOver(promptFor(hook, trigger.paths));
         } catch (error) {
+            if (error instanceof ForkHeldError) {
+                this.keepOrForget(trigger);
+
+                return;
+            }
+
+            this.options.log?.(`[acp-hooks] the prompt was not sent: ${(error as Error).message}`);
+        }
+    }
+
+    /** The fork hold refused the trigger: kept and asked again, unless a turn started or the session ended while it was being asked. */
+    private keepOrForget(trigger: HeldTrigger): void {
+        if (this.stopped || this.busy) {
+            this.forget(trigger, this.stopped ? "the session ended" : "a turn started first");
+
+            return;
+        }
+
+        this.held = trigger;
+        this.scheduleRetry();
+    }
+
+    private scheduleRetry(): void {
+        clearTimeout(this.retryTimer);
+        this.retryTimer = setTimeout(() => {
+            this.retryTimer = undefined;
+            // eslint-disable-next-line unicorn/prefer-await -- a timer callback; `retry` never rejects
+            this.retry().catch(() => {});
+        }, this.options.forkRetryMs ?? FORK_RETRY_MS);
+    }
+
+    /** Gives up on the trigger waiting for the fork hold, if there is one. */
+    private release(reason: string): void {
+        const trigger = this.held;
+
+        if (trigger === undefined) {
+            return;
+        }
+
+        this.held = undefined;
+        clearTimeout(this.retryTimer);
+        this.retryTimer = undefined;
+        this.forget(trigger, reason);
+    }
+
+    /** Puts back what the trigger's attempt did to the rate limit: a prompt that was never sent must not count against the hook's interval or the hour's cap. */
+    private forget(trigger: HeldTrigger, reason: string): void {
+        const mark = this.fires.indexOf(trigger.at);
+
+        if (mark !== -1) {
+            this.fires.splice(mark, 1);
+        }
+
+        if (trigger.previous === undefined) {
+            this.lastFired.delete(trigger.hookId);
+        } else {
+            this.lastFired.set(trigger.hookId, trigger.previous);
+        }
+
+        this.options.log?.(`[acp-hooks] a hook's prompt was not sent: ${reason}`);
+    }
+
+    /**
+     * The hook as the approved file has it now, or `undefined` when there is no such hook, the file is unreadable, or it is not the one that
+     * was approved: a trigger that waited is judged by the file as it stands when it is sent, not as it stood when it fired.
+     */
+    private async approvedHook(hookId: string): Promise<Hook | undefined> {
+        const root = this.requireRoot();
+        const file = await loadHooksFile(this.options.fs, root);
+
+        if (file.state !== "ok" || this.options.approvals.get(this.options.agentKey, root) !== file.hash) {
+            return undefined;
+        }
+
+        return file.hooks.find((candidate) => candidate.id === hookId && candidate.on !== "manual");
+    }
+
+    /** Asks again for the trigger the fork hold refused: sent when the hold has cleared, kept while it has not, dropped past the deadline or when it went stale. */
+    private async retry(): Promise<void> {
+        const trigger = this.held;
+
+        if (trigger === undefined || this.stopped) {
+            return;
+        }
+
+        if (Date.now() - trigger.at >= FORK_HOLD_DEADLINE_MS) {
+            this.release("the fork of the chat was still being copied, or could not be checked, for too long");
+
+            return;
+        }
+
+        if (this.busy || Date.now() < this.quietUntil || !this.options.isIdle()) {
+            this.release("the agent was no longer idle");
+
+            return;
+        }
+
+        let hook: Hook | undefined;
+
+        try {
+            hook = await this.approvedHook(trigger.hookId);
+        } catch (error) {
+            this.release(`the hooks file could not be read: ${(error as Error).message}`);
+
+            return;
+        }
+
+        // Dropped (a turn started, or the session ended) while the file was being read.
+        if (this.held !== trigger) {
+            return;
+        }
+
+        if (hook === undefined) {
+            this.release("the hooks file is no longer the approved one, or no longer has this hook");
+
+            return;
+        }
+
+        // No longer waiting once it is being handed over: `sending` keeps everything else from firing, and the turn it starts is its own.
+        this.held = undefined;
+
+        try {
+            await this.handOver(promptFor(hook, trigger.paths));
+        } catch (error) {
+            if (error instanceof ForkHeldError) {
+                this.keepOrForget(trigger);
+
+                return;
+            }
+
             this.options.log?.(`[acp-hooks] the prompt was not sent: ${(error as Error).message}`);
         }
     }

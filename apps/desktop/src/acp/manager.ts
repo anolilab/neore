@@ -10,6 +10,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import type { CapabilityReport } from "@neore/ai/capabilities";
 
 import { reportFromHandshake } from "./capabilities";
+import { ForkHeldError } from "./fork-held";
 import type { HookApprovals } from "./hooks/approvals";
 import type { HookFs } from "./hooks/fs";
 import { nodeHookFs } from "./hooks/fs";
@@ -62,7 +63,7 @@ export interface ManagerOptions {
     folderIsRemote?: boolean;
     gate?: PermissionGate;
     /** File-event hooks (`hooks/runner.ts`). Without it, a folder's `.neore/hooks.json` is not looked at. */
-    hooks?: { approvals: HookApprovals; fs?: HookFs };
+    hooks?: { approvals: HookApprovals; forkRetryMs?: number; fs?: HookFs };
     /** The label of the folder the user approved for this agent (never its path), for the backend's thread. Undefined: keep the session on this computer. */
     hostInfo?: (agentKey: string, folder: string) => Pick<HostSessionInfo, "folderId" | "folderLabel"> | undefined;
     /** Where sessions say what they measured (child buffering). */
@@ -90,7 +91,7 @@ const savedSessionFields = (remote: { forkSessionId?: string; nativeSessionId?: 
 };
 
 /** What the person is told when a prompt typed here is refused for a chat whose fork is still being copied (or that could not be checked). */
-export const FORK_HELD_MESSAGE = "The prompt was not sent: this chat is being forked, or that could not be checked. Try again in a moment.";
+export { FORK_HELD_MESSAGE } from "./fork-held";
 
 export class AcpManager {
     private changeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -326,6 +327,7 @@ export class AcpManager {
                         agentKey,
                         approvals: hooks.approvals,
                         folder: plan.cwd,
+                        forkRetryMs: hooks.forkRetryMs,
                         fs: hooks.fs ?? nodeHookFs,
                         isIdle: () => created.summary().status === "idle",
                         log: this.options.log,
@@ -385,7 +387,7 @@ export class AcpManager {
         this.require(sessionId);
 
         if ((await this.options.observer?.forkHold?.(sessionId) ?? "clear") !== "clear") {
-            throw new Error(FORK_HELD_MESSAGE);
+            throw new ForkHeldError();
         }
 
         // A hook fires only on an idle session, and the question took a moment: a turn that started meanwhile must not have the hook's prompt queued behind it.

@@ -82,7 +82,7 @@ beforeEach(() => {
     manager = new AcpManager({
         appVersion: "9.9.9",
         cancelGraceMs: 400,
-        hooks: { approvals: new HookApprovals(path.join(stateFolder, "approvals.json")), fs },
+        hooks: { approvals: new HookApprovals(path.join(stateFolder, "approvals.json")), forkRetryMs: 100, fs },
         hostInfo: () => {
             return { folderId: "folder-1", folderLabel: "project" };
         },
@@ -207,6 +207,22 @@ describe("a prompt typed on this computer while a fork of its chat is being copi
             });
 
             expect(manager.snapshot(id).turns.map((turn) => turn.user)).toEqual(["typed meanwhile"]);
+        });
+
+        it("is kept when the backend says a fork is being copied, and delivered once it says clear", async () => {
+            const id = await start();
+
+            await approved(id);
+            answer = "held";
+            fs.emit("change", "src/a.ts");
+            await expect.poll(() => asked.length, { timeout: DEBOUNCE_MS + 4000 }).toBe(1);
+
+            // Refused: nothing reached the agent, and the trigger is still waiting.
+            expect(manager.snapshot(id).turns).toEqual([]);
+
+            answer = "clear";
+            await expect.poll(() => manager.snapshot(id).turns.length, { timeout: 8000 }).toBe(1);
+            expect(manager.snapshot(id).turns[0]?.user).toContain("Review the file.");
         });
 
         it("fires no second prompt while the first still waits", async () => {
