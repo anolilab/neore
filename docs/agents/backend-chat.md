@@ -210,8 +210,8 @@ What `backend/lunora/chat/AGENTS.md` states as the rule, in detail:
   goes on. Skipping retrieval also leaves `retrievedMemories`, the `memories` system-context kind and `untrustedContext`
   empty. A headless run on a new thread is not checked at its start (the thread is the owner's alone); one that continues a
   thread is.
-- Each later step checks again (`recheckMemoryEachStep` in `chat/lib/agent-run.ts`, the outermost `prepareStep` wrapper of
-  a chat run, an approval continuation and a headless run; the step-cap wrap-up reads the same check). The first call goes
+- Each later step checks again (`recheckMemoryEachStep` in `chat/lib/agent-run.ts`, wrapped around the other `prepareStep` hooks
+  of a chat run, an approval continuation and a headless run; the step-cap wrap-up reads the same check). The first call goes
   on the start's check, so it costs nothing; every later call, a goal round's or a context retry's too, costs one query. A
   refusal (or a failed check) latches: that step and every later one goes out with `withoutMemoryContext` applied to its
   `instructions` (where the SDK holds the system prompt; the messages carry none) and without `searchMemory` and
