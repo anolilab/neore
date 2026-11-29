@@ -47,7 +47,7 @@ type FileFormat = "json" | "text";
 interface CancelFailure {
     jobId: Id<"memoryImportJobs">;
     message: string;
-    /** The progress query had not shown the job when the cancel was asked for: the error goes once it does. */
+    /** The progress query had not shown the job when the cancel failed: the error goes once it does. */
     unseen: boolean;
 }
 
@@ -392,15 +392,13 @@ const MemoryFileImport: FC<MemoryFileImportProps> = ({ memoryEnabled, onImported
             return;
         }
 
-        const unseen = job === undefined;
-
         setImportError(undefined);
         setCancelFailure(undefined);
         runCancel(
             { jobId: targetId },
             {
                 onError: (error: Error) => {
-                    setCancelFailure({ jobId: targetId, message: error.message || t`Could not cancel the import.`, unseen });
+                    setCancelFailure({ jobId: targetId, message: error.message || t`Could not cancel the import.`, unseen: latestJobId.current !== targetId });
                 },
             },
         );
@@ -455,11 +453,6 @@ const MemoryFileImport: FC<MemoryFileImportProps> = ({ memoryEnabled, onImported
                     {t`Import file`}
                 </Button>
             </div>
-            {checking && (
-                <p className="text-muted-foreground text-xs" id={checkingId}>
-                    {t`Checking for a running import…`}
-                </p>
-            )}
             {!memoryEnabled && (
                 <p className="text-muted-foreground text-xs" id={offId}>
                     {t`Turn on memory to import a file.`}
@@ -481,6 +474,11 @@ const MemoryFileImport: FC<MemoryFileImportProps> = ({ memoryEnabled, onImported
                 tabIndex={-1}
             >
                 <div className="space-y-1 text-xs" role="status">
+                    {checking && (
+                        <p className="text-muted-foreground" id={checkingId}>
+                            {t`Checking for a running import…`}
+                        </p>
+                    )}
                     {running && !progressFailed && <p>{t`Importing memories…`}</p>}
                     {finished && <p className="font-medium">{t`Import finished.`}</p>}
                     {(result || jobEnded) && <p>{countsText}</p>}
