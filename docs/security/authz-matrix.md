@@ -862,7 +862,7 @@ for a schema table that is neither policed nor listed:
   chat that is the run's user's alone (`chat_memory_chat.getMemoryChatRefusal`, over `pastChatsRefusal`: grants read on
   the primary; a shared, public, group or messenger chat, a collaborator's turn in the owner's chat and a sub-agent's or
   worker's chat are refused, a locked chat is not). The memory block of the system prompt (`loadRunContext`, a headless
-  run continuing a thread; a headless run on a new thread, the owner's alone, is not checked) is retrieved only after that check, once per run, and a failed check retrieves none. The
+  run continuing a thread; a headless run on a new thread, the owner's alone, is not checked) is retrieved only after that check, once per run, and a failed check retrieves none; an approval continuation checks again before it replays a saved prompt that holds the block, and sends it without the block once the chat is not the owner's alone (`withoutMemoryContext`). The
   `searchMemory` tool refuses by the same check (`unavailable`), and the step save checks the chat again for its result
   (`BUILTIN_TOOLS_PRIVATE_CHAT_ONLY`), storing the refusal and an empty query once the chat was shared. `remember` and
   `forget`, which read memory too, keep their own stricter check (`requestedChatRefusal`).

@@ -211,8 +211,13 @@ What `backend/lunora/chat/AGENTS.md` states as the rule, in detail:
   headless run on a new thread is not checked (the thread is the owner's alone); one that continues a thread is.
 - The step save checks the chat again for a `searchMemory` result (`BUILTIN_TOOLS_PRIVATE_CHAT_ONLY`, rule `pastChats`): a
   chat shared between the search and the save stores the refusal and an empty query.
-- Not covered: an approval continuation replays the system prompt its snapshot saved, memory block included, even when the
-  chat was shared during the pause; so does the rest of a run that is in flight when the chat is shared. Results saved before
-  the chat was shared stay in its transcript. A guest link grants no read of the chat, so the check does not count one.
+- An approval continuation replays the system prompt its snapshot saved (`resumeApprovedRun`). When that prompt holds a
+  memory block, the chat is checked again before the model call, and a chat no longer the owner's alone (shared during the
+  pause, or a failed check) gets the prompt without it (`withoutMemoryContext` in `@neore/ai/prompts`, which matches the
+  block's whole frame, so the rest of the prompt is sent byte for byte). A prompt without a block is not checked.
+- Not covered: the rest of a run that is in flight when the chat is shared keeps its block until the run ends. The same
+  check could run per step from the run's `prepareStep`, which may return `instructions`: one query per step, latched on the
+  first refusal. Results saved before the chat was shared stay in its transcript. A guest link grants no read of the chat,
+  so the check does not count one.
 - Extraction is unchanged (`mayExtractMemory`): a turn mines only its speaker's own typed prompt, into the speaker's own
   memory on their shard; a locked chat or a guest's note is never mined.
