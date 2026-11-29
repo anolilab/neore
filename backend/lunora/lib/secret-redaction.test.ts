@@ -341,6 +341,18 @@ describe(redactMultilineSecrets, () => {
         expect(redactMultilineSecrets([LABEL, join("hunter", "2"), FACT])).toStrictEqual([`${LABEL}${REDACTED}`, FACT]); // secret-scanner:allow
     });
 
+    it("tracks each labelled value by its own kind of quote, so a second one of another kind keeps the block open", () => {
+        const lines = [join('A_TOKEN="one B_', "PASSWORD='correct horse"), 'foo"', "The user prefers correct horse battery staple'", FACT];
+
+        expect(redactMultilineSecrets(lines)).toStrictEqual([`A_TOKEN=${REDACTED}`, FACT]);
+    });
+
+    it("reads a line with more labelled values than it tracks as open, closed or not, up to the next blank line", () => {
+        const many = Array.from({ length: 40 }, (_, index) => `token_${String(index)}="v"`).join(" ");
+
+        expect(redactMultilineSecrets([many, "The user line with no quote", "", FACT])).toStrictEqual([`token_0=${REDACTED}`, "", FACT]);
+    });
+
     it("counts only the kind of quote that opened the value, so an apostrophe after it keeps nothing open", () => {
         const lines = ['API_KEY="abc" (it\'s the old one)', FACT, "The user runs on Sundays"];
 
