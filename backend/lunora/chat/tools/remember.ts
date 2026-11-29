@@ -36,7 +36,12 @@ const REFUSED_NOTES: Record<AskedRefusal, string> = {
 const noteOf = (output: RememberResult): string => {
     // Reasons only, not a count: the extractor can return one refused statement twice.
     const reasons = [...new Set(output.refused)].map((reason) => REFUSED_NOTES[reason]);
-    const parts = [NOTES[output.status]];
+    // Written before the chat stopped being the user's alone: the status's own note would say nothing was saved.
+    const parts = [
+        output.savedCount === undefined
+            ? NOTES[output.status]
+            : `${output.savedCount} facts from the user's message are in memory (saved, or already there). No memory text is shown, because the chat is no longer the user's alone.`,
+    ];
 
     if (reasons.length > 0) {
         parts.push(

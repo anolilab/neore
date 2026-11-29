@@ -13,3 +13,11 @@ export const BUILTIN_TOOLS_NEEDING_A_PERSON: ReadonlySet<string> = new Set(["ask
  * `forget` deletes only on a request the user typed in the message they just sent, which a run nobody is at has none of.
  */
 export const BUILTIN_TOOLS_NOT_HEADLESS: ReadonlySet<string> = new Set(["forget", "remember"]);
+
+/**
+ * Built-ins that answer with the user's private data only in a chat that is theirs alone, each by its own check when it
+ * runs. A chat shared or locked after that check would still store the result, so the step save checks the chat again and
+ * stores the tool's own refusal in its place (`private-tool-results.ts`). A new such tool joins by its name here and its
+ * refusal there.
+ */
+export const BUILTIN_TOOLS_PRIVATE_CHAT_ONLY = ["forget", "remember", "searchPastChats"] as const;

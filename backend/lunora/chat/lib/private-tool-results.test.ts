@@ -1,0 +1,190 @@
+/**
+ * The step save checks the chat again for a private-chat-only tool's result (`private-tool-results.ts`): a chat shared or
+ * locked after the tool's own check stores the tool's refusal, with no private text, through the same write as every step.
+ */
+import { lunoraTest } from "@lunora/testing";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+
+import { registeredApi, registerModule } from "../../../test/registered-api";
+import { typedTextColumn } from "../../agent/shared";
+import { addMessagesHandler } from "../../agent/messages";
+import schema from "../../schema";
+import { searchPastChats } from "../past-chats";
+
+const registry = vi.hoisted(() => new Map<string, unknown>());
+
+vi.mock("../../_generated/api", async (importOriginal) => registeredApi(await importOriginal(), registry));
+vi.mock("../../_generated/internal", async (importOriginal) => registeredApi(await importOriginal(), registry));
+
+beforeAll(async () => {
+    registerModule(registry, "agent_messages", await import("../../agent/messages"));
+    registerModule(registry, "agent_threads", await import("../../agent/threads"));
+    registerModule(registry, "bots_functions", await import("../../bots/functions"));
+}, 30_000);
+
+vi.mock("../../lib/audit-triggers", async (importOriginal) => {
+    return {
+        ...(await importOriginal<typeof import("../../lib/audit-triggers")>()),
+        auditTriggersFor: () => {
+            return {};
+        },
+    };
+});
+
+type Harness = ReturnType<typeof lunoraTest>;
+
+const OWNER = "user-owner";
+const OTHER = "user-other";
+const PRIVATE_WORDS = "Lisbon apartment near Alfama";
+/** Any memory text the remember and forget results below carry. */
+const MEMORY_TEXT = /Lisbon|Berlin|owns a cat/u;
+
+const insertThread = (ctx: any, fields: Record<string, unknown> = {}) =>
+    ctx.db.insert("threads", { model: "gpt-4o", status: "active", tags: ["chat"], title: "Today", userId: OWNER, ...fields });
+
+const shareWithOther = (ctx: any, threadId: string) =>
+    ctx.db.insert("threadAccess", { grantedAt: Date.now() - 1, grantedBy: OWNER, ownerId: OWNER, permission: "read", threadId, userId: OTHER });
+
+/** A private chat beside an older one holding the words `searchPastChats` finds, with memory on. */
+const setUp = async (harness: Harness, fields: Record<string, unknown> = {}): Promise<string> =>
+    await harness.run(async (ctx: any) => {
+        await ctx.db.insert("userSettings", { memoryEnabled: true, userId: OWNER });
+        const older = await insertThread(ctx, { title: "Trip planning" });
+        const typedText = typedTextColumn({ content: PRIVATE_WORDS, role: "user" } as never, PRIVATE_WORDS);
+
+        await ctx.db.insert("messages", {
+            createdAt: Date.UTC(2026, 2, 4),
+            message: { content: PRIVATE_WORDS, role: "user" },
+            order: 0,
+            status: "success",
+            stepOrder: 0,
+            text: PRIVATE_WORDS,
+            threadId: older,
+            tool: false,
+            typedText,
+            userId: OWNER,
+        });
+
+        return await insertThread(ctx, fields);
+    });
+
+/** What the tool's own check let through: the real search, run while the chat is still private. */
+const searchNow = async (harness: Harness, threadId: string) =>
+    await harness.run(async (ctx: any) => await ctx.runQuery(searchPastChats, { now: Date.now(), query: "Lisbon", threadId, userId: OWNER }));
+
+const resultPart = (toolName: string, value: unknown, toolCallId = `call-${toolName}`) => {
+    return { input: {}, output: { type: "json", value }, toolCallId, toolName, type: "tool-result" };
+};
+
+/** Saves one step's tool row through the step save's write, and returns what was stored. */
+const saveToolRow = async (harness: Harness, threadId: string, parts: unknown[]) =>
+    await harness.run(async (ctx: any) => {
+        const { messages } = await addMessagesHandler(ctx, {
+            messages: [{ message: { content: parts, role: "tool" } }],
+            threadId,
+            userId: OWNER,
+        } as never);
+
+        return (messages[0] as { message: { content: { output: { value: unknown }; toolName: string }[] } }).message.content;
+    });
+
+describe("private-chat-only tool results at save time", () => {
+    it("stores searchPastChats' result in a still-private chat, and its refusal once the chat was shared after the search", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            const threadId = await setUp(harness);
+            const found = await searchNow(harness, threadId);
+
+            expect(JSON.stringify(found)).toContain(PRIVATE_WORDS);
+
+            const kept = await saveToolRow(harness, threadId, [resultPart("searchPastChats", found, "call-1")]);
+
+            expect(kept[0]?.output.value).toStrictEqual(found);
+
+            // Shared between the tool's own check and the save.
+            const again = await searchNow(harness, threadId);
+
+            await harness.run(async (ctx: any) => await shareWithOther(ctx, threadId));
+
+            const stored = await saveToolRow(harness, threadId, [resultPart("searchPastChats", again, "call-2")]);
+
+            expect(stored[0]?.output.value).toStrictEqual({ hits: [], unavailable: "not_private" });
+            expect(JSON.stringify(stored)).not.toContain("Lisbon");
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("withholds a listed tool's result in a shared chat and leaves a tool not listed beside it untouched", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            const threadId = await setUp(harness);
+            const found = await searchNow(harness, threadId);
+            const memories = { memories: [{ category: "context", memory: "User rents in Lisbon" }] };
+
+            await harness.run(async (ctx: any) => await shareWithOther(ctx, threadId));
+
+            const stored = await saveToolRow(harness, threadId, [resultPart("searchPastChats", found), resultPart("searchMemory", memories)]);
+
+            expect(stored.map((part) => [part.toolName, part.output.value])).toStrictEqual([
+                ["searchPastChats", { hits: [], unavailable: "not_private" }],
+                ["searchMemory", memories],
+            ]);
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("judges each tool by its own check: a temporary chat keeps searchPastChats' result and refuses remember's", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            const threadId = await setUp(harness, { isTemporary: true });
+            const found = await searchNow(harness, threadId);
+            const remembered = { facts: [{ asked: true, memory: "User rents in Lisbon", status: "saved" }], status: "saved" };
+
+            const stored = await saveToolRow(harness, threadId, [resultPart("searchPastChats", found), resultPart("remember", remembered)]);
+
+            expect(stored[0]?.output.value).toStrictEqual(found);
+            expect(stored[1]?.output.value).toStrictEqual({ facts: [], savedCount: 1, status: "not_private" });
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("stores remember's and forget's refusals, with counts and no memory text, in a chat locked or shared after they ran", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            const threadId = await setUp(harness);
+            const remembered = { facts: [{ asked: true, memory: "User rents in Lisbon", status: "saved" }], status: "saved" };
+            const forgotten = { changed: 1, deleted: ["User lives in Berlin", "User owns a cat"], status: "deleted" };
+            const lookup = { candidates: [{ id: "m1", text: "User lives in Berlin" }], deleted: [], status: "needs_confirmation" };
+
+            await harness.run(async (ctx: any) => await ctx.db.patch("threads", threadId, { lockedAt: Date.now() }));
+
+            const locked = await saveToolRow(harness, threadId, [resultPart("remember", remembered), resultPart("forget", forgotten)]);
+
+            expect(locked.map((part) => part.output.value)).toStrictEqual([
+                { facts: [], savedCount: 1, status: "not_private" },
+                { changed: 1, deleted: [], deletedCount: 2, status: "not_private" },
+            ]);
+
+            const sharedId = await harness.run(async (ctx: any) => {
+                const id = await insertThread(ctx);
+
+                await shareWithOther(ctx, id);
+
+                return id;
+            });
+            const shared = await saveToolRow(harness, sharedId, [resultPart("forget", lookup)]);
+
+            expect(shared[0]?.output.value).toStrictEqual({ deleted: [], status: "not_private" });
+            expect(JSON.stringify([locked, shared])).not.toMatch(MEMORY_TEXT);
+        } finally {
+            harness.close();
+        }
+    });
+});

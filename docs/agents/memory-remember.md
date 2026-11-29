@@ -31,6 +31,10 @@ Paths are relative to `backend/lunora/`.
 - `checkRequestedSource`: memory on, the owner's chat alone (not shared, public, a group, temporary, locked, being
   deleted, messenger, nor a sub-agent's, worker's, task's or trigger's), and the owner's own typed prompt. A privacy
   marker anywhere in the message refuses it first (`remember.ts`).
+- The chat half is `isRequestedChatPrivate` (`chat/lib/private-chat.ts`). The step save reads it again when it stores a
+  `remember` or `forget` result (`chat/lib/private-tool-results.ts`): in a chat shared or locked after the tool's own
+  checks, the stored result is `not_private` with no memory text, and what was already written or deleted is told as a
+  count (`savedCount`, `deletedCount`). Only the stored output changes: the writes themselves stand.
 - Fresh unless a row under the prompt carries another non-empty `replyId` (another run's reply: a regenerate, or an
   agent-written prompt that was answered). A row with none is the reply's own (its pending row, approval
   continuations and their steps). At most 2 pages of 50 are read, and the prompt is fresh past them: this check

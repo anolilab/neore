@@ -6,6 +6,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, type MutationCtx as MutationContext, type QueryCtx as QueryContext } from "../_generated/server";
 import { query } from "../lib/crpc";
 import { assertRunHeld, vRunHold } from "../chat/lib/run-epoch";
+import { withholdPrivateToolResults } from "../chat/lib/private-tool-results";
 import { getAuthUserIdentity } from "../auth";
 import { omit } from "../lib/collections";
 
@@ -312,7 +313,10 @@ export async function addMessagesHandler(context: MutationContext, args: InferAr
         assert(embeddings.vectors.length === messages.length, "embeddings.vectors.length must match messages.length");
     }
 
-    for (const [i, entry] of messages.entries()) {
+    // A private-chat-only tool's result is checked against the chat as it is now, in the write that stores it.
+    const toSave = await withholdPrivateToolResults(context, threadId, userId, messages);
+
+    for (const [i, entry] of toSave.entries()) {
         if (!entry) {
             continue;
         }
