@@ -878,6 +878,32 @@ const removeFromDigests = async (
 };
 
 /**
+ * Takes the deleted memories out of the digests saved since a long delete began (after `startedAt`), which
+ * {@link removeFromDigests} leaves alone. Reflection can save one mid-chain from a row a later step deletes:
+ * `saveMemoryDigest` accepted the entry while that row still stood. Only a digest that listed one of `ids` changes;
+ * it loses the entry and its summary, or goes whole when no entry is left. The read is one page: digests saved
+ * within a few minutes stay far below it, as the reflection keeps only its newest digests.
+ */
+const removeFromLaterDigests = async (ctx: Pick<MutationCtx, "db">, userId: string, ids: ReadonlySet<string>, startedAt: number): Promise<void> => {
+    const later = await ctx.db
+        .query("memoryDigests")
+        .withIndex("by_userId_createdAt", (q) => q.eq("userId", userId).gt("createdAt", startedAt))
+        .take(DIGEST_PAGE);
+
+    for (const digest of later) {
+        const learned = digest.learned.filter((entry) => !ids.has(entry.memoryId));
+
+        if (learned.length === digest.learned.length) {
+            continue;
+        }
+
+        await (learned.length === 0
+            ? ctx.db.delete("memoryDigests", digest._id)
+            : ctx.db.patch("memoryDigests", digest._id, { learned, summary: DROPPED_DIGEST_SUMMARY }));
+    }
+};
+
+/**
  * Removes the older versions of the memories in `frontier` (ids already deleted, or about to be): every row that was
  * superseded by one of them, and so on back, with their vectors and digest entries. Rows are found by the pointer the
  * newer row left in `supersededBy`, so a merge or a promotion by reflection is followed as well as a belief revision.
@@ -940,6 +966,11 @@ const eraseOlderVersions = async (
 
     // A step that removed nothing (the rest of a walk that ended) has nothing to take out of the digests.
     const digestsCursor = removed.size > 0 ? await removeFromDigests(ctx, userId, removed, { cursor: null, startedAt }) : null;
+
+    // A follow-up step: a digest saved since the delete began may list a row this step removed.
+    if (cleanupId && removed.size > 0) {
+        await removeFromLaterDigests(ctx, userId, removed, startedAt);
+    }
 
     if (digestsCursor !== null) {
         // More digests than one write cleans: the rest is a record of its own, which carries the ids to take out.

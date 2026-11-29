@@ -438,6 +438,47 @@ describe("deleting a memory", () => {
 
         expect(digest?.summary).toBe("Learned that you like jasmine tea.");
     });
+
+    it("takes a row a later step deletes out of a digest saved mid-chain, and keeps the summary of one that never listed it", async () => {
+        const START = 1_800_000_000_000;
+
+        vi.useFakeTimers({ now: START, toFake: ["Date"] });
+
+        const versions = [(await seed("version 0")).memoryId];
+
+        for (let index = 1; index <= 105; index += 1) {
+            versions.push(await supersede(versions.at(-1)!, `version ${index}`));
+        }
+
+        const unrelated = (await seed("likes hiking")).memoryId;
+
+        await asOwner().mutation(deleteMemory as never, { memoryId: versions.at(-1) } as never);
+
+        // The first write reached 100 older versions; versions 0 to 4 wait for the next step. Reflection saves a digest from
+        // one of them meanwhile, and another that lists only an unrelated memory.
+        expect(await rowOf(versions[2]!)).not.toBeNull();
+
+        const quoting = await insertDigest(
+            [
+                { memory: "version 2", memoryId: versions[2]!, type: "preference" },
+                { memory: "likes hiking", memoryId: unrelated, type: "preference" },
+            ],
+            "Learned version 2.",
+            START + 1000,
+        );
+        const other = await insertDigest([{ memory: "likes hiking", memoryId: unrelated, type: "preference" }], "Learned that you like hiking.", START + 2000);
+
+        vi.setSystemTime(START + 60_000);
+        await runCleanup(continuationJobs()[0]?.args);
+
+        expect(await memoryCount()).toBe(1);
+
+        const [quoted, kept] = await run(async (ctx) => await Promise.all([ctx.db.get("memoryDigests", quoting), ctx.db.get("memoryDigests", other)]));
+
+        expect(quoted?.learned.map((entry) => entry.memoryId)).toStrictEqual([unrelated]);
+        expect(quoted?.summary).not.toBe("Learned version 2.");
+        expect(kept?.summary).toBe("Learned that you like hiking.");
+    });
 });
 
 describe("clearing all memories", () => {
