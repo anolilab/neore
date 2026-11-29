@@ -202,6 +202,24 @@ describe("a tool-approval continuation", () => {
         expect(jobs0(await resume({ ...BASE_CONFIG, memory: CARRIED }, [reply], false))).toHaveLength(0);
     });
 
+    it("reads the settings it gates on under the organization the run is in, and under none for a personal run", async () => {
+        const preferenceQueries = ({ ctx }: { ctx: Record<string, unknown> }) => {
+            const calls = (ctx["runQuery"] as ReturnType<typeof vi.fn>).mock.calls as [unknown, unknown][];
+            const reads = calls.filter(([ref]) => ref === internal.auth.functions.getUserPreferencesQuery);
+
+            return reads.map(([, args]) => args);
+        };
+
+        // The read before the run only wants the backup models, which no policy manages; the one after the reply gates on memory and summaries.
+        expect(preferenceQueries(await resume({ ...BASE_CONFIG, memory: CARRIED, organizationId: "org-1" }, [reply]))).toContainEqual({
+            organizationId: "org-1",
+            userId: "owner-1",
+        });
+        expect(preferenceQueries(await resume({ ...BASE_CONFIG, memory: CARRIED }, [reply])).every((args) => !("organizationId" in (args as object)))).toBe(
+            true,
+        );
+    });
+
     it("still returns its pause when the bookkeeping after the reply fails, so a run that waits again is not failed", async () => {
         const { outcome } = await resume({ ...BASE_CONFIG, memory: CARRIED }, [pausedAgain], true, true, [], true);
 

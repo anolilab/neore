@@ -257,7 +257,11 @@ const runExtractionGate = async (ctx: ActionContext, args: GateArgs): Promise<Ga
         return heuristic;
     }
 
-    const memoryEnabled = await ctx.runQuery(internal.memory.functions.isMemoryEnabled, { userId: args.userId });
+    // In the space of the thread the turn ran in, so its organization's policy applies.
+    const memoryEnabled = await ctx.runQuery(internal.memory.functions.isMemoryEnabled, {
+        ...(args.threadId && { threadId: args.threadId }),
+        userId: args.userId,
+    });
 
     if (!memoryEnabled) {
         return { reason: "memory_disabled", verdict: "skip" };

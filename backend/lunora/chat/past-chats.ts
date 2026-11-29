@@ -80,7 +80,7 @@ export const searchPastChats = internalQuery
         }),
     )
     .query(async ({ args: { limit, now, query, threadId, userId }, ctx: context }) => {
-        if (!(await readMemoryEnabled(context, userId))) {
+        if (!(await readMemoryEnabled(context, userId, { threadId }))) {
             context.log.event("chat.search_past_chats", { listed: 0, unavailable: "memory_off" });
 
             return { hits: [], unavailable: "memory_off" as const };

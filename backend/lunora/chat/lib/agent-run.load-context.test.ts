@@ -160,6 +160,22 @@ describe(loadRunContext, () => {
         }
     });
 
+    it("reads the preferences under the organization the run is in, and under none for a personal run", async () => {
+        const preferenceArgs = async (extra: { organizationId?: string | null }): Promise<unknown[]> => {
+            const { ctx, runQuery } = makeCtx(Promise.resolve({ memoryEnabled: false }), Promise.resolve(null));
+
+            await loadRunContext(ctx, { ...args, ...extra });
+
+            return (runQuery.mock.calls as unknown as [unknown, unknown][])
+                .filter(([reference]) => reference === internal.auth.functions.getUserPreferencesQuery)
+                .map(([, query]) => query);
+        };
+
+        expect(await preferenceArgs({ organizationId: "org-1" })).toEqual([{ organizationId: "org-1", userId: "u1" }]);
+        expect(await preferenceArgs({ organizationId: null })).toEqual([{ userId: "u1" }]);
+        expect(await preferenceArgs({})).toEqual([{ userId: "u1" }]);
+    });
+
     it("does not search memories for a prompt of two words or fewer", async () => {
         const prefs = deferred<{ memoryEnabled: boolean }>();
         const settings = deferred<{ projectId?: string } | null>();
