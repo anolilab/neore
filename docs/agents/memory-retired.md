@@ -22,7 +22,7 @@ How a memory stops being current, and how the person brings it back (`backend/lu
   with two sources or an unknown count, a summary or promotion without counted sources, a pinned row, or one brought
   back within `RESTORED_PROTECTION_MS`; a bring-back or an edit sets `lastConfirmedAt`, so the 60 days start again.
   Like expiry it reads every active row of a scope page by page (`loadExpiredMemoriesPage`), leaves a row the night's
-  plan merges, promotes or revises to that plan, writes in the bounded retirement batches, and is checked again in the
+  writes merge, promote, revise or decay to them, writes in the bounded retirement batches, and is checked again in the
   write (`applyReflectionOps`), so a confirmation, pin or edit after the plan keeps the row. The reason is stable:
   other code reads the literal.
 - Rows retired before these columns get `retiredAt` from the `backfill-memory-retired-at` migration (their last write,

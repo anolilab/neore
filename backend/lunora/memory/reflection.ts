@@ -71,7 +71,7 @@ import {
     countResolvedContradictions,
     selectReflectionInputs,
     splitExpired,
-    plannedIds,
+    writtenIds,
     retiresUnconfirmed,
     unconfirmedToOps,
 } from "./reflection-logic";
@@ -739,10 +739,6 @@ const reflectScope = async (
     const byId = new Map(memories.map((m) => [m.id, m]));
     const plan = planReflection(memories, now);
     const learnedToday = memories.filter((m) => m.createdAt >= now - DAY_MS);
-    // Retirements for expiry and of unconfirmed rows are written apart, in bounded batches: a scope can hold thousands. A
-    // row the plan merges, promotes or revises is left to it: folded into another row, its source may count there.
-    const planned = plannedIds(plan);
-    const retirementOps = [...expiryToOps(expire, today), ...unconfirmedToOps(unconfirmedIds.filter((id) => !planned.has(id)))];
     const ops: ReflectionOp[] = decayToOps(plan);
 
     // 1. One synthesis call: merge wording, promotion decisions, the digest.
@@ -830,6 +826,11 @@ const reflectScope = async (
     // 3. Write with secrets redacted, then re-embed whatever changed wording.
     const redaction = redactReflectionOps(ops, REFLECTION_LIMITS.maxMemoryChars, revisionOps);
     const writeOps = redaction.ops;
+    // Retirements for expiry and of unconfirmed rows are written apart, in bounded batches: a scope can hold thousands. A
+    // row tonight's writes merge, promote, revise or decay is left to them (a declined promotion or a revision that did not
+    // run writes nothing, so its rows are retired): folded into another row, its source may count there.
+    const written = writtenIds(writeOps);
+    const retirementOps = [...expiryToOps(expire, today), ...unconfirmedToOps(unconfirmedIds.filter((id) => !written.has(id)))];
 
     logRedaction(ctx.log, "reflection", redaction);
     let retirementApplied = 0;

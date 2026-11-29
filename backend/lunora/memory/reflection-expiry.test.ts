@@ -174,6 +174,26 @@ describe("reflection and memories nobody confirmed", () => {
         }
     });
 
+    it("leaves a stale activity to decay rather than retire it twice", async () => {
+        vi.setSystemTime(LATER_NIGHT - 61 * DAY);
+
+        const activity = await insert("Went to a pottery class", { ...once, confidence: 70, type: "activity" });
+
+        vi.setSystemTime(LATER_NIGHT);
+        await harness.run(async (ctx: any) => {
+            const state = await ctx.db
+                .query("memoryReflectionState")
+                .withIndex("by_userId", (q: any) => q.eq("userId", USER))
+                .unique();
+
+            await ctx.db.patch("memoryReflectionState", state._id, { lastActiveAt: LATER_NIGHT - 60 * 60 * 1000 });
+        });
+        await harness.action(async (ctx: any) => await ctx.runAction(runMemoryReflection, { userId: USER }));
+
+        expect(await stored(activity)).toMatchObject({ confidence: 55 });
+        expect(await supersededBy(activity)).toBeUndefined();
+    });
+
     it("keeps a row confirmed after its retirement was planned", async () => {
         vi.setSystemTime(LATER_NIGHT - 61 * DAY);
 

@@ -775,14 +775,17 @@ export const unconfirmedToOps = (memoryIds: ReadonlyArray<string>): ReflectionOp
         return { byMemoryId: memoryId, kind: "supersede", memoryId, unconfirmed: true };
     });
 
-/** The rows a plan writes or reads for a merge, promotion, revision or decay retirement: no other step takes them. */
-export const plannedIds = (plan: ReflectionPlan): Set<string> =>
-    new Set([
-        ...plan.promotions.flatMap((p) => p.sourceIds),
-        ...plan.merges.flatMap((m) => [m.survivorId, ...m.absorbedIds]),
-        ...plan.contradictions.flatMap((c) => [c.olderId, c.newerId]),
-        ...plan.retire,
-    ]);
+/** Every row a run's writes touch: a merge or revision on either side, a promotion's sources, a decay. */
+export const writtenIds = (ops: ReadonlyArray<ReflectionOp>): Set<string> =>
+    new Set(
+        ops.flatMap((op) => {
+            if (op.kind === "promote") {
+                return op.sourceIds;
+            }
+
+            return op.kind === "supersede" ? [op.memoryId, op.byMemoryId] : [op.memoryId];
+        }),
+    );
 
 /** Retirements of rows past their end date, re-checked against `today` when applied. */
 export const expiryToOps = (memoryIds: ReadonlyArray<string>, today: string): ReflectionOp[] =>
