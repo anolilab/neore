@@ -3,10 +3,12 @@
 // it would send the reranker (`RERANK_CANDIDATES`), keyed by the row's text, so a question or row reworded since reads
 // as unscored. The eval writes those rows when asked:
 //   cd backend && MEMORY_EVAL_RERANK_DUMP=/tmp/rerank-dump.json npx vitest run lunora/memory/retrieval-eval.test.ts
-// then, from a directory outside the repository with `@huggingface/transformers` installed (the production model,
-// `@cf/baai/bge-reranker-base`, as its fp32 ONNX export):
-//   node /path/to/score-reranker.mjs /tmp/rerank-dump.json backend/lunora/memory/__fixtures__/retrieval-eval-rerank.json
-// and `npx oxfmt backend/lunora/memory/__fixtures__`, as for the fixture.
+// then copy this script into a directory outside the repository that has `@huggingface/transformers` installed (node
+// resolves the import from the script's own place), and run the copy there; it fetches the production model,
+// `@cf/baai/bge-reranker-base`, as its fp32 ONNX export:
+//   cp backend/lunora/memory/__fixtures__/score-reranker.mjs "$SCORER_DIR" && cd "$SCORER_DIR"
+//   node score-reranker.mjs /tmp/rerank-dump.json "$REPO/backend/lunora/memory/__fixtures__/retrieval-eval-rerank.json"
+// and `npx oxfmt backend/lunora/memory/__fixtures__` in the repository, as for the fixture.
 import { readFileSync, writeFileSync } from "node:fs";
 
 // eslint-disable-next-line import/no-unresolved, import/no-extraneous-dependencies, n/no-missing-import -- installed by whoever regenerates the scores, never by the repository
