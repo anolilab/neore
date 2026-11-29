@@ -261,4 +261,87 @@ describe("eraseRetiredMemories", () => {
         expect(rest).toStrictEqual({ deleted: 250, done: true, left: 0 });
         expect(await run(async (ctx) => await ctx.db.query("memories").collect())).toHaveLength(1);
     });
+
+    it("counts retired rows by their index, past 2,000 current ones, and says how many an early stop left", async () => {
+        await run(async (ctx) => {
+            for (let index = 0; index < 2100; index += 1) {
+                await ctx.db.insert("memories", { memory: `current ${String(index)}`, type: "activity", userId: OWNER });
+            }
+
+            // After every current row in the walk's order (`by_userId_type`).
+            for (let index = 0; index < 5; index += 1) {
+                const id = await ctx.db.insert("memories", { memory: `older ${String(index)}`, type: "preference", userId: OWNER });
+
+                await ctx.db.patch("memories", id, { retiredReason: "compressed", supersededBy: id });
+            }
+        });
+
+        const stats = (await asOwner().query(getMemoryStats as never, {} as never)) as { capped: boolean; retired: number };
+
+        expect(stats).toMatchObject({ capped: true, retired: 5 });
+
+        let writes = 0;
+        const stopped = await harness.action(
+            async (ctx) =>
+                await clearAllMemoriesOf(
+                    {
+                        runMutation: async (reference: never, args: never) => {
+                            writes += 1;
+
+                            if (writes === 2) {
+                                throw new Error("write refused");
+                            }
+
+                            return await ctx.runMutation(reference, args);
+                        },
+                        runQuery: ctx.runQuery,
+                    } as never,
+                    OWNER,
+                    { retiredOnly: true },
+                ),
+        );
+
+        expect(stopped).toMatchObject({ deleted: 0, done: false, left: 5 });
+    });
+
+    it("starts again from the first row for a row retired behind the walk", async () => {
+        const late = await run(async (ctx) => await ctx.db.insert("memories", { memory: "Retired during the erase", type: "activity", userId: OWNER }));
+
+        await run(async (ctx) => {
+            for (let index = 0; index < 300; index += 1) {
+                const id = await ctx.db.insert("memories", { memory: `faded ${String(index)}`, retiredReason: "decayed", type: "context", userId: OWNER });
+
+                await ctx.db.patch("memories", id, { supersededBy: id });
+            }
+        });
+
+        let writes = 0;
+        const result = await harness.action(
+            async (ctx) =>
+                await clearAllMemoriesOf(
+                    {
+                        runMutation: async (reference: never, args: never) => {
+                            const batch = await ctx.runMutation(reference, args);
+
+                            writes += 1;
+
+                            // Reflection retires the first row after the walk passed it.
+                            if (writes === 1) {
+                                await run(async (inner) => {
+                                    await inner.db.patch("memories", late, { retiredReason: "decayed", supersededBy: late });
+                                });
+                            }
+
+                            return batch;
+                        },
+                        runQuery: ctx.runQuery,
+                    } as never,
+                    OWNER,
+                    { retiredOnly: true },
+                ),
+        );
+
+        expect(result).toStrictEqual({ deleted: 301, done: true, left: 0 });
+        expect(await rowOf(late)).toBeNull();
+    });
 });

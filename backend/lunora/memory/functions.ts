@@ -517,12 +517,22 @@ export const getMemorySource = authQuery
     });
 
 /**
+ * The user's retired rows, listed or not, at most `limit`, read by `by_userId_supersededBy` (an active row has no
+ * `supersededBy`), so a retired row is found however many current memories come before it in any other order.
+ */
+const retiredRowsOf = async (ctx: Pick<QueryCtx, "db">, userId: string, limit: number): Promise<Doc<"memories">[]> => {
+    const { page } = await ctx.db.memories.findMany({ limit, where: { supersededBy: { isNull: false }, userId } });
+
+    return page;
+};
+
+/**
  * Get memory statistics for the authenticated user.
  */
 export const getMemoryStats = authQuery
-    // `retired`: rows kept as history, listed or not, which Clear all removes too. `capped`: the read stopped at
-    // MEMORY_READ_CAP rows, so there may be more than `total` and `retired` count. `hasDigests`: a digest is stored, which
-    // Clear all removes too, with no memory left.
+    // `retired`: rows kept as history, listed or not, which Clear all and the erase of retired memories remove. `capped`:
+    // a read stopped at MEMORY_READ_CAP rows, so there may be more than `total` or `retired` count. `hasDigests`: a
+    // digest is stored, which Clear all removes too, with no memory left.
     .output(
         v.object({
             byType: v.record(v.string(), v.number()),
@@ -536,11 +546,12 @@ export const getMemoryStats = authQuery
     .query(async ({ ctx: context }) => {
         const { userId } = context.user;
 
-        const [memories, digest] = await Promise.all([
+        const [memories, retired, digest] = await Promise.all([
             context.db
                 .query("memories")
                 .withIndex("by_userId_type", (q) => q.eq("userId", userId))
                 .take(MEMORY_READ_CAP),
+            retiredRowsOf(context, userId, MEMORY_READ_CAP),
             context.db
                 .query("memoryDigests")
                 .withIndex("by_userId_createdAt", (q) => q.eq("userId", userId))
@@ -560,10 +571,10 @@ export const getMemoryStats = authQuery
 
         return {
             byType,
-            capped: memories.length === MEMORY_READ_CAP,
+            capped: memories.length === MEMORY_READ_CAP || retired.length === MEMORY_READ_CAP,
             hasDigests: digest !== null,
             pinned: active.filter((m) => m.pinned === true).length,
-            retired: memories.length - active.length,
+            retired: retired.length,
             total: active.length,
         };
     });
@@ -1446,22 +1457,22 @@ export const countMemoriesToClear = internalQuery
     .input({ retiredOnly: v.optional(v.boolean()), startedAt: v.number(), userId: v.string() })
     .output(v.number())
     .query(async ({ args, ctx }) => {
+        if (args.retiredOnly === true) {
+            const retired = await retiredRowsOf(ctx, args.userId, MEMORY_READ_CAP);
+
+            return retired.filter((m) => erasableRetired(m, args.startedAt)).length;
+        }
+
         const [rows, digests] = await Promise.all([
             ctx.db
                 .query("memories")
                 .withIndex("by_userId_type", (q) => q.eq("userId", args.userId))
                 .take(MEMORY_READ_CAP),
-            args.retiredOnly === true
-                ? []
-                : ctx.db
-                      .query("memoryDigests")
-                      .withIndex("by_userId_createdAt", (q) => q.eq("userId", args.userId))
-                      .take(CLEAR_BATCH_LIMIT),
+            ctx.db
+                .query("memoryDigests")
+                .withIndex("by_userId_createdAt", (q) => q.eq("userId", args.userId))
+                .take(CLEAR_BATCH_LIMIT),
         ]);
-
-        if (args.retiredOnly === true) {
-            return rows.filter((m) => erasableRetired(m, args.startedAt)).length;
-        }
 
         return rows.filter((m) => m._creationTime <= args.startedAt).length + digests.length;
     });
@@ -1481,9 +1492,11 @@ interface ClearAllResult {
  * then, one {@link clearMemoriesBatch} write after the other until a pass from the first row deletes nothing. It stops early at
  * {@link CLEAR_MAX_WRITES} writes, at {@link CLEAR_TIME_BUDGET_MS}, or when a write fails, and says how many are left:
  * the rest stays listed and in use, and calling it again goes on from there. Only a failure of its first write throws.
- * `retiredOnly` removes only the retired rows, by the same walk (`clearMemoriesBatch`), from `cursor` on: one pass to the
- * end is enough, as nothing moves a retired row in the walk's order (only an edit changes a type, and settings edits
- * current rows only). Stopped early, it hands back where it stopped, since its first rows stay (current memories).
+ * `retiredOnly` removes only the retired rows, by the same walk (`clearMemoriesBatch`), from `cursor` on. A pass that reaches
+ * the end asks the retired index what is left (`countMemoriesToClear`): nothing, and it is done; a row retired, or moved,
+ * behind the walk meanwhile, and it starts again from the first row, until the index has none or a whole pass from the
+ * first row erases nothing. Each look at the index counts as a write against the limits. Stopped early, it hands back
+ * where it stopped, since its first rows stay (current memories).
  */
 export const clearAllMemoriesOf = async (
     ctx: Pick<ActionCtx, "runMutation" | "runQuery">,
@@ -1494,17 +1507,44 @@ export const clearAllMemoriesOf = async (
     let batch = await ctx.runMutation(internal.memory.functions.clearMemoriesBatch, { cursor: from, retiredOnly, userId });
     const { startedAt } = batch;
     let { deleted } = batch;
+    let writes = 1;
     // Deleted by the current pass over the memories. The walk is by type, so an edit that changes a row's type can move
     // it behind the cursor: a pass that reached the end starts again from the first row, and the clear is done only
-    // once a whole pass deletes nothing.
+    // once a whole pass deletes nothing. An erase that began at a cursor has not walked the rows before it.
     let passDeleted = batch.deleted;
-    const complete = (): boolean => batch.done && (retiredOnly || passDeleted === 0);
+    let passFromStart = from === null;
+    // What the retired index still holds, read when a pass reaches the end (`null`: the read failed).
+    let left: number | null | undefined;
 
-    for (let write = 1; !complete() && write < CLEAR_MAX_WRITES && Date.now() < deadline; write += 1) {
+    for (;;) {
+        if (batch.done) {
+            const wholePassFoundNothing = passFromStart && passDeleted === 0;
+
+            if (retiredOnly) {
+                writes += 1;
+                left = await ctx.runQuery(internal.memory.functions.countMemoriesToClear, { retiredOnly, startedAt, userId }).catch(() => null);
+            }
+
+            // Clear all, or an index that could not be read: a whole pass that deleted nothing is the end.
+            if (left === 0 || (wholePassFoundNothing && (left === undefined || left === null))) {
+                return { deleted, done: true, left: 0 };
+            }
+
+            // The index holds a row that a whole pass did not reach: walking again would not reach it either.
+            if (wholePassFoundNothing) {
+                break;
+            }
+        }
+
+        if (writes >= CLEAR_MAX_WRITES || Date.now() >= deadline) {
+            break;
+        }
+
         const cursor = batch.done ? null : batch.cursor;
 
         if (batch.done) {
             passDeleted = 0;
+            passFromStart = true;
         }
 
         try {
@@ -1514,15 +1554,13 @@ export const clearAllMemoriesOf = async (
             break;
         }
 
+        writes += 1;
+        left = undefined;
         deleted += batch.deleted;
         passDeleted += batch.deleted;
     }
 
-    if (complete()) {
-        return { deleted, done: true, left: 0 };
-    }
-
-    const left = await ctx.runQuery(internal.memory.functions.countMemoriesToClear, { retiredOnly, startedAt, userId }).catch(() => null);
+    left ??= await ctx.runQuery(internal.memory.functions.countMemoriesToClear, { retiredOnly, startedAt, userId }).catch(() => null);
 
     return { deleted, done: false, left, ...(retiredOnly && { cursor: batch.done ? null : batch.cursor }) };
 };

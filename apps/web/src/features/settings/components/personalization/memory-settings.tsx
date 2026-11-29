@@ -211,14 +211,19 @@ const MemorySettings: FC = () => {
         retry: 0,
     });
 
+    // Where a stopped erase goes on, for "Try again" and the next press of the button: the rows before it stay (current
+    // memories), and a walk from the first row would read them again. Kept until an erase finishes, never across a reload.
+    const [eraseFrom, setEraseFrom] = useState<string | undefined>(undefined);
+
     // Erase retired memories: every retired row, the ones the retired list hides included (sources of a summary deleted
     // before sources pointed at their summary), each removed as a delete removes it. Current memories stay.
     const { isPending: isErasingRetired, mutate: eraseRetired } = useMutation({
         ...useLunoraActionOptions(api.memory.functions.eraseRetiredMemories),
         networkMode: "always",
-        onError: () => {
+        // Earlier writes of the call may have committed: the page reads again, and a retry goes on from the same place.
+        onError: (_error, variables) => {
             refresh();
-            toast.error(t`Failed to erase retired memories`);
+            toast.error(t`Failed to erase retired memories`, { action: { label: t`Try again`, onClick: () => eraseRetired(variables) } });
         },
         onSuccess: (result) => {
             refresh();
@@ -226,14 +231,15 @@ const MemorySettings: FC = () => {
             if (result.done) {
                 const count = result.deleted;
 
+                setEraseFrom(undefined);
                 toast.success(t`Erased ${count} retired memories`);
 
                 return;
             }
 
-            // It goes on from where it stopped: the rows before stay (current memories), and a new walk would read them again.
             const from = result.cursor ?? undefined;
 
+            setEraseFrom(from);
             toast.error(t`Failed to erase retired memories`, { action: { label: t`Try again`, onClick: () => eraseRetired({ cursor: from }) } });
         },
         retry: 0,
@@ -265,8 +271,8 @@ const MemorySettings: FC = () => {
     const clearable = { total: stats?.capped === true ? `${String(clearableCount)}+` : clearableCount };
     const retiredCount = stats?.retired ?? 0;
     const retired = { total: stats?.capped === true ? `${String(retiredCount)}+` : retiredCount };
-    // The count reads only the first 2,000 rows: past them retired rows may be stored though none was counted.
-    const retiredStored = !statsFailed && (retiredCount > 0 || stats?.capped === true);
+    // Counted by the retired index, so a count of none is none. A failed read is not "none": the erase stays offered.
+    const retiredStored = statsFailed || retiredCount > 0;
     const busy = isDeleting || isUpdating || isPinning;
     const relativeTime = (timestamp: number) => formatRelativeTime(timestamp, t);
 
@@ -308,11 +314,11 @@ const MemorySettings: FC = () => {
                     busy={isClearingAll || isErasingRetired}
                     confirmLabel={t`Erase`}
                     description={
-                        retiredCount > 0
-                            ? t`This will permanently delete ${retired.total} retired memories, including ones the retired list doesn't show, such as facts a deleted summary replaced. Your current memories stay. Daily digests that drew on them lose their summary, and so may older digests.`
-                            : t`This will permanently delete all retired memories, including ones the retired list doesn't show, such as facts a deleted summary replaced. Your current memories stay. Daily digests that drew on them lose their summary, and so may older digests.`
+                        statsFailed
+                            ? t`This will permanently delete all retired memories, including ones the retired list doesn't show, such as facts a deleted summary replaced. Your current memories stay. Daily digests that drew on them lose their summary, and so may older digests.`
+                            : t`This will permanently delete ${retired.total} retired memories, including ones the retired list doesn't show, such as facts a deleted summary replaced. Your current memories stay. Daily digests that drew on them lose their summary, and so may older digests.`
                     }
-                    onConfirm={() => eraseRetired({})}
+                    onConfirm={() => eraseRetired({ cursor: eraseFrom })}
                     title={t`Erase retired memories?`}
                     triggerLabel={t`Erase Retired Memories`}
                     visible={retiredStored}

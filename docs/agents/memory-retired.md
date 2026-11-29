@@ -49,11 +49,18 @@ How a memory stops being current, and how the person brings it back (`backend/lu
   It walks the rows as Clear all does (`clearMemoriesBatch` with `retiredOnly`, 200 rows a write, the same write and
   time limits), and each retired row goes through `deleteMemoryRows`: its vector, its older versions and its digest
   entries by `digestAfterRemoval`, so a digest that drew on one loses its summary, as does any digest saved without
-  `sourceIds`. Current memories and the other digests stay. One pass to the end is done: a retired row never moves in
-  the walk's order (only an edit changes a type, and settings edits current rows only). Stopped early, it returns
-  `cursor`, and "Try again" goes on from there, since the rows before it stay. Settings offers it, with a confirmation
-  that names the count, while `getMemoryStats.retired` (which counts hidden rows too) is above zero, or the count is
-  `capped` (the confirmation then names no count).
+  `sourceIds`. Current memories and the other digests stay. A write takes one page of 100 digests; the rest, and older
+  versions past its budget, go through `memoryCleanups` records the cleanup job works after the erase returns, as for
+  any delete, so `done` speaks of the rows, and a digest may lose its entries a little later.
+- When a pass reaches the end, the erase reads the retired index (`by_userId_supersededBy`, `countMemoriesToClear`): none
+  left created before it began, and it is done; a row retired or moved behind the walk meanwhile, and it starts again
+  from the first row, as Clear all does, until the index has none or a whole pass from the first row erased nothing.
+  Each index read counts as a write against the limits. Stopped early, it returns `left` from that index and a `cursor`;
+  settings keeps the cursor (component state, not across a reload) for "Try again", for a retry whose own call failed,
+  and for the next press of the button, and drops it once an erase is done.
+- Settings offers it while `getMemoryStats.retired`, read from the same index up to 2,000 rows, is above zero, and when
+  the stats could not be read. The confirmation names the count, with a trailing "+" when either stats read stopped at
+  its cap (`capped`), and no number only when the stats failed.
 - Clear all is offered whenever anything is stored, with memory on or off: a memory, a retired row
   (`getMemoryStats.retired`, so a secret-only retired row can always be removed) or a digest (`hasDigests`). The stats
   are read with memory off too. A failed stats read is shown as an error with "Try again", never as nothing stored:
