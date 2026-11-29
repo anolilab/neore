@@ -18,11 +18,13 @@ pins every phrasing below with today at 2026-11-27.
 ## The tense, and past questions read back
 
 - The tense is read from a short, explicit list per language, never a general tense detector. Past: `did`, `was`,
-  `were`, `had`, `went`, `ago`, `last`, `saw`, and, with no auxiliary in the two words before (`pastForm`), a regular
-  `-ed` verb after `I`/`we` or `bought`, `happened`, `lived`, `met`; `war`, `waren`, `warst`, `hatte`, `hatten`,
-  `letzte`, `letzten`, `gestern`, and the participles `gemacht`, `gewesen`, `passiert`. `habe` alone is no cue: "was
-  habe ich im Dezember gebucht" asks of a booking ahead. Future words are listed beside them (`future`, `futureForm`);
-  a question with both, or neither, has no tense.
+  `were`, `had`, `went`, `ago`, `saw`, and, with no auxiliary in the two words before (`pastForm`), a regular `-ed`
+  verb after `I`/`we` or `bought`, `happened`, `lived`, `met`; `war`, `waren`, `warst`, `hatte`, `hatten`, `gestern`,
+  and the participles `gemacht`, `gewesen`, `passiert`. `last` and `letzte`/`letzten`/`letzter`/`letztes`/`letztem`
+  are a cue only right before a time (`LAST_BEFORE_TIME`: a unit, a season, a weekday, `night`/`Nacht` or a month:
+  `last December`, `letzte Woche`): `the last meeting in December` and `die letzte Veranstaltung im Dezember` are the
+  final ones, still ahead. `habe` alone is no cue: "was habe ich im Dezember gebucht" asks of a booking ahead. Future
+  words are listed beside them (`future`, `futureForm`); a question with both, or neither, has no tense.
 - A month or day without a year asked of the past is the latest one that has started (`dateSpanOf`). On top of that,
   a past question reads a time without a year one year back (`pastReading`) when its plain reading:
   - lies wholly after today: a part of a month still ahead ("what did I do the last week of November" asked on
