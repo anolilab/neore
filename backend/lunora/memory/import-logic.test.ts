@@ -258,7 +258,7 @@ describe("a secret in the paste", () => {
     });
 
     it("is redacted when an invisible character splits its label, and a line without one keeps its joiners", () => {
-        expect.assertions(3);
+        expect.assertions(4);
 
         const split = ["DB_PASS", "\u{200B}", "WORD=bluefalcon77"].join("");
         const emoji = "The user codes \u{1F469}\u{200D}\u{1F4BB} at night";
@@ -269,6 +269,10 @@ describe("a secret in the paste", () => {
         expect(splitImportedText(emoji).lines).toStrictEqual([emoji]);
         // Only the redacted span is read without its invisible characters: the emoji on the same line keeps its joiner.
         expect(splitImportedText(`${emoji} and ${split}`).lines).toStrictEqual([`${emoji} and DB_PASS\u{200B}WORD=${REDACTED}`]);
+        // Emphasis beside the invisible character hides the label until the line is unwrapped.
+        const hidden = ["DB_PASS", "**\u{200B}", "WORD=bluefalcon77"].join("");
+
+        expect(splitImportedText(`${emoji} and ${hidden}`).lines).toStrictEqual([`${emoji} and DB_PASS\u{200B}WORD=${REDACTED}`]);
     });
 
     it("counts every line its value takes past the label's line as dropped", () => {

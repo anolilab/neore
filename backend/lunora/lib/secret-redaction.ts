@@ -787,12 +787,13 @@ export const continuingValue = (line: string): ContinuingValue | undefined => {
 };
 
 /**
- * Whether the quoted value, open at the start of `line`, is closed at its end. Past its first line a value may itself
- * hold quotes (`"first line` ⏎ `"quoted phrase" ` ⏎ `rest"`), so each closer closes it and each opener after that
- * opens it again.
+ * Where the quoted value, open at the start of `line`, is closed at its end (the index after its last closer), or `-1`
+ * when it is still open. Past its first line a value may itself hold quotes (`"first line` ⏎ `"quoted phrase" ` ⏎
+ * `rest"`), so each closer closes it and each opener after that opens it again.
  */
-const closesOn = (line: string, opener: string, closers: string): boolean => {
+const closedAt = (line: string, opener: string, closers: string): number => {
     let open = true;
+    let closed = -1;
 
     for (let index = 0; index < line.length; index += 1) {
         const char = line[index] as string;
@@ -801,12 +802,13 @@ const closesOn = (line: string, opener: string, closers: string): boolean => {
             index += 1;
         } else if (open && closers.includes(char)) {
             open = false;
+            closed = index + 1;
         } else if (!open && char === opener) {
             open = true;
         }
     }
 
-    return !open;
+    return open ? -1 : closed;
 };
 
 const viewOf = (line: string | undefined): string => line?.replaceAll(EMPHASIS_AND_INVISIBLE, "") ?? "";
@@ -815,7 +817,8 @@ const viewOf = (line: string | undefined): string => line?.replaceAll(EMPHASIS_A
  * The index of the last line, from `from` on, that holds the rest of a value, removing more where its end is unclear.
  * An empty value takes the next line that is not blank, whatever it looks like; a line with a continuing label of its
  * own is read on from that label. A quoted value runs to the line that closes it within {@link MAX_VALUE_LINES}, or
- * else to the next blank line.
+ * else to the next blank line; a continuing label after its closing quote (`omega' DB_PASSWORD="start`) is read on in
+ * turn.
  */
 const valueEnd = (lines: ReadonlyArray<string>, from: number, value: ContinuingValue): number => {
     let { closers, opener } = value;
@@ -856,8 +859,12 @@ const valueEnd = (lines: ReadonlyArray<string>, from: number, value: ContinuingV
             return index - 1;
         }
 
-        if (index < first + MAX_VALUE_LINES && closesOn(line, opener, closers)) {
-            return index;
+        const closed = index < first + MAX_VALUE_LINES ? closedAt(line, opener, closers) : -1;
+
+        if (closed !== -1) {
+            const next = continuingValue(line.slice(closed));
+
+            return next === undefined ? index : valueEnd(lines, index + 1, next);
         }
     }
 

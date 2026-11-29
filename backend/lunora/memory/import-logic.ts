@@ -185,13 +185,14 @@ const redactVisibleReading = (raw: string): string => {
 
 /**
  * A raw line cleaned with its secrets redacted, not yet cut to length, or `null` when it was only a secret. Redacted as
- * pasted and again once unwrapped, since removing emphasis can join a token split by it (`github_**pat_…`), and read
- * without invisible characters, which can split a label.
+ * pasted and again once unwrapped, since removing emphasis can join a token split by it (`github_**pat_…`), and both
+ * times read without invisible characters, which can split a label: with emphasis beside one (`DB_PASS**\u200BWORD=`),
+ * only the unwrapped reading shows it.
  */
 export const redactImportText = (raw: string): string | null => {
     const redacted = redactMemoryText(redactVisibleReading(raw));
 
-    return redacted === null ? null : redactMemoryText(unwrapImportLine(redacted));
+    return redacted === null ? null : redactMemoryText(redactVisibleReading(unwrapImportLine(redacted)));
 };
 
 /**

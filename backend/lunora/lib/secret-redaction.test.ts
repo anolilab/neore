@@ -373,6 +373,13 @@ describe(redactMultilineSecrets, () => {
         expect(redactMultilineSecrets([line, 'def"', FACT])).toStrictEqual([`A_TOKEN="one B_PASSWORD=${REDACTED}`, FACT]);
     });
 
+    it("reads on past a closing quote, so a label that opens a value after it is redacted through its continuation", () => {
+        const lines = ["DB_TOKEN='alpha", join("omega' DB_", 'PASSWORD="start'), "The user prefers correct horse", 'end"', FACT];
+
+        expect(redactMultilineSecrets(lines)).toStrictEqual([`DB_TOKEN=${REDACTED}`, FACT]);
+        expect(redactMultilineSecrets(["DB_TOKEN='alpha", "omega' and done", FACT])).toStrictEqual([`DB_TOKEN=${REDACTED}`, FACT]);
+    });
+
     it("finds a label split by emphasis or an invisible character, and keeps the line as written before the value", () => {
         const label = join("DB_**PASS**\u{200B}", "WORD=");
 
