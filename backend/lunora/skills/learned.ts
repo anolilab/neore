@@ -7,6 +7,7 @@ import { LunoraError } from "lunorash/server";
 
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import { patchRow } from "../lib/patch";
 import { REDACTED } from "../lib/secret-redaction";
 import { mentionsHealth } from "../memory/evidence";
 import { redactMemoryText } from "../memory/redact";
@@ -140,7 +141,7 @@ export const SAME_PROCEDURE_LIKENESS = 0.6;
 const evictable = (rows: ReadonlyArray<Doc<"learnedSkills">>): Doc<"learnedSkills"> | undefined =>
     rows.filter((row) => row.lockedAt === undefined).toSorted((a, b) => a.lastUsedAt - b.lastUsedAt)[0];
 
-const activeInScope = async (ctx: MutationCtx, userId: string, botId: Id<"bots"> | undefined, projectId: Id<"projects"> | undefined) =>
+export const activeInScope = async (ctx: Pick<MutationCtx, "db">, userId: string, botId: Id<"bots"> | undefined, projectId: Id<"projects"> | undefined) =>
     await ctx.db
         .query("learnedSkills")
         .withIndex("by_userId_scope_lastUsed", (q) =>
@@ -152,8 +153,8 @@ const activeInScope = async (ctx: MutationCtx, userId: string, botId: Id<"bots">
         )
         .take(LEARNED_LIMITS.activePerScope + 1);
 
-/** Deletes the oldest archived procedures past `archivedPerUser`. */
-const pruneArchived = async (ctx: MutationCtx, userId: string): Promise<void> => {
+/** Deletes the oldest archived procedures past `archivedPerUser`, never `spare` (one the owner just archived). */
+const pruneArchived = async (ctx: MutationCtx, userId: string, spare: Id<"learnedSkills"> | undefined): Promise<void> => {
     const archived = await ctx.db
         .query("learnedSkills")
         .withIndex("by_userId_status", (q) => q.eq("userId", userId).eq("status", "archived"))
@@ -168,17 +169,20 @@ const pruneArchived = async (ctx: MutationCtx, userId: string): Promise<void> =>
 
     // Every archived row counts, but a locked one, the owner's edited procedure, is never deleted to make room: the oldest
     // unlocked ones go.
-    const oldestUnlocked = archived.filter((row) => row.lockedAt === undefined).slice(-excess);
+    const oldestUnlocked = archived.filter((row) => row.lockedAt === undefined && row._id !== spare).slice(-excess);
 
     for (const row of oldestUnlocked) {
         await ctx.db.delete("learnedSkills", row._id);
     }
 };
 
-/** Archives a procedure the cap pushed out, then keeps the archive to its own cap. */
-const evict = async (ctx: MutationCtx, row: Doc<"learnedSkills">, now: number): Promise<void> => {
-    await ctx.db.patch("learnedSkills", row._id, { archivedReason: "evicted", status: "archived", updatedAt: now });
-    await pruneArchived(ctx, row.userId);
+/**
+ * Archives a procedure (pushed out by the cap, or by its owner), then keeps the archive to its own cap. One the owner
+ * archived is kept, so they can bring it back; one the cap pushed out may be the oldest, and then it goes at once.
+ */
+export const archiveLearnedRow = async (ctx: MutationCtx, row: Doc<"learnedSkills">, now: number, reason: "evicted" | "owner"): Promise<void> => {
+    await ctx.db.patch("learnedSkills", row._id, { archivedReason: reason, status: "archived", updatedAt: now });
+    await pruneArchived(ctx, row.userId, reason === "owner" ? row._id : undefined);
 };
 
 /**
@@ -223,7 +227,15 @@ export const saveLearnedSkill = async (ctx: MutationCtx, draft: LearnedDraft, no
             return { kind: "dropped", reason: "locked" };
         }
 
-        await ctx.db.patch("learnedSkills", same._id, { ...fields, lastUsedAt: now, source: draft.source, updatedAt: now, version: same.version + 1 });
+        // The text is the assistant's again: an admin's earlier edit no longer stands.
+        await patchRow(ctx.db, "learnedSkills", same, {
+            ...fields,
+            editedByImpersonator: undefined,
+            lastUsedAt: now,
+            source: draft.source,
+            updatedAt: now,
+            version: same.version + 1,
+        });
 
         return { id: same._id, kind: "updated" };
     }
@@ -235,7 +247,7 @@ export const saveLearnedSkill = async (ctx: MutationCtx, draft: LearnedDraft, no
             return { kind: "full" };
         }
 
-        await evict(ctx, out, now);
+        await archiveLearnedRow(ctx, out, now, "evicted");
     } else {
         const all = await ctx.db
             .query("learnedSkills")
@@ -249,7 +261,7 @@ export const saveLearnedSkill = async (ctx: MutationCtx, draft: LearnedDraft, no
                 return { kind: "full" };
             }
 
-            await evict(ctx, out, now);
+            await archiveLearnedRow(ctx, out, now, "evicted");
         }
     }
 
