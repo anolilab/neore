@@ -406,4 +406,87 @@ describe("erasing retired memories", () => {
             { cursor: "further-on" },
         ]);
     });
+
+    it("runs one erase at a time: a Try again pressed while one runs does nothing", async () => {
+        harness.stats = { ...harness.stats, retired: 1 };
+        harness.erase.mockResolvedValueOnce({ cursor: "first-stop", deleted: 0, done: false, left: 1 });
+
+        type Result = { deleted: number; done: boolean; left: number };
+        const held = {} as { finish: (result: Result) => void };
+        // The tsconfig lib predates `Promise.withResolvers`.
+        const running = new Promise<Result>((resolve) => {
+            held.finish = resolve;
+        });
+
+        harness.erase.mockImplementationOnce(async () => await running);
+        renderSettings();
+
+        fireEvent.click(await screen.findByRole("button", { name: "Erase Retired Memories" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Erase" }));
+
+        await waitFor(() => {
+            expect(toast.error).toHaveBeenCalledTimes(1);
+        });
+
+        const [, options] = toast.error.mock.calls[0] as [string, { action: { onClick: () => void } }];
+
+        options.action.onClick();
+
+        await waitFor(() => {
+            expect(harness.erase).toHaveBeenCalledTimes(2);
+        });
+
+        // The same toast pressed again while that erase runs: no second request, and the button waits too.
+        options.action.onClick();
+
+        expect(harness.erase).toHaveBeenCalledTimes(2);
+        expect(screen.getByRole("button", { name: "Erase Retired Memories" }).hasAttribute("disabled")).toBe(true);
+
+        await act(async () => {
+            held.finish({ deleted: 1, done: true, left: 0 });
+        });
+
+        expect(harness.erase).toHaveBeenCalledTimes(2);
+    });
+
+    it("drops a cursor that failed twice in a row, so the next erase starts from the first row", async () => {
+        harness.stats = { ...harness.stats, retired: 1 };
+        harness.erase.mockResolvedValueOnce({ cursor: "stuck-here", deleted: 0, done: false, left: 1 });
+        harness.erase.mockRejectedValueOnce(new Error("refused"));
+        harness.erase.mockRejectedValueOnce(new Error("refused"));
+        renderSettings();
+
+        fireEvent.click(await screen.findByRole("button", { name: "Erase Retired Memories" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Erase" }));
+
+        const retryFrom = async (toastIndex: number, calls: number): Promise<void> => {
+            await waitFor(() => {
+                expect(toast.error).toHaveBeenCalledTimes(toastIndex + 1);
+            });
+            (toast.error.mock.calls[toastIndex] as [string, { action: { onClick: () => void } }])[1].action.onClick();
+            await waitFor(() => {
+                expect(harness.erase).toHaveBeenCalledTimes(calls);
+            });
+        };
+
+        // Two failures in a row from "stuck-here"; the second failure's Try again starts from the first row.
+        await retryFrom(0, 2);
+        await retryFrom(1, 3);
+        await retryFrom(2, 4);
+
+        // So does the button.
+        fireEvent.click(await screen.findByRole("button", { name: "Erase Retired Memories" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Erase" }));
+
+        await waitFor(() => {
+            expect(harness.erase).toHaveBeenCalledTimes(5);
+        });
+        expect(harness.erase.mock.calls.map(([variables]) => variables)).toStrictEqual([
+            { cursor: undefined },
+            { cursor: "stuck-here" },
+            { cursor: "stuck-here" },
+            {},
+            { cursor: undefined },
+        ]);
+    });
 });

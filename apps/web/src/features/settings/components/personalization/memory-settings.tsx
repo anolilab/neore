@@ -19,7 +19,7 @@ import { ToggleGroup, ToggleGroupItem } from "@neore/ui/components/toggle-group"
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Trash2Icon } from "lucide-react";
 import type { FC, ReactNode } from "react";
-import { useCallback, useId, useState } from "react";
+import { useCallback, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import SettingsCard from "@/components/settings/settings-card";
@@ -70,6 +70,13 @@ const formatRelativeTime = (timestamp: number | undefined, t: ReturnType<typeof 
     const days = Math.floor(diff / 86_400_000);
 
     return t`${days}d ago`;
+};
+
+/** Runs `run` unless a request it guards is still in flight (`running`). */
+const unlessRunning = (running: { current: boolean }, run: () => void): void => {
+    if (!running.current) {
+        run();
+    }
 };
 
 interface ConfirmDeleteDialogProps {
@@ -214,19 +221,44 @@ const MemorySettings: FC = () => {
     // Where a stopped erase goes on, for "Try again" and the next press of the button: the rows before it stay (current
     // memories), and a walk from the first row would read them again. Kept until an erase finishes, never across a reload.
     const [eraseFrom, setEraseFrom] = useState<string | undefined>(undefined);
+    // One erase at a time: a "Try again" from an older toast, pressed while one runs, could hand back an older cursor.
+    const erasing = useRef(false);
+    // The cursor the last erase failed from: a second failure in a row from it drops it (`onError`).
+    const failedFrom = useRef<string | undefined>(undefined);
 
     // Erase retired memories: every retired row, the ones the retired list hides included (sources of a summary deleted
     // before sources pointed at their summary), each removed as a delete removes it. Current memories stay.
     const { isPending: isErasingRetired, mutate: eraseRetired } = useMutation({
         ...useLunoraActionOptions(api.memory.functions.eraseRetiredMemories),
         networkMode: "always",
-        // Earlier writes of the call may have committed: the page reads again, and a retry goes on from the same place.
+        onMutate: () => {
+            erasing.current = true;
+        },
+        // Earlier writes of the call may have committed: the page reads again, and a retry goes on from the same place,
+        // unless it failed from there twice in a row. Then the next erase starts from the first row, whose pass to the end
+        // and restart cover the rest.
         onError: (_error, variables) => {
             refresh();
-            toast.error(t`Failed to erase retired memories`, { action: { label: t`Try again`, onClick: () => eraseRetired(variables) } });
+
+            const stuck = variables.cursor !== undefined && variables.cursor === failedFrom.current;
+            const retry = stuck ? {} : variables;
+
+            failedFrom.current = stuck ? undefined : variables.cursor;
+
+            if (stuck) {
+                setEraseFrom(undefined);
+            }
+
+            toast.error(t`Failed to erase retired memories`, {
+                action: { label: t`Try again`, onClick: () => unlessRunning(erasing, () => eraseRetired(retry)) },
+            });
+        },
+        onSettled: () => {
+            erasing.current = false;
         },
         onSuccess: (result) => {
             refresh();
+            failedFrom.current = undefined;
 
             if (result.done) {
                 const count = result.deleted;
@@ -240,7 +272,9 @@ const MemorySettings: FC = () => {
             const from = result.cursor ?? undefined;
 
             setEraseFrom(from);
-            toast.error(t`Failed to erase retired memories`, { action: { label: t`Try again`, onClick: () => eraseRetired({ cursor: from }) } });
+            toast.error(t`Failed to erase retired memories`, {
+                action: { label: t`Try again`, onClick: () => unlessRunning(erasing, () => eraseRetired({ cursor: from })) },
+            });
         },
         retry: 0,
     });
@@ -318,7 +352,7 @@ const MemorySettings: FC = () => {
                             ? t`This will permanently delete all retired memories, including ones the retired list doesn't show, such as facts a deleted summary replaced. Your current memories stay. Daily digests that drew on them lose their summary, and so may older digests.`
                             : t`This will permanently delete ${retired.total} retired memories, including ones the retired list doesn't show, such as facts a deleted summary replaced. Your current memories stay. Daily digests that drew on them lose their summary, and so may older digests.`
                     }
-                    onConfirm={() => eraseRetired({ cursor: eraseFrom })}
+                    onConfirm={() => unlessRunning(erasing, () => eraseRetired({ cursor: eraseFrom }))}
                     title={t`Erase retired memories?`}
                     triggerLabel={t`Erase Retired Memories`}
                     visible={retiredStored}
