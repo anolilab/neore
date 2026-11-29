@@ -19,3 +19,20 @@ export const pressable = async (root: Pick<typeof screen, "findByRole" | "getByR
 
     return root.getByRole("button", { name });
 };
+
+/**
+ * Waits until the transitions on an element and inside it have ended: a toast fades in from `opacity: 0`, and a
+ * transition moves on only as the browser draws frames, which a loaded CI runner can hold back past any fixed wait. A
+ * transition that a newer style change replaces is cancelled rather than finished, so they are read again until none run.
+ */
+export const transitionsEnded = async (element: Element): Promise<void> => {
+    for (;;) {
+        const running = element.getAnimations({ subtree: true }).filter((animation) => animation instanceof CSSTransition);
+
+        if (running.length === 0) {
+            return;
+        }
+
+        await Promise.allSettled(running.map(async (animation) => await animation.finished));
+    }
+};

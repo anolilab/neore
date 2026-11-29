@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { http, HttpResponse } from "msw";
+import { delay, http, HttpResponse } from "msw";
 import { expect, screen, waitFor, within } from "storybook/test";
 
 import { SettingsModal } from "@/components/settings/settings-modal";
@@ -104,6 +104,29 @@ export const Security: Story = {
     },
 };
 
+/** The security tab while the linked accounts load: the password card holds its rows' place, and none of them is a heading with no name. */
+export const SecurityLoading: Story = {
+    args: openAt("auth-security"),
+    parameters: {
+        msw: {
+            handlers: {
+                authLists: [
+                    http.get("*/api/auth/list-accounts", async () => {
+                        await delay("infinite");
+                    }),
+                    http.get("*/api/auth/list-sessions", () => HttpResponse.json([])),
+                ],
+            },
+        },
+    },
+    play: async () => {
+        const dialog = await settingsDialog();
+
+        await expect(await within(dialog).findByRole("heading", { name: "Change Password" }, PAGE_WAIT)).toBeVisible();
+        expect(dialog.querySelector('input[type="password"]')).toBeNull();
+    },
+};
+
 /** Signed out, a link to the security tab shows the lock and none of its controls: there is no account behind it. */
 export const SecuritySignedOut: Story = {
     args: openAt("auth-security"),
@@ -123,8 +146,9 @@ export const SecurityGuest: Story = {
     play: async () => {
         const dialog = await settingsDialog();
 
-        await waitFor(() => expect(within(dialog).queryByText(/requires an account/u)).toBeNull(), PAGE_WAIT);
-        await expect(await within(dialog).findByRole("heading", { level: 2, name: "Security" }, PAGE_WAIT)).toBeVisible();
+        // The tab itself, not the gate that would stand in its place: its password fields show once the accounts have loaded.
+        await waitFor(() => expect(dialog.querySelector('input[type="password"]')).not.toBeNull(), PAGE_WAIT);
+        await expect(within(dialog).queryByText(/requires an account/u)).toBeNull();
     },
 };
 
