@@ -49,8 +49,7 @@ const rows = async (): Promise<any[]> => await run(async (ctx) => await ctx.db.q
 
 describe(scrubLearnedText, () => {
     it("redacts a secret, cuts to length, and keeps nothing that is only a secret or names a health condition", () => {
-        // Redacted, or dropped whole when its label still reads as a credential's: never stored as written.
-        expect(scrubLearnedText(`Deploy with token ${TOKEN} then check`, 200) ?? "").not.toContain(TOKEN);
+        expect(scrubLearnedText(`Deploy with token ${TOKEN} then check`, 200)).toBe("Deploy with token «redacted» then check");
         expect(scrubLearnedText("x".repeat(300), 80)).toHaveLength(80);
         expect(scrubLearnedText(TOKEN, 80)).toBeNull();
         expect(scrubLearnedText("Remind me to take my diabetes medication", 200)).toBeNull();
@@ -59,13 +58,12 @@ describe(scrubLearnedText, () => {
     it("redacts a token split by an invisible character, and never ends on half a redaction marker", () => {
         const split = `${TOKEN.slice(0, 10)}\u{200B}${TOKEN.slice(10)}`;
 
-        expect(scrubLearnedText(`Push with ${split}, then open the pull request and wait for its checks`, 200) ?? "").not.toContain(TOKEN.slice(10));
+        expect(scrubLearnedText(`Push with ${split}, then wait`, 200)).toBe("Push with «redacted», then wait");
         // A variation selector, which is not a format character, hides a token as well.
-        expect(scrubLearnedText(`Push with ${TOKEN.slice(0, 10)}\u{FE0F}${TOKEN.slice(10)} and wait`, 200) ?? "").not.toContain(TOKEN.slice(10));
+        expect(scrubLearnedText(`Push with ${TOKEN.slice(0, 10)}\u{FE0F}${TOKEN.slice(10)} and wait`, 200)).toBe("Push with «redacted» and wait");
 
-        const cut = scrubLearnedText(`Open the pull request and wait for its checks, then push the release ${TOKEN}`, 76);
-
-        expect(cut?.lastIndexOf("«") ?? -1).toBeLessThanOrEqual(cut?.lastIndexOf("»") ?? -1);
+        // The cut lands inside the marker the token became: the marker's start goes, the words before it stay.
+        expect(scrubLearnedText(`Open the pull request, then push ${TOKEN}`, 36)).toBe("Open the pull request, then push");
         // An ordinary quote the cut split keeps its words.
         expect(scrubLearnedText("Reply to the client with «Bonjour, merci pour", 200)).toBe("Reply to the client with «Bonjour, merci pour");
     });
@@ -76,8 +74,13 @@ describe(scrubLearnedText, () => {
         expect(cut).toBe(`${"a".repeat(79)}🚀`);
     });
 
-    it("keeps no identity or account number", () => {
-        expect(scrubLearnedText("File the form with SSN 123-45-6789 in the second field", 200)).toBeNull();
+    it("redacts identity and account numbers, and keeps an ordinary procedure that names a key or a token", () => {
+        expect(scrubLearnedText("File the form with 123-45-6789 in the second field", 200)).toBe("File the form with «redacted» in the second field");
+        expect(scrubLearnedText("Pay with 4111 1111 1111 1111 at checkout", 200)).toBe("Pay with «redacted» at checkout");
+        expect(scrubLearnedText("Wire it to DE89 3704 0044 0532 0130 00 today", 200)).toBe("Wire it to «redacted» today");
+        // A timestamp that fails the card check stays.
+        expect(scrubLearnedText("Filter rows after 1700000000001", 200)).toBe("Filter rows after 1700000000001");
+        expect(scrubLearnedText("Rotate the API key, then refresh the auth token", 200)).toBe("Rotate the API key, then refresh the auth token");
     });
 });
 

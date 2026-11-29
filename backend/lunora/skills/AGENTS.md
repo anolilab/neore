@@ -11,8 +11,8 @@
       is locked, and then nothing is written;
     - the caps are `LEARNED_LIMITS`: 20 active per scope and 200 per user. Past one, the least recently used unlocked
       procedure is archived (`evicted`); when every one is locked nothing is saved (`full`). The archive keeps 100,
-      oldest unlocked deleted first. Text loses invisible characters before redaction, and a field `looksSecret` still flags (an identity or
-      account number) drops the draft; a near copy updates the most alike. The write re-reads both opt-ins (`off`).
+      oldest unlocked deleted first. Text loses invisible characters before redaction, and identity and account numbers (an SSN, an IBAN, a
+      Luhn-valid card number) are redacted too; a near copy updates the most alike. The write re-reads both opt-ins (`off`).
 - Opt-in: `userSettings.learnedSkillsEnabled`, absent = off, and memory must be on too. Turning it off stops capture
   and keeps the rows. They are erased with the account (`gdpr.ts`) and exported (`collectLearnedSkillsForExport`).
 - **A bot's skill set** (`bots/skill-selection.ts`) is applied by `resolveSkillsForRun`; the rules are in

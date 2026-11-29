@@ -1063,6 +1063,12 @@ export const updateUserSettings = authMutation
             throw new LunoraError("FORBIDDEN", "Merged-chat archiving cannot be turned on from an impersonated or grant session");
         }
 
+        // Turning learned procedures on lets the assistant save text its later runs read: the owner's to turn on, as with the two
+        // above. Turning it off is always allowed.
+        if (options.args.learnedSkillsEnabled === true && (await callerRestrictsFull(ctx))) {
+            throw new LunoraError("FORBIDDEN", "Learned procedures cannot be turned on from an impersonated or grant session");
+        }
+
         const result = await settingsUpsert("userSettings", options);
 
         // Turning the merged-chat archive on stamps when: only merges from then on archive a chat (`agent/auto-archive.ts`).

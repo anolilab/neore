@@ -8,7 +8,7 @@ import { LunoraError } from "lunorash/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { REDACTED } from "../lib/secret-redaction";
-import { looksSecret, mentionsHealth } from "../memory/evidence";
+import { mentionsHealth } from "../memory/evidence";
 import { redactMemoryText } from "../memory/redact";
 
 export const LEARNED_LIMITS = {
@@ -51,15 +51,49 @@ const withoutOpenMarker = (text: string): string => {
     return open !== -1 && tail.length < REDACTED.length && REDACTED.startsWith(tail) ? text.slice(0, open) : text;
 };
 
+/** A US social security number, an IBAN, or a run of 13 to 19 digits (spaces or dashes between them) that may be a card number. */
+const SSN_RE = /\b\d{3}-\d{2}-\d{4}\b/gu;
+const IBAN_RE = /\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){3,7}(?: ?[A-Z0-9]{1,3})?\b/gu;
+const DIGIT_RUN_RE = /\b\d(?:[ -]?\d){12,18}\b/gu;
+
+/** Whether a run of digits passes the Luhn check every card number passes (a timestamp or a count mostly does not). */
+const passesLuhn = (digits: string): boolean => {
+    let sum = 0;
+
+    for (let index = 0; index < digits.length; index += 1) {
+        let digit = Number(digits[digits.length - 1 - index]);
+
+        if (index % 2 === 1) {
+            digit *= 2;
+            digit = digit > 9 ? digit - 9 : digit;
+        }
+
+        sum += digit;
+    }
+
+    return sum % 10 === 0;
+};
+
 /**
- * A field as it may be stored: invisible characters dropped, secrets redacted, cut to its length. `null` when nothing
- * would be left but a secret, or when it names a health condition or still looks like it carries a credential, an
- * identity or an account number (memory's evidence checks), which a procedure never keeps.
+ * The text with an identity or account number replaced by the redaction marker: a social security number, an IBAN, or a card
+ * number (a digit run that passes the Luhn check). Secret redaction leaves these values in, and a procedure never needs one.
+ */
+const redactIdentifiers = (text: string): string =>
+    text
+        .replaceAll(SSN_RE, () => REDACTED)
+        .replaceAll(IBAN_RE, () => REDACTED)
+        .replaceAll(DIGIT_RUN_RE, (run) => (passesLuhn(run.replaceAll(/[ -]/gu, "")) ? REDACTED : run));
+
+/**
+ * A field as it may be stored: invisible characters dropped, secrets and identity or account numbers redacted, cut to its
+ * length. `null` when nothing would be left but redaction markers, or when it names a health condition, which a procedure
+ * never keeps.
  */
 export const scrubLearnedText = (text: string, max: number): string | null => {
-    const redacted = redactMemoryText(text.replaceAll(INVISIBLE_RE, "").trim());
+    const secretsRedacted = redactMemoryText(text.replaceAll(INVISIBLE_RE, "").trim());
+    const redacted = secretsRedacted === null ? null : redactIdentifiers(secretsRedacted);
 
-    if (redacted === null || redacted.trim() === "" || mentionsHealth(redacted) || looksSecret(redacted)) {
+    if (redacted === null || redacted.replaceAll(REDACTED, "").trim() === "" || mentionsHealth(redacted)) {
         return null;
     }
 
