@@ -5,6 +5,7 @@
 // then, from a directory outside the repository with `@huggingface/transformers` installed (the production model,
 // `@cf/baai/bge-reranker-base`, as its fp32 ONNX export):
 //   node /path/to/score-reranker.mjs /tmp/rerank-dump.json backend/lunora/memory/__fixtures__/retrieval-eval-rerank.json
+// and `npx oxfmt backend/lunora/memory/__fixtures__`, as for the fixture.
 import { readFileSync, writeFileSync } from "node:fs";
 
 // eslint-disable-next-line import/no-unresolved, import/no-extraneous-dependencies, n/no-missing-import -- installed by whoever regenerates the scores, never by the repository
@@ -14,7 +15,7 @@ const [dumpPath, out] = process.argv.slice(2);
 const dump = JSON.parse(readFileSync(dumpPath, "utf8"));
 const tokenizer = await AutoTokenizer.from_pretrained("Xenova/bge-reranker-base");
 const model = await AutoModelForSequenceClassification.from_pretrained("Xenova/bge-reranker-base", { dtype: "fp32" });
-const lines = [];
+const scored = {};
 
 for (const [id, { docs, query }] of Object.entries(dump)) {
     if (docs.length === 0) continue;
@@ -23,10 +24,7 @@ for (const [id, { docs, query }] of Object.entries(dump)) {
         { padding: true, text_pair: docs.map((doc) => doc.text), truncation: true },
     );
     const { logits } = await model(inputs);
-    const scores = Object.fromEntries(logits.tolist().map(([score], k) => [docs[k].id, Math.round(score * 1000) / 1000]));
-
-    lines.push(`  ${JSON.stringify(id)}: ${JSON.stringify(scores)}`);
+    scored[id] = Object.fromEntries(logits.tolist().map(([score], k) => [docs[k].id, Math.round(score * 1000) / 1000]));
 }
 
-// One question per line keeps the diff of a regenerated file reviewable.
-writeFileSync(out, `{\n${lines.join(",\n")}\n}\n`);
+writeFileSync(out, `${JSON.stringify(scored)}\n`);
