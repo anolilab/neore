@@ -77,12 +77,16 @@ export const addEventWebhookHost = authMutation
 
         // The erasure's host step runs once, before auth records go: a host approved after it would survive the erasure.
         if (await isErasing(context, userId)) {
-            throw new LunoraError("FORBIDDEN", "This account is being deleted, so no callback host can be approved.");
+            throw new LunoraError("FORBIDDEN", "This account is being deleted, so no callback host can be approved.", {
+                data: { code: "ACCOUNT_DELETING" },
+            });
         }
 
         // A merge clears this account's host rows once it has copied them, so an approval made meanwhile would not last.
         if (await hasAccountMove(context, userId, "merging")) {
-            throw new LunoraError("FORBIDDEN", "This account is being merged, so no callback host can be approved.");
+            throw new LunoraError("FORBIDDEN", "This account is being merged, so no callback host can be approved.", {
+                data: { code: "ACCOUNT_MERGING" },
+            });
         }
 
         if (await isHostApproved(context, userId, host)) {
@@ -93,7 +97,9 @@ export const addEventWebhookHost = authMutation
         const { page } = await context.db.eventWebhookHosts.findMany({ limit: MAX_LISTED_APPROVED_HOSTS, where: { userId } });
 
         if (new Set(page.map((row) => row.host)).size >= MAX_APPROVED_HOSTS) {
-            throw new LunoraError("INVALID_INPUT", `An account can approve up to ${String(MAX_APPROVED_HOSTS)} hosts.`);
+            throw new LunoraError("INVALID_INPUT", `An account can approve up to ${String(MAX_APPROVED_HOSTS)} hosts.`, {
+                data: { code: "HOST_LIMIT" },
+            });
         }
 
         await context.db.insert("eventWebhookHosts", { createdAt: context.now, host, userId });
@@ -117,7 +123,9 @@ export const removeEventWebhookHost = authMutation
 
         // A merge copies this account's approvals to the new account, so a removal made meanwhile would be undone by that copy.
         if (await hasAccountMove(context, context.user.userId, "merging")) {
-            throw new LunoraError("FORBIDDEN", "Callback hosts cannot be removed while the account is being merged.");
+            throw new LunoraError("FORBIDDEN", "Callback hosts cannot be removed while the account is being merged.", {
+                data: { code: "ACCOUNT_MERGING" },
+            });
         }
 
         if (!onOwnShard(context.user.userId)) {

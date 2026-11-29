@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import { beginAccountMove } from "../lib/account-moves";
 import { cascadeDeleteUser } from "./hooks";
 import schema from "../schema";
+import { MAX_APPROVED_HOSTS } from "../public-api/events-webhook";
 import { addEventWebhookHost, listEventWebhookHosts, removeEventWebhookHost } from "./event-webhook-hosts";
 
 const signedIn = async (harness: ReturnType<typeof lunoraTest>) =>
@@ -60,7 +61,10 @@ describe("the owner's approved callback hosts", () => {
 
             await harness.run(async (context: any) => await beginAccountMove(context, identity.userId, "erasing", Date.now()));
 
-            await expect(as.mutation(addEventWebhookHost as never, { host: "hooks.example.com" } as never)).rejects.toMatchObject({ code: "FORBIDDEN" });
+            await expect(as.mutation(addEventWebhookHost as never, { host: "hooks.example.com" } as never)).rejects.toMatchObject({
+                code: "FORBIDDEN",
+                data: { code: "ACCOUNT_DELETING" },
+            });
 
             const left = await harness.run(async (context: any) => await context.db.eventWebhookHosts.findMany({ where: { userId: identity.userId } }));
 
@@ -134,7 +138,50 @@ describe("the owner's approved callback hosts", () => {
             await as.mutation(addEventWebhookHost as never, { host: "hooks.example.com" } as never);
             await harness.run(async (context: any) => await beginAccountMove(context, identity.userId, "merging", Date.now()));
 
-            await expect(as.mutation(removeEventWebhookHost as never, { host: "hooks.example.com" } as never)).rejects.toMatchObject({ code: "FORBIDDEN" });
+            await expect(as.mutation(removeEventWebhookHost as never, { host: "hooks.example.com" } as never)).rejects.toMatchObject({
+                code: "FORBIDDEN",
+                data: { code: "ACCOUNT_MERGING" },
+            });
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("refuses an approval while the account is merging, and says why in a code the card can translate", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            const identity = await signedIn(harness);
+            const as = harness.withIdentity(identity as never);
+
+            await harness.run(async (context: any) => await beginAccountMove(context, identity.userId, "merging", Date.now()));
+
+            await expect(as.mutation(addEventWebhookHost as never, { host: "hooks.example.com" } as never)).rejects.toMatchObject({
+                code: "FORBIDDEN",
+                data: { code: "ACCOUNT_MERGING" },
+            });
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("refuses the host past the approval limit with its own code, and approves nothing further", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            const identity = await signedIn(harness);
+            const as = harness.withIdentity(identity as never);
+
+            await harness.run(async (context: any) => {
+                for (let index = 0; index < MAX_APPROVED_HOSTS; index += 1) {
+                    await context.db.insert("eventWebhookHosts", { createdAt: 0, host: `host-${index}.example.com`, userId: identity.userId });
+                }
+            });
+
+            await expect(as.mutation(addEventWebhookHost as never, { host: "one-more.example.com" } as never)).rejects.toMatchObject({
+                code: "INVALID_INPUT",
+                data: { code: "HOST_LIMIT" },
+            });
         } finally {
             harness.close();
         }
