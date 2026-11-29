@@ -3,7 +3,7 @@ import { LunoraError, v } from "lunorash/server";
 
 import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
-import type { QueryCtx } from "../_generated/server";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { internalQuery } from "../_generated/server";
 import { DEFAULT_THREAD_PERMISSION_MODE, type ThreadPermissionMode } from "../chat/lib/thread-permission-mode";
 import { listBuiltInTools } from "../chat/lib/tool-builder";
@@ -11,12 +11,15 @@ import { deleteBotConnectorAccess } from "../connectors/access";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { patchRow, withoutUndefined } from "../lib/patch";
 import { MAX_LENGTH } from "../lib/validators";
+import { readableProject } from "../projects/functions";
 import { INSTRUCTION_READ_TOOL } from "../projects/rule-files";
+import { canReadSkill, type SkillAccessSubject } from "../skills/access";
 import { SUB_AGENT_MAX_DEPTH } from "../sub-agents/logic";
 import { isTaskModelAllowed } from "../tasks/logic";
 import { markBotOwnerDeleted } from "./owner";
 import type { BotToolSelection } from "./tool-selectors";
 import { readRunToolSelection, savedServerUrlsOf } from "./run-tool-selection";
+import { normalizeSkillSelection, vSkillSelection, vSkillSelectionInput } from "./skill-selection";
 import { BOT_TOOL_SELECTOR_MAX_COUNT, BOT_TOOL_SELECTOR_MAX_LENGTH, normalizeBotToolSelection } from "./tool-selectors";
 
 const vPermissionMode = v.union(v.literal("supervised"), v.literal("auto"), v.literal("full"));
@@ -35,11 +38,13 @@ const vBot = v.object({
     computerEnabled: v.boolean(),
     createdAt: v.number(),
     description: v.optional(v.string()),
+    homeProjectId: v.optional(v.id("projects")),
     instructions: v.string(),
     instructionsByImpersonator: v.optional(v.literal(true)),
     model: v.string(),
     name: v.string(),
     permissionMode: v.optional(vPermissionMode),
+    skillSelection: v.optional(vSkillSelection),
     toolSelection: v.optional(vToolSelection),
     updatedAt: v.number(),
     userId: v.string(),
@@ -59,6 +64,35 @@ const assertModeChangeAllowed = (context: { user: { impersonatedBy?: string | nu
 const assertToolSelectionChangeAllowed = (context: { user: { impersonatedBy?: string | null } }, selection: BotToolSelection | null | undefined): void => {
     if (selection !== undefined && context.user.impersonatedBy) {
         throw new LunoraError("FORBIDDEN", "The tool selection cannot be changed while impersonating");
+    }
+};
+
+/** A bot's skill set and home project decide which instructions its runs read: the owner's to set, never an admin acting as them. */
+const assertSkillChangeAllowed = (
+    context: { user: { impersonatedBy?: string | null } },
+    patch: { homeProjectId?: unknown; skillSelection?: unknown },
+): void => {
+    if ((patch.skillSelection !== undefined || patch.homeProjectId !== undefined) && context.user.impersonatedBy) {
+        throw new LunoraError("FORBIDDEN", "The bot's skills and home project cannot be changed while impersonating");
+    }
+};
+
+/**
+ * Refuses a skill the save adds to the bot's `include` that the owner cannot read or has no `userSkills` row for (enabled
+ * or not). Only added ids are checked: one deleted or uninstalled since an earlier save stays harmless, since a run reads
+ * the set through the same checks and skips it.
+ */
+const assertIncludableSkills = async (context: MutationCtx, added: ReadonlyArray<Id<"skills">>, subject: SkillAccessSubject): Promise<void> => {
+    for (const skillId of added) {
+        const skill = await context.db.skills.findFirst({ where: { _id: skillId } });
+        const link = await context.db
+            .query("userSkills")
+            .withIndex("by_user_and_skill", (q) => q.eq("userId", subject.userId).eq("skillId", skillId))
+            .first();
+
+        if (!skill || !link || !canReadSkill(skill, subject)) {
+            throw new LunoraError("NOT_FOUND", "A skill in the bot's set is not one you have added");
+        }
     }
 };
 
@@ -213,10 +247,14 @@ export const updateBot = authMutation
         patch: v.object({
             computerEnabled: v.optional(v.boolean()),
             description: v.optional(v.string().max(MAX_LENGTH.long)),
+            // `null` = no home project.
+            homeProjectId: v.optional(v.union(v.id("projects"), v.null())),
             instructions: v.optional(v.string().max(MAX_LENGTH.document)),
             model: v.optional(v.string().max(MAX_LENGTH.short)),
             name: v.optional(v.string().max(MAX_LENGTH.short)),
             permissionMode: v.optional(vPermissionMode),
+            // `null` = back to the user's enabled skills.
+            skillSelection: v.optional(v.union(vSkillSelectionInput, v.null())),
             // `null` = back to every tool.
             toolSelection: v.optional(v.union(vToolSelectionInput, v.null())),
         }),
@@ -245,9 +283,26 @@ export const updateBot = authMutation
             throw new LunoraError("INVALID_ARGUMENT", "A bot needs a name and instructions.");
         }
 
-        const { permissionMode, toolSelection, ...rest } = patch;
+        const { homeProjectId, permissionMode, skillSelection, toolSelection, ...rest } = patch;
 
         assertToolSelectionChangeAllowed(context, toolSelection);
+        assertSkillChangeAllowed(context, { homeProjectId, skillSelection });
+
+        const nextSkills = skillSelection ? normalizeSkillSelection(skillSelection) : skillSelection;
+
+        if (nextSkills) {
+            const before = new Set<string>(bot.skillSelection?.include);
+
+            await assertIncludableSkills(
+                context,
+                nextSkills.include.filter((id) => !before.has(id)),
+                { organizationId: context.user.activeOrganization?.id, userId },
+            );
+        }
+
+        if (homeProjectId && homeProjectId !== bot.homeProjectId && !(await readableProject(context, homeProjectId, userId))) {
+            throw new LunoraError("FORBIDDEN", "Project not found or access denied");
+        }
 
         const nextSelection = toolSelection === undefined ? bot.toolSelection : storedToolSelection(toolSelection);
 
@@ -256,11 +311,18 @@ export const updateBot = authMutation
             // The default is stored as no mode, as on create, so the bot keeps following the default.
             ...(permissionMode !== undefined && { permissionMode: permissionMode === DEFAULT_THREAD_PERMISSION_MODE ? undefined : permissionMode }),
             ...(toolSelection !== undefined && { toolSelection: nextSelection }),
+            ...(nextSkills !== undefined && { skillSelection: nextSkills ?? undefined }),
+            ...(homeProjectId !== undefined && { homeProjectId: homeProjectId ?? undefined }),
             // A name or instructions an admin acting as the owner changed are not the owner's words: the mark stays (`schema.ts`).
             ...(context.user.impersonatedBy && changesPromptText(bot, rest) && { instructionsByImpersonator: true as const }),
         });
 
-        context.log.event("bots.update_bot", { computerEnabled: patch.computerEnabled, toolSelectionChanged: toolSelection !== undefined });
+        context.log.event("bots.update_bot", {
+            computerEnabled: patch.computerEnabled,
+            homeProjectChanged: homeProjectId !== undefined,
+            skillSelectionChanged: skillSelection !== undefined,
+            toolSelectionChanged: toolSelection !== undefined,
+        });
 
         if (!sameSelection(bot.toolSelection, nextSelection)) {
             // Which bot gained or lost tools: counts before and after, never the selectors (they carry server addresses).
@@ -377,6 +439,7 @@ export const getBotForRun = internalQuery
         v.union(
             v.object({
                 computerEnabled: v.boolean(),
+                homeProjectId: v.optional(v.string()),
                 instructions: v.string(),
                 instructionsByImpersonator: v.boolean(),
                 model: v.string(),
@@ -395,6 +458,7 @@ export const getBotForRun = internalQuery
 
         return {
             computerEnabled: bot.computerEnabled,
+            ...(bot.homeProjectId && { homeProjectId: bot.homeProjectId }),
             instructions: bot.instructions,
             instructionsByImpersonator: bot.instructionsByImpersonator === true,
             model: bot.model,
@@ -408,7 +472,7 @@ export const getBotForRun = internalQuery
  * chat), or `null` when neither leads to a bot of the caller's. A sub-agent child's thread names no bot, so the chain is followed
  * up to its lead, at most one step per nesting level.
  */
-const findRunBot = async (ctx: QueryCtx, { botId, threadId, userId }: { botId?: string; threadId?: string; userId: string }) => {
+export const findRunBot = async (ctx: QueryCtx, { botId, threadId, userId }: { botId?: string; threadId?: string; userId: string }) => {
     let id = botId;
     let next = id === undefined ? threadId : undefined;
 

@@ -334,6 +334,8 @@ export const runStreamingAgent = internalAction
 
                 const skillCommand = goalSkill ?? findSkillCommand(userPrompt, message?.message?.content, prompt);
                 const skillRun = await ctx.runQuery(internal.skills.executor.resolveSkillsForRun, {
+                    // A bot chat lists and runs only the bot's skill set, when it has one.
+                    botThreadId: threadId,
                     organizationId,
                     rawArgs: skillCommand?.rawArgs,
                     skillSlug: skillCommand?.slug,

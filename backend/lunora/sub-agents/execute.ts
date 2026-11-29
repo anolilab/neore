@@ -75,7 +75,13 @@ export const runSubAgent = internalAction.input({ runId: v.id("subAgentRuns") })
 
     try {
         const skillRun = claim.skillSlug
-            ? await ctx.runQuery(internal.skills.executor.resolveSkillsForRun, { organizationId: claim.organizationId, skillSlug: claim.skillSlug, userId })
+            ? await ctx.runQuery(internal.skills.executor.resolveSkillsForRun, {
+                  // The chain's lead bot narrows the skills a delegated run may take, as in its own chat.
+                  botThreadId: claim.parentThreadId,
+                  organizationId: claim.organizationId,
+                  skillSlug: claim.skillSlug,
+                  userId,
+              })
             : undefined;
 
         if (skillRun?.error) {

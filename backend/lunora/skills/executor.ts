@@ -12,6 +12,8 @@ import { LunoraError, v } from "lunorash/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx as QueryContext } from "../_generated/server";
 import { internalQuery } from "../_generated/server";
+import { findRunBot } from "../bots/functions";
+import { type BotSkillSelection, botSkillIds } from "../bots/skill-selection";
 import type { SkillAccessSubject } from "./access";
 import { canReadSkill } from "./access";
 import { MAX_ENABLED_SKILLS } from "./constants";
@@ -182,6 +184,11 @@ export const prepareSkillInvocation = async (
         throw new LunoraError("UNPROCESSABLE", `Skill '${skill.slug}' is not enabled. Enable it in Settings to use it.`);
     }
 
+    return fillSkillInvocation(skill, values);
+};
+
+/** A found, runnable skill with its variables filled (defaults, then `values`); a missing required one is refused. */
+const fillSkillInvocation = (skill: Doc<"skills">, values: Readonly<Record<string, string>>): SkillContext => {
     const variables = skill.variables ?? [];
     const resolved: Record<string, string> = {};
 
@@ -207,6 +214,10 @@ export const prepareSkillInvocation = async (
     };
 };
 
+/** Positional arguments map onto the variables in alphabetical order. */
+const slashValues = (skill: Doc<"skills">, rawArgs: string): Record<string, string> =>
+    parseSlashCommandArgs(rawArgs, extractVariables(skill.instructions).toSorted(compareStrings));
+
 /**
  * Load skill for invocation (Level 2): `/<skillSlug> <rawArgs>` resolved to a
  * runnable skill, or `null` when the slug names none.
@@ -224,10 +235,38 @@ export const loadSkillForInvocation = async (
         return null;
     }
 
-    // Positional arguments map onto the variables in alphabetical order.
-    const variableNames = extractVariables(skill.instructions).toSorted(compareStrings);
+    return await prepareSkillInvocation(context, skill, userId, slashValues(skill, rawArgs));
+};
 
-    return await prepareSkillInvocation(context, skill, userId, parseSlashCommandArgs(rawArgs, variableNames));
+/**
+ * The skills a bot's run lists and may invoke (`bots/skill-selection.ts`), in its order. Every one is re-checked as the
+ * plain list is: still readable by the user, with a `userSkills` row (an `include` skill's may be off). A skill deleted or
+ * uninstalled since the selection was saved is skipped.
+ */
+const readBotSkills = async (context: QueryContext, subject: SkillAccessSubject, selection: BotSkillSelection): Promise<Doc<"skills">[]> => {
+    const enabled =
+        selection.mode === "only"
+            ? []
+            : await context.db
+                  .query("userSkills")
+                  .withIndex("by_user_and_enabled", (query) => query.eq("userId", subject.userId).eq("enabled", true))
+                  .take(MAX_ENABLED_SKILLS);
+    const enabledIds = new Set(enabled.map((row) => row.skillId as string));
+    const skills = await Promise.all(
+        botSkillIds(selection, [...enabledIds]).map(async (skillId) => {
+            const linked =
+                enabledIds.has(skillId) ||
+                (await context.db
+                    .query("userSkills")
+                    .withIndex("by_user_and_skill", (query) => query.eq("userId", subject.userId).eq("skillId", skillId as Id<"skills">))
+                    .first()) !== null;
+            const skill = linked ? await context.db.skills.findFirst({ where: { _id: skillId as Id<"skills"> } }) : null;
+
+            return skill !== null && canReadSkill(skill, subject) ? skill : null;
+        }),
+    );
+
+    return skills.filter((skill): skill is Doc<"skills"> => skill !== null);
 };
 
 /**
@@ -380,6 +419,11 @@ const loadTestDriveDraft = async (
  */
 export const resolveSkillsForRun = internalQuery
     .input({
+        /**
+         * The thread whose bot narrows the skills: the chat's own, or a sub-agent's parent (its chain's lead). Only a bot the
+         * user owns does (`findRunBot`); a bot with a skill set lists that set, and `/<slug>` runs only a skill in it.
+         */
+        botThreadId: v.optional(v.string()),
         /** The caller's ACTIVE organization — resolved server-side, never a client value. */
         organizationId: v.optional(v.string()),
         rawArgs: v.optional(v.string()),
@@ -404,7 +448,42 @@ export const resolveSkillsForRun = internalQuery
             ),
         }),
     )
-    .query(async ({ args: { organizationId, rawArgs, skillSlug, threadId, userId }, ctx }) => {
+    .query(async ({ args: { botThreadId, organizationId, rawArgs, skillSlug, threadId, userId }, ctx }) => {
+        const bot = botThreadId ? await findRunBot(ctx, { threadId: botThreadId, userId }) : null;
+        const selection = bot?.skillSelection;
+
+        if (selection) {
+            const subject: SkillAccessSubject = { organizationId, userId };
+            const botSkills = await readBotSkills(ctx, subject, selection);
+            const enabledSkills = botSkills.map((botSkill) => {
+                return { description: botSkill.description, name: botSkill.name, slug: botSkill.slug };
+            });
+            const skill = skillSlug ? botSkills.find((candidate) => candidate.slug === skillSlug) : undefined;
+
+            if (skillSlug && !skill) {
+                // A skill outside the set is refused, never run; a slug naming no skill at all is ordinary text, as in a plain chat.
+                return (await findSkillBySlug(ctx, userId, skillSlug, organizationId))
+                    ? { enabledSkills, error: `/${skillSlug} is not one of this bot's skills.`, invocation: null }
+                    : { enabledSkills, invocation: null };
+            }
+
+            if (!skill) {
+                return { enabledSkills, invocation: null };
+            }
+
+            try {
+                const loaded = fillSkillInvocation(skill, slashValues(skill, rawArgs ?? ""));
+
+                return { enabledSkills, invocation: { config: loaded.config, instructions: loaded.instructions, skillId: loaded.skillId, slug: skill.slug } };
+            } catch (error) {
+                if (error instanceof LunoraError && error.code === "BAD_REQUEST") {
+                    return { enabledSkills, error: error.message, invocation: null };
+                }
+
+                throw error;
+            }
+        }
+
         const enabledSkills = await getEnabledSkillsForSystemPrompt(ctx, userId, organizationId);
 
         if (!skillSlug) {
