@@ -1,0 +1,180 @@
+/**
+ * The owner's view of their learned procedures (`learned.ts`): list, edit, archive, bring back and delete. Every procedure is
+ * the caller's own; an edit is the owner's word on it, so it locks the procedure against capture.
+ */
+import { LunoraError, v } from "lunorash/server";
+
+import type { Doc, Id } from "../_generated/dataModel";
+import type { MutationCtx } from "../_generated/server";
+import { authMutation, authQuery, rateLimit } from "../lib/crpc";
+import { patchRow } from "../lib/patch";
+import { MAX_LENGTH } from "../lib/validators";
+import { activeInScope, archiveLearnedRow, LEARNED_LIMITS, scrubLearnedDraft } from "./learned";
+
+const vLearnedSkill = v.object({
+    _id: v.id("learnedSkills"),
+    archivedReason: v.optional(v.union(v.literal("evicted"), v.literal("owner"))),
+    botId: v.optional(v.id("bots")),
+    createdAt: v.number(),
+    editedByImpersonator: v.optional(v.literal(true)),
+    lastUsedAt: v.number(),
+    lockedAt: v.optional(v.number()),
+    projectId: v.optional(v.id("projects")),
+    status: v.union(v.literal("active"), v.literal("archived")),
+    steps: v.string(),
+    title: v.string(),
+    updatedAt: v.number(),
+    useCount: v.number(),
+    whenToUse: v.string(),
+});
+
+/** What a client sees of a procedure: everything but the owner id and the run it came from. */
+const listed = (row: Doc<"learnedSkills">) => {
+    return {
+        _id: row._id,
+        ...(row.archivedReason && { archivedReason: row.archivedReason }),
+        ...(row.botId && { botId: row.botId }),
+        createdAt: row.createdAt,
+        ...(row.editedByImpersonator && { editedByImpersonator: row.editedByImpersonator }),
+        lastUsedAt: row.lastUsedAt,
+        ...(row.lockedAt !== undefined && { lockedAt: row.lockedAt }),
+        ...(row.projectId && { projectId: row.projectId }),
+        status: row.status,
+        steps: row.steps,
+        title: row.title,
+        updatedAt: row.updatedAt,
+        useCount: row.useCount,
+        whenToUse: row.whenToUse,
+    };
+};
+
+const requireOwnLearned = async (ctx: Pick<MutationCtx, "db">, id: string, userId: string): Promise<Doc<"learnedSkills">> => {
+    const row = await ctx.db.get("learnedSkills", id as Id<"learnedSkills">);
+
+    if (!row || row.userId !== userId) {
+        throw new LunoraError("NOT_FOUND", "Learned procedure not found");
+    }
+
+    return row;
+};
+
+/**
+ * The caller's learned procedures of one status, newest use first. Every one the caps allow is returned: at most
+ * `activePerUser` active and `archivedPerUser` archived, plus locked archived ones the prune keeps.
+ */
+export const listLearnedSkills = authQuery
+    .input({ status: v.union(v.literal("active"), v.literal("archived")) })
+    .output(v.array(vLearnedSkill))
+    .query(async ({ args: { status }, ctx }) => {
+        const rows = await ctx.db
+            .query("learnedSkills")
+            .withIndex("by_userId_status", (q) => q.eq("userId", ctx.user.userId).eq("status", status))
+            .order("desc")
+            .take(LEARNED_LIMITS.activePerUser + LEARNED_LIMITS.archivedPerUser);
+
+        return rows.map((row) => listed(row));
+    });
+
+/**
+ * The owner's edit of a procedure's text, scrubbed as every write is. It locks the procedure: capture never rewrites it and the
+ * cap never archives it. An admin acting as the owner changes the text but does not lock it, and the row says who wrote it.
+ */
+export const updateLearnedSkill = authMutation
+    .use(rateLimit("skills/update"))
+    .input({
+        id: v.string().max(MAX_LENGTH.id),
+        steps: v.string().max(LEARNED_LIMITS.steps * 2),
+        title: v.string().max(LEARNED_LIMITS.title * 2),
+        whenToUse: v.string().max(LEARNED_LIMITS.whenToUse * 2),
+    })
+    .output(v.null())
+    .mutation(async ({ args, ctx }) => {
+        const row = await requireOwnLearned(ctx, args.id, ctx.user.userId);
+        const fields = scrubLearnedDraft(args);
+
+        if (fields === null) {
+            throw new LunoraError("BAD_REQUEST", "A procedure can't hold only a secret, an account number or a health detail");
+        }
+
+        const impersonated = Boolean(ctx.user.impersonatedBy);
+
+        await patchRow(ctx.db, "learnedSkills", row, {
+            ...fields,
+            updatedAt: ctx.now,
+            version: row.version + 1,
+            ...(impersonated ? { editedByImpersonator: true as const } : { lockedAt: ctx.now }),
+        });
+
+        ctx.log.event("skills.learned_edited", { impersonated, locked: !impersonated });
+
+        return null;
+    });
+
+/** The owner archives a procedure: it stops being listed to the assistant, and can be brought back. */
+export const archiveLearnedSkill = authMutation
+    .use(rateLimit("skills/update"))
+    .input({ id: v.string().max(MAX_LENGTH.id) })
+    .output(v.null())
+    .mutation(async ({ args, ctx }) => {
+        const row = await requireOwnLearned(ctx, args.id, ctx.user.userId);
+
+        if (row.status === "archived") {
+            return null;
+        }
+
+        await archiveLearnedRow(ctx, row, ctx.now, "owner");
+
+        return null;
+    });
+
+/**
+ * Brings an archived procedure back. Nothing is pushed out to make room: past a cap (`activePerScope` in its scope,
+ * `activePerUser` in all) it is refused, and the person archives another first. It counts as just used, so the next
+ * capture does not push it out again at once.
+ */
+export const bringBackLearnedSkill = authMutation
+    .use(rateLimit("skills/update"))
+    .input({ id: v.string().max(MAX_LENGTH.id) })
+    .output(v.null())
+    .mutation(async ({ args, ctx }) => {
+        const { userId } = ctx.user;
+        const row = await requireOwnLearned(ctx, args.id, userId);
+
+        if (row.status === "active") {
+            return null;
+        }
+
+        // The backstop every write runs: a row stored before a scrub rule existed must not carry back what it now drops.
+        const fields = scrubLearnedDraft(row);
+
+        if (fields === null) {
+            throw new LunoraError("BAD_REQUEST", "This procedure can't be brought back");
+        }
+
+        const scope = await activeInScope(ctx, userId, row.botId, row.projectId);
+        const all = await ctx.db
+            .query("learnedSkills")
+            .withIndex("by_userId_status", (q) => q.eq("userId", userId).eq("status", "active"))
+            .take(LEARNED_LIMITS.activePerUser);
+
+        if (scope.length >= LEARNED_LIMITS.activePerScope || all.length >= LEARNED_LIMITS.activePerUser) {
+            throw new LunoraError("CONFLICT", "Too many active procedures here: archive one before you bring this one back");
+        }
+
+        await patchRow(ctx.db, "learnedSkills", row, { ...fields, archivedReason: undefined, lastUsedAt: ctx.now, status: "active", updatedAt: ctx.now });
+
+        return null;
+    });
+
+/** The owner deletes a procedure for good. */
+export const deleteLearnedSkill = authMutation
+    .use(rateLimit("skills/delete"))
+    .input({ id: v.string().max(MAX_LENGTH.id) })
+    .output(v.null())
+    .mutation(async ({ args, ctx }) => {
+        const row = await requireOwnLearned(ctx, args.id, ctx.user.userId);
+
+        await ctx.db.delete("learnedSkills", row._id);
+
+        return null;
+    });

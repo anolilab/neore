@@ -646,6 +646,11 @@ for a schema table that is neither policed nor listed:
 | `saas_usage_functions.deleteMyNotificationRule` | action | authAction | — | caller-scoped (ctx.user) | ok |
 | `saas_usage_functions.getMyUsage` | action | authAction | — | caller-scoped (ctx.user) | ok |
 | `saas_usage_functions.listMyNotificationRules` | action | authAction | — | caller-scoped (ctx.user) | ok |
+| `skills_learned_functions.archiveLearnedSkill` | mutation | authMutation + RL | learnedSkills | row.userId == caller (NOT_FOUND otherwise); archived as `owner`; the archive is pruned to its cap, never deleting a locked row | ok — new |
+| `skills_learned_functions.bringBackLearnedSkill` | mutation | authMutation + RL | learnedSkills | row.userId == caller (NOT_FOUND otherwise); re-scrubbed, refused when the text no longer passes; refused (CONFLICT) past the scope's or the user's active cap, nothing evicted | ok — new |
+| `skills_learned_functions.deleteLearnedSkill` | mutation | authMutation + RL | learnedSkills | row.userId == caller (NOT_FOUND otherwise) | ok — new |
+| `skills_learned_functions.listLearnedSkills` | query | authQuery | learnedSkills | caller's own rows by `userId` index, bounded by the caps; never returns the owner id or the source run | ok — new |
+| `skills_learned_functions.updateLearnedSkill` | mutation | authMutation + RL | learnedSkills | row.userId == caller (NOT_FOUND otherwise); text scrubbed as every write is; the owner's edit locks the row, an admin acting as the owner marks `editedByImpersonator` and does not lock | ok — new |
 | `skills_builder.attachSkillTestDrive` | mutation | authMutation + RL | threads | row.userId == caller | ok |
 | `skills_builder.refineBuilderDraft` | action | authAction + RL | — | caller-scoped (ctx.user) | ok |
 | `skills_builder.runBuilderTurn` | action | authAction + RL | — | caller-scoped (ctx.user) | ok |

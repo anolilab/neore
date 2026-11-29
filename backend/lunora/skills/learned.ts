@@ -140,7 +140,7 @@ export const SAME_PROCEDURE_LIKENESS = 0.6;
 const evictable = (rows: ReadonlyArray<Doc<"learnedSkills">>): Doc<"learnedSkills"> | undefined =>
     rows.filter((row) => row.lockedAt === undefined).toSorted((a, b) => a.lastUsedAt - b.lastUsedAt)[0];
 
-const activeInScope = async (ctx: MutationCtx, userId: string, botId: Id<"bots"> | undefined, projectId: Id<"projects"> | undefined) =>
+export const activeInScope = async (ctx: Pick<MutationCtx, "db">, userId: string, botId: Id<"bots"> | undefined, projectId: Id<"projects"> | undefined) =>
     await ctx.db
         .query("learnedSkills")
         .withIndex("by_userId_scope_lastUsed", (q) =>
@@ -175,9 +175,9 @@ const pruneArchived = async (ctx: MutationCtx, userId: string): Promise<void> =>
     }
 };
 
-/** Archives a procedure the cap pushed out, then keeps the archive to its own cap. */
-const evict = async (ctx: MutationCtx, row: Doc<"learnedSkills">, now: number): Promise<void> => {
-    await ctx.db.patch("learnedSkills", row._id, { archivedReason: "evicted", status: "archived", updatedAt: now });
+/** Archives a procedure (pushed out by the cap, or by its owner), then keeps the archive to its own cap. */
+export const archiveLearnedRow = async (ctx: MutationCtx, row: Doc<"learnedSkills">, now: number, reason: "evicted" | "owner"): Promise<void> => {
+    await ctx.db.patch("learnedSkills", row._id, { archivedReason: reason, status: "archived", updatedAt: now });
     await pruneArchived(ctx, row.userId);
 };
 
@@ -235,7 +235,7 @@ export const saveLearnedSkill = async (ctx: MutationCtx, draft: LearnedDraft, no
             return { kind: "full" };
         }
 
-        await evict(ctx, out, now);
+        await archiveLearnedRow(ctx, out, now, "evicted");
     } else {
         const all = await ctx.db
             .query("learnedSkills")
@@ -249,7 +249,7 @@ export const saveLearnedSkill = async (ctx: MutationCtx, draft: LearnedDraft, no
                 return { kind: "full" };
             }
 
-            await evict(ctx, out, now);
+            await archiveLearnedRow(ctx, out, now, "evicted");
         }
     }
 
