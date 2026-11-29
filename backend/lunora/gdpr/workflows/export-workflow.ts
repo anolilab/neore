@@ -26,6 +26,7 @@ import { stepDedupId } from "./dedup-id";
 import type { BrowserExportCursor } from "../../browser/gdpr";
 import { browserExportPageKey, browserExportPrefix, storeAllBrowserPages } from "../../browser/export-pages";
 import { GrantRevisionsExportError, grantRevisionsExportPageKey, storeAllGrantRevisionPages } from "../../agent/export-pages";
+import { learnedSkillsExportKey } from "../../skills/gdpr";
 import { collectAllGuides, collectAllPullRequestThreads, collectAllReviewDrafts } from "../../source-control/export-pages";
 import { storeAllTaskSuggestionPages, taskSuggestionsExportPageKey } from "../../tasks/export-pages";
 import { clearUsagePieces, collectUsageExport, UsageExportError, type UsageExportIo, type UsagePageSummary, usageObjectKey } from "../usage-export-steps";
@@ -325,15 +326,6 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
                 "collect-bots",
                 async () => await context.run(internal.bots.gdpr.collectBotsForExport, { userId }, { dedupId: stepDedupId(scope, "collect-bots") }),
             );
-            const learnedSkills = await context.step.do(
-                "collect-learned-skills",
-                async () =>
-                    await context.run(
-                        internal.skills.gdpr.collectLearnedSkillsForExport,
-                        { userId },
-                        { dedupId: stepDedupId(scope, "collect-learned-skills") },
-                    ),
-            );
             const codingAgentRuns = await context.step.do(
                 "collect-coding-agent-runs",
                 async () =>
@@ -447,6 +439,18 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
                 )) as { bytes?: number; next?: string };
             });
 
+            // The learned procedures, stored under the run's prefix as the pages above are: at their caps they pass what a step's
+            // result or the file step's dispatch body carries, so only whether there were any comes back.
+            const { stored: learnedSkillsStored } = (await context.step.do(
+                "store-learned-skills",
+                async () =>
+                    await context.run(
+                        internal.skills.gdpr.storeLearnedSkillsExport,
+                        { key: learnedSkillsExportKey(browserPrefix), runKey: scope, userId },
+                        { dedupId: stepDedupId(scope, "store-learned-skills") },
+                    ),
+            )) as { stored: boolean };
+
             await progress({ currentStep: "collecting_usage", progress: 70 });
             const collected = await collectUsageExport(usageIo);
 
@@ -487,7 +491,7 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
                             eventWebhooks,
                             files,
                             grantRevisionPages,
-                            learnedSkills,
+                            learnedSkillsStored,
                             mcpEvents,
                             memories,
                             notifications,

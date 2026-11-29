@@ -3,11 +3,15 @@
  * `gdpr/steps/deletion-steps.ts` and `residual-deletion-steps.ts`). Plain
  * functions over the caller's `ctx`, so the writes are the owner's.
  */
-import { v } from "lunorash/server";
+import { LunoraError, v } from "lunorash/server";
 
 import type { Id } from "../_generated/dataModel";
+import { internal } from "../_generated/internal";
 import type { MutationCtx } from "../_generated/server";
-import { internalQuery } from "../_generated/server";
+import { internalAction, internalQuery } from "../_generated/server";
+import { browserExportUserPrefix } from "../browser/export-pages";
+import { withDependency } from "../lib/dependency";
+import { MAX_LENGTH } from "../lib/validators";
 import { gdprLogger } from "../lib/logger";
 import { scheduleObjectDeletion } from "../lib/storage-cleanup";
 import { deleteSkillRatings } from "./rating-cascade";
@@ -87,6 +91,59 @@ export const eraseSkillsForUser = async (ctx: MutationCtx, userId: string): Prom
         ...learned.map((row) => ctx.db.delete("learnedSkills", row._id)),
     ]);
 };
+
+/** Where a run's learned procedures are stored for the export file: under its browser prefix, deleted with the browser pages. */
+export const learnedSkillsExportKey = (prefix: string): string => `${prefix}learned-skills.json`;
+
+/** The most the stored section can be: the caps' 300 rows at their longest fields, with room. */
+const LEARNED_SKILLS_EXPORT_MAX_BYTES = 4 * 1024 * 1024;
+
+/**
+ * The user's learned procedures stored at `key` for the export file (`gdpr/steps.ts#generateExportFile`): at the caps they can
+ * pass what a workflow step's result or a dispatch body carries, so only whether anything was stored goes back. As
+ * `agent/gdpr.ts#storeGrantRevisionsExportPage`: nothing is stored once the run has stopped.
+ */
+export const storeLearnedSkillsExport = internalAction
+    .input({ key: v.string(), runKey: v.string().max(MAX_LENGTH.key), userId: v.string().max(MAX_LENGTH.id) })
+    .output(v.object({ stored: v.boolean() }))
+    .action(async ({ args: { key, runKey, userId }, ctx }) => {
+        // Only ever under the user's own export prefix: a key anywhere else would write another account's object.
+        if (!key.startsWith(browserExportUserPrefix(userId))) {
+            throw new LunoraError("FORBIDDEN", "The learned procedures belong under the user's own export prefix");
+        }
+
+        const stopIfRunStopped = async (): Promise<void> => {
+            if ((await ctx.runQuery(internal.usage.gdpr.exportRunStopped, { runKey, userId })) !== true) {
+                return;
+            }
+
+            await withDependency("file storage", () => ctx.storage.delete(key));
+
+            throw new LunoraError("CONFLICT", "The export has stopped: its request ended or the account's deletion is underway");
+        };
+
+        await stopIfRunStopped();
+
+        const rows = (await ctx.runQuery(internal.skills.gdpr.collectLearnedSkillsForExport, { userId })) as unknown[];
+
+        if (rows.length === 0) {
+            return { stored: false };
+        }
+
+        const blob = new Blob([JSON.stringify(rows)], { type: "application/json" });
+
+        await withDependency("file storage", () =>
+            ctx.storage.store(key, blob, {
+                allowedContentTypes: ["application/json"],
+                contentType: "application/json",
+                maxSize: LEARNED_SKILLS_EXPORT_MAX_BYTES,
+            }),
+        );
+        // A run that stopped while the object was written leaves none behind.
+        await stopIfRunStopped();
+
+        return { stored: true };
+    });
 
 /** The user's learned procedures for the GDPR export (`gdpr/workflows/export-workflow.ts`), active and archived. */
 export const collectLearnedSkillsForExport = internalQuery

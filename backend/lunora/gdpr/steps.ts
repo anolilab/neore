@@ -2,6 +2,7 @@ import { LunoraError, v } from "lunorash/server";
 
 import { buildUsageJson, spliceUsageJson, usageObjectKey } from "./usage-export-steps";
 import { readStoredText } from "../lib/storage-read";
+import { learnedSkillsExportKey } from "../skills/gdpr";
 import {
     CHAT_FILE_METADATA_CHUNK,
     capChatFiles,
@@ -762,8 +763,8 @@ export const generateExportFile = internalAction
         // How many grant-revision pages the workflow stored under `browserPrefix` (`agent/export-pages.ts`), every one of them,
         // read here. Optional for the same in-flight-replay reason as `threadTags`: absent is no page.
         grantRevisionPages: v.optional(v.number()),
-        // The assistant's learned procedures (`skills/gdpr.ts`). Optional for the same in-flight-replay reason as `threadTags`.
-        learnedSkills: v.optional(v.any()),
+        // The workflow stored the learned procedures under `browserPrefix` (`skills/gdpr.ts#storeLearnedSkillsExport`): read here.
+        learnedSkillsStored: v.optional(v.boolean()),
         // The owner's Events log: their run and approval events (`public-api/gdpr.ts`). Optional for the same reason.
         mcpEvents: v.optional(v.any()),
         // Memories (superseded history included) and reflection digests
@@ -916,6 +917,16 @@ export const generateExportFile = internalAction
                       async (page) => await readStoredText(context.storage, grantRevisionsExportPageKey(browserPrefix, page), { maxBytes: MAX_EXPORT_BYTES }),
                       grantRevisionPages,
                   );
+
+        // The learned procedures, from the object the workflow stored (`skills/gdpr.ts`), never through this action's arguments.
+        if (args.learnedSkillsStored === true && browserPrefix === undefined) {
+            throw new Error("The learned procedures were stored without a prefix to read them from");
+        }
+
+        const learnedSkills =
+            args.learnedSkillsStored === true && browserPrefix !== undefined
+                ? (JSON.parse(await readStoredText(context.storage, learnedSkillsExportKey(browserPrefix), { maxBytes: MAX_EXPORT_BYTES })) as unknown[])
+                : [];
         const taskSuggestionPages = args.taskSuggestionPages ?? 0;
 
         // The task suggestions, every page the workflow stored under the run's prefix (`tasks/export-pages.ts`), read from their objects.
@@ -992,7 +1003,7 @@ export const generateExportFile = internalAction
             files: args.files,
             grantRevisions,
             knowledgeCollections: activity?.knowledgeCollections ?? [],
-            learnedSkills: args.learnedSkills ?? [],
+            learnedSkills,
             mcpEvents: args.mcpEvents ?? { events: [] },
             memories: args.memories ?? { digests: [], memories: [] },
             notifications: args.notifications ?? { notifications: [], pushSubscriptions: [] },
