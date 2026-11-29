@@ -1,5 +1,5 @@
 //! Commands the backend sends to a coding agent on this computer: `acp_start`, `acp_send`, `acp_cancel`,
-//! `acp_permission_answer` and `acp_set_config` (acp-agent-host.md §4.1).
+//! `acp_permission_answer`, `acp_set_config` and `acp_clone` (acp-agent-host.md §4.1).
 //!
 //! They are signed device calls like any other, but they are not device tools: nothing runs here. Rust checks the
 //! signature, the device and the expiry, decides whether the command may be carried out at all (a start needs an
@@ -62,7 +62,7 @@ pub enum AcpCommand {
         session_id: String,
         turn_id: String,
     },
-    /// Clones a public repository into a NEW folder inside a folder the person shared. `folder_path` comes from that
+    /// Clones a repository into a NEW folder inside a folder the person shared. `folder_path` comes from that
     /// approval; `directory` and `url` come from [`crate::acp_clone::parse`], never from the call's own words.
     Clone {
         directory: String,
@@ -732,7 +732,7 @@ mod tests {
             ),
             (
                 clone_input("f1", "git@github.com:a/b.git"),
-                "a clone names a public repository by its https address",
+                "a clone names a repository by its https address",
             ),
             (
                 clone_input("f1", "https://example.com/a/b"),

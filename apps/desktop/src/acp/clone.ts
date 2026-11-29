@@ -1,9 +1,10 @@
 /**
- * Carries out `acp_clone`: fetches a public repository into a NEW folder inside a folder the person shared.
+ * Carries out `acp_clone`: fetches a repository into a NEW folder inside a folder the person shared.
  *
  * The core decided what may be done (`device-core/src/acp_clone.rs`): the folder path is the person's own approval, the
  * address is https on a short host list, and the folder name comes from the repository. This only runs git, with
- * nothing that could ask for a password and nothing that could reach another protocol.
+ * nothing that could ask for a password and nothing that could reach another protocol. A private repository clones
+ * only if the person's own git credentials already allow it; none is sent from here or from the backend.
  *
  * The folder is made here, with `mkdir`, which fails when anything is there already (a file, a folder or a link), so an
  * existing project is never written into and a link planted in the name is never followed. A failed or cut-off clone
@@ -13,12 +14,16 @@ import { execFile } from "node:child_process";
 import { lstat, mkdir, realpath, rm } from "node:fs/promises";
 import path from "node:path";
 
-/** The longest a clone may take; the backend's call lives five minutes. */
+/** The longest a clone may take, whatever the call allows. */
 export const CLONE_TIMEOUT_MS = 4 * 60_000;
+/** Left before the call's expiry for the core to sign the result: it checks the envelope again, and an expired one gets no signature. */
+export const SIGN_MARGIN_MS = 15_000;
 
 export interface CloneRequest {
     /** The new folder's name, already checked by the core. */
     directory: string;
+    /** When the signed call expires, in epoch milliseconds: the clone ends before it, or it is not started. */
+    expiresAt: number;
     /** The shared folder the new one goes in, from the person's approval. */
     folderPath: string;
     /** `https://<host>/<owner>/<name>.git`, already checked by the core. */
@@ -28,14 +33,15 @@ export interface CloneRequest {
 /** Runs git with these arguments and environment; tests swap it. Rejects with the process's message and stderr. */
 export type RunGit = (args: ReadonlyArray<string>, env: NodeJS.ProcessEnv, timeoutMs: number) => Promise<void>;
 
-/** Flags that keep a clone to what was asked: https only, no prompt for a credential, no helper that could supply one, no submodules. */
+/**
+ * Flags that keep a clone to what was asked: https only and no submodules. The computer's own git setup (its credential
+ * helper, so a private repository the person can already read) is left as it is; git never prompts for a password here.
+ */
 export const gitArguments = (url: string, destination: string): string[] => [
     "-c",
     "protocol.allow=never",
     "-c",
     "protocol.https.allow=always",
-    "-c",
-    "credential.helper=",
     "-c",
     "core.fsmonitor=false",
     "clone",
@@ -97,7 +103,18 @@ const sharedFolderRoot = async (folderPath: string): Promise<string> => {
 };
 
 /** Clones into `<folderPath>/<directory>`. Resolves when the clone is complete; throws a short phrase for the thread otherwise. */
-export const cloneRepo = async (request: CloneRequest, run: RunGit = runGit, env: NodeJS.ProcessEnv = process.env): Promise<void> => {
+export const cloneRepo = async (
+    request: CloneRequest,
+    run: RunGit = runGit,
+    env: NodeJS.ProcessEnv = process.env,
+    now: () => number = Date.now,
+): Promise<void> => {
+    const timeoutMs = Math.min(CLONE_TIMEOUT_MS, request.expiresAt - now() - SIGN_MARGIN_MS);
+
+    if (timeoutMs <= 0) {
+        throw new Error("the request was too close to its end to clone in time");
+    }
+
     const root = await sharedFolderRoot(request.folderPath);
 
     const destination = path.join(root, request.directory);
@@ -115,7 +132,7 @@ export const cloneRepo = async (request: CloneRequest, run: RunGit = runGit, env
     }
 
     try {
-        await run(gitArguments(request.url, destination), gitEnvironment(env), CLONE_TIMEOUT_MS);
+        await run(gitArguments(request.url, destination), gitEnvironment(env), timeoutMs);
     } catch (error) {
         // Only the folder made above: it was empty when git started, and git wrote only into it.
         await rm(destination, { force: true, recursive: true });

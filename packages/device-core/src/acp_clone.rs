@@ -1,4 +1,4 @@
-//! What a backend-sent `acp_clone` may ask for: a public repository over https, and the name of the folder it lands in.
+//! What a backend-sent `acp_clone` may ask for: a repository over https, and the name of the folder it lands in.
 //!
 //! The backend names a repository; this decides whether it is one the computer will fetch and what the new folder is
 //! called. Both come from the text alone, so neither can be steered by the call: the folder is always a new child of a
@@ -38,7 +38,7 @@ fn segment(text: &str) -> Option<&str> {
 
 /// Reads `https://<host>/<owner>/<name>` (with an optional `.git` and a trailing `/`). `Err` is a phrase for the thread.
 pub fn parse(address: &str) -> Result<Repo, &'static str> {
-    const BAD: &str = "a clone names a public repository by its https address";
+    const BAD: &str = "a clone names a repository by its https address";
 
     if address.len() > URL_MAX || address.chars().any(char::is_control) {
         return Err(BAD);
@@ -73,7 +73,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_public_https_address_gives_the_clone_url_and_the_folder_name() {
+    fn an_https_address_gives_the_clone_url_and_the_folder_name() {
         for address in [
             "https://github.com/anolilab/neore",
             "https://github.com/anolilab/neore.git",
@@ -90,7 +90,7 @@ mod tests {
     }
 
     #[test]
-    fn anything_that_is_not_a_plain_public_https_address_is_refused() {
+    fn anything_that_is_not_a_plain_https_address_is_refused() {
         for address in [
             "http://github.com/a/b",
             "git@github.com:a/b.git",

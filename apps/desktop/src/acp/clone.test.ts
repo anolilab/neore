@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { RunGit } from "./clone";
-import { cloneRepo, gitArguments, gitEnvironment } from "./clone";
+import { CLONE_TIMEOUT_MS, cloneRepo, gitArguments, gitEnvironment } from "./clone";
 
 let shared = "";
 
@@ -18,7 +18,7 @@ afterEach(async () => {
 });
 
 const request = (overrides: Partial<{ directory: string; url: string }> = {}) => {
-    return { directory: "neore", folderPath: shared, url: "https://github.com/anolilab/neore.git", ...overrides };
+    return { directory: "neore", expiresAt: Date.now() + 5 * 60_000, folderPath: shared, url: "https://github.com/anolilab/neore.git", ...overrides };
 };
 
 describe(cloneRepo, () => {
@@ -75,18 +75,33 @@ describe(cloneRepo, () => {
         expect(await readdir(shared)).toEqual([]);
     });
 
+    it("gives git only the time the call has left, less what signing needs, and makes nothing when too little is left", async () => {
+        const timeouts: number[] = [];
+        const run: RunGit = async (_args, _env, timeoutMs) => {
+            timeouts.push(timeoutMs);
+        };
+
+        await cloneRepo({ ...request(), expiresAt: 100_000 }, run, {}, () => 40_000);
+        await cloneRepo(request({ directory: "other" }), run, {});
+        expect(timeouts[0]).toBe(45_000);
+        expect(timeouts[1]).toBe(CLONE_TIMEOUT_MS);
+
+        await expect(cloneRepo({ ...request({ directory: "late" }), expiresAt: 100_000 }, run, {}, () => 90_000)).rejects.toThrow("too close");
+        expect(await readdir(shared)).not.toContain("late");
+    });
+
     it("refuses when the shared folder is gone", async () => {
         await expect(cloneRepo({ ...request(), folderPath: path.join(shared, "missing") }, async () => {}, {})).rejects.toThrow("not available");
     });
 });
 
 describe("what git is run with", () => {
-    it("allows https alone, supplies no credential, and passes the address after --", () => {
+    it("allows https alone, leaves the computer's own credential setup alone, and passes the address after --", () => {
         const args = gitArguments("https://github.com/a/b.git", "/x/b");
 
         expect(args).toContain("protocol.allow=never");
         expect(args).toContain("protocol.https.allow=always");
-        expect(args).toContain("credential.helper=");
+        expect(args.some((argument) => argument.startsWith("credential."))).toBe(false);
         expect(args).toContain("--no-recurse-submodules");
         expect(args.slice(-3)).toEqual(["--", "https://github.com/a/b.git", "/x/b"]);
     });
