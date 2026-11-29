@@ -59,6 +59,7 @@ vi.mock("../agent/vector/tables", async (importOriginal) => {
 });
 
 const OWNER = "owner-user";
+const BEING_ERASED = /being erased/u;
 
 let harness: ReturnType<typeof lunoraTest>;
 let memoryId: Id<"memories">;
@@ -296,18 +297,23 @@ describe("a re-embed that finishes while the account is being erased", () => {
                         insertBatch as never,
                         {
                             vectorDimension: 768,
-                            vectors: [{ model: "m", table: "memories", userId: OWNER, vector: Array.from({ length: 768 }, () => 0.5) }],
+                            vectors: [{ model: "m", table: "memories", userId: OWNER, vector: Array.from({ length: 768 }, (_, index) => index / 768) }],
                         } as never,
                     ),
             ),
-        ).rejects.toThrow(/being erased/);
+        ).rejects.toThrow(BEING_ERASED);
         expect(await memoryVectors()).toHaveLength(before.length);
     });
 
     it("links nothing and deletes the vector it carried", async () => {
         const late = await run(
             async (ctx) =>
-                await ctx.db.insert("embeddings_768", { model: "m", table: "memories", userId: OWNER, vector: Array.from({ length: 768 }, () => 0.5) }),
+                await ctx.db.insert("embeddings_768", {
+                    model: "m",
+                    table: "memories",
+                    userId: OWNER,
+                    vector: Array.from({ length: 768 }, (_, index) => index / 768),
+                }),
         );
 
         await run(

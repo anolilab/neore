@@ -762,10 +762,12 @@ export const reembedRewordedMemory = async (ctx: MutationCtx, memoryId: Id<"memo
 
 /** Clears a row's vector link and deletes the vector it named, through the retrying delete; the row stays. */
 export const dropMemoryVector = async (ctx: MutationCtx, row: Doc<"memories">, userId: string): Promise<void> => {
-    if (row.embeddingId) {
-        await patchRow(ctx.db, "memories", row, { embeddingId: undefined });
-        await deleteMemoryVector(ctx, { embeddingId: row.embeddingId, memoryId: row._id, userId });
+    if (!row.embeddingId) {
+        return;
     }
+
+    await patchRow(ctx.db, "memories", row, { embeddingId: undefined });
+    await deleteMemoryVector(ctx, { embeddingId: row.embeddingId, memoryId: row._id, userId });
 };
 
 /**

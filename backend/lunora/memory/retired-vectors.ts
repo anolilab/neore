@@ -126,10 +126,12 @@ export const stepRetiredMemoryVectors = internalMutation
         let swept = 0;
 
         for (const row of page.page) {
-            if (row.supersededBy && row.embeddingId) {
-                await dropMemoryVector(ctx, row, userId);
-                swept += 1;
+            if (!row.supersededBy || !row.embeddingId) {
+                continue;
             }
+
+            await dropMemoryVector(ctx, row, userId);
+            swept += 1;
         }
 
         const done = page.isDone || page.continueCursor === null;

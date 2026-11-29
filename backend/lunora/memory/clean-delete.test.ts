@@ -121,7 +121,7 @@ beforeAll(async () => {
     registry.set("memory_functions:noteMemoryCleanupFailure", functions.noteMemoryCleanupFailure);
     registry.set("memory_functions:clearMemoriesBatch", functions.clearMemoriesBatch);
     registry.set("memory_functions:countMemoriesToClear", functions.countMemoriesToClear);
-    registry.set("memory_retired_vectors:sweepRetiredMemoryVectors", (await import("./retired-vectors")).sweepRetiredMemoryVectors);
+    registry.set("memory_retired_vectors:sweepRetiredMemoryVectors", sweepRetiredMemoryVectors);
 });
 
 beforeEach(() => {
@@ -449,13 +449,14 @@ describe("deleting a memory", () => {
 
         vi.useFakeTimers({ now: START, toFake: ["Date"] });
 
-        const versions = [(await seed("version 0")).memoryId];
+        const origin = await seed("version 0");
+        const versions = [origin.memoryId];
 
         for (let index = 1; index <= 105; index += 1) {
             versions.push(await supersede(versions.at(-1)!, `version ${index}`));
         }
 
-        const unrelated = (await seed("likes hiking")).memoryId;
+        const { memoryId: unrelated } = await seed("likes hiking");
 
         await asOwner().mutation(deleteMemory as never, { memoryId: versions.at(-1) } as never);
 
