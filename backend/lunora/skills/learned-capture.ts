@@ -1,0 +1,191 @@
+/**
+ * Capturing a learned procedure after a run: one queue job per prompt, claimed once on the thread and prompt (a redelivery,
+ * a recovery or an approval continuation of the same prompt drafts nothing), checked again in the claim (the opt-ins, the
+ * thread still the owner's alone and unlocked, the daily cap, no account erasure), then one utility-model call over the typed
+ * words and the tool steps, and one save through `saveLearnedSkill`.
+ */
+import { generateText } from "ai";
+import { v } from "lunorash/server";
+
+import { internal } from "../_generated/internal";
+import { internalAction, internalMutation } from "../_generated/server";
+import { requestedChatRefusal } from "../chat/lib/private-chat";
+import { loadModelFilterRules } from "../chat/lib/model-filter-rules";
+import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
+import { claimFence } from "../lib/claim-once";
+import { checkRateLimit } from "../lib/rate-limiter";
+import { gatewayFetch } from "../lib/services";
+import { getUtilityModel, NoAllowedUtilityModelError } from "../lib/utility-model";
+import { MAX_LENGTH } from "../lib/validators";
+import { DRAFTER_SYSTEM_PROMPT, drafterPrompt, MAX_STEPS_READ, MAX_TYPED_CHARS, parseDraft, worthDrafting } from "./learned-capture-logic";
+import { saveLearnedSkill } from "./learned";
+
+/** One capture per prompt of a thread, for as long as a redelivery or a later continuation of it could arrive. */
+const CAPTURE_SCOPE = "learned-capture";
+const CAPTURE_CLAIM_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** A stalled gateway call must not hold the job's lane. */
+const DRAFT_CALL_TIMEOUT_MS = 60_000;
+const DRAFT_MAX_OUTPUT_TOKENS = 1200;
+
+const vToolStep = v.object({ kind: v.string().max(MAX_LENGTH.short), ok: v.boolean() });
+
+const vCaptureArgs = {
+    botId: v.optional(v.id("bots")),
+    projectId: v.optional(v.id("projects")),
+    promptMessageId: v.id("messages"),
+    steps: v.array(vToolStep).max(MAX_STEPS_READ),
+    threadId: v.id("threads"),
+    /** Only what the person typed (`typedTurnText`): never an attachment, a page, a guest note, a tool result or the reply. */
+    typed: v.string().max(MAX_TYPED_CHARS),
+    typedSteers: v.number(),
+    userId: v.string().max(MAX_LENGTH.id),
+};
+
+/**
+ * Takes the capture of one prompt, or says why not. Everything that must hold when the draft is written is checked here, in
+ * the transaction that takes the claim: the run is one to draft from, both opt-ins are on, the thread is the owner's alone
+ * and unlocked, the account is not being erased, and the day's drafts are not spent (taken here, before the model call).
+ */
+export const claimLearnedCapture = internalMutation
+    .input({ ...vCaptureArgs })
+    .output(v.union(v.literal("claimed"), v.literal("skip")))
+    .mutation(async ({ args, ctx }) => {
+        if (!worthDrafting(args.steps, args.typedSteers) || args.typed.trim() === "") {
+            return "skip";
+        }
+
+        const settings = await ctx.db
+            .query("userSettings")
+            .withIndex("by_userId", (q) => q.eq("userId", args.userId))
+            .unique();
+
+        if (settings?.learnedSkillsEnabled !== true || settings.memoryEnabled !== true) {
+            return "skip";
+        }
+
+        const thread = await ctx.db.get("threads", args.threadId);
+
+        // The rule a requested memory change keeps (`requestedChatRefusal`): the owner's own chat alone, unlocked, one a person
+        // types into; never shared, public, temporary, a group's, a messenger's, or a chat an agent runs in.
+        if (!thread || (await requestedChatRefusal(ctx, thread, args.userId, ctx.now)) !== undefined) {
+            return "skip";
+        }
+
+        if (await isAccountDeletionUnderway(ctx, args.userId)) {
+            return "skip";
+        }
+
+        const claimedAt = await claimFence(ctx, CAPTURE_SCOPE, `${args.threadId}:${args.promptMessageId}`, {
+            ttlMs: CAPTURE_CLAIM_TTL_MS,
+            userId: args.userId,
+        });
+
+        if (claimedAt === null) {
+            return "skip";
+        }
+
+        // The day's drafts, counted before the call: a skipped or failed draft still spends one.
+        const budget = await checkRateLimit(ctx, "skills/learnedDraft:free", { key: args.userId });
+
+        return budget.ok ? "claimed" : "skip";
+    });
+
+/** Saves a drafted procedure in the run's scope, through the one write path (which re-reads the opt-ins and the erasure). */
+export const saveCapturedProcedure = internalMutation
+    .input({
+        botId: v.optional(v.id("bots")),
+        projectId: v.optional(v.id("projects")),
+        promptMessageId: v.id("messages"),
+        steps: v.string().max(16_000),
+        threadId: v.id("threads"),
+        title: v.string().max(1000),
+        userId: v.string().max(MAX_LENGTH.id),
+        whenToUse: v.string().max(2000),
+    })
+    .output(v.string())
+    .mutation(async ({ args, ctx }) => {
+        // A bot in a project keeps the bot's procedure: one scope per row (`saveLearnedSkill`).
+        const scope = args.botId ? { botId: args.botId } : args.projectId && { projectId: args.projectId };
+        const outcome = await saveLearnedSkill(
+            ctx,
+            {
+                ...scope,
+                source: { at: ctx.now, messageId: args.promptMessageId, threadId: args.threadId },
+                steps: args.steps,
+                title: args.title,
+                userId: args.userId,
+                whenToUse: args.whenToUse,
+            },
+            ctx.now,
+        );
+
+        return outcome.kind === "dropped" ? `dropped:${outcome.reason}` : outcome.kind;
+    });
+
+/**
+ * The capture job. Logs one count-only event; never the typed text, the steps or the draft.
+ */
+export const captureLearnedProcedure = internalAction
+    .input({ ...vCaptureArgs })
+    .output(v.null())
+    .action(async ({ args, ctx }) => {
+        const claim = await ctx.runMutation(internal.skills.learned_capture.claimLearnedCapture, args);
+
+        if (claim !== "claimed") {
+            ctx.log.event("skills.learned_capture", { outcome: "skip" });
+
+            return null;
+        }
+
+        let text: string;
+
+        try {
+            const model = await getUtilityModel(gatewayFetch(ctx), {
+                rules: await loadModelFilterRules(ctx, args.userId),
+                threadId: args.threadId,
+                userId: args.userId,
+            });
+            const result = await generateText({
+                abortSignal: AbortSignal.timeout(DRAFT_CALL_TIMEOUT_MS),
+                maxOutputTokens: DRAFT_MAX_OUTPUT_TOKENS,
+                model,
+                prompt: drafterPrompt(args.typed, args.steps),
+                system: DRAFTER_SYSTEM_PROMPT,
+            });
+
+            ({ text } = result);
+        } catch (error) {
+            // No model the person's rules allow: nothing is drafted, as for any background model call.
+            if (error instanceof NoAllowedUtilityModelError) {
+                ctx.log.event("skills.learned_capture", { outcome: "no_model" });
+
+                return null;
+            }
+
+            throw error;
+        }
+
+        const draft = parseDraft(text);
+
+        if (!draft) {
+            ctx.log.event("skills.learned_capture", { outcome: "none" });
+
+            return null;
+        }
+
+        const saved = await ctx.runMutation(internal.skills.learned_capture.saveCapturedProcedure, {
+            ...(args.botId && { botId: args.botId }),
+            ...(args.projectId && { projectId: args.projectId }),
+            promptMessageId: args.promptMessageId,
+            steps: draft.steps.slice(0, 16_000),
+            threadId: args.threadId,
+            title: draft.title.slice(0, 1000),
+            userId: args.userId,
+            whenToUse: draft.whenToUse.slice(0, 2000),
+        });
+
+        ctx.log.event("skills.learned_capture", { outcome: saved, steps: args.steps.length, typedSteers: args.typedSteers });
+
+        return null;
+    });

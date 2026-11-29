@@ -10,6 +10,7 @@ import type { MutationCtx } from "../_generated/server";
 import { patchRow } from "../lib/patch";
 import { REDACTED } from "../lib/secret-redaction";
 import { mentionsHealth } from "../memory/evidence";
+import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
 import { redactMemoryText } from "../memory/redact";
 
 export const LEARNED_LIMITS = {
@@ -34,7 +35,7 @@ export interface LearnedDraft {
 
 export type LearnedSaveOutcome =
     | { id: Id<"learnedSkills">; kind: "added" | "updated" }
-    | { kind: "dropped"; reason: "locked" | "off" | "scrubbed" }
+    | { kind: "dropped"; reason: "deleting" | "health" | "locked" | "off" | "scrubbed" }
     | { kind: "full" };
 
 /**
@@ -206,10 +207,18 @@ export const saveLearnedSkill = async (ctx: MutationCtx, draft: LearnedDraft, no
         return { kind: "dropped", reason: "off" };
     }
 
+    // A capture that ends while the account is being erased writes nothing the erasure has already passed.
+    if (await isAccountDeletionUnderway(ctx, draft.userId)) {
+        return { kind: "dropped", reason: "deleting" };
+    }
+
     const fields = scrubLearnedDraft(draft);
 
     if (fields === null) {
-        return { kind: "dropped", reason: "scrubbed" };
+        // Told apart for the count the capture logs: a health detail, or a field that was only a secret or a number.
+        const health = [draft.title, draft.whenToUse, draft.steps].some((field) => mentionsHealth(field));
+
+        return { kind: "dropped", reason: health ? "health" : "scrubbed" };
     }
 
     const scope = await activeInScope(ctx, draft.userId, draft.botId, draft.projectId);

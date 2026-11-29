@@ -17,6 +17,11 @@
   An edit is scrubbed and locks the row (an admin acting as the owner sets `editedByImpersonator` instead). Only an active row is edited,
   and an admin may not edit or delete a locked one. The owner's archive spares its row from the prune and is refused once
   the archive holds its cap of locked rows; a row the cap evicts may be pruned at once. A bring-back past a cap is refused (CONFLICT) and evicts nothing.
+- **Capture** (`learned-capture.ts`, logic in `learned-capture-logic.ts`; not scheduled by any run yet): one job per prompt,
+  claimed on thread + prompt message, in the claim: a long (`MIN_TOOL_STEPS`) or steered run with typed text, both
+  opt-ins, `requestedChatRefusal`, no account erasure, then the day's `skills/learnedDraft` budget. The drafter reads
+  only typed text and step kinds (a built-in by name, others as `mcp`, `device`, `other`), never arguments, results or
+  the reply. The save also refuses during erasure (`deleting`) and tells a health drop apart (`health`).
 - Opt-in: `userSettings.learnedSkillsEnabled`, absent = off, and memory must be on too. Turning it off stops capture
   and keeps the rows. They are erased with the account (`gdpr.ts`) and exported (`collectLearnedSkillsForExport`).
 - **A bot's skill set** (`bots/skill-selection.ts`) is applied by `resolveSkillsForRun`; the rules are in
