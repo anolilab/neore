@@ -115,14 +115,17 @@ const realVectors = process.env["MEMORY_EVAL_VECTORS"]
     : undefined;
 
 /**
- * The reranker's score for each question and each row it is sent, by question id and memory id
- * (`__fixtures__/score-reranker.mjs`); `MEMORY_EVAL_RERANK` names another file, for the vectors above. A question
- * whose rows are not all scored (its candidates changed since the file was written) is answered as production answers
- * a failed reranker: in the scored order.
+ * The reranker's score for each question and each row it is sent, by question id, then by the text it scored
+ * (`__fixtures__/score-reranker.mjs`); `MEMORY_EVAL_RERANK` names another file, for the vectors above. A question whose
+ * text or rows changed since the file was written (a row it never scored, or one reworded) is answered as production
+ * answers a failed reranker: in the scored order.
  */
 const rerankScores = JSON.parse(
     readFileSync(process.env["MEMORY_EVAL_RERANK"] ?? join(dirname(fileURLToPath(import.meta.url)), "__fixtures__/retrieval-eval-rerank.json"), "utf8"),
-) as Record<string, Record<string, number> | undefined>;
+) as Record<string, { query: string; scores: Record<string, number> } | undefined>;
+
+/** A question as injection sends it to the reranker: `agent-run.ts` trims and lowercases it, its retrieval cache key. */
+const rerankQueryOf = (query: { text: string }): string => query.text.trim().toLowerCase();
 
 /** The rows each question sends the reranker, written to `MEMORY_EVAL_RERANK_DUMP` for `score-reranker.mjs`. */
 const rerankDump: Record<string, { docs: { id: string; text: string }[]; query: string }> = {};
@@ -232,16 +235,15 @@ const run = (query: FixtureQuery, vectors = true, time = true, rerank = true): {
             docs: pool.map((m) => {
                 return { id: m.memoryId, text: m.memory };
             }),
-            // As injection sends it: `agent-run.ts` trims and lowercases the search text, its retrieval cache key.
-            query: query.text.trim().toLowerCase(),
+            query: rerankQueryOf(query),
         };
     }
 
     const stored = rerank && timeWindowOf(query.text, today) === undefined ? rerankScores[query.id] : undefined;
     const scores =
-        stored && pool.every((m) => stored[m.memoryId] !== undefined)
+        stored?.query === rerankQueryOf(query) && pool.every((m) => stored.scores[m.memory] !== undefined)
             ? pool.map((m, index) => {
-                  return { index, score: stored[m.memoryId]! };
+                  return { index, score: stored.scores[m.memory]! };
               })
             : null;
     const ranked = rerankMemories(pool, scores);

@@ -21,8 +21,8 @@ synthetic; there are no real people and nothing comes from a public benchmark.
 - `retrieval-eval-rerank.json` — the reranker's score for each question and each row retrieval sends it, written by
   `score-reranker.mjs` (the production model, `bge-reranker-base`, as its fp32 ONNX export, run locally; the recipe is at
   the top of the script), each question trimmed and lowercased as injection sends it (`agent-run.ts` keys its retrieval
-  cache on that text). A question whose candidates changed since is answered as a failed reranker is: in the scored
-  order. Regenerate it after a change to what reaches the reranker.
+  cache on that text). Scores are keyed by the text scored, so a question whose text or candidates changed since (a
+  row it never scored, or one reworded) is answered as a failed reranker is: in the scored order. Regenerate it after a change to what reaches the reranker.
 
 ## What is in it
 

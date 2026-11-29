@@ -1,6 +1,7 @@
 // @ts-nocheck: a build script for a data file, run by hand with node.
-// Writes retrieval-eval-rerank.json: the reranker's score for each question of the eval and each row it would send the
-// reranker (`RERANK_CANDIDATES`). The eval writes those rows when asked:
+// Writes retrieval-eval-rerank.json: for each question of the eval, the text scored and the reranker's score of each row
+// it would send the reranker (`RERANK_CANDIDATES`), keyed by the row's text, so a question or row reworded since reads
+// as unscored. The eval writes those rows when asked:
 //   cd backend && MEMORY_EVAL_RERANK_DUMP=/tmp/rerank-dump.json npx vitest run lunora/memory/retrieval-eval.test.ts
 // then, from a directory outside the repository with `@huggingface/transformers` installed (the production model,
 // `@cf/baai/bge-reranker-base`, as its fp32 ONNX export):
@@ -24,7 +25,7 @@ for (const [id, { docs, query }] of Object.entries(dump)) {
         { padding: true, text_pair: docs.map((doc) => doc.text), truncation: true },
     );
     const { logits } = await model(inputs);
-    scored[id] = Object.fromEntries(logits.tolist().map(([score], k) => [docs[k].id, Math.round(score * 10_000) / 10_000]));
+    scored[id] = { query, scores: Object.fromEntries(logits.tolist().map(([score], k) => [docs[k].text, Math.round(score * 10_000) / 10_000])) };
 }
 
 writeFileSync(out, `${JSON.stringify(scored)}\n`);
