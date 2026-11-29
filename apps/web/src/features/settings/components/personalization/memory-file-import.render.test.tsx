@@ -7,6 +7,7 @@
  */
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import MemoryFileImport from "./memory-file-import";
@@ -113,6 +114,7 @@ const FINAL_RE = /Imported 60 · Updated 5 · Duplicates 20 · Too long 1 · Inv
 const JOB_WAIT_MS = 10_000;
 const IMPORTED_60_RE = /Imported 60 /u;
 const LARGER_RE = /larger than 500 KB/u;
+const CHECKING = "Checking for a running import…";
 
 const onImported = vi.fn();
 
@@ -386,6 +388,56 @@ describe("memory file import", () => {
         expect(screen.queryByRole("alert")).toBeNull();
     });
 
+    it("keeps the progress retry when a cancel fails too, and drops the cancel error once progress shows the job", async () => {
+        expect.hasAssertions();
+
+        const user = userEvent.setup();
+
+        harness.importFile.mockImplementation(async () => {
+            harness.progressError = new Error("Network down");
+
+            return { jobId: "job-1", queued: true, total: 100 };
+        });
+        harness.cancel.mockRejectedValue(new Error("The server could not be reached."));
+        renderImport();
+
+        await waitFor(() => expect(harness.client?.getQueryData(harness.progressKey)).toBeNull());
+
+        await startImportOf(makeFile("export.json", "[]"));
+        await screen.findByText("Network down");
+
+        screen.getByRole("button", { name: "Cancel import" }).focus();
+        await user.keyboard("{Enter}");
+
+        expect(await screen.findByText("The server could not be reached.")).toBeTruthy();
+        expect(screen.getByText("Network down")).toBeTruthy();
+
+        await user.tab();
+
+        const retry = screen.getByRole("button", { name: "Try again" });
+
+        expect(document.activeElement).toBe(retry);
+
+        // The retry's answer is held back: until it shows the job, the cancel error still stands.
+        let open: () => void = () => undefined;
+
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        harness.gate = new Promise<void>((resolve) => {
+            open = resolve;
+        });
+        harness.progressError = undefined;
+        harness.progress = job({ done: 10, status: "running" });
+        await user.keyboard("{Enter}");
+
+        expect(screen.getByText("The server could not be reached.")).toBeTruthy();
+
+        open();
+
+        expect(await screen.findByText("10 of 100 entries processed")).toBeTruthy();
+        expect(screen.queryByRole("alert")).toBeNull();
+        expect(screen.getByRole("button", { name: "Cancel import" })).toBeTruthy();
+    });
+
     it("shows the error when the progress query fails on load, and does not offer an import until it answers", async () => {
         expect.hasAssertions();
 
@@ -477,11 +529,15 @@ describe("memory file import", () => {
 
         pick(makeFile("export.json", "[]"));
 
-        expect(screen.getByRole("button", { name: "Import file" }).hasAttribute("disabled")).toBe(true);
+        const waiting = screen.getByRole("button", { description: CHECKING, name: "Import file" });
+
+        expect(waiting.hasAttribute("disabled")).toBe(true);
 
         open();
 
         await waitFor(() => expect(screen.getByRole("button", { name: "Import file" }).hasAttribute("disabled")).toBe(false));
+
+        expect(screen.queryByText(CHECKING)).toBeNull();
     });
 
     it("fails an import at once while offline instead of running it when the connection returns", async () => {

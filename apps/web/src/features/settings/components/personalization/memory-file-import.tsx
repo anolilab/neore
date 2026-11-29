@@ -44,6 +44,13 @@ interface WatchedJob {
 
 type FileFormat = "json" | "text";
 
+interface CancelFailure {
+    jobId: Id<"memoryImportJobs">;
+    message: string;
+    /** The progress query had not shown the job when the cancel failed: the error goes once it does. */
+    unseen: boolean;
+}
+
 interface MemoryFileImportProps {
     memoryEnabled: boolean;
     /** Called when memories were written: an inline import answered, or a background import ended. */
@@ -115,6 +122,7 @@ const MemoryFileImport: FC<MemoryFileImportProps> = ({ memoryEnabled, onImported
     const fileId = useId();
     const helpId = useId();
     const offId = useId();
+    const checkingId = useId();
     const fileErrorId = useId();
     const importButton = useRef<HTMLButtonElement>(null);
     const outcome = useRef<HTMLDivElement>(null);
@@ -125,6 +133,8 @@ const MemoryFileImport: FC<MemoryFileImportProps> = ({ memoryEnabled, onImported
     const [isReading, setIsReading] = useState(false);
     const [result, setResult] = useState<ImportCounts | undefined>(undefined);
     const [importError, setImportError] = useState<string | undefined>(undefined);
+    // Kept apart from `importError`: it must not hide a progress error, whose "Try again" is the way out.
+    const [cancelFailure, setCancelFailure] = useState<CancelFailure | undefined>(undefined);
     // The background import this page started, or found running. Only its end is shown: the progress query answers with the
     // latest job, which may be one that ended days ago.
     const [watched, setWatched] = useState<WatchedJob | undefined>(undefined);
@@ -193,6 +203,12 @@ const MemoryFileImport: FC<MemoryFileImportProps> = ({ memoryEnabled, onImported
     }
 
     const job: JobProgress | undefined = live && watched?.jobId === live.jobId ? live : undefined;
+
+    // A cancel that failed before the job was shown is stale once the progress query shows it: Cancel can be used again.
+    if (cancelFailure?.unseen && job?.jobId === cancelFailure.jobId) {
+        setCancelFailure(undefined);
+    }
+
     // Answered by the action, not yet seen by the progress query.
     const isStarting = memoryEnabled && watched !== undefined && job === undefined;
     const jobRunning = job === undefined ? isStarting : isActive(job.status);
@@ -201,7 +217,9 @@ const MemoryFileImport: FC<MemoryFileImportProps> = ({ memoryEnabled, onImported
     const endedKey = jobEnded ? `${job.jobId}:${job.status}` : undefined;
     // Also changes when the final counts are written, so `onImported` runs after them and not only at the status change.
     const refreshKey = jobEnded ? `${endedKey}:${job.done}:${job.imported}:${job.updated}:${job.duplicates}:${job.tooLong}:${job.invalid}` : undefined;
-    const errorKey = importError ? `error:${importError}` : undefined;
+    // Only for the job still running: once it ends, how it ended is what counts.
+    const cancelError = jobRunning && cancelFailure?.jobId === (job?.jobId ?? watched?.jobId) ? cancelFailure?.message : undefined;
+    const errorKey = importError ? `error:${importError}` : cancelError && `cancel:${cancelError}`;
     const outcomeKey = result ? "result" : (endedKey ?? errorKey);
     const processed = job?.done ?? 0;
     const entries = job?.total ?? watched?.total ?? 0;
@@ -209,6 +227,8 @@ const MemoryFileImport: FC<MemoryFileImportProps> = ({ memoryEnabled, onImported
     // The query failed and gave this page nothing to show: no answer at all, or none for the job this page is waiting on.
     const progressFailed =
         memoryEnabled && job === undefined && ((isProgressError && (watched !== undefined || !baselineReady)) || (startUnconfirmed && watched !== undefined));
+    // A picked file waits only for the progress query to answer: say so, or the disabled Import button has no reason.
+    const checking = memoryEnabled && file !== null && !running && !baselineReady && !progressFailed;
 
     useEffect(() => {
         if (refreshKey) {
@@ -322,6 +342,7 @@ const MemoryFileImport: FC<MemoryFileImportProps> = ({ memoryEnabled, onImported
 
         setResult(undefined);
         setImportError(undefined);
+        setCancelFailure(undefined);
         setWatched(undefined);
         setStartUnconfirmed(false);
         setIsReading(true);
@@ -372,11 +393,12 @@ const MemoryFileImport: FC<MemoryFileImportProps> = ({ memoryEnabled, onImported
         }
 
         setImportError(undefined);
+        setCancelFailure(undefined);
         runCancel(
             { jobId: targetId },
             {
                 onError: (error: Error) => {
-                    setImportError(error.message || t`Could not cancel the import.`);
+                    setCancelFailure({ jobId: targetId, message: error.message || t`Could not cancel the import.`, unseen: latestJobId.current !== targetId });
                 },
             },
         );
@@ -395,7 +417,7 @@ const MemoryFileImport: FC<MemoryFileImportProps> = ({ memoryEnabled, onImported
     const countsText = t`Imported ${imported} · Updated ${updated} · Duplicates ${duplicates} · Too long ${tooLong} · Invalid ${invalid}`;
     const jobError = job?.status === "failed" ? (job.error ?? t`The import stopped before it finished.`) : undefined;
     const progressErrorText = progressFailed ? (isProgressError && progressError?.message) || t`Could not read the import's progress.` : undefined;
-    const alertText = importError ?? jobError ?? progressErrorText;
+    const alertText = importError ?? jobError ?? cancelError;
 
     return (
         <div aria-labelledby={`${fileId}-title`} className="space-y-2" role="group">
@@ -419,7 +441,15 @@ const MemoryFileImport: FC<MemoryFileImportProps> = ({ memoryEnabled, onImported
                         type="file"
                     />
                 </div>
-                <Button disabled={disabled || !file || !baselineReady} onClick={startImport} ref={importButton} type="button" variant="outline">
+                <Button
+                    aria-describedby={checking ? checkingId : undefined}
+                    className="pointer-coarse:min-h-11"
+                    disabled={disabled || !file || !baselineReady}
+                    onClick={startImport}
+                    ref={importButton}
+                    type="button"
+                    variant="outline"
+                >
                     {t`Import file`}
                 </Button>
             </div>
@@ -444,6 +474,11 @@ const MemoryFileImport: FC<MemoryFileImportProps> = ({ memoryEnabled, onImported
                 tabIndex={-1}
             >
                 <div className="space-y-1 text-xs" role="status">
+                    {checking && (
+                        <p className="text-muted-foreground" id={checkingId}>
+                            {t`Checking for a running import…`}
+                        </p>
+                    )}
                     {running && !progressFailed && <p>{t`Importing memories…`}</p>}
                     {finished && <p className="font-medium">{t`Import finished.`}</p>}
                     {(result || jobEnded) && <p>{countsText}</p>}
@@ -458,7 +493,7 @@ const MemoryFileImport: FC<MemoryFileImportProps> = ({ memoryEnabled, onImported
                         </Progress>
                         <p className="text-muted-foreground text-xs">{progressText}</p>
                         <p className="text-muted-foreground text-xs">{countsText}</p>
-                        <Button disabled={isCancelling} onClick={cancelImport} size="sm" type="button" variant="outline">
+                        <Button className="pointer-coarse:min-h-11" disabled={isCancelling} onClick={cancelImport} size="sm" type="button" variant="outline">
                             {t`Cancel import`}
                         </Button>
                     </div>
@@ -468,10 +503,15 @@ const MemoryFileImport: FC<MemoryFileImportProps> = ({ memoryEnabled, onImported
                         {alertText}
                     </p>
                 )}
-                {progressErrorText && alertText === progressErrorText && (
-                    <Button onClick={retryProgress} size="sm" type="button" variant="outline">
-                        {t`Try again`}
-                    </Button>
+                {progressErrorText && (
+                    <>
+                        <p className="text-destructive text-xs" role="alert">
+                            {progressErrorText}
+                        </p>
+                        <Button className="pointer-coarse:min-h-11" onClick={retryProgress} size="sm" type="button" variant="outline">
+                            {t`Try again`}
+                        </Button>
+                    </>
                 )}
             </div>
         </div>

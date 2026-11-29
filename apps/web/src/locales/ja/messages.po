@@ -1040,7 +1040,7 @@ msgstr "{days}日"
 msgid "{days}d ago"
 msgstr "{days} 日前"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:388
+#: src/features/settings/components/personalization/memory-file-import.tsx:412
 msgid "{done} of {total} entries processed"
 msgstr "{total} 件中 {done} 件を処理しました"
 
@@ -6271,7 +6271,7 @@ msgstr "ディープワークをキャンセル"
 msgid "Cancel Export"
 msgstr "エクスポートをキャンセル"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:462
+#: src/features/settings/components/personalization/memory-file-import.tsx:499
 msgid "Cancel import"
 msgstr "インポートをキャンセル"
 
@@ -6837,6 +6837,10 @@ msgstr "確認中"
 msgid "Checking code, a draft or a plan for mistakes."
 msgstr "コード、下書き、計画の誤りを確認します。"
 
+#: src/features/settings/components/personalization/memory-file-import.tsx:460
+msgid "Checking for a running import…"
+msgstr "実行中のインポートを確認しています…"
+
 #: ../../packages/chat-ui/src/chat/message-content.tsx:435
 msgid "Checking image safety..."
 msgstr "画像の安全性を確認しています..."
@@ -6902,11 +6906,11 @@ msgstr "中国語（繁体字）"
 msgid "Choose .md or .zip"
 msgstr ".md または .zip を選択"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:406
+#: src/features/settings/components/personalization/memory-file-import.tsx:430
 msgid "Choose a .txt file with one memory per line, or a .json file with a list of memories. The file can be up to {maxSize}."
 msgstr "1 行に 1 件のメモリを書いた .txt ファイル、またはメモリの一覧を入れた .json ファイルを選んでください。ファイルは {maxSize} まで使えます。"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:301
+#: src/features/settings/components/personalization/memory-file-import.tsx:321
 msgid "Choose a .txt or .json file."
 msgstr ".txt または .json ファイルを選んでください。"
 
@@ -9140,7 +9144,7 @@ msgstr "チャットを添付できませんでした"
 msgid "could not be saved"
 msgstr "保存できませんでした"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:379
+#: src/features/settings/components/personalization/memory-file-import.tsx:403
 msgid "Could not cancel the import."
 msgstr "インポートをキャンセルできませんでした。"
 
@@ -9295,7 +9299,7 @@ msgstr "ワークフローをエクスポートできませんでした"
 msgid "Could not generate a draft. Try again."
 msgstr "下書きを生成できませんでした。もう一度お試しください。"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:346
+#: src/features/settings/components/personalization/memory-file-import.tsx:367
 msgid "Could not import the file."
 msgstr "ファイルをインポートできませんでした。"
 
@@ -9462,11 +9466,11 @@ msgstr "そのチャットを読み込めませんでした"
 msgid "Could not read that chat. If it is locked, unlock it first."
 msgstr "そのチャットを読み込めませんでした。ロックされている場合は、先にロックを解除してください。"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:334
+#: src/features/settings/components/personalization/memory-file-import.tsx:355
 msgid "Could not read the file."
 msgstr "ファイルを読み込めませんでした。"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:397
+#: src/features/settings/components/personalization/memory-file-import.tsx:421
 msgid "Could not read the import's progress."
 msgstr "インポートの進行状況を読み込めませんでした。"
 
@@ -15365,7 +15369,7 @@ msgstr "ファイルサイズが {maxSize} を超えています"
 msgid "File size too large. Maximum 5MB allowed."
 msgstr "ファイルサイズが大きすぎます。最大 5MB までです。"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:410
+#: src/features/settings/components/personalization/memory-file-import.tsx:434
 msgid "File to import"
 msgstr "インポートするファイル"
 
@@ -18271,7 +18275,7 @@ msgstr "ChatGPT、Google Gemini、Claude、Neore のデータエクスポート�
 msgid "Import failed"
 msgstr "インポートに失敗しました"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:423
+#: src/features/settings/components/personalization/memory-file-import.tsx:455
 msgid "Import file"
 msgstr "ファイルをインポート"
 
@@ -18279,7 +18283,7 @@ msgstr "ファイルをインポート"
 msgid "Import files"
 msgstr "ファイルをインポート"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:448
+#: src/features/settings/components/personalization/memory-file-import.tsx:485
 msgid "Import finished."
 msgstr "インポートが完了しました。"
 
@@ -18293,7 +18297,7 @@ msgstr "リポジトリからインポート"
 msgid "Import from this computer"
 msgstr "このコンピューターからインポート"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:403
+#: src/features/settings/components/personalization/memory-file-import.tsx:427
 msgid "Import memories from a file"
 msgstr "ファイルからメモリをインポート"
 
@@ -18309,11 +18313,11 @@ msgstr "Notion のエクスポートをインポート（.zip）"
 msgid "Import one kind of export at a time."
 msgstr "一度にインポートできるのは 1 種類のエクスポートだけです。"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:454
+#: src/features/settings/components/personalization/memory-file-import.tsx:491
 msgid "Import progress"
 msgstr "インポートの進行状況"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:440
+#: src/features/settings/components/personalization/memory-file-import.tsx:477
 msgid "Import result"
 msgstr "インポート結果"
 
@@ -18363,7 +18367,7 @@ msgstr "Notion のページを {added} 件インポートしました。添付�
 msgid "Imported {added} Notion page(s)."
 msgstr "Notion のページを {added} 件インポートしました。"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:395
+#: src/features/settings/components/personalization/memory-file-import.tsx:419
 msgid "Imported {imported} · Updated {updated} · Duplicates {duplicates} · Too long {tooLong} · Invalid {invalid}"
 msgstr "インポート済み {imported} · 更新 {updated} · 重複 {duplicates} · 長すぎる {tooLong} · 無効 {invalid}"
 
@@ -18386,7 +18390,7 @@ msgstr "スキル「{0}」をインポートしました"
 msgid "Importing from {0}..."
 msgstr "{0} からインポートしています..."
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:447
+#: src/features/settings/components/personalization/memory-file-import.tsx:484
 msgid "Importing memories…"
 msgstr "メモリをインポートしています…"
 
@@ -21582,11 +21586,11 @@ msgstr "メモリを無効にしました"
 msgid "Memory enabled"
 msgstr "メモリを有効にしました"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:257
+#: src/features/settings/components/personalization/memory-file-import.tsx:277
 msgid "Memory import finished"
 msgstr "メモリのインポートが完了しました"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:257
+#: src/features/settings/components/personalization/memory-file-import.tsx:277
 msgid "Memory import stopped"
 msgstr "メモリのインポートが停止しました"
 
@@ -35765,7 +35769,7 @@ msgstr "拡張機能は {0} としてチャットを読み取り・送信でき�
 msgid "The file is larger than {0} KB, which is more than a bundle can be."
 msgstr "ファイルが {0} KB を超えており、バンドルの上限を超えています。"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:294
+#: src/features/settings/components/personalization/memory-file-import.tsx:314
 msgid "The file is larger than {maxSize}. Choose a smaller file."
 msgstr "ファイルが {maxSize} を超えています。より小さいファイルを選んでください。"
 
@@ -35926,7 +35930,7 @@ msgstr "ホストのソフトウェアが古くなっています"
 msgid "The icons could not be loaded."
 msgstr "アイコンを読み込めませんでした。"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:396
+#: src/features/settings/components/personalization/memory-file-import.tsx:420
 msgid "The import stopped before it finished."
 msgstr "インポートは完了する前に停止しました。"
 
@@ -38159,7 +38163,7 @@ msgstr "検索キーワードを変えてみてください。"
 #: src/features/projects/components/project-repositories.tsx:291
 #: src/features/projects/components/repo-rule-file-import.tsx:183
 #: src/features/settings/components/chat/default-models-settings.tsx:467
-#: src/features/settings/components/personalization/memory-file-import.tsx:473
+#: src/features/settings/components/personalization/memory-file-import.tsx:514
 #: src/features/settings/components/personalization/memory-settings.tsx:214
 #: src/features/settings/components/personalization/memory-settings.tsx:275
 #: src/features/settings/components/personalization/retired-memories.tsx:160
@@ -38262,7 +38266,7 @@ msgstr "自動マージをオフにしますか？"
 msgid "Turn on memory"
 msgstr "メモリをオンにする"
 
-#: src/features/settings/components/personalization/memory-file-import.tsx:428
+#: src/features/settings/components/personalization/memory-file-import.tsx:465
 msgid "Turn on memory to import a file."
 msgstr "ファイルをインポートするには、メモリをオンにしてください。"
 
