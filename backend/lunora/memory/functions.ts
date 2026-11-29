@@ -1211,7 +1211,8 @@ export const eraseUncopiedOlderVersion = async (context: MutationCtx, row: { _id
         await deleteMemoryVector(context, { embeddingId: row.embeddingId, memoryId: id, userId });
     }
 
-    const { cleanupId } = await eraseOlderVersions(context, userId, [id], [id], undefined, context.now);
+    // Nothing of `id` is on this shard, so only the rows that go clean the digests: a skip with none drops no summary.
+    const { cleanupId } = await eraseOlderVersions(context, userId, [id], [], undefined, context.now);
 
     if (cleanupId) {
         await armMemoryCleanup(context.scheduler, cleanupId, userId, 0);

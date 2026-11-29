@@ -33,7 +33,7 @@ const RETIRED_VECTORS_LEASE_MS = 60 * 60 * 1000;
 const RETIRED_VECTORS_CLAIM_TTL_MS = 10 * 365 * 24 * 60 * 60 * 1000;
 
 /** Claim scope of the backfill; the key is the shard's user id. */
-export const RETIRED_VECTORS_SCOPE = "memory-retired-vectors";
+const RETIRED_VECTORS_SCOPE = "memory-retired-vectors";
 
 const DONE = "done";
 
@@ -134,13 +134,12 @@ export const stepRetiredMemoryVectors = internalMutation
             swept += 1;
         }
 
-        const done = page.isDone || page.continueCursor === null;
+        // A page with no cursor to go on ends the walk: starting over would loop.
+        const next = page.isDone ? null : page.continueCursor;
 
-        ctx.log.event("memory.retired_vectors_swept", { done, read: page.page.length, swept });
+        ctx.log.event("memory.retired_vectors_swept", { done: next === null, read: page.page.length, swept });
 
-        await (done
-            ? recordClaimResult(ctx, RETIRED_VECTORS_SCOPE, userId, claim.claimedAt, DONE)
-            : continueWalk(ctx, userId, claim.claimedAt, page.continueCursor));
+        await (next === null ? recordClaimResult(ctx, RETIRED_VECTORS_SCOPE, userId, claim.claimedAt, DONE) : continueWalk(ctx, userId, claim.claimedAt, next));
 
         return null;
     });

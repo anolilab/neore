@@ -479,7 +479,8 @@ describe("deleting a memory", () => {
 
         expect(await memoryCount()).toBe(1);
 
-        const [quoted, kept] = await run(async (ctx) => await Promise.all([ctx.db.get("memoryDigests", quoting), ctx.db.get("memoryDigests", other)]));
+        const quoted = await run(async (ctx) => await ctx.db.get("memoryDigests", quoting));
+        const kept = await run(async (ctx) => await ctx.db.get("memoryDigests", other));
 
         expect(quoted?.learned.map((entry) => entry.memoryId)).toStrictEqual([unrelated]);
         expect(quoted?.summary).not.toBe("Learned version 2.");
@@ -1540,7 +1541,19 @@ describe("vectors of rows retired before retirement dropped them", () => {
 
         const first = stepJobs()[0]!;
 
-        await inShard(async (ctx) => await ctx.runMutation(stepRetiredMemoryVectors as never, first.args as never));
+        const events: [string, unknown][] = [];
+
+        await inShard(async (ctx: any) => {
+            vi.spyOn(ctx.log, "event").mockImplementation((...call: unknown[]) => {
+                events.push([call[0] as string, call[1]]);
+            });
+
+            return await ctx.runMutation(stepRetiredMemoryVectors as never, first.args as never);
+        });
+
+        // The progress of the backfill can be read from its log: a full page of retired rows, none of them left behind.
+        expect(events).toContainEqual(["memory.retired_vectors_swept", { done: false, read: RETIRED_VECTORS_PAGE, swept: RETIRED_VECTORS_PAGE - 1 }]);
+
         // The first page is repeated: it is no longer the saved place, so it neither writes nor schedules.
         await inShard(async (ctx) => await ctx.runMutation(stepRetiredMemoryVectors as never, first.args as never));
 
