@@ -533,11 +533,20 @@ export const createThread = authMutation
             // active organization or none.
             assertOwnOrganizationId(context.user, organizationId);
 
+            // A bot chat runs on the bot's model. A bot the caller does not own is a
+            // refusal here, not a silent plain chat.
+            const bot = botId ? await context.runQuery(internal.bots.functions.getBotForRun, { botId, userId }) : null;
+
+            if (botId && !bot) {
+                throw new LunoraError("NOT_FOUND", "Bot not found");
+            }
+
             let projectDefaults: {
                 defaultEnabledFeatures?: string[];
                 defaultModel?: string;
                 defaultReasoningEffort?: number;
             } = {};
+            let threadProjectId = projectId;
 
             if (projectId) {
                 // A project id from the client is stored on the thread: refuse one the caller cannot read, a missing one alike.
@@ -552,14 +561,19 @@ export const createThread = authMutation
                     defaultModel: project.defaultModel,
                     defaultReasoningEffort: project.defaultReasoningEffort,
                 };
-            }
+            } else if (bot?.homeProjectId && !temporary) {
+                // A new chat with the bot starts in its home project, unless the caller picked one or can no longer read it. An
+                // organization's project is filed only on a chat of that organization: its rules and the chat's policy must agree.
+                const home = await readableProject(context, bot.homeProjectId as Id<"projects">, userId, { primary: true });
 
-            // A bot chat runs on the bot's model. A bot the caller does not own is a
-            // refusal here, not a silent plain chat.
-            const bot = botId ? await context.runQuery(internal.bots.functions.getBotForRun, { botId, userId }) : null;
-
-            if (botId && !bot) {
-                throw new LunoraError("NOT_FOUND", "Bot not found");
+                if (home && (!home.organizationId || home.organizationId === organizationId)) {
+                    threadProjectId = home._id;
+                    projectDefaults = {
+                        defaultEnabledFeatures: home.defaultEnabledFeatures,
+                        defaultModel: home.defaultModel,
+                        defaultReasoningEffort: home.defaultReasoningEffort,
+                    };
+                }
             }
 
             const effectiveModel = bot?.model || model || projectDefaults.defaultModel || "gemini-1.5-flash";
@@ -614,7 +628,7 @@ export const createThread = authMutation
                     model: effectiveModel,
                     multiChat: multiChat ?? undefined,
                     organizationId: temporary ? undefined : (organizationId ?? undefined),
-                    projectId: temporary ? undefined : projectId,
+                    projectId: temporary ? undefined : threadProjectId,
                     reasoningEffort: temporary ? undefined : effectiveReasoningEffort,
                     statelessMode: temporary ? undefined : statelessMode,
                     tags: ["chat"],
@@ -666,7 +680,7 @@ export const createThread = authMutation
             context.log.event("chat.create_thread", {
                 enabledFeatureCount: effectiveEnabledFeatures.length,
                 model: effectiveModel,
-                projectScoped: projectId !== undefined,
+                projectScoped: !temporary && threadProjectId !== undefined,
                 statelessMode: statelessMode === true,
                 teamScoped: Boolean(teamId && organizationId),
                 temporary: temporary === true,

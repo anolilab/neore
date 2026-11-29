@@ -416,6 +416,8 @@ export const schema = defineSchema({
         computerEnabled: v.boolean(),
         createdAt: v.number(),
         description: v.optional(v.string()),
+        // A new chat with the bot starts in this project when its owner can still read it (`chat/functions.ts#createThread`).
+        homeProjectId: v.optional(v.id("projects")),
         instructions: v.string(),
         // Set when an admin acting as the owner wrote the name or instructions (both reach the system prompt), and kept:
         // they are not the owner's words, so a run as this bot gets no saved login (`vault/site-login-turn.ts`).
@@ -425,6 +427,14 @@ export const schema = defineSchema({
         // The mode a new chat with this bot starts in (`chat/lib/thread-permission-mode.ts`); absent = the default. A run
         // nobody watches takes it only when it asks more (`unattendedMode` in `chat/lib/tool-permissions.ts`).
         permissionMode: v.optional(v.union(v.literal("supervised"), v.literal("auto"), v.literal("full"))),
+        // Which skills the bot's runs list and may invoke (`bots/skill-selection.ts`); absent = the user's enabled skills.
+        skillSelection: v.optional(
+            v.object({
+                exclude: v.array(v.id("skills")),
+                include: v.array(v.id("skills")),
+                mode: v.union(v.literal("shared"), v.literal("only")),
+            }),
+        ),
         // Which tools the bot's runs keep (`bots/tool-selection.ts`); absent = every tool. It only removes tools.
         toolSelection: v.optional(v.object({ allow: v.optional(v.array(v.string())), exclude: v.array(v.string()) })),
         updatedAt: v.number(),
@@ -1827,6 +1837,9 @@ export const schema = defineSchema({
         source: v.optional(
             v.union(v.literal("auto"), v.literal("manual"), v.literal("compressed"), v.literal("reflection"), v.literal("imported"), v.literal("requested")),
         ),
+        // The distinct sources that stated or confirmed the memory (a message, an import's app), capped: the evidence
+        // status reads its count (`memory/evidence-status.ts`). Unset on a row saved before it was kept.
+        sourceKeys: v.optional(v.array(v.string())),
         supersededBy: v.optional(v.id("memories")),
         supersedes: v.optional(v.id("memories")),
         threadId: v.optional(v.id("threads")),

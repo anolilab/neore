@@ -4244,6 +4244,13 @@
           "optional": true,
           "unique": false
         },
+        "homeProjectId": {
+          "kind": "id",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "ref": "projects"
+        },
         "instructions": {
           "kind": "string",
           "nullable": false,
@@ -4297,6 +4304,62 @@
               "literal": "\"supervised\""
             }
           ]
+        },
+        "skillSelection": {
+          "kind": "object",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "fields": {
+            "exclude": {
+              "kind": "array",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "of": {
+                "kind": "id",
+                "nullable": false,
+                "optional": false,
+                "unique": false,
+                "ref": "skills"
+              }
+            },
+            "include": {
+              "kind": "array",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "of": {
+                "kind": "id",
+                "nullable": false,
+                "optional": false,
+                "unique": false,
+                "ref": "skills"
+              }
+            },
+            "mode": {
+              "kind": "union",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "members": [
+                {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "literal": "\"only\""
+                },
+                {
+                  "kind": "literal",
+                  "nullable": false,
+                  "optional": false,
+                  "unique": false,
+                  "literal": "\"shared\""
+                }
+              ]
+            }
+          }
         },
         "toolSelection": {
           "kind": "object",
@@ -11805,6 +11868,18 @@
               "literal": "\"requested\""
             }
           ]
+        },
+        "sourceKeys": {
+          "kind": "array",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "of": {
+            "kind": "string",
+            "nullable": false,
+            "optional": false,
+            "unique": false
+          }
         },
         "supersededBy": {
           "kind": "id",

@@ -42,7 +42,7 @@ import { runAfterOnShard } from "../lib/shard-scheduler";
 import { getUtilityModel } from "../lib/utility-model";
 import { runBeliefRevision } from "./extract";
 import { reembedRewordedMemory, supersedeMemory } from "./functions";
-import { reflectionRetiredReason } from "./retired";
+import { type MemoryRetiredReason, reflectionRetiredReason } from "./retired";
 import {
     buildReflectionPrompt,
     checkReflectionEligibility,
@@ -73,6 +73,7 @@ import {
     splitExpired,
 } from "./reflection-logic";
 import { newestEvidence } from "./evidence";
+import { mergedSourceKeys } from "./evidence-status";
 import { logRedaction, redactDigestSummary, redactMemoryText, redactReflectionOps } from "./redact";
 import { factDatesOf, hasFactDates, isExpired, normalizeFactDates, sameFactDates } from "./dates";
 import { lastConfirmedOf } from "./taxonomy";
@@ -373,6 +374,9 @@ const vReflectionOp = v.union(
     }),
 );
 
+/** Retirements whose row's statement lives on in the survivor, so its sources count there. */
+const HANDS_ON_SOURCES: ReadonlySet<MemoryRetiredReason> = new Set(["duplicate", "merged", "revised"]);
+
 /**
  * Applies a run's writes. Every op re-reads its rows and re-checks ownership,
  * that the row is still active, and — defence in depth for the plan's own rule
@@ -503,6 +507,8 @@ export const applyReflectionOps = internalMutation
                         lastConfirmedAt: now,
                         memory,
                         source: "reflection",
+                        // A habit is backed by every activity it was promoted from.
+                        sourceKeys: mergedSourceKeys(sources),
                         threadId: op.threadId as Id<"threads"> | undefined,
                         type: op.type,
                         updatedAt: now,
@@ -546,16 +552,21 @@ export const applyReflectionOps = internalMutation
                         break;
                     }
 
-                    await supersedeMemory(ctx, row._id, by._id, now, reflectionRetiredReason(op));
+                    const reason = reflectionRetiredReason(op);
+
+                    await supersedeMemory(ctx, row._id, by._id, now, reason);
 
                     // The survivor takes the absorbed row's words when they were said later. Outside a merge, a survivor
                     // with no quote takes none: it is the newer belief that contradicts or reworded the absorbed one.
                     // Only a merge hands the absorbed row's words on: a replacing belief keeps its own quote, never the replaced one's.
                     // A survivor the user wrote (`manual`) takes none: its words are theirs, not anything they were quoted saying.
-                    const evidence = by._id === row._id || op.merge !== true || by.source === "manual" ? undefined : newestEvidence([by, row]);
+                    const newest = by._id === row._id || op.merge !== true || by.source === "manual" ? undefined : newestEvidence([by, row]);
+                    const evidence = newest === by.evidence ? undefined : newest;
+                    // A contradiction and a retirement by itself hand no sources on (`HANDS_ON_SOURCES`).
+                    const sourceKeys = by._id !== row._id && HANDS_ON_SOURCES.has(reason) ? mergedSourceKeys([by, row]) : undefined;
 
-                    if (evidence !== undefined && evidence !== by.evidence) {
-                        await ctx.db.patch("memories", by._id, { evidence });
+                    if (evidence !== undefined || sourceKeys !== undefined) {
+                        await ctx.db.patch("memories", by._id, withoutUndefined({ evidence, sourceKeys }));
                     }
 
                     supersededIds.push(row._id);
