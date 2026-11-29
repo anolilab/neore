@@ -38,6 +38,7 @@ import { sessionOfThread } from "./lib/sessions";
 import { forkStartLapsed, hasUndecidedFork } from "./lib/undecided-fork";
 import { FORK_CLAIM_TTL_MS } from "./lib/constants";
 import { settleForkFallback } from "./lib/fork-fallback";
+import { reopenFailedFork } from "./lib/fork-reopen";
 
 /** How many of a thread's latest streams a retry looks through for its own; a turn is one stream, and a day holds few. */
 const DUPLICATE_SCAN_STREAMS = 50;
@@ -151,6 +152,24 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
         (await ctx.db.threadRelationships.findFirst({ where: { branchType: "branch", threadId } })) !== null
     ) {
         return { outcome: "session_starting" as const };
+    }
+
+    // A fork whose start failed before its agent opened ended still waiting on the agent's report: the chat holds none of the copied
+    // history in any session, so this message opens a fresh one that carries it (`reopenFailedFork`). Every refusal of a start holds.
+    if (session?.status === "ended" && session.awaitingForkResult === true) {
+        const reopened = await reopenFailedFork(ctx, { requestId, session, thread }, now);
+
+        if ("outcome" in reopened) {
+            return { outcome: reopened.outcome };
+        }
+
+        // Both rows are read again: the turn is built from the divider, handoff and taint the settlement wrote.
+        session = reopened.session;
+        thread = await ctx.db.threads.findFirst({ where: { _id: threadId } });
+
+        if (!session || !thread) {
+            return { outcome: "session_ended" as const };
+        }
     }
 
     if (!session || session.status === "ended") {

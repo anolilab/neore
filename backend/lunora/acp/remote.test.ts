@@ -619,6 +619,12 @@ describe("forkHostThread", () => {
         return found.toSorted((a, b) => (a.order as number) - (b.order as number)).map((message) => (message.message as { content: string }).content);
     };
 
+    const rowsWithDividers = async (threadId: string) => {
+        const found = await rows("messages", { threadId });
+
+        return found.filter((message) => agentSwitchOf(message as never) !== undefined);
+    };
+
     const say = async (threadId: string, rowsToAdd: [string, string, number][]) => {
         // One transaction each: a long chat in one would meet the harness's limit on trigger recursion.
         for (const [content, status, order] of rowsToAdd) {
@@ -1099,11 +1105,6 @@ describe("forkHostThread", () => {
                         sessionId: opening?.hostSessionId as string,
                     }),
             );
-        };
-        const rowsWithDividers = async (threadId: string) => {
-            const found = await rows("messages", { threadId });
-
-            return found.filter((message) => agentSwitchOf(message as never) !== undefined);
         };
         const dividersOf = async (threadId: string) => await rowsWithDividers(threadId);
         const handoffOf = async (threadId: string) => await run(async (ctx) => await pendingHandoffOf(ctx, (await ctx.db.get("threads", threadId)) as never));
@@ -1985,7 +1986,7 @@ describe("forkHostThread", () => {
                 expect(await outcomeOfSend(threadId)).toBe("sent");
             });
 
-            it("does not hand a retry the chat of a fork whose start lapsed before its agent opened, but still replays one that opened and closed", async () => {
+            it("hands a retry the chat of a fork whose start lapsed before its agent opened, as for one that opened and closed", async () => {
                 vi.useFakeTimers({ toFake: ["Date"] });
 
                 const { device, threadId } = await started();
@@ -2004,8 +2005,8 @@ describe("forkHostThread", () => {
                 // Its agent never held the source's conversation, so the chat is no longer a branch of it.
                 expect(await rows("threadRelationships", { branchType: "branch", threadId: lapsed.threadId })).toHaveLength(0);
 
-                // The chat is not deleted, but its session never opened and cannot: the retry is refused, not sent to an ended chat.
-                await expect(fork(threadId, "lapsed")).rejects.toThrow("did not start");
+                // The chat is not deleted and a message sent to it opens a fresh session (below): the retry finds it, as for any other fork.
+                expect(await fork(threadId, "lapsed")).toEqual({ started: false, threadId: lapsed.threadId });
 
                 // A fork whose agent opened and was closed since is a finished fork: its retry still finds it.
                 const opened = (await fork(threadId, "opened")) as { threadId: string };
@@ -2032,6 +2033,193 @@ describe("forkHostThread", () => {
                 expect(await fork(threadId, "opened")).toEqual({ started: false, threadId: opened.threadId });
                 // An agent that opened and forked keeps its lineage after it is closed.
                 expect(await rows("threadRelationships", { branchType: "branch", threadId: opened.threadId })).toHaveLength(1);
+            });
+
+            describe("a message sent to a fork whose start failed", () => {
+                const lapse = async (device: { deviceId: string }, forkThreadId: string) => {
+                    vi.setSystemTime(Date.now() + ACP_CLAIM_WINDOW_MS + 2000);
+                    await check(await startCallId(forkThreadId));
+                    await run(async (ctx) => {
+                        await ctx.db.patch("devices", device.deviceId, { lastSeenAt: Date.now() });
+                    });
+                };
+                const startCalls = async (threadId: string) => await rows("deviceCalls", { threadId, toolName: "acp_start" });
+                // A fork of a chat with history, whose start lapsed before its agent opened.
+                const failedFork = async () => {
+                    vi.useFakeTimers({ toFake: ["Date"] });
+
+                    const { device, threadId } = await started();
+
+                    await say(threadId, [
+                        ["first question", "success", 0],
+                        ["first answer", "success", 1],
+                    ]);
+
+                    const result = (await fork(threadId)) as { threadId: string };
+
+                    await lapse(device, result.threadId);
+                    expect(await sessionStatusOf(result.threadId)).toBe("ended");
+
+                    return { device, forkThreadId: result.threadId };
+                };
+
+                it("opens a fresh session in the chat and carries the copied history on its first turn", async () => {
+                    const { forkThreadId } = await failedFork();
+
+                    // The start that failed took the branch link back and wrote no handoff: nothing yet says the chat started fresh.
+                    expect(await rows("threadRelationships", { branchType: "branch", threadId: forkThreadId })).toHaveLength(0);
+                    expect(await rowsWithDividers(forkThreadId)).toHaveLength(0);
+
+                    const sent = await sendText(forkThreadId, "carry on");
+
+                    expect(sent.outcome).toBe("sent");
+
+                    const [old, fresh] = await rows("acpSessions", { threadId: forkThreadId });
+
+                    // The old session stays as an ended row; the new one is the chat's own now, waiting for its agent, with no fork to wait on.
+                    expect(old?.status).toBe("ended");
+                    expect(old?.awaitingForkResult).toBeUndefined();
+                    expect(old?.forkFallbackAt).toBeDefined();
+                    expect(fresh).toMatchObject({ agentKey: "claude", deviceId: old?.deviceId, folderId: "f1", status: "starting" });
+                    expect(fresh?.awaitingForkResult).toBeUndefined();
+                    expect(fresh?.forkSourceThreadId).toBeUndefined();
+                    expect(fresh?.hostSessionId).not.toBe(old?.hostSessionId);
+                    expect(fresh?.taintedBy).toEqual(["web", "device"]);
+
+                    // The start asks the computer for a plain session, not a fork of the source's.
+                    // (The lapsed start's own envelope was cleared when it ended.)
+                    const starts = await startCalls(forkThreadId);
+                    const input = (JSON.parse(starts.at(-1)?.envelope as string) as Row).input as Row;
+
+                    expect(starts).toHaveLength(2);
+                    expect(input).toMatchObject({ agentKey: "claude", folderId: "f1", sessionId: fresh?.hostSessionId, threadId: forkThreadId });
+                    expect(input).not.toHaveProperty("forkSessionId");
+
+                    // The divider marks where the agent started fresh, and the first turn carries what it was handed in front of the prompt.
+                    expect(await rowsWithDividers(forkThreadId)).toHaveLength(1);
+                    expect(await fieldOf(forkThreadId, "hasHandoff")).toBe(true);
+
+                    const [call] = await rows("deviceCalls", { threadId: forkThreadId, toolName: "acp_send" });
+                    const { text } = JSON.parse(call?.input as string) as { text: string };
+
+                    expect(text).toContain("first question");
+                    expect(text.endsWith("\n\ncarry on")).toBe(true);
+                    expect(call?.taintedBy).toEqual(["web", "device"]);
+                    expect(await streamField(forkThreadId, "carriesHandoff")).toBe(true);
+
+                    // The saved message is the person's own words alone.
+                    const everyRow = await rows("messages", { threadId: forkThreadId });
+                    const saved = everyRow.filter((message) => (message.message as { role?: string } | undefined)?.role === "user" && message.order > 1);
+
+                    expect(JSON.stringify(saved.map((message) => message.message))).not.toContain("first question");
+                    expect(JSON.stringify(saved.map((message) => message.message))).toContain("carry on");
+                });
+
+                it.each([
+                    ["agent", [{ ...OFFER, agentKey: "codex" }]],
+                    ["folder", [{ ...OFFER, folderId: "f2" }]],
+                    ["agent and folder", []],
+                ])(
+                    "refuses the message, writing nothing, while the computer no longer offers the %s, and opens the session once it does",
+                    async (_what, offers) => {
+                        const { device, forkThreadId } = await failedFork();
+
+                        await run(async (ctx) => {
+                            await ctx.db.patch("devices", device.deviceId, { acpOffers: offers });
+                        });
+
+                        expect(await outcomeOfSend(forkThreadId, "carry on")).toBe("session_ended");
+
+                        // Refused as a start is: no session, no divider, no start call, no prompt saved; the chat can still be reopened.
+                        const [still] = await rows("acpSessions", { threadId: forkThreadId });
+
+                        expect(await rows("acpSessions", { threadId: forkThreadId })).toHaveLength(1);
+                        expect(still).toMatchObject({ awaitingForkResult: true, status: "ended" });
+                        expect(await rowsWithDividers(forkThreadId)).toHaveLength(0);
+                        expect(await startCalls(forkThreadId)).toHaveLength(1);
+                        expect(await rows("deviceCalls", { threadId: forkThreadId, toolName: "acp_send" })).toHaveLength(0);
+
+                        await run(async (ctx) => {
+                            await ctx.db.patch("devices", device.deviceId, { acpOffers: [OFFER], lastSeenAt: Date.now() });
+                        });
+
+                        expect(await outcomeOfSend(forkThreadId, "carry on")).toBe("sent");
+                        expect(await rows("acpSessions", { threadId: forkThreadId })).toHaveLength(2);
+                        expect(await rowsWithDividers(forkThreadId)).toHaveLength(1);
+                    },
+                );
+
+                it("refuses the message, writing nothing, while the computer is offline", async () => {
+                    const { device, forkThreadId } = await failedFork();
+
+                    vi.setSystemTime(Date.now() + 24 * 60 * 60 * 1000);
+                    expect(await outcomeOfSend(forkThreadId, "carry on")).toBe("offline");
+                    expect(await rows("acpSessions", { threadId: forkThreadId })).toHaveLength(1);
+                    expect(await rowsWithDividers(forkThreadId)).toHaveLength(0);
+
+                    await run(async (ctx) => {
+                        await ctx.db.patch("devices", device.deviceId, { lastSeenAt: Date.now() });
+                    });
+                    expect(await outcomeOfSend(forkThreadId, "carry on")).toBe("sent");
+                });
+
+                it("takes back the new session when the computer refuses its start, so the chat can still be reopened by the next message", async () => {
+                    const { device, forkThreadId } = await failedFork();
+
+                    await run(async (ctx) => {
+                        await ctx.db.patch("devices", device.deviceId, { hostProtocol: MIN_DEVICE_PROTOCOL - 1 });
+                    });
+                    expect(await outcomeOfSend(forkThreadId, "carry on")).toBe("outdated");
+                    expect(await rows("acpSessions", { threadId: forkThreadId })).toHaveLength(1);
+                    expect(await rowsWithDividers(forkThreadId)).toHaveLength(0);
+
+                    await run(async (ctx) => {
+                        await ctx.db.patch("devices", device.deviceId, { hostProtocol: MIN_DEVICE_PROTOCOL });
+                    });
+                    expect(await outcomeOfSend(forkThreadId, "carry on")).toBe("sent");
+                    expect(await rows("acpSessions", { threadId: forkThreadId })).toHaveLength(2);
+                    expect(await rowsWithDividers(forkThreadId)).toHaveLength(1);
+
+                    const [call] = await rows("deviceCalls", { threadId: forkThreadId, toolName: "acp_send" });
+
+                    const { text } = JSON.parse(call?.input as string) as { text: string };
+
+                    expect(text).toContain("first question");
+                });
+
+                it("leaves a fork that opened normally as it was: a closed one still refuses, and none is reopened", async () => {
+                    const { device, threadId } = await started();
+
+                    await say(threadId, [["asked", "success", 0]]);
+
+                    const result = (await fork(threadId)) as { threadId: string };
+                    const [opening] = await rows("acpSessions", { threadId: result.threadId });
+
+                    await run(
+                        async (ctx) =>
+                            await ctx.runMutation(applyHostEvents, {
+                                deviceId: device.deviceId,
+                                events: [{ ...SESSION_OPEN, fork: { forked: true } }],
+                                sessionId: opening?.hostSessionId as string,
+                            }),
+                    );
+                    await run(
+                        async (ctx) =>
+                            await ctx.runMutation(applyHostEvents, {
+                                close: true,
+                                deviceId: device.deviceId,
+                                events: [],
+                                sessionId: opening?.hostSessionId as string,
+                            }),
+                    );
+                    expect(await sessionStatusOf(result.threadId)).toBe("ended");
+
+                    // The agent held the conversation and the session was closed since: that is not a failed start, so nothing is opened.
+                    expect(await outcomeOfSend(result.threadId, "carry on")).toBe("session_ended");
+                    expect(await rows("acpSessions", { threadId: result.threadId })).toHaveLength(1);
+                    expect(await rowsWithDividers(result.threadId)).toHaveLength(0);
+                    expect(await startCalls(result.threadId)).toHaveLength(1);
+                });
             });
 
             it("lets the source chat take a turn again once the fork was deleted, and a restored fork stays ended", async () => {
@@ -2295,7 +2483,9 @@ describe("forkHostThread", () => {
                 expect(await sessionStatusOf(result.threadId)).toBe("ended");
                 expect(await outcomeOfSend(result.threadId, "carry on")).not.toBe("session_starting");
                 expect(await outcomeOfSend(threadId)).toBe("sent");
+                // The message sent to the restored chat opened a fresh session beside the ended one: neither holds the source.
                 expect(await rows("acpSessions", { threadId: result.threadId })).toEqual([
+                    expect.not.objectContaining({ forkSourceThreadId: expect.anything() }),
                     expect.not.objectContaining({ forkSourceThreadId: expect.anything() }),
                 ]);
             });

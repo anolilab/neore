@@ -380,13 +380,8 @@ export const beginHostFork = internalMutation
                     throw new LunoraError("NOT_FOUND", "That fork was removed. Fork again.");
                 }
 
-                // A fork whose start lapsed before its agent opened: the session ended still waiting on its fork report (an agent that opened
-                // cleared the wait, so a fork closed or switched since still replays). Its chat would open with an ended session, and the
-                // click's session id is taken by that row, so a new attempt under it could never start: said as a refusal to fork again.
-                if (first.status === "ended" && first.awaitingForkResult === true) {
-                    throw new LunoraError("CONFLICT", "That fork's agent did not start. Fork again.");
-                }
-
+                // A fork whose start lapsed before its agent opened (the session ended still waiting on its fork report) is a fork all the same:
+                // the next message sent to its chat opens a fresh session in it (`reopenFailedFork`), so a retry of the click finds it as any other.
                 return { started: false, threadId: first.threadId as string };
             }
         }
