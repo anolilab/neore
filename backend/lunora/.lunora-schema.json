@@ -11997,6 +11997,13 @@
               "optional": false,
               "unique": false,
               "literal": "\"revised\""
+            },
+            {
+              "kind": "literal",
+              "nullable": false,
+              "optional": false,
+              "unique": false,
+              "literal": "\"unconfirmed\""
             }
           ]
         },

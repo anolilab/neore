@@ -10,7 +10,7 @@ import { useId, useLayoutEffect, useRef, useState } from "react";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { TOUCH_TARGET } from "@/lib/touch-target";
 
-export type RetiredReason = "compressed" | "contradicted" | "decayed" | "duplicate" | "expired" | "merged" | "revised";
+export type RetiredReason = "compressed" | "contradicted" | "decayed" | "duplicate" | "expired" | "merged" | "revised" | "unconfirmed";
 
 export interface RetiredMemoryData {
     _id: string;
@@ -36,6 +36,7 @@ const useReasonLabel = (): ((reason: RetiredReason | undefined) => string) => {
         expired: t`Past its end date`,
         merged: t`Merged into a similar memory`,
         revised: t`Replaced by a newer version`,
+        unconfirmed: t`Not confirmed in 60 days`,
     };
 
     return (reason) => (reason === undefined ? t`Retired (reason not recorded)` : labels[reason]);

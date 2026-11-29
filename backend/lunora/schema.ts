@@ -1862,6 +1862,8 @@ export const schema = defineSchema({
                 v.literal("contradicted"),
                 // Reflection found it only restated an older row, which stands (a belief revision's IGNORE).
                 v.literal("duplicate"),
+                // Mentioned once and never confirmed for 60 days (`memory/reflection-logic.ts#retiresUnconfirmed`).
+                v.literal("unconfirmed"),
             ),
         ),
         source: v.optional(
