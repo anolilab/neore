@@ -20,10 +20,29 @@ type Refusal = "background_run" | "not_private";
 /** The counts of a forget result, which hold no memory text. */
 const FORGET_COUNTS = ["changed", "gone", "merged", "unchecked"] as const;
 
-const RULES: Record<PrivateTool, { chat: ChatCheck; refusal: (output: unknown, why: Refusal) => unknown }> = {
-    // What a confirmed call deleted stays told as a count, as the tool tells a refusal that came after the delete.
+type Rule = {
+    chat: ChatCheck;
+    /** The call's input as a chat it no longer belongs to may store it: what it names, never memory text. */
+    input: (input: unknown) => unknown;
+    refusal: (output: unknown, why: Refusal) => unknown;
+};
+
+const RULES: Record<PrivateTool, Rule> = {
+    // What a confirmed call deleted stays told as a count, as the tool tells a refusal that came after the delete. A
+    // confirm's input names each memory by id and the text the user was shown: only the ids stay.
     forget: {
         chat: "requested",
+        input: (input) => {
+            const { memories } = (input ?? {}) as { memories?: unknown };
+
+            return Array.isArray(memories)
+                ? {
+                      memories: memories.map((memory) => {
+                          return { id: (memory as { id?: unknown } | null)?.id };
+                      }),
+                  }
+                : {};
+        },
         refusal: (output): ForgetResult => {
             const result = (output ?? {}) as Partial<ForgetResult>;
             const deletedCount = (result.deletedCount ?? 0) + (Array.isArray(result.deleted) ? result.deleted.length : 0);
@@ -32,32 +51,48 @@ const RULES: Record<PrivateTool, { chat: ChatCheck; refusal: (output: unknown, w
             return { deleted: [], status: "not_private", ...(deletedCount > 0 && { deletedCount }), ...Object.fromEntries(counts) };
         },
     },
-    // What was written stays told as a count; the facts' text is withheld.
+    // What was written stays told as a count, beside why an asked fact was refused and what stopped the request (reasons,
+    // no text); the facts' text is withheld. The tool takes no input.
     remember: {
         chat: "requested",
+        input: () => {
+            return {};
+        },
         refusal: (output): RememberResult => {
-            const { facts } = (output ?? {}) as Partial<RememberResult>;
+            const { facts, refused, stopped } = (output ?? {}) as Partial<RememberResult>;
             const savedCount = Array.isArray(facts) ? facts.length : 0;
 
-            return { facts: [], status: "not_private", ...(savedCount > 0 && { savedCount }) };
+            return {
+                facts: [],
+                status: "not_private",
+                ...(savedCount > 0 && { savedCount }),
+                ...(Array.isArray(refused) && refused.length > 0 && { refused }),
+                ...(stopped !== undefined && { stopped }),
+            };
         },
     },
+    // The query is the words the model chose to search for, before any past chat was read.
     searchPastChats: {
         chat: "pastChats",
+        input: (input) => input,
         refusal: (_output, why) => {
             return { hits: [], unavailable: why };
         },
     },
 };
 
-type SavedPart = { output?: { type?: string; value?: unknown }; toolName?: string; type?: string };
+type SavedPart = { input?: unknown; output?: { type?: string; value?: unknown }; toolCallId?: string; toolName?: string; type?: string };
 
-const ruleOf = (part: unknown) => {
-    const { toolName, type } = (part ?? {}) as SavedPart;
-    const listed = BUILTIN_TOOLS_PRIVATE_CHAT_ONLY.find((name) => name === toolName);
+const ruleOf = (part: unknown, type = "tool-result"): Rule | undefined => {
+    const saved = (part ?? {}) as SavedPart;
+    const listed = BUILTIN_TOOLS_PRIVATE_CHAT_ONLY.find((name) => name === saved.toolName);
 
-    return type === "tool-result" && listed !== undefined ? RULES[listed] : undefined;
+    return saved.type === type && listed !== undefined ? RULES[listed] : undefined;
 };
+
+const contentOf = (entry: { message: { content?: unknown } }): unknown[] => (Array.isArray(entry.message.content) ? entry.message.content : []);
+
+const sameJson = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
 /** Why `chat`'s check refuses the chat now, or `undefined` while it still holds. */
 const chatRefusal = async (
@@ -76,7 +111,8 @@ const chatRefusal = async (
 
 /**
  * `messages` as they may be saved now: a result of a private-chat-only tool in a chat that is no longer `userId`'s alone is
- * replaced by that tool's refusal, with no private text. Reads nothing unless a row carries such a result.
+ * replaced by that tool's refusal, and its input, on the result and on the call saved beside it, by a form with no private
+ * text. Reads nothing unless a row carries such a result.
  */
 export const withholdPrivateToolResults = async <M extends { message: { content?: unknown; role?: string } }>(
     ctx: Pick<QueryCtx, "db" | "log">,
@@ -84,8 +120,7 @@ export const withholdPrivateToolResults = async <M extends { message: { content?
     userId: string | undefined,
     messages: M[],
 ): Promise<M[]> => {
-    const carries = (entry: M): boolean =>
-        entry.message.role === "tool" && Array.isArray(entry.message.content) && entry.message.content.some((part) => ruleOf(part) !== undefined);
+    const carries = (entry: M): boolean => entry.message.role === "tool" && contentOf(entry).some((part) => ruleOf(part) !== undefined);
 
     if (messages.every((entry) => !carries(entry))) {
         return messages;
@@ -104,15 +139,16 @@ export const withholdPrivateToolResults = async <M extends { message: { content?
 
         return await check;
     };
-
-    return await Promise.all(
+    // The calls whose results are withheld, by id: a call saved in the same step carries the same input.
+    const withheld = new Map<string, Rule>();
+    const replaced = await Promise.all(
         messages.map(async (entry) => {
             if (!carries(entry)) {
                 return entry;
             }
 
             const content = await Promise.all(
-                (entry.message.content as unknown[]).map(async (part) => {
+                contentOf(entry).map(async (part) => {
                     const rule = ruleOf(part);
                     const why = rule && (await refusalOf(rule.chat));
 
@@ -122,20 +158,44 @@ export const withholdPrivateToolResults = async <M extends { message: { content?
 
                     const saved = part as SavedPart;
                     const stored = saved.output?.type === "json" ? saved.output.value : undefined;
-                    const refusal = rule.refusal(stored, why);
+                    const next = { ...saved, input: rule.input(saved.input), output: { type: "json", value: rule.refusal(stored, why) } };
+
+                    if (saved.toolCallId !== undefined) {
+                        withheld.set(saved.toolCallId, rule);
+                    }
 
                     // A result that already is the refusal (the tool's own check refused) is left as it is.
-                    if (JSON.stringify(refusal) === JSON.stringify(stored)) {
+                    if (sameJson(next.output.value, stored) && sameJson(next.input, saved.input)) {
                         return part;
                     }
 
                     ctx.log.event("chat.private_tool_result_withheld", { reason: why, threadId, tool: saved.toolName });
 
-                    return { ...saved, output: { type: "json", value: refusal } };
+                    return next;
                 }),
             );
 
             return { ...entry, message: { ...entry.message, content } };
         }),
     );
+
+    const withheldCall = (part: unknown): Rule | undefined => {
+        const { toolCallId } = (part ?? {}) as SavedPart;
+
+        return ruleOf(part, "tool-call") && toolCallId !== undefined ? withheld.get(toolCallId) : undefined;
+    };
+
+    return replaced.map((entry) => {
+        if (contentOf(entry).every((part) => withheldCall(part) === undefined)) {
+            return entry;
+        }
+
+        const content = contentOf(entry).map((part) => {
+            const rule = withheldCall(part);
+
+            return rule ? { ...(part as SavedPart), input: rule.input((part as SavedPart).input) } : part;
+        });
+
+        return { ...entry, message: { ...entry.message, content } };
+    });
 };

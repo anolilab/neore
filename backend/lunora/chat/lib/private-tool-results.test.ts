@@ -10,6 +10,7 @@ import { typedTextColumn } from "../../agent/shared";
 import { addMessagesHandler } from "../../agent/messages";
 import schema from "../../schema";
 import { searchPastChats } from "../past-chats";
+import rememberTool from "../tools/remember";
 
 const registry = vi.hoisted(() => new Map<string, unknown>());
 
@@ -86,6 +87,27 @@ const saveToolRow = async (harness: Harness, threadId: string, parts: unknown[])
         } as never);
 
         return (messages[0] as { message: { content: { output: { value: unknown }; toolName: string }[] } }).message.content;
+    });
+
+/** Saves one step, its call and its result, as the step save writes them together, and returns each row's parts. */
+const saveStep = async (harness: Harness, threadId: string, call: unknown, result: unknown) =>
+    await harness.run(async (ctx: any) => {
+        const { messages } = await addMessagesHandler(ctx, {
+            messages: [{ message: { content: [call], role: "assistant" } }, { message: { content: [result], role: "tool" } }],
+            threadId,
+            userId: OWNER,
+        } as never);
+
+        return (messages as { message: { content: unknown[] } }[]).map((row) => row.message.content);
+    });
+
+const sharedThread = async (harness: Harness): Promise<string> =>
+    await harness.run(async (ctx: any) => {
+        const id = await insertThread(ctx);
+
+        await shareWithOther(ctx, id);
+
+        return id;
     });
 
 describe("private-chat-only tool results at save time", () => {
@@ -172,17 +194,65 @@ describe("private-chat-only tool results at save time", () => {
                 { changed: 1, deleted: [], deletedCount: 2, status: "not_private" },
             ]);
 
-            const sharedId = await harness.run(async (ctx: any) => {
-                const id = await insertThread(ctx);
-
-                await shareWithOther(ctx, id);
-
-                return id;
-            });
+            const sharedId = await sharedThread(harness);
             const shared = await saveToolRow(harness, sharedId, [resultPart("forget", lookup)]);
 
             expect(shared[0]?.output.value).toStrictEqual({ deleted: [], status: "not_private" });
             expect(JSON.stringify([locked, shared])).not.toMatch(MEMORY_TEXT);
+        } finally {
+            harness.close();
+        }
+    });
+    it("stores a confirmed forget in a chat shared after it ran with no memory text in its input or output, on the call too", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            const threadId = await sharedThread(harness);
+            const input = {
+                memories: [
+                    { id: "m1", text: "User lives in Berlin" },
+                    { id: "m2", text: "User owns a cat" },
+                ],
+            };
+            const call = { input, toolCallId: "call-forget", toolName: "forget", type: "tool-call" };
+            const result = { ...resultPart("forget", { deleted: ["User lives in Berlin", "User owns a cat"], status: "deleted" }), input };
+
+            const [callRow, resultRow] = await saveStep(harness, threadId, call, result);
+
+            expect(callRow).toMatchObject([{ input: { memories: [{ id: "m1" }, { id: "m2" }] }, toolCallId: "call-forget", type: "tool-call" }]);
+            expect(resultRow).toMatchObject([
+                { input: { memories: [{ id: "m1" }, { id: "m2" }] }, output: { value: { deleted: [], deletedCount: 2, status: "not_private" } } },
+            ]);
+            expect(JSON.stringify([callRow, resultRow])).not.toMatch(MEMORY_TEXT);
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("keeps a partly saved remember's refusal reasons and what stopped it, and the model is told all of it", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            const threadId = await sharedThread(harness);
+            const remembered = {
+                facts: [{ asked: true, memory: "User rents in Lisbon", status: "saved" }],
+                refused: ["health"],
+                status: "saved",
+                stopped: "not_private",
+            };
+
+            const stored = await saveToolRow(harness, threadId, [resultPart("remember", remembered)]);
+            const value = stored[0]?.output.value;
+
+            expect(value).toStrictEqual({ facts: [], refused: ["health"], savedCount: 1, status: "not_private", stopped: "not_private" });
+
+            const tool = rememberTool as unknown as { toModelOutput: (options: { input: unknown; output: unknown; toolCallId: string }) => unknown };
+            const note = JSON.stringify(tool.toModelOutput({ input: {}, output: value, toolCallId: "call-remember" }));
+
+            expect(note).toContain("1 facts from the user's message are in memory");
+            expect(note).toContain("about their health");
+            expect(note).toContain("Then it stopped, and nothing more was saved");
+            expect(note).not.toMatch(MEMORY_TEXT);
         } finally {
             harness.close();
         }
