@@ -93,7 +93,8 @@ const redactIdentifiers = (text: string): string =>
  * never keeps.
  */
 export const scrubLearnedText = (text: string, max: number): string | null => {
-    const secretsRedacted = redactMemoryText(text.replaceAll(INVISIBLE_RE, "").replaceAll(CONTROL_RE, "").trim());
+    // Well-formed first: a lone surrogate would be stored as an escape six bytes long, and it is no character anyone wrote.
+    const secretsRedacted = redactMemoryText(text.toWellFormed().replaceAll(INVISIBLE_RE, "").replaceAll(CONTROL_RE, "").trim());
     const redacted = secretsRedacted === null ? null : redactIdentifiers(secretsRedacted);
 
     if (redacted === null || redacted.replaceAll(REDACTED, "").trim() === "" || mentionsHealth(redacted)) {

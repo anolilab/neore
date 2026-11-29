@@ -66,8 +66,9 @@ describe("storeLearnedSkillsExport", () => {
 
 describe("the stored section's size", () => {
     it("holds every procedure the caps allow at their longest fields, in characters JSON writes longest", () => {
-        // A character of three UTF-8 bytes in every place, after the scrub, at every field's limit: the worst a row can be.
-        const field = (max: number): string => scrubLearnedText("\u{20AC}".repeat(max), max) ?? "";
+        // A character of four UTF-8 bytes in every place (one code point, two UTF-16 units), after the scrub, at every field's
+        // limit: the worst a row can be.
+        const field = (max: number): string => scrubLearnedText("\u{1F680}".repeat(max), max) ?? "";
         const row = {
             _creationTime: 1,
             _id: "x".repeat(32),
@@ -90,7 +91,12 @@ describe("the stored section's size", () => {
         expect(new TextEncoder().encode(JSON.stringify(rows)).length).toBeLessThan(LEARNED_SKILLS_EXPORT_MAX_BYTES);
     });
 
-    it("never stores a control character, which JSON would write in six bytes", () => {
+    it("never stores a control character or a lone surrogate, which JSON would write in six bytes", () => {
         expect(scrubLearnedText("Run\u{1}\u{1} the tests\n\tthen push", 200)).toBe("Run the tests\n\tthen push");
+
+        const lone = scrubLearnedText("Run the tests \u{D800} then push", 200) ?? "";
+
+        expect(lone.isWellFormed()).toBe(true);
+        expect(JSON.stringify(lone)).not.toContain(String.raw`\u`);
     });
 });
