@@ -20,6 +20,8 @@ import {
     beginMergeRun,
     canonicalValue,
     deleteShardRows,
+    DIGEST_SOURCE_BYTES_PER_PAGE,
+    DIGEST_SOURCE_LOOKUPS_PER_PAGE,
     dropImportMarkersPage,
     dropRowsGoneFromGuest,
     drainTakenBackThread,
@@ -634,6 +636,8 @@ describe("shardLocalTables", () => {
         expect(tables).not.toContain("prompts");
         expect(tables).not.toContain("rateLimits");
         expect(tables).not.toContain("cronRuns");
+        // A guest digest is checked against the memories already copied (`withoutGoneMemories`).
+        expect(tables.indexOf("memories")).toBeLessThan(tables.indexOf("memoryDigests"));
     });
 });
 
@@ -6441,9 +6445,10 @@ describe("guest merge: memories the account deleted or retired while the merge c
         expect(await harness.run(async (context: any) => await context.db.get("memoryDigests", digestId))).toBeNull();
     });
 
-    it("copies a guest digest after the memories without the entries of rows it did not copy, and keeps the others' summaries", async () => {
+    it("copies a guest digest after the memories without the entries of rows it did not copy, and keeps only the summaries not written from one", async () => {
         const [keptId, olderId, newerId] = await freshIds(3);
-        const digest = (id: string, learned: string[], summary: string): Row => {
+        // `sources` `null`: a digest saved before its sources were stored.
+        const digest = (id: string, learned: string[], summary: string, sources: string[] | null = learned): Row => {
             return {
                 _id: id,
                 createdAt: 1,
@@ -6451,15 +6456,16 @@ describe("guest merge: memories the account deleted or retired while the merge c
                     return { memory: `fact ${memoryId}`, memoryId, type: "preference" };
                 }),
                 localDay: "2026-11-28",
+                ...(sources !== null && { sourceIds: sources }),
                 stats: { contradictionsResolved: 0, decayed: 0, merged: 0, newMemories: 1, promoted: 0, retired: 0 },
                 summary,
                 userId: "guest",
             };
         };
-        const [quotingId, otherId] = await harness.run(async (context: any) => {
+        const [quotingId, otherId, mergedId, legacyId] = await harness.run(async (context: any) => {
             const made: string[] = [];
 
-            for (let index = 0; index < 2; index += 1) {
+            for (let index = 0; index < 4; index += 1) {
                 made.push(await context.db.insert("memoryDigests", digest("x", [], "x") as never));
             }
 
@@ -6477,27 +6483,177 @@ describe("guest merge: memories the account deleted or retired while the merge c
         // The skip's cleanup record is armed at once, so it runs before the digests arrive.
         await drainCleanups();
 
-        const digests = [digest(quotingId!, [olderId!, keptId!], `Learned fact ${olderId}.`), digest(otherId!, [keptId!], "Learned a kept fact.")];
+        const digests = [
+            digest(quotingId!, [olderId!, keptId!], `Learned fact ${olderId}.`),
+            digest(otherId!, [keptId!], "Learned a kept fact."),
+            // Quotes the older version it does not list: a merge put it in the summary.
+            digest(mergedId!, [keptId!], `Merged fact ${olderId}.`, [keptId!, olderId!]),
+            digest(legacyId!, [keptId!], "Learned a kept fact, long ago.", null),
+        ];
         const copy = (await harness.run(async (context: any) => await asLeaseHolder(context, importShardRows, { rows: digests, table: "memoryDigests" }))) as {
             imported: number;
         };
 
         await drainCleanups();
 
-        const [quoting, other] = await harness.run(
-            async (context: any) => await Promise.all([context.db.get("memoryDigests", quotingId), context.db.get("memoryDigests", otherId)]),
+        const [quoting, other, merged, legacy] = await harness.run(
+            async (context: any) => await Promise.all([quotingId, otherId, mergedId, legacyId].map((id) => context.db.get("memoryDigests", id))),
         );
 
-        expect(copy.imported).toBe(2);
+        expect(copy.imported).toBe(4);
         expect(quoting.learned.map((entry: { memoryId: string }) => entry.memoryId)).toStrictEqual([keptId]);
         expect(quoting.summary).toBe("");
         expect(other.summary).toBe("Learned a kept fact.");
+        // Copied with its sources, so a later delete on the account still knows what it quotes.
+        expect(other.sourceIds).toStrictEqual([keptId]);
+        expect(merged.learned.map((entry: { memoryId: string }) => entry.memoryId)).toStrictEqual([keptId]);
+        expect(merged.summary).toBe("");
+        // No sources to go by: a guest digest saved without them is always copied without its summary.
+        expect(legacy.summary).toBe("");
     });
 
-    it("drops the summary only of an account digest that lists a removed row, through every step of the cleanup", async () => {
+    /** A guest digest of no learned entries; `sourceIds` absent is one saved before sources were stored. */
+    const sourcedDigest = (id: string, sourceIds: string[] | undefined, summary: string): Row => {
+        return {
+            _id: id,
+            createdAt: 1,
+            learned: [],
+            localDay: "2026-11-28",
+            ...(sourceIds !== undefined && { sourceIds }),
+            stats: { contradictionsResolved: 0, decayed: 0, merged: 0, newMemories: 1, promoted: 0, retired: 0 },
+            summary,
+            userId: "guest",
+        };
+    };
+    /** Ids for guest digests this shard does not hold yet. */
+    const freshDigestIds = async (count: number): Promise<string[]> =>
+        await harness.run(async (context: any) => {
+            const made: string[] = [];
+
+            for (let index = 0; index < count; index += 1) {
+                made.push(await context.db.insert("memoryDigests", sourcedDigest("x", [], "x") as never));
+            }
+
+            for (const id of made) {
+                await context.db.delete("memoryDigests", id);
+            }
+
+            return made;
+        });
+    /** Imports one page of digests, recording every memory the import reads; resolves the summaries as copied. */
+    const importDigestsReading = async (rows: Row[]): Promise<{ reads: string[]; summaries: string[] }> => {
+        const reads: string[] = [];
+
+        await harness.run(async (context: any) => {
+            const db = new Proxy(context.db, {
+                get: (target, key) =>
+                    key === "get"
+                        ? async (table: string, id: string) => {
+                              if (table === "memories") {
+                                  reads.push(id);
+                              }
+
+                              return await target.get(table, id);
+                          }
+                        : Reflect.get(target, key),
+            });
+
+            const { generation } = (await context.runMutation(acquireMergeLease, { from: "guest", to: "user" })) as { generation: number };
+
+            // The handler itself, so it reads through the proxy (`runMutation` would hand it a context of its own).
+            return await (importShardRows as any).handler(Object.create(context, { db: { value: db } }), {
+                from: "guest",
+                generation,
+                rows,
+                table: "memoryDigests",
+                to: "user",
+            });
+        });
+
+        const copied = await harness.run(async (context: any) => await Promise.all(rows.map((row) => context.db.get("memoryDigests", row._id))));
+
+        return { reads, summaries: copied.map((row: { summary: string }) => row.summary) };
+    };
+
+    it("reads at most a capped number of sources for a page of guest digests, and drops the summaries it could not check", async () => {
+        const [keptId, laterId] = await freshIds(2);
+        // Not on this shard: one more than the page has reads left for once the first digest read its one source.
+        const absent = await freshIds(DIGEST_SOURCE_LOOKUPS_PER_PAGE);
+        const ids = await freshDigestIds(6);
+
+        await importMemories([guest(keptId!), guest(laterId!)]);
+
+        const { reads, summaries } = await importDigestsReading([
+            // No sources to check: it charges nothing.
+            sourcedDigest(ids[0]!, undefined, "Learned a fact, long ago."),
+            sourcedDigest(ids[1]!, [keptId!], "Learned a kept fact."),
+            // More than the page has left: unread, and it charges nothing either.
+            sourcedDigest(ids[2]!, absent, "Learned many facts."),
+            // Exactly what is left: read, and gone.
+            sourcedDigest(ids[3]!, absent.slice(1), "Learned most of the facts."),
+            // Its source is here, but the page has no reads left: the summary cannot be checked.
+            sourcedDigest(ids[4]!, [laterId!], "Learned a later fact."),
+            // Already read: no read needed.
+            sourcedDigest(ids[5]!, [keptId!], "Learned the kept fact again."),
+        ]);
+
+        expect(summaries).toStrictEqual(["", "Learned a kept fact.", "", "", "", "Learned the kept fact again."]);
+        expect(reads.filter((id) => id === laterId || id === absent[0])).toStrictEqual([]);
+        expect(reads).toHaveLength(DIGEST_SOURCE_LOOKUPS_PER_PAGE);
+    });
+
+    it("reads each memory once a page, however many digests or entries name it, and charges only the reads", async () => {
+        const [keptId, laterId] = await freshIds(2);
+        // Not on this shard: exactly what the page has left once the first digest read its one new source.
+        const absent = await freshIds(DIGEST_SOURCE_LOOKUPS_PER_PAGE - 1);
+        const [first, second, third] = await freshDigestIds(3);
+
+        await importMemories([guest(keptId!), guest(laterId!)]);
+
+        const { reads, summaries } = await importDigestsReading([
+            // The learned entry reads `keptId`, which the list names again; it names `laterId` twice: one source read in all.
+            {
+                ...sourcedDigest(first!, [keptId!, laterId!, laterId!, keptId!], "Learned two facts."),
+                learned: [{ memory: `fact ${keptId}`, memoryId: keptId, type: "preference" }],
+            },
+            sourcedDigest(second!, absent, "Learned many facts."),
+            sourcedDigest(third!, [laterId!, keptId!], "Learned them again."),
+        ]);
+
+        expect(summaries).toStrictEqual(["Learned two facts.", "", "Learned them again."]);
+        // Every id read once, the absent ones included: the first digest was charged one read, not four.
+        expect(reads).toHaveLength(absent.length + 2);
+        expect(new Set(reads)).toStrictEqual(new Set([keptId, laterId, ...absent]));
+    });
+
+    it("stops reading sources once a page has read its byte budget, and drops the summaries it could not check", async () => {
+        const large = await freshIds(3);
+        const [smallId] = await freshIds(1);
+        const [first, second] = await freshDigestIds(2);
+        // Three rows of more than a third of the budget each: the third read passes it, by no more than one row.
+        const text = "x".repeat(Math.ceil(DIGEST_SOURCE_BYTES_PER_PAGE / 3) + 1);
+
+        await importMemories(
+            large.map((id) => {
+                return { ...guest(id), memory: text };
+            }),
+        );
+        await importMemories([guest(smallId!)]);
+
+        const { reads, summaries } = await importDigestsReading([
+            sourcedDigest(first!, large, "Learned three long facts."),
+            sourcedDigest(second!, [smallId!], "Learned a short fact."),
+        ]);
+
+        expect(summaries).toStrictEqual(["Learned three long facts.", ""]);
+        expect(reads).not.toContain(smallId);
+    });
+
+    it("drops the summary only of an account digest written from a removed row, through every step of the cleanup", async () => {
         const OLDER = 150;
         const [rootId, skippedId, ...olderIds] = await freshIds(OLDER + 2);
-        const accountDigest = async (learned: string[], summary: string) =>
+        // `sources` `null`: a digest saved before its sources were stored.
+        const accountDigest = async (learned: string[], summary: string, sources: string[] | null = learned) =>
             (await harness.run(
                 async (context: any) =>
                     await context.db.insert("memoryDigests", {
@@ -6506,6 +6662,7 @@ describe("guest merge: memories the account deleted or retired while the merge c
                             return { memory: `fact ${memoryId}`, memoryId, type: "preference" };
                         }),
                         localDay: "2026-11-28",
+                        ...(sources !== null && { sourceIds: sources }),
                         stats: { contradictionsResolved: 0, decayed: 0, merged: 0, newMemories: 1, promoted: 0, retired: 0 },
                         summary,
                         userId: "user",
@@ -6520,18 +6677,25 @@ describe("guest merge: memories the account deleted or retired while the merge c
 
         const unrelated = await accountDigest([], "Learned that you like hiking.");
         const listing = await accountDigest([olderIds.at(-1)!, rootId!], "Learned an older fact.");
+        // Quotes a copied older version, one the last step removes, without listing it.
+        const quoting = await accountDigest([rootId!], "Merged an older fact.", [rootId!, olderIds.at(-1)!]);
+        const legacy = await accountDigest([rootId!], "Learned a fact, long ago.", null);
 
         await importMemories([guest(skippedId!, rootId)]);
         await drainCleanups();
 
-        const [kept, cleaned] = await harness.run(
-            async (context: any) => await Promise.all([context.db.get("memoryDigests", unrelated), context.db.get("memoryDigests", listing)]),
+        const [kept, cleaned, quoted, failedClosed] = await harness.run(
+            async (context: any) => await Promise.all([unrelated, listing, quoting, legacy].map((id) => context.db.get("memoryDigests", id))),
         );
 
         expect(await existing("memories", olderIds)).toBe(0);
         expect(kept.summary).toBe("Learned that you like hiking.");
         expect(cleaned.learned.map((entry: { memoryId: string }) => entry.memoryId)).toStrictEqual([rootId]);
         expect(cleaned.summary).toBe("");
+        expect(quoted.learned.map((entry: { memoryId: string }) => entry.memoryId)).toStrictEqual([rootId]);
+        expect(quoted.summary).toBe("");
+        // No sources to go by: it fails closed.
+        expect(failedClosed.summary).toBe("");
     });
 
     it("does not copy a guest digest whose every entry names a memory not on the new shard", async () => {

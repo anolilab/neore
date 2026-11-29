@@ -1870,7 +1870,9 @@ export const schema = defineSchema({
         // `digests`: the deleted memories' ids. `chain`, from a guest merge: the rows it did not copy, taken out of the digests too.
         ids: v.optional(v.array(v.string())),
         kind: v.union(v.literal("vector"), v.literal("chain"), v.literal("digests")),
-        // `chain` and `digests` from a guest merge: only a digest that lists a removed row loses its summary (a delete drops every one).
+        // @deprecated, unused: nothing writes or reads it (every walk prunes digests by one rule). It stays because stored cleanup
+        // records may still hold it, and `prepare:deploy` blocks dropping the column as a breaking change; it can go once no
+        // record holds it (a record is deleted when its walk ends).
         listedOnly: v.optional(v.boolean()),
         memoryId: v.optional(v.string()),
         // `chain` and `digests`: when the delete began, kept through every continuation. The walks over the user's digests read
@@ -1891,6 +1893,10 @@ export const schema = defineSchema({
         learned: v.array(v.object({ memory: v.string(), memoryId: v.string(), type: v.string() })),
         // Local calendar day (`YYYY-MM-DD`, the user's timezone) the digest covers.
         localDay: v.string(),
+        // The memories the summary was written from (the prompt's share of the day's, merge members, promotion sources). A delete
+        // of one drops the summary. Absent on a digest saved before it was stored, or with more than a save checks: such a
+        // summary goes on any delete of the user's memories.
+        sourceIds: v.optional(v.array(v.string())),
         stats: v.object({
             contradictionsResolved: v.number(),
             decayed: v.number(),

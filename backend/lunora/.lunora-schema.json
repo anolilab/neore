@@ -12127,6 +12127,18 @@
           "optional": false,
           "unique": false
         },
+        "sourceIds": {
+          "kind": "array",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "of": {
+            "kind": "string",
+            "nullable": false,
+            "optional": false,
+            "unique": false
+          }
+        },
         "stats": {
           "kind": "object",
           "nullable": false,

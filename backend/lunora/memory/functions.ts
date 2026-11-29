@@ -27,7 +27,7 @@ import {
 import { botOwnerRows } from "./bot-owner";
 import { type MemoryEvidence, newestEvidence, vMemoryEvidence } from "./evidence";
 import { logRedaction, redactMemoryText } from "./redact";
-import { DROPPED_DIGEST_SUMMARY, localDayOf, recentlyRestored } from "./reflection-logic";
+import { digestAfterRemoval, localDayOf, recentlyRestored } from "./reflection-logic";
 import { byNewest, isUsableOn, KEYWORD_LOOKUP_LIMIT, keywordLookupOf, lookupSearchesOf, mergeScopeWindows, scopesOf } from "./retrieve-ranking";
 import type { MemoryRetiredReason } from "./retired";
 import { hiddenRetiredRow } from "./retired-row";
@@ -842,24 +842,31 @@ const removeMemoryRow = async (ctx: MutationCtx, row: Doc<"memories">, userId: s
     }
 };
 
+/** Writes what {@link digestAfterRemoval} decided for one digest: nothing, a delete, or its pruned entries and summary. */
+const pruneDigest = async (ctx: Pick<MutationCtx, "db">, digest: Doc<"memoryDigests">, removed: ReadonlySet<string>): Promise<void> => {
+    const next = digestAfterRemoval(digest, removed);
+
+    if (next === "delete") {
+        await ctx.db.delete("memoryDigests", digest._id);
+    } else if (next !== "keep") {
+        await ctx.db.patch("memoryDigests", digest._id, next);
+    }
+};
+
 /**
- * Takes the deleted memories out of one page ({@link DIGEST_PAGE}) of the user's reflection digests, from `cursor` on.
- * An entry of a deleted id goes; a digest whose entries all went is removed, one that still has others keeps them (and
- * its other fields), without its summary.
- *
- * A digest's summary is model-written text with no pointer to the memories it drew on, so a deleted memory's wording can
- * sit in it with or without an entry in `learned` (a merge or a promotion puts rows in it that the list never names).
- * Nor can a creation time bound which digests could have quoted a row: a guest merge re-creates its rows. So every
- * digest of the user loses its summary ({@link DROPPED_DIGEST_SUMMARY}); nothing is regenerated here, and the digest's
- * other fields stay. Resolves the cursor of the next page, or `null` when the user's digests are all done. The cursor
- * orders rows by `createdAt` and then by their own id, so any number of digests sharing a `createdAt` is walked once; the
- * walk ends at `startedAt`, when the delete began, so a digest saved after it (which `saveMemoryDigest` checked) is left alone.
+ * Takes the deleted memories out of one page ({@link DIGEST_PAGE}) of the user's reflection digests, from `cursor` on, by
+ * {@link digestAfterRemoval}: an entry of a deleted id goes, a digest whose entries all went is removed, and the summary goes
+ * when it was written from a deleted memory (`sourceIds`) or lost an entry. A digest saved before its sources were stored
+ * loses its summary on any delete. Nothing is regenerated here, and the digest's other fields stay. Resolves the cursor of
+ * the next page, or `null` when the user's digests are all done. The cursor orders rows by `createdAt` and then by their
+ * own id, so any number of digests sharing a `createdAt` is walked once; the walk ends at `startedAt`, when the delete
+ * began, so a digest saved after it (which `saveMemoryDigest` checked) is left to {@link removeFromLaterDigests}.
  */
 const removeFromDigests = async (
     ctx: Pick<MutationCtx, "db">,
     userId: string,
     ids: ReadonlySet<string>,
-    walk: { cursor: string | null; listedOnly?: boolean; startedAt: number },
+    walk: { cursor: string | null; startedAt: number },
 ): Promise<string | null> => {
     const { continueCursor, isDone, page } = await ctx.db
         .query("memoryDigests")
@@ -867,21 +874,7 @@ const removeFromDigests = async (
         .paginate({ cursor: walk.cursor, numItems: DIGEST_PAGE });
 
     for (const digest of page) {
-        const learned = digest.learned.filter((entry) => !ids.has(entry.memoryId));
-
-        if (learned.length === 0 && digest.learned.length > 0) {
-            await ctx.db.delete("memoryDigests", digest._id);
-
-            continue;
-        }
-
-        const listed = learned.length !== digest.learned.length;
-        // `listedOnly`: rows a guest merge removed, which only a digest that lists them can quote.
-        const hasSummary = digest.summary !== DROPPED_DIGEST_SUMMARY && walk.listedOnly !== true;
-
-        if (listed || hasSummary) {
-            await ctx.db.patch("memoryDigests", digest._id, { learned, summary: DROPPED_DIGEST_SUMMARY });
-        }
+        await pruneDigest(ctx, digest, ids);
     }
 
     return isDone ? null : continueCursor;
@@ -889,10 +882,9 @@ const removeFromDigests = async (
 
 /**
  * Takes the deleted memories out of the digests saved since a long delete began (after `startedAt`), which
- * {@link removeFromDigests} leaves alone. Reflection can save one mid-chain from a row a later step deletes:
- * `saveMemoryDigest` accepted the entry while that row still stood. Only a digest that listed one of `ids` changes;
- * it loses the entry and its summary, or goes whole when no entry is left. The read is one page: digests saved
- * within a few minutes stay far below it, as the reflection keeps only its newest digests.
+ * {@link removeFromDigests} leaves alone, by the same rule. Reflection can save one mid-chain from a row a later step
+ * deletes: `saveMemoryDigest` accepted it while that row still stood. The read is one page: digests saved within a few
+ * minutes stay far below it, as the reflection keeps only its newest digests.
  */
 const removeFromLaterDigests = async (ctx: Pick<MutationCtx, "db">, userId: string, ids: ReadonlySet<string>, startedAt: number): Promise<void> => {
     const later = await ctx.db
@@ -901,15 +893,7 @@ const removeFromLaterDigests = async (ctx: Pick<MutationCtx, "db">, userId: stri
         .take(DIGEST_PAGE);
 
     for (const digest of later) {
-        const learned = digest.learned.filter((entry) => !ids.has(entry.memoryId));
-
-        if (learned.length === digest.learned.length) {
-            continue;
-        }
-
-        await (learned.length === 0
-            ? ctx.db.delete("memoryDigests", digest._id)
-            : ctx.db.patch("memoryDigests", digest._id, { learned, summary: DROPPED_DIGEST_SUMMARY }));
+        await pruneDigest(ctx, digest, ids);
     }
 };
 
@@ -933,7 +917,6 @@ const eraseOlderVersions = async (
     deleted: ReadonlyArray<string>,
     cleanupId: Id<"memoryCleanups"> | undefined,
     startedAt: number,
-    listedOnly?: boolean,
 ): Promise<{ cleanupId: Id<"memoryCleanups"> | null; olderVersions: number }> => {
     const removed = new Set<string>(deleted);
     const pending: Id<"memories">[] = [];
@@ -976,7 +959,7 @@ const eraseOlderVersions = async (
     }
 
     // A step that removed nothing (the rest of a walk that ended) has nothing to take out of the digests.
-    const digestsCursor = removed.size > 0 ? await removeFromDigests(ctx, userId, removed, { cursor: null, listedOnly, startedAt }) : null;
+    const digestsCursor = removed.size > 0 ? await removeFromDigests(ctx, userId, removed, { cursor: null, startedAt }) : null;
 
     // A follow-up step: a digest saved since the delete began may list a row this step removed.
     if (cleanupId && removed.size > 0) {
@@ -991,7 +974,6 @@ const eraseOlderVersions = async (
             dueAt,
             ids: [...removed],
             kind: "digests",
-            ...(listedOnly === true && { listedOnly }),
             startedAt,
             userId,
         });
@@ -1051,7 +1033,7 @@ export const stepMemoryCleanup = internalMutation
 
         if (row.kind === "chain") {
             // `ids`: rows a merge never copied, gone already, whose entries the digests still lose.
-            const next = await eraseOlderVersions(ctx, row.userId, row.frontier ?? [], row.ids ?? [], row._id, row.startedAt ?? ctx.now, row.listedOnly);
+            const next = await eraseOlderVersions(ctx, row.userId, row.frontier ?? [], row.ids ?? [], row._id, row.startedAt ?? ctx.now);
 
             return { again: next.cleanupId !== null, failed: false, userId: row.userId };
         }
@@ -1059,7 +1041,6 @@ export const stepMemoryCleanup = internalMutation
         if (row.kind === "digests") {
             const next = await removeFromDigests(ctx, row.userId, new Set(row.ids), {
                 cursor: row.cursor ?? null,
-                listedOnly: row.listedOnly,
                 startedAt: row.startedAt ?? ctx.now,
             });
 
@@ -1211,8 +1192,8 @@ export const deleteMemoryRows = async (context: MutationCtx, rows: ReadonlyArray
  * For a guest merge's import page (`lib/account-merge.ts`): records the cleanup its memory rows leave, as cheap rows in
  * its own write, so a page of any size commits and the cleanup jobs do the work in writes of their own.
  * - `uncopied`: older versions of a memory the account deleted meanwhile, which the merge does not copy. One chain record
- *   walks the rows already copied that point at them, and takes them and their ids out of the digests (`ids`, once);
- *   only a digest that lists one loses its summary (`listedOnly`).
+ *   walks the rows already copied that point at them, and takes them and their ids out of the digests (`ids`, once), by
+ *   the rule every delete uses (`digestAfterRemoval`).
  * - `vectors`: vectors copied in that no row keeps: an uncopied row's, or a retired row's, which a retirement drops.
  *   Recorded as vector deletes, due now; the housekeeping tick arms them in batches.
  */
@@ -1239,7 +1220,6 @@ export const recordMergedMemoryCleanups = async (
             frontier: ids as Id<"memories">[],
             ids,
             kind: "chain",
-            listedOnly: true,
             startedAt: ctx.now,
             userId,
         });

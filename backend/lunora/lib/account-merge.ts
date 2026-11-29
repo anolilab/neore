@@ -103,7 +103,7 @@ import { patchRow } from "./patch";
 import { deleteShardRoute, setShardRoute } from "./shard-routes";
 import { SEARCH_INTERNAL_FIELDS } from "../agent/thread-search-plan";
 import { countUserTurns } from "../agent/thread-search-triggers";
-import { DROPPED_DIGEST_SUMMARY } from "../memory/reflection-logic";
+import { digestAfterRemoval, type DigestSources } from "../memory/reflection-logic";
 import { copyMergedRunWebhooks } from "../run-webhooks/table-writes";
 import { copyMergedMcpEvents, deleteMcpEventsOfThread, storedThreadOf } from "../public-api/events-log";
 import { runAfterOnShard } from "./shard-scheduler";
@@ -1427,26 +1427,86 @@ const stoppedForErasure = async (ctx: Pick<MutationCtx, "db">, from: string, to:
 };
 
 /**
- * A guest digest without its entries for memories this shard does not hold: the account deleted them, or the merge did not
- * copy them (an older version of a deleted memory). The memories are copied before the digests, so by now each one is here or
- * gone, and a repeat of the page leaves the same entries out. A digest that lost one loses its summary, which may quote it;
- * one that lost them all is `null`, not copied, as a delete removes a digest whose entries all went.
+ * Source memories one import page of digests may read to check their `sourceIds`, and the bytes of them it may read: a page
+ * of 100 digests could name 200 sources each, and a memory read counts its whole document against the write's read limit.
+ * Nothing caps a memory's text but the row size limit, so the bytes are counted as the rows come back (as
+ * {@link withinClearBytes} counts them): a page reads at most the byte budget and one row past it. The learned entries are
+ * always checked (at most 10 a digest); past either cap a digest's sources go unread and its summary is dropped, as for one
+ * saved without them.
  */
-const withoutGoneMemories = async (ctx: Pick<MutationCtx, "db">, digest: Record<string, unknown>): Promise<Record<string, unknown> | null> => {
-    const learned = (digest["learned"] as { memoryId: string }[] | undefined) ?? [];
-    const kept: typeof learned = [];
+export const DIGEST_SOURCE_LOOKUPS_PER_PAGE = 500;
+export const DIGEST_SOURCE_BYTES_PER_PAGE = 8 * 1024 * 1024;
 
-    for (const entry of learned) {
-        if ((await ctx.db.get("memories", entry.memoryId as Id<"memories">)) !== null) {
-            kept.push(entry);
+/** What one import page of digests knows of the memories on this shard, shared across its digests. */
+interface DigestPageLookups {
+    /** Whether each memory read so far is on this shard. */
+    present: Map<string, boolean>;
+    /** Bytes of source rows the page may still read, from {@link DIGEST_SOURCE_BYTES_PER_PAGE}. */
+    sourceBytesLeft: number;
+    /** Source reads left for the page, from {@link DIGEST_SOURCE_LOOKUPS_PER_PAGE}. */
+    sourceLookupsLeft: number;
+}
+
+/**
+ * A guest digest without its entries for memories this shard does not hold: the account deleted them, or the merge did not
+ * copy them (an older version of a deleted memory). The memories are copied before the digests (`shardLocalTables` sorts
+ * `memories` first), so by now each one is here or gone, and a repeat of the page leaves the same entries out. The rule is
+ * every delete's (`digestAfterRemoval`): the summary goes when an entry went or one of its `sourceIds` is gone. A guest
+ * digest saved before its sources were stored cannot show what its summary quotes, and the merge's own cleanup has already
+ * run by now, so it is copied without its summary; so is one whose sources the page has no reads left for. One whose
+ * entries all went is `null`, not copied. Each memory is read once a page, and only a read is charged to the caps.
+ */
+const withoutGoneMemories = async (
+    ctx: Pick<MutationCtx, "db">,
+    digest: Record<string, unknown>,
+    lookups: DigestPageLookups,
+): Promise<Record<string, unknown> | null> => {
+    const read = async (id: string): Promise<Record<string, unknown> | null> => {
+        const row = (await ctx.db.get("memories", id as Id<"memories">)) as Record<string, unknown> | null;
+
+        lookups.present.set(id, row !== null);
+
+        return row;
+    };
+    const learned = (digest["learned"] as { memoryId: string }[] | undefined) ?? [];
+    const sourceIds = digest["sourceIds"] as string[] | undefined;
+
+    for (const { memoryId } of learned) {
+        if (!lookups.present.has(memoryId)) {
+            await read(memoryId);
         }
     }
 
-    if (kept.length === learned.length) {
-        return digest;
+    // After the learned entries, so a source they read costs nothing; each id once, however often the list names it.
+    const unread = [...new Set(sourceIds)].filter((id) => !lookups.present.has(id));
+    // A digest left unchecked charges nothing, so a later one that fits is still checked.
+    let checkSources = sourceIds !== undefined && unread.length <= lookups.sourceLookupsLeft;
+    const toRead = checkSources ? unread : [];
+
+    for (const id of toRead) {
+        // Out of bytes: the rest go unread, and the summary fails closed, as for a digest saved without sources.
+        if (lookups.sourceBytesLeft <= 0) {
+            checkSources = false;
+            break;
+        }
+
+        const row = await read(id);
+
+        lookups.sourceLookupsLeft -= 1;
+        lookups.sourceBytesLeft -= row === null ? 0 : new TextEncoder().encode(canonicalValue(row)).byteLength;
     }
 
-    return kept.length === 0 ? null : { ...digest, learned: kept, summary: DROPPED_DIGEST_SUMMARY };
+    const gone = new Set(
+        [...learned.map((entry) => entry.memoryId), ...(checkSources ? (sourceIds ?? []) : [])].filter((id) => lookups.present.get(id) === false),
+    );
+    const sources: DigestSources = { learned, summary: digest["summary"] as string, ...(checkSources && sourceIds !== undefined && { sourceIds }) };
+    const next = digestAfterRemoval(sources, gone, true);
+
+    if (next === "delete") {
+        return null;
+    }
+
+    return next === "keep" ? digest : { ...digest, ...next };
 };
 
 /**
@@ -1596,6 +1656,12 @@ export const importShardRows = internalMutation
         // Memory cleanup this page leaves, recorded once after it (`recordMergedMemoryCleanups`): the work runs in writes of its own.
         const uncopiedMemories: string[] = [];
         const droppedVectors: { embeddingId: string; memoryId: string }[] = [];
+        // What the page's digests read of the memories on this shard (`withoutGoneMemories`).
+        const digestLookups: DigestPageLookups = {
+            present: new Map(),
+            sourceBytesLeft: DIGEST_SOURCE_BYTES_PER_PAGE,
+            sourceLookupsLeft: DIGEST_SOURCE_LOOKUPS_PER_PAGE,
+        };
 
         for (const row of rows) {
             const id = row._id as string;
@@ -1613,7 +1679,7 @@ export const importShardRows = internalMutation
             if (retiredVector !== undefined) {
                 reowned = Object.fromEntries(Object.entries(reowned).filter(([field]) => field !== "embeddingId"));
             } else if (args.table === "memoryDigests") {
-                filteredDigest = await withoutGoneMemories(ctx, reowned);
+                filteredDigest = await withoutGoneMemories(ctx, reowned, digestLookups);
                 reowned = filteredDigest ?? reowned;
             }
 
