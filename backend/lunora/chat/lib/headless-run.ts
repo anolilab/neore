@@ -48,6 +48,7 @@ import {
     loadModelFilterRules,
     loadUserProviderKeys,
     memoryAllowedInChat,
+    recheckMemoryEachStep,
     resolveBackupModelIds,
     resolveRunModel,
     retrieveMemoryContext,
@@ -519,6 +520,10 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
             endedThread = threadId;
             ({ thread } = await agent.continueThread(ctx, { threadId, userId }));
         }
+
+        // The first step goes on the check made above (a new thread is the user's alone); each later one, a goal round's too,
+        // checks the chat again, so a chat shared while the run goes on gets no more memory from it.
+        recheckMemoryEachStep(ctx, generateArgs, { system: system ?? agent.options.instructions, threadId, toolNames: Object.keys(runTools), userId });
 
         await options.onGenerationStart?.();
 
