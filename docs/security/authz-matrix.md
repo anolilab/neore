@@ -858,6 +858,15 @@ for a schema table that is neither policed nor listed:
   draft. An accepted ghost-text completion is `suggestion`; Restore to input and prompt history of another person's message
   in a shared chat are `collaborator`.
 
+  The owner's memories reach a run only through the internal `memory_retrieve.retrieveRelevantMemories`, and only in a
+  chat that is the run's user's alone (`chat_memory_chat.getMemoryChatRefusal`, over `pastChatsRefusal`: grants read on
+  the primary; a shared, public, group or messenger chat, a collaborator's turn in the owner's chat and a sub-agent's or
+  worker's chat are refused, a locked chat is not). The memory block of the system prompt (`loadRunContext`, a headless
+  run continuing a thread; a headless run on a new thread, the owner's alone, is not checked) is retrieved only after that check, once per run, and a failed check retrieves none. The
+  `searchMemory` tool refuses by the same check (`unavailable`), and the step save checks the chat again for its result
+  (`BUILTIN_TOOLS_PRIVATE_CHAT_ONLY`), storing the refusal and an empty query once the chat was shared. `remember` and
+  `forget`, which read memory too, keep their own stricter check (`requestedChatRefusal`).
+
 ## Removed from the client surface in this audit
 
 | procedure | was | now | why |

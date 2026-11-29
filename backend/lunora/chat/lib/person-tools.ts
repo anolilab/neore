@@ -20,7 +20,7 @@ export const BUILTIN_TOOLS_NOT_HEADLESS: ReadonlySet<string> = new Set(["forget"
  * stores the tool's own refusal in its place (`private-tool-results.ts`). A new such tool joins by its name here and its
  * refusal there.
  */
-export const BUILTIN_TOOLS_PRIVATE_CHAT_ONLY = ["forget", "remember", "searchPastChats"] as const;
+export const BUILTIN_TOOLS_PRIVATE_CHAT_ONLY = ["forget", "remember", "searchMemory", "searchPastChats"] as const;
 
 /** Why a private-chat-only tool's result was withheld at save: the chat was locked, shared, or is no longer the user's alone otherwise. */
 export type WithheldReason = "locked" | "not_private" | "shared";

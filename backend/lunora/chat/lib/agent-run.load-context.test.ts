@@ -29,6 +29,8 @@ const makeCtx = (
     settings: Promise<{ projectId?: string } | null>,
     project = NOTES,
     cachedMemories?: unknown[],
+    /** What the chat check answers: `null` for a chat that is the owner's alone, a reason otherwise, an error for a failed read. */
+    memoryChat: Error | string | null = null,
 ) => {
     const runQuery = vi.fn(async (reference: unknown) => {
         switch (reference) {
@@ -40,6 +42,13 @@ const makeCtx = (
             }
             case internal.chat.functions.getThreadSettings: {
                 return await settings;
+            }
+            case internal.chat.memory_chat.getMemoryChatRefusal: {
+                if (memoryChat instanceof Error) {
+                    throw memoryChat;
+                }
+
+                return memoryChat;
             }
             case internal.lib.action_cache.get: {
                 // The memory cache misses unless a test hands it what an earlier run stored.
@@ -101,6 +110,35 @@ describe(loadRunContext, () => {
             expect(await block()).toContain("- [preference] Likes tea (2026-11-20)");
         } finally {
             vi.useRealTimers();
+        }
+    });
+
+    it("checks the chat and injects memories in a chat the check allows", async () => {
+        const { ctx, runQuery } = makeCtx(Promise.resolve({ memoryEnabled: true }), Promise.resolve(null));
+
+        const result = await loadRunContext(ctx, args);
+
+        expect(runQuery).toHaveBeenCalledWith(internal.chat.memory_chat.getMemoryChatRefusal, { now: expect.any(Number), threadId: "t1", userId: "u1" });
+        expect(result.contextParts[0]).toContain("Likes tea");
+        expect(result.retrievedMemories).toStrictEqual([{ memoryId: "m1", score: 0.9 }]);
+    });
+
+    it.each([
+        ["shared", "not_private"],
+        ["failed", new Error("shard unavailable")],
+    ])("injects no memory block and searches no memory when the chat check is %s", async (_case, memoryChat) => {
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+        const { ctx, runAction } = makeCtx(Promise.resolve({ memoryEnabled: true }), Promise.resolve(null), NOTES, undefined, memoryChat);
+
+        try {
+            const result = await loadRunContext(ctx, args);
+
+            expect(runAction).not.toHaveBeenCalledWith(internal.memory.retrieve.retrieveRelevantMemories, expect.anything());
+            expect(result.contextParts.join("\n")).not.toContain("Likes tea");
+            expect(result.retrievedMemories).toStrictEqual([]);
+            expect(result.systemContext).not.toContain("memories");
+        } finally {
+            warn.mockRestore();
         }
     });
 

@@ -47,6 +47,7 @@ import {
     LEFT_ORGANIZATION_MESSAGE,
     loadModelFilterRules,
     loadUserProviderKeys,
+    memoryAllowedInChat,
     resolveBackupModelIds,
     resolveRunModel,
     retrieveMemoryContext,
@@ -448,7 +449,11 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
             userProviderKeys,
         });
 
-        const memoryContext = readMemory && prompt ? await retrieveMemoryContext(ctx, userId, prompt, options.botId, prefs.timezone) : undefined;
+        // A new thread is the user's alone; a continued one is checked as a chat's run is (`memoryAllowedInChat`).
+        const memoryContext =
+            readMemory && prompt && (existingThreadId === undefined || (await memoryAllowedInChat(ctx, existingThreadId, userId)))
+                ? await retrieveMemoryContext(ctx, userId, prompt, options.botId, prefs.timezone)
+                : undefined;
         // A run that lists none takes the project text chosen without the list's cost, when that differs.
         const runSystem = (instructions.length === 0 && options.projectInstructions?.systemWithoutInstructions) || options.system;
         const extraParts = [runSystem, renderInstructionList(instructions), memoryContext].filter((part): part is string => !!part);

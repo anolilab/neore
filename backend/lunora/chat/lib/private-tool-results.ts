@@ -13,7 +13,7 @@ import { BUILTIN_TOOLS_PRIVATE_CHAT_ONLY, type WithheldReason } from "./person-t
 import { pastChatsRefusal, requestedChatRefusal } from "./private-chat";
 
 type PrivateTool = (typeof BUILTIN_TOOLS_PRIVATE_CHAT_ONLY)[number];
-/** The predicate a tool's own check uses: `searchPastChats`'s, or the one a requested memory change runs under. */
+/** The predicate a tool's own check uses: `searchPastChats`'s (`search_memory`'s too), or the one a requested memory change runs under. */
 type ChatCheck = "pastChats" | "requested";
 type Refusal = "background_run" | WithheldReason;
 
@@ -80,6 +80,18 @@ const RULES: Record<PrivateTool, Rule> = {
                 ...(Array.isArray(refused) && refused.length > 0 && { refused }),
                 ...(stopped !== undefined && { stopped }),
             };
+        },
+    },
+    // Under the check the tool's own refusal uses (`getMemoryChatRefusal`), so a locked chat keeps its result. A query
+    // can name what a memory says: it is stored empty.
+    searchMemory: {
+        chat: "pastChats",
+        holdsPrivateText: (output) => listed(output.memories),
+        input: () => {
+            return { query: "" };
+        },
+        refusal: (_output, why) => {
+            return { memories: [], unavailable: why };
         },
     },
     // A query can repeat words of an earlier result: it is stored empty.
