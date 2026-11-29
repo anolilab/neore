@@ -91,6 +91,8 @@ export const SaveFails: Story = {
 
         await lunoraAnswered(api.auth.functions.getAIUserPreferences);
         await userEvent.click(toggle);
+        // The toast shows once the save is answered, which a loaded runner can take longer than `findByText` waits for.
+        await lunoraAnswered(api.auth.functions.updateAIUserPreferences);
         // The save was refused, so the failure toast shows, and the switch ends where it started.
         await expect(await screen.findByText("Failed to update filter rules")).toBeInTheDocument();
         await waitFor(async () => {
@@ -109,6 +111,7 @@ export const ToggleZeroDataRetention: Story = {
         await lunoraAnswered(api.auth.functions.getAIUserPreferences);
         await lunoraIdle();
         await userEvent.click(await zdr());
+        await lunoraAnswered(api.auth.functions.updateAIUserPreferences);
         // The save went through (a refused one shows "Failed to update filter rules" instead)...
         await expect(await screen.findByText("Filter rules updated")).toBeInTheDocument();
         // ...and the stateful fixture kept it, so the switch on the page now, not the node first found, reads on.
