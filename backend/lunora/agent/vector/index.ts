@@ -7,6 +7,7 @@ import { LunoraError, v } from "lunorash/server";
 import type { Id } from "../../_generated/dataModel";
 import { type ActionCtx as ActionContext, internalMutation, internalQuery, type MutationCtx as MutationContext } from "../../_generated/server";
 import { encodeVector } from "../../embed";
+import { isAccountDeletionUnderway } from "../../gdpr/deletion-guard";
 import { mergedStream, stream } from "../../lib/streams";
 import { deleteVectorRow } from "../table-writes";
 import {
@@ -118,8 +119,17 @@ export const insertBatch = internalMutation
         ),
     })
     .output(v.from(v.array(vVectorId)))
-    .mutation(async ({ args, ctx }) =>
-        Promise.all(
+    .mutation(async ({ args, ctx }) => {
+        // A memory's vector written behind the erasure's memory steps would outlive the account: a late re-embed stores none.
+        const memoryOwners = new Set(args.vectors.flatMap(({ table, userId }) => (table === "memories" && userId ? [userId] : [])));
+
+        for (const userId of memoryOwners) {
+            if (await isAccountDeletionUnderway(ctx, userId)) {
+                throw new LunoraError("FORBIDDEN", "The account is being erased: no memory vector is stored");
+            }
+        }
+
+        return await Promise.all(
             args.vectors.map(async ({ messageId, ...vector }) => {
                 const embeddingId = await insertVector(ctx, args.vectorDimension, vector);
 
@@ -129,8 +139,8 @@ export const insertBatch = internalMutation
 
                 return embeddingId;
             }),
-        ),
-    );
+        );
+    });
 
 /** The metadata value `searchVectors` filters on — one string, the only kind of value a Vectorize filter can match. */
 export const vectorFilterKey = (model: string, table: string, scope: string): string => `${model}|${table}|${scope}`;

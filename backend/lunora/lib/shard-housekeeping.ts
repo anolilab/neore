@@ -122,6 +122,8 @@ const shardSweeps = (): ReadonlyArray<Sweep> => [
     { name: "dispatchScheduleIdeas", ref: internal.tasks.schedule_ideas.dispatchScheduleIdeas },
     // Arms a job for a memory cleanup record that is due, its own job having been lost (`memory/functions.ts`, `runMemoryCleanup`).
     { name: "sweepMemoryCleanups", ref: internal.memory.functions.sweepMemoryCleanups },
+    // Memory rows retired before a retirement dropped the row's vector lose it, once per shard (`memory/retired-vectors.ts`).
+    { name: "sweepRetiredMemoryVectors", ref: internal.memory.retired_vectors.sweepRetiredMemoryVectors },
     // A guest merge whose queued job ran out of redeliveries is queued again from its saved progress (`lib/account-merge.ts`).
     { name: "resumeStalledGuestMerges", ref: internal.lib.account_merge.resumeStalledGuestMerges },
 ];

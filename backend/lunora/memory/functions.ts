@@ -753,12 +753,21 @@ export const scheduleMemoryReembed = async (scheduler: unknown, memoryId: Id<"me
 export const reembedRewordedMemory = async (ctx: MutationCtx, memoryId: Id<"memories">, userId: string): Promise<void> => {
     const row = await ctx.db.get("memories", memoryId);
 
-    if (row?.embeddingId) {
-        await patchRow(ctx.db, "memories", row, { embeddingId: undefined });
-        await deleteMemoryVector(ctx, { embeddingId: row.embeddingId, memoryId, userId });
+    if (row) {
+        await dropMemoryVector(ctx, row, userId);
     }
 
     await scheduleMemoryReembed(ctx.scheduler, memoryId, userId);
+};
+
+/** Clears a row's vector link and deletes the vector it named, through the retrying delete; the row stays. */
+export const dropMemoryVector = async (ctx: MutationCtx, row: Doc<"memories">, userId: string): Promise<void> => {
+    if (!row.embeddingId) {
+        return;
+    }
+
+    await patchRow(ctx.db, "memories", row, { embeddingId: undefined });
+    await deleteMemoryVector(ctx, { embeddingId: row.embeddingId, memoryId: row._id, userId });
 };
 
 /**
@@ -850,7 +859,7 @@ const removeFromDigests = async (
     ctx: Pick<MutationCtx, "db">,
     userId: string,
     ids: ReadonlySet<string>,
-    walk: { cursor: string | null; startedAt: number },
+    walk: { cursor: string | null; listedOnly?: boolean; startedAt: number },
 ): Promise<string | null> => {
     const { continueCursor, isDone, page } = await ctx.db
         .query("memoryDigests")
@@ -867,7 +876,8 @@ const removeFromDigests = async (
         }
 
         const listed = learned.length !== digest.learned.length;
-        const hasSummary = digest.summary !== DROPPED_DIGEST_SUMMARY;
+        // `listedOnly`: rows a guest merge removed, which only a digest that lists them can quote.
+        const hasSummary = digest.summary !== DROPPED_DIGEST_SUMMARY && walk.listedOnly !== true;
 
         if (listed || hasSummary) {
             await ctx.db.patch("memoryDigests", digest._id, { learned, summary: DROPPED_DIGEST_SUMMARY });
@@ -875,6 +885,32 @@ const removeFromDigests = async (
     }
 
     return isDone ? null : continueCursor;
+};
+
+/**
+ * Takes the deleted memories out of the digests saved since a long delete began (after `startedAt`), which
+ * {@link removeFromDigests} leaves alone. Reflection can save one mid-chain from a row a later step deletes:
+ * `saveMemoryDigest` accepted the entry while that row still stood. Only a digest that listed one of `ids` changes;
+ * it loses the entry and its summary, or goes whole when no entry is left. The read is one page: digests saved
+ * within a few minutes stay far below it, as the reflection keeps only its newest digests.
+ */
+const removeFromLaterDigests = async (ctx: Pick<MutationCtx, "db">, userId: string, ids: ReadonlySet<string>, startedAt: number): Promise<void> => {
+    const later = await ctx.db
+        .query("memoryDigests")
+        .withIndex("by_userId_createdAt", (q) => q.eq("userId", userId).gt("createdAt", startedAt))
+        .take(DIGEST_PAGE);
+
+    for (const digest of later) {
+        const learned = digest.learned.filter((entry) => !ids.has(entry.memoryId));
+
+        if (learned.length === digest.learned.length) {
+            continue;
+        }
+
+        await (learned.length === 0
+            ? ctx.db.delete("memoryDigests", digest._id)
+            : ctx.db.patch("memoryDigests", digest._id, { learned, summary: DROPPED_DIGEST_SUMMARY }));
+    }
 };
 
 /**
@@ -897,6 +933,7 @@ const eraseOlderVersions = async (
     deleted: ReadonlyArray<string>,
     cleanupId: Id<"memoryCleanups"> | undefined,
     startedAt: number,
+    listedOnly?: boolean,
 ): Promise<{ cleanupId: Id<"memoryCleanups"> | null; olderVersions: number }> => {
     const removed = new Set<string>(deleted);
     const pending: Id<"memories">[] = [];
@@ -939,7 +976,12 @@ const eraseOlderVersions = async (
     }
 
     // A step that removed nothing (the rest of a walk that ended) has nothing to take out of the digests.
-    const digestsCursor = removed.size > 0 ? await removeFromDigests(ctx, userId, removed, { cursor: null, startedAt }) : null;
+    const digestsCursor = removed.size > 0 ? await removeFromDigests(ctx, userId, removed, { cursor: null, listedOnly, startedAt }) : null;
+
+    // A follow-up step: a digest saved since the delete began may list a row this step removed.
+    if (cleanupId && removed.size > 0) {
+        await removeFromLaterDigests(ctx, userId, removed, startedAt);
+    }
 
     if (digestsCursor !== null) {
         // More digests than one write cleans: the rest is a record of its own, which carries the ids to take out.
@@ -949,6 +991,7 @@ const eraseOlderVersions = async (
             dueAt,
             ids: [...removed],
             kind: "digests",
+            ...(listedOnly === true && { listedOnly }),
             startedAt,
             userId,
         });
@@ -974,7 +1017,8 @@ const eraseOlderVersions = async (
 
     if (cleanupId) {
         // A saved position is progress: the failures counted so far were not in a row, and the backoff is over.
-        await ctx.db.patch("memoryCleanups", cleanupId, { attempts: 0, dueAt, frontier: pending });
+        // The ids handed in as deleted were taken out of the digests by this step: a continuation does not take them out again.
+        await ctx.db.patch("memoryCleanups", cleanupId, { attempts: 0, dueAt, frontier: pending, ...(deleted.length > 0 && { ids: [] }) });
 
         return { cleanupId, olderVersions };
     }
@@ -1006,13 +1050,18 @@ export const stepMemoryCleanup = internalMutation
         }
 
         if (row.kind === "chain") {
-            const next = await eraseOlderVersions(ctx, row.userId, row.frontier ?? [], [], row._id, row.startedAt ?? ctx.now);
+            // `ids`: rows a merge never copied, gone already, whose entries the digests still lose.
+            const next = await eraseOlderVersions(ctx, row.userId, row.frontier ?? [], row.ids ?? [], row._id, row.startedAt ?? ctx.now, row.listedOnly);
 
             return { again: next.cleanupId !== null, failed: false, userId: row.userId };
         }
 
         if (row.kind === "digests") {
-            const next = await removeFromDigests(ctx, row.userId, new Set(row.ids), { cursor: row.cursor ?? null, startedAt: row.startedAt ?? ctx.now });
+            const next = await removeFromDigests(ctx, row.userId, new Set(row.ids), {
+                cursor: row.cursor ?? null,
+                listedOnly: row.listedOnly,
+                startedAt: row.startedAt ?? ctx.now,
+            });
 
             if (next === null) {
                 await ctx.db.delete("memoryCleanups", row._id);
@@ -1156,6 +1205,51 @@ export const deleteMemoryRows = async (context: MutationCtx, rows: ReadonlyArray
     }
 
     return { olderVersions };
+};
+
+/**
+ * For a guest merge's import page (`lib/account-merge.ts`): records the cleanup its memory rows leave, as cheap rows in
+ * its own write, so a page of any size commits and the cleanup jobs do the work in writes of their own.
+ * - `uncopied`: older versions of a memory the account deleted meanwhile, which the merge does not copy. One chain record
+ *   walks the rows already copied that point at them, and takes them and their ids out of the digests (`ids`, once);
+ *   only a digest that lists one loses its summary (`listedOnly`).
+ * - `vectors`: vectors copied in that no row keeps: an uncopied row's, or a retired row's, which a retirement drops.
+ *   Recorded as vector deletes, due now; the housekeeping tick arms them in batches.
+ */
+export const recordMergedMemoryCleanups = async (
+    ctx: MutationCtx,
+    userId: string,
+    { uncopied, vectors }: { uncopied: ReadonlyArray<string>; vectors: ReadonlyArray<{ embeddingId: string; memoryId: string }> },
+): Promise<void> => {
+    for (const { embeddingId, memoryId } of vectors) {
+        const [known] = await ctx.db
+            .query("memoryCleanups")
+            .withIndex("by_embeddingId", (q) => q.eq("embeddingId", embeddingId))
+            .take(1);
+
+        if (!known) {
+            await ctx.db.insert("memoryCleanups", { dueAt: ctx.now, embeddingId, kind: "vector", memoryId, userId });
+        }
+    }
+
+    if (uncopied.length > 0) {
+        const ids = [...uncopied];
+        const cleanupId = await ctx.db.insert("memoryCleanups", {
+            dueAt: ctx.now + CLEANUP_GRACE_MS,
+            frontier: ids as Id<"memories">[],
+            ids,
+            kind: "chain",
+            listedOnly: true,
+            startedAt: ctx.now,
+            userId,
+        });
+
+        await armMemoryCleanup(ctx.scheduler, cleanupId, userId, 0);
+    }
+
+    if (uncopied.length > 0 || vectors.length > 0) {
+        await wakeShardForCleanup(ctx, userId, ctx.now);
+    }
 };
 
 /** Delete a specific memory owned by the authenticated user, with its older versions and digest entries (`deleteMemoryRows`). */
@@ -2057,8 +2151,11 @@ export const linkMemoryEmbeddings = internalMutation
     })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
+        // An account being erased takes no vector: one linked behind the erasure's memory steps would outlive it.
+        const erasing = await isAccountDeletionUnderway(ctx, args.userId);
+
         for (const link of args.links) {
-            const row = await ctx.db.get("memories", link.memoryId);
+            const row = erasing ? null : await ctx.db.get("memories", link.memoryId);
 
             // A row retired while its re-embed ran takes no vector: it would only crowd the search again.
             if (row?.userId === args.userId && !row.supersededBy && row.memory === link.text) {

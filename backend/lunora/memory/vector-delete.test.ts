@@ -10,6 +10,7 @@ import type { Id } from "../_generated/dataModel";
 import { memoryLogger } from "../lib/logger";
 import schema from "../schema";
 import { deleteVectorRow } from "../agent/table-writes";
+import { insertBatch } from "../agent/vector/index";
 import { getVectorIdInfo } from "../agent/vector/tables";
 import { runAfterOnShard } from "../lib/shard-scheduler";
 import { clearMemoriesBatch, deleteMemory, linkMemoryEmbeddings, retryMemoryVectorDelete, updateMemoryInternal } from "./functions";
@@ -58,6 +59,7 @@ vi.mock("../agent/vector/tables", async (importOriginal) => {
 });
 
 const OWNER = "owner-user";
+const BEING_ERASED = /being erased/u;
 
 let harness: ReturnType<typeof lunoraTest>;
 let memoryId: Id<"memories">;
@@ -264,5 +266,64 @@ describe("re-embedding a reworded memory", () => {
         await run(async (ctx) => await ctx.runMutation(updateMemoryInternal as never, { confidence: 90, memoryId } as never));
 
         expect(await rowEmbedding()).toBe(fresh);
+    });
+});
+
+describe("a re-embed that finishes while the account is being erased", () => {
+    beforeEach(async () => {
+        vi.mocked(getVectorIdInfo).mockReset();
+        vi.mocked(deleteVectorRow).mockReset();
+        await run(
+            async (ctx) =>
+                await ctx.db.insert("gdprRequests", {
+                    requestedAt: 1,
+                    requestType: "deletion",
+                    status: "processing",
+                    userEmail: "a@example.com",
+                    userId: OWNER,
+                }),
+        );
+    });
+
+    const memoryVectors = async () => await run(async (ctx) => await ctx.db.query("embeddings_768").collect());
+
+    it("stores no new memory vector", async () => {
+        const before = await memoryVectors();
+
+        await expect(
+            run(
+                async (ctx) =>
+                    await ctx.runMutation(
+                        insertBatch as never,
+                        {
+                            vectorDimension: 768,
+                            vectors: [{ model: "m", table: "memories", userId: OWNER, vector: Array.from({ length: 768 }, (_, index) => index / 768) }],
+                        } as never,
+                    ),
+            ),
+        ).rejects.toThrow(BEING_ERASED);
+        expect(await memoryVectors()).toHaveLength(before.length);
+    });
+
+    it("links nothing and deletes the vector it carried", async () => {
+        const late = await run(
+            async (ctx) =>
+                await ctx.db.insert("embeddings_768", {
+                    model: "m",
+                    table: "memories",
+                    userId: OWNER,
+                    vector: Array.from({ length: 768 }, (_, index) => index / 768),
+                }),
+        );
+
+        await run(
+            async (ctx) =>
+                await ctx.runMutation(linkMemoryEmbeddings as never, { links: [{ embeddingId: late, memoryId, text: "likes tea" }], userId: OWNER } as never),
+        );
+
+        const row = await run(async (ctx) => await ctx.db.get("memories", memoryId));
+
+        expect(row?.embeddingId).toBe(embeddingId);
+        expect(await run(async (ctx) => await ctx.db.get("embeddings_768", late))).toBeNull();
     });
 });

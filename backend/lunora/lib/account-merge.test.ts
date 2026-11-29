@@ -4,12 +4,13 @@
  * the shards here are two in-memory maps behind a fake shard caller.
  */
 import { lunoraTest } from "@lunora/testing";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { hasEnoughTurns } from "../agent/thread-search-plan";
 import { deleteMergedGuest } from "../auth/hooks";
 import { FOLLOW_MERGE_PAGE_SIZE } from "../chat/follows/follow-writes";
 import { requireOwnCollectionId } from "../knowledge/documents-shared";
+import { deleteMemoryRows, stepMemoryCleanup } from "../memory/functions";
 import type { MergeProgress, MergeReferences, ShardCall } from "./account-merge";
 import { ORGANIZATION_RECORD_LATE_MS } from "../usage/activity-logic";
 import { reconcileOrganizationContributor } from "../usage/organization";
@@ -6311,5 +6312,304 @@ describe("a merge that stops for good", () => {
         } finally {
             harness.close();
         }
+    });
+});
+
+describe("guest merge: memories the account deleted or retired while the merge copied them", () => {
+    const vector = Array.from({ length: 768 }, (_, index) => index / 768);
+    let harness: ReturnType<typeof lunoraTest>;
+
+    /** A guest memory row; `supersededBy` makes it an older version of that row. */
+    const guest = (id: string, supersededBy?: string, embeddingId?: string): Row => {
+        return {
+            _id: id,
+            memory: `fact ${id}`,
+            type: "preference",
+            userId: "guest",
+            ...(supersededBy !== undefined && { retiredReason: "revised", supersededBy }),
+            ...(embeddingId !== undefined && { embeddingId }),
+        };
+    };
+    /** Ids for guest rows that this shard does not hold yet. */
+    const freshIds = async (count: number): Promise<string[]> =>
+        await harness.run(async (context: any) => {
+            const ids: string[] = [];
+
+            for (let index = 0; index < count; index += 1) {
+                ids.push(await context.db.insert("memories", { memory: "x", type: "preference", userId: "guest" }));
+            }
+
+            for (const id of ids) {
+                await context.db.delete("memories", id);
+            }
+
+            return ids;
+        });
+    /** A vector the copy of the embeddings tables brought in, before the memories. */
+    const copyVector = async () =>
+        await harness.run(async (context: any) => await context.db.insert("embeddings_768", { model: "m", table: "memories", userId: "user", vector }));
+    const importMemories = async (rows: Row[]) =>
+        (await harness.run(async (context: any) => await asLeaseHolder(context, importShardRows, { rows, table: "memories" }))) as {
+            imported: number;
+            present: string[];
+        };
+    const deleteOnNewShard = async (id: string) =>
+        await harness.run(async (context: any) => await deleteMemoryRows(context, [await context.db.get("memories", id)], "user"));
+    /** The cleanup jobs, each record worked to its end. */
+    const drainCleanups = async () => {
+        for (let round = 0; round < 50; round += 1) {
+            const records = (await harness.run(async (context: any) => await context.db.query("memoryCleanups").collect())) as { _id: string }[];
+
+            if (records.length === 0) {
+                return;
+            }
+
+            for (const record of records) {
+                await harness.run(async (context: any) => await context.runMutation(stepMemoryCleanup, { cleanupId: record._id }));
+            }
+        }
+
+        throw new Error("the cleanup records did not drain");
+    };
+    const existing = async (table: string, ids: string[]) =>
+        await harness.run(async (context: any) => {
+            const rows = await Promise.all(ids.map(async (id) => await context.db.get(table, id)));
+
+            return rows.filter(Boolean).length;
+        });
+
+    beforeEach(() => {
+        harness = lunoraTest(schemaWithShardedTables([]) as never);
+    });
+
+    afterEach(() => {
+        harness.close();
+    });
+
+    it("copies none of its older versions that arrive later, nor their vectors, and erases those already copied", async () => {
+        const [aId, bId, cId, dId] = await freshIds(4);
+        // The guest's chain, oldest first: A was superseded by B, B by the current memory C; D points at B too.
+        const [a, b, c, d] = [guest(aId!, bId, await copyVector()), guest(bId!, cId, await copyVector()), guest(cId!), guest(dId!, bId, await copyVector())];
+
+        // The copy reaches A and C first (a reflection merge can point a row at an older one, so the order is not the chain's).
+        await importMemories([a, c]);
+        // The person deletes C: nothing on this shard points at it yet.
+        await deleteOnNewShard(c._id);
+
+        // B arrives, pointing at the deleted C, and D after it, pointing at B: neither is copied, and A goes with B.
+        const result = await importMemories([b, d]);
+
+        expect(result.imported).toBe(0);
+        expect(result.present).toStrictEqual([b._id, d._id]);
+
+        await drainCleanups();
+
+        expect(await existing("memories", [a._id, b._id, c._id, d._id])).toBe(0);
+        expect(
+            await existing(
+                "embeddings_768",
+                [a, b, d].map((row) => row["embeddingId"] as string),
+            ),
+        ).toBe(0);
+        // A repeat of the page copies nothing either.
+        const repeat = await importMemories([b, d]);
+
+        expect(repeat.imported).toBe(0);
+    });
+
+    it("takes a row it does not copy out of a digest already on the shard", async () => {
+        const [olderId, newerId] = await freshIds(2);
+
+        await importMemories([guest(newerId!)]);
+
+        const digestId = await harness.run(
+            async (context: any) =>
+                await context.db.insert("memoryDigests", {
+                    createdAt: Date.now(),
+                    learned: [{ memory: `fact ${olderId}`, memoryId: olderId, type: "preference" }],
+                    localDay: "2026-11-28",
+                    stats: { contradictionsResolved: 0, decayed: 0, merged: 0, newMemories: 1, promoted: 0, retired: 0 },
+                    summary: `Learned fact ${olderId}.`,
+                    userId: "user",
+                }),
+        );
+
+        await deleteOnNewShard(newerId!);
+        await importMemories([guest(olderId!, newerId)]);
+        await drainCleanups();
+
+        expect(await harness.run(async (context: any) => await context.db.get("memoryDigests", digestId))).toBeNull();
+    });
+
+    it("copies a guest digest after the memories without the entries of rows it did not copy, and keeps the others' summaries", async () => {
+        const [keptId, olderId, newerId] = await freshIds(3);
+        const digest = (id: string, learned: string[], summary: string): Row => {
+            return {
+                _id: id,
+                createdAt: 1,
+                learned: learned.map((memoryId) => {
+                    return { memory: `fact ${memoryId}`, memoryId, type: "preference" };
+                }),
+                localDay: "2026-11-28",
+                stats: { contradictionsResolved: 0, decayed: 0, merged: 0, newMemories: 1, promoted: 0, retired: 0 },
+                summary,
+                userId: "guest",
+            };
+        };
+        const [quotingId, otherId] = await harness.run(async (context: any) => {
+            const made: string[] = [];
+
+            for (let index = 0; index < 2; index += 1) {
+                made.push(await context.db.insert("memoryDigests", digest("x", [], "x") as never));
+            }
+
+            for (const id of made) {
+                await context.db.delete("memoryDigests", id);
+            }
+
+            return made;
+        });
+
+        // The tables go in order: the memories first, with one row skipped, then the digests.
+        await importMemories([guest(keptId!), guest(newerId!)]);
+        await deleteOnNewShard(newerId!);
+        await importMemories([guest(olderId!, newerId)]);
+        // The skip's cleanup record is armed at once, so it runs before the digests arrive.
+        await drainCleanups();
+
+        const digests = [digest(quotingId!, [olderId!, keptId!], `Learned fact ${olderId}.`), digest(otherId!, [keptId!], "Learned a kept fact.")];
+        const copy = (await harness.run(async (context: any) => await asLeaseHolder(context, importShardRows, { rows: digests, table: "memoryDigests" }))) as {
+            imported: number;
+        };
+
+        await drainCleanups();
+
+        const [quoting, other] = await harness.run(
+            async (context: any) => await Promise.all([context.db.get("memoryDigests", quotingId), context.db.get("memoryDigests", otherId)]),
+        );
+
+        expect(copy.imported).toBe(2);
+        expect(quoting.learned.map((entry: { memoryId: string }) => entry.memoryId)).toStrictEqual([keptId]);
+        expect(quoting.summary).toBe("");
+        expect(other.summary).toBe("Learned a kept fact.");
+    });
+
+    it("drops the summary only of an account digest that lists a removed row, through every step of the cleanup", async () => {
+        const OLDER = 150;
+        const [rootId, skippedId, ...olderIds] = await freshIds(OLDER + 2);
+        const accountDigest = async (learned: string[], summary: string) =>
+            (await harness.run(
+                async (context: any) =>
+                    await context.db.insert("memoryDigests", {
+                        createdAt: Date.now(),
+                        learned: learned.map((memoryId) => {
+                            return { memory: `fact ${memoryId}`, memoryId, type: "preference" };
+                        }),
+                        localDay: "2026-11-28",
+                        stats: { contradictionsResolved: 0, decayed: 0, merged: 0, newMemories: 1, promoted: 0, retired: 0 },
+                        summary,
+                        userId: "user",
+                    }),
+            )) as string;
+
+        // More copied older versions than one step removes, all pointing at the row the merge will skip.
+        await importMemories([guest(rootId!)]);
+        await importMemories(olderIds.slice(0, 100).map((id) => guest(id, skippedId)));
+        await importMemories(olderIds.slice(100).map((id) => guest(id, skippedId)));
+        await deleteOnNewShard(rootId!);
+
+        const unrelated = await accountDigest([], "Learned that you like hiking.");
+        const listing = await accountDigest([olderIds.at(-1)!, rootId!], "Learned an older fact.");
+
+        await importMemories([guest(skippedId!, rootId)]);
+        await drainCleanups();
+
+        const [kept, cleaned] = await harness.run(
+            async (context: any) => await Promise.all([context.db.get("memoryDigests", unrelated), context.db.get("memoryDigests", listing)]),
+        );
+
+        expect(await existing("memories", olderIds)).toBe(0);
+        expect(kept.summary).toBe("Learned that you like hiking.");
+        expect(cleaned.learned.map((entry: { memoryId: string }) => entry.memoryId)).toStrictEqual([rootId]);
+        expect(cleaned.summary).toBe("");
+    });
+
+    it("does not copy a guest digest whose every entry names a memory not on the new shard", async () => {
+        const [olderId, newerId, digestId] = await freshIds(3);
+
+        await importMemories([guest(newerId!)]);
+        await deleteOnNewShard(newerId!);
+        await importMemories([guest(olderId!, newerId)]);
+        await drainCleanups();
+
+        const digest: Row = {
+            _id: digestId!,
+            createdAt: 1,
+            learned: [{ memory: `fact ${olderId}`, memoryId: olderId, type: "preference" }],
+            localDay: "2026-11-28",
+            stats: { contradictionsResolved: 0, decayed: 0, merged: 0, newMemories: 1, promoted: 0, retired: 0 },
+            summary: `Learned fact ${olderId}.`,
+            userId: "guest",
+        };
+        const copyDigest = async () =>
+            (await harness.run(async (context: any) => await asLeaseHolder(context, importShardRows, { rows: [digest], table: "memoryDigests" }))) as {
+                imported: number;
+                present: string[];
+            };
+        const first = await copyDigest();
+        // The clear's repeat of the page writes nothing either, and lets the guest's copy go.
+        const again = await copyDigest();
+
+        expect([first.imported, again.imported]).toStrictEqual([0, 0]);
+        expect(again.present).toStrictEqual([digestId]);
+        expect(await existing("memoryDigests", [digestId!])).toBe(0);
+    });
+
+    it("commits a page of many skipped rows by recording their cleanup, which the cleanup jobs then finish", async () => {
+        const SKIPPED = 30;
+        const OLDER_EACH = 4;
+        const ids = await freshIds(SKIPPED * (OLDER_EACH + 2));
+        const roots = ids.slice(0, SKIPPED);
+        const skipped = ids.slice(SKIPPED, 2 * SKIPPED);
+        const older = ids.slice(2 * SKIPPED);
+        // Each skipped row already has older versions on this shard, pointing at it.
+        const olderRows = older.map((id, index) => guest(id, skipped[Math.floor(index / OLDER_EACH)]));
+
+        await importMemories(roots.map((id) => guest(id)));
+        await importMemories(olderRows);
+
+        for (const root of roots) {
+            await deleteOnNewShard(root);
+        }
+
+        const page = await importMemories(skipped.map((id, index) => guest(id, roots[index])));
+
+        // The page wrote markers and one cleanup record, not the walk: the older versions are still here.
+        expect(page.imported).toBe(0);
+        expect(await existing("memories", older)).toBe(older.length);
+
+        await drainCleanups();
+
+        expect(await existing("memories", [...skipped, ...older])).toBe(0);
+    });
+
+    it("copies a retired row without its vector, and deletes the vector the copy brought in", async () => {
+        const [currentId, retiredId] = await freshIds(2);
+        const embeddingId = await copyVector();
+
+        await importMemories([guest(currentId!), guest(retiredId!, currentId, embeddingId)]);
+
+        const copied = await harness.run(async (context: any) => await context.db.get("memories", retiredId));
+
+        expect(copied).toMatchObject({ supersededBy: currentId });
+        expect(copied.embeddingId).toBeUndefined();
+
+        await drainCleanups();
+
+        expect(await existing("embeddings_768", [embeddingId])).toBe(0);
+        // The clear's repeat of the page keeps the row as it is: it matches what the merge wrote.
+        const repeat = await importMemories([guest(currentId!), guest(retiredId!, currentId, embeddingId)]);
+
+        expect(repeat.present).toStrictEqual([currentId, retiredId]);
     });
 });

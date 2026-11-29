@@ -103,6 +103,7 @@ import { patchRow } from "./patch";
 import { deleteShardRoute, setShardRoute } from "./shard-routes";
 import { SEARCH_INTERNAL_FIELDS } from "../agent/thread-search-plan";
 import { countUserTurns } from "../agent/thread-search-triggers";
+import { DROPPED_DIGEST_SUMMARY } from "../memory/reflection-logic";
 import { copyMergedRunWebhooks } from "../run-webhooks/table-writes";
 import { copyMergedMcpEvents, deleteMcpEventsOfThread, storedThreadOf } from "../public-api/events-log";
 import { runAfterOnShard } from "./shard-scheduler";
@@ -1426,6 +1427,43 @@ const stoppedForErasure = async (ctx: Pick<MutationCtx, "db">, from: string, to:
 };
 
 /**
+ * A guest digest without its entries for memories this shard does not hold: the account deleted them, or the merge did not
+ * copy them (an older version of a deleted memory). The memories are copied before the digests, so by now each one is here or
+ * gone, and a repeat of the page leaves the same entries out. A digest that lost one loses its summary, which may quote it;
+ * one that lost them all is `null`, not copied, as a delete removes a digest whose entries all went.
+ */
+const withoutGoneMemories = async (ctx: Pick<MutationCtx, "db">, digest: Record<string, unknown>): Promise<Record<string, unknown> | null> => {
+    const learned = (digest["learned"] as { memoryId: string }[] | undefined) ?? [];
+    const kept: typeof learned = [];
+
+    for (const entry of learned) {
+        if ((await ctx.db.get("memories", entry.memoryId as Id<"memories">)) !== null) {
+            kept.push(entry);
+        }
+    }
+
+    if (kept.length === learned.length) {
+        return digest;
+    }
+
+    return kept.length === 0 ? null : { ...digest, learned: kept, summary: DROPPED_DIGEST_SUMMARY };
+};
+
+/**
+ * Whether a guest's memory row is an older version (`supersededBy`) of a row the merge copied here and the new account
+ * has deleted since: absent from this shard, with its import marker left.
+ */
+const olderVersionOfDeleted = async (ctx: Pick<MutationCtx, "db">, from: string, row: Record<string, unknown>): Promise<boolean> => {
+    const newer = row["supersededBy"];
+
+    if (typeof newer !== "string" || newer === row._id || (await ctx.db.get("memories", newer as Id<"memories">)) !== null) {
+        return false;
+    }
+
+    return (await storedClaim(ctx.db, IMPORT_MARKER_SCOPE, markerKey(from, "memories", newer))) !== null;
+};
+
+/**
  * On the NEW user's shard: insert `rows` of `table` under their own ids, re-owned. An id already here is brought up to
  * the guest's row as it is now (a row edited after the copy) only while it still holds what the merge last wrote there
  * (its import marker): a row the new account changed, or one written here by anything but the merge, stays as it is,
@@ -1555,12 +1593,29 @@ export const importShardRows = internalMutation
         const kept: string[] = [];
         // Per organization: whether the new account's entry there is the guest's, handed over with its cohort.
         const handedOver = new Map<string, boolean>();
+        // Memory cleanup this page leaves, recorded once after it (`recordMergedMemoryCleanups`): the work runs in writes of its own.
+        const uncopiedMemories: string[] = [];
+        const droppedVectors: { embeddingId: string; memoryId: string }[] = [];
 
         for (const row of rows) {
             const id = row._id as string;
             const key = markerKey(args.from, args.table, id);
             const existing = (await db.get(args.table, id)) as Record<string, unknown> | null;
             let reowned = rewriteOwner(row, args.from, args.to);
+            // A guest digest with its gone memories' entries left out; `null` when none is left.
+            let filteredDigest: Record<string, unknown> | null | undefined;
+            // A retired memory keeps no vector, as a retirement drops it: the row is written without the link, and the copied vector goes.
+            const retiredVector =
+                args.table === "memories" && typeof reowned["supersededBy"] === "string" && typeof reowned["embeddingId"] === "string"
+                    ? reowned["embeddingId"]
+                    : undefined;
+
+            if (retiredVector !== undefined) {
+                reowned = Object.fromEntries(Object.entries(reowned).filter(([field]) => field !== "embeddingId"));
+            } else if (args.table === "memoryDigests") {
+                filteredDigest = await withoutGoneMemories(ctx, reowned);
+                reowned = filteredDigest ?? reowned;
+            }
 
             // An organization ledger row older than `ORGANIZATION_RECORD_LATE_MS` is in a week the organization view may already show. It
             // counts only in the cohort it was counted in: where the guest's entry became the new account's
@@ -1607,7 +1662,16 @@ export const importShardRows = internalMutation
                 // No marker: never here. A marker: the merge wrote it and the new account deleted it since.
                 write = written === null;
 
-                if (write) {
+                const skipped = write && (filteredDigest === null || (args.table === "memories" && (await olderVersionOfDeleted(ctx, args.from, row))));
+
+                if (skipped) {
+                    // An older version of a memory the account deleted after the merge copied it (the delete's walk ran before this
+                    // row was here), or a digest with no entry left: not copied. Its marker is still written, so a repeat skips it, and
+                    // a row pointing at a skipped memory is skipped too.
+                    if (args.table === "memories") {
+                        uncopiedMemories.push(id);
+                    }
+                } else if (write) {
                     // The guest's count is its shard's, moved by its own trigger: here it is the user turns this shard
                     // already holds for the thread, and this shard's trigger counts each one imported after.
                     const own = args.table === "threads" ? { userTurnCount: await countUserTurns(ctx.db, id as Id<"threads">) } : {};
@@ -1656,6 +1720,10 @@ export const importShardRows = internalMutation
             if (write) {
                 usageWritten ||= args.table === "usageOrganizationReplies" || args.table === "usageDaily";
 
+                if (retiredVector !== undefined) {
+                    droppedVectors.push({ embeddingId: retiredVector, memoryId: id });
+                }
+
                 if (marker === null) {
                     await ctx.db.insert("idempotencyClaims", {
                         claimedAt: now,
@@ -1669,6 +1737,13 @@ export const importShardRows = internalMutation
                     await ctx.db.patch("idempotencyClaims", marker._id, { expiresAt: IMPORT_MARKER_EXPIRES_AT, result: wanted });
                 }
             }
+        }
+
+        if (uncopiedMemories.length > 0 || droppedVectors.length > 0) {
+            // Loaded here: `memory/functions` reaches the auth hooks, which import this file.
+            const { recordMergedMemoryCleanups } = await import("../memory/functions");
+
+            await recordMergedMemoryCleanups(ctx, args.to, { uncopied: uncopiedMemories, vectors: droppedVectors });
         }
 
         if (held > 0) {
