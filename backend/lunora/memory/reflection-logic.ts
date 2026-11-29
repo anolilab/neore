@@ -90,6 +90,17 @@ export const DECAY_STEP = 15;
 /** A decayed activity below this confidence is retired. */
 export const RETIRE_BELOW_CONFIDENCE = 40;
 
+/**
+ * A row the person brought back (`restoredAt`) is left alone this long: reflection does not plan it at all (no decay,
+ * expiry, merge, as survivor or absorbed, revision or promotion), an op planned before the bring-back skips it, and
+ * compression neither reads nor retires it.
+ */
+export const RESTORED_PROTECTION_MS = 30 * DAY_MS;
+
+/** Whether a row was brought back recently enough to be left alone ({@link RESTORED_PROTECTION_MS}). */
+export const recentlyRestored = (row: { restoredAt?: number | null }, now: number): boolean =>
+    typeof row.restoredAt === "number" && now - row.restoredAt < RESTORED_PROTECTION_MS;
+
 /** Types a belief revision may run over: facts that can be wrong, not events that happened. */
 const REVISABLE_TYPES: ReadonlySet<MemoryType> = new Set(["context", "identity", "preference"]);
 
@@ -155,10 +166,14 @@ export type ReflectionOp =
               by: { eventEnd?: string; eventStart?: string; validUntil?: string };
               memory: { eventEnd?: string; eventStart?: string; validUntil?: string };
           };
+          /** A belief revision's IGNORE: one row only restated the other, which stands. */
+          duplicate?: true;
           expiredOn?: string;
           kind: "supersede";
           memoryId: string;
           merge?: true;
+          /** A belief revision's UPDATE: the newer row took the combined wording, so the older one is an earlier version of it. */
+          revised?: true;
       }
     | {
           checkDates?: { memory: { eventEnd?: string; eventStart?: string; validUntil?: string } };
@@ -546,10 +561,16 @@ export const revisionToOps = (
             // The newer one said nothing new: the older one stands, reconfirmed. Unless their dates differ — the newer
             // statement decides the dates (`restatedDates`), so the newer row stands with its own text and dates.
             if (older && newer && !sameFactDates(older, newer)) {
-                return [{ kind: "patch", lastConfirmedAt: now, memoryId: pair.newerId }, supersedeChecked(pair.olderId, pair.newerId, memories)];
+                return [
+                    { kind: "patch", lastConfirmedAt: now, memoryId: pair.newerId },
+                    { ...supersedeChecked(pair.olderId, pair.newerId, memories), duplicate: true },
+                ];
             }
 
-            return [supersedeChecked(pair.newerId, pair.olderId, memories), { kind: "patch", lastConfirmedAt: now, memoryId: pair.olderId }];
+            return [
+                { ...supersedeChecked(pair.newerId, pair.olderId, memories), duplicate: true },
+                { kind: "patch", lastConfirmedAt: now, memoryId: pair.olderId },
+            ];
         }
         case "SUPERSEDE": {
             return [supersedeChecked(pair.olderId, pair.newerId, memories)];
@@ -568,7 +589,7 @@ export const revisionToOps = (
                     memoryId: pair.newerId,
                     ...(merged && { memory: merged }),
                 },
-                supersedeChecked(pair.olderId, pair.newerId, memories),
+                { ...supersedeChecked(pair.olderId, pair.newerId, memories), revised: true },
             ];
         }
         default: {

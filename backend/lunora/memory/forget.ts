@@ -156,6 +156,8 @@ export const deleteForgotten = internalMutation
             v.object({
                 changed: v.number(),
                 deleted: v.array(v.string()),
+                // Confirmed ids folded into a compression summary since the user was asked: neither offered nor deleted.
+                folded: v.number(),
                 gone: v.number(),
                 retired: v.array(v.string()),
                 successors: v.array(vCandidate),
@@ -186,6 +188,7 @@ export const deleteForgotten = internalMutation
         // The version in effect each superseded id led to, one entry per confirmed id (several may share one).
         const successors: Doc<"memories">[] = [];
         const retired: string[] = [];
+        let folded = 0;
         // Every text each id was confirmed with: an id named twice is one memory, and it is deleted only if all of them match.
         const textsById = new Map<string, string[]>();
 
@@ -218,14 +221,24 @@ export const deleteForgotten = internalMutation
             // Superseded since the user was asked: walk to the version in effect. A row retired by itself (compression,
             // decay, expiry) names no successor.
             let current: Doc<"memories"> | null = row;
+            let intoSummary = false;
 
             for (let hop = 0; hop < SUCCESSOR_HOPS && current?.supersededBy && current.supersededBy !== current._id; hop += 1) {
+                // Folded into a compression summary: the summary holds other facts too, so it is not this fact's version,
+                // and offering it would have the user delete them all.
+                if (current.retiredReason === "compressed") {
+                    intoSummary = true;
+                    break;
+                }
+
                 const next: Doc<"memories"> | null = await ctx.db.get("memories", current.supersededBy);
 
                 current = visible(next) ? next : null;
             }
 
-            if (current && !current.supersededBy) {
+            if (intoSummary) {
+                folded += 1;
+            } else if (current && !current.supersededBy) {
                 successors.push(current);
             } else if (current !== null && current.supersededBy === current._id) {
                 retired.push(text);
@@ -246,7 +259,8 @@ export const deleteForgotten = internalMutation
         return {
             changed: changed.length,
             deleted: rows.map((row) => row.memory),
-            gone: named.length - rows.length - successors.length - retired.length,
+            folded,
+            gone: named.length - rows.length - successors.length - retired.length - folded,
             retired,
             successors: [...offered.values()],
         };
@@ -336,11 +350,13 @@ const deleteConfirmed = async (ctx: ActionCtx, requested: RequestedSource, memor
     }
 
     const changed = outcome.changed + outcome.retired.length - unresolved - unchecked;
-    const gone = outcome.gone + unresolved;
+    // A memory folded into a summary is reported as merged away, as one whose search found nothing is: the user asks again.
+    const merged = unresolved + outcome.folded;
+    const gone = outcome.gone + merged;
     const counts = {
         ...(changed > 0 && { changed }),
         ...(gone > 0 && { gone }),
-        ...(unresolved > 0 && { merged: unresolved }),
+        ...(merged > 0 && { merged }),
         ...(unchecked > 0 && { unchecked }),
     };
 

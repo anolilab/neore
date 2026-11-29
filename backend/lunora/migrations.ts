@@ -5,6 +5,7 @@ import { isAppWrittenByText, isAppWrittenInThread, needsThreadTags } from "./cha
 import { appWrittenTextPart } from "./chat/lib/attached-text";
 import type { Message } from "./agent/validators";
 import { getMaxSteps } from "./chat/lib/auto-continue";
+import { hiddenRetiredRow } from "./memory/retired-row";
 
 /**
  * A pending approval's stored config gained optional keys for a sub-agent's pause (`chat/lib/tool-run-config.ts`:
@@ -493,5 +494,34 @@ export const backfillPullRequestWatchActive = defineMigration({
         }
 
         return { ...document, watchActive: true };
+    },
+});
+
+/**
+ * `memories.retiredAt` (with `retiredReason`) is set by `supersedeMemory` since Memory settings lists retired rows by it
+ * (`memory/retired.ts`, `by_userId_retiredAt`). A row retired before has `supersededBy` and no `retiredAt`, so the list
+ * could not reach it. This sets `retiredAt` to the row's last write (`updatedAt`, which the retirement stamped, else its
+ * creation time). No reason is filled: why it was retired was never kept, and the list reads it as unknown. A row
+ * retired by itself is left alone (`hiddenRetiredRow`): it may be a deleted summary's source, and the list never shows it.
+ *
+ * Idempotent: a row with `retiredAt`, or an active one, is skipped. There is no `down`: a rollback cannot tell a filled
+ * row from one a retirement stamped after this ran.
+ */
+export const backfillMemoryRetiredAt = defineMigration({
+    id: "backfill-memory-retired-at",
+    table: "memories",
+    // `undefined` leaves the row untouched: skipped, not rewritten (`MigrationTransform`).
+    up: (document) => {
+        if (document.supersededBy === undefined || document.supersededBy === null || document.retiredAt !== undefined) {
+            return undefined;
+        }
+
+        // A row the list never shows (retired by itself with no reason) keeps no `retiredAt`: it never enters the list's
+        // index, so it can never leave a page of the list empty.
+        if (hiddenRetiredRow(document as { _id: string; retiredReason?: string | null; supersededBy?: string | null })) {
+            return undefined;
+        }
+
+        return { ...document, retiredAt: (document.updatedAt as number | undefined) ?? (document._creationTime as number) };
     },
 });

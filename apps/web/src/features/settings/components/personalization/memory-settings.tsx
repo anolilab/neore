@@ -1,6 +1,7 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
+import { api } from "@neore/backend/api";
 import {
     AlertDialog,
     AlertDialogAction,
@@ -24,8 +25,9 @@ import { toast } from "sonner";
 import SettingsCard from "@/components/settings/settings-card";
 import SettingsRow from "@/components/settings/settings-row";
 import { useUpdateUserSettings, useUserSettings } from "@/features/auth/hooks/use-user-settings";
+import { useMemoryStats } from "@/features/settings/hooks/use-memory-stats";
 import { trackEvent } from "@/lib/analytics";
-import { useCRPC } from "@/lib/lunora/crpc";
+import { useCRPC, useLunoraActionOptions } from "@/lib/lunora/crpc";
 
 import MemoryDigestCard from "./memory-digest-card";
 import MemoryExportButton from "./memory-export-button";
@@ -34,6 +36,7 @@ import MemoryImportDialog from "./memory-import-dialog";
 import MemoryItem from "./memory-item";
 import type { MemoryType } from "./memory-types";
 import { isMemoryType, MEMORY_TYPES, useMemoryTypeLabels } from "./memory-types";
+import RetiredMemories from "./retired-memories";
 import ScheduleIdeasSwitch from "./schedule-ideas-switch";
 
 type TypeFilter = MemoryType | "all";
@@ -69,6 +72,64 @@ const formatRelativeTime = (timestamp: number | undefined, t: ReturnType<typeof 
     return t`${days}d ago`;
 };
 
+interface ClearAllDialogProps {
+    busy: boolean;
+    clearable: { total: number | string };
+    /** False when the stats could not be read: the confirmation names no count. */
+    countKnown: boolean;
+    /** Memory is on, so learning starts again with the next conversation; with memory off clearing turns nothing on. */
+    learningResumes: boolean;
+    onConfirm: () => void;
+    /** Whether anything is stored: only then is Clear all offered. */
+    visible: boolean;
+}
+
+/**
+ * Clear all and its confirmation. The dialog stays mounted and only its trigger hides when nothing is stored; a
+ * confirmation open then is closed, so it never comes back on its own when something is stored again.
+ */
+const ClearAllDialog: FC<ClearAllDialogProps> = ({ busy, clearable, countKnown, learningResumes, onConfirm, visible }) => {
+    const { t } = useLingui();
+    // Its action is not a close button, so confirming closes it here.
+    const [open, setOpen] = useState(false);
+
+    if (open && !visible) {
+        setOpen(false);
+    }
+
+    return (
+        <AlertDialog onOpenChange={setOpen} open={open && visible}>
+            {/* Base UI composes via `render`, not Radix's `asChild`. Hidden, not removed: the dialog keeps its trigger. */}
+            <AlertDialogTrigger render={<Button disabled={busy} hidden={!visible} size="sm" variant="destructive" />}>
+                <Trash2Icon aria-hidden="true" className="mr-2 h-4 w-4" />
+                {t`Clear All Memories`}
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+                <AlertDialogHeader>
+                    <AlertDialogTitle>{t`Clear all memories?`}</AlertDialogTitle>
+                    <AlertDialogDescription>
+                        {countKnown
+                            ? t`This will permanently delete all ${clearable.total} memories and their daily digests.`
+                            : t`This will permanently delete all memories and their daily digests.`}
+                        {learningResumes && <> {t`The AI will start learning fresh from your next conversation.`}</>}
+                    </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                    <AlertDialogCancel>{t`Cancel`}</AlertDialogCancel>
+                    <AlertDialogAction
+                        onClick={() => {
+                            setOpen(false);
+                            onConfirm();
+                        }}
+                    >
+                        {t`Delete All`}
+                    </AlertDialogAction>
+                </AlertDialogFooter>
+            </AlertDialogContent>
+        </AlertDialog>
+    );
+};
+
 const MemorySettings: FC = () => {
     const { t } = useLingui();
     const crpc = useCRPC();
@@ -91,15 +152,15 @@ const MemorySettings: FC = () => {
         refetchOnWindowFocus: "always",
     });
 
-    // Fetch memory stats (skip when memory is disabled)
-    const { data: stats, refetch: refetchStats } = useQuery({
-        ...crpc.memory.functions.getMemoryStats.queryOptions({}),
-        enabled: memoryEnabled,
-    });
+    const { data: stats, isError: statsFailed, refetch: refetchStats } = useMemoryStats();
+
+    // Moved by every change made here, so the open retired list is read again too (a delete takes retired rows with it).
+    const [readCount, setReadCount] = useState(0);
 
     const refresh = useCallback(() => {
         void refetchMemories();
         void refetchStats();
+        setReadCount((count) => count + 1);
     }, [refetchMemories, refetchStats]);
 
     const { isPending: isDeleting, mutate: deleteMemory } = useMutation({
@@ -129,16 +190,30 @@ const MemorySettings: FC = () => {
         onSuccess: refresh,
     });
 
-    // Clear all memories mutation
+    // Clear all: the server removes everything there was when it began, or stops early and says so. What it did not reach
+    // stays listed, and "Try again" goes on from there.
     const { isPending: isClearingAll, mutate: clearAll } = useMutation({
-        ...crpc.memory.functions.clearAllUserMemories.mutationOptions(),
+        ...useLunoraActionOptions(api.memory.functions.clearAllUserMemories),
+        // Lunora actions are not queued: offline, the click fails at once instead of waiting for a connection.
+        networkMode: "always",
         onError: () => {
+            refresh();
             toast.error(t`Failed to clear memories`);
         },
-        onSuccess: (count: number) => {
+        onSuccess: (result) => {
             refresh();
-            toast.success(t`Cleared ${count} memories`);
+
+            if (result.done) {
+                const count = result.deleted;
+
+                toast.success(t`Cleared ${count} memories`);
+
+                return;
+            }
+
+            toast.error(t`Failed to clear memories`, { action: { label: t`Try again`, onClick: () => clearAll({}) } });
         },
+        retry: 0,
     });
 
     const setMemoryEnabled = useCallback(
@@ -158,6 +233,13 @@ const MemorySettings: FC = () => {
     const handleEnableMemory = useCallback(async () => setMemoryEnabled(true), [setMemoryEnabled]);
 
     const visible = (memories ?? []).filter((memory) => typeFilter === "all" || memory.type === typeFilter);
+    // What Clear all removes: the current memories and the history kept behind them. With only history left (a memory
+    // that is only a secret can't be brought back) it is the one way to remove it. The count comes from one read that
+    // stops at 2,000 rows: past it the dialog says "2000+", never fewer than it deletes. Digests alone keep it offered.
+    const clearableCount = (stats?.total ?? 0) + (stats?.retired ?? 0);
+    // A failed read is not "nothing stored": Clear all stays offered, and the clear finds what there is.
+    const somethingStored = statsFailed || clearableCount > 0 || stats?.hasDigests === true;
+    const clearable = { total: stats?.capped === true ? `${String(clearableCount)}+` : clearableCount };
     const busy = isDeleting || isUpdating || isPinning;
     const relativeTime = (timestamp: number) => formatRelativeTime(timestamp, t);
 
@@ -174,29 +256,25 @@ const MemorySettings: FC = () => {
 
             <ScheduleIdeasSwitch memoryEnabled={memoryEnabled} />
 
-            {/* Outside the enabled block: with memory off it offers to turn it on first. */}
+            {/* Outside the enabled block: with memory off the import offers to turn it on first, and what is stored can still be cleared. */}
             <div className="border-border/50 flex flex-wrap items-center gap-2 border-t py-3">
                 <MemoryImportDialog memoryEnabled={memoryEnabled} onEnableMemory={handleEnableMemory} onImported={refresh} />
-                {memoryEnabled && memories && memories.length > 0 && (
-                    <AlertDialog>
-                        {/* Base UI composes via `render`, not Radix's `asChild`. */}
-                        <AlertDialogTrigger render={<Button disabled={isClearingAll} size="sm" variant="destructive" />}>
-                            <Trash2Icon aria-hidden="true" className="mr-2 h-4 w-4" />
-                            {t`Clear All Memories`}
-                        </AlertDialogTrigger>
-                        <AlertDialogContent>
-                            <AlertDialogHeader>
-                                <AlertDialogTitle>{t`Clear all memories?`}</AlertDialogTitle>
-                                <AlertDialogDescription>
-                                    {t`This will permanently delete all ${memories.length} memories and their daily digests. The AI will start learning fresh from your next conversation.`}
-                                </AlertDialogDescription>
-                            </AlertDialogHeader>
-                            <AlertDialogFooter>
-                                <AlertDialogCancel>{t`Cancel`}</AlertDialogCancel>
-                                <AlertDialogAction onClick={() => clearAll({})}>{t`Delete All`}</AlertDialogAction>
-                            </AlertDialogFooter>
-                        </AlertDialogContent>
-                    </AlertDialog>
+                <ClearAllDialog
+                    busy={isClearingAll}
+                    clearable={clearable}
+                    countKnown={!statsFailed}
+                    learningResumes={memoryEnabled}
+                    onConfirm={() => clearAll({})}
+                    visible={somethingStored}
+                />
+                {/* A server error shows as one, never as an empty state. */}
+                {statsFailed && (
+                    <div className="flex items-center gap-2" role="alert">
+                        <p className="text-destructive text-xs">{t`Memory counts could not be loaded.`}</p>
+                        <Button onClick={async () => await refetchStats()} size="sm" variant="outline">
+                            {t`Try again`}
+                        </Button>
+                    </div>
                 )}
             </div>
 
@@ -270,6 +348,10 @@ const MemorySettings: FC = () => {
                                     : t`No memories yet. The AI will start learning from your conversations automatically.`}
                             </div>
                         )}
+                    </div>
+
+                    <div className="border-border/50 border-t py-3">
+                        <RetiredMemories onBroughtBack={refresh} readCount={readCount} />
                     </div>
                 </>
             )}
