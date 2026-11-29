@@ -1429,9 +1429,10 @@ const stoppedForErasure = async (ctx: Pick<MutationCtx, "db">, from: string, to:
 /**
  * A guest digest without its entries for memories this shard does not hold: the account deleted them, or the merge did not
  * copy them (an older version of a deleted memory). The memories are copied before the digests, so by now each one is here or
- * gone, and a repeat of the page leaves the same entries out. A digest that lost one loses its summary, which may quote it.
+ * gone, and a repeat of the page leaves the same entries out. A digest that lost one loses its summary, which may quote it;
+ * one that lost them all is `null`, not copied, as a delete removes a digest whose entries all went.
  */
-const withoutGoneMemories = async (ctx: Pick<MutationCtx, "db">, digest: Record<string, unknown>): Promise<Record<string, unknown>> => {
+const withoutGoneMemories = async (ctx: Pick<MutationCtx, "db">, digest: Record<string, unknown>): Promise<Record<string, unknown> | null> => {
     const learned = (digest["learned"] as { memoryId: string }[] | undefined) ?? [];
     const kept: typeof learned = [];
 
@@ -1441,7 +1442,11 @@ const withoutGoneMemories = async (ctx: Pick<MutationCtx, "db">, digest: Record<
         }
     }
 
-    return kept.length === learned.length ? digest : { ...digest, learned: kept, summary: DROPPED_DIGEST_SUMMARY };
+    if (kept.length === learned.length) {
+        return digest;
+    }
+
+    return kept.length === 0 ? null : { ...digest, learned: kept, summary: DROPPED_DIGEST_SUMMARY };
 };
 
 /**
@@ -1597,6 +1602,8 @@ export const importShardRows = internalMutation
             const key = markerKey(args.from, args.table, id);
             const existing = (await db.get(args.table, id)) as Record<string, unknown> | null;
             let reowned = rewriteOwner(row, args.from, args.to);
+            // A guest digest with its gone memories' entries left out; `null` when none is left.
+            let filteredDigest: Record<string, unknown> | null | undefined;
             // A retired memory keeps no vector, as a retirement drops it: the row is written without the link, and the copied vector goes.
             const retiredVector =
                 args.table === "memories" && typeof reowned["supersededBy"] === "string" && typeof reowned["embeddingId"] === "string"
@@ -1606,7 +1613,8 @@ export const importShardRows = internalMutation
             if (retiredVector !== undefined) {
                 reowned = Object.fromEntries(Object.entries(reowned).filter(([field]) => field !== "embeddingId"));
             } else if (args.table === "memoryDigests") {
-                reowned = await withoutGoneMemories(ctx, reowned);
+                filteredDigest = await withoutGoneMemories(ctx, reowned);
+                reowned = filteredDigest ?? reowned;
             }
 
             // An organization ledger row older than `ORGANIZATION_RECORD_LATE_MS` is in a week the organization view may already show. It
@@ -1654,10 +1662,15 @@ export const importShardRows = internalMutation
                 // No marker: never here. A marker: the merge wrote it and the new account deleted it since.
                 write = written === null;
 
-                if (write && args.table === "memories" && (await olderVersionOfDeleted(ctx, args.from, row))) {
-                    // An older version of a memory the account deleted after the merge copied it: the delete's walk ran before this
-                    // row was here, so it is not copied either. Its marker is still written, so a row pointing at it is skipped too.
-                    uncopiedMemories.push(id);
+                const skipped = write && (filteredDigest === null || (args.table === "memories" && (await olderVersionOfDeleted(ctx, args.from, row))));
+
+                if (skipped) {
+                    // An older version of a memory the account deleted after the merge copied it (the delete's walk ran before this
+                    // row was here), or a digest with no entry left: not copied. Its marker is still written, so a repeat skips it, and
+                    // a row pointing at a skipped memory is skipped too.
+                    if (args.table === "memories") {
+                        uncopiedMemories.push(id);
+                    }
                 } else if (write) {
                     // The guest's count is its shard's, moved by its own trigger: here it is the user turns this shard
                     // already holds for the thread, and this shard's trigger counts each one imported after.

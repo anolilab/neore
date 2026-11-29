@@ -1870,6 +1870,8 @@ export const schema = defineSchema({
         // `digests`: the deleted memories' ids. `chain`, from a guest merge: the rows it did not copy, taken out of the digests too.
         ids: v.optional(v.array(v.string())),
         kind: v.union(v.literal("vector"), v.literal("chain"), v.literal("digests")),
+        // `chain` and `digests` from a guest merge: only a digest that lists a removed row loses its summary (a delete drops every one).
+        listedOnly: v.optional(v.boolean()),
         memoryId: v.optional(v.string()),
         // `chain` and `digests`: when the delete began, kept through every continuation. The walks over the user's digests read
         // only digests written by then; a later one went through `saveMemoryDigest`'s own checks.

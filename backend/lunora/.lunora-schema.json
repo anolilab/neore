@@ -12025,6 +12025,12 @@
             }
           ]
         },
+        "listedOnly": {
+          "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "memoryId": {
           "kind": "string",
           "nullable": false,
