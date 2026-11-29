@@ -236,7 +236,7 @@ for a schema table that is neither policed nor listed:
 | `auth_functions.keepPersonalization` | mutation | authMutation + RL | userSettings | caller-scoped (ctx.user); FORBIDDEN while impersonating; CONFLICT unless `seen` matches every stored personalization field | ok — new; drops only `personalizationByImpersonator` from the caller's own row ("Keep as mine"); an own edit never clears it |
 | `auth_functions.updateAIUserPreferences` | mutation | authMutation | — | identity (self-resolved); own row; BYOK RL | ok |
 | `auth_functions.setSubAgentRole` | mutation | authMutation + RL | userSettings | caller-scoped (ctx.user); one role per call; a model the sub-agent rule refuses is refused | ok — new |
-| `auth_functions.updateUserSettings` | mutation | authMutation | — | identity (self-resolved); input excludes userId | ok |
+| `auth_functions.updateUserSettings` | mutation | authMutation | — | identity (self-resolved); input excludes userId; turning learned procedures on (`learnedSkillsEnabled`) is refused from an impersonated or grant session (`callerRestrictsFull`) | ok |
 | `auth_setup_steps.setSetupStepSkipped` | mutation | authMutation + RL | userSettings | caller-scoped (ctx.user); one step id, applied to the stored list | ok — new |
 | `auth_invitations.createInvitation` | action | adminAction | — | admin role | ok |
 | `auth_invitations.listInvitations` | action | adminAction | — | admin role | ok |
