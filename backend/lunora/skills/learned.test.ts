@@ -70,6 +70,12 @@ describe(scrubLearnedText, () => {
         expect(scrubLearnedText("Reply to the client with «Bonjour, merci pour", 200)).toBe("Reply to the client with «Bonjour, merci pour");
     });
 
+    it("cuts by code point, so an emoji on the limit is never split", () => {
+        const cut = scrubLearnedText(`${"a".repeat(79)}🚀 deploy`, 80);
+
+        expect(cut).toBe(`${"a".repeat(79)}🚀`);
+    });
+
     it("keeps no identity or account number", () => {
         expect(scrubLearnedText("File the form with SSN 123-45-6789 in the second field", 200)).toBeNull();
     });
@@ -82,6 +88,13 @@ describe(procedureLikeness, () => {
         // Six of the seven distinct words are shared: past the update threshold.
         expect(procedureLikeness(a, { title: "Release web app", whenToUse: "When asked to release the web app to production" })).toBeCloseTo(6 / 7);
         expect(procedureLikeness(a, { title: "Rotate the API key", whenToUse: "When a key leaked" })).toBeLessThan(0.6);
+        // A decomposed accent reads as the composed one.
+        expect(
+            procedureLikeness(
+                { title: "Déployer le site", whenToUse: "Pour déployer" },
+                { title: "De\u{301}ployer le site", whenToUse: "Pour de\u{301}ployer" },
+            ),
+        ).toBe(1);
     });
 });
 

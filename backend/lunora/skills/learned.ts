@@ -63,7 +63,8 @@ export const scrubLearnedText = (text: string, max: number): string | null => {
         return null;
     }
 
-    const cut = withoutOpenMarker(redacted.slice(0, max)).trim();
+    // Cut by code point, never inside a surrogate pair (an emoji past the limit goes whole).
+    const cut = withoutOpenMarker([...redacted].slice(0, max).join("")).trim();
 
     return cut === "" ? null : cut;
 };
@@ -79,7 +80,8 @@ export const scrubLearnedDraft = (draft: Pick<LearnedDraft, "steps" | "title" | 
 
 const WORD_RE = /[\p{L}\p{N}]{3,}/gu;
 
-const wordsOf = (text: string): Set<string> => new Set(text.toLowerCase().match(WORD_RE));
+/** The words of a text as compared: composed (NFC), so `De\u0301ployer` and `Déployer` are one word, and in lower case. */
+const wordsOf = (text: string): Set<string> => new Set(text.normalize("NFC").toLowerCase().match(WORD_RE));
 
 /** How alike two procedures' title and "when to use" lines read, as the share of words they have in common (0 to 1). */
 export const procedureLikeness = (a: Pick<LearnedDraft, "title" | "whenToUse">, b: Pick<LearnedDraft, "title" | "whenToUse">): number => {
