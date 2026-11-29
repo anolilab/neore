@@ -66,7 +66,9 @@ export const confirmationSourceKey = (evidence: MemoryEvidence | null | undefine
 
 /** The keys a row starts with: the quote's message, else the import's app (an import save passes its own); none when neither is known. */
 export const initialSourceKeys = (row: { evidence?: MemoryEvidence | null; importedFrom?: ImportApp | null; source?: string | null }): string[] | undefined => {
-    const key = evidenceSourceKey(row.evidence) ?? (row.source === "imported" ? `import:${row.importedFrom ?? "other"}` : undefined);
+    // An older import of no named app gives no key here: which import it came from is unknown, so it counts as its own row.
+    const app = row.source === "imported" && row.importedFrom !== "other" ? row.importedFrom : undefined;
+    const key = evidenceSourceKey(row.evidence) ?? (app ? `import:${app}` : undefined);
 
     return key === undefined ? undefined : [key];
 };

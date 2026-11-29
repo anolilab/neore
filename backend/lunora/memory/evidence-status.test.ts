@@ -7,7 +7,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 import { registeredApi, registerModule } from "../../test/registered-api";
 import schema from "../schema";
-import { evidenceStatusOf, importSourceKey, sourceKeysWith } from "./evidence-status";
+import { evidenceStatusOf, importSourceKey, mergedSourceKeys, sourceKeysWith } from "./evidence-status";
 import { confirmMemories, listUserMemories, saveImportedMemoryBatch, saveMemoryBatch, updateMemory } from "./functions";
 import { applyReflectionOps } from "./reflection";
 
@@ -46,6 +46,17 @@ describe(evidenceStatusOf, () => {
         const confirmedBefore = row({ importedFrom: "chatgpt", lastConfirmedAt: 1000 + 10 * MINUTE, source: "imported" });
 
         expect(evidenceStatusOf({ ...confirmedBefore, sourceKeys: sourceKeysWith(confirmedBefore, "import:chatgpt") })).toBe("confirmed");
+    });
+
+    it("keeps two older imports of no named app apart when they are folded into one row", () => {
+        const older = { _creationTime: 1000, lastConfirmedAt: 1000, source: "imported" };
+
+        expect(
+            mergedSourceKeys([
+                { ...older, _id: "a", importedFrom: "other" },
+                { ...older, _id: "b" },
+            ]),
+        ).toHaveLength(2);
     });
 
     it("counts each import of no named app as its own source, and a named app's once", () => {
