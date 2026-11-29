@@ -11,7 +11,7 @@
  * JSON: an array whose items are strings, or objects with a text field (`content`, `text` or `memory`) and an
  * optional `type`. Any other top-level shape is refused; an item of another shape is counted as invalid.
  */
-import { CONTINUING_LABEL, continuingValue } from "../lib/secret-redaction";
+import { CONTINUING_LABEL, continuingValue, readingWithout } from "../lib/secret-redaction";
 import {
     capImportText,
     IMPORT_MAX_FACT_CHARS,
@@ -222,8 +222,11 @@ const startsBlockScalar = (line: string, start: number): boolean => {
  */
 const secretContinues = (raw: string): boolean => {
     const line = detectionView(raw);
+    // The same reading as `detectionView`, each character mapped back to `raw`, so a masked value is read on `raw`.
+    const visible = readingWithout(raw, EMPHASIS_AND_INVISIBLE_RE);
+    const untagged = readingWithout(visible.view, DATA_TAG_MARKER_RE);
 
-    if (continuingValue(line) !== undefined) {
+    if (continuingValue(raw, { at: untagged.at.map((index) => visible.at[index] as number), view: untagged.view }) !== undefined) {
         return true;
     }
 

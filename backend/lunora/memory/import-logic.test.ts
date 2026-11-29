@@ -284,6 +284,18 @@ describe("a secret in the paste", () => {
         expect(splitImportedText(`${emoji} and ${hidden}`).lines).toStrictEqual([`${emoji} and DB_PASS\u{200B}WORD=${REDACTED}`]);
     });
 
+    it("keeps the fact after a masked value, and still redacts the mask", () => {
+        expect.assertions(2);
+
+        const label = ["DB_", "PASSWORD="].join("");
+
+        expect(splitImportedText(`The user lives in Lisbon and ${label}********\nThe user likes tea`).lines).toStrictEqual([
+            `The user lives in Lisbon and ${label}${REDACTED}`,
+            "The user likes tea",
+        ]);
+        expect(splitImportedText("My wifi password: ****\nThe user likes tea").lines).toStrictEqual(["The user likes tea"]);
+    });
+
     it("counts every line its value takes past the label's line as dropped", () => {
         expect.assertions(1);
 

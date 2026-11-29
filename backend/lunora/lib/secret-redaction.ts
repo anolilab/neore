@@ -765,26 +765,43 @@ const holdsUnclosedValue = (line: string, opening: ReadonlyArray<number>): boole
 
 type ContinuingValue = { empty: boolean; start: number };
 
-/**
- * Where the value of a secret label on `line` starts, when a value does not end on the line: a labelled quoted value
- * is left open ({@link holdsUnclosedValue}), or nothing follows the last label (`empty`). The value starts at the first
- * quoted one, removing more, or else at the empty one.
- */
-export const continuingValue = (line: string): ContinuingValue | undefined => {
-    const starts = [...line.matchAll(CONTINUING_LABEL)].map((match) => match.index + match[0].length);
-    const opening = starts.filter((start) => QUOTE_CLOSERS.has(line[start] ?? ""));
+/** Invisible format characters: a line of only these and whitespace is blank. */
+const INVISIBLE = /\p{Cf}/gu;
 
-    if (opening.length > 0 && holdsUnclosedValue(line, opening)) {
-        return { empty: false, start: opening[0] as number };
+/**
+ * Whether what follows a label, which the emphasis-free reading shows as empty, is a masked value (`********`): stars
+ * alone, unless two or three of them close emphasis opened before it (`**DB_PASSWORD=**`).
+ */
+const STARS = /^\*+$/u;
+
+const isMask = (rest: string, before: string): boolean => STARS.test(rest) && (rest.length > 3 || !before.includes("*"));
+
+/**
+ * Where the value of a secret label on `line` starts (an index into `line`), when a value does not end on the line: a
+ * labelled quoted value is left open ({@link holdsUnclosedValue}), or nothing follows the last label (`empty`). Labels
+ * and quotes are read on `reading`, the line without emphasis and invisible characters by default, so `DB_PASS**WORD=`
+ * is a label; whether a value is empty is read on the line itself, so a masked one (`DB_PASSWORD=********`) is not.
+ * The value starts at the first quoted one, removing more, or else at the empty one.
+ */
+export const continuingValue = (line: string, reading = readingWithout(line, EMPHASIS_AND_INVISIBLE)): ContinuingValue | undefined => {
+    const { at, view } = reading;
+    const starts = [...view.matchAll(CONTINUING_LABEL)].map((match) => match.index + match[0].length);
+    const opening = starts.filter((start) => QUOTE_CLOSERS.has(view[start] ?? ""));
+
+    if (opening.length > 0 && holdsUnclosedValue(view, opening)) {
+        return { empty: false, start: at[opening[0] as number] ?? line.length };
     }
 
     const last = starts.at(-1);
 
-    return last !== undefined && line.slice(last).trim() === "" ? { empty: true, start: last } : undefined;
-};
+    if (last === undefined || view.slice(last).trim() !== "") {
+        return undefined;
+    }
 
-/** Invisible format characters: a line of only these and whitespace is blank. */
-const INVISIBLE = /\p{Cf}/gu;
+    const end = last === 0 ? 0 : (at[last - 1] as number) + 1;
+
+    return isMask(line.slice(end).replaceAll(INVISIBLE, "").trim(), line.slice(0, end)) ? undefined : { empty: true, start: at[last] ?? line.length };
+};
 
 /** Whether a line ends a continuing value: whitespace and invisible characters only. A Markdown rule (`***`) is text. */
 const isBlank = (line: string | undefined): boolean => line?.replaceAll(INVISIBLE, "").trim() === "";
@@ -820,13 +837,12 @@ export const redactMultilineSecrets = (lines: ReadonlyArray<string>): string[] =
 
     while (index < lines.length) {
         const line = lines[index] as string;
-        const { at, view } = readingWithout(line, EMPHASIS_AND_INVISIBLE);
-        const value = continuingValue(view);
+        const value = continuingValue(line);
 
         if (value === undefined) {
             kept.push(line);
         } else {
-            kept.push(`${line.slice(0, at[value.start] ?? line.length)}${REDACTED}`);
+            kept.push(`${line.slice(0, value.start)}${REDACTED}`);
             index = valueEnd(lines, index + 1, value.empty);
         }
 

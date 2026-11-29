@@ -393,6 +393,15 @@ describe(redactMultilineSecrets, () => {
         }
     });
 
+    it("reads a masked value as a value, not an empty one, so the line after it is kept", () => {
+        for (const masked of [`${LABEL}********`, "My wifi password: ****"]) {
+            expect(redactMultilineSecrets([masked, FACT])).toStrictEqual([masked, FACT]);
+        }
+
+        // Two stars that close emphasis opened before the label are no value.
+        expect(redactMultilineSecrets(block(`**${LABEL}**`, NEXT))).toStrictEqual([`**${LABEL}**${REDACTED}`, "", FACT]);
+    });
+
     it("reads a German value closed at its first closer, even one that opens an English quotation inside it", () => {
         // Given up on purpose: `„correct “quoted phrase”` reads as closed at `“`, so a tail on the next line is kept and
         // left to the per-line redaction.
