@@ -469,6 +469,7 @@ describe("reranker", () => {
 
         reranked(11, 11);
         expect(await retrieve({ searchText: "what rows do I have" })).toEqual(scored);
+        expect(warn).toHaveBeenCalledWith("[memory/retrieve] Rerank answered for", 11, "of", 12, "rows, keeping the scored order");
 
         gateway.mockImplementation(async () =>
             Response.json({

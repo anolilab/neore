@@ -79,7 +79,21 @@ const rerankScoresFor = async (ctx: ActionCtx, searchText: string, rows: Readonl
 
         const { results } = (await response.json()) as { results?: MemoryRerankScore[] };
 
-        return Array.isArray(results) ? results : null;
+        // The gateway answers 200 with what is left after dropping malformed rows: an answer short of the rows sent is
+        // no answer, and is logged (counts only) so a degrading model shows.
+        if (!Array.isArray(results) || results.length !== rows.length) {
+            console.warn(
+                "[memory/retrieve] Rerank answered for",
+                Array.isArray(results) ? results.length : 0,
+                "of",
+                rows.length,
+                "rows, keeping the scored order",
+            );
+
+            return null;
+        }
+
+        return results;
     } catch (error) {
         if (!(error instanceof HttpError && error.status === 503)) {
             console.warn("[memory/retrieve] Rerank failed, keeping the scored order:", error instanceof Error ? error.name : "unknown");
