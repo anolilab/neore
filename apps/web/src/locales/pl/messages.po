@@ -2129,7 +2129,7 @@ msgstr "Wiadomość gościa jest wysyłana tylko przez model hostowany. Wybierz 
 msgid "A guide for this {requestNoun} is already being written."
 msgstr "Przewodnik dla tego {requestNoun} jest już tworzony."
 
-#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx:58
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx:128
 msgid "A host name can contain only letters, digits, dots and hyphens."
 msgstr "Nazwa hosta może zawierać tylko litery, cyfry, kropki i myślniki."
 
@@ -4356,7 +4356,7 @@ msgstr "Zatwierdź"
 msgid "Approve {tool} once"
 msgstr "Zatwierdź {tool} jednorazowo"
 
-#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx:170
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx:293
 msgid "Approve a callback host"
 msgstr "Zatwierdź host wywołania zwrotnego"
 
@@ -4371,7 +4371,7 @@ msgstr "Zatwierdź host wywołania zwrotnego"
 msgid "Approve a code"
 msgstr "Zatwierdź kod"
 
-#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx:184
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx:314
 msgid "Approve host"
 msgstr "Zatwierdź host"
 
@@ -4379,7 +4379,7 @@ msgstr "Zatwierdź host"
 msgid "Approve runs the call once and the reply continues from its result. Deny sends a denial back to the model, which carries on without that tool."
 msgstr "Zatwierdź uruchamia wywołanie jednorazowo, a odpowiedź kontynuuje na podstawie jego wyniku. Odmów wysyła odmowę do modelu, który kontynuuje bez tego narzędzia."
 
-#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx:165
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx:280
 msgid "Approve the callback hosts that Events webhooks may send to."
 msgstr "Zatwierdź hosty wywołań zwrotnych, do których webhooki zdarzeń mogą wysyłać dane."
 
@@ -4398,7 +4398,7 @@ msgid "Approved — running tool"
 msgstr "Zatwierdzono — uruchamianie narzędzia"
 
 #. placeholder {0}: new Date(row.createdAt).toLocaleDateString(i18n.locale)
-#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx:119
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx:223
 msgid "Approved {0}"
 msgstr "Zatwierdzono {0}"
 
@@ -4410,12 +4410,12 @@ msgstr "Zatwierdzone i nie jest wersją roboczą. Ochrona gałęzi nie jest spra
 msgid "Approved automatically — low risk"
 msgstr "Zatwierdzono automatycznie — niskie ryzyko"
 
-#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx:113
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx:217
 msgid "Approved hosts"
 msgstr "Zatwierdzone hosty"
 
 #: src/features/auth/components/device-approval.tsx:122
-#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx:184
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx:314
 msgid "Approving…"
 msgstr "Zatwierdzanie…"
 
@@ -5169,7 +5169,7 @@ msgstr "Wróć do edytora"
 msgid "Back to Gallery"
 msgstr "Wróć do galerii"
 
-#: src/components/settings/settings-modal.tsx:718
+#: src/components/settings/settings-modal.tsx:721
 msgid "Back to settings sections"
 msgstr "Wróć do sekcji ustawień"
 
@@ -6127,6 +6127,10 @@ msgstr "Wejście z pamięci podręcznej"
 msgid "call me"
 msgstr "mów do mnie"
 
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx:282
+msgid "Callback hosts can't be changed while impersonating."
+msgstr "Hostów wywołań zwrotnych nie można zmieniać podczas podszywania się pod konto."
+
 #: src/features/chat/core/utils/language-utilities.ts:372
 msgid "Cambodia"
 msgstr "Kambodża"
@@ -6200,7 +6204,7 @@ msgstr "Kanada"
 #: src/features/auth/components/organization/update-member-role-dialog.tsx:141
 #: src/features/auth/components/settings/account/delete-account-dialog.tsx:141
 #: src/features/auth/components/settings/api-key/api-key-delete-dialog.tsx:109
-#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx:136
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx:241
 #: src/features/auth/components/settings/two-factor/two-factor-password-dialog.tsx:174
 #: src/features/auth/components/team/add-team-member-dialog.tsx:140
 #: src/features/auth/components/team/create-team-dialog.tsx:117
@@ -8185,7 +8189,7 @@ msgstr "Skonfiguruj wartości zmiennych dla tego wątku. Te wartości zastąpią
 msgid "Configure Variables"
 msgstr "Skonfiguruj zmienne"
 
-#: src/components/settings/settings-modal.tsx:635
+#: src/components/settings/settings-modal.tsx:638
 msgid "Configure your application settings"
 msgstr "Skonfiguruj ustawienia aplikacji"
 
@@ -8238,7 +8242,7 @@ msgstr "Potwierdź hasło"
 msgid "Confirm password is required"
 msgstr "Potwierdzenie hasła jest wymagane"
 
-#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx:133
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx:238
 msgid "Confirm removal"
 msgstr "Potwierdź usunięcie"
 
@@ -9137,7 +9141,7 @@ msgstr "Nie udało się odpowiedzieć. Spróbuj ponownie."
 msgid "Could not apply the changes"
 msgstr "Nie udało się zastosować zmian"
 
-#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx:85
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx:179
 msgid "Could not approve the host. Try again."
 msgstr "Nie udało się zatwierdzić hosta. Spróbuj ponownie."
 
@@ -9334,7 +9338,7 @@ msgstr "Nie udało się połączyć. Spróbuj ponownie."
 msgid "Could not load API keys. Try again later."
 msgstr "Nie udało się wczytać kluczy API. Spróbuj ponownie później."
 
-#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx:108
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx:212
 msgid "Could not load approved hosts. Try again later."
 msgstr "Nie udało się wczytać zatwierdzonych hostów. Spróbuj później."
 
@@ -9518,7 +9522,7 @@ msgstr "Nie udało się odświeżyć tego {requestNoun} z {0}. To, co widzisz, m
 msgid "Could not remove the device."
 msgstr "Nie udało się usunąć urządzenia."
 
-#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx:97
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx:199
 msgid "Could not remove the host. Try again."
 msgstr "Nie udało się usunąć hosta. Spróbuj ponownie."
 
@@ -9821,7 +9825,7 @@ msgstr "Utwórz tag…"
 msgid "Create a task, give it success criteria, and run it. You can chain tasks with dependencies and repeat them on a schedule."
 msgstr "Utwórz zadanie, określ kryteria sukcesu i uruchom je. Możesz łączyć zadania zależnościami i powtarzać je według harmonogramu."
 
-#: src/components/settings/settings-modal.tsx:161
+#: src/components/settings/settings-modal.tsx:164
 msgid "Create an account"
 msgstr "Utwórz konto"
 
@@ -13065,11 +13069,11 @@ msgstr "enter"
 msgid "Enter a different code"
 msgstr "Wpisz inny kod"
 
-#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx:43
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx:113
 msgid "Enter a host name, not an IP address."
 msgstr "Wpisz nazwę hosta, a nie adres IP."
 
-#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx:40
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx:110
 msgid "Enter a host name."
 msgstr "Wpisz nazwę hosta."
 
@@ -13179,15 +13183,15 @@ msgstr "Wpisz kod, który `neore login --device` lub `neore-host pair` pokazuje 
 msgid "Enter the endpoint URL first"
 msgstr "Najpierw wpisz URL endpointu"
 
-#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx:49
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx:119
 msgid "Enter the host name only, without a path or @."
 msgstr "Wpisz samą nazwę hosta, bez ścieżki i znaku @."
 
-#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx:52
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx:122
 msgid "Enter the host name only, without a port."
 msgstr "Wpisz samą nazwę hosta, bez portu."
 
-#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx:55
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx:125
 msgid "Enter the host name only, without https://."
 msgstr "Wpisz samą nazwę hosta, bez https://."
 
@@ -13505,11 +13509,11 @@ msgstr "Zdarzenie"
 msgid "Event ends on"
 msgstr "Wydarzenie kończy się"
 
-#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx:165
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx:281
 msgid "Event webhook hosts"
 msgstr "Hosty webhooków zdarzeń"
 
-#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx:124
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx:228
 msgid "Events to this host will stop."
 msgstr "Zdarzenia do tego hosta przestaną być wysyłane."
 
@@ -20401,7 +20405,7 @@ msgstr "Wczytywanie"
 msgid "Loading API keys…"
 msgstr "Wczytywanie kluczy API…"
 
-#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx:104
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx:208
 msgid "Loading approved hosts…"
 msgstr "Wczytywanie zatwierdzonych hostów…"
 
@@ -23714,7 +23718,7 @@ msgstr "Brak historii"
 msgid "No history yet"
 msgstr "Nie ma jeszcze historii"
 
-#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx:159
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx:272
 msgid "No hosts approved yet. Events are not sent to a callback until its host is approved."
 msgstr "Brak zatwierdzonych hostów. Zdarzenia nie są wysyłane do wywołania zwrotnego, dopóki jego host nie zostanie zatwierdzony."
 
@@ -25569,11 +25573,11 @@ msgstr "Najmniejszy model LLM OpenAI"
 msgid "OpenAI's smallest model for maximum speed"
 msgstr "Najmniejszy model OpenAI dla maksymalnej szybkości"
 
-#: src/components/settings/settings-modal.tsx:445
+#: src/components/settings/settings-modal.tsx:448
 msgid "Opened {tabLabel}"
 msgstr "Otwarto {tabLabel}"
 
-#: src/components/settings/settings-modal.tsx:445
+#: src/components/settings/settings-modal.tsx:448
 msgid "Opened {tabLabel}: {label}"
 msgstr "Otwarto {tabLabel}: {label}"
 
@@ -29128,7 +29132,7 @@ msgstr "Zapamiętaj mnie"
 
 #: ../../packages/ui/src/components/ai-elements/attachments.tsx:195
 #: ../../packages/ui/src/components/combobox.tsx:304
-#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx:149
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx:262
 #: src/features/chat/host/host-composer.tsx:1107
 #: src/features/chat/sharing/thread-share-button.tsx:303
 #: src/features/chat/sharing/thread-share-button.tsx:375
@@ -29161,7 +29165,7 @@ msgstr "Usunąć „{0}”?"
 #. placeholder {0}: file.name
 #. placeholder {0}: participant.name
 #. placeholder {0}: provider.name
-#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx:141
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx:246
 #: src/features/chat/group/group-participant-bar.tsx:210
 #: src/features/chat/thread/ask-user-prompt.tsx:287
 #: src/features/prompts/components/thread-variables-config.tsx:245
@@ -29635,7 +29639,7 @@ msgstr "Brak wymaganych zmiennych"
 msgid "Required."
 msgstr "Wymagane."
 
-#: src/components/settings/settings-modal.tsx:152
+#: src/components/settings/settings-modal.tsx:155
 msgid "requires an account"
 msgstr "wymaga konta"
 
@@ -31878,9 +31882,9 @@ msgid "Set up triggers to automate tasks on a schedule, via webhooks, or in resp
 msgstr "Skonfiguruj wyzwalacze, aby automatyzować zadania według harmonogramu, przez webhooki lub w odpowiedzi na zdarzenia."
 
 #: ../../packages/chat-ui/src/org-switcher/org-switcher.tsx:260
-#: src/components/settings/settings-modal.tsx:506
-#: src/components/settings/settings-modal.tsx:633
-#: src/components/settings/settings-modal.tsx:731
+#: src/components/settings/settings-modal.tsx:509
+#: src/components/settings/settings-modal.tsx:636
+#: src/components/settings/settings-modal.tsx:734
 #: src/features/layout/components/mobile-section-nav.tsx:59
 #: src/features/layout/lib/dashboard-page-names.ts:38
 msgid "Settings"
@@ -32290,7 +32294,7 @@ msgstr "Prawy pasek boczny"
 
 #: ../../packages/chat-ui/src/auth/login-form.tsx:43
 #: src/components/not-found.tsx:12
-#: src/components/settings/settings-modal.tsx:165
+#: src/components/settings/settings-modal.tsx:168
 #: src/features/auth/components/auth/auth-card.tsx:492
 #: src/features/auth/components/auth/forms/sign-in-form.tsx:415
 #: src/features/auth/components/device-approval.tsx:363
@@ -32364,7 +32368,7 @@ msgstr "Zaloguj się, aby odblokować wszystkie modele."
 msgid "Sign in to your account"
 msgstr "Zaloguj się na swoje konto"
 
-#: src/components/settings/settings-modal.tsx:155
+#: src/components/settings/settings-modal.tsx:158
 msgid "Sign in to your account to use it."
 msgstr "Zaloguj się na swoje konto, aby z tego korzystać."
 
@@ -32414,7 +32418,7 @@ msgstr "Zarejestruj się"
 msgid "Sign Up"
 msgstr "Zarejestruj się"
 
-#: src/components/settings/settings-modal.tsx:155
+#: src/components/settings/settings-modal.tsx:158
 msgid "Sign up and subscribe for $8/mo to unlock all features."
 msgstr "Zarejestruj się i wykup subskrypcję za 8 $/mies., aby odblokować wszystkie funkcje."
 
@@ -32906,7 +32910,7 @@ msgid "Someone else has control of this browser."
 msgstr "Ktoś inny steruje tą przeglądarką."
 
 #: src/components/error-boundary.tsx:200
-#: src/components/settings/settings-modal.tsx:129
+#: src/components/settings/settings-modal.tsx:132
 #: src/features/pages/components/page-share-dialog.tsx:52
 msgid "Something went wrong"
 msgstr "Coś poszło nie tak"
@@ -35893,11 +35897,11 @@ msgstr "Host wyświetla co najwyżej {commitLimit, plural, one {# commit} few {#
 msgid "The host lists at most {fileLimit, plural, one {# file} other {# files}} for one change. {leftOut, plural, one {# more is not shown here.} other {# more are not shown here.}}"
 msgstr "Host wyświetla co najwyżej {fileLimit, plural, one {# plik} few {# pliki} many {# plików} other {# pliku}} dla jednej zmiany. {leftOut, plural, one {Niepokazane tutaj: #.} few {Niepokazane tutaj: #.} many {Niepokazane tutaj: #.} other {Niepokazane tutaj: #.}}"
 
-#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx:46
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx:116
 msgid "The host name is too long."
 msgstr "Nazwa hosta jest za długa."
 
-#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx:188
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx:318
 msgid "The host name only, such as hooks.example.com. HTTPS on the standard port."
 msgstr "Sama nazwa hosta, np. hooks.example.com. HTTPS na standardowym porcie."
 
@@ -36552,6 +36556,18 @@ msgstr "Ten {requestNoun} nie będzie już scalany automatycznie."
 #: src/features/auth/components/device-approval.tsx:75
 msgid "This account already has the maximum number of paired devices. Remove one in Settings, then run `neore-host pair` again."
 msgstr "To konto ma już maksymalną liczbę sparowanych urządzeń. Usuń jedno w Ustawieniach, a następnie uruchom ponownie `neore-host pair`."
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx:143
+msgid "This account has reached its limit of approved hosts. Remove one to approve another."
+msgstr "Na tym koncie osiągnięto limit zatwierdzonych hostów. Usuń jeden, aby zatwierdzić inny."
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx:137
+msgid "This account is being deleted, so no host can be approved."
+msgstr "To konto jest usuwane, więc nie można zatwierdzić żadnego hosta."
+
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx:140
+msgid "This account is being merged, so its hosts can't be changed right now."
+msgstr "To konto jest scalane, więc jego hostów nie można teraz zmieniać."
 
 #: src/features/auth/components/team/delete-team-dialog.tsx:70
 msgid "This action cannot be undone. All team members will be removed."
@@ -37705,6 +37721,10 @@ msgstr "Za długi, aby sprawdzić jako JSON"
 msgid "Too many attempts. Wait a few seconds, then try again."
 msgstr "Zbyt wiele prób. Poczekaj kilka sekund i spróbuj ponownie."
 
+#: src/features/auth/components/settings/event-webhook/event-webhook-hosts-card.tsx:146
+msgid "Too many changes in a short time. Try again shortly."
+msgstr "Zbyt wiele zmian w krótkim czasie. Spróbuj ponownie za chwilę."
+
 #: src/features/chat/thread/sandbox-files.tsx:290
 msgid "too many files"
 msgstr "zbyt wiele plików"
@@ -38154,7 +38174,7 @@ msgstr "Spróbuj ponownie"
 
 #: src/components/error-boundaries/global-error-boundary-provider.tsx:211
 #: src/components/error-boundaries/route-error-boundary.tsx:80
-#: src/components/settings/settings-modal.tsx:134
+#: src/components/settings/settings-modal.tsx:137
 #: src/features/settings/components/privacy/chat-import/data-import.tsx:442
 msgid "Try Again"
 msgstr "Spróbuj ponownie"
