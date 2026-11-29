@@ -17,7 +17,7 @@ import { GOAL_CONTINUATION_AGENT } from "../goals/shared";
 import { messageCarriesGuestText } from "./attached-text";
 import { MODEL_LOOKUP, type ModelDefinition, type ModelFilterRules, parseCustomModelId } from "@neore/ai/models";
 import type { UserPersonalization } from "@neore/ai/prompts";
-import { buildMemoryContext } from "@neore/ai/prompts";
+import { buildMemoryContext, withoutMemoryContext } from "@neore/ai/prompts";
 
 import { internal } from "../../_generated/internal";
 import type { Id } from "../../_generated/dataModel";
@@ -1386,6 +1386,23 @@ export const endStoppedRun = async (
 };
 
 /**
+ * The system prompt a paused run saved, as its continuation sends it: without the memory block when the chat is no longer
+ * `userId`'s alone (shared during the pause; `memoryAllowedInChat`, which a failed check fails closed), as saved otherwise.
+ * A prompt with no block is sent as saved, without a check.
+ */
+const replayedInstructions = async (ctx: Pick<ActionCtx, "runQuery">, saved: string, threadId: string, userId: string): Promise<string> => {
+    const withoutMemory = withoutMemoryContext(saved);
+
+    if (withoutMemory === saved || (await memoryAllowedInChat(ctx, threadId, userId))) {
+        return saved;
+    }
+
+    streamLogger.info("[AgentRun] The chat is no longer the owner's alone: the resumed run's prompt goes without its memory block");
+
+    return withoutMemory;
+};
+
+/**
  * Resume a run that paused on a tool-approval request: rebuild it from its
  * snapshot, check the approval is still the open one, let the agent execute
  * (or deny) the call and pipe the continuation into the stream.
@@ -1394,7 +1411,8 @@ export const endStoppedRun = async (
  * user's CURRENT permissions still apply, so a tool switched off since the
  * pause stays off. The system prompt is the paused run's FINAL one
  * (personalisation, memory, project and custom instructions included), not a
- * re-derived one.
+ * re-derived one, without its memory block when the chat is no longer the
+ * owner's alone ({@link replayedInstructions}).
  *
  * - `agentName`: the name saved rows carry (a group participant).
  * - `beforeStream`: runs once the approval is confirmed, before any text.
@@ -1492,7 +1510,7 @@ export const resumeApprovedRun = async (
     // A run whose tools are all removed never awaits it; a failed read still fails a run that does.
     resumeInstructions?.catch(() => undefined);
 
-    const [toolResult, userProviderKeys, preferences] = await Promise.all([
+    const [toolResult, userProviderKeys, preferences, instructions] = await Promise.all([
         buildAgentTools(ctx, {
             ...(options.admittedRun && { admittedRun: true }),
             autoMediaEnrichment: config.autoMediaEnrichment,
@@ -1523,6 +1541,7 @@ export const resumeApprovedRun = async (
         }),
         loadUserProviderKeys(ctx, userId),
         ctx.runQuery(internal.auth.functions.getUserPreferencesQuery, { userId }),
+        config.instructions === undefined ? undefined : replayedInstructions(ctx, config.instructions, threadId, userId),
     ]);
 
     // Set once the continuation has a result: a run that fails after it still leaves the record of its auto-approved calls.
@@ -1639,8 +1658,8 @@ export const resumeApprovedRun = async (
         }
 
         // Set on the agent rather than passed per call, so both paths share it.
-        if (config.instructions !== undefined) {
-            agent.options.instructions = config.instructions;
+        if (instructions !== undefined) {
+            agent.options.instructions = instructions;
         }
 
         if (options.contextHandler) {
