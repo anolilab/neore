@@ -57,8 +57,8 @@ export interface HookRunnerOptions {
     log?: (message: string) => void;
     /** The hooks file changed, or an approval did: the window reads the hooks again. */
     onChange: () => void;
-    /** The session's normal prompt path. */
-    send: (prompt: string) => void;
+    /** The session's normal prompt path. It may refuse (a fork of the chat is being copied): the rejection says why. */
+    send: (prompt: string) => Promise<void> | void;
 }
 
 /** A relative path from the watcher, as `/`-separated segments, or `undefined` when it cannot be a path inside the folder. */
@@ -147,6 +147,9 @@ export class HookRunner {
     private debounce: ReturnType<typeof setTimeout> | undefined;
 
     private quietUntil = 0;
+
+    /** A prompt is being handed over (the backend is being asked about a fork first): nothing else fires meanwhile, so two cannot both be sent. */
+    private sending = false;
 
     private stopped = false;
 
@@ -281,11 +284,11 @@ export class HookRunner {
             throw new Error("that is not a manual hook of the approved file");
         }
 
-        if (this.busy || !this.options.isIdle()) {
+        if (this.busy || this.sending || !this.options.isIdle()) {
             throw new Error("the agent is busy; try again when it is ready");
         }
 
-        this.options.send(promptFor(chosen, []));
+        await this.handOver(promptFor(chosen, []));
     }
 
     private async readyRoot(): Promise<string> {
@@ -334,7 +337,7 @@ export class HookRunner {
     }
 
     private suppressed(): boolean {
-        return this.stopped || this.busy || Date.now() < this.quietUntil;
+        return this.stopped || this.busy || this.sending || Date.now() < this.quietUntil;
     }
 
     private touch(relative: string): void {
@@ -535,14 +538,28 @@ export class HookRunner {
         this.lastFired.set(hook.id, now);
         this.fires.push(now);
 
-        try {
-            this.options.send(promptFor(hook, paths));
-        } catch (error) {
-            this.options.log?.(`[acp-hooks] the prompt was not sent: ${(error as Error).message}`);
-
-            return false;
-        }
+        // A refusal (a fork of the chat is being copied) comes after the watcher moved on: it is logged, there is no caller to tell.
+        // eslint-disable-next-line unicorn/prefer-await -- `fire` is synchronous, and `deliver` never rejects
+        this.deliver(promptFor(hook, paths)).catch(() => {});
 
         return true;
+    }
+
+    private async handOver(prompt: string): Promise<void> {
+        this.sending = true;
+
+        try {
+            await this.options.send(prompt);
+        } finally {
+            this.sending = false;
+        }
+    }
+
+    private async deliver(prompt: string): Promise<void> {
+        try {
+            await this.handOver(prompt);
+        } catch (error) {
+            this.options.log?.(`[acp-hooks] the prompt was not sent: ${(error as Error).message}`);
+        }
     }
 }

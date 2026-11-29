@@ -2010,3 +2010,109 @@ describe("a retry that finds a newer report waiting", () => {
         expect(newerPending(failed, undefined)).toEqual(failed);
     });
 });
+
+describe("asking whether a fork of a session's chat is being copied", () => {
+    interface Asked {
+        init: RequestInit | undefined;
+        question: Record<string, unknown>;
+        signature: string;
+        url: string;
+    }
+
+    /** A stand-in for `POST /hosts/fork-hold`: records every question and answers as `answer` says. */
+    const asker = (answer: () => Response | Promise<Response>) => {
+        const questions: Asked[] = [];
+        const fetcher = async (url: URL | string, init?: RequestInit): Promise<Response> => {
+            const { payload, signature } = JSON.parse(String(init?.body)) as { payload: string; signature: string };
+
+            questions.push({ init, question: JSON.parse(payload) as Record<string, unknown>, signature, url: String(url) });
+
+            return await answer();
+        };
+
+        return { fetcher: fetcher as typeof fetch, questions };
+    };
+
+    /** A poster with one session that has a chat on the backend. */
+    const withChat = (fetcher: typeof fetch) => {
+        const host = poster(undefined, fetcher);
+
+        host.sessionOpened("s1", INFO, "thread-1");
+
+        return host;
+    };
+
+    it("says a chat is held while the backend says a fork of it is pending, and sends the question signed, to the fork-hold route", async () => {
+        const { fetcher, questions } = asker(() => Response.json({ pending: true }));
+        const host = withChat(fetcher);
+
+        await expect(host.forkHold("s1")).resolves.toBe("held");
+
+        // The open the session link posts goes to the same stand-in: only the hold question is the one under test.
+        const question = questions.find((asked) => asked.question.check === "fork_hold");
+
+        expect(question).toMatchObject({
+            question: { check: "fork_hold", deviceId: "dev1", kind: "turn", sessionId: "s1", v: 1 },
+            signature: expect.stringMatching(SIGNED),
+            url: "https://backend.test/hosts/fork-hold",
+        });
+        expect(question?.init?.redirect).toBe("error");
+    });
+
+    it("says a chat is clear when the backend says none is pending", async () => {
+        const { fetcher } = asker(() => Response.json({ pending: false }));
+
+        await expect(withChat(fetcher).forkHold("s1")).resolves.toBe("clear");
+    });
+
+    it("is not an answer when the backend refuses, fails, is unreachable, or says something else", async () => {
+        for (const answer of [
+            () => Response.json({ error: "refused" }, { status: 403 }),
+            () => Response.json({ error: "unauthorized" }, { status: 401 }),
+            () => Response.json({ error: "rate_limited" }, { status: 429 }),
+            () => new Response("<html>bad gateway</html>", { status: 502 }),
+            () => Response.json({ pending: false }, { status: 500 }),
+            () => Response.json({ pending: "no" }),
+            () => Response.json({}),
+            () => new Response("not json", { status: 200 }),
+            () => {
+                throw new Error("socket hang up");
+            },
+        ]) {
+            const { fetcher } = asker(answer);
+
+            // eslint-disable-next-line no-await-in-loop -- each case is its own poster
+            await expect(withChat(fetcher).forkHold("s1")).resolves.toBe("unreachable");
+        }
+    });
+
+    it("counts a 401 to its question as nothing against the revoked-device streak", async () => {
+        const { fetcher } = asker(() => Response.json({ error: "unauthorized" }, { status: 401 }));
+        const host = withChat(fetcher);
+
+        // Ten refusals over three minutes: enough, if they counted, for the poster to decide its device was removed and stop posting.
+        for (let index = 0; index < 10; index += 1) {
+            clock += 20_000;
+            // eslint-disable-next-line no-await-in-loop -- one after another, as a person sends
+            await expect(host.forkHold("s1")).resolves.toBe("unreachable");
+        }
+
+        expect(logs.filter((line) => line.includes("no longer accepts"))).toEqual([]);
+    });
+
+    it("asks nothing, and says clear, for a session that has no chat on the backend yet, or while the computer is not paired", async () => {
+        const { fetcher, questions } = asker(() => Response.json({ pending: true }));
+        const host = poster(undefined, fetcher);
+
+        // Opened locally: its open is not answered, so there is no thread to fork.
+        host.sessionOpened("local", INFO);
+
+        await expect(host.forkHold("local")).resolves.toBe("clear");
+        await expect(host.forkHold("nobody")).resolves.toBe("clear");
+
+        paired = undefined;
+
+        await expect(host.forkHold("local")).resolves.toBe("clear");
+        expect(questions.filter((asked) => asked.question.check === "fork_hold")).toEqual([]);
+    });
+});

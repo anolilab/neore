@@ -29,7 +29,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import type { ChildEvent } from "./children";
-import type { AgentUsage, HostEvent, HostSessionInfo, PermissionOutcomeKind, PermissionRequestEvent, PostResult, SessionObserver, SessionStatePatch, ToolReport, TurnSummary } from "./host-events";
+import type { AgentUsage, ForkHold, HostEvent, HostSessionInfo, PermissionOutcomeKind, PermissionRequestEvent, PostResult, SessionObserver, SessionStatePatch, ToolReport, TurnSummary } from "./host-events";
 import { capExit, capPermissionRequest, capPrompt, capRequestId, capSessionInfo, childHostEvents, endReasonOf } from "./host-events";
 import type { ImportIo } from "./import-post";
 import type { MediaOptions } from "./media";
@@ -45,6 +45,8 @@ export type { HostEvent, HostSessionInfo, PermissionOutcomeKind, PermissionReque
 export { KEEPALIVE_MS, POST_INTERVAL_MS } from "./turn-channel";
 
 const REQUEST_TIMEOUT_MS = 20_000;
+/** The fork-hold question has a person waiting on it: shorter than a post, which has the whole backoff to fall back on. */
+const FORK_HOLD_TIMEOUT_MS = 5000;
 /** The most of a turn's text kept for its references; a reply is capped at the same length on the backend. */
 const MAX_TURN_TEXT_CHARS = 256_000;
 const REFUSED_STATUSES = new Set([400, 403, 413]);
@@ -264,6 +266,44 @@ export class HostPoster implements SessionObserver {
     }
 
     // ─── From the sessions ──────────────────────────────────────────────────
+
+    /**
+     * Asks the backend whether a fork of this session's chat is still being copied (`POST /hosts/fork-hold`), before a prompt typed on this
+     * computer reaches the agent: a turn taken now would be in the source's agent session before the fork is decided, and the fork would miss
+     * it. Signed like a turn post and answered with one boolean. A session with no backend chat (not paired, or its open not yet answered)
+     * has nothing to fork, so it is `clear`; anything but a 200 that says `pending: false` (a refusal, a timeout, a redirect, a body that is
+     * not the answer) is not an answer, and the prompt is held back. Its own request, not {@link request}: a 401 here must not count towards
+     * the revoked-device streak, and a person is waiting, so the deadline is short.
+     */
+    public async forkHold(sessionId: string): Promise<ForkHold> {
+        const deviceId = this.options.deviceId();
+        const link = this.sessions.get(sessionId);
+
+        if (deviceId === undefined || typeof link?.threadId !== "string") {
+            return "clear";
+        }
+
+        try {
+            const payload = JSON.stringify({ check: "fork_hold", deviceId, issuedAt: this.now(), kind: "turn", sessionId, v: 1 });
+            const response = await (this.options.fetch ?? fetch)(new URL("fork-hold", this.options.endpoint), {
+                body: JSON.stringify({ payload, signature: this.options.sign(payload) }),
+                headers: { "content-type": "application/json" },
+                method: "POST",
+                // The signed body goes to the configured endpoint only: a redirect would resend it elsewhere.
+                redirect: "error",
+                signal: AbortSignal.timeout(FORK_HOLD_TIMEOUT_MS),
+            });
+            const body: unknown = response.status === 200 ? await response.json() : null;
+
+            if (isRecord(body) && typeof body.pending === "boolean") {
+                return body.pending ? "held" : "clear";
+            }
+        } catch {
+            // Not reachable, not signed, not JSON: not an answer.
+        }
+
+        return "unreachable";
+    }
 
     public sessionOpened(sessionId: string, info: HostSessionInfo, threadId?: string): void {
         this.infos.set(sessionId, info);

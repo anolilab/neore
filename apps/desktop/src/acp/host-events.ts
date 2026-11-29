@@ -151,10 +151,18 @@ export interface HostSessionInfo {
     reattach?: { loaded: boolean; reason?: "load_failed" | "load_unsupported" };
 }
 
+/**
+ * What the backend answers before a prompt typed on this computer reaches an agent: `held` while a fork of the session's chat is still
+ * being copied, `clear` when none is (or there is no backend chat to fork), `unreachable` when it could not be asked. Only `clear` sends.
+ */
+export type ForkHold = "clear" | "held" | "unreachable";
+
 /** What an `AgentSession` tells whoever persists its turns. Every method returns at once and never throws. */
 export interface SessionObserver {
     /** One of the agent's own children said or did something (`children.ts`): `spawnId` is the tool call that started it. */
     child?: (sessionId: string, turnId: string, spawnId: string, event: ChildEvent) => void;
+    /** Asks whether a prompt typed on this computer may go to the session now (`HostPoster.forkHold`). Absent: nothing to ask, so it may. */
+    forkHold?: (sessionId: string) => Promise<ForkHold>;
     permissionRequested: (sessionId: string, turnId: string, request: PermissionRequestEvent) => void;
     permissionResolved: (sessionId: string, turnId: string, requestId: string, outcome: PermissionOutcomeKind) => void;
     /** The agent's plan for the turn changed; `entries` is the whole list, already scrubbed and cut (`plan.ts`). */

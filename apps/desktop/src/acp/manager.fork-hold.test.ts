@@ -1,0 +1,233 @@
+/**
+ * A prompt typed on this computer waits for the backend's word on a fork of the chat (`AcpManager.sendLocal`), against a real scripted
+ * agent. A prompt the backend already accepted does not: refusing it would leave its turn on "Sending".
+ */
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { HookApprovals } from "./hooks/approvals";
+import { DEBOUNCE_MS } from "./hooks/runner";
+import type { ForkHold, SessionObserver } from "./host-events";
+import { AcpManager, FORK_HELD_MESSAGE } from "./manager";
+import { spawnAgent } from "./process";
+import { Scratch } from "./testing/harness";
+import { FakeFs } from "./testing/hook-fs";
+
+let scratch: Scratch;
+let manager: AcpManager;
+let fs: FakeFs;
+let stateFolder: string;
+let answer: ForkHold;
+/** While set, the backend's answer is held back until it is called: a question that is still in the air. */
+let release: (() => void) | undefined;
+let gate: Promise<void> | undefined;
+
+const answered = async (): Promise<ForkHold> => {
+    await gate;
+
+    return answer;
+};
+const asked: string[] = [];
+
+const hooks = JSON.stringify({
+    hooks: [
+        { id: "summary", name: "Summary", on: "manual", prompt: "Summarise." },
+        { glob: "src/*.ts", id: "review", name: "Review", on: "saved", prompt: "Review the file." },
+        { glob: "src/**", id: "second", name: "Second", on: "saved", prompt: "Also this." },
+    ],
+    version: 1,
+});
+
+const observer = (): SessionObserver => {
+    return {
+        forkHold: (sessionId) => {
+            asked.push(sessionId);
+
+            return answered();
+        },
+        permissionRequested: vi.fn(),
+        permissionResolved: vi.fn(),
+        sessionEnded: vi.fn(),
+        sessionOpened: vi.fn(),
+        text: vi.fn(),
+        thought: vi.fn(),
+        tool: vi.fn(),
+        turnEnded: vi.fn(),
+        turnStarted: vi.fn(),
+    };
+};
+
+const start = async (): Promise<string> => {
+    const id = await manager.startSession("fake", "Fake", scratch.work);
+
+    await expect.poll(() => fs.watching, { timeout: 4000 }).toBe(true);
+    await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
+
+    return id;
+};
+
+beforeEach(() => {
+    scratch = new Scratch();
+    stateFolder = mkdtempSync(path.join(tmpdir(), "neore-fork-hold-"));
+    answer = "clear";
+    asked.length = 0;
+    fs = new FakeFs(scratch.work);
+    fs.write(".neore/hooks.json", hooks);
+    fs.write("src/a.ts");
+    gate = undefined;
+    release = undefined;
+    manager = new AcpManager({
+        appVersion: "9.9.9",
+        cancelGraceMs: 400,
+        hooks: { approvals: new HookApprovals(path.join(stateFolder, "approvals.json")), fs },
+        hostInfo: () => {
+            return { folderId: "folder-1", folderLabel: "project" };
+        },
+        observer: observer(),
+        onChange: () => {},
+        plan: (_key, folder) => scratch.plan({}, folder),
+        spawn: spawnAgent,
+        startupTimeoutMs: 8000,
+    });
+});
+
+afterEach(() => {
+    manager.killAll();
+    scratch.dispose();
+    rmSync(stateFolder, { force: true, recursive: true });
+});
+
+describe("a prompt typed on this computer while a fork of its chat is being copied", () => {
+    it("is refused with a message that says why, and never reaches the agent", async () => {
+        const id = await start();
+
+        answer = "held";
+
+        await expect(manager.sendLocal(id, "hello")).rejects.toThrow(FORK_HELD_MESSAGE);
+
+        expect(asked).toEqual([id]);
+        expect(manager.snapshot(id).turns).toEqual([]);
+        expect(scratch.violations()).toEqual([]);
+    });
+
+    it("is refused the same way when the backend could not be asked", async () => {
+        const id = await start();
+
+        answer = "unreachable";
+
+        await expect(manager.sendLocal(id, "hello")).rejects.toThrow(FORK_HELD_MESSAGE);
+        expect(manager.snapshot(id).turns).toEqual([]);
+    });
+
+    it("goes through once no fork is being copied", async () => {
+        const id = await start();
+
+        await expect(manager.sendLocal(id, "hello")).resolves.toMatchObject({ status: "started" });
+        await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
+
+        expect(manager.snapshot(id).turns[0]).toMatchObject({ text: "Hello world", user: "hello" });
+    });
+
+    it("does not hold back a prompt the backend already accepted", async () => {
+        const id = await start();
+
+        answer = "held";
+
+        expect(manager.send(id, "hello")).toMatchObject({ status: "started" });
+        await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
+
+        expect(manager.snapshot(id).turns[0]).toMatchObject({ user: "hello" });
+        expect(asked).toEqual([]);
+    });
+
+    it("holds back a manual hook's prompt too, and says why", async () => {
+        const id = await start();
+        const view = await manager.hooks(id);
+
+        await manager.approveHooks(id, view.hash as string);
+
+        answer = "held";
+
+        await expect(manager.runHook(id, "summary", view.hash as string)).rejects.toThrow(FORK_HELD_MESSAGE);
+        expect(manager.snapshot(id).turns).toEqual([]);
+
+        answer = "clear";
+        await manager.runHook(id, "summary", view.hash as string);
+        await expect.poll(() => manager.snapshot(id).turns.length, { timeout: 8000 }).toBe(1);
+    });
+
+    it("needs no backend to be asked when the session has no observer", async () => {
+        manager.killAll();
+        manager = new AcpManager({
+            appVersion: "9.9.9",
+            cancelGraceMs: 400,
+            onChange: () => {},
+            plan: (_key, folder) => scratch.plan({}, folder),
+            spawn: spawnAgent,
+            startupTimeoutMs: 8000,
+        });
+
+        const id = await manager.startSession("fake", "Fake", scratch.work);
+
+        await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
+        await expect(manager.sendLocal(id, "hello")).resolves.toMatchObject({ status: "started" });
+    });
+
+    describe("a file-event hook that waits for the backend's answer", () => {
+        const hold = (): void => {
+            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this package's `lib` has no `Promise.withResolvers`
+            gate = new Promise<void>((resolve) => {
+                release = resolve;
+            });
+        };
+
+        const approved = async (id: string): Promise<void> => {
+            const view = await manager.hooks(id);
+
+            await manager.approveHooks(id, view.hash as string);
+        };
+
+        it("does not queue its prompt behind a turn that started while it waited", async () => {
+            const id = await start();
+
+            await approved(id);
+            hold();
+            fs.emit("change", "src/a.ts");
+            await expect.poll(() => asked.length, { timeout: DEBOUNCE_MS + 4000 }).toBe(1);
+
+            // The person types while the question is still in the air; the hook's prompt must not run after it.
+            manager.send(id, "typed meanwhile");
+            release?.();
+            await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
+            await new Promise((resolve) => {
+                setTimeout(resolve, 300);
+            });
+
+            expect(manager.snapshot(id).turns.map((turn) => turn.user)).toEqual(["typed meanwhile"]);
+        });
+
+        it("fires no second prompt while the first still waits", async () => {
+            const id = await start();
+
+            await approved(id);
+            hold();
+            fs.emit("change", "src/a.ts");
+            await expect.poll(() => asked.length, { timeout: DEBOUNCE_MS + 4000 }).toBe(1);
+
+            // Another save while the question is in the air, after the debounce: the other hook matches it too.
+            fs.emit("change", "src/a.ts");
+            await new Promise((resolve) => {
+                setTimeout(resolve, DEBOUNCE_MS + 300);
+            });
+
+            expect(asked).toHaveLength(1);
+
+            release?.();
+            await expect.poll(() => manager.snapshot(id).turns.length, { timeout: 8000 }).toBe(1);
+            expect(manager.snapshot(id).turns[0]?.user).toContain("Review the file.");
+        });
+    });
+});

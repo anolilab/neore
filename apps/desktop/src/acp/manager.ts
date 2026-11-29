@@ -89,6 +89,9 @@ const savedSessionFields = (remote: { forkSessionId?: string; nativeSessionId?: 
     };
 };
 
+/** What the person is told when a prompt typed here is refused for a chat whose fork is still being copied (or that could not be checked). */
+export const FORK_HELD_MESSAGE = "The prompt was not sent: this chat is being forked, or that could not be checked. Try again in a moment.";
+
 export class AcpManager {
     private changeTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -326,8 +329,9 @@ export class AcpManager {
                         isIdle: () => created.summary().status === "idle",
                         log: this.options.log,
                         onChange: () => this.changed(),
-                        send: (prompt) => {
-                            created.send(prompt);
+                        // A hook's prompt is typed here too: held back while a fork of the chat is being copied.
+                        send: async (prompt) => {
+                            await this.sendLocal(created.id, prompt, { onlyIfIdle: true });
                         },
                     });
                     this.runners.set(created.id, runner);
@@ -368,6 +372,27 @@ export class AcpManager {
 
     public send(sessionId: string, prompt: string, turnId?: string): SendResult {
         return this.require(sessionId).send(prompt, turnId);
+    }
+
+    /**
+     * A prompt typed on this computer (the local window, a hook): it asks the backend whether a fork of the session's chat is still being
+     * copied, and refuses while one is, or when that cannot be told. A turn taken now would be in the source's agent session before the fork
+     * is decided, and the fork would miss it. A prompt the backend already accepted (`acp_send`, held for an opening session) goes through
+     * {@link send}, never here: refusing it would leave its turn on "Sending".
+     */
+    public async sendLocal(sessionId: string, prompt: string, options: { onlyIfIdle?: boolean } = {}): Promise<SendResult> {
+        this.require(sessionId);
+
+        if ((await this.options.observer?.forkHold?.(sessionId) ?? "clear") !== "clear") {
+            throw new Error(FORK_HELD_MESSAGE);
+        }
+
+        // A hook fires only on an idle session, and the question took a moment: a turn that started meanwhile must not have the hook's prompt queued behind it.
+        if (options.onlyIfIdle === true && this.statusOf(sessionId) !== "idle") {
+            throw new Error("the agent became busy while the hook's prompt waited; it was not sent");
+        }
+
+        return this.send(sessionId, prompt);
     }
 
     public cancel(sessionId: string): void {
