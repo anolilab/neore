@@ -1,0 +1,2822 @@
+{
+    "p1-single-0": {
+        "query": "what kind of baker am i",
+        "scores": {
+            "Is a home baker who makes sourdough most weekends": -1.5518,
+            "Is a home baker who makes seeded rye most weekends": -3.7331,
+            "Likes seeded rye with a very dark crust": -10.1922,
+            "Baked sourdough for a neighbour's birthday": -6.5289,
+            "Likes sourdough with a very dark crust": -7.4559,
+            "Wants to try a rye version of sourdough soon": -7.6223,
+            "Started baking sourdough after a trip abroad and failed the first ten times": -5.9233,
+            "Uses a cast iron pot and a proving basket for sourdough": -5.7795,
+            "Brought up baking while talking about something else": -4.2784,
+            "Asked a quick question about baking once": -2.728,
+            "On 3 January 2026 the user entered a bake sale with seeded rye": -6.6047,
+            "Said baking came up again with friends": -5.9327
+        }
+    },
+    "p1-single-1": {
+        "query": "what light and lenses do i like",
+        "scores": {
+            "Prefers natural light and a prime lens for street scenes": 2.5611,
+            "Shoots street scenes as a serious hobby": -10.1929,
+            "Edited a batch of street scenes photos yesterday": -10.1945,
+            "Brought up photography while talking about something else": -7.4386,
+            "Carries a mirrorless body and one spare battery for street scenes": -9.9937,
+            "Won a local contest with a picture of street scenes years ago": -10.1927,
+            "Hopes to put together a small book of street scenes": -10.1935,
+            "On 24 April 2026 the user exhibited prints of architecture": -10.1965,
+            "Asked a quick question about photography once": -7.5257
+        }
+    },
+    "p1-single-2": {
+        "query": "what is my skill level",
+        "scores": {
+            "Has a rating around 1500 and a board set up at the city club": -10.1965,
+            "Likes the Sicilian and sharp tactical lines at the city club": -10.1968,
+            "Plays chess online and at the city club": -10.1771,
+            "Learned the rules from a grandparent before joining the city club": -10.1965,
+            "Aims to reach a club rating of 1700 at the city club": -10.0884,
+            "Mentioned chess in passing during a chat": -9.2953,
+            "Lost a close endgame at the city club on Tuesday": -10.193,
+            "On 21 July 2026 the user played a rapid tournament at the library table": -10.1967,
+            "Asked a quick question about chess once": -9.5227,
+            "Said chess came up again with friends": -10.1969
+        }
+    },
+    "p1-single-3": {
+        "query": "what did i bake for the neighbour",
+        "scores": {
+            "Baked sourdough for a neighbour's birthday": 3.9323,
+            "Is a home baker who makes sourdough most weekends": -6.9045,
+            "Brought up baking while talking about something else": -1.9064,
+            "Asked a quick question about baking once": -0.4366,
+            "Likes seeded rye with a very dark crust": -10.1957,
+            "Wants to try a rye version of sourdough soon": -8.122,
+            "Said baking came up again with friends": 1.1064,
+            "On 3 January 2026 the user entered a bake sale with seeded rye": -6.5736,
+            "Likes sourdough with a very dark crust": -9.8636,
+            "Is a home baker who makes seeded rye most weekends": -7.5003,
+            "Started baking sourdough after a trip abroad and failed the first ten times": -5.9008,
+            "Uses a cast iron pot and a proving basket for sourdough": -7.7005
+        }
+    },
+    "p1-single-4": {
+        "query": "did i ever win anything with a camera",
+        "scores": {
+            "Shoots street scenes as a serious hobby": -10.1937,
+            "Won a local contest with a picture of street scenes years ago": -4.9658,
+            "Prefers natural light and a prime lens for street scenes": -9.2213,
+            "Edited a batch of street scenes photos yesterday": -10.1866,
+            "Brought up photography while talking about something else": -1.7013,
+            "Carries a mirrorless body and one spare battery for street scenes": -10.1935,
+            "Hopes to put together a small book of street scenes": -10.1938,
+            "On 24 April 2026 the user exhibited prints of architecture": -10.1837,
+            "Asked a quick question about photography once": -3.0317
+        }
+    },
+    "p1-single-5": {
+        "query": "what rating am i after",
+        "scores": {
+            "Aims to reach a club rating of 1700 at the city club": -3.6859,
+            "Likes the Sicilian and sharp tactical lines at the city club": -10.1918,
+            "Plays chess online and at the city club": -10.1919,
+            "Has a rating around 1500 and a board set up at the city club": -3.335,
+            "Learned the rules from a grandparent before joining the city club": -10.1929,
+            "Mentioned chess in passing during a chat": -10.1965,
+            "Lost a close endgame at the city club on Tuesday": -10.1921,
+            "On 21 July 2026 the user played a rapid tournament at the library table": -10.1947,
+            "Asked a quick question about chess once": -9.9555,
+            "Said chess came up again with friends": -10.1948
+        }
+    },
+    "p1-single-6": {
+        "query": "what kind of baker am i",
+        "scores": {
+            "Is a home baker who makes sourdough most weekends": -1.5518,
+            "Is a home baker who makes seeded rye most weekends": -3.7331,
+            "Likes seeded rye with a very dark crust": -10.1922,
+            "Baked sourdough for a neighbour's birthday": -6.5289,
+            "Likes sourdough with a very dark crust": -7.4559,
+            "Wants to try a rye version of sourdough soon": -7.6223,
+            "Started baking sourdough after a trip abroad and failed the first ten times": -5.9233,
+            "Uses a cast iron pot and a proving basket for sourdough": -5.7795,
+            "Brought up baking while talking about something else": -4.2784,
+            "Said baking came up again with friends": -5.9327,
+            "Asked a quick question about baking once": -2.728,
+            "On 3 January 2026 the user entered a bake sale with seeded rye": -6.6047
+        }
+    },
+    "p1-single-7": {
+        "query": "what light and lenses do i like",
+        "scores": {
+            "Prefers natural light and a prime lens for street scenes": 2.5611,
+            "Shoots street scenes as a serious hobby": -10.1929,
+            "Edited a batch of street scenes photos yesterday": -10.1945,
+            "Brought up photography while talking about something else": -7.4386,
+            "Carries a mirrorless body and one spare battery for street scenes": -9.9937,
+            "Won a local contest with a picture of street scenes years ago": -10.1927,
+            "Hopes to put together a small book of street scenes": -10.1935,
+            "Asked a quick question about photography once": -7.5257,
+            "On 24 April 2026 the user exhibited prints of architecture": -10.1965
+        }
+    },
+    "p1-single-8": {
+        "query": "what is my skill level",
+        "scores": {
+            "Has a rating around 1500 and a board set up at the city club": -10.1965,
+            "Likes the Sicilian and sharp tactical lines at the city club": -10.1968,
+            "Plays chess online and at the city club": -10.1771,
+            "Mentioned chess in passing during a chat": -9.2953,
+            "Aims to reach a club rating of 1700 at the city club": -10.0884,
+            "Learned the rules from a grandparent before joining the city club": -10.1965,
+            "Lost a close endgame at the city club on Tuesday": -10.193,
+            "On 21 July 2026 the user played a rapid tournament at the library table": -10.1967,
+            "Asked a quick question about chess once": -9.5227,
+            "Said chess came up again with friends": -10.1969
+        }
+    },
+    "p1-single-9": {
+        "query": "what did i bake for the neighbour",
+        "scores": {
+            "Baked sourdough for a neighbour's birthday": 3.9323,
+            "Is a home baker who makes sourdough most weekends": -6.9045,
+            "Likes seeded rye with a very dark crust": -10.1957,
+            "Brought up baking while talking about something else": -1.9064,
+            "Asked a quick question about baking once": -0.4366,
+            "Likes sourdough with a very dark crust": -9.8636,
+            "Said baking came up again with friends": 1.1064,
+            "On 3 January 2026 the user entered a bake sale with seeded rye": -6.5736,
+            "Wants to try a rye version of sourdough soon": -8.122,
+            "Is a home baker who makes seeded rye most weekends": -7.5003,
+            "Started baking sourdough after a trip abroad and failed the first ten times": -5.9008,
+            "Uses a cast iron pot and a proving basket for sourdough": -7.7005
+        }
+    },
+    "p1-multi-10": {
+        "query": "how often do i jog and also what was my last long outing",
+        "scores": {
+            "Said running came up again with friends": -10.084,
+            "Runs three mornings a week along the canal path": -5.4981,
+            "Ran a long loop around the canal path on Sunday": -9.9579,
+            "Tracks every run on a watch and syncs it from the canal path": -10.1962,
+            "Asked a quick question about running once": -4.4739,
+            "Is aiming for a faster 10k time on the the canal path course": -10.1961,
+            "On 10 June 2026 the user ran the Hillside Park race": -10.1775,
+            "Brought up running while talking about something else": -7.4519,
+            "Prefers trail routes to road running near the canal path": -10.1967,
+            "Finished a first half marathon after months of training around the canal path": -7.3887
+        }
+    },
+    "p1-multi-11": {
+        "query": "what light and lenses do i like and also did i ever win anything with a camera",
+        "scores": {
+            "Prefers natural light and a prime lens for street scenes": -2.1764,
+            "Shoots street scenes as a serious hobby": -10.1927,
+            "Won a local contest with a picture of street scenes years ago": -7.3441,
+            "Edited a batch of street scenes photos yesterday": -10.1955,
+            "Brought up photography while talking about something else": -3.5923,
+            "Carries a mirrorless body and one spare battery for street scenes": -10.1968,
+            "Hopes to put together a small book of street scenes": -10.1928,
+            "On 24 April 2026 the user exhibited prints of architecture": -10.1962,
+            "Asked a quick question about photography once": -3.9498
+        }
+    },
+    "p1-multi-12": {
+        "query": "where do i note down titles and also what list am i working through",
+        "scores": {
+            "Wants to read every title on the shortlist of a prize shortlist": -4.5408,
+            "Wants to read every title on the shortlist of the library club": -5.7751,
+            "Reads a lot and joined the library club": -10.1962,
+            "Prefers paper books and long novels from the library club": -5.7494,
+            "Read the whole shelf of the library club as a teenager": -10.1969,
+            "Keeps a reading list in a notebook next to a mystery shelf": -2.4352,
+            "Keeps a reading list in a notebook next to the library club": -4.0669,
+            "Finished a novel from the library club last night": -9.0675,
+            "On 14 February 2026 the user went to a book signing at a prize shortlist": -7.1982,
+            "Said reading came up again with friends": -10.1962,
+            "Asked a quick question about reading once": -7.7824,
+            "Mentioned reading in passing during a chat": -8.4726
+        }
+    },
+    "p1-multi-13": {
+        "query": "do i go walking outdoors and also where did i walk lately",
+        "scores": {
+            "Walked up to the ridge above town in the fog on Saturday": -9.4646,
+            "Hikes most weekends and knows the ridge above town well": -6.531,
+            "Said hiking came up again with friends": -9.4647,
+            "On 4 December 2026 the user led a group walk to the lake circuit": -7.9581,
+            "Packs a stove, a map and a spare layer for the ridge above town": -10.196,
+            "Brought up hiking while talking about something else": -8.5294,
+            "Wants to hike the full length of the ridge above town next summer": -10.0653,
+            "Mentioned hiking in passing during a chat": -5.5691,
+            "Prefers long ridge walks over crowded trails near the ridge above town": -3.9995,
+            "Got lost near the ridge above town once and now always carries a paper map": -10.1955
+        }
+    },
+    "p1-multi-14": {
+        "query": "how do i like my loaves and also how did my bread hobby begin",
+        "scores": {
+            "Is a home baker who makes sourdough most weekends": -10.0503,
+            "Likes sourdough with a very dark crust": -7.0968,
+            "Started baking sourdough after a trip abroad and failed the first ten times": -6.3298,
+            "Baked sourdough for a neighbour's birthday": -10.1955,
+            "Wants to try a rye version of sourdough soon": -8.5841,
+            "Uses a cast iron pot and a proving basket for sourdough": -10.1781,
+            "Brought up baking while talking about something else": -3.8096,
+            "Asked a quick question about baking once": -5.5247,
+            "On 3 January 2026 the user entered a bake sale with seeded rye": -7.3797,
+            "Said baking came up again with friends": -6.3998
+        }
+    },
+    "p1-multi-15": {
+        "query": "what beds and water do i have and also what structure do i want to add",
+        "scores": {
+            "Wants to build a small greenhouse for tomatoes": -6.9007,
+            "Has raised beds and a rain barrel for the courgettes": -5.052,
+            "Has raised beds and a rain barrel for the tomatoes": -5.6687,
+            "Said gardening came up again with friends": -10.1951,
+            "Brought up gardening while talking about something else": -7.8586,
+            "On 17 November 2026 the user volunteered at a seed swap with courgettes": -10.1934,
+            "Lost a whole crop of tomatoes to frost two springs ago": -10.1933,
+            "Planted out tomatoes seedlings over the weekend": -10.1929,
+            "Planted out courgettes seedlings over the weekend": -10.1929,
+            "Likes organic methods and avoids sprays on tomatoes": -10.1935,
+            "Tends an allotment where tomatoes is the main crop": -10.0372,
+            "Lost a whole crop of runner beans to frost two springs ago": -10.194,
+            "Asked a quick question about gardening once": -8.6598
+        }
+    },
+    "p1-temporal-16": {
+        "query": "what did i do about baking in january",
+        "scores": {
+            "On 3 January 2026 the user entered a bake sale with seeded rye": -4.6677,
+            "Baked sourdough for a neighbour's birthday": -4.1711,
+            "Is a home baker who makes sourdough most weekends": -6.163,
+            "Brought up baking while talking about something else": -2.2604,
+            "Asked a quick question about baking once": 0.0725,
+            "Likes sourdough with a very dark crust": -10.1965,
+            "Said baking came up again with friends": -5.1022,
+            "Wants to try a rye version of sourdough soon": -9.7692,
+            "Started baking sourdough after a trip abroad and failed the first ten times": -7.2098,
+            "Uses a cast iron pot and a proving basket for sourdough": -6.7895,
+            "Mentioned baking in passing during a chat": -6.8152
+        }
+    },
+    "p1-temporal-17": {
+        "query": "what did i do about running in june",
+        "scores": {
+            "On 10 June 2026 the user ran the Hillside Park race": -5.7636,
+            "Said running came up again with friends": -6.1936,
+            "Tracks every run on a watch and syncs it from Hillside Park": -9.6082,
+            "Ran a long loop around the canal path on Sunday": -2.3395,
+            "Asked a quick question about running once": -1.9372,
+            "Brought up running while talking about something else": -2.5911,
+            "Tracks every run on a watch and syncs it from the canal path": -9.3845,
+            "Runs three mornings a week along the canal path": -8.2019,
+            "Is aiming for a faster 10k time on the the canal path course": -8.8143,
+            "Prefers trail routes to road running near the canal path": -10.1863,
+            "Prefers trail routes to road running near Hillside Park": -10.1953,
+            "Finished a first half marathon after months of training around the canal path": -8.3328
+        }
+    },
+    "p1-temporal-18": {
+        "query": "what did i do about gardening in november",
+        "scores": {
+            "On 17 November 2026 the user volunteered at a seed swap with courgettes": -5.1509,
+            "Said gardening came up again with friends": -4.1957,
+            "Brought up gardening while talking about something else": -1.8111,
+            "Planted out tomatoes seedlings over the weekend": -6.3912,
+            "Wants to build a small greenhouse for tomatoes": -8.3284,
+            "Asked a quick question about gardening once": -0.9681,
+            "Lost a whole crop of tomatoes to frost two springs ago": -10.1685,
+            "Likes organic methods and avoids sprays on tomatoes": -8.1244,
+            "Tends an allotment where tomatoes is the main crop": -8.583,
+            "Has raised beds and a rain barrel for the tomatoes": -7.8791,
+            "Lost a whole crop of runner beans to frost two springs ago": -10.1968
+        }
+    },
+    "p1-temporal-19": {
+        "query": "what did i do about photography in april",
+        "scores": {
+            "On 24 April 2026 the user exhibited prints of architecture": -7.7047,
+            "Edited a batch of street scenes photos yesterday": -6.9814,
+            "Brought up photography while talking about something else": -3.2742,
+            "Shoots street scenes as a serious hobby": -6.776,
+            "Prefers natural light and a prime lens for street scenes": -7.6182,
+            "Asked a quick question about photography once": -1.2084,
+            "Carries a mirrorless body and one spare battery for street scenes": -7.1867,
+            "Won a local contest with a picture of street scenes years ago": -8.6775,
+            "Hopes to put together a small book of street scenes": -9.2914,
+            "Said photography came up again with friends": -6.7136
+        }
+    },
+    "p1-temporal-20": {
+        "query": "what did i do about cycling in september",
+        "scores": {
+            "On 7 September 2026 the user rode a charity ride along the mountain pass": -4.1248,
+            "Rode the coast road in the rain on Thursday": -8.8866,
+            "Commutes by bike and rides the coast road on weekends": -7.6649,
+            "Mentioned cycling in passing during a chat": -6.3111,
+            "Asked a quick question about cycling once": -1.2586,
+            "Said cycling came up again with friends": -4.4364,
+            "Keeps a repair kit and lights in the pannier for the coast road": -10.1964,
+            "Crashed on a wet corner of the mountain pass once and now wears a brighter jacket": -10.1964,
+            "Wants to ride a multi-day tour starting at the coast road": -9.8372,
+            "Crashed on a wet corner of the coast road once and now wears a brighter jacket": -10.1969,
+            "Likes steady endurance rides on the coast road more than sprints": -6.6295,
+            "Wants to ride a multi-day tour starting at the mountain pass": -10.1853
+        }
+    },
+    "p1-temporal-21": {
+        "query": "what did i do about reading in february",
+        "scores": {
+            "On 14 February 2026 the user went to a book signing at a prize shortlist": -5.8879,
+            "Reads a lot and joined the library club": -8.8114,
+            "Finished a novel from the library club last night": -8.7739,
+            "Prefers paper books and long novels from the library club": -8.9983,
+            "Wants to read every title on the shortlist of the library club": -10.1968,
+            "Read the whole shelf of the library club as a teenager": -9.9661,
+            "Said reading came up again with friends": -6.9756,
+            "Asked a quick question about reading once": -1.2866,
+            "Mentioned reading in passing during a chat": -7.575,
+            "Keeps a reading list in a notebook next to a mystery shelf": -8.9611,
+            "Keeps a reading list in a notebook next to the library club": -9.5997
+        }
+    },
+    "p1-update-22": {
+        "query": "how do i like my loaves",
+        "scores": {
+            "Likes seeded rye with a very dark crust": -5.9225,
+            "Likes sourdough with a very dark crust": -3.3989,
+            "Is a home baker who makes sourdough most weekends": -10.1947,
+            "Baked sourdough for a neighbour's birthday": -10.1959,
+            "Is a home baker who makes seeded rye most weekends": -10.1932,
+            "Wants to try a rye version of sourdough soon": -9.963,
+            "Started baking sourdough after a trip abroad and failed the first ten times": -10.1942,
+            "Uses a cast iron pot and a proving basket for sourdough": -9.7995,
+            "Brought up baking while talking about something else": -10.1478,
+            "Asked a quick question about baking once": -10.1947,
+            "On 3 January 2026 the user entered a bake sale with seeded rye": -10.1932,
+            "Said baking came up again with friends": -10.1947
+        }
+    },
+    "p1-update-23": {
+        "query": "how do i log my workouts",
+        "scores": {
+            "Tracks every run on a watch and syncs it from the canal path": -8.9837,
+            "Said running came up again with friends": -10.1963,
+            "Runs three mornings a week along the canal path": -10.1959,
+            "Is aiming for a faster 10k time on the the canal path course": -10.1958,
+            "Prefers trail routes to road running near the canal path": -10.1925,
+            "Finished a first half marathon after months of training around the canal path": -10.1882,
+            "Ran a long loop around the canal path on Sunday": -10.1955,
+            "Asked a quick question about running once": -7.8883,
+            "On 10 June 2026 the user ran the Hillside Park race": -10.1929,
+            "Brought up running while talking about something else": -9.8976
+        }
+    },
+    "p1-update-24": {
+        "query": "have i lost a harvest before",
+        "scores": {
+            "Lost a whole crop of tomatoes to frost two springs ago": -3.5903,
+            "Wants to build a small greenhouse for tomatoes": -10.1966,
+            "Lost a whole crop of runner beans to frost two springs ago": -5.9198,
+            "On 17 November 2026 the user volunteered at a seed swap with courgettes": -9.0648,
+            "Said gardening came up again with friends": -10.1967,
+            "Brought up gardening while talking about something else": -7.2137,
+            "Planted out tomatoes seedlings over the weekend": -10.1887,
+            "Likes organic methods and avoids sprays on tomatoes": -10.1968,
+            "Tends an allotment where tomatoes is the main crop": -10.0579,
+            "Has raised beds and a rain barrel for the tomatoes": -9.1212,
+            "Asked a quick question about gardening once": -9.421
+        }
+    },
+    "p1-update-25": {
+        "query": "where do i note down titles",
+        "scores": {
+            "Reads a lot and joined the library club": -10.1967,
+            "Keeps a reading list in a notebook next to a mystery shelf": -2.1238,
+            "Wants to read every title on the shortlist of a prize shortlist": -5.1393,
+            "Prefers paper books and long novels from the library club": -5.1058,
+            "Wants to read every title on the shortlist of the library club": -5.1212,
+            "Keeps a reading list in a notebook next to the library club": -2.7092,
+            "Read the whole shelf of the library club as a teenager": -8.1875,
+            "Finished a novel from the library club last night": -6.224,
+            "Said reading came up again with friends": -8.3691,
+            "On 14 February 2026 the user went to a book signing at a prize shortlist": -7.0006,
+            "Asked a quick question about reading once": -6.2413,
+            "Mentioned reading in passing during a chat": -4.0843
+        }
+    },
+    "p2-single-30": {
+        "query": "trail or tarmac for me",
+        "scores": {
+            "Prefers trail routes to road running near the old rail line": -3.2833,
+            "Tracks every run on a watch and syncs it from the harbour front": -6.9542,
+            "Mentioned running in passing during a chat": -8.2582,
+            "Runs three mornings a week along the old rail line": -9.5804,
+            "Ran a long loop around the old rail line on Sunday": -7.4166,
+            "Finished a first half marathon after months of training around the old rail line": -8.8925,
+            "Tracks every run on a watch and syncs it from the old rail line": -7.4267,
+            "On 11 September 2026 the user ran the the harbour front race": -9.6014
+        }
+    },
+    "p2-single-31": {
+        "query": "what do i own for playing",
+        "scores": {
+            "Prefers fingerstyle to strumming for folk ballads": -4.444,
+            "Owns an acoustic and a small amp kept next to folk ballads": -0.6403,
+            "Practised folk ballads for an hour this evening": -7.7941,
+            "Brought up guitar while talking about something else": -3.4191,
+            "On 8 December 2026 the user played a gig with indie rock": -5.8184,
+            "Plays guitar and is learning folk ballads songs": -4.6253,
+            "Played in a school band that covered folk ballads": -6.1204,
+            "Plans to record a demo of folk ballads": -5.9044
+        }
+    },
+    "p2-single-32": {
+        "query": "how did my last match go",
+        "scores": {
+            "Asked a quick question about chess once": -5.9972,
+            "Lost a close endgame at a pub league on Tuesday": -5.0998,
+            "On 5 March 2026 the user played a rapid tournament at an online server": -6.6353,
+            "Likes the Sicilian and sharp tactical lines at a pub league": -10.1962,
+            "Aims to reach a club rating of 1700 at a pub league": -10.1873
+        }
+    },
+    "p2-single-33": {
+        "query": "have i lost a harvest before",
+        "scores": {
+            "Tends an allotment where runner beans is the main crop": -10.1695,
+            "Lost a whole crop of runner beans to frost two springs ago": -5.9198,
+            "Lost a whole crop of courgettes to frost two springs ago": -4.089,
+            "Planted out dahlias seedlings over the weekend": -10.194,
+            "Likes organic methods and avoids sprays on runner beans": -10.1942,
+            "Wants to build a small greenhouse for runner beans": -10.1943,
+            "Planted out runner beans seedlings over the weekend": -10.1954,
+            "On 18 February 2026 the user volunteered at a seed swap with dahlias": -10.192
+        }
+    },
+    "p2-single-34": {
+        "query": "what machine do i want to buy",
+        "scores": {
+            "Is saving for an espresso machine to use with a mail order club": -1.3767,
+            "Drinks a lot of coffee and buys beans from a mail order club": -10.1691,
+            "Tried a new bag from a mail order club this morning": -10.1952,
+            "Used to drink only instant until a friend served beans from a mail order club": -10.1929,
+            "Likes a light roast brewed as pour-over from a mail order club": -10.1966,
+            "Has a hand grinder and a gooseneck kettle for beans from the farmers market": -6.8517,
+            "Has a hand grinder and a gooseneck kettle for beans from a mail order club": -6.5041,
+            "On 15 May 2026 the user attended a tasting at a tiny cafe": -10.1929
+        }
+    },
+    "p2-single-35": {
+        "query": "how long have i been scaling walls",
+        "scores": {
+            "Has been a climber for years and trains at the Granite Works": -7.771,
+            "Prefers short bouldering problems over rope routes at the Granite Works": -10.1951,
+            "Took a bad fall on a lead route once and has been careful ever since at the Granite Works": -10.0579,
+            "Climbed at the Granite Works twice last week": -6.6222,
+            "Plans to try outdoor routes once the season at the Granite Works ends": -10.1969,
+            "Keeps shoes and a chalk bag in the car for sessions at the Granite Works": -10.1934,
+            "On 4 April 2026 the user joined a bouldering competition at Chalk and Co": -9.9368
+        }
+    },
+    "p2-single-36": {
+        "query": "what light and lenses do i like",
+        "scores": {
+            "Prefers natural light and a prime lens for birds": 2.0142,
+            "Won a local contest with a picture of night skies years ago": -10.1928,
+            "Carries a mirrorless body and one spare battery for birds": -8.5151,
+            "Edited a batch of birds photos yesterday": -10.1968,
+            "Shoots birds as a serious hobby": -10.1966,
+            "Hopes to put together a small book of birds": -10.1966,
+            "Won a local contest with a picture of birds years ago": -10.1927,
+            "On 25 July 2026 the user exhibited prints of night skies": -10.1936
+        }
+    },
+    "p2-single-37": {
+        "query": "where do i note down titles",
+        "scores": {
+            "Keeps a reading list in a notebook next to a mystery shelf": -2.1238,
+            "Reads a lot and joined a mystery shelf": -9.1355,
+            "Prefers paper books and long novels from a mystery shelf": -5.5635,
+            "Wants to read every title on the shortlist of a mystery shelf": -4.6737,
+            "On 22 October 2026 the user went to a book signing at a science fiction circle": -6.7103,
+            "Read the whole shelf of a mystery shelf as a teenager": -8.4462,
+            "Finished a novel from a mystery shelf last night": -6.9082
+        }
+    },
+    "p2-single-38": {
+        "query": "what was my last long outing",
+        "scores": {
+            "Mentioned running in passing during a chat": -10.1237,
+            "Ran a long loop around the old rail line on Sunday": -9.387,
+            "On 11 September 2026 the user ran the the harbour front race": -7.9419,
+            "Runs three mornings a week along the old rail line": -10.1964,
+            "Finished a first half marathon after months of training around the old rail line": -7.1615
+        }
+    },
+    "p2-single-39": {
+        "query": "was i ever in a band",
+        "scores": {
+            "Played in a school band that covered folk ballads": 0.1839,
+            "Plans to record a demo of indie rock": -5.3597,
+            "Practised folk ballads for an hour this evening": -4.4092,
+            "Prefers fingerstyle to strumming for folk ballads": -5.2009,
+            "Brought up guitar while talking about something else": -4.4554,
+            "Plays guitar and is learning folk ballads songs": -4.5728,
+            "On 8 December 2026 the user played a gig with indie rock": -3.1032,
+            "Plans to record a demo of folk ballads": -4.1265,
+            "Owns an acoustic and a small amp kept next to folk ballads": -4.408
+        }
+    },
+    "p2-multi-40": {
+        "query": "do i use chemicals on plants and also have i lost a harvest before",
+        "scores": {
+            "Tends an allotment where runner beans is the main crop": -10.0109,
+            "Lost a whole crop of runner beans to frost two springs ago": -8.6505,
+            "Likes organic methods and avoids sprays on runner beans": -10.1962,
+            "Lost a whole crop of courgettes to frost two springs ago": -7.9419,
+            "Wants to build a small greenhouse for runner beans": -10.1961,
+            "Planted out runner beans seedlings over the weekend": -10.1967,
+            "On 18 February 2026 the user volunteered at a seed swap with dahlias": -10.1959
+        }
+    },
+    "p2-multi-41": {
+        "query": "what do i own for playing and also what recording am i planning",
+        "scores": {
+            "Prefers fingerstyle to strumming for folk ballads": -7.0667,
+            "Practised folk ballads for an hour this evening": -8.553,
+            "Brought up guitar while talking about something else": -5.7648,
+            "Owns an acoustic and a small amp kept next to folk ballads": -1.4295,
+            "Plans to record a demo of folk ballads": -1.6819,
+            "On 8 December 2026 the user played a gig with indie rock": -6.5698,
+            "Plays guitar and is learning folk ballads songs": -5.9981,
+            "Played in a school band that covered folk ballads": -8.8804
+        }
+    },
+    "p2-multi-42": {
+        "query": "am i a big reader and also what did i just finish",
+        "scores": {
+            "Reads a lot and joined a mystery shelf": -0.7866,
+            "Prefers paper books and long novels from a science fiction circle": -6.2881,
+            "On 22 October 2026 the user went to a book signing at a science fiction circle": -7.8611,
+            "Finished a novel from a mystery shelf last night": -5.3624,
+            "Prefers paper books and long novels from a mystery shelf": -5.3315,
+            "Wants to read every title on the shortlist of a mystery shelf": -10.044,
+            "Keeps a reading list in a notebook next to a mystery shelf": -6.9927,
+            "Read the whole shelf of a mystery shelf as a teenager": -9.1337
+        }
+    },
+    "p2-multi-43": {
+        "query": "do i like ropes or short problems and also have i ever been hurt on a wall",
+        "scores": {
+            "Prefers short bouldering problems over rope routes at the Granite Works": -0.2993,
+            "Took a bad fall on a lead route once and has been careful ever since at the Granite Works": -8.175,
+            "Has been a climber for years and trains at the Granite Works": -10.1934,
+            "Climbed at the Granite Works twice last week": -10.1933,
+            "Plans to try outdoor routes once the season at the Granite Works ends": -10.1933,
+            "Keeps shoes and a chalk bag in the car for sessions at the Granite Works": -10.1934,
+            "On 4 April 2026 the user joined a bouldering competition at Chalk and Co": -10.1931
+        }
+    },
+    "p2-multi-44": {
+        "query": "what beds and water do i have and also what structure do i want to add",
+        "scores": {
+            "Tends an allotment where runner beans is the main crop": -10.189,
+            "Wants to build a small greenhouse for runner beans": -7.747,
+            "Lost a whole crop of courgettes to frost two springs ago": -10.1937,
+            "Lost a whole crop of runner beans to frost two springs ago": -10.194,
+            "Likes organic methods and avoids sprays on runner beans": -10.1934,
+            "Has raised beds and a rain barrel for the runner beans": -5.6701,
+            "Planted out runner beans seedlings over the weekend": -10.1928,
+            "On 18 February 2026 the user volunteered at a seed swap with dahlias": -10.1944
+        }
+    },
+    "p2-multi-45": {
+        "query": "which instrument do i play and also what did i rehearse today",
+        "scores": {
+            "Practised folk ballads for an hour this evening": -3.7799,
+            "On 8 December 2026 the user played a gig with indie rock": -4.7403,
+            "Brought up guitar while talking about something else": -3.514,
+            "Plans to record a demo of indie rock": -4.4935,
+            "Prefers fingerstyle to strumming for folk ballads": -4.0356,
+            "Plays guitar and is learning folk ballads songs": -2.5847,
+            "Played in a school band that covered folk ballads": -6.1237
+        }
+    },
+    "p2-temporal-46": {
+        "query": "what did i do about climbing in april",
+        "scores": {
+            "On 4 April 2026 the user joined a bouldering competition at Chalk and Co": -5.2213,
+            "Prefers short bouldering problems over rope routes at the Granite Works": -10.1962,
+            "Climbed at the Granite Works twice last week": -8.7138,
+            "Took a bad fall on a lead route once and has been careful ever since at the Granite Works": -10.192,
+            "Has been a climber for years and trains at the Granite Works": -7.9034,
+            "Plans to try outdoor routes once the season at the Granite Works ends": -8.2124,
+            "Keeps shoes and a chalk bag in the car for sessions at the Granite Works": -9.1476
+        }
+    },
+    "p2-temporal-47": {
+        "query": "what did i do about running in september",
+        "scores": {
+            "On 11 September 2026 the user ran the the harbour front race": -5.1742,
+            "Mentioned running in passing during a chat": -7.1579,
+            "Ran a long loop around the old rail line on Sunday": -5.292,
+            "Tracks every run on a watch and syncs it from the harbour front": -7.8911,
+            "Runs three mornings a week along the old rail line": -7.0207
+        }
+    },
+    "p2-temporal-48": {
+        "query": "what did i do about gardening in february",
+        "scores": {
+            "On 18 February 2026 the user volunteered at a seed swap with dahlias": -6.0733,
+            "Tends an allotment where runner beans is the main crop": -10.1658,
+            "Planted out runner beans seedlings over the weekend": -7.5459,
+            "Lost a whole crop of runner beans to frost two springs ago": -10.1958,
+            "Likes organic methods and avoids sprays on runner beans": -10.1371,
+            "Lost a whole crop of courgettes to frost two springs ago": -9.8139,
+            "Wants to build a small greenhouse for runner beans": -10.1795
+        }
+    },
+    "p2-temporal-49": {
+        "query": "what did i do about photography in july",
+        "scores": {
+            "On 25 July 2026 the user exhibited prints of night skies": -7.6219,
+            "Edited a batch of birds photos yesterday": -6.6247,
+            "Shoots birds as a serious hobby": -7.904,
+            "Carries a mirrorless body and one spare battery for birds": -8.0143,
+            "Prefers natural light and a prime lens for birds": -7.7721,
+            "Hopes to put together a small book of birds": -10.1716,
+            "Won a local contest with a picture of birds years ago": -8.5251
+        }
+    },
+    "p2-temporal-50": {
+        "query": "what did i do about coffee in may",
+        "scores": {
+            "On 15 May 2026 the user attended a tasting at a tiny cafe": -5.6663,
+            "Tried a new bag from a mail order club this morning": -10.1966,
+            "Drinks a lot of coffee and buys beans from a mail order club": -5.9659,
+            "Drinks a lot of coffee and buys beans from a tiny cafe": -5.6159,
+            "Used to drink only instant until a friend served beans from a mail order club": -7.1666,
+            "Has a hand grinder and a gooseneck kettle for beans from a mail order club": -8.892,
+            "Likes a light roast brewed as pour-over from a mail order club": -8.1457,
+            "Is saving for an espresso machine to use with a mail order club": -8.9534,
+            "Has a hand grinder and a gooseneck kettle for beans from the farmers market": -7.8166
+        }
+    },
+    "p2-temporal-51": {
+        "query": "what did i do about reading in october",
+        "scores": {
+            "On 22 October 2026 the user went to a book signing at a science fiction circle": -4.7659,
+            "Finished a novel from a mystery shelf last night": -8.4772,
+            "Prefers paper books and long novels from a mystery shelf": -8.4909,
+            "Reads a lot and joined a mystery shelf": -7.6389,
+            "Wants to read every title on the shortlist of a mystery shelf": -10.1493,
+            "Keeps a reading list in a notebook next to a mystery shelf": -8.2396,
+            "Read the whole shelf of a mystery shelf as a teenager": -9.4132
+        }
+    },
+    "p2-update-52": {
+        "query": "do i like ropes or short problems",
+        "scores": {
+            "Prefers short bouldering problems over rope routes at Chalk and Co": 3.8209,
+            "Prefers short bouldering problems over rope routes at the Granite Works": 2.9557,
+            "Took a bad fall on a lead route once and has been careful ever since at the Granite Works": -10.1906,
+            "Has been a climber for years and trains at the Granite Works": -10.1931,
+            "Climbed at the Granite Works twice last week": -10.1939,
+            "Plans to try outdoor routes once the season at the Granite Works ends": -10.1958,
+            "Keeps shoes and a chalk bag in the car for sessions at the Granite Works": -10.1931,
+            "On 4 April 2026 the user joined a bouldering competition at Chalk and Co": -10.1929
+        }
+    },
+    "p2-update-53": {
+        "query": "how do i log my workouts",
+        "scores": {
+            "Tracks every run on a watch and syncs it from the old rail line": -7.844,
+            "Mentioned running in passing during a chat": -10.1592,
+            "Runs three mornings a week along the old rail line": -10.1895,
+            "Ran a long loop around the old rail line on Sunday": -10.1519,
+            "Prefers trail routes to road running near the old rail line": -10.1927,
+            "Finished a first half marathon after months of training around the old rail line": -10.1646,
+            "On 11 September 2026 the user ran the the harbour front race": -10.1937
+        }
+    },
+    "p2-update-54": {
+        "query": "have i lost a harvest before",
+        "scores": {
+            "Tends an allotment where runner beans is the main crop": -10.1695,
+            "Lost a whole crop of runner beans to frost two springs ago": -5.9198,
+            "Lost a whole crop of courgettes to frost two springs ago": -4.089,
+            "Likes organic methods and avoids sprays on runner beans": -10.1942,
+            "Wants to build a small greenhouse for runner beans": -10.1943,
+            "Planted out runner beans seedlings over the weekend": -10.1954,
+            "On 18 February 2026 the user volunteered at a seed swap with dahlias": -10.192
+        }
+    },
+    "p2-update-55": {
+        "query": "what brewing tools are in my kitchen",
+        "scores": {
+            "Drinks a lot of coffee and buys beans from a mail order club": -10.1617,
+            "Has a hand grinder and a gooseneck kettle for beans from the farmers market": -3.652,
+            "Has a hand grinder and a gooseneck kettle for beans from a mail order club": -3.52,
+            "Tried a new bag from a mail order club this morning": -10.1928,
+            "Likes a light roast brewed as pour-over from a mail order club": -4.4495,
+            "Drinks a lot of coffee and buys beans from a tiny cafe": -10.0922,
+            "Used to drink only instant until a friend served beans from a mail order club": -10.1952,
+            "Is saving for an espresso machine to use with a mail order club": -4.6777,
+            "On 15 May 2026 the user attended a tasting at a tiny cafe": -10.1924
+        }
+    },
+    "p3-single-60": {
+        "query": "what beds and water do i have",
+        "scores": {
+            "Likes organic methods and avoids sprays on courgettes": -10.1967,
+            "Has raised beds and a rain barrel for the courgettes": -4.208,
+            "Said gardening came up again with friends": -10.1963,
+            "Tends an allotment where courgettes is the main crop": -7.7812,
+            "Wants to build a small greenhouse for courgettes": -10.0181,
+            "Wants to build a small greenhouse for potatoes": -10.1919,
+            "Lost a whole crop of dahlias to frost two springs ago": -10.1957,
+            "Mentioned gardening in passing during a chat": -8.7739,
+            "Lost a whole crop of potatoes to frost two springs ago": -10.1955,
+            "Lost a whole crop of courgettes to frost two springs ago": -10.1952,
+            "Planted out courgettes seedlings over the weekend": -10.0177,
+            "Asked a quick question about gardening once": -8.2415,
+            "Brought up gardening while talking about something else": -6.2464,
+            "On 19 May 2026 the user volunteered at a seed swap with potatoes": -10.1932,
+            "Did a water change and fed guppies tonight": -6.8919
+        }
+    },
+    "p3-single-61": {
+        "query": "what was my last ride like",
+        "scores": {
+            "Said cycling came up again with friends": -6.5448,
+            "Commutes by bike and rides the mountain pass on weekends": -10.1966,
+            "Brought up cycling while talking about something else": -5.9587,
+            "Wants to ride a multi-day tour starting at the mountain pass": -10.1948,
+            "Rode the mountain pass in the rain on Thursday": -7.724,
+            "Mentioned cycling in passing during a chat": -6.253,
+            "Asked a quick question about cycling once": -5.5115,
+            "On 16 August 2026 the user rode a charity ride along the cycle highway": -6.8225,
+            "Keeps a repair kit and lights in the pannier for the mountain pass": -10.1962,
+            "Likes steady endurance rides on the mountain pass more than sprints": -5.8828,
+            "Keeps a repair kit and lights in the pannier for the ring road": -10.196
+        }
+    },
+    "p3-single-62": {
+        "query": "did i ever lose the path",
+        "scores": {
+            "Got lost near the lake circuit once and now always carries a paper map": -5.415,
+            "Took a bad fall on a lead route once and has been careful ever since at Vertigo Hall": -6.3306,
+            "Hikes most weekends and knows the lake circuit well": -10.1968,
+            "Packs a stove, a map and a spare layer for the lake circuit": -10.1956,
+            "On 13 November 2026 the user led a group walk to the old pilgrim way": -6.5975,
+            "Wants to hike the full length of the lake circuit next summer": -10.1939,
+            "Said hiking came up again with friends": -8.5637,
+            "Prefers long ridge walks over crowded trails near the lake circuit": -10.1967,
+            "Walked up to the lake circuit in the fog on Saturday": -10.1872,
+            "Mentioned hiking in passing during a chat": -5.8324,
+            "Asked a quick question about hiking once": -4.51
+        }
+    },
+    "p3-single-63": {
+        "query": "what structure do i want to add",
+        "scores": {
+            "Wants to build a small greenhouse for courgettes": -2.2736,
+            "Wants to build a small greenhouse for potatoes": -4.0347,
+            "Likes organic methods and avoids sprays on courgettes": -10.1958,
+            "Tends an allotment where courgettes is the main crop": -6.9951,
+            "Said gardening came up again with friends": -10.1942,
+            "Lost a whole crop of dahlias to frost two springs ago": -10.1935,
+            "Has raised beds and a rain barrel for the courgettes": -7.783,
+            "Mentioned gardening in passing during a chat": -8.4421,
+            "Lost a whole crop of potatoes to frost two springs ago": -10.1932,
+            "Lost a whole crop of courgettes to frost two springs ago": -10.1931,
+            "Planted out courgettes seedlings over the weekend": -10.1949,
+            "Asked a quick question about gardening once": -7.8446,
+            "Brought up gardening while talking about something else": -6.5914,
+            "On 19 May 2026 the user volunteered at a seed swap with potatoes": -10.1929
+        }
+    },
+    "p3-single-64": {
+        "query": "how do i get around town",
+        "scores": {
+            "Commutes by bike and rides the mountain pass on weekends": -9.9614,
+            "Wants to ride a multi-day tour starting at the mountain pass": -10.1968,
+            "Brought up cycling while talking about something else": -10.1968,
+            "Keeps a repair kit and lights in the pannier for the mountain pass": -10.1926,
+            "Said cycling came up again with friends": -10.1946,
+            "Likes steady endurance rides on the mountain pass more than sprints": -10.1926,
+            "Keeps a repair kit and lights in the pannier for the ring road": -10.1962,
+            "Rode the mountain pass in the rain on Thursday": -10.1967,
+            "Mentioned cycling in passing during a chat": -9.7202,
+            "Asked a quick question about cycling once": -10.1945,
+            "On 16 August 2026 the user rode a charity ride along the cycle highway": -10.1943,
+            "Has a rating around 1500 and a board set up at the library table": -10.1965
+        }
+    },
+    "p3-single-65": {
+        "query": "what terrain do i like",
+        "scores": {
+            "Hikes most weekends and knows the lake circuit well": -10.0543,
+            "Prefers long ridge walks over crowded trails near the lake circuit": -3.2091,
+            "Got lost near the lake circuit once and now always carries a paper map": -10.1967,
+            "Packs a stove, a map and a spare layer for the lake circuit": -10.1965,
+            "On 13 November 2026 the user led a group walk to the old pilgrim way": -10.1927,
+            "Wants to hike the full length of the lake circuit next summer": -10.1949,
+            "Said hiking came up again with friends": -10.1936,
+            "Walked up to the lake circuit in the fog on Saturday": -10.1924,
+            "Mentioned hiking in passing during a chat": -10.1966,
+            "Asked a quick question about hiking once": -9.964
+        }
+    },
+    "p3-single-66": {
+        "query": "what beds and water do i have",
+        "scores": {
+            "Has raised beds and a rain barrel for the courgettes": -4.208,
+            "Likes organic methods and avoids sprays on courgettes": -10.1967,
+            "Tends an allotment where courgettes is the main crop": -7.7812,
+            "Wants to build a small greenhouse for courgettes": -10.0181,
+            "Said gardening came up again with friends": -10.1963,
+            "Wants to build a small greenhouse for potatoes": -10.1919,
+            "Lost a whole crop of dahlias to frost two springs ago": -10.1957,
+            "Mentioned gardening in passing during a chat": -8.7739,
+            "Lost a whole crop of potatoes to frost two springs ago": -10.1955,
+            "Lost a whole crop of courgettes to frost two springs ago": -10.1952,
+            "Planted out courgettes seedlings over the weekend": -10.0177,
+            "Asked a quick question about gardening once": -8.2415,
+            "Brought up gardening while talking about something else": -6.2464,
+            "On 19 May 2026 the user volunteered at a seed swap with potatoes": -10.1932,
+            "Did a water change and fed guppies tonight": -6.8919
+        }
+    },
+    "p3-single-67": {
+        "query": "what was my last ride like",
+        "scores": {
+            "Brought up cycling while talking about something else": -5.9587,
+            "Said cycling came up again with friends": -6.5448,
+            "Commutes by bike and rides the mountain pass on weekends": -10.1966,
+            "Wants to ride a multi-day tour starting at the mountain pass": -10.1948,
+            "Rode the mountain pass in the rain on Thursday": -7.724,
+            "On 16 August 2026 the user rode a charity ride along the cycle highway": -6.8225,
+            "Mentioned cycling in passing during a chat": -6.253,
+            "Asked a quick question about cycling once": -5.5115,
+            "Keeps a repair kit and lights in the pannier for the mountain pass": -10.1962,
+            "Likes steady endurance rides on the mountain pass more than sprints": -5.8828,
+            "Keeps a repair kit and lights in the pannier for the ring road": -10.196
+        }
+    },
+    "p3-single-68": {
+        "query": "did i ever lose the path",
+        "scores": {
+            "Got lost near the lake circuit once and now always carries a paper map": -5.415,
+            "Took a bad fall on a lead route once and has been careful ever since at Vertigo Hall": -6.3306,
+            "Hikes most weekends and knows the lake circuit well": -10.1968,
+            "Packs a stove, a map and a spare layer for the lake circuit": -10.1956,
+            "Wants to hike the full length of the lake circuit next summer": -10.1939,
+            "On 13 November 2026 the user led a group walk to the old pilgrim way": -6.5975,
+            "Said hiking came up again with friends": -8.5637,
+            "Prefers long ridge walks over crowded trails near the lake circuit": -10.1967,
+            "Walked up to the lake circuit in the fog on Saturday": -10.1872,
+            "Mentioned hiking in passing during a chat": -5.8324,
+            "Asked a quick question about hiking once": -4.51
+        }
+    },
+    "p3-single-69": {
+        "query": "what structure do i want to add",
+        "scores": {
+            "Wants to build a small greenhouse for courgettes": -2.2736,
+            "Wants to build a small greenhouse for potatoes": -4.0347,
+            "Likes organic methods and avoids sprays on courgettes": -10.1958,
+            "Tends an allotment where courgettes is the main crop": -6.9951,
+            "Has raised beds and a rain barrel for the courgettes": -7.783,
+            "Lost a whole crop of potatoes to frost two springs ago": -10.1932,
+            "Said gardening came up again with friends": -10.1942,
+            "Lost a whole crop of dahlias to frost two springs ago": -10.1935,
+            "Mentioned gardening in passing during a chat": -8.4421,
+            "Lost a whole crop of courgettes to frost two springs ago": -10.1931,
+            "Planted out courgettes seedlings over the weekend": -10.1949,
+            "Asked a quick question about gardening once": -7.8446,
+            "Brought up gardening while talking about something else": -6.5914,
+            "On 19 May 2026 the user volunteered at a seed swap with potatoes": -10.1929
+        }
+    },
+    "p3-multi-70": {
+        "query": "what camera kit do i haul around and also what project do i dream about for my pictures",
+        "scores": {
+            "Carries a mirrorless body and one spare battery for architecture": -8.7573,
+            "Hopes to put together a small book of architecture": -10.1951,
+            "Shoots architecture as a serious hobby": -9.2691,
+            "Won a local contest with a picture of architecture years ago": -10.1962,
+            "Edited a batch of architecture photos yesterday": -7.5741,
+            "Brought up photography while talking about something else": -1.524,
+            "On 26 October 2026 the user exhibited prints of family portraits": -10.1968,
+            "Prefers natural light and a prime lens for architecture": -4.9079,
+            "Said photography came up again with friends": -8.174,
+            "Mentioned photography in passing during a chat": -10.1953,
+            "Asked a quick question about photography once": -2.9788
+        }
+    },
+    "p3-multi-71": {
+        "query": "how do i get around town and also what was my last ride like",
+        "scores": {
+            "Commutes by bike and rides the mountain pass on weekends": -9.9204,
+            "Said cycling came up again with friends": -9.5208,
+            "Brought up cycling while talking about something else": -8.0475,
+            "Wants to ride a multi-day tour starting at the mountain pass": -10.1953,
+            "Asked a quick question about cycling once": -7.8347,
+            "Keeps a repair kit and lights in the pannier for the mountain pass": -10.1943,
+            "Rode the mountain pass in the rain on Thursday": -10.1968,
+            "Mentioned cycling in passing during a chat": -8.9605,
+            "On 16 August 2026 the user rode a charity ride along the cycle highway": -9.1589,
+            "Likes steady endurance rides on the mountain pass more than sprints": -7.2892,
+            "Keeps a repair kit and lights in the pannier for the ring road": -10.1954
+        }
+    },
+    "p3-multi-72": {
+        "query": "what openings do i enjoy and also who taught me the game",
+        "scores": {
+            "Likes the Sicilian and sharp tactical lines at the library table": -7.4775,
+            "Lost a close endgame at the university society on Tuesday": -10.1969,
+            "Plays chess online and at the library table": -7.7186,
+            "Learned the rules from a grandparent before joining the university society": -9.8381,
+            "Asked a quick question about chess once": -7.4963,
+            "Aims to reach a club rating of 1700 at the library table": -10.1958,
+            "Has a rating around 1500 and a board set up at the library table": -10.1622,
+            "Brought up chess while talking about something else": -6.2716,
+            "Mentioned chess in passing during a chat": -10.1306,
+            "On 6 June 2026 the user played a rapid tournament at the university society": -10.1555,
+            "Said chess came up again with friends": -10.1798
+        }
+    },
+    "p3-multi-73": {
+        "query": "what gear is always in my car and also what do i want to try beyond the gym",
+        "scores": {
+            "Plans to try outdoor routes once the season at Vertigo Hall ends": -10.196,
+            "Keeps shoes and a chalk bag in the car for sessions at Vertigo Hall": -5.1139,
+            "Prefers short bouldering problems over rope routes at Vertigo Hall": -8.9551,
+            "Mentioned climbing in passing during a chat": -10.1947,
+            "Asked a quick question about climbing once": -10.1968,
+            "Climbed at Vertigo Hall twice last week": -10.1932,
+            "Has been a climber for years and trains at Vertigo Hall": -10.1927,
+            "Took a bad fall on a lead route once and has been careful ever since at Vertigo Hall": -10.1948,
+            "Brought up climbing while talking about something else": -9.2449,
+            "Said climbing came up again with friends": -10.1942,
+            "On 5 July 2026 the user joined a bouldering competition at the Riverside Wall": -10.1929,
+            "Got lost near the lake circuit once and now always carries a paper map": -10.1937
+        }
+    },
+    "p3-multi-74": {
+        "query": "what do i grow on my plot and also what did i put in the soil lately",
+        "scores": {
+            "Likes organic methods and avoids sprays on courgettes": -10.0652,
+            "Said gardening came up again with friends": -7.4813,
+            "Tends an allotment where courgettes is the main crop": -6.5024,
+            "Mentioned gardening in passing during a chat": -10.1918,
+            "Planted out courgettes seedlings over the weekend": -4.846,
+            "Asked a quick question about gardening once": -3.1911,
+            "Brought up gardening while talking about something else": -2.7677,
+            "Wants to build a small greenhouse for courgettes": -6.9985,
+            "Lost a whole crop of dahlias to frost two springs ago": -10.1485,
+            "Has raised beds and a rain barrel for the courgettes": -6.993,
+            "On 19 May 2026 the user volunteered at a seed swap with potatoes": -9.6286,
+            "Lost a whole crop of courgettes to frost two springs ago": -8.0676
+        }
+    },
+    "p3-multi-75": {
+        "query": "do i pick or strum and also was i ever in a band",
+        "scores": {
+            "Played in a school band that covered jazz standards": -2.7016,
+            "Plans to record a demo of jazz standards": -5.1671,
+            "Prefers fingerstyle to strumming for country": -2.4724,
+            "Brought up guitar while talking about something else": -4.587,
+            "Prefers fingerstyle to strumming for jazz standards": -2.1706,
+            "Plays guitar and is learning country songs": -4.2763,
+            "Owns an acoustic and a small amp kept next to jazz standards": -2.7805,
+            "Plays guitar and is learning jazz standards songs": -3.6878,
+            "Practised jazz standards for an hour this evening": -5.8609,
+            "Asked a quick question about guitar once": -3.6236,
+            "Said guitar came up again with friends": -7.2568,
+            "On 9 March 2026 the user played a gig with country": -4.5438
+        }
+    },
+    "p3-temporal-76": {
+        "query": "what did i do about climbing in july",
+        "scores": {
+            "On 5 July 2026 the user joined a bouldering competition at the Riverside Wall": -5.8845,
+            "Mentioned climbing in passing during a chat": -6.7006,
+            "Asked a quick question about climbing once": -0.4818,
+            "Climbed at Vertigo Hall twice last week": -8.7172,
+            "Brought up climbing while talking about something else": -1.9965,
+            "Plans to try outdoor routes once the season at Vertigo Hall ends": -8.4791,
+            "Keeps shoes and a chalk bag in the car for sessions at Vertigo Hall": -9.6319,
+            "Prefers short bouldering problems over rope routes at Vertigo Hall": -10.1967,
+            "On 17 July 2026 the user showed a print of plant pots at a makerspace": -9.4585,
+            "Said climbing came up again with friends": -4.2091,
+            "Has been a climber for years and trains at Vertigo Hall": -8.99,
+            "Took a bad fall on a lead route once and has been careful ever since at Vertigo Hall": -10.1868
+        }
+    },
+    "p3-temporal-77": {
+        "query": "what did i do about gardening in may",
+        "scores": {
+            "On 19 May 2026 the user volunteered at a seed swap with potatoes": -5.1764,
+            "Likes organic methods and avoids sprays on courgettes": -8.9672,
+            "Said gardening came up again with friends": -4.6727,
+            "Mentioned gardening in passing during a chat": -5.8642,
+            "Planted out courgettes seedlings over the weekend": -7.5024,
+            "Asked a quick question about gardening once": -0.5052,
+            "Brought up gardening while talking about something else": -1.5728,
+            "Wants to build a small greenhouse for courgettes": -10.1285,
+            "Tends an allotment where courgettes is the main crop": -9.5918,
+            "Lost a whole crop of courgettes to frost two springs ago": -10.0068,
+            "Wants to build a small greenhouse for potatoes": -9.0458,
+            "Lost a whole crop of dahlias to frost two springs ago": -10.171,
+            "Has raised beds and a rain barrel for the courgettes": -10.1925,
+            "Lost a whole crop of potatoes to frost two springs ago": -9.1896
+        }
+    },
+    "p3-temporal-78": {
+        "query": "what did i do about photography in october",
+        "scores": {
+            "On 26 October 2026 the user exhibited prints of family portraits": -5.1597,
+            "Edited a batch of architecture photos yesterday": -7.5736,
+            "Shoots architecture as a serious hobby": -7.6974,
+            "Carries a mirrorless body and one spare battery for architecture": -8.6561,
+            "Brought up photography while talking about something else": -4.4396,
+            "Said photography came up again with friends": -7.2297,
+            "Won a local contest with a picture of architecture years ago": -9.6533,
+            "Hopes to put together a small book of architecture": -10.1964,
+            "Mentioned photography in passing during a chat": -8.7165,
+            "Asked a quick question about photography once": -1.1452,
+            "Prefers natural light and a prime lens for architecture": -8.4991
+        }
+    },
+    "p3-temporal-79": {
+        "query": "what did i do about guitar in march",
+        "scores": {
+            "On 9 March 2026 the user played a gig with country": -4.9333,
+            "Brought up guitar while talking about something else": -0.0793,
+            "Practised jazz standards for an hour this evening": -8.0426,
+            "Plans to record a demo of jazz standards": -6.8432,
+            "Played in a school band that covered jazz standards": -8.2687,
+            "Asked a quick question about guitar once": -0.4904,
+            "Owns an acoustic and a small amp kept next to jazz standards": -7.6067,
+            "Said guitar came up again with friends": -5.7994,
+            "Plays guitar and is learning jazz standards songs": -5.1229,
+            "Prefers fingerstyle to strumming for jazz standards": -8.5654,
+            "Mentioned guitar in passing during a chat": -2.9383
+        }
+    },
+    "p3-temporal-80": {
+        "query": "what did i do about cycling in august",
+        "scores": {
+            "On 16 August 2026 the user rode a charity ride along the cycle highway": -2.5184,
+            "Brought up cycling while talking about something else": -0.9586,
+            "Commutes by bike and rides the mountain pass on weekends": -7.7225,
+            "Said cycling came up again with friends": -4.6052,
+            "Wants to ride a multi-day tour starting at the mountain pass": -10.1963,
+            "Keeps a repair kit and lights in the pannier for the cycle highway": -7.5085,
+            "Rode the mountain pass in the rain on Thursday": -9.4827,
+            "Mentioned cycling in passing during a chat": -6.1773,
+            "Asked a quick question about cycling once": -0.8431,
+            "Keeps a repair kit and lights in the pannier for the mountain pass": -10.1959,
+            "Likes steady endurance rides on the cycle highway more than sprints": -6.9722,
+            "Likes steady endurance rides on the mountain pass more than sprints": -7.599,
+            "Keeps a repair kit and lights in the pannier for the ring road": -10.1948
+        }
+    },
+    "p3-temporal-81": {
+        "query": "what did i do about reading in january",
+        "scores": {
+            "On 23 January 2026 the user went to a book signing at a poetry group": -5.5514,
+            "Asked a quick question about reading once": -1.12,
+            "Mentioned reading in passing during a chat": -7.3796,
+            "Finished a novel from a prize shortlist last night": -8.2746,
+            "Said reading came up again with friends": -6.7878,
+            "Brought up reading while talking about something else": -1.9125,
+            "Reads a lot and joined a prize shortlist": -8.5291,
+            "Prefers paper books and long novels from a prize shortlist": -7.8688,
+            "Keeps a reading list in a notebook next to a prize shortlist": -7.3422,
+            "Wants to read every title on the shortlist of a prize shortlist": -10.0258
+        }
+    },
+    "p3-update-82": {
+        "query": "do i like ropes or short problems",
+        "scores": {
+            "Prefers short bouldering problems over rope routes at Vertigo Hall": 4.2349,
+            "Plans to try outdoor routes once the season at Vertigo Hall ends": -10.1953,
+            "Keeps shoes and a chalk bag in the car for sessions at Vertigo Hall": -10.1932,
+            "Mentioned climbing in passing during a chat": -10.1965,
+            "Asked a quick question about climbing once": -9.6166,
+            "Climbed at Vertigo Hall twice last week": -10.194,
+            "Has been a climber for years and trains at Vertigo Hall": -10.1932,
+            "Took a bad fall on a lead route once and has been careful ever since at Vertigo Hall": -10.1945,
+            "Brought up climbing while talking about something else": -9.4679,
+            "Keeps shoes and a chalk bag in the car for sessions at the Riverside Wall": -10.1932,
+            "Climbed at the Riverside Wall twice last week": -10.1951,
+            "Said climbing came up again with friends": -10.1936,
+            "On 5 July 2026 the user joined a bouldering competition at the Riverside Wall": -10.193
+        }
+    },
+    "p3-update-83": {
+        "query": "which pot do i bake in",
+        "scores": {
+            "Uses a cast iron pot and a proving basket for seeded rye": -1.2397,
+            "Likes seeded rye with a very dark crust": -10.1955,
+            "Started baking seeded rye after a trip abroad and failed the first ten times": -6.9192,
+            "Said baking came up again with friends": -6.9466,
+            "On 12 December 2026 the user entered a bake sale with ciabatta": -5.6953,
+            "Mentioned baking in passing during a chat": -6.4954,
+            "Is a home baker who makes seeded rye most weekends": -7.2203,
+            "Wants to try a rye version of seeded rye soon": -9.7233,
+            "Baked seeded rye for a neighbour's birthday": -5.9,
+            "Brought up baking while talking about something else": -4.9029,
+            "Asked a quick question about baking once": -4.0703
+        }
+    },
+    "p3-update-84": {
+        "query": "have i lost a harvest before",
+        "scores": {
+            "Likes organic methods and avoids sprays on courgettes": -10.1967,
+            "Lost a whole crop of dahlias to frost two springs ago": -6.1789,
+            "Lost a whole crop of courgettes to frost two springs ago": -4.089,
+            "Learned the rules from a grandparent before joining the library table": -8.6245,
+            "Tends an allotment where courgettes is the main crop": -9.249,
+            "Planted out courgettes seedlings over the weekend": -10.1967,
+            "Wants to build a small greenhouse for courgettes": -10.1967,
+            "Said gardening came up again with friends": -10.1967,
+            "Has raised beds and a rain barrel for the courgettes": -10.1927,
+            "Mentioned gardening in passing during a chat": -10.1939,
+            "Asked a quick question about gardening once": -9.421,
+            "Brought up gardening while talking about something else": -7.2137,
+            "On 19 May 2026 the user volunteered at a seed swap with potatoes": -10.1782,
+            "Lost several fish to disease early on while keeping guppies": -6.6754,
+            "Lost a close endgame at the library table on Tuesday": -9.7295
+        }
+    },
+    "p3-update-85": {
+        "query": "what do i carry on the bike",
+        "scores": {
+            "Keeps a repair kit and lights in the pannier for the cycle highway": -0.0906,
+            "Keeps a repair kit and lights in the pannier for the mountain pass": -2.7836,
+            "Commutes by bike and rides the mountain pass on weekends": -8.0219,
+            "Keeps a repair kit and lights in the pannier for the ring road": -3.6171,
+            "Wants to ride a multi-day tour starting at the mountain pass": -10.1968,
+            "Brought up cycling while talking about something else": 0.3312,
+            "Said cycling came up again with friends": -7.8929,
+            "Likes steady endurance rides on the cycle highway more than sprints": -5.9992,
+            "Likes steady endurance rides on the mountain pass more than sprints": -8.6898,
+            "Rode the mountain pass in the rain on Thursday": -10.1936,
+            "Mentioned cycling in passing during a chat": -5.9901,
+            "Asked a quick question about cycling once": -2.3268,
+            "On 16 August 2026 the user rode a charity ride along the cycle highway": -10.195
+        }
+    },
+    "p3-abstain-88": {
+        "query": "what languages did i know before",
+        "scores": { "Learned the rules from a grandparent before joining the library table": -3.5818 }
+    },
+    "p4-single-90": {
+        "query": "what did i rehearse today",
+        "scores": {
+            "Mentioned guitar in passing during a chat": -9.5633,
+            "Plays guitar and is learning indie rock songs": -8.825,
+            "Prefers fingerstyle to strumming for indie rock": -7.6855,
+            "Plans to record a demo of indie rock": -5.8463,
+            "Practised indie rock for an hour this evening": -3.8361,
+            "On 3 January 2026 the user played a gig with blues": -7.1967,
+            "Played in a school band that covered indie rock": -7.936
+        }
+    },
+    "p4-single-91": {
+        "query": "who taught me the game",
+        "scores": {
+            "Learned the rules from a grandparent before joining an online server": -1.6636,
+            "Plays chess online and at an online server": -9.3892,
+            "Aims to reach a club rating of 1700 at an online server": -10.1922,
+            "Brought up chess while talking about something else": -6.6253,
+            "Likes the Sicilian and sharp tactical lines at an online server": -10.1023,
+            "Has a rating around 1500 and a board set up at an online server": -10.1965
+        }
+    },
+    "p4-single-92": {
+        "query": "what time am i chasing",
+        "scores": {
+            "Is aiming for a faster 10k time on the the harbour front course": -4.8878,
+            "Prefers trail routes to road running near the harbour front": -9.7705,
+            "Ran a long loop around the harbour front on Sunday": -8.2799,
+            "Runs three mornings a week along the harbour front": -4.8123,
+            "Finished a first half marathon after months of training around the harbour front": -6.7748,
+            "Tracks every run on a watch and syncs it from the harbour front": -9.3527,
+            "On 13 March 2026 the user ran the the canal path race": -7.3748
+        }
+    },
+    "p4-single-93": {
+        "query": "how do i get around town",
+        "scores": {
+            "Commutes by bike and rides the ring road on weekends": -7.3109,
+            "Likes steady endurance rides on the ring road more than sprints": -10.1945,
+            "Keeps a repair kit and lights in the pannier for the ring road": -10.1962,
+            "Wants to ride a multi-day tour starting at the ring road": -8.3593,
+            "Likes steady endurance rides on the coast road more than sprints": -10.194,
+            "On 10 June 2026 the user rode a charity ride along the coast road": -10.1967
+        }
+    },
+    "p4-single-94": {
+        "query": "what terrain do i like",
+        "scores": {
+            "Walked up to the coastal cliffs in the fog on Saturday": -10.1965,
+            "Hikes most weekends and knows the coastal cliffs well": -6.8128,
+            "Wants to hike the full length of the coastal cliffs next summer": -10.1959,
+            "Packs a stove, a map and a spare layer for the coastal cliffs": -8.8049,
+            "Got lost near the coastal cliffs once and now always carries a paper map": -9.958,
+            "On 7 September 2026 the user led a group walk to the ridge above town": -10.195
+        }
+    },
+    "p4-single-95": {
+        "query": "what camera kit do i haul around",
+        "scores": {
+            "Carries a mirrorless body and one spare battery for night skies": -10.1465,
+            "Prefers natural light and a prime lens for night skies": -9.517,
+            "Hopes to put together a small book of night skies": -10.1922,
+            "Won a local contest with a picture of night skies years ago": -10.193,
+            "Won a local contest with a picture of family portraits years ago": -10.1951,
+            "Edited a batch of night skies photos yesterday": -10.1872,
+            "On 20 August 2026 the user exhibited prints of street scenes": -10.1924
+        }
+    },
+    "p4-single-96": {
+        "query": "what did i try this morning",
+        "scores": {
+            "On 17 November 2026 the user attended a tasting at a roastery in town": -8.7736,
+            "Tried a new bag from a tiny cafe this morning": 1.5076,
+            "Drinks a lot of coffee and buys beans from a tiny cafe": -10.1807,
+            "Has a hand grinder and a gooseneck kettle for beans from a subscription box": -10.0986,
+            "Likes a light roast brewed as pour-over from a tiny cafe": -7.0167,
+            "Has a hand grinder and a gooseneck kettle for beans from a roastery in town": -9.6653,
+            "Used to drink only instant until a friend served beans from a tiny cafe": -6.9961,
+            "Has a hand grinder and a gooseneck kettle for beans from a tiny cafe": -9.5036,
+            "Is saving for an espresso machine to use with a tiny cafe": -10.1927
+        }
+    },
+    "p4-single-97": {
+        "query": "how did my bread hobby begin",
+        "scores": {
+            "Shoots night skies as a serious hobby": -10.0805,
+            "Started baking brioche after a trip abroad and failed the first ten times": -4.9367,
+            "Is a home baker who makes brioche most weekends": -10.1591,
+            "Said baking came up again with friends": -7.1503,
+            "Wants to try a rye version of brioche soon": -9.0992,
+            "Likes brioche with a very dark crust": -9.9342,
+            "Uses a cast iron pot and a proving basket for brioche": -10.195,
+            "Baked brioche for a neighbour's birthday": -9.9996,
+            "On 6 October 2026 the user entered a bake sale with sourdough": -5.705
+        }
+    },
+    "p4-single-98": {
+        "query": "what recording am i planning",
+        "scores": {
+            "Plans to record a demo of indie rock": 0.7029,
+            "Plays guitar and is learning indie rock songs": -9.1997,
+            "Prefers fingerstyle to strumming for indie rock": -10.1909,
+            "Mentioned guitar in passing during a chat": -8.2982,
+            "Played in a school band that covered indie rock": -10.1965,
+            "Owns an acoustic and a small amp kept next to indie rock": -8.1687,
+            "On 3 January 2026 the user played a gig with blues": -8.1956,
+            "Practised indie rock for an hour this evening": -9.3606
+        }
+    },
+    "p4-single-99": {
+        "query": "do i play board strategy games",
+        "scores": {
+            "Plays chess online and at an online server": -5.6359,
+            "Brought up chess while talking about something else": -7.7497,
+            "Learned the rules from a grandparent before joining an online server": -8.1702,
+            "Lost a close endgame at the city club on Tuesday": -10.1968,
+            "Aims to reach a club rating of 1700 at an online server": -8.4158,
+            "Likes the Sicilian and sharp tactical lines at an online server": -6.3456,
+            "Has a rating around 1500 and a board set up at an online server": -6.4693
+        }
+    },
+    "p4-multi-100": {
+        "query": "how do i get around town and also what was my last ride like",
+        "scores": {
+            "Commutes by bike and rides the ring road on weekends": -8.2317,
+            "On 10 June 2026 the user rode a charity ride along the coast road": -9.0261,
+            "Keeps a repair kit and lights in the pannier for the ring road": -10.1954,
+            "Wants to ride a multi-day tour starting at the ring road": -9.115,
+            "Likes steady endurance rides on the ring road more than sprints": -5.5946
+        }
+    },
+    "p4-multi-101": {
+        "query": "what openings do i enjoy and also who taught me the game",
+        "scores": {
+            "Plays chess online and at an online server": -8.2215,
+            "Learned the rules from a grandparent before joining an online server": -4.4959,
+            "Likes the Sicilian and sharp tactical lines at an online server": -6.9392,
+            "Brought up chess while talking about something else": -6.2716,
+            "Aims to reach a club rating of 1700 at an online server": -10.1958,
+            "Has a rating around 1500 and a board set up at an online server": -9.2051
+        }
+    },
+    "p4-multi-102": {
+        "query": "which pot do i bake in and also what recipe am i eager to try next",
+        "scores": {
+            "Is a home baker who makes brioche most weekends": -9.0263,
+            "Wants to try a rye version of brioche soon": -5.1907,
+            "Uses a cast iron pot and a proving basket for brioche": -1.9448,
+            "Baked sourdough for a neighbour's birthday": -6.5535,
+            "Started baking brioche after a trip abroad and failed the first ten times": -6.8937,
+            "Said baking came up again with friends": -6.2845,
+            "Likes brioche with a very dark crust": -10.1746,
+            "On 6 October 2026 the user entered a bake sale with sourdough": -6.9031,
+            "Baked brioche for a neighbour's birthday": -7.8224
+        }
+    },
+    "p4-multi-103": {
+        "query": "what do i photograph and also what did i retouch lately",
+        "scores": {
+            "Edited a batch of night skies photos yesterday": -2.5752,
+            "Prefers natural light and a prime lens for night skies": -6.951,
+            "On 20 August 2026 the user exhibited prints of street scenes": -10.1934,
+            "Hopes to put together a small book of night skies": -10.1949,
+            "Won a local contest with a picture of night skies years ago": -10.1967,
+            "Won a local contest with a picture of family portraits years ago": -9.5484,
+            "Carries a mirrorless body and one spare battery for night skies": -10.171
+        }
+    },
+    "p4-multi-104": {
+        "query": "steady or fast for my rides and also did i come off the bike once",
+        "scores": {
+            "Commutes by bike and rides the ring road on weekends": -7.072,
+            "Likes steady endurance rides on the ring road more than sprints": 1.1623,
+            "Keeps a repair kit and lights in the pannier for the ring road": -10.1935,
+            "Wants to ride a multi-day tour starting at the ring road": -10.1808,
+            "On 10 June 2026 the user rode a charity ride along the coast road": -8.3319
+        }
+    },
+    "p4-multi-105": {
+        "query": "what is my skill level and also what rating am i after",
+        "scores": {
+            "Plays chess online and at an online server": -10.1948,
+            "Aims to reach a club rating of 1700 at an online server": -4.1311,
+            "Has a rating around 1500 and a board set up at an online server": -3.081,
+            "Brought up chess while talking about something else": -7.8181,
+            "Learned the rules from a grandparent before joining an online server": -10.1839,
+            "Lost a close endgame at the city club on Tuesday": -10.1937,
+            "Likes the Sicilian and sharp tactical lines at an online server": -10.1955
+        }
+    },
+    "p4-temporal-106": {
+        "query": "what did i do about baking in october",
+        "scores": {
+            "On 6 October 2026 the user entered a bake sale with sourdough": -3.9212,
+            "Said baking came up again with friends": -5.2151,
+            "Is a home baker who makes brioche most weekends": -7.1039,
+            "Baked brioche for a neighbour's birthday": -6.4437,
+            "Started baking brioche after a trip abroad and failed the first ten times": -7.208
+        }
+    },
+    "p4-temporal-107": {
+        "query": "what did i do about running in march",
+        "scores": {
+            "On 13 March 2026 the user ran the the canal path race": -5.8827,
+            "Ran a long loop around the harbour front on Sunday": -6.3371,
+            "Finished a first half marathon after months of training around the canal path": -8.5056,
+            "Prefers trail routes to road running near the harbour front": -9.5569,
+            "Runs three mornings a week along the harbour front": -7.5245,
+            "Is aiming for a faster 10k time on the the harbour front course": -8.4604,
+            "Finished a first half marathon after months of training around the harbour front": -7.4048,
+            "Tracks every run on a watch and syncs it from the harbour front": -7.8811
+        }
+    },
+    "p4-temporal-108": {
+        "query": "what did i do about photography in august",
+        "scores": {
+            "On 20 August 2026 the user exhibited prints of street scenes": -6.4554,
+            "Edited a batch of night skies photos yesterday": -7.8594,
+            "Prefers natural light and a prime lens for night skies": -9.0091,
+            "Hopes to put together a small book of night skies": -10.192,
+            "Won a local contest with a picture of night skies years ago": -8.992,
+            "Won a local contest with a picture of family portraits years ago": -7.2161,
+            "Carries a mirrorless body and one spare battery for night skies": -8.8425
+        }
+    },
+    "p4-temporal-109": {
+        "query": "what did i do about guitar in january",
+        "scores": {
+            "On 3 January 2026 the user played a gig with blues": -5.6001,
+            "Mentioned guitar in passing during a chat": -6.4395,
+            "Plays guitar and is learning indie rock songs": -5.2837,
+            "Prefers fingerstyle to strumming for indie rock": -7.6971,
+            "Plans to record a demo of indie rock": -6.6174,
+            "Practised indie rock for an hour this evening": -7.4921,
+            "Played in a school band that covered indie rock": -9.0709
+        }
+    },
+    "p4-temporal-110": {
+        "query": "what did i do about cycling in june",
+        "scores": {
+            "On 10 June 2026 the user rode a charity ride along the coast road": -3.7983,
+            "Commutes by bike and rides the ring road on weekends": -6.1361,
+            "Keeps a repair kit and lights in the pannier for the ring road": -10.1965,
+            "Wants to ride a multi-day tour starting at the ring road": -9.8222,
+            "Likes steady endurance rides on the coast road more than sprints": -6.8957,
+            "Likes steady endurance rides on the ring road more than sprints": -5.9234
+        }
+    },
+    "p4-temporal-111": {
+        "query": "what did i do about coffee in november",
+        "scores": {
+            "On 17 November 2026 the user attended a tasting at a roastery in town": -4.4858,
+            "Tried a new bag from a tiny cafe this morning": -6.8696,
+            "Has a hand grinder and a gooseneck kettle for beans from a subscription box": -9.0134,
+            "Used to drink only instant until a friend served beans from a tiny cafe": -7.6737,
+            "Drinks a lot of coffee and buys beans from a tiny cafe": -7.2511,
+            "Likes a light roast brewed as pour-over from a tiny cafe": -7.8908,
+            "Has a hand grinder and a gooseneck kettle for beans from a tiny cafe": -8.5664,
+            "Is saving for an espresso machine to use with a tiny cafe": -8.7401
+        }
+    },
+    "p4-update-112": {
+        "query": "how do i like my loaves",
+        "scores": {
+            "Is a home baker who makes brioche most weekends": -10.1932,
+            "Likes brioche with a very dark crust": -7.2224,
+            "Baked sourdough for a neighbour's birthday": -10.1959,
+            "Started baking brioche after a trip abroad and failed the first ten times": -10.1927,
+            "Said baking came up again with friends": -10.1947,
+            "Wants to try a rye version of brioche soon": -10.1958,
+            "Uses a cast iron pot and a proving basket for brioche": -9.8068,
+            "Baked brioche for a neighbour's birthday": -10.1941
+        }
+    },
+    "p4-update-113": {
+        "query": "how do i log my workouts",
+        "scores": {
+            "Tracks every run on a watch and syncs it from the harbour front": -8.1161,
+            "Prefers trail routes to road running near the harbour front": -10.1926,
+            "Ran a long loop around the harbour front on Sunday": -10.1969,
+            "Runs three mornings a week along the harbour front": -10.1959,
+            "Is aiming for a faster 10k time on the the harbour front course": -10.1951,
+            "Finished a first half marathon after months of training around the harbour front": -10.1965,
+            "On 13 March 2026 the user ran the the canal path race": -10.1925
+        }
+    },
+    "p4-update-114": {
+        "query": "did i ever win anything with a camera",
+        "scores": {
+            "Won a local contest with a picture of night skies years ago": -5.7871,
+            "Won a local contest with a picture of family portraits years ago": -4.2999,
+            "Hopes to put together a small book of night skies": -10.1958,
+            "Prefers natural light and a prime lens for night skies": -10.0602,
+            "On 20 August 2026 the user exhibited prints of street scenes": -10.1968,
+            "Carries a mirrorless body and one spare battery for night skies": -10.193,
+            "Edited a batch of night skies photos yesterday": -10.092
+        }
+    },
+    "p4-update-115": {
+        "query": "what brewing tools are in my kitchen",
+        "scores": {
+            "Has a hand grinder and a gooseneck kettle for beans from a subscription box": -2.0727,
+            "Has a hand grinder and a gooseneck kettle for beans from a roastery in town": -3.6475,
+            "Has a hand grinder and a gooseneck kettle for beans from a tiny cafe": -2.9232,
+            "On 17 November 2026 the user attended a tasting at a roastery in town": -10.1934,
+            "Tried a new bag from a tiny cafe this morning": -10.1948,
+            "Drinks a lot of coffee and buys beans from a tiny cafe": -10.0922,
+            "Likes a light roast brewed as pour-over from a tiny cafe": -4.5443,
+            "Used to drink only instant until a friend served beans from a tiny cafe": -10.1965,
+            "Is saving for an espresso machine to use with a tiny cafe": -3.7367
+        }
+    },
+    "p5-single-120": {
+        "query": "did i come off the bike once",
+        "scores": {
+            "Commutes by bike and rides the cycle highway on weekends": -9.8337,
+            "Crashed on a wet corner of the cycle highway once and now wears a brighter jacket": -3.3388,
+            "Likes steady endurance rides on the cycle highway more than sprints": -7.0574,
+            "Rode the cycle highway in the rain on Thursday": -7.1917,
+            "Rode the river trail in the rain on Thursday": -10.196,
+            "Asked a quick question about cycling once": 4.7935,
+            "Keeps a repair kit and lights in the pannier for the river trail": -10.1928,
+            "Keeps a repair kit and lights in the pannier for the cycle highway": -9.1214,
+            "Brought up cycling while talking about something else": -1.3497,
+            "On 11 September 2026 the user rode a charity ride along the river trail": -7.5688,
+            "Mentioned cycling in passing during a chat": -4.7263,
+            "Said cycling came up again with friends": -3.2143
+        }
+    },
+    "p5-single-121": {
+        "query": "what long route do i dream of",
+        "scores": {
+            "Wants to hike the full length of the old pilgrim way next summer": -5.6708,
+            "Hikes most weekends and knows the old pilgrim way well": -9.6316,
+            "Said hiking came up again with friends": -10.1969,
+            "Brought up hiking while talking about something else": -9.1098,
+            "On 8 December 2026 the user led a group walk to the national trail": -10.1217,
+            "Prefers long ridge walks over crowded trails near the old pilgrim way": -6.8448,
+            "Asked a quick question about hiking once": -7.9283,
+            "Walked up to the old pilgrim way in the fog on Saturday": -9.6703,
+            "Mentioned hiking in passing during a chat": -9.0512,
+            "Took a bad fall on a lead route once and has been careful ever since at the Riverside Wall": -6.437
+        }
+    },
+    "p5-single-122": {
+        "query": "what kind of baker am i",
+        "scores": {
+            "Is a home baker who makes ciabatta most weekends": -2.6759,
+            "Baked ciabatta for a neighbour's birthday": -8.2531,
+            "Said baking came up again with friends": -5.9327,
+            "Likes ciabatta with a very dark crust": -9.1779,
+            "Started baking ciabatta after a trip abroad and failed the first ten times": -6.0084,
+            "Uses a cast iron pot and a proving basket for ciabatta": -7.6796,
+            "Wants to try a rye version of ciabatta soon": -10.1677,
+            "Brought up baking while talking about something else": -4.2784,
+            "Mentioned baking in passing during a chat": -6.1991,
+            "On 14 June 2026 the user entered a bake sale with focaccia": -7.4207,
+            "Asked a quick question about baking once": -2.728
+        }
+    },
+    "p5-single-123": {
+        "query": "steady or fast for my rides",
+        "scores": {
+            "Likes steady endurance rides on the cycle highway more than sprints": 2.5162,
+            "Commutes by bike and rides the cycle highway on weekends": -8.0284,
+            "Rode the cycle highway in the rain on Thursday": -6.3589,
+            "Rode the river trail in the rain on Thursday": -7.206,
+            "Asked a quick question about cycling once": -5.3929,
+            "Keeps a repair kit and lights in the pannier for the river trail": -10.1968,
+            "Keeps a repair kit and lights in the pannier for the cycle highway": -8.502,
+            "Crashed on a wet corner of the cycle highway once and now wears a brighter jacket": -7.1647,
+            "Brought up cycling while talking about something else": -4.6341,
+            "On 11 September 2026 the user rode a charity ride along the river trail": -9.3034,
+            "Mentioned cycling in passing during a chat": -5.2394,
+            "Said cycling came up again with friends": -7.3093
+        }
+    },
+    "p5-single-124": {
+        "query": "what is in my daypack",
+        "scores": {
+            "Hikes most weekends and knows the old pilgrim way well": -8.7581,
+            "On 8 December 2026 the user led a group walk to the national trail": -10.1941,
+            "Said hiking came up again with friends": -10.1944,
+            "Brought up hiking while talking about something else": -10.1952,
+            "Prefers long ridge walks over crowded trails near the old pilgrim way": -10.1925,
+            "Wants to hike the full length of the old pilgrim way next summer": -10.1967,
+            "Asked a quick question about hiking once": -10.192,
+            "Walked up to the old pilgrim way in the fog on Saturday": -10.1963,
+            "Mentioned hiking in passing during a chat": -10.1966
+        }
+    },
+    "p5-single-125": {
+        "query": "what did i bake for the neighbour",
+        "scores": {
+            "Baked ciabatta for a neighbour's birthday": 3.5705,
+            "Said baking came up again with friends": 1.1064,
+            "Brought up baking while talking about something else": -1.9064,
+            "Mentioned baking in passing during a chat": -4.1824,
+            "Asked a quick question about baking once": -0.4366,
+            "On 14 June 2026 the user entered a bake sale with focaccia": -6.179,
+            "Is a home baker who makes ciabatta most weekends": -6.3789,
+            "Likes ciabatta with a very dark crust": -8.2141,
+            "Started baking ciabatta after a trip abroad and failed the first ten times": -3.9993,
+            "Uses a cast iron pot and a proving basket for ciabatta": -7.8251,
+            "Wants to try a rye version of ciabatta soon": -7.5285
+        }
+    },
+    "p5-single-126": {
+        "query": "did i come off the bike once",
+        "scores": {
+            "Commutes by bike and rides the cycle highway on weekends": -9.8337,
+            "Crashed on a wet corner of the cycle highway once and now wears a brighter jacket": -3.3388,
+            "Likes steady endurance rides on the cycle highway more than sprints": -7.0574,
+            "Rode the cycle highway in the rain on Thursday": -7.1917,
+            "Asked a quick question about cycling once": 4.7935,
+            "Rode the river trail in the rain on Thursday": -10.196,
+            "Keeps a repair kit and lights in the pannier for the river trail": -10.1928,
+            "Keeps a repair kit and lights in the pannier for the cycle highway": -9.1214,
+            "Brought up cycling while talking about something else": -1.3497,
+            "On 11 September 2026 the user rode a charity ride along the river trail": -7.5688,
+            "Mentioned cycling in passing during a chat": -4.7263,
+            "Said cycling came up again with friends": -3.2143
+        }
+    },
+    "p5-single-127": {
+        "query": "what long route do i dream of",
+        "scores": {
+            "Wants to hike the full length of the old pilgrim way next summer": -5.6708,
+            "Hikes most weekends and knows the old pilgrim way well": -9.6316,
+            "Said hiking came up again with friends": -10.1969,
+            "Brought up hiking while talking about something else": -9.1098,
+            "On 8 December 2026 the user led a group walk to the national trail": -10.1217,
+            "Prefers long ridge walks over crowded trails near the old pilgrim way": -6.8448,
+            "Asked a quick question about hiking once": -7.9283,
+            "Walked up to the old pilgrim way in the fog on Saturday": -9.6703,
+            "Mentioned hiking in passing during a chat": -9.0512,
+            "Took a bad fall on a lead route once and has been careful ever since at the Riverside Wall": -6.437
+        }
+    },
+    "p5-single-128": {
+        "query": "what kind of baker am i",
+        "scores": {
+            "Is a home baker who makes ciabatta most weekends": -2.6759,
+            "Baked ciabatta for a neighbour's birthday": -8.2531,
+            "Said baking came up again with friends": -5.9327,
+            "Likes ciabatta with a very dark crust": -9.1779,
+            "Started baking ciabatta after a trip abroad and failed the first ten times": -6.0084,
+            "Uses a cast iron pot and a proving basket for ciabatta": -7.6796,
+            "Wants to try a rye version of ciabatta soon": -10.1677,
+            "Brought up baking while talking about something else": -4.2784,
+            "Mentioned baking in passing during a chat": -6.1991,
+            "On 14 June 2026 the user entered a bake sale with focaccia": -7.4207,
+            "Asked a quick question about baking once": -2.728
+        }
+    },
+    "p5-single-129": {
+        "query": "steady or fast for my rides",
+        "scores": {
+            "Likes steady endurance rides on the cycle highway more than sprints": 2.5162,
+            "Commutes by bike and rides the cycle highway on weekends": -8.0284,
+            "Rode the cycle highway in the rain on Thursday": -6.3589,
+            "Rode the river trail in the rain on Thursday": -7.206,
+            "Asked a quick question about cycling once": -5.3929,
+            "Keeps a repair kit and lights in the pannier for the river trail": -10.1968,
+            "Keeps a repair kit and lights in the pannier for the cycle highway": -8.502,
+            "Crashed on a wet corner of the cycle highway once and now wears a brighter jacket": -7.1647,
+            "Brought up cycling while talking about something else": -4.6341,
+            "On 11 September 2026 the user rode a charity ride along the river trail": -9.3034,
+            "Mentioned cycling in passing during a chat": -5.2394,
+            "Said cycling came up again with friends": -7.3093
+        }
+    },
+    "p5-multi-130": {
+        "query": "what roast do i prefer and also how did i come to enjoy the good stuff",
+        "scores": {
+            "Used to drink only instant until a friend served beans from a subscription box": -10.1932,
+            "Drinks a lot of coffee and buys beans from a subscription box": -10.1944,
+            "Has a hand grinder and a gooseneck kettle for beans from a subscription box": -10.1745,
+            "Tried a new bag from a subscription box this morning": -10.1936,
+            "Brought up coffee while talking about something else": -10.195,
+            "Likes a light roast brewed as pour-over from a subscription box": -1.8383,
+            "Said coffee came up again with friends": -10.1968,
+            "Mentioned coffee in passing during a chat": -10.1933,
+            "Asked a quick question about coffee once": -10.1967,
+            "Is saving for an espresso machine to use with a subscription box": -10.1929,
+            "Has a hand grinder and a gooseneck kettle for beans from a roastery in town": -7.0904,
+            "On 18 February 2026 the user attended a tasting at a mail order club": -10.1932
+        }
+    },
+    "p5-multi-131": {
+        "query": "what is in my daypack and also what long route do i dream of",
+        "scores": {
+            "Hikes most weekends and knows the old pilgrim way well": -8.6623,
+            "Said hiking came up again with friends": -10.1963,
+            "Brought up hiking while talking about something else": -8.7756,
+            "Wants to hike the full length of the old pilgrim way next summer": -6.994,
+            "On 8 December 2026 the user led a group walk to the national trail": -10.1957,
+            "Prefers long ridge walks over crowded trails near the old pilgrim way": -6.3654,
+            "Asked a quick question about hiking once": -7.984,
+            "Walked up to the old pilgrim way in the fog on Saturday": -10.1674,
+            "Mentioned hiking in passing during a chat": -9.6048
+        }
+    },
+    "p5-multi-132": {
+        "query": "how long have i been scaling walls and also did i go to the wall recently",
+        "scores": {
+            "Has been a climber for years and trains at the Riverside Wall": -4.7192,
+            "Has been a climber for years and trains at the Granite Works": -10.1632,
+            "Brought up climbing while talking about something else": -10.1967,
+            "Climbed at the Riverside Wall twice last week": -2.7222,
+            "Mentioned climbing in passing during a chat": -10.1953,
+            "Plans to try outdoor routes once the season at the Granite Works ends": -10.1968,
+            "Said climbing came up again with friends": -10.1963,
+            "Asked a quick question about climbing once": -8.8144,
+            "Plans to try outdoor routes once the season at the Riverside Wall ends": -8.7414,
+            "On 7 January 2026 the user joined a bouldering competition at the Granite Works": -10.1967,
+            "Took a bad fall on a lead route once and has been careful ever since at the Granite Works": -9.9748,
+            "Prefers short bouldering problems over rope routes at the Riverside Wall": -9.5035,
+            "Keeps shoes and a chalk bag in the car for sessions at the Riverside Wall": -9.9083
+        }
+    },
+    "p5-multi-133": {
+        "query": "trail or tarmac for me and also how did i get into distance events",
+        "scores": {
+            "Finished a first half marathon after months of training around the forest loop": -5.7323,
+            "Tracks every run on a watch and syncs it from the forest loop": -6.7627,
+            "Prefers trail routes to road running near the forest loop": -5.3041,
+            "Finished a first half marathon after months of training around the canal path": -7.2238,
+            "On 21 November 2026 the user ran the the old rail line race": -7.292,
+            "Brought up running while talking about something else": -9.9818,
+            "Mentioned running in passing during a chat": -10.1968,
+            "Runs three mornings a week along the forest loop": -10.1839,
+            "Is aiming for a faster 10k time on the the forest loop course": -7.8895,
+            "Said running came up again with friends": -10.1968,
+            "Ran a long loop around the forest loop on Sunday": -7.1508,
+            "Asked a quick question about running once": -9.0184
+        }
+    },
+    "p5-multi-134": {
+        "query": "what do i carry on the bike and also what long trip do i fancy",
+        "scores": {
+            "Commutes by bike and rides the cycle highway on weekends": -5.8277,
+            "Keeps a repair kit and lights in the pannier for the cycle highway": -5.6408,
+            "Likes steady endurance rides on the cycle highway more than sprints": -0.2801,
+            "Rode the cycle highway in the rain on Thursday": -10.1954,
+            "Asked a quick question about cycling once": -3.9061,
+            "Brought up cycling while talking about something else": -1.309,
+            "Crashed on a wet corner of the cycle highway once and now wears a brighter jacket": -7.5027,
+            "On 11 September 2026 the user rode a charity ride along the river trail": -10.1967,
+            "Mentioned cycling in passing during a chat": -7.6646,
+            "Said cycling came up again with friends": -7.3569
+        }
+    },
+    "p5-multi-135": {
+        "query": "am i a big reader and also what did i just finish",
+        "scores": {
+            "Reads a lot and joined a poetry group": -0.7731,
+            "Had a printer jam on a first big job of plant pots": -10.0951,
+            "Asked a quick question about reading once": -0.0551,
+            "Finished a novel from a poetry group last night": -5.612,
+            "Mentioned reading in passing during a chat": -9.9138,
+            "Said reading came up again with friends": -4.7275,
+            "Brought up reading while talking about something else": 0.1025,
+            "Prefers paper books and long novels from a poetry group": -5.6334,
+            "Wants to read every title on the shortlist of a poetry group": -9.3538,
+            "On 25 July 2026 the user went to a book signing at a mystery shelf": -8.9339,
+            "Keeps a reading list in a notebook next to a poetry group": -6.3786,
+            "Read the whole shelf of a poetry group as a teenager": -6.8752,
+            "Wants to read every title on the shortlist of a mystery shelf": -10.044
+        }
+    },
+    "p5-temporal-136": {
+        "query": "what did i do about climbing in january",
+        "scores": {
+            "On 7 January 2026 the user joined a bouldering competition at the Granite Works": -6.6508,
+            "Brought up climbing while talking about something else": -1.6454,
+            "Climbed at the Riverside Wall twice last week": -9.0969,
+            "Mentioned climbing in passing during a chat": -7.0604,
+            "Has been a climber for years and trains at the Riverside Wall": -7.822,
+            "Said climbing came up again with friends": -4.708,
+            "Asked a quick question about climbing once": -0.1717,
+            "On 19 January 2026 the user showed a print of storage boxes at a makerspace": -10.0793,
+            "Prefers short bouldering problems over rope routes at the Riverside Wall": -10.1967,
+            "Plans to try outdoor routes once the season at the Riverside Wall ends": -8.4233,
+            "Keeps shoes and a chalk bag in the car for sessions at the Riverside Wall": -8.4624,
+            "Took a bad fall on a lead route once and has been careful ever since at the Riverside Wall": -10.1945
+        }
+    },
+    "p5-temporal-137": {
+        "query": "what did i do about baking in june",
+        "scores": {
+            "On 14 June 2026 the user entered a bake sale with focaccia": -3.7827,
+            "Baked ciabatta for a neighbour's birthday": -5.9377,
+            "Said baking came up again with friends": -4.6485,
+            "Brought up baking while talking about something else": -1.9282,
+            "Mentioned baking in passing during a chat": -5.1467,
+            "Wants to try a rye version of focaccia soon": -9.7273,
+            "Asked a quick question about baking once": 0.058,
+            "Is a home baker who makes ciabatta most weekends": -6.8698,
+            "Is a home baker who makes focaccia most weekends": -6.5884,
+            "Likes focaccia with a very dark crust": -10.1623,
+            "Likes ciabatta with a very dark crust": -10.1968,
+            "Started baking ciabatta after a trip abroad and failed the first ten times": -7.5582,
+            "Uses a cast iron pot and a proving basket for ciabatta": -7.7342,
+            "Wants to try a rye version of ciabatta soon": -10.1945
+        }
+    },
+    "p5-temporal-138": {
+        "query": "what did i do about running in november",
+        "scores": {
+            "On 21 November 2026 the user ran the the old rail line race": -4.9908,
+            "Brought up running while talking about something else": -3.3553,
+            "Mentioned running in passing during a chat": -7.8148,
+            "Said running came up again with friends": -6.9916,
+            "Tracks every run on a watch and syncs it from the forest loop": -8.9272,
+            "Ran a long loop around the forest loop on Sunday": -5.7283,
+            "Finished a first half marathon after months of training around the forest loop": -8.6595,
+            "Asked a quick question about running once": -3.0256,
+            "Runs three mornings a week along the forest loop": -7.458,
+            "Is aiming for a faster 10k time on the the forest loop course": -9.5058,
+            "Prefers trail routes to road running near the forest loop": -10.1896,
+            "Finished a first half marathon after months of training around the canal path": -8.8179
+        }
+    },
+    "p5-temporal-139": {
+        "query": "what did i do about guitar in april",
+        "scores": {
+            "On 4 April 2026 the user played a gig with folk ballads": -3.5894,
+            "Mentioned guitar in passing during a chat": -5.9661,
+            "Said guitar came up again with friends": -5.9828,
+            "Prefers fingerstyle to strumming for country": -8.7351,
+            "Asked a quick question about guitar once": -0.7212,
+            "Played in a school band that covered country": -8.9514,
+            "Brought up guitar while talking about something else": -1.1095,
+            "Owns an acoustic and a small amp kept next to country": -7.6694,
+            "Plans to record a demo of country": -7.4956,
+            "Plays guitar and is learning country songs": -4.6312
+        }
+    },
+    "p5-temporal-140": {
+        "query": "what did i do about cycling in september",
+        "scores": {
+            "On 11 September 2026 the user rode a charity ride along the river trail": -4.3067,
+            "Rode the cycle highway in the rain on Thursday": -5.7917,
+            "Rode the river trail in the rain on Thursday": -7.9508,
+            "Asked a quick question about cycling once": -1.2586,
+            "Commutes by bike and rides the cycle highway on weekends": -7.4241,
+            "Likes steady endurance rides on the cycle highway more than sprints": -6.054,
+            "Brought up cycling while talking about something else": -1.202,
+            "Mentioned cycling in passing during a chat": -6.3111,
+            "Said cycling came up again with friends": -4.4364,
+            "Keeps a repair kit and lights in the pannier for the river trail": -10.1964,
+            "Keeps a repair kit and lights in the pannier for the cycle highway": -6.8441,
+            "Crashed on a wet corner of the cycle highway once and now wears a brighter jacket": -7.8397
+        }
+    },
+    "p5-temporal-141": {
+        "query": "what did i do about coffee in february",
+        "scores": {
+            "On 18 February 2026 the user attended a tasting at a mail order club": -7.9002,
+            "Tried a new bag from a subscription box this morning": -10.1958,
+            "Brought up coffee while talking about something else": -1.2988,
+            "Said coffee came up again with friends": -6.4333,
+            "Mentioned coffee in passing during a chat": -6.7736,
+            "Asked a quick question about coffee once": -0.4027,
+            "Drinks a lot of coffee and buys beans from a subscription box": -6.7173,
+            "Has a hand grinder and a gooseneck kettle for beans from a subscription box": -8.7382,
+            "Used to drink only instant until a friend served beans from a subscription box": -7.4266,
+            "Is saving for an espresso machine to use with a subscription box": -9.6843,
+            "Likes a light roast brewed as pour-over from a subscription box": -9.2668,
+            "Has a hand grinder and a gooseneck kettle for beans from a roastery in town": -8.5558
+        }
+    },
+    "p5-update-142": {
+        "query": "do i like ropes or short problems",
+        "scores": {
+            "Has been a climber for years and trains at the Riverside Wall": -10.1931,
+            "Has been a climber for years and trains at the Granite Works": -10.1931,
+            "Prefers short bouldering problems over rope routes at the Riverside Wall": 2.3143,
+            "Mentioned climbing in passing during a chat": -10.1965,
+            "Brought up climbing while talking about something else": -9.4679,
+            "Climbed at the Riverside Wall twice last week": -10.1951,
+            "Plans to try outdoor routes once the season at the Granite Works ends": -10.1958,
+            "Took a bad fall on a lead route once and has been careful ever since at the Granite Works": -10.1906,
+            "Plans to try outdoor routes once the season at the Riverside Wall ends": -10.1955,
+            "Keeps shoes and a chalk bag in the car for sessions at the Riverside Wall": -10.1932,
+            "Took a bad fall on a lead route once and has been careful ever since at the Riverside Wall": -10.1947,
+            "Said climbing came up again with friends": -10.1936,
+            "Asked a quick question about climbing once": -9.6166,
+            "On 7 January 2026 the user joined a bouldering competition at the Granite Works": -10.1929
+        }
+    },
+    "p5-update-143": {
+        "query": "which pot do i bake in",
+        "scores": {
+            "Uses a cast iron pot and a proving basket for ciabatta": -1.2176,
+            "Baked ciabatta for a neighbour's birthday": -5.8534,
+            "Is a home baker who makes ciabatta most weekends": -7.1766,
+            "Said baking came up again with friends": -6.9466,
+            "Likes ciabatta with a very dark crust": -7.226,
+            "Started baking ciabatta after a trip abroad and failed the first ten times": -5.8912,
+            "Wants to try a rye version of ciabatta soon": -7.858,
+            "Mentioned baking in passing during a chat": -6.4954,
+            "Brought up baking while talking about something else": -4.9029,
+            "On 14 June 2026 the user entered a bake sale with focaccia": -7.3348,
+            "Asked a quick question about baking once": -4.0703
+        }
+    },
+    "p5-update-144": {
+        "query": "how did i get into distance events",
+        "scores": {
+            "Finished a first half marathon after months of training around the forest loop": -5.7007,
+            "Finished a first half marathon after months of training around the canal path": -6.3707,
+            "Tracks every run on a watch and syncs it from the forest loop": -7.8072,
+            "On 21 November 2026 the user ran the the old rail line race": -6.2893,
+            "Runs three mornings a week along the forest loop": -10.1942,
+            "Brought up running while talking about something else": -7.6646,
+            "Said running came up again with friends": -10.1967,
+            "Mentioned running in passing during a chat": -9.8261,
+            "Is aiming for a faster 10k time on the the forest loop course": -10.1933,
+            "Prefers trail routes to road running near the forest loop": -10.1968,
+            "Ran a long loop around the forest loop on Sunday": -9.7421,
+            "Asked a quick question about running once": -9.54
+        }
+    },
+    "p5-update-145": {
+        "query": "what brewing tools are in my kitchen",
+        "scores": {
+            "Has a hand grinder and a gooseneck kettle for beans from a subscription box": -2.0727,
+            "Tried a new bag from a subscription box this morning": -10.1925,
+            "Drinks a lot of coffee and buys beans from a subscription box": -7.6302,
+            "Has a hand grinder and a gooseneck kettle for beans from a roastery in town": -3.6475,
+            "Used to drink only instant until a friend served beans from a subscription box": -10.1891,
+            "Brought up coffee while talking about something else": -7.2327,
+            "Tried a new bag from a mail order club this morning": -10.1928,
+            "Said coffee came up again with friends": -10.1968,
+            "Mentioned coffee in passing during a chat": -10.1967,
+            "Asked a quick question about coffee once": -10.0706,
+            "Is saving for an espresso machine to use with a subscription box": -3.7088,
+            "Likes a light roast brewed as pour-over from a subscription box": -3.2253,
+            "Used to drink only instant until a friend served beans from a mail order club": -10.1952
+        }
+    },
+    "p1-exact-150": { "query": "did i already order kx-2291", "scores": { "Ordered replacement part KX-2291 for the dishwasher": 2.5677 } },
+    "p1-exact-151": { "query": "who is pumpernickel", "scores": { "The neighbour's cat is called Pumpernickel": 3.8248 } },
+    "p1-exact-152": { "query": "whose bike has serial wtu-38817", "scores": { "Bike frame serial number is WTU-38817": 5.746 } },
+    "p1-exact-153": { "query": "do i drink lapsang", "scores": { "Drinks a smoky lapsang souchong every morning": 1.4824 } },
+    "p2-exact-156": { "query": "whose bike has serial wtu-38817", "scores": { "Bike frame serial number is WTU-38817": 5.746 } },
+    "p2-exact-157": { "query": "do i drink lapsang", "scores": { "Drinks a smoky lapsang souchong every morning": 1.4824 } },
+    "p2-exact-158": { "query": "what does thorvaldsen do for me", "scores": { "Accountant is a Ms Thorvaldsen in the old town": -1.5906 } },
+    "p2-exact-159": { "query": "which device is the hr-7501", "scores": { "Home router is the HR-7501 model": 2.8736 } },
+    "p3-exact-162": { "query": "what does thorvaldsen do for me", "scores": { "Accountant is a Ms Thorvaldsen in the old town": -1.5906 } },
+    "p3-exact-163": { "query": "which device is the hr-7501", "scores": { "Home router is the HR-7501 model": 2.8736 } },
+    "p3-exact-164": {
+        "query": "have i read quillfeather",
+        "scores": { "Read the whole shelf of a prize shortlist as a teenager": -10.1918, "Book club is reading Quillfeather next": 4.2906 }
+    },
+    "p3-exact-165": { "query": "where is kleinwaldau", "scores": { "Grandmother grew up in the village of Kleinwaldau": 2.5594 } },
+    "p4-exact-168": { "query": "have i read quillfeather", "scores": { "Book club is reading Quillfeather next": 4.2906 } },
+    "p4-exact-169": { "query": "where is kleinwaldau", "scores": { "Grandmother grew up in the village of Kleinwaldau": 2.5594 } },
+    "p4-exact-170": { "query": "when does econ-204 meet", "scores": { "Signed up for the evening course ECON-204": -2.591 } },
+    "p4-exact-171": { "query": "which parcel ends in 77314", "scores": { "Parcel tracking number ends in 77314": 4.6011 } },
+    "p5-exact-174": { "query": "when does econ-204 meet", "scores": { "Signed up for the evening course ECON-204": -2.591 } },
+    "p5-exact-175": { "query": "which parcel ends in 77314", "scores": { "Parcel tracking number ends in 77314": 4.6011 } },
+    "p5-exact-176": { "query": "did i already order kx-2291", "scores": { "Ordered replacement part KX-2291 for the dishwasher": 2.5677 } },
+    "p5-exact-177": { "query": "who is pumpernickel", "scores": { "The neighbour's cat is called Pumpernickel": 3.8248 } },
+    "p5-abstain-179": { "query": "is parcel 52690 mine", "scores": { "Parcel tracking number ends in 77314": -5.4138 } },
+    "p6-dated-180": {
+        "query": "what is coming up tomorrow",
+        "scores": {
+            "Dentist appointment on 28 November 2026 at nine": -6.6163,
+            "Said photography came up again with friends": -8.2948,
+            "Brought up aquarium while talking about something else": -8.4688,
+            "Said aquarium came up again with friends": -4.6194,
+            "Gym membership with a parking spot runs until 30 November 2026": -8.0729,
+            "Rents a parking spot near the flat until 31 March 2027": -10.1891,
+            "Has a guitar lesson on fingerpicking on 30 November 2026": -7.2489,
+            "Hopes to build a dining table from oak": -8.5613,
+            "Flight to Lisbon on 18 December 2026": -7.0552,
+            "Wants to read every title on the shortlist of the library club": -10.1939,
+            "Wants to build a small greenhouse for tomatoes": -9.1995,
+            "Spends 24 December 2026 at the parents' house": -6.7557,
+            "Team offsite in the mountains planned for 3 December 2026": -6.0978,
+            "Aims to reach a club rating of 1700 at the city club": -10.1967,
+            "Haircut booked for 27 November 2026 after work": -7.2409,
+            "Plans to upgrade to an enclosed printer for drone parts": -9.7229
+        }
+    },
+    "p6-dated-181": {
+        "query": "was steht morgen an",
+        "scores": {
+            "Dentist appointment on 28 November 2026 at nine": -8.5802,
+            "Gym membership with a parking spot runs until 30 November 2026": -10.1927,
+            "Hopes to build a dining table from oak": -10.1925,
+            "Rents a parking spot near the flat until 31 March 2027": -10.1938,
+            "Flight to Lisbon on 18 December 2026": -10.0573,
+            "Wants to read every title on the shortlist of the library club": -10.1922,
+            "Wants to build a small greenhouse for tomatoes": -10.1933,
+            "Spends 24 December 2026 at the parents' house": -8.9206,
+            "Has a guitar lesson on fingerpicking on 30 November 2026": -10.165,
+            "Team offsite in the mountains planned for 3 December 2026": -10.1967,
+            "Aims to reach a club rating of 1700 at the city club": -10.1959,
+            "Haircut booked for 27 November 2026 after work": -10.1679,
+            "Plans to upgrade to an enclosed printer for drone parts": -10.1925,
+            "Wants to hike the full length of the ridge above town next summer": -10.1923,
+            "Wants to set up a second tank for neon tetras": -10.1935,
+            "Wants to try a rye version of sourdough soon": -10.1956
+        }
+    },
+    "p6-dated-182": {
+        "query": "what do i have on today",
+        "scores": {
+            "Did a lesson on the subjunctive from an app today": 1.1843,
+            "Haircut booked for 27 November 2026 after work": -8.7506,
+            "Gym membership with a parking spot runs until 30 November 2026": -10.1949,
+            "Wants to read every title on the shortlist of the library club": -10.1965,
+            "Wants to build a small greenhouse for tomatoes": -8.5778,
+            "Rents a parking spot near the flat until 31 March 2027": -10.1953,
+            "Spends 24 December 2026 at the parents' house": -9.716,
+            "Aims to reach a club rating of 1700 at the city club": -10.1966,
+            "Hopes to build a dining table from oak": -9.213,
+            "Flight to Lisbon on 18 December 2026": -9.7789,
+            "Has a guitar lesson on fingerpicking on 30 November 2026": -6.2858,
+            "Team offsite in the mountains planned for 3 December 2026": -10.1966,
+            "Dentist appointment on 28 November 2026 at nine": -6.6777,
+            "Plans to upgrade to an enclosed printer for drone parts": -8.9175,
+            "Wants to try a rye version of sourdough soon": -7.8692,
+            "Hopes to put together a small book of street scenes": -8.5377
+        }
+    },
+    "p6-dated-183": {
+        "query": "was habe ich heute vor",
+        "scores": {
+            "Haircut booked for 27 November 2026 after work": -9.5213,
+            "Gym membership with a parking spot runs until 30 November 2026": -10.1927,
+            "Rents a parking spot near the flat until 31 March 2027": -10.1925,
+            "Hopes to build a dining table from oak": -10.1927,
+            "Flight to Lisbon on 18 December 2026": -10.1968,
+            "Wants to read every title on the shortlist of the library club": -10.1927,
+            "Wants to build a small greenhouse for tomatoes": -10.1927,
+            "Spends 24 December 2026 at the parents' house": -8.9409,
+            "Has a guitar lesson on fingerpicking on 30 November 2026": -8.2364,
+            "Team offsite in the mountains planned for 3 December 2026": -10.1939,
+            "Dentist appointment on 28 November 2026 at nine": -10.0209,
+            "Aims to reach a club rating of 1700 at the city club": -10.1934,
+            "Plans to upgrade to an enclosed printer for drone parts": -10.1923,
+            "Wants to try a rye version of sourdough soon": -10.1564,
+            "Wants to hike the full length of the ridge above town next summer": -10.1924,
+            "Is aiming for a faster 10k time on the the canal path course": -10.1923
+        }
+    },
+    "p6-dated-184": {
+        "query": "who did i have dinner with yesterday",
+        "scores": {
+            "Had dinner with Mara at the Thai place on 26 November 2026": -3.4308,
+            "Had dinner with Jonas at the pizzeria on 5 November 2026": -2.672,
+            "Spends 24 December 2026 at the parents' house": -8.1395,
+            "Edited a batch of street scenes photos yesterday": -6.4438
+        }
+    },
+    "p6-dated-185": {
+        "query": "mit wem war ich gestern essen",
+        "scores": {
+            "Had dinner with Mara at the Thai place on 26 November 2026": -10.1968,
+            "Had dinner with Jonas at the pizzeria on 5 November 2026": -10.1962,
+            "Spends 24 December 2026 at the parents' house": -10.1934
+        }
+    },
+    "p6-dated-186": {
+        "query": "what did i do last week",
+        "scores": {
+            "Ran a 10 km race through the old town on 22 November 2026": -5.1581,
+            "Went to a coffee tasting with light roasts on 22 November 2026": -5.5625,
+            "On 17 November 2026 the user volunteered at a seed swap with courgettes": -7.3565,
+            "Edited a batch of street scenes photos yesterday": -4.5253,
+            "Said gardening came up again with friends": -6.3685,
+            "Brought up gardening while talking about something else": -6.5948,
+            "Baked sourdough for a neighbour's birthday": -9.4361,
+            "Mentioned chess in passing during a chat": -10.1963,
+            "Said hiking came up again with friends": -7.9164,
+            "Played Pandemic with friends on Friday": -5.3372,
+            "Asked a quick question about chess once": -10.1202,
+            "Rode the coast road in the rain on Thursday": -4.4022,
+            "Brought up photography while talking about something else": -7.4224,
+            "Finished a novel from the library club last night": -6.8468,
+            "Asked a quick question about baking once": -9.7317,
+            "On 21 July 2026 the user played a rapid tournament at the library table": -6.72
+        }
+    },
+    "p6-dated-187": {
+        "query": "was habe ich letzte woche gemacht",
+        "scores": {
+            "Ran a 10 km race through the old town on 22 November 2026": -10.1818,
+            "Went to a coffee tasting with light roasts on 22 November 2026": -5.2223,
+            "On 17 November 2026 the user volunteered at a seed swap with courgettes": -10.1967,
+            "Planted out tomatoes seedlings over the weekend": -3.2912,
+            "Said gardening came up again with friends": -10.1233,
+            "Brought up gardening while talking about something else": -10.1966,
+            "Baked sourdough for a neighbour's birthday": -7.8071,
+            "Mentioned chess in passing during a chat": -10.1928,
+            "Said hiking came up again with friends": -10.1962,
+            "Played Pandemic with friends on Friday": -10.1962,
+            "Rode the coast road in the rain on Thursday": -10.1942,
+            "Brought up photography while talking about something else": -8.6593,
+            "Brought up baking while talking about something else": -10.1949,
+            "Mentioned aquarium in passing during a chat": -10.1955,
+            "Mentioned cycling in passing during a chat": -10.196,
+            "Team offsite at the lake on 10 June 2026": -10.1965
+        }
+    },
+    "p6-dated-188": {
+        "query": "what is happening next week",
+        "scores": {
+            "Has a guitar lesson on fingerpicking on 30 November 2026": -10.1867,
+            "Team offsite in the mountains planned for 3 December 2026": -6.1093,
+            "On 4 December 2026 the user leads a group walk to the lake circuit": -5.2993,
+            "Gym membership with a parking spot runs until 30 November 2026": -7.3852,
+            "Rents a parking spot near the flat until 31 March 2027": -10.1961,
+            "Hopes to build a dining table from oak": -10.1155,
+            "Flight to Lisbon on 18 December 2026": -10.1184,
+            "Wants to read every title on the shortlist of the library club": -10.1921,
+            "Wants to build a small greenhouse for tomatoes": -10.1952,
+            "Spends 24 December 2026 at the parents' house": -5.9587,
+            "Dentist appointment on 28 November 2026 at nine": -8.8524,
+            "Aims to reach a club rating of 1700 at the city club": -10.1962,
+            "Haircut booked for 27 November 2026 after work": -8.1249,
+            "Plans to upgrade to an enclosed printer for drone parts": -10.1964,
+            "Wants to pass the B2 exam using an app": -10.1935,
+            "Wants to try a rye version of sourdough soon": -10.1948
+        }
+    },
+    "p6-dated-189": {
+        "query": "was ist nächste woche los",
+        "scores": {
+            "Has a guitar lesson on fingerpicking on 30 November 2026": -10.1927,
+            "Team offsite in the mountains planned for 3 December 2026": -9.9352,
+            "On 4 December 2026 the user leads a group walk to the lake circuit": -10.1957,
+            "Gym membership with a parking spot runs until 30 November 2026": -10.1955,
+            "Rents a parking spot near the flat until 31 March 2027": -10.1406,
+            "Spends 24 December 2026 at the parents' house": -6.8425,
+            "Aims to reach a club rating of 1700 at the city club": -10.1937,
+            "Hopes to build a dining table from oak": -10.1938,
+            "Flight to Lisbon on 18 December 2026": -9.2326,
+            "Wants to read every title on the shortlist of the library club": -10.1953,
+            "Wants to build a small greenhouse for tomatoes": -10.195,
+            "Dentist appointment on 28 November 2026 at nine": -10.1965,
+            "Haircut booked for 27 November 2026 after work": -10.142,
+            "Plans to upgrade to an enclosed printer for drone parts": -10.1944,
+            "Wants to try a rye version of sourdough soon": -10.1928,
+            "Wants to hike the full length of the ridge above town next summer": -10.1924
+        }
+    },
+    "p6-dated-190": {
+        "query": "what are my plans for december",
+        "scores": {
+            "Flight to Lisbon on 18 December 2026": -3.9858,
+            "Spends 24 December 2026 at the parents' house": -3.2838,
+            "Team offsite in the mountains planned for 3 December 2026": -1.7559,
+            "On 4 December 2026 the user leads a group walk to the lake circuit": -6.0216,
+            "Rents a parking spot near the flat until 31 March 2027": -10.1965,
+            "Wants to try a rye version of sourdough soon": -9.6885
+        }
+    },
+    "p6-dated-191": {
+        "query": "was habe ich im dezember vor",
+        "scores": {
+            "Spends 24 December 2026 at the parents' house": -9.4484,
+            "Flight to Lisbon on 18 December 2026": -10.1937,
+            "Team offsite in the mountains planned for 3 December 2026": -10.1958,
+            "On 4 December 2026 the user leads a group walk to the lake circuit": -10.1944,
+            "Hopes to build a dining table from oak": -10.1929,
+            "Wants to build a small greenhouse for tomatoes": -10.1937,
+            "Aims to reach a club rating of 1700 at the city club": -10.1963
+        }
+    },
+    "p6-dated-192": {
+        "query": "what is planned for 3 december",
+        "scores": {
+            "Team offsite in the mountains planned for 3 December 2026": 2.6474,
+            "Flight to Lisbon on 18 December 2026": -7.3158,
+            "Spends 24 December 2026 at the parents' house": -4.8352,
+            "Hopes to build a dining table from oak": -6.6842,
+            "Wants to build a small greenhouse for tomatoes": -6.4778,
+            "Plans to upgrade to an enclosed printer for drone parts": -5.8314,
+            "Wants to buy the expansion for Pandemic": -8.1159
+        }
+    },
+    "p6-dated-193": {
+        "query": "was ist am 3. dezember geplant",
+        "scores": {
+            "Team offsite in the mountains planned for 3 December 2026": -3.1719,
+            "Spends 24 December 2026 at the parents' house": -9.1429,
+            "Flight to Lisbon on 18 December 2026": -10.1952,
+            "Rents a parking spot near the flat until 31 March 2027": -10.1963,
+            "Aims to reach a club rating of 1700 at the city club": -10.1902,
+            "Wants to set up a second tank for neon tetras": -10.1966
+        }
+    },
+    "p6-dated-194": {
+        "query": "what was i doing on 2026-11-22",
+        "scores": {
+            "Went to a coffee tasting with light roasts on 22 November 2026": 4.1506,
+            "Ran a 10 km race through the old town on 22 November 2026": 3.4669,
+            "Had dinner with Mara at the Thai place on 26 November 2026": -1.9483,
+            "On 17 November 2026 the user volunteered at a seed swap with courgettes": 0.3487,
+            "Had a guitar lesson on barre chords on 2 November 2026": 0.1321,
+            "Had dinner with Jonas at the pizzeria on 5 November 2026": -2.7145,
+            "Edited a batch of street scenes photos yesterday": -7.984,
+            "Mentioned printing in passing during a chat": -10.1418,
+            "Ran a long loop around the canal path on Sunday": -6.095,
+            "Asked a quick question about chess once": -10.1952,
+            "Mentioned hiking in passing during a chat": -8.3099,
+            "Mentioned boardgames in passing during a chat": -10.1546
+        }
+    },
+    "p6-dated-195": {
+        "query": "what guitar lesson do i have in 3 days",
+        "scores": { "Has a guitar lesson on fingerpicking on 30 November 2026": -3.2562, "Had a guitar lesson on barre chords on 2 November 2026": -4.8192 }
+    },
+    "p6-dated-196": {
+        "query": "welche gitarrenstunde habe ich in 3 tagen",
+        "scores": { "Has a guitar lesson on fingerpicking on 30 November 2026": -2.3677, "Had a guitar lesson on barre chords on 2 November 2026": -3.1666 }
+    },
+    "p6-dated-197": {
+        "query": "what coffee tasting did i go to 5 days ago",
+        "scores": {
+            "Went to a coffee tasting with light roasts on 22 November 2026": -3.7651,
+            "Went to a coffee tasting of espresso blends on 1 September 2026": -3.1877
+        }
+    },
+    "p6-dated-198": {
+        "query": "bei welchem kaffee tasting war ich vor 5 tagen",
+        "scores": {
+            "Went to a coffee tasting with light roasts on 22 November 2026": -5.0588,
+            "Went to a coffee tasting of espresso blends on 1 September 2026": -3.9472
+        }
+    },
+    "p6-dated-199": {
+        "query": "where did i travel in may 2023",
+        "scores": {
+            "Travelled to Kyoto in May 2023": 3.351,
+            "Travelled to Oslo in May 2025": 1.2855,
+            "Flight to Lisbon on 18 December 2026": -4.0963,
+            "Flight to Porto on 12 March 2026": -4.173,
+            "On 11 May 2026 the user bought new plants for guppies": -10.1387
+        }
+    },
+    "p6-dated-200": {
+        "query": "wohin bin ich im mai 2023 gereist",
+        "scores": {
+            "Travelled to Kyoto in May 2023": 0.6829,
+            "Travelled to Oslo in May 2025": -2.4705,
+            "Flight to Lisbon on 18 December 2026": -10.1879,
+            "Flight to Porto on 12 March 2026": -9.7302,
+            "On 11 May 2026 the user bought new plants for guppies": -10.1958
+        }
+    },
+    "p6-dated-201": {
+        "query": "where was i living in 2023",
+        "scores": { "Lives in a flat in Hamburg": -3.0834, "Lived in a flat in Leipzig": -4.3942, "Lived in a shared flat in Bremen": -3.0916 }
+    },
+    "p6-dated-202": {
+        "query": "wo habe ich im jahr 2023 gewohnt",
+        "scores": { "Lives in a flat in Hamburg": -7.5765, "Lived in a flat in Leipzig": -5.8172, "Lived in a shared flat in Bremen": -5.4159 }
+    },
+    "p6-dated-203": {
+        "query": "do i still have a parking spot next month",
+        "scores": {
+            "Rents a parking spot near the flat until 31 March 2027": -5.6147,
+            "Gym membership with a parking spot runs until 30 November 2026": -4.0044
+        }
+    },
+    "p6-dated-204": {
+        "query": "habe ich nächsten monat noch einen parkplatz",
+        "scores": {
+            "Rents a parking spot near the flat until 31 March 2027": -4.076,
+            "Gym membership with a parking spot runs until 30 November 2026": -5.9462
+        }
+    },
+    "p6-abstain-205": {
+        "query": "what did i do about skydiving in may",
+        "scores": {
+            "On 11 May 2026 the user bought new plants for guppies": -10.1958,
+            "Travelled to Kyoto in May 2023": -8.6325,
+            "Travelled to Oslo in May 2025": -7.6686
+        }
+    },
+    "p6-phrase-212": {
+        "query": "tomorrow?",
+        "scores": {
+            "Dentist appointment on 28 November 2026 at nine": -8.3429,
+            "Gym membership with a parking spot runs until 30 November 2026": -10.1964,
+            "Rents a parking spot near the flat until 31 March 2027": -10.1927,
+            "Hopes to build a dining table from oak": -10.1968,
+            "Flight to Lisbon on 18 December 2026": -9.0445,
+            "Wants to read every title on the shortlist of the library club": -10.1933,
+            "Wants to build a small greenhouse for tomatoes": -10.1966,
+            "Spends 24 December 2026 at the parents' house": -9.9512,
+            "Has a guitar lesson on fingerpicking on 30 November 2026": -10.1968,
+            "Team offsite in the mountains planned for 3 December 2026": -10.1822,
+            "Aims to reach a club rating of 1700 at the city club": -10.1933,
+            "Haircut booked for 27 November 2026 after work": -8.0424,
+            "Plans to upgrade to an enclosed printer for drone parts": -10.1952,
+            "Wants to try a rye version of sourdough soon": -10.1967,
+            "Wants to hike the full length of the ridge above town next summer": -10.1957,
+            "Is aiming for a faster 10k time on the the canal path course": -10.1624
+        }
+    },
+    "p6-phrase-213": {
+        "query": "morgen?",
+        "scores": {
+            "Dentist appointment on 28 November 2026 at nine": -10.1902,
+            "Rents a parking spot near the flat until 31 March 2027": -10.1934,
+            "Gym membership with a parking spot runs until 30 November 2026": -10.1939,
+            "Has a guitar lesson on fingerpicking on 30 November 2026": -10.1955,
+            "Aims to reach a club rating of 1700 at the city club": -10.1929,
+            "Hopes to build a dining table from oak": -10.1931,
+            "Flight to Lisbon on 18 December 2026": -10.196,
+            "Wants to read every title on the shortlist of the library club": -10.1946,
+            "Wants to build a small greenhouse for tomatoes": -10.1932,
+            "Spends 24 December 2026 at the parents' house": -10.1968,
+            "Team offsite in the mountains planned for 3 December 2026": -10.1953,
+            "Haircut booked for 27 November 2026 after work": -10.1833,
+            "Plans to upgrade to an enclosed printer for drone parts": -10.1938,
+            "Wants to pass the B2 exam using an app": -10.1953,
+            "Wants to try a rye version of sourdough soon": -10.1945,
+            "Wants to hike the full length of the ridge above town next summer": -10.1931
+        }
+    },
+    "p6-phrase-214": {
+        "query": "appointments tomorrow?",
+        "scores": {
+            "Dentist appointment on 28 November 2026 at nine": -6.0988,
+            "Haircut booked for 27 November 2026 after work": -8.9748,
+            "Dentist appointment on 14 October 2026 for a cleaning": -6.4015
+        }
+    },
+    "p6-phrase-215": {
+        "query": "termine morgen?",
+        "scores": {
+            "Dentist appointment on 28 November 2026 at nine": -10.1943,
+            "Haircut booked for 27 November 2026 after work": -10.1367,
+            "Dentist appointment on 14 October 2026 for a cleaning": -10.194
+        }
+    },
+    "p6-phrase-216": {
+        "query": "what is on between 2026-12-03 and 2026-12-10",
+        "scores": {
+            "Team offsite in the mountains planned for 3 December 2026": -0.1996,
+            "On 4 December 2026 the user leads a group walk to the lake circuit": -0.8561,
+            "Flight to Lisbon on 18 December 2026": -2.4083,
+            "Spends 24 December 2026 at the parents' house": -1.7071,
+            "Wants to hike the full length of the ridge above town next summer": -10.1577
+        }
+    },
+    "p6-phrase-217": {
+        "query": "was steht zwischen 2026-12-03 und 2026-12-10 an",
+        "scores": {
+            "Team offsite in the mountains planned for 3 December 2026": -0.9947,
+            "On 4 December 2026 the user leads a group walk to the lake circuit": -1.8606,
+            "Flight to Lisbon on 18 December 2026": -4.4385,
+            "Spends 24 December 2026 at the parents' house": -1.6315,
+            "Wants to read every title on the shortlist of the library club": -10.192,
+            "Wants to build a small greenhouse for tomatoes": -10.1932,
+            "Plans to upgrade to an enclosed printer for drone parts": -10.1919,
+            "Hopes to put together a small book of street scenes": -10.1954
+        }
+    },
+    "p6-phrase-218": {
+        "query": "what is planned for the first week of december",
+        "scores": {
+            "Team offsite in the mountains planned for 3 December 2026": -2.4241,
+            "Spends 24 December 2026 at the parents' house": -2.9649,
+            "On 4 December 2026 the user leads a group walk to the lake circuit": -3.928,
+            "Flight to Lisbon on 18 December 2026": -5.9428,
+            "Rents a parking spot near the flat until 31 March 2027": -8.5703,
+            "Aims to reach a club rating of 1700 at the city club": -7.7965
+        }
+    },
+    "p6-phrase-219": {
+        "query": "was steht anfang dezember an",
+        "scores": {
+            "Team offsite in the mountains planned for 3 December 2026": -10.1967,
+            "On 4 December 2026 the user leads a group walk to the lake circuit": -10.1928,
+            "Flight to Lisbon on 18 December 2026": -10.1926,
+            "Spends 24 December 2026 at the parents' house": -10.195,
+            "Wants to hike the full length of the ridge above town next summer": -10.1934
+        }
+    },
+    "p6-phrase-220": {
+        "query": "was steht mitte dezember an",
+        "scores": {
+            "Flight to Lisbon on 18 December 2026": -10.1929,
+            "Spends 24 December 2026 at the parents' house": -10.1966,
+            "Team offsite in the mountains planned for 3 December 2026": -10.1945,
+            "Plans to upgrade to an enclosed printer for drone parts": -10.1936,
+            "Wants to ride a multi-day tour starting at the coast road": -10.1928,
+            "Wants to buy the expansion for Pandemic": -10.1934
+        }
+    },
+    "p6-phrase-221": {
+        "query": "where did i live until march 2021",
+        "scores": {
+            "Lived in a shared flat in Bremen": -4.1191,
+            "Lives in a flat in Hamburg": -4.6642,
+            "Rents a parking spot near the flat until 31 March 2027": -8.3017,
+            "Lived in a flat in Leipzig": -4.5959,
+            "Gym membership with a parking spot runs until 30 November 2026": -10.1969
+        }
+    },
+    "p6-phrase-222": {
+        "query": "wo habe ich bis märz 2021 gewohnt",
+        "scores": { "Lived in a shared flat in Bremen": -7.0813, "Lives in a flat in Hamburg": -10.1881, "Lived in a flat in Leipzig": -7.6098 }
+    },
+    "p1-identifier-0-0": { "query": "which fuse kit is mx-rta-4471", "scores": { "Camper van fuse kit is part MX-RTA-4471": 7.2901 } },
+    "p2-identifier-1-0": { "query": "which fuse kit is mx-rta-4471", "scores": { "Camper van fuse kit is part MXRTA 4471": 7.1114 } },
+    "p3-identifier-2-0": { "query": "what is in locker lk-4719", "scores": { "Station locker number is LK 4 7 1 9": -4.5727 } },
+    "p4-identifier-3-0": { "query": "where does r2d2 charge", "scores": { "The robot vacuum is called R2-D2": -2.8475 } },
+    "p5-identifier-4-0": { "query": "where does r2-d2 charge", "scores": { "The robot vacuum is called R2D2": -2.6004 } },
+    "p1-identifier-5-0": { "query": "which door does abc-def-123 open", "scores": { "Spare key fob is ABC-DEF-123": -0.5747 } },
+    "p2-identifier-6-0": { "query": "what is in su-north-77", "scores": { "Storage unit SU-NORTH-77 holds the winter tyres": 3.5354 } },
+    "p3-identifier-7-0": { "query": "what is gym locker gy2048", "scores": { "Gym locker code is GY 2 0 4 8": -0.4801 } },
+    "p1-german-0": {
+        "query": "wie lief meine letzte partie",
+        "scores": {
+            "Mentioned chess in passing during a chat": -10.1928,
+            "Lost a close endgame at the city club on Tuesday": -9.9269,
+            "Likes the Sicilian and sharp tactical lines at the city club": -10.1964,
+            "Plays chess online and at the city club": -10.1926,
+            "Aims to reach a club rating of 1700 at the city club": -10.1925,
+            "Has a rating around 1500 and a board set up at the city club": -10.193,
+            "Asked a quick question about chess once": -10.1967,
+            "Learned the rules from a grandparent before joining the city club": -10.1934,
+            "Said chess came up again with friends": -10.1283,
+            "On 21 July 2026 the user played a rapid tournament at the library table": -10.1945
+        }
+    },
+    "p1-german-1": {
+        "query": "was habe ich zuletzt bearbeitet",
+        "scores": {
+            "Edited a batch of street scenes photos yesterday": -1.5814,
+            "Shoots street scenes as a serious hobby": -10.1928,
+            "Brought up photography while talking about something else": -10.1878,
+            "Prefers natural light and a prime lens for street scenes": -10.1924,
+            "Asked a quick question about photography once": -8.5723,
+            "On 24 April 2026 the user exhibited prints of architecture": -10.1968,
+            "Carries a mirrorless body and one spare battery for street scenes": -10.1932,
+            "Won a local contest with a picture of street scenes years ago": -10.1944,
+            "Hopes to put together a small book of street scenes": -10.193
+        }
+    },
+    "p1-german-2": {
+        "query": "was habe ich in der letzten lektion gelernt",
+        "scores": {
+            "Did a lesson on the subjunctive from an app today": -4.8404,
+            "Likes spoken practice more than grammar drills with an app": -10.1942,
+            "Uses flashcards and a weekly tutor alongside an app": -10.194,
+            "Brought up spanish while talking about something else": -10.1962,
+            "Mentioned spanish in passing during a chat": -10.1958,
+            "Asked a quick question about spanish once": -10.1967,
+            "Likes spoken practice more than grammar drills with a conversation club": -10.1951,
+            "Is studying Spanish with an app": -10.1961,
+            "Studied French at school and found Spanish easier thanks to an app": -8.588,
+            "Wants to pass the B2 exam using an app": -10.1941
+        }
+    },
+    "p1-german-3": {
+        "query": "was habe ich für die fische gemacht",
+        "scores": {
+            "Did a water change and fed neon tetras tonight": -10.1964,
+            "Keeps a freshwater tank with neon tetras": -10.1929,
+            "Mentioned aquarium in passing during a chat": -10.1927,
+            "On 11 May 2026 the user bought new plants for guppies": -10.1962,
+            "Lost several fish to disease early on while keeping neon tetras": -10.193,
+            "Prefers planted tanks and soft light for neon tetras": -10.1964,
+            "Runs a canister filter and a timer for neon tetras": -10.1932,
+            "Wants to set up a second tank for neon tetras": -10.1953
+        }
+    },
+    "p1-german-4": {
+        "query": "welches filament bevorzuge ich",
+        "scores": {
+            "Prefers PETG over PLA for drone parts": -0.3174,
+            "Started a long print of cable clips overnight": -10.1968,
+            "Plans to upgrade to an enclosed printer for drone parts": -10.1943,
+            "Owns a 3D printer and prints drone parts": -10.1967,
+            "Had a printer jam on a first big job of drone parts": -10.0307,
+            "Keeps spare nozzles and a dry box for drone parts": -10.1967,
+            "Mentioned printing in passing during a chat": -10.1866,
+            "Started a long print of drone parts overnight": -10.1957,
+            "Brought up printing while talking about something else": -10.1228
+        }
+    },
+    "p1-german-5": {
+        "query": "was war mein letzter langer lauf",
+        "scores": {
+            "Said running came up again with friends": -6.6293,
+            "Ran a long loop around the canal path on Sunday": -3.7978,
+            "Tracks every run on a watch and syncs it from the canal path": -10.1927,
+            "Asked a quick question about running once": -1.8096,
+            "Brought up running while talking about something else": -8.0174,
+            "On 10 June 2026 the user ran the Hillside Park race": -6.6622,
+            "Runs three mornings a week along the canal path": -10.1951,
+            "Is aiming for a faster 10k time on the the canal path course": -10.1966,
+            "Prefers trail routes to road running near the canal path": -10.1955,
+            "Finished a first half marathon after months of training around the canal path": -7.4448
+        }
+    },
+    "p2-german-0": {
+        "query": "was war mein letzter langer lauf",
+        "scores": {
+            "Mentioned running in passing during a chat": -8.6483,
+            "Ran a long loop around the old rail line on Sunday": -3.3618,
+            "On 11 September 2026 the user ran the the harbour front race": -6.0424,
+            "Finished a first half marathon after months of training around the old rail line": -7.1902,
+            "Runs three mornings a week along the old rail line": -10.1965
+        }
+    },
+    "p2-german-1": {
+        "query": "papier oder bildschirm für mich",
+        "scores": {
+            "Prefers paper books and long novels from a mystery shelf": -9.212,
+            "Reads a lot and joined a mystery shelf": -10.1931,
+            "Wants to read every title on the shortlist of a mystery shelf": -10.1923,
+            "Keeps a reading list in a notebook next to a mystery shelf": -10.1966,
+            "On 22 October 2026 the user went to a book signing at a science fiction circle": -10.1931,
+            "Read the whole shelf of a mystery shelf as a teenager": -10.1928,
+            "Finished a novel from a mystery shelf last night": -10.1929
+        }
+    },
+    "p2-german-2": {
+        "query": "welche eröffnungen mag ich",
+        "scores": {
+            "Likes the Sicilian and sharp tactical lines at a pub league": -10.1802,
+            "Asked a quick question about chess once": -10.0867,
+            "Aims to reach a club rating of 1700 at a pub league": -10.1716,
+            "Plays chess online and at a pub league": -10.1965,
+            "Has a rating around 1500 and a board set up at a pub league": -10.1968,
+            "Learned the rules from a grandparent before joining a pub league": -10.1926,
+            "Lost a close endgame at a pub league on Tuesday": -10.1918
+        }
+    },
+    "p2-german-3": {
+        "query": "kooperativ oder kompetitiv",
+        "scores": {
+            "Loves board games and owns Catan": -8.2417,
+            "Prefers cooperative games over cutthroat ones like Catan": -0.2171,
+            "Keeps the collection on a shelf in the living room beside Catan": -10.1937,
+            "Got into the hobby after a holiday where Catan came out": -7.4559,
+            "Played Ticket to Ride with friends on Friday": -10.1968,
+            "Said boardgames came up again with friends": -8.022,
+            "Wants to buy the expansion for Catan": -10.1968,
+            "Played Catan with friends on Friday": -10.1962,
+            "On 26 June 2026 the user hosted a game night with Azul": -10.1646
+        }
+    },
+    "p2-german-4": {
+        "query": "was haben wir neulich gespielt",
+        "scores": {
+            "Played Ticket to Ride with friends on Friday": -10.1964,
+            "Said boardgames came up again with friends": -6.9606,
+            "Loves board games and owns Catan": -10.1787,
+            "Got into the hobby after a holiday where Catan came out": -10.196,
+            "Keeps the collection on a shelf in the living room beside Catan": -10.1944,
+            "Played Catan with friends on Friday": -10.1614,
+            "On 26 June 2026 the user hosted a game night with Azul": -7.9465
+        }
+    },
+    "p2-german-5": {
+        "query": "was habe ich zuletzt bearbeitet",
+        "scores": {
+            "Edited a batch of birds photos yesterday": -3.2691,
+            "Carries a mirrorless body and one spare battery for birds": -10.1929,
+            "On 25 July 2026 the user exhibited prints of night skies": -10.1924,
+            "Prefers natural light and a prime lens for birds": -10.1929,
+            "Shoots birds as a serious hobby": -10.1926,
+            "Hopes to put together a small book of birds": -10.1923,
+            "Won a local contest with a picture of birds years ago": -10.1969
+        }
+    },
+    "p3-german-0": {
+        "query": "wie lief meine letzte partie",
+        "scores": {
+            "Asked a quick question about chess once": -10.1967,
+            "Plays chess online and at the library table": -10.1925,
+            "Brought up chess while talking about something else": -10.196,
+            "Mentioned chess in passing during a chat": -10.1928,
+            "Said chess came up again with friends": -10.1283,
+            "On 6 June 2026 the user played a rapid tournament at the university society": -10.1968,
+            "Likes the Sicilian and sharp tactical lines at the library table": -10.1928,
+            "Aims to reach a club rating of 1700 at the library table": -10.1925,
+            "Has a rating around 1500 and a board set up at the library table": -10.1938
+        }
+    },
+    "p3-german-1": {
+        "query": "was habe ich für die fische gemacht",
+        "scores": {
+            "Said aquarium came up again with friends": -10.192,
+            "Did a water change and fed guppies tonight": -10.1949,
+            "Prefers planted tanks and soft light for neon tetras": -10.1964,
+            "Brought up aquarium while talking about something else": -10.1963,
+            "Mentioned aquarium in passing during a chat": -10.1927,
+            "Asked a quick question about aquarium once": -10.1958,
+            "On 20 April 2026 the user bought new plants for cichlids": -10.1963,
+            "Keeps a freshwater tank with guppies": -10.1927,
+            "Prefers planted tanks and soft light for guppies": -10.1869,
+            "Wants to set up a second tank for guppies": -10.1956
+        }
+    },
+    "p3-german-2": {
+        "query": "welche art von aquarium mag ich",
+        "scores": {
+            "Prefers planted tanks and soft light for neon tetras": -7.467,
+            "Prefers planted tanks and soft light for guppies": -8.8979,
+            "Said aquarium came up again with friends": -6.7614,
+            "Keeps a freshwater tank with guppies": -9.52,
+            "Did a water change and fed guppies tonight": -10.1962,
+            "Wants to set up a second tank for guppies": -10.1963,
+            "Brought up aquarium while talking about something else": -5.8812,
+            "Mentioned aquarium in passing during a chat": -4.7857,
+            "On 20 April 2026 the user bought new plants for cichlids": -10.1964,
+            "Asked a quick question about aquarium once": -2.2719
+        }
+    },
+    "p3-german-3": {
+        "query": "was haben wir neulich gespielt",
+        "scores": {
+            "Played Carcassonne with friends on Friday": -10.0061,
+            "Mentioned boardgames in passing during a chat": -10.196,
+            "Brought up boardgames while talking about something else": -8.6546,
+            "Got into the hobby after a holiday where Carcassonne came out": -10.1878,
+            "Prefers cooperative games over cutthroat ones like Carcassonne": -10.1967,
+            "Said boardgames came up again with friends": -6.9606,
+            "Asked a quick question about boardgames once": -7.7566,
+            "On 10 February 2026 the user hosted a game night with Ticket to Ride": -9.771,
+            "Keeps the collection on a shelf in the living room beside Carcassonne": -10.1938,
+            "Got into the hobby after a holiday where Pandemic came out": -9.5247,
+            "Wants to buy the expansion for Carcassonne": -10.1927
+        }
+    },
+    "p3-german-4": {
+        "query": "was habe ich für den nachbarn gebacken",
+        "scores": {
+            "Said baking came up again with friends": -10.1956,
+            "Mentioned baking in passing during a chat": -10.1928,
+            "On 12 December 2026 the user entered a bake sale with ciabatta": -10.1928,
+            "Likes seeded rye with a very dark crust": -10.1925,
+            "Baked seeded rye for a neighbour's birthday": -7.7826,
+            "Brought up baking while talking about something else": -10.1927,
+            "Started baking seeded rye after a trip abroad and failed the first ten times": -10.1929,
+            "Asked a quick question about baking once": -10.1924,
+            "Is a home baker who makes seeded rye most weekends": -10.1937,
+            "Wants to try a rye version of seeded rye soon": -10.1929,
+            "Uses a cast iron pot and a proving basket for seeded rye": -10.1926
+        }
+    },
+    "p3-german-5": {
+        "query": "was habe ich zuletzt fertiggestellt",
+        "scores": {
+            "Sanded and oiled a box made of pine offcuts": -8.1887,
+            "Does woodworking in a garage workshop with pine offcuts": -10.1945,
+            "Owns a bench, chisels and a small saw for pine offcuts": -10.1933,
+            "Said woodworking came up again with friends": -6.7099,
+            "Asked a quick question about woodworking once": -5.637,
+            "Mentioned woodworking in passing during a chat": -9.8775,
+            "On 3 September 2026 the user built a shelf from cherry": -8.7924,
+            "Prefers hand tools and joinery with pine offcuts": -10.193,
+            "Hopes to build a dining table from pine offcuts": -10.1933,
+            "Owns a bench, chisels and a small saw for oak": -10.1928
+        }
+    },
+    "p4-german-0": {
+        "query": "fahre ich lieber gleichmäßig oder schnell",
+        "scores": {
+            "Likes steady endurance rides on the ring road more than sprints": -2.7212,
+            "Commutes by bike and rides the ring road on weekends": -10.1963,
+            "Wants to ride a multi-day tour starting at the ring road": -8.0996,
+            "Keeps a repair kit and lights in the pannier for the ring road": -10.1934,
+            "On 10 June 2026 the user rode a charity ride along the coast road": -10.1945
+        }
+    },
+    "p4-german-1": {
+        "query": "welches gelände mag ich",
+        "scores": {
+            "Walked up to the coastal cliffs in the fog on Saturday": -10.1938,
+            "Hikes most weekends and knows the coastal cliffs well": -10.1966,
+            "Wants to hike the full length of the coastal cliffs next summer": -10.1942,
+            "Packs a stove, a map and a spare layer for the coastal cliffs": -10.1924,
+            "Got lost near the coastal cliffs once and now always carries a paper map": -10.1923,
+            "On 7 September 2026 the user led a group walk to the ridge above town": -10.1933
+        }
+    },
+    "p4-german-2": {
+        "query": "wo bin ich zuletzt gewandert",
+        "scores": {
+            "Walked up to the coastal cliffs in the fog on Saturday": -10.1962,
+            "On 7 September 2026 the user led a group walk to the ridge above town": -10.1967,
+            "Hikes most weekends and knows the coastal cliffs well": -10.1952,
+            "Wants to hike the full length of the coastal cliffs next summer": -10.1928,
+            "Packs a stove, a map and a spare layer for the coastal cliffs": -10.1934,
+            "Got lost near the coastal cliffs once and now always carries a paper map": -10.1965
+        }
+    },
+    "p4-german-3": {
+        "query": "was habe ich zuletzt bearbeitet",
+        "scores": {
+            "Edited a batch of night skies photos yesterday": -4.8199,
+            "On 20 August 2026 the user exhibited prints of street scenes": -10.1948,
+            "Prefers natural light and a prime lens for night skies": -10.1933,
+            "Hopes to put together a small book of night skies": -10.1925,
+            "Won a local contest with a picture of night skies years ago": -10.1939,
+            "Won a local contest with a picture of family portraits years ago": -10.194,
+            "Carries a mirrorless body and one spare battery for night skies": -10.1935
+        }
+    },
+    "p4-german-4": {
+        "query": "handwerkzeug oder maschinen für mich",
+        "scores": {
+            "Prefers hand tools and joinery with ash": -2.0062,
+            "Hopes to build a dining table from ash": -10.1946,
+            "Asked a quick question about woodworking once": -8.9471,
+            "Does woodworking in a garage workshop with ash": -7.493,
+            "Started the hobby by repairing a chair made of ash": -7.5774,
+            "Owns a bench, chisels and a small saw for ash": -8.876,
+            "Sanded and oiled a box made of ash": -10.0064,
+            "Sanded and oiled a box made of walnut": -10.1969
+        }
+    },
+    "p4-german-5": {
+        "query": "was war mein letzter langer lauf",
+        "scores": {
+            "Ran a long loop around the harbour front on Sunday": -3.5521,
+            "Prefers trail routes to road running near the harbour front": -10.1967,
+            "Runs three mornings a week along the harbour front": -10.1968,
+            "On 13 March 2026 the user ran the the canal path race": -6.761,
+            "Is aiming for a faster 10k time on the the harbour front course": -10.1441,
+            "Finished a first half marathon after months of training around the harbour front": -7.176,
+            "Tracks every run on a watch and syncs it from the harbour front": -10.1946
+        }
+    },
+    "p5-german-0": {
+        "query": "was habe ich für den nachbarn gebacken",
+        "scores": {
+            "Baked ciabatta for a neighbour's birthday": -9.6789,
+            "Said baking came up again with friends": -10.1956,
+            "Brought up baking while talking about something else": -10.1927,
+            "Mentioned baking in passing during a chat": -10.1928,
+            "Asked a quick question about baking once": -10.1924,
+            "On 14 June 2026 the user entered a bake sale with focaccia": -10.1944,
+            "Is a home baker who makes ciabatta most weekends": -10.1938,
+            "Likes ciabatta with a very dark crust": -10.1924,
+            "Started baking ciabatta after a trip abroad and failed the first ten times": -10.1936,
+            "Uses a cast iron pot and a proving basket for ciabatta": -10.1933,
+            "Wants to try a rye version of ciabatta soon": -10.1933
+        }
+    },
+    "p5-german-1": {
+        "query": "kooperativ oder kompetitiv",
+        "scores": {
+            "Prefers cooperative games over cutthroat ones like Ticket to Ride": -0.3258,
+            "Loves board games and owns Carcassonne": -8.3231,
+            "Wants to buy the expansion for Ticket to Ride": -10.1959,
+            "Loves board games and owns Ticket to Ride": -8.7576,
+            "Keeps the collection on a shelf in the living room beside Ticket to Ride": -10.1962,
+            "Said boardgames came up again with friends": -8.022,
+            "Mentioned boardgames in passing during a chat": -8.0462,
+            "Got into the hobby after a holiday where Ticket to Ride came out": -8.0068,
+            "Brought up boardgames while talking about something else": -3.578,
+            "Played Ticket to Ride with friends on Friday": -10.1968,
+            "On 12 August 2026 the user hosted a game night with Catan": -10.1411,
+            "Asked a quick question about boardgames once": -5.2834
+        }
+    },
+    "p5-german-2": {
+        "query": "handwerkzeug oder maschinen für mich",
+        "scores": {
+            "Does woodworking in a garage workshop with cherry": -9.159,
+            "Prefers hand tools and joinery with cherry": -3.0421,
+            "Owns a bench, chisels and a small saw for cherry": -10.0979,
+            "Started the hobby by repairing a chair made of cherry": -9.3188,
+            "Hopes to build a dining table from cherry": -10.1935,
+            "Asked a quick question about woodworking once": -8.9471,
+            "Started the hobby by repairing a chair made of pine offcuts": -9.4855,
+            "On 22 October 2026 the user built a shelf from walnut": -10.1936,
+            "Mentioned woodworking in passing during a chat": -10.1954,
+            "Sanded and oiled a box made of cherry": -10.1969,
+            "Said woodworking came up again with friends": -10.1959
+        }
+    },
+    "p5-german-3": {
+        "query": "welchen neuen kaffee habe ich probiert",
+        "scores": {
+            "Tried a new bag from a subscription box this morning": -8.1991,
+            "Brought up coffee while talking about something else": -6.4115,
+            "Said coffee came up again with friends": -4.1379,
+            "Mentioned coffee in passing during a chat": -7.3371,
+            "Asked a quick question about coffee once": -3.0824,
+            "Drinks a lot of coffee and buys beans from a subscription box": -10.1889,
+            "Has a hand grinder and a gooseneck kettle for beans from a subscription box": -10.0477,
+            "Used to drink only instant until a friend served beans from a subscription box": -10.1963,
+            "On 18 February 2026 the user attended a tasting at a mail order club": -10.1922,
+            "Is saving for an espresso machine to use with a subscription box": -9.4069,
+            "Likes a light roast brewed as pour-over from a subscription box": -10.1963,
+            "Has a hand grinder and a gooseneck kettle for beans from a roastery in town": -10.1669
+        }
+    },
+    "p5-german-4": {
+        "query": "wie war meine letzte radtour",
+        "scores": {
+            "Rode the cycle highway in the rain on Thursday": -10.1964,
+            "Asked a quick question about cycling once": -6.4116,
+            "Commutes by bike and rides the cycle highway on weekends": -10.1939,
+            "Likes steady endurance rides on the cycle highway more than sprints": -10.1929,
+            "Brought up cycling while talking about something else": -10.1948,
+            "Mentioned cycling in passing during a chat": -10.1961,
+            "On 11 September 2026 the user rode a charity ride along the river trail": -10.1277,
+            "Said cycling came up again with friends": -10.1968,
+            "Keeps a repair kit and lights in the pannier for the cycle highway": -10.194,
+            "Crashed on a wet corner of the cycle highway once and now wears a brighter jacket": -10.1922
+        }
+    },
+    "p5-german-5": {
+        "query": "was habe ich zuletzt fertiggestellt",
+        "scores": {
+            "Asked a quick question about woodworking once": -5.637,
+            "Does woodworking in a garage workshop with cherry": -10.1934,
+            "On 22 October 2026 the user built a shelf from walnut": -9.2085,
+            "Owns a bench, chisels and a small saw for cherry": -10.1929,
+            "Mentioned woodworking in passing during a chat": -9.8775,
+            "Said woodworking came up again with friends": -6.7099,
+            "Sanded and oiled a box made of cherry": -8.3303,
+            "Started the hobby by repairing a chair made of cherry": -10.1967,
+            "Hopes to build a dining table from cherry": -10.1928,
+            "Prefers hand tools and joinery with cherry": -10.1928,
+            "Started the hobby by repairing a chair made of pine offcuts": -10.1969
+        }
+    }
+}

@@ -17,6 +17,7 @@ const MONTHS = ["January", "February", "March", "April", "May", "June", "July", 
 // token, a question naming it, and a question naming a token nobody has.
 const {
     exact: EXACT,
+    german: GERMAN,
     identifiers: IDENTIFIERS,
     topics: TOPICS,
     unseen: UNSEEN,
@@ -588,6 +589,30 @@ for (const [j, [p, text, question, negative]] of IDENTIFIERS.entries()) {
     }
 }
 
+// German questions about facts stored in English, a fifth pass with a seed per persona, after every row above, so none
+// of their numbers change: six per persona of the first five, on the `likes` or `recent` aspect of a topic it has,
+// embedded as the English `single` question of that fact is, reported as `german`. They measure whatever reads the
+// question's words (the keyword search, a reranker) in a language the rows are not in.
+for (const persona of personas.slice(0, PERSONAS)) {
+    const r = rng(`german-${persona.id}`);
+    const asked = TOPICS.flatMap((_, t) => [1, 3].map((a) => [t, a])).filter(([t, a]) =>
+        persona.memories.some((m) => m.id === `${persona.id}-${TOPICS[t][0]}-a${a}`),
+    );
+    for (let k = 0; k < 6; k++) {
+        const [t, a] = asked.splice(between(r, 0, asked.length - 1), 1)[0];
+        const tags = { [t]: 1, [ASPECT0 + a]: 0.6, [COMMON]: 0.5 };
+        tags[NOISE0 + between(r, 0, 22)] = 0.3;
+        queries.push({
+            category: "single",
+            expected: [`${persona.id}-${TOPICS[t][0]}-a${a}`],
+            id: `${persona.id}-german-${k}`,
+            persona: persona.id,
+            slice: "german",
+            tags,
+            text: GERMAN[TOPICS[t][0]][a === 1 ? 0 : 1],
+        });
+    }
+}
 const fixture = {
     meta: {
         dimensions: IDENT0 + IDENTIFIERS.length,

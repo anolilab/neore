@@ -3,7 +3,7 @@
  * the embedding model replaced by the fixture's deterministic topic vectors (`__fixtures__/README.md`). The floors
  * below are the current numbers; a change to retrieval that lowers one of them has to say why in its own pull request.
  */
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -19,6 +19,8 @@ import {
     lookupSearchesOf,
     keywordSignalsFor,
     rankMemories,
+    RERANK_CANDIDATES,
+    rerankMemories,
     selectCandidateWindow,
     topKeywordHits,
     topScopedHits,
@@ -59,9 +61,10 @@ interface FixtureQuery {
     persona: string;
     /**
      * `identifier`: a code of a format `exact` lacks, or one nobody has that shares its parts. `datedPhrases`: a `dated`
-     * question in a phrasing added later. Each is reported on its own.
+     * question in a phrasing added later. `german`: a `single` question asked in German of a fact stored in English. Each
+     * is reported on its own.
      */
-    slice?: "datedPhrases" | "identifier";
+    slice?: "datedPhrases" | "german" | "identifier";
     tags: Tags;
     text: string;
     /** The time a `dated` question asks about, as the generator wrote it (never read from the parser). */
@@ -80,9 +83,9 @@ type Category = "abstain" | "dated" | "exact" | "multi" | "single" | "temporal" 
  * or a slice a query names (`FixtureQuery.slice`): `identifier`, and `datedPhrases` (`dated` questions in phrasings
  * added later: a short question, two ISO dates, part of a month, a range), so the first 25 `dated` keep their numbers.
  */
-type Slice = Category | "datedAbstain" | "datedPhrases" | "identifier";
+type Slice = Category | "datedAbstain" | "datedPhrases" | "german" | "identifier";
 const CATEGORIES: Category[] = ["single", "multi", "temporal", "update", "exact", "abstain", "dated"];
-const SLICES: Slice[] = [...CATEGORIES, "datedAbstain", "datedPhrases", "identifier"];
+const SLICES: Slice[] = [...CATEGORIES, "datedAbstain", "datedPhrases", "identifier", "german"];
 /** The 180 queries of the first five personas; the sixth's and the `identifier` ones are reported on their own, never in `overall`. */
 const isOverall = (query: FixtureQuery): boolean => query.persona !== "p6" && query.slice === undefined;
 const sliceOf = (query: FixtureQuery): Slice => query.slice ?? (query.persona === "p6" && query.category === "abstain" ? "datedAbstain" : query.category);
@@ -98,6 +101,34 @@ const unitVector = (tags: Tags): number[] => {
 };
 
 const cosine = (a: number[], b: number[]): number => a.reduce((sum, x, i) => sum + x * b[i]!, 0);
+
+/**
+ * A real model's vectors in place of the tags, for a measurement by hand (`__fixtures__/README.md`): `MEMORY_EVAL_VECTORS`
+ * names a JSON file of `{ memories: { [id]: { text } }, queries: { [id]: number[] } }`, each vector normalised. Unset,
+ * as in CI, the tags decide, and the floors below are theirs.
+ */
+const realVectors = process.env["MEMORY_EVAL_VECTORS"]
+    ? (JSON.parse(readFileSync(process.env["MEMORY_EVAL_VECTORS"], "utf8")) as {
+          memories: Record<string, { text: number[] }>;
+          queries: Record<string, number[]>;
+      })
+    : undefined;
+
+/**
+ * The reranker's score for each question and each row it is sent, by question id, then by the text it scored
+ * (`__fixtures__/score-reranker.mjs`); `MEMORY_EVAL_RERANK` names another file, for the vectors above. A question whose
+ * text or rows changed since the file was written (a row it never scored, or one reworded) is answered as production
+ * answers a failed reranker: in the scored order.
+ */
+const rerankScores = JSON.parse(
+    readFileSync(process.env["MEMORY_EVAL_RERANK"] ?? join(dirname(fileURLToPath(import.meta.url)), "__fixtures__/retrieval-eval-rerank.json"), "utf8"),
+) as Record<string, { query: string; scores: Record<string, number> } | undefined>;
+
+/** A question as injection sends it to the reranker: `agent-run.ts` trims and lowercases it, its retrieval cache key. */
+const rerankQueryOf = (query: { text: string }): string => query.text.trim().toLowerCase();
+
+/** The rows each question sends the reranker, written to `MEMORY_EVAL_RERANK_DUMP` for `score-reranker.mjs`. */
+const rerankDump: Record<string, { docs: { id: string; text: string }[]; query: string }> = {};
 
 /**
  * What the search index answers one search with: every row holding each of its tokens (the last as a prefix), most
@@ -124,9 +155,11 @@ const indexSearch = <T extends { _creationTime: number; _id: string; memory: str
 /**
  * One query as retrieval runs it: the window, the vector hits (top K over all of the user's vectors), the keyword hits
  * (one search-index lookup per salient term), the ranking. Without `vectors` no vector search ran (the model refused,
- * the index failed): the window and the keyword hits, ranked by keyword. Without `time` the asked time is not read.
+ * the index failed): the window and the keyword hits, ranked by keyword. Without `time` the asked time is not read. With
+ * `rerank` the best `RERANK_CANDIDATES` go through `rerankMemories` with the stored scores, unless the question names a
+ * time, as `retrieve.ts` decides.
  */
-const run = (query: FixtureQuery, vectors = true, time = true): { ids: string[]; inWindow: Set<string>; ranked: RankedMemory[] } => {
+const run = (query: FixtureQuery, vectors = true, time = true, rerank = true): { ids: string[]; inWindow: Set<string>; ranked: RankedMemory[] } => {
     const persona = fixture.personas.find((p) => p.id === query.persona)!;
     const rows = persona.memories.map((m) => {
         return {
@@ -138,14 +171,14 @@ const run = (query: FixtureQuery, vectors = true, time = true): { ids: string[];
             memory: m.text,
         };
     });
-    const queryVector = unitVector(query.tags);
+    const queryVector = realVectors?.queries[query.id] ?? unitVector(query.tags);
 
     // The vector index holds every row of the user that has an embedding: other bots', expired and superseded ones too.
     // The lookup then drops a superseded row, so it uses up a hit slot and scores nothing.
     const hits = rows
         .filter((m) => !m.noVector)
         .map((m) => {
-            return { cosine: cosine(queryVector, unitVector(m.tags)), id: m.id };
+            return { cosine: cosine(queryVector, realVectors?.memories[m.id]!.text ?? unitVector(m.tags)), id: m.id };
         })
         .toSorted((a, b) => b.cosine - a.cosine || (a.id < b.id ? -1 : 1))
         .slice(0, vectors ? VECTOR_FETCH_K : 0);
@@ -187,14 +220,33 @@ const run = (query: FixtureQuery, vectors = true, time = true): { ids: string[];
         { ...scope, today },
     );
 
-    const ranked = rankMemories({
+    const pool = rankMemories({
         candidates,
+        limit: RERANK_CANDIDATES,
         ...keywordSignalsFor(candidates, query.text, lookups),
         now,
         ...(time && { timeWindow: timeWindowOf(query.text, today) }),
         vectorScores,
         vectorSearched: vectorCutIsFull(scoped),
     });
+
+    if (vectors && time) {
+        rerankDump[query.id] = {
+            docs: pool.map((m) => {
+                return { id: m.memoryId, text: m.memory };
+            }),
+            query: rerankQueryOf(query),
+        };
+    }
+
+    const stored = rerank && timeWindowOf(query.text, today) === undefined ? rerankScores[query.id] : undefined;
+    const scores =
+        stored?.query === rerankQueryOf(query) && pool.every((m) => stored.scores[m.memory] !== undefined)
+            ? pool.map((m, index) => {
+                  return { index, score: stored.scores[m.memory]! };
+              })
+            : null;
+    const ranked = rerankMemories(pool, scores);
 
     return { ids: ranked.map((m) => m.memoryId), inWindow: new Set(candidates.map((m) => m._id)), ranked };
 };
@@ -266,7 +318,7 @@ interface Floor {
     offTopicRate: number;
     recallAt8?: number;
 }
-const BASELINE: Record<"datedPhrases" | "overall" | Category, Floor> & {
+const BASELINE: Record<"datedPhrases" | "german" | "overall" | Category, Floor> & {
     identifier: Required<Floor> & { abstainRate: number };
     overall: Required<Floor> & { abstainPrecision: number; abstainRate: number };
 } = {
@@ -276,24 +328,38 @@ const BASELINE: Record<"datedPhrases" | "overall" | Category, Floor> & {
     // retrieval at all is `agent-run.load-context.test.ts`.
     datedPhrases: { inWindow: 1, ndcgAt8: 0.993, offTopicRate: 0.75, recallAt8: 1 },
     exact: { inWindow: 1, ndcgAt8: 1, offTopicRate: 0.048, recallAt8: 1 },
+    // 0.758 NDCG@8 without the reranker, which reads the German question beside the English row (0.520 from 0.497 with
+    // real vectors).
+    german: { inWindow: 1, ndcgAt8: 0.743, offTopicRate: 0.882, recallAt8: 0.9 },
     // 0.500 / 0.500 / 0.750 (Recall@8, NDCG@8, abstain rate) before these formats were identifiers.
     identifier: { abstainRate: 1, inWindow: 1, ndcgAt8: 1, offTopicRate: 0, recallAt8: 1 },
-    multi: { inWindow: 1, ndcgAt8: 0.726, offTopicRate: 0.771, recallAt8: 0.883 },
+    // 0.725 / 0.883 (NDCG@8, Recall@8) without the reranker: it orders the two facts higher, and in one question puts a
+    // third row of the topic above the second fact, out of the 8.
+    multi: { inWindow: 1, ndcgAt8: 0.764, offTopicRate: 0.775, recallAt8: 0.867 },
     // Abstain rate 0.933: a bare number is no identifier, so "is parcel 52690 mine" is answered with the user's own
     // parcel note (ends in 77314) instead of nothing.
-    overall: { abstainPrecision: 1, abstainRate: 0.933, inWindow: 1, ndcgAt8: 0.853, offTopicRate: 0.836, recallAt8: 0.957 },
-    single: { inWindow: 1, ndcgAt8: 0.83, offTopicRate: 0.88, recallAt8: 0.94 },
+    // NDCG@8 0.853 and Recall@8 0.957 without the reranker (`rerankMemories`), which trades one `single` question's row and
+    // one `multi` row out of the 8 for a better order: with real vectors (README) it gains in both.
+    overall: { abstainPrecision: 1, abstainRate: 0.933, inWindow: 1, ndcgAt8: 0.885, offTopicRate: 0.838, recallAt8: 0.947 },
+    // 0.822 / 0.940 without the reranker; "what was my last ride like" loses its row to a low-signal row of the topic.
+    single: { inWindow: 1, ndcgAt8: 0.853, offTopicRate: 0.883, recallAt8: 0.92 },
     // NDCG@8 0.715 before the asked time was read: the month's event now ranks first.
     temporal: { inWindow: 1, ndcgAt8: 1, offTopicRate: 0.872, recallAt8: 1 },
-    update: { inWindow: 1, ndcgAt8: 0.776, offTopicRate: 0.873, recallAt8: 1 },
+    // 0.776 without the reranker: the newest statement now ranks above the older one more often.
+    update: { inWindow: 1, ndcgAt8: 0.876, offTopicRate: 0.873, recallAt8: 1 },
 };
 
-describe("memory retrieval eval", () => {
+// Each test walks every question once or more, ranking each in full: CPU work that outlasts the default 5 s on a shared CI runner.
+describe("memory retrieval eval", { timeout: 20_000 }, () => {
     const overall = empty();
     const byCategory = new Map(SLICES.map((c) => [c, empty()]));
+    /** Every question ranked as production ranks it, once, for the tests below to compare against. */
+    const ranked = new Map<string, ReturnType<typeof run>>();
 
     for (const query of fixture.queries) {
-        const { ids, inWindow } = run(query);
+        ranked.set(query.id, run(query));
+
+        const { ids, inWindow } = ranked.get(query.id)!;
 
         if (isOverall(query)) {
             record(overall, query, ids, inWindow);
@@ -417,11 +483,11 @@ describe("memory retrieval eval", () => {
             // A question naming a time and a topic nobody mentioned never injects more with the step than without it, so one
             // that abstained without it still abstains.
             if (sliceOf(query) === "datedAbstain") {
-                expect(run(query).ids.length, query.text).toBeLessThanOrEqual(off.ids.length);
+                expect(ranked.get(query.id)!.ids.length, query.text).toBeLessThanOrEqual(off.ids.length);
             }
 
             if (window === undefined) {
-                expect(run(query).ranked, query.id).toEqual(off.ranked);
+                expect(ranked.get(query.id)!.ranked, query.id).toEqual(off.ranked);
             } else if (isOverall(query)) {
                 named.push(query.text);
             }
@@ -472,6 +538,57 @@ describe("memory retrieval eval", () => {
         expect(results.dated!.ndcgAt8!).toBeGreaterThanOrEqual(before.dated!.ndcgAt8!);
         expect(results.datedPhrases!.recallAt8!).toBeGreaterThanOrEqual(before.datedPhrases!.recallAt8!);
         expect(results.datedPhrases!.ndcgAt8!).toBeGreaterThanOrEqual(before.datedPhrases!.ndcgAt8!);
+    });
+
+    it("reranks: the best rows reorder, a question naming a time and whether anything is injected stay as without it", () => {
+        const without = new Map(SLICES.map((c) => [c, empty()]));
+        const overallWithout = empty();
+
+        for (const query of fixture.queries) {
+            const off = run(query, true, true, false);
+            const on = ranked.get(query.id)!;
+
+            record(without.get(sliceOf(query))!, query, off.ids, off.inWindow);
+
+            if (isOverall(query)) {
+                record(overallWithout, query, off.ids, off.inWindow);
+            }
+
+            // The reranker only orders rows that cleared the floor: what is injected at all never depends on it.
+            expect(on.ids.length, query.id).toBe(off.ids.length);
+
+            if (timeWindowOf(query.text, today) !== undefined) {
+                expect(on.ranked, query.id).toEqual(off.ranked);
+            }
+        }
+
+        const before = { overall: summary(overallWithout), ...Object.fromEntries(SLICES.map((c) => [c, summary(without.get(c)!)])) } as Record<
+            string,
+            ReturnType<typeof summary>
+        >;
+        const arrow = (a: number | undefined, b: number | undefined) => `${a?.toFixed(3) ?? "-"} → ${b?.toFixed(3) ?? "-"}`;
+
+        // eslint-disable-next-line no-console
+        console.table(
+            Object.fromEntries(
+                ["overall", ...SLICES].map((c) => [
+                    c,
+                    {
+                        "abstain rate": arrow(before[c]!.abstainRate, results[c]!.abstainRate),
+                        "NDCG@8": arrow(before[c]!.ndcgAt8, results[c]!.ndcgAt8),
+                        "off-topic rate": arrow(before[c]!.offTopicRate, results[c]!.offTopicRate),
+                        "Recall@8": arrow(before[c]!.recallAt8, results[c]!.recallAt8),
+                    },
+                ]),
+            ),
+        );
+
+        if (process.env["MEMORY_EVAL_RERANK_DUMP"]) {
+            writeFileSync(process.env["MEMORY_EVAL_RERANK_DUMP"], JSON.stringify(rerankDump));
+        }
+
+        // Measured 0.853 → 0.885 overall; the floors gate the numbers, here the step only has to order better than without it.
+        expect(results.overall!.ndcgAt8!).toBeGreaterThan(before.overall!.ndcgAt8!);
     });
 
     it("still finds a memory by its words when no vector search ran", () => {

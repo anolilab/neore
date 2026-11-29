@@ -42,6 +42,12 @@ export const AUTO_INJECT_THRESHOLD = 0.3;
 export const MAX_AUTO_INJECT = 8;
 
 /**
+ * Rows ranked for injection before the reranker (`rerankMemories`): twice what is injected, so the cross-encoder can
+ * bring in a row the scores put 9th to 16th. Only rows that cleared the relevance floor and the threshold are among them.
+ */
+export const RERANK_CANDIDATES = MAX_AUTO_INJECT * 2;
+
+/**
  * What `search_memory` asks of a memory: a low relevance floor, so it is not noise, and no score threshold, so
  * a relevant memory is found however old or unsure it is. Pinned memories need relevance here too.
  */
@@ -742,4 +748,67 @@ export const rankMemories = (input: {
                 return { ...ranked, score: Math.min(1, ranked.score) };
             })
     );
+};
+
+/** A reranker score for the row at `index` of the list that was sent. */
+export interface MemoryRerankScore {
+    index: number;
+    score: number;
+}
+
+/**
+ * Whether `scores` give one finite score to every row of `count`, each index once: anything less is no answer, since a
+ * partial one would hand its first scored row the reranker's top rank over rows it never saw. Each entry is read as
+ * the gateway's untrusted answer: one that is not an object is no answer either.
+ */
+const scoresEveryRow = (scores: ReadonlyArray<unknown>, count: number): boolean => {
+    const seen = new Set<number>();
+
+    for (const entry of scores) {
+        if (typeof entry !== "object" || entry === null) {
+            return false;
+        }
+
+        const { index, score } = entry as Partial<Record<keyof MemoryRerankScore, unknown>>;
+
+        if (
+            typeof index !== "number" ||
+            !Number.isSafeInteger(index) ||
+            index < 0 ||
+            index >= count ||
+            seen.has(index) ||
+            typeof score !== "number" ||
+            !Number.isFinite(score)
+        ) {
+            return false;
+        }
+
+        seen.add(index);
+    }
+
+    return seen.size === count;
+};
+
+/**
+ * The rows to inject, from the ranked candidates (at most `RERANK_CANDIDATES`) and the reranker's scores for them.
+ * The order is the ranked order and the reranker's order fused by rank, never the reranker's alone: the model is
+ * weakest outside English and Chinese, and a blend keeps one wrong ordering from burying what scoring found. Without a
+ * score for every row (no reranker, a failure, a partial or malformed answer), or with no more rows than are
+ * injected, it is the ranked order cut to `limit`. The reranker only orders: every row it sees already cleared the
+ * relevance floor and the threshold, so whether anything is injected never depends on it.
+ */
+export const rerankMemories = (
+    ranked: ReadonlyArray<RankedMemory>,
+    scores: ReadonlyArray<MemoryRerankScore> | null,
+    limit = MAX_AUTO_INJECT,
+): RankedMemory[] => {
+    if (scores === null || ranked.length <= limit || !scoresEveryRow(scores, ranked.length)) {
+        return ranked.slice(0, limit);
+    }
+
+    const byReranker = scores.toSorted((a, b) => b.score - a.score || a.index - b.index).map(({ index }) => ranked[index]!);
+
+    return reciprocalRankFusion([[...ranked], byReranker], (m) => m.memoryId)
+        .slice(0, limit)
+        .map(({ item }) => item);
 };

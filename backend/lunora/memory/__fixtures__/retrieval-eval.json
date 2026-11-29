@@ -16847,6 +16847,276 @@
             "slice": "identifier",
             "tags": { "17": 1, "28": 0.5, "45": 0.3, "46": 0.3 },
             "text": "is GY2049 my gym locker"
+        },
+        {
+            "category": "single",
+            "expected": ["p1-chess-a3"],
+            "id": "p1-german-0",
+            "persona": "p1",
+            "slice": "german",
+            "tags": { "9": 1, "25": 0.6, "28": 0.5, "61": 0.3 },
+            "text": "wie lief meine letzte Partie"
+        },
+        {
+            "category": "single",
+            "expected": ["p1-photography-a3"],
+            "id": "p1-german-1",
+            "persona": "p1",
+            "slice": "german",
+            "tags": { "4": 1, "25": 0.6, "28": 0.5, "46": 0.3 },
+            "text": "was habe ich zuletzt bearbeitet"
+        },
+        {
+            "category": "single",
+            "expected": ["p1-spanish-a3"],
+            "id": "p1-german-2",
+            "persona": "p1",
+            "slice": "german",
+            "tags": { "13": 1, "25": 0.6, "28": 0.5, "41": 0.3 },
+            "text": "was habe ich in der letzten Lektion gelernt"
+        },
+        {
+            "category": "single",
+            "expected": ["p1-aquarium-a3"],
+            "id": "p1-german-3",
+            "persona": "p1",
+            "slice": "german",
+            "tags": { "11": 1, "25": 0.6, "28": 0.5, "56": 0.3 },
+            "text": "was habe ich für die Fische gemacht"
+        },
+        {
+            "category": "single",
+            "expected": ["p1-printing-a1"],
+            "id": "p1-german-4",
+            "persona": "p1",
+            "slice": "german",
+            "tags": { "15": 1, "23": 0.6, "28": 0.5, "42": 0.3 },
+            "text": "welches Filament bevorzuge ich"
+        },
+        {
+            "category": "single",
+            "expected": ["p1-running-a3"],
+            "id": "p1-german-5",
+            "persona": "p1",
+            "slice": "german",
+            "tags": { "2": 1, "25": 0.6, "28": 0.5, "42": 0.3 },
+            "text": "was war mein letzter langer Lauf"
+        },
+        {
+            "category": "single",
+            "expected": ["p2-running-a3"],
+            "id": "p2-german-0",
+            "persona": "p2",
+            "slice": "german",
+            "tags": { "2": 1, "25": 0.6, "28": 0.5, "55": 0.3 },
+            "text": "was war mein letzter langer Lauf"
+        },
+        {
+            "category": "single",
+            "expected": ["p2-reading-a1"],
+            "id": "p2-german-1",
+            "persona": "p2",
+            "slice": "german",
+            "tags": { "8": 1, "23": 0.6, "28": 0.5, "52": 0.3 },
+            "text": "Papier oder Bildschirm für mich"
+        },
+        {
+            "category": "single",
+            "expected": ["p2-chess-a1"],
+            "id": "p2-german-2",
+            "persona": "p2",
+            "slice": "german",
+            "tags": { "9": 1, "23": 0.6, "28": 0.5, "50": 0.3 },
+            "text": "welche Eröffnungen mag ich"
+        },
+        {
+            "category": "single",
+            "expected": ["p2-boardgames-a1"],
+            "id": "p2-german-3",
+            "persona": "p2",
+            "slice": "german",
+            "tags": { "14": 1, "23": 0.6, "28": 0.5, "53": 0.3 },
+            "text": "kooperativ oder kompetitiv"
+        },
+        {
+            "category": "single",
+            "expected": ["p2-boardgames-a3"],
+            "id": "p2-german-4",
+            "persona": "p2",
+            "slice": "german",
+            "tags": { "14": 1, "25": 0.6, "28": 0.5, "48": 0.3 },
+            "text": "was haben wir neulich gespielt"
+        },
+        {
+            "category": "single",
+            "expected": ["p2-photography-a3"],
+            "id": "p2-german-5",
+            "persona": "p2",
+            "slice": "german",
+            "tags": { "4": 1, "25": 0.6, "28": 0.5, "58": 0.3 },
+            "text": "was habe ich zuletzt bearbeitet"
+        },
+        {
+            "category": "single",
+            "expected": ["p3-chess-a3"],
+            "id": "p3-german-0",
+            "persona": "p3",
+            "slice": "german",
+            "tags": { "9": 1, "25": 0.6, "28": 0.5, "60": 0.3 },
+            "text": "wie lief meine letzte Partie"
+        },
+        {
+            "category": "single",
+            "expected": ["p3-aquarium-a3"],
+            "id": "p3-german-1",
+            "persona": "p3",
+            "slice": "german",
+            "tags": { "11": 1, "25": 0.6, "28": 0.5, "43": 0.3 },
+            "text": "was habe ich für die Fische gemacht"
+        },
+        {
+            "category": "single",
+            "expected": ["p3-aquarium-a1"],
+            "id": "p3-german-2",
+            "persona": "p3",
+            "slice": "german",
+            "tags": { "11": 1, "23": 0.6, "28": 0.5, "48": 0.3 },
+            "text": "welche Art von Aquarium mag ich"
+        },
+        {
+            "category": "single",
+            "expected": ["p3-boardgames-a3"],
+            "id": "p3-german-3",
+            "persona": "p3",
+            "slice": "german",
+            "tags": { "14": 1, "25": 0.6, "28": 0.5, "46": 0.3 },
+            "text": "was haben wir neulich gespielt"
+        },
+        {
+            "category": "single",
+            "expected": ["p3-baking-a3"],
+            "id": "p3-german-4",
+            "persona": "p3",
+            "slice": "german",
+            "tags": { "1": 1, "25": 0.6, "28": 0.5, "44": 0.3 },
+            "text": "was habe ich für den Nachbarn gebacken"
+        },
+        {
+            "category": "single",
+            "expected": ["p3-woodworking-a3"],
+            "id": "p3-german-5",
+            "persona": "p3",
+            "slice": "german",
+            "tags": { "12": 1, "25": 0.6, "28": 0.5, "58": 0.3 },
+            "text": "was habe ich zuletzt fertiggestellt"
+        },
+        {
+            "category": "single",
+            "expected": ["p4-cycling-a1"],
+            "id": "p4-german-0",
+            "persona": "p4",
+            "slice": "german",
+            "tags": { "6": 1, "23": 0.6, "28": 0.5, "43": 0.3 },
+            "text": "fahre ich lieber gleichmäßig oder schnell"
+        },
+        {
+            "category": "single",
+            "expected": ["p4-hiking-a1"],
+            "id": "p4-german-1",
+            "persona": "p4",
+            "slice": "german",
+            "tags": { "10": 1, "23": 0.6, "28": 0.5, "50": 0.3 },
+            "text": "welches Gelände mag ich"
+        },
+        {
+            "category": "single",
+            "expected": ["p4-hiking-a3"],
+            "id": "p4-german-2",
+            "persona": "p4",
+            "slice": "german",
+            "tags": { "10": 1, "25": 0.6, "28": 0.5, "62": 0.3 },
+            "text": "wo bin ich zuletzt gewandert"
+        },
+        {
+            "category": "single",
+            "expected": ["p4-photography-a3"],
+            "id": "p4-german-3",
+            "persona": "p4",
+            "slice": "german",
+            "tags": { "4": 1, "25": 0.6, "28": 0.5, "62": 0.3 },
+            "text": "was habe ich zuletzt bearbeitet"
+        },
+        {
+            "category": "single",
+            "expected": ["p4-woodworking-a1"],
+            "id": "p4-german-4",
+            "persona": "p4",
+            "slice": "german",
+            "tags": { "12": 1, "23": 0.6, "28": 0.5, "60": 0.3 },
+            "text": "Handwerkzeug oder Maschinen für mich"
+        },
+        {
+            "category": "single",
+            "expected": ["p4-running-a3"],
+            "id": "p4-german-5",
+            "persona": "p4",
+            "slice": "german",
+            "tags": { "2": 1, "25": 0.6, "28": 0.5, "45": 0.3 },
+            "text": "was war mein letzter langer Lauf"
+        },
+        {
+            "category": "single",
+            "expected": ["p5-baking-a3"],
+            "id": "p5-german-0",
+            "persona": "p5",
+            "slice": "german",
+            "tags": { "1": 1, "25": 0.6, "28": 0.5, "55": 0.3 },
+            "text": "was habe ich für den Nachbarn gebacken"
+        },
+        {
+            "category": "single",
+            "expected": ["p5-boardgames-a1"],
+            "id": "p5-german-1",
+            "persona": "p5",
+            "slice": "german",
+            "tags": { "14": 1, "23": 0.6, "28": 0.5, "52": 0.3 },
+            "text": "kooperativ oder kompetitiv"
+        },
+        {
+            "category": "single",
+            "expected": ["p5-woodworking-a1"],
+            "id": "p5-german-2",
+            "persona": "p5",
+            "slice": "german",
+            "tags": { "12": 1, "23": 0.6, "28": 0.5, "47": 0.3 },
+            "text": "Handwerkzeug oder Maschinen für mich"
+        },
+        {
+            "category": "single",
+            "expected": ["p5-coffee-a3"],
+            "id": "p5-german-3",
+            "persona": "p5",
+            "slice": "german",
+            "tags": { "7": 1, "25": 0.6, "28": 0.5, "43": 0.3 },
+            "text": "welchen neuen Kaffee habe ich probiert"
+        },
+        {
+            "category": "single",
+            "expected": ["p5-cycling-a3"],
+            "id": "p5-german-4",
+            "persona": "p5",
+            "slice": "german",
+            "tags": { "6": 1, "25": 0.6, "28": 0.5, "63": 0.3 },
+            "text": "wie war meine letzte Radtour"
+        },
+        {
+            "category": "single",
+            "expected": ["p5-woodworking-a3"],
+            "id": "p5-german-5",
+            "persona": "p5",
+            "slice": "german",
+            "tags": { "12": 1, "25": 0.6, "28": 0.5, "59": 0.3 },
+            "text": "was habe ich zuletzt fertiggestellt"
         }
     ]
 }
