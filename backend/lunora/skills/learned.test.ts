@@ -1,0 +1,178 @@
+/**
+ * The rules every learned-procedure write keeps: one scope, scrubbed text, an update in place of a near copy (never of a
+ * locked one), the caps with least-recently-used eviction that spares locked rows, a bounded archive, and erasure.
+ */
+import { lunoraTest } from "@lunora/testing";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import schema from "../schema";
+import { eraseSkillsForUser } from "./gdpr";
+import { LEARNED_LIMITS, type LearnedDraft, procedureLikeness, saveLearnedSkill, scrubLearnedText } from "./learned";
+
+type Harness = ReturnType<typeof lunoraTest>;
+
+let harness: Harness;
+
+beforeEach(() => {
+    harness = lunoraTest(schema as never);
+});
+
+afterEach(() => {
+    harness.close();
+});
+
+const USER = "user-1";
+
+/** A token-shaped value, built at run time so no scanner reads it as a real one. */
+const TOKEN = ["gh", "p_", "Zq8LmV2xR7tYw4KpN3bC9dF6hJ1sA5gE0uIo"].join("");
+
+const run = async <T>(work: (ctx: any) => Promise<T>): Promise<T> => (await harness.run(work)) as T;
+
+const threadId = async (): Promise<string> => await run(async (ctx) => await ctx.db.insert("threads", { status: "active", title: "t", userId: USER }));
+
+const draft = async (title: string, overrides: Partial<LearnedDraft> = {}): Promise<LearnedDraft> => {
+    return {
+        source: { at: 0, threadId: (await threadId()) as never },
+        steps: "1. Run the tests.\n2. Push.",
+        title,
+        userId: USER,
+        whenToUse: `When asked to ${title.toLowerCase()}`,
+        ...overrides,
+    };
+};
+
+const save = async (value: LearnedDraft, now = Date.now()) => await run(async (ctx) => await saveLearnedSkill(ctx, value, now));
+
+const rows = async (): Promise<any[]> => await run(async (ctx) => await ctx.db.query("learnedSkills").collect());
+
+describe(scrubLearnedText, () => {
+    it("redacts a secret, cuts to length, and keeps nothing that is only a secret or names a health condition", () => {
+        expect(scrubLearnedText(`Deploy with token ${TOKEN} then check`, 200)).not.toContain(TOKEN);
+        expect(scrubLearnedText("x".repeat(300), 80)).toHaveLength(80);
+        expect(scrubLearnedText(TOKEN, 80)).toBeNull();
+        expect(scrubLearnedText("Remind me to take my diabetes medication", 200)).toBeNull();
+    });
+});
+
+describe(procedureLikeness, () => {
+    it("reads a reworded copy as alike and another procedure as not", () => {
+        const a = { title: "Release the web app", whenToUse: "When asked to release the web app" };
+
+        expect(procedureLikeness(a, { title: "Release web app", whenToUse: "When asked to release the web app to production" })).toBeGreaterThanOrEqual(0.6);
+        expect(procedureLikeness(a, { title: "Rotate the API key", whenToUse: "When a key leaked" })).toBeLessThan(0.6);
+    });
+});
+
+describe(saveLearnedSkill, () => {
+    it("refuses a procedure that names both a bot and a project", async () => {
+        await expect(save(await draft("Release", { botId: "bot-1" as never, projectId: "project-1" as never }))).rejects.toThrow("never to both");
+        expect(await rows()).toEqual([]);
+    });
+
+    it("drops a draft whose steps are only a secret, and stores the others scrubbed", async () => {
+        await expect(save(await draft("Release", { steps: TOKEN }))).resolves.toEqual({ kind: "dropped", reason: "scrubbed" });
+        await expect(save(await draft("Release", { steps: `Use ${TOKEN} to push` }))).resolves.toMatchObject({ kind: "added" });
+
+        const [row] = await rows();
+
+        expect(row.steps).not.toContain(TOKEN);
+    });
+
+    it("updates a near copy in its scope, keeps another scope apart, and drops a draft of a locked one", async () => {
+        const first = await save(await draft("Release the web app"));
+
+        await expect(save(await draft("Release web app", { steps: "1. Tag.\n2. Push." }))).resolves.toEqual({
+            id: (first as { id: string }).id,
+            kind: "updated",
+        });
+        // The same procedure for a bot is that bot's own.
+        await expect(save(await draft("Release the web app", { botId: "bot-1" as never }))).resolves.toMatchObject({ kind: "added" });
+
+        await run(async (ctx) => await ctx.db.patch("learnedSkills", (first as { id: string }).id, { lockedAt: 1 }));
+
+        await expect(save(await draft("Release the web app", { steps: "Something else." }))).resolves.toEqual({ kind: "dropped", reason: "locked" });
+
+        const stored = await rows();
+        const own = stored.find((row) => row._id === (first as { id: string }).id);
+
+        expect(own).toMatchObject({ steps: "1. Tag.\n2. Push.", version: 2 });
+    });
+
+    it("archives the least recently used unlocked procedure of a full scope, and saves nothing when all are locked", async () => {
+        for (let index = 0; index < LEARNED_LIMITS.activePerScope; index += 1) {
+            await save(await draft(`Item${index} code${index}`), 1000 + index);
+        }
+
+        const before = await rows();
+        const oldest = before.find((row) => row.lastUsedAt === 1000);
+
+        // The oldest is locked: the next oldest goes.
+        await run(async (ctx) => await ctx.db.patch("learnedSkills", oldest._id, { lockedAt: 1 }));
+        await expect(save(await draft("A new one entirely"), 5000)).resolves.toMatchObject({ kind: "added" });
+
+        const after = await rows();
+
+        expect(after.find((row) => row.lastUsedAt === 1001)).toMatchObject({ archivedReason: "evicted", status: "archived" });
+        expect(after.find((row) => row._id === oldest._id)).toMatchObject({ status: "active" });
+
+        await run(async (ctx) => {
+            const all: { _id: string }[] = await ctx.db.query("learnedSkills").collect();
+
+            for (const row of all) {
+                await ctx.db.patch("learnedSkills", row._id, { lockedAt: 1 });
+            }
+        });
+
+        await expect(save(await draft("Yet another unrelated thing"))).resolves.toEqual({ kind: "full" });
+    });
+
+    it("keeps at most the archive's cap of archived procedures, deleting the oldest", async () => {
+        const thread = await threadId();
+
+        await run(async (ctx) => {
+            for (let index = 0; index < LEARNED_LIMITS.archivedPerUser; index += 1) {
+                await ctx.db.insert("learnedSkills", {
+                    archivedReason: "evicted",
+                    createdAt: 0,
+                    lastUsedAt: index,
+                    source: { at: 0, threadId: thread },
+                    status: "archived",
+                    steps: "s",
+                    title: `archived ${index}`,
+                    updatedAt: 0,
+                    useCount: 0,
+                    userId: USER,
+                    version: 1,
+                    whenToUse: "w",
+                });
+            }
+        });
+
+        for (let index = 0; index <= LEARNED_LIMITS.activePerScope; index += 1) {
+            await save(await draft(`Entry${index} mark${index}`), 10_000 + index);
+        }
+
+        const stored = await rows();
+        const archived = stored.filter((row) => row.status === "archived");
+
+        expect(archived).toHaveLength(LEARNED_LIMITS.archivedPerUser);
+        // The oldest archived row made room for the one the cap pushed out.
+        expect(archived.some((row) => row.title === "archived 0")).toBe(false);
+    });
+});
+
+describe("account erasure", () => {
+    it("deletes every learned procedure of the user, active and archived", async () => {
+        await save(await draft("Release the web app"));
+        await run(async (ctx) => {
+            const [row] = await ctx.db.query("learnedSkills").collect();
+
+            await ctx.db.patch("learnedSkills", row._id, { status: "archived" });
+        });
+        await save(await draft("Rotate the key"));
+
+        await run(async (ctx) => await eraseSkillsForUser(ctx, USER));
+
+        expect(await rows()).toEqual([]);
+    });
+});

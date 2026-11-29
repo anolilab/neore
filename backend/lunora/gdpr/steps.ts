@@ -762,6 +762,8 @@ export const generateExportFile = internalAction
         // How many grant-revision pages the workflow stored under `browserPrefix` (`agent/export-pages.ts`), every one of them,
         // read here. Optional for the same in-flight-replay reason as `threadTags`: absent is no page.
         grantRevisionPages: v.optional(v.number()),
+        // The assistant's learned procedures (`skills/gdpr.ts`). Optional for the same in-flight-replay reason as `threadTags`.
+        learnedSkills: v.optional(v.any()),
         // The owner's Events log: their run and approval events (`public-api/gdpr.ts`). Optional for the same reason.
         mcpEvents: v.optional(v.any()),
         // Memories (superseded history included) and reflection digests
@@ -990,6 +992,7 @@ export const generateExportFile = internalAction
             files: args.files,
             grantRevisions,
             knowledgeCollections: activity?.knowledgeCollections ?? [],
+            learnedSkills: args.learnedSkills ?? [],
             mcpEvents: args.mcpEvents ?? { events: [] },
             memories: args.memories ?? { digests: [], memories: [] },
             notifications: args.notifications ?? { notifications: [], pushSubscriptions: [] },

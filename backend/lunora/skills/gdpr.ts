@@ -3,8 +3,11 @@
  * `gdpr/steps/deletion-steps.ts` and `residual-deletion-steps.ts`). Plain
  * functions over the caller's `ctx`, so the writes are the owner's.
  */
+import { v } from "lunorash/server";
+
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import { internalQuery } from "../_generated/server";
 import { gdprLogger } from "../lib/logger";
 import { scheduleObjectDeletion } from "../lib/storage-cleanup";
 import { deleteSkillRatings } from "./rating-cascade";
@@ -16,7 +19,7 @@ import { deleteSkillRatings } from "./rating-cascade";
  */
 export const eraseSkillsForUser = async (ctx: MutationCtx, userId: string): Promise<void> => {
     // Direct userId tables
-    const [skills, userSkills, invocations] = await Promise.all([
+    const [skills, userSkills, invocations, learned] = await Promise.all([
         ctx.db.skills.findMany({ where: { userId } }).then((result) => result.page),
         ctx.db
             .query("userSkills")
@@ -25,6 +28,11 @@ export const eraseSkillsForUser = async (ctx: MutationCtx, userId: string): Prom
         ctx.db
             .query("skillInvocations")
             .withIndex("by_user", (q) => q.eq("userId", userId))
+            .collect(),
+        // Bounded by its caps (`skills/learned.ts`): at most the active and the archived ones.
+        ctx.db
+            .query("learnedSkills")
+            .withIndex("by_userId_status", (q) => q.eq("userId", userId))
             .collect(),
     ]);
 
@@ -76,8 +84,21 @@ export const eraseSkillsForUser = async (ctx: MutationCtx, userId: string): Prom
         ...skills.map((s) => ctx.db.delete("skills", s._id)),
         ...userSkills.map((us) => ctx.db.delete("userSkills", us._id)),
         ...invocations.map((inv) => ctx.db.delete("skillInvocations", inv._id)),
+        ...learned.map((row) => ctx.db.delete("learnedSkills", row._id)),
     ]);
 };
+
+/** The user's learned procedures for the GDPR export (`gdpr/workflows/export-workflow.ts`), active and archived. */
+export const collectLearnedSkillsForExport = internalQuery
+    .input({ userId: v.string() })
+    .output(v.array(v.any()))
+    .query(
+        async ({ args: { userId }, ctx }) =>
+            await ctx.db
+                .query("learnedSkills")
+                .withIndex("by_userId_status", (q) => q.eq("userId", userId))
+                .collect(),
+    );
 
 /**
  * The user's own ratings (`skillRatings`), given the rows the caller read. The

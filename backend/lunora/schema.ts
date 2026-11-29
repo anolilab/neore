@@ -1706,6 +1706,36 @@ export const schema = defineSchema({
         .index("by_userId_collectionId", ["userId", "collectionId"])
         .index("by_vaultFileId", ["vaultFileId"]),
 
+    // Procedures the assistant saved after a multi-step or corrected run (`skills/learned.ts`): the user's own, never shared.
+    // They are notes, not instructions: scrubbed when written, framed as data when shown to a model.
+    learnedSkills: defineTable({
+        // Why the row stopped being active: pushed out by the cap (`evicted`) or archived by the owner.
+        archivedReason: v.optional(v.union(v.literal("evicted"), v.literal("owner"))),
+        // One scope: a bot's, a project's, or neither (the user's own). Never both (`saveLearnedSkill`).
+        botId: v.optional(v.id("bots")),
+        createdAt: v.number(),
+        // An admin acting as the owner changed it: it is not the owner's edit, so it does not lock the procedure.
+        editedByImpersonator: v.optional(v.literal(true)),
+        // When the run that made it, or the last one that read it, used it: the cap evicts the least recently used.
+        lastUsedAt: v.number(),
+        // Set by the owner's edit: capture never rewrites a locked procedure, and the cap never evicts one.
+        lockedAt: v.optional(v.number()),
+        projectId: v.optional(v.id("projects")),
+        // The run it was drafted from.
+        source: v.object({ at: v.number(), messageId: v.optional(v.id("messages")), threadId: v.id("threads") }),
+        status: v.union(v.literal("active"), v.literal("archived")),
+        steps: v.string(),
+        title: v.string(),
+        updatedAt: v.number(),
+        useCount: v.number(),
+        userId: v.string(),
+        version: v.number(),
+        whenToUse: v.string(),
+    })
+        .shardBy("userId")
+        .index("by_userId_scope_lastUsed", ["userId", "botId", "projectId", "status", "lastUsedAt"])
+        .index("by_userId_status", ["userId", "status", "lastUsedAt"]),
+
     /**
      * The Events log (`public-api/events-log.ts`): one row per run end and approval request, read by `events/poll`. `seq` is
      * one past the user's highest (`mcpEventWatermarks`); `eventId` is stable per upstream event; `data` is the payload as
@@ -2096,7 +2126,6 @@ export const schema = defineSchema({
         .index("by_platform_and_chatId", ["platform", "platformChatId"])
         .index("by_platform_and_userId", ["platform", "platformUserId"])
         .index("by_status", ["status"]),
-
     nodeExecutions: defineTable({
         completedAt: v.optional(v.number()),
         error: v.optional(v.string()),
@@ -2123,6 +2152,7 @@ export const schema = defineSchema({
         .index("by_userId_readAt_createdAt", ["userId", "readAt", "createdAt"])
         .index("by_userId_dedupeKey", ["userId", "dedupeKey"])
         .index("by_createdAt", ["createdAt"]),
+
     // One open connector OAuth flow. `state` is the SHA-256 of the value sent to
     // the provider; `flow` carries what completion needs (PKCE verifier and any
     // DCR client secret encrypted). Single-use: completion deletes the row.
@@ -3061,7 +3091,6 @@ export const schema = defineSchema({
         .index("key", ["key"])
         // `auth/rate-limit-sweep.ts` deletes rows past every limiter window.
         .index("by_lastRequest", ["lastRequest"]),
-
     /**
      * Backing table for `@lunora/ratelimit`'s `createDbStore`.
      *
@@ -3086,6 +3115,7 @@ export const schema = defineSchema({
         .index("by_key", ["key"])
         // `lib/rate-limit-sweep.ts` deletes rows past every limit's retention.
         .index("by_ts", ["ts"]),
+
     /**
      * A value the agent asked the user for with `requestSecret` (an API key, a token),
      * kept behind the opaque `ref` the agent sees. `encryptedValue` is BYOK-style
@@ -3800,7 +3830,6 @@ export const schema = defineSchema({
         .index("by_thread", ["threadId"])
         .index("by_expiresAt", ["expiresAt"])
         .index("by_userId_expiresAt", ["userId", "expiresAt"]),
-
     threadAccess: defineTable({
         expiresAt: v.optional(v.number()),
         grantedAt: v.number(),
@@ -3824,6 +3853,7 @@ export const schema = defineSchema({
                 thread: r.one("threads", { field: "threadId" }),
             };
         }),
+
     /**
      * The last revision of a thread grant (`agent/grant-revision.ts`), one row per thread and grantee. It outlives the
      * grant row, so a grant written after a removal continues past the removal's revision and a denial names it. Erased
@@ -3876,7 +3906,6 @@ export const schema = defineSchema({
         .shardBy("userId")
         .index("by_threadId", ["threadId"])
         .index("by_userId", ["userId"]),
-
     // Whether a person follows a thread for new-reply notifications (`chat/follows/functions.ts`). A row exists only
     // once a state is set (by the person, or by share/accept); no row means "off".
     // Global (D1) like `threadAccess`: the follower, the thread's owner and the erasure of either read the same rows.
@@ -3930,6 +3959,7 @@ export const schema = defineSchema({
                 thread: r.one("threads", { field: "threadId" }),
             };
         }),
+
     /**
      * A guest link for one thread (`chat/guest-links.ts`): what a person without access can use to LEAVE a
      * message for the owner. It grants no read of the thread. Only the SHA-256 of the link token is stored
@@ -4548,7 +4578,6 @@ export const schema = defineSchema({
         .index("by_createdAt", ["createdAt"])
         // A run's pieces of one pass and kind, in their order: what the usage action reads them by.
         .index("by_request", ["requestId", "pass", "kind", "seq"]),
-
     // One row per project a pass names, written once per pass: a project on several rows pages is read once. Cleared with the pass.
     usageExportProjects: defineTable({
         pass: v.number(),
@@ -4559,6 +4588,7 @@ export const schema = defineSchema({
         .shardBy("userId")
         .index("by_userId", ["userId"])
         .index("by_request_project", ["requestId", "pass", "projectId"]),
+
     // One small row per export run: its key, its owner, when it began, and the key of the usage JSON object it stored, if any. The
     // row is that object's record: kept until the object is confirmed deleted, so the sweep can retry the purge from it. `deleteAt` is
     // the time the sweep next acts on the run: each sweep that finds the run live sets it one time to live ahead, so a dead run's pieces
@@ -4611,7 +4641,6 @@ export const schema = defineSchema({
         // The entry a merging guest was handed over to: the guest is not booked again while the merge runs (`insertContributor`).
         .index("by_organization_and_merged_from", ["organizationId", "mergedFrom"])
         .index("by_user", ["userId"]),
-
     // One row per reply filed under a project the user's organization owns, when the reply is recorded. The organization view sums
     // these by instant, so a project moved into an organization later does not expose its earlier usage, and a reply stays with the
     // organization it was recorded under. Sharded with the member, so erasure and the member's view read the member's shard.
@@ -4634,6 +4663,7 @@ export const schema = defineSchema({
         // The retention sweep (`gdpr/retention.ts`), which reads a shard's rows by age.
         .index("by_at", ["at"])
         .index("by_user_and_reply", ["userId", "replyKey"]),
+
     // The replies already in `usageDaily`, keyed by the reply's first row id:
     // what makes `recordReplyUsage` and the backfill count a reply once.
     // Pruned by `usage/backfill.ts#sweepUsageRollup` once the backfill is done.
@@ -4782,6 +4812,8 @@ export const schema = defineSchema({
         keyboardShortcuts: v.optional(v.any()),
         language: v.optional(v.string()),
         lastChatId: v.optional(v.string()),
+        // The assistant saves procedures it worked out (`skills/learned.ts`). OPT-IN: absent means off, and memory must be on too.
+        learnedSkillsEnabled: v.optional(v.boolean()),
         location: v.optional(v.string()),
         mainFont: v.optional(v.string()),
         memoryEnabled: v.optional(v.boolean()),

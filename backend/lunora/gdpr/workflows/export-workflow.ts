@@ -325,6 +325,15 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
                 "collect-bots",
                 async () => await context.run(internal.bots.gdpr.collectBotsForExport, { userId }, { dedupId: stepDedupId(scope, "collect-bots") }),
             );
+            const learnedSkills = await context.step.do(
+                "collect-learned-skills",
+                async () =>
+                    await context.run(
+                        internal.skills.gdpr.collectLearnedSkillsForExport,
+                        { userId },
+                        { dedupId: stepDedupId(scope, "collect-learned-skills") },
+                    ),
+            );
             const codingAgentRuns = await context.step.do(
                 "collect-coding-agent-runs",
                 async () =>
@@ -478,6 +487,7 @@ export const dataExportWorkflowConfig: WorkflowConfig<ExportParams, void> = {
                             eventWebhooks,
                             files,
                             grantRevisionPages,
+                            learnedSkills,
                             mcpEvents,
                             memories,
                             notifications,

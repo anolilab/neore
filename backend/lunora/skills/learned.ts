@@ -1,0 +1,180 @@
+/**
+ * Learned procedures: short procedures the assistant saves after a multi-step or corrected run, kept per scope (the
+ * user's own, one bot's or one project's) on the user's shard. They are untrusted text the assistant wrote: every write
+ * scrubs them, a locked one (the owner edited it) is never rewritten, and each scope and the user keep a bounded number.
+ */
+import { LunoraError } from "lunorash/server";
+
+import type { Doc, Id } from "../_generated/dataModel";
+import type { MutationCtx } from "../_generated/server";
+import { mentionsHealth } from "../memory/evidence";
+import { redactMemoryText } from "../memory/redact";
+
+export const LEARNED_LIMITS = {
+    activePerScope: 20,
+    activePerUser: 200,
+    /** Archived procedures a user keeps; past it the oldest are deleted. */
+    archivedPerUser: 100,
+    steps: 4000,
+    title: 80,
+    whenToUse: 200,
+} as const;
+
+export interface LearnedDraft {
+    botId?: Id<"bots">;
+    projectId?: Id<"projects">;
+    source: Doc<"learnedSkills">["source"];
+    steps: string;
+    title: string;
+    userId: string;
+    whenToUse: string;
+}
+
+export type LearnedSaveOutcome = { id: Id<"learnedSkills">; kind: "added" | "updated" } | { kind: "dropped"; reason: "locked" | "scrubbed" } | { kind: "full" };
+
+/**
+ * A field as it may be stored: secrets redacted, cut to its length. `null` when nothing would be left but a secret, or when
+ * it names a health condition, which a procedure never keeps.
+ */
+export const scrubLearnedText = (text: string, max: number): string | null => {
+    const redacted = redactMemoryText(text.trim());
+
+    if (redacted === null || redacted.trim() === "" || mentionsHealth(redacted)) {
+        return null;
+    }
+
+    return redacted.slice(0, max).trim();
+};
+
+/** The three fields scrubbed, or `null` when any one of them may not be kept. */
+export const scrubLearnedDraft = (draft: Pick<LearnedDraft, "steps" | "title" | "whenToUse">): Pick<LearnedDraft, "steps" | "title" | "whenToUse"> | null => {
+    const title = scrubLearnedText(draft.title, LEARNED_LIMITS.title);
+    const whenToUse = scrubLearnedText(draft.whenToUse, LEARNED_LIMITS.whenToUse);
+    const steps = scrubLearnedText(draft.steps, LEARNED_LIMITS.steps);
+
+    return title === null || whenToUse === null || steps === null ? null : { steps, title, whenToUse };
+};
+
+const WORD_RE = /[\p{L}\p{N}]{3,}/gu;
+
+const wordsOf = (text: string): Set<string> => new Set(text.toLowerCase().match(WORD_RE));
+
+/** How alike two procedures' title and "when to use" lines read, as the share of words they have in common (0 to 1). */
+export const procedureLikeness = (a: Pick<LearnedDraft, "title" | "whenToUse">, b: Pick<LearnedDraft, "title" | "whenToUse">): number => {
+    const left = wordsOf(`${a.title} ${a.whenToUse}`);
+    const right = wordsOf(`${b.title} ${b.whenToUse}`);
+    const shared = [...left].filter((word) => right.has(word)).length;
+    const all = new Set([...left, ...right]).size;
+
+    return all === 0 ? 0 : shared / all;
+};
+
+/** At or above this likeness a draft is the same procedure, and updates it rather than adding another. */
+export const SAME_PROCEDURE_LIKENESS = 0.6;
+
+/** The least recently used procedure the cap may archive: never a locked one. */
+const evictable = (rows: ReadonlyArray<Doc<"learnedSkills">>): Doc<"learnedSkills"> | undefined =>
+    rows.filter((row) => row.lockedAt === undefined).toSorted((a, b) => a.lastUsedAt - b.lastUsedAt)[0];
+
+const activeInScope = async (ctx: MutationCtx, userId: string, botId: Id<"bots"> | undefined, projectId: Id<"projects"> | undefined) =>
+    await ctx.db
+        .query("learnedSkills")
+        .withIndex("by_userId_scope_lastUsed", (q) =>
+            q
+                .eq("userId", userId)
+                .eq("botId", botId ?? null)
+                .eq("projectId", projectId ?? null)
+                .eq("status", "active"),
+        )
+        .take(LEARNED_LIMITS.activePerScope + 1);
+
+/** Deletes the oldest archived procedures past `archivedPerUser`. */
+const pruneArchived = async (ctx: MutationCtx, userId: string): Promise<void> => {
+    const archived = await ctx.db
+        .query("learnedSkills")
+        .withIndex("by_userId_status", (q) => q.eq("userId", userId).eq("status", "archived"))
+        .order("desc")
+        .take(LEARNED_LIMITS.archivedPerUser + 10);
+
+    for (const row of archived.slice(LEARNED_LIMITS.archivedPerUser)) {
+        await ctx.db.delete("learnedSkills", row._id);
+    }
+};
+
+/** Archives a procedure the cap pushed out, then keeps the archive to its own cap. */
+const evict = async (ctx: MutationCtx, row: Doc<"learnedSkills">, now: number): Promise<void> => {
+    await ctx.db.patch("learnedSkills", row._id, { archivedReason: "evicted", status: "archived", updatedAt: now });
+    await pruneArchived(ctx, row.userId);
+};
+
+/**
+ * Saves a drafted procedure in its scope, in the calling mutation. A draft like an active procedure of the same scope
+ * updates it, unless that one is locked: then the draft is dropped. A new one that would pass a cap archives the least
+ * recently used unlocked procedure of the scope (or of the user); when every one there is locked, nothing is saved
+ * (`full`).
+ */
+export const saveLearnedSkill = async (ctx: MutationCtx, draft: LearnedDraft, now: number): Promise<LearnedSaveOutcome> => {
+    if (draft.botId !== undefined && draft.projectId !== undefined) {
+        throw new LunoraError("INVALID_INPUT", "A learned procedure belongs to a bot or to a project, never to both");
+    }
+
+    const fields = scrubLearnedDraft(draft);
+
+    if (fields === null) {
+        return { kind: "dropped", reason: "scrubbed" };
+    }
+
+    const scope = await activeInScope(ctx, draft.userId, draft.botId, draft.projectId);
+    const same = scope.find((row) => procedureLikeness(row, fields) >= SAME_PROCEDURE_LIKENESS);
+
+    if (same) {
+        if (same.lockedAt !== undefined) {
+            return { kind: "dropped", reason: "locked" };
+        }
+
+        await ctx.db.patch("learnedSkills", same._id, { ...fields, lastUsedAt: now, source: draft.source, updatedAt: now, version: same.version + 1 });
+
+        return { id: same._id, kind: "updated" };
+    }
+
+    if (scope.length >= LEARNED_LIMITS.activePerScope) {
+        const out = evictable(scope);
+
+        if (!out) {
+            return { kind: "full" };
+        }
+
+        await evict(ctx, out, now);
+    } else {
+        const all = await ctx.db
+            .query("learnedSkills")
+            .withIndex("by_userId_status", (q) => q.eq("userId", draft.userId).eq("status", "active"))
+            .take(LEARNED_LIMITS.activePerUser + 1);
+
+        if (all.length >= LEARNED_LIMITS.activePerUser) {
+            const out = evictable(all);
+
+            if (!out) {
+                return { kind: "full" };
+            }
+
+            await evict(ctx, out, now);
+        }
+    }
+
+    const id = await ctx.db.insert("learnedSkills", {
+        ...(draft.botId && { botId: draft.botId }),
+        ...(draft.projectId && { projectId: draft.projectId }),
+        ...fields,
+        createdAt: now,
+        lastUsedAt: now,
+        source: draft.source,
+        status: "active",
+        updatedAt: now,
+        useCount: 0,
+        userId: draft.userId,
+        version: 1,
+    });
+
+    return { id, kind: "added" };
+};
