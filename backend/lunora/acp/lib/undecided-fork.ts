@@ -51,7 +51,8 @@ export const forkStartLapsed = async (ctx: Pick<MutationCtx, "db">, session: Doc
  * Only the forks still waiting are read (`forkSourceThreadId`, set when the fork's session is queued, removed when its agent reports or
  * its session ends), never the chat's whole fork history: a chat with a thousand finished forks costs the same as one with none.
  *
- * A session that has ended no longer waits (the chat was deleted, the computer never took the start, or the agent never opened it).
+ * A session that has ended no longer waits (the chat was deleted, the computer never took the start, or the agent never opened it), and
+ * neither does a restored one whose start lapsed.
  * Every path that ends a session removes the mark (`endSessionRow`); one that slipped past (an older row) is cleared here, so a stale
  * mark never blocks the source for good.
  */
@@ -60,7 +61,13 @@ export const hasUndecidedFork = async (ctx: MutationCtx, threadId: Id<"threads">
         const { page } = await ctx.db.acpSessions.findMany({ limit: PENDING_FORKS_PAGE, where: { forkSourceThreadId: threadId } });
 
         for (const child of page) {
-            if (child.awaitingForkResult === true && child.status !== "ended") {
+            // A fork restored from the trash comes back `offline`, still waiting: held only while its start can still be answered, as its own
+            // chat is (`forkStartLapsed`), so a start that lapsed never holds the source for good.
+            if (
+                child.awaitingForkResult === true &&
+                child.status !== "ended" &&
+                (child.status === "starting" || !(await forkStartLapsed(ctx, child, ctx.now)))
+            ) {
                 return true;
             }
 

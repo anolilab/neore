@@ -87,6 +87,7 @@ const projectsGdpr = await import("../projects/gdpr");
 const projectRunner = await import("./lib/project-runner");
 const { signDevicePayload } = await import("../devices/lib/signing");
 const { ACP_CLAIM_LEASE_MS, ACP_CLAIM_WINDOW_MS, DEVICE_CALL_DEADLINE_MS } = await import("../devices/lib/constants");
+const { FORK_CLAIM_TTL_MS } = await import("./lib/constants");
 const { parseAcpOffers } = await import("../devices/lib/manifest");
 const { applyHostEvents, recordOpenedRunner } = await import("./ingest");
 const { routeSchedule } = await import("../lib/shard-scheduler");
@@ -1202,7 +1203,9 @@ describe("forkHostThread", () => {
             expect(opened?.taintedBy).toEqual(["web", "mcp", "device"]);
             // The same write ended the wait, and the source session's own mark is untouched.
             expect(opened?.forkFallbackAt).toBeDefined();
-            expect((await rows("acpSessions", { threadId }))[0]?.taintedBy).toEqual(["mcp"]);
+            const [sourceAfter] = await rows("acpSessions", { threadId });
+
+            expect(sourceAfter?.taintedBy).toEqual(["mcp"]);
 
             expect(await outcomeOfSend(result.threadId)).toBe("sent");
 
@@ -1218,9 +1221,14 @@ describe("forkHostThread", () => {
 
             const result = (await fork(threadId, "plain")) as { threadId: string };
 
-            expect((await rows("acpSessions", { threadId: result.threadId }))[0]?.taintedBy).toBeUndefined();
+            const [before] = await rows("acpSessions", { threadId: result.threadId });
+
+            expect(before?.taintedBy).toBeUndefined();
             await open(device, result.threadId, { forked: false, reason: "fork_failed" });
-            expect((await rows("acpSessions", { threadId: result.threadId }))[0]?.taintedBy).toEqual(["web", "device"]);
+
+            const [after] = await rows("acpSessions", { threadId: result.threadId });
+
+            expect(after?.taintedBy).toEqual(["web", "device"]);
         });
 
         it("leaves a fork the agent made unmarked", async () => {
@@ -1231,7 +1239,10 @@ describe("forkHostThread", () => {
             const forked = (await fork(threadId, "real")) as { threadId: string };
 
             await open(device, forked.threadId, { forked: true });
-            expect((await rows("acpSessions", { threadId: forked.threadId }))[0]?.taintedBy).toBeUndefined();
+
+            const [session] = await rows("acpSessions", { threadId: forked.threadId });
+
+            expect(session?.taintedBy).toBeUndefined();
         });
 
         it("leaves a fallback with no history to hand over unmarked, as it has no divider or handoff", async () => {
@@ -1240,7 +1251,10 @@ describe("forkHostThread", () => {
 
             await open(device, empty.threadId, { forked: false, reason: "fork_unsupported" });
             expect(await dividersOf(empty.threadId)).toHaveLength(0);
-            expect((await rows("acpSessions", { threadId: empty.threadId }))[0]?.taintedBy).toBeUndefined();
+
+            const [session] = await rows("acpSessions", { threadId: empty.threadId });
+
+            expect(session?.taintedBy).toBeUndefined();
         });
 
         it("marks it once when the report arrives again after a prompt, though the newest row is then no divider", async () => {
@@ -2000,6 +2014,96 @@ describe("forkHostThread", () => {
                 expect(after?.awaitingForkResult).toBeUndefined();
                 expect(await sessionStatusOf(result.threadId)).toBe("offline");
                 expect(await outcomeOfSend(threadId)).toBe("sent");
+            });
+
+            it("holds the source chat for a restored fork that still waits on its agent's report, and lets it go once that start lapsed", async () => {
+                vi.useFakeTimers({ toFake: ["Date"] });
+
+                const { device, threadId } = await started();
+                const result = (await fork(threadId)) as { threadId: string };
+
+                await claim(device, await startCallId(result.threadId));
+                await run(async (ctx) => {
+                    await endHostThread(ctx, (await ctx.db.get("threads", result.threadId)) as never, Date.now());
+                    await restoreHostThread(ctx, (await ctx.db.get("threads", result.threadId)) as never, Date.now());
+                });
+                expect(await sessionStatusOf(result.threadId)).toBe("offline");
+                // The agent may still open and fork the source's session: a turn sent into the source now would be in the fork, not in its chat.
+                expect(await outcomeOfSend(threadId)).toBe("session_starting");
+
+                // The start's deadline passes with no open report: nothing will answer it, so the source is not held for it any more.
+                const [start] = await rows("deviceCalls", { threadId: result.threadId, toolName: "acp_start" });
+
+                vi.setSystemTime((start?.deadline as number) + 2000);
+                await check(await startCallId(result.threadId));
+                await run(async (ctx) => {
+                    await ctx.db.patch("devices", device.deviceId, { lastSeenAt: Date.now() });
+                });
+                expect(await outcomeOfSend(threadId)).toBe("sent");
+                expect(await rows("acpSessions", { threadId: result.threadId })).toEqual([
+                    expect.not.objectContaining({ forkSourceThreadId: expect.anything() }),
+                ]);
+            });
+
+            it("stops answering session_starting for a chat whose fork was cut off between its halves, once its claim lapsed", async () => {
+                vi.useFakeTimers({ toFake: ["Date"] });
+
+                const { threadId } = await started();
+
+                await say(threadId, [["asked", "success", 0]]);
+
+                // The first half made the chat and its link; the action died before queueing the session.
+                const begun = await run(
+                    async (ctx) => await ctx.runMutation(remote.beginHostFork, { clientId: "cut-off", threadId, userId: ownerId } as never),
+                );
+                const child = (begun as { threadId: string }).threadId;
+
+                expect(await outcomeOfSend(child)).toBe("session_starting");
+
+                vi.setSystemTime(Date.now() + FORK_CLAIM_TTL_MS + 2000);
+                // No session will ever be queued (`openHostFork` refuses once the claim lapsed): the chat answers as one with no session.
+                expect(await outcomeOfSend(child)).toBe("session_ended");
+            });
+
+            it("hands a restored fork whose start lapsed the copied history as its first turn's context, as a fork that did not fork is", async () => {
+                vi.useFakeTimers({ toFake: ["Date"] });
+
+                const { device, threadId } = await started();
+
+                await say(threadId, [["asked", "success", 0]]);
+
+                const result = (await fork(threadId)) as { threadId: string };
+
+                await claim(device, await startCallId(result.threadId));
+                await run(async (ctx) => {
+                    await endHostThread(ctx, (await ctx.db.get("threads", result.threadId)) as never, Date.now());
+                    await restoreHostThread(ctx, (await ctx.db.get("threads", result.threadId)) as never, Date.now());
+                });
+
+                const [start] = await rows("deviceCalls", { threadId: result.threadId, toolName: "acp_start" });
+
+                vi.setSystemTime((start?.deadline as number) + 2000);
+                await check(await startCallId(result.threadId));
+                await run(async (ctx) => {
+                    await ctx.db.patch("devices", device.deviceId, { lastSeenAt: Date.now() });
+                });
+
+                expect(await outcomeOfSend(result.threadId, "carry on")).toBe("sent");
+
+                const [session] = await rows("acpSessions", { threadId: result.threadId });
+                const [call] = await rows("deviceCalls", { threadId: result.threadId, toolName: "acp_send" });
+                const { text } = JSON.parse(call?.input as string) as { text: string };
+
+                // The agent never held the copied conversation, so the first turn carries it, and the chat says it started fresh.
+                expect(text).toContain("asked");
+                expect(text).toContain("carry on");
+                // The call is signed with the taint the settlement wrote, not the session as it was read before.
+                expect(call?.taintedBy).toEqual(["web", "device"]);
+                expect(session?.awaitingForkResult).toBeUndefined();
+                expect(session?.forkFallbackAt).toBeDefined();
+                expect(session?.taintedBy).toEqual(["web", "device"]);
+                expect(await fieldOf(result.threadId, "hasHandoff")).toBe(true);
+                expect((await rows("threadRelationships", { branchType: "branch", threadId: result.threadId })) as Row[]).toHaveLength(0);
             });
 
             it("finds a deleted fork's start without walking the computer's call history, so an undo on a busy computer still restores", async () => {

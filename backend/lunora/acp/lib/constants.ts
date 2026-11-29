@@ -95,3 +95,9 @@ export const HOST_UPLOAD_SIGNATURE_HEADER = "neore-device-signature";
 
 /** Media events one post may carry: a reply refers to a handful of files, and each is uploaded before the post. */
 export const MAX_MEDIA_PER_TURN = 8;
+
+/**
+ * A fork's claim: the copy takes seconds, so a fork the action never finished (it was cut off between its two halves) frees its key soon,
+ * not after a day. Past it `openHostFork` refuses, so a chat made by the first half and never given a session will not get one.
+ */
+export const FORK_CLAIM_TTL_MS = 10 * 60 * 1000;

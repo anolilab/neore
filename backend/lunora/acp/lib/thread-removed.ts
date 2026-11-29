@@ -1,6 +1,7 @@
 import type { Doc } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { endHostStream } from "../../chat/streaming/persistent/host";
+import { patchRow } from "../../lib/patch";
 import { isWorkerThread } from "../../sub-agents/worker-thread";
 import { LIVE_STREAM_BATCH, sendHostCancel, settleWorkerRun } from "./finish";
 import { isHostRunThread } from "./host-thread";
@@ -103,6 +104,16 @@ export const restoreHostThread = async (ctx: MutationCtx, thread: Pick<Doc<"thre
 
     // A revoked device is deleted, and its sessions stay ended: nothing is left to post.
     if (session?.status === "ended" && (await ctx.db.devices.findFirst({ where: { _id: session.deviceId } }))) {
-        await ctx.db.patch("acpSessions", session._id, { status: "offline", updatedAt: now });
+        // A fork that still waits on its agent's report holds its source again: the delete took the mark (`endSessionRow`), and the agent may
+        // yet fork the source's session, so a turn sent into the source meanwhile would be in the fork and not in its chat. The source is the
+        // parent of the branch link, which stays until the agent reports; `hasUndecidedFork` lets go once the start lapses.
+        const link =
+            session.awaitingForkResult === true ? await ctx.db.threadRelationships.findFirst({ where: { branchType: "branch", threadId: thread._id } }) : null;
+
+        await patchRow(ctx.db, "acpSessions", session, {
+            status: "offline",
+            updatedAt: now,
+            ...(link && { forkSourceThreadId: link.parentThreadId }),
+        });
     }
 };

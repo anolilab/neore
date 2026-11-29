@@ -36,6 +36,8 @@ import { awaitingReattach, pendingHandoffOf } from "./lib/pending-handoff";
 import { queueHostTurn } from "./lib/send-turn";
 import { sessionOfThread } from "./lib/sessions";
 import { forkStartLapsed, hasUndecidedFork } from "./lib/undecided-fork";
+import { FORK_CLAIM_TTL_MS } from "./lib/constants";
+import { settleForkFallback } from "./lib/fork-fallback";
 
 /** How many of a thread's latest streams a retry looks through for its own; a turn is one stream, and a day holds few. */
 const DUPLICATE_SCAN_STREAMS = 50;
@@ -92,7 +94,7 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
     const { now } = ctx;
     const key = `${userId}:${requestId}`;
     const threadId = ctx.db.normalizeId("threads", args.threadId);
-    const thread = threadId ? await ctx.db.threads.findFirst({ where: { _id: threadId } }) : null;
+    let thread = threadId ? await ctx.db.threads.findFirst({ where: { _id: threadId } }) : null;
 
     // A host thread is the owner's alone: anyone else's, a cloud thread and a missing one read the same.
     if (!threadId || !thread || thread.userId !== userId || thread.deleted === true || !isHostRunThread(thread)) {
@@ -132,7 +134,7 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
         return { outcome: refused };
     }
 
-    const session = await sessionOfThread(ctx, threadId);
+    let session = await sessionOfThread(ctx, threadId);
 
     // A fork of this chat is waiting for its agent to say whether it forked its session: a turn sent here now would be in the source's
     // session before the fork is decided, and the fork would hold it while its chat does not show it.
@@ -140,8 +142,14 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
         return { outcome: "session_starting" as const };
     }
 
-    // A fork's chat exists before its session does (the history is copied in first): a prompt now would land among the copied rows.
-    if (!session && (await ctx.db.threadRelationships.findFirst({ where: { branchType: "branch", threadId } })) !== null) {
+    // A fork's chat exists before its session does (the history is copied in first): a prompt now would land among the copied rows. Only
+    // while the fork can still be finished: `openHostFork` refuses once its claim lapsed, so a chat its action never gave a session to
+    // (cut off between the two halves) answers as one with no session instead of waiting for good.
+    if (
+        !session &&
+        now - thread._creationTime < FORK_CLAIM_TTL_MS &&
+        (await ctx.db.threadRelationships.findFirst({ where: { branchType: "branch", threadId } })) !== null
+    ) {
         return { outcome: "session_starting" as const };
     }
 
@@ -152,8 +160,21 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
     // A fork's agent has not said yet whether it forked: if it did not, a summary of the copied history goes with the first prompt, and a
     // prompt taken before that report would be saved ahead of the divider that marks it (`acp/lib/fork-fallback.ts`).
     // A restored fork (`offline`) keeps the wait, but only while its start can still be answered: once that lapsed the agent will not open.
-    if (session.awaitingForkResult === true && (session.status === "starting" || !(await forkStartLapsed(ctx, session, now)))) {
-        return { outcome: "session_starting" as const };
+    if (session.awaitingForkResult === true) {
+        if (session.status === "starting" || !(await forkStartLapsed(ctx, session, now))) {
+            return { outcome: "session_starting" as const };
+        }
+
+        // The start lapsed with no report: the agent never opened, so it holds none of the copied history, as one that did not fork. It is
+        // settled as that (the divider, the handoff and the taint the first turn carries), and both rows are read again since the turn is
+        // built from what the settlement wrote.
+        await settleForkFallback(ctx, session, now);
+        session = await sessionOfThread(ctx, threadId);
+        thread = await ctx.db.threads.findFirst({ where: { _id: threadId } });
+
+        if (!session || !thread) {
+            return { outcome: "session_ended" as const };
+        }
     }
 
     // The agent was asked to load its own saved session and has not said whether it did. If it fails, the conversation

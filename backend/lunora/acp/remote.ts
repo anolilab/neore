@@ -29,6 +29,7 @@ import { createAcpCall } from "../devices/lib/acp-call";
 import { isDeviceInScope } from "../devices/lib/scope";
 import { ACP_CLAIM_WINDOW_MS, MAX_DEVICES_PER_USER } from "../devices/lib/constants";
 import { countOpenCalls, isDeviceOnline, isDeviceOutdated } from "../devices/lib/state";
+import { FORK_CLAIM_TTL_MS } from "./lib/constants";
 import { withdrawSend } from "./lib/withdraw";
 import { isThreadLocked } from "../lib/thread-lock";
 import { isHostRunThread } from "./lib/host-thread";
@@ -45,8 +46,6 @@ import { fitsIdBytes, vPendingPermission } from "./validators";
 
 /** A double tap, or a retry after a lost answer, within this is the same start. */
 const START_CLAIM_TTL_MS = 24 * 60 * 60 * 1000;
-/** A fork's claim: the copy takes seconds, so a fork the action never finished (it was cut off between its two halves) frees its key soon, not after a day. */
-const FORK_CLAIM_TTL_MS = 10 * 60 * 1000;
 /** The rows {@link forkEndsPath} walks back from the chat's newest message to the copy's last one. */
 const FORK_TAIL_ROWS = 500;
 

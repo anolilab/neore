@@ -6,6 +6,9 @@ import { isContextResetRow } from "../../agent/context-reset-shape";
 import { composeHandoff, composeTailHandoff, HandoffTooLargeError, jsonBytes } from "../../agent/handoff";
 import { collectHandoffSource, MAX_SEARCH_PAGES } from "../../agent/handoff-source";
 import { insertAgentSwitchRow, patchAgentSwitchRow, patchThread } from "../../agent/table-writes";
+import { HOST_HANDOFF_TAINT } from "../../agent/thread-summary-taint";
+import { mergeTaint } from "../../devices/lib/taint";
+import { patchRow } from "../../lib/patch";
 
 /** The most the summary carried into a fresh session may weigh, in UTF-8 bytes as a signed call carries it: a short note, not the whole conversation. */
 export const FORK_HANDOFF_MAX_BYTES = 6 * 1024;
@@ -52,10 +55,9 @@ const hasCopiedMessages = async (ctx: MutationCtx, threadId: Doc<"threads">["_id
  * longer exists or is being deleted for good, or one with no copied history (no message at all, or only what a context reset cleared). A
  * copied history with messages but no text (images and files) still gets the divider and a note that earlier content is not included.
  *
- * Answers whether the divider and handoff were written. The caller then marks the session with {@link HOST_HANDOFF_TAINT} in its own write
- * (`ingest.ts`): the fresh agent reads local files and pages the copied rows never show, as one that took over from another agent does.
+ * Answers whether the divider and handoff were written.
  */
-export const markForkFellBack = async (ctx: MutationCtx, session: Doc<"acpSessions">): Promise<boolean> => {
+const markForkFellBack = async (ctx: MutationCtx, session: Doc<"acpSessions">): Promise<boolean> => {
     const thread = await ctx.db.threads.findFirst({ where: { _id: session.threadId } });
 
     if (!thread || thread.deletingAt !== undefined) {
@@ -122,4 +124,30 @@ export const markForkFellBack = async (ctx: MutationCtx, session: Doc<"acpSessio
     await patchThread(ctx.db, thread._id, { hasHandoff: true });
 
     return true;
+};
+
+/**
+ * Settles a fork whose agent did not fork its session, or never opened it (a restored fork whose start lapsed): the chat is not a branch of
+ * the source, so the link made when the fork was queued is taken back; the agent starts fresh, so the copied history is handed over
+ * ({@link markForkFellBack}) and the session is warned about as one that took over from another agent is (`switch.ts#takeoverTaint`), with
+ * what the source session carried kept. The wait ends in this same write, so the first turn is never signed without the taint, and the
+ * mark (`forkFallbackAt`) makes a report sent again a no-op. A chat with no history to hand over is left unmarked.
+ */
+export const settleForkFallback = async (ctx: MutationCtx, session: Doc<"acpSessions">, now: number): Promise<void> => {
+    const { page: links } = await ctx.db.threadRelationships.findMany({ where: { threadId: session.threadId } });
+
+    for (const link of links) {
+        if (link.branchType === "branch") {
+            await ctx.db.delete("threadRelationships", link._id);
+        }
+    }
+
+    const handedOver = await markForkFellBack(ctx, session);
+
+    await patchRow(ctx.db, "acpSessions", session, {
+        awaitingForkResult: undefined,
+        forkFallbackAt: now,
+        forkSourceThreadId: undefined,
+        ...(handedOver && { taintedBy: mergeTaint(session.taintedBy, HOST_HANDOFF_TAINT) }),
+    });
 };
