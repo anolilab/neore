@@ -206,6 +206,7 @@ const OWNER_TABLES = [
     "goals",
     "knowledgeChunks",
     "knowledgeCollectionLinks",
+    "learnedSkills",
     "mcpServerGrants",
     "memories",
     "memoryCleanups",

@@ -149,6 +149,40 @@ describe("the owner's default for new chats is set only from their own live sess
         expect(row?.autoArchiveMergedChats).toBeUndefined();
     });
 
+    it("learned procedures are turned on only from the owner's own session, and turned off from any", async () => {
+        const stored = async (): Promise<boolean | undefined> =>
+            await harness.run(async (ctx: any) => {
+                const row = await ctx.db
+                    .query("userSettings")
+                    .withIndex("by_userId", (q: any) => q.eq("userId", OWNER))
+                    .unique();
+
+                return row?.learnedSkillsEnabled;
+            });
+
+        await expect(
+            harness.withIdentity({ grantSessionId: "grant-1", userId: OWNER }).mutation(updateUserSettings as never, { learnedSkillsEnabled: true } as never),
+        ).rejects.toThrow("Learned procedures cannot be turned on");
+
+        state.by = "admin-1";
+
+        const ownSession = await insertSession(OWNER, Date.now() + DAY_MS);
+
+        await expect(
+            harness.withIdentity({ sessionId: ownSession, userId: OWNER }).mutation(updateUserSettings as never, { learnedSkillsEnabled: true } as never),
+        ).rejects.toThrow("Learned procedures cannot be turned on");
+        expect(await stored()).toBeUndefined();
+
+        state.by = undefined;
+        await harness.withIdentity({ sessionId: ownSession, userId: OWNER }).mutation(updateUserSettings as never, { learnedSkillsEnabled: true } as never);
+        expect(await stored()).toBe(true);
+
+        await harness
+            .withIdentity({ grantSessionId: "grant-1", userId: OWNER })
+            .mutation(updateUserSettings as never, { learnedSkillsEnabled: false } as never);
+        expect(await stored()).toBe(false);
+    });
+
     it("the guard does not block other settings from the ended-session token, and changes no default", async () => {
         // Resolves: the guard applies only when the default mode is sent.
         await harness

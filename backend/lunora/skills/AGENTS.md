@@ -1,0 +1,19 @@
+# SKILLS — AGENT NOTES
+
+## INVARIANTS
+
+- **Learned procedures** (`learnedSkills`, `learned.ts`): the user's own procedures, written by the assistant. They are
+  never shared or put in `skills`. Each has one scope: the user's own, one bot's or one project's (`botId` / `projectId`,
+  never both). Every write goes through `saveLearnedSkill`:
+    - scrubbing comes first (`scrubLearnedDraft`: memory's secret redaction on all three fields, and a field naming a
+      health condition drops the draft);
+    - a draft alike an active procedure of its scope (word overlap ≥ `SAME_PROCEDURE_LIKENESS`) updates it, unless that one
+      is locked, and then nothing is written;
+    - the caps are `LEARNED_LIMITS`: 20 active per scope and 200 per user. Past one, the least recently used unlocked
+      procedure is archived (`evicted`); when every one is locked nothing is saved (`full`). The archive keeps 100,
+      oldest unlocked deleted first. Text loses invisible characters before redaction, and identity and account numbers (an SSN, an IBAN, a
+      Luhn-valid card number) are redacted too; a near copy updates the most alike. The write re-reads both opt-ins (`off`).
+- Opt-in: `userSettings.learnedSkillsEnabled`, absent = off, and memory must be on too. Turning it off stops capture
+  and keeps the rows. They are erased with the account (`gdpr.ts`) and exported (`collectLearnedSkillsForExport`).
+- **A bot's skill set** (`bots/skill-selection.ts`) is applied by `resolveSkillsForRun`; the rules are in
+  `chat/AGENTS.md`.

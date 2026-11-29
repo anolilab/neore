@@ -199,6 +199,23 @@ describe("data export workflow: grant revisions", () => {
         };
     };
 
+    it("stores the learned procedures under the run's prefix, and hands the export file only that they are there", async () => {
+        stubs["skills_gdpr:storeLearnedSkillsExport"] = () => {
+            return { stored: true };
+        };
+
+        await execute();
+
+        const generated = ran("gdpr_steps:generateExportFile")[0]?.args;
+        const prefix = generated?.["browserPrefix"] as string;
+
+        // No step result or dispatch body carries a procedure: the workflow never reads them itself.
+        expect(ran("skills_gdpr:collectLearnedSkillsForExport")).toStrictEqual([]);
+        expect(ran("skills_gdpr:storeLearnedSkillsExport").map((call) => call.args["key"])).toStrictEqual([`${prefix}learned-skills.json`]);
+        expect(generated).toMatchObject({ learnedSkillsStored: true });
+        expect(generated).not.toHaveProperty("learnedSkills");
+    });
+
     it("stores every page a step at a time under the run's prefix, and hands the export file only how many there are", async () => {
         stubs["agent_gdpr:storeGrantRevisionsExportPage"] = pagesWithCursors(3);
 

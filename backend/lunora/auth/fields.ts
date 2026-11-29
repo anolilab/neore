@@ -130,6 +130,7 @@ export const userSettingsFieldsWithoutUserId = {
     ),
     language: v.optional(v.string().max(MAX_LENGTH.short)), // Default language for AI responses in new threads (BCP 47 code, e.g., "en-US", "es-ES")
     lastChatId: v.optional(v.string().max(MAX_LENGTH.id)),
+    learnedSkillsEnabled: v.optional(v.boolean()), // The assistant saves procedures it worked out (`skills/learned.ts`). OPT-IN: absent means off.
     location: v.optional(v.string().max(MAX_LENGTH.short)), // User's location (e.g., "New York, USA", "Berlin, Germany")
     // Appearance: UI font family (`apps/web/src/features/appearance/lib/display-preferences.ts`). `inter` is the default sans; `roboto-slab` is legacy, no longer offered.
     mainFont: v.optional(
