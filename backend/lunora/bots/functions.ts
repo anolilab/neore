@@ -19,7 +19,7 @@ import { isTaskModelAllowed } from "../tasks/logic";
 import { markBotOwnerDeleted } from "./owner";
 import type { BotToolSelection } from "./tool-selectors";
 import { readRunToolSelection, savedServerUrlsOf, subAgentParentOf } from "./run-tool-selection";
-import { normalizeSkillSelection, vSkillSelection, vSkillSelectionInput } from "./skill-selection";
+import { type BotSkillSelection, normalizeSkillSelection, vSkillSelection, vSkillSelectionInput } from "./skill-selection";
 import { BOT_TOOL_SELECTOR_MAX_COUNT, BOT_TOOL_SELECTOR_MAX_LENGTH, normalizeBotToolSelection } from "./tool-selectors";
 
 const vPermissionMode = v.union(v.literal("supervised"), v.literal("auto"), v.literal("full"));
@@ -75,6 +75,15 @@ const assertSkillChangeAllowed = (
     if ((patch.skillSelection !== undefined || patch.homeProjectId !== undefined) && context.user.impersonatedBy) {
         throw new LunoraError("FORBIDDEN", "The bot's skills and home project cannot be changed while impersonating");
     }
+};
+
+/** Whether two skill sets keep the same skills, whatever the order of their lists. */
+const sameSkills = (a: BotSkillSelection | null | undefined, b: BotSkillSelection | null | undefined): boolean => {
+    if (!a || !b) {
+        return !a && !b;
+    }
+
+    return a.mode === b.mode && sameList(a.include, b.include) && sameList(a.exclude, b.exclude);
 };
 
 /**
@@ -241,6 +250,8 @@ export const updateBot = authMutation
     .use(rateLimit("bots/update"))
     .input({
         botId: v.id("bots"),
+        // The skill set and home project the change was made from (`null` = none), checked as `expectedToolSelection` is.
+        expectedSkills: v.optional(v.object({ homeProjectId: v.union(v.id("projects"), v.null()), skillSelection: v.union(vSkillSelectionInput, v.null()) })),
         // The tool selection the change was made from (`null` = every tool): a save is refused when the stored one differs,
         // so an editor open since before another save cannot overwrite it.
         expectedToolSelection: v.optional(v.union(vToolSelectionInput, v.null())),
@@ -261,7 +272,7 @@ export const updateBot = authMutation
     })
     // The bot's tool selection as stored after the patch (`null` = every tool), so the client can show it before its list refreshes.
     .output(v.object({ toolSelection: v.union(vToolSelection, v.null()) }))
-    .mutation(async ({ args: { botId, expectedToolSelection, patch }, ctx: context }) => {
+    .mutation(async ({ args: { botId, expectedSkills, expectedToolSelection, patch }, ctx: context }) => {
         const { userId } = context.user;
         const bot = await context.db.get("bots", botId as Id<"bots">);
 
@@ -271,6 +282,13 @@ export const updateBot = authMutation
 
         if (expectedToolSelection !== undefined && !sameSelection(bot.toolSelection, expectedToolSelection)) {
             throw new LunoraError("CONFLICT", "The bot's tools were changed elsewhere. Reload them and try again.");
+        }
+
+        if (
+            expectedSkills !== undefined &&
+            (!sameSkills(bot.skillSelection, expectedSkills.skillSelection) || (bot.homeProjectId ?? null) !== expectedSkills.homeProjectId)
+        ) {
+            throw new LunoraError("CONFLICT", "The bot's skills or home project were changed elsewhere. Reload them and try again.");
         }
 
         if (patch.model !== undefined) {

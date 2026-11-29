@@ -265,6 +265,31 @@ describe("a bot's skill set", () => {
         expect(slugsOf(await resolve({ botThreadId: await botThread(botId) }))).toEqual([]);
     });
 
+    it("refuses a save made from a skill set or home project changed since, and keeps the stored one", async () => {
+        const review = await skill("review", { enabled: true });
+        const botId = await bot();
+        const opened = { homeProjectId: null, skillSelection: null };
+
+        // Another tab set the bot's skills while this editor still showed none.
+        await update(botId, { skillSelection: { exclude: [], include: [review], mode: "only" } });
+
+        await expect(as(OWNER).mutation(updateBot as never, { botId, expectedSkills: opened, patch: { skillSelection: null } } as never)).rejects.toMatchObject(
+            { code: "CONFLICT" },
+        );
+
+        // Made from the stored set, in any order of its lists, it is taken.
+        await expect(
+            as(OWNER).mutation(
+                updateBot as never,
+                {
+                    botId,
+                    expectedSkills: { homeProjectId: null, skillSelection: { exclude: [], include: [review], mode: "only" } },
+                    patch: { skillSelection: null },
+                } as never,
+            ),
+        ).resolves.toBeDefined();
+    });
+
     it("refuses to include a skill the owner has not added, or another user's private one, and any change by an admin acting as the owner", async () => {
         const unadded = await skill("unadded");
         const strangers = await skill("theirs", { enabled: true, userId: "someone-else" });

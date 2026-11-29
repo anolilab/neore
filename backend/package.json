@@ -54,6 +54,7 @@
         "./rule-file-limits": "./lunora/projects/rule-file-limits.ts",
         "./schema": "./lunora/schema.ts",
         "./server": "./lunora/_generated/server.ts",
+        "./skills/constants": "./lunora/skills/constants.ts",
         "./skills/markdown": "./lunora/skills/markdown.ts",
         "./skills/slug-pick": "./lunora/skills/slug-pick.ts",
         "./source-control/capabilities": "./lunora/source-control/capabilities.ts",
