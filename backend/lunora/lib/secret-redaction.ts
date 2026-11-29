@@ -673,7 +673,7 @@ export const redactSecrets = (text: string): string => {
  * The quotes that open a value, each with the characters that may close it: the ASCII pair, and the typographic pairs
  * of English (`“…”`, `‘…’`), French (`«…»`) and German or Polish (`„…“`, `„…”`, `‚…‘`, `‚…’`).
  */
-export const QUOTE_CLOSERS: ReadonlyMap<string, string> = new Map([
+const QUOTE_CLOSERS: ReadonlyMap<string, string> = new Map([
     ["'", "'"],
     ['"', '"'],
     ["‘", "’"],
@@ -682,25 +682,6 @@ export const QUOTE_CLOSERS: ReadonlyMap<string, string> = new Map([
     ["„", "“”"],
     ["«", "»"],
 ]);
-
-/**
- * Where a value opened at `from` is closed on this line by one of the characters `closers` (the index after it), or `-1`.
- * In a single-quoted value (`closers` is `'`) YAML writes a literal apostrophe as `''`, so a doubled one is read as part
- * of the value and the scan goes on. One forward pass.
- */
-export const closingQuoteOnLine = (line: string, from: number, closers: string): number => {
-    for (let index = from; index < line.length; index += 1) {
-        const char = line[index] as string;
-
-        if (char === "\\" || (closers === "'" && char === "'" && line[index + 1] === "'")) {
-            index += 1;
-        } else if (closers.includes(char)) {
-            return index + 1;
-        }
-    }
-
-    return -1;
-};
 
 /**
  * A secret's word, as a name ends in it: `passwordless` and `max_tokens` do not. No left boundary and no cap on what
@@ -749,66 +730,81 @@ export const readingWithout = (text: string, pattern: RegExp): { at: number[]; v
     return { at, view: at.map((index) => text[index]).join("") };
 };
 
-type ContinuingValue = { closers: string | undefined; opener: string; start: number };
-
 /**
- * Where the value of a secret label on `line` starts, when that value does not end on the line: nothing follows the
- * label, or a quote opened right after it is not closed on the line (the first closer closes it). `closers` is
- * `undefined` for an empty value. A label inside a quoted value already read is skipped, except one whose own opening
- * quote is what closed it (`A_TOKEN="one B_PASSWORD="abc`): each value is then read on its own.
+ * The quotes a value has open: the parity of `"` and `'`, and, for a value opened by a typographic quote, how many of
+ * its openers its closers have not yet matched. Counting every quote, not matching the first one, is what keeps a
+ * second label's opening quote (`A_TOKEN="one B_PASSWORD="abc`) from reading as the first value's close.
  */
-export const continuingValue = (line: string): ContinuingValue | undefined => {
-    let readUntil = 0;
+type OpenQuotes = { balance: number; closers: string; double: boolean; opener: string; single: boolean };
 
-    for (const match of line.matchAll(CONTINUING_LABEL)) {
-        const start = match.index + match[0].length;
+type ContinuingValue = { quotes: OpenQuotes | undefined; start: number };
 
-        if (match.index < readUntil && start !== readUntil - 1) {
-            continue;
-        }
+/** `quotes` after reading `text`; a backslash escapes the character after it. */
+const countQuotes = (text: string, quotes: OpenQuotes): OpenQuotes => {
+    for (let index = 0; index < text.length; index += 1) {
+        const char = text[index] as string;
 
-        const opener = line[start] ?? "";
-        const closers = QUOTE_CLOSERS.get(opener);
-
-        if (line.slice(start).trim() === "") {
-            return { closers: undefined, opener, start };
-        }
-
-        if (closers !== undefined) {
-            readUntil = closingQuoteOnLine(line, start + 1, closers);
-
-            if (readUntil === -1) {
-                return { closers, opener, start };
+        switch (char) {
+            case '"': {
+                quotes.double = !quotes.double;
+                break;
+            }
+            case "'": {
+                quotes.single = !quotes.single;
+                break;
+            }
+            case "\\": {
+                index += 1;
+                break;
+            }
+            default: {
+                if (quotes.closers.includes(char)) {
+                    quotes.balance = Math.max(0, quotes.balance - 1);
+                } else if (char === quotes.opener) {
+                    quotes.balance += 1;
+                }
             }
         }
     }
 
-    return undefined;
+    return quotes;
+};
+
+const isOpen = ({ balance, double, single }: OpenQuotes): boolean => double || single || balance > 0;
+
+/** The quotes `text` leaves open, read from its first character, a quote (`"`, `'` or a typographic one). */
+const quotesOf = (text: string): OpenQuotes => {
+    const opener = text[0] ?? "";
+    const typographic = opener !== '"' && opener !== "'";
+
+    return countQuotes(text, {
+        balance: 0,
+        closers: typographic ? (QUOTE_CLOSERS.get(opener) ?? "") : "",
+        double: false,
+        opener: typographic ? opener : "",
+        single: false,
+    });
 };
 
 /**
- * Where the quoted value, open at the start of `line`, is closed at its end (the index after its last closer), or `-1`
- * when it is still open. Past its first line a value may itself hold quotes (`"first line` ⏎ `"quoted phrase" ` ⏎
- * `rest"`), so each closer closes it and each opener after that opens it again.
+ * Where the value of a secret label on `line` starts, when a value does not end on the line: counted from some label's
+ * opening quote to the end of the line (every quote after it, other labels' too), a quote is left open, or nothing
+ * follows the last label. Each label's quote is counted from on its own, so a second label's opening quote that pairs
+ * with the first one's (`A_TOKEN="one B_PASSWORD="abc`) still opens a value. The value starts at the first quoted one,
+ * removing more; `quotes` is the open count to read on with, `undefined` for an empty value.
  */
-const closedAt = (line: string, opener: string, closers: string): number => {
-    let open = true;
-    let closed = -1;
+export const continuingValue = (line: string): ContinuingValue | undefined => {
+    const starts = [...line.matchAll(CONTINUING_LABEL)].map((match) => match.index + match[0].length);
+    const quoted = starts.filter((start) => QUOTE_CLOSERS.has(line[start] ?? ""));
+    const quotes = quoted.map((start) => quotesOf(line.slice(start))).find((count) => isOpen(count));
 
-    for (let index = 0; index < line.length; index += 1) {
-        const char = line[index] as string;
-
-        if (char === "\\" || (open && closers === "'" && char === "'" && line[index + 1] === "'")) {
-            index += 1;
-        } else if (open && closers.includes(char)) {
-            open = false;
-            closed = index + 1;
-        } else if (!open && char === opener) {
-            open = true;
-        }
+    if (quotes !== undefined) {
+        return { quotes, start: quoted[0] as number };
     }
 
-    return open ? -1 : closed;
+    const last = starts.at(-1);
+
+    return last !== undefined && line.slice(last).trim() === "" ? { quotes: undefined, start: last } : undefined;
 };
 
 const viewOf = (line: string | undefined): string => line?.replaceAll(EMPHASIS_AND_INVISIBLE, "") ?? "";
@@ -816,53 +812,52 @@ const viewOf = (line: string | undefined): string => line?.replaceAll(EMPHASIS_A
 /**
  * The index of the last line, from `from` on, that holds the rest of a value, removing more where its end is unclear.
  * An empty value takes the next line that is not blank, whatever it looks like; a line with a continuing label of its
- * own is read on from that label. A quoted value runs to the line that closes it within {@link MAX_VALUE_LINES}, or
- * else to the next blank line; a continuing label after its closing quote (`omega' DB_PASSWORD="start`) is read on in
- * turn.
+ * own is read on from that label. A quoted value runs to the line where no quote is left open, counting every quote
+ * on the lines it takes, within {@link MAX_VALUE_LINES}, or else to the next blank line; a continuing label on that
+ * last line, read on its own (`B_PASSWORD="abc and`), is read on in turn.
  */
 const valueEnd = (lines: ReadonlyArray<string>, from: number, value: ContinuingValue): number => {
-    let { closers, opener } = value;
-    let first = from;
+    let { quotes } = value;
+    let index = from;
 
-    while (closers === undefined) {
-        while (first < lines.length && viewOf(lines[first]).trim() === "") {
-            first += 1;
+    if (quotes === undefined) {
+        while (index < lines.length && viewOf(lines[index]).trim() === "") {
+            index += 1;
         }
 
-        if (first >= lines.length) {
+        if (index >= lines.length) {
             return lines.length - 1;
         }
 
-        const next = viewOf(lines[first]);
+        const next = viewOf(lines[index]);
         const own = continuingValue(next);
 
-        if (own === undefined) {
-            const start = next.length - next.trimStart().length;
-
-            opener = next[start] ?? "";
-            closers = QUOTE_CLOSERS.get(opener);
-
-            if (closers === undefined || closingQuoteOnLine(next, start + 1, closers) !== -1) {
-                return first;
-            }
-        } else {
-            ({ closers, opener } = own);
+        if (own !== undefined) {
+            return valueEnd(lines, index + 1, own);
         }
 
-        first += 1;
+        const start = next.length - next.trimStart().length;
+
+        quotes = QUOTE_CLOSERS.has(next[start] ?? "") ? quotesOf(next.slice(start)) : undefined;
+
+        if (quotes === undefined || !isOpen(quotes)) {
+            return index;
+        }
+
+        index += 1;
     }
 
-    for (let index = first; index < lines.length; index += 1) {
+    const first = index;
+
+    for (; index < lines.length; index += 1) {
         const line = viewOf(lines[index]);
 
         if (line.trim() === "") {
             return index - 1;
         }
 
-        const closed = index < first + MAX_VALUE_LINES ? closedAt(line, opener, closers) : -1;
-
-        if (closed !== -1) {
-            const next = continuingValue(line.slice(closed));
+        if (index < first + MAX_VALUE_LINES && !isOpen(countQuotes(line, quotes))) {
+            const next = continuingValue(line);
 
             return next === undefined ? index : valueEnd(lines, index + 1, next);
         }

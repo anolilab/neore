@@ -143,12 +143,32 @@ const stripDataTags = (text: string): string => {
     return stripped === text ? text : stripDataTags(stripped);
 };
 
+/** Rounds of emphasis then list prefix one line is unwrapped by: wrapping nests a few levels at most. */
+const MAX_UNWRAP_ROUNDS = 4;
+
+/** One round of unwrapping: emphasis (code ticks, `**`, a single-star wrapper), then the list prefix. */
+const unwrapOnce = (line: string): string => line.replaceAll(EMPHASIS_RE, "").trim().replace(STAR_WRAP_RE, "$1").trim().replace(LINE_PREFIX_RE, "");
+
 /**
  * One line with wrapping removed and whitespace collapsed, not yet capped. Emphasis goes before the list prefix, so a
- * bullet inside it (`` `- The user likes tea` ``) is stripped too. Tags go last, after every step that could form one.
+ * bullet inside it (`` `- The user likes tea` ``, `*- The user likes tea*`) is stripped too, and the two repeat until
+ * the line stops changing (`- *The user likes tea*`). Tags go last, after every step that could form one.
  */
-export const unwrapImportLine = (raw: string): string =>
-    stripDataTags(raw.replaceAll(EMPHASIS_RE, "").trim().replace(LINE_PREFIX_RE, "").replace(STAR_WRAP_RE, "$1").replaceAll(WHITESPACE_RE, " ").trim()).trim();
+export const unwrapImportLine = (raw: string): string => {
+    let line = raw;
+
+    for (let round = 0; round < MAX_UNWRAP_ROUNDS; round += 1) {
+        const next = unwrapOnce(line);
+
+        if (next === line) {
+            break;
+        }
+
+        line = next;
+    }
+
+    return stripDataTags(line.replaceAll(WHITESPACE_RE, " ").trim()).trim();
+};
 
 /** One line as stored: wrapping removed, whitespace collapsed, capped. Empty when nothing is left. */
 export const cleanImportLine = (raw: string): string => stripDataTags(unwrapImportLine(raw).slice(0, IMPORT_MAX_FACT_CHARS)).trim();

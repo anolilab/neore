@@ -214,8 +214,8 @@ const startsBlockScalar = (line: string, start: number): boolean => {
 
 /**
  * True when one line names a secret (`DB_PASSWORD=`, `api_token:`, `my password is "`) and its value does not end on
- * that line: the paste's {@link continuingValue} reads one there (nothing after the label, or a quote opened right after
- * it and not closed on the line), the value is only a YAML block header (`DB_PASSWORD: |`, `>-`), or the line ends in
+ * that line: the paste's {@link continuingValue} reads one there (nothing after the label, or a quote opened after it
+ * left open at the end of the line, every quote after it counted), the value is only a YAML block header (`DB_PASSWORD: |`, `>-`), or the line ends in
  * an unescaped backslash (a line continuation). Such a value goes on to the next line, and the redaction reads one line
  * at a time, so its continuation would be read as a memory. The file is refused rather than guessing where it ends.
  * The label rule is the paste's ({@link CONTINUING_LABEL}), read on {@link detectionView}.

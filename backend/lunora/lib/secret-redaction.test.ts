@@ -367,10 +367,12 @@ describe(redactMultilineSecrets, () => {
         expect(redactMultilineSecrets([`${LABEL}"abc`, "def ghi", "", 'jkl"', FACT])).toStrictEqual([`${LABEL}${REDACTED}`, "", 'jkl"', FACT]);
     });
 
-    it("reads each of two labels on one line on its own, so the second one's continuation is redacted", () => {
-        const line = join('A_TOKEN="one B_', 'PASSWORD="abc');
+    it("counts every quote, so a second label's opening quote never reads as the first value's close", () => {
+        const second = join("B_", 'PASSWORD="abc');
 
-        expect(redactMultilineSecrets([line, 'def"', FACT])).toStrictEqual([`A_TOKEN="one B_PASSWORD=${REDACTED}`, FACT]);
+        // On one line, and on the next line, with the value closing a line later.
+        expect(redactMultilineSecrets([`A_TOKEN="one ${second}`, 'def"', FACT])).toStrictEqual([`A_TOKEN=${REDACTED}`, FACT]);
+        expect(redactMultilineSecrets(['A_TOKEN="one', `${second} and`, 'correct horse battery staple"', FACT])).toStrictEqual([`A_TOKEN=${REDACTED}`, FACT]);
     });
 
     it("reads on past a closing quote, so a label that opens a value after it is redacted through its continuation", () => {
