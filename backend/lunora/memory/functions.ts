@@ -1046,7 +1046,8 @@ export const stepMemoryCleanup = internalMutation
         }
 
         if (row.kind === "chain") {
-            const next = await eraseOlderVersions(ctx, row.userId, row.frontier ?? [], [], row._id, row.startedAt ?? ctx.now);
+            // `ids`: rows a merge never copied, gone already, whose entries the digests still lose.
+            const next = await eraseOlderVersions(ctx, row.userId, row.frontier ?? [], row.ids ?? [], row._id, row.startedAt ?? ctx.now);
 
             return { again: next.cleanupId !== null, failed: false, userId: row.userId };
         }
@@ -1199,23 +1200,45 @@ export const deleteMemoryRows = async (context: MutationCtx, rows: ReadonlyArray
 };
 
 /**
- * For a guest merge (`lib/account-merge.ts`), which does not copy a guest's row that is an older version of a memory the
- * account deleted meanwhile: what the merge already copied of it goes, as the delete would have taken it. That is its
- * vector (vectors are copied before memories) and the older versions that already point at it, with their vectors and
- * digest entries; a longer chain goes on through a cleanup record.
+ * For a guest merge's import page (`lib/account-merge.ts`): records the cleanup its memory rows leave, as cheap rows in
+ * its own write, so a page of any size commits and the cleanup jobs do the work in writes of their own.
+ * - `uncopied`: older versions of a memory the account deleted meanwhile, which the merge does not copy. One chain record
+ *   walks the rows already copied that point at them, and takes them and their ids out of the digests (`ids`).
+ * - `vectors`: vectors copied in that no row keeps: an uncopied row's, or a retired row's, which a retirement drops.
+ *   Recorded as vector deletes, due now; the housekeeping tick arms them in batches.
  */
-export const eraseUncopiedOlderVersion = async (context: MutationCtx, row: { _id: string; embeddingId?: string }, userId: string): Promise<void> => {
-    const id = row._id as Id<"memories">;
+export const recordMergedMemoryCleanups = async (
+    ctx: MutationCtx,
+    userId: string,
+    { uncopied, vectors }: { uncopied: ReadonlyArray<string>; vectors: ReadonlyArray<{ embeddingId: string; memoryId: string }> },
+): Promise<void> => {
+    for (const { embeddingId, memoryId } of vectors) {
+        const [known] = await ctx.db
+            .query("memoryCleanups")
+            .withIndex("by_embeddingId", (q) => q.eq("embeddingId", embeddingId))
+            .take(1);
 
-    if (row.embeddingId) {
-        await deleteMemoryVector(context, { embeddingId: row.embeddingId, memoryId: id, userId });
+        if (!known) {
+            await ctx.db.insert("memoryCleanups", { dueAt: ctx.now, embeddingId, kind: "vector", memoryId, userId });
+        }
     }
 
-    // Nothing of `id` is on this shard, so only the rows that go clean the digests: a skip with none drops no summary.
-    const { cleanupId } = await eraseOlderVersions(context, userId, [id], [], undefined, context.now);
+    if (uncopied.length > 0) {
+        const ids = [...uncopied];
+        const cleanupId = await ctx.db.insert("memoryCleanups", {
+            dueAt: ctx.now + CLEANUP_GRACE_MS,
+            frontier: ids as Id<"memories">[],
+            ids,
+            kind: "chain",
+            startedAt: ctx.now,
+            userId,
+        });
 
-    if (cleanupId) {
-        await armMemoryCleanup(context.scheduler, cleanupId, userId, 0);
+        await armMemoryCleanup(ctx.scheduler, cleanupId, userId, 0);
+    }
+
+    if (uncopied.length > 0 || vectors.length > 0) {
+        await wakeShardForCleanup(ctx, userId, ctx.now);
     }
 };
 

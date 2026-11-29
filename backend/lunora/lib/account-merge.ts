@@ -1569,12 +1569,24 @@ export const importShardRows = internalMutation
         const kept: string[] = [];
         // Per organization: whether the new account's entry there is the guest's, handed over with its cohort.
         const handedOver = new Map<string, boolean>();
+        // Memory cleanup this page leaves, recorded once after it (`recordMergedMemoryCleanups`): the work runs in writes of its own.
+        const uncopiedMemories: string[] = [];
+        const droppedVectors: { embeddingId: string; memoryId: string }[] = [];
 
         for (const row of rows) {
             const id = row._id as string;
             const key = markerKey(args.from, args.table, id);
             const existing = (await db.get(args.table, id)) as Record<string, unknown> | null;
             let reowned = rewriteOwner(row, args.from, args.to);
+            // A retired memory keeps no vector, as a retirement drops it: the row is written without the link, and the copied vector goes.
+            const retiredVector =
+                args.table === "memories" && typeof reowned["supersededBy"] === "string" && typeof reowned["embeddingId"] === "string"
+                    ? reowned["embeddingId"]
+                    : undefined;
+
+            if (retiredVector !== undefined) {
+                reowned = Object.fromEntries(Object.entries(reowned).filter(([field]) => field !== "embeddingId"));
+            }
 
             // An organization ledger row older than `ORGANIZATION_RECORD_LATE_MS` is in a week the organization view may already show. It
             // counts only in the cohort it was counted in: where the guest's entry became the new account's
@@ -1624,10 +1636,7 @@ export const importShardRows = internalMutation
                 if (write && args.table === "memories" && (await olderVersionOfDeleted(ctx, args.from, row))) {
                     // An older version of a memory the account deleted after the merge copied it: the delete's walk ran before this
                     // row was here, so it is not copied either. Its marker is still written, so a row pointing at it is skipped too.
-                    // Loaded here: `memory/functions` reaches the auth hooks, which import this file.
-                    const { eraseUncopiedOlderVersion } = await import("../memory/functions");
-
-                    await eraseUncopiedOlderVersion(ctx, row as { _id: string; embeddingId?: string }, args.to);
+                    uncopiedMemories.push(id);
                 } else if (write) {
                     // The guest's count is its shard's, moved by its own trigger: here it is the user turns this shard
                     // already holds for the thread, and this shard's trigger counts each one imported after.
@@ -1677,6 +1686,10 @@ export const importShardRows = internalMutation
             if (write) {
                 usageWritten ||= args.table === "usageOrganizationReplies" || args.table === "usageDaily";
 
+                if (retiredVector !== undefined) {
+                    droppedVectors.push({ embeddingId: retiredVector, memoryId: id });
+                }
+
                 if (marker === null) {
                     await ctx.db.insert("idempotencyClaims", {
                         claimedAt: now,
@@ -1690,6 +1703,13 @@ export const importShardRows = internalMutation
                     await ctx.db.patch("idempotencyClaims", marker._id, { expiresAt: IMPORT_MARKER_EXPIRES_AT, result: wanted });
                 }
             }
+        }
+
+        if (uncopiedMemories.length > 0 || droppedVectors.length > 0) {
+            // Loaded here: `memory/functions` reaches the auth hooks, which import this file.
+            const { recordMergedMemoryCleanups } = await import("../memory/functions");
+
+            await recordMergedMemoryCleanups(ctx, args.to, { uncopied: uncopiedMemories, vectors: droppedVectors });
         }
 
         if (held > 0) {

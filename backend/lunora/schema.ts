@@ -1867,7 +1867,7 @@ export const schema = defineSchema({
         dueAt: v.number(),
         embeddingId: v.optional(v.string()),
         frontier: v.optional(v.array(v.id("memories"))),
-        // `digests`: the deleted memories' ids.
+        // `digests`: the deleted memories' ids. `chain`, from a guest merge: the rows it did not copy, taken out of the digests too.
         ids: v.optional(v.array(v.string())),
         kind: v.union(v.literal("vector"), v.literal("chain"), v.literal("digests")),
         memoryId: v.optional(v.string()),
