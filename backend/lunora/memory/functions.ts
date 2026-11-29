@@ -1357,19 +1357,52 @@ const CLEAR_BATCH_LIMIT = 500;
 const CLEAR_MAX_WRITES = 40;
 /** Time a Clear all spends on its writes before it stops and says what is left. */
 const CLEAR_TIME_BUDGET_MS = 20_000;
+/**
+ * Rows one write of an erase of retired memories reads: each retired one goes through {@link deleteMemoryRows}, whose walk
+ * looks up the older versions of at most {@link CHAIN_LOOKUP_BATCH} deleted ids in its own write.
+ */
+const ERASE_RETIRED_BATCH_LIMIT = CHAIN_LOOKUP_BATCH;
+
+/** A row an erase of retired memories removes: retired (listed or not) and stored when the erase began. */
+const erasableRetired = (row: Doc<"memories">, startedAt: number): boolean => row._creationTime <= startedAt && Boolean(row.supersededBy);
 
 /**
  * One write of a Clear all: the user's memories in the next {@link CLEAR_BATCH_LIMIT} rows past `cursor` that existed
  * when the clear began, with their vectors, and up to as many of their digests. `startedAt` is this write's own time on
  * the first write, handed back so every later write keeps it: a memory learned meanwhile stays. Digests go whenever
  * they were written: one written during the clear may still quote a deleted memory, and digests are made again.
+ *
+ * `retiredOnly` (an erase of retired memories): only the retired rows of the next {@link ERASE_RETIRED_BATCH_LIMIT}, the
+ * ones the list hides included, each removed as a delete in settings removes it ({@link deleteMemoryRows}: its vector, its
+ * older versions, its digest entries by `digestAfterRemoval`). Current memories and the rest of the digests stay.
  */
 export const clearMemoriesBatch = internalMutation
-    .input({ cursor: v.union(v.string(), v.null()), startedAt: v.optional(v.number()), userId: v.string() })
+    .input({
+        cursor: v.union(v.string(), v.null()),
+        retiredOnly: v.optional(v.boolean()),
+        startedAt: v.optional(v.number()),
+        userId: v.string(),
+    })
     .output(v.object({ cursor: v.union(v.string(), v.null()), deleted: v.number(), done: v.boolean(), startedAt: v.number() }))
     .mutation(async ({ args, ctx }) => {
         const { userId } = args;
         const startedAt = args.startedAt ?? ctx.now;
+
+        if (args.retiredOnly === true) {
+            const read = await ctx.db
+                .query("memories")
+                .withIndex("by_userId_type", (q) => q.eq("userId", userId))
+                .paginate({ cursor: args.cursor, numItems: ERASE_RETIRED_BATCH_LIMIT });
+            const erased = read.page.filter((m) => erasableRetired(m, startedAt));
+
+            // Their older versions are retired rows too: the ones this write's walk reaches are counted with them.
+            const { olderVersions } = erased.length > 0 ? await deleteMemoryRows(ctx, erased, userId) : { olderVersions: 0 };
+
+            ctx.log.event("memory.erase_retired_memories", { memoryCount: erased.length, olderVersions });
+
+            return { cursor: read.isDone ? null : read.continueCursor, deleted: erased.length + olderVersions, done: read.isDone, startedAt };
+        }
+
         const [read, digests] = await Promise.all([
             ctx.db
                 .query("memories")
@@ -1410,7 +1443,7 @@ export const clearMemoriesBatch = internalMutation
  * counted within one capped read.
  */
 export const countMemoriesToClear = internalQuery
-    .input({ startedAt: v.number(), userId: v.string() })
+    .input({ retiredOnly: v.optional(v.boolean()), startedAt: v.number(), userId: v.string() })
     .output(v.number())
     .query(async ({ args, ctx }) => {
         const [rows, digests] = await Promise.all([
@@ -1418,16 +1451,24 @@ export const countMemoriesToClear = internalQuery
                 .query("memories")
                 .withIndex("by_userId_type", (q) => q.eq("userId", args.userId))
                 .take(MEMORY_READ_CAP),
-            ctx.db
-                .query("memoryDigests")
-                .withIndex("by_userId_createdAt", (q) => q.eq("userId", args.userId))
-                .take(CLEAR_BATCH_LIMIT),
+            args.retiredOnly === true
+                ? []
+                : ctx.db
+                      .query("memoryDigests")
+                      .withIndex("by_userId_createdAt", (q) => q.eq("userId", args.userId))
+                      .take(CLEAR_BATCH_LIMIT),
         ]);
+
+        if (args.retiredOnly === true) {
+            return rows.filter((m) => erasableRetired(m, args.startedAt)).length;
+        }
 
         return rows.filter((m) => m._creationTime <= args.startedAt).length + digests.length;
     });
 
 interface ClearAllResult {
+    /** An erase of retired memories that stopped early: where the next one goes on (`null` from the first row). */
+    cursor?: string | null;
     deleted: number;
     /** Every memory and digest that existed when the clear began is gone. */
     done: boolean;
@@ -1440,17 +1481,24 @@ interface ClearAllResult {
  * then, one {@link clearMemoriesBatch} write after the other until a pass from the first row deletes nothing. It stops early at
  * {@link CLEAR_MAX_WRITES} writes, at {@link CLEAR_TIME_BUDGET_MS}, or when a write fails, and says how many are left:
  * the rest stays listed and in use, and calling it again goes on from there. Only a failure of its first write throws.
+ * `retiredOnly` removes only the retired rows, by the same walk (`clearMemoriesBatch`), from `cursor` on: one pass to the
+ * end is enough, as nothing moves a retired row in the walk's order (only an edit changes a type, and settings edits
+ * current rows only). Stopped early, it hands back where it stopped, since its first rows stay (current memories).
  */
-export const clearAllMemoriesOf = async (ctx: Pick<ActionCtx, "runMutation" | "runQuery">, userId: string): Promise<ClearAllResult> => {
+export const clearAllMemoriesOf = async (
+    ctx: Pick<ActionCtx, "runMutation" | "runQuery">,
+    userId: string,
+    { cursor: from = null, retiredOnly = false }: { cursor?: string | null; retiredOnly?: boolean } = {},
+): Promise<ClearAllResult> => {
     const deadline = Date.now() + CLEAR_TIME_BUDGET_MS;
-    let batch = await ctx.runMutation(internal.memory.functions.clearMemoriesBatch, { cursor: null, userId });
+    let batch = await ctx.runMutation(internal.memory.functions.clearMemoriesBatch, { cursor: from, retiredOnly, userId });
     const { startedAt } = batch;
     let { deleted } = batch;
     // Deleted by the current pass over the memories. The walk is by type, so an edit that changes a row's type can move
     // it behind the cursor: a pass that reached the end starts again from the first row, and the clear is done only
     // once a whole pass deletes nothing.
     let passDeleted = batch.deleted;
-    const complete = (): boolean => batch.done && passDeleted === 0;
+    const complete = (): boolean => batch.done && (retiredOnly || passDeleted === 0);
 
     for (let write = 1; !complete() && write < CLEAR_MAX_WRITES && Date.now() < deadline; write += 1) {
         const cursor = batch.done ? null : batch.cursor;
@@ -1460,7 +1508,7 @@ export const clearAllMemoriesOf = async (ctx: Pick<ActionCtx, "runMutation" | "r
         }
 
         try {
-            batch = await ctx.runMutation(internal.memory.functions.clearMemoriesBatch, { cursor, startedAt, userId });
+            batch = await ctx.runMutation(internal.memory.functions.clearMemoriesBatch, { cursor, retiredOnly, startedAt, userId });
         } catch (error) {
             memoryLogger.warn("clear all stopped after a failed write", error);
             break;
@@ -1474,9 +1522,9 @@ export const clearAllMemoriesOf = async (ctx: Pick<ActionCtx, "runMutation" | "r
         return { deleted, done: true, left: 0 };
     }
 
-    const left = await ctx.runQuery(internal.memory.functions.countMemoriesToClear, { startedAt, userId }).catch(() => null);
+    const left = await ctx.runQuery(internal.memory.functions.countMemoriesToClear, { retiredOnly, startedAt, userId }).catch(() => null);
 
-    return { deleted, done: false, left };
+    return { deleted, done: false, left, ...(retiredOnly && { cursor: batch.done ? null : batch.cursor }) };
 };
 
 /**
@@ -1491,6 +1539,25 @@ export const clearAllUserMemories = authAction
         const result = await clearAllMemoriesOf(ctx, ctx.user.userId);
 
         ctx.log.event("memory.clear_all", { deleted: result.deleted, done: result.done, left: result.left });
+
+        return result;
+    });
+
+/**
+ * Erase every retired memory of the authenticated user, the ones the retired list hides included (a compression source
+ * whose summary was deleted before sources pointed at their summary has nothing else that reaches it). Each goes as a delete
+ * goes: its vector, its older versions and its digest entries; a digest summary written from one is dropped. Current
+ * memories stay. Returns like Clear all; stopped early, with the `cursor` a new call goes on from.
+ */
+export const eraseRetiredMemories = authAction
+    // A position in the caller's own rows that an earlier call handed back; the walk never leaves the caller's rows.
+    .input({ cursor: v.optional(v.string().max(MAX_LENGTH.cursor)) })
+    .use(rateLimit("memory/update"))
+    .output(v.object({ cursor: v.optional(v.union(v.string(), v.null())), deleted: v.number(), done: v.boolean(), left: v.union(v.number(), v.null()) }))
+    .action(async ({ args, ctx }) => {
+        const result = await clearAllMemoriesOf(ctx, ctx.user.userId, { cursor: args.cursor ?? null, retiredOnly: true });
+
+        ctx.log.event("memory.erase_retired", { deleted: result.deleted, done: result.done, left: result.left });
 
         return result;
     });

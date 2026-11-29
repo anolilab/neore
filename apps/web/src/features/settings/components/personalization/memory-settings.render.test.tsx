@@ -2,7 +2,7 @@
 
 /**
  * Clear all is offered whenever anything is stored, with memory on or off, or when what is stored could not be read,
- * and a clear that stopped early offers to try again.
+ * and a clear that stopped early offers to try again. Erasing retired memories is offered while any is stored.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -11,6 +11,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const harness = vi.hoisted(() => {
     return {
         clear: vi.fn((_args: unknown): Promise<{ deleted: number; done: boolean; left: number | null }> =>
+            Promise.resolve({ deleted: 0, done: true, left: 0 }),
+        ),
+        erase: vi.fn((_args: unknown): Promise<{ cursor?: string | null; deleted: number; done: boolean; left: number | null }> =>
             Promise.resolve({ deleted: 0, done: true, left: 0 }),
         ),
         stats: { byType: {}, capped: false, hasDigests: false, pinned: 0, retired: 0, total: 0 },
@@ -41,7 +44,7 @@ vi.mock("@/lib/analytics", () => {
 });
 
 vi.mock("@neore/backend/api", () => {
-    return { api: { memory: { functions: { clearAllUserMemories: "clearAllUserMemories" } } } };
+    return { api: { memory: { functions: { clearAllUserMemories: "clearAllUserMemories", eraseRetiredMemories: "eraseRetiredMemories" } } } };
 });
 
 vi.mock("@/features/auth/hooks/use-user-settings", () => {
@@ -97,8 +100,8 @@ vi.mock("@/lib/lunora/crpc", () => {
                 },
             };
         },
-        useLunoraActionOptions: () => {
-            return { mutationFn: harness.clear };
+        useLunoraActionOptions: (reference: string) => {
+            return { mutationFn: reference === "eraseRetiredMemories" ? harness.erase : harness.clear };
         },
     };
 });
@@ -123,6 +126,8 @@ const { default: MemorySettings } = await import("./memory-settings");
 const NO_COUNT_CONFIRMATION = /^This will permanently delete all memories and their daily digests/;
 const TWO_MEMORIES_CONFIRMATION = /^This will permanently delete all 2 memories/;
 const LEARNING_RESUMES = /start learning fresh/;
+const FOUR_RETIRED_CONFIRMATION = /^This will permanently delete 4 retired memories/;
+const ALL_RETIRED_CONFIRMATION = /^This will permanently delete all retired memories/;
 
 const renderSettings = (): { client: QueryClient } => {
     const client = new QueryClient({ defaultOptions: { mutations: { retry: false }, queries: { retry: false } } });
@@ -147,6 +152,7 @@ beforeEach(() => {
     harness.statsFail = false;
     harness.statsReads = 0;
     harness.clear.mockResolvedValue({ deleted: 0, done: true, left: 0 });
+    harness.erase.mockResolvedValue({ deleted: 0, done: true, left: 0 });
 });
 
 describe("MemorySettings with memory off", () => {
@@ -278,5 +284,73 @@ describe("MemorySettings with memory off", () => {
         await screen.findByText("Enable memory");
 
         expect(screen.queryByRole("button", { name: "Clear All Memories" })).toBeNull();
+    });
+});
+
+describe("erasing retired memories", () => {
+    it("is offered while retired memories are stored, names their count, and erases only them", async () => {
+        harness.stats = { ...harness.stats, retired: 4, total: 2 };
+        harness.erase.mockResolvedValue({ deleted: 4, done: true, left: 0 });
+        renderSettings();
+
+        fireEvent.click(await screen.findByRole("button", { name: "Erase Retired Memories" }));
+
+        expect(await screen.findByText(FOUR_RETIRED_CONFIRMATION)).toBeTruthy();
+
+        fireEvent.click(screen.getByRole("button", { name: "Erase" }));
+
+        await waitFor(() => {
+            expect(toast.success).toHaveBeenCalledWith("Erased 4 retired memories");
+        });
+        expect(harness.erase).toHaveBeenCalledTimes(1);
+        expect(harness.clear).not.toHaveBeenCalled();
+    });
+
+    it("offers to try again from where the erase stopped", async () => {
+        harness.stats = { ...harness.stats, retired: 1 };
+        harness.erase.mockResolvedValueOnce({ cursor: "stopped-here", deleted: 0, done: false, left: 1 });
+        renderSettings();
+
+        fireEvent.click(await screen.findByRole("button", { name: "Erase Retired Memories" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Erase" }));
+
+        await waitFor(() => {
+            expect(toast.error).toHaveBeenCalledWith("Failed to erase retired memories", { action: { label: "Try again", onClick: expect.any(Function) } });
+        });
+
+        const [, options] = toast.error.mock.calls[0] as [string, { action: { onClick: () => void } }];
+
+        options.action.onClick();
+
+        await waitFor(() => {
+            expect(harness.erase).toHaveBeenCalledTimes(2);
+        });
+        expect(harness.erase.mock.calls[1]?.[0]).toStrictEqual({ cursor: "stopped-here" });
+    });
+
+    it("is offered once a retired memory is stored, and not before", async () => {
+        harness.stats = { ...harness.stats, hasDigests: true, total: 3 };
+
+        const { client } = renderSettings();
+
+        await screen.findByRole("button", { name: "Clear All Memories" });
+
+        expect(screen.queryByRole("button", { name: "Erase Retired Memories" })).toBeNull();
+
+        harness.stats = { ...harness.stats, retired: 1 };
+        await act(async () => {
+            await client.refetchQueries({ queryKey: ["stats"] });
+        });
+
+        expect(await screen.findByRole("button", { name: "Erase Retired Memories" })).toBeTruthy();
+    });
+
+    it("is offered when the count stopped at its cap, and names no count it did not read", async () => {
+        harness.stats = { ...harness.stats, capped: true, total: 2000 };
+        renderSettings();
+
+        fireEvent.click(await screen.findByRole("button", { name: "Erase Retired Memories" }));
+
+        expect(await screen.findByText(ALL_RETIRED_CONFIRMATION)).toBeTruthy();
     });
 });

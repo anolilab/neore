@@ -18,7 +18,7 @@ import { Switch } from "@neore/ui/components/switch";
 import { ToggleGroup, ToggleGroupItem } from "@neore/ui/components/toggle-group";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Trash2Icon } from "lucide-react";
-import type { FC } from "react";
+import type { FC, ReactNode } from "react";
 import { useCallback, useId, useState } from "react";
 import { toast } from "sonner";
 
@@ -72,23 +72,23 @@ const formatRelativeTime = (timestamp: number | undefined, t: ReturnType<typeof 
     return t`${days}d ago`;
 };
 
-interface ClearAllDialogProps {
+interface ConfirmDeleteDialogProps {
     busy: boolean;
-    clearable: { total: number | string };
-    /** False when the stats could not be read: the confirmation names no count. */
-    countKnown: boolean;
-    /** Memory is on, so learning starts again with the next conversation; with memory off clearing turns nothing on. */
-    learningResumes: boolean;
+    confirmLabel: string;
+    description: ReactNode;
     onConfirm: () => void;
-    /** Whether anything is stored: only then is Clear all offered. */
+    title: string;
+    triggerLabel: string;
+    /** Whether there is anything for it to delete: only then is it offered. */
     visible: boolean;
 }
 
 /**
- * Clear all and its confirmation. The dialog stays mounted and only its trigger hides when nothing is stored; a
- * confirmation open then is closed, so it never comes back on its own when something is stored again.
+ * A destructive button and its confirmation (Clear all, erase retired memories). The dialog stays mounted and only its
+ * trigger hides when there is nothing to delete; a confirmation open then is closed, so it never comes back on its own
+ * when something is stored again.
  */
-const ClearAllDialog: FC<ClearAllDialogProps> = ({ busy, clearable, countKnown, learningResumes, onConfirm, visible }) => {
+const ConfirmDeleteDialog: FC<ConfirmDeleteDialogProps> = ({ busy, confirmLabel, description, onConfirm, title, triggerLabel, visible }) => {
     const { t } = useLingui();
     // Its action is not a close button, so confirming closes it here.
     const [open, setOpen] = useState(false);
@@ -102,17 +102,12 @@ const ClearAllDialog: FC<ClearAllDialogProps> = ({ busy, clearable, countKnown, 
             {/* Base UI composes via `render`, not Radix's `asChild`. Hidden, not removed: the dialog keeps its trigger. */}
             <AlertDialogTrigger render={<Button disabled={busy} hidden={!visible} size="sm" variant="destructive" />}>
                 <Trash2Icon aria-hidden="true" className="mr-2 h-4 w-4" />
-                {t`Clear All Memories`}
+                {triggerLabel}
             </AlertDialogTrigger>
             <AlertDialogContent>
                 <AlertDialogHeader>
-                    <AlertDialogTitle>{t`Clear all memories?`}</AlertDialogTitle>
-                    <AlertDialogDescription>
-                        {countKnown
-                            ? t`This will permanently delete all ${clearable.total} memories and their daily digests.`
-                            : t`This will permanently delete all memories and their daily digests.`}
-                        {learningResumes && <> {t`The AI will start learning fresh from your next conversation.`}</>}
-                    </AlertDialogDescription>
+                    <AlertDialogTitle>{title}</AlertDialogTitle>
+                    <AlertDialogDescription>{description}</AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
                     <AlertDialogCancel>{t`Cancel`}</AlertDialogCancel>
@@ -122,7 +117,7 @@ const ClearAllDialog: FC<ClearAllDialogProps> = ({ busy, clearable, countKnown, 
                             onConfirm();
                         }}
                     >
-                        {t`Delete All`}
+                        {confirmLabel}
                     </AlertDialogAction>
                 </AlertDialogFooter>
             </AlertDialogContent>
@@ -216,6 +211,34 @@ const MemorySettings: FC = () => {
         retry: 0,
     });
 
+    // Erase retired memories: every retired row, the ones the retired list hides included (sources of a summary deleted
+    // before sources pointed at their summary), each removed as a delete removes it. Current memories stay.
+    const { isPending: isErasingRetired, mutate: eraseRetired } = useMutation({
+        ...useLunoraActionOptions(api.memory.functions.eraseRetiredMemories),
+        networkMode: "always",
+        onError: () => {
+            refresh();
+            toast.error(t`Failed to erase retired memories`);
+        },
+        onSuccess: (result) => {
+            refresh();
+
+            if (result.done) {
+                const count = result.deleted;
+
+                toast.success(t`Erased ${count} retired memories`);
+
+                return;
+            }
+
+            // It goes on from where it stopped: the rows before stay (current memories), and a new walk would read them again.
+            const from = result.cursor ?? undefined;
+
+            toast.error(t`Failed to erase retired memories`, { action: { label: t`Try again`, onClick: () => eraseRetired({ cursor: from }) } });
+        },
+        retry: 0,
+    });
+
     const setMemoryEnabled = useCallback(
         async (enabled: boolean) => {
             try {
@@ -240,6 +263,10 @@ const MemorySettings: FC = () => {
     // A failed read is not "nothing stored": Clear all stays offered, and the clear finds what there is.
     const somethingStored = statsFailed || clearableCount > 0 || stats?.hasDigests === true;
     const clearable = { total: stats?.capped === true ? `${String(clearableCount)}+` : clearableCount };
+    const retiredCount = stats?.retired ?? 0;
+    const retired = { total: stats?.capped === true ? `${String(retiredCount)}+` : retiredCount };
+    // The count reads only the first 2,000 rows: past them retired rows may be stored though none was counted.
+    const retiredStored = !statsFailed && (retiredCount > 0 || stats?.capped === true);
     const busy = isDeleting || isUpdating || isPinning;
     const relativeTime = (timestamp: number) => formatRelativeTime(timestamp, t);
 
@@ -259,13 +286,36 @@ const MemorySettings: FC = () => {
             {/* Outside the enabled block: with memory off the import offers to turn it on first, and what is stored can still be cleared. */}
             <div className="border-border/50 flex flex-wrap items-center gap-2 border-t py-3">
                 <MemoryImportDialog memoryEnabled={memoryEnabled} onEnableMemory={handleEnableMemory} onImported={refresh} />
-                <ClearAllDialog
-                    busy={isClearingAll}
-                    clearable={clearable}
-                    countKnown={!statsFailed}
-                    learningResumes={memoryEnabled}
+                <ConfirmDeleteDialog
+                    busy={isClearingAll || isErasingRetired}
+                    confirmLabel={t`Delete All`}
+                    description={
+                        <>
+                            {/* With no count read, the confirmation names none. */}
+                            {statsFailed
+                                ? t`This will permanently delete all memories and their daily digests.`
+                                : t`This will permanently delete all ${clearable.total} memories and their daily digests.`}
+                            {/* With memory off, clearing turns nothing on. */}
+                            {memoryEnabled && <> {t`The AI will start learning fresh from your next conversation.`}</>}
+                        </>
+                    }
                     onConfirm={() => clearAll({})}
+                    title={t`Clear all memories?`}
+                    triggerLabel={t`Clear All Memories`}
                     visible={somethingStored}
+                />
+                <ConfirmDeleteDialog
+                    busy={isClearingAll || isErasingRetired}
+                    confirmLabel={t`Erase`}
+                    description={
+                        retiredCount > 0
+                            ? t`This will permanently delete ${retired.total} retired memories, including ones the retired list doesn't show, such as facts a deleted summary replaced. Your current memories stay. Daily digests that drew on them lose their summary, and so may older digests.`
+                            : t`This will permanently delete all retired memories, including ones the retired list doesn't show, such as facts a deleted summary replaced. Your current memories stay. Daily digests that drew on them lose their summary, and so may older digests.`
+                    }
+                    onConfirm={() => eraseRetired({})}
+                    title={t`Erase retired memories?`}
+                    triggerLabel={t`Erase Retired Memories`}
+                    visible={retiredStored}
                 />
                 {/* A server error shows as one, never as an empty state. */}
                 {statsFailed && (

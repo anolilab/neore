@@ -43,6 +43,17 @@ How a memory stops being current, and how the person brings it back (`backend/lu
   listed (its chain ends at a deleted memory); a new Clear all removes it. "Try again" is a new press with a new
   cutoff, like pressing Clear all again: it removes what is there then. A vector delete that fails is recorded for a
   retry in its write, as for any delete.
+- Erase retired memories (`eraseRetiredMemories`, an action) removes every retired row of the user, the rows the list
+  hides included: before sources pointed at their summary, a compression retired each source by pointing it at itself,
+  so deleting such a summary never reaches its sources, and no stored link tells which summary of a run a source fed.
+  It walks the rows as Clear all does (`clearMemoriesBatch` with `retiredOnly`, 200 rows a write, the same write and
+  time limits), and each retired row goes through `deleteMemoryRows`: its vector, its older versions and its digest
+  entries by `digestAfterRemoval`, so a digest that drew on one loses its summary, as does any digest saved without
+  `sourceIds`. Current memories and the other digests stay. One pass to the end is done: a retired row never moves in
+  the walk's order (only an edit changes a type, and settings edits current rows only). Stopped early, it returns
+  `cursor`, and "Try again" goes on from there, since the rows before it stay. Settings offers it, with a confirmation
+  that names the count, while `getMemoryStats.retired` (which counts hidden rows too) is above zero, or the count is
+  `capped` (the confirmation then names no count).
 - Clear all is offered whenever anything is stored, with memory on or off: a memory, a retired row
   (`getMemoryStats.retired`, so a secret-only retired row can always be removed) or a digest (`hasDigests`). The stats
   are read with memory off too. A failed stats read is shown as an error with "Try again", never as nothing stored:

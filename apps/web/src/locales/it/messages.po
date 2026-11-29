@@ -13326,6 +13326,22 @@ msgstr "Grana epica da pellicola, grande scala"
 msgid "equals"
 msgstr "è uguale a"
 
+#: src/features/settings/components/personalization/memory-settings.tsx:304
+msgid "Erase"
+msgstr "Cancella"
+
+#: src/features/settings/components/personalization/memory-settings.tsx:308
+msgid "Erase Retired Memories"
+msgstr "Cancella i ricordi ritirati"
+
+#: src/features/settings/components/personalization/memory-settings.tsx:307
+msgid "Erase retired memories?"
+msgstr "Cancellare i ricordi ritirati?"
+
+#: src/features/settings/components/personalization/memory-settings.tsx:229
+msgid "Erased {count} retired memories"
+msgstr "{count} ricordi ritirati cancellati"
+
 #: src/features/chat/thread/composer-draw-dialog.tsx:284
 msgid "Eraser"
 msgstr "Gomma"
@@ -14372,6 +14388,11 @@ msgstr "Impossibile attivare i modelli per provider"
 #: src/features/chat/header/temporary-chat-dropdown.tsx:169
 msgid "Failed to enable temporary mode"
 msgstr "Impossibile attivare la modalità temporanea"
+
+#: src/features/settings/components/personalization/memory-settings.tsx:221
+#: src/features/settings/components/personalization/memory-settings.tsx:234
+msgid "Failed to erase retired memories"
+msgstr "Impossibile cancellare i ricordi ritirati"
 
 #: src/features/chat/header/thread-download-button.tsx:93
 msgid "Failed to export"
@@ -37267,6 +37288,11 @@ msgstr "Verrà creata una nuova versione con questo contenuto"
 msgid "This will permanently delete {0} anonymous user accounts and all their data. This action cannot be undone."
 msgstr "Verranno eliminati definitivamente {0} account di utenti anonimi e tutti i loro dati. Questa azione non può essere annullata."
 
+#. placeholder {0}: retired.total
+#: src/features/settings/components/personalization/memory-settings.tsx:312
+msgid "This will permanently delete {0} retired memories, including ones the retired list doesn't show, such as facts a deleted summary replaced. Your current memories stay. Daily digests that drew on them lose their summary, and so may older digests."
+msgstr "Verranno eliminati definitivamente {0} ricordi ritirati, compresi quelli che l’elenco dei ritirati non mostra, come i fatti sostituiti da un riepilogo eliminato. I tuoi ricordi attuali restano. I riepiloghi giornalieri basati su di essi perdono il loro testo, e forse anche quelli più vecchi."
+
 #. placeholder {0}: clearable.total
 #: src/features/settings/components/personalization/memory-settings.tsx:112
 msgid "This will permanently delete all {0} memories and their daily digests."
@@ -37280,6 +37306,10 @@ msgstr "Verranno eliminati definitivamente tutti i {0} ricordi e i relativi riep
 #: src/features/settings/components/personalization/memory-settings.tsx:113
 msgid "This will permanently delete all memories and their daily digests."
 msgstr "Verranno eliminati definitivamente tutti i ricordi e i relativi riepiloghi giornalieri."
+
+#: src/features/settings/components/personalization/memory-settings.tsx:313
+msgid "This will permanently delete all retired memories, including ones the retired list doesn't show, such as facts a deleted summary replaced. Your current memories stay. Daily digests that drew on them lose their summary, and so may older digests."
+msgstr "Verranno eliminati definitivamente tutti i ricordi ritirati, compresi quelli che l’elenco dei ritirati non mostra, come i fatti sostituiti da un riepilogo eliminato. I tuoi ricordi attuali restano. I riepiloghi giornalieri basati su di essi perdono il loro testo, e forse anche quelli più vecchi."
 
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx:1328
 msgid "This will permanently delete the project and all associated threads. This action cannot be undone."

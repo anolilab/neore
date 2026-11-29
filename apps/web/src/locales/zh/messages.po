@@ -13326,6 +13326,22 @@ msgstr "史诗般的胶片颗粒，宏大场面"
 msgid "equals"
 msgstr "等于"
 
+#: src/features/settings/components/personalization/memory-settings.tsx:304
+msgid "Erase"
+msgstr "清除"
+
+#: src/features/settings/components/personalization/memory-settings.tsx:308
+msgid "Erase Retired Memories"
+msgstr "清除已停用的记忆"
+
+#: src/features/settings/components/personalization/memory-settings.tsx:307
+msgid "Erase retired memories?"
+msgstr "清除已停用的记忆？"
+
+#: src/features/settings/components/personalization/memory-settings.tsx:229
+msgid "Erased {count} retired memories"
+msgstr "已清除 {count} 条已停用的记忆"
+
 #: src/features/chat/thread/composer-draw-dialog.tsx:284
 msgid "Eraser"
 msgstr "橡皮擦"
@@ -14372,6 +14388,11 @@ msgstr "按提供商启用模型失败"
 #: src/features/chat/header/temporary-chat-dropdown.tsx:169
 msgid "Failed to enable temporary mode"
 msgstr "启用临时模式失败"
+
+#: src/features/settings/components/personalization/memory-settings.tsx:221
+#: src/features/settings/components/personalization/memory-settings.tsx:234
+msgid "Failed to erase retired memories"
+msgstr "清除已停用的记忆失败"
 
 #: src/features/chat/header/thread-download-button.tsx:93
 msgid "Failed to export"
@@ -37267,6 +37288,11 @@ msgstr "这将使用此内容创建一个新版本"
 msgid "This will permanently delete {0} anonymous user accounts and all their data. This action cannot be undone."
 msgstr "这将永久删除 {0} 个匿名用户账号及其所有数据。此操作无法撤销。"
 
+#. placeholder {0}: retired.total
+#: src/features/settings/components/personalization/memory-settings.tsx:312
+msgid "This will permanently delete {0} retired memories, including ones the retired list doesn't show, such as facts a deleted summary replaced. Your current memories stay. Daily digests that drew on them lose their summary, and so may older digests."
+msgstr "这将永久删除 {0} 条已停用的记忆，包括停用列表中不显示的记忆，例如被已删除的摘要取代的事实。你当前的记忆会保留。基于它们写成的每日摘要将失去摘要文本，较早的摘要也可能如此。"
+
 #. placeholder {0}: clearable.total
 #: src/features/settings/components/personalization/memory-settings.tsx:112
 msgid "This will permanently delete all {0} memories and their daily digests."
@@ -37280,6 +37306,10 @@ msgstr "这将永久删除全部 {0} 条记忆及其每日摘要。"
 #: src/features/settings/components/personalization/memory-settings.tsx:113
 msgid "This will permanently delete all memories and their daily digests."
 msgstr "这将永久删除全部记忆及其每日摘要。"
+
+#: src/features/settings/components/personalization/memory-settings.tsx:313
+msgid "This will permanently delete all retired memories, including ones the retired list doesn't show, such as facts a deleted summary replaced. Your current memories stay. Daily digests that drew on them lose their summary, and so may older digests."
+msgstr "这将永久删除所有已停用的记忆，包括停用列表中不显示的记忆，例如被已删除的摘要取代的事实。你当前的记忆会保留。基于它们写成的每日摘要将失去摘要文本，较早的摘要也可能如此。"
 
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx:1328
 msgid "This will permanently delete the project and all associated threads. This action cannot be undone."
