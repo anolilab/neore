@@ -703,7 +703,7 @@ msgid "{0} lines"
 msgstr "{0} linhas"
 
 #. placeholder {0}: stats.total
-#: src/features/settings/components/personalization/memory-settings.tsx:290
+#: src/features/settings/components/personalization/memory-settings.tsx:297
 msgid "{0} memories"
 msgstr "{0} memórias"
 
@@ -795,7 +795,7 @@ msgid "{0} on {1}, in {2}"
 msgstr "{0} em {1}, em {2}"
 
 #. placeholder {0}: stats.pinned
-#: src/features/settings/components/personalization/memory-settings.tsx:291
+#: src/features/settings/components/personalization/memory-settings.tsx:298
 msgid "{0} pinned"
 msgstr "{0} fixadas"
 
@@ -3569,7 +3569,7 @@ msgid "All"
 msgstr "Todos"
 
 #. placeholder {0}: memories.length
-#: src/features/settings/components/personalization/memory-settings.tsx:312
+#: src/features/settings/components/personalization/memory-settings.tsx:319
 msgid "All ({0})"
 msgstr "Todas ({0})"
 
@@ -15521,7 +15521,7 @@ msgstr "Filtrar por tipo"
 msgid "Filter condition"
 msgstr "Condição do filtro"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:298
+#: src/features/settings/components/personalization/memory-settings.tsx:305
 msgid "Filter memories by type"
 msgstr "Filtrar memórias por tipo"
 
@@ -21519,7 +21519,7 @@ msgid "memories"
 msgstr "memórias"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx:31
-#: src/features/settings/components/personalization/memory-settings.tsx:324
+#: src/features/settings/components/personalization/memory-settings.tsx:331
 msgid "Memories"
 msgstr "Memórias"
 
@@ -21558,7 +21558,7 @@ msgstr "Memória — o que o agente guarda entre chats"
 msgid "Memory brought back."
 msgstr "Memória recuperada."
 
-#: src/features/settings/components/personalization/memory-settings.tsx:266
+#: src/features/settings/components/personalization/memory-settings.tsx:273
 msgid "Memory counts could not be loaded."
 msgstr "Não foi possível carregar o número de memórias."
 
@@ -23744,11 +23744,11 @@ msgstr "Nenhum servidor MCP configurado. Adicione um servidor para ampliar os re
 msgid "No members in this team yet"
 msgstr "Ainda não há membros nesta equipe"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:340
+#: src/features/settings/components/personalization/memory-settings.tsx:347
 msgid "No memories of this type."
 msgstr "Nenhuma memória deste tipo."
 
-#: src/features/settings/components/personalization/memory-settings.tsx:341
+#: src/features/settings/components/personalization/memory-settings.tsx:348
 msgid "No memories yet. The AI will start learning from your conversations automatically."
 msgstr "Nenhuma memória ainda. A IA vai começar a aprender com suas conversas automaticamente."
 
@@ -38140,7 +38140,7 @@ msgstr "Tente ajustar os termos da pesquisa."
 #: src/features/settings/components/chat/default-models-settings.tsx:467
 #: src/features/settings/components/personalization/memory-file-import.tsx:473
 #: src/features/settings/components/personalization/memory-settings.tsx:214
-#: src/features/settings/components/personalization/memory-settings.tsx:268
+#: src/features/settings/components/personalization/memory-settings.tsx:275
 #: src/features/settings/components/personalization/retired-memories.tsx:160
 #: src/features/tasks/components/task-form-dialog.tsx:459
 #: src/features/vault/components/site-logins.tsx:480

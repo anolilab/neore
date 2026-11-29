@@ -703,7 +703,7 @@ msgid "{0} lines"
 msgstr "{0} 行"
 
 #. placeholder {0}: stats.total
-#: src/features/settings/components/personalization/memory-settings.tsx:290
+#: src/features/settings/components/personalization/memory-settings.tsx:297
 msgid "{0} memories"
 msgstr "{0} 条记忆"
 
@@ -795,7 +795,7 @@ msgid "{0} on {1}, in {2}"
 msgstr "{0}，位于 {1}，目录 {2}"
 
 #. placeholder {0}: stats.pinned
-#: src/features/settings/components/personalization/memory-settings.tsx:291
+#: src/features/settings/components/personalization/memory-settings.tsx:298
 msgid "{0} pinned"
 msgstr "{0} 条已置顶"
 
@@ -3569,7 +3569,7 @@ msgid "All"
 msgstr "全部"
 
 #. placeholder {0}: memories.length
-#: src/features/settings/components/personalization/memory-settings.tsx:312
+#: src/features/settings/components/personalization/memory-settings.tsx:319
 msgid "All ({0})"
 msgstr "全部（{0}）"
 
@@ -15521,7 +15521,7 @@ msgstr "按类型筛选"
 msgid "Filter condition"
 msgstr "筛选条件"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:298
+#: src/features/settings/components/personalization/memory-settings.tsx:305
 msgid "Filter memories by type"
 msgstr "按类型筛选记忆"
 
@@ -21519,7 +21519,7 @@ msgid "memories"
 msgstr "记忆"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx:31
-#: src/features/settings/components/personalization/memory-settings.tsx:324
+#: src/features/settings/components/personalization/memory-settings.tsx:331
 msgid "Memories"
 msgstr "记忆"
 
@@ -21558,7 +21558,7 @@ msgstr "记忆——智能体跨聊天保留的内容"
 msgid "Memory brought back."
 msgstr "记忆已恢复。"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:266
+#: src/features/settings/components/personalization/memory-settings.tsx:273
 msgid "Memory counts could not be loaded."
 msgstr "无法加载记忆数量。"
 
@@ -23744,11 +23744,11 @@ msgstr "未配置 MCP 服务器。添加服务器以扩展 AI 能力。"
 msgid "No members in this team yet"
 msgstr "此团队还没有成员"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:340
+#: src/features/settings/components/personalization/memory-settings.tsx:347
 msgid "No memories of this type."
 msgstr "没有此类型的记忆。"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:341
+#: src/features/settings/components/personalization/memory-settings.tsx:348
 msgid "No memories yet. The AI will start learning from your conversations automatically."
 msgstr "还没有记忆。AI 会自动从你的对话中开始学习。"
 
@@ -38140,7 +38140,7 @@ msgstr "尝试调整搜索词。"
 #: src/features/settings/components/chat/default-models-settings.tsx:467
 #: src/features/settings/components/personalization/memory-file-import.tsx:473
 #: src/features/settings/components/personalization/memory-settings.tsx:214
-#: src/features/settings/components/personalization/memory-settings.tsx:268
+#: src/features/settings/components/personalization/memory-settings.tsx:275
 #: src/features/settings/components/personalization/retired-memories.tsx:160
 #: src/features/tasks/components/task-form-dialog.tsx:459
 #: src/features/vault/components/site-logins.tsx:480

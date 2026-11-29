@@ -253,6 +253,25 @@ describe("MemorySettings with memory off", () => {
         expect(screen.queryByRole("button", { name: "Delete All" })).toBeNull();
     });
 
+    it("reads the counts again when the page opens, so a count cached before memories were added elsewhere is not shown", async () => {
+        // A client that keeps every answer fresh, as a cached zero from an earlier visit would be.
+        const client = new QueryClient({ defaultOptions: { mutations: { retry: false }, queries: { retry: false, staleTime: Infinity } } });
+
+        client.setQueryData(["stats"], { ...harness.stats });
+        // Memories were added since, in another tab or by the AI.
+        harness.stats = { ...harness.stats, retired: 2 };
+
+        render(
+            <QueryClientProvider client={client}>
+                <MemorySettings />
+            </QueryClientProvider>,
+        );
+
+        fireEvent.click(await screen.findByRole("button", { name: "Clear All Memories" }));
+
+        expect(await screen.findByText(TWO_MEMORIES_CONFIRMATION)).toBeTruthy();
+    });
+
     it("offers no Clear all when nothing is stored", async () => {
         renderSettings();
 

@@ -703,7 +703,7 @@ msgid "{0} lines"
 msgstr "{0} 行"
 
 #. placeholder {0}: stats.total
-#: src/features/settings/components/personalization/memory-settings.tsx:290
+#: src/features/settings/components/personalization/memory-settings.tsx:297
 msgid "{0} memories"
 msgstr "{0} 件のメモリ"
 
@@ -795,7 +795,7 @@ msgid "{0} on {1}, in {2}"
 msgstr "{2} の {1} 上の {0}"
 
 #. placeholder {0}: stats.pinned
-#: src/features/settings/components/personalization/memory-settings.tsx:291
+#: src/features/settings/components/personalization/memory-settings.tsx:298
 msgid "{0} pinned"
 msgstr "ピン留め {0} 件"
 
@@ -3569,7 +3569,7 @@ msgid "All"
 msgstr "すべて"
 
 #. placeholder {0}: memories.length
-#: src/features/settings/components/personalization/memory-settings.tsx:312
+#: src/features/settings/components/personalization/memory-settings.tsx:319
 msgid "All ({0})"
 msgstr "すべて（{0}）"
 
@@ -15521,7 +15521,7 @@ msgstr "種類で絞り込み"
 msgid "Filter condition"
 msgstr "フィルター条件"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:298
+#: src/features/settings/components/personalization/memory-settings.tsx:305
 msgid "Filter memories by type"
 msgstr "種類でメモリを絞り込み"
 
@@ -21519,7 +21519,7 @@ msgid "memories"
 msgstr "メモリ"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx:31
-#: src/features/settings/components/personalization/memory-settings.tsx:324
+#: src/features/settings/components/personalization/memory-settings.tsx:331
 msgid "Memories"
 msgstr "メモリ"
 
@@ -21558,7 +21558,7 @@ msgstr "メモリ — エージェントがチャットをまたいで保持す�
 msgid "Memory brought back."
 msgstr "メモリを元に戻しました。"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:266
+#: src/features/settings/components/personalization/memory-settings.tsx:273
 msgid "Memory counts could not be loaded."
 msgstr "メモリの件数を読み込めませんでした。"
 
@@ -23744,11 +23744,11 @@ msgstr "MCP サーバーが設定されていません。サーバーを追加�
 msgid "No members in this team yet"
 msgstr "このチームにはまだメンバーがいません"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:340
+#: src/features/settings/components/personalization/memory-settings.tsx:347
 msgid "No memories of this type."
 msgstr "この種類のメモリはありません。"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:341
+#: src/features/settings/components/personalization/memory-settings.tsx:348
 msgid "No memories yet. The AI will start learning from your conversations automatically."
 msgstr "メモリはまだありません。AI は会話から自動的に学習を始めます。"
 
@@ -38140,7 +38140,7 @@ msgstr "検索キーワードを変えてみてください。"
 #: src/features/settings/components/chat/default-models-settings.tsx:467
 #: src/features/settings/components/personalization/memory-file-import.tsx:473
 #: src/features/settings/components/personalization/memory-settings.tsx:214
-#: src/features/settings/components/personalization/memory-settings.tsx:268
+#: src/features/settings/components/personalization/memory-settings.tsx:275
 #: src/features/settings/components/personalization/retired-memories.tsx:160
 #: src/features/tasks/components/task-form-dialog.tsx:459
 #: src/features/vault/components/site-logins.tsx:480

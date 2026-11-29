@@ -479,7 +479,10 @@ describe("bringBackMemory", () => {
 
             // Every other row reads as it did, none added or deleted; the one brought back is active again.
             expect(others(after)).toStrictEqual(others(before));
-            expect(after.find((row) => row._id === id)?.supersededBy).toBeUndefined();
+            const restored = after.find((row) => row._id === id);
+
+            expect(restored).toBeDefined();
+            expect(restored?.supersededBy).toBeUndefined();
         }
 
         const newer = await rowOf(lisbon);
