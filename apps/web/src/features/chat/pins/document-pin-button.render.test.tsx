@@ -7,10 +7,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import DocumentPinButton from "./document-pin-button";
 
+type MutationOptions = { name: string; onSuccess?: () => Promise<void> };
+
 const state = vi.hoisted(() => {
     return {
         create: vi.fn(),
-        pins: [] as { _id: string; documentId?: string; kind?: string }[],
+        invalidate: vi.fn(),
+        isPending: false,
+        mutations: {} as Record<string, { onSuccess?: () => Promise<void> } | undefined>,
+        pinId: null as string | null | undefined,
         remove: vi.fn(),
     };
 });
@@ -29,11 +34,16 @@ vi.mock("@lingui/react/macro", () => {
 vi.mock("@tanstack/react-query", () => {
     return {
         skipToken: Symbol("skipToken"),
-        useMutation: (options: { name: string }) => {
-            return { isPending: false, mutate: options.name === "createDocumentPin" ? state.create : state.remove };
+        useMutation: (options: MutationOptions) => {
+            state.mutations[options.name] = options;
+
+            return { isPending: state.isPending, mutate: options.name === "createDocumentPin" ? state.create : state.remove };
         },
         useQuery: () => {
-            return { data: state.pins };
+            return { data: state.pinId };
+        },
+        useQueryClient: () => {
+            return { invalidateQueries: state.invalidate };
         },
     };
 });
@@ -46,16 +56,17 @@ vi.mock("@/lib/lunora/crpc", () => {
                     pins: {
                         functions: {
                             createDocumentPin: {
-                                mutationOptions: () => {
-                                    return { name: "createDocumentPin" };
+                                mutationOptions: (options: { onSuccess?: () => Promise<void> }) => {
+                                    return { ...options, name: "createDocumentPin" };
                                 },
                             },
                             deletePin: {
-                                mutationOptions: () => {
-                                    return { name: "deletePin" };
+                                mutationOptions: (options: { onSuccess?: () => Promise<void> }) => {
+                                    return { ...options, name: "deletePin" };
                                 },
                             },
-                            getThreadPins: {
+                            getDocumentPin: {
+                                queryKey: (args: { documentId: string; threadId: string }) => ["getDocumentPin", args],
                                 queryOptions: () => {
                                     return {};
                                 },
@@ -105,8 +116,11 @@ const renderButton = (props: Partial<{ documentKind: string; isStreaming: boolea
 
 beforeEach(() => {
     state.create.mockClear();
+    state.invalidate.mockClear();
     state.remove.mockClear();
-    state.pins = [];
+    state.isPending = false;
+    state.mutations = {};
+    state.pinId = null;
 });
 
 describe("DocumentPinButton", () => {
@@ -148,7 +162,7 @@ describe("DocumentPinButton", () => {
     });
 
     it("unpins a pinned document by its pin id, and shows it as pressed", () => {
-        state.pins = [{ _id: "p-1", documentId: "d-1", kind: "document" }];
+        state.pinId = "p-1";
         renderButton();
 
         const button = screen.getByRole("button", { name: UNPIN_LABEL });
@@ -161,21 +175,42 @@ describe("DocumentPinButton", () => {
         expect(state.create).not.toHaveBeenCalled();
     });
 
-    it("does not treat a pin of another document as this one", () => {
-        state.pins = [{ _id: "p-2", documentId: "d-9", kind: "document" }];
+    it("waits for the lookup before it can be pressed, so a pinned document is not pinned again", () => {
+        state.pinId = undefined;
         renderButton();
 
-        expect(screen.getByRole("button", { name: PIN_LABEL }).getAttribute("aria-pressed")).toBe("false");
+        const button = screen.getByRole("button", { name: PIN_LABEL });
+
+        expect(button.hasAttribute("disabled")).toBe(true);
+
+        fireEvent.click(button);
+
+        expect(state.create).not.toHaveBeenCalled();
+    });
+
+    it("stays disabled while a pin or unpin is in flight", () => {
+        state.isPending = true;
+        renderButton();
+
+        expect(screen.getByRole("button", { name: PIN_LABEL }).hasAttribute("disabled")).toBe(true);
+    });
+
+    it.each(["createDocumentPin", "deletePin"])("reads the document's pin again after %s succeeds", async (name) => {
+        renderButton();
+
+        await state.mutations[name]?.onSuccess?.();
+
+        expect(state.invalidate).toHaveBeenCalledWith({ queryKey: ["getDocumentPin", { documentId: "d-1", threadId: "t-1" }] });
     });
 
     it("shows a pinned document in the active style, and an unpinned one in the plain style", () => {
-        state.pins = [{ _id: "p-1", documentId: "d-1", kind: "document" }];
+        state.pinId = "p-1";
         const { unmount } = renderButton();
 
         expect(screen.getByRole("button", { name: UNPIN_LABEL }).dataset.variant).toBe("secondary");
 
         unmount();
-        state.pins = [];
+        state.pinId = null;
         renderButton();
 
         expect(screen.getByRole("button", { name: PIN_LABEL }).dataset.variant).toBe("ghost");
