@@ -1,0 +1,263 @@
+"use client";
+
+import { useLingui } from "@lingui/react/macro";
+import { api } from "@neore/backend/api";
+import type { Id } from "@neore/backend/dataModel";
+import { Button } from "@neore/ui/components/button";
+import { Checkbox } from "@neore/ui/components/checkbox";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "@neore/ui/components/dialog";
+import { Label } from "@neore/ui/components/label";
+import { RadioGroup, RadioGroupItem } from "@neore/ui/components/radio-group";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import type { FC } from "react";
+import { useId, useState } from "react";
+import { toast } from "sonner";
+
+import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
+import type { ListedSkill } from "@/features/skills/components/skill-item";
+import useTaskProjects from "@/features/tasks/hooks/use-task-projects";
+import { useAction, useCRPC } from "@/lib/lunora/crpc";
+
+/** A bot's skill set as stored (`bots/skill-selection.ts`); absent = the user's enabled skills. */
+export interface BotSkillSelection {
+    exclude: Id<"skills">[];
+    include: Id<"skills">[];
+    mode: "only" | "shared";
+}
+
+export interface BotSkillsTarget {
+    _id: string;
+    homeProjectId?: Id<"projects">;
+    name: string;
+    skillSelection?: BotSkillSelection;
+}
+
+/** The Select's value for "no home project": a project id is never empty. */
+const NO_PROJECT = "";
+
+/** Runs the save, kept out of the component, whose compiler skips a try with conditionals. */
+const runSave = async (save: () => Promise<unknown>): Promise<boolean> => {
+    try {
+        await save();
+
+        return true;
+    } catch {
+        return false;
+    }
+};
+
+/** The stored form of a pick: shared mode with no list is the default, stored as none. */
+const storedSelection = (selection: BotSkillSelection): BotSkillSelection | null =>
+    selection.mode === "shared" && selection.include.length === 0 && selection.exclude.length === 0 ? null : selection;
+
+interface BotSkillsDialogProps {
+    bot: BotSkillsTarget | null;
+    onClose: () => void;
+    /** Refreshed after a save, so the bot row shows the stored set. */
+    onSaved: () => Promise<void>;
+}
+
+const BotSkillsForm: FC<{ bot: BotSkillsTarget; onClose: () => void; onSaved: () => Promise<void> }> = ({ bot, onClose, onSaved }) => {
+    const { t } = useLingui();
+    const crpc = useCRPC();
+    const modeLabelId = useId();
+    const sharedId = useId();
+    const onlyId = useId();
+    const includeLabelId = useId();
+    const excludeLabelId = useId();
+    const projectId = useId();
+    const getSkills = useAction(api.skills.functions.getSkills);
+    const { data: session } = useAuthSession();
+    const updateMutation = useMutation(crpc.bots.functions.updateBot.mutationOptions());
+    const [selection, setSelection] = useState<BotSkillSelection>(bot.skillSelection ?? { exclude: [], include: [], mode: "shared" });
+    const [homeProject, setHomeProject] = useState<string>(bot.homeProjectId ?? NO_PROJECT);
+    const {
+        data: skills,
+        isError,
+        isPending,
+    } = useQuery({
+        // The listing adds each skill's state for this user (`skills/functions.ts#calculateSkills`), as the skills page reads it.
+        queryFn: async (): Promise<ListedSkill[]> => await getSkills({ sortBy: "alphabetical" }),
+        queryKey: ["bot-skills-dialog", "skills"],
+        staleTime: 60_000,
+    });
+    const projectList = useTaskProjects(bot.homeProjectId ?? "");
+    const projects = [...new Map([...projectList.readableProjects, ...projectList.projects].map((project) => [project._id, project])).values()];
+    // A skill the user has added: their own, an installed one, or a shared one they turned on. Only those can join a bot's set.
+    const added = (skills ?? []).filter((skill) => skill.enabled || skill.isInstalled || skill.userId === session?.user.id);
+    const enabled = added.filter((skill) => skill.enabled && !selection.include.includes(skill._id));
+
+    const toggle = (list: "exclude" | "include", skillId: Id<"skills">, checked: boolean) => {
+        const next = checked ? [...selection[list], skillId] : selection[list].filter((id) => id !== skillId);
+
+        setSelection({
+            ...selection,
+            [list]: next,
+            // An included skill is never also excluded.
+            ...(list === "include" && checked && { exclude: selection.exclude.filter((id) => id !== skillId) }),
+        });
+    };
+
+    const handleSave = async () => {
+        const skillsChanged = JSON.stringify(storedSelection(selection)) !== JSON.stringify(bot.skillSelection ?? null);
+        const projectChanged = homeProject !== (bot.homeProjectId ?? NO_PROJECT);
+
+        if (!skillsChanged && !projectChanged) {
+            onClose();
+
+            return;
+        }
+
+        const saved = await runSave(
+            async () =>
+                await updateMutation.mutateAsync({
+                    botId: bot._id as Id<"bots">,
+                    patch: {
+                        ...(skillsChanged && { skillSelection: storedSelection(selection) }),
+                        ...(projectChanged && { homeProjectId: homeProject === NO_PROJECT ? null : (homeProject as Id<"projects">) }),
+                    },
+                }),
+        );
+
+        if (!saved) {
+            toast.error(t`Could not save the bot's skills and home project.`);
+
+            return;
+        }
+
+        await onSaved();
+        toast.success(t`The bot's skills and home project were saved`);
+        onClose();
+    };
+
+    const skillList = (list: "exclude" | "include", offered: typeof added, labelId: string) => (
+        <div aria-labelledby={labelId} className="max-h-56 space-y-2 overflow-y-auto" role="group">
+            {offered.map((skill) => {
+                const id = `${labelId}-${skill._id}`;
+
+                return (
+                    <div className="flex items-center gap-2" key={skill._id}>
+                        <Checkbox
+                            checked={selection[list].includes(skill._id)}
+                            disabled={updateMutation.isPending}
+                            id={id}
+                            onCheckedChange={(checked) => toggle(list, skill._id, checked)}
+                        />
+                        <Label className="font-normal" htmlFor={id}>
+                            {skill.name} <span className="text-muted-foreground">/{skill.slug}</span>
+                        </Label>
+                    </div>
+                );
+            })}
+        </div>
+    );
+
+    return (
+        <>
+            <DialogHeader>
+                <DialogTitle>{t`Skills for ${bot.name}`}</DialogTitle>
+                <DialogDescription>{t`The skills this bot's chats list and can run with a slash command, and the project its new chats start in.`}</DialogDescription>
+            </DialogHeader>
+            <DialogPanel className="space-y-5">
+                <div className="space-y-2">
+                    <Label id={modeLabelId}>{t`Skills`}</Label>
+                    <RadioGroup
+                        aria-labelledby={modeLabelId}
+                        disabled={updateMutation.isPending}
+                        onValueChange={(next: unknown) =>
+                            setSelection({ ...selection, exclude: next === "only" ? [] : selection.exclude, mode: next === "only" ? "only" : "shared" })
+                        }
+                        value={selection.mode}
+                    >
+                        <div className="flex items-center gap-2">
+                            <RadioGroupItem id={sharedId} value="shared" />
+                            <Label htmlFor={sharedId}>{t`Shared skills`}</Label>
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <RadioGroupItem id={onlyId} value="only" />
+                            <Label htmlFor={onlyId}>{t`Only these`}</Label>
+                        </div>
+                    </RadioGroup>
+                </div>
+                {isPending && (
+                    <p className="text-muted-foreground text-sm" role="status">
+                        {t`Loading your skills…`}
+                    </p>
+                )}
+                {isError && (
+                    <p className="text-destructive text-sm" role="alert">
+                        {t`Your skills could not be loaded.`}
+                    </p>
+                )}
+                {skills && added.length === 0 && <p className="text-muted-foreground text-sm">{t`You have no skills yet.`}</p>}
+                {added.length > 0 && (
+                    <div className="space-y-2">
+                        <Label id={includeLabelId}>{selection.mode === "only" ? t`These skills` : t`Also these`}</Label>
+                        {skillList("include", added, includeLabelId)}
+                    </div>
+                )}
+                {selection.mode === "shared" && enabled.length > 0 && (
+                    <div className="space-y-2">
+                        <Label id={excludeLabelId}>{t`Not these`}</Label>
+                        {skillList("exclude", enabled, excludeLabelId)}
+                    </div>
+                )}
+                <div className="space-y-2">
+                    <Label htmlFor={projectId}>{t`Home project`}</Label>
+                    <Select disabled={updateMutation.isPending} onValueChange={(next: string | null) => setHomeProject(next ?? NO_PROJECT)} value={homeProject}>
+                        <SelectTrigger id={projectId}>
+                            <SelectValue>
+                                {(value: string | null) =>
+                                    value === null || value === NO_PROJECT
+                                        ? t`No home project`
+                                        : (projects.find((project) => project._id === value)?.title ?? t`A project you cannot see`)
+                                }
+                            </SelectValue>
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value={NO_PROJECT}>{t`No home project`}</SelectItem>
+                            {projects.map((project) => (
+                                <SelectItem key={project._id} value={project._id}>
+                                    {project.title}
+                                </SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+                    <p className="text-muted-foreground text-xs">{t`A new chat with this bot starts in this project, unless you pick another one.`}</p>
+                </div>
+            </DialogPanel>
+            <DialogFooter>
+                <Button onClick={onClose} type="button" variant="outline">
+                    {t`Cancel`}
+                </Button>
+                <Button disabled={updateMutation.isPending || isPending} onClick={handleSave} type="button">
+                    {updateMutation.isPending ? t`Saving…` : t`Save`}
+                </Button>
+                <p className="sr-only" role="status">
+                    {updateMutation.isPending && t`Saving…`}
+                </p>
+            </DialogFooter>
+        </>
+    );
+};
+
+/**
+ * Which skills a bot's chats list and may run, and the project its new chats start in. "Shared skills" keeps the user's
+ * enabled skills, less "Not these", plus "Also these"; "Only these" keeps just "Also these". A skill can be on for one bot
+ * while it is off in plain chats.
+ */
+const BotSkillsDialog: FC<BotSkillsDialogProps> = ({ bot, onClose, onSaved }) => (
+    <Dialog
+        onOpenChange={(open: boolean) => {
+            if (!open) {
+                onClose();
+            }
+        }}
+        open={bot !== null}
+    >
+        <DialogContent>{bot && <BotSkillsForm bot={bot} key={bot._id} onClose={onClose} onSaved={onSaved} />}</DialogContent>
+    </Dialog>
+);
+
+export default BotSkillsDialog;

@@ -26,6 +26,8 @@ import ChangedByAdminMark from "@/features/admin/components/changed-by-admin-mar
 import { useImpersonating } from "@/features/admin/hooks/use-is-impersonating";
 import { useModalState } from "@/features/layout/hooks/use-ui-state";
 import PromptModelSelector from "@/features/prompts/components/prompt-model-selector";
+import type { BotSkillsTarget } from "@/features/settings/components/chat/bot-skills-dialog";
+import BotSkillsDialog from "@/features/settings/components/chat/bot-skills-dialog";
 import { BotToolSelectionFields, useToolCatalog } from "@/features/settings/components/chat/bot-tool-selection";
 import { useCRPC } from "@/lib/lunora/crpc";
 
@@ -195,6 +197,7 @@ const BotsSettings = () => {
     const [createToolsPending, setCreateToolsPending] = useState(false);
     const [editToolsPending, setEditToolsPending] = useState(false);
     const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string } | null>(null);
+    const [editingSkills, setEditingSkills] = useState<BotSkillsTarget | null>(null);
     // The tools dialog edits a copy: the bot's stored selection changes only once the server took the save.
     // `opened`: the stored pick the copy was made from, sent with the save so a pick saved elsewhere since is never overwritten.
     // `touched`: the person changed the copy or typed into it; `revision` remounts the fields when the copy is replaced.
@@ -478,6 +481,8 @@ const BotsSettings = () => {
                                 {bot.description && <p className="text-muted-foreground truncate text-sm">{bot.description}</p>}
                                 {bot.computerEnabled && <p className="text-muted-foreground text-xs">{t`Has a computer`}</p>}
                                 {bot.toolSelection && <p className="text-muted-foreground text-xs">{t`Custom tools`}</p>}
+                                {bot.skillSelection && <p className="text-muted-foreground text-xs">{t`Custom skills`}</p>}
+                                {bot.homeProjectId && <p className="text-muted-foreground text-xs">{t`Has a home project`}</p>}
                                 {bot.instructionsByImpersonator && (
                                     <ChangedByAdminMark
                                         fieldLabel={t`Name and instructions of ${bot.name}`}
@@ -519,6 +524,16 @@ const BotsSettings = () => {
                                     variant="outline"
                                 >
                                     {t`Tools`}
+                                </Button>
+                                <Button
+                                    aria-label={t`Skills for ${bot.name}`}
+                                    disabled={impersonating}
+                                    onClick={() => setEditingSkills(bot)}
+                                    size="sm"
+                                    type="button"
+                                    variant="outline"
+                                >
+                                    {t`Skills`}
                                 </Button>
                                 <Button onClick={() => handleChat(bot)} size="sm" type="button" variant="outline">
                                     {t`Chat`}
@@ -582,6 +597,12 @@ const BotsSettings = () => {
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
+
+            <BotSkillsDialog
+                bot={editingSkills}
+                onClose={() => setEditingSkills(null)}
+                onSaved={async () => await queryClient.invalidateQueries({ queryKey: botsQuery.queryKey })}
+            />
 
             <ConfirmDialog
                 confirmLabel={t`Delete`}
