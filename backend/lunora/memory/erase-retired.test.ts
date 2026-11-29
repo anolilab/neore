@@ -276,9 +276,10 @@ describe("eraseRetiredMemories", () => {
             }
         });
 
-        const stats = (await asOwner().query(getMemoryStats as never, {} as never)) as { capped: boolean; retired: number };
+        const stats = (await asOwner().query(getMemoryStats as never, {} as never)) as { capped: boolean; retired: number; retiredCapped: boolean };
 
-        expect(stats).toMatchObject({ capped: true, retired: 5 });
+        // The current rows' cap is not the retired count's: 5 is all of them.
+        expect(stats).toMatchObject({ capped: true, retired: 5, retiredCapped: false });
 
         let writes = 0;
         const stopped = await harness.action(

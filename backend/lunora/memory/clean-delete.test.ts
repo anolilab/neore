@@ -773,9 +773,15 @@ describe("clearing all memories", () => {
     it("says the count is capped when the stats read stops at 2,000 rows", async () => {
         await seedHistory(2100);
 
-        const stats = (await asOwner().query(getMemoryStats as never, {} as never)) as { capped: boolean; retired: number; total: number };
+        const stats = (await asOwner().query(getMemoryStats as never, {} as never)) as {
+            capped: boolean;
+            retired: number;
+            retiredCapped: boolean;
+            total: number;
+        };
 
         expect(stats.capped).toBe(true);
+        expect(stats.retiredCapped).toBe(true);
         expect(stats.total + stats.retired).toBe(2000);
     });
 });
