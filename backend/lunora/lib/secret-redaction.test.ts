@@ -397,6 +397,12 @@ describe(redactMultilineSecrets, () => {
         expect(redactMultilineSecrets(block(LABEL, "DB_HOST=localhost"))).toStrictEqual([`${LABEL}${REDACTED}`, "", FACT]);
     });
 
+    it("reads only whitespace as the blank line that ends a value, never a Markdown rule", () => {
+        expect(redactMultilineSecrets(block(`${LABEL}"abc`, "***", "more secret text"))).toStrictEqual([`${LABEL}${REDACTED}`, "", FACT]);
+        // A line of only an invisible character and spaces is blank.
+        expect(redactMultilineSecrets([`${LABEL}"abc`, "more secret text", "\u{200B}  ", FACT])).toStrictEqual([`${LABEL}${REDACTED}`, "\u{200B}  ", FACT]);
+    });
+
     it("takes a value cut by a blank line up to that line, and keeps the lines after it", () => {
         const lines = Array.from({ length: 25 }, (_, index) => `The user line ${String(index)} with no quote`);
 

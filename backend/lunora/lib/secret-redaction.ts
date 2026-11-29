@@ -797,7 +797,11 @@ export const continuingValue = (line: string): ContinuingValue | undefined => {
     return last !== undefined && line.slice(last).trim() === "" ? { empty: true, start: last } : undefined;
 };
 
-const isBlank = (line: string | undefined): boolean => line?.replaceAll(EMPHASIS_AND_INVISIBLE, "").trim() === "";
+/** Invisible format characters: a line of only these and whitespace is blank. */
+const INVISIBLE = /\p{Cf}/gu;
+
+/** Whether a line ends a continuing value: whitespace and invisible characters only. A Markdown rule (`***`) is text. */
+const isBlank = (line: string | undefined): boolean => line?.replaceAll(INVISIBLE, "").trim() === "";
 
 /**
  * The index of the last line a continuing value takes, from `from` on: every line up to the next blank one. No quote
