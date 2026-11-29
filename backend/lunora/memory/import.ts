@@ -8,7 +8,6 @@
  */
 import { generateText, Output } from "ai";
 import { LunoraError, v } from "lunorash/server";
-import z from "zod/v4";
 
 import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
@@ -40,6 +39,7 @@ import {
 import {
     applyImportLabels,
     buildImportLabelPrompt,
+    importLabelSchema,
     IMPORT_LABEL_SYSTEM_PROMPT,
     IMPORTED_CONFIDENCE,
     cleanImportLine,
@@ -64,7 +64,7 @@ import {
 } from "./import-logic";
 import { logRedaction, redactMemoryText } from "./redact";
 import { REFLECTION_LIMITS } from "./reflection-logic";
-import { MEMORY_TYPES, vMemoryType } from "./taxonomy";
+import { vMemoryType } from "./taxonomy";
 
 /**
  * Existing memories the near-match dedup reads (`getActiveMemoriesForUser`: by type, then
@@ -393,13 +393,7 @@ const askImportLabels = async (ctx: ActionCtx, userId: string, lines: ReadonlyAr
         // One short label per kept line, at most `IMPORT_MAX_FACTS` of them.
         maxOutputTokens: LABEL_MAX_OUTPUT_TOKENS,
         model,
-        output: Output.object({
-            schema: z.object({
-                // A repeated or out-of-range line number is dropped by `applyImportLabels`, not a reason to refuse the whole
-                // answer; the output cap bounds the list.
-                keep: z.array(z.object({ line: z.int(), sensitive: z.boolean().optional(), type: z.enum(MEMORY_TYPES) })),
-            }),
-        }),
+        output: Output.object({ schema: importLabelSchema }),
         prompt: buildImportLabelPrompt(lines),
         providerOptions: lowReasoningUtilityOptions(model),
         system: IMPORT_LABEL_SYSTEM_PROMPT,

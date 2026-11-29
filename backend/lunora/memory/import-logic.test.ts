@@ -4,6 +4,7 @@ import { REDACTED } from "../lib/secret-redaction";
 import {
     applyImportLabels,
     buildImportLabelPrompt,
+    importLabelSchema,
     IMPORT_MAX_FACTS,
     importDedupKey,
     looksSensitive,
@@ -253,6 +254,19 @@ describe("a secret in the paste", () => {
         expect(splitImportedText(`${emoji} and ${split}`).lines).toStrictEqual([`${emoji} and DB_PASS\u{200B}WORD=${REDACTED}`]);
     });
 
+    it("counts every line its value takes past the label's line as dropped", () => {
+        expect.assertions(1);
+
+        const label = ["DB_", "PASSWORD="].join("");
+        const block = Array.from({ length: 5 }, (_, index) => `The user line ${String(index)} with no quote`);
+
+        expect(splitImportedText([`The user lives in Lisbon and ${label}"abc`, ...block, "", "The user likes tea"].join("\n"))).toStrictEqual({
+            cut: 0,
+            dropped: 5,
+            lines: [`The user lives in Lisbon and ${label}${REDACTED}`, "The user likes tea"],
+        });
+    });
+
     it("is redacted when emphasis joins a token across the cut to length", () => {
         expect.assertions(1);
 
@@ -284,21 +298,27 @@ describe(applyImportLabels, () => {
 });
 
 describe("a line labelled sensitive", () => {
-    it("is dropped, whichever of its labels says so, and so is one whose label leaves the field out", () => {
+    it("is dropped, whichever of its labels says so", () => {
         expect.assertions(1);
 
         expect(
             applyImportLabels(
-                ["The user is a nurse", "The user has asthma", "The user likes tea", "The user takes a daily pill"],
+                ["The user is a nurse", "The user has asthma", "The user likes tea"],
                 [
                     { line: 1, sensitive: false, type: "identity" },
                     { line: 2, sensitive: true, type: "context" },
                     { line: 3, sensitive: false, type: "preference" },
                     { line: 3, sensitive: true, type: "preference" },
-                    { line: 4, type: "context" },
                 ],
             ),
         ).toStrictEqual([{ memory: "The user is a nurse", type: "identity" }]);
+    });
+
+    it("must be stated: an answer that leaves the field out fails the labelling schema", () => {
+        expect.assertions(2);
+
+        expect(importLabelSchema.safeParse({ keep: [{ line: 1, type: "identity" }] }).success).toBe(false);
+        expect(importLabelSchema.safeParse({ keep: [{ line: 1, sensitive: false, type: "identity" }] }).success).toBe(true);
     });
 });
 

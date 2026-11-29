@@ -328,12 +328,21 @@ describe(factEvidence, () => {
         expect.assertions(2);
 
         expect(
-            ["I have di-abetes", "my a-sthma is back", "I have di\u{2011}abetes", "my can.cer", "dia\u{00B7}betes again", "di-\u{200B}abetes"].map((text) =>
+            ["I have di-abetes", "my a-sthma is back", "I have di\u{2011}abetes", "my di_abetes", "dia\u{00B7}betes again", "di-\u{200B}abetes"].map((text) =>
                 evidenceQuote(text, text),
             ),
         ).toStrictEqual([undefined, undefined, undefined, undefined, undefined, undefined]);
 
-        const ordinary = ["I love anti-aging creams", "I prefer e-mail", "I care about well-being", "a follow-up with co-workers", "state-of-the-art T-shirts"];
+        // A full stop joins no word: a site or a library name keeps its quote.
+        const ordinary = [
+            "I love anti-aging creams",
+            "I prefer e-mail",
+            "I care about well-being",
+            "a follow-up with co-workers",
+            "state-of-the-art T-shirts",
+            "I run https://habit.is",
+            "I build apps in node.js",
+        ];
 
         expect(ordinary.map((text) => evidenceQuote(text, text))).toStrictEqual(ordinary);
     });

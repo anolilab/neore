@@ -105,6 +105,15 @@ describe("memory import procedures", () => {
         await expect(call(saveImportedMemories, { app: "claude", facts: [FACT] })).resolves.toStrictEqual({ added: 1, alreadyKnown: 0, updated: 0 });
     });
 
+    it("fails the preview, never offers an empty one, when the labelling answer does not fit its schema", async () => {
+        expect.assertions(1);
+
+        // What the SDK throws for an answer that leaves out a required field, such as `sensitive`.
+        generateText.mockRejectedValue(new Error("No object generated: response did not match schema."));
+
+        await expect(call(previewMemoryImport, { text: FACT.memory })).rejects.toThrow("did not match schema");
+    });
+
     it("refuses a paste or a fact list past its bound before any model call", async () => {
         expect.assertions(3);
 
@@ -168,7 +177,7 @@ describe("memory import procedures", () => {
             expect(generateText.mock.calls[0]?.[0]).toMatchObject({ system: expect.stringContaining("medical diagnoses") });
         });
 
-        it("drops a file line the labelling model keeps but marks sensitive, or leaves unmarked, and counts both", async () => {
+        it("drops a file line the labelling model keeps but marks sensitive, and counts it", async () => {
             expect.assertions(2);
 
             generateText.mockResolvedValue({
@@ -176,16 +185,13 @@ describe("memory import procedures", () => {
                     keep: [
                         { line: 1, sensitive: true, type: "context" },
                         { line: 2, sensitive: false, type: "preference" },
-                        { line: 3, type: "context" },
                     ],
                 },
             });
 
-            await expect(
-                call(importMemoryFile, { content: "The user takes a daily pill\nThe user likes green tea\nThe user sees a specialist", format: "text" }),
-            ).resolves.toMatchObject({
+            await expect(call(importMemoryFile, { content: "The user takes a daily pill\nThe user likes green tea", format: "text" })).resolves.toMatchObject({
                 imported: 1,
-                invalid: 2,
+                invalid: 1,
             });
             await expect(stored()).resolves.toStrictEqual(["The user likes green tea"]);
         });
