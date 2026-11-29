@@ -70,6 +70,18 @@ export const endStartingSession = async (ctx: MutationCtx, deviceId: Id<"devices
 
     await endSessionRow(ctx, session, now);
 
+    // A fork whose agent never opened holds none of the source's conversation, so its chat is not a branch of it, as one whose agent
+    // reported it did not fork (`settleForkFallback`). Only here, not in `endSessionRow`: a deleted fork keeps its link for a restore.
+    if (session.awaitingForkResult === true) {
+        const { page: links } = await ctx.db.threadRelationships.findMany({ where: { threadId: session.threadId } });
+
+        for (const link of links) {
+            if (link.branchType === "branch") {
+                await ctx.db.delete("threadRelationships", link._id);
+            }
+        }
+    }
+
     // A session that was to load its saved one never did: the divider that asked is no longer a resumed session.
     if (session.nativeSessionId !== undefined) {
         await markReattachFailed(ctx, session.threadId, "load_failed");

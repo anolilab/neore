@@ -86,7 +86,7 @@ const agentProjects = await import("../agent/projects");
 const projectsGdpr = await import("../projects/gdpr");
 const projectRunner = await import("./lib/project-runner");
 const { signDevicePayload } = await import("../devices/lib/signing");
-const { ACP_CLAIM_LEASE_MS, ACP_CLAIM_WINDOW_MS, DEVICE_CALL_DEADLINE_MS } = await import("../devices/lib/constants");
+const { ACP_CLAIM_LEASE_MS, ACP_CLAIM_WINDOW_MS, DEVICE_CALL_DEADLINE_MS, MAX_OPEN_ACP_CALLS_PER_DEVICE } = await import("../devices/lib/constants");
 const { FORK_CLAIM_TTL_MS } = await import("./lib/constants");
 const { parseAcpOffers } = await import("../devices/lib/manifest");
 const { applyHostEvents, recordOpenedRunner } = await import("./ingest");
@@ -1937,6 +1937,9 @@ describe("forkHostThread", () => {
                     await ctx.db.patch("devices", device.deviceId, { lastSeenAt: Date.now() });
                 });
 
+                // Its agent never held the source's conversation, so the chat is no longer a branch of it.
+                expect(await rows("threadRelationships", { branchType: "branch", threadId: lapsed.threadId })).toHaveLength(0);
+
                 // The chat is not deleted, but its session never opened and cannot: the retry is refused, not sent to an ended chat.
                 await expect(fork(threadId, "lapsed")).rejects.toThrow("did not start");
 
@@ -1963,6 +1966,8 @@ describe("forkHostThread", () => {
                 );
                 expect(await sessionStatusOf(opened.threadId)).toBe("ended");
                 expect(await fork(threadId, "opened")).toEqual({ started: false, threadId: opened.threadId });
+                // An agent that opened and forked keeps its lineage after it is closed.
+                expect(await rows("threadRelationships", { branchType: "branch", threadId: opened.threadId })).toHaveLength(1);
             });
 
             it("lets the source chat take a turn again once the fork was deleted, and a restored fork stays ended", async () => {
@@ -2422,6 +2427,7 @@ describe("forkHostThread", () => {
                     expect.not.objectContaining({ forkSourceThreadId: expect.anything() }),
                 ]);
                 // Not held for a fork: the send gets as far as queueing, where the computer's open-call budget (the three starts still waiting on it) refuses it.
+                expect(await rows("deviceCalls", { status: "pending", toolName: "acp_start" })).toHaveLength(MAX_OPEN_ACP_CALLS_PER_DEVICE);
                 expect(await outcomeOfSend(threadId)).toBe("busy");
             });
 
