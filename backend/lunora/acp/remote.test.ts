@@ -2092,7 +2092,8 @@ describe("forkHostThread", () => {
                     await ctx.db.patch("devices", device.deviceId, { lastSeenAt: Date.now() });
                 });
 
-                expect(await outcomeOfSend(result.threadId)).not.toBe("session_starting");
+                // The wait is over (nothing will answer it), so the chat takes the turn.
+                expect(await outcomeOfSend(result.threadId)).toBe("sent");
             });
 
             it("clears a fork's wait when its agent opened while the chat was deleted, so the restored chat is not held for it", async () => {
@@ -2316,8 +2317,8 @@ describe("forkHostThread", () => {
                 expect(await rows("acpSessions", { threadId: closed.threadId })).toEqual([
                     expect.not.objectContaining({ forkSourceThreadId: expect.anything() }),
                 ]);
-                // Not held for a fork (what the source answers instead is about its own session).
-                expect(await outcomeOfSend(threadId)).not.toBe("session_starting");
+                // Not held for a fork: the send gets as far as queueing, where the computer's open-call budget (the three starts still waiting on it) refuses it.
+                expect(await outcomeOfSend(threadId)).toBe("busy");
             });
 
             it("does not let a fork whose ended session still carries the mark block its source, and clears the mark", async () => {
