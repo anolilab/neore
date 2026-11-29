@@ -1278,6 +1278,11 @@ describe("forkHostThread", () => {
             const result = (await fork(threadId)) as { threadId: string };
             const [older] = await rows("acpSessions", { threadId: result.threadId });
 
+            // The current session is the newest by `_creationTime`, a millisecond clock: let it move past the fork's session first, or the two rows tie and the order is arbitrary.
+            await vi.waitFor(() => {
+                expect(Date.now()).toBeGreaterThan(older?._creationTime as number);
+            });
+
             // A switch opened the next session of the chat while the older one's report was still on its way.
             await run(async (ctx) => {
                 await ctx.db.insert("acpSessions", {
@@ -3786,11 +3791,13 @@ describe("a project remembers its runner", () => {
         expect((changed?.projectRunnerDefaults as Record<string, Row>)[projectId]).toMatchObject({ folderId: "f2", threadAt: 3000, threadId: "thread-a" });
         expect(await settingsHistory()).toBe(historyAfterFirst + 1);
 
+        // The update is the one row with an `oldDoc`: the insert before it can share its millisecond, so `ts` cannot tell them apart.
         const history = await rows("documentHistory", { documentId: changed?._id, tableName: "userSettings" });
-        const [latest] = history.toSorted((a, b) => (b.ts as number) - (a.ts as number));
+        const update = history.find((entry) => entry.oldDoc !== undefined);
 
-        expect(latest?.doc).not.toHaveProperty("projectRunnerDefaults");
-        expect(latest?.oldDoc).not.toHaveProperty("projectRunnerDefaults");
+        expect(update).toBeDefined();
+        expect(update?.doc).not.toHaveProperty("projectRunnerDefaults");
+        expect(update?.oldDoc).not.toHaveProperty("projectRunnerDefaults");
     });
 
     it("offers no default once the computer stops offering that agent and folder", async () => {
