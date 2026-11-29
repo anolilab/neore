@@ -13,7 +13,28 @@ pins every phrasing below with today at 2026-11-27.
 - `from X until/to Y`, `vom X bis Y` and `von X bis Y` over words are one span too, each end read with the question's
   tense. A bare day at one end takes the other end's month and year (`vom 3. bis 10. Dezember`, `from March 3 to 10`);
   an end without a year takes the start's year when the start names one, or the next year when it would fall before
-  the start (`from December 20 to January 5`).
+  the start (`from December 20 to January 5`). Asked of the past, such a range may then move back a year (below).
+
+## The tense, and past questions read back
+
+- The tense is read from a short, explicit list per language, never a general tense detector. Past: `did`, `was`,
+  `were`, `had`, `went`, `ago`, `last`, `saw`, and, with no auxiliary in the two words before (`pastForm`), a regular
+  `-ed` verb after `I`/`we` or `bought`, `happened`, `lived`, `met`; `war`, `waren`, `warst`, `hatte`, `hatten`,
+  `letzte`, `letzten`, `gestern`, and the participles `gemacht`, `gewesen`, `passiert`. `habe` alone is no cue: "was
+  habe ich im Dezember gebucht" asks of a booking ahead. Future words are listed beside them (`future`, `futureForm`);
+  a question with both, or neither, has no tense.
+- A month or day without a year asked of the past is the latest one that has started (`dateSpanOf`). On top of that,
+  a past question reads a time without a year one year back (`pastReading`) when its plain reading:
+  - lies wholly after today: a part of a month still ahead ("what did I do the last week of November" asked on
+    2026-11-20 is 2025-11-24 to 2025-11-30; "was war Ende November" on 2026-11-15 is 2025-11-21 to 2025-11-30), or
+  - is a range from this year into the next: "what did I do from November to February" and "from November 20 until
+    January 5" asked on 2026-11-27 are last winter, 2025-11-01 to 2026-02-28 and 2025-11-20 to 2026-01-05. However
+    early it starts: "from March to February" is 2025-03-01 to 2026-02-28.
+- What keeps this year: a month in progress ("what did I do in November" on 2026-11-27 is this month so far), a part
+  already begun ("Anfang November", "Ende November" on 2026-11-25), a range within this year ("from November 20 until
+  December 5"), and every future or neutral question ("what's planned from November to February" is 2026-11-01 to
+  2027-02-28). Asked in January, last winter starts last year and is read as named.
+- Range words (`before`, `after`, `since`, `until`) keep their own year rule below.
 
 ## Range words
 
@@ -31,7 +52,8 @@ pins every phrasing below with today at 2026-11-27.
 ## Parts of a month
 
 - `first/last week of|in <month>`, `erste/letzte Woche im <Monat>`: its first or last seven days. `Anfang`, `Mitte`,
-  `Ende`: days 1–10, 11–20, 21 to the month's end. The year is the whole month's, then narrowed.
+  `Ende`: days 1–10, 11–20, 21 to the month's end. The year is the whole month's, then narrowed; asked of the past, a
+  part still ahead then moves back a year (above).
 - The `last`/`letzten` of a part is no past cue: "what do I have the last week of December" is the upcoming one.
 
 ## Groups and separators
