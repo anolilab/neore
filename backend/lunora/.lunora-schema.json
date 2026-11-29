@@ -11680,6 +11680,13 @@
           "optional": true,
           "unique": false
         },
+        "projectId": {
+          "kind": "id",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "ref": "projects"
+        },
         "restoredAt": {
           "kind": "number",
           "nullable": false,
@@ -11922,6 +11929,25 @@
           "fields": [
             "userId",
             "retiredAt"
+          ],
+          "unique": false
+        },
+        "by_userId_scope": {
+          "fields": [
+            "userId",
+            "botId",
+            "projectId",
+            "type"
+          ],
+          "unique": false
+        },
+        "by_userId_scope_active": {
+          "fields": [
+            "userId",
+            "botId",
+            "projectId",
+            "supersededBy",
+            "type"
           ],
           "unique": false
         },

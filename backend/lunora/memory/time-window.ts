@@ -95,7 +95,7 @@ interface Lexicon {
     parts: Record<string, Part>;
     /** Words of a question about what was (a month without a year is then the latest one). */
     past: string[];
-    /** A simple-past form no list can hold (a regular `-ed` verb after `I`), the word at `index` of the question. */
+    /** A past cue no list can hold (a regular `-ed` verb after `I`, `last` before a time), the word at `index` of the question. */
     pastForm?: (index: number, words: ReadonlyArray<string>) => boolean;
     /** The words that end a range a word of `rangeStarts` opened: `from X until Y`, `vom 3. bis 10. Dezember`. */
     rangeEnds: string[];
@@ -116,6 +116,26 @@ const inflected = (stems: [string, Shift][]): Record<string, Shift> =>
 /** Month names, a space between months and a comma between the names of one: `januar,jänner februar …`. */
 const monthsOf = (names: string): string[][] => names.split(" ").map((month) => month.split(","));
 
+const ENGLISH_MONTHS = monthsOf("january february march april may june july august september october november december");
+const GERMAN_MONTHS = monthsOf("januar,jänner februar märz,maerz april mai juni juli august september oktober november dezember");
+
+/**
+ * `last` and `letzte` mark the past only right before a time (`last week`, `letzten Dezember`, `letzte Nacht`): `the
+ * last meeting in December` and `die letzte Veranstaltung im Dezember` are the final ones, still ahead.
+ */
+const LAST_BEFORE_TIME = {
+    english: new Set([
+        ..."week weekend month year night spring summer autumn fall winter monday tuesday wednesday thursday friday saturday sunday".split(" "),
+        ...ENGLISH_MONTHS.flat(),
+    ]),
+    german: new Set([
+        ..."woche wochenende monat monats jahr jahres nacht frühling frühjahr sommer herbst winter montag dienstag mittwoch donnerstag freitag samstag sonnabend sonntag".split(
+            " ",
+        ),
+        ...GERMAN_MONTHS.flat(),
+    ]),
+};
+
 /** The words before a participle that make it the perfect (`have I booked`) or the passive (`am I booked`). */
 const ENGLISH_AUXILIARIES = new Set(["am", "are", "had", "has", "have", "is", "was", "were"]);
 
@@ -134,15 +154,19 @@ const ENGLISH: Lexicon = {
     // `going to`, never `what was going on`.
     futureForm: (index, words) => words[index] === "going" && words[index + 1] === "to",
     leads: ["in", "on", "during", "for", "of", "since", "until", "by", "from", "before", "after"],
-    months: monthsOf("january february march april may june july august september october november december"),
+    months: ENGLISH_MONTHS,
     numbers: { a: 1, eight: 8, five: 5, four: 4, nine: 9, one: 1, seven: 7, six: 6, ten: 10, three: 3, two: 2 },
     parts: { "first week in": "firstWeek", "first week of": "firstWeek", "last week in": "lastWeek", "last week of": "lastWeek" },
-    past: ["did", "was", "were", "had", "went", "ago", "last", "saw"],
-    // The simple past only: `I booked`, `where I lived`, `what happened`. A participle after have/has/had is the perfect
+    past: ["did", "was", "were", "had", "went", "ago", "saw"],
+    // `last` before a time (`LAST_BEFORE_TIME`), and the simple past only: `I booked`, `where I lived`, `what happened`. A participle after have/has/had is the perfect
     // (`what have I booked for December` asks of a booking ahead), one after am/is/are/was/were the passive (`am I
     // booked for December`); neither sets a tense. `I need` is no `-ed` verb.
     pastForm: (index, words) => {
         const [word, before, beforeThat] = [words[index]!, words[index - 1], words[index - 2]];
+
+        if (word === "last") {
+            return LAST_BEFORE_TIME.english.has(words[index + 1] ?? "");
+        }
 
         if ([before, beforeThat].some((auxiliary) => auxiliary !== undefined && ENGLISH_AUXILIARIES.has(auxiliary))) {
             return false;
@@ -159,6 +183,9 @@ const ENGLISH: Lexicon = {
     units: { month: "month", week: "week", year: "year" },
     yearLeads: ["in", "during", "since", "until"],
 };
+
+/** `letzte`, `letzten`, `letzter`, `letztes`, `letztem`. */
+const LAST_GERMAN = inflected([["letzt", -1]]);
 
 const GERMAN: Lexicon = {
     agoAfter: [],
@@ -189,7 +216,7 @@ const GERMAN: Lexicon = {
     futureForm: (index, words) =>
         index === words.length - 1 && (words[index] === "vor" || (words[index] === "an" && words.some((word) => word === "steht" || word === "stehen"))),
     leads: ["im", "in", "am", "seit", "bis", "vor", "nach", "für", "ab", "vom", "von", "zum", "anfang", "ende", "mitte", "jahr"],
-    months: monthsOf("januar,jänner februar märz,maerz april mai juni juli august september oktober november dezember"),
+    months: GERMAN_MONTHS,
     numbers: { acht: 8, drei: 3, ein: 1, einem: 1, einen: 1, fünf: 5, neun: 9, sechs: 6, sieben: 7, vier: 4, zehn: 10, zwei: 2 },
     parts: {
         anfang: "early",
@@ -203,7 +230,9 @@ const GERMAN: Lexicon = {
     // The simple past (`war`, `hatte`), and the participles of what happened (`gemacht`, `gewesen`, `passiert`): spoken
     // German asks of the past in the perfect. Any other participle beside `habe` sets no tense: `was habe ich im
     // Dezember gebucht` asks of a booking ahead.
-    past: ["war", "waren", "warst", "hatte", "hatten", "gemacht", "gewesen", "letzten", "gestern", "passiert"],
+    past: ["war", "waren", "warst", "hatte", "hatten", "gemacht", "gewesen", "gestern", "passiert"],
+    // `letzte`, `letzten`, … before a time (`LAST_BEFORE_TIME`).
+    pastForm: (index, words) => Object.hasOwn(LAST_GERMAN, words[index] ?? "") && LAST_BEFORE_TIME.german.has(words[index + 1] ?? ""),
     rangeEnds: ["bis"],
     rangeStarts: ["vom", "von"],
     shifts: inflected([
@@ -910,11 +939,12 @@ const calendarSpan = (year: number, month: number, day: number | undefined): Spa
 /**
  * The window a phrase names, read on `today` (the user's local day): its span, and one per other phrase of the question.
  * A month or day without a year is the latest one on or before today for a question about what was, the next one ending
- * on or after today for one about what will be, and this year's otherwise. `undefined` when the first phrase names a day
- * that does not exist (`31 February`, `29 February 2027`); such a day among the others is left out.
+ * on or after today for one about what will be, and this year's otherwise; a part of a month or a range asked of the
+ * past is moved back as `pastReading` says. `undefined` when the first phrase names a day that does not exist (`31
+ * February`, `29 February 2027`); such a day among the others is left out.
  */
 export const windowOf = (phrase: TimePhrase, today: string): TimeWindow | undefined => {
-    const span = spanOf(phrase, today);
+    const span = askedSpanOf(phrase, today);
 
     if (span === undefined) {
         return undefined;
@@ -926,7 +956,7 @@ export const windowOf = (phrase: TimePhrase, today: string): TimeWindow | undefi
     const others = phrase.also ?? [];
 
     for (const also of others) {
-        const other = spanOf(also, today);
+        const other = askedSpanOf(also, today);
 
         if (other !== undefined && spans.every(({ end, start }) => start !== other.start || end !== other.end)) {
             spans.push(other);
@@ -1027,6 +1057,40 @@ const dateSpanOf = (phrase: Extract<TimePhrase, { kind: "date" }>, today: string
 const isYearless = (phrase: TimePhrase): phrase is Extract<TimePhrase, { kind: "date" }> =>
     phrase.kind === "date" && phrase.year === undefined && phrase.yearShift === undefined && phrase.nearest === undefined;
 
+/**
+ * A question about what was reads a time named without a year a year back when its plain reading lies wholly after
+ * today ("what did I do at the end of November" asked on 15 November), or when it is a range from this year into the
+ * next ("what did I do from November to February" asked in November is last winter). A month in progress keeps this
+ * year: "what did I do in November" asked on 27 November is this month so far. The cue is the phrase's tense (`past`
+ * and `pastForm` of its lexicon). Range words (`before`, `after`, `since`, `until`) keep their own rule (`boundTense`).
+ */
+const pastReading = (phrase: TimePhrase, today: string): TimePhrase => {
+    const thisYear = Number(today.slice(0, 4));
+    // The year before the plain reading's start, when that reading is after today or runs into next year.
+    const lastYear = (span: Span | undefined): number | undefined => {
+        const [start, end] = [Number(span?.start.slice(0, 4)), Number(span?.end.slice(0, 4))];
+
+        return span !== undefined && (span.start > today || (start === thisYear && end === thisYear + 1)) ? start - 1 : undefined;
+    };
+
+    if (isYearless(phrase) && phrase.tense === "past") {
+        const year = lastYear(spanOf(phrase, today));
+
+        return year === undefined ? phrase : { ...phrase, year };
+    }
+
+    // Both ends without a year: the span starts in its start's year, and the end follows it (`spanOf`).
+    if (phrase.kind === "between" && isYearless(phrase.from) && isYearless(phrase.to) && phrase.from.tense === "past") {
+        const year = lastYear(spanOf(phrase, today));
+
+        return year === undefined ? phrase : { ...phrase, from: { ...phrase.from, year } };
+    }
+
+    return phrase;
+};
+
+const askedSpanOf = (phrase: TimePhrase, today: string): Span | undefined => spanOf(pastReading(phrase, today), today);
+
 function spanOf(phrase: TimePhrase, today: string): Span | undefined {
     const [year, month, day] = today.split("-").map(Number) as [number, number, number];
 
@@ -1051,8 +1115,9 @@ function spanOf(phrase: TimePhrase, today: string): Span | undefined {
         }
 
         // A month or day named without a year takes the year of the other end, the latest that keeps the range in order:
-        // "from May to June 2024" is May 2024, "from May 2024 until June 3" ends in 2024, "from December 20 to January 5"
-        // runs into the January after, and "from November 20 until December 5" asked of the past stays in one year.
+        // "from May to June 2024" is May 2024, "from May 2024 until June 3" ends in 2024, and "from December 20 to January
+        // 5" runs into the January after. Asked of the past, a range from this year into the next is last year's
+        // (`pastReading`); "from November 20 until December 5" stays in this one.
         const endYear = Number(to.start.slice(0, 4));
         const startYear = Number(from.start.slice(0, 4));
 

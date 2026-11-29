@@ -1700,6 +1700,7 @@ type MemoryInsert = {
     importance?: number;
     importedFrom?: ImportApp;
     memory: string;
+    projectId?: Id<"projects">;
     source?: "auto" | "compressed" | "imported" | "manual" | "reflection" | "requested";
     /** The sources of rows this one is folded from (compression); otherwise the row's own quote or import names its source. */
     sourceKeys?: string[];
@@ -1714,7 +1715,12 @@ type MemoryInsert = {
  * Inserts one memory and points what it supersedes at it. The backstop for every insert: a fact that is nothing but a
  * secret is not saved (`null`), and what it would have superseded stays active.
  */
-const insertMemory = async (ctx: MutationCtx, mem: MemoryInsert, now: number): Promise<Id<"memories"> | null> => {
+export const insertMemory = async (ctx: MutationCtx, mem: MemoryInsert, now: number): Promise<Id<"memories"> | null> => {
+    // A row naming both would be read by the bot and by the project.
+    if (mem.botId !== undefined && mem.projectId !== undefined) {
+        throw new LunoraError("INVALID_INPUT", "A memory belongs to a bot or to a project, never to both");
+    }
+
     const memory = redactMemoryText(mem.memory);
 
     if (memory === null) {
@@ -1732,6 +1738,7 @@ const insertMemory = async (ctx: MutationCtx, mem: MemoryInsert, now: number): P
         importedFrom: mem.importedFrom,
         lastConfirmedAt: now,
         memory,
+        projectId: mem.projectId,
         source: mem.source ?? "auto",
         sourceKeys: mem.sourceKeys ?? initialSourceKeys(mem),
         supersedes: mem.supersedes,
