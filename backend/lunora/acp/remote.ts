@@ -665,6 +665,20 @@ export const forkEndsPath = internalQuery
         return next?._id === args.endId ? ("ok" as const) : ("tail" as const);
     });
 
+/**
+ * Whether {@link openHostFork} committed for this new chat. Its session row and the `acp_start` it queued are written in one transaction, so
+ * the session row, read from the primary, is the proof of both: a found row never answers "not committed". For the caller that did not get
+ * the open's answer and must decide whether the chat is a finished fork or one to take back.
+ */
+export const hostForkOpened = internalQuery
+    .input({ threadId: v.id("threads"), userId: v.string() })
+    .output(v.boolean())
+    .query(async ({ args, ctx }) => {
+        const session = await ctx.db.acpSessions.findFirst({ consistency: "primary", where: { threadId: args.threadId, userId: args.userId } });
+
+        return session !== null;
+    });
+
 /** Gives back the claim of a fork whose new chat was taken back, so the same click can fork again (a claim otherwise holds its key for a day). */
 export const releaseHostForkClaim = internalMutation
     .input({ claimedAt: v.number(), clientId: v.string().max(MAX_LENGTH.id), forkOfThreadId: v.id("threads"), userId: v.string() })
@@ -702,6 +716,8 @@ export const forkHostThreadRun = async (
     }
 
     const newThreadId = begun.threadId as Id<"threads">;
+    // Set once the open is under way: an error from it may come after it committed (a lost answer), which no earlier step can.
+    let opening = false;
 
     try {
         const settledId = await ctx.runQuery(internal.agent.branches.lastSettledMessageId, { threadId: args.threadId });
@@ -762,6 +778,7 @@ export const forkHostThreadRun = async (
 
         // Last: the agent's session is queued only once the chat holds its history, so a turn that starts at once cannot meet the copy
         // half done (and a copy that failed above queued nothing).
+        opening = true;
         await ctx.runMutation(internal.acp.remote.openHostFork, {
             ...begun.open,
             clientId: args.clientId,
@@ -770,6 +787,23 @@ export const forkHostThreadRun = async (
             userId: args.userId,
         });
     } catch (error) {
+        // An error from the open does not say it did not commit: the answer may have been lost after it did. Stored state decides: a committed
+        // open is a finished fork, which a retry of this click is handed, so its chat is kept and the click is not given back. When that
+        // cannot be read either, nothing is taken back (the chat is not deleted on a guess) and the click's claim lapses on its own.
+        if (opening) {
+            const opened = await ctx.runQuery(internal.acp.remote.hostForkOpened, { threadId: newThreadId, userId: args.userId }).catch(() => undefined);
+
+            if (opened !== false) {
+                if (opened === true) {
+                    ctx.log.event("acp.fork_host_thread", { started: true });
+
+                    return { started: true, threadId: begun.threadId };
+                }
+
+                throw error;
+            }
+        }
+
         // The cleanup is best effort and never replaces the error that caused it: a failed discard must neither hide that error nor
         // leave the click's claim held, so each step is tried whatever the one before did.
         await discardNewThread(ctx, newThreadId).catch(() => undefined);

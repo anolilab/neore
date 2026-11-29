@@ -99,6 +99,7 @@ const { isOutOfScopeStart } = await import("./lib/start");
 const send = await import("./send");
 const { getHostSession } = await import("./functions");
 const { internalAction, internalMutation, internalQuery } = await import("../_generated/server");
+const { authAction } = await import("../lib/crpc");
 const agentBranches = await import("../agent/branches");
 const agentThreads = await import("../agent/threads");
 const { insertAgentSwitchRow, insertContextResetRow } = await import("../agent/table-writes");
@@ -1734,6 +1735,77 @@ describe("forkHostThread", () => {
             } finally {
                 registerModule(registry, "agent_messages", agentMessages);
             }
+        });
+
+        /** A fork run whose `openHostFork` commits and then fails to answer (a lost reply): the fork's session is queued, the caller sees an error. */
+        const forkWithLostOpenAnswer = (seen: { child?: string }, failure: "answer" | "lookup" = "answer") =>
+            authAction
+                .input({ clientId: v.string(), threadId: v.id("threads") })
+                .output(v.object({ started: v.boolean(), threadId: v.optional(v.string()) }))
+                .action(
+                    async ({ args, ctx }) =>
+                        await remote.forkHostThreadRun(
+                            {
+                                log: ctx.log,
+                                runAction: ctx.runAction,
+                                runMutation: async (reference: never, mutationArgs: never) => {
+                                    const out = await ctx.runMutation(reference, mutationArgs);
+
+                                    if ((reference as unknown) === remote.beginHostFork) {
+                                        seen.child = (out as { threadId?: string }).threadId;
+                                    }
+
+                                    if ((reference as unknown) === remote.openHostFork) {
+                                        throw new Error("answer lost");
+                                    }
+
+                                    return out;
+                                },
+                                runQuery: async (reference: never, queryArgs: never) => {
+                                    if (failure === "lookup" && (reference as unknown) === remote.hostForkOpened) {
+                                        throw new Error("lookup failed");
+                                    }
+
+                                    return await ctx.runQuery(reference, queryArgs);
+                                },
+                            } as never,
+                            { ...args, userId: ctx.user.userId },
+                        ),
+                );
+
+        it("does not delete a fork's new chat when the open committed but its answer was lost, so a retry never returns a deleted chat", async () => {
+            const { threadId } = await started();
+            const seen: { child?: string } = {};
+
+            await say(threadId, [["asked", "success", 0]]);
+
+            const lossy = forkWithLostOpenAnswer(seen);
+            const runLossy = async () => await as(ownerId).action(lossy as never, { clientId: "lost", threadId } as never);
+            // The caller was told nothing went wrong only if the fork is kept: the committed open is the fork.
+            const first = (await runLossy()) as { started: boolean; threadId: string };
+
+            expect(first).toEqual({ started: true, threadId: seen.child });
+            expect(await fieldOf(seen.child as string, "deleted")).not.toBe(true);
+            expect(await rows("acpSessions", { threadId: seen.child })).toHaveLength(1);
+            expect(await rows("deviceCalls", { toolName: "acp_start" })).toHaveLength(2);
+            // The same click again finds that chat, alive.
+            expect(await fork(threadId, "lost")).toEqual({ started: false, threadId: seen.child });
+            expect(await rows("threadRelationships", { parentThreadId: threadId })).toHaveLength(1);
+        });
+
+        it("keeps the new chat and the click when the open's outcome cannot be read, and deletes nothing", async () => {
+            const { threadId } = await started();
+            const seen: { child?: string } = {};
+
+            await say(threadId, [["asked", "success", 0]]);
+            await expect(as(ownerId).action(forkWithLostOpenAnswer(seen, "lookup") as never, { clientId: "unknown", threadId } as never)).rejects.toThrow(
+                "answer lost",
+            );
+            expect(await fieldOf(seen.child as string, "deleted")).not.toBe(true);
+            expect(await rows("acpSessions", { threadId: seen.child })).toHaveLength(1);
+            expect(await rows("threadRelationships", { parentThreadId: threadId })).toHaveLength(1);
+            // The kept chat is the fork's: a retry of the click replays it (the committed session) and is not handed a second chat.
+            await expect(fork(threadId, "unknown")).resolves.toEqual({ started: false, threadId: seen.child });
         });
 
         it("does not hand a retry the chat of a fork that was deleted since", async () => {
