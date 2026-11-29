@@ -106,5 +106,6 @@ export const evidenceStatusOf = (row: EvidenceStatusRow): EvidenceStatus | undef
         return row.sourceKeys.length >= 2 ? "confirmed" : "mentionedOnce";
     }
 
-    return neverReconfirmed(row) ? "mentionedOnce" : undefined;
+    // A summary or a promotion folds several rows: without counted sources, how many backed it is unknown.
+    return row.source !== "compressed" && row.source !== "reflection" && neverReconfirmed(row) ? "mentionedOnce" : undefined;
 };

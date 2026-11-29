@@ -20,6 +20,8 @@ vi.mock("../_generated/internal", async (importOriginal) => registeredApi(await 
 
 const MINUTE = 60_000;
 const USER_KEY_RE = /^u:/u;
+/** Every fixture row carries counted sources, so the status never reads this time; it only fills the columns. */
+const SAVED_AT = Date.UTC(2026, 10, 1);
 
 describe(evidenceStatusOf, () => {
     const row = (fields: Record<string, unknown>) => {
@@ -35,6 +37,7 @@ describe(evidenceStatusOf, () => {
         ["an older row never confirmed since its save", row({ lastConfirmedAt: 1000 + 1000, source: "auto" }), "mentionedOnce"],
         ["an older row confirmed after its save, by sources nobody counted", row({ lastConfirmedAt: 1000 + 10 * MINUTE, source: "auto" }), undefined],
         ["an older row with no confirmation time", row({ lastConfirmedAt: undefined, source: "auto" }), undefined],
+        ["a summary saved without counted sources", row({ source: "compressed" }), undefined],
     ])("reads %s", (_label, input, status) => {
         expect(evidenceStatusOf(input)).toBe(status);
     });
@@ -78,10 +81,10 @@ describe("counting sources", () => {
         await harness.run(
             async (ctx: any) =>
                 await ctx.db.insert("memories", {
-                    lastConfirmedAt: Date.now(),
+                    lastConfirmedAt: SAVED_AT,
                     memory: "The user skis",
                     type: "preference",
-                    updatedAt: Date.now(),
+                    updatedAt: SAVED_AT,
                     userId: USER,
                     ...fields,
                 }),

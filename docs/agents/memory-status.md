@@ -19,7 +19,7 @@ A row can be both stated and confirmed; the list shows `stated`.
   `t:<threadId>@<at>` (a confirmation with neither is `c:<now>`, so it is never lost), and `import:<app>` for an
   import. The same message or the same named app twice is one source, so a retried extraction or a repeated import
   never makes a row confirmed. A file or paste of no named app (`other`, which every file import is) may come from any
-  assistant, so each import is its own source (`import:other@<importId>`, one id for every batch of one file or paste):
+  assistant, so each import is its own source (`import:other@<importId>`, one id for every batch of one file, and one per paste):
   a second file can confirm a line, and one file split into batches never confirms itself.
 - Keys are added only where a write already confirms a row, after its own checks: `confirmMemories`, the `known`
   path of `saveMemoryBatch`, `reviseExtractedMemory`, and the import save's merge, twin, confirmation and known-text
@@ -34,7 +34,8 @@ A row can be both stated and confirmed; the list shows `stated`.
 
 ## Rows saved before the column
 
-A row without `sourceKeys` reads as `mentionedOnce` while nothing confirmed it after its save (`lastConfirmedAt` within
+A row without `sourceKeys` (other than a summary or a promotion, which folds several rows and so has no status
+without them) reads as `mentionedOnce` while nothing confirmed it after its save (`lastConfirmedAt` within
 5 seconds of `_creationTime`, one write), and as unknown (no status) otherwise, since earlier confirmations were not counted. The
 first write that adds a key starts from the row's own origin (its quote's message, its import's app, else the row),
 plus one key for the uncounted confirmations when it had any, so such a row never turns into mentioned once.

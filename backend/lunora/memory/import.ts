@@ -567,7 +567,7 @@ export const saveImportedMemories = authAction
     .use(rateLimit("memory/import"))
     .output(v.object({ added: v.number(), alreadyKnown: v.number(), updated: v.number() }))
     .action(async ({ args, ctx }) => {
-        const result = await importFacts(ctx, { app: args.app, facts: args.facts, userId: ctx.user.userId });
+        const result = await importFacts(ctx, { app: args.app, facts: args.facts, importId: crypto.randomUUID(), userId: ctx.user.userId });
 
         ctx.log.event("memory.import_save", { app: args.app, ...result, userId: ctx.user.userId });
 
