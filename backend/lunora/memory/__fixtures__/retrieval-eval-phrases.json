@@ -370,5 +370,23 @@
         [0, "Spare key fob is ABC-DEF-123", "which door does ABC-DEF-123 open", "which door does ABC-DEG-123 open"],
         [1, "Storage unit SU-NORTH-77 holds the winter tyres", "what is in SU-NORTH-77", "what is in SU-SOUTH-77"],
         [2, "Gym locker code is GY 2 0 4 8", "what is gym locker GY2048", "is GY2049 my gym locker"]
-    ]
+    ],
+    "german": {
+        "climbing": ["mag ich lieber Seile oder kurze Boulder", "war ich in letzter Zeit an der Kletterwand"],
+        "baking": ["wie mag ich mein Brot am liebsten", "was habe ich für den Nachbarn gebacken"],
+        "running": ["lieber Trail oder Asphalt für mich", "was war mein letzter langer Lauf"],
+        "gardening": ["benutze ich Chemie an meinen Pflanzen", "was habe ich zuletzt eingepflanzt"],
+        "photography": ["welches Licht und welche Objektive mag ich", "was habe ich zuletzt bearbeitet"],
+        "guitar": ["zupfe oder schlage ich die Saiten", "was habe ich auf der Gitarre geübt"],
+        "cycling": ["fahre ich lieber gleichmäßig oder schnell", "wie war meine letzte Radtour"],
+        "coffee": ["welche Röstung mag ich", "welchen neuen Kaffee habe ich probiert"],
+        "reading": ["Papier oder Bildschirm für mich", "was habe ich gerade zu Ende gelesen"],
+        "chess": ["welche Eröffnungen mag ich", "wie lief meine letzte Partie"],
+        "hiking": ["welches Gelände mag ich", "wo bin ich zuletzt gewandert"],
+        "aquarium": ["welche Art von Aquarium mag ich", "was habe ich für die Fische gemacht"],
+        "woodworking": ["Handwerkzeug oder Maschinen für mich", "was habe ich zuletzt fertiggestellt"],
+        "spanish": ["lieber sprechen oder Grammatik pauken", "was habe ich in der letzten Lektion gelernt"],
+        "boardgames": ["kooperativ oder kompetitiv", "was haben wir neulich gespielt"],
+        "printing": ["welches Filament bevorzuge ich", "was wird gerade gedruckt"]
+    }
 }

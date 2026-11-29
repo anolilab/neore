@@ -31,6 +31,8 @@ backend/lunora-bindings.json
 # is churn. The .po sources next to them are the editable artefact.
 **/src/locales/*/messages.js
 
+# The memory eval's reranker scores, one question per line (`score-reranker.mjs`).
+backend/lunora/memory/__fixtures__/retrieval-eval-rerank.json
 # Tool-owned serialisations, rewritten by their generator on every run, so
 # formatting them only starts a fight prettier cannot win. pnpm's YAML writer
 # owns the two pnpm files; the skills sync writes skills-lock.json at indent=2.
