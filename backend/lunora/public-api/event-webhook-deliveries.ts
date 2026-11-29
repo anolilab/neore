@@ -287,6 +287,8 @@ export interface DispatchEffects {
  */
 export const dispatchOn = async (ctx: Db, now: number, effects: DispatchEffects): Promise<{ queued: number }> => {
     const { page: subs } = await ctx.db.eventWebhookSubscriptions.findMany({ limit: MAX_SUBSCRIPTIONS, where: { expiresAt: { gt: now } } });
+    // A page that came back full may have more behind it: the shard is armed to come back for them, rather than waiting for a wake.
+    let morePending = subs.length === MAX_SUBSCRIPTIONS;
 
     for (const sub of subs) {
         if (!(await isHostApproved(ctx, sub.userId, new URL(sub.url).hostname))) {
@@ -316,6 +318,8 @@ export const dispatchOn = async (ctx: Db, now: number, effects: DispatchEffects)
             where: { seq: { gt: scanSeq }, userId: sub.userId },
         });
 
+        morePending ||= rows.length === SCAN_BATCH;
+
         for (const row of rows) {
             scanSeq = row.seq;
 
@@ -335,6 +339,9 @@ export const dispatchOn = async (ctx: Db, now: number, effects: DispatchEffects)
 
     const { page: due } = await ctx.db.eventWebhookDeliveries.findMany({ limit: DUE_BATCH, where: { nextAttemptAt: { lte: now }, status: "pending" } });
     let queued = 0;
+    let leased = false;
+
+    morePending ||= due.length === DUE_BATCH;
 
     for (const row of due) {
         if (row.leaseUntil > now) {
@@ -344,6 +351,17 @@ export const dispatchOn = async (ctx: Db, now: number, effects: DispatchEffects)
         await ctx.db.patch("eventWebhookDeliveries", row._id, { leaseUntil: now + LEASE_MS, updatedAt: now });
         await effects.deliver(row._id, row.userId);
         queued += 1;
+        leased = true;
+    }
+
+    // A leased delivery whose outcome is lost is due again when its lease lapses: the shard is armed for that moment, since the
+    // sweep may not come back for it. Work a full page left behind is armed for now.
+    if (leased) {
+        await noteShardDue(ctx, now + LEASE_MS);
+    }
+
+    if (morePending) {
+        await noteShardDue(ctx, now);
     }
 
     return { queued };

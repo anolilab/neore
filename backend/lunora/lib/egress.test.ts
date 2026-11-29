@@ -412,6 +412,12 @@ describe("requestCheckedHttps", () => {
         expect(result).toEqual({ body: "{}", status: 200 });
     });
 
+    it("rejects a framed answer the server closed before its length was sent", async () => {
+        const { promise } = send("HTTP/1.1 200 OK\r\nContent-Length: 20\r\n\r\n{}");
+
+        await expect(promise).rejects.toMatchObject({ code: "bad_response" });
+    });
+
     it("returns the status and the body the length header names", async () => {
         const { promise } = send("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}");
 
