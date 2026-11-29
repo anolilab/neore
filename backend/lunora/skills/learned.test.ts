@@ -13,8 +13,10 @@ type Harness = ReturnType<typeof lunoraTest>;
 
 let harness: Harness;
 
-beforeEach(() => {
+beforeEach(async () => {
     harness = lunoraTest(schema as never);
+    // Both opt-ins on: a save writes nothing otherwise (its own test turns them off).
+    await harness.run(async (ctx: any) => await ctx.db.insert("userSettings", { learnedSkillsEnabled: true, memoryEnabled: true, userId: USER }));
 });
 
 afterEach(() => {
@@ -47,7 +49,8 @@ const rows = async (): Promise<any[]> => await run(async (ctx) => await ctx.db.q
 
 describe(scrubLearnedText, () => {
     it("redacts a secret, cuts to length, and keeps nothing that is only a secret or names a health condition", () => {
-        expect(scrubLearnedText(`Deploy with token ${TOKEN} then check`, 200)).not.toContain(TOKEN);
+        // Redacted, or dropped whole when its label still reads as a credential's: never stored as written.
+        expect(scrubLearnedText(`Deploy with token ${TOKEN} then check`, 200) ?? "").not.toContain(TOKEN);
         expect(scrubLearnedText("x".repeat(300), 80)).toHaveLength(80);
         expect(scrubLearnedText(TOKEN, 80)).toBeNull();
         expect(scrubLearnedText("Remind me to take my diabetes medication", 200)).toBeNull();
@@ -56,11 +59,19 @@ describe(scrubLearnedText, () => {
     it("redacts a token split by an invisible character, and never ends on half a redaction marker", () => {
         const split = `${TOKEN.slice(0, 10)}\u{200B}${TOKEN.slice(10)}`;
 
-        expect(scrubLearnedText(`Push with ${split}, then open the pull request and wait for its checks`, 200)).not.toContain(TOKEN.slice(10));
+        expect(scrubLearnedText(`Push with ${split}, then open the pull request and wait for its checks`, 200) ?? "").not.toContain(TOKEN.slice(10));
+        // A variation selector, which is not a format character, hides a token as well.
+        expect(scrubLearnedText(`Push with ${TOKEN.slice(0, 10)}\u{FE0F}${TOKEN.slice(10)} and wait`, 200) ?? "").not.toContain(TOKEN.slice(10));
 
         const cut = scrubLearnedText(`Open the pull request and wait for its checks, then push the release ${TOKEN}`, 76);
 
         expect(cut?.lastIndexOf("«") ?? -1).toBeLessThanOrEqual(cut?.lastIndexOf("»") ?? -1);
+        // An ordinary quote the cut split keeps its words.
+        expect(scrubLearnedText("Reply to the client with «Bonjour, merci pour", 200)).toBe("Reply to the client with «Bonjour, merci pour");
+    });
+
+    it("keeps no identity or account number", () => {
+        expect(scrubLearnedText("File the form with SSN 123-45-6789 in the second field", 200)).toBeNull();
     });
 });
 
@@ -68,12 +79,24 @@ describe(procedureLikeness, () => {
     it("reads a reworded copy as alike and another procedure as not", () => {
         const a = { title: "Release the web app", whenToUse: "When asked to release the web app" };
 
-        expect(procedureLikeness(a, { title: "Release web app", whenToUse: "When asked to release the web app to production" })).toBeGreaterThanOrEqual(0.6);
+        // Six of the seven distinct words are shared: past the update threshold.
+        expect(procedureLikeness(a, { title: "Release web app", whenToUse: "When asked to release the web app to production" })).toBeCloseTo(6 / 7);
         expect(procedureLikeness(a, { title: "Rotate the API key", whenToUse: "When a key leaked" })).toBeLessThan(0.6);
     });
 });
 
 describe(saveLearnedSkill, () => {
+    it("saves nothing unless both learned procedures and memory are on", async () => {
+        await run(async (ctx) => {
+            const [row] = await ctx.db.query("userSettings").collect();
+
+            await ctx.db.patch("userSettings", row._id, { memoryEnabled: false });
+        });
+
+        await expect(save(await draft("Release the web app"))).resolves.toEqual({ kind: "dropped", reason: "off" });
+        expect(await rows()).toEqual([]);
+    });
+
     it("refuses a procedure that names both a bot and a project", async () => {
         await expect(save(await draft("Release", { botId: "bot-1" as never, projectId: "project-1" as never }))).rejects.toThrow("never to both");
         expect(await rows()).toEqual([]);

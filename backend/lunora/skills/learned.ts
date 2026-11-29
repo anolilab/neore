@@ -7,7 +7,8 @@ import { LunoraError } from "lunorash/server";
 
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
-import { mentionsHealth } from "../memory/evidence";
+import { REDACTED } from "../lib/secret-redaction";
+import { looksSecret, mentionsHealth } from "../memory/evidence";
 import { redactMemoryText } from "../memory/redact";
 
 export const LEARNED_LIMITS = {
@@ -30,26 +31,35 @@ export interface LearnedDraft {
     whenToUse: string;
 }
 
-export type LearnedSaveOutcome = { id: Id<"learnedSkills">; kind: "added" | "updated" } | { kind: "dropped"; reason: "locked" | "scrubbed" } | { kind: "full" };
+export type LearnedSaveOutcome =
+    | { id: Id<"learnedSkills">; kind: "added" | "updated" }
+    | { kind: "dropped"; reason: "locked" | "off" | "scrubbed" }
+    | { kind: "full" };
 
-/** Invisible format characters (zero-width spaces and joiners, soft hyphens): one inside a token would hide it from redaction. */
-const INVISIBLE_RE = /\p{Cf}/gu;
+/**
+ * Invisible characters (zero-width spaces and joiners, soft hyphens, variation selectors), as memory's evidence check reads
+ * them: one inside a token or a label would hide it from redaction.
+ */
+const INVISIBLE_RE = /[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu;
 
 /** The text without a redaction marker the cut to length left open (`«reda`), which would read as a label with nothing after it. */
 const withoutOpenMarker = (text: string): string => {
     const open = text.lastIndexOf("«");
+    const tail = text.slice(open);
 
-    return open > text.lastIndexOf("»") ? text.slice(0, open) : text;
+    // Only the marker's own start: an ordinary « quote the cut split keeps its words.
+    return open !== -1 && tail.length < REDACTED.length && REDACTED.startsWith(tail) ? text.slice(0, open) : text;
 };
 
 /**
  * A field as it may be stored: invisible characters dropped, secrets redacted, cut to its length. `null` when nothing
- * would be left but a secret, or when it names a health condition, which a procedure never keeps.
+ * would be left but a secret, or when it names a health condition or still looks like it carries a credential, an
+ * identity or an account number (memory's evidence checks), which a procedure never keeps.
  */
 export const scrubLearnedText = (text: string, max: number): string | null => {
     const redacted = redactMemoryText(text.replaceAll(INVISIBLE_RE, "").trim());
 
-    if (redacted === null || redacted.trim() === "" || mentionsHealth(redacted)) {
+    if (redacted === null || redacted.trim() === "" || mentionsHealth(redacted) || looksSecret(redacted)) {
         return null;
     }
 
@@ -138,6 +148,16 @@ const evict = async (ctx: MutationCtx, row: Doc<"learnedSkills">, now: number): 
 export const saveLearnedSkill = async (ctx: MutationCtx, draft: LearnedDraft, now: number): Promise<LearnedSaveOutcome> => {
     if (draft.botId !== undefined && draft.projectId !== undefined) {
         throw new LunoraError("INVALID_INPUT", "A learned procedure belongs to a bot or to a project, never to both");
+    }
+
+    // Checked in the write itself: a capture planned before the person turned it (or memory) off stores nothing.
+    const settings = await ctx.db
+        .query("userSettings")
+        .withIndex("by_userId", (q) => q.eq("userId", draft.userId))
+        .unique();
+
+    if (settings?.learnedSkillsEnabled !== true || settings.memoryEnabled !== true) {
+        return { kind: "dropped", reason: "off" };
     }
 
     const fields = scrubLearnedDraft(draft);
