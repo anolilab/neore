@@ -133,6 +133,8 @@ export const retrieveRelevantMemories = internalAction
         localDay: v.optional(v.string()),
         /** A `search` ordered by relevance alone before its `limit`, not by `score` (`forget.ts`). */
         orderByRelevance: v.optional(v.boolean()),
+        /** The space the run is in (`policyOrganizationOf`): its organization's policy applies to the memory setting. Unset: personal. */
+        organizationId: v.optional(v.string()),
         /** The `search_memory` tool: a lower relevance floor, no score threshold, and `limit` rows instead of the injection cap. */
         search: v.optional(v.boolean()),
         searchText: v.string(),
@@ -165,6 +167,7 @@ export const retrieveRelevantMemories = internalAction
         // of the two, a round trip to the user's shard when the action runs elsewhere.
         const [memoryEnabled] = await Promise.all([
             ctx.runQuery(internal.memory.functions.isMemoryEnabled, {
+                ...(args.organizationId && { organizationId: args.organizationId }),
                 userId: args.userId,
             }),
             startMemoryVectorScope(ctx, args.userId),

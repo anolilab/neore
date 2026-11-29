@@ -11,6 +11,7 @@
  *   start of the dead run is not known).
  */
 import { internal } from "../../_generated/internal";
+import { policyOrganizationOf } from "../../auth/lib/run-settings";
 import { promptCannotBeQuoted, typedTextOf } from "./attached-text";
 import type { Id } from "../../_generated/dataModel";
 import type { ActionCtx } from "../../_generated/server";
@@ -131,13 +132,19 @@ export const recoverFinishedReply = async (ctx: Pick<ActionCtx, "runMutation" | 
     }
 
     // The person's own settings, on their own shard; the thread and its prompt row on this one.
-    const [prefs, thread, prompt, settings] = await Promise.all([
-        // A failed read only costs the memory and the summary: the other work still runs.
-        callOnShard(internal.auth.functions.getUserPreferencesQuery, { userId }, { shardKey: userId }).catch(() => null),
+    const [thread, prompt, settings] = await Promise.all([
         ctx.runQuery(internal.agent.threads.getThreadInternal, { threadId: threadId as Id<"threads"> }),
         ctx.runQuery(internal.agent.messages.getMessagesByIdsUnfiltered, { messageIds: [messageId as Id<"messages">] }),
         ctx.runQuery(internal.chat.functions.getThreadSettings, { threadId }),
     ]);
+    // After the thread: its organization's policy applies to the settings. A failed read only costs the memory and the
+    // summary: the other work still runs.
+    const organizationId = policyOrganizationOf(thread);
+    const prefs = await callOnShard(
+        internal.auth.functions.getUserPreferencesQuery,
+        { ...(organizationId && { organizationId }), userId },
+        { shardKey: userId },
+    ).catch(() => null);
     // As a normal finish decides it (`mayExtractMemory`).
     const extractMemory = mayExtractMemory(prefs?.memoryEnabled === true, thread, prompt[0]);
     // The bot gate a run applies (`agent-run.ts`): a bot counts only when the run's user owns it. Without it a collaborator's

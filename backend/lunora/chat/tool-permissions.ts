@@ -40,6 +40,7 @@ import { internalMutation, internalQuery } from "../_generated/server";
 import type { AuthMutationCtx } from "../lib/crpc";
 import { callerSessionNotOwn } from "../auth/lib/caller-session";
 import { saveAiUserPreferences } from "../auth/lib/preference-writes";
+import { policyOrganizationOf, readRunSetting } from "../auth/lib/run-settings";
 import { patchThread } from "../agent/table-writes";
 import { isDeviceEligibleThread } from "../devices/internal";
 import { getConnectorMcpServers, withMcpServerGrants } from "../connectors/lib/grant-runtime";
@@ -137,21 +138,22 @@ const quickCheckAllowed = async (
         .withIndex("by_userId", (q) => q.eq("userId", userId))
         .unique();
 
-    if (prefs?.autoApproveLowRisk !== true) {
+    const thread = await ctx.db.get("threads", threadId);
+
+    // The opt-in as the thread's organization sets it: a lock overrides the person's own value, a default fills one they never chose.
+    if ((await readRunSetting(ctx, policyOrganizationOf(thread), "autoApproveLowRisk", prefs?.autoApproveLowRisk)) !== true) {
         return false;
     }
 
     // A mode the user set for this tool themselves is theirs to answer, also when they set it while the run was going.
-    if (call !== undefined && prefs.toolPermissions?.[call.permissionKey] !== undefined) {
+    if (call !== undefined && prefs?.toolPermissions?.[call.permissionKey] !== undefined) {
         return false;
     }
 
     // Trust is the user's to take back, also while the run is going; a call that names no server is not trusted.
-    if (call !== undefined && (call.trustId === undefined || !liveTrustedServers(prefs.lowRiskTrustedServers, prefs.mcpServers).includes(call.trustId))) {
+    if (call !== undefined && (call.trustId === undefined || !liveTrustedServers(prefs?.lowRiskTrustedServers, prefs?.mcpServers).includes(call.trustId))) {
         return false;
     }
-
-    const thread = await ctx.db.get("threads", threadId);
 
     if (!isDeviceEligibleThread(thread, userId, thread !== null && (await threadIsShared(ctx, thread)))) {
         return false;

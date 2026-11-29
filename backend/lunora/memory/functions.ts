@@ -66,6 +66,7 @@ import { messageCarriesGuestText, promptCannotBeQuoted } from "../chat/lib/attac
 import type { typedTextOf } from "../chat/lib/attached-text";
 import { GOAL_CONTINUATION_AGENT } from "../chat/goals/shared";
 import { requestedChatRefusal } from "../chat/lib/private-chat";
+import { policyOrganizationOf, readRunSetting } from "../auth/lib/run-settings";
 import { claimFence, claimRow, putClaimResult } from "../lib/claim-once";
 import { dropRememberDispatch, takeRememberDispatch } from "./remember-dispatch";
 import { alignVectorScope } from "./vector-scope";
@@ -75,13 +76,19 @@ import { alignVectorScope } from "./vector-scope";
  * conversation and derives statements about the user, so it must not start because nobody
  * has visited the setting yet. Enabling it is a deliberate act.
  */
-export const readMemoryEnabled = async (ctx: Pick<QueryCtx, "db">, userId: string): Promise<boolean> => {
+export const readMemoryEnabled = async (
+    ctx: Pick<QueryCtx, "db">,
+    userId: string,
+    /** The space the run is in: an organization named outright, else the one a thread is filed under. None reads no policy. */
+    space: { organizationId?: string | null; threadId?: Id<"threads"> } = {},
+): Promise<boolean> => {
     const settings = await ctx.db
         .query("userSettings")
         .withIndex("by_userId", (q) => q.eq("userId", userId))
         .unique();
+    const organizationId = space.organizationId ?? (space.threadId ? policyOrganizationOf(await ctx.db.get("threads", space.threadId)) : null);
 
-    return settings?.memoryEnabled === true;
+    return (await readRunSetting(ctx, organizationId, "memoryEnabled", settings?.memoryEnabled)) === true;
 };
 
 /** Where a memory the user asked for comes from (`remember.ts`): the chat, its owner, the turn's prompt and its reply. */
@@ -205,7 +212,7 @@ export const checkRequestedSource = async (
     source: RequestedSource,
     now: number,
 ): Promise<{ prompt: Doc<"messages">; thread: Doc<"threads"> } | { refused: RequestedRefusal }> => {
-    if (!(await readMemoryEnabled(ctx, source.userId))) {
+    if (!(await readMemoryEnabled(ctx, source.userId, { threadId: source.threadId }))) {
         return { refused: "memory_off" };
     }
 
@@ -2810,10 +2817,11 @@ export const getUserTimeZone = internalQuery
     .output(v.union(v.string(), v.null()))
     .query(async ({ args, ctx }) => (await userTimeZone(ctx, args.userId)) ?? null);
 
+/** Whether memory is on for the person in the space of `organizationId`, else of the thread `threadId`'s organization (none: personal). */
 export const isMemoryEnabled = internalQuery
-    .input({ userId: v.string() })
+    .input({ organizationId: v.optional(v.string().max(MAX_LENGTH.id)), threadId: v.optional(v.id("threads")), userId: v.string() })
     .output(v.boolean())
-    .query(async ({ args: { userId }, ctx }) => readMemoryEnabled(ctx, userId));
+    .query(async ({ args: { organizationId, threadId, userId }, ctx }) => readMemoryEnabled(ctx, userId, { organizationId, threadId }));
 
 /**
  * Whether a thread is a temporary chat. Temporary chats are meant to leave no

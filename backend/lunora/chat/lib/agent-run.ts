@@ -469,6 +469,7 @@ const retrieveMemories = async (
     searchText: string,
     botId?: string,
     timeZone?: string | null,
+    organizationId?: string | null,
 ): Promise<{ memories: RetrievedMemory[]; refs: RetrievedMemoryRef[] }> => {
     // A prompt of two words or fewer ("thanks", "ok", "yes") has nothing to match
     // a memory against, so it skips the embedding and the vector search. One naming
@@ -487,16 +488,18 @@ const retrieveMemories = async (
         // from a 60 s cache. A memory deleted in that minute can still reach one
         // reply, which is the cost of skipping the embedding call.
         const memories = servesUser(userId)
-            ? await new ActionCache<{ botId?: string; localDay?: string; searchText: string; timeZone: string | null; userId: string }, RetrievedMemory[]>(
-                  undefined,
-                  {
-                      action: internal.memory.retrieve.retrieveRelevantMemories,
-                      name: "memory/retrieve",
-                      ttl: retrievalCacheTtl(timeZone),
-                  },
-              ).fetch(ctx, {
+            ? await new ActionCache<
+                  { botId?: string; localDay?: string; organizationId?: string; searchText: string; timeZone: string | null; userId: string },
+                  RetrievedMemory[]
+              >(undefined, {
+                  action: internal.memory.retrieve.retrieveRelevantMemories,
+                  name: "memory/retrieve",
+                  ttl: retrievalCacheTtl(timeZone),
+              }).fetch(ctx, {
                   botId,
                   localDay: timeZone === undefined ? undefined : localDayOf(Date.now(), timeZone),
+                  // Part of the cache key: a space whose policy turns memory off must not be served what another space cached.
+                  ...(organizationId && { organizationId }),
                   searchText: searchText.trim().toLowerCase(),
                   // Read with the preferences: `null` is "none stored", so retrieval does not read it again.
                   timeZone: timeZone ?? null,
@@ -504,7 +507,7 @@ const retrieveMemories = async (
               })
             : await callOnShard(
                   internal.memory.retrieve.retrieveRelevantMemories,
-                  { botId, searchText, timeZone: timeZone ?? null, userId },
+                  { botId, ...(organizationId && { organizationId }), searchText, timeZone: timeZone ?? null, userId },
                   { shardKey: userId },
               );
 
@@ -603,8 +606,9 @@ export const retrieveMemoryContext = async (
     searchText: string,
     botId?: string,
     timeZone?: string | null,
+    organizationId?: string | null,
 ): Promise<string | undefined> => {
-    const { memories } = await retrieveMemories(ctx, userId, searchText, botId, timeZone);
+    const { memories } = await retrieveMemories(ctx, userId, searchText, botId, timeZone, organizationId);
 
     return memoryBlock(memories, timeZone, Date.now());
 };
@@ -692,6 +696,8 @@ export const loadRunContext = async (
         customSystemPrompt?: string;
         /** The files the run's message attaches: the project's rule files applied by pattern match their names. */
         fileIds?: string[];
+        /** The space the run is in (`policyOrganizationOf`): its organization's policy applies to the settings read here. Omit for a personal run. */
+        organizationId?: string | null;
         /**
          * List the owner's learned procedures (`procedure_read`): only the interactive chat run asks. A group turn, a headless or trigger
          * run, a sub-agent's run and a recovered reply never do, so none of them pays the reads or carries the taint.
@@ -706,13 +712,13 @@ export const loadRunContext = async (
         userId: string;
     },
 ) => {
-    const { threadId, userId } = args;
+    const { organizationId, threadId, userId } = args;
     const retrievalText = args.promptText?.slice(0, RETRIEVAL_TEXT_LENGTH);
     // This is on the wait for the first token, so nothing waits on a read it
     // does not use: the knowledge base needs neither preferences nor settings
     // and starts at once, memory waits only for the opt-in in the preferences,
     // and the project only for the thread settings that name it.
-    const prefsPromise = ctx.runQuery(internal.auth.functions.getUserPreferencesQuery, { userId });
+    const prefsPromise = ctx.runQuery(internal.auth.functions.getUserPreferencesQuery, { ...(organizationId && { organizationId }), userId });
     const threadSettingsPromise = ctx.runQuery(internal.chat.functions.getThreadSettings, { threadId });
     // A missing or foreign bot reads as null: the chat runs as the plain assistant,
     // on the user's own memories.
@@ -759,7 +765,7 @@ export const loadRunContext = async (
                 return undefined;
             }
 
-            return await retrieveMemories(ctx, userId, retrievalText, memoryBot?.botId, loaded.timezone);
+            return await retrieveMemories(ctx, userId, retrievalText, memoryBot?.botId, loaded.timezone, organizationId);
         }),
         retrievalText ? retrieveKnowledgeContext(ctx, { ...(args.admittedRun && { admittedRun: true }), query: retrievalText, threadId, userId }) : undefined,
         threadSettingsPromise.then(async (settings) =>
@@ -1330,13 +1336,14 @@ export const createRunSteering = (
 };
 
 /**
- * Whether the person lets a run of theirs resume after its worker dies (`userSettings.resumeInterruptedRuns`, absent = on).
+ * Whether the person lets a run of theirs resume after its worker dies (`userSettings.resumeInterruptedRuns`, absent = on),
+ * under the policy of the run's organization (`organizationId`; none for a personal run).
  * Read ON THEIR OWN shard: a collaborator's prompt on a shared thread runs on the thread owner's, which holds no
  * `userSettings` row for them. A failed read leaves it OFF: the run is then not resumed, which costs a convenience, where
  * resuming a run the person opted out of would not.
  */
-export const readResumeInterruptedRuns = async (userId: string): Promise<boolean> =>
-    await callOnShard(internal.auth.functions.getUserPreferencesQuery, { userId }, { shardKey: userId })
+export const readResumeInterruptedRuns = async (userId: string, organizationId?: string | null): Promise<boolean> =>
+    await callOnShard(internal.auth.functions.getUserPreferencesQuery, { ...(organizationId && { organizationId }), userId }, { shardKey: userId })
         .then((prefs) => prefs.resumeInterruptedRuns !== false)
         .catch(() => false);
 
@@ -1987,7 +1994,10 @@ export const resumeApprovedRun = async (
             }
 
             const savedMessages = result.savedMessages ?? [];
-            const prefs = await ctx.runQuery(internal.auth.functions.getUserPreferencesQuery, { userId });
+            const prefs = await ctx.runQuery(internal.auth.functions.getUserPreferencesQuery, {
+                ...(runOrganizationId && { organizationId: runOrganizationId }),
+                userId,
+            });
 
             // The run that paused extracted its own prompt and steers; this one extracts the steers it took.
             const steered = steering?.steered() ?? [];

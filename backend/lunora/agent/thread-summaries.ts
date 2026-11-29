@@ -60,6 +60,7 @@ import { v } from "lunorash/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import { type ActionCtx, internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "../_generated/server";
+import { policyOrganizationOf, readRunSetting } from "../auth/lib/run-settings";
 import { computeTaint, type DeviceTaintSource, mergeTaint } from "../devices/lib/taint";
 import { messagesCarryAttachedText } from "../chat/lib/attached-text";
 import { vDeviceTaintSource } from "../devices/validators";
@@ -177,14 +178,17 @@ export const hardBlockerOf = (thread: OwnedThread): string | null => {
     return null;
 };
 
-/** Whether the owner switched idle summaries on. OPT-IN, like memory: absent means off. */
+/**
+ * Whether the owner switched idle summaries on. OPT-IN, like memory: absent means off. A thread in an organization's space
+ * reads the setting as that organization's policy sets it (`readRunSetting`).
+ */
 export const summariesOptedIn = async (ctx: Reader, thread: OwnedThread): Promise<boolean> => {
     const settings = await ctx.db
         .query("userSettings")
         .withIndex("by_userId", (q) => q.eq("userId", thread.userId))
         .first();
 
-    return settings?.threadSummariesEnabled === true;
+    return (await readRunSetting(ctx, policyOrganizationOf(thread), "threadSummariesEnabled", settings?.threadSummariesEnabled)) === true;
 };
 
 /** Why an IDLE summary must not be made or read for the thread, or `null` when it may. */

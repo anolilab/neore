@@ -17,6 +17,7 @@ import { internal } from "../../_generated/internal";
  */
 import type { ToolCtx as ToolContext } from "../../agent/client";
 import { createTool } from "../../agent/client";
+import { policyOrganizationOf } from "../../auth/lib/run-settings";
 import { callOnShard } from "../../lib/cross-shard";
 import { servesUser } from "../../lib/shard-context";
 import { localDayOf } from "../../memory/reflection-logic";
@@ -98,9 +99,11 @@ const searchMemoryTool = createTool<{ limit?: number; query: string }, SearchMem
             const timeZoneRead = readTimeZone(context, context.userId, true);
             // A search naming a time ("last week") reads it on the user's day: the one zone read serves both, so the
             // search waits for it then, and runs beside it otherwise.
+            const organizationId = policyOrganizationOf(thread);
             const memoryArgs = {
                 botId: bot ? thread?.botId : undefined,
                 limit,
+                ...(organizationId && { organizationId }),
                 search: true,
                 searchText: query,
                 ...(readTimePhrase(query) !== undefined && { timeZone: await timeZoneRead }),
