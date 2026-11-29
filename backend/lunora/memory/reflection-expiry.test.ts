@@ -118,6 +118,18 @@ describe("reflection and memories nobody confirmed", () => {
     const SINCE = UNCONFIRMED_COUNTED_SINCE;
     const stored = async (id: string) => await harness.run(async (ctx: any) => await ctx.db.get("memories", id));
     const once = { importedFrom: "chatgpt" as const, source: "imported", sourceKeys: ["import:chatgpt"] };
+    // The person was active an hour before, so the night's reflection runs.
+    const reflectAtLaterNight = async () => {
+        await harness.run(async (ctx: any) => {
+            const state = await ctx.db
+                .query("memoryReflectionState")
+                .withIndex("by_userId", (q: any) => q.eq("userId", USER))
+                .unique();
+
+            await ctx.db.patch("memoryReflectionState", state._id, { lastActiveAt: LATER_NIGHT - 60 * 60 * 1000 });
+        });
+        await harness.action(async (ctx: any) => await ctx.runAction(runMemoryReflection, { userId: USER }));
+    };
 
     it.each([
         ["mentioned once for 60 days", {}, true],
@@ -157,15 +169,7 @@ describe("reflection and memories nobody confirmed", () => {
         const newer = await insert("Collects vintage fountain pens", once);
 
         vi.setSystemTime(LATER_NIGHT);
-        await harness.run(async (ctx: any) => {
-            const state = await ctx.db
-                .query("memoryReflectionState")
-                .withIndex("by_userId", (q: any) => q.eq("userId", USER))
-                .unique();
-
-            await ctx.db.patch("memoryReflectionState", state._id, { lastActiveAt: LATER_NIGHT - 60 * 60 * 1000 });
-        });
-        await harness.action(async (ctx: any) => await ctx.runAction(runMemoryReflection, { userId: USER }));
+        await reflectAtLaterNight();
 
         expect(await stored(oneOff)).toMatchObject({ retiredAt: LATER_NIGHT, retiredReason: "unconfirmed", supersededBy: oneOff });
 
@@ -180,15 +184,7 @@ describe("reflection and memories nobody confirmed", () => {
         const activity = await insert("Went to a pottery class", { ...once, confidence: 70, type: "activity" });
 
         vi.setSystemTime(LATER_NIGHT);
-        await harness.run(async (ctx: any) => {
-            const state = await ctx.db
-                .query("memoryReflectionState")
-                .withIndex("by_userId", (q: any) => q.eq("userId", USER))
-                .unique();
-
-            await ctx.db.patch("memoryReflectionState", state._id, { lastActiveAt: LATER_NIGHT - 60 * 60 * 1000 });
-        });
-        await harness.action(async (ctx: any) => await ctx.runAction(runMemoryReflection, { userId: USER }));
+        await reflectAtLaterNight();
 
         expect(await stored(activity)).toMatchObject({ confidence: 55 });
         expect(await supersededBy(activity)).toBeUndefined();
