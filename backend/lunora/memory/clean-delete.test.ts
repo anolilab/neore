@@ -482,7 +482,7 @@ describe("deleting a memory", () => {
         const quoted = await run(async (ctx) => await ctx.db.get("memoryDigests", quoting));
         const kept = await run(async (ctx) => await ctx.db.get("memoryDigests", other));
 
-        expect(quoted?.learned.map((entry) => entry.memoryId)).toStrictEqual([unrelated]);
+        expect(quoted?.learned).toStrictEqual([{ memory: "likes hiking", memoryId: unrelated, type: "preference" }]);
         expect(quoted?.summary).not.toBe("Learned version 2.");
         expect(kept?.summary).toBe("Learned that you like hiking.");
     });
