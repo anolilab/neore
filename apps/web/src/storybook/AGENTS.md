@@ -28,6 +28,9 @@ from the root (the vis target `test:storybook`); CI runs it, and the preview dep
   the mock backend has gone quiet (`lunoraIdle`), so it sees the page with its data.
 - Click a button that starts disabled through `await pressable(canvas, name)` (`play.ts`): `lunoraAnswered` marks the
   answer before the page has rendered it, and a disabled button has `pointer-events: none`, so the click throws.
+- After `lunoraAnswered`, find what the page shows by role and name, never the first match of a broad query. A fade
+  (a toast) holds `opacity: 0` until the browser draws frames: `await transitionsEnded(element)` (`play.ts`), then
+  `toBeVisible()`. `lunoraIdle` waits on Lunora calls only, so a play reading a better-auth list waits for its content.
 - The clock is pinned to `STORY_NOW` (5 Nov 2026, 12:00 UTC); `parameters.now` moves it.
 - Server-only modules are swapped by `.storybook/vite.config.ts` (`@tanstack/react-start`, `lib/auth/server-functions`,
   `lib/posthog/client-state`, `next-themes` → `.storybook/mocks/`). Add one there when a story pulls in Start's server
