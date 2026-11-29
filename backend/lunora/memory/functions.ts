@@ -40,11 +40,11 @@ import { parentKeyOf } from "../lib/rls/scope";
 import { MAX_LENGTH } from "../lib/validators";
 import { MAX_KEYWORD_TERMS } from "../knowledge/hybrid";
 import { isSearchIndexBuilding } from "../lib/search-index";
-import { findLiveGrant, threadSharedWithOthers } from "../agent/live-grant";
+import { findLiveGrant } from "../agent/live-grant";
 import { messageCarriesGuestText, promptCannotBeQuoted } from "../chat/lib/attached-text";
 import type { typedTextOf } from "../chat/lib/attached-text";
 import { GOAL_CONTINUATION_AGENT } from "../chat/goals/shared";
-import { isTypedChatKind } from "../chat/lib/typed-chat-kind";
+import { requestedChatRefusal } from "../chat/lib/private-chat";
 import { claimFence, claimRow, putClaimResult } from "../lib/claim-once";
 import { dropRememberDispatch, takeRememberDispatch } from "./remember-dispatch";
 
@@ -189,21 +189,7 @@ export const checkRequestedSource = async (
 
     const thread = await ctx.db.get("threads", source.threadId);
 
-    if (
-        !thread ||
-        thread.userId !== source.userId ||
-        thread.deleted === true ||
-        thread.deletingAt !== undefined ||
-        thread.isPublic === true ||
-        thread.isTemporary === true ||
-        thread.groupChat !== undefined ||
-        thread.externalThreadId !== undefined ||
-        thread.messengerConnectionId !== undefined ||
-        isThreadLocked(thread) ||
-        // A tagged chat must be one a person types into (`isTypedChatKind`): a sub-agent's, worker's, task's, trigger's or eval's is not.
-        ((thread.tags ?? []).length > 0 && !isTypedChatKind(thread)) ||
-        (await threadSharedWithOthers(ctx, source.threadId, source.userId, now))
-    ) {
+    if (!thread || (await requestedChatRefusal(ctx, thread, source.userId, now)) !== undefined) {
         return { refused: "not_private" };
     }
 

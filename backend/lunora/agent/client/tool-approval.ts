@@ -194,6 +194,8 @@ export async function approveToolCallFor<CustomContext extends object, AgentTool
             promptMessageId: parentMessageId,
             skipEmbeddings: true,
             threadId,
+            // The run's user, as a step's own rows carry it: the save checks a private-chat-only result against them.
+            ...(resolvedUserId && { userId: resolvedUserId }),
         }));
     } catch (error) {
         // No saved row references the media this result stored: take it back, and fail with the save's own error.

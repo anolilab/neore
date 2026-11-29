@@ -18,6 +18,7 @@ import { typedTextOf } from "../chat/lib/attached-text";
 import { type AskedRefusal, type ExtractionOutcome, vAskedRefusal, vRunFact } from "./extract";
 import { checkRequestedSource, REMEMBER_SCOPE, type RequestedRefusal, vRequestedRefusal } from "./functions";
 import { hasPrivacyMarker } from "./gate";
+import type { WithheldReason } from "../chat/lib/person-tools";
 
 /**
  * One request per prompt (`REMEMBER_SCOPE`): a second call for the same message, parallel or later, does not ask again.
@@ -45,7 +46,16 @@ export type RememberStatus = Infer<typeof vRememberStatus>;
  * The facts the run wrote, what became of what was asked, why each asked fact not kept was refused when others were, and the
  * refusal that stopped the request after them, if one did.
  */
-export type RememberResult = { facts: ExtractionOutcome["facts"]; refused?: AskedRefusal[]; status: RememberStatus; stopped?: RequestedRefusal };
+export type RememberResult = {
+    facts: ExtractionOutcome["facts"];
+    refused?: AskedRefusal[];
+    /** How many facts were written, when their texts are withheld (`facts` is then empty): the chat is no longer the user's alone. */
+    savedCount?: number;
+    status: RememberStatus;
+    stopped?: RequestedRefusal;
+    /** Why the facts' texts are withheld, beside `savedCount`. */
+    withheldBecause?: WithheldReason;
+};
 
 /**
  * What the extractor's run comes to for the tool, and whether the prompt's claim stays: it does when something was written

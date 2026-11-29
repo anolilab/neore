@@ -5,13 +5,12 @@ import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import { internalQuery } from "../_generated/server";
 import type { ThreadDoc, TypedPromptRow } from "../agent/validators";
-import { threadSharedWithOthers } from "../agent/live-grant";
-import { isDeviceEligibleThread } from "../devices/internal";
 import { MAX_LENGTH } from "../lib/validators";
 import { isSearchIndexBuilding } from "../lib/search-index";
 import { readMemoryEnabled } from "../memory/functions";
 import { listsSentPrompts, sentPromptOf } from "./functions";
 import { createLineageJudge } from "./lib/past-chat-lineage";
+import { pastChatsRefusal } from "./lib/private-chat";
 import { PAST_CHAT_RESULTS_DEFAULT, PAST_CHAT_RESULTS_MAX, pastChatSnippet, pastChatTitle } from "./lib/past-chat-snippet";
 import { capSearchTerms, matchesQueryTerms, queryTerms } from "./lib/search-terms";
 import { isTypedChatKind } from "./lib/typed-chat-kind";
@@ -33,8 +32,6 @@ const PAST_CHAT_LINEAGE_READS = 64;
 
 const vPastChatHit = v.object({ sentAt: v.number(), snippet: v.string(), title: v.string() });
 
-/** Chats a sub-agent or a worker runs in (`sub-agents/`): what they post goes to the chat that started them, not here. */
-const CHILD_RUN_TAGS: ReadonlySet<string> = new Set(["sub-agent", "worker"]);
 /**
  * Links only the server writes when it copies a chat's rows into a new one: a branch (`branchThread`) and a side chat
  * (`side-chat.ts`). A link the owner can write (`createThreadRelationshipPublic`: a comparison) proves no copy, so it
@@ -89,22 +86,16 @@ export const searchPastChats = internalQuery
             return { hits: [], unavailable: "memory_off" as const };
         }
 
-        // The grants are read on the primary (`threadSharedWithOthers`): a replica may not yet hold one made a moment ago.
-        const here = await context.db.get("threads", threadId);
-        const current = isDeviceEligibleThread(here, userId, await threadSharedWithOthers(context, threadId, userId, now)) ? here : null;
+        const current = await context.db.get("threads", threadId);
+        const refused = await pastChatsRefusal(context, current, userId, now);
 
-        if (!current) {
-            context.log.event("chat.search_past_chats", { listed: 0, unavailable: "not_private" });
+        // `!current` is already "not_private"; checked again for the type.
+        if (refused !== undefined || !current) {
+            const unavailable = refused ?? "not_private";
 
-            return { hits: [], unavailable: "not_private" as const };
-        }
+            context.log.event("chat.search_past_chats", { listed: 0, unavailable });
 
-        // A sub-agent's or worker's chat passes the check above (the owner's alone), but its result is posted to the chat
-        // that started it, which others may read.
-        if ((current.tags ?? []).some((tag) => CHILD_RUN_TAGS.has(tag))) {
-            context.log.event("chat.search_past_chats", { listed: 0, unavailable: "background_run" });
-
-            return { hits: [], unavailable: "background_run" as const };
+            return { hits: [], unavailable };
         }
 
         const text = capSearchTerms(query.trim().slice(0, MAX_LENGTH.short).trim());
