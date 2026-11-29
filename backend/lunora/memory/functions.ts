@@ -517,8 +517,9 @@ const retiredRowsOf = async (ctx: Pick<QueryCtx, "db">, userId: string, limit: n
  */
 export const getMemoryStats = authQuery
     // `retired`: rows kept as history, listed or not, which Clear all and the erase of retired memories remove. `capped`:
-    // a read stopped at MEMORY_READ_CAP rows, so there may be more than `total` or `retired` count. `hasDigests`: a
-    // digest is stored, which Clear all removes too, with no memory left.
+    // a read stopped at MEMORY_READ_CAP rows, so there may be more than `total` or `retired` count. `retiredCapped`: the
+    // retired read stopped there, so there may be more than `retired`. `hasDigests`: a digest is stored, which Clear all
+    // removes too, with no memory left.
     .output(
         v.object({
             byType: v.record(v.string(), v.number()),
@@ -526,6 +527,7 @@ export const getMemoryStats = authQuery
             hasDigests: v.boolean(),
             pinned: v.number(),
             retired: v.number(),
+            retiredCapped: v.boolean(),
             total: v.number(),
         }),
     )
@@ -561,6 +563,7 @@ export const getMemoryStats = authQuery
             hasDigests: digest !== null,
             pinned: active.filter((m) => m.pinned === true).length,
             retired: retired.length,
+            retiredCapped: retired.length === MEMORY_READ_CAP,
             total: active.length,
         };
     });
