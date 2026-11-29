@@ -54,13 +54,13 @@ describe(scrubLearnedText, () => {
     });
 
     it("redacts a token split by an invisible character, and never ends on half a redaction marker", () => {
-        const split = `${TOKEN.slice(0, 10)}\u200B${TOKEN.slice(10)}`;
+        const split = `${TOKEN.slice(0, 10)}\u{200B}${TOKEN.slice(10)}`;
 
         expect(scrubLearnedText(`Push with ${split}, then open the pull request and wait for its checks`, 200)).not.toContain(TOKEN.slice(10));
 
         const cut = scrubLearnedText(`Open the pull request and wait for its checks, then push the release ${TOKEN}`, 76);
 
-        expect(cut).not.toMatch(/«[^»]*$/u);
+        expect(cut?.lastIndexOf("«") ?? -1).toBeLessThanOrEqual(cut?.lastIndexOf("»") ?? -1);
     });
 });
 
@@ -110,7 +110,7 @@ describe(saveLearnedSkill, () => {
 
     it("updates the most alike of two near copies, even when the older one is locked", async () => {
         const older = await save(await draft("Release the web app to staging"), 1000);
-        const source = (await draft("x")).source;
+        const { source } = await draft("x");
         // Written past the save's own near-copy check, as two rows saved before they read alike would be.
         const closer = await run(async (ctx) => {
             const id = await ctx.db.insert("learnedSkills", {

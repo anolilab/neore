@@ -35,8 +35,12 @@ export type LearnedSaveOutcome = { id: Id<"learnedSkills">; kind: "added" | "upd
 /** Invisible format characters (zero-width spaces and joiners, soft hyphens): one inside a token would hide it from redaction. */
 const INVISIBLE_RE = /\p{Cf}/gu;
 
-/** A redaction marker the cut to length left open (`«reda`), which would read as a label with nothing after it. */
-const OPEN_MARKER_RE = /«[^»]*$/u;
+/** The text without a redaction marker the cut to length left open (`«reda`), which would read as a label with nothing after it. */
+const withoutOpenMarker = (text: string): string => {
+    const open = text.lastIndexOf("«");
+
+    return open > text.lastIndexOf("»") ? text.slice(0, open) : text;
+};
 
 /**
  * A field as it may be stored: invisible characters dropped, secrets redacted, cut to its length. `null` when nothing
@@ -49,7 +53,7 @@ export const scrubLearnedText = (text: string, max: number): string | null => {
         return null;
     }
 
-    const cut = redacted.slice(0, max).replace(OPEN_MARKER_RE, "").trim();
+    const cut = withoutOpenMarker(redacted.slice(0, max)).trim();
 
     return cut === "" ? null : cut;
 };
@@ -112,9 +116,9 @@ const pruneArchived = async (ctx: MutationCtx, userId: string): Promise<void> =>
 
     // Every archived row counts, but a locked one, the owner's edited procedure, is never deleted to make room: the oldest
     // unlocked ones go.
-    const unlocked = archived.filter((row) => row.lockedAt === undefined);
+    const oldestUnlocked = archived.filter((row) => row.lockedAt === undefined).slice(-excess);
 
-    for (const row of unlocked.slice(-excess)) {
+    for (const row of oldestUnlocked) {
         await ctx.db.delete("learnedSkills", row._id);
     }
 };
@@ -144,10 +148,13 @@ export const saveLearnedSkill = async (ctx: MutationCtx, draft: LearnedDraft, no
 
     const scope = await activeInScope(ctx, draft.userId, draft.botId, draft.projectId);
     // The most alike of the near copies, so a locked older one never stands in for an unlocked closer one.
-    const same = scope
-        .map((row) => ({ likeness: procedureLikeness(row, fields), row }))
+    const nearCopies = scope
+        .map((row) => {
+            return { likeness: procedureLikeness(row, fields), row };
+        })
         .filter((candidate) => candidate.likeness >= SAME_PROCEDURE_LIKENESS)
-        .toSorted((a, b) => b.likeness - a.likeness)[0]?.row;
+        .toSorted((a, b) => b.likeness - a.likeness);
+    const same = nearCopies[0]?.row;
 
     if (same) {
         if (same.lockedAt !== undefined) {
