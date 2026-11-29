@@ -222,8 +222,26 @@ describe("account deletion workflow: order", () => {
         // A follow write admitted before sign-in ended is caught by a last drain once nobody can be admitted.
         before("delete-user-follow-rows", "delete-user-thread-cascade");
         before("delete-auth-records", "delete-user-follow-rows-final");
+        // A memory vector re-embedded during the erasure, or its cleanup record, is caught by a last memory and vector sweep.
+        before("delete-auth-records", "delete-user-memory-reflection-final");
+        before("delete-user-memory-reflection-final", "delete-user-embeddings-final");
+        before("delete-user-embeddings", "delete-user-embeddings-final");
         before("delete-user-identity", "purge-user-document-history");
         before("purge-user-document-history", "erase-post-hog-person");
+    });
+
+    it("walks the memory cleanup records again from the start in the last sweep, after the first walk finished", async () => {
+        const ref = "memory_gdpr:deleteUserMemoryReflectionData";
+
+        answer = (reference) => (reference === ref ? { cleanupCursor: null, hasMore: false } : { cursor: null, hasMore: false, owners: [] });
+        await execute();
+
+        const walks = runs().filter((entry) => entry.ref === ref);
+
+        expect(walks).toHaveLength(2);
+        expect(walks[0]?.args["cleanupCursor"]).toBeUndefined();
+        // `null` would read as "the records are done" and skip them: the last walk starts over.
+        expect(walks[1]?.args["cleanupCursor"]).toBeUndefined();
     });
 
     it("uses each durable step name once, since the names key the durable log", async () => {

@@ -2088,8 +2088,11 @@ export const linkMemoryEmbeddings = internalMutation
     })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
+        // An account being erased takes no vector: one linked behind the erasure's memory steps would outlive it.
+        const erasing = await isAccountDeletionUnderway(ctx, args.userId);
+
         for (const link of args.links) {
-            const row = await ctx.db.get("memories", link.memoryId);
+            const row = erasing ? null : await ctx.db.get("memories", link.memoryId);
 
             // A row retired while its re-embed ran takes no vector: it would only crowd the search again.
             if (row?.userId === args.userId && !row.supersededBy && row.memory === link.text) {

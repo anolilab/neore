@@ -928,6 +928,28 @@ export const accountDeletionWorkflowConfig: WorkflowConfig<DeletionParams, void>
                 ),
         );
 
+        // A memory's vector re-embedded while the memory steps ran, or the cleanup record of one whose delete failed, lands
+        // after those steps. Re-embeds stand down once the erasure is under way (`insertBatch`, `linkMemoryEmbeddings`), so this
+        // last walk takes what one finishing in between left: the records from the start, then the vectors.
+        let finalCleanupCursor: string | null | undefined;
+
+        await drain("delete-user-memory-reflection-final", async (round) => {
+            const result = (await context.run(
+                internal.memory.gdpr.deleteUserMemoryReflectionData,
+                { cleanupCursor: finalCleanupCursor, userId: args.userId },
+                { dedupId: stepDedupId(scope, "delete-user-memory-reflection-final", round) },
+            )) as { cleanupCursor: string | null; hasMore: boolean };
+
+            finalCleanupCursor = result.cleanupCursor;
+
+            return result;
+        });
+        await drain(
+            "delete-user-embeddings-final",
+            async (round) =>
+                await context.run(steps.deleteUserEmbeddings, { userId: args.userId }, { dedupId: stepDedupId(scope, "delete-user-embeddings-final", round) }),
+        );
+
         await drain(
             "delete-user-identity",
             async (round) =>
