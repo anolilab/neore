@@ -15,7 +15,7 @@
   `activity` decays; pinned rows are never decayed, merged away or promoted. The
   LLM only words merges/promotions/the digest — WHICH rows change is decided by
   the pure, tested planner. Injected memories are recorded on the reply's first
-  row (`messages.retrievedMemories`) for the "memories used" popover.
+  row (`messages.retrievedMemories`) for the "memories used" popover. Memory reaches a run (the block, `search_memory`) only in a chat that is the owner's alone, locked ones included (`chat/memory-chat.ts`; `chat/AGENTS.md`).
   **Import** (`memory/import*.ts`): another assistant's memory, pasted. Lines are split by the pure parser and stored
   as pasted (the model labels `type`; only a belief-revision UPDATE rewords a row), so a repeat import is the same
   text and dedup confirms it. Near-match dedup reads a 1000-row window (type first, then newest), not extraction's 50.
