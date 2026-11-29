@@ -243,7 +243,8 @@ export const listRetiredMemories = authQuery
                 .order("desc");
 
         // Rows the list keeps back (`hiddenRetiredRow`) can fill a read; it reads on, within RETIRED_READS_PER_PAGE, until
-        // the page has rows to show or the list ends, so a page is never empty while listable rows follow.
+        // the page has rows to show or the list ends. A page can still come back empty with `isDone: false` (four reads
+        // of kept-back rows, or a budget spent on them): the reader follows `continueCursor` until `isDone`.
         for (let read = 0; read < RETIRED_READS_PER_PAGE && rows.length < numberItems && !isDone && !budgetSpent; read += 1) {
             const readFrom = cursor;
             // Only the rows still missing: a read of k rows shows at most k, so the page never passes `numberItems` and the

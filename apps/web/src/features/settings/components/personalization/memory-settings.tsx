@@ -93,11 +93,8 @@ const MemorySettings: FC = () => {
         refetchOnWindowFocus: "always",
     });
 
-    // Fetch memory stats (skip when memory is disabled)
-    const { data: stats, refetch: refetchStats } = useQuery({
-        ...crpc.memory.functions.getMemoryStats.queryOptions({}),
-        enabled: memoryEnabled,
-    });
+    // Read with memory off too: what is stored can still be cleared.
+    const { data: stats, refetch: refetchStats } = useQuery(crpc.memory.functions.getMemoryStats.queryOptions({}));
 
     // Moved by every change made here, so the open retired list is read again too (a delete takes retired rows with it).
     const [readCount, setReadCount] = useState(0);
@@ -180,8 +177,9 @@ const MemorySettings: FC = () => {
     const visible = (memories ?? []).filter((memory) => typeFilter === "all" || memory.type === typeFilter);
     // What Clear all removes: the current memories and the history kept behind them. With only history left (a memory
     // that is only a secret can't be brought back) it is the one way to remove it. The count comes from one read that
-    // stops at 2,000 rows: past it the dialog says "2000+", never fewer than it deletes.
+    // stops at 2,000 rows: past it the dialog says "2000+", never fewer than it deletes. Digests alone keep it offered.
     const clearableCount = (stats?.total ?? 0) + (stats?.retired ?? 0);
+    const somethingStored = clearableCount > 0 || stats?.hasDigests === true;
     const clearable = { total: stats?.capped === true ? `${String(clearableCount)}+` : clearableCount };
     const busy = isDeleting || isUpdating || isPinning;
     const relativeTime = (timestamp: number) => formatRelativeTime(timestamp, t);
@@ -199,10 +197,10 @@ const MemorySettings: FC = () => {
 
             <ScheduleIdeasSwitch memoryEnabled={memoryEnabled} />
 
-            {/* Outside the enabled block: with memory off it offers to turn it on first. */}
+            {/* Outside the enabled block: with memory off the import offers to turn it on first, and what is stored can still be cleared. */}
             <div className="border-border/50 flex flex-wrap items-center gap-2 border-t py-3">
                 <MemoryImportDialog memoryEnabled={memoryEnabled} onEnableMemory={handleEnableMemory} onImported={refresh} />
-                {memoryEnabled && clearableCount > 0 && (
+                {somethingStored && (
                     <AlertDialog>
                         {/* Base UI composes via `render`, not Radix's `asChild`. */}
                         <AlertDialogTrigger render={<Button disabled={isClearingAll} size="sm" variant="destructive" />}>

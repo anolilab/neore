@@ -18,7 +18,9 @@ How a memory stops being current, and how the person brings it back (`backend/lu
   else their creation time) and no reason; the list shows "reason not recorded".
 - A compression's sources point at the summary that names them (`evidenceFrom`, else the first one saved), so deleting
   or forgetting that summary erases them as its older versions (`eraseOlderVersions`, through `deleteMemoryRows`), with
-  their vectors and digest entries. A row retired by itself with no reason (retired before reasons were kept: it may
+  their vectors and digest entries. The other way round, the forget tool's confirm never follows a `compressed` link
+  (`deleteForgotten`): a fact compressed after the lookup is reported as merged away, and its summary, which holds
+  other facts too, is neither offered as its version nor deleted. A row retired by itself with no reason (retired before reasons were kept: it may
   be a compression source whose summary is already gone, which nothing ties to it) or as `compressed` (a compression
   that saved nothing) is never listed and never brought back (`hiddenRetiredRow`, `retired-row.ts`). Such a row gets no
   `retiredAt` (`supersedeMemory`, and the backfill skips it), so it never enters the list's index; as a backstop the
@@ -27,17 +29,20 @@ How a memory stops being current, and how the person brings it back (`backend/lu
   with `isDone: false` (four reads of kept-back rows, or a budget spent on them): a reader follows `continueCursor`
   until `isDone` is true, whatever a page holds.
 - Clear all (`clearAllUserMemories`, an action) removes every memory row that existed when it began, retired ones
-  included, and the digests written by then: one `clearMemoriesBatch` write of 500 after the other, walking the rows
+  included, and every digest of the user, whenever it was written (one written during the clear may still quote a
+  deleted memory, and digests are made again): one `clearMemoriesBatch` write of 500 after the other, walking the rows
   once by a cursor. The walk is by type, so an edit that changes a row's type can move it behind the cursor: a pass
   that reached the end starts again from the first row, and the clear is done only once a whole pass deletes nothing.
   `startedAt` is the first write's time; a memory learned meanwhile stays. It stops early at 40 writes (the Free plan's
   50 subrequests), starts no further write once 20 seconds have passed, and stops when a write fails; it then returns
-  how many are left (`left`, counted within one 2,000-row read). Nothing is hidden, so what it did not reach stays
-  listed and in use, and the settings show the failure with "Try again". That is a new press with a new cutoff, like
-  pressing Clear all again: it removes what is there then. A vector delete
-  that fails is recorded for a retry in its write, as for any delete. It is offered while any history is kept
-  (`getMemoryStats.retired`), so a secret-only retired row can always be removed. That count comes from one read that
-  stops at 2,000 rows (`capped`); past it the dialog says "2000+", never fewer than it deletes.
+  how many memories and digests are left (`left`, counted within capped reads). Nothing is hidden, so what it did not
+  reach stays listed and in use, and the settings show the failure with "Try again". That is a new press with a new
+  cutoff, like pressing Clear all again: it removes what is there then. A vector delete that fails is recorded for a
+  retry in its write, as for any delete.
+- Clear all is offered whenever anything is stored, with memory on or off: a memory, a retired row
+  (`getMemoryStats.retired`, so a secret-only retired row can always be removed) or a digest (`hasDigests`). The stats
+  are read with memory off too. The count comes from one read that stops at 2,000 rows (`capped`); past it the dialog
+  says "2000+", never fewer than it deletes.
 - No sweep deletes retired rows. A delete of a memory still removes the older rows that point at it
   (`deleteMemoryRows`): 100 in its own write, the rest through a follow-up job (`eraseOlderVersions`), so for a long
   history some older versions remain until that job finishes. Until then a row whose chain ends at a memory that no

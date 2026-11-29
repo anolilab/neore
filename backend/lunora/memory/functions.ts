@@ -521,15 +521,31 @@ export const getMemorySource = authQuery
  */
 export const getMemoryStats = authQuery
     // `retired`: rows kept as history, listed or not, which Clear all removes too. `capped`: the read stopped at
-    // MEMORY_READ_CAP rows, so there may be more than `total` and `retired` count.
-    .output(v.object({ byType: v.record(v.string(), v.number()), capped: v.boolean(), pinned: v.number(), retired: v.number(), total: v.number() }))
+    // MEMORY_READ_CAP rows, so there may be more than `total` and `retired` count. `hasDigests`: a digest is stored, which
+    // Clear all removes too, with no memory left.
+    .output(
+        v.object({
+            byType: v.record(v.string(), v.number()),
+            capped: v.boolean(),
+            hasDigests: v.boolean(),
+            pinned: v.number(),
+            retired: v.number(),
+            total: v.number(),
+        }),
+    )
     .query(async ({ ctx: context }) => {
         const { userId } = context.user;
 
-        const memories = await context.db
-            .query("memories")
-            .withIndex("by_userId_type", (q) => q.eq("userId", userId))
-            .take(MEMORY_READ_CAP);
+        const [memories, digest] = await Promise.all([
+            context.db
+                .query("memories")
+                .withIndex("by_userId_type", (q) => q.eq("userId", userId))
+                .take(MEMORY_READ_CAP),
+            context.db
+                .query("memoryDigests")
+                .withIndex("by_userId_createdAt", (q) => q.eq("userId", userId))
+                .first(),
+        ]);
 
         // Only count active (non-superseded) memories
         const active = memories.filter((m) => !m.supersededBy);
@@ -545,6 +561,7 @@ export const getMemoryStats = authQuery
         return {
             byType,
             capped: memories.length === MEMORY_READ_CAP,
+            hasDigests: digest !== null,
             pinned: active.filter((m) => m.pinned === true).length,
             retired: memories.length - active.length,
             total: active.length,
@@ -1269,8 +1286,9 @@ const CLEAR_TIME_BUDGET_MS = 20_000;
 
 /**
  * One write of a Clear all: the user's memories in the next {@link CLEAR_BATCH_LIMIT} rows past `cursor` that existed
- * when the clear began, with their vectors, and up to as many of the digests written by then. `startedAt` is this
- * write's own time on the first write, handed back so every later write keeps it: a memory learned meanwhile stays.
+ * when the clear began, with their vectors, and up to as many of their digests. `startedAt` is this write's own time on
+ * the first write, handed back so every later write keeps it: a memory learned meanwhile stays. Digests go whenever
+ * they were written: one written during the clear may still quote a deleted memory, and digests are made again.
  */
 export const clearMemoriesBatch = internalMutation
     .input({ cursor: v.union(v.string(), v.null()), startedAt: v.optional(v.number()), userId: v.string() })
@@ -1285,7 +1303,7 @@ export const clearMemoriesBatch = internalMutation
                 .paginate({ cursor: args.cursor, numItems: CLEAR_BATCH_LIMIT }),
             ctx.db
                 .query("memoryDigests")
-                .withIndex("by_userId_createdAt", (q) => q.eq("userId", userId).lte("createdAt", startedAt))
+                .withIndex("by_userId_createdAt", (q) => q.eq("userId", userId))
                 .take(CLEAR_BATCH_LIMIT),
         ]);
         const cleared = read.page.filter((m) => m._creationTime <= startedAt);
@@ -1313,24 +1331,33 @@ export const clearMemoriesBatch = internalMutation
         };
     });
 
-/** How many of the user's memories that existed at `startedAt` are left, counted within one MEMORY_READ_CAP read. */
+/**
+ * What a Clear all that stopped early left: the user's memories that existed at `startedAt`, and their digests, each
+ * counted within one capped read.
+ */
 export const countMemoriesToClear = internalQuery
     .input({ startedAt: v.number(), userId: v.string() })
     .output(v.number())
     .query(async ({ args, ctx }) => {
-        const rows = await ctx.db
-            .query("memories")
-            .withIndex("by_userId_type", (q) => q.eq("userId", args.userId))
-            .take(MEMORY_READ_CAP);
+        const [rows, digests] = await Promise.all([
+            ctx.db
+                .query("memories")
+                .withIndex("by_userId_type", (q) => q.eq("userId", args.userId))
+                .take(MEMORY_READ_CAP),
+            ctx.db
+                .query("memoryDigests")
+                .withIndex("by_userId_createdAt", (q) => q.eq("userId", args.userId))
+                .take(CLEAR_BATCH_LIMIT),
+        ]);
 
-        return rows.filter((m) => m._creationTime <= args.startedAt).length;
+        return rows.filter((m) => m._creationTime <= args.startedAt).length + digests.length;
     });
 
 interface ClearAllResult {
     deleted: number;
     /** Every memory and digest that existed when the clear began is gone. */
     done: boolean;
-    /** Memories still left when it stopped early (at least: counted within one capped read); null when not known. */
+    /** Memories and digests still left when it stopped early (at least: counted within capped reads); null when not known. */
     left: number | null;
 }
 

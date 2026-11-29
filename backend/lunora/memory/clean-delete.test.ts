@@ -557,6 +557,77 @@ describe("clearing all memories", () => {
         expect(await memoryCount()).toBe(0);
     });
 
+    it("deletes a digest written while the clear runs: it may still quote a deleted memory", async () => {
+        await seedHistory(600);
+
+        let writes = 0;
+
+        const result = await harness.action(
+            async (ctx) =>
+                await clearAllMemoriesOf(
+                    {
+                        runMutation: async (reference: never, args: never) => {
+                            const batch = await ctx.runMutation(reference, args);
+
+                            writes += 1;
+
+                            if (writes === 1) {
+                                await insertDigest([], "written during the clear", Date.now() + 60_000);
+                            }
+
+                            return batch;
+                        },
+                        runQuery: ctx.runQuery,
+                    } as never,
+                    OWNER,
+                ),
+        );
+        const digests = await run(async (ctx) => await ctx.db.query("memoryDigests").collect());
+
+        expect(result).toMatchObject({ done: true });
+        expect(digests).toHaveLength(0);
+    });
+
+    it("counts the digests a stopped clear left, so Clear all stays offered with no memory left, and a second call finishes", async () => {
+        await seed("likes tea");
+
+        for (let index = 0; index < 600; index += 1) {
+            await insertDigest([], `digest ${String(index)}`, 1000 + index);
+        }
+
+        let writes = 0;
+        const result = await harness.action(
+            async (ctx) =>
+                await clearAllMemoriesOf(
+                    {
+                        runMutation: async (reference: never, args: never) => {
+                            writes += 1;
+
+                            if (writes === 2) {
+                                throw new Error("write refused");
+                            }
+
+                            return await ctx.runMutation(reference, args);
+                        },
+                        runQuery: ctx.runQuery,
+                    } as never,
+                    OWNER,
+                ),
+        );
+
+        // The memory went with the first write; 100 digests are left, and they count.
+        expect(result).toStrictEqual({ deleted: 1, done: false, left: 100 });
+
+        const stats = (await asOwner().query(getMemoryStats as never, {} as never)) as { hasDigests: boolean; retired: number; total: number };
+
+        expect(stats).toMatchObject({ hasDigests: true, retired: 0, total: 0 });
+        expect(await asOwner().action(clearAllUserMemories as never, {} as never)).toMatchObject({ done: true });
+
+        const digests = await run(async (ctx) => await ctx.db.query("memoryDigests").collect());
+
+        expect(digests).toHaveLength(0);
+    });
+
     it("leaves what a failed write did not reach listed, with Clear all still offered, and a second call finishes", async () => {
         await seedHistory(1200);
 

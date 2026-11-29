@@ -369,24 +369,27 @@ describe(forgetFor, () => {
         }
     });
 
-    it("asks again, deleting nothing, when compression merged the confirmed memory away before the approval", async () => {
+    it("neither offers nor deletes the summary a confirmed memory was compressed into before the approval", async () => {
         const source = await setUp();
         const berlin = await seed("User lives in Berlin");
+        const job = await seed("User works as a nurse");
 
         hits([berlin, 0.95]);
-        await expect(forget(source, { query: "User lives in Berlin" })).resolves.toMatchObject({ candidates: [{ id: berlin.id }] });
+        await expect(forget(source, { query: "User lives in Berlin" })).resolves.toMatchObject({
+            candidates: expect.arrayContaining([{ id: berlin.id, text: "User lives in Berlin" }]),
+        });
 
         // Compression retires the row into a merged one before the user approves.
         const [merged] = await harness.run(
             async (ctx: any) =>
                 await ctx.runMutation(saveMemoryBatch, {
-                    compressedFrom: [berlin.id],
+                    compressedFrom: [berlin.id, job.id],
                     memories: [
                         {
                             confidence: 80,
                             evidence: undefined,
                             importance: 60,
-                            memory: "User lives in Berlin and works there",
+                            memory: "User lives in Berlin and works as a nurse",
                             source: "compressed",
                             supersedes: undefined,
                             type: "context",
@@ -398,13 +401,17 @@ describe(forgetFor, () => {
 
         searchVectors.mockResolvedValue([]);
 
+        // The summary holds the other fact too: it is not offered as this one's version, and the result says the memory
+        // was merged away, so the user can ask again in their own words.
         await expect(forget(source, { memories: [{ id: berlin.id, text: "User lives in Berlin" }] })).resolves.toStrictEqual({
-            candidates: [{ id: merged, text: "User lives in Berlin and works there" }],
-            changed: 1,
             deleted: [],
-            status: "needs_confirmation",
+            gone: 1,
+            merged: 1,
+            status: "nothing_found",
         });
         expect(await rowOf(merged)).not.toBeNull();
+        expect(await rowOf(berlin.id)).toMatchObject({ retiredReason: "compressed", supersededBy: merged });
+        expect(await rowOf(job.id)).toMatchObject({ retiredReason: "compressed", supersededBy: merged });
     });
 
     it("offers the version now in effect when the confirmed memory was revised before the approval", async () => {
