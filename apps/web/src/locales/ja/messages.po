@@ -6722,7 +6722,7 @@ msgstr "チャット"
 msgid "Chat · Images · Video · Audio · Documents"
 msgstr "チャット · 画像 · 動画 · 音声 · ドキュメント"
 
-#: src/features/chat/header/chat-header.tsx:154
+#: src/features/chat/header/chat-header.tsx:155
 #: src/features/chat/header/thread-download-button.tsx:118
 #: src/features/chat/header/thread-download-button.tsx:159
 msgid "Chat actions"
@@ -7409,13 +7409,13 @@ msgstr "クリップボード"
 msgid "clock"
 msgstr "時計"
 
-#: src/features/chat/host/host-clone.tsx:162
+#: src/features/chat/host/host-clone.tsx:167
 msgid "Clone"
 msgstr "クローン"
 
-#: src/features/chat/host/host-clone.tsx:124
-#: src/features/chat/host/host-clone.tsx:128
-#: src/features/chat/host/host-clone.tsx:131
+#: src/features/chat/host/host-clone.tsx:129
+#: src/features/chat/host/host-clone.tsx:133
+#: src/features/chat/host/host-clone.tsx:136
 msgid "Clone a repository"
 msgstr "リポジトリをクローン"
 
@@ -7454,7 +7454,7 @@ msgstr "お使いのコンピュータでクローン中です。1 分ほどか�
 #: src/features/admin/components/user-sessions-dialog.tsx:159
 #: src/features/canvas/canvas-panel.tsx:846
 #: src/features/canvas/pdf-preview-panel.tsx:105
-#: src/features/chat/host/host-clone.tsx:176
+#: src/features/chat/host/host-clone.tsx:181
 #: src/features/chat/thread/composer-text-attachment-editor.tsx:868
 #: src/features/develop/components/thread-pull-requests.tsx:438
 #: src/features/evals/components/save-eval-case-action.tsx:95
@@ -7962,9 +7962,29 @@ msgstr "商用デザイン"
 msgid "Commercial projects demanding the absolute best image quality from Black Forest Labs"
 msgstr "Black Forest Labs の最高品質の画像を求める商用プロジェクト"
 
+#: src/features/chat/header/commit-button.tsx:35
+msgid "Commit"
+msgstr "コミット"
+
+#: src/features/chat/header/commit-button.tsx:26
+msgid "Commit and open a pull request"
+msgstr "コミットしてプルリクエストを作成"
+
 #: src/features/settings/components/chat/agent-settings.tsx:206
 msgid "Commit as me"
 msgstr "自分としてコミットする"
+
+#: src/features/chat/header/commit-prompt.ts:12
+msgid "Commit the changes you made in this chat's folder and push them. Work through these steps and stop at the first one that fails.\n"
+"1. Run git status in the folder. If nothing has changed, say so and stop.\n"
+"2. Include only the changes this chat made. Leave out other edits in the folder and name the files you left out.\n"
+"3. If the folder is on the repository's default branch, create a new branch from it, named for the change, and switch to it. If it is on any other branch, stay on that branch. Do not commit on the default branch.\n"
+"4. Run the project's tests or checks locally and show that they pass before you commit.\n"
+"5. Commit with a message you write: a short subject in the imperative, then a body that says why the change was made.\n"
+"6. Push the branch to origin. Do not force-push, and do not skip git hooks or commit signing.\n"
+"7. If the branch has no open pull request, open one against the default branch, with a title and a description you write. The description says what changed, why, and how it was tested. If the branch already has an open pull request, do not open another one; the push updates it.\n"
+"8. Reply with the pull request link, the commit SHA, and the checks you ran."
+msgstr "このチャットのフォルダで行った変更をコミットし、プッシュしてください。以下の手順を順に進め、最初に失敗したところで止めてください。\\n1. フォルダで git status を実行してください。変更がなければ、その旨を伝えて止めてください。\\n2. このチャットで行った変更だけを含めてください。フォルダ内のほかの編集は除き、除外したファイル名を示してください。\\n3. フォルダがリポジトリの既定のブランチにある場合は、そこから新しいブランチを作成し、変更内容にちなんだ名前を付けて、そのブランチに切り替えてください。ほかのブランチにある場合は、そのブランチにとどまってください。既定のブランチにはコミットしないでください。\\n4. コミットする前に、プロジェクトのテストやチェックをローカルで実行し、合格することを示してください。\\n5. 自分で書いたコミットメッセージでコミットしてください。命令形の短い件名と、変更理由を説明する本文を付けます。\\n6. ブランチを origin にプッシュしてください。強制プッシュはせず、Git フックやコミット署名を省略しないでください。\\n7. ブランチにオープンなプルリクエストがない場合は、既定のブランチに向けて作成してください。タイトルと説明は自分で書いてください。説明には、何が変わったか、なぜ変えたか、どうテストしたかを書きます。ブランチにすでにオープンなプルリクエストがある場合は、別のものを作らないでください。プッシュで更新されます。\\n8. プルリクエストのリンク、コミットの SHA、実行したチェックを返信してください。"
 
 #: src/features/develop/components/pull-request-view.tsx:74
 msgid "Commits"
@@ -18407,7 +18427,7 @@ msgstr "画像（最大 {MAX_FEEDBACK_IMAGES} 件）"
 msgid "images and video"
 msgstr "画像と動画"
 
-#: src/features/chat/header/chat-header.tsx:152
+#: src/features/chat/header/chat-header.tsx:153
 #: src/features/chat/image-gallery/thread-image-gallery.tsx:172
 #: src/features/chat/image-gallery/thread-images-button.tsx:48
 msgid "Images in this chat"
@@ -19649,7 +19669,7 @@ msgid "Kling 2.6 text-to-video with native audio via direct API"
 msgstr "直接 API 経由のネイティブ音声付き Kling 2.6 テキストから動画生成"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx:30
-#: src/features/chat/header/chat-header.tsx:153
+#: src/features/chat/header/chat-header.tsx:154
 #: src/features/chat/header/kb-attachment-button.tsx:170
 #: src/features/chat/header/kb-attachment-button.tsx:182
 #: src/features/chat/header/kb-attachment-button.tsx:283
@@ -21021,7 +21041,7 @@ msgstr "このチャットをロック"
 msgid "Locked"
 msgstr "ロック済み"
 
-#: src/features/chat/header/chat-header.tsx:42
+#: src/features/chat/header/chat-header.tsx:43
 #: src/features/chat/split/tab-info.tsx:63
 #: src/features/chat/thread-list/thread-node.tsx:298
 msgid "Locked chat"
@@ -23439,7 +23459,7 @@ msgstr "新しいチャット"
 #: ../../packages/chat-ui/src/chat/chat-view.tsx:88
 #: ../../packages/chat-ui/src/threads/thread-item.tsx:46
 #: ../../packages/chat-ui/src/threads/thread-list.tsx:113
-#: src/features/chat/header/chat-header.tsx:52
+#: src/features/chat/header/chat-header.tsx:53
 #: src/features/chat/signed-out/signed-out-chat.tsx:297
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts:286
 #: src/features/chat/thread-list/rename-thread-dialog.tsx:159
@@ -29957,7 +29977,7 @@ msgstr "リポジトリ"
 msgid "Repository"
 msgstr "リポジトリ"
 
-#: src/features/chat/host/host-clone.tsx:138
+#: src/features/chat/host/host-clone.tsx:143
 msgid "Repository address"
 msgstr "リポジトリのアドレス"
 
@@ -34086,7 +34106,7 @@ msgstr "状態:"
 msgid "Stated by you"
 msgstr "あなたが明言"
 
-#: src/features/chat/header/chat-header.tsx:180
+#: src/features/chat/header/chat-header.tsx:181
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts:662
 msgid "Stateless"
 msgstr "ステートレス"
@@ -39777,7 +39797,7 @@ msgstr "AI でプロンプトを最適化して、より良い結果を得まし
 msgid "Use all enabled MCP servers"
 msgstr "有効なすべての MCP サーバーを使用"
 
-#: src/features/chat/host/host-clone.tsx:156
+#: src/features/chat/host/host-clone.tsx:161
 msgid "Use an https address on {hosts}, like https://github.com/owner/name."
 msgstr "{hosts} の https アドレスを使ってください。例: https://github.com/owner/name"
 
@@ -42122,7 +42142,7 @@ msgstr "コメントは、この変更の以前のバージョンに対して書
 msgid "your computer"
 msgstr "このコンピューター"
 
-#: src/features/chat/host/host-clone.tsx:133
+#: src/features/chat/host/host-clone.tsx:138
 msgid "Your computer clones it as a new folder inside {folderLabel}, where the agent can work. A private repository needs git on that computer to be signed in already."
 msgstr "お使いのコンピュータが {folderLabel} の中に新しいフォルダーとしてクローンし、エージェントがそこで作業できます。プライベートリポジトリは、そのコンピュータの git がすでにサインインしている必要があります。"
 

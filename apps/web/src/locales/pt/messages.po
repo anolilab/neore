@@ -6722,7 +6722,7 @@ msgstr "Chat"
 msgid "Chat · Images · Video · Audio · Documents"
 msgstr "Chat · Imagens · Vídeo · Áudio · Documentos"
 
-#: src/features/chat/header/chat-header.tsx:154
+#: src/features/chat/header/chat-header.tsx:155
 #: src/features/chat/header/thread-download-button.tsx:118
 #: src/features/chat/header/thread-download-button.tsx:159
 msgid "Chat actions"
@@ -7409,13 +7409,13 @@ msgstr "área de transferência"
 msgid "clock"
 msgstr "relógio"
 
-#: src/features/chat/host/host-clone.tsx:162
+#: src/features/chat/host/host-clone.tsx:167
 msgid "Clone"
 msgstr "Clonar"
 
-#: src/features/chat/host/host-clone.tsx:124
-#: src/features/chat/host/host-clone.tsx:128
-#: src/features/chat/host/host-clone.tsx:131
+#: src/features/chat/host/host-clone.tsx:129
+#: src/features/chat/host/host-clone.tsx:133
+#: src/features/chat/host/host-clone.tsx:136
 msgid "Clone a repository"
 msgstr "Clonar um repositório"
 
@@ -7454,7 +7454,7 @@ msgstr "Seu computador está clonando. Isso pode levar um minuto."
 #: src/features/admin/components/user-sessions-dialog.tsx:159
 #: src/features/canvas/canvas-panel.tsx:846
 #: src/features/canvas/pdf-preview-panel.tsx:105
-#: src/features/chat/host/host-clone.tsx:176
+#: src/features/chat/host/host-clone.tsx:181
 #: src/features/chat/thread/composer-text-attachment-editor.tsx:868
 #: src/features/develop/components/thread-pull-requests.tsx:438
 #: src/features/evals/components/save-eval-case-action.tsx:95
@@ -7962,9 +7962,29 @@ msgstr "design comercial"
 msgid "Commercial projects demanding the absolute best image quality from Black Forest Labs"
 msgstr "Projetos comerciais que exigem a melhor qualidade de imagem possível da Black Forest Labs"
 
+#: src/features/chat/header/commit-button.tsx:35
+msgid "Commit"
+msgstr "Fazer commit"
+
+#: src/features/chat/header/commit-button.tsx:26
+msgid "Commit and open a pull request"
+msgstr "Fazer commit e abrir um pull request"
+
 #: src/features/settings/components/chat/agent-settings.tsx:206
 msgid "Commit as me"
 msgstr "Fazer commit como eu"
+
+#: src/features/chat/header/commit-prompt.ts:12
+msgid "Commit the changes you made in this chat's folder and push them. Work through these steps and stop at the first one that fails.\n"
+"1. Run git status in the folder. If nothing has changed, say so and stop.\n"
+"2. Include only the changes this chat made. Leave out other edits in the folder and name the files you left out.\n"
+"3. If the folder is on the repository's default branch, create a new branch from it, named for the change, and switch to it. If it is on any other branch, stay on that branch. Do not commit on the default branch.\n"
+"4. Run the project's tests or checks locally and show that they pass before you commit.\n"
+"5. Commit with a message you write: a short subject in the imperative, then a body that says why the change was made.\n"
+"6. Push the branch to origin. Do not force-push, and do not skip git hooks or commit signing.\n"
+"7. If the branch has no open pull request, open one against the default branch, with a title and a description you write. The description says what changed, why, and how it was tested. If the branch already has an open pull request, do not open another one; the push updates it.\n"
+"8. Reply with the pull request link, the commit SHA, and the checks you ran."
+msgstr "Faça o commit das alterações que você fez na pasta deste chat e envie-as. Siga estes passos e pare no primeiro que falhar.\\n1. Execute git status na pasta. Se nada mudou, diga isso e pare.\\n2. Inclua apenas as alterações que este chat fez. Deixe de fora outras edições da pasta e diga quais arquivos você deixou de fora.\\n3. Se a pasta está na branch padrão do repositório, crie a partir dela uma nova branch, com um nome que descreva a alteração, e mude para ela. Se está em outra branch, continue nela. Não faça commit na branch padrão.\\n4. Execute os testes ou verificações do projeto localmente e mostre que passam antes de fazer o commit.\\n5. Faça o commit com uma mensagem que você escreva: um assunto curto no imperativo e depois um corpo que explique por que a alteração foi feita.\\n6. Envie a branch para o origin. Não faça force-push e não pule os hooks do git nem a assinatura dos commits.\\n7. Se a branch não tem um pull request aberto, abra um para a branch padrão, com um título e uma descrição que você escreva. A descrição diz o que mudou, por que e como foi testado. Se a branch já tem um pull request aberto, não abra outro; o push o atualiza.\\n8. Responda com o link do pull request, o SHA do commit e as verificações que você executou."
 
 #: src/features/develop/components/pull-request-view.tsx:74
 msgid "Commits"
@@ -18407,7 +18427,7 @@ msgstr "Imagens (no máximo {MAX_FEEDBACK_IMAGES})"
 msgid "images and video"
 msgstr "imagens e vídeo"
 
-#: src/features/chat/header/chat-header.tsx:152
+#: src/features/chat/header/chat-header.tsx:153
 #: src/features/chat/image-gallery/thread-image-gallery.tsx:172
 #: src/features/chat/image-gallery/thread-images-button.tsx:48
 msgid "Images in this chat"
@@ -19649,7 +19669,7 @@ msgid "Kling 2.6 text-to-video with native audio via direct API"
 msgstr "Kling 2.6 de texto para vídeo com áudio nativo via API direta"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx:30
-#: src/features/chat/header/chat-header.tsx:153
+#: src/features/chat/header/chat-header.tsx:154
 #: src/features/chat/header/kb-attachment-button.tsx:170
 #: src/features/chat/header/kb-attachment-button.tsx:182
 #: src/features/chat/header/kb-attachment-button.tsx:283
@@ -21021,7 +21041,7 @@ msgstr "Bloquear este chat"
 msgid "Locked"
 msgstr "Bloqueado"
 
-#: src/features/chat/header/chat-header.tsx:42
+#: src/features/chat/header/chat-header.tsx:43
 #: src/features/chat/split/tab-info.tsx:63
 #: src/features/chat/thread-list/thread-node.tsx:298
 msgid "Locked chat"
@@ -23439,7 +23459,7 @@ msgstr "Novo chat"
 #: ../../packages/chat-ui/src/chat/chat-view.tsx:88
 #: ../../packages/chat-ui/src/threads/thread-item.tsx:46
 #: ../../packages/chat-ui/src/threads/thread-list.tsx:113
-#: src/features/chat/header/chat-header.tsx:52
+#: src/features/chat/header/chat-header.tsx:53
 #: src/features/chat/signed-out/signed-out-chat.tsx:297
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts:286
 #: src/features/chat/thread-list/rename-thread-dialog.tsx:159
@@ -29957,7 +29977,7 @@ msgstr "Repositórios"
 msgid "Repository"
 msgstr "Repositório"
 
-#: src/features/chat/host/host-clone.tsx:138
+#: src/features/chat/host/host-clone.tsx:143
 msgid "Repository address"
 msgstr "Endereço do repositório"
 
@@ -34086,7 +34106,7 @@ msgstr "Estado:"
 msgid "Stated by you"
 msgstr "Dito por você"
 
-#: src/features/chat/header/chat-header.tsx:180
+#: src/features/chat/header/chat-header.tsx:181
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts:662
 msgid "Stateless"
 msgstr "Sem estado"
@@ -39777,7 +39797,7 @@ msgstr "Use a IA para otimizar seu prompt e ter resultados melhores. Se quiser, 
 msgid "Use all enabled MCP servers"
 msgstr "Usar todos os servidores MCP ativados"
 
-#: src/features/chat/host/host-clone.tsx:156
+#: src/features/chat/host/host-clone.tsx:161
 msgid "Use an https address on {hosts}, like https://github.com/owner/name."
 msgstr "Use um endereço https em {hosts}, como https://github.com/owner/name."
 
@@ -42122,7 +42142,7 @@ msgstr "Seus comentários foram escritos em uma versão anterior desta alteraç�
 msgid "your computer"
 msgstr "seu computador"
 
-#: src/features/chat/host/host-clone.tsx:133
+#: src/features/chat/host/host-clone.tsx:138
 msgid "Your computer clones it as a new folder inside {folderLabel}, where the agent can work. A private repository needs git on that computer to be signed in already."
 msgstr "Seu computador o clona como uma pasta nova dentro de {folderLabel}, onde o agente pode trabalhar. Um repositório privado exige que o git nesse computador já esteja autenticado."
 
