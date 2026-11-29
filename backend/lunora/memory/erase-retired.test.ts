@@ -344,4 +344,26 @@ describe("eraseRetiredMemories", () => {
         expect(result).toStrictEqual({ deleted: 301, done: true, left: 0 });
         expect(await rowOf(late)).toBeNull();
     });
+
+    it("is not done when the count of what is left fails after a pass that erased nothing", async () => {
+        await run(async (ctx) => {
+            await ctx.db.insert("memories", { memory: "Still true", type: "identity", userId: OWNER });
+        });
+
+        const result = await harness.action(
+            async (ctx) =>
+                await clearAllMemoriesOf(
+                    {
+                        runMutation: ctx.runMutation,
+                        runQuery: async () => {
+                            throw new Error("count refused");
+                        },
+                    } as never,
+                    OWNER,
+                    { retiredOnly: true },
+                ),
+        );
+
+        expect(result).toStrictEqual({ cursor: null, deleted: 0, done: false, left: null });
+    });
 });

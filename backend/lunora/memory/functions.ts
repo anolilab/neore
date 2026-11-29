@@ -1525,12 +1525,12 @@ export const clearAllMemoriesOf = async (
                 left = await ctx.runQuery(internal.memory.functions.countMemoriesToClear, { retiredOnly, startedAt, userId }).catch(() => null);
             }
 
-            // Clear all, or an index that could not be read: a whole pass that deleted nothing is the end.
-            if (left === 0 || (wholePassFoundNothing && (left === undefined || left === null))) {
+            // Clear all (no index read): a whole pass that deleted nothing is the end. An index read that failed never is.
+            if (left === 0 || (wholePassFoundNothing && left === undefined)) {
                 return { deleted, done: true, left: 0 };
             }
 
-            // The index holds a row that a whole pass did not reach: walking again would not reach it either.
+            // The index holds a row that a whole pass did not reach, or could not be read: walking again would find no more.
             if (wholePassFoundNothing) {
                 break;
             }
