@@ -116,7 +116,6 @@ export const cloneRepo = async (
     }
 
     const root = await sharedFolderRoot(request.folderPath);
-
     const destination = path.join(root, request.directory);
 
     if (path.dirname(destination) !== root) {
