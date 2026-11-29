@@ -32,8 +32,9 @@ const TEXT_MAX: usize = 32 * 1024;
 /// `acp_start` offers at most this many pairs in the manifest.
 pub const MAX_OFFERS: usize = 50;
 
-const TOOLS: [&str; 5] = [
+const TOOLS: [&str; 6] = [
     "acp_cancel",
+    "acp_clone",
     "acp_permission_answer",
     "acp_send",
     "acp_set_config",
@@ -60,6 +61,15 @@ pub enum AcpCommand {
         keep_queue: bool,
         session_id: String,
         turn_id: String,
+    },
+    /// Clones a public repository into a NEW folder inside a folder the person shared. `folder_path` comes from that
+    /// approval; `directory` and `url` come from [`crate::acp_clone::parse`], never from the call's own words.
+    Clone {
+        directory: String,
+        folder_id: String,
+        folder_label: String,
+        folder_path: String,
+        url: String,
     },
     PermissionAnswer {
         option_id: String,
@@ -262,6 +272,7 @@ impl DeviceState {
                 }),
                 _ => refusal("a cancel names a session and a turn"),
             },
+            "acp_clone" => self.acp_clone_command(input, host),
             "acp_permission_answer" => {
                 match (
                     id_of(input, "sessionId"),
@@ -313,6 +324,41 @@ impl DeviceState {
                 }
             }
             _ => self.acp_start_command(input, host),
+        }
+    }
+
+    /// A clone lands inside a folder the person shared with some coding agent, by the id the offers named. A server's
+    /// folders are not reached this way: the clone runs on this computer.
+    fn acp_clone_command(&self, input: &Value, host: Option<&Host>) -> Result<AcpCommand, String> {
+        if host.is_some() {
+            return refusal("a clone runs on this computer, not on a server");
+        }
+
+        let Some(folder_id) = id_of(input, "folderId") else {
+            return refusal("a clone names a folder");
+        };
+        let repo = match input.get("repo").and_then(Value::as_str) {
+            Some(address) => match crate::acp_clone::parse(address) {
+                Ok(repo) => repo,
+                Err(reason) => return refusal(reason),
+            },
+            None => return refusal("a clone names a repository"),
+        };
+        let settings = self.settings();
+
+        match settings
+            .acp_consents
+            .iter()
+            .find(|consent| consent.folder_id == folder_id)
+        {
+            Some(consent) => Ok(AcpCommand::Clone {
+                directory: repo.directory,
+                folder_id,
+                folder_label: consent.folder_label.clone(),
+                folder_path: consent.folder_path.clone(),
+                url: repo.url,
+            }),
+            None => refusal("not approved on this computer"),
         }
     }
 
@@ -646,6 +692,63 @@ mod tests {
             .unwrap()
             .command
             .is_none());
+    }
+
+    fn clone_input(folder: &str, repo: &str) -> Value {
+        json!({ "folderId": folder, "repo": repo })
+    }
+
+    #[test]
+    fn a_clone_in_an_approved_folder_gets_its_path_from_the_approval_and_its_name_from_the_repository(
+    ) {
+        let (state, _dir, _) = state("clone");
+        let mut input = clone_input("f1", "https://github.com/anolilab/neore");
+
+        input["folderPath"] = json!("/etc");
+        input["directory"] = json!("../../escape");
+
+        let prepared = state.acp_prepare(&call("acp_clone", input)).unwrap();
+
+        assert_eq!(
+            prepared.command,
+            Some(AcpCommand::Clone {
+                directory: "neore".into(),
+                folder_id: "f1".into(),
+                folder_label: "neore".into(),
+                folder_path: "/home/me/neore".into(),
+                url: "https://github.com/anolilab/neore.git".into(),
+            })
+        );
+    }
+
+    #[test]
+    fn a_clone_is_refused_for_an_unshared_folder_a_bad_address_or_a_missing_field() {
+        let (state, _dir, _) = state("clone-refused");
+
+        for (input, reason) in [
+            (
+                clone_input("someone-elses-folder", "https://github.com/a/b"),
+                "not approved on this computer",
+            ),
+            (
+                clone_input("f1", "git@github.com:a/b.git"),
+                "a clone names a public repository by its https address",
+            ),
+            (
+                clone_input("f1", "https://example.com/a/b"),
+                "that host is not one a clone may name",
+            ),
+            (
+                json!({ "repo": "https://github.com/a/b" }),
+                "a clone names a folder",
+            ),
+            (json!({ "folderId": "f1" }), "a clone names a repository"),
+        ] {
+            let prepared = state.acp_prepare(&call("acp_clone", input)).unwrap();
+
+            assert!(prepared.command.is_none());
+            assert_eq!(prepared.refusal.as_deref(), Some(reason));
+        }
     }
 
     #[test]

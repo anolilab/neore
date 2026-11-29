@@ -1,0 +1,114 @@
+import { mkdir, mkdtemp, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import type { RunGit } from "./clone";
+import { cloneRepo, gitArguments, gitEnvironment } from "./clone";
+
+let shared = "";
+
+beforeEach(async () => {
+    shared = await mkdtemp(path.join(tmpdir(), "neore-clone-"));
+});
+
+afterEach(async () => {
+    await rm(shared, { force: true, recursive: true });
+});
+
+const request = (overrides: Partial<{ directory: string; url: string }> = {}) => {
+    return { directory: "neore", folderPath: shared, url: "https://github.com/anolilab/neore.git", ...overrides };
+};
+
+describe(cloneRepo, () => {
+    it("clones into a new folder named for the repository, inside the shared folder", async () => {
+        const seen: { args: ReadonlyArray<string> }[] = [];
+        const run: RunGit = async (args) => {
+            seen.push({ args });
+            await writeFile(path.join(args.at(-1) as string, "README.md"), "x");
+        };
+
+        await cloneRepo(request(), run, {});
+
+        const destination = (seen[0] as { args: ReadonlyArray<string> }).args.at(-1);
+
+        expect(path.basename(destination as string)).toBe("neore");
+        expect(path.dirname(destination as string)).toBe(await realpath(shared));
+        expect(await readdir(path.join(shared, "neore"))).toEqual(["README.md"]);
+    });
+
+    it("never writes into a folder, file or link that is already there", async () => {
+        await mkdir(path.join(shared, "neore"));
+        await writeFile(path.join(shared, "neore", "keep.txt"), "mine");
+        await symlink(path.join(shared, "neore"), path.join(shared, "linked"));
+
+        let ran = false;
+        const run: RunGit = async () => {
+            ran = true;
+        };
+
+        await expect(cloneRepo(request(), run, {})).rejects.toThrow("already exists");
+        await expect(cloneRepo(request({ directory: "linked" }), run, {})).rejects.toThrow("already exists");
+        expect(ran).toBe(false);
+        expect(await readdir(path.join(shared, "neore"))).toEqual(["keep.txt"]);
+    });
+
+    it("removes the folder it made when git fails, and leaves the rest of the shared folder alone", async () => {
+        await mkdir(path.join(shared, "other"));
+
+        const run: RunGit = async (args) => {
+            await writeFile(path.join(args.at(-1) as string, "partial"), "x");
+
+            throw new Error("git could not clone the repository: not found");
+        };
+
+        await expect(cloneRepo(request(), run, {})).rejects.toThrow("not found");
+        expect(await readdir(shared)).toEqual(["other"]);
+    });
+
+    it("refuses a name that would leave the shared folder, before it makes anything", async () => {
+        const run: RunGit = async () => {};
+
+        await expect(cloneRepo(request({ directory: "../escape" }), run, {})).rejects.toThrow("not be inside");
+        await expect(cloneRepo(request({ directory: "a/b" }), run, {})).rejects.toThrow("not be inside");
+        expect(await readdir(shared)).toEqual([]);
+    });
+
+    it("refuses when the shared folder is gone", async () => {
+        await expect(cloneRepo({ ...request(), folderPath: path.join(shared, "missing") }, async () => {}, {})).rejects.toThrow("not available");
+    });
+});
+
+describe("what git is run with", () => {
+    it("allows https alone, supplies no credential, and passes the address after --", () => {
+        const args = gitArguments("https://github.com/a/b.git", "/x/b");
+
+        expect(args).toContain("protocol.allow=never");
+        expect(args).toContain("protocol.https.allow=always");
+        expect(args).toContain("credential.helper=");
+        expect(args).toContain("--no-recurse-submodules");
+        expect(args.slice(-3)).toEqual(["--", "https://github.com/a/b.git", "/x/b"]);
+    });
+
+    it("turns every prompt for a secret off and drops variables that redirect git's config or transport", () => {
+        const env = gitEnvironment({
+            GIT_ASKPASS: "/bin/ask",
+            GIT_CONFIG_COUNT: "1",
+            GIT_CONFIG_GLOBAL: "/elsewhere/evil",
+            GIT_EXEC_PATH: "/elsewhere/evil",
+            GIT_SSH_COMMAND: "evil",
+            HOME: "/home/me",
+            PATH: "/usr/bin",
+        });
+
+        expect(env.GIT_TERMINAL_PROMPT).toBe("0");
+        expect(env.GIT_ASKPASS).toBe("");
+        expect(env.GIT_CONFIG_COUNT).toBeUndefined();
+        expect(env.GIT_CONFIG_GLOBAL).toBeUndefined();
+        expect(env.GIT_EXEC_PATH).toBeUndefined();
+        expect(env.GIT_SSH_COMMAND).toBeUndefined();
+        expect(env.HOME).toBe("/home/me");
+        expect(env.PATH).toBe("/usr/bin");
+    });
+});

@@ -16,6 +16,7 @@ import { pathToFileURL } from "node:url";
 import type { BrowserWindow as BrowserWindowInstance, IpcMainInvokeEvent, WebContents } from "electron";
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Notification, powerSaveBlocker } from "electron";
 
+import { cloneRepo } from "../acp/clone";
 import type { AcpCommand, AppliedCall } from "../acp/commands";
 import { HELD, HostCommands, isAcpEnvelope } from "../acp/commands";
 import { EarlySends, NEVER_OPENED } from "../acp/early-sends";
@@ -513,6 +514,14 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 (server?.early ?? requireEarly()).cancel(command.sessionId, command.turnId);
 
                 return "accepted";
+            }
+            case "clone": {
+                // The call stays open until the clone ends (the receipt says it was cut off until then): the folder it made is the answer.
+                return (async () => {
+                    await cloneRepo({ directory: command.directory, folderPath: command.folderPath, url: command.url });
+
+                    return "accepted" as const;
+                })();
             }
             case "permissionAnswer": {
                 core.acpPermissionAnswerRemote(command.sessionId, command.requestId, command.optionId);
