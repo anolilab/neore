@@ -26867,6 +26867,10 @@ msgstr "メモリをピン留め"
 msgid "Pin message"
 msgstr "メッセージをピン留め"
 
+#: src/features/chat/pins/document-pin-body.tsx:47
+msgid "Open document"
+msgstr "ドキュメントを開く"
+
 #: src/features/chat/pins/document-pin-button.tsx:54
 msgid "Pin this visual or plan"
 msgstr "このビジュアルまたはプランをピン留め"

@@ -26867,6 +26867,10 @@ msgstr "Fissa ricordo"
 msgid "Pin message"
 msgstr "Fissa messaggio"
 
+#: src/features/chat/pins/document-pin-body.tsx:47
+msgid "Open document"
+msgstr "Apri documento"
+
 #: src/features/chat/pins/document-pin-button.tsx:54
 msgid "Pin this visual or plan"
 msgstr "Fissa questo visual o piano"

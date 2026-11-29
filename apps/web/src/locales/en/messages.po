@@ -26866,6 +26866,10 @@ msgstr "Pin memory"
 msgid "Pin message"
 msgstr "Pin message"
 
+#: src/features/chat/pins/document-pin-body.tsx:47
+msgid "Open document"
+msgstr "Open document"
+
 #: src/features/chat/pins/document-pin-button.tsx:54
 msgid "Pin this visual or plan"
 msgstr "Pin this visual or plan"

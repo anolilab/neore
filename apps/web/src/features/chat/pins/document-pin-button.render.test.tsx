@@ -79,6 +79,7 @@ vi.mock("@/features/chat/components/tooltip-icon-button", () => {
             disabled,
             onClick,
             tooltip,
+            variant,
             "aria-pressed": ariaPressed,
         }: {
             "aria-pressed"?: boolean;
@@ -86,8 +87,9 @@ vi.mock("@/features/chat/components/tooltip-icon-button", () => {
             disabled?: boolean;
             onClick?: () => void;
             tooltip: string;
+            variant?: string;
         }) => (
-            <button aria-pressed={ariaPressed} disabled={disabled} onClick={onClick} type="button">
+            <button aria-pressed={ariaPressed} data-variant={variant} disabled={disabled} onClick={onClick} type="button">
                 {children}
                 <span>{tooltip}</span>
             </button>
@@ -164,5 +166,18 @@ describe("DocumentPinButton", () => {
         renderButton();
 
         expect(screen.getByRole("button", { name: PIN_LABEL }).getAttribute("aria-pressed")).toBe("false");
+    });
+
+    it("shows a pinned document in the active style, and an unpinned one in the plain style", () => {
+        state.pins = [{ _id: "p-1", documentId: "d-1", kind: "document" }];
+        const { unmount } = renderButton();
+
+        expect(screen.getByRole("button", { name: UNPIN_LABEL }).dataset.variant).toBe("secondary");
+
+        unmount();
+        state.pins = [];
+        renderButton();
+
+        expect(screen.getByRole("button", { name: PIN_LABEL }).dataset.variant).toBe("ghost");
     });
 });

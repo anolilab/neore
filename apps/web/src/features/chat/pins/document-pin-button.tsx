@@ -52,8 +52,9 @@ const DocumentPinButton: FC<DocumentPinButtonProps> = ({ documentId, documentKin
             disabled={isCreating || isDeleting}
             onClick={handleToggle}
             tooltip={pin ? t`Unpin this visual or plan` : t`Pin this visual or plan`}
+            variant={pin ? "secondary" : "ghost"}
         >
-            <PinIcon aria-hidden="true" className="size-4" />
+            <PinIcon aria-hidden="true" className={pin ? "size-4 fill-current" : "size-4"} />
         </TooltipIconButton>
     );
 };

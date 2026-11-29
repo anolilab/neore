@@ -26867,6 +26867,10 @@ msgstr "Épingler le souvenir"
 msgid "Pin message"
 msgstr "Épingler le message"
 
+#: src/features/chat/pins/document-pin-body.tsx:47
+msgid "Open document"
+msgstr "Ouvrir le document"
+
 #: src/features/chat/pins/document-pin-button.tsx:54
 msgid "Pin this visual or plan"
 msgstr "Épingler ce visuel ou ce plan"

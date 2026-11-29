@@ -26867,6 +26867,10 @@ msgstr "Przypnij wspomnienie"
 msgid "Pin message"
 msgstr "Przypnij wiadomość"
 
+#: src/features/chat/pins/document-pin-body.tsx:47
+msgid "Open document"
+msgstr "Otwórz dokument"
+
 #: src/features/chat/pins/document-pin-button.tsx:54
 msgid "Pin this visual or plan"
 msgstr "Przypnij tę wizualizację lub plan"

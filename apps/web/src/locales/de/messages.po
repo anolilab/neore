@@ -26867,6 +26867,10 @@ msgstr "Erinnerung anheften"
 msgid "Pin message"
 msgstr "Nachricht anheften"
 
+#: src/features/chat/pins/document-pin-body.tsx:47
+msgid "Open document"
+msgstr "Dokument öffnen"
+
 #: src/features/chat/pins/document-pin-button.tsx:54
 msgid "Pin this visual or plan"
 msgstr "Dieses Visual oder diesen Plan anheften"

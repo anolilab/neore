@@ -26867,6 +26867,10 @@ msgstr "置顶记忆"
 msgid "Pin message"
 msgstr "置顶消息"
 
+#: src/features/chat/pins/document-pin-body.tsx:47
+msgid "Open document"
+msgstr "打开文档"
+
 #: src/features/chat/pins/document-pin-button.tsx:54
 msgid "Pin this visual or plan"
 msgstr "固定此视觉稿或计划"
