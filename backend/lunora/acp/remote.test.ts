@@ -87,7 +87,7 @@ const projectsGdpr = await import("../projects/gdpr");
 const projectRunner = await import("./lib/project-runner");
 const { signDevicePayload } = await import("../devices/lib/signing");
 const { ACP_CLAIM_LEASE_MS, ACP_CLAIM_WINDOW_MS, DEVICE_CALL_DEADLINE_MS, MAX_OPEN_ACP_CALLS_PER_DEVICE } = await import("../devices/lib/constants");
-const { FORK_CLAIM_TTL_MS } = await import("./lib/constants");
+const { FORK_CLAIM_TTL_MS, START_GRACE_MS } = await import("./lib/constants");
 const { parseAcpOffers } = await import("../devices/lib/manifest");
 const { applyHostEvents, recordOpenedRunner } = await import("./ingest");
 const { routeSchedule } = await import("../lib/shard-scheduler");
@@ -2275,6 +2275,37 @@ describe("forkHostThread", () => {
 
                 // The wait is over (nothing will answer it), so the chat takes the turn.
                 expect(await outcomeOfSend(result.threadId)).toBe("sent");
+            });
+
+            it("leaves a restored fork ended when its start was taken but had lapsed by the restore, and does not hold the source for it", async () => {
+                vi.useFakeTimers({ toFake: ["Date"] });
+
+                const { device, threadId } = await started();
+                const result = (await fork(threadId)) as { threadId: string };
+                const startId = await startCallId(result.threadId);
+
+                // The computer took the start and answered it, then the chat was trashed before the agent opened.
+                await claim(device, startId);
+                await accept(device, startId);
+                await run(async (ctx) => {
+                    await endHostThread(ctx, (await ctx.db.get("threads", result.threadId)) as never, Date.now());
+                });
+
+                // The restore comes after the answer's grace: the agent can no longer open, so the session must not wait for it.
+                vi.setSystemTime(Date.now() + START_GRACE_MS + DEVICE_CALL_DEADLINE_MS + 2000);
+                await run(async (ctx) => {
+                    await ctx.db.patch("devices", device.deviceId, { lastSeenAt: Date.now() });
+                });
+                await run(async (ctx) => {
+                    await restoreHostThread(ctx, (await ctx.db.get("threads", result.threadId)) as never, Date.now());
+                });
+
+                expect(await sessionStatusOf(result.threadId)).toBe("ended");
+                expect(await outcomeOfSend(result.threadId, "carry on")).not.toBe("session_starting");
+                expect(await outcomeOfSend(threadId)).toBe("sent");
+                expect(await rows("acpSessions", { threadId: result.threadId })).toEqual([
+                    expect.not.objectContaining({ forkSourceThreadId: expect.anything() }),
+                ]);
             });
 
             it("clears a fork's wait when its agent opened while the chat was deleted, so the restored chat is not held for it", async () => {

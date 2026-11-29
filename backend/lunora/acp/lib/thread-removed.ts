@@ -6,7 +6,7 @@ import { isWorkerThread } from "../../sub-agents/worker-thread";
 import { LIVE_STREAM_BATCH, sendHostCancel, settleWorkerRun } from "./finish";
 import { isHostRunThread } from "./host-thread";
 import { endSessionRow, sessionOfThread } from "./sessions";
-import { startCallOf } from "./undecided-fork";
+import { forkStartLapsed, startCallOf } from "./undecided-fork";
 import { withdrawPermissionAnswers, withdrawSend, withdrawUnclaimedStart } from "./withdraw";
 
 /**
@@ -97,8 +97,9 @@ export const restoreHostThread = async (ctx: MutationCtx, thread: Pick<Doc<"thre
 
     // A fork the agent never opened stays ended when the delete came before the computer took its `acp_start`: that start is withdrawn or
     // lapses, and a session brought back as `offline` would wait on a start that can no longer open it. A start the computer already took
-    // (`claimed`, or done) can still be answered by the agent's `session_open`, so that session comes back like any other.
-    if (session?.awaitingForkResult === true && !(await startWasTaken(ctx, session))) {
+    // (`claimed`, or done) can still be answered by the agent's `session_open`, so that session comes back like any other, unless the restore
+    // is itself past the start's lapse (`forkStartLapsed`): the agent cannot open any more, so the session stays ended rather than wait for it.
+    if (session?.awaitingForkResult === true && (!(await startWasTaken(ctx, session)) || (await forkStartLapsed(ctx, session, now)))) {
         return;
     }
 
