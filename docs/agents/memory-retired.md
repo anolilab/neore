@@ -10,9 +10,10 @@ How a memory stops being current, and how the person brings it back (`backend/lu
   vector index follows that delete after the commit. If the delete fails, the same transaction records it in
   `memoryCleanups` for a retry, so a retired row's vector may still be pending removal.
 - Reasons: `revised` (extraction's belief revision, the import's supersede, a requested save that matched a known
-  row), `merged` (a reflection merge, and a promotion of repeated activities), `compressed`, `expired`, `decayed`,
-  `contradicted` (a reflection revision that replaced one row by the other), `duplicate` (a belief revision's IGNORE:
-  the newer row only restated the older, which stands). Reflection reads the reason from the op's shape
+  row, and a reflection UPDATE, which writes the combined wording into the newer row), `merged` (a reflection merge,
+  and a promotion of repeated activities), `compressed`, `expired`, `decayed`, `contradicted` (only a reflection
+  SUPERSEDE: the newer row contradicts the older), `duplicate` (a belief revision's IGNORE: one row only restated the
+  other, which stands). Reflection reads the reason from the op's shape
   (`reflectionRetiredReason`). There is no `manual` reason: settings has no retire action, only delete.
 - Rows retired before these columns get `retiredAt` from the `backfill-memory-retired-at` migration (their last write,
   else their creation time) and no reason; the list shows "reason not recorded".
@@ -34,9 +35,12 @@ How a memory stops being current, and how the person brings it back (`backend/lu
   once by a cursor. The walk is by type, so an edit that changes a row's type can move it behind the cursor: a pass
   that reached the end starts again from the first row, and the clear is done only once a whole pass deletes nothing.
   `startedAt` is the first write's time; a memory learned meanwhile stays. It stops early at 40 writes (the Free plan's
-  50 subrequests), starts no further write once 20 seconds have passed, and stops when a write fails; it then returns
-  how many memories and digests are left (`left`, counted within capped reads). Nothing is hidden, so what it did not
-  reach stays listed and in use, and the settings show the failure with "Try again". That is a new press with a new
+  50 subrequests), starts no further write once 20 seconds have passed, and stops when a later write fails; it then
+  returns how many memories and digests are left (`left`, counted within capped reads, `null` when that count could
+  not be read either), and the settings show the failure with "Try again". A failed first write deletes nothing and
+  throws: the settings show the failure without "Try again", and the button stays. Nothing is hidden: what it did not
+  reach stays stored and in use. An older version whose newer one a committed write already deleted is stored but not
+  listed (its chain ends at a deleted memory); a new Clear all removes it. "Try again" is a new press with a new
   cutoff, like pressing Clear all again: it removes what is there then. A vector delete that fails is recorded for a
   retry in its write, as for any delete.
 - Clear all is offered whenever anything is stored, with memory on or off: a memory, a retired row
@@ -68,10 +72,10 @@ How a memory stops being current, and how the person brings it back (`backend/lu
   confidence below `BROUGHT_BACK_CONFIDENCE` (one decay step above the retirement line), drops a `validUntil` already
   past (bringing it back is the newest statement that it holds), redacts the text again, and re-embeds it through
   `reembedRewordedMemory`.
-- **Only the row asked for.** A bring-back writes the row it brings back and no other. Whatever replaced it stays
-  active, since no row records what a newer version's text took in (a reflection UPDATE, for one, writes merged
-  wording into the newer row and retires the older in the same write): both versions are current, and the person
-  deletes the one they don't want.
+- **Only the row asked for.** A bring-back writes the row it brings back and no other. Whatever replaced it is left
+  unchanged, since no row records what a newer version's text took in (a reflection UPDATE, for one, writes merged
+  wording into the newer row and retires the older in the same write): a newer version that was active stays active
+  beside it, and the person deletes the one they don't want; one that had retired since stays retired.
 - **Current version** (`currentSuccessor`): the list's "Now remembered as" follows `supersededBy` past rows retired
   since (A → B → C gives C, at most 20 links per row, and at most `PAGE_SUCCESSOR_HOPS` (200) for one page of the
   list). A cached result keeps its link count, the reads a walk from that row makes to the end of its chain (a row

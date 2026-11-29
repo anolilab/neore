@@ -475,10 +475,11 @@ describe("bringBackMemory", () => {
             await as(OWNER).mutation(bringBackMemory as never, { memoryId: id } as never);
 
             const after = await snapshot();
-            const changed = after.filter((row) => JSON.stringify(row) !== JSON.stringify(before.find((old) => old._id === row._id)));
+            const others = (rows: typeof before) => rows.filter((row) => row._id !== id);
 
-            // Exactly one row changed, the one brought back; every other row reads as it did.
-            expect(changed.map((row) => row._id)).toStrictEqual([id]);
+            // Every other row reads as it did, none added or deleted; the one brought back is active again.
+            expect(others(after)).toStrictEqual(others(before));
+            expect(after.find((row) => row._id === id)?.supersededBy).toBeUndefined();
         }
 
         const newer = await rowOf(lisbon);

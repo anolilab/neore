@@ -200,8 +200,8 @@ export const appSettingsFixtures = (options: { memories?: typeof MEMORIES } = {}
                 byType[memory.type] = (byType[memory.type] ?? 0) + 1;
             }
 
-            // These fixtures hold current memories only: no retired history.
-            return { byType, capped: false, hasDigests: false, pinned: memories.filter((memory) => memory.pinned).length, retired: 0, total: memories.length };
+            // These fixtures hold current memories only: no retired history. The latest digest below is stored.
+            return { byType, capped: false, hasDigests: true, pinned: memories.filter((memory) => memory.pinned).length, retired: 0, total: memories.length };
         }),
         lunora(api.memory.reflection.getLatestMemoryDigest, {
             _id: rowId("digest_today"),

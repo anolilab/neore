@@ -25,6 +25,7 @@ import { toast } from "sonner";
 import SettingsCard from "@/components/settings/settings-card";
 import SettingsRow from "@/components/settings/settings-row";
 import { useUpdateUserSettings, useUserSettings } from "@/features/auth/hooks/use-user-settings";
+import { useMemoryStats } from "@/features/settings/hooks/use-memory-stats";
 import { trackEvent } from "@/lib/analytics";
 import { useCRPC, useLunoraActionOptions } from "@/lib/lunora/crpc";
 
@@ -76,6 +77,8 @@ interface ClearAllDialogProps {
     clearable: { total: number | string };
     /** False when the stats could not be read: the confirmation names no count. */
     countKnown: boolean;
+    /** Memory is on, so learning starts again with the next conversation; with memory off clearing turns nothing on. */
+    learningResumes: boolean;
     onConfirm: () => void;
     /** Whether anything is stored: only then is Clear all offered. */
     visible: boolean;
@@ -85,7 +88,7 @@ interface ClearAllDialogProps {
  * Clear all and its confirmation. The dialog stays mounted and only its trigger hides when nothing is stored; a
  * confirmation open then is closed, so it never comes back on its own when something is stored again.
  */
-const ClearAllDialog: FC<ClearAllDialogProps> = ({ busy, clearable, countKnown, onConfirm, visible }) => {
+const ClearAllDialog: FC<ClearAllDialogProps> = ({ busy, clearable, countKnown, learningResumes, onConfirm, visible }) => {
     const { t } = useLingui();
     // Its action is not a close button, so confirming closes it here.
     const [open, setOpen] = useState(false);
@@ -106,8 +109,9 @@ const ClearAllDialog: FC<ClearAllDialogProps> = ({ busy, clearable, countKnown, 
                     <AlertDialogTitle>{t`Clear all memories?`}</AlertDialogTitle>
                     <AlertDialogDescription>
                         {countKnown
-                            ? t`This will permanently delete all ${clearable.total} memories and their daily digests. The AI will start learning fresh from your next conversation.`
-                            : t`This will permanently delete all memories and their daily digests. The AI will start learning fresh from your next conversation.`}
+                            ? t`This will permanently delete all ${clearable.total} memories and their daily digests.`
+                            : t`This will permanently delete all memories and their daily digests.`}
+                        {learningResumes && <> {t`The AI will start learning fresh from your next conversation.`}</>}
                     </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
@@ -148,8 +152,7 @@ const MemorySettings: FC = () => {
         refetchOnWindowFocus: "always",
     });
 
-    // Read with memory off too: what is stored can still be cleared.
-    const { data: stats, isError: statsFailed, refetch: refetchStats } = useQuery(crpc.memory.functions.getMemoryStats.queryOptions({}));
+    const { data: stats, isError: statsFailed, refetch: refetchStats } = useMemoryStats();
 
     // Moved by every change made here, so the open retired list is read again too (a delete takes retired rows with it).
     const [readCount, setReadCount] = useState(0);
@@ -256,7 +259,14 @@ const MemorySettings: FC = () => {
             {/* Outside the enabled block: with memory off the import offers to turn it on first, and what is stored can still be cleared. */}
             <div className="border-border/50 flex flex-wrap items-center gap-2 border-t py-3">
                 <MemoryImportDialog memoryEnabled={memoryEnabled} onEnableMemory={handleEnableMemory} onImported={refresh} />
-                <ClearAllDialog busy={isClearingAll} clearable={clearable} countKnown={!statsFailed} onConfirm={() => clearAll({})} visible={somethingStored} />
+                <ClearAllDialog
+                    busy={isClearingAll}
+                    clearable={clearable}
+                    countKnown={!statsFailed}
+                    learningResumes={memoryEnabled}
+                    onConfirm={() => clearAll({})}
+                    visible={somethingStored}
+                />
                 {/* A server error shows as one, never as an empty state. */}
                 {statsFailed && (
                     <div className="flex items-center gap-2" role="alert">

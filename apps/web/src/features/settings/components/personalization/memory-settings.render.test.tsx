@@ -122,6 +122,7 @@ const { default: MemorySettings } = await import("./memory-settings");
 /** The confirmation's wording when the stats could not be read: no count. */
 const NO_COUNT_CONFIRMATION = /^This will permanently delete all memories and their daily digests/;
 const TWO_MEMORIES_CONFIRMATION = /^This will permanently delete all 2 memories/;
+const LEARNING_RESUMES = /start learning fresh/;
 
 const renderSettings = (): { client: QueryClient } => {
     const client = new QueryClient({ defaultOptions: { mutations: { retry: false }, queries: { retry: false } } });
@@ -192,6 +193,8 @@ describe("MemorySettings with memory off", () => {
         fireEvent.click(screen.getByRole("button", { name: "Clear All Memories" }));
 
         expect(await screen.findByText(NO_COUNT_CONFIRMATION)).toBeTruthy();
+        // Memory is off: clearing turns nothing on, so nothing is said about learning again.
+        expect(screen.queryByText(LEARNING_RESUMES)).toBeNull();
 
         fireEvent.click(screen.getByRole("button", { name: "Delete All" }));
 

@@ -166,12 +166,14 @@ export type ReflectionOp =
               by: { eventEnd?: string; eventStart?: string; validUntil?: string };
               memory: { eventEnd?: string; eventStart?: string; validUntil?: string };
           };
-          /** A belief revision's IGNORE: the newer row only restated the older one, which stands. */
+          /** A belief revision's IGNORE: one row only restated the other, which stands. */
           duplicate?: true;
           expiredOn?: string;
           kind: "supersede";
           memoryId: string;
           merge?: true;
+          /** A belief revision's UPDATE: the newer row took the combined wording, so the older one is an earlier version of it. */
+          revised?: true;
       }
     | {
           checkDates?: { memory: { eventEnd?: string; eventStart?: string; validUntil?: string } };
@@ -559,7 +561,10 @@ export const revisionToOps = (
             // The newer one said nothing new: the older one stands, reconfirmed. Unless their dates differ — the newer
             // statement decides the dates (`restatedDates`), so the newer row stands with its own text and dates.
             if (older && newer && !sameFactDates(older, newer)) {
-                return [{ kind: "patch", lastConfirmedAt: now, memoryId: pair.newerId }, supersedeChecked(pair.olderId, pair.newerId, memories)];
+                return [
+                    { kind: "patch", lastConfirmedAt: now, memoryId: pair.newerId },
+                    { ...supersedeChecked(pair.olderId, pair.newerId, memories), duplicate: true },
+                ];
             }
 
             return [
@@ -584,7 +589,7 @@ export const revisionToOps = (
                     memoryId: pair.newerId,
                     ...(merged && { memory: merged }),
                 },
-                supersedeChecked(pair.olderId, pair.newerId, memories),
+                { ...supersedeChecked(pair.olderId, pair.newerId, memories), revised: true },
             ];
         }
         default: {

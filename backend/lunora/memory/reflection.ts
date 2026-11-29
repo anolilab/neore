@@ -348,6 +348,7 @@ const vReflectionOp = v.union(
         kind: v.literal("supersede"),
         memoryId: v.string(),
         merge: v.optional(v.literal(true)),
+        revised: v.optional(v.literal(true)),
     }),
     v.object({
         checkDates: v.optional(

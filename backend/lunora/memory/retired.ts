@@ -28,7 +28,12 @@ export const reflectionRetiredReason = (op: Extract<ReflectionOp, { kind: "super
         return "duplicate";
     }
 
-    return op.merge === true ? "merged" : "contradicted";
+    if (op.merge === true) {
+        return "merged";
+    }
+
+    // An UPDATE wrote the combined wording into the newer row; only a plain SUPERSEDE is a contradiction.
+    return op.revised === true ? "revised" : "contradicted";
 };
 
 /** Links of a `supersededBy` chain one row's lookup follows to the version current now. */

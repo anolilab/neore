@@ -702,7 +702,7 @@ msgid "{0} lines"
 msgstr "{0} lines"
 
 #. placeholder {0}: stats.total
-#: src/features/settings/components/personalization/memory-settings.tsx:288
+#: src/features/settings/components/personalization/memory-settings.tsx:290
 msgid "{0} memories"
 msgstr "{0} memories"
 
@@ -794,7 +794,7 @@ msgid "{0} on {1}, in {2}"
 msgstr "{0} on {1}, in {2}"
 
 #. placeholder {0}: stats.pinned
-#: src/features/settings/components/personalization/memory-settings.tsx:289
+#: src/features/settings/components/personalization/memory-settings.tsx:291
 msgid "{0} pinned"
 msgstr "{0} pinned"
 
@@ -3568,7 +3568,7 @@ msgid "All"
 msgstr "All"
 
 #. placeholder {0}: memories.length
-#: src/features/settings/components/personalization/memory-settings.tsx:310
+#: src/features/settings/components/personalization/memory-settings.tsx:312
 msgid "All ({0})"
 msgstr "All ({0})"
 
@@ -6242,7 +6242,7 @@ msgstr "Canada"
 #: src/features/settings/components/chat/usage-settings.tsx:581
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx:421
 #: src/features/settings/components/personalization/memory-item.tsx:356
-#: src/features/settings/components/personalization/memory-settings.tsx:115
+#: src/features/settings/components/personalization/memory-settings.tsx:118
 #: src/features/settings/components/privacy/chat-import/data-import.tsx:381
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx:156
 #: src/features/skills/components/bundle-export-dialog.tsx:219
@@ -7170,11 +7170,11 @@ msgstr "Clear all"
 msgid "Clear All"
 msgstr "Clear All"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:103
+#: src/features/settings/components/personalization/memory-settings.tsx:105
 msgid "Clear All Memories"
 msgstr "Clear All Memories"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:107
+#: src/features/settings/components/personalization/memory-settings.tsx:109
 msgid "Clear all memories?"
 msgstr "Clear all memories?"
 
@@ -7225,7 +7225,7 @@ msgstr "Clear tag filter"
 msgid "Clear the queue"
 msgstr "Clear the queue"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:207
+#: src/features/settings/components/personalization/memory-settings.tsx:209
 msgid "Cleared {count} memories"
 msgstr "Cleared {count} memories"
 
@@ -10862,7 +10862,7 @@ msgstr "Delete Account"
 msgid "Delete alert \"{ruleName}\""
 msgstr "Delete alert \"{ruleName}\""
 
-#: src/features/settings/components/personalization/memory-settings.tsx:122
+#: src/features/settings/components/personalization/memory-settings.tsx:125
 msgid "Delete All"
 msgstr "Delete All"
 
@@ -12841,7 +12841,7 @@ msgstr "Enable Follow-up Suggestions"
 msgid "Enable for Next Chat"
 msgstr "Enable for Next Chat"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:252
+#: src/features/settings/components/personalization/memory-settings.tsx:254
 msgid "Enable memory"
 msgstr "Enable memory"
 
@@ -14157,8 +14157,8 @@ msgstr "Failed to change tag color"
 msgid "Failed to clear filter rules"
 msgstr "Failed to clear filter rules"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:199
-#: src/features/settings/components/personalization/memory-settings.tsx:212
+#: src/features/settings/components/personalization/memory-settings.tsx:201
+#: src/features/settings/components/personalization/memory-settings.tsx:214
 msgid "Failed to clear memories"
 msgstr "Failed to clear memories"
 
@@ -14255,7 +14255,7 @@ msgstr "Failed to delete file. Please try again."
 msgid "Failed to delete files"
 msgstr "Failed to delete files"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:167
+#: src/features/settings/components/personalization/memory-settings.tsx:169
 msgid "Failed to delete memory"
 msgstr "Failed to delete memory"
 
@@ -14784,8 +14784,8 @@ msgstr "Failed to update keyboard shortcuts"
 msgid "Failed to update MCP server"
 msgstr "Failed to update MCP server"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:178
-#: src/features/settings/components/personalization/memory-settings.tsx:186
+#: src/features/settings/components/personalization/memory-settings.tsx:180
+#: src/features/settings/components/personalization/memory-settings.tsx:188
 msgid "Failed to update memory"
 msgstr "Failed to update memory"
 
@@ -14813,7 +14813,7 @@ msgstr "Failed to update pull request settings"
 msgid "Failed to update reply tools"
 msgstr "Failed to update reply tools"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:224
+#: src/features/settings/components/personalization/memory-settings.tsx:226
 #: src/features/settings/components/personalization/schedule-ideas-switch.tsx:41
 msgid "Failed to update setting"
 msgstr "Failed to update setting"
@@ -15520,7 +15520,7 @@ msgstr "Filter by type"
 msgid "Filter condition"
 msgstr "Filter condition"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:296
+#: src/features/settings/components/personalization/memory-settings.tsx:298
 msgid "Filter memories by type"
 msgstr "Filter memories by type"
 
@@ -21518,7 +21518,7 @@ msgid "memories"
 msgstr "memories"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx:31
-#: src/features/settings/components/personalization/memory-settings.tsx:322
+#: src/features/settings/components/personalization/memory-settings.tsx:324
 msgid "Memories"
 msgstr "Memories"
 
@@ -21544,7 +21544,7 @@ msgid "Memories used for this reply ({0})"
 msgstr "Memories used for this reply ({0})"
 
 #: src/features/marketing/use-cases/use-case-data.ts:114
-#: src/features/settings/components/personalization/memory-settings.tsx:247
+#: src/features/settings/components/personalization/memory-settings.tsx:249
 #: src/features/settings/lib/settings-keywords.ts:114
 msgid "Memory"
 msgstr "Memory"
@@ -21557,19 +21557,19 @@ msgstr "Memory — what the agent keeps across chats"
 msgid "Memory brought back."
 msgstr "Memory brought back."
 
-#: src/features/settings/components/personalization/memory-settings.tsx:264
+#: src/features/settings/components/personalization/memory-settings.tsx:266
 msgid "Memory counts could not be loaded."
 msgstr "Memory counts could not be loaded."
 
-#: src/features/settings/components/personalization/memory-settings.tsx:171
+#: src/features/settings/components/personalization/memory-settings.tsx:173
 msgid "Memory deleted"
 msgstr "Memory deleted"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:222
+#: src/features/settings/components/personalization/memory-settings.tsx:224
 msgid "Memory disabled"
 msgstr "Memory disabled"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:222
+#: src/features/settings/components/personalization/memory-settings.tsx:224
 msgid "Memory enabled"
 msgstr "Memory enabled"
 
@@ -23743,11 +23743,11 @@ msgstr "No MCP servers configured. Add a server to extend AI capabilities."
 msgid "No members in this team yet"
 msgstr "No members in this team yet"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:338
+#: src/features/settings/components/personalization/memory-settings.tsx:340
 msgid "No memories of this type."
 msgstr "No memories of this type."
 
-#: src/features/settings/components/personalization/memory-settings.tsx:339
+#: src/features/settings/components/personalization/memory-settings.tsx:341
 msgid "No memories yet. The AI will start learning from your conversations automatically."
 msgstr "No memories yet. The AI will start learning from your conversations automatically."
 
@@ -35470,7 +35470,7 @@ msgstr "The agent's plan"
 msgid "The agent's tool calls"
 msgstr "The agent's tool calls"
 
-#: src/features/settings/components/personalization/memory-settings.tsx:246
+#: src/features/settings/components/personalization/memory-settings.tsx:248
 msgid "The AI learns from your conversations to personalize its responses, and reflects on what it learned each night. Everything it remembers is listed here — edit, retype, pin or delete any of it."
 msgstr "The AI learns from your conversations to personalize its responses, and reflects on what it learned each night. Everything it remembers is listed here — edit, retype, pin or delete any of it."
 
@@ -35478,6 +35478,10 @@ msgstr "The AI learns from your conversations to personalize its responses, and 
 #: src/features/settings/connectors/connector-card.tsx:234
 msgid "The AI will lose access to {0}, and the access token is revoked at the provider where possible."
 msgstr "The AI will lose access to {0}, and the access token is revoked at the provider where possible."
+
+#: src/features/settings/components/personalization/memory-settings.tsx:114
+msgid "The AI will start learning fresh from your next conversation."
+msgstr "The AI will start learning fresh from your next conversation."
 
 #: src/features/chat/host/host-options.tsx:235
 msgid "the app restarted before the agent answered, so the change may or may not have been made"
@@ -37242,13 +37246,18 @@ msgid "This will permanently delete {0} anonymous user accounts and all their da
 msgstr "This will permanently delete {0} anonymous user accounts and all their data. This action cannot be undone."
 
 #. placeholder {0}: clearable.total
-#: src/features/settings/components/personalization/memory-settings.tsx:110
-msgid "This will permanently delete all {0} memories and their daily digests. The AI will start learning fresh from your next conversation."
-msgstr "This will permanently delete all {0} memories and their daily digests. The AI will start learning fresh from your next conversation."
+#: src/features/settings/components/personalization/memory-settings.tsx:112
+msgid "This will permanently delete all {0} memories and their daily digests."
+msgstr "This will permanently delete all {0} memories and their daily digests."
 
-#: src/features/settings/components/personalization/memory-settings.tsx:111
-msgid "This will permanently delete all memories and their daily digests. The AI will start learning fresh from your next conversation."
-msgstr "This will permanently delete all memories and their daily digests. The AI will start learning fresh from your next conversation."
+#. placeholder {0}: clearable.total
+#: src/features/settings/components/personalization/memory-settings.tsx:110
+#~ msgid "This will permanently delete all {0} memories and their daily digests. The AI will start learning fresh from your next conversation."
+#~ msgstr "This will permanently delete all {0} memories and their daily digests. The AI will start learning fresh from your next conversation."
+
+#: src/features/settings/components/personalization/memory-settings.tsx:113
+msgid "This will permanently delete all memories and their daily digests."
+msgstr "This will permanently delete all memories and their daily digests."
 
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx:1328
 msgid "This will permanently delete the project and all associated threads. This action cannot be undone."
@@ -38129,8 +38138,8 @@ msgstr "Try adjusting your search terms."
 #: src/features/projects/components/repo-rule-file-import.tsx:183
 #: src/features/settings/components/chat/default-models-settings.tsx:467
 #: src/features/settings/components/personalization/memory-file-import.tsx:473
-#: src/features/settings/components/personalization/memory-settings.tsx:212
-#: src/features/settings/components/personalization/memory-settings.tsx:266
+#: src/features/settings/components/personalization/memory-settings.tsx:214
+#: src/features/settings/components/personalization/memory-settings.tsx:268
 #: src/features/settings/components/personalization/retired-memories.tsx:160
 #: src/features/tasks/components/task-form-dialog.tsx:459
 #: src/features/vault/components/site-logins.tsx:480
