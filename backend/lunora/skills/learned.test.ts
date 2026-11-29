@@ -78,6 +78,10 @@ describe(scrubLearnedText, () => {
         expect(scrubLearnedText("File the form with 123-45-6789 in the second field", 200)).toBe("File the form with «redacted» in the second field");
         expect(scrubLearnedText("Pay with 4111 1111 1111 1111 at checkout", 200)).toBe("Pay with «redacted» at checkout");
         expect(scrubLearnedText("Wire it to DE89 3704 0044 0532 0130 00 today", 200)).toBe("Wire it to «redacted» today");
+        expect(scrubLearnedText("Wire it to NO93 8601 1117 947 today", 200)).toBe("Wire it to «redacted» today");
+        expect(scrubLearnedText("Wire it to de89370400440532013000 today", 200)).toBe("Wire it to «redacted» today");
+        // A cut that leaves nothing but markers states nothing.
+        expect(scrubLearnedText(`${"123-45-6789 ".repeat(8)}Deploy safely`, 80)).toBeNull();
         // A timestamp that fails the card check stays.
         expect(scrubLearnedText("Filter rows after 1700000000001", 200)).toBe("Filter rows after 1700000000001");
         expect(scrubLearnedText("Rotate the API key, then refresh the auth token", 200)).toBe("Rotate the API key, then refresh the auth token");

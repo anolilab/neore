@@ -56,7 +56,8 @@ const withoutOpenMarker = (text: string): string => {
 
 /** A US social security number, an IBAN, or a run of 13 to 19 digits (spaces or dashes between them) that may be a card number. */
 const SSN_RE = /\b\d{3}-\d{2}-\d{4}\b/gu;
-const IBAN_RE = /\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){3,7}(?: ?[A-Z0-9]{1,3})?\b/gu;
+// 15 characters (Norway) to 34, in either case: a pasted IBAN is not always in capitals.
+const IBAN_RE = /\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,3})?\b/giu;
 const DIGIT_RUN_RE = /\b\d(?:[ -]?\d){12,18}\b/gu;
 
 /** Whether a run of digits passes the Luhn check every card number passes (a timestamp or a count mostly does not). */
@@ -104,7 +105,8 @@ export const scrubLearnedText = (text: string, max: number): string | null => {
     // Cut by code point, never inside a surrogate pair (an emoji past the limit goes whole).
     const cut = withoutOpenMarker([...redacted].slice(0, max).join("")).trim();
 
-    return cut === "" ? null : cut;
+    // Checked again after the cut: one that leaves only markers states nothing.
+    return cut.replaceAll(REDACTED, "").trim() === "" ? null : cut;
 };
 
 /** The three fields scrubbed, or `null` when any one of them may not be kept. */
