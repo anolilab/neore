@@ -15,6 +15,7 @@
  */
 import { lunoraTest } from "@lunora/testing";
 import { enabledModelOf, MODEL_REGISTRY } from "@neore/ai/models";
+import { buildMemoryContext } from "@neore/ai/prompts";
 import { jsonSchema } from "ai";
 import { MockLanguageModelV3, simulateReadableStream } from "ai/test";
 import { v } from "lunorash/server";
@@ -194,6 +195,7 @@ beforeAll(async () => {
     registerModule(registry, "agent_streams", await import("../agent/streams"));
     registerModule(registry, "agent_threads", await import("../agent/threads"));
     registerModule(registry, "chat_goals_internal", await import("./goals/internal"));
+    registerModule(registry, "chat_memory_chat", await import("./memory-chat"));
     registerModule(registry, "chat_streaming", await import("./streaming"));
     registerModule(registry, "chat_streaming_persistent_library", await import("./streaming/persistent/library"));
     registerModule(registry, "chat_streaming_persistent_interrupted", await import("./streaming/persistent/interrupted"));
@@ -618,6 +620,47 @@ describe("runStreamingAgent: a reply that spends its step cap", () => {
         await run();
 
         expect(modelCalls()).toHaveLength(1);
+    });
+
+    it("sends no memory block from the step after the chat was shared, the wrap-up included", async () => {
+        const memory = buildMemoryContext([{ category: "preference", confidence: 90, memory: "The user is allergic to peanuts", score: 0.8 }], {
+            today: "2026-11-29",
+        });
+        // The suite's own context, with the memory block the start-of-run check let in.
+        const context = await loadRunContext(undefined as never, undefined as never);
+
+        vi.mocked(loadRunContext).mockResolvedValueOnce({ ...context, contextParts: [memory], contextPartsWithoutInstructions: [memory] });
+        // The first probe shares the chat: the reply that is running must stop sending the owner's memory.
+        (toolsState.tools!.probe as { execute: () => Promise<string> }).execute = async () => {
+            probeRuns += 1;
+
+            if (probeRuns === 1) {
+                await harness.run(async (ctx: any) => {
+                    await ctx.db.insert("threadAccess", {
+                        grantedAt: Date.now() - 1,
+                        grantedBy: OWNER,
+                        ownerId: OWNER,
+                        permission: "read",
+                        threadId: ids.threadId,
+                        userId: "guest-1",
+                    });
+                });
+            }
+
+            return `probed ${probeRuns}`;
+        };
+        modelState.model = scriptedModel([...probeSteps(CAP), textStep("Wrap-up.")]);
+
+        await run();
+
+        const calls = modelCalls();
+
+        expect(calls).toHaveLength(CAP + 1);
+        expect(JSON.stringify(calls[0]!.prompt)).toContain("allergic to peanuts");
+        expect(calls.slice(1).filter((call) => JSON.stringify(call.prompt).includes("allergic to peanuts"))).toHaveLength(0);
+        // The rest of the prompt still goes out, and the wrap-up keeps its own line.
+        expect(JSON.stringify(calls[1]!.prompt)).toContain("Be brief.");
+        expect(JSON.stringify(calls[CAP]!.prompt)).toContain(CAP_WRAP_UP_INSTRUCTION);
     });
 });
 
