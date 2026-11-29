@@ -1345,6 +1345,8 @@ describe("forkHostThread", () => {
         });
 
         it("hands the fallback to the thread's current session only, after a switch opened a newer one", async () => {
+            pinClock();
+
             const { device, threadId } = await started();
 
             await say(threadId, [["asked", "success", 0]]);
@@ -1352,10 +1354,8 @@ describe("forkHostThread", () => {
             const result = (await fork(threadId)) as { threadId: string };
             const [older] = await rows("acpSessions", { threadId: result.threadId });
 
-            // The current session is the newest by `_creationTime`, a millisecond clock: let it move past the fork's session first, or the two rows tie and the order is arbitrary.
-            await vi.waitFor(() => {
-                expect(Date.now()).toBeGreaterThan(older?._creationTime as number);
-            });
+            // The current session is the newest by `_creationTime`, a millisecond clock: the clock is fixed and set strictly past the fork's session, so the two rows never tie.
+            vi.setSystemTime(FIXED + 1000);
 
             // A switch opened the next session of the chat while the older one's report was still on its way.
             await run(async (ctx) => {
