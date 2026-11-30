@@ -27,6 +27,7 @@ import {
     type WordSetCache,
 } from "./dedup";
 import { runBeliefRevision } from "./extract";
+import { USER_SCOPE } from "./retrieve-ranking";
 import {
     MEMORY_FILE_INLINE_MAX_ENTRIES,
     MEMORY_FILE_MAX_BYTES,
@@ -363,7 +364,8 @@ export const importFacts = async (
         ctx,
         args.userId,
         applied.map(({ outcome: { memoryId, status }, plan }) => {
-            return { memoryId: status === "added" ? memoryId : null, text: plan.fact.memory, vector: plan.embedding };
+            // An import writes the user's own rows only.
+            return { memoryId: status === "added" ? memoryId : null, scope: USER_SCOPE, text: plan.fact.memory, vector: plan.embedding };
         }),
         "[memory/import]",
     );

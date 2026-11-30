@@ -104,6 +104,7 @@ import { deleteShardRoute, setShardRoute } from "./shard-routes";
 import { SEARCH_INTERNAL_FIELDS } from "../agent/thread-search-plan";
 import { countUserTurns } from "../agent/thread-search-triggers";
 import { digestAfterRemoval, type DigestSources } from "../memory/reflection-logic";
+import { restartMemoryVectorScope } from "../memory/vector-scope";
 import { copyMergedRunWebhooks } from "../run-webhooks/table-writes";
 import { copyMergedMcpEvents, deleteMcpEventsOfThread, storedThreadOf } from "../public-api/events-log";
 import { runAfterOnShard } from "./shard-scheduler";
@@ -1675,6 +1676,18 @@ export const importShardRows = internalMutation
                 args.table === "memories" && typeof reowned["supersededBy"] === "string" && typeof reowned["embeddingId"] === "string"
                     ? reowned["embeddingId"]
                     : undefined;
+
+            // A memory's vector carries its scope for the memory search's filter. A guest's bot and project rows move with it, so
+            // its vectors keep whatever key their copy held, and the account's scope-key walk starts over: a moved vector it has not
+            // seen (keyless, or written before the key) keeps the filter off until the walk has keyed it.
+            // Tables land in separate steps (`embeddings_*` before `memories`), and a walk can finish between them: a memory row with
+            // a vector restarts it too, so it never ends before the guest's memories are there to walk.
+            if (
+                (args.table.startsWith("embeddings_") && reowned["table"] === "memories") ||
+                (args.table === "memories" && typeof reowned["embeddingId"] === "string")
+            ) {
+                await restartMemoryVectorScope(ctx, args.to);
+            }
 
             if (retiredVector !== undefined) {
                 reowned = Object.fromEntries(Object.entries(reowned).filter(([field]) => field !== "embeddingId"));

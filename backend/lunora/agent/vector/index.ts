@@ -109,6 +109,8 @@ export const insertBatch = internalMutation
         vectors: v.array(
             v.object({
                 archived: v.optional(v.boolean()),
+                // A memory vector's scope key (`memoryScopeKey`): required for `table: "memories"`, refused for any other.
+                memory_scope: v.optional(v.string()),
                 messageId: v.optional(v.id("messages")),
                 model: v.string(),
                 table: v.string(),
@@ -120,6 +122,17 @@ export const insertBatch = internalMutation
     })
     .output(v.from(v.array(vVectorId)))
     .mutation(async ({ args, ctx }) => {
+        // Fails closed: a memory vector with no scope key would be invisible to a scope-filtered search, and any other
+        // table's vector carrying one would pollute the index's `memory_scope` values.
+        for (const { memory_scope: scope, table } of args.vectors) {
+            if ((table === "memories") !== (scope !== undefined)) {
+                throw new LunoraError(
+                    "INVALID_INPUT",
+                    table === "memories" ? "A memory vector needs its memory_scope" : "Only a memory vector carries a memory_scope",
+                );
+            }
+        }
+
         // A memory's vector written behind the erasure's memory steps would outlive the account: a late re-embed stores none.
         const memoryOwners = new Set(args.vectors.flatMap(({ table, userId }) => (table === "memories" && userId ? [userId] : [])));
 
