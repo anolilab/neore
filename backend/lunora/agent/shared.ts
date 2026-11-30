@@ -19,6 +19,16 @@ export const DEFAULT_RECENT_MESSAGES = 100;
 /** The most rows one copy batch takes off a branched thread's displayed path (`forkPathSlice`, `cloneMessageBatch`). */
 export const FORK_PATH_SLICE_MAX = 100;
 
+/**
+ * The most file references one copy transaction takes (`cloneMessageBatch`'s `maxFileRefs`). Linking a file reads its whole `chatFiles`
+ * row, extracted text included, and writes it back with a higher count, and that row holds up to 2 MB (`MAX_LENGTH.document`). The
+ * message rows of a batch can already read 20 MB of the 32 MiB a transaction may read (10 rows of 2 MB, `forkHostThreadRun`), so 4 file
+ * rows (8 MB read, 8 MB written) keep the worst case near 28 MB. A batch past it is cut between messages: the copy only costs rounds.
+ * Not covered: one message can attach `MAX_ATTACHED_FILES` (20) files, so a single message of 20 full-size extractions could still
+ * pass the limit on its own, which a cut between messages cannot help.
+ */
+export const FORK_COPY_MAX_FILE_REFS = 4;
+
 export const isTool = (message: Message | ModelMessage) =>
     message.role === "tool" || (message.role === "assistant" && Array.isArray(message.content) && message.content.some((c) => c.type === "tool-call"));
 

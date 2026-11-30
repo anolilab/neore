@@ -24,7 +24,16 @@ import { mergedStream, stream } from "../lib/streams";
 // Not through the `./client` barrel: it re-exports this module, so importing
 // it here is a cycle, and whichever side loads first sees the other's
 // validators as `undefined` at `.output(v.from(...))`.
-import { DEFAULT_MESSAGE_RANGE, DEFAULT_RECENT_MESSAGES, extractText, FORK_PATH_SLICE_MAX, isTool, sorted, typedTextColumn } from "./shared";
+import {
+    DEFAULT_MESSAGE_RANGE,
+    DEFAULT_RECENT_MESSAGES,
+    extractText,
+    FORK_COPY_MAX_FILE_REFS,
+    FORK_PATH_SLICE_MAX,
+    isTool,
+    sorted,
+    typedTextColumn,
+} from "./shared";
 import {
     type Message,
     type MessageDoc,
@@ -683,6 +692,9 @@ export const cloneMessageBatch = internalMutation
         copyUserIdForVectorSearch: v.optional(v.boolean()),
         excludeToolMessages: v.optional(v.boolean()),
         insertAtOrder: v.optional(v.number()),
+        // The most file references this transaction links (`FORK_COPY_MAX_FILE_REFS`). Past it the batch copies its leading messages and
+        // returns the page rows it left as `remainingIds`, which the caller copies as a `pathMessageIds` batch. Unset: the whole page.
+        maxFileRefs: v.optional(v.number()),
         paginationOpts: paginationOptionsValidator,
         // One batch of a branched source's displayed path (`forkPathSlice`, newest first): the batch copies exactly these rows, and
         // `paginationOpts` is not read. Set by `cloneThread`, which resolves the path once for the whole copy.
@@ -698,7 +710,14 @@ export const cloneMessageBatch = internalMutation
     // Without an `.output()` the generated reference returns `unknown`, so the
     // `copyMessages` loop below had to annotate the result by hand and then failed
     // to assign it. Declared, so the caller gets the type from the api.
-    .output(v.object({ continueCursor: v.union(v.string(), v.null()), isDone: v.boolean(), numCopied: v.number() }))
+    .output(
+        v.object({
+            continueCursor: v.union(v.string(), v.null()),
+            isDone: v.boolean(),
+            numCopied: v.number(),
+            remainingIds: v.optional(v.array(v.id("messages"))),
+        }),
+    )
     .mutation(async ({ args, ctx }) => {
         // A fork copies content, so a locked source needs its proof. The fork is a
         // NEW thread and gets no lock of its own.
@@ -789,59 +808,81 @@ export const cloneMessageBatch = internalMutation
         // same count and lose an increment, so the file links of a batch are taken one after another.
         let fileLinks: Promise<void> = Promise.resolve();
 
+        const candidates = result.page
+            .filter((m) => !activePath || activePath.has(m._id))
+            .filter((m) => !lastToCopy || m.order < lastToCopy.order || m.stepOrder <= lastToCopy.stepOrder)
+            .filter((m) => existing.every((existingMessage) => !(existingMessage.order === m.order && existingMessage.stepOrder === m.stepOrder)));
+
+        // A caller that bounds the file rows of a transaction (`cloneThread`) gets the leading messages whose files fit, and the ids of
+        // the page rows left over to hand back. The first message is always taken, so a message with more files than the cap still copies.
+        let take = candidates.length;
+
+        if (args.maxFileRefs !== undefined) {
+            let fileRefs = 0;
+
+            for (const [at, m] of candidates.entries()) {
+                fileRefs += new Set(m.fileIds).size;
+
+                if (at > 0 && fileRefs > args.maxFileRefs) {
+                    take = at;
+                    break;
+                }
+            }
+        }
+
+        const last = candidates[take - 1];
+        const remaining = take < candidates.length && last ? result.page.slice(result.page.indexOf(last) + 1) : [];
+
         await Promise.all(
-            result.page
-                .filter((m) => !activePath || activePath.has(m._id))
-                .filter((m) => !lastToCopy || m.order < lastToCopy.order || m.stepOrder <= lastToCopy.stepOrder)
-                .filter((m) => existing.every((existingMessage) => !(existingMessage.order === m.order && existingMessage.stepOrder === m.stepOrder)))
-                .map(async (m) => {
-                    if (m.fileIds) {
-                        const { fileIds } = m;
+            candidates.slice(0, take).map(async (m) => {
+                if (m.fileIds) {
+                    const { fileIds } = m;
 
-                        fileLinks = fileLinks.then(async () => await changeMessageFiles(ctx, args.targetThreadId, [], fileIds));
-                        await fileLinks;
-                    }
+                    fileLinks = fileLinks.then(async () => await changeMessageFiles(ctx, args.targetThreadId, [], fileIds));
+                    await fileLinks;
+                }
 
-                    let embeddingId: VectorTableId | undefined;
+                let embeddingId: VectorTableId | undefined;
 
-                    if (m.embeddingId) {
-                        const found = await findVectorRow(ctx.db, m.embeddingId);
-                        const vector = found?.row as
-                            | {
-                                  model: string;
-                                  table: string;
-                                  userId?: string;
-                                  vector: number[];
-                              }
-                            | undefined;
+                if (m.embeddingId) {
+                    const found = await findVectorRow(ctx.db, m.embeddingId);
+                    const vector = found?.row as
+                        | {
+                              model: string;
+                              table: string;
+                              userId?: string;
+                              vector: number[];
+                          }
+                        | undefined;
 
-                        assert(vector, `Vector ${m.embeddingId} not found`);
-                        const dimension = vector.vector.length;
+                    assert(vector, `Vector ${m.embeddingId} not found`);
+                    const dimension = vector.vector.length;
 
-                        validateVectorDimension(dimension);
-                        embeddingId = await insertVector(ctx, dimension, {
-                            model: vector.model,
-                            table: vector.table,
-                            threadId: args.targetThreadId,
-                            userId: args.copyUserIdForVectorSearch ? vector.userId : undefined,
-                            vector: vector.vector,
-                        });
-                    }
-
-                    await ctx.db.insert("messages", {
-                        ...omit(m as unknown as Doc<"messages">, ["_id", "_creationTime", "threadId", "order", "embeddingId", "parentMessageId"]),
-                        createdAt: m.createdAt ?? m._creationTime,
-                        embeddingId,
-                        order: orderOffset + m.order,
+                    validateVectorDimension(dimension);
+                    embeddingId = await insertVector(ctx, dimension, {
+                        model: vector.model,
+                        table: vector.table,
                         threadId: args.targetThreadId,
+                        userId: args.copyUserIdForVectorSearch ? vector.userId : undefined,
+                        vector: vector.vector,
                     });
-                }),
+                }
+
+                await ctx.db.insert("messages", {
+                    ...omit(m as unknown as Doc<"messages">, ["_id", "_creationTime", "threadId", "order", "embeddingId", "parentMessageId"]),
+                    createdAt: m.createdAt ?? m._creationTime,
+                    embeddingId,
+                    order: orderOffset + m.order,
+                    threadId: args.targetThreadId,
+                });
+            }),
         );
 
         return {
             continueCursor: result.continueCursor,
             isDone: result.isDone,
-            numCopied: result.page.length,
+            numCopied: result.page.length - remaining.length,
+            ...(remaining.length > 0 && { remainingIds: remaining.map((m) => m._id) }),
         };
     });
 
@@ -863,6 +904,30 @@ export const cloneThread = internalAction
     .action(async ({ args, ctx }) => {
         const { batchSize, limit, ...batchArgs } = args;
         const size = Math.min(Math.max(Math.floor(batchSize ?? DEFAULT_RECENT_MESSAGES), 1), FORK_PATH_SLICE_MAX);
+
+        // Copies rows by id, as slices of a path. A batch whose files pass the per-transaction cap copies what fits and names the rest,
+        // which go round again: every round copies at least one message, so the loop ends.
+        const copyByIds = async (rowIds: Id<"messages">[]): Promise<number> => {
+            let copied = 0;
+
+            for (let at = 0; at < rowIds.length; at += FORK_PATH_SLICE_MAX) {
+                let pending = rowIds.slice(at, at + FORK_PATH_SLICE_MAX);
+
+                while (pending.length > 0) {
+                    const result: { numCopied: number; remainingIds?: Id<"messages">[] } = await ctx.runMutation(internal.agent.messages.cloneMessageBatch, {
+                        ...batchArgs,
+                        maxFileRefs: FORK_COPY_MAX_FILE_REFS,
+                        paginationOpts: { cursor: null, numItems: pending.length },
+                        pathMessageIds: pending,
+                    });
+
+                    copied += result.numCopied;
+                    pending = result.remainingIds ?? [];
+                }
+            }
+
+            return copied;
+        };
 
         // A branched source is copied along its displayed path, which is resolved ONCE here (a page of ids at a time) and then handed to
         // the batches in slices, so no batch reads the thread's inactive branches to find out which rows it copies.
@@ -891,14 +956,7 @@ export const cloneThread = internalAction
             let copied = 0;
 
             for (let at = 0; at < pathIds.length && copied < (limit ?? Infinity); at += size) {
-                const slice = pathIds.slice(at, at + size);
-                const result: { numCopied: number } = await ctx.runMutation(internal.agent.messages.cloneMessageBatch, {
-                    ...batchArgs,
-                    paginationOpts: { cursor: null, numItems: slice.length },
-                    pathMessageIds: slice,
-                });
-
-                copied += result.numCopied;
+                copied += await copyByIds(pathIds.slice(at, at + size));
             }
 
             return copied;
@@ -911,10 +969,11 @@ export const cloneThread = internalAction
             const numberToCopy = Math.min(batchSize ?? DEFAULT_RECENT_MESSAGES, limit ?? Infinity - copiedSoFar);
             // Annotated because `cursor` below is fed from `result.continueCursor`,
             // which makes the inference circular ("implicitly has type 'any'").
-            const result: { continueCursor: null | string; isDone: boolean; numCopied: number } = await ctx.runMutation(
+            const result: { continueCursor: null | string; isDone: boolean; numCopied: number; remainingIds?: Id<"messages">[] } = await ctx.runMutation(
                 internal.agent.messages.cloneMessageBatch,
                 {
                     ...batchArgs,
+                    maxFileRefs: FORK_COPY_MAX_FILE_REFS,
                     paginationOpts: {
                         cursor,
                         numItems: numberToCopy,
@@ -923,6 +982,11 @@ export const cloneThread = internalAction
             );
 
             copiedSoFar += result.numCopied;
+
+            if (result.remainingIds) {
+                copiedSoFar += await copyByIds(result.remainingIds);
+            }
+
             cursor = result.continueCursor;
 
             if (result.isDone) {

@@ -18,7 +18,7 @@ import type { BranchTree } from "./branch-tree";
 import { BRANCH_ROOT, buildBranchTree, continuationOrder, resolveActivePath } from "./branch-tree";
 import { editAssistantReplyHandler, forkPathSlice, getForkContextIds, listActivePathPage, resolveForkEnd, saveEditedSiblingHandler } from "./branches";
 import { addMessagesHandler, cloneMessageBatch, cloneThread, getMaxMessage } from "./messages";
-import { FORK_PATH_SLICE_MAX } from "./shared";
+import { FORK_COPY_MAX_FILE_REFS, FORK_PATH_SLICE_MAX } from "./shared";
 
 const { registry } = vi.hoisted(() => {
     return { registry: new Map<string, unknown>() };
@@ -960,5 +960,144 @@ describe("saving an edited prompt", () => {
         );
 
         expect(await harness.run(async (ctx: any) => await ctx.db.get("threadGoals", goalId))).toMatchObject({ status: "stopped", stopReason: "superseded" });
+    });
+});
+
+describe("copying messages that carry many large files", () => {
+    const MESSAGES = 10;
+    const FILES_PER_MESSAGE = 3;
+    // Extracted text of 1.5 MB a file: every file row read in a transaction is charged whole, so the 30 of them pass the 32 MiB transaction read limit when linked in one batch.
+    const LARGE_TEXT = "x".repeat(1_500_000);
+
+    const newFile = async (hash: string): Promise<string> =>
+        await harness.run(
+            async (ctx: any) =>
+                await ctx.db.insert("chatFiles", {
+                    extractedText: LARGE_TEXT,
+                    extractionStatus: "completed",
+                    filename: `${hash}.txt`,
+                    hash,
+                    lastTouchedAt: 1,
+                    mediaType: "text/plain",
+                    refcount: 0,
+                    storageId: `storage-${hash}`,
+                }),
+        );
+
+    const sourceWithFiles = async (): Promise<{ fileIdsOf: string[][]; source: string }> => {
+        const source: string = await harness.run(async (ctx: any) => await ctx.db.insert("threads", { status: "active", title: "Source", userId: OWNER }));
+        const fileIdsOf: string[][] = [];
+
+        for (let message = 0; message < MESSAGES; message += 1) {
+            const files: string[] = [];
+
+            for (let file = 0; file < FILES_PER_MESSAGE; file += 1) {
+                files.push(await newFile(`big-${message}-${file}`));
+            }
+
+            fileIdsOf.push(files);
+            await harness.run(
+                async (ctx: any) =>
+                    await addMessagesHandler(ctx, {
+                        messages: [
+                            { fileIds: files, message: { content: [{ text: `message ${message}`, type: "text" }], role: "user" }, status: "success" } as never,
+                        ],
+                        threadId: source as never,
+                        userId: OWNER,
+                    }),
+            );
+        }
+
+        return { fileIdsOf, source };
+    };
+
+    it("copies every message and file link in order, each transaction linking at most the file cap", async () => {
+        const { fileIdsOf, source } = await sourceWithFiles();
+        const target: string = await harness.run(async (ctx: any) => await ctx.db.insert("threads", { status: "active", title: "Copy", userId: OWNER }));
+        const batches: number[] = [];
+        const original = (cloneMessageBatch as any).handler;
+        const spy = vi.spyOn(cloneMessageBatch as any, "handler").mockImplementation(async (...parameters: any[]) => {
+            const result = await original(...parameters);
+
+            batches.push(result.numCopied);
+
+            return result;
+        });
+
+        try {
+            // As `forkHostThreadRun` copies: ten rows to a batch.
+            const copied = await harness.action(
+                async (ctx: any) =>
+                    await ctx.runAction(cloneThread, { batchSize: MESSAGES, sourceThreadId: source, statuses: ["success"], targetThreadId: target }),
+            );
+
+            expect(copied).toBe(MESSAGES);
+        } finally {
+            spy.mockRestore();
+        }
+
+        const targetRows: any[] = await harness.run(
+            async (ctx: any) =>
+                await ctx.db
+                    .query("messages")
+                    .withIndex("by_threadId_order_stepOrder", (q: any) => q.eq("threadId", target))
+                    .collect(),
+        );
+        const copiedRows = targetRows.filter((row) => row.fileIds);
+
+        expect(copiedRows.map((row) => row.message.content[0].text)).toStrictEqual(Array.from({ length: MESSAGES }, (_, index) => `message ${index}`));
+        expect(copiedRows.map((row) => row.fileIds)).toStrictEqual(fileIdsOf);
+
+        const links: any[] = await harness.run(
+            async (ctx: any) =>
+                await ctx.db
+                    .query("chatFileThreads")
+                    .withIndex("by_threadId", (q: any) => q.eq("threadId", target))
+                    .collect(),
+        );
+
+        expect(links.map((link) => link.fileId).toSorted((a, b) => a.localeCompare(b))).toStrictEqual(fileIdsOf.flat().toSorted((a, b) => a.localeCompare(b)));
+
+        for (const fileId of fileIdsOf.flat()) {
+            // One reference from the source message, one from its copy.
+            const file: any = await harness.run(async (ctx: any) => await ctx.db.get("chatFiles", fileId));
+
+            expect(file.refcount).toBe(2);
+        }
+
+        // The batch of ten messages (30 file references) was cut: copies run newest first, so each call took the next `numCopied`
+        // messages of the source, and none linked more than the cap (a message always carries three).
+        expect(batches.reduce((sum, count) => sum + count, 0)).toBe(MESSAGES);
+        expect(batches.length).toBeGreaterThan(1);
+
+        for (const count of batches) {
+            expect(count * FILES_PER_MESSAGE).toBeLessThanOrEqual(Math.max(FORK_COPY_MAX_FILE_REFS, FILES_PER_MESSAGE));
+        }
+        // Seeding and copying tens of MB of file text is slow on a loaded runner.
+    }, 60_000);
+
+    it("copies a message that alone carries more files than the cap", async () => {
+        const source: string = await harness.run(async (ctx: any) => await ctx.db.insert("threads", { status: "active", title: "Source", userId: OWNER }));
+        const target: string = await harness.run(async (ctx: any) => await ctx.db.insert("threads", { status: "active", title: "Copy", userId: OWNER }));
+        const files: string[] = [];
+
+        for (let file = 0; file < FORK_COPY_MAX_FILE_REFS + 3; file += 1) {
+            files.push(await newFile(`wide-${file}`));
+        }
+
+        await harness.run(
+            async (ctx: any) =>
+                await addMessagesHandler(ctx, {
+                    messages: [{ fileIds: files, message: { content: [{ text: "wide", type: "text" }], role: "user" }, status: "success" } as never],
+                    threadId: source as never,
+                    userId: OWNER,
+                }),
+        );
+
+        const copied = await harness.action(
+            async (ctx: any) => await ctx.runAction(cloneThread, { sourceThreadId: source, statuses: ["success"], targetThreadId: target }),
+        );
+
+        expect(copied).toBe(1);
     });
 });
