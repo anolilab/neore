@@ -118,13 +118,14 @@ describe("the capture claim", () => {
         await expect(claim(args)).resolves.toBe("skip");
     });
 
-    it("is refused for a short run, no typed text, either opt-in off, a chat not the owner's alone, and an account being erased", async () => {
+    it("is refused for a short run, no typed text, a secret or a health condition in it, either opt-in off, a chat not the owner's alone, and an account being erased", async () => {
         const args = await seed();
 
         await expect(claim({ ...args, steps: args.steps.slice(1) })).resolves.toBe("skip");
         await expect(claim({ ...args, typed: "  " })).resolves.toBe("skip");
         await expect(claim({ ...args, private: true })).resolves.toBe("skip");
         await expect(claim({ ...args, typed: `Push with ${["gh", "p_", "Zq8LmV2xR7tYw4KpN3bC9dF6hJ1sA5gE0uIo"].join("")} then tag` })).resolves.toBe("skip");
+        await expect(claim({ ...args, typed: "I have diabetes. Release the web app, then tag it" })).resolves.toBe("skip");
 
         await settings({ memoryEnabled: false });
         await expect(claim(await seed())).resolves.toBe("skip");

@@ -18,7 +18,7 @@
   and an admin may not edit or delete a locked one. The owner's archive spares its row from the prune and is refused once
   the archive holds its cap of locked rows; a row the cap evicts may be pruned at once. A bring-back past a cap is refused (CONFLICT) and evicts nothing.
 - **Capture** (`learned-capture.ts`, logic in `learned-capture-logic.ts`; not scheduled by any run yet): one job per prompt,
-  claimed on thread + prompt message, in the claim: no privacy marker (`private`), no secret in the typed text, a long (`MIN_TOOL_STEPS`) or
+  claimed on thread + prompt message, in the claim: no privacy marker (`private`), no secret or health condition (`mentionsHealth`) in the typed text, a long (`MIN_TOOL_STEPS`) or
   steered run with typed text, both opt-ins, `requestedChatRefusal`, no account erasure, then the day's `skills/learnedDraft` budget. The drafter reads
   only typed text and step kinds (a built-in by name, others as `mcp`, `device`, `other`; a preliminary result is no step,
   and a JSON result `{ ok: false }` is a failed one), never arguments, results or the reply; the job maps each kind again

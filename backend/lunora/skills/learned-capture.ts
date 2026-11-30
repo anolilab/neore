@@ -15,6 +15,7 @@ import { internalAction, internalMutation, internalQuery } from "../_generated/s
 import { requestedChatRefusal } from "../chat/lib/private-chat";
 import { loadModelFilterRules } from "../chat/lib/model-filter-rules";
 import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
+import { mentionsHealth } from "../memory/evidence";
 import { claimFence } from "../lib/claim-once";
 import { checkRateLimit } from "../lib/rate-limiter";
 import { gatewayFetch } from "../lib/services";
@@ -84,8 +85,15 @@ export const claimLearnedCapture = internalMutation
     .input({ ...vCaptureArgs })
     .output(v.union(v.literal("claimed"), v.literal("skip")))
     .mutation(async ({ args, ctx }) => {
-        // A marked-private turn, or one whose typed text holds a secret, never reaches a model for this.
-        if (args.private || !worthDrafting(args.steps, args.typedSteers) || args.typed.trim() === "" || containsSecret(args.typed)) {
+        // A marked-private turn, or one whose typed text holds a secret or names a health condition (a draft holding one is
+        // never saved), never reaches a model for this.
+        if (
+            args.private ||
+            !worthDrafting(args.steps, args.typedSteers) ||
+            args.typed.trim() === "" ||
+            containsSecret(args.typed) ||
+            mentionsHealth(args.typed)
+        ) {
             return "skip";
         }
 
