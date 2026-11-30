@@ -820,7 +820,15 @@ export const runStreamingAgent = internalAction
                 const recordRun = async (
                     extra: Pick<
                         Parameters<typeof afterRun>[1],
-                        "botId" | "extractMemory" | "firstTokenTime" | "prompt" | "promptAt" | "promptMessageId" | "quotablePrompt"
+                        | "botId"
+                        | "extractMemory"
+                        | "firstTokenTime"
+                        | "learnedSkills"
+                        | "projectId"
+                        | "prompt"
+                        | "promptAt"
+                        | "promptMessageId"
+                        | "quotablePrompt"
                     >,
                 ) => {
                     // The rows an earlier invocation of this reply saved (before a pause or a death) were never stamped with their
@@ -1095,6 +1103,11 @@ export const runStreamingAgent = internalAction
                     botId: runContext.botId,
                     extractMemory,
                     firstTokenTime,
+                    // A reply paused on an approval is captured by none of its legs: its continuation carries no prompt. A resumed
+                    // invocation (a rate limit or an interrupted run) holds only its own steers, not the earlier invocation's, so a
+                    // privacy marker in one of those would go unread. A run the repeated-call guard ended was a loop, no procedure.
+                    learnedSkills: runContext.prefs.learnedSkillsEnabled && !finished.paused && resumedFrom === undefined && loopGuard.finding === undefined,
+                    ...(appThread?.projectId && { projectId: appThread.projectId }),
                     prompt,
                     // Only the user's own words are quoted: not a prompt an outside agent wrote (its origin, or the mark it was saved with, since a
                     // regenerate runs with no origin), nor a collaborator's prompt the user regenerated. Such a prompt still carries an EMPTY

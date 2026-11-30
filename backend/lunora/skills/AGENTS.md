@@ -17,7 +17,12 @@
   An edit is scrubbed and locks the row (an admin acting as the owner sets `editedByImpersonator` instead). Only an active row is edited,
   and an admin may not edit or delete a locked one. The owner's archive spares its row from the prune and is refused once
   the archive holds its cap of locked rows; a row the cap evicts may be pruned at once. A bring-back past a cap is refused (CONFLICT) and evicts nothing.
-- **Capture** (`learned-capture.ts`, logic in `learned-capture-logic.ts`; not scheduled by any run yet): one job per prompt,
+- **Capture** (`learned-capture.ts`, logic in `learned-capture-logic.ts`): scheduled by `afterRun` only for the owner's
+  own reply on their shard that ended (`execute.ts` passes `learnedSkills` off for a reply paused on an approval, whose
+  continuation carries no prompt, and for a run the repeated-call guard ended; group turns, headless runs and replies recovered after
+  their worker died, `recover-finished-reply.ts`, pass none; nor does a resumed invocation (a rate limit or an interrupted run), which holds only its own steers), with memory extracted and
+  the opt-in on; `learnedCaptureArgsOf` builds its input, reading secrets and health
+  words over everything typed before the cut. One job per prompt,
   claimed on thread + prompt message, in the claim: no privacy marker (`private`), no secret or health condition (`mentionsHealth`) in the typed text, a long (`MIN_TOOL_STEPS`) or
   steered run with typed text, both opt-ins, `requestedChatRefusal`, no account erasure, then the day's `skills/learnedDraft` budget. The drafter reads
   only typed text and step kinds (a built-in by name, others as `mcp`, `device`, `other`; a preliminary result is no step,

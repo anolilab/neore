@@ -17,6 +17,7 @@ const { enqueued, modelState, registry } = vi.hoisted(() => {
         modelState: {
             builtAgents: 0,
             groupConfig: null as unknown,
+            learnedSkills: false,
             mcpLabels: {} as Record<string, { serverName: string; toolName: string }>,
             memory: false,
             model: undefined as unknown,
@@ -108,6 +109,7 @@ vi.mock("./lib/agent-run", async (importOriginal) => {
                 memoryEnabled: modelState.memory,
                 prefs: {
                     language: undefined,
+                    learnedSkillsEnabled: modelState.learnedSkills,
                     location: undefined,
                     personalization: undefined,
                     timezone: "Europe/Berlin",
@@ -263,6 +265,7 @@ beforeEach(async () => {
     modelState.optOut = false;
     modelState.toolCalls = 0;
     modelState.memory = false;
+    modelState.learnedSkills = false;
     modelState.mcpLabels = {};
     vi.mocked(afterRun).mockClear();
     modelState.prefsFail = false;
@@ -520,6 +523,21 @@ describe("a run whose worker dies mid-step", () => {
         expect(state.threadStatus).toBe("active");
         expect(state.interruptions).toBe(1);
         expect(scheduleReplyUsage).toHaveBeenCalledOnce();
+    });
+
+    it("offers no learned-procedure capture from the resumed invocation: it holds only its own steers", async () => {
+        modelState.learnedSkills = true;
+        await startRunThatDiesInStepTwo();
+        await patchStream({ beatAt: deadBeat() });
+        await inspect();
+
+        const { pause } = await readState();
+
+        modelState.model = scriptedModel([textStep("All done.")]);
+        vi.mocked(afterRun).mockClear();
+        await run({ resume: pause!.id });
+
+        expect(vi.mocked(afterRun).mock.calls.at(-1)?.[1]).toMatchObject({ learnedSkills: false });
     });
 
     it("fails the fourth interruption with a visible error", async () => {

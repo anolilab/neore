@@ -78,6 +78,7 @@ import type { ReplySkill } from "../../usage/activity-logic";
 import { type DispatchOrigin, stopWhenRequested } from "../../sub-agents/logic";
 import { localDayOf, resolveTimeZone } from "../../memory/reflection-logic";
 import { timeWindowOf } from "../../memory/time-window";
+import { learnedCaptureArgsOf } from "../../skills/learned-capture-logic";
 import { writeLoopStopNotice } from "../loop-stop";
 import { type LoopFinding, type RepeatedCallGuard, repeatedCallGuard } from "./repeated-call-guard";
 import { INSTRUCTION_READ_TOOL, renderInstructionList, type RunInstruction } from "../../projects/rule-files";
@@ -743,6 +744,7 @@ export const loadRunContext = async (
             autoCompactThreshold: prefs.autoCompactThreshold,
             backupModels: prefs.backupModels,
             language: args.threadLanguage || prefs.language,
+            learnedSkillsEnabled: prefs.learnedSkillsEnabled,
             location: prefs.location,
             personalization,
             threadSummariesEnabled: prefs.threadSummariesEnabled,
@@ -872,6 +874,13 @@ export const afterRun = async (
         firstTokenTime: number | undefined;
         /** From `loadRunContext`; recorded on the reply's first row as citation sources. */
         knowledgeSources?: ReadonlyArray<KnowledgeSource>;
+        /**
+         * The replying user's `learnedSkillsEnabled`, passed only for a reply that ended (not one paused on an approval: its
+         * continuation carries no prompt). Absent or off schedules no capture job; the job's claim re-checks every rule.
+         */
+        learnedSkills?: boolean;
+        /** The run's project, the scope a procedure captured outside a bot is saved in. */
+        projectId?: string;
         prompt: string;
         /** When the user sent the prompt (its row's `_creationTime`): "tomorrow" in it is read against that day, and a memory quoting it is dated by it. */
         promptAt?: number;
@@ -1012,6 +1021,35 @@ const scheduleAfterRun = async (ctx: Pick<ActionCtx, "scheduler">, args: Paramet
             : await runAfterOnShard(ctx.scheduler, 0, target, jobArgs, memoryShard);
 
     scheduled.push(scheduleMemory(internal.memory.reflection.noteMemoryActivity, { userId }));
+
+    // A learned procedure (`skills/learned-capture.ts`) from the owner's own reply, on their own shard: a collaborator's is not
+    // captured. Only typed words and step kinds go into the job (`learnedCaptureArgsOf`).
+    const capture =
+        args.learnedSkills === true && args.promptMessageId !== undefined && servesUser(userId)
+            ? learnedCaptureArgsOf({
+                  ...(args.botId && { botId: args.botId }),
+                  prompt,
+                  ...(args.projectId && { projectId: args.projectId }),
+                  promptMessageId: args.promptMessageId,
+                  quotablePrompt: args.quotablePrompt ?? "",
+                  savedMessages,
+                  steered,
+                  threadId,
+                  userId,
+              })
+            : null;
+
+    if (capture) {
+        scheduled.push(
+            ctx.scheduler.runAfter(0, internal.skills.learned_capture.captureLearnedProcedure, {
+                ...capture,
+                ...(capture.botId !== undefined && { botId: capture.botId as Id<"bots"> }),
+                ...(capture.projectId !== undefined && { projectId: capture.projectId as Id<"projects"> }),
+                promptMessageId: capture.promptMessageId as Id<"messages">,
+                threadId: capture.threadId as Id<"threads">,
+            }),
+        );
+    }
 
     const assistantText = savedMessages
         .filter((m) => !m.tool && m.message?.role === "assistant")
