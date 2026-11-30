@@ -395,8 +395,15 @@ export class AcpManager {
         // session meanwhile would otherwise see it idle, and copy it while this prompt goes out. {@link sourceTakingTurn} reads the reservation.
         this.sendReservations.set(sessionId, (this.sendReservations.get(sessionId) ?? 0) + 1);
 
+        // Set when the backend's clear answer also reserved the chat against a fork: given back once the prompt is handed over or refused.
+        let release: (() => Promise<void>) | undefined;
+
         try {
-            if ((await this.options.observer?.forkHold?.(sessionId) ?? "clear") !== "clear") {
+            const answer = (await this.options.observer?.forkHold?.(sessionId)) ?? "clear";
+
+            if (typeof answer !== "string") {
+                release = answer.release;
+            } else if (answer !== "clear") {
                 throw new ForkHeldError();
             }
 
@@ -410,6 +417,15 @@ export class AcpManager {
 
             return this.send(sessionId, text);
         } finally {
+            // After the hand-over the session reads as taking a turn here (`sourceTakingTurn`), which is what keeps a fork off it from then on.
+            // Not awaited: the person is not kept waiting on it, and a release that fails only leaves the lease to lapse.
+            try {
+                // eslint-disable-next-line unicorn/prefer-await -- not awaited on purpose (see above): the hand-over has already happened
+                release?.().catch(() => undefined);
+            } catch {
+                // A release that throws at once is a lost release too.
+            }
+
             const left = (this.sendReservations.get(sessionId) ?? 1) - 1;
 
             if (left > 0) {

@@ -157,12 +157,22 @@ export interface HostSessionInfo {
  */
 export type ForkHold = "clear" | "held" | "unreachable";
 
+/**
+ * A `clear` answer that reserved the session's chat against a fork (the backend's `reservationId`): the prompt may go, and `release` gives the
+ * reservation back once it has been handed to the agent or refused. It never throws and the backend lets a lapsed one go on its own, so a call
+ * that is lost only holds a fork up until its lease ends.
+ */
+export interface ForkHoldReserved {
+    hold: "clear";
+    release: () => Promise<void>;
+}
+
 /** What an `AgentSession` tells whoever persists its turns. Every method returns at once and never throws. */
 export interface SessionObserver {
     /** One of the agent's own children said or did something (`children.ts`): `spawnId` is the tool call that started it. */
     child?: (sessionId: string, turnId: string, spawnId: string, event: ChildEvent) => void;
     /** Asks whether a prompt typed on this computer may go to the session now (`HostPoster.forkHold`). Absent: nothing to ask, so it may. */
-    forkHold?: (sessionId: string) => Promise<ForkHold>;
+    forkHold?: (sessionId: string) => Promise<ForkHold | ForkHoldReserved>;
     permissionRequested: (sessionId: string, turnId: string, request: PermissionRequestEvent) => void;
     permissionResolved: (sessionId: string, turnId: string, requestId: string, outcome: PermissionOutcomeKind) => void;
     /** The agent's plan for the turn changed; `entries` is the whole list, already scrubbed and cut (`plan.ts`). */

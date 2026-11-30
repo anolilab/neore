@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { HookApprovals } from "./hooks/approvals";
 import { DEBOUNCE_MS } from "./hooks/runner";
-import type { ForkHold, SessionObserver } from "./host-events";
+import type { ForkHold, ForkHoldReserved, SessionObserver } from "./host-events";
 import { AcpManager, FORK_HELD_MESSAGE } from "./manager";
 import { spawnAgent } from "./process";
 import { Scratch } from "./testing/harness";
@@ -25,8 +25,28 @@ let answer: ForkHold;
 let release: (() => void) | undefined;
 let gate: Promise<void> | undefined;
 
-const answered = async (): Promise<ForkHold> => {
+/** While set, a clear answer also reserves the chat, as the backend does: the observer hands back a release that records what the session was doing then. */
+let reserving = false;
+/** What each release found the session doing when it was called. */
+const released: { sessionId: string; status: string | undefined }[] = [];
+/** Makes the next release throw, as a lost one would. */
+let releaseFails = false;
+
+const answered = async (sessionId: string): Promise<ForkHold | ForkHoldReserved> => {
     await gate;
+
+    if (reserving && answer === "clear") {
+        return {
+            hold: "clear",
+            release: async () => {
+                released.push({ sessionId, status: manager.statusOf(sessionId) });
+
+                if (releaseFails) {
+                    throw new Error("the release was lost");
+                }
+            },
+        };
+    }
 
     return answer;
 };
@@ -47,7 +67,7 @@ const observer = (): SessionObserver => {
         forkHold: (sessionId) => {
             asked.push(sessionId);
 
-            return answered();
+            return answered(sessionId);
         },
         permissionRequested: vi.fn(),
         permissionResolved: vi.fn(),
@@ -74,6 +94,9 @@ beforeEach(() => {
     scratch = new Scratch();
     stateFolder = mkdtempSync(path.join(tmpdir(), "neore-fork-hold-"));
     answer = "clear";
+    reserving = false;
+    releaseFails = false;
+    released.length = 0;
     asked.length = 0;
     logged.length = 0;
     fs = new FakeFs(scratch.work);
@@ -134,6 +157,70 @@ describe("a prompt typed on this computer while a fork of its chat is being copi
         await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
 
         expect(manager.snapshot(id).turns[0]).toMatchObject({ text: "Hello world", user: "hello" });
+    });
+
+    describe("when the clear answer also reserved the chat against a fork", () => {
+        beforeEach(() => {
+            reserving = true;
+        });
+
+        it("gives the reservation back once the prompt is in the agent, not before", async () => {
+            const id = await start();
+
+            await expect(manager.sendLocal(id, "hello")).resolves.toMatchObject({ status: "started" });
+
+            // The prompt had been handed over (the session reads as taking a turn), so a fork's own guard on the computer takes over from the lease.
+            expect(released).toEqual([{ sessionId: id, status: "busy" }]);
+            await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
+        });
+
+        it("gives it back when the prompt is refused after the answer, so the chat is not held for the lease", async () => {
+            const id = await start();
+
+            // A hook's file that cannot be read: the prompt is judged after the answer and never sent.
+            await expect(
+                manager.sendLocal(id, async () => {
+                    throw new Error("the hooks file is gone");
+                }),
+            ).rejects.toThrow("the hooks file is gone");
+            expect(released).toEqual([{ sessionId: id, status: "idle" }]);
+
+            // The agent became busy while the question was in the air: the hook's prompt is refused, and still gives its reservation back.
+            released.length = 0;
+            manager.send(id, "typed meanwhile");
+            await expect(manager.sendLocal(id, "from a hook", { onlyIfIdle: true })).rejects.toThrow("the agent became busy");
+            expect(released).toEqual([{ sessionId: id, status: "busy" }]);
+            await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
+        });
+
+        it("gives it back when the session refuses the prompt", async () => {
+            const id = await start();
+
+            await expect(manager.sendLocal(id, " ".repeat(3))).rejects.toThrow("a prompt is 1 to 100000 characters");
+            expect(released).toHaveLength(1);
+        });
+
+        it("reserves nothing, so releases nothing, for a prompt that is held back", async () => {
+            const id = await start();
+
+            for (const held of ["held", "unreachable"] as const) {
+                answer = held;
+                // eslint-disable-next-line no-await-in-loop -- one after another, as a person sends
+                await expect(manager.sendLocal(id, "hello")).rejects.toThrow(FORK_HELD_MESSAGE);
+            }
+
+            expect(released).toEqual([]);
+        });
+
+        it("still sends the prompt when its release is lost", async () => {
+            const id = await start();
+
+            releaseFails = true;
+
+            await expect(manager.sendLocal(id, "hello")).resolves.toMatchObject({ status: "started" });
+            expect(released).toHaveLength(1);
+            await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
+        });
     });
 
     it("does not hold back a prompt the backend already accepted", async () => {

@@ -2020,14 +2020,15 @@ describe("asking whether a fork of a session's chat is being copied", () => {
     }
 
     /** A stand-in for `POST /hosts/fork-hold`: records every question and answers as `answer` says. */
-    const asker = (answer: () => Response | Promise<Response>) => {
+    const asker = (answer: (question: Record<string, unknown>) => Response | Promise<Response>) => {
         const questions: Asked[] = [];
         const fetcher = async (url: URL | string, init?: RequestInit): Promise<Response> => {
             const { payload, signature } = JSON.parse(String(init?.body)) as { payload: string; signature: string };
+            const question = JSON.parse(payload) as Record<string, unknown>;
 
-            questions.push({ init, question: JSON.parse(payload) as Record<string, unknown>, signature, url: String(url) });
+            questions.push({ init, question, signature, url: String(url) });
 
-            return await answer();
+            return await answer(question);
         };
 
         return { fetcher: fetcher as typeof fetch, questions };
@@ -2063,6 +2064,50 @@ describe("asking whether a fork of a session's chat is being copied", () => {
         const { fetcher } = asker(() => Response.json({ pending: false }));
 
         await expect(withChat(fetcher).forkHold("s1")).resolves.toBe("clear");
+    });
+
+    it("hands back the reservation a clear answer made, and gives it back signed to the same route", async () => {
+        const { fetcher, questions } = asker(() => Response.json({ pending: false, reservationId: "res-1" }));
+        const answer = await withChat(fetcher).forkHold("s1");
+
+        expect(answer).toMatchObject({ hold: "clear", release: expect.any(Function) });
+        expect(questions.filter((asked) => asked.question.check === "fork_release")).toEqual([]);
+
+        await (answer as { release: () => Promise<void> }).release();
+
+        const release = questions.find((asked) => asked.question.check === "fork_release");
+
+        expect(release).toMatchObject({
+            question: { check: "fork_release", deviceId: "dev1", kind: "turn", reservationId: "res-1", sessionId: "s1", v: 1 },
+            signature: expect.stringMatching(SIGNED),
+            url: "https://backend.test/hosts/fork-hold",
+        });
+        expect(release?.init?.redirect).toBe("error");
+    });
+
+    it("never fails on a release the backend does not answer", async () => {
+        let released = false;
+        const { fetcher } = asker((question) => {
+            if (question.check === "fork_release") {
+                released = true;
+
+                throw new Error("socket hang up");
+            }
+
+            return Response.json({ pending: false, reservationId: "res-1" });
+        });
+        const answer = (await withChat(fetcher).forkHold("s1")) as { release: () => Promise<void> };
+
+        await expect(answer.release()).resolves.toBeUndefined();
+        expect(released).toBe(true);
+    });
+
+    it("is plainly clear when the answer carries no reservation, as an older backend's does, and says held without one", async () => {
+        const { fetcher } = asker(() => Response.json({ pending: false, reservationId: "" }));
+        const held = asker(() => Response.json({ pending: true, reservationId: "res-1" }));
+
+        await expect(withChat(fetcher).forkHold("s1")).resolves.toBe("clear");
+        await expect(withChat(held.fetcher).forkHold("s1")).resolves.toBe("held");
     });
 
     it("is not an answer when the backend refuses, fails, is unreachable, or says something else", async () => {

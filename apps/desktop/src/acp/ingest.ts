@@ -29,7 +29,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import type { ChildEvent } from "./children";
-import type { AgentUsage, ForkHold, HostEvent, HostSessionInfo, PermissionOutcomeKind, PermissionRequestEvent, PostResult, SessionObserver, SessionStatePatch, ToolReport, TurnSummary } from "./host-events";
+import type { AgentUsage, ForkHold, ForkHoldReserved, HostEvent, HostSessionInfo, PermissionOutcomeKind, PermissionRequestEvent, PostResult, SessionObserver, SessionStatePatch, ToolReport, TurnSummary } from "./host-events";
 import { capExit, capPermissionRequest, capPrompt, capRequestId, capSessionInfo, childHostEvents, endReasonOf } from "./host-events";
 import type { ImportIo } from "./import-post";
 import type { MediaOptions } from "./media";
@@ -275,7 +275,7 @@ export class HostPoster implements SessionObserver {
      * not the answer) is not an answer, and the prompt is held back. Its own request, not {@link request}: a 401 here must not count towards
      * the revoked-device streak, and a person is waiting, so the deadline is short.
      */
-    public async forkHold(sessionId: string): Promise<ForkHold> {
+    public async forkHold(sessionId: string): Promise<ForkHold | ForkHoldReserved> {
         const deviceId = this.options.deviceId();
         const link = this.sessions.get(sessionId);
 
@@ -299,7 +299,16 @@ export class HostPoster implements SessionObserver {
             const body: unknown = response.status === 200 ? await response.json() : null;
 
             if (isRecord(body) && typeof body.pending === "boolean") {
-                return body.pending ? "held" : "clear";
+                if (body.pending) {
+                    return "held";
+                }
+
+                // A clear answer is a snapshot: the backend also holds the chat against a fork until the prompt is handed over and released.
+                const { reservationId } = body;
+
+                return typeof reservationId === "string" && reservationId !== ""
+                    ? { hold: "clear", release: async () => { await this.forkRelease(sessionId, deviceId, reservationId); } }
+                    : "clear";
             }
         } catch {
             // Not reachable, not signed, not JSON: not an answer.
@@ -613,6 +622,26 @@ export class HostPoster implements SessionObserver {
     }
 
     // ─── Posting ────────────────────────────────────────────────────────────
+
+    /**
+     * Gives back the reservation a clear {@link forkHold} made, once the prompt is in the agent or was refused. Never throws: a release that
+     * fails (no answer, a refusal, a restart) leaves the reservation to lapse on the backend, which only holds a fork up for its short lease.
+     */
+    private async forkRelease(sessionId: string, deviceId: string, reservationId: string): Promise<void> {
+        try {
+            const payload = JSON.stringify({ check: "fork_release", deviceId, issuedAt: this.now(), kind: "turn", reservationId, sessionId, v: 1 });
+
+            await (this.options.fetch ?? fetch)(new URL("fork-hold", this.options.endpoint), {
+                body: JSON.stringify({ payload, signature: this.options.sign(payload) }),
+                headers: { "content-type": "application/json" },
+                method: "POST",
+                redirect: "error",
+                signal: AbortSignal.timeout(FORK_HOLD_TIMEOUT_MS),
+            });
+        } catch {
+            // Not reachable, not signed: the lease lapses on its own.
+        }
+    }
 
     /**
      * Reads and uploads the files the reply refers to, queues their events and only then the end of the turn: the
