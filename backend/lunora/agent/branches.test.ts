@@ -584,9 +584,8 @@ describe("copying a branched thread with many inactive branches", () => {
             { order: 1, text: "thanks" },
             { order: 1, text: "you're welcome" },
         ]);
-        // The slice itself and the copy's own checks: nothing close to the 150 abandoned rows.
-        expect(read).toBeGreaterThan(0);
-        expect(read).toBeLessThan(INACTIVE / 5);
+        // Exactly the slice, read by id: the target chat is empty, so the copy's own duplicate check finds nothing, and none of the 150 abandoned rows is read.
+        expect(read).toBe(first.ids.length);
     });
 
     it("sees every row of the thread to a full read, which is the cost a batch must not pay", async () => {

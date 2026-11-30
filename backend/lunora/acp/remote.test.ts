@@ -13,7 +13,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { checkRateLimit } from "../lib/rate-limiter";
 import { hashPasscode, mintUnlockProof, newPasscodeEpoch } from "../lib/thread-lock";
+import { LEFT_ORGANIZATION_MESSAGE } from "../auth/lib/organization-policy";
 import { FORK_RESERVATION_TTL_MS } from "./lib/constants";
+import { HOST_NOT_UNDER_AUTO } from "./lib/organization-cap";
 import { FORK_FALLBACK_MAX_PAGES } from "./lib/fork-fallback";
 import { releaseForkHoldReservation, reserveForkHold } from "./lib/fork-reservation";
 
@@ -108,7 +110,7 @@ const agentThreads = await import("../agent/threads");
 const { insertAgentSwitchRow, insertContextResetRow } = await import("../agent/table-writes");
 const { endHostThread, restoreHostThread } = await import("./lib/thread-removed");
 const { sendHostRunTurn } = await import("../sub-agents/host-runs");
-const { hasUndecidedFork } = await import("./lib/undecided-fork");
+const { hasUndecidedFork, PENDING_FORKS_MAX_PAGES } = await import("./lib/undecided-fork");
 const { v } = await import("lunorash/server");
 const agentMessages = await import("../agent/messages");
 const { pendingHandoffOf } = await import("./lib/pending-handoff");
@@ -172,8 +174,6 @@ let manifestAt = 0;
 
 const OUT_OF_DATE = /out of date/;
 const NOT_ALLOWED = /does not allow agents on your computer/u;
-const NO_LONGER_MEMBER = /no longer a member/u;
-const LOCKED = /locked|Unlock/u;
 
 const manifest = async (deviceId: string, secret: string, extra: Record<string, unknown>) => {
     manifestAt += 1;
@@ -1127,7 +1127,7 @@ describe("forkHostThread", () => {
     describe("what changes while the history is copied", () => {
         const refuses = async (
             change: () => Promise<void>,
-            message: string | RegExp,
+            refusal: { code: string; message: string },
             shape: (threadId: string) => Promise<void> = async () => {},
             when: "after" | "during" = "during",
         ) => {
@@ -1139,7 +1139,12 @@ describe("forkHostThread", () => {
             probeCopy(probe);
 
             try {
-                await expect(fork(threadId, "moving")).rejects.toThrow(message);
+                const error = await fork(threadId, "moving")
+                    .then(() => null)
+                    .catch((error_: unknown) => error_);
+
+                // The exact refusal, so a success or another refusal cannot pass for it.
+                expect(error).toMatchObject(refusal);
                 // Nothing was queued for the new chat, it was taken back, and its link and claim with it.
                 expect(await rows("acpSessions")).toHaveLength(1);
                 expect(await rows("deviceCalls", { toolName: "acp_start" })).toHaveLength(1);
@@ -1147,8 +1152,6 @@ describe("forkHostThread", () => {
             } finally {
                 registerModule(registry, "agent_messages", agentMessages);
             }
-
-            return threadId;
         };
 
         it("refuses a member whose membership was revoked meanwhile, and queues nothing", async () => {
@@ -1162,7 +1165,7 @@ describe("forkHostThread", () => {
                     updatedAt: Date.now(),
                 });
             });
-            const revoked = await refuses(
+            await refuses(
                 async () => {
                     await run(async (ctx) => {
                         const { page } = await ctx.db.member.findMany({ where: { organizationId: "org-a", userId: ownerId } });
@@ -1172,7 +1175,7 @@ describe("forkHostThread", () => {
                         }
                     });
                 },
-                NO_LONGER_MEMBER,
+                { code: "FORBIDDEN", message: LEFT_ORGANIZATION_MESSAGE },
                 async (threadId) => {
                     await run(async (ctx) => {
                         await ctx.db.patch("threads", threadId, { organizationId: "org-a" });
@@ -1182,7 +1185,6 @@ describe("forkHostThread", () => {
 
             // The chat it refused to fork is as it was: no other chat was made from it.
             expect(await rows("threads", { createdBy: ownerId })).toHaveLength(1);
-            expect(String(revoked)).not.toBe("");
         });
 
         it("refuses a chat whose organization lowered its cap meanwhile", async () => {
@@ -1196,7 +1198,7 @@ describe("forkHostThread", () => {
                     updatedAt: Date.now(),
                 });
             });
-            const capped = await refuses(
+            await refuses(
                 async () => {
                     await run(async (ctx) => {
                         const { page } = await ctx.db.organizationPolicies.findMany({ where: { organizationId: "org-a" } });
@@ -1204,7 +1206,7 @@ describe("forkHostThread", () => {
                         await ctx.db.patch("organizationPolicies", page[0]!._id, { document: JSON.stringify({ permissionCap: "ask", schemaVersion: 1 }) });
                     });
                 },
-                NOT_ALLOWED,
+                { code: "FORBIDDEN", message: HOST_NOT_UNDER_AUTO },
                 async (threadId) => {
                     await run(async (ctx) => {
                         await ctx.db.patch("threads", threadId, { organizationId: "org-a" });
@@ -1214,19 +1216,18 @@ describe("forkHostThread", () => {
 
             // The chat it refused to fork is as it was: no other chat was made from it.
             expect(await rows("threads", { createdBy: ownerId })).toHaveLength(1);
-            expect(String(capped)).not.toBe("");
         });
 
         it("refuses a source locked after the copy", async () => {
             let source = "";
 
-            const locked = await refuses(
+            await refuses(
                 async () => {
                     await run(async (ctx) => {
                         await ctx.db.patch("threads", source, { lockedAt: Date.now() });
                     });
                 },
-                LOCKED,
+                { code: "FORBIDDEN", message: "Unlock this chat to fork it." },
                 async (threadId) => {
                     source = threadId;
                 },
@@ -1236,13 +1237,84 @@ describe("forkHostThread", () => {
 
             // The chat it refused to fork is as it was: no other chat was made from it.
             expect(await rows("threads", { createdBy: ownerId })).toHaveLength(1);
-            expect(String(locked)).not.toBe("");
         });
+
+        // Twelve settled rows with the "asked" one `refuses` adds at order 0: more than one copy batch (10), so the edited reply is not the one the first batch ends on.
+        const longHistory = async (threadId: string) => {
+            await run(async (ctx) => {
+                for (let order = 1; order <= 11; order += 1) {
+                    await ctx.db.insert("messages", {
+                        message: { content: `${order % 2 === 0 ? "question" : "answer"} ${String(order)}`, role: order % 2 === 0 ? "user" : "assistant" },
+                        order,
+                        status: "success",
+                        stepOrder: 0,
+                        threadId,
+                        tool: false,
+                        userId: ownerId,
+                    });
+                }
+            });
+        };
+        const CHANGED = { code: "CONFLICT", message: "This chat changed while it was being forked. Fork it again once its reply has finished." };
+
+        it.each([["during"], ["after"]] as const)(
+            "refuses an OLDER reply edited in place %s the copy through the edit entry point, which keeps its id and so leaves the newest message and the leaf as they were",
+            async (when) => {
+                let source = "";
+
+                await refuses(
+                    async () => {
+                        const [reply] = await rows("messages", { order: 1, threadId: source });
+
+                        await run(async (ctx) => {
+                            await agentBranches.editAssistantReplyHandler(ctx as never, {
+                                messageId: reply!._id as string,
+                                text: "an answer edited in place",
+                                threadId: source as never,
+                                userId: ownerId,
+                            });
+                        });
+                    },
+                    CHANGED,
+                    async (threadId) => {
+                        source = threadId;
+                        await longHistory(threadId);
+                    },
+                    when,
+                );
+            },
+        );
+
+        it.each([["during"], ["after"]] as const)(
+            "refuses the last settled reply rewritten in place %s the copy by a writer that does not move the edit count",
+            async (when) => {
+                let source = "";
+
+                await refuses(
+                    async () => {
+                        const [reply] = await rows("messages", { order: 11, threadId: source });
+
+                        await run(async (ctx) => {
+                            await ctx.runMutation(agentMessages.updateMessage, {
+                                messageId: reply!._id,
+                                patch: { message: { content: "an answer rewritten in place", role: "assistant" } },
+                            } as never);
+                        });
+                    },
+                    CHANGED,
+                    async (threadId) => {
+                        source = threadId;
+                        await longHistory(threadId);
+                    },
+                    when,
+                );
+            },
+        );
 
         it("refuses a new chat locked after the copy, and queues no session for it", async () => {
             let source = "";
 
-            const locked = await refuses(
+            await refuses(
                 async () => {
                     const made = await rows("threads", { createdBy: ownerId });
                     const child = made.find((candidate) => candidate._id !== source);
@@ -1251,7 +1323,7 @@ describe("forkHostThread", () => {
                         await ctx.db.patch("threads", child?._id as string, { lockedAt: Date.now() });
                     });
                 },
-                LOCKED,
+                { code: "FORBIDDEN", message: "Unlock this chat to start an agent in it." },
                 async (threadId) => {
                     source = threadId;
                 },
@@ -1261,7 +1333,6 @@ describe("forkHostThread", () => {
 
             // `refuses` also checks that no `acp_start` was queued and no session or link was left; the locked new chat is taken back too.
             expect(await rows("threads", { createdBy: ownerId })).toHaveLength(1);
-            expect(String(locked)).not.toBe("");
         });
 
         it("refuses an empty source trashed after the fork began, which has nothing to copy and so no copy to refuse it", async () => {
@@ -3233,6 +3304,50 @@ describe("forkHostThread", () => {
                     expect.not.objectContaining({ forkSourceThreadId: expect.anything() }),
                 ]);
             });
+        });
+
+        it("accepts the source's prompt when many restored forks lapsed while it was idle, clearing a bounded number of their marks per check", async () => {
+            const { device, threadId } = await started();
+            const lapsed = PENDING_FORKS_MAX_PAGES * 20 * 2 + 50;
+
+            // Restored forks (`offline`, still waiting on their report) whose start call is gone: each one's wait has lapsed.
+            await run(async (ctx) => {
+                for (let index = 0; index < lapsed; index += 1) {
+                    const child = await ctx.db.insert("threads", {
+                        runner: "host",
+                        status: "active",
+                        title: `lapsed ${String(index)}`,
+                        userId: ownerId,
+                    } as never);
+
+                    await ctx.db.insert("acpSessions", {
+                        agentKey: "claude",
+                        agentLabel: "Claude Code",
+                        awaitingForkResult: true,
+                        createdAt: 0,
+                        deviceId: device.deviceId,
+                        folderId: "f1",
+                        folderLabel: "neore",
+                        forkSourceThreadId: threadId,
+                        hostSessionId: `host-lapsed-${String(index)}`,
+                        status: "offline",
+                        threadId: child,
+                        updatedAt: 0,
+                        userId: ownerId,
+                    } as never);
+                }
+            });
+
+            const marked = async () => {
+                const found = await rows("acpSessions", { forkSourceThreadId: threadId });
+
+                return found.length;
+            };
+
+            expect(await marked()).toBe(lapsed);
+            // The prompt is accepted, and the check cleared only as many stale marks as its bound allows.
+            expect(await outcomeOfSend(threadId)).toBe("sent");
+            expect(await marked()).toBe(lapsed - PENDING_FORKS_MAX_PAGES * 20);
         });
 
         describe("where the source is filed when the fork's session is queued", () => {
