@@ -193,6 +193,47 @@ describe("a prompt typed on this computer while a fork of its chat is being copi
             await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
         });
 
+        it("refuses a hook's prompt whose build outlasts the deadline, gives the reservation back, and never sends it even if the build finishes later", async () => {
+            // A short deadline stands for the backend's 30 s lease; the build below stalls past it, as a hooks file that does not read would.
+            manager.killAll();
+            manager = new AcpManager({
+                appVersion: "9.9.9",
+                cancelGraceMs: 400,
+                forkPrepareMs: 50,
+                observer: observer(),
+                onChange: () => {},
+                plan: (_key, folder) => scratch.plan({}, folder),
+                spawn: spawnAgent,
+                startupTimeoutMs: 8000,
+            });
+
+            const id = await manager.startSession("fake", "Fake", scratch.work);
+
+            await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
+
+            let finishBuild: (() => void) | undefined;
+            const stalled = manager.sendLocal(
+                id,
+                async () =>
+                    await new Promise<string>((resolve) => {
+                        finishBuild = () => {
+                            resolve("too late");
+                        };
+                    }),
+            );
+
+            await expect(stalled).rejects.toThrow(FORK_HELD_MESSAGE);
+            expect(released).toEqual([{ sessionId: id, status: "idle" }]);
+
+            // The stalled read comes back after the reservation was given up: its prompt goes nowhere.
+            finishBuild?.();
+            await new Promise((resolve) => {
+                setTimeout(resolve, 100);
+            });
+            expect(manager.snapshot(id).turns).toEqual([]);
+            expect(manager.statusOf(id)).toBe("idle");
+        });
+
         it("gives it back when the session refuses the prompt", async () => {
             const id = await start();
 
