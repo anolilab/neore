@@ -1033,6 +1033,14 @@ describe("the coding-agent composer", () => {
         expect(await screen.findByRole("button", { name: "Fork here" })).toBeTruthy();
     });
 
+    it("turns Fork here off while the agent is starting", async () => {
+        const forks = { groups: { sessions: { fork: { degradation: "none", supported: true } } }, reportedAt: 1, version: 1 };
+
+        mount(session({ capabilities: forks, status: "starting" }));
+
+        expect((await screen.findByRole("button", { name: "Fork here" })) as HTMLButtonElement).toHaveProperty("disabled", true);
+    });
+
     it("offers no fork to an agent that did not say it forks sessions", async () => {
         mount(session({ capabilities: { groups: {}, reportedAt: 0, version: 1 } }));
 
