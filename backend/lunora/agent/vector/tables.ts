@@ -14,6 +14,9 @@ import { omit } from "../../lib/collections";
 const embeddings = {
     // Set on thread title/summary vectors only (`agent/thread-search.ts`): a Vectorize metadata field on `embeddings_1024`.
     archived: v.optional(v.boolean()),
+    // Set on memory vectors only: the memory's scope (`u`, `b:<botId>` or `p:<projectId>`), a Vectorize metadata field on
+    // `embeddings_1024`, so a memory search filters scope before its top-K cut.
+    memory_scope: v.optional(v.string()),
     model: v.string(),
     // `model|table|threadId` / `model|table|userId`: ONE string each, because a
     // Vectorize metadata filter matches a string, number or boolean — never an

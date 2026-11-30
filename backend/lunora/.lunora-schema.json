@@ -7620,6 +7620,12 @@
           "optional": true,
           "unique": false
         },
+        "memory_scope": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "model": {
           "kind": "string",
           "nullable": false,
@@ -7700,6 +7706,12 @@
       "fields": {
         "archived": {
           "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "memory_scope": {
+          "kind": "string",
           "nullable": false,
           "optional": true,
           "unique": false
@@ -7788,6 +7800,12 @@
           "optional": true,
           "unique": false
         },
+        "memory_scope": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "model": {
           "kind": "string",
           "nullable": false,
@@ -7868,6 +7886,12 @@
       "fields": {
         "archived": {
           "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "memory_scope": {
+          "kind": "string",
           "nullable": false,
           "optional": true,
           "unique": false
@@ -7956,6 +7980,12 @@
           "optional": true,
           "unique": false
         },
+        "memory_scope": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "model": {
           "kind": "string",
           "nullable": false,
@@ -8040,6 +8070,12 @@
           "optional": true,
           "unique": false
         },
+        "memory_scope": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "model": {
           "kind": "string",
           "nullable": false,
@@ -8120,6 +8156,12 @@
       "fields": {
         "archived": {
           "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "memory_scope": {
+          "kind": "string",
           "nullable": false,
           "optional": true,
           "unique": false
