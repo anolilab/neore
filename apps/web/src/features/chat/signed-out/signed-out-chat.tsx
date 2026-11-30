@@ -30,7 +30,7 @@ import { openLoginPrompt } from "@/features/auth/stores/login-prompt-store";
 import { holdForSignIn } from "@/features/chat/core/hooks/use-pending-send";
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { createLanguageList, mapNavigatorLanguage } from "@/features/chat/core/utils/language-utilities";
-import { ComposerModeSwitcher } from "@/features/chat/thread/composer";
+import { ComposerDisclaimer, ComposerModeSwitcher } from "@/features/chat/thread/composer";
 import { ComposerBase } from "@/features/chat/thread/composer-base";
 import ComposerInputArea from "@/features/chat/thread/composer-input-area";
 import ComposerSearchMode from "@/features/chat/thread/composer-search-mode";
@@ -186,7 +186,7 @@ const SignedOutComposerToolbar: FC = () => {
             </Button>
             <ComposerSearchMode mode="chat" onModeChange={() => openLoginPrompt()} />
             <div className="grow" />
-            <div aria-label={t`Context Usage`} className="text-muted-foreground flex items-center gap-1.5 text-xs" role="img">
+            <div aria-label={t`Context Usage`} className="text-muted-foreground flex items-center gap-1.5 px-2 text-xs" role="img">
                 <div className="flex size-4 items-center justify-center">
                     <svg aria-hidden="true" className="-rotate-90 transform" height={16} width={16}>
                         <circle cx={8} cy={8} fill="none" r={6.75} stroke="var(--muted)" strokeWidth={2.5} />
@@ -194,12 +194,12 @@ const SignedOutComposerToolbar: FC = () => {
                 </div>
                 <span className="tabular-nums">0/{SIGNED_OUT_CONTEXT}</span>
             </div>
-            <Button className={cn("justify-between gap-1 px-2", TOOLBAR_BUTTON)} onClick={askToSignIn} size="sm" variant="outline">
-                <div className="flex min-w-0 flex-1 items-center gap-2">
+            <Button className={cn("justify-between gap-1 pr-1.5 pl-2", TOOLBAR_BUTTON)} onClick={askToSignIn} size="sm" variant="outline">
+                <div className="flex min-w-0 flex-1 items-center gap-1.5">
                     <Globe aria-hidden="true" className="size-3 shrink-0" />
                     <span>{languageLabel}</span>
                 </div>
-                <ChevronsUpDownIcon aria-hidden="true" className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                <ChevronsUpDownIcon aria-hidden="true" className="size-3.5 shrink-0 opacity-50" />
             </Button>
         </>
     );
@@ -244,6 +244,7 @@ export const SignedOutComposer: FC = () => {
                     value={text}
                 />
             </ComposerBase>
+            <ComposerDisclaimer />
         </div>
     );
 };
@@ -303,7 +304,7 @@ const SignedOutChat: FC = () => {
                                 <div className="flex flex-1 flex-col items-center justify-center">
                                     <ThreadWelcome />
                                 </div>
-                                <div className="sticky bottom-0 mx-auto flex w-full flex-col items-center justify-end bg-inherit">
+                                <div className="sticky bottom-0 mx-auto flex w-full flex-col items-center justify-end bg-inherit pb-7">
                                     <SignedOutComposer />
                                 </div>
                             </div>

@@ -150,7 +150,7 @@ const MODE_ICON_COLOR: Record<ComposerMode, string> = {
 
 const isComposerMode = (value: unknown): value is ComposerMode => COMPOSER_MODE_OPTIONS.some((option) => option.id === value);
 
-/** The output mode switch: tabs on the composer's top edge, the current one joined to the panel below it. */
+/** The output mode switch: a segmented control at the top of the composer panel. */
 export const ComposerModeSwitcher: FC<{
     disabled?: boolean;
     mode: ComposerMode;
@@ -161,7 +161,7 @@ export const ComposerModeSwitcher: FC<{
     return (
         <ToggleGroup
             aria-label={t`Output mode`}
-            className="gap-0.5"
+            className="surface-well rounded-[11px] p-0.5"
             disabled={disabled}
             onValueChange={(value) => {
                 const next = value?.[0];
@@ -171,13 +171,14 @@ export const ComposerModeSwitcher: FC<{
                     onModeChange(next);
                 }
             }}
+            spacing={0.5}
             value={[mode]}
         >
             {COMPOSER_MODE_OPTIONS.map(({ icon: Icon, id, label }) => (
                 <ToggleGroupItem
                     className={cn(
-                        "text-muted-foreground hover:text-foreground h-7 gap-1.5 rounded-none rounded-t-[9px] px-2.5 text-xs font-normal hover:bg-transparent aria-pressed:bg-transparent",
-                        "aria-pressed:surface-raised aria-pressed:text-foreground aria-pressed:[clip-path:inset(-4px_-4px_0_-4px)]",
+                        "text-muted-foreground hover:text-foreground h-6 gap-1.5 rounded-[9px] px-2 text-xs font-normal hover:bg-transparent aria-pressed:bg-transparent",
+                        "aria-pressed:surface-raised aria-pressed:text-foreground",
                     )}
                     key={id}
                     value={id}
@@ -188,6 +189,13 @@ export const ComposerModeSwitcher: FC<{
             ))}
         </ToggleGroup>
     );
+};
+
+/** The line under the composer that AI answers can be wrong. It hangs below the box, so the layout leaves room for it (`pb-7`). */
+export const ComposerDisclaimer: FC = () => {
+    const { t } = useLingui();
+
+    return <div className="text-foreground absolute top-full w-full pt-2 text-center text-xs">{t`Neore can make mistakes. Check important information.`}</div>;
 };
 
 const CYCLING_PLACEHOLDER_INTERVAL_MS = 4000;
@@ -262,7 +270,6 @@ const Composer: FC<ComposerProps> = ({
     splitPane = false,
     welcomeBelow = false,
 }) => {
-    const { t } = useLingui();
     const crpc = useCRPC();
     const queryClient = useQueryClient();
     const [isDrawOpen, setIsDrawOpen] = useState(false);
@@ -623,10 +630,7 @@ const Composer: FC<ComposerProps> = ({
     return (
         <LazyMotion features={domAnimation}>
             <div className={cn("relative w-full", className)}>
-                {/* Disclaimer */}
-                {!minimal && (
-                    <div className="text-foreground absolute top-full w-full pt-2 text-center text-xs">{t`Neore can make mistakes. Check important information.`}</div>
-                )}
+                {!minimal && <ComposerDisclaimer />}
 
                 {/* The agent's cloud browser while one runs for this thread: watch it live, read-only */}
                 {!minimal && <BrowserLiveView threadId={validThreadId} />}
@@ -766,7 +770,7 @@ const Composer: FC<ComposerProps> = ({
                             <div className="grow" />
                             {composerMode === "text" && validThreadId && !minimal && !compact && <CompactionChip key={validThreadId} />}
                             {composerMode === "text" && validThreadId && !minimal && <ComposerAskAside />}
-                            <ComposerContextCount />
+                            <ComposerContextCount className="px-2" />
                             <ComposerLanguageSelector />
                         </>
                     }
