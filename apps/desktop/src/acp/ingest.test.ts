@@ -2102,6 +2102,37 @@ describe("asking whether a fork of a session's chat is being copied", () => {
         expect(released).toBe(true);
     });
 
+    /** A release's answer whose body is never read: it records a cancel, and `cancel` may fail as a broken stream's does. */
+    const unreadBody = (cancel: () => Promise<void>): Response => ({ body: { cancel }, status: 200 }) as unknown as Response;
+
+    it("cancels the body of a release's response unread, so its connection is not kept until garbage collection", async () => {
+        let bodyCancelled = false;
+        const { fetcher } = asker((question) =>
+            question.check === "fork_release"
+                ? unreadBody(async () => {
+                      bodyCancelled = true;
+                  })
+                : Response.json({ pending: false, reservationId: "res-1" }),
+        );
+        const answer = (await withChat(fetcher).forkHold("s1")) as { release: () => Promise<void> };
+
+        await expect(answer.release()).resolves.toBeUndefined();
+        expect(bodyCancelled).toBe(true);
+    });
+
+    it("still resolves a release whose body cannot be cancelled", async () => {
+        const { fetcher } = asker((question) =>
+            question.check === "fork_release"
+                ? unreadBody(async () => {
+                      throw new Error("the stream is broken");
+                  })
+                : Response.json({ pending: false, reservationId: "res-1" }),
+        );
+        const answer = (await withChat(fetcher).forkHold("s1")) as { release: () => Promise<void> };
+
+        await expect(answer.release()).resolves.toBeUndefined();
+    });
+
     it("is plainly clear when the answer carries no reservation, as an older backend's does, and says held without one", async () => {
         const { fetcher } = asker(() => Response.json({ pending: false, reservationId: "" }));
         const held = asker(() => Response.json({ pending: true, reservationId: "res-1" }));

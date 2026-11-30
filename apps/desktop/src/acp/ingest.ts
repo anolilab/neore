@@ -631,13 +631,16 @@ export class HostPoster implements SessionObserver {
         try {
             const payload = JSON.stringify({ check: "fork_release", deviceId, issuedAt: this.now(), kind: "turn", reservationId, sessionId, v: 1 });
 
-            await (this.options.fetch ?? fetch)(new URL("fork-hold", this.options.endpoint), {
+            const response = await (this.options.fetch ?? fetch)(new URL("fork-hold", this.options.endpoint), {
                 body: JSON.stringify({ payload, signature: this.options.sign(payload) }),
                 headers: { "content-type": "application/json" },
                 method: "POST",
                 redirect: "error",
                 signal: AbortSignal.timeout(FORK_HOLD_TIMEOUT_MS),
             });
+
+            // The answer is not read: a body left alone keeps its connection until it is collected, and every local prompt that got a clear answer sends one release.
+            await response.body?.cancel();
         } catch {
             // Not reachable, not signed: the lease lapses on its own.
         }
