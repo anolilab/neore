@@ -27,6 +27,8 @@
 export const BRANCH_ROOT = "root";
 
 export interface BranchRow {
+    /** Breaks a tie on `(order, stepOrder)` the way the storage index does; a row without one ties on the id alone. */
+    _creationTime?: number;
     _id: string;
     order: number;
     parentMessageId?: string | null;
@@ -49,8 +51,24 @@ export interface BranchTree {
     parentOf: (id: string) => string | null | undefined;
 }
 
-/** Storage position: `(order, stepOrder)`, ties broken by id. */
-export const compareBranchRows = (a: BranchRow, b: BranchRow): number => a.order - b.order || a.stepOrder - b.stepOrder || a._id.localeCompare(b._id);
+/**
+ * Storage position: `(order, stepOrder, _creationTime, _id)`, a total order. It is the order the `by_threadId_order_stepOrder` index
+ * reads in, so rows that share a position (a chat import gives consecutive replies the same one) never swap places between a page
+ * read and the whole-thread sort. The id is compared by code unit, as the database does, not by locale.
+ */
+export const compareBranchRows = (a: BranchRow, b: BranchRow): number => {
+    const byPosition = a.order - b.order || a.stepOrder - b.stepOrder || (a._creationTime ?? 0) - (b._creationTime ?? 0);
+
+    if (byPosition !== 0) {
+        return byPosition;
+    }
+
+    if (a._id === b._id) {
+        return 0;
+    }
+
+    return a._id < b._id ? -1 : 1;
+};
 
 export const buildBranchTree = (rows: ReadonlyArray<BranchRow>): BranchTree => {
     const sortedRows = rows.toSorted(compareBranchRows);
