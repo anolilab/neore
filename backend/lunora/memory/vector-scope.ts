@@ -207,7 +207,7 @@ const askedAt = new Map<string, number>();
 
 export const SCOPE_ASK_INTERVAL_MS = 10 * 60 * 1000;
 /** Shards {@link askedAt} remembers at most; past it, the oldest ask is forgotten (it may ask again sooner). */
-export const SCOPE_ASKED_MAX = 1000;
+const SCOPE_ASKED_MAX = 1000;
 
 /** How many shards the throttle remembers (for tests). */
 export const scopeAsksRemembered = (): number => askedAt.size;
