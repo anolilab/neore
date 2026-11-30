@@ -6406,6 +6406,27 @@ describe("guest merge: memories the account deleted or retired while the merge c
         harness.close();
     });
 
+    it("starts the scope-key walk over when a memory with a vector lands, after its vector did", async () => {
+        const [id] = await freshIds(1);
+        const vectorId = await copyVector();
+
+        // A walk that finished between the vectors' step and the memories' step.
+        await harness.run(
+            async (context: any) =>
+                await context.db.insert("idempotencyClaims", {
+                    claimedAt: 1,
+                    expiresAt: Number.MAX_SAFE_INTEGER,
+                    key: "user",
+                    result: "done",
+                    scope: SCOPE_CLAIM,
+                    userId: "user",
+                }),
+        );
+        await importMemories([guest(id!, undefined, vectorId)]);
+
+        await expect(harness.run(async (context: any) => await isMemoryVectorScopeDone(context, "user"))).resolves.toBe(false);
+    });
+
     it("copies none of its older versions that arrive later, nor their vectors, and erases those already copied", async () => {
         const [aId, bId, cId, dId] = await freshIds(4);
         // The guest's chain, oldest first: A was superseded by B, B by the current memory C; D points at B too.
