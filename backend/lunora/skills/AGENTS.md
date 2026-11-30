@@ -21,7 +21,8 @@
   own reply on their shard that ended (`execute.ts` passes `learnedSkills` off for a reply paused on an approval, whose
   continuation carries no prompt, and for a run the repeated-call guard ended; group turns, headless runs and replies recovered after
   their worker died, `recover-finished-reply.ts`, pass none; an interrupted run's resume ends the reply and passes it), with memory extracted and
-  the opt-in on; `learnedCaptureArgsOf` builds its input. One job per prompt,
+  the opt-in on; `learnedCaptureArgsOf` builds its input, reading secrets and health
+  words over everything typed before the cut. One job per prompt,
   claimed on thread + prompt message, in the claim: no privacy marker (`private`), no secret or health condition (`mentionsHealth`) in the typed text, a long (`MIN_TOOL_STEPS`) or
   steered run with typed text, both opt-ins, `requestedChatRefusal`, no account erasure, then the day's `skills/learnedDraft` budget. The drafter reads
   only typed text and step kinds (a built-in by name, others as `mcp`, `device`, `other`; a preliminary result is no step,

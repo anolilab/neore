@@ -320,6 +320,14 @@ describe("the learned-procedure capture", () => {
         expect(typed.endsWith("\n\nactually, tag it as staging first")).toBe(true);
     });
 
+    it("is not scheduled for a secret or a health detail in a part of the typed text the cut leaves out", async () => {
+        const longSteers = [{ sentAt: 1, text: "c".repeat(4100) }];
+        const token = ["gh", "p_", "Zq8LmV2xR7tYw4KpN3bC9dF6hJ1sA5gE0uIo"].join("");
+
+        expect(await scheduledCapture({ ...captureArgs, quotablePrompt: `Push with ${token} then tag`, steered: longSteers })).toEqual([]);
+        expect(await scheduledCapture({ ...captureArgs, quotablePrompt: "I have diabetes. Release the web app", steered: longSteers })).toEqual([]);
+    });
+
     it("keeps the end of typed steers longer than the whole typed text, the newest correction", async () => {
         const [job] = await scheduledCapture({
             ...captureArgs,

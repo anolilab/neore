@@ -4,7 +4,9 @@
  * kinds of tool (a built-in by name, any other as its kind), never a tool's arguments, results, an attachment or the reply.
  */
 import { listBuiltInTools } from "../chat/lib/tool-builder";
+import { mentionsHealth } from "../memory/evidence";
 import { hasPrivacyMarker } from "../memory/gate";
+import { containsSecret } from "../lib/secret-redaction";
 
 /** A run is drafted from when it took at least this many tool steps, or when the person steered it while it ran. */
 export const MIN_TOOL_STEPS = 4;
@@ -141,6 +143,13 @@ export const learnedCaptureArgsOf = (turn: FinishedTurn) => {
     }
 
     const typedSteers = turn.steered.filter((steer) => steer.notTyped !== true).map((steer) => steer.text);
+    const wholeTyped = [turn.quotablePrompt, ...typedSteers].join("\n\n");
+
+    // Read over everything typed, before the cut: a secret or a health detail in a part cut away still keeps the turn out.
+    if (containsSecret(wholeTyped) || mentionsHealth(wholeTyped)) {
+        return null;
+    }
+
     // The steers come first and the prompt gives up the room: a steer is often the correction the procedure needs. Steers
     // longer than the whole budget keep their end, the newest correction.
     const joinedSteers = typedSteers.filter((text) => text.trim() !== "").join("\n\n");
