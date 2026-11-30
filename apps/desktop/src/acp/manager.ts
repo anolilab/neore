@@ -26,6 +26,7 @@ import { PortsService } from "./ports/ports";
 import { realPortsSystem } from "./ports/system";
 import type { AgentProcess, Spawner } from "./process";
 import { acpSupported } from "./process";
+import { PromptNotSentError } from "./prompt-not-sent";
 import type { Handshake } from "./protocol";
 import { initialize } from "./protocol";
 import type { SendResult } from "./session";
@@ -127,6 +128,9 @@ export class AcpManager {
 
     /** What each agent reported at its last handshake, by key. Forgotten when the agent's command may have changed. */
     private readonly reports = new Map<string, CapabilityReport>();
+
+    /** Sessions with a prompt typed on this computer waiting on the fork-hold question, with how many (the window and a hook can overlap). */
+    private readonly sendReservations = new Map<string, number>();
 
     private readonly sessions = new Map<string, AgentSession>();
 
@@ -332,9 +336,10 @@ export class AcpManager {
                         isIdle: () => created.summary().status === "idle",
                         log: this.options.log,
                         onChange: () => this.changed(),
-                        // A hook's prompt is typed here too: held back while a fork of the chat is being copied.
-                        send: async (prompt) => {
-                            await this.sendLocal(created.id, prompt, { onlyIfIdle: true });
+                        // A hook's prompt is typed here too: held back while a fork of the chat is being copied. The runner hands over how to build the
+                        // prompt, not the prompt: it is built (the hooks file read and checked again) only once the backend has answered.
+                        send: async (prepare) => {
+                            await this.sendLocal(created.id, prepare, { onlyIfIdle: true });
                         },
                     });
                     this.runners.set(created.id, runner);
@@ -383,19 +388,36 @@ export class AcpManager {
      * is decided, and the fork would miss it. A prompt the backend already accepted (`acp_send`, held for an opening session) goes through
      * {@link send}, never here: refusing it would leave its turn on "Sending".
      */
-    public async sendLocal(sessionId: string, prompt: string, options: { onlyIfIdle?: boolean } = {}): Promise<SendResult> {
+    public async sendLocal(sessionId: string, prompt: string | (() => Promise<string>), options: { onlyIfIdle?: boolean } = {}): Promise<SendResult> {
         this.require(sessionId);
 
-        if ((await this.options.observer?.forkHold?.(sessionId) ?? "clear") !== "clear") {
-            throw new ForkHeldError();
-        }
+        // The session is reserved as taking a turn from the question until the prompt is handed over (or refused): a fork that starts from this
+        // session meanwhile would otherwise see it idle, and copy it while this prompt goes out. {@link sourceTakingTurn} reads the reservation.
+        this.sendReservations.set(sessionId, (this.sendReservations.get(sessionId) ?? 0) + 1);
 
-        // A hook fires only on an idle session, and the question took a moment: a turn that started meanwhile must not have the hook's prompt queued behind it.
-        if (options.onlyIfIdle === true && this.statusOf(sessionId) !== "idle") {
-            throw new Error("the agent became busy while the hook's prompt waited; it was not sent");
-        }
+        try {
+            if ((await this.options.observer?.forkHold?.(sessionId) ?? "clear") !== "clear") {
+                throw new ForkHeldError();
+            }
 
-        return this.send(sessionId, prompt);
+            // A hook's prompt is judged again now that the question is answered (it reads its file here), and still before anything is sent.
+            const text = typeof prompt === "string" ? prompt : await prompt();
+
+            // A hook fires only on an idle session, and the question took a moment: a turn that started meanwhile must not have the hook's prompt queued behind it.
+            if (options.onlyIfIdle === true && this.statusOf(sessionId) !== "idle") {
+                throw new PromptNotSentError("the agent became busy while the hook's prompt waited; it was not sent");
+            }
+
+            return this.send(sessionId, text);
+        } finally {
+            const left = (this.sendReservations.get(sessionId) ?? 1) - 1;
+
+            if (left > 0) {
+                this.sendReservations.set(sessionId, left);
+            } else {
+                this.sendReservations.delete(sessionId);
+            }
+        }
     }
 
     public cancel(sessionId: string): void {
@@ -634,8 +656,9 @@ export class AcpManager {
     }
 
     /**
-     * Whether a live session of this agent holds the agent's own session `source` and is taking a turn (or has one queued). A session still
-     * opening has no agent session id yet (empty), which matches nothing.
+     * Whether a live session of this agent holds the agent's own session `source` and is taking a turn (or has one queued, or a prompt typed on
+     * this computer is waiting on the fork-hold question: {@link sendLocal}). A session still opening has no agent session id yet (empty),
+     * which matches nothing.
      */
     private sourceTakingTurn(agentKey: string, source: string): boolean {
         if (source === "") {
@@ -643,7 +666,11 @@ export class AcpManager {
         }
 
         for (const session of this.sessions.values()) {
-            if (session.agentKey === agentKey && session.nativeSessionId === source && session.summary().status === "busy") {
+            if (
+                session.agentKey === agentKey
+                && session.nativeSessionId === source
+                && (session.summary().status === "busy" || this.sendReservations.has(session.id))
+            ) {
                 return true;
             }
         }

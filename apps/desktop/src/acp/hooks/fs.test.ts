@@ -47,8 +47,8 @@ beforeEach(async () => {
         },
         isIdle: () => true,
         onChange: () => {},
-        send: (prompt) => {
-            sent.push(prompt);
+        send: async (prepare) => {
+            sent.push(await prepare());
         },
     });
     await runner.start();

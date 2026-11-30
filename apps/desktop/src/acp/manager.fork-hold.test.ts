@@ -31,6 +31,7 @@ const answered = async (): Promise<ForkHold> => {
     return answer;
 };
 const asked: string[] = [];
+const logged: string[] = [];
 
 const hooks = JSON.stringify({
     hooks: [
@@ -74,6 +75,7 @@ beforeEach(() => {
     stateFolder = mkdtempSync(path.join(tmpdir(), "neore-fork-hold-"));
     answer = "clear";
     asked.length = 0;
+    logged.length = 0;
     fs = new FakeFs(scratch.work);
     fs.write(".neore/hooks.json", hooks);
     fs.write("src/a.ts");
@@ -85,6 +87,9 @@ beforeEach(() => {
         hooks: { approvals: new HookApprovals(path.join(stateFolder, "approvals.json")), forkRetryMs: 100, fs },
         hostInfo: () => {
             return { folderId: "folder-1", folderLabel: "project" };
+        },
+        log: (message) => {
+            logged.push(message);
         },
         observer: observer(),
         onChange: () => {},
@@ -201,10 +206,9 @@ describe("a prompt typed on this computer while a fork of its chat is being copi
             // The person types while the question is still in the air; the hook's prompt must not run after it.
             manager.send(id, "typed meanwhile");
             release?.();
+            // The runner says when it drops the prompt (the turn started while it waited); that, not a pause, is the end of the hand-over.
+            await expect.poll(() => logged.some((line) => line.includes("a hook's prompt was not sent: a turn started first")), { timeout: 8000 }).toBe(true);
             await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
-            await new Promise((resolve) => {
-                setTimeout(resolve, 300);
-            });
 
             expect(manager.snapshot(id).turns.map((turn) => turn.user)).toEqual(["typed meanwhile"]);
         });
@@ -225,7 +229,8 @@ describe("a prompt typed on this computer while a fork of its chat is being copi
             expect(manager.snapshot(id).turns[0]?.user).toContain("Review the file.");
         });
 
-        it("fires no second prompt while the first still waits", async () => {
+        // That no second prompt starts while the first waits is a timing assertion, kept on fake timers in `hooks/runner.test.ts`.
+        it("sends its prompt once the answer comes, built from the file as it stands then", async () => {
             const id = await start();
 
             await approved(id);
@@ -233,17 +238,24 @@ describe("a prompt typed on this computer while a fork of its chat is being copi
             fs.emit("change", "src/a.ts");
             await expect.poll(() => asked.length, { timeout: DEBOUNCE_MS + 4000 }).toBe(1);
 
-            // Another save while the question is in the air, after the debounce: the other hook matches it too.
-            fs.emit("change", "src/a.ts");
-            await new Promise((resolve) => {
-                setTimeout(resolve, DEBOUNCE_MS + 300);
-            });
-
-            expect(asked).toHaveLength(1);
-
             release?.();
             await expect.poll(() => manager.snapshot(id).turns.length, { timeout: 8000 }).toBe(1);
             expect(manager.snapshot(id).turns[0]?.user).toContain("Review the file.");
+        });
+
+        it("is not sent when the approval was revoked while the question was in the air", async () => {
+            const id = await start();
+
+            await approved(id);
+            hold();
+            fs.emit("change", "src/a.ts");
+            await expect.poll(() => asked.length, { timeout: DEBOUNCE_MS + 4000 }).toBe(1);
+
+            await manager.revokeHooks(id);
+            release?.();
+            await expect.poll(() => logged.some((line) => line.includes("a hook's prompt was not sent")), { timeout: 8000 }).toBe(true);
+
+            expect(manager.snapshot(id).turns).toEqual([]);
         });
     });
 });

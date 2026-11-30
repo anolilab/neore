@@ -2100,15 +2100,25 @@ describe("asking whether a fork of a session's chat is being copied", () => {
         expect(logs.filter((line) => line.includes("no longer accepts"))).toEqual([]);
     });
 
-    it("asks nothing, and says clear, for a session that has no chat on the backend yet, or while the computer is not paired", async () => {
+    it("asks about a session whose open is not answered yet: the backend may already have its chat", async () => {
         const { fetcher, questions } = asker(() => Response.json({ pending: true }));
         const host = poster(undefined, fetcher);
 
-        // Opened locally: its open is not answered, so there is no thread to fork.
+        // Opened locally and paired: the open has gone out, and its answer may have been lost after the backend committed it.
         host.sessionOpened("local", INFO);
 
-        await expect(host.forkHold("local")).resolves.toBe("clear");
+        await expect(host.forkHold("local")).resolves.toBe("held");
+        expect(questions.filter((asked) => asked.question.check === "fork_hold")).toMatchObject([{ question: { sessionId: "local" } }]);
+    });
+
+    it("asks nothing, and says clear, for a session that is not on this computer, or while the computer is not paired", async () => {
+        const { fetcher, questions } = asker(() => Response.json({ pending: true }));
+        const host = poster(undefined, fetcher);
+
+        host.sessionOpened("local", INFO);
+
         await expect(host.forkHold("nobody")).resolves.toBe("clear");
+        expect(questions.filter((asked) => asked.question.check === "fork_hold")).toEqual([]);
 
         paired = undefined;
 

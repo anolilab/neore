@@ -83,3 +83,10 @@
   Linux; macOS needs `subscribeNotification("AppleColorPreferencesChangedNotification")`. The pre-paint fill follows
   `<userData>/appearance.json`. Menu commands wait for the page's `menu-commands-ready` (per document); 2 s after a load
   without it, New Chat opens a NEW site window and the rest is dropped. ⌘N is `registerAccelerator: false`: the site binds it.
+
+- **A prompt typed on this computer, and a file-event hook's** (`acp/manager.ts#sendLocal`, `acp/hooks/runner.ts`): asks the backend
+  about a fork of the chat (`POST /hosts/fork-hold`, also for a session whose open is not answered yet) and reserves the session as taking a
+  turn for the whole question, so a fork start cannot copy it meanwhile. A hook hands `send` a `prepare` step, not a prompt: it re-reads and
+  re-hashes the hooks file and judges the trigger (turn generation, 2-minute deadline, approval, event kind, glob) AFTER the answer, with no
+  wait before the send. A refusal that is certain not to have reached the agent is a `PromptNotSentError` and gives the trigger's rate-limit
+  marks back; a failure that may have is only logged and the marks stay. The interval starts at delivery, not at the first attempt.
