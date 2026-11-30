@@ -311,7 +311,7 @@ describe("HostFork", () => {
         expect((screen.getByRole("button", { name: "Cancel" }) as HTMLButtonElement).disabled).toBe(false);
     });
 
-    it("keeps the dialog open and the id, and says so as an error, when the answer names no chat", async () => {
+    it("treats an answer that names no chat as a plain failure: an error toast, the dialog closed, and a new fork on the next click", async () => {
         const user = userEvent.setup();
 
         harness.result = { started: false };
@@ -320,21 +320,42 @@ describe("HostFork", () => {
         await screen.findByText(WARNING);
         await user.click(screen.getAllByRole("button", { name: "Fork here" }).at(-1)!);
         await settle();
-        expect(harness.toasts).toEqual(["This fork is still being made. Try again in a moment."]);
-        expect(screen.getByText("Fork this chat?")).toBeTruthy();
+        expect(harness.toasts).toEqual(["Something went wrong on our side. Please try again in a moment."]);
+        expect(screen.queryByText("Fork this chat?")).toBeNull();
         expect(harness.navigated).toEqual([]);
 
-        // The same click, again in a moment: the same id, and now the chat.
         harness.result = undefined;
+        await user.click(screen.getByRole("button", { name: "Fork here" }));
+        await screen.findByText(WARNING);
         await user.click(screen.getAllByRole("button", { name: "Fork here" }).at(-1)!);
         await settle();
         expect(harness.calls).toHaveLength(2);
 
         const [first, second] = harness.calls as { clientId: string }[];
 
-        expect(second?.clientId).toBe(first?.clientId);
+        expect(second?.clientId).not.toBe(first?.clientId);
         await settle();
         expect(harness.navigated).toHaveLength(1);
+    });
+
+    it("says in the dialog why Fork here is off while the agent is starting, and turns it on again when that clears", async () => {
+        const user = userEvent.setup();
+        const client = queryClient();
+        const view = render(tree(FORKS, false, client));
+        const REASON = "The agent is starting. You can fork once it is up.";
+
+        await user.click(screen.getByRole("button", { name: "Fork here" }));
+        await screen.findByText(WARNING);
+        expect(screen.queryByText(REASON, { exact: false })).toBeNull();
+
+        view.rerender(tree(FORKS, true, client));
+        expect(screen.getByText(REASON, { exact: false })).toBeTruthy();
+        expect(screen.getByText(WARNING)).toBeTruthy();
+        expect((screen.getAllByRole("button", { name: "Fork here" }).at(-1) as HTMLButtonElement).disabled).toBe(true);
+
+        view.rerender(tree(FORKS, false, client));
+        expect(screen.queryByText(REASON, { exact: false })).toBeNull();
+        expect((screen.getAllByRole("button", { name: "Fork here" }).at(-1) as HTMLButtonElement).disabled).toBe(false);
     });
 
     it("is off while the agent is still starting", () => {

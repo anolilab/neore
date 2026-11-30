@@ -35569,6 +35569,10 @@ msgstr "O agente terminou sem entregar um guia. Escreva-o novamente."
 msgid "The agent is finishing a browser action, which can take over a minute. Try again shortly."
 msgstr "O agente está concluindo uma ação no navegador, o que pode levar mais de um minuto. Tente novamente em breve."
 
+#: src/features/chat/host/host-fork.tsx:126
+msgid "The agent is starting. You can fork once it is up."
+msgstr "O agente está iniciando. Você poderá bifurcar quando ele estiver pronto."
+
 #: src/features/chat/host/host-send-errors.ts:22
 msgid "The agent is still opening its session. Try again in a moment."
 msgstr "O agente ainda está abrindo a sessão. Tente novamente em instantes."

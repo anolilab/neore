@@ -60,17 +60,17 @@ const HostFork: FC<{ capabilities: CapabilityReportInput | undefined; disabled?:
             toast.error(getLocalizedError({ error, t }));
         },
         onSuccess: (result) => {
-            // No chat in the answer is no finished fork: the dialog stays open and the id is kept, so the same click, tried again in a moment, gets the chat.
-            if (result.threadId === undefined) {
-                toast.error(t`This fork is still being made. Try again in a moment.`);
-
-                return;
-            }
-
+            // A fork still being made is a retryable conflict (`onError`), never an answer without a chat: one without is a plain failure.
             clientId.current = undefined;
             setOpen(false);
 
             const { threadId: forkedThreadId } = result;
+
+            if (forkedThreadId === undefined) {
+                toast.error(t`Something went wrong on our side. Please try again in a moment.`);
+
+                return;
+            }
 
             if (mounted.current) {
                 openFork(forkedThreadId);
@@ -113,6 +113,8 @@ const HostFork: FC<{ capabilities: CapabilityReportInput | undefined; disabled?:
         fork.mutate({ clientId: clientId.current, threadId: threadId as never });
     };
 
+    const warning = t`The fork continues from this conversation in a new chat on the same computer and folder. Both chats work in that folder, so they can change the same files, and a git worktree there is shared too.`;
+
     return (
         <div className="flex justify-end">
             <Button disabled={disabled === true || fork.isPending} onClick={() => changeOpen(true)} size="sm" type="button" variant="ghost">
@@ -122,7 +124,7 @@ const HostFork: FC<{ capabilities: CapabilityReportInput | undefined; disabled?:
             <ConfirmDialog
                 confirmDisabled={disabled === true}
                 confirmLabel={t`Fork here`}
-                description={t`The fork continues from this conversation in a new chat on the same computer and folder. Both chats work in that folder, so they can change the same files, and a git worktree there is shared too.`}
+                description={disabled === true ? `${warning} ${t`The agent is starting. You can fork once it is up.`}` : warning}
                 loading={fork.isPending}
                 onConfirm={confirm}
                 onOpenChange={changeOpen}
