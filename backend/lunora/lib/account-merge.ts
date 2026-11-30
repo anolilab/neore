@@ -1676,6 +1676,12 @@ export const importShardRows = internalMutation
                     ? reowned["embeddingId"]
                     : undefined;
 
+            // A memory's vector carries its scope for the memory search's filter. The guest owns no bot or project, so every row it
+            // moves is the account's own: a moved vector is never keyless, whatever the guest's copy held.
+            if (args.table.startsWith("embeddings_") && reowned["table"] === "memories") {
+                reowned = { ...reowned, memory_scope: "u" };
+            }
+
             if (retiredVector !== undefined) {
                 reowned = Object.fromEntries(Object.entries(reowned).filter(([field]) => field !== "embeddingId"));
             } else if (args.table === "memoryDigests") {

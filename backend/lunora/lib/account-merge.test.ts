@@ -6421,6 +6421,46 @@ describe("guest merge: memories the account deleted or retired while the merge c
         expect(repeat.imported).toBe(0);
     });
 
+    it("stamps the account's own scope on every memory vector it moves, and no key on another table's vector", async () => {
+        const freshVectorIds = async (count: number): Promise<string[]> =>
+            await harness.run(async (context: any) => {
+                const ids: string[] = [];
+
+                for (let index = 0; index < count; index += 1) {
+                    ids.push(await context.db.insert("embeddings_768", { model: "m", table: "memories", userId: "guest", vector }));
+                }
+
+                for (const id of ids) {
+                    await context.db.delete("embeddings_768", id);
+                }
+
+                return ids;
+            });
+        const [keyless, stale, other] = await freshVectorIds(3);
+        const vectorRow = (id: string, extra: Record<string, unknown>): Row => {
+            return { model: "m", model_table_userId: "m|x|guest", userId: "guest", vector, ...extra, _id: id };
+        };
+        const moved = (await harness.run(
+            async (context: any) =>
+                await asLeaseHolder(context, importShardRows, {
+                    rows: [
+                        vectorRow(keyless!, { table: "memories" }),
+                        vectorRow(stale!, { memory_scope: "b:somebot", table: "memories" }),
+                        vectorRow(other!, { table: "knowledgeChunks" }),
+                    ],
+                    table: "embeddings_768",
+                }),
+        )) as { imported: number };
+
+        expect(moved.imported).toBe(3);
+
+        const read = async (id: string) => (await harness.run(async (context: any) => await context.db.get("embeddings_768", id))) as Row;
+
+        expect(await read(keyless!)).toMatchObject({ memory_scope: "u", userId: "user" });
+        expect(await read(stale!)).toMatchObject({ memory_scope: "u", userId: "user" });
+        expect(await read(other!)).not.toHaveProperty("memory_scope");
+    });
+
     it("takes a row it does not copy out of a digest already on the shard", async () => {
         const [olderId, newerId] = await freshIds(2);
 

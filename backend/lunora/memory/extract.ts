@@ -64,6 +64,7 @@ import { evidenceMatchEnd, type MemoryEvidence, mentionsHealth, typedEvidenceQuo
 import { dispatchCallDeadline, withDeadline } from "./remember-dispatch";
 import { type RequestedRefusal, textKey, vRequestedRefusal } from "./functions";
 import { logRedaction, redactMemoryFacts, redactMemoryText, type RedactionCounts } from "./redact";
+import { memoryScopeKey, rowScope } from "./retrieve-ranking";
 import {
     describeFactDates,
     differentEventDays,
@@ -1109,6 +1110,8 @@ ${args.requested ? REQUESTED_RULE : "Extract NEW facts about the user not alread
                 savedIds.map((saved, index) => {
                     return {
                         memoryId: typeof saved === "string" ? saved : null,
+                        // Extraction writes no project row (`saveMemoryBatch` takes a bot only).
+                        scope: { botId: memoriesToSave[index]?.botId ?? null, projectId: null },
                         text: memoriesToSave[index]?.memory ?? "",
                         vector: factEmbeddingsToSave[index] ?? null,
                     };
@@ -1349,13 +1352,20 @@ export const regenerateMemoryEmbedding = internalAction
         userId: v.string(),
     })
     .action(async ({ args, ctx }) => {
-        type MemoryRow = { embeddingId?: string | null; memory: string; userId: string };
+        type MemoryRow = { botId?: string | null; embeddingId?: string | null; memory: string; projectId?: string | null; userId: string };
 
         const memory = (await ctx.runQuery(internal.memory.functions.getMemoryById, {
             memoryId: args.memoryId,
         })) as MemoryRow | null;
 
         if (!memory || memory.userId !== args.userId) {
+            return;
+        }
+
+        // A row naming both a bot and a project lives in no scope (`insertMemory` refuses it): it gets no vector.
+        const memoryScope = memoryScopeKey(rowScope(memory));
+
+        if (memoryScope === null) {
             return;
         }
 
@@ -1393,6 +1403,7 @@ export const regenerateMemoryEmbedding = internalAction
                 // Explicit `undefined`s — see the note in `extractMemories` above.
                 vectors: [
                     {
+                        memory_scope: memoryScope,
                         messageId: undefined,
                         model: MEMORY_EMBEDDING_MODEL_NAME,
                         table: "memories",

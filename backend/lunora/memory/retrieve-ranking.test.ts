@@ -13,7 +13,9 @@ import {
     KEYWORD_TOP_K,
     keywordSignalsFor,
     lookupSearchesOf,
+    memoryScopeKey,
     rankMemories,
+    rowScope,
     SEARCH_MAX_RESULTS,
     SEARCH_MIN_KEYWORD_RELEVANCE,
     SEARCH_MIN_RELEVANCE,
@@ -953,5 +955,22 @@ describe(injectionStatsOf, () => {
             vectorHits: 0,
             vectorSearch: false,
         });
+    });
+});
+
+describe("memoryScopeKey", () => {
+    it("names the user's own, a bot's and a project's scope", () => {
+        expect(memoryScopeKey({ botId: null, projectId: null })).toBe("u");
+        expect(memoryScopeKey({ botId: "bot1", projectId: null })).toBe("b:bot1");
+        expect(memoryScopeKey({ botId: null, projectId: "proj1" })).toBe("p:proj1");
+    });
+
+    it("has no key for a pair naming both a bot and a project", () => {
+        expect(memoryScopeKey({ botId: "bot1", projectId: "proj1" })).toBeNull();
+    });
+
+    it("reads a row's stored pair, absent fields being the user's own", () => {
+        expect(memoryScopeKey(rowScope({}))).toBe("u");
+        expect(memoryScopeKey(rowScope({ botId: undefined, projectId: "proj1" }))).toBe("p:proj1");
     });
 });

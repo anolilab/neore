@@ -22,6 +22,7 @@ import { gatewayFetch, SERVICE_ORIGIN } from "../lib/services";
 import { getMemoryEmbeddingModel, MEMORY_EMBEDDING_MODEL_NAME } from "./dedup";
 import { localDayOf } from "./reflection-logic";
 import { withClaimDeadline } from "./remember-dispatch";
+import { startMemoryVectorScope } from "./vector-scope";
 import {
     CANDIDATE_WINDOW_SIZE,
     fuseSearchHits,
@@ -167,6 +168,9 @@ export const retrieveRelevantMemories = internalAction
         if (!memoryEnabled) {
             return [];
         }
+
+        // Starts the once-per-shard scope-key backfill for an idle shard (throttled, never fails the search).
+        await startMemoryVectorScope(ctx, args.userId);
 
         // 2. Fetch the user's active memories still in effect today
         type ActiveMemory = {

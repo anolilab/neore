@@ -297,7 +297,15 @@ describe("a re-embed that finishes while the account is being erased", () => {
                         insertBatch as never,
                         {
                             vectorDimension: 768,
-                            vectors: [{ model: "m", table: "memories", userId: OWNER, vector: Array.from({ length: 768 }, (_, index) => index / 768) }],
+                            vectors: [
+                                {
+                                    memory_scope: "u",
+                                    model: "m",
+                                    table: "memories",
+                                    userId: OWNER,
+                                    vector: Array.from({ length: 768 }, (_, index) => index / 768),
+                                },
+                            ],
                         } as never,
                     ),
             ),
