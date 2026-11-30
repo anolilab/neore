@@ -178,8 +178,8 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
         const fabricRef = useRef<Canvas | null>(null);
         const historyRef = useRef(createHistoryManager());
         const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-        // An edit made after the document loaded and not saved yet. The events of the load itself do not count: a flush on unmount
-        // would write the half-loaded canvas over the document.
+        // An edit made after the document loaded and not saved yet. The events of a load (the first one, or an undo or redo reloading
+        // the canvas) do not count, and no flush runs while one is under way: it would write a half-loaded canvas over the document.
         const loadedRef = useRef(false);
         const unsavedEditRef = useRef(false);
         const [activeTool, setActiveTool] = useState<DesignTool>("select");
@@ -286,7 +286,11 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
                     setCanUndo(historyRef.current.canUndo);
                     setCanRedo(historyRef.current.canRedo);
                     onDirtyRef.current?.();
-                    unsavedEditRef.current = loadedRef.current;
+
+                    if (loadedRef.current) {
+                        unsavedEditRef.current = true;
+                    }
+
                     scheduleSave();
                 };
 
@@ -309,7 +313,7 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
                 const canvas = fabricRef.current;
                 const save = onSaveRef.current;
 
-                if (unsavedEditRef.current && canvas && save) {
+                if (unsavedEditRef.current && loadedRef.current && canvas && save) {
                     const snapshot = snapshotCanvas(canvas);
 
                     if (snapshot) {
@@ -437,8 +441,11 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
             }
 
             historyRef.current.setIgnore(true);
+            loadedRef.current = false;
             await canvas.loadFromJSON(JSON.parse(prev) as TOptions<Canvas>);
             canvas.renderAll();
+            loadedRef.current = true;
+            unsavedEditRef.current = true;
             historyRef.current.setIgnore(false);
             setCanUndo(historyRef.current.canUndo);
             setCanRedo(historyRef.current.canRedo);
@@ -464,8 +471,11 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
             }
 
             historyRef.current.setIgnore(true);
+            loadedRef.current = false;
             await canvas.loadFromJSON(JSON.parse(next) as TOptions<Canvas>);
             canvas.renderAll();
+            loadedRef.current = true;
+            unsavedEditRef.current = true;
             historyRef.current.setIgnore(false);
             setCanUndo(historyRef.current.canUndo);
             setCanRedo(historyRef.current.canRedo);

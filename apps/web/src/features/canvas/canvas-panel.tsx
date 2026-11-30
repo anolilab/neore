@@ -864,6 +864,7 @@ const CanvasPanel: FC<CanvasPanelProps> = memo(({ className }) => {
                         <CanvasVersionHistory document={document} />
                     </Suspense>
                 )}
+                {/* Keyed by the document: the editors load their content once, and an editor that unmounts saves its own pending edit. */}
                 {document && canvasViewMode !== "history" && (
                     <CanvasContent
                         codePreview={showCodePreview}
