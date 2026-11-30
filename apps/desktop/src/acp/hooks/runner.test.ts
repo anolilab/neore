@@ -721,6 +721,46 @@ describe("a trigger the fork hold refuses", () => {
         expect(sent).toHaveLength(1);
     });
 
+    it("is released at the deadline, with its marks given back, while a retry's read of the hooks file never returns, and a late read does not send it", async () => {
+        await setup([review]);
+        await refusedSave();
+
+        const realRead = fs.readInside;
+        let finish: (() => void) | undefined;
+
+        // A hung mount: the read the retry starts does not return until the test lets it.
+        fs.readInside = async (...args) => {
+            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this package's `lib` has no `Promise.withResolvers`
+            await new Promise<void>((resolve) => {
+                finish = resolve;
+            });
+
+            return await realRead(...args);
+        };
+        refusal = undefined;
+        await tick();
+
+        expect(finish).toBeDefined();
+        await vi.advanceTimersByTimeAsync(FORK_HOLD_DEADLINE_MS);
+
+        expect(logged.some((line) => line.includes("for too long"))).toBe(true);
+
+        // The read comes back after the release: it must not send what was given up on.
+        fs.readInside = realRead;
+        finish?.();
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(sent).toEqual([]);
+
+        // Its marks went back with it: the hook is free to fire on the next save.
+        fs.write("src/b.ts");
+        fs.emit("change", "src/b.ts");
+        await settle();
+
+        expect(sent).toHaveLength(1);
+        expect(sent[0]).toContain("src/b.ts");
+    });
+
     it("is not sent for files the reapproved hook no longer names, nor when the hook now fires on another event", async () => {
         await setup([review]);
         await refusedSave();
