@@ -30,8 +30,9 @@ const isSignInMethods = (value: unknown): value is SignInMethods => {
 };
 
 const fetchSignInMethods = async (): Promise<SignInMethods> => {
-    // Same-origin: the app proxies `/api/auth/*` to the backend.
-    const response = await fetch("/api/auth/sign-in-methods", { credentials: "omit", headers: { accept: "application/json" } });
+    // Same-origin: the app proxies `/api/auth/*` to the backend. The page's cookies go along (the default): an access proxy in
+    // front of the app (staging's) admits a request only with its own cookie, and without it the read is redirected away and fails.
+    const response = await fetch("/api/auth/sign-in-methods", { headers: { accept: "application/json" } });
 
     if (!response.ok) {
         await response.body?.cancel();
@@ -70,6 +71,7 @@ const useSignInMethods = (): {
 } => {
     const {
         data = NO_METHODS,
+        errorUpdateCount,
         isError,
         isLoading,
         isSuccess,
@@ -93,7 +95,9 @@ const useSignInMethods = (): {
 
             return socialProviders.find((candidate) => candidate.provider === id);
         },
-        inviteOnly: isSuccess || isError ? data.inviteOnly : undefined,
+        // A query with no data reads as pending again while it re-reads (a remount, a return to the tab); a failed answer
+        // already decided the page, so it stands until the re-read settles instead of putting the gate back to loading.
+        inviteOnly: isSuccess || isError || errorUpdateCount > 0 ? data.inviteOnly : undefined,
         isLoading,
         passkey: data.passkey,
         socialProviders: oidc ? [...data.social, oidc.providerId] : data.social,
