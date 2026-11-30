@@ -8,7 +8,7 @@
   `isMemoryEnabled` is the authoritative gate; the settings read and the UI fallback must agree with it.
   **Taxonomy** is `memory/taxonomy.ts` (identity / preference / context /
   activity / experience), a required `type` column. **Scope** is the pair `botId`, `projectId`: never both
-  (`insertMemory` refuses it); every reader compares the whole pair (`sameScope`, `scopesOf` in `retrieve-ranking.ts`; reads use `by_userId_scope*`), so a project's row enters no user-wide or bot read and no write of another scope (`project-scope.test.ts`); nothing writes `projectId` yet.
+  (`insertMemory` refuses it); every scoped read and every write that matches a row compares the whole pair (`sameScope`, `scopesOf` in `retrieve-ranking.ts`; reads use `by_userId_scope*`), so a project's row enters no user-wide or bot read and no write of another scope (`project-scope.test.ts`); nothing writes `projectId` yet. The settings list (`listUserMemories`, `toMemoryView`), the export and the stats read every row of the user and do not yet tell a project's row apart from the user's own.
   **Nightly reflection** (`memory/reflection*.ts`) uses NO cron: `afterRun`
   schedules `noteMemoryActivity`, which `runAt`s one run at the user's local
   03:xx, so only users active in the last day ever have one queued. Only
