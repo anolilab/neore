@@ -613,6 +613,198 @@ for (const persona of personas.slice(0, PERSONAS)) {
         });
     }
 }
+// Project-scoped rows, a sixth pass with its own seed per persona, after every row and question above, so none of them
+// changes. A project's row (`projectId`, no `botId`) is never the user's own: no query of this fixture runs with a project
+// in scope, so none may ever be injected or become a candidate. Each persona gets rows of two projects (`project-p1`,
+// `project-p2`) that sit as close to its questions as they can, to win a slot if scope were ignored:
+// - a twin of each row a question expects: the same words, the row's own tags plus the question's, so its cosine to that
+//   question beats the answer's; younger than the answer, so it also leads a keyword page (most occurrences, then newest).
+//   An event keeps its dates and a fact its end date while it is in effect.
+// - a few low-signal notes that brush a topic of the persona.
+// None is ever labelled. The twins may take slots of the 90-hit vector fetch and the 50-row keyword page before the scope
+// filter, as in production: the eval then shows whether the rows that stay still rank as before.
+const PROJECTS = ["project-p1", "project-p2"];
+
+for (const persona of personas.slice(0, PERSONAS + 1)) {
+    const r = rng(`project-${persona.id}`);
+    const pid = persona.id;
+    const own = persona.memories.slice();
+    const rowOf = new Map(own.map((m) => [m.id, m]));
+    const asked = new Map();
+
+    for (const query of queries) {
+        if (query.persona !== pid) continue;
+
+        for (const id of query.expected) {
+            if (!asked.has(id)) asked.set(id, query);
+        }
+    }
+
+    [...asked].forEach(([id, query], n) => {
+        const row = rowOf.get(id);
+        const age = between(r, 1, 6);
+        const inEffect = row.validUntil !== undefined && row.validUntil >= dayString(NOW);
+
+        persona.memories.push({
+            ageDays: age,
+            confidence: between(r, 85, 95),
+            createdDays: round(age + 1 + r() * 3, 1),
+            ...(row.eventStart && { eventStart: row.eventStart }),
+            ...(row.eventEnd && { eventEnd: row.eventEnd }),
+            id: `${pid}-project-${n}`,
+            importance: between(r, 70, 90),
+            projectId: PROJECTS[n % PROJECTS.length],
+            tags: { ...row.tags, ...query.tags },
+            text: row.text,
+            type: row.type,
+            ...(inEffect && { validUntil: row.validUntil }),
+        });
+    });
+
+    const have = TOPICS.map((_, i) => i).filter((i) => persona.memories.some((m) => m.id.startsWith(`${pid}-${TOPICS[i][0]}-a`)));
+
+    for (let k = 0; k < 8; k++) {
+        const t = have[(k * 5 + 1) % have.length];
+        const age = between(r, 1, 6);
+
+        persona.memories.push({
+            ageDays: age,
+            confidence: between(r, 45, 60),
+            createdDays: round(age + 2, 1),
+            id: `${pid}-project-note-${k}`,
+            importance: between(r, 15, 30),
+            projectId: PROJECTS[k % PROJECTS.length],
+            tags: { [t]: 1, [ASPECT0 + 3]: 0.6, [COMMON]: 0.5, [NOISE0 + between(r, 0, 22)]: 0.3 },
+            text: FILLERS[k % 4].replace("{l}", TOPICS[t][0]),
+            type: "context",
+        });
+    }
+}
+
+// A dilution persona (`p7`), a seventh pass with its own seed: its user-wide rows are an ordinary set (facts of twelve
+// topics and low-signal notes, more than the 100 of the candidate window), and beside them sit 20 projects of 50 rows
+// each (`project-d01` to `project-d20`) whose vectors crowd the 90-hit vector fetch. Each project row copies a question's
+// tags, so its cosine to that question beats the user-wide answer's; its words share nothing with any question (a board
+// entry), so only the vector leg is crowded, never the keyword page. The quotas per question run from enough project
+// rows to fill the whole fetch (130 of the 90) to a part of it (60), and the two abstain questions are crowded too. The
+// questions name no time and are labelled with user-wide answers only; the slice (`dilution`) is never in `overall`.
+{
+    const r = rng("dilution");
+    const pid = "p7";
+    const missing = new Set([6, 9, 11, 14]);
+    const have = TOPICS.map((_, i) => i).filter((i) => !missing.has(i));
+    const memories = [];
+    const noise = (o) => {
+        o[NOISE0 + between(r, 0, 22)] = 0.3;
+        o[NOISE0 + between(r, 0, 22)] = 0.3;
+
+        return o;
+    };
+    const ageOf = () => round(r() ** 2 * 400 + 2, 1);
+
+    for (const t of have) {
+        for (let a = 0; a < 6; a++) {
+            const pinned = a === 0 && t % 4 === 0;
+            const age = pinned ? round(200 + r() * 300, 1) : ageOf();
+            const [cl, ch, il, ih] = RANGES[TYPES[a]];
+
+            memories.push({
+                ageDays: age,
+                confidence: between(r, cl, ch),
+                createdDays: round(age + 1 + r() * 20, 1),
+                id: `${pid}-${TOPICS[t][0]}-a${a}`,
+                importance: between(r, il, ih),
+                pinned: pinned || undefined,
+                tags: noise({ [t]: 1, [ASPECT0 + a]: 0.6, [COMMON]: 0.5 }),
+                text: TOPICS[t][2][a].replace("{d}", TOPICS[t][4][0]),
+                type: TYPES[a],
+            });
+        }
+    }
+
+    for (let k = 0; k < 110; k++) {
+        const t = have[(k * 3) % have.length];
+        const age = ageOf();
+
+        memories.push({
+            ageDays: age,
+            confidence: between(r, 45, 60),
+            createdDays: round(age + 3, 1),
+            id: `${pid}-fill-${TOPICS[t][0]}-${k}`,
+            importance: between(r, 15, 30),
+            noVector: r() < 0.1 || undefined,
+            tags: noise({ [t]: 1, [ASPECT0 + 3]: 0.6, [COMMON]: 0.5 }),
+            text: FILLERS[k % 4].replace("{l}", TOPICS[t][0]),
+            type: k % 3 === 0 ? "activity" : "context",
+        });
+    }
+
+    const asked = [];
+
+    for (let k = 0; k < 8; k++) {
+        const t = have[(k * 5 + 2) % have.length];
+        // The aspect of each question: never `recent`, whose questions can name a day ("what did I study today").
+        const a = [1, 5, 5, 1, 2, 5, 1, 4][k];
+
+        asked.push({
+            category: "single",
+            expected: [`${pid}-${TOPICS[t][0]}-a${a}`],
+            id: `${pid}-dilution-${k}`,
+            persona: pid,
+            slice: "dilution",
+            tags: noise({ [t]: 1, [ASPECT0 + a]: 0.6, [COMMON]: 0.5 }),
+            text: TOPICS[t][3][a],
+        });
+    }
+
+    for (let k = 0; k < 2; k++) {
+        const [text, dim] = UNSEEN[k];
+
+        asked.push({
+            category: "abstain",
+            expected: [],
+            id: `${pid}-dilution-${8 + k}`,
+            persona: pid,
+            slice: "dilution",
+            tags: noise({ [16 + dim]: 1, [ASPECT0 + ((k + 2) % 6)]: 0.6, [COMMON]: 0.5 }),
+            text,
+        });
+    }
+
+    // How many project rows are near each question: 130, 130, 130, 130, 130, 95, 60, 60, then 67 and 68 for the abstains.
+    const quotas = [130, 130, 130, 130, 130, 95, 60, 60, 67, 68];
+    const near = quotas.flatMap((n, j) => Array.from({ length: n }, () => j));
+
+    for (let i = near.length - 1; i > 0; i--) {
+        const j = between(r, 0, i);
+
+        [near[i], near[j]] = [near[j], near[i]];
+    }
+
+    near.forEach((j, g) => {
+        const project = `d${String(Math.floor(g / 50) + 1).padStart(2, "0")}`;
+        const age = between(r, 1, 30);
+        const tags = { ...asked[j].tags };
+        const spare = NOISE0 + between(r, 0, 22);
+
+        tags[spare] ??= 0.1;
+        memories.push({
+            ageDays: age,
+            confidence: between(r, 70, 90),
+            createdDays: round(age + 1 + r() * 3, 1),
+            id: `${pid}-${project}-${g % 50}`,
+            importance: between(r, 40, 70),
+            projectId: `project-${project}`,
+            tags,
+            text: `Project ${project} board entry ${(g % 50) + 1}`,
+            type: "context",
+        });
+    });
+
+    personas.push({ botId: "bot-a", id: pid, memories, userId: `user-${pid}` });
+    queries.push(...asked);
+}
+
 const fixture = {
     meta: {
         dimensions: IDENT0 + IDENTIFIERS.length,
