@@ -17,6 +17,7 @@ import {
     parentOf,
     pathTooLongError,
     resolveLeafRow,
+    rowsBefore,
     resolveLeafRowBounded,
     walkPath,
 } from "./branch-rows";
@@ -265,9 +266,9 @@ const forkEndOnActivePath = async (
         return null;
     }
 
-    let from = thread.activeLeafMessageId
-        ? await resolveLeafRowBounded(context, args.threadId, thread.activeLeafMessageId)
-        : await getMaxMessage(context, args.threadId);
+    const { activeLeafMessageId } = thread;
+    const pageSize = Math.max(Math.floor(args.pageSize ?? FORK_END_PAGE), 1);
+    let from = activeLeafMessageId ? await resolveLeafRowBounded(context, args.threadId, activeLeafMessageId) : await getMaxMessage(context, args.threadId);
     const newestFirst: { _id: string; order: number; role?: string }[] = [];
     let pages = 0;
 
@@ -278,7 +279,19 @@ const forkEndOnActivePath = async (
 
         pages += 1;
 
-        const { next, rows } = await walkPath(context, args.threadId, from, { limit: args.pageSize ?? FORK_END_PAGE });
+        // A thread that never branched is read in storage order, every row, parents ignored: as `loadActivePath` reads it for the readers
+        // that cut at the same row (`getForkContextIds`), a retry's explicit parent included. A branched one follows its parent links.
+        let page: { next: Doc<"messages"> | null; rows: Doc<"messages">[] };
+
+        if (activeLeafMessageId) {
+            page = await walkPath(context, args.threadId, from, { limit: pageSize });
+        } else {
+            const earlier = await rowsBefore(context, args.threadId, from, pageSize);
+
+            page = { next: earlier[pageSize - 1] ?? null, rows: [from, ...earlier.slice(0, pageSize - 1)] };
+        }
+
+        const { next, rows } = page;
 
         for (const row of rows) {
             newestFirst.push({ _id: row._id as string, order: row.order, role: (row.message as { role?: string } | undefined)?.role });

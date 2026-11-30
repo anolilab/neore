@@ -609,6 +609,72 @@ describe("copying a branched thread with many inactive branches", () => {
             expect(await resolve({ index: 5 })).toStrictEqual({ endId: linear[5], index: 5 });
             expect(await resolve({ messageId: linear[12] })).toStrictEqual({ endId: linear[12], index: 12 });
         });
+
+        it("ends a thread that never branched where the context readers cut it, though a retry names an explicit parent", async () => {
+            threadId = await harness.run(async (ctx: any) => await ctx.db.insert("threads", { status: "active", title: "Retried", userId: OWNER }));
+
+            // A reply that failed, and its retry: `failPendingSteps` gives the retry an explicit parent in a thread with no stored leaf.
+            await insertRow("u1", 0, 0, { content: "question", role: "user" });
+            await insertRow("failed", 0, 1, assistantText("half"), { status: "failed" });
+            await insertRow("retry", 0, 2, assistantText("whole"), { parentMessageId: ids.u1 });
+            await insertRow("u2", 1, 0, { content: "more", role: "user" });
+            await insertRow("a2", 1, 1, assistantText("sure"));
+
+            const targets: Record<string, unknown>[] = [{}, { index: 0 }, { index: 1 }, { index: 2 }, { index: 3 }, { index: 4 }];
+
+            for (const name of ["u1", "failed", "retry", "u2", "a2"]) {
+                targets.push({ messageId: ids[name] });
+            }
+
+            for (const target of targets) {
+                const end: any = await harness.run(async (ctx: any) => await ctx.runQuery(resolveForkEnd, { ...target, maxPages: 100, pageSize: 2, threadId }));
+                const context: string[] = await harness.run(async (ctx: any) => await ctx.runQuery(getForkContextIds, { ...target, threadId }));
+
+                expect(end?.endId, JSON.stringify(target)).toBe(context.at(-1));
+            }
+        });
+
+        it("ends a fork where the context readers cut it on a long chat whose leaf is gone", async () => {
+            const { path } = await longChat();
+
+            for (const target of [{}, { index: 40 }, { messageId: path[100]?.id }, { messageId: path.at(-1)?.id }]) {
+                const end: any = await harness.run(async (ctx: any) => await ctx.runQuery(resolveForkEnd, { ...target, threadId }));
+                const context: string[] = await harness.run(async (ctx: any) => await ctx.runQuery(getForkContextIds, { ...target, threadId }));
+
+                expect(end?.endId, JSON.stringify(target)).toBe(context.at(-1));
+            }
+        });
+
+        it("finds the leaf below a prompt with many sibling replies without reading the siblings", async () => {
+            await addInactiveBranches();
+
+            const deleted = await harness.run(async (ctx: any) => {
+                const gone = await ctx.db.insert("messages", {
+                    message: assistantText("deleted"),
+                    order: 99,
+                    status: "success",
+                    stepOrder: 0,
+                    threadId,
+                    tool: false,
+                    userId: OWNER,
+                });
+
+                await ctx.db.delete("messages", gone);
+                await ctx.db.patch("threads", threadId, { activeLeafMessageId: gone });
+
+                return gone as string;
+            });
+            const everyRow = await allRows();
+            const expected = resolveActivePath(buildBranchTree(everyRow), deleted);
+            const { largest, result } = await countingMessageRows(
+                async () => await harness.run(async (ctx: any) => await ctx.runQuery(forkPathSlice, { limit: FORK_PATH_SLICE_MAX, threadId })),
+            );
+
+            // The latest of 150 replies to u1 ends the path: found by one bounded read of u1's children, not by reading all of them.
+            expect(expected).toHaveLength(2);
+            expect(result.ids).toStrictEqual(expected.toReversed());
+            expect(largest).toBeLessThan(INACTIVE / 5);
+        });
     });
 });
 

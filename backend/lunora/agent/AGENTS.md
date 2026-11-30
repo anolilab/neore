@@ -58,7 +58,7 @@
   a raw row index, which would count off-path siblings; with neither id nor
   index it forks the whole active path (the thread-level "Create branch"). The stored
   `threadRelationships.branchPoint` is a DISPLAY index on that path; readers
-  cut through `getForkContextIds`, the same helper. That relies on
+  cut through `getForkContextIds` (the same `forkEnd` rule). That relies on
   `addMessagesHandler` advancing the stored leaf when a row lands directly
   under it — a writer that bypasses it (messenger's direct insert) leaves the
   leaf stale, which is still correct but costs a longer descent. Sibling replies to one prompt SHARE its `order` — so anything that

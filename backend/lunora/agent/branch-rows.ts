@@ -44,7 +44,7 @@ export const loadBranchTree = async (context: Reader, threadId: Id<"threads">): 
 const isBefore = (a: Row, b: Row): boolean => compareBranchRows(a, b) < 0;
 
 /** Up to `limit` rows strictly before `row` in storage order, newest first. */
-const rowsBefore = async (context: Reader, threadId: Id<"threads">, row: Row, limit: number): Promise<Row[]> => {
+export const rowsBefore = async (context: Reader, threadId: Id<"threads">, row: Row, limit: number): Promise<Row[]> => {
     const { page: sameOrder } = await context.db.messages.findMany({
         limit,
         orderBy: [...STORAGE_ORDER_DESC],
@@ -182,8 +182,7 @@ export const LEAF_DESCENT_MAX_STEPS = 1000;
 const LATEST_CHILD_CANDIDATES = 4;
 
 /** Thrown when a path is longer than a bounded read allows; callers that can answer "unknown" catch it with `isPathTooLong`. */
-export const pathTooLongError = (): LunoraError =>
-    new LunoraError("PAYLOAD_TOO_LARGE", "This chat is too long to be read in one go. Send another message and try again.");
+export const pathTooLongError = (): LunoraError => new LunoraError("PAYLOAD_TOO_LARGE", "This chat is too long to be forked or copied.");
 
 export const isPathTooLong = (error: unknown): boolean => error instanceof LunoraError && error.code === "PAYLOAD_TOO_LARGE";
 
