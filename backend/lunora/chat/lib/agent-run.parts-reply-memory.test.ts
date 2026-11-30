@@ -78,10 +78,11 @@ describe(assistantText, () => {
                 { input: { url: "https://example.com" }, toolCallId: "call-1", toolName: "fetch_url", type: "tool-call" },
                 // A tool result's output is nested `type: "text"`, never a text part of the message.
                 { output: { type: "text", value: LEAK }, toolCallId: "call-1", toolName: "fetch_url", type: "tool-result" },
-                { text: "Here is ", type: "text" },
-                { text: "the summary.", type: "text" },
+                { text: "Done.", type: "text" },
+                { text: "", type: "text" },
+                { text: "Here is the summary.", type: "text" },
             ]),
-        ).toBe("Here is the summary.");
+        ).toBe("Done. Here is the summary.");
         expect(assistantText(undefined)).toBe("");
         expect(assistantText([])).toBe("");
     });
