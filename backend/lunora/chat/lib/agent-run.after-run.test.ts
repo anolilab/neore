@@ -308,6 +308,18 @@ describe("the learned-procedure capture", () => {
         expect(await scheduledCapture({ ...captureArgs, quotablePrompt: "" })).toEqual([]);
     });
 
+    it("keeps a typed steer whole after a prompt that fills the typed text, cutting the prompt instead", async () => {
+        const [job] = await scheduledCapture({
+            ...captureArgs,
+            quotablePrompt: "Release the web app. ".repeat(400),
+            steered: [{ sentAt: 1, text: "actually, tag it as staging first" }],
+        });
+        const typed = String(job?.typed);
+
+        expect(typed).toHaveLength(4000);
+        expect(typed.endsWith("\n\nactually, tag it as staging first")).toBe(true);
+    });
+
     it("carries a typed steer and counts it, so a short steered run is drafted from", async () => {
         const [job] = await scheduledCapture({
             ...captureArgs,

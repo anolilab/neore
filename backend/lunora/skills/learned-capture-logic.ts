@@ -141,7 +141,10 @@ export const learnedCaptureArgsOf = (turn: FinishedTurn) => {
     }
 
     const typedSteers = turn.steered.filter((steer) => steer.notTyped !== true).map((steer) => steer.text);
-    const typed = [turn.quotablePrompt, ...typedSteers]
+    // The steers are kept whole and the prompt gives up the room: a steer is often the correction the procedure needs.
+    const steers = typedSteers.filter((text) => text.trim() !== "").join("\n\n");
+    const promptRoom = MAX_TYPED_CHARS - (steers === "" ? 0 : steers.length + 2);
+    const typed = [turn.quotablePrompt.slice(0, Math.max(0, promptRoom)), steers]
         .filter((text) => text.trim() !== "")
         .join("\n\n")
         .slice(0, MAX_TYPED_CHARS);
