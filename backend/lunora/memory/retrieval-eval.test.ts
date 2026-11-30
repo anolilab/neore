@@ -757,6 +757,10 @@ describe("memory retrieval eval", { timeout: 20_000 }, () => {
         expect(asked.map((query) => ranked.get(query.id)!.keywordProjectRows)).toEqual(asked.map(() => 0));
 
         const without = summary(control);
+
+        // The control: without the projects' rows every user-wide answer is found and injected, so all of the loss is the crowding.
+        expect(without.recallAt8).toBe(1);
+        expect(without.inWindow).toBe(1);
         const arrow = (a: number | undefined, b: number | undefined) => `${a?.toFixed(3) ?? "-"} → ${b?.toFixed(3) ?? "-"}`;
 
         // eslint-disable-next-line no-console
