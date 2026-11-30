@@ -13,7 +13,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { checkRateLimit } from "../lib/rate-limiter";
 import { hashPasscode, mintUnlockProof, newPasscodeEpoch } from "../lib/thread-lock";
+import { FORK_RESERVATION_TTL_MS } from "./lib/constants";
 import { FORK_FALLBACK_MAX_PAGES } from "./lib/fork-fallback";
+import { releaseForkHoldReservation, reserveForkHold } from "./lib/fork-reservation";
 
 const { activeOrganization, sessionFrom } = vi.hoisted(() => {
     /** The caller's verified active organization, as `getSessionUser` resolves it; `null` is the personal space. */
@@ -1734,6 +1736,84 @@ describe("forkHostThread", () => {
                 ),
             ).rejects.toThrow();
             expect(await rows("deviceCalls", { toolName: "acp_start" })).toHaveLength(1);
+        });
+
+        describe("a prompt typed on the computer that the backend answered clear", () => {
+            const reserve = async (threadId: string) => await run(async (ctx) => await reserveForkHold(ctx, threadId as never, ownerId));
+            const release = async (threadId: string, reservationId: string) =>
+                await run(async (ctx) => {
+                    await releaseForkHoldReservation(ctx, threadId as never, reservationId);
+                });
+            /** The computer was heard from at the moved clock, so the start is not refused as an offline computer. */
+            const advance = async (deviceId: string, ms: number) => {
+                vi.setSystemTime(Date.now() + ms);
+                await run(async (ctx) => {
+                    await ctx.db.patch("devices", deviceId, { lastSeenAt: Date.now() });
+                });
+            };
+
+            it("refuses a fork start while the prompt is reserved, and queues nothing", async () => {
+                const { threadId } = await started();
+
+                await reserve(threadId);
+                await expect(fork(threadId, "reserved")).rejects.toThrow("prompt is being sent to this chat");
+                expect(await rows("acpSessions")).toHaveLength(1);
+                expect(await rows("deviceCalls", { toolName: "acp_start" })).toHaveLength(1);
+            });
+
+            it("refuses the queuing of a fork that began before the prompt was reserved", async () => {
+                const { threadId } = await started();
+                const begun = await begin(threadId, "begun-first");
+
+                await reserve(threadId);
+                await expect(
+                    run(
+                        async (ctx) =>
+                            await ctx.runMutation(remote.openHostFork, {
+                                ...begun.open,
+                                clientId: "begun-first",
+                                forkOfThreadId: threadId,
+                                threadId: begun.threadId,
+                                userId: ownerId,
+                            } as never),
+                    ),
+                ).rejects.toThrow("prompt is being sent to this chat");
+                expect(await rows("deviceCalls", { toolName: "acp_start" })).toHaveLength(1);
+            });
+
+            it("lets the fork proceed once the reservation is released, and holds only for the chat it names", async () => {
+                const { threadId } = await started();
+                const reservationId = await reserve(threadId);
+
+                // Another chat's, or an unknown, reservation id releases nothing of this one.
+                await release(threadId, "not-the-id");
+                await expect(fork(threadId, "still-held")).rejects.toThrow("prompt is being sent to this chat");
+
+                await release(threadId, reservationId);
+                expect(await fork(threadId, "released")).toMatchObject({ started: true });
+            });
+
+            it("holds the chat until every reservation of it is released", async () => {
+                const { threadId } = await started();
+                const first = await reserve(threadId);
+                const second = await reserve(threadId);
+
+                await release(threadId, first);
+                await expect(fork(threadId, "one-left")).rejects.toThrow("prompt is being sent to this chat");
+                await release(threadId, second);
+                expect(await fork(threadId, "none-left")).toMatchObject({ started: true });
+            });
+
+            it("does not block once the lease has expired, so a dead computer cannot hold a fork up", async () => {
+                const { device, threadId } = await started();
+
+                await reserve(threadId);
+                await advance(device.deviceId as string, FORK_RESERVATION_TTL_MS - 1000);
+                await expect(fork(threadId, "inside-lease")).rejects.toThrow("prompt is being sent to this chat");
+
+                await advance(device.deviceId as string, 2000);
+                expect(await fork(threadId, "after-lease")).toMatchObject({ started: true });
+            });
         });
 
         it("answers a retry of a fork still being made with a retryable conflict, never with no chat", async () => {

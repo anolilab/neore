@@ -7,17 +7,19 @@
  * The question names the desktop's own session id; the chat is the thread of the session this DEVICE reported
  * (`by_deviceId_hostSessionId`), so a computer can only ask about its own chats, and the owner comparisons below refuse a row
  * that belongs to anyone else (the harness is one database for every shard, so they, not shard isolation, are what a test proves).
- * The answer is a boolean and nothing else.
+ * The answer is a boolean, and, when it is "clear", the id of a reservation of the source chat (`lib/fork-reservation.ts`): the
+ * answer is a snapshot, so the chat is held against a fork until the computer releases it (`releaseForkHold`) or its lease lapses.
  */
 import { v } from "lunorash/server";
 
 import { internalMutation } from "../_generated/server";
 import { checkRateLimit } from "../lib/rate-limiter";
 import { MAX_LENGTH } from "../lib/validators";
+import { releaseForkHoldReservation, reserveForkHold } from "./lib/fork-reservation";
 import { hasUndecidedFork } from "./lib/undecided-fork";
 
 const vForkHoldResult = v.union(
-    v.object({ outcome: v.literal("answered"), pending: v.boolean() }),
+    v.object({ outcome: v.literal("answered"), pending: v.boolean(), reservationId: v.optional(v.string()) }),
     v.object({ outcome: v.literal("limited") }),
     v.object({ outcome: v.literal("refused") }),
 );
@@ -56,5 +58,32 @@ export const checkForkHold = internalMutation
             return { outcome: "refused" as const };
         }
 
-        return { outcome: "answered" as const, pending: await hasUndecidedFork(ctx, thread._id) };
+        if (await hasUndecidedFork(ctx, thread._id)) {
+            return { outcome: "answered" as const, pending: true };
+        }
+
+        // In the same transaction as the check, so a fork queued after it finds the reservation and one queued before it was seen above.
+        return { outcome: "answered" as const, pending: false, reservationId: await reserveForkHold(ctx, thread._id, device.userId) };
+    });
+
+/**
+ * The computer's prompt is in the agent (or was refused): gives the reservation `checkForkHold` made back. The session and its chat are
+ * resolved from the verified device as for the question, so a computer releases only what it could have taken; a reservation that lapsed
+ * or never existed releases nothing and is not an error. No rate limit: it spends nothing and only lets a fork through sooner.
+ */
+export const releaseForkHold = internalMutation
+    .input({ deviceId: v.string().max(MAX_LENGTH.id), reservationId: v.string().max(MAX_LENGTH.id), sessionId: v.string().max(MAX_LENGTH.id) })
+    .output(v.object({ released: v.boolean() }))
+    .mutation(async ({ args, ctx }) => {
+        const deviceId = ctx.db.normalizeId("devices", args.deviceId);
+        const device = deviceId ? await ctx.db.devices.findFirst({ where: { _id: deviceId } }) : null;
+        const session = device?.encryptedSecret ? await ctx.db.acpSessions.findFirst({ where: { deviceId: device._id, hostSessionId: args.sessionId } }) : null;
+
+        if (!device || !session || session.userId !== device.userId) {
+            return { released: false };
+        }
+
+        await releaseForkHoldReservation(ctx, session.threadId, args.reservationId);
+
+        return { released: true };
     });

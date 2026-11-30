@@ -30,6 +30,7 @@ import { isDeviceInScope } from "../devices/lib/scope";
 import { ACP_CLAIM_WINDOW_MS, MAX_DEVICES_PER_USER } from "../devices/lib/constants";
 import { countOpenCalls, isDeviceOnline, isDeviceOutdated } from "../devices/lib/state";
 import { FORK_CLAIM_TTL_MS } from "./lib/constants";
+import { FORK_RESERVED_MESSAGE, hasForkReservation } from "./lib/fork-reservation";
 import { withdrawSend } from "./lib/withdraw";
 import { isThreadLocked } from "../lib/thread-lock";
 import { isHostRunThread } from "./lib/host-thread";
@@ -413,6 +414,12 @@ export const beginHostFork = internalMutation
             throw new LunoraError("CONFLICT", "This chat is still replying. Fork it once the reply has finished.");
         }
 
+        // A prompt typed on the computer was answered "no fork pending" and has not reached the agent yet: forking now would copy a session
+        // that is about to take a turn the copy lacks. Checked again where the fork's session is queued (`openHostFork`), which decides.
+        if (await hasForkReservation(ctx, thread._id)) {
+            throw new LunoraError("CONFLICT", FORK_RESERVED_MESSAGE);
+        }
+
         // A team's chat forks into that team, so the owner must still be on it: one who left keeps the chat but starts no team-tagged copy.
         if (thread.teamId && !(await isTeamMember(ctx, thread.teamId, userId))) {
             throw new LunoraError("FORBIDDEN", "You are no longer a member of this chat's team.");
@@ -563,6 +570,12 @@ export const openHostFork = internalMutation
 
         if ((await liveHostStream(ctx, source._id)) !== null || (newestNow?._id as string | undefined) !== args.sourceNewestMessageId) {
             throw new LunoraError("CONFLICT", "This chat changed while it was being forked. Fork it again once its reply has finished.");
+        }
+
+        // The same transaction that queues the fork's session: a reservation taken since the fork began (`checkForkHold`) is seen here, and one
+        // taken after this commits finds the fork pending instead.
+        if (await hasForkReservation(ctx, source._id)) {
+            throw new LunoraError("CONFLICT", FORK_RESERVED_MESSAGE);
         }
 
         // Only the attempt that took the claim queues the session: one that ran past its claim's lapse, or whose key a retry took since, is not

@@ -81,7 +81,8 @@ const { collectAcpSessionsForExport } = await import("./gdpr");
 const agentThreads = await import("../agent/threads");
 const composite = await import("../chat/composite");
 const { measureDb } = await import("../../test/db-cost");
-const { HOST_STREAM_IDLE_MS, HOST_TURN_MAX_MS, INGEST_FLOOD_LIMIT_PER_MINUTE, MAX_IMPORT_TURNS } = await import("./lib/constants");
+const { FORK_RESERVATION_TTL_MS, HOST_STREAM_IDLE_MS, HOST_TURN_MAX_MS, INGEST_FLOOD_LIMIT_PER_MINUTE, MAX_IMPORT_TURNS } = await import("./lib/constants");
+const { hasForkReservation } = await import("./lib/fork-reservation");
 const { streamLogger } = await import("../lib/logger");
 const { MAX_OPEN_ACP_CALLS_PER_DEVICE, MAX_OPEN_ACP_CANCELS_PER_DEVICE } = await import("../devices/lib/constants");
 
@@ -2976,6 +2977,83 @@ describe("the fork hold question", () => {
 
         expect(source).not.toBe(strangerSource);
         expect(await holdQuestion(device, "not-mine")).toMatchObject({ json: { error: "refused" }, status: 403 });
+    });
+
+    /** Whether the chat of the computer's session is held against a fork: the same read the fork start makes (`hasForkReservation`). */
+    /** The reservation id a clear answer carries. */
+    const reservationOf = async (device: Paired): Promise<string> => {
+        const { json } = await holdQuestion(device);
+
+        return json.reservationId as string;
+    };
+
+    const reserved = async (threadId: string): Promise<boolean> =>
+        (await harness.run(async (ctx: any) => await hasForkReservation(ctx, threadId as never))) as boolean;
+
+    it("reserves the chat on a clear answer, gives the id back, and reserves nothing while a fork waits", async () => {
+        const device = await pair(ownerId);
+        const source = await openSession(device);
+
+        const clear = await holdQuestion(device);
+
+        expect(clear).toMatchObject({ json: { pending: false }, status: 200 });
+        expect(typeof clear.json.reservationId).toBe("string");
+        expect(await reserved(source)).toBe(true);
+
+        // A second question holds the chat on its own: the first one's release leaves it held.
+        const second = await holdQuestion(device);
+
+        expect(second.json.reservationId).not.toBe(clear.json.reservationId);
+
+        await queueFork(device, source, "fork-s1");
+
+        const held = await holdQuestion(device);
+
+        expect(held).toMatchObject({ json: { pending: true }, status: 200 });
+        expect(held.json).not.toHaveProperty("reservationId");
+    });
+
+    it("releases a reservation when its computer says so, and only that one", async () => {
+        const device = await pair(ownerId);
+        const source = await openSession(device);
+        const first = await reservationOf(device);
+        const second = await reservationOf(device);
+        const release = async (reservationId: unknown, from = device) => await holdQuestion(from, "host-s1", { check: "fork_release", reservationId });
+
+        expect(await release(first)).toMatchObject({ json: { released: true }, status: 200 });
+        expect(await reserved(source)).toBe(true);
+
+        // Releasing a gone reservation again, or an id nobody took, changes nothing and is not an error.
+        expect(await release(first)).toMatchObject({ json: { released: true }, status: 200 });
+        expect(await release("nobody-took-this")).toMatchObject({ json: { released: true }, status: 200 });
+        expect(await reserved(source)).toBe(true);
+
+        expect(await release(second)).toMatchObject({ json: { released: true }, status: 200 });
+        expect(await reserved(source)).toBe(false);
+
+        // A release names its reservation; one without it, or too long, is malformed.
+        expect(await release(undefined)).toMatchObject({ status: 400 });
+        expect(await release("x".repeat(1000))).toMatchObject({ status: 400 });
+    });
+
+    it("lets a lapsed reservation go on its own, and never lets another computer release one", async () => {
+        const device = await pair(ownerId);
+        const source = await openSession(device);
+        const stranger = await pair(await insertUser());
+        const reservationId = await reservationOf(device);
+
+        // The stranger's computer names the same session id: it is resolved from ITS device, which has no such session.
+        expect(await holdQuestion(stranger, "host-s1", { check: "fork_release", reservationId })).toMatchObject({ json: { released: false }, status: 200 });
+        expect(await reserved(source)).toBe(true);
+
+        vi.useFakeTimers({ toFake: ["Date"] });
+
+        try {
+            vi.setSystemTime(Date.now() + FORK_RESERVATION_TTL_MS + 1000);
+            expect(await reserved(source)).toBe(false);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it("refuses a question that is not signed by the computer, or is not a hold question", async () => {
