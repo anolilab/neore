@@ -37,7 +37,19 @@ import {
 } from "./evidence-status";
 import { logRedaction, redactMemoryText } from "./redact";
 import { digestAfterRemoval, localDayOf, recentlyRestored } from "./reflection-logic";
-import { byNewest, isUsableOn, KEYWORD_LOOKUP_LIMIT, keywordLookupOf, lookupSearchesOf, mergeScopeWindows, scopesOf } from "./retrieve-ranking";
+import {
+    byNewest,
+    isUsableOn,
+    KEYWORD_LOOKUP_LIMIT,
+    keywordLookupOf,
+    lookupSearchesOf,
+    mergeScopeWindows,
+    rowScope,
+    sameScope,
+    type ScopePair,
+    scopesOf,
+    USER_SCOPE,
+} from "./retrieve-ranking";
 import type { MemoryRetiredReason } from "./retired";
 import { hiddenRetiredRow } from "./retired-row";
 import { lastConfirmedOf, MEMORY_TYPES, type MemoryType, vMemoryType } from "./taxonomy";
@@ -1778,7 +1790,8 @@ const activeRowsOn = async (ctx: Pick<MutationCtx, "db">, userId: string, botId:
     const { page } = await ctx.db.memories.findMany({
         limit: KNOWN_TEXT_READ_ROWS,
         orderBy: [{ _creationTime: "desc" }],
-        where: { botId: botId === undefined ? { isNull: true } : (botId as Id<"bots">), supersededBy: { isNull: true }, userId },
+        // `projectId` unset too: a project's row names no bot, and is never the user's own.
+        where: { botId: botId === undefined ? { isNull: true } : (botId as Id<"bots">), projectId: { isNull: true }, supersededBy: { isNull: true }, userId },
     });
 
     return page.filter((row) => row.pinned === true || !isExpired(row, today));
@@ -1862,7 +1875,7 @@ export const saveMemoryBatch = internalMutation
                 target &&
                 supersedesBase !== undefined &&
                 target.userId === mem.userId &&
-                (target.botId ?? undefined) === (mem.botId ?? undefined) &&
+                sameScope(target, rowScope(mem)) &&
                 !target.supersededBy &&
                 target.pinned !== true &&
                 target.memory === supersedesBase &&
@@ -1909,7 +1922,7 @@ export const saveMemoryBatch = internalMutation
             // Only a source still active, in the new memory's scope, and still reading the text the fact was made from: a
             // superseded input's quote is obsolete, and a row revised since would lend its newer quote to older wording.
             const current = sources?.flatMap(({ memory, row }) =>
-                row?.userId === mem.userId && !row.supersededBy && (row.botId ?? undefined) === (mem.botId ?? undefined) && row.memory === memory ? [row] : [],
+                row?.userId === mem.userId && !row.supersededBy && sameScope(row, rowScope(mem)) && row.memory === memory ? [row] : [],
             );
             const evidence = current ? newestEvidence(current) : mem.evidence;
             // A summary is backed by every source it folds in; one that names none, by the rows the compression read.
@@ -2037,7 +2050,7 @@ export const saveImportedMemoryBatch = internalMutation
 
         const today = localDayOf(now, await userTimeZone(ctx, args.userId));
         const ownActive = (row: Doc<"memories"> | null): row is Doc<"memories"> =>
-            row?.userId === args.userId && !row.botId && !row.supersededBy && (row.pinned === true || !isExpired(row, today));
+            row?.userId === args.userId && sameScope(row, USER_SCOPE) && !row.supersededBy && (row.pinned === true || !isExpired(row, today));
         // Every line of this save comes from one import: a repeat import from a named app is no new source.
         const importKey = importSourceKey(args.app, args.importId ?? String(now));
 
@@ -2046,7 +2059,7 @@ export const saveImportedMemoryBatch = internalMutation
         const { page: own } = await ctx.db.memories.findMany({
             limit: IMPORT_WIDE_WINDOW_ROWS,
             orderBy: [{ _creationTime: "desc" }],
-            where: { botId: { isNull: true }, supersededBy: { isNull: true }, userId: args.userId },
+            where: { botId: { isNull: true }, projectId: { isNull: true }, supersededBy: { isNull: true }, userId: args.userId },
         });
         // Every active row by its text: two rows may hold one text, and retiring or rewording one leaves the other.
         // The last id of a text is the one a match confirms, the most recently indexed.
@@ -2330,7 +2343,7 @@ export const reviseExtractedMemory = internalMutation
 
         const row = await ctx.db.get("memories", args.memoryId);
 
-        if (!row || row.userId !== args.userId || (row.botId ?? undefined) !== (args.botId ?? undefined) || row.supersededBy || row.pinned === true) {
+        if (!row || row.userId !== args.userId || !sameScope(row, rowScope(args)) || row.supersededBy || row.pinned === true) {
             return false;
         }
 
@@ -2499,15 +2512,15 @@ export const getActiveMemoriesForUser = internalQuery
         const limit = args.limit ?? 50;
         const today = args.activeOn === undefined ? undefined : localDayOf(args.activeOn, args.timeZone ?? (await userTimeZone(ctx, args.userId)));
 
-        // Each scope is read through its own index, so one scope's rows never use up
-        // another's window. A null `botId` is the user's own memories.
+        // Each scope is read through its own index range, so one scope's rows never use up another's window. The range fixes
+        // both `botId` and `projectId`: the user's own rows are the ones naming neither, never a project's.
         const scopes = scopesOf(args);
 
         // The active-row index, so superseded rows are never read. The index holds no end date, so an expired row is
         // dropped after it is read: each range is paged until it has `limit` usable rows or ends. The ranges of a scope
         // (one, or one per type) share ONE budget of `maxRows` rows (or one page), taken a page per open range per round,
         // so a type buried in expired rows may use what the others did not need, and the read stays bounded.
-        const readScope = async (scope: string | null, types: ReadonlyArray<MemoryType | undefined>, maxRows: number): Promise<Doc<"memories">[]> => {
+        const readScope = async (scope: ScopePair, types: ReadonlyArray<MemoryType | undefined>, maxRows: number): Promise<Doc<"memories">[]> => {
             const ranges = types.map((type) => {
                 return { cursor: null as string | null, done: false, kept: [] as Doc<"memories">[], type };
             });
@@ -2526,10 +2539,11 @@ export const getActiveMemoriesForUser = internalQuery
                         async (range) =>
                             await ctx.db
                                 .query("memories")
-                                .withIndex("by_userId_botId_active", (q) => {
+                                .withIndex("by_userId_scope_active", (q) => {
                                     const active = q
                                         .eq("userId", args.userId)
-                                        .eq("botId", scope as Id<"bots"> | null)
+                                        .eq("botId", scope.botId as Id<"bots"> | null)
+                                        .eq("projectId", scope.projectId as Id<"projects"> | null)
                                         .eq("supersededBy", null);
 
                                     return range.type === undefined ? active : active.eq("type", range.type);
@@ -2616,6 +2630,8 @@ const retrievalRowOf = (memory: Doc<"memories">) => {
         lastConfirmedAt: lastConfirmedOf(memory),
         memory: memory.memory,
         pinned: memory.pinned === true,
+        // The scope is the pair: without it a project's hit would read as the user's own (`sameScope`).
+        projectId: memory.projectId,
         type: memory.type,
         ...factDatesOf(memory),
     };
@@ -2690,6 +2706,7 @@ export const searchMemoriesByKeyword = internalQuery
                         lastConfirmedAt: v.number(),
                         memory: v.string(),
                         pinned: v.boolean(),
+                        projectId: v.optional(v.id("projects")),
                         type: vMemoryType,
                         validUntil: v.optional(v.string()),
                     }),
