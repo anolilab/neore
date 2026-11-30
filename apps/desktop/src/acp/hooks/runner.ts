@@ -805,13 +805,33 @@ export class HookRunner {
         }
 
         let hook: Hook | undefined;
+        let deadline: ReturnType<typeof setTimeout> | undefined;
 
         try {
-            hook = await this.approvedHook(trigger.hookId);
+            // The read has no cancellation, and a hung one (a stalled mount) would keep `held` set past the deadline, refusing manual hooks and
+            // the file-event suppression: the trigger is released at its deadline whether or not the read returns.
+            const expired = new Promise<"expired">((resolve) => {
+                deadline = setTimeout(() => {
+                    resolve("expired");
+                }, Math.max(0, trigger.at + FORK_HOLD_DEADLINE_MS - Date.now()));
+            });
+            const read = await Promise.race([this.approvedHook(trigger.hookId), expired]);
+
+            if (read === "expired") {
+                if (this.held === trigger) {
+                    this.release(TOO_LONG);
+                }
+
+                return;
+            }
+
+            hook = read;
         } catch (error) {
             this.release(`the hooks file could not be read: ${(error as Error).message}`);
 
             return;
+        } finally {
+            clearTimeout(deadline);
         }
 
         // Dropped (a turn started, or the session ended) while the file was being read.

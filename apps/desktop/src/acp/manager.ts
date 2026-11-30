@@ -100,6 +100,8 @@ export interface ManagerOptions {
     hostInfo?: (agentKey: string, folder: string) => Pick<HostSessionInfo, "folderId" | "folderLabel"> | undefined;
     /** Where sessions say what they measured (child buffering). */
     log?: (message: string) => void;
+    /** A monotonic clock in milliseconds, for the build deadline above (default `performance.now`); a test injects its own. */
+    now?: () => number;
     /** Saves what the sessions do on the backend (`ingest.ts`). Without it, sessions stay on this computer. */
     observer?: SessionObserver;
     /** Told that the window should read the sessions again. */
@@ -162,6 +164,9 @@ export class AcpManager {
 
     /** Sessions with a prompt typed on this computer waiting on the fork-hold question, with how many (the window and a hook can overlap). */
     private readonly sendReservations = new Map<string, number>();
+
+    /** The tail of each session's prompts typed here that are being handed over, so a later one waits for the one before it (`sendLocal`). It never rejects. */
+    private readonly sendChains = new Map<string, Promise<void>>();
 
     private readonly sessions = new Map<string, AgentSession>();
 
@@ -422,38 +427,35 @@ export class AcpManager {
     public async sendLocal(sessionId: string, prompt: string | (() => Promise<string>), options: { onlyIfIdle?: boolean } = {}): Promise<SendResult> {
         this.require(sessionId);
 
-        // The session is reserved as taking a turn from the question until the prompt is handed over (or refused): a fork that starts from this
-        // session meanwhile would otherwise see it idle, and copy it while this prompt goes out. {@link sourceTakingTurn} reads the reservation.
+        // The session is reserved as taking a turn from the submission until the prompt is handed over (or refused), also while it waits for an
+        // earlier prompt's hand-over: a fork that starts from this session meanwhile would otherwise see it idle, and copy it while this prompt goes out.
+        // {@link sourceTakingTurn} reads the reservation.
         this.sendReservations.set(sessionId, (this.sendReservations.get(sessionId) ?? 0) + 1);
 
-        // Set when the backend's clear answer also reserved the chat against a fork: given back once the prompt is handed over or refused.
-        let release: (() => Promise<void>) | undefined;
+        // One hand-over per session at a time, in the order the prompts were submitted: the backend's answers may come back in another order, and a
+        // later prompt must not reach the agent before an earlier one. An earlier prompt that failed does not hold the later ones back.
+        const previous = this.sendChains.get(sessionId) ?? Promise.resolve();
+        const turn = (async (): Promise<SendResult> => {
+            await previous;
+
+            return await this.handOver(sessionId, prompt, options);
+        })();
+        const tail = (async (): Promise<void> => {
+            try {
+                await turn;
+            } catch {
+                // Its caller hears about it; the next prompt only waits for it to be over.
+            }
+        })();
+
+        this.sendChains.set(sessionId, tail);
 
         try {
-            const answer = (await this.options.observer?.forkHold?.(sessionId)) ?? "clear";
-
-            if (typeof answer !== "string") {
-                release = answer.release;
-            } else if (answer !== "clear") {
-                throw new ForkHeldError();
-            }
-
-            // A hook's prompt is judged again now that the question is answered (it reads its file here), and still before anything is sent.
-            // The reservation lapses on the backend, so a build that stalls (a hooks file that does not read) is cut off before it can: the
-            // prompt is refused as held, and the finally gives the reservation back. The runner keeps its trigger and builds it again.
-            const text = typeof prompt === "string" ? prompt : await preparedWithin(prompt, this.options.forkPrepareMs ?? FORK_PREPARE_DEADLINE_MS);
-
-            // A hook fires only on an idle session, and the question took a moment: a turn that started meanwhile must not have the hook's prompt queued behind it.
-            if (options.onlyIfIdle === true && this.statusOf(sessionId) !== "idle") {
-                throw new PromptNotSentError("the agent became busy while the hook's prompt waited; it was not sent");
-            }
-
-            return this.send(sessionId, text);
+            return await turn;
         } finally {
-            // After the hand-over the session reads as taking a turn here (`sourceTakingTurn`), which is what keeps a fork off it from then on.
-            // Not awaited: the person is not kept waiting on it, and a release that fails only leaves the lease to lapse.
-            // eslint-disable-next-line unicorn/prefer-await -- not awaited on purpose (see above): the hand-over has already happened
-            release?.().catch(() => undefined);
+            if (this.sendChains.get(sessionId) === tail) {
+                this.sendChains.delete(sessionId);
+            }
 
             const left = (this.sendReservations.get(sessionId) ?? 1) - 1;
 
@@ -844,6 +846,55 @@ export class AcpManager {
 
         for (const [key, state] of next) {
             this.approvalState.set(key, state);
+        }
+    }
+
+    /** One prompt of {@link sendLocal}, once the ones before it for the session have been handed over or refused. */
+    private async handOver(sessionId: string, prompt: string | (() => Promise<string>), options: { onlyIfIdle?: boolean }): Promise<SendResult> {
+        const now = this.options.now ?? (() => performance.now());
+
+        // Set when the backend's clear answer also reserved the chat against a fork: given back once the prompt is handed over or refused.
+        let release: (() => Promise<void>) | undefined;
+
+        try {
+            const answer = (await this.options.observer?.forkHold?.(sessionId)) ?? "clear";
+            const answeredAt = now();
+
+            if (typeof answer !== "string") {
+                release = answer.release;
+            } else if (answer !== "clear") {
+                throw new ForkHeldError();
+            }
+
+            // A hook's prompt is judged again now that the question is answered (it reads its file here), and still before anything is sent.
+            // The reservation lapses on the backend, so a build that stalls (a hooks file that does not read) is cut off before it can: the
+            // prompt is refused as held, and the finally gives the reservation back. The runner keeps its trigger and builds it again.
+            let text: string;
+
+            if (typeof prompt === "string") {
+                text = prompt;
+            } else {
+                const deadline = this.options.forkPrepareMs ?? FORK_PREPARE_DEADLINE_MS;
+
+                text = await preparedWithin(prompt, deadline);
+
+                // The timer above is only the early bound: a build that finished after the deadline can win the race against an overdue timer callback.
+                if (now() - answeredAt > deadline) {
+                    throw new ForkHeldError();
+                }
+            }
+
+            // A hook fires only on an idle session, and the question took a moment: a turn that started meanwhile must not have the hook's prompt queued behind it.
+            if (options.onlyIfIdle === true && this.statusOf(sessionId) !== "idle") {
+                throw new PromptNotSentError("the agent became busy while the hook's prompt waited; it was not sent");
+            }
+
+            return this.send(sessionId, text);
+        } finally {
+            // After the hand-over the session reads as taking a turn here (`sourceTakingTurn`), which is what keeps a fork off it from then on.
+            // Not awaited: the person is not kept waiting on it, and a release that fails only leaves the lease to lapse.
+            // eslint-disable-next-line unicorn/prefer-await -- not awaited on purpose (see above): the hand-over has already happened
+            release?.().catch(() => undefined);
         }
     }
 

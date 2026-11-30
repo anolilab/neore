@@ -24,6 +24,8 @@ let answer: ForkHold;
 /** While set, the backend's answer is held back until it is called: a question that is still in the air. */
 let release: (() => void) | undefined;
 let gate: Promise<void> | undefined;
+/** Consumed one per question, in the order they are asked, before `gate`: lets a test answer a later question first. */
+let questionGates: Promise<void>[] = [];
 
 /** While set, a clear answer also reserves the chat, as the backend does: the observer hands back a release that records what the session was doing then. */
 let reserving = false;
@@ -33,7 +35,7 @@ const released: { sessionId: string; status: string | undefined }[] = [];
 let releaseFails = false;
 
 const answered = async (sessionId: string): Promise<ForkHold | ForkHoldReserved> => {
-    await gate;
+    await (questionGates.shift() ?? gate);
 
     if (reserving && answer === "clear") {
         return {
@@ -90,6 +92,28 @@ const start = async (): Promise<string> => {
     return id;
 };
 
+/** A manager whose hook-build deadline is `forkPrepareMs`, standing for the backend's 30 s lease; `now` is its clock. */
+const startWithDeadline = async (forkPrepareMs: number, now?: () => number): Promise<string> => {
+    manager.killAll();
+    manager = new AcpManager({
+        appVersion: "9.9.9",
+        cancelGraceMs: 400,
+        forkPrepareMs,
+        ...(now !== undefined && { now }),
+        observer: observer(),
+        onChange: () => {},
+        plan: (_key, folder) => scratch.plan({}, folder),
+        spawn: spawnAgent,
+        startupTimeoutMs: 8000,
+    });
+
+    const id = await manager.startSession("fake", "Fake", scratch.work);
+
+    await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
+
+    return id;
+};
+
 beforeEach(() => {
     scratch = new Scratch();
     stateFolder = mkdtempSync(path.join(tmpdir(), "neore-fork-hold-"));
@@ -103,6 +127,7 @@ beforeEach(() => {
     fs.write(".neore/hooks.json", hooks);
     fs.write("src/a.ts");
     gate = undefined;
+    questionGates = [];
     release = undefined;
     manager = new AcpManager({
         appVersion: "9.9.9",
@@ -159,6 +184,48 @@ describe("a prompt typed on this computer while a fork of its chat is being copi
         expect(manager.snapshot(id).turns[0]).toMatchObject({ text: "Hello world", user: "hello" });
     });
 
+    it("reaches the agent in the order it was submitted, even when the first prompt's answer comes last", async () => {
+        const id = await start();
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this package's `lib` has no `Promise.withResolvers`
+        const firstAnswer = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+
+        // The first question is still in the air when the second is answered.
+        questionGates = [firstAnswer, Promise.resolve()];
+
+        const first = manager.sendLocal(id, "first");
+        const second = manager.sendLocal(id, "second");
+
+        await vi.waitFor(() => {
+            expect(asked).toHaveLength(1);
+        });
+        expect(manager.snapshot(id).turns).toEqual([]);
+
+        release?.();
+        await expect(first).resolves.toMatchObject({ status: "started" });
+        await expect(second).resolves.toBeDefined();
+        await expect.poll(() => manager.snapshot(id).turns.length, { timeout: 8000 }).toBe(2);
+        await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
+
+        expect(manager.snapshot(id).turns.map((turn) => turn.user)).toEqual(["first", "second"]);
+        // The second prompt was asked about only once the first was handed over.
+        expect(asked).toEqual([id, id]);
+    });
+
+    it("does not hold a later prompt back when an earlier one failed", async () => {
+        const id = await start();
+        const failed = manager.sendLocal(id, async () => {
+            throw new Error("the hooks file is gone");
+        });
+        const later = manager.sendLocal(id, "after");
+
+        await expect(failed).rejects.toThrow("the hooks file is gone");
+        await expect(later).resolves.toMatchObject({ status: "started" });
+        await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
+        expect(manager.snapshot(id).turns[0]).toMatchObject({ user: "after" });
+    });
+
     describe("when the clear answer also reserved the chat against a fork", () => {
         beforeEach(() => {
             reserving = true;
@@ -194,44 +261,68 @@ describe("a prompt typed on this computer while a fork of its chat is being copi
         });
 
         it("refuses a hook's prompt whose build outlasts the deadline, gives the reservation back, and never sends it even if the build finishes later", async () => {
-            // A short deadline stands for the backend's 30 s lease; the build below stalls past it, as a hooks file that does not read would.
-            manager.killAll();
-            manager = new AcpManager({
-                appVersion: "9.9.9",
-                cancelGraceMs: 400,
-                forkPrepareMs: 50,
-                observer: observer(),
-                onChange: () => {},
-                plan: (_key, folder) => scratch.plan({}, folder),
-                spawn: spawnAgent,
-                startupTimeoutMs: 8000,
-            });
+            const id = await startWithDeadline(50);
 
-            const id = await manager.startSession("fake", "Fake", scratch.work);
+            // Fake time from here: the agent is already idle, and only the preparation timer needs to move.
+            vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 
-            await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
+            try {
+                let finishBuild: (() => void) | undefined;
+                const stalled = manager.sendLocal(
+                    id,
+                    async () =>
+                        await new Promise<string>((resolve) => {
+                            finishBuild = () => {
+                                resolve("too late");
+                            };
+                        }),
+                );
+                const refused = expect(stalled).rejects.toThrow(FORK_HELD_MESSAGE);
 
-            let finishBuild: (() => void) | undefined;
-            const stalled = manager.sendLocal(
-                id,
-                async () =>
-                    await new Promise<string>((resolve) => {
-                        finishBuild = () => {
-                            resolve("too late");
-                        };
-                    }),
-            );
+                // The question is answered and the build has started; the preparation timer is not due yet.
+                await vi.advanceTimersByTimeAsync(49);
+                expect(finishBuild).toBeDefined();
+                expect(released).toEqual([]);
 
-            await expect(stalled).rejects.toThrow(FORK_HELD_MESSAGE);
-            expect(released).toEqual([{ sessionId: id, status: "idle" }]);
+                await vi.advanceTimersByTimeAsync(1);
+                await refused;
+                expect(released).toEqual([{ sessionId: id, status: "idle" }]);
 
-            // The stalled read comes back after the reservation was given up: its prompt goes nowhere.
-            finishBuild?.();
-            await new Promise((resolve) => {
-                setTimeout(resolve, 100);
-            });
+                // The stalled read comes back after the reservation was given up: its prompt goes nowhere.
+                finishBuild?.();
+                await vi.advanceTimersByTimeAsync(0);
+            } finally {
+                vi.useRealTimers();
+            }
+
             expect(manager.snapshot(id).turns).toEqual([]);
             expect(manager.statusOf(id)).toBe("idle");
+        });
+
+        it("refuses a hook's prompt whose build finished after the deadline even when the preparation timer had not fired", async () => {
+            let clock = 0;
+            const id = await startWithDeadline(50, () => clock);
+
+            // The build completes at once, but the clock says it took longer than the deadline: the process stalled, and the overdue timer has not run.
+            await expect(
+                manager.sendLocal(id, async () => {
+                    clock += 51;
+
+                    return "overdue";
+                }),
+            ).rejects.toThrow(FORK_HELD_MESSAGE);
+            expect(released).toEqual([{ sessionId: id, status: "idle" }]);
+            expect(manager.snapshot(id).turns).toEqual([]);
+
+            // Within the deadline the same build goes through.
+            await expect(
+                manager.sendLocal(id, async () => {
+                    clock += 50;
+
+                    return "in time";
+                }),
+            ).resolves.toMatchObject({ status: "started" });
+            await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
         });
 
         it("gives it back when the session refuses the prompt", async () => {
