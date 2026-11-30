@@ -1,3 +1,5 @@
+import { LunoraError } from "lunorash/server";
+
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx as QueryContext } from "../_generated/server";
 import type { BranchTree } from "./branch-tree";
@@ -10,8 +12,8 @@ import { BRANCH_ROOT, buildBranchTree, compareBranchRows, resolveActivePath } fr
  * Everything walks through two indexes — the storage order (implicit parents,
  * one batched range read per straight run) and `by_threadId_parentMessageId`
  * (explicit children) — so its cost scales with what it returns, not with the
- * thread. `loadBranchTree` reads every row instead, and is only for a fork and
- * for a stored leaf that no longer exists.
+ * thread. `loadBranchTree` reads every row instead, and is only for a stored
+ * leaf that no longer exists (a copy uses `resolveLeafRowBounded`).
  */
 
 type Row = Doc<"messages">;
@@ -171,6 +173,75 @@ export const resolveLeafRow = async (context: Reader, threadId: Id<"threads">, s
     const leafId = resolveActivePath(tree, storedLeafId).at(-1);
 
     return leafId ? await getThreadRow(context, threadId, leafId) : null;
+};
+
+/** The most steps `resolveLeafRowBounded` takes down from the top of a thread before it gives up (about 3 reads a step). */
+export const LEAF_DESCENT_MAX_STEPS = 1000;
+
+/** Explicit children `latestChildOf` looks at: only a row that does not come after its parent is skipped, so a few are plenty. */
+const LATEST_CHILD_CANDIDATES = 4;
+
+/** Thrown when a path is longer than a bounded read allows; callers that can answer "unknown" catch it with `isPathTooLong`. */
+export const pathTooLongError = (): LunoraError =>
+    new LunoraError("PAYLOAD_TOO_LARGE", "This chat is too long to be read in one go. Send another message and try again.");
+
+export const isPathTooLong = (error: unknown): boolean => error instanceof LunoraError && error.code === "PAYLOAD_TOO_LARGE";
+
+/**
+ * The latest child of `parent` (the top level for `null`) — what `childrenOf(...).at(-1)` returns — read as the one explicit child
+ * with the highest storage position plus the implicit next row, never all the siblings.
+ */
+const latestChildOf = async (context: Reader, threadId: Id<"threads">, parent: Row | null): Promise<Row | null> => {
+    const { page } = (await context.db.messages.findMany({
+        limit: LATEST_CHILD_CANDIDATES,
+        orderBy: [...STORAGE_ORDER_DESC],
+        // A child never sits before its parent, so the range read leaves out the rows `childrenOf` would drop afterwards.
+        where: parent ? { order: { gte: parent.order }, parentMessageId: parent._id, threadId } : { parentMessageId: BRANCH_ROOT, threadId },
+    })) as { page: Row[] };
+    const explicit = parent ? page.find((row) => isBefore(parent, row)) : page[0];
+    const next = await rowAfter(context, threadId, parent);
+    const implicit = next && next._id !== explicit?._id && (await explicitParentOf(context, threadId, next)) === undefined ? next : undefined;
+
+    return (
+        [explicit, implicit]
+            .filter((row): row is Row => row !== undefined)
+            .toSorted(compareBranchRows)
+            .at(-1) ?? null
+    );
+};
+
+/**
+ * `resolveLeafRow` for a copy: the same displayed leaf, but a stored leaf that no longer exists is not answered by loading the whole
+ * thread. The latest path is found from the top as `resolveActivePath` finds it (the latest child, step by step), one child read per step
+ * and at most `maxSteps` of them, so inactive branches are never read; a longer path throws `pathTooLongError`.
+ */
+export const resolveLeafRowBounded = async (
+    context: Reader,
+    threadId: Id<"threads">,
+    storedLeafId: string,
+    maxSteps: number = LEAF_DESCENT_MAX_STEPS,
+): Promise<Row | null> => {
+    const stored = await getThreadRow(context, threadId, storedLeafId);
+
+    if (stored) {
+        return await descendFrom(context, threadId, stored);
+    }
+
+    let current: Row | null = null;
+
+    for (let steps = 0; ; steps += 1) {
+        const next: Row | null = await latestChildOf(context, threadId, current);
+
+        if (!next) {
+            return current;
+        }
+
+        if (steps >= maxSteps) {
+            throw pathTooLongError();
+        }
+
+        current = next;
+    }
 };
 
 /**

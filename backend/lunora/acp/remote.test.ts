@@ -683,6 +683,82 @@ describe("forkHostThread", () => {
         expect(await textOf(result.threadId)).toEqual(["question", "answer", "follow up", "final"]);
     });
 
+    it("forks a chat longer than one scan page, copying every row in order", async () => {
+        const { threadId } = await started();
+        const expected: string[] = [];
+        const turns: [string, string, number][] = [];
+
+        // 460 rows: the scan for the last settled message and the fork end each take three pages of 200, the copy 46 batches of 10.
+        for (let order = 0; order < 460; order += 1) {
+            const text = `${order % 2 === 0 ? "question" : "answer"} ${order}`;
+
+            expected.push(text);
+            turns.push([text, "success", order]);
+        }
+
+        await say(threadId, turns);
+
+        const result = (await fork(threadId)) as { started: boolean; threadId: string };
+
+        expect(result.started).toBe(true);
+        expect(await textOf(result.threadId)).toEqual(expected);
+    });
+
+    it("forks a long branched chat whose stored leaf is gone, along the displayed path and none of the abandoned side", async () => {
+        const { threadId } = await started();
+        const expected: string[] = [];
+        let deletedLeaf = "";
+
+        // An abandoned first prompt with 30 turns, then the edited first prompt (a top-level sibling, so the latest) with 110 turns,
+        // which are 220 rows: more than one page of the scan and the fork end. The stored leaf points at a row that was deleted.
+        const put = async (text: string, role: string, order: number, stepOrder: number, extra: Row = {}) =>
+            await run(
+                async (ctx) =>
+                    await ctx.db.insert("messages", {
+                        message: { content: text, role },
+                        order,
+                        status: "success",
+                        stepOrder,
+                        threadId,
+                        tool: false,
+                        userId: ownerId,
+                        ...extra,
+                    }),
+            );
+
+        // Each row has an `order` of its own, which is what `textOf` sorts by.
+        let order = 0;
+
+        for (let turn = 0; turn < 30; turn += 1) {
+            await put(`abandoned question ${turn}`, "user", order, 0);
+            await put(`abandoned answer ${turn}`, "assistant", order + 1, 0);
+            order += 2;
+        }
+
+        await put("edited question", "user", order, 0, { parentMessageId: "root" });
+        await put("edited answer", "assistant", order + 1, 0);
+        expected.push("edited question", "edited answer");
+        order += 2;
+
+        for (let turn = 1; turn < 110; turn += 1) {
+            await put(`question ${turn}`, "user", order, 0);
+            await put(`answer ${turn}`, "assistant", order + 1, 0);
+            expected.push(`question ${turn}`, `answer ${turn}`);
+            order += 2;
+        }
+
+        deletedLeaf = await put("gone", "assistant", order, 0);
+        await run(async (ctx) => {
+            await ctx.db.delete("messages", deletedLeaf as never);
+            await ctx.db.patch("threads", threadId, { activeLeafMessageId: deletedLeaf });
+        });
+
+        const result = (await fork(threadId)) as { started: boolean; threadId: string };
+
+        expect(result.started).toBe(true);
+        expect(await textOf(result.threadId)).toEqual(expected);
+    });
+
     it("copies the source chat's settled messages into the new chat, in order", async () => {
         const { threadId } = await started();
 

@@ -15,9 +15,10 @@ import { registeredApi, registerModule } from "../../test/registered-api";
 import { findPendingApprovalOnLatestTurn } from "../chat/lib/tool-approval-claim";
 import schema from "../schema";
 import type { BranchTree } from "./branch-tree";
-import { buildBranchTree, continuationOrder, resolveActivePath } from "./branch-tree";
+import { BRANCH_ROOT, buildBranchTree, continuationOrder, resolveActivePath } from "./branch-tree";
 import { editAssistantReplyHandler, forkPathSlice, getForkContextIds, listActivePathPage, resolveForkEnd, saveEditedSiblingHandler } from "./branches";
 import { addMessagesHandler, cloneMessageBatch, cloneThread, getMaxMessage } from "./messages";
+import { FORK_PATH_SLICE_MAX } from "./shared";
 
 const { registry } = vi.hoisted(() => {
     return { registry: new Map<string, unknown>() };
@@ -30,6 +31,7 @@ vi.mock("../_generated/internal", async (importOriginal) => registeredApi(await 
 type Harness = ReturnType<typeof lunoraTest>;
 
 const OWNER = "owner-user";
+const TOO_LONG = /too long/;
 const APPROVAL_ID = "approval-1";
 
 let harness: Harness;
@@ -275,9 +277,13 @@ describe("copying a branched thread with many inactive branches", () => {
         });
     };
 
-    /** Runs `work` and counts the `messages` rows the database handed back meanwhile (statement results, so a full `collect()` shows). */
-    const countingMessageRows = async <T>(work: () => Promise<T>): Promise<{ read: number; result: T }> => {
+    /**
+     * Runs `work` and counts the `messages` rows the database handed back meanwhile (statement results, so a full `collect()` shows):
+     * `read` in all, `largest` in the one statement that handed back the most.
+     */
+    const countingMessageRows = async <T>(work: () => Promise<T>): Promise<{ largest: number; read: number; result: T }> => {
         let read = 0;
+        let largest = 0;
         const { prepare } = DatabaseSync.prototype;
         const spy = vi.spyOn(DatabaseSync.prototype, "prepare").mockImplementation(function countingPrepare(this: DatabaseSync, sql: string) {
             const statement = prepare.call(this, sql);
@@ -292,6 +298,7 @@ describe("copying a branched thread with many inactive branches", () => {
                 const found = (all as (...args: unknown[]) => unknown[]).apply(this, parameters);
 
                 read += found.length;
+                largest = Math.max(largest, found.length);
 
                 return found;
             } as unknown as typeof statement.all;
@@ -302,7 +309,7 @@ describe("copying a branched thread with many inactive branches", () => {
         try {
             const result = await work();
 
-            return { read, result };
+            return { largest, read, result };
         } finally {
             spy.mockRestore();
         }
@@ -412,6 +419,196 @@ describe("copying a branched thread with many inactive branches", () => {
         expect(result.numCopied).toBe(2);
         // The newest two rows by storage order are inactive siblings, so nothing of this page is on the path.
         expect(await copiedTexts(target)).toStrictEqual([]);
+    });
+
+    describe("a long chat whose stored leaf is gone", () => {
+        const INACTIVE_TURNS = 80;
+        const ACTIVE_TURNS = 130;
+
+        /** The displayed path of `longChat`, top first, as the rows were written. */
+        type PathRow = { id: string; order: number; text: string };
+
+        /**
+         * Replaces the thread with a chat that has a long abandoned side and a long displayed one. The abandoned first prompt comes first
+         * with `INACTIVE_TURNS` turns; the edited first prompt (a top-level sibling, so the LATEST top-level child) follows with
+         * `ACTIVE_TURNS` turns, which is the displayed path; and the abandoned side then gets one more reply, so the newest row of the
+         * thread is NOT where the displayed path ends. The stored leaf is a deleted row.
+         */
+        const longChat = async (): Promise<{ deletedLeafId: string; path: PathRow[] }> => {
+            await harness.run(async (ctx: any) => {
+                const existing = await ctx.db.query("messages").collect();
+
+                for (const row of existing) {
+                    await ctx.db.delete("messages", row._id);
+                }
+            });
+
+            const put = async (text: string, role: "assistant" | "user", order: number, stepOrder: number, parentMessageId?: string): Promise<string> =>
+                await harness.run(
+                    async (ctx: any) =>
+                        await ctx.db.insert("messages", {
+                            message: role === "user" ? { content: text, role } : assistantText(text),
+                            order,
+                            ...(parentMessageId !== undefined && { parentMessageId }),
+                            status: "success",
+                            stepOrder,
+                            threadId,
+                            tool: false,
+                            userId: OWNER,
+                        }),
+                );
+            let lastAbandoned = "";
+
+            for (let turn = 0; turn < INACTIVE_TURNS; turn += 1) {
+                await put(`old question ${turn}`, "user", turn, 0);
+                lastAbandoned = await put(`old answer ${turn}`, "assistant", turn, 1);
+            }
+
+            const path: PathRow[] = [];
+            const keep = async (text: string, role: "assistant" | "user", order: number, stepOrder: number, parentMessageId?: string) => {
+                path.push({ id: await put(text, role, order, stepOrder, parentMessageId), order, text });
+            };
+
+            await keep("edited question", "user", INACTIVE_TURNS, 0, BRANCH_ROOT);
+            await keep("edited answer", "assistant", INACTIVE_TURNS, 1);
+
+            for (let turn = 1; turn < ACTIVE_TURNS; turn += 1) {
+                await keep(`question ${turn}`, "user", INACTIVE_TURNS + turn, 0);
+                await keep(`answer ${turn}`, "assistant", INACTIVE_TURNS + turn, 1);
+            }
+
+            // Newest row of the thread, hanging under the abandoned side.
+            await put("late reply on the abandoned side", "assistant", INACTIVE_TURNS + ACTIVE_TURNS, 0, lastAbandoned);
+
+            const deletedLeafId = await put("deleted", "assistant", INACTIVE_TURNS + ACTIVE_TURNS + 1, 0);
+
+            await harness.run(async (ctx: any) => {
+                await ctx.db.delete("messages", deletedLeafId);
+                await ctx.db.patch("threads", threadId, { activeLeafMessageId: deletedLeafId });
+            });
+
+            return { deletedLeafId, path };
+        };
+
+        it("builds the shape the tests below rely on: the displayed path is the one whole-thread resolution finds, not the newest row's", async () => {
+            const { deletedLeafId, path } = await longChat();
+            const rows = await allRows();
+            const oracle = resolveActivePath(buildBranchTree(rows), deletedLeafId);
+
+            expect(oracle).toStrictEqual(path.map((row) => row.id));
+            expect(rows.length).toBeGreaterThan(path.length + INACTIVE_TURNS * 2);
+        });
+
+        it("finds the path from the top in bounded reads, never loading the thread with its abandoned side", async () => {
+            const { path } = await longChat();
+            const everyRow = await allRows();
+            const total = everyRow.length;
+            const { largest, result } = await countingMessageRows(
+                async () => await harness.run(async (ctx: any) => await ctx.runQuery(forkPathSlice, { limit: FORK_PATH_SLICE_MAX, threadId })),
+            );
+
+            expect(result.branched).toBe(true);
+            // Newest first: the displayed path's last rows, whatever the abandoned side holds.
+            expect(result.ids).toStrictEqual(
+                path
+                    .slice(-FORK_PATH_SLICE_MAX)
+                    .toReversed()
+                    .map((row) => row.id),
+            );
+            expect(result.next).toBe(path.at(-FORK_PATH_SLICE_MAX - 1)?.id);
+            // A whole-thread read hands back `total` rows in one statement; the descent and the walk never take more than a page.
+            expect(total).toBeGreaterThan(400);
+            expect(largest).toBeLessThanOrEqual(FORK_PATH_SLICE_MAX);
+        });
+
+        it("fails with a typed error when the path is longer than the descent allows, rather than loading the thread", async () => {
+            await longChat();
+
+            await expect(harness.run(async (ctx: any) => await ctx.runQuery(forkPathSlice, { limit: 10, maxLeafSteps: 20, threadId }))).rejects.toThrow(
+                TOO_LONG,
+            );
+        });
+
+        it.each(["stored", "gone"] as const)("copies every row of the displayed path in order when the leaf is %s", async (leaf) => {
+            const { path } = await longChat();
+
+            if (leaf === "stored") {
+                await harness.run(async (ctx: any) => await ctx.db.patch("threads", threadId, { activeLeafMessageId: path.at(-1)?.id }));
+            }
+
+            const target = await newThread();
+            const copied = await harness.action(
+                async (ctx: any) =>
+                    await ctx.runAction(cloneThread, {
+                        batchSize: 10,
+                        copyUserIdForVectorSearch: true,
+                        sourceThreadId: threadId,
+                        statuses: ["success"],
+                        targetThreadId: target,
+                    }),
+            );
+
+            expect(copied).toBe(path.length);
+            expect(await copiedTexts(target)).toStrictEqual(
+                path.map((row) => {
+                    return { order: row.order, text: row.text };
+                }),
+            );
+        });
+
+        it("ends a fork exactly where the displayed path says, paging a few rows at a time", async () => {
+            const { path } = await longChat();
+            const page = 7;
+            const pagedBounds = { maxPages: 100, pageSize: page };
+            const resolve = async (target: Record<string, unknown>, bounds: Record<string, unknown> = pagedBounds) =>
+                await countingMessageRows(
+                    async () => await harness.run(async (ctx: any) => await ctx.runQuery(resolveForkEnd, { ...target, ...bounds, threadId })),
+                );
+            const middle = Math.floor(path.length / 2) - (Math.floor(path.length / 2) % 2);
+
+            const whole = await resolve({});
+
+            expect(whole.result).toStrictEqual({ endId: path.at(-1)?.id, index: path.length - 1 });
+            // Never more than a page (or a descent's few candidates) in one statement, though the thread holds far more.
+            expect(whole.largest).toBeLessThanOrEqual(page);
+
+            // A user row stands alone, an assistant row is its own message here: both resolve by id, and the legacy index agrees.
+            const byId = await resolve({ messageId: path[middle]?.id });
+            const byIndex = await resolve({ index: middle + 1 });
+            const everyRow = await allRows();
+            const abandoned = await resolve({ messageId: everyRow[0]?._id });
+
+            expect(byId.result).toStrictEqual({ endId: path[middle]?.id, index: middle });
+            expect(byIndex.result).toStrictEqual({ endId: path[middle + 1]?.id, index: middle + 1 });
+            // Off the displayed path: the abandoned side's rows do not resolve.
+            expect(abandoned.result).toBeNull();
+        });
+
+        it("refuses a path past the page ceiling with a typed error, never an answer that looks like 'not on the path'", async () => {
+            await longChat();
+
+            await expect(harness.run(async (ctx: any) => await ctx.runQuery(resolveForkEnd, { maxPages: 3, pageSize: 7, threadId }))).rejects.toThrow(TOO_LONG);
+        });
+
+        it("reads a thread that never branched the way it always did: every row, in order", async () => {
+            // A thread of its own, with no stored leaf (the `beforeEach` thread has one); `beforeEach` makes the next test a fresh one.
+            threadId = await harness.run(async (ctx: any) => await ctx.db.insert("threads", { status: "active", title: "Linear", userId: OWNER }));
+
+            const linear: string[] = [];
+
+            for (let turn = 0; turn < 20; turn += 1) {
+                await insertRow(`u${turn}`, turn, 0, { content: `question ${turn}`, role: "user" });
+                await insertRow(`a${turn}`, turn, 1, assistantText(`answer ${turn}`));
+                linear.push(ids[`u${turn}`] as string, ids[`a${turn}`] as string);
+            }
+
+            const resolve = async (target: Record<string, unknown>) =>
+                await harness.run(async (ctx: any) => await ctx.runQuery(resolveForkEnd, { ...target, maxPages: 100, pageSize: 3, threadId }));
+
+            expect(await resolve({})).toStrictEqual({ endId: linear.at(-1), index: linear.length - 1 });
+            expect(await resolve({ index: 5 })).toStrictEqual({ endId: linear[5], index: 5 });
+            expect(await resolve({ messageId: linear[12] })).toStrictEqual({ endId: linear[12], index: 12 });
+        });
     });
 });
 
