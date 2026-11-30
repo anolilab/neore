@@ -17,9 +17,10 @@
  *   that arrives after the switch is on the path without another write.
  *
  * Pure functions only. Requests are served by the incremental walk in
- * `branch-rows.ts`; `buildBranchTree` here is the whole-thread form, for a fork
- * and for a stored leaf that no longer exists. Both must agree on the parent
- * rule above.
+ * `branch-rows.ts`; `buildBranchTree` here is the whole-thread form, for a
+ * stored leaf that no longer exists (a copy's `resolveLeafRowBounded` is its
+ * bounded twin, pinned against `resolveActivePath`). Both must agree on the
+ * parent rule above.
  */
 
 /** Stored in `parentMessageId` for a top-level sibling: an edit of the first prompt. */

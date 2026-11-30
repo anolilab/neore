@@ -51,14 +51,14 @@
   set, message lists, agent context (`fetchRecentAndSearchMessages`) and forks
   (`cloneMessageBatch`) follow only the active path. Reads WALK it
   (storage-order range reads plus the `by_threadId_parentMessageId` index),
-  costing about the page size; only a fork or a deleted leaf loads the whole
-  tree (`buildBranchTree` — which must keep the walk's parent rule; the walk is
-  what `branch-rows.test.ts` pins). `cloneThread` pages a branched source's path once (`forkPathSlice`) and hands each batch its slice (`pathMessageIds`). A fork (`branchThread`) takes the clicked
+  costing about the page size; only a deleted leaf loads the whole tree for the
+  other readers (`buildBranchTree` — which must keep the walk's parent rule; the walk is
+  what `branch-rows.test.ts` pins). A fork never does: `resolveLeafRowBounded` finds a gone leaf from the top in at most `LEAF_DESCENT_MAX_STEPS` steps, `resolveForkEnd` reads 25 pages of 200, past either a typed `PAYLOAD_TOO_LARGE`. `cloneThread` pages a branched source's path once (`forkPathSlice`) and hands each batch its slice (`pathMessageIds`). A fork (`branchThread`) takes the clicked
   message's id and resolves it along the active path (`resolveForkEnd`), never
   a raw row index, which would count off-path siblings; with neither id nor
   index it forks the whole active path (the thread-level "Create branch"). The stored
   `threadRelationships.branchPoint` is a DISPLAY index on that path; readers
-  cut through `getForkContextIds`, the same helper. That relies on
+  cut through `getForkContextIds` (the same `forkEnd` rule). That relies on
   `addMessagesHandler` advancing the stored leaf when a row lands directly
   under it — a writer that bypasses it (messenger's direct insert) leaves the
   leaf stale, which is still correct but costs a longer descent. Sibling replies to one prompt SHARE its `order` — so anything that

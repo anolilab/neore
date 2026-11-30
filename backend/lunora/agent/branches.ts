@@ -7,7 +7,20 @@ import { authMutation, rateLimit } from "../lib/crpc";
 import { throwBadRequest, throwForbidden, throwThreadNotFound } from "../lib/error-helpers";
 import { regenerateParentOf, syncActiveAgent } from "./agent-switch";
 import { agentSwitchOf } from "./agent-switch-logic";
-import { childrenOf, contextPathIds, descendFrom, getThreadRow, loadActivePath, parentOf, resolveLeafRow, walkPath } from "./branch-rows";
+import {
+    childrenOf,
+    contextPathIds,
+    descendFrom,
+    getThreadRow,
+    isPathTooLong,
+    loadActivePath,
+    parentOf,
+    pathTooLongError,
+    resolveLeafRow,
+    rowsBefore,
+    resolveLeafRowBounded,
+    walkPath,
+} from "./branch-rows";
 import type { MessageBranch } from "./branch-tree";
 import { BRANCH_ROOT, forkEnd, groupPathRows, messageRowsOf } from "./branch-tree";
 import { endActiveGoals } from "../chat/goals/rows";
@@ -35,6 +48,10 @@ const SETTLED_SCAN_PAGE = 200;
 
 /** The most pages one `lastSettledMessageId` call reads (5000 rows): the total work of the scan is bounded, not only each page. */
 const SETTLED_SCAN_MAX_PAGES = 25;
+
+/** The rows `resolveForkEnd` reads at a time, and the most pages it reads (5000 rows, as the settled scan): its work is bounded, not only each page. */
+const FORK_END_PAGE = SETTLED_SCAN_PAGE;
+const FORK_END_MAX_PAGES = SETTLED_SCAN_MAX_PAGES;
 
 const BRANCH_CURSOR_PREFIX = "branch:";
 
@@ -235,19 +252,77 @@ const loadForkPath = async (
 };
 
 /**
+ * Where a fork ends, read a bounded number of rows at a time: the path newest first, `pageSize` rows a page and at most `maxPages`
+ * pages, keeping only the three fields `forkEnd` reads between pages. A path past that ceiling throws `pathTooLongError` — never a
+ * `null`, which reads as "the target is not on the path". The display position is counted from the top, so the walk goes there.
+ */
+const forkEndOnActivePath = async (
+    context: QueryContext,
+    args: { index?: number; maxPages?: number; messageId?: string; pageSize?: number; threadId: Id<"threads"> },
+): Promise<{ endId: Id<"messages">; index: number } | null> => {
+    const thread = await context.db.get("threads", args.threadId);
+
+    if (!thread) {
+        return null;
+    }
+
+    const { activeLeafMessageId } = thread;
+    const pageSize = Math.max(Math.floor(args.pageSize ?? FORK_END_PAGE), 1);
+    let from = activeLeafMessageId ? await resolveLeafRowBounded(context, args.threadId, activeLeafMessageId) : await getMaxMessage(context, args.threadId);
+    const newestFirst: { _id: string; order: number; role?: string }[] = [];
+    let pages = 0;
+
+    while (from !== null) {
+        if (pages >= (args.maxPages ?? FORK_END_MAX_PAGES)) {
+            throw pathTooLongError();
+        }
+
+        pages += 1;
+
+        // A thread that never branched is read in storage order, every row, parents ignored: as `loadActivePath` reads it for the readers
+        // that cut at the same row (`getForkContextIds`), a retry's explicit parent included. A branched one follows its parent links.
+        let page: { next: Doc<"messages"> | null; rows: Doc<"messages">[] };
+
+        if (activeLeafMessageId) {
+            page = await walkPath(context, args.threadId, from, { limit: pageSize });
+        } else {
+            const earlier = await rowsBefore(context, args.threadId, from, pageSize);
+
+            page = { next: earlier[pageSize - 1] ?? null, rows: [from, ...earlier.slice(0, pageSize - 1)] };
+        }
+
+        const { next, rows } = page;
+
+        for (const row of rows) {
+            newestFirst.push({ _id: row._id as string, order: row.order, role: (row.message as { role?: string } | undefined)?.role });
+        }
+
+        from = next;
+    }
+
+    let target: { index: number } | { messageId: string } | undefined;
+
+    if (args.messageId !== undefined) {
+        target = { messageId: args.messageId };
+    } else if (args.index !== undefined) {
+        target = { index: args.index };
+    }
+
+    const end = forkEnd(newestFirst.toReversed(), target);
+
+    return end ? { endId: end.endId as Id<"messages">, index: end.index } : null;
+};
+
+/**
  * Where a fork ends (`branchThread`): the last row it copies, and the display
  * position to record as `branchPoint`. `null` when the target is not on the
- * path or the thread is empty.
+ * path or the thread is empty. Reads at most `FORK_END_PAGE * FORK_END_MAX_PAGES` rows.
  */
 export const resolveForkEnd = internalQuery
-    .input(vForkTarget)
+    // `pageSize` and `maxPages` are the read's bounds; the defaults are the constants above, and a test passes smaller ones.
+    .input({ ...vForkTarget, maxPages: v.optional(v.number()), pageSize: v.optional(v.number()) })
     .output(v.union(v.null(), v.object({ endId: v.id("messages"), index: v.number() })))
-    .query(async ({ args, ctx }) => {
-        const { index, rows } = await loadForkPath(ctx, args);
-        const last = rows.at(-1);
-
-        return last ? { endId: last._id, index } : null;
-    });
+    .query(async ({ args, ctx }) => await forkEndOnActivePath(ctx, args));
 
 /**
  * One page of the displayed path a branched thread is copied along, newest first: from `fromMessageId` (the path's end, the displayed
@@ -260,6 +335,8 @@ export const forkPathSlice = internalQuery
     .input({
         fromMessageId: v.optional(v.id("messages")),
         limit: v.number(),
+        // The most steps a thread whose stored leaf is gone is walked from the top (`resolveLeafRowBounded`); a test passes a small one.
+        maxLeafSteps: v.optional(v.number()),
         threadId: v.id("threads"),
         upToAndIncludingMessageId: v.optional(v.id("messages")),
     })
@@ -273,7 +350,8 @@ export const forkPathSlice = internalQuery
         if (args.fromMessageId) {
             start = await getThreadRow(ctx, args.threadId, args.fromMessageId);
         } else if (leafId) {
-            start = await resolveLeafRow(ctx, args.threadId, leafId);
+            // A stored leaf that is gone is found by a bounded walk from the top, never by loading the thread with its inactive branches.
+            start = await resolveLeafRowBounded(ctx, args.threadId, leafId, args.maxLeafSteps);
         }
 
         if (!start) {
@@ -311,9 +389,20 @@ export const lastSettledMessageId = internalQuery
             return null;
         }
 
-        const leaf = thread.activeLeafMessageId
-            ? await resolveLeafRow(ctx, args.threadId, thread.activeLeafMessageId)
-            : await getMaxMessage(ctx, args.threadId);
+        let leaf: Doc<"messages"> | null;
+
+        try {
+            leaf = thread.activeLeafMessageId
+                ? await resolveLeafRowBounded(ctx, args.threadId, thread.activeLeafMessageId)
+                : await getMaxMessage(ctx, args.threadId);
+        } catch (error) {
+            // A path too long to find the leaf of is as unknown as one too long to scan: no fork end.
+            if (isPathTooLong(error)) {
+                return null;
+            }
+
+            throw error;
+        }
 
         // Newest first, one bounded page at a time: only the ids below are kept between pages, never the rows.
         // A call is answered by a settled result anywhere on the path: an approved call's result is stored after it, in a message
