@@ -53,7 +53,7 @@
   (storage-order range reads plus the `by_threadId_parentMessageId` index),
   costing about the page size; only a fork or a deleted leaf loads the whole
   tree (`buildBranchTree` — which must keep the walk's parent rule; the walk is
-  what `branch-rows.test.ts` pins). A fork (`branchThread`) takes the clicked
+  what `branch-rows.test.ts` pins). `cloneThread` pages a branched source's path once (`forkPathSlice`) and hands each batch its slice (`pathMessageIds`). A fork (`branchThread`) takes the clicked
   message's id and resolves it along the active path (`resolveForkEnd`), never
   a raw row index, which would count off-path siblings; with neither id nor
   index it forks the whole active path (the thread-level "Create branch"). The stored

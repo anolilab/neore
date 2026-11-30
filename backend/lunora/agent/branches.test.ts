@@ -5,14 +5,27 @@
  * without colliding on `(order, stepOrder)` with the sibling branch.
  */
 import { lunoraTest } from "@lunora/testing";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { StatementSync } from "node:sqlite";
+import { DatabaseSync } from "node:sqlite";
+
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { registeredApi, registerModule } from "../../test/registered-api";
 
 import { findPendingApprovalOnLatestTurn } from "../chat/lib/tool-approval-claim";
 import schema from "../schema";
 import type { BranchTree } from "./branch-tree";
 import { buildBranchTree, continuationOrder, resolveActivePath } from "./branch-tree";
-import { editAssistantReplyHandler, getForkContextIds, listActivePathPage, resolveForkEnd, saveEditedSiblingHandler } from "./branches";
-import { addMessagesHandler, cloneMessageBatch, getMaxMessage } from "./messages";
+import { editAssistantReplyHandler, forkPathSlice, getForkContextIds, listActivePathPage, resolveForkEnd, saveEditedSiblingHandler } from "./branches";
+import { addMessagesHandler, cloneMessageBatch, cloneThread, getMaxMessage } from "./messages";
+
+const { registry } = vi.hoisted(() => {
+    return { registry: new Map<string, unknown>() };
+});
+
+// `cloneThread` reaches the path query and the batch mutation through `internal`.
+vi.mock("../_generated/api", async (importOriginal) => registeredApi(await importOriginal(), registry));
+vi.mock("../_generated/internal", async (importOriginal) => registeredApi(await importOriginal(), registry));
 
 type Harness = ReturnType<typeof lunoraTest>;
 
@@ -46,6 +59,11 @@ const branchInfo = (tree: BranchTree, id: string) => {
 
     return siblingIds.length < 2 ? undefined : { count: siblingIds.length, index: siblingIds.indexOf(id), siblingIds };
 };
+
+beforeAll(async () => {
+    registerModule(registry, "agent_branches", await import("./branches"));
+    registerModule(registry, "agent_messages", await import("./messages"));
+});
 
 beforeEach(async () => {
     harness = lunoraTest(schema as never);
@@ -230,6 +248,170 @@ describe("forking a branched thread", () => {
 
     it("refuses a sibling that is not on the displayed path", async () => {
         await expect(forkEndOf({ messageId: ids.aOld as string })).resolves.toBeUndefined();
+    });
+});
+
+describe("copying a branched thread with many inactive branches", () => {
+    const INACTIVE = 150;
+
+    /** Rows past the displayed path, each a sibling reply to u1: a copy must never read them to learn which rows it copies. */
+    const addInactiveBranches = async () => {
+        await harness.run(async (ctx: any) => {
+            await ctx.db.patch("messages", ids.u2, { parentMessageId: ids.aNew });
+            await ctx.db.patch("threads", threadId, { activeLeafMessageId: ids.a2 });
+
+            for (let index = 0; index < INACTIVE; index += 1) {
+                await ctx.db.insert("messages", {
+                    message: assistantText(`abandoned ${index}`),
+                    order: 2,
+                    parentMessageId: ids.u1,
+                    status: "success",
+                    stepOrder: index,
+                    threadId,
+                    tool: false,
+                    userId: OWNER,
+                });
+            }
+        });
+    };
+
+    /** Runs `work` and counts the `messages` rows the database handed back meanwhile (statement results, so a full `collect()` shows). */
+    const countingMessageRows = async <T>(work: () => Promise<T>): Promise<{ read: number; result: T }> => {
+        let read = 0;
+        const { prepare } = DatabaseSync.prototype;
+        const spy = vi.spyOn(DatabaseSync.prototype, "prepare").mockImplementation(function countingPrepare(this: DatabaseSync, sql: string) {
+            const statement = prepare.call(this, sql);
+
+            if (!sql.includes('FROM "messages"')) {
+                return statement;
+            }
+
+            const { all } = statement;
+
+            statement.all = function countingAll(this: StatementSync, ...parameters: never[]) {
+                const found = (all as (...args: unknown[]) => unknown[]).apply(this, parameters);
+
+                read += found.length;
+
+                return found;
+            } as unknown as typeof statement.all;
+
+            return statement;
+        });
+
+        try {
+            const result = await work();
+
+            return { read, result };
+        } finally {
+            spy.mockRestore();
+        }
+    };
+
+    const newThread = async () => await harness.run(async (ctx: any) => await ctx.db.insert("threads", { status: "active", title: "Copy", userId: OWNER }));
+
+    const copiedTexts = async (target: string) =>
+        await harness.run(async (ctx: any) => {
+            const rows = await ctx.db
+                .query("messages")
+                .withIndex("by_threadId_order_stepOrder", (q: any) => q.eq("threadId", target))
+                .collect();
+
+            return rows.map((row: any) => {
+                return { order: row.order, text: typeof row.message.content === "string" ? row.message.content : row.message.content[0].text };
+            });
+        });
+
+    it("copies the displayed path only, in the same order, through the whole-copy action", async () => {
+        await addInactiveBranches();
+
+        const target = await newThread();
+        const copied = await harness.action(
+            async (ctx: any) => await ctx.runAction(cloneThread, { batchSize: 2, sourceThreadId: threadId, statuses: ["success"], targetThreadId: target }),
+        );
+
+        expect(copied).toBe(4);
+        expect(await copiedTexts(target)).toStrictEqual([
+            { order: 0, text: "delete my file" },
+            { order: 0, text: "done differently" },
+            { order: 1, text: "thanks" },
+            { order: 1, text: "you're welcome" },
+        ]);
+    });
+
+    it("resolves the path in pages, and a batch handed its slice reads that slice and none of the inactive rows", async () => {
+        await addInactiveBranches();
+
+        const first: any = await harness.run(async (ctx: any) => await ctx.runQuery(forkPathSlice, { limit: 3, threadId }));
+
+        expect(first.branched).toBe(true);
+        expect(first.ids).toStrictEqual([ids.a2, ids.u2, ids.aNew]);
+        expect(first.next).toBe(ids.u1);
+
+        const rest: any = await harness.run(async (ctx: any) => await ctx.runQuery(forkPathSlice, { fromMessageId: first.next, limit: 3, threadId }));
+
+        expect(rest).toStrictEqual({ branched: true, ids: [ids.u1], next: null });
+
+        const target = await newThread();
+        const { read } = await countingMessageRows(
+            async () =>
+                await harness.run(
+                    async (ctx: any) =>
+                        await ctx.runMutation(cloneMessageBatch, {
+                            paginationOpts: { cursor: null, numItems: 3 },
+                            pathMessageIds: first.ids,
+                            sourceThreadId: threadId,
+                            statuses: ["success"],
+                            targetThreadId: target,
+                        }),
+                ),
+        );
+
+        expect(await copiedTexts(target)).toStrictEqual([
+            { order: 0, text: "done differently" },
+            { order: 1, text: "thanks" },
+            { order: 1, text: "you're welcome" },
+        ]);
+        // The slice itself and the copy's own checks: nothing close to the 150 abandoned rows.
+        expect(read).toBeGreaterThan(0);
+        expect(read).toBeLessThan(INACTIVE / 5);
+    });
+
+    it("sees every row of the thread to a full read, which is the cost a batch must not pay", async () => {
+        await addInactiveBranches();
+
+        const { read } = await countingMessageRows(
+            async () =>
+                await harness.run(
+                    async (ctx: any) =>
+                        await ctx.db
+                            .query("messages")
+                            .withIndex("by_threadId_order_stepOrder", (q: any) => q.eq("threadId", threadId))
+                            .collect(),
+                ),
+        );
+
+        // Calibration of the counter used below.
+        expect(read).toBeGreaterThanOrEqual(INACTIVE);
+    });
+
+    it("still places a cursor page of a branched thread on the displayed path, with no slice handed", async () => {
+        await addInactiveBranches();
+
+        const target = await newThread();
+        const result: any = await harness.run(
+            async (ctx: any) =>
+                await ctx.runMutation(cloneMessageBatch, {
+                    paginationOpts: { cursor: null, numItems: 2 },
+                    sourceThreadId: threadId,
+                    statuses: ["success"],
+                    targetThreadId: target,
+                }),
+        );
+
+        expect(result.numCopied).toBe(2);
+        // The newest two rows by storage order are inactive siblings, so nothing of this page is on the path.
+        expect(await copiedTexts(target)).toStrictEqual([]);
     });
 });
 

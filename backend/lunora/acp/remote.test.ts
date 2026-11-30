@@ -642,6 +642,46 @@ describe("forkHostThread", () => {
         }
     };
 
+    it("forks a branched chat along its displayed path, with the abandoned replies left behind", async () => {
+        const { threadId } = await started();
+        const ids: string[] = [];
+
+        // u0 → a1 → u2 → a3 is the displayed path; 120 sibling replies to u0 were abandoned.
+        await run(async (ctx) => {
+            const add = async (content: string, role: string, order: number, stepOrder: number, extra: Row = {}) =>
+                await ctx.db.insert("messages", {
+                    message: { content, role },
+                    order,
+                    status: "success",
+                    stepOrder,
+                    threadId,
+                    tool: false,
+                    userId: ownerId,
+                    ...extra,
+                });
+
+            ids.push(
+                await add("question", "user", 0, 0),
+                await add("answer", "assistant", 1, 0),
+                await add("follow up", "user", 2, 0),
+                await add("final", "assistant", 3, 0),
+            );
+
+            for (let index = 0; index < 120; index += 1) {
+                await add(`abandoned ${index}`, "assistant", 1, index + 1, { parentMessageId: ids[0] });
+            }
+
+            // The follow-up names its parent: by storage order it would hang under the last abandoned reply.
+            await ctx.db.patch("messages", ids[2] as never, { parentMessageId: ids[1] });
+            await ctx.db.patch("threads", threadId, { activeLeafMessageId: ids[3] });
+        });
+
+        const result = (await fork(threadId)) as { started: boolean; threadId: string };
+
+        expect(result.started).toBe(true);
+        expect(await textOf(result.threadId)).toEqual(["question", "answer", "follow up", "final"]);
+    });
+
     it("copies the source chat's settled messages into the new chat, in order", async () => {
         const { threadId } = await started();
 
@@ -834,21 +874,58 @@ describe("forkHostThread", () => {
                         throw new Error("copy failed");
                     }
 
-                    // The real copy, batch by batch as `cloneThread` does it.
-                    let cursor: string | null = null;
+                    // The real copy, as `cloneThread` does it: a branched source's path is paged once and copied in slices, any other by cursor.
                     let copied = 0;
-
-                    for (let guard = 0; guard < 5; guard += 1) {
-                        const batch: { continueCursor: null | string; isDone: boolean; numCopied: number } = await run(
+                    const slicePage = async (fromMessageId?: string) =>
+                        (await run(
                             async (inner) =>
-                                await inner.runMutation(agentMessages.cloneMessageBatch, { ...args, paginationOpts: { cursor, numItems: 50 } } as never),
-                        );
+                                await inner.runQuery(agentBranches.forkPathSlice, {
+                                    fromMessageId,
+                                    limit: 50,
+                                    threadId: args.sourceThreadId,
+                                    upToAndIncludingMessageId: args.upToAndIncludingMessageId,
+                                } as never),
+                        )) as { branched?: boolean; ids: string[]; next: null | string };
+                    const first = await slicePage();
 
-                        copied += batch.numCopied;
-                        cursor = batch.continueCursor;
+                    if (first.branched) {
+                        const pathIds = [...first.ids];
 
-                        if (batch.isDone) {
-                            break;
+                        for (let { next } = first; next !== null;) {
+                            const page = await slicePage(next);
+
+                            pathIds.push(...page.ids);
+                            ({ next } = page);
+                        }
+
+                        for (let at = 0; at < pathIds.length; at += 50) {
+                            const slice = pathIds.slice(at, at + 50);
+                            const batch: { numCopied: number } = await run(
+                                async (inner) =>
+                                    await inner.runMutation(agentMessages.cloneMessageBatch, {
+                                        ...args,
+                                        paginationOpts: { cursor: null, numItems: slice.length },
+                                        pathMessageIds: slice,
+                                    } as never),
+                            );
+
+                            copied += batch.numCopied;
+                        }
+                    } else {
+                        let cursor: string | null = null;
+
+                        for (let guard = 0; guard < 5; guard += 1) {
+                            const batch: { continueCursor: null | string; isDone: boolean; numCopied: number } = await run(
+                                async (inner) =>
+                                    await inner.runMutation(agentMessages.cloneMessageBatch, { ...args, paginationOpts: { cursor, numItems: 50 } } as never),
+                            );
+
+                            copied += batch.numCopied;
+                            cursor = batch.continueCursor;
+
+                            if (batch.isDone) {
+                                break;
+                            }
                         }
                     }
 
