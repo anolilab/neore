@@ -179,7 +179,7 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
         const historyRef = useRef(createHistoryManager());
         const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
         // An edit made after the document loaded and not saved yet. The events of a load (the first one, or an undo or redo reloading
-        // the canvas) do not count, and no flush runs while one is under way: it would write a half-loaded canvas over the document.
+        // the canvas) do not count, and the canvas is not exported while one is under way: it would write a half-loaded canvas over the document.
         const loadedRef = useRef(false);
         const unsavedEditRef = useRef(false);
         // The canvas as it was when an undo or redo began reloading it with an edit pending, for an unmount that comes mid-reload.
