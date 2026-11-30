@@ -66,6 +66,10 @@ describe("sendHostMessage", () => {
             error: "session_starting",
             ok: false,
         });
+        await expect(sendHostMessage(INPUT, { fetch: answering(409, { error: "fork_pending" }) as never })).resolves.toEqual({
+            error: "fork_pending",
+            ok: false,
+        });
         await expect(sendHostMessage(INPUT, { fetch: answering(403, { error: "not_allowed" }) as never })).resolves.toEqual({
             error: "not_allowed",
             ok: false,

@@ -2109,6 +2109,10 @@ msgstr "Un fichier que seul son propriétaire peut lire (aucun trousseau disponi
 msgid "A file read when needed needs a line saying when to read it."
 msgstr "Un fichier lu au besoin doit avoir une ligne indiquant quand le lire."
 
+#: src/features/chat/host/host-send-errors.ts:13
+msgid "A fork of this chat is still opening. Try again in a moment."
+msgstr "Un fork de ce chat est encore en cours d’ouverture. Réessayez dans un instant."
+
 #: src/features/skills/components/skill-import-dialog.tsx:203
 msgid "A GitHub link to a skill folder or its SKILL.md, a skills.sh link, or an npx skills add command. Only the SKILL.md is imported; scripts and other files in the skill are not."
 msgstr "Un lien GitHub vers un dossier de compétence ou son SKILL.md, un lien skills.sh ou une commande npx skills add. Seul le SKILL.md est importé ; les scripts et autres fichiers de la compétence ne le sont pas."

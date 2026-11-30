@@ -2109,6 +2109,10 @@ msgstr "所有者だけが読めるファイル（キーチェーンは利用で
 msgid "A file read when needed needs a line saying when to read it."
 msgstr "必要なときに読むファイルには、いつ読むかを示す 1 行が必要です。"
 
+#: src/features/chat/host/host-send-errors.ts:13
+msgid "A fork of this chat is still opening. Try again in a moment."
+msgstr "このチャットのフォークはまだ開いている途中です。しばらくしてからもう一度お試しください。"
+
 #: src/features/skills/components/skill-import-dialog.tsx:203
 msgid "A GitHub link to a skill folder or its SKILL.md, a skills.sh link, or an npx skills add command. Only the SKILL.md is imported; scripts and other files in the skill are not."
 msgstr "スキルフォルダまたはその SKILL.md への GitHub リンク、skills.sh のリンク、または npx skills add コマンド。インポートされるのは SKILL.md のみで、スキル内のスクリプトやその他のファイルはインポートされません。"

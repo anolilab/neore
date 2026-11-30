@@ -2109,6 +2109,10 @@ msgstr "仅所有者可读取的文件（无可用的钥匙串）"
 msgid "A file read when needed needs a line saying when to read it."
 msgstr "按需读取的文件需要一行说明何时读取它。"
 
+#: src/features/chat/host/host-send-errors.ts:13
+msgid "A fork of this chat is still opening. Try again in a moment."
+msgstr "此聊天的分叉仍在打开中。请稍后重试。"
+
 #: src/features/skills/components/skill-import-dialog.tsx:203
 msgid "A GitHub link to a skill folder or its SKILL.md, a skills.sh link, or an npx skills add command. Only the SKILL.md is imported; scripts and other files in the skill are not."
 msgstr "指向技能文件夹或其 SKILL.md 的 GitHub 链接、skills.sh 链接，或 npx skills add 命令。仅导入 SKILL.md；技能中的脚本和其他文件不会导入。"
