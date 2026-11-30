@@ -162,6 +162,15 @@ const ToolButton: FC<{
 // Component
 // ---------------------------------------------------------------------------
 
+/** The canvas as it is saved. Null when it cannot be read (a tainted canvas throws on export), so an unmount can go on. */
+const snapshotCanvas = (canvas: Canvas): { json: Record<string, unknown>; preview: string } | null => {
+    try {
+        return { json: canvas.toJSON() as Record<string, unknown>, preview: canvas.toDataURL({ format: "png", multiplier: 0.5 }) };
+    } catch {
+        return null;
+    }
+};
+
 const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
     ({ backgroundColor = "#ffffff", canvasJson, darkMode = false, height, onDirty, onSave, readOnly = false, width }) => {
         const { t } = useLingui();
@@ -169,6 +178,10 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
         const fabricRef = useRef<Canvas | null>(null);
         const historyRef = useRef(createHistoryManager());
         const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+        // An edit made after the document loaded and not saved yet. The events of the load itself do not count: a flush on unmount
+        // would write the half-loaded canvas over the document.
+        const loadedRef = useRef(false);
+        const unsavedEditRef = useRef(false);
         const [activeTool, setActiveTool] = useState<DesignTool>("select");
         const [canUndo, setCanUndo] = useState(false);
         const [canRedo, setCanRedo] = useState(false);
@@ -198,6 +211,8 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
             }
 
             saveTimerRef.current = setTimeout(() => {
+                unsavedEditRef.current = false;
+
                 const canvas = fabricRef.current;
                 const save = onSaveRef.current;
 
@@ -225,6 +240,7 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
                 historyRef.current.setIgnore(false);
                 // Save initial state for undo baseline
                 historyRef.current.push(JSON.stringify(canvas.toJSON()));
+                loadedRef.current = true;
                 setCanvasReady(true);
             };
 
@@ -254,6 +270,7 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
                 } else {
                     // Save initial blank state
                     historyRef.current.push(JSON.stringify(canvas.toJSON()));
+                    loadedRef.current = true;
                     setCanvasReady(true);
                 }
 
@@ -269,6 +286,7 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
                     setCanUndo(historyRef.current.canUndo);
                     setCanRedo(historyRef.current.canRedo);
                     onDirtyRef.current?.();
+                    unsavedEditRef.current = loadedRef.current;
                     scheduleSave();
                 };
 
@@ -286,6 +304,20 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
                     clearTimeout(saveTimerRef.current);
                 }
 
+                // An edit still waiting for the debounce is saved now, not dropped: the canvas is going away (another document
+                // opened, say). `onSaveRef` still holds the save of this document, as the editor is replaced, not re-pointed.
+                const canvas = fabricRef.current;
+                const save = onSaveRef.current;
+
+                if (unsavedEditRef.current && canvas && save) {
+                    const snapshot = snapshotCanvas(canvas);
+
+                    if (snapshot) {
+                        save(snapshot.json, snapshot.preview);
+                    }
+                }
+
+                unsavedEditRef.current = false;
                 fabricRef.current?.dispose();
                 fabricRef.current = null;
             };

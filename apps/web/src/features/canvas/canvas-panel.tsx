@@ -870,6 +870,7 @@ const CanvasPanel: FC<CanvasPanelProps> = memo(({ className }) => {
                         document={document}
                         editMode={isEditable ? canvasEditMode : "preview"}
                         isStreaming={isStreaming}
+                        key={document._id}
                         onCodeSave={handleCodeSave}
                         onDesignSave={handleDesignSave}
                         onImageSave={handleImageSave}
