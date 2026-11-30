@@ -151,13 +151,13 @@ describe("a start that forks a session", () => {
 
 describe("a fork whose source session is on this computer", () => {
     /** Opens the source (the agent's saved session `s-new`, loaded) and then a fork of it, once `before` has run on the source. */
-    const forkOfSource = async (before: (sourceId: string) => Promise<void>): Promise<HostSessionInfo | undefined> => {
+    const forkOfSource = async (before: (sourceId: string) => Promise<void>, watching: SessionObserver = observer): Promise<HostSessionInfo | undefined> => {
         manager = new AcpManager({
             appVersion: "9.9.9",
             hostInfo: () => {
                 return { folderId: "f1", folderLabel: "neore" };
             },
-            observer,
+            observer: watching,
             onChange: () => {},
             plan: (_key, folder) => scratch.plan({ FAKE_AGENT_SESSIONS: "load,fork", FAKE_AGENT_SLOW_MS: "4000" }, folder),
             spawn: spawnAgent,
@@ -188,6 +188,33 @@ describe("a fork whose source session is on this computer", () => {
 
         expect(methods()).not.toContain("session/fork");
         expect(info).toMatchObject({ fork: { forked: false, reason: "fork_failed" }, nativeSessionId: "fake-session-1" });
+    });
+
+    it("asks the agent for no fork while a prompt typed here waits for the fork-hold answer, and the prompt still goes", async () => {
+        let answerHold: (() => void) | undefined;
+        const holding: SessionObserver = {
+            ...observer,
+            forkHold: async () => {
+                // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this package's `lib` has no `Promise.withResolvers`
+                await new Promise<void>((resolve) => {
+                    answerHold = resolve;
+                });
+
+                return "clear";
+            },
+        };
+        let sending: Promise<unknown> | undefined;
+
+        // The prompt is waiting on the backend, and the source looks idle: the fork must not take it as free.
+        const info = await forkOfSource(async (sourceId) => {
+            sending = manager.sendLocal(sourceId, "typed");
+        }, holding);
+
+        expect(methods()).not.toContain("session/fork");
+        expect(info).toMatchObject({ fork: { forked: false, reason: "fork_failed" }, nativeSessionId: "fake-session-1" });
+
+        answerHold?.();
+        await expect(sending).resolves.toMatchObject({ status: "started" });
     });
 });
 
