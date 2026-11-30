@@ -9,7 +9,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { registeredApi, registerModule } from "../../test/registered-api";
 import schema from "../schema";
 import { captureLearnedProcedure, claimLearnedCapture } from "./learned-capture";
-import { MIN_TOOL_STEPS } from "./learned-capture-logic";
+import { learnedCaptureArgsOf, MAX_TYPED_CHARS, MIN_TOOL_STEPS } from "./learned-capture-logic";
 
 /** The day's drafts, as `skills/learnedDraft` in `lib/rate-limiter.ts` allows them. */
 const DRAFTS_PER_DAY = 5;
@@ -111,6 +111,24 @@ const capture = async (args: Record<string, unknown>) => await harness.action(as
 const procedures = async (): Promise<any[]> => await run(async (ctx) => await ctx.db.query("learnedSkills").collect());
 
 describe("the capture claim", () => {
+    it("takes what a finished reply schedules (`learnedCaptureArgsOf`), a long typed text and a full run included", async () => {
+        const { promptMessageId, threadId } = await seed();
+        const args = learnedCaptureArgsOf({
+            prompt: "Release the web app",
+            promptMessageId,
+            quotablePrompt: "Release the web app, then tag it ".repeat(400),
+            savedMessages: Array.from({ length: 40 }, (_, index) => {
+                return { message: { content: [{ output: { type: "text", value: String(index) }, toolName: "webSearch", type: "tool-result" }] } };
+            }),
+            steered: [],
+            threadId,
+            userId: OWNER,
+        });
+
+        expect(args?.typed).toHaveLength(MAX_TYPED_CHARS);
+        await expect(claim(args!)).resolves.toBe("claimed");
+    });
+
     it("is taken once per prompt, so a redelivery or a continuation drafts nothing more", async () => {
         const args = await seed();
 

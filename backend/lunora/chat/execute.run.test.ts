@@ -79,11 +79,20 @@ vi.mock("../usage/schedule", async (importOriginal) => {
     return { ...original, scheduleReplyUsage: vi.fn(original.scheduleReplyUsage) };
 });
 
+// Passed through; watched for the capture job's input a finished reply builds from its saved rows.
+vi.mock("../skills/learned-capture-logic", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("../skills/learned-capture-logic")>();
+
+    return { ...actual, learnedCaptureArgsOf: vi.fn(actual.learnedCaptureArgsOf) };
+});
+
 vi.mock("./lib/agent-run", async (importOriginal) => {
     const actual = await importOriginal<typeof import("./lib/agent-run")>();
 
     return {
         ...actual,
+        // Passed through; watched for what a finished reply schedules.
+        afterRun: vi.fn(actual.afterRun),
         // Passed through; watched for the snapshot a pause would record.
         finishRun: vi.fn(actual.finishRun),
         loadRunContext: vi.fn(async () => {
@@ -178,7 +187,9 @@ vi.mock("./lib/get-agent", () => {
 const { scheduleReplyUsage } = await import("../usage/schedule");
 const { runGroupTurn } = await import("./group/run");
 const { runStreamingAgent } = await import("./execute");
-const { finishRun, loadRunContext } = await import("./lib/agent-run");
+const { afterRun, finishRun, loadRunContext } = await import("./lib/agent-run");
+const { learnedCaptureArgsOf } = await import("../skills/learned-capture-logic");
+const { claimLearnedCapture } = await import("../skills/learned-capture");
 const { stopActiveForThread } = await import("./streaming/persistent/library");
 
 type Harness = ReturnType<typeof lunoraTest>;
@@ -934,5 +945,98 @@ describe("runStreamingAgent: an Auto thread", () => {
         await run({ model: MODEL, skill: { rawArgs: "the thread", slug: "summarise" }, userPrompt: "/summarise the thread" });
 
         expect(autoState.requests).toBe(0);
+    });
+});
+
+describe("runStreamingAgent: the learned-procedure capture", () => {
+    const withLearnedSkills = (memoryEnabled = false) => {
+        vi.mocked(loadRunContext).mockResolvedValueOnce({
+            botId: undefined,
+            contextParts: [],
+            contextPartsWithoutInstructions: [],
+            knowledgeSources: [],
+            memoryEnabled,
+            prefs: { language: undefined, learnedSkillsEnabled: true, location: undefined, personalization: undefined, timezone: "Europe/Berlin" },
+            projectInstructions: [],
+            researchDepth: "balanced",
+            retrievedMemories: [],
+            systemContext: ["instructions"],
+            threadSettings: { projectId: "project-a" },
+            untrustedContext: false,
+            userProviderKeys: undefined,
+        } as never);
+    };
+
+    it("is offered with the run's project for a reply that ended", async () => {
+        withLearnedSkills();
+
+        await run();
+
+        expect(vi.mocked(afterRun).mock.calls.at(-1)?.[1]).toMatchObject({ learnedSkills: true, projectId: "project-a" });
+    });
+
+    it("is not offered for a reply paused on an approval: its continuation carries no prompt to claim", async () => {
+        withLearnedSkills();
+
+        const finish = vi.mocked(finishRun).getMockImplementation()!;
+
+        vi.mocked(finishRun).mockImplementationOnce(async (...args) => {
+            return { ...(await finish(...args)), paused: true };
+        });
+
+        await run();
+
+        expect(vi.mocked(afterRun).mock.calls.at(-1)?.[1]).toMatchObject({ learnedSkills: false });
+    });
+
+    it("is not offered for a run the repeated-call guard ended: a loop is no procedure", async () => {
+        toolsState.allowTools = true;
+        // The same call with the same answer, again and again: the guard ends the run.
+        toolsState.tools = {
+            probe: { description: "probe", execute: async () => "same", inputSchema: jsonSchema({ properties: {}, type: "object" }) },
+        };
+        modelState.model = scriptedModel([...[1, 2, 3, 4, 5].map((n) => toolCallStep("probe", `c${String(n)}`)), textStep("Done.")]);
+        withLearnedSkills();
+
+        await run();
+
+        expect(vi.mocked(afterRun).mock.calls.at(-1)?.[1]).toMatchObject({ learnedSkills: false });
+    });
+
+    it("builds, from the rows a run of four tool steps saved, a job input the claim takes", async () => {
+        let probes = 0;
+
+        toolsState.allowTools = true;
+        // Each answers something new, so the repeated-call guard does not end the run.
+        toolsState.tools = {
+            probe: {
+                description: "probe",
+                execute: async () => {
+                    probes += 1;
+
+                    return `probed ${String(probes)}`;
+                },
+                inputSchema: jsonSchema({ properties: {}, type: "object" }),
+            },
+        };
+        modelState.model = scriptedModel([...[1, 2, 3, 4].map((n) => toolCallStep("probe", `c${String(n)}`)), textStep("Probed four times.")]);
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("userSettings", { learnedSkillsEnabled: true, memoryEnabled: true, timezone: "UTC", userId: OWNER });
+        });
+        withLearnedSkills(true);
+
+        await run();
+
+        const built = vi.mocked(learnedCaptureArgsOf).mock.results.at(-1)?.value as Record<string, unknown> | null;
+
+        expect(built).toMatchObject({
+            promptMessageId: ids.messageId,
+            steps: Array.from({ length: 4 }, () => {
+                return { kind: "other", ok: true };
+            }),
+            threadId: ids.threadId,
+            typed: "Say hello",
+        });
+        await expect(harness.run(async (ctx: any) => await ctx.runMutation(claimLearnedCapture, built))).resolves.toBe("claimed");
     });
 });

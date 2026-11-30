@@ -1265,6 +1265,7 @@ export const getUserPreferencesQuery = internalQuery
             customInstructions: v.optional(v.string()),
             dictationLanguage: v.optional(v.string()),
             language: v.optional(v.string()),
+            learnedSkillsEnabled: v.boolean(),
             location: v.optional(v.string()),
             memoryEnabled: v.boolean(),
             nickname: v.optional(v.string()),
@@ -1292,6 +1293,7 @@ export const getUserPreferencesQuery = internalQuery
                 customInstructions: userSettings?.customInstructions ?? undefined,
                 dictationLanguage: userSettings?.dictationLanguage ?? undefined,
                 language: userSettings?.language ?? undefined,
+                learnedSkillsEnabled: userSettings?.learnedSkillsEnabled === true, // Opt-in; see skills/learned.ts
                 location: userSettings?.location ?? undefined,
                 memoryEnabled: userSettings?.memoryEnabled ?? false, // Opt-in; see memory/functions.ts#isMemoryEnabled
                 nickname: userSettings?.nickname ?? undefined,
@@ -1311,6 +1313,7 @@ export const getUserPreferencesQuery = internalQuery
                 customInstructions: undefined,
                 dictationLanguage: undefined,
                 language: undefined,
+                learnedSkillsEnabled: false,
                 location: undefined,
                 memoryEnabled: false,
                 nickname: undefined,
