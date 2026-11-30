@@ -161,7 +161,8 @@ export const retrieveRelevantMemories = internalAction
     )
     .action(async ({ args, ctx }) => {
         // 1. Gate check. Beside it, the once-per-shard scope-key backfill is started for an idle shard (throttled, never
-        // rejects, and an action ctx has no `waitUntil`): it adds no round trip ahead of the search.
+        // rejects; awaited, since an action ctx has no `waitUntil`): the first search of a throttle window waits for the slower
+        // of the two, a round trip to the user's shard when the action runs elsewhere.
         const [memoryEnabled] = await Promise.all([
             ctx.runQuery(internal.memory.functions.isMemoryEnabled, {
                 userId: args.userId,

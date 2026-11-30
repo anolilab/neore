@@ -26,6 +26,7 @@ import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
 import { claimFence, claimRow, recordClaimResult } from "../lib/claim-once";
 import { callOnShard } from "../lib/cross-shard";
 import { currentUserShard } from "../lib/shard-context";
+import { SYNC_RETRY } from "../agent/thread-search-triggers";
 import { runAfterOnShard } from "../lib/shard-scheduler";
 import { MAX_LENGTH } from "../lib/validators";
 import { memoryScopeKey, rowScope } from "./retrieve-ranking";
@@ -60,8 +61,9 @@ export const alignVectorScope = async (db: ScopeDb, memory: Pick<Doc<"memories">
         return false;
     }
 
-    // A link naming another dimension's table or no id at all must not stop the walk: it reads as no vector row.
-    const row = await db.get(VECTOR_TABLE, vectorId as Id<"embeddings_1024">).catch(() => null);
+    // An id of another table reads as no row (`db.get` looks in the named table only). A read that throws is a real fault: it
+    // fails the step, which rolls back and resumes from its saved place, so the walk never marks done past a row it could not read.
+    const row = await db.get(VECTOR_TABLE, vectorId as Id<"embeddings_1024">);
 
     if (row === null || row.table !== "memories" || row.userId !== memory.userId || row.memory_scope === key) {
         return false;
@@ -99,7 +101,27 @@ const continueScope = async (ctx: Pick<MutationCtx, "db" | "scheduler">, userId:
     const place: ScopePlace = { chain, leaseUntil: Date.now() + SCOPE_LEASE_MS, ...(cursor !== undefined && { cursor }) };
 
     await recordClaimResult(ctx, SCOPE_CLAIM, userId, claimedAt, JSON.stringify(place));
-    await runAfterOnShard(ctx.scheduler, 0, internal.memory.vector_scope.stepMemoryVectorScope, { chain, ...(cursor !== undefined && { cursor }) }, userId);
+    await runAfterOnShard(
+        ctx.scheduler,
+        0,
+        internal.memory.vector_scope.stepMemoryVectorScope,
+        { chain, ...(cursor !== undefined && { cursor }) },
+        userId,
+        SYNC_RETRY,
+    );
+};
+
+/**
+ * Starts this shard's backfill over from the beginning: its claim is removed, so the filter stays off until a new walk is
+ * done, and a running chain stands down at its next step. For rows that arrive with vectors a walk has not seen (a guest's,
+ * moved in by the account merge), whatever key their copy carries.
+ */
+export const restartMemoryVectorScope = async (ctx: Pick<MutationCtx, "db">, userId: string): Promise<void> => {
+    const claim = await claimRow(ctx, SCOPE_CLAIM, userId);
+
+    if (claim !== null) {
+        await ctx.db.delete("idempotencyClaims", claim._id);
+    }
 };
 
 /**

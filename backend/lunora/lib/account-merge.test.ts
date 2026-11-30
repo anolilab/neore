@@ -76,6 +76,7 @@ import { eraseWaitUntil, isAccountMoving } from "./account-moves";
 import { runInShard } from "./shard-context";
 import { schemaWithShardedTables } from "./test-schema";
 import { mergedGuestTarget, setShardRoute, shardRouteOwner } from "./shard-routes";
+import { isMemoryVectorScopeDone, SCOPE_CLAIM } from "../memory/vector-scope";
 
 /** Runs once, inside the merge's grant moves: a write by the chat's owner that races them. */
 const grantRace = vi.hoisted(() => {
@@ -6436,17 +6437,35 @@ describe("guest merge: memories the account deleted or retired while the merge c
         expect(repeat.imported).toBe(0);
     });
 
-    it("stamps the account's own scope on every memory vector it moves, and no key on another table's vector", async () => {
-        const [keyless, stale, other] = await freshVectorIds(3);
+    /** The account's memory vectors all keyed: the scope-key walk's claim marked done, as a finished walk leaves it. */
+    const markScopeWalkDone = async () =>
+        await harness.run(
+            async (context: any) =>
+                await context.db.insert("idempotencyClaims", {
+                    claimedAt: 1,
+                    expiresAt: Number.MAX_SAFE_INTEGER,
+                    key: "user",
+                    result: "done",
+                    scope: SCOPE_CLAIM,
+                    userId: "user",
+                }),
+        );
+    const scopeWalkDone = async () => (await harness.run(async (context: any) => await isMemoryVectorScopeDone(context, "user"))) as boolean;
+
+    it("keeps the key a moved memory vector's copy held, and starts the account's scope-key walk over", async () => {
+        const [keyless, keyed, other] = await freshVectorIds(3);
         const vectorRow = (id: string, extra: Record<string, unknown>): Row => {
             return { model: "m", model_table_userId: "m|x|guest", userId: "guest", vector, ...extra, _id: id };
         };
+
+        await markScopeWalkDone();
+
         const moved = (await harness.run(
             async (context: any) =>
                 await asLeaseHolder(context, importShardRows, {
                     rows: [
                         vectorRow(keyless!, { table: "memories" }),
-                        vectorRow(stale!, { memory_scope: "b:somebot", table: "memories" }),
+                        vectorRow(keyed!, { memory_scope: "b:somebot", table: "memories" }),
                         vectorRow(other!, { table: "knowledgeChunks" }),
                     ],
                     table: "embeddings_768",
@@ -6457,55 +6476,26 @@ describe("guest merge: memories the account deleted or retired while the merge c
 
         const read = async (id: string) => (await harness.run(async (context: any) => await context.db.get("embeddings_768", id))) as Row;
 
-        expect(await read(keyless!)).toMatchObject({ memory_scope: "u", userId: "user" });
-        expect(await read(stale!)).toMatchObject({ memory_scope: "u", userId: "user" });
+        // A guest's bot memory keeps its bot's key; a keyless copy stays keyless until the walk keys it from its memory row.
+        expect(await read(keyless!)).not.toHaveProperty("memory_scope");
+        expect(await read(keyed!)).toMatchObject({ memory_scope: "b:somebot", userId: "user" });
         expect(await read(other!)).not.toHaveProperty("memory_scope");
+        await expect(scopeWalkDone()).resolves.toBe(false);
     });
 
-    it("imports the stamped vector once: a repeat of its page adds nothing and keeps nothing, and an unstamped copy under its old marker is replaced", async () => {
-        const [fresh, old] = await freshVectorIds(2);
-        const fields = { model: "m", model_table_userId: "m|x|guest", userId: "guest", vector };
-        const importVectors = async (rows: Row[]) =>
-            (await harness.run(async (context: any) => await asLeaseHolder(context, importShardRows, { rows, table: "embeddings_768" }))) as {
-                imported: number;
-                kept?: string[];
-                present: string[];
-            };
-        const read = async (id: string) => (await harness.run(async (context: any) => await context.db.get("embeddings_768", id))) as Row;
-        // The same page twice: written once, confirmed by the repeat, and none of it kept back.
-        const page: Row[] = [{ _id: fresh!, ...fields, table: "memories" }];
-        const first = await importVectors(page);
-        const repeat = await importVectors(page);
+    it("leaves the scope-key walk done when the vectors it moves are no memory's", async () => {
+        const [other] = await freshVectorIds(1);
 
-        expect([first.imported, repeat.imported]).toStrictEqual([1, 0]);
-        expect(repeat.kept).toBeUndefined();
-        expect(repeat.present).toStrictEqual([fresh]);
-        expect(await read(fresh!)).toMatchObject({ memory_scope: "u" });
+        await markScopeWalkDone();
+        await harness.run(
+            async (context: any) =>
+                await asLeaseHolder(context, importShardRows, {
+                    rows: [{ _id: other!, model: "m", model_table_userId: "m|x|guest", table: "knowledgeChunks", userId: "guest", vector }],
+                    table: "embeddings_768",
+                }),
+        );
 
-        // A copy an earlier merge wrote with no key, still as the merge wrote it (its marker is the digest of that unstamped row):
-        // the stamped import replaces it, and the guest step is not stopped.
-        const unstamped = { ...fields, model_table_userId: "m|x|guest", table: "memories", userId: "user" };
-        const unstampedDigest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonicalValue(unstamped)))), (byte) =>
-            byte.toString(16).padStart(2, "0"),
-        ).join("");
-
-        await harness.run(async (context: any) => {
-            await context.db.insert("embeddings_768", { _id: old, ...unstamped }, { allowExplicitId: true });
-            await context.db.insert("idempotencyClaims", {
-                claimedAt: 1,
-                expiresAt: IMPORT_MARKER_EXPIRES_AT,
-                key: `guest:embeddings_768:${old}`,
-                result: unstampedDigest,
-                scope: IMPORT_MARKER_SCOPE,
-                userId: "user",
-            });
-        });
-
-        const replaced = await importVectors([{ _id: old!, ...fields, table: "memories" }]);
-
-        expect(replaced.kept).toBeUndefined();
-        expect(replaced.present).toStrictEqual([old]);
-        expect(await read(old!)).toMatchObject({ memory_scope: "u", userId: "user" });
+        await expect(scopeWalkDone()).resolves.toBe(true);
     });
 
     it("takes a row it does not copy out of a digest already on the shard", async () => {

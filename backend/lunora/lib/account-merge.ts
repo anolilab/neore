@@ -104,6 +104,7 @@ import { deleteShardRoute, setShardRoute } from "./shard-routes";
 import { SEARCH_INTERNAL_FIELDS } from "../agent/thread-search-plan";
 import { countUserTurns } from "../agent/thread-search-triggers";
 import { digestAfterRemoval, type DigestSources } from "../memory/reflection-logic";
+import { restartMemoryVectorScope } from "../memory/vector-scope";
 import { copyMergedRunWebhooks } from "../run-webhooks/table-writes";
 import { copyMergedMcpEvents, deleteMcpEventsOfThread, storedThreadOf } from "../public-api/events-log";
 import { runAfterOnShard } from "./shard-scheduler";
@@ -1676,10 +1677,11 @@ export const importShardRows = internalMutation
                     ? reowned["embeddingId"]
                     : undefined;
 
-            // A memory's vector carries its scope for the memory search's filter. The guest owns no bot or project, so every row it
-            // moves is the account's own: a moved vector is never keyless, whatever the guest's copy held.
+            // A memory's vector carries its scope for the memory search's filter. A guest's bot and project rows move with it, so
+            // its vectors keep whatever key their copy held, and the account's scope-key walk starts over: a moved vector it has not
+            // seen (keyless, or written before the key) keeps the filter off until the walk has keyed it.
             if (args.table.startsWith("embeddings_") && reowned["table"] === "memories") {
-                reowned = { ...reowned, memory_scope: "u" };
+                await restartMemoryVectorScope(ctx, args.to);
             }
 
             if (retiredVector !== undefined) {
