@@ -15,7 +15,8 @@ import { registeredApi, registerModule } from "../../test/registered-api";
 import { findPendingApprovalOnLatestTurn } from "../chat/lib/tool-approval-claim";
 import schema from "../schema";
 import type { BranchTree } from "./branch-tree";
-import { BRANCH_ROOT, buildBranchTree, continuationOrder, resolveActivePath } from "./branch-tree";
+import { resolveLeafRowBounded, rowAfter, rowsBefore } from "./branch-rows";
+import { BRANCH_ROOT, buildBranchTree, continuationOrder, forkEnd, resolveActivePath } from "./branch-tree";
 import { editAssistantReplyHandler, forkPathSlice, getForkContextIds, listActivePathPage, resolveForkEnd, saveEditedSiblingHandler } from "./branches";
 import { addMessagesHandler, cloneMessageBatch, cloneThread, getMaxMessage } from "./messages";
 import { FORK_PATH_SLICE_MAX } from "./shared";
@@ -251,6 +252,210 @@ describe("forking a branched thread", () => {
     it("refuses a sibling that is not on the displayed path", async () => {
         await expect(forkEndOf({ messageId: ids.aOld as string })).resolves.toBeUndefined();
     });
+});
+
+describe("rows that share an order and a stepOrder", () => {
+    // A chat import gives consecutive assistant replies the same position. Every read must keep each one: a page boundary that falls
+    // inside the group, a fork at any message, and the leaf found from the top.
+    const textOf = (row: any): string => (typeof row.message.content === "string" ? row.message.content : row.message.content[0].text);
+
+    /** The thread's rows in the order the storage index reads them: the oracle every walk below must agree with. */
+    const indexRows = async (): Promise<any[]> =>
+        await harness.run(async (ctx: any) =>
+            ctx.db
+                .query("messages")
+                .withIndex("by_threadId_order_stepOrder", (q: any) => q.eq("threadId", threadId))
+                .collect(),
+        );
+
+    const pathOf = (rows: any[]) =>
+        rows.map((row) => {
+            return { _id: row._id as string, order: row.order, role: row.message?.role as string | undefined };
+        });
+
+    type Case = { branched: boolean; sameInstant: boolean };
+
+    // u0, five replies sharing (0, 1), u1, three replies sharing (1, 1). With `sameInstant` every row gets one `_creationTime`, so only
+    // the id breaks the tie; without it each row is a millisecond apart, so the creation time does.
+    const seedTied = async ({ branched, sameInstant }: Case) => {
+        threadId = await harness.run(async (ctx: any) => await ctx.db.insert("threads", { status: "active", title: "Imported", userId: OWNER }));
+        vi.useFakeTimers({ toFake: ["Date"] });
+        vi.setSystemTime(1_800_000_000_000);
+
+        try {
+            const put = async (name: string, order: number, stepOrder: number, message: unknown) => {
+                await insertRow(name, order, stepOrder, message);
+
+                if (!sameInstant) {
+                    vi.setSystemTime(Date.now() + 1);
+                }
+            };
+
+            await put("u0", 0, 0, { content: "first question", role: "user" });
+
+            for (let index = 0; index < 5; index += 1) {
+                await put(`r${index}`, 0, 1, assistantText(`reply ${index}`));
+            }
+
+            await put("u1", 1, 0, { content: "second question", role: "user" });
+
+            for (let index = 0; index < 3; index += 1) {
+                await put(`s${index}`, 1, 1, assistantText(`second reply ${index}`));
+            }
+        } finally {
+            vi.useRealTimers();
+        }
+
+        const rows = await indexRows();
+
+        if (sameInstant) {
+            expect(new Set(rows.map((row) => row._creationTime)).size).toBe(1);
+        }
+
+        if (branched) {
+            await harness.run(async (ctx: any) => await ctx.db.patch("threads", threadId, { activeLeafMessageId: rows.at(-1)._id }));
+        }
+
+        return rows;
+    };
+
+    const cases: Case[] = [
+        { branched: false, sameInstant: true },
+        { branched: false, sameInstant: false },
+        { branched: true, sameInstant: true },
+        { branched: true, sameInstant: false },
+    ];
+    const label = ({ branched, sameInstant }: Case) =>
+        `${branched ? "branched" : "linear"} thread, ${sameInstant ? "one creation time" : "distinct creation times"}`;
+
+    it.each(cases)("pages every row in both directions across a boundary inside the group: $branched $sameInstant", async (shape) => {
+        const rows = await seedTied(shape);
+        const ascending = rows.map((row) => row._id);
+
+        // Backwards from the newest row, two rows a page.
+        const backwards: string[] = [];
+        let current = rows.at(-1);
+
+        for (;;) {
+            const page: any[] = await harness.run(async (ctx: any) => await rowsBefore(ctx, threadId as never, current, 2));
+
+            if (page.length === 0) {
+                break;
+            }
+
+            backwards.push(...page.map((row) => row._id));
+            current = page.at(-1);
+        }
+
+        expect(backwards).toStrictEqual(ascending.slice(0, -1).toReversed());
+
+        // Forwards from the top, a row at a time.
+        const forwards: string[] = [];
+        let after: any = await harness.run(async (ctx: any) => await rowAfter(ctx, threadId as never, null));
+
+        while (after) {
+            forwards.push(after._id);
+            const from = after;
+
+            after = await harness.run(async (ctx: any) => await rowAfter(ctx, threadId as never, from));
+        }
+
+        expect(forwards, label(shape)).toStrictEqual(ascending);
+    });
+
+    it.each(cases)(
+        "resolves a fork at every message and every index as the whole path does, paging two rows at a time: $branched $sameInstant",
+        async (shape) => {
+            const rows = await seedTied(shape);
+            const path = pathOf(rows);
+            const resolve = async (target: Record<string, unknown>) =>
+                await harness.run(async (ctx: any) => await ctx.runQuery(resolveForkEnd, { ...target, maxPages: 100, pageSize: 2, threadId }));
+
+            expect(await resolve({})).toStrictEqual(forkEnd(path) ?? null);
+
+            // 4 displayed messages: u0, the five replies as one, u1, the three replies as one.
+            for (let index = 0; index < 4; index += 1) {
+                expect(await resolve({ index }), `index ${index}`).toStrictEqual(forkEnd(path, { index }) ?? null);
+            }
+
+            for (const row of rows) {
+                // Every reply of the group is on the path, so none resolves as "off the path".
+                expect(await resolve({ messageId: row._id }), textOf(row)).toStrictEqual(forkEnd(path, { messageId: row._id }) ?? null);
+                expect(forkEnd(path, { messageId: row._id })).toBeDefined();
+            }
+        },
+    );
+
+    it.each(cases)("copies the prefix a fork at each message ends on, and the parent context cuts at the same row: $branched $sameInstant", async (shape) => {
+        const rows = await seedTied(shape);
+        const path = pathOf(rows);
+
+        for (const index of [0, 1, 2, 3]) {
+            const end = forkEnd(path, { index });
+            const endAt = rows.findIndex((row) => row._id === end?.endId);
+            const expected = rows.slice(0, endAt + 1).map((row) => textOf(row));
+            const copy = await harness.run(async (ctx: any) => await ctx.db.insert("threads", { status: "active", title: "Fork", userId: OWNER }));
+            const resolved: any = await harness.run(async (ctx: any) => await ctx.runQuery(resolveForkEnd, { index, threadId }));
+
+            expect(resolved).toStrictEqual(end);
+
+            await harness.run(async (ctx: any) => {
+                await ctx.runMutation(cloneMessageBatch, {
+                    paginationOpts: { cursor: null, numItems: 100 },
+                    sourceThreadId: threadId,
+                    statuses: ["success"],
+                    targetThreadId: copy,
+                    upToAndIncludingMessageId: resolved.endId,
+                });
+            });
+
+            const copiedRows: any[] = await harness.run(async (ctx: any) =>
+                ctx.db
+                    .query("messages")
+                    .withIndex("by_threadId_order_stepOrder", (q: any) => q.eq("threadId", copy))
+                    .collect(),
+            );
+            const copied = copiedRows.map((row) => textOf(row));
+            const context: string[] = await harness.run(async (ctx: any) => await ctx.runQuery(getForkContextIds, { index, threadId }));
+
+            // The copy is the same rows; their order among identical positions is the new rows' own tie-break.
+            expect(
+                copied.toSorted((a, b) => a.localeCompare(b)),
+                `index ${index}`,
+            ).toStrictEqual(expected.toSorted((a, b) => a.localeCompare(b)));
+            expect(context.at(-1)).toBe(resolved.endId);
+            expect(context).toHaveLength(expected.length);
+        }
+    });
+
+    it.each(cases.filter((shape) => shape.branched))(
+        "finds the leaf from the top through the group when the stored leaf is gone: $branched $sameInstant",
+        async (shape) => {
+            const rows = await seedTied(shape);
+            const gone = await harness.run(async (ctx: any) => {
+                const id = await ctx.db.insert("messages", {
+                    message: assistantText("deleted"),
+                    order: 9,
+                    status: "success",
+                    stepOrder: 0,
+                    threadId,
+                    tool: false,
+                    userId: OWNER,
+                });
+
+                await ctx.db.delete("messages", id);
+                await ctx.db.patch("threads", threadId, { activeLeafMessageId: id });
+
+                return id as string;
+            });
+            // The harness is one database for every thread: the tree is built from this thread's rows alone.
+            const oracle = resolveActivePath(buildBranchTree(await indexRows()), gone);
+            const leaf: any = await harness.run(async (ctx: any) => await resolveLeafRowBounded(ctx, threadId as never, gone));
+
+            expect(oracle).toStrictEqual(rows.map((row) => row._id));
+            expect(leaf._id).toBe(rows.at(-1)._id);
+        },
+    );
 });
 
 describe("copying a branched thread with many inactive branches", () => {

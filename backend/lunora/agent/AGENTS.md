@@ -45,7 +45,7 @@
   the one place `addMessagesHandler` decides a new row's explicit parent), the
   DB walk in `branch-rows.ts`, procedures and the path page in `branches.ts`.
   A row's parent is `parentMessageId`
-  when set, else the PREVIOUS row by `(order, stepOrder)`, so pre-branching
+  when set, else the PREVIOUS row by `(order, stepOrder, _creationTime, _id)` (an import can share the first two; every page read is a cursor on all four), so pre-branching
   threads read as one line with no backfill. `threads.activeLeafMessageId`
   unset = never branched = every read stays on the old linear fast path; once
   set, message lists, agent context (`fetchRecentAndSearchMessages`) and forks

@@ -43,12 +43,34 @@ export const loadBranchTree = async (context: Reader, threadId: Id<"threads">): 
 
 const isBefore = (a: Row, b: Row): boolean => compareBranchRows(a, b) < 0;
 
+/*
+ * A page boundary is a cursor on the whole storage position `(order, stepOrder, _creationTime, _id)`, never on `(order, stepOrder)`
+ * alone: a chat import gives consecutive replies the same `order` and `stepOrder`, and a cursor that skips every row sharing the
+ * position it stopped at drops the rest of the group. `_creationTime` then `_id` is the tie-break the index itself reads in, so the
+ * rows come back in the order a cursor read of the index (`loadActivePath`, the copy) gives them. No new index: the existing one is
+ * read in a range (`order` fixed, then `stepOrder`), and the two tie-break fields are conditions on the rows of that range.
+ */
+
+/** The rows of one `order` that sit before `row`, as `where` conditions. */
+const beforeInSameOrder = (row: Row) => [
+    { stepOrder: { lt: row.stepOrder } },
+    { _creationTime: { lt: row._creationTime }, stepOrder: row.stepOrder },
+    { _creationTime: row._creationTime, _id: { lt: row._id }, stepOrder: row.stepOrder },
+];
+
+/** The rows of one `order` that sit after `row`, as `where` conditions. */
+const afterInSameOrder = (row: Row) => [
+    { stepOrder: { gt: row.stepOrder } },
+    { _creationTime: { gt: row._creationTime }, stepOrder: row.stepOrder },
+    { _creationTime: row._creationTime, _id: { gt: row._id }, stepOrder: row.stepOrder },
+];
+
 /** Up to `limit` rows strictly before `row` in storage order, newest first. */
 export const rowsBefore = async (context: Reader, threadId: Id<"threads">, row: Row, limit: number): Promise<Row[]> => {
     const { page: sameOrder } = await context.db.messages.findMany({
         limit,
         orderBy: [...STORAGE_ORDER_DESC],
-        where: { order: row.order, stepOrder: { lt: row.stepOrder }, threadId },
+        where: { OR: beforeInSameOrder(row), order: row.order, threadId },
     });
 
     if (sameOrder.length >= limit) {
@@ -72,7 +94,7 @@ export const rowAfter = async (context: Reader, threadId: Id<"threads">, row: Ro
 
     const sameOrder = await context.db.messages.findFirst({
         orderBy: [...STORAGE_ORDER_ASC],
-        where: { order: row.order, stepOrder: { gt: row.stepOrder }, threadId },
+        where: { OR: afterInSameOrder(row), order: row.order, threadId },
     });
 
     return (sameOrder ??
