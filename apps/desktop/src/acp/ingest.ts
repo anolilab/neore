@@ -307,7 +307,7 @@ export class HostPoster implements SessionObserver {
                 const { reservationId } = body;
 
                 return typeof reservationId === "string" && reservationId !== ""
-                    ? { hold: "clear", release: async () => { await this.forkRelease(sessionId, deviceId, reservationId); } }
+                    ? { hold: "clear", release: async () => await this.forkRelease(sessionId, deviceId, reservationId) }
                     : "clear";
             }
         } catch {

@@ -419,12 +419,8 @@ export class AcpManager {
         } finally {
             // After the hand-over the session reads as taking a turn here (`sourceTakingTurn`), which is what keeps a fork off it from then on.
             // Not awaited: the person is not kept waiting on it, and a release that fails only leaves the lease to lapse.
-            try {
-                // eslint-disable-next-line unicorn/prefer-await -- not awaited on purpose (see above): the hand-over has already happened
-                release?.().catch(() => undefined);
-            } catch {
-                // A release that throws at once is a lost release too.
-            }
+            // eslint-disable-next-line unicorn/prefer-await -- not awaited on purpose (see above): the hand-over has already happened
+            release?.().catch(() => undefined);
 
             const left = (this.sendReservations.get(sessionId) ?? 1) - 1;
 
