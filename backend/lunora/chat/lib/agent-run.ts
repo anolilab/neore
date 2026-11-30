@@ -15,6 +15,7 @@
 import { isThreadLocked } from "../../lib/thread-lock";
 import { GOAL_CONTINUATION_AGENT } from "../goals/shared";
 import { messageCarriesGuestText } from "./attached-text";
+import { assistantText } from "./assistant-text";
 import { MODEL_LOOKUP, type ModelDefinition, type ModelFilterRules, parseCustomModelId } from "@neore/ai/models";
 import type { UserPersonalization } from "@neore/ai/prompts";
 import { buildMemoryContext, withoutMemoryContext } from "@neore/ai/prompts";
@@ -1013,13 +1014,14 @@ const scheduleAfterRun = async (ctx: Pick<ActionCtx, "scheduler">, args: Paramet
 
     scheduled.push(scheduleMemory(internal.memory.reflection.noteMemoryActivity, { userId }));
 
-    const assistantText = savedMessages
+    const replyText = savedMessages
         .filter((m) => !m.tool && m.message?.role === "assistant")
-        .map((m) => (typeof m.message?.content === "string" ? m.message.content : ""))
+        // A streamed step saves its reply as parts; only the text parts are the reply, never reasoning or a tool's output.
+        .map((m) => assistantText(m.message?.content))
         .filter(Boolean)
         .join("\n");
 
-    if (assistantText.length === 0) {
+    if (replyText.length === 0) {
         return await Promise.allSettled(scheduled);
     }
 
@@ -1034,7 +1036,7 @@ const scheduleAfterRun = async (ctx: Pick<ActionCtx, "scheduler">, args: Paramet
     scheduled.push(
         scheduleMemory(internal.memory.extract.extractMemories, {
             ...(args.botId && { botId: args.botId }),
-            assistantResponse: assistantText.slice(0, 4000),
+            assistantResponse: replyText.slice(0, 4000),
             // When it was said, not when the reply ended or the job runs: a reply or a pause can cross midnight.
             messageAt: args.promptAt ?? args.timingStart ?? Date.now(),
             ...(args.promptAt !== undefined && { promptAt: args.promptAt }),
