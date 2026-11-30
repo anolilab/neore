@@ -180,6 +180,26 @@ describe("UniverSheetEditor unmount", () => {
         expect(onContentChange).not.toHaveBeenCalled();
     });
 
+    it("keeps an edit pending when the autosave cannot read the sheet, and saves it on unmount", () => {
+        const onContentChange = vi.fn();
+        const { unmount } = renderEditor(onContentChange);
+
+        fake.csv = "a,b\n1,2";
+        fake.onCommand?.();
+        fake.failRead = true;
+        act(() => {
+            vi.advanceTimersByTime(1500);
+        });
+
+        expect(onContentChange).not.toHaveBeenCalled();
+
+        fake.failRead = false;
+        unmount();
+
+        expect(onContentChange).toHaveBeenCalledTimes(1);
+        expect(onContentChange).toHaveBeenCalledWith("a,b\n1,2");
+    });
+
     it("unmounts without throwing when the sheet cannot be read", () => {
         const onContentChange = vi.fn();
         const { unmount } = renderEditor(onContentChange);

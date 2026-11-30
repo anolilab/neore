@@ -15,6 +15,7 @@ type Listener = () => void;
 const fake = vi.hoisted(() => {
     return {
         failExport: false,
+        json: { objects: [], version: "test" } as Record<string, unknown>,
         listeners: {} as Record<string, Listener[] | undefined>,
         loadFinished: undefined as (() => void) | undefined,
     };
@@ -65,9 +66,7 @@ vi.mock("fabric", () => {
 
                 return "data:image/png;base64,PREVIEW";
             },
-            toJSON: () => {
-                return { objects: [], version: "test" };
-            },
+            toJSON: () => fake.json,
         };
     });
     const Shape = vi.fn();
@@ -84,13 +83,15 @@ const emit = (event: string) => {
 };
 
 const renderEditor = (onSave: (json: Record<string, unknown>, preview: string) => void) => {
-    const root = createRoot(document.createElement("div"));
+    const container = document.createElement("div");
+    const root = createRoot(container);
 
     act(() => {
         root.render(<FabricCanvasEditor canvasJson={{ objects: [] }} height={100} onSave={onSave} width={100} />);
     });
 
     return {
+        container,
         unmount: () => {
             act(() => root.unmount());
         },
@@ -113,6 +114,7 @@ const settle = async (finishLoad: boolean) => {
 beforeEach(() => {
     vi.useFakeTimers();
     fake.failExport = false;
+    fake.json = { objects: [], version: "test" };
     fake.listeners = {};
     fake.loadFinished = undefined;
 });
@@ -170,6 +172,53 @@ describe("FabricCanvasEditor unmount", () => {
         unmount();
 
         expect(onSave).not.toHaveBeenCalled();
+    });
+
+    it("keeps an edit pending when the autosave cannot read the canvas, and saves it on unmount", async () => {
+        const onSave = vi.fn();
+        const { unmount } = renderEditor(onSave);
+
+        await settle(true);
+        act(() => emit("object:modified"));
+        fake.failExport = true;
+        act(() => {
+            vi.advanceTimersByTime(1500);
+        });
+
+        expect(onSave).not.toHaveBeenCalled();
+
+        fake.failExport = false;
+        unmount();
+
+        expect(onSave).toHaveBeenCalledTimes(1);
+    });
+
+    it("saves the canvas as it was before an undo that is still reloading, and nothing more after the editor is gone", async () => {
+        const onSave = vi.fn();
+        const { container, unmount } = renderEditor(onSave);
+
+        await settle(true);
+        fake.json = { objects: [{ type: "rect" }], version: "edited" };
+        act(() => emit("object:modified"));
+        act(() => {
+            container.querySelector<HTMLButtonElement>('button[aria-label="Undo"]')?.click();
+        });
+
+        // The canvas is half loaded from here on.
+        fake.json = { objects: [], version: "half-loaded" };
+        unmount();
+
+        expect(onSave).toHaveBeenCalledTimes(1);
+        expect(onSave).toHaveBeenCalledWith({ objects: [{ type: "rect" }], version: "edited" }, "data:image/png;base64,PREVIEW");
+
+        await act(async () => {
+            fake.loadFinished?.();
+        });
+        act(() => {
+            vi.advanceTimersByTime(1500);
+        });
+
+        expect(onSave).toHaveBeenCalledTimes(1);
     });
 
     it("unmounts without throwing when the canvas cannot be exported", async () => {

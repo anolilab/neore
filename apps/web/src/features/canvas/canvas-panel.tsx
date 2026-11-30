@@ -431,7 +431,9 @@ const CanvasPanel: FC<CanvasPanelProps> = memo(({ className }) => {
         enabled: !!activeDocumentId && isCanvasOpen,
     });
 
-    const { mutateAsync: saveDocument } = useMutation(crpc.agent.documents.updateDocument.mutationOptions());
+    // One scope for every save: they run one after another, so a save that is still in flight cannot finish after, and overwrite,
+    // a later one (the flush of an editor that unmounts follows its own autosave closely).
+    const { mutateAsync: saveDocument } = useMutation(crpc.agent.documents.updateDocument.mutationOptions({ scope: { id: "canvas-document-save" } }));
     // A document in a shared thread is stored on the thread owner's shard, so every save names its thread to reach that shard.
     const updateDocument = useCallback(
         async (args: Omit<Parameters<typeof saveDocument>[0], "threadId">) =>

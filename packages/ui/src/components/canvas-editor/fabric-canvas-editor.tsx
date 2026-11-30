@@ -182,6 +182,8 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
         // the canvas) do not count, and no flush runs while one is under way: it would write a half-loaded canvas over the document.
         const loadedRef = useRef(false);
         const unsavedEditRef = useRef(false);
+        // The canvas as it was when an undo or redo began reloading it with an edit pending, for an unmount that comes mid-reload.
+        const reloadSnapshotRef = useRef<ReturnType<typeof snapshotCanvas>>(null);
         const [activeTool, setActiveTool] = useState<DesignTool>("select");
         const [canUndo, setCanUndo] = useState(false);
         const [canRedo, setCanRedo] = useState(false);
@@ -211,19 +213,23 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
             }
 
             saveTimerRef.current = setTimeout(() => {
-                unsavedEditRef.current = false;
-
                 const canvas = fabricRef.current;
                 const save = onSaveRef.current;
 
-                if (!canvas || !save) {
+                // A reload under way schedules its own save once it is done. A canvas that cannot be read keeps its edit pending, for
+                // the save on unmount to try again.
+                if (!canvas || !save || !loadedRef.current) {
                     return;
                 }
 
-                const json = canvas.toJSON() as Record<string, unknown>;
-                const preview = canvas.toDataURL({ format: "png", multiplier: 0.5 });
+                const snapshot = snapshotCanvas(canvas);
 
-                save(json, preview);
+                if (!snapshot) {
+                    return;
+                }
+
+                unsavedEditRef.current = false;
+                save(snapshot.json, snapshot.preview);
             }, 1500);
         }, []);
 
@@ -313,15 +319,19 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
                 const canvas = fabricRef.current;
                 const save = onSaveRef.current;
 
-                if (unsavedEditRef.current && loadedRef.current && canvas && save) {
-                    const snapshot = snapshotCanvas(canvas);
+                // Mid-reload (an undo or redo) the canvas is half loaded, so the state from before the reload is the one to save.
+                let snapshot: ReturnType<typeof snapshotCanvas> = null;
 
-                    if (snapshot) {
-                        save(snapshot.json, snapshot.preview);
-                    }
+                if (unsavedEditRef.current) {
+                    snapshot = loadedRef.current && canvas ? snapshotCanvas(canvas) : reloadSnapshotRef.current;
+                }
+
+                if (snapshot && save) {
+                    save(snapshot.json, snapshot.preview);
                 }
 
                 unsavedEditRef.current = false;
+                reloadSnapshotRef.current = null;
                 fabricRef.current?.dispose();
                 fabricRef.current = null;
             };
@@ -441,10 +451,18 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
             }
 
             historyRef.current.setIgnore(true);
+            reloadSnapshotRef.current = unsavedEditRef.current ? snapshotCanvas(canvas) : null;
             loadedRef.current = false;
             await canvas.loadFromJSON(JSON.parse(prev) as TOptions<Canvas>);
+
+            // The editor was unmounted meanwhile: the canvas is gone, and the cleanup has saved what there was to save.
+            if (fabricRef.current !== canvas) {
+                return;
+            }
+
             canvas.renderAll();
             loadedRef.current = true;
+            reloadSnapshotRef.current = null;
             unsavedEditRef.current = true;
             historyRef.current.setIgnore(false);
             setCanUndo(historyRef.current.canUndo);
@@ -471,10 +489,18 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
             }
 
             historyRef.current.setIgnore(true);
+            reloadSnapshotRef.current = unsavedEditRef.current ? snapshotCanvas(canvas) : null;
             loadedRef.current = false;
             await canvas.loadFromJSON(JSON.parse(next) as TOptions<Canvas>);
+
+            // The editor was unmounted meanwhile: the canvas is gone, and the cleanup has saved what there was to save.
+            if (fabricRef.current !== canvas) {
+                return;
+            }
+
             canvas.renderAll();
             loadedRef.current = true;
+            reloadSnapshotRef.current = null;
             unsavedEditRef.current = true;
             historyRef.current.setIgnore(false);
             setCanUndo(historyRef.current.canUndo);

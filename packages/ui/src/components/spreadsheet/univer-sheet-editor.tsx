@@ -49,16 +49,12 @@ const AUTOSAVE_DEBOUNCE_MS = 1500;
 
 type UniverAPI = ReturnType<typeof createUniver>["univerAPI"];
 
+/** The sheet as it is now, or null when there is none or it cannot be read, so a timer or an unmount can go on. */
 const readCsv = (univerAPI: UniverAPI): string | null => {
-    const workbook = univerAPI.getActiveWorkbook();
-
-    return workbook ? univerWorkbookToCsv(workbook.save() as unknown as UniverWorkbookData) : null;
-};
-
-/** The sheet as it is now, or null when it cannot be read, so an unmount can go on. */
-const readCsvOrNull = (univerAPI: UniverAPI): string | null => {
     try {
-        return readCsv(univerAPI);
+        const workbook = univerAPI.getActiveWorkbook();
+
+        return workbook ? univerWorkbookToCsv(workbook.save() as unknown as UniverWorkbookData) : null;
     } catch {
         return null;
     }
@@ -122,7 +118,7 @@ export const UniverSheetEditor = ({
         const workbookData = csvToUniverWorkbook(contentRef.current, title);
 
         univerAPI.createWorkbook(workbookData);
-        savedCsvRef.current = readCsvOrNull(univerAPI) ?? contentRef.current;
+        savedCsvRef.current = readCsv(univerAPI) ?? contentRef.current;
 
         // Subscribe to cell changes for auto-save
         if (onContentChangeRef.current) {
@@ -137,14 +133,14 @@ export const UniverSheetEditor = ({
 
                 unsavedEditRef.current = true;
                 debounceRef.current = setTimeout(() => {
-                    unsavedEditRef.current = false;
-
                     const csv = readCsv(univerAPI);
 
+                    // A sheet that cannot be read keeps its edit pending, for the save on unmount to try again.
                     if (csv === null) {
                         return;
                     }
 
+                    unsavedEditRef.current = false;
                     savedCsvRef.current = csv;
                     onContentChangeRef.current?.(csv);
                 }, autoSaveDebounceMs);
@@ -157,7 +153,7 @@ export const UniverSheetEditor = ({
 
                 // An edit still waiting for the debounce is saved now, not dropped (another document opened, say). The callback is
                 // the one of this document, as the editor is replaced, not re-pointed.
-                const csv = unsavedEditRef.current ? readCsvOrNull(univerAPI) : null;
+                const csv = unsavedEditRef.current ? readCsv(univerAPI) : null;
 
                 unsavedEditRef.current = false;
 
