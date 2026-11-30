@@ -850,10 +850,6 @@ jobs:
             # else builds that package on this job.
             - name: "Build the shared capability rules"
               run: "pnpm --filter @neore/ai run build"
-            - name: "Generate the Lunora backend code"
-              env:
-                  NODE_OPTIONS: "--max-old-space-size=4096"
-              run: "pnpm --filter @neore/backend run codegen"
 
             - name: "Bundle the main process and preloads"
               run: "pnpm --filter @neore/desktop run build"
@@ -907,10 +903,6 @@ jobs:
             # else builds that package on this job.
             - name: "Build the shared capability rules"
               run: "pnpm --filter @neore/ai run build"
-            - name: "Generate the Lunora backend code"
-              env:
-                  NODE_OPTIONS: "--max-old-space-size=4096"
-              run: "pnpm --filter @neore/backend run codegen"
 
             - name: "Bundle the main process and preloads"
               run: "pnpm --filter @neore/desktop run build"
@@ -967,10 +959,6 @@ jobs:
             # else builds that package on this job.
             - name: "Build the shared capability rules"
               run: "pnpm --filter @neore/ai run build"
-            - name: "Generate the Lunora backend code"
-              env:
-                  NODE_OPTIONS: "--max-old-space-size=4096"
-              run: "pnpm --filter @neore/backend run codegen"
 
             - name: "Bundle the main process and preloads"
               run: "pnpm --filter @neore/desktop run build"
