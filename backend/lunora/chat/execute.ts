@@ -1103,9 +1103,10 @@ export const runStreamingAgent = internalAction
                     botId: runContext.botId,
                     extractMemory,
                     firstTokenTime,
-                    // A reply paused on an approval is captured by none of its legs: its continuation carries no prompt. A run the
-                    // repeated-call guard ended was a loop, no procedure.
-                    learnedSkills: runContext.prefs.learnedSkillsEnabled && !finished.paused && loopGuard.finding === undefined,
+                    // A reply paused on an approval is captured by none of its legs: its continuation carries no prompt. A resumed
+                    // invocation (a rate limit or an interrupted run) holds only its own steers, not the earlier invocation's, so a
+                    // privacy marker in one of those would go unread. A run the repeated-call guard ended was a loop, no procedure.
+                    learnedSkills: runContext.prefs.learnedSkillsEnabled && !finished.paused && resumedFrom === undefined && loopGuard.finding === undefined,
                     ...(appThread?.projectId && { projectId: appThread.projectId }),
                     prompt,
                     // Only the user's own words are quoted: not a prompt an outside agent wrote (its origin, or the mark it was saved with, since a
