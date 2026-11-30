@@ -15,7 +15,7 @@ import { registeredApi, registerModule } from "../../test/registered-api";
 import { findPendingApprovalOnLatestTurn } from "../chat/lib/tool-approval-claim";
 import schema from "../schema";
 import type { BranchTree } from "./branch-tree";
-import { resolveLeafRowBounded, rowAfter, rowsBefore } from "./branch-rows";
+import { resolveLeafRow, resolveLeafRowBounded, rowAfter, rowsBefore } from "./branch-rows";
 import { BRANCH_ROOT, buildBranchTree, continuationOrder, forkEnd, resolveActivePath } from "./branch-tree";
 import { editAssistantReplyHandler, forkPathSlice, getForkContextIds, listActivePathPage, resolveForkEnd, saveEditedSiblingHandler } from "./branches";
 import { addMessagesHandler, cloneMessageBatch, cloneThread, getMaxMessage } from "./messages";
@@ -605,6 +605,55 @@ describe("copying a branched thread with many inactive branches", () => {
 
         // Calibration of the counter used below.
         expect(read).toBeGreaterThanOrEqual(INACTIVE);
+    });
+
+    describe("a stored leaf that exists, with many sibling replies below it", () => {
+        /** Leaves the stored leaf at u1, under which sit `INACTIVE` sibling replies and then a chain of five rows sharing one position. */
+        const leafAboveSiblings = async () => {
+            await addInactiveBranches();
+            await harness.run(async (ctx: any) => {
+                await ctx.db.patch("threads", threadId, { activeLeafMessageId: ids.u1 });
+
+                for (let index = 0; index < 5; index += 1) {
+                    await ctx.db.insert("messages", {
+                        message: assistantText(`tail ${index}`),
+                        order: 3,
+                        status: "success",
+                        stepOrder: 0,
+                        threadId,
+                        tool: false,
+                        userId: OWNER,
+                    });
+                }
+            });
+        };
+
+        it("finds the leaf the unbounded descent finds, reading a few rows a step instead of every sibling", async () => {
+            await leafAboveSiblings();
+
+            const unbounded = await countingMessageRows(
+                async () => await harness.run(async (ctx: any) => await resolveLeafRow(ctx, threadId as never, ids.u1 as string)),
+            );
+            const bounded = await countingMessageRows(
+                async () => await harness.run(async (ctx: any) => await resolveLeafRowBounded(ctx, threadId as never, ids.u1 as string)),
+            );
+
+            expect((bounded.result as any)._id).toBe((unbounded.result as any)._id);
+            expect((bounded.result as any).message.content[0].text).toBe("tail 4");
+            // The unbounded descent reads all the siblings at the step below u1; the bounded one never takes more than a few in a statement.
+            expect(unbounded.read).toBeGreaterThanOrEqual(INACTIVE);
+            // At most the four explicit-child candidates the step looks at, and the page's one lookahead row.
+            expect(bounded.largest).toBeLessThanOrEqual(5);
+            expect(bounded.read).toBeLessThan(INACTIVE / 5);
+        });
+
+        it("throws the typed error past the step ceiling, as the walk from the top does", async () => {
+            await leafAboveSiblings();
+
+            await expect(harness.run(async (ctx: any) => await resolveLeafRowBounded(ctx, threadId as never, ids.u1 as string, 3))).rejects.toThrow(TOO_LONG);
+            // Exactly as many steps as the descent takes is allowed.
+            await expect(harness.run(async (ctx: any) => await resolveLeafRowBounded(ctx, threadId as never, ids.u1 as string, 6))).resolves.toBeDefined();
+        });
     });
 
     it("still places a cursor page of a branched thread on the displayed path, with no slice handed", async () => {
