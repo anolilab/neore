@@ -110,7 +110,7 @@ const agentThreads = await import("../agent/threads");
 const { insertAgentSwitchRow, insertContextResetRow } = await import("../agent/table-writes");
 const { endHostThread, restoreHostThread } = await import("./lib/thread-removed");
 const { sendHostRunTurn } = await import("../sub-agents/host-runs");
-const { PENDING_FORKS_MAX_PAGES, hasUndecidedFork } = await import("./lib/undecided-fork");
+const { hasUndecidedFork, PENDING_FORKS_MAX_PAGES } = await import("./lib/undecided-fork");
 const { v } = await import("lunorash/server");
 const agentMessages = await import("../agent/messages");
 const { pendingHandoffOf } = await import("./lib/pending-handoff");
@@ -1139,10 +1139,9 @@ describe("forkHostThread", () => {
             probeCopy(probe);
 
             try {
-                const error = await fork(threadId, "moving").then(
-                    () => null,
-                    (caught: unknown) => caught,
-                );
+                const error = await fork(threadId, "moving")
+                    .then(() => null)
+                    .catch((error_: unknown) => error_);
 
                 // The exact refusal, so a success or another refusal cannot pass for it.
                 expect(error).toMatchObject(refusal);
@@ -1239,6 +1238,78 @@ describe("forkHostThread", () => {
             // The chat it refused to fork is as it was: no other chat was made from it.
             expect(await rows("threads", { createdBy: ownerId })).toHaveLength(1);
         });
+
+        // Twelve settled rows with the "asked" one `refuses` adds at order 0: more than one copy batch (10), so the edited reply is not the one the first batch ends on.
+        const longHistory = async (threadId: string) => {
+            await run(async (ctx) => {
+                for (let order = 1; order <= 11; order += 1) {
+                    await ctx.db.insert("messages", {
+                        message: { content: `${order % 2 === 0 ? "question" : "answer"} ${String(order)}`, role: order % 2 === 0 ? "user" : "assistant" },
+                        order,
+                        status: "success",
+                        stepOrder: 0,
+                        threadId,
+                        tool: false,
+                        userId: ownerId,
+                    });
+                }
+            });
+        };
+        const CHANGED = { code: "CONFLICT", message: "This chat changed while it was being forked. Fork it again once its reply has finished." };
+
+        it.each([["during"], ["after"]] as const)(
+            "refuses an OLDER reply edited in place %s the copy through the edit entry point, which keeps its id and so leaves the newest message and the leaf as they were",
+            async (when) => {
+                let source = "";
+
+                await refuses(
+                    async () => {
+                        const [reply] = await rows("messages", { order: 1, threadId: source });
+
+                        await run(async (ctx) => {
+                            await agentBranches.editAssistantReplyHandler(ctx as never, {
+                                messageId: reply!._id as string,
+                                text: "an answer edited in place",
+                                threadId: source as never,
+                                userId: ownerId,
+                            });
+                        });
+                    },
+                    CHANGED,
+                    async (threadId) => {
+                        source = threadId;
+                        await longHistory(threadId);
+                    },
+                    when,
+                );
+            },
+        );
+
+        it.each([["during"], ["after"]] as const)(
+            "refuses the last settled reply rewritten in place %s the copy by a writer that does not move the edit count",
+            async (when) => {
+                let source = "";
+
+                await refuses(
+                    async () => {
+                        const [reply] = await rows("messages", { order: 11, threadId: source });
+
+                        await run(async (ctx) => {
+                            await ctx.runMutation(agentMessages.updateMessage, {
+                                messageId: reply!._id,
+                                patch: { message: { content: "an answer rewritten in place", role: "assistant" } },
+                            } as never);
+                        });
+                    },
+                    CHANGED,
+                    async (threadId) => {
+                        source = threadId;
+                        await longHistory(threadId);
+                    },
+                    when,
+                );
+            },
+        );
 
         it("refuses a new chat locked after the copy, and queues no session for it", async () => {
             let source = "";
@@ -3267,7 +3338,11 @@ describe("forkHostThread", () => {
                 }
             });
 
-            const marked = async () => (await rows("acpSessions", { forkSourceThreadId: threadId })).length;
+            const marked = async () => {
+                const found = await rows("acpSessions", { forkSourceThreadId: threadId });
+
+                return found.length;
+            };
 
             expect(await marked()).toBe(lapsed);
             // The prompt is accepted, and the check cleared only as many stale marks as its bound allows.

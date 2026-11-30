@@ -34,6 +34,7 @@ import { FORK_RESERVED_MESSAGE, hasForkReservation } from "./lib/fork-reservatio
 import { withdrawSend } from "./lib/withdraw";
 import { isThreadLocked } from "../lib/thread-lock";
 import { isHostRunThread } from "./lib/host-thread";
+import { forkReplyStamp } from "./lib/fork-reply-stamp";
 import { hostOrganizationRefusal } from "./lib/organization-cap";
 import { nativeIdFits } from "./lib/reattach";
 import { sessionOfThread } from "./lib/sessions";
@@ -333,6 +334,11 @@ const vBegunFork = v.object({
             deviceId: v.id("devices"),
             folderId: v.string(),
             forkSessionId: v.string(),
+            /**
+             * The source chat's edit count when the fork began (`threads.summaryEpoch`, moved by every in-place edit of a reply, whichever one on the
+             * path): the session is queued only while it is unchanged, so no copied reply was edited after the agent's session took its own copy.
+             */
+            sourceEditEpoch: v.number(),
             /** The branch the source chat was on when the fork began (its active leaf, unset for a chat that never branched): the session is queued only while it still is. */
             sourceLeafId: v.optional(v.string()),
             /** The newest message of the source chat when the fork began: the session is queued only while it still is, so the agent's session holds nothing the copy does not. */
@@ -347,6 +353,8 @@ const vBegunFork = v.object({
     started: v.boolean(),
     threadId: v.optional(v.string()),
 });
+
+const FORK_CHANGED_MESSAGE = "This chat changed while it was being forked. Fork it again once its reply has finished.";
 
 export const beginHostFork = internalMutation
     .input({ clientId: v.string().max(MAX_LENGTH.id), threadId: v.id("threads"), userId: v.string() })
@@ -483,6 +491,7 @@ export const beginHostFork = internalMutation
                         deviceId: session.deviceId,
                         folderId: session.folderId,
                         forkSessionId: nativeId,
+                        sourceEditEpoch: thread.summaryEpoch ?? 0,
                         ...(thread.activeLeafMessageId !== undefined && { sourceLeafId: thread.activeLeafMessageId as string }),
                         ...(newest !== null && newest !== undefined && { sourceNewestMessageId: newest._id as string }),
                         sourceSessionId: session._id,
@@ -501,10 +510,14 @@ export const openHostFork = internalMutation
         agentKey: v.string(),
         claimedAt: v.number(),
         clientId: v.string().max(MAX_LENGTH.id),
+        /** The last settled message the copy ended at and what it said when the copy began (`forkReplyStamp`): an edit in place since is a different reply. */
+        copiedEndId: v.optional(v.id("messages")),
+        copiedEndStamp: v.optional(v.string()),
         deviceId: v.id("devices"),
         folderId: v.string(),
         forkOfThreadId: v.id("threads"),
         forkSessionId: v.string(),
+        sourceEditEpoch: v.number(),
         sourceLeafId: v.optional(v.string()),
         sourceNewestMessageId: v.optional(v.string()),
         sourceSessionId: v.id("acpSessions"),
@@ -569,7 +582,18 @@ export const openHostFork = internalMutation
         const newestNow = await getMaxMessage(ctx, source._id);
 
         if ((await liveHostStream(ctx, source._id)) !== null || (newestNow?._id as string | undefined) !== args.sourceNewestMessageId) {
-            throw new LunoraError("CONFLICT", "This chat changed while it was being forked. Fork it again once its reply has finished.");
+            throw new LunoraError("CONFLICT", FORK_CHANGED_MESSAGE);
+        }
+
+        // A reply edited in place keeps its id, so the checks above cannot see it: the agent's session holds the reply as it was, and the copy
+        // may show the edited one (or the other way round). Any reply of the path moves the edit count (`editAssistantReply`); the digest of the
+        // last settled message backs it for a writer that edits a row without moving it (`updateMessage`).
+        if ((source.summaryEpoch ?? 0) !== args.sourceEditEpoch) {
+            throw new LunoraError("CONFLICT", FORK_CHANGED_MESSAGE);
+        }
+
+        if (args.copiedEndId !== undefined && (await forkReplyStamp(ctx, source._id, args.copiedEndId)) !== args.copiedEndStamp) {
+            throw new LunoraError("CONFLICT", FORK_CHANGED_MESSAGE);
         }
 
         // The same transaction that queues the fork's session: a reservation taken since the fork began (`checkForkHold`) is seen here, and one
@@ -697,6 +721,12 @@ export const hostForkOpened = internalQuery
         return session !== null;
     });
 
+/** What the last settled message says now (`forkReplyStamp`), read before the copy so the open can tell an edit made meanwhile. */
+export const forkReplyStampOf = internalQuery
+    .input({ messageId: v.id("messages"), threadId: v.id("threads") })
+    .output(v.union(v.null(), v.string()))
+    .query(async ({ args, ctx }) => await forkReplyStamp(ctx, args.threadId, args.messageId));
+
 /** Gives back the claim of a fork whose new chat was taken back, so the same click can fork again (a claim otherwise holds its key for a day). */
 export const releaseHostForkClaim = internalMutation
     .input({ claimedAt: v.number(), clientId: v.string().max(MAX_LENGTH.id), forkOfThreadId: v.id("threads"), userId: v.string() })
@@ -774,6 +804,10 @@ export const forkHostThreadRun = async (
             }
         }
 
+        // Before the copy: an edit of this reply from here to the open is what the open refuses (`openHostFork`).
+        const copiedEndStamp =
+            forkEnd === null ? null : await ctx.runQuery(internal.acp.remote.forkReplyStampOf, { messageId: forkEnd.endId, threadId: args.threadId });
+
         if (forkEnd !== null) {
             await ctx.runAction(internal.agent.messages.cloneThread, {
                 // One copy batch reads each source row and writes a copy of it in one mutation, against the 32 MiB read and write limits
@@ -804,6 +838,7 @@ export const forkHostThreadRun = async (
         await ctx.runMutation(internal.acp.remote.openHostFork, {
             ...begun.open,
             clientId: args.clientId,
+            ...(forkEnd !== null && copiedEndStamp !== null && { copiedEndId: forkEnd.endId, copiedEndStamp }),
             forkOfThreadId: args.threadId,
             threadId: newThreadId,
             userId: args.userId,
