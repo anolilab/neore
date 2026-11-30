@@ -971,7 +971,15 @@ describe("forkHostThread", () => {
      * The history copy, wrapped: what the new chat has when the copy runs (a session, a queued `acp_start`) is recorded, the copy can be made
      * to fail, and the real copy runs in between. Put back by the caller (`registerModule(registry, "agent_messages", agentMessages)`).
      */
-    const probeCopy = (probe: { after?: () => Promise<void>; during?: () => Promise<void>; fail: boolean; queued: number[]; sessions: number[] }) => {
+    const probeCopy = (probe: {
+        after?: () => Promise<void>;
+        /** Runs between two copy batches (the copy then takes 10 rows a batch, as the fork does), so an edit lands with half the history copied. */
+        between?: () => Promise<void>;
+        during?: () => Promise<void>;
+        fail: boolean;
+        queued: number[];
+        sessions: number[];
+    }) => {
         registry.set(
             "agent_messages:cloneThread",
             internalAction
@@ -1040,7 +1048,10 @@ describe("forkHostThread", () => {
                         for (let guard = 0; guard < 5; guard += 1) {
                             const batch: { continueCursor: null | string; isDone: boolean; numCopied: number } = await run(
                                 async (inner) =>
-                                    await inner.runMutation(agentMessages.cloneMessageBatch, { ...args, paginationOpts: { cursor, numItems: 50 } } as never),
+                                    await inner.runMutation(agentMessages.cloneMessageBatch, {
+                                        ...args,
+                                        paginationOpts: { cursor, numItems: probe.between ? 10 : 50 },
+                                    } as never),
                             );
 
                             copied += batch.numCopied;
@@ -1049,6 +1060,8 @@ describe("forkHostThread", () => {
                             if (batch.isDone) {
                                 break;
                             }
+
+                            await probe.between?.();
                         }
                     }
 
@@ -1129,10 +1142,11 @@ describe("forkHostThread", () => {
             change: () => Promise<void>,
             refusal: { code: string; message: string },
             shape: (threadId: string) => Promise<void> = async () => {},
-            when: "after" | "during" = "during",
+            when: "after" | "between" | "during" = "during",
         ) => {
             const { threadId } = await started();
-            const probe = { fail: false, queued: [] as number[], sessions: [] as number[], ...(when === "after" ? { after: change } : { during: change }) };
+            const hook = { after: { after: change }, between: { between: change }, during: { during: change } }[when];
+            const probe = { fail: false, queued: [] as number[], sessions: [] as number[], ...hook };
 
             await say(threadId, [["asked", "success", 0]]);
             await shape(threadId);
@@ -1298,6 +1312,33 @@ describe("forkHostThread", () => {
                             await ctx.runMutation(agentMessages.updateMessage, {
                                 messageId: reply!._id,
                                 patch: { message: { content: "an answer rewritten in place", role: "assistant" } },
+                            } as never);
+                        });
+                    },
+                    CHANGED,
+                    async (threadId) => {
+                        source = threadId;
+                        await longHistory(threadId);
+                    },
+                    when,
+                );
+            },
+        );
+
+        it.each([["during"], ["between"], ["after"]] as const)(
+            "refuses an EARLIER copied message rewritten in place %s the copy by a writer that moves neither the edit count nor the last message",
+            async (when) => {
+                let source = "";
+
+                await refuses(
+                    async () => {
+                        // Order 3 is neither the last settled message nor the one the first batch ends on.
+                        const [early] = await rows("messages", { order: 3, threadId: source });
+
+                        await run(async (ctx) => {
+                            await ctx.runMutation(agentMessages.updateMessage, {
+                                messageId: early!._id,
+                                patch: { message: { content: "an earlier answer rewritten in place", role: "assistant" } },
                             } as never);
                         });
                     },

@@ -32425,6 +32425,12 @@
           "optional": true,
           "unique": false
         },
+        "messageContentRevision": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "messengerConnectionId": {
           "kind": "id",
           "nullable": false,

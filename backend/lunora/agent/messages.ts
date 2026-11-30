@@ -658,6 +658,17 @@ export const updateMessage = internalMutation
 
         await patchRow(ctx.db, "messages", message, patch);
 
+        // A rewrite of what a message says moves the thread's revision in the same transaction, so a fork that copies the history in several
+        // batches (`openHostFork`) can tell that an EARLIER copied message changed, which the epoch of a reply edit and the digest of the last
+        // message cannot.
+        if (args.patch.message !== undefined || args.patch.status !== undefined || args.patch.error !== undefined || args.patch.fileIds !== undefined) {
+            const thread = await ctx.db.get("threads", message.threadId);
+
+            if (thread) {
+                await ctx.db.patch("threads", thread._id, { messageContentRevision: (thread.messageContentRevision ?? 0) + 1 });
+            }
+        }
+
         return publicMessage((await ctx.db.get("messages", args.messageId))!);
     });
 

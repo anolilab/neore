@@ -4216,6 +4216,9 @@ export const schema = defineSchema({
         // Where the sweep's scan for an owed merge stands in this chat's links, saved between sweeps for a chat too large to scan in
         // one mutation. Empty: the scan starts from the first link. Any new owed merge empties it, so a scan cannot pass that link.
         mergeOwedScan: v.optional(v.string()),
+        // Moves each time a message's content is rewritten in place (`agent/messages.ts#updateMessage`): a fork that copies the history in
+        // several batches refuses to open when it moved meanwhile (`acp/remote.ts#openHostFork`). Unset = never rewritten.
+        messageContentRevision: v.optional(v.number()),
         messengerConnectionId: v.optional(v.id("messengerConnections")),
         mode: v.optional(v.string()),
         model: v.optional(v.string()),

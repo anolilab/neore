@@ -758,6 +758,8 @@ export const vThreadDocFields = {
     // Written only by `source-control/pr-thread-links.ts` (set when a merge owes an archive, cleared once it settles); never a client field.
     mergeOwed: v.optional(v.boolean()),
     mergeOwedScan: v.optional(v.string()),
+    // Written only by `agent/messages.ts#updateMessage`, which moves it on every in-place rewrite of a message's content.
+    messageContentRevision: v.optional(v.number()),
     order: v.optional(v.number()),
     // Written by `chat/thread-state.ts#setThreadPermissionMode` (the owner, for a cloud thread), by its internal
     // `copyThreadPermissionMode` (a branch of the owner's own thread, or a new chat of the owner's bot taking the bot's mode, after the
