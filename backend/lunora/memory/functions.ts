@@ -68,6 +68,7 @@ import { GOAL_CONTINUATION_AGENT } from "../chat/goals/shared";
 import { requestedChatRefusal } from "../chat/lib/private-chat";
 import { claimFence, claimRow, putClaimResult } from "../lib/claim-once";
 import { dropRememberDispatch, takeRememberDispatch } from "./remember-dispatch";
+import { alignVectorScope } from "./vector-scope";
 
 /**
  * Whether the user turned memory on. OPT-IN: absent means off. Memory extraction reads every
@@ -1347,6 +1348,10 @@ export const updateMemory = authMutation
         // The previous embedding vector is stale once the text changed.
         if (textChanged || redactedOnly) {
             await reembedRewordedMemory(context, existing._id, userId);
+        } else if (type !== undefined && type !== existing.type && existing.embeddingId) {
+            // A new type moves the row in the scope-key walk's order (`by_userId_type`), maybe behind its cursor: its vector is
+            // keyed in this write, so a walk that passed its new place still leaves none unkeyed.
+            await alignVectorScope(context.db, existing, existing.embeddingId);
         }
 
         logRedaction(context.log, "edit", { dropped: 0, redacted: (textChanged || redactedOnly) && text !== trimmed ? 1 : 0 });

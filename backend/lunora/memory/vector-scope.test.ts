@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { purgeExpiredClaims } from "../lib/claim-once";
 import { runInShard } from "../lib/shard-context";
 import schema from "../schema";
+import { updateMemory } from "./functions";
 import {
     alignVectorScope,
     isMemoryVectorScopeDone,
@@ -369,5 +370,27 @@ describe("startMemoryVectorScope", () => {
         } finally {
             vi.useRealTimers();
         }
+    });
+
+    it("keys a memory's vector when the owner changes its type, which may move it behind the walk's cursor", async () => {
+        const owner = (await harness.run(
+            async (ctx: any) => await ctx.db.insert("user", { createdAt: 0, email: "owner@example.com", emailVerified: true, name: "owner", updatedAt: 0 }),
+        )) as string;
+        const { memoryId, vectorId } = (await runInShard(
+            owner,
+            async () =>
+                await harness.run(async (ctx: any) => {
+                    await ctx.db.insert("userSettings", { memoryEnabled: true, timezone: "UTC", userId: owner });
+
+                    const vector = await insertVector(ctx, { userId: owner });
+                    const memory = await ctx.db.insert("memories", { embeddingId: vector, memory: "Likes tea", type: "preference", userId: owner });
+
+                    return { memoryId: memory, vectorId: vector };
+                }),
+        )) as { memoryId: string; vectorId: string };
+
+        await runInShard(owner, async () => await harness.withIdentity({ userId: owner } as never).mutation(updateMemory, { memoryId, type: "activity" }));
+
+        await expect(runInShard(owner, async () => await harness.run(async (ctx: any) => await keyOf(ctx, vectorId)))).resolves.toBe("u");
     });
 });
