@@ -77,7 +77,7 @@ user's own row has neither, a bot's row has a bot, a project's row a project, an
 test checks the fixture has none). Each of `p1` to `p6` gets rows of two projects, `project-p1` and `project-p2`:
 
 - a _twin_ of every row a question expects, 15 to 39 per persona: the same words, the row's own tags plus the question's (so its
-  cosine to that question beats the answer's), younger than the answer (so it also leads a keyword page, which orders by
+  cosine to that question beats the answer's), mostly younger than the answer (all but six by creation time; so it mostly leads a keyword page, which orders by
   occurrences, then newest). An event keeps its dates, a fact its end date while in effect, so a twin of a dated event is
   relevant by its date alone for the `dated` questions. The twins of `exact` and `identifier` facts hold the same code.
 - eight low-signal notes that brush a topic of the persona.

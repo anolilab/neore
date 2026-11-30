@@ -618,7 +618,7 @@ for (const persona of personas.slice(0, PERSONAS)) {
 // in scope, so none may ever be injected or become a candidate. Each persona gets rows of two projects (`project-p1`,
 // `project-p2`) that sit as close to its questions as they can, to win a slot if scope were ignored:
 // - a twin of each row a question expects: the same words, the row's own tags plus the question's, so its cosine to that
-//   question beats the answer's; younger than the answer, so it also leads a keyword page (most occurrences, then newest).
+//   question beats the answer's; mostly younger than the answer (by creation time all but six), so it mostly leads a keyword page (most occurrences, then newest).
 //   An event keeps its dates and a fact its end date while it is in effect.
 // - a few low-signal notes that brush a topic of the persona.
 // None is ever labelled. The twins may take slots of the 90-hit vector fetch and the 50-row keyword page before the scope

@@ -694,6 +694,21 @@ describe("memory retrieval eval", { timeout: 20_000 }, () => {
         }
     });
 
+    // The floors allow a little slack; this holds each question of the six personas to exactly what it injected before the
+    // project rows were added, with and without a vector search.
+    it("injects, for every question of the first six personas, the same rows in the same order as without the projects' rows", () => {
+        const changed = fixture.queries
+            .filter((query) => query.persona !== "p7")
+            .filter(
+                (query) =>
+                    JSON.stringify(ranked.get(query.id)!.ids) !== JSON.stringify(run(query, true, true, true, "absent").ids) ||
+                    JSON.stringify(run(query, false).ids) !== JSON.stringify(run(query, false, true, true, "absent").ids),
+            )
+            .map((query) => query.id);
+
+        expect(changed).toEqual([]);
+    });
+
     it("would inject a project's rows if scope were ignored: the control that gives the test above its teeth", () => {
         const leaks = (persona: (id: string) => boolean) =>
             fixture.queries.filter((query) => persona(query.persona) && run(query, true, true, true, "stripped").ids.some((id) => projectRows.has(id)));
