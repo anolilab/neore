@@ -203,6 +203,17 @@ describe("DocumentPinButton", () => {
         expect(state.invalidate).toHaveBeenCalledWith({ queryKey: ["getDocumentPin", { documentId: "d-1", threadId: "t-1" }] });
     });
 
+    it.each(["createDocumentPin", "deletePin"])("reads the pin of the document %s changed, not the one the canvas moved to meanwhile", async (name) => {
+        const { rerender } = renderButton();
+        const onSuccess = state.mutations[name]?.onSuccess;
+
+        rerender(<DocumentPinButton documentId="d-2" documentKind="design" isStreaming={false} threadId="t-1" />);
+        await onSuccess?.();
+
+        expect(state.invalidate).toHaveBeenCalledTimes(1);
+        expect(state.invalidate).toHaveBeenCalledWith({ queryKey: ["getDocumentPin", { documentId: "d-1", threadId: "t-1" }] });
+    });
+
     it("shows a pinned document in the active style, and an unpinned one in the plain style", () => {
         state.pinId = "p-1";
         const { unmount } = renderButton();

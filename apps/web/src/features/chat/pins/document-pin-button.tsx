@@ -1,7 +1,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { isPinnableDocumentKind } from "@neore/backend/chat/pins/pinnable";
 import type { Id } from "@neore/backend/dataModel";
-import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { PinIcon } from "lucide-react";
 import type { FC } from "react";
 
@@ -16,28 +16,24 @@ interface DocumentPinButtonProps {
     threadId: string | undefined;
 }
 
-/**
- * Pins or unpins a finished visual or plan of the chat from the canvas header. The pin is the one the pins tab lists: the
- * same `threadPins` row, found by its document (`getDocumentPin`, not the thread's capped list, so an old pin still reads as
- * pinned). Shown only for the kinds the server accepts, and never while the document streams.
- */
-const DocumentPinButton: FC<DocumentPinButtonProps> = ({ documentId, documentKind, isStreaming, threadId }) => {
+interface DocumentPinToggleProps {
+    documentId: Id<"documents">;
+    threadId: Id<"threads">;
+}
+
+/** The toggle of one document. It is keyed by the document, so a pin request keeps the document it was pressed for, whichever one the canvas shows by the time it ends. */
+const DocumentPinToggle: FC<DocumentPinToggleProps> = ({ documentId, threadId }) => {
     const { t } = useLingui();
     const crpc = useCRPC();
     const queryClient = useQueryClient();
 
-    const lookup =
-        !isStreaming && threadId !== undefined && isPinnableDocumentKind(documentKind)
-            ? { documentId: documentId as Id<"documents">, threadId: threadId as Id<"threads"> }
-            : undefined;
+    const lookup = { documentId, threadId };
 
-    const { data: pinId } = useQuery(crpc.chat.pins.functions.getDocumentPin.queryOptions(lookup ?? skipToken));
+    const { data: pinId } = useQuery(crpc.chat.pins.functions.getDocumentPin.queryOptions(lookup));
 
     // The promise keeps the button disabled until the lookup is read again, so a click cannot act on the pin it just changed.
     const refreshPin = async () => {
-        if (lookup !== undefined) {
-            await queryClient.invalidateQueries({ queryKey: crpc.chat.pins.functions.getDocumentPin.queryKey(lookup) });
-        }
+        await queryClient.invalidateQueries({ queryKey: crpc.chat.pins.functions.getDocumentPin.queryKey(lookup) });
     };
 
     const { mutate: createDocumentPin, isPending: isCreating } = useMutation(
@@ -45,15 +41,11 @@ const DocumentPinButton: FC<DocumentPinButtonProps> = ({ documentId, documentKin
     );
     const { mutate: deletePin, isPending: isDeleting } = useMutation(crpc.chat.pins.functions.deletePin.mutationOptions({ onSuccess: refreshPin }));
 
-    if (lookup === undefined) {
-        return null;
-    }
-
     const isPinned = typeof pinId === "string";
 
     const handleToggle = () => {
         if (typeof pinId === "string") {
-            deletePin({ pinId, threadId: lookup.threadId }, { onError: (error) => showError(error as Error) });
+            deletePin({ pinId, threadId }, { onError: (error) => showError(error as Error) });
 
             return;
         }
@@ -72,6 +64,21 @@ const DocumentPinButton: FC<DocumentPinButtonProps> = ({ documentId, documentKin
             <PinIcon aria-hidden="true" className={isPinned ? "size-4 fill-current" : "size-4"} />
         </TooltipIconButton>
     );
+};
+
+DocumentPinToggle.displayName = "DocumentPinToggle";
+
+/**
+ * Pins or unpins a finished visual or plan of the chat from the canvas header. The pin is the one the pins tab lists: the
+ * same `threadPins` row, found by its document (`getDocumentPin`, not the thread's capped list, so an old pin still reads as
+ * pinned). Shown only for the kinds the server accepts, and never while the document streams.
+ */
+const DocumentPinButton: FC<DocumentPinButtonProps> = ({ documentId, documentKind, isStreaming, threadId }) => {
+    if (isStreaming || threadId === undefined || !isPinnableDocumentKind(documentKind)) {
+        return null;
+    }
+
+    return <DocumentPinToggle documentId={documentId as Id<"documents">} key={documentId} threadId={threadId as Id<"threads">} />;
 };
 
 DocumentPinButton.displayName = "DocumentPinButton";
