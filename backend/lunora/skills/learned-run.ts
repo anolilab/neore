@@ -69,7 +69,8 @@ export const listRunProcedures = internalQuery
 /**
  * Reads one procedure's steps for a run in `threadId`: the row is the user's, active, of one of the run's scopes, and the chat
  * is still the owner's alone. A missing row, another user's, an archived one and one of another scope all answer `not_found`,
- * so the answer tells nothing of rows the run cannot read; `background_run` (a sub-agent's or worker's chat) is `not_private`.
+ * so the answer tells nothing of rows the run cannot read; `background_run` (a sub-agent's or worker's chat) is `not_private`;
+ * learned procedures or memory turned off since the run listed them is `off`.
  * A read writes nothing: the use is noted after it (`noteRunProcedureUse`), so a failed note never fails the read.
  */
 export const readRunProcedure = internalQuery
@@ -82,13 +83,23 @@ export const readRunProcedure = internalQuery
     .output(
         v.union(
             v.object({ ok: v.literal(true), steps: v.string(), title: v.string() }),
-            v.object({ ok: v.literal(false), reason: v.union(v.literal("not_found"), v.literal("not_private")) }),
+            v.object({ ok: v.literal(false), reason: v.union(v.literal("not_found"), v.literal("not_private"), v.literal("off")) }),
         ),
     )
     .query(async ({ args, ctx }) => {
         // The chat first: in one that is not the owner's alone nothing is read, whatever the row.
         if ((await pastChatsRefusal(ctx, await ctx.db.get("threads", args.threadId), args.userId, Date.now())) !== undefined) {
             return { ok: false as const, reason: "not_private" as const };
+        }
+
+        // Both opt-ins, read again: either turned off since the run listed its procedures reads nothing.
+        const settings = await ctx.db
+            .query("userSettings")
+            .withIndex("by_userId", (q) => q.eq("userId", args.userId))
+            .unique();
+
+        if (settings?.learnedSkillsEnabled !== true || settings.memoryEnabled !== true) {
+            return { ok: false as const, reason: "off" as const };
         }
 
         const row = await ctx.db.get("learnedSkills", args.procedureId);

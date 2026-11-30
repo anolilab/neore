@@ -20,8 +20,12 @@ const PROJECT_SCOPE = { botId: null, projectId: PROJECT };
 
 let harness: ReturnType<typeof lunoraTest>;
 
-beforeEach(() => {
+beforeEach(async () => {
     harness = lunoraTest(schema as never);
+    // Both opt-ins on: the read checks them again.
+    await harness.run(
+        async (ctx: any) => await ctx.db.insert("userSettings", { learnedSkillsEnabled: true, memoryEnabled: true, timezone: "UTC", userId: OWNER }),
+    );
 });
 
 afterEach(() => {
@@ -128,14 +132,16 @@ describe("readRunProcedure", () => {
         const theirs = await procedure("theirs", { userId: OTHER });
         const archived = await procedure("archived", { status: "archived" });
 
+        vi.spyOn(Date, "now").mockReturnValue(5000);
         await note(id);
         await note(theirs);
         await note(archived);
+        vi.mocked(Date.now).mockRestore();
 
         const after = await row(id);
 
         expect(after.useCount).toBe(3);
-        expect(after.lastUsedAt).toBeGreaterThan(1);
+        expect(after.lastUsedAt).toBe(5000);
         const [theirsAfter, archivedAfter] = [await row(theirs), await row(archived)];
 
         expect(theirsAfter.useCount).toBe(0);
@@ -171,6 +177,25 @@ describe("readRunProcedure", () => {
         const untouched = await row(cases[3]);
 
         expect(untouched.useCount).toBe(0);
+    });
+
+    it("reads nothing once learned procedures or memory was turned off after the run listed them", async () => {
+        const id = await procedure("Release");
+        const threadId = await thread();
+        const turnOff = async (fields: Record<string, boolean>) =>
+            await run(async (ctx) => {
+                const settings = await ctx.db
+                    .query("userSettings")
+                    .withIndex("by_userId", (q: any) => q.eq("userId", OWNER))
+                    .unique();
+
+                await ctx.db.patch("userSettings", settings._id, fields);
+            });
+
+        await turnOff({ learnedSkillsEnabled: false });
+        await expect(readIn(id, threadId)).resolves.toEqual({ ok: false, reason: "off" });
+        await turnOff({ learnedSkillsEnabled: true, memoryEnabled: false });
+        await expect(readIn(id, threadId)).resolves.toEqual({ ok: false, reason: "off" });
     });
 
     it("reads nothing in a chat that is not the owner's alone", async () => {

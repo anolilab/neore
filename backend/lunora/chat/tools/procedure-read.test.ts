@@ -46,12 +46,13 @@ const toolOver = (answer: unknown, listed = [release, tag], noteFails = false) =
 const call = async (tool: Tool, procedure: string) => await tool.execute({ procedure }, { messages: [], toolCallId: "call-1" });
 
 describe("procedure_read", () => {
-    it("finds a listed procedure by id, or by its title as the list shows it; a title that is another row's id is ambiguous", () => {
+    it("finds a listed procedure by id, or by its title as the list shows it; an id wins over a title equal to it", () => {
         expect(findProcedures([release, tag], " p2 ")).toStrictEqual([tag]);
         expect(findProcedures([release, tag], "RELEASE the app")).toStrictEqual([release]);
         expect(findProcedures([release, tag], "deploy")).toStrictEqual([]);
         expect(findProcedures([{ _id: "p3", title: "Tag\n a <b> build" }], "tag a <b> build")).toHaveLength(1);
-        expect(findProcedures([release, { _id: "p9", title: "p1" }], "p1")).toHaveLength(2);
+        expect(findProcedures([release, { _id: "p9", title: "p1" }], "p1")).toStrictEqual([release]);
+        expect(findProcedures([release, { _id: "p9", title: "Release the app" }], "release the app")).toHaveLength(2);
     });
 
     it("reads the one it resolves, in the run's own chat, scopes and owner, then notes the use", async () => {
@@ -93,10 +94,10 @@ describe("procedure_read", () => {
     });
 
     it("names the listed ids for an unknown or ambiguous name, and reads nothing", async () => {
-        const { runQuery, tool } = toolOver({ ok: true, steps: "x", title: "x" }, [release, { _id: "p9", title: "p1" }]);
+        const { runQuery, tool } = toolOver({ ok: true, steps: "x", title: "x" }, [release, { _id: "p9", title: "Release the app" }]);
 
         await expect(call(tool, "nothing")).resolves.toMatchObject({ found: false, ids: ["p1", "p9"] });
-        await expect(call(tool, "p1")).resolves.toMatchObject({ found: false, ids: ["p1", "p9"], reason: expect.stringContaining("Several") });
+        await expect(call(tool, "Release the app")).resolves.toMatchObject({ found: false, ids: ["p1", "p9"], reason: expect.stringContaining("Several") });
         expect(runQuery).not.toHaveBeenCalled();
     });
 
@@ -108,7 +109,7 @@ describe("procedure_read", () => {
 
         expect(refusedOutput).toMatchObject({ found: false, refused: "not_private" });
         expect(refusedOutput.note).toMatch(OTHERS_CAN_READ_RE);
-        await expect(call(failed.tool, "p1")).resolves.toMatchObject({ found: false, refused: "not_found" });
+        await expect(call(failed.tool, "p1")).resolves.toMatchObject({ found: false, refused: "failed" });
         expect(JSON.stringify(await call(failed.tool, "p1"))).not.toContain("Release the app steps");
     });
 });
