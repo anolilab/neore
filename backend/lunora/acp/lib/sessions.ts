@@ -2,6 +2,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { patchById } from "../../lib/patch";
 import { SESSION_TOUCH_MS } from "./constants";
+import { forkStartStillLive } from "./undecided-fork";
 
 type Session = Doc<"acpSessions">;
 type SessionStatus = Session["status"];
@@ -32,13 +33,17 @@ export const touchSession = async (ctx: Pick<MutationCtx, "db">, session: Sessio
 
 /**
  * Ends a session. A fork's session that ends no longer waits for its agent's report (it can never arrive), so it also leaves the source
- * chat's undecided forks (`forkSourceThreadId`); `awaitingForkResult` stays, which is what keeps a restored chat from waiting on a start
- * that lapsed (`restoreHostThread`). Every ending of a session goes through here except the open of a session whose chat was deleted
+ * chat's undecided forks (`forkSourceThreadId`), except while the computer's claimed start can still run (`forkStartStillLive`): the agent
+ * may yet fork the source, so the mark stays until that start lapses. `awaitingForkResult` stays, which is what keeps a restored chat from
+ * waiting on a start that lapsed (`restoreHostThread`). Every ending of a session goes through here except the open of a session whose chat was deleted
  * meanwhile (`ingest.ts#openSession`), which has already removed the mark in the same write that decided the fork.
  * The row is read again when it carries the mark, so a stale copy never writes old fields back.
  */
 export const endSessionRow = async (ctx: Pick<MutationCtx, "db">, session: Session, now: number): Promise<void> => {
-    if (session.forkSourceThreadId === undefined) {
+    // A fork whose `acp_start` the computer already claimed keeps its mark until that start lapses: the agent may still open and fork the
+    // source's session, and releasing the source here (a delete) would let a turn into it that the fork then holds without its chat.
+    // `hasUndecidedFork` lets go once the start lapses; a start nobody claimed is withdrawn and has nothing to wait for.
+    if (session.forkSourceThreadId === undefined || (session.awaitingForkResult === true && (await forkStartStillLive(ctx, session, now)))) {
         await ctx.db.patch("acpSessions", session._id, { status: "ended", updatedAt: now });
 
         return;

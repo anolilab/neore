@@ -2302,6 +2302,97 @@ describe("forkHostThread", () => {
                 ]);
             });
 
+            it("keeps holding the source while a trashed fork's claimed start can still run, through an undo, and releases it once that start lapses", async () => {
+                vi.useFakeTimers({ toFake: ["Date"] });
+
+                const { device, threadId } = await started();
+                const result = (await fork(threadId)) as { threadId: string };
+
+                await claim(device, await startCallId(result.threadId));
+                await run(async (ctx) => {
+                    await endHostThread(ctx, (await ctx.db.get("threads", result.threadId)) as never, Date.now());
+                });
+                expect(await sessionStatusOf(result.threadId)).toBe("ended");
+                // The computer took the start: the agent may still open and fork the source's session, so the trash does not release the source.
+                expect(await rows("acpSessions", { threadId: result.threadId })).toMatchObject([{ forkSourceThreadId: threadId }]);
+                expect(await outcomeOfSend(threadId)).toBe("session_starting");
+
+                // The undo comes before the claim lapses: the source is still held, and a turn into it is refused.
+                await run(async (ctx) => {
+                    await restoreHostThread(ctx, (await ctx.db.get("threads", result.threadId)) as never, Date.now());
+                });
+                expect(await sessionStatusOf(result.threadId)).toBe("offline");
+                expect(await rows("acpSessions", { threadId: result.threadId })).toMatchObject([{ forkSourceThreadId: threadId }]);
+                expect(await outcomeOfSend(threadId)).toBe("session_starting");
+
+                // The claim lapses with no open report: nothing can fork the source any more, so it takes a turn.
+                const [start] = await rows("deviceCalls", { threadId: result.threadId, toolName: "acp_start" });
+
+                vi.setSystemTime((start?.deadline as number) + 2000);
+                await check(await startCallId(result.threadId));
+                await run(async (ctx) => {
+                    await ctx.db.patch("devices", device.deviceId, { lastSeenAt: Date.now() });
+                });
+                expect(await outcomeOfSend(threadId)).toBe("sent");
+            });
+
+            it("releases the source of a trashed fork once its claimed start lapsed, with no undo", async () => {
+                vi.useFakeTimers({ toFake: ["Date"] });
+
+                const { device, threadId } = await started();
+                const result = (await fork(threadId)) as { threadId: string };
+
+                await claim(device, await startCallId(result.threadId));
+                await run(async (ctx) => {
+                    await endHostThread(ctx, (await ctx.db.get("threads", result.threadId)) as never, Date.now());
+                });
+                expect(await outcomeOfSend(threadId)).toBe("session_starting");
+
+                const [start] = await rows("deviceCalls", { threadId: result.threadId, toolName: "acp_start" });
+
+                vi.setSystemTime((start?.deadline as number) + 2000);
+                await check(await startCallId(result.threadId));
+                await run(async (ctx) => {
+                    await ctx.db.patch("devices", device.deviceId, { lastSeenAt: Date.now() });
+                });
+                expect(await outcomeOfSend(threadId)).toBe("sent");
+                expect(await rows("acpSessions", { threadId: result.threadId })).toEqual([
+                    expect.not.objectContaining({ forkSourceThreadId: expect.anything() }),
+                ]);
+            });
+
+            it("keeps holding the source of a trashed fork when its claim lease lapsed back to pending before the start's deadline", async () => {
+                vi.useFakeTimers({ toFake: ["Date"] });
+
+                const { device, threadId } = await started();
+                const result = (await fork(threadId)) as { threadId: string };
+                const startId = await startCallId(result.threadId);
+
+                await claim(device, startId);
+                await run(async (ctx) => {
+                    await endHostThread(ctx, (await ctx.db.get("threads", result.threadId)) as never, Date.now());
+                });
+
+                // The computer holds the start but never completed it: the lease lapses and the call goes back to the queue.
+                vi.setSystemTime(Date.now() + ACP_CLAIM_LEASE_MS + 1000);
+                await check(startId);
+                await run(async (ctx) => {
+                    await ctx.db.patch("devices", device.deviceId, { lastSeenAt: Date.now() });
+                });
+                expect(await rows("deviceCalls", { threadId: result.threadId, toolName: "acp_start" })).toMatchObject([{ status: "pending" }]);
+                // It may still run, so the source is held until the deadline.
+                expect(await outcomeOfSend(threadId)).toBe("session_starting");
+
+                const [start] = await rows("deviceCalls", { threadId: result.threadId, toolName: "acp_start" });
+
+                vi.setSystemTime((start?.deadline as number) + 2000);
+                await check(startId);
+                await run(async (ctx) => {
+                    await ctx.db.patch("devices", device.deviceId, { lastSeenAt: Date.now() });
+                });
+                expect(await outcomeOfSend(threadId)).toBe("sent");
+            });
+
             it("stops answering session_starting for a chat whose fork was cut off between its halves, once its claim lapsed", async () => {
                 vi.useFakeTimers({ toFake: ["Date"] });
 

@@ -63,6 +63,12 @@ export const withdrawUnclaimedStart = async (ctx: MutationCtx, session: Pick<Doc
     });
 
     for (const call of page) {
+        // A start whose claim lapsed back to `pending` was taken once: the computer may still run it, and the fork's source stays held until
+        // it lapses (`forkStartStillLive`), so it is left to its own deadline.
+        if (call.claimedAt !== undefined) {
+            continue;
+        }
+
         await patchDeviceCall(ctx, call._id, { completedAt: now, error: "The chat was deleted", status: "expired", ...ACP_CLEARED });
     }
 };

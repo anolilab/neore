@@ -6,7 +6,7 @@ import { isWorkerThread } from "../../sub-agents/worker-thread";
 import { LIVE_STREAM_BATCH, sendHostCancel, settleWorkerRun } from "./finish";
 import { isHostRunThread } from "./host-thread";
 import { endSessionRow, sessionOfThread } from "./sessions";
-import { forkStartLapsed, startCallOf } from "./undecided-fork";
+import { forkStartLapsed, startWasTaken } from "./undecided-fork";
 import { withdrawPermissionAnswers, withdrawSend, withdrawUnclaimedStart } from "./withdraw";
 
 /**
@@ -73,13 +73,6 @@ export const endHostThread = async (ctx: MutationCtx, thread: Pick<Doc<"threads"
     }
 };
 
-/** Whether the computer took this session's `acp_start`: one still claimed or answered can be followed by the agent's open report. */
-const startWasTaken = async (ctx: MutationCtx, session: Pick<Doc<"acpSessions">, "createdAt" | "deviceId" | "threadId" | "userId">): Promise<boolean> => {
-    const call = await startCallOf(ctx, session);
-
-    return call?.status === "claimed" || call?.status === "completed";
-};
-
 /**
  * A soft-deleted host thread was restored (undo). The session the delete ended comes back `offline`: not live, but no
  * longer a tombstone, so a desktop that still holds the session posts its next turn into the thread again (a post
@@ -105,11 +98,13 @@ export const restoreHostThread = async (ctx: MutationCtx, thread: Pick<Doc<"thre
 
     // A revoked device is deleted, and its sessions stay ended: nothing is left to post.
     if (session?.status === "ended" && (await ctx.db.devices.findFirst({ where: { _id: session.deviceId } }))) {
-        // A fork that still waits on its agent's report holds its source again: the delete took the mark (`endSessionRow`), and the agent may
-        // yet fork the source's session, so a turn sent into the source meanwhile would be in the fork and not in its chat. The source is the
-        // parent of the branch link, which stays until the agent reports; `hasUndecidedFork` lets go once the start lapses.
+        // A fork that still waits on its agent's report keeps holding its source: the delete left the mark in place while the claimed start was
+        // live (`endSessionRow`), so the restore only has to leave it. A row deleted before that rule (mark already cleared) gets it back from
+        // the branch link, the parent of which is the source; `hasUndecidedFork` lets go once the start lapses.
         const link =
-            session.awaitingForkResult === true ? await ctx.db.threadRelationships.findFirst({ where: { branchType: "branch", threadId: thread._id } }) : null;
+            session.awaitingForkResult === true && session.forkSourceThreadId === undefined
+                ? await ctx.db.threadRelationships.findFirst({ where: { branchType: "branch", threadId: thread._id } })
+                : null;
 
         await patchRow(ctx.db, "acpSessions", session, {
             status: "offline",
