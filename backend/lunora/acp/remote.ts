@@ -18,7 +18,7 @@ import { leafRowOf } from "../agent/agent-switch";
 import { agentSwitchOf } from "../agent/agent-switch-logic";
 import { walkPath } from "../agent/branch-rows";
 import { isTeamMember } from "../auth/lib/team-helpers";
-import { insertThread, insertThreadRelationship } from "../agent/table-writes";
+import { insertThread, insertThreadRelationship, patchThread } from "../agent/table-writes";
 import { stopHostTurn } from "./lib/finish";
 import { claimFence, claimRow, recordClaimResult, releaseClaim } from "../lib/claim-once";
 import { getMaxMessage } from "../agent/messages";
@@ -354,23 +354,18 @@ export const beginHostFork = internalMutation
         const { userId } = args;
         const thread = await ctx.db.threads.findFirst({ consistency: "primary", where: { _id: args.threadId, userId } });
 
-        // A chat that is not the caller's answers as one that does not exist.
-        if (!thread || thread.deleted === true || !isHostRunThread(thread)) {
-            throw new LunoraError("NOT_FOUND", "Chat not found");
-        }
-
-        if (isThreadLocked(thread)) {
-            throw new LunoraError("FORBIDDEN", "Unlock this chat to fork it.");
-        }
-
-        // A retry is answered from the fork's own record, before the source's newest session is looked at: the source may have switched
-        // agent or computer since, and what the first try made is still the answer. The fork's session row is written last, once the copied
-        // history and its marks are in place (`openHostFork`), so a row is a finished fork and nothing else is.
-        const hostSessionId = await webSessionId(userId, args.clientId, { kind: "fork", threadId: String(thread._id) });
+        // A retry is answered from the fork's own record, before the source is judged at all: a response lost on its way back is retried
+        // after the source was deleted or locked, and what the first try made is still the answer. The key holds the caller's own id, the
+        // click's id and the source's id, so another user's chat names no fork here. The source's newest session may also have switched
+        // agent or computer since. The fork's session row is written last, once the copied history and its marks are in place
+        // (`openHostFork`), so a row is a finished fork and nothing else is.
+        const hostSessionId = await webSessionId(userId, args.clientId, { kind: "fork", threadId: String(args.threadId) });
         const { page: devices } = await ctx.db.devices.findMany({ limit: MAX_DEVICES_PER_USER, where: { userId } });
 
         for (const device of devices) {
-            const first = await ctx.db.acpSessions.findFirst({ where: { deviceId: device._id, hostSessionId } });
+            // From the primary, as the claim below is: a replica can lag the transaction that opened the fork, and a retry would then
+            // read the click as not yet forked.
+            const first = await ctx.db.acpSessions.findFirst({ consistency: "primary", where: { deviceId: device._id, hostSessionId } });
 
             if (first) {
                 const made = await ctx.db.threads.findFirst({ consistency: "primary", where: { _id: first.threadId, userId } });
@@ -384,6 +379,15 @@ export const beginHostFork = internalMutation
                 // the next message sent to its chat opens a fresh session in it (`reopenFailedFork`), so a retry of the click finds it as any other.
                 return { started: false, threadId: first.threadId as string };
             }
+        }
+
+        // A chat that is not the caller's answers as one that does not exist.
+        if (!thread || thread.deleted === true || !isHostRunThread(thread)) {
+            throw new LunoraError("NOT_FOUND", "Chat not found");
+        }
+
+        if (isThreadLocked(thread)) {
+            throw new LunoraError("FORBIDDEN", "Unlock this chat to fork it.");
         }
 
         // The key is held and there is no session yet: the first try is between its halves (the copy), or was cut off and its claim has not lapsed.
@@ -447,6 +451,12 @@ export const beginHostFork = internalMutation
                 threadId: result.threadId as Id<"threads">,
                 userId,
             });
+
+            // The source's worker-dispatch policy (allowed sources and hourly cap) governs the fork's worker requests too, as a side chat's
+            // parent's does (`chat/side-chat.ts#copyWorkerPolicy`); it is not a thread-creation field, so it is set here.
+            if (thread.workerPolicy) {
+                await patchThread(ctx.db, result.threadId as Id<"threads">, { workerPolicy: thread.workerPolicy });
+            }
         }
 
         const newest = await getMaxMessage(ctx, thread._id);
@@ -753,6 +763,9 @@ export const forkHostThreadRun = async (
 
         if (forkEnd !== null) {
             await ctx.runAction(internal.agent.messages.cloneThread, {
+                // One copy batch reads and rewrites its rows in one mutation against the 32 MiB transaction limit; a row can weigh a few
+                // hundred KB (an artifact or a long reply), so 20 rows (not the default 100) leave about 1.5 MiB a row before the limit.
+                batchSize: 20,
                 copyUserIdForVectorSearch: true,
                 refuseTrashedSource: true,
                 sourceThreadId: args.threadId,
