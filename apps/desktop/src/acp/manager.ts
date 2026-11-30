@@ -42,6 +42,35 @@ const MAX_SESSIONS = 8;
 /** How long a failed handshake waits for the agent process to settle before its stderr is read. */
 const SPAWN_SETTLE_MS = 200;
 
+/**
+ * How long a hook's prompt may take to be built (its file read again) after a clear answer. The answer's reservation of the chat lapses on the
+ * backend after 30 s (`FORK_RESERVATION_TTL_MS`); a build that outlasts this gives the reservation back and refuses the prompt, so the
+ * hand-over never happens after the lease ran out and a fork was queued.
+ */
+const FORK_PREPARE_DEADLINE_MS = 10_000;
+
+/** Builds a hook's prompt, or throws {@link ForkHeldError} when that takes longer than `ms`. A build that finishes later is ignored. */
+const preparedWithin = async (prepare: () => Promise<string>, ms: number): Promise<string> => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const building = prepare();
+
+    try {
+        return await Promise.race([
+            building,
+            new Promise<never>((_resolve, reject) => {
+                timer = setTimeout(() => {
+                    reject(new ForkHeldError());
+                }, ms);
+            }),
+        ]);
+    } finally {
+        clearTimeout(timer);
+        // The build may still fail after it lost the race: nobody is left to hear it.
+        // eslint-disable-next-line unicorn/prefer-await -- the race is over; this only keeps a late rejection from being unhandled
+        building.catch(() => undefined);
+    }
+};
+
 const requireSupported = (): void => {
     if (!acpSupported) {
         throw new Error("coding agents are not supported on Windows yet");
@@ -62,6 +91,8 @@ export interface ManagerOptions {
     cancelGraceMs?: number;
     /** The agents run on another machine (a server): their folder is not one of this computer's, so none of its files are read for them. */
     folderIsRemote?: boolean;
+    /** How long a hook's prompt may take to build once the backend has answered (default 10 s, well inside the backend's 30 s reservation). */
+    forkPrepareMs?: number;
     gate?: PermissionGate;
     /** File-event hooks (`hooks/runner.ts`). Without it, a folder's `.neore/hooks.json` is not looked at. */
     hooks?: { approvals: HookApprovals; forkRetryMs?: number; fs?: HookFs };
@@ -408,7 +439,9 @@ export class AcpManager {
             }
 
             // A hook's prompt is judged again now that the question is answered (it reads its file here), and still before anything is sent.
-            const text = typeof prompt === "string" ? prompt : await prompt();
+            // The reservation lapses on the backend, so a build that stalls (a hooks file that does not read) is cut off before it can: the
+            // prompt is refused as held, and the finally gives the reservation back. The runner keeps its trigger and builds it again.
+            const text = typeof prompt === "string" ? prompt : await preparedWithin(prompt, this.options.forkPrepareMs ?? FORK_PREPARE_DEADLINE_MS);
 
             // A hook fires only on an idle session, and the question took a moment: a turn that started meanwhile must not have the hook's prompt queued behind it.
             if (options.onlyIfIdle === true && this.statusOf(sessionId) !== "idle") {
