@@ -8,6 +8,14 @@ import { START_GRACE_MS } from "./constants";
 const PENDING_FORKS_PAGE = 20;
 
 /**
+ * How many pages one check reads, so the most it can look at, and clear, is `PENDING_FORKS_PAGE * PENDING_FORKS_MAX_PAGES` rows. Every row
+ * read before the answer is a stale mark that is patched in the same mutation (and costs a read of its start call), so many restored forks
+ * that lapsed while their source sat idle would otherwise exceed the mutation's limits and refuse the source's prompt. Marks left over are
+ * cleared by the checks that follow.
+ */
+export const PENDING_FORKS_MAX_PAGES = 5;
+
+/**
  * The `acp_start` call that opened a session. `openHostSession` writes the session row and the call with the same `now`, so the call is
  * found by the owner and that instant on `by_userId_createdAt`: a bounded read, where filtering by device and status alone walks every call
  * the computer ever made (`by_deviceId_status` holds all of its completed ones) inside a mutation that has a read limit.
@@ -77,9 +85,12 @@ export const forkStartStillLive = async (ctx: Pick<MutationCtx, "db">, session: 
  * one whose start lapsed. The exception is a deleted fork whose start the computer claimed and that has not lapsed: it still holds the source.
  * Every path that ends a session removes the mark (`endSessionRow`) unless that claimed start is still live; one that slipped past (an
  * older row) is cleared here, so a stale mark never blocks the source for good.
+ *
+ * One check reads at most `PENDING_FORKS_MAX_PAGES` pages, all of whose rows it clears when none is live: stale marks past that bound stay for
+ * a later check and never block the prompt, so a prompt is refused only while a live undecided fork is found within the bound.
  */
 export const hasUndecidedFork = async (ctx: MutationCtx, threadId: Id<"threads">): Promise<boolean> => {
-    for (;;) {
+    for (let pages = 0; pages < PENDING_FORKS_MAX_PAGES; pages += 1) {
         const { page } = await ctx.db.acpSessions.findMany({ limit: PENDING_FORKS_PAGE, where: { forkSourceThreadId: threadId } });
 
         for (const child of page) {
@@ -99,9 +110,11 @@ export const hasUndecidedFork = async (ctx: MutationCtx, threadId: Id<"threads">
             await patchRow(ctx.db, "acpSessions", child, { forkSourceThreadId: undefined });
         }
 
-        // Each pass either answers or removes what it read, so this ends; a full page of stale rows is followed by the next.
+        // Each pass either answers or removes what it read; a full page of stale rows is followed by the next, up to the bound.
         if (page.length < PENDING_FORKS_PAGE) {
             return false;
         }
     }
+
+    return false;
 };

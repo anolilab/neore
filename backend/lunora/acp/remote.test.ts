@@ -110,7 +110,7 @@ const agentThreads = await import("../agent/threads");
 const { insertAgentSwitchRow, insertContextResetRow } = await import("../agent/table-writes");
 const { endHostThread, restoreHostThread } = await import("./lib/thread-removed");
 const { sendHostRunTurn } = await import("../sub-agents/host-runs");
-const { hasUndecidedFork } = await import("./lib/undecided-fork");
+const { PENDING_FORKS_MAX_PAGES, hasUndecidedFork } = await import("./lib/undecided-fork");
 const { v } = await import("lunorash/server");
 const agentMessages = await import("../agent/messages");
 const { pendingHandoffOf } = await import("./lib/pending-handoff");
@@ -3233,6 +3233,46 @@ describe("forkHostThread", () => {
                     expect.not.objectContaining({ forkSourceThreadId: expect.anything() }),
                 ]);
             });
+        });
+
+        it("accepts the source's prompt when many restored forks lapsed while it was idle, clearing a bounded number of their marks per check", async () => {
+            const { device, threadId } = await started();
+            const lapsed = PENDING_FORKS_MAX_PAGES * 20 * 2 + 50;
+
+            // Restored forks (`offline`, still waiting on their report) whose start call is gone: each one's wait has lapsed.
+            await run(async (ctx) => {
+                for (let index = 0; index < lapsed; index += 1) {
+                    const child = await ctx.db.insert("threads", {
+                        runner: "host",
+                        status: "active",
+                        title: `lapsed ${String(index)}`,
+                        userId: ownerId,
+                    } as never);
+
+                    await ctx.db.insert("acpSessions", {
+                        agentKey: "claude",
+                        agentLabel: "Claude Code",
+                        awaitingForkResult: true,
+                        createdAt: 0,
+                        deviceId: device.deviceId,
+                        folderId: "f1",
+                        folderLabel: "neore",
+                        forkSourceThreadId: threadId,
+                        hostSessionId: `host-lapsed-${String(index)}`,
+                        status: "offline",
+                        threadId: child,
+                        updatedAt: 0,
+                        userId: ownerId,
+                    } as never);
+                }
+            });
+
+            const marked = async () => (await rows("acpSessions", { forkSourceThreadId: threadId })).length;
+
+            expect(await marked()).toBe(lapsed);
+            // The prompt is accepted, and the check cleared only as many stale marks as its bound allows.
+            expect(await outcomeOfSend(threadId)).toBe("sent");
+            expect(await marked()).toBe(lapsed - PENDING_FORKS_MAX_PAGES * 20);
         });
 
         describe("where the source is filed when the fork's session is queued", () => {
