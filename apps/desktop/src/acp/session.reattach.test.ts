@@ -216,6 +216,17 @@ describe("a fork whose source session is on this computer", () => {
         answerHold?.();
         await expect(sending).resolves.toMatchObject({ status: "started" });
     });
+
+    it("forks it after the fork hold refused the prompt that was waiting: the reservation is released", async () => {
+        const refusing: SessionObserver = { ...observer, forkHold: async () => "held" as const };
+
+        const info = await forkOfSource(async (sourceId) => {
+            await expect(manager.sendLocal(sourceId, "typed")).rejects.toThrow("being forked");
+        }, refusing);
+
+        expect(methods()).toContain("session/fork");
+        expect(info).toMatchObject({ fork: { forked: true }, nativeSessionId: "s-new-fork" });
+    });
 });
 
 describe("a resumed session with a long history", () => {

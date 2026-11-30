@@ -872,7 +872,7 @@ describe("a prompt waiting for the backend's answer about a fork", () => {
         expect(sent).toEqual([]);
     });
 
-    it("puts its marks back when it was refused before it reached the agent, and keeps them when the send failed some other way", async () => {
+    it("puts its marks back when it was refused before it reached the agent", async () => {
         await setup([review]);
         refusal = new PromptNotSentError("the agent became busy while the hook's prompt waited; it was not sent");
         await save();
