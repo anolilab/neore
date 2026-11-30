@@ -24,7 +24,7 @@ import { mergedStream, stream } from "../lib/streams";
 // Not through the `./client` barrel: it re-exports this module, so importing
 // it here is a cycle, and whichever side loads first sees the other's
 // validators as `undefined` at `.output(v.from(...))`.
-import { DEFAULT_MESSAGE_RANGE, DEFAULT_RECENT_MESSAGES, extractText, isTool, sorted, typedTextColumn } from "./shared";
+import { DEFAULT_MESSAGE_RANGE, DEFAULT_RECENT_MESSAGES, extractText, FORK_PATH_SLICE_MAX, isTool, sorted, typedTextColumn } from "./shared";
 import {
     type Message,
     type MessageDoc,
@@ -39,8 +39,8 @@ import {
     vPaginationResult,
 } from "./validators";
 import { agentSwitchOf, withoutSwitchIds } from "./agent-switch-logic";
-import { loadBranchTree, parentOf, resolveLeafRow } from "./branch-rows";
-import { BRANCH_ROOT, resolveActivePath, resolveBranchParent } from "./branch-tree";
+import { candidatesOnActivePath, parentOf, resolveLeafRow } from "./branch-rows";
+import { BRANCH_ROOT, resolveBranchParent } from "./branch-tree";
 import { changeMessageFiles, changeRefcount } from "./files";
 import { resolveThreadReadAccess } from "./thread-read-access";
 import { isLockedWithoutProof, isUnlockProofValid } from "./thread-passcode";
@@ -684,6 +684,9 @@ export const cloneMessageBatch = internalMutation
         excludeToolMessages: v.optional(v.boolean()),
         insertAtOrder: v.optional(v.number()),
         paginationOpts: paginationOptionsValidator,
+        // One batch of a branched source's displayed path (`forkPathSlice`, newest first): the batch copies exactly these rows, and
+        // `paginationOpts` is not read. Set by `cloneThread`, which resolves the path once for the whole copy.
+        pathMessageIds: v.optional(v.array(v.id("messages"))),
         // Set by a caller that must not copy from a trashed chat (`createSideChat`), checked in every batch.
         refuseTrashedSource: v.optional(v.boolean()),
         sourceThreadId: v.id("threads"),
@@ -711,30 +714,53 @@ export const cloneMessageBatch = internalMutation
         }
 
         const orderOffset = args.insertAtOrder ?? 0;
-        const result = await listMessagesByThreadIdHandler(ctx, {
-            excludeToolMessages: args.excludeToolMessages,
-            order: "desc",
-            paginationOpts: args.paginationOpts,
-            statuses: args.statuses,
-            threadId: args.sourceThreadId,
-            unlockProof: args.unlockProof,
-            upToAndIncludingMessageId: args.upToAndIncludingMessageId,
-        });
-
-        // A branched source forks as the path its owner is looking at, written
-        // as a straight line: the copy's explicit parents would name source ids.
-        const sourceThread = await ctx.db.get("threads", args.sourceThreadId);
-        let activePath: Set<string> | undefined;
-
-        if (sourceThread?.activeLeafMessageId) {
-            const { tree } = await loadBranchTree(ctx, args.sourceThreadId);
-
-            activePath = new Set(resolveActivePath(tree, sourceThread.activeLeafMessageId));
-        }
-
         // The list cuts by `order` alone — a whole turn. A fork names its last
         // row exactly (`resolveForkEnd`), so a fork at a prompt leaves its reply.
         const lastToCopy = args.upToAndIncludingMessageId ? await ctx.db.get("messages", args.upToAndIncludingMessageId) : null;
+
+        assert(!lastToCopy || lastToCopy.threadId === args.sourceThreadId, "upToAndIncludingMessageId must be a message in the thread");
+
+        // A branched source forks as the path its owner is looking at, written
+        // as a straight line: the copy's explicit parents would name source ids.
+        // `cloneThread` resolves that path once and hands each batch its own slice of it (`pathMessageIds`): the batch reads those rows
+        // and no others, so a thread full of inactive branches costs a batch what its slice does.
+        let result: { continueCursor: null | string; isDone: boolean; page: Doc<"messages">[] };
+        let activePath: Set<string> | undefined;
+
+        if (args.pathMessageIds === undefined) {
+            result = await listMessagesByThreadIdHandler(ctx, {
+                excludeToolMessages: args.excludeToolMessages,
+                order: "desc",
+                paginationOpts: args.paginationOpts,
+                statuses: args.statuses,
+                threadId: args.sourceThreadId,
+                unlockProof: args.unlockProof,
+                upToAndIncludingMessageId: args.upToAndIncludingMessageId,
+            });
+
+            const sourceThread = await ctx.db.get("threads", args.sourceThreadId);
+
+            // A caller that copies a branched thread by cursor, with no slice: only this page's rows are placed on the path (a walk from
+            // the leaf down to the page's oldest row), never the whole thread's.
+            if (sourceThread?.activeLeafMessageId) {
+                activePath = await candidatesOnActivePath(ctx, args.sourceThreadId, sourceThread.activeLeafMessageId, result.page);
+            }
+        } else {
+            assert(args.pathMessageIds.length <= FORK_PATH_SLICE_MAX, "A copy batch takes at most FORK_PATH_SLICE_MAX rows");
+
+            const statuses: ReadonlyArray<string> = args.statuses ?? messageStatuses;
+            const found = await Promise.all(args.pathMessageIds.map(async (id) => await ctx.db.get("messages", id)));
+            const page = found
+                .filter((row): row is Doc<"messages"> => row !== null && row.threadId === args.sourceThreadId)
+                .filter(
+                    (row) =>
+                        statuses.includes(row.status) && (args.excludeToolMessages !== true || !row.tool) && (!lastToCopy || row.order <= lastToCopy.order),
+                )
+                .toSorted((a, b) => b.order - a.order || b.stepOrder - a.stepOrder);
+
+            result = { continueCursor: null, isDone: true, page };
+        }
+
         const firstMessage = result.page[0];
         const lastMessage = result.page.at(-1);
 
@@ -835,17 +861,60 @@ export const cloneThread = internalAction
     })
     .output(v.number())
     .action(async ({ args, ctx }) => {
+        const { batchSize, limit, ...batchArgs } = args;
+        const size = Math.min(Math.max(Math.floor(batchSize ?? DEFAULT_RECENT_MESSAGES), 1), FORK_PATH_SLICE_MAX);
+
+        // A branched source is copied along its displayed path, which is resolved ONCE here (a page of ids at a time) and then handed to
+        // the batches in slices, so no batch reads the thread's inactive branches to find out which rows it copies.
+        const first = await ctx.runQuery(internal.agent.branches.forkPathSlice, {
+            limit: size,
+            threadId: args.sourceThreadId,
+            upToAndIncludingMessageId: args.upToAndIncludingMessageId,
+        });
+
+        if (first.branched) {
+            const pathIds: Id<"messages">[] = [...first.ids];
+            let { next } = first;
+
+            while (next !== null) {
+                const page: { ids: Id<"messages">[]; next: Id<"messages"> | null } = await ctx.runQuery(internal.agent.branches.forkPathSlice, {
+                    fromMessageId: next,
+                    limit: size,
+                    threadId: args.sourceThreadId,
+                    upToAndIncludingMessageId: args.upToAndIncludingMessageId,
+                });
+
+                pathIds.push(...page.ids);
+                next = page.next;
+            }
+
+            let copied = 0;
+
+            for (let at = 0; at < pathIds.length && copied < (limit ?? Infinity); at += size) {
+                const slice = pathIds.slice(at, at + size);
+                const result: { numCopied: number } = await ctx.runMutation(internal.agent.messages.cloneMessageBatch, {
+                    ...batchArgs,
+                    paginationOpts: { cursor: null, numItems: slice.length },
+                    pathMessageIds: slice,
+                });
+
+                copied += result.numCopied;
+            }
+
+            return copied;
+        }
+
         let cursor: string | null = null;
         let copiedSoFar = 0;
 
-        while (copiedSoFar < (args.limit ?? Infinity)) {
-            const numberToCopy = Math.min(args.batchSize ?? DEFAULT_RECENT_MESSAGES, args.limit ?? Infinity - copiedSoFar);
+        while (copiedSoFar < (limit ?? Infinity)) {
+            const numberToCopy = Math.min(batchSize ?? DEFAULT_RECENT_MESSAGES, limit ?? Infinity - copiedSoFar);
             // Annotated because `cursor` below is fed from `result.continueCursor`,
             // which makes the inference circular ("implicitly has type 'any'").
             const result: { continueCursor: null | string; isDone: boolean; numCopied: number } = await ctx.runMutation(
                 internal.agent.messages.cloneMessageBatch,
                 {
-                    ...args,
+                    ...batchArgs,
                     paginationOpts: {
                         cursor,
                         numItems: numberToCopy,

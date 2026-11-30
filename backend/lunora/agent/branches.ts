@@ -17,7 +17,7 @@ import { requireOwnedThread } from "./thread-read-access";
 import type { VectorTableName } from "./vector/tables";
 import { isLockedWithoutProof } from "./thread-passcode";
 import { type ReplyContent, rewriteReplyText } from "./reply-edit";
-import { extractText, isTool } from "./shared";
+import { extractText, FORK_PATH_SLICE_MAX, isTool } from "./shared";
 import type { Message } from "./validators";
 import { vMessage } from "./validators";
 import { patchRow } from "../lib/patch";
@@ -247,6 +247,47 @@ export const resolveForkEnd = internalQuery
         const last = rows.at(-1);
 
         return last ? { endId: last._id, index } : null;
+    });
+
+/**
+ * One page of the displayed path a branched thread is copied along, newest first: from `fromMessageId` (the path's end, the displayed
+ * leaf, when absent) up through its parents, at most `limit` rows. `next` is where the following page starts (`null` past the top), and
+ * `branched` says whether the thread has a displayed path at all (an unbranched one is copied by cursor instead). The copy resolves the
+ * path once by paging this, so a batch reads only its own rows and never the whole thread with its inactive branches. Rows after
+ * `upToAndIncludingMessageId` (past where the copy ends) are walked but not returned.
+ */
+export const forkPathSlice = internalQuery
+    .input({
+        fromMessageId: v.optional(v.id("messages")),
+        limit: v.number(),
+        threadId: v.id("threads"),
+        upToAndIncludingMessageId: v.optional(v.id("messages")),
+    })
+    .output(v.object({ branched: v.boolean(), ids: v.array(v.id("messages")), next: v.union(v.null(), v.id("messages")) }))
+    .query(async ({ args, ctx }) => {
+        const thread = await ctx.db.get("threads", args.threadId);
+        const branched = args.fromMessageId !== undefined || Boolean(thread?.activeLeafMessageId);
+        const leafId = thread?.activeLeafMessageId;
+        let start: Awaited<ReturnType<typeof getThreadRow>> = null;
+
+        if (args.fromMessageId) {
+            start = await getThreadRow(ctx, args.threadId, args.fromMessageId);
+        } else if (leafId) {
+            start = await resolveLeafRow(ctx, args.threadId, leafId);
+        }
+
+        if (!start) {
+            return { branched, ids: [], next: null };
+        }
+
+        const end = args.upToAndIncludingMessageId ? await getThreadRow(ctx, args.threadId, args.upToAndIncludingMessageId) : null;
+        const { next, rows } = await walkPath(ctx, args.threadId, start, { limit: Math.min(Math.max(Math.floor(args.limit), 1), FORK_PATH_SLICE_MAX) });
+
+        return {
+            branched,
+            ids: rows.filter((row) => !end || row.order <= end.order).map((row) => row._id),
+            next: next?._id ?? null,
+        };
     });
 
 /**

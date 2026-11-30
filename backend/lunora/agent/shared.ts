@@ -16,6 +16,9 @@ import type { Message, MessageContentParts } from "./validators";
 
 export const DEFAULT_RECENT_MESSAGES = 100;
 
+/** The most rows one copy batch takes off a branched thread's displayed path (`forkPathSlice`, `cloneMessageBatch`). */
+export const FORK_PATH_SLICE_MAX = 100;
+
 export const isTool = (message: Message | ModelMessage) =>
     message.role === "tool" || (message.role === "assistant" && Array.isArray(message.content) && message.content.some((c) => c.type === "tool-call"));
 

@@ -642,6 +642,46 @@ describe("forkHostThread", () => {
         }
     };
 
+    it("forks a branched chat along its displayed path, with the abandoned replies left behind", async () => {
+        const { threadId } = await started();
+        const ids: string[] = [];
+
+        // u0 → a1 → u2 → a3 is the displayed path; 120 sibling replies to u0 were abandoned.
+        await run(async (ctx) => {
+            const add = async (content: string, role: string, order: number, stepOrder: number, extra: Row = {}) =>
+                await ctx.db.insert("messages", {
+                    message: { content, role },
+                    order,
+                    status: "success",
+                    stepOrder,
+                    threadId,
+                    tool: false,
+                    userId: ownerId,
+                    ...extra,
+                });
+
+            ids.push(
+                await add("question", "user", 0, 0),
+                await add("answer", "assistant", 1, 0),
+                await add("follow up", "user", 2, 0),
+                await add("final", "assistant", 3, 0),
+            );
+
+            for (let index = 0; index < 120; index += 1) {
+                await add(`abandoned ${index}`, "assistant", 1, index + 1, { parentMessageId: ids[0] });
+            }
+
+            // The follow-up names its parent: by storage order it would hang under the last abandoned reply.
+            await ctx.db.patch("messages", ids[2] as never, { parentMessageId: ids[1] });
+            await ctx.db.patch("threads", threadId, { activeLeafMessageId: ids[3] });
+        });
+
+        const result = (await fork(threadId)) as { started: boolean; threadId: string };
+
+        expect(result.started).toBe(true);
+        expect(await textOf(result.threadId)).toEqual(["question", "answer", "follow up", "final"]);
+    });
+
     it("copies the source chat's settled messages into the new chat, in order", async () => {
         const { threadId } = await started();
 
@@ -834,21 +874,58 @@ describe("forkHostThread", () => {
                         throw new Error("copy failed");
                     }
 
-                    // The real copy, batch by batch as `cloneThread` does it.
-                    let cursor: string | null = null;
+                    // The real copy, as `cloneThread` does it: a branched source's path is paged once and copied in slices, any other by cursor.
                     let copied = 0;
-
-                    for (let guard = 0; guard < 5; guard += 1) {
-                        const batch: { continueCursor: null | string; isDone: boolean; numCopied: number } = await run(
+                    const slicePage = async (fromMessageId?: string) =>
+                        (await run(
                             async (inner) =>
-                                await inner.runMutation(agentMessages.cloneMessageBatch, { ...args, paginationOpts: { cursor, numItems: 50 } } as never),
-                        );
+                                await inner.runQuery(agentBranches.forkPathSlice, {
+                                    fromMessageId,
+                                    limit: 50,
+                                    threadId: args.sourceThreadId,
+                                    upToAndIncludingMessageId: args.upToAndIncludingMessageId,
+                                } as never),
+                        )) as { branched?: boolean; ids: string[]; next: null | string };
+                    const first = await slicePage();
 
-                        copied += batch.numCopied;
-                        cursor = batch.continueCursor;
+                    if (first.branched) {
+                        const pathIds = [...first.ids];
 
-                        if (batch.isDone) {
-                            break;
+                        for (let { next } = first; next !== null;) {
+                            const page = await slicePage(next);
+
+                            pathIds.push(...page.ids);
+                            ({ next } = page);
+                        }
+
+                        for (let at = 0; at < pathIds.length; at += 50) {
+                            const slice = pathIds.slice(at, at + 50);
+                            const batch: { numCopied: number } = await run(
+                                async (inner) =>
+                                    await inner.runMutation(agentMessages.cloneMessageBatch, {
+                                        ...args,
+                                        paginationOpts: { cursor: null, numItems: slice.length },
+                                        pathMessageIds: slice,
+                                    } as never),
+                            );
+
+                            copied += batch.numCopied;
+                        }
+                    } else {
+                        let cursor: string | null = null;
+
+                        for (let guard = 0; guard < 5; guard += 1) {
+                            const batch: { continueCursor: null | string; isDone: boolean; numCopied: number } = await run(
+                                async (inner) =>
+                                    await inner.runMutation(agentMessages.cloneMessageBatch, { ...args, paginationOpts: { cursor, numItems: 50 } } as never),
+                            );
+
+                            copied += batch.numCopied;
+                            cursor = batch.continueCursor;
+
+                            if (batch.isDone) {
+                                break;
+                            }
                         }
                     }
 
@@ -2300,6 +2377,97 @@ describe("forkHostThread", () => {
                 expect(await rows("acpSessions", { threadId: result.threadId })).toEqual([
                     expect.not.objectContaining({ forkSourceThreadId: expect.anything() }),
                 ]);
+            });
+
+            it("keeps holding the source while a trashed fork's claimed start can still run, through an undo, and releases it once that start lapses", async () => {
+                vi.useFakeTimers({ toFake: ["Date"] });
+
+                const { device, threadId } = await started();
+                const result = (await fork(threadId)) as { threadId: string };
+
+                await claim(device, await startCallId(result.threadId));
+                await run(async (ctx) => {
+                    await endHostThread(ctx, (await ctx.db.get("threads", result.threadId)) as never, Date.now());
+                });
+                expect(await sessionStatusOf(result.threadId)).toBe("ended");
+                // The computer took the start: the agent may still open and fork the source's session, so the trash does not release the source.
+                expect(await rows("acpSessions", { threadId: result.threadId })).toMatchObject([{ forkSourceThreadId: threadId }]);
+                expect(await outcomeOfSend(threadId)).toBe("session_starting");
+
+                // The undo comes before the claim lapses: the source is still held, and a turn into it is refused.
+                await run(async (ctx) => {
+                    await restoreHostThread(ctx, (await ctx.db.get("threads", result.threadId)) as never, Date.now());
+                });
+                expect(await sessionStatusOf(result.threadId)).toBe("offline");
+                expect(await rows("acpSessions", { threadId: result.threadId })).toMatchObject([{ forkSourceThreadId: threadId }]);
+                expect(await outcomeOfSend(threadId)).toBe("session_starting");
+
+                // The claim lapses with no open report: nothing can fork the source any more, so it takes a turn.
+                const [start] = await rows("deviceCalls", { threadId: result.threadId, toolName: "acp_start" });
+
+                vi.setSystemTime((start?.deadline as number) + 2000);
+                await check(await startCallId(result.threadId));
+                await run(async (ctx) => {
+                    await ctx.db.patch("devices", device.deviceId, { lastSeenAt: Date.now() });
+                });
+                expect(await outcomeOfSend(threadId)).toBe("sent");
+            });
+
+            it("releases the source of a trashed fork once its claimed start lapsed, with no undo", async () => {
+                vi.useFakeTimers({ toFake: ["Date"] });
+
+                const { device, threadId } = await started();
+                const result = (await fork(threadId)) as { threadId: string };
+
+                await claim(device, await startCallId(result.threadId));
+                await run(async (ctx) => {
+                    await endHostThread(ctx, (await ctx.db.get("threads", result.threadId)) as never, Date.now());
+                });
+                expect(await outcomeOfSend(threadId)).toBe("session_starting");
+
+                const [start] = await rows("deviceCalls", { threadId: result.threadId, toolName: "acp_start" });
+
+                vi.setSystemTime((start?.deadline as number) + 2000);
+                await check(await startCallId(result.threadId));
+                await run(async (ctx) => {
+                    await ctx.db.patch("devices", device.deviceId, { lastSeenAt: Date.now() });
+                });
+                expect(await outcomeOfSend(threadId)).toBe("sent");
+                expect(await rows("acpSessions", { threadId: result.threadId })).toEqual([
+                    expect.not.objectContaining({ forkSourceThreadId: expect.anything() }),
+                ]);
+            });
+
+            it("keeps holding the source of a trashed fork when its claim lease lapsed back to pending before the start's deadline", async () => {
+                vi.useFakeTimers({ toFake: ["Date"] });
+
+                const { device, threadId } = await started();
+                const result = (await fork(threadId)) as { threadId: string };
+                const startId = await startCallId(result.threadId);
+
+                await claim(device, startId);
+                await run(async (ctx) => {
+                    await endHostThread(ctx, (await ctx.db.get("threads", result.threadId)) as never, Date.now());
+                });
+
+                // The computer holds the start but never completed it: the lease lapses and the call goes back to the queue.
+                vi.setSystemTime(Date.now() + ACP_CLAIM_LEASE_MS + 1000);
+                await check(startId);
+                await run(async (ctx) => {
+                    await ctx.db.patch("devices", device.deviceId, { lastSeenAt: Date.now() });
+                });
+                expect(await rows("deviceCalls", { threadId: result.threadId, toolName: "acp_start" })).toMatchObject([{ status: "pending" }]);
+                // It may still run, so the source is held until the deadline.
+                expect(await outcomeOfSend(threadId)).toBe("session_starting");
+
+                const [start] = await rows("deviceCalls", { threadId: result.threadId, toolName: "acp_start" });
+
+                vi.setSystemTime((start?.deadline as number) + 2000);
+                await check(startId);
+                await run(async (ctx) => {
+                    await ctx.db.patch("devices", device.deviceId, { lastSeenAt: Date.now() });
+                });
+                expect(await outcomeOfSend(threadId)).toBe("sent");
             });
 
             it("stops answering session_starting for a chat whose fork was cut off between its halves, once its claim lapsed", async () => {
