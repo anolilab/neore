@@ -1022,16 +1022,6 @@ const scheduleAfterRun = async (ctx: Pick<ActionCtx, "scheduler">, args: Paramet
 
     scheduled.push(scheduleMemory(internal.memory.reflection.noteMemoryActivity, { userId }));
 
-    const assistantText = savedMessages
-        .filter((m) => !m.tool && m.message?.role === "assistant")
-        .map((m) => (typeof m.message?.content === "string" ? m.message.content : ""))
-        .filter(Boolean)
-        .join("\n");
-
-    if (assistantText.length === 0) {
-        return await Promise.allSettled(scheduled);
-    }
-
     // A learned procedure (`skills/learned-capture.ts`) from the owner's own reply, on their own shard: a collaborator's is not
     // captured. Only typed words and step kinds go into the job (`learnedCaptureArgsOf`).
     const capture =
@@ -1059,6 +1049,16 @@ const scheduleAfterRun = async (ctx: Pick<ActionCtx, "scheduler">, args: Paramet
                 threadId: capture.threadId as Id<"threads">,
             }),
         );
+    }
+
+    const assistantText = savedMessages
+        .filter((m) => !m.tool && m.message?.role === "assistant")
+        .map((m) => (typeof m.message?.content === "string" ? m.message.content : ""))
+        .filter(Boolean)
+        .join("\n");
+
+    if (assistantText.length === 0) {
+        return await Promise.allSettled(scheduled);
     }
 
     // Each steer as extraction reads it: one sent on another day than the prompt carries that day (`labelSentDays`).
