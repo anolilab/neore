@@ -8,9 +8,10 @@ import { generateText } from "ai";
 import { v } from "lunorash/server";
 
 import type { Id } from "../_generated/dataModel";
+import type { QueryCtx } from "../_generated/server";
 
 import { internal } from "../_generated/internal";
-import { internalAction, internalMutation } from "../_generated/server";
+import { internalAction, internalMutation, internalQuery } from "../_generated/server";
 import { requestedChatRefusal } from "../chat/lib/private-chat";
 import { loadModelFilterRules } from "../chat/lib/model-filter-rules";
 import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
@@ -54,6 +55,26 @@ const chatRefused = async (ctx: Parameters<typeof requestedChatRefusal>[0], thre
     return !thread || (await requestedChatRefusal(ctx, thread, userId, now)) !== undefined;
 };
 
+/** Both opt-ins on, the chat still the owner's alone, and the account not being erased. */
+const captureAllowed = async (ctx: QueryCtx, threadId: Id<"threads">, userId: string, now: number): Promise<boolean> => {
+    const settings = await ctx.db
+        .query("userSettings")
+        .withIndex("by_userId", (q) => q.eq("userId", userId))
+        .unique();
+
+    if (settings?.learnedSkillsEnabled !== true || settings.memoryEnabled !== true) {
+        return false;
+    }
+
+    // The rule a requested memory change keeps (`requestedChatRefusal`): the owner's own chat alone, unlocked, one a person
+    // types into; never shared, public, temporary, a group's, a messenger's, or a chat an agent runs in.
+    if (await chatRefused(ctx, threadId, userId, now)) {
+        return false;
+    }
+
+    return !(await isAccountDeletionUnderway(ctx, userId));
+};
+
 /**
  * Takes the capture of one prompt, or says why not. Everything that must hold when the draft is written is checked here, in
  * the transaction that takes the claim: the run is one to draft from, both opt-ins are on, the thread is the owner's alone
@@ -68,22 +89,7 @@ export const claimLearnedCapture = internalMutation
             return "skip";
         }
 
-        const settings = await ctx.db
-            .query("userSettings")
-            .withIndex("by_userId", (q) => q.eq("userId", args.userId))
-            .unique();
-
-        if (settings?.learnedSkillsEnabled !== true || settings.memoryEnabled !== true) {
-            return "skip";
-        }
-
-        // The rule a requested memory change keeps (`requestedChatRefusal`): the owner's own chat alone, unlocked, one a person
-        // types into; never shared, public, temporary, a group's, a messenger's, or a chat an agent runs in.
-        if (await chatRefused(ctx, args.threadId, args.userId, ctx.now)) {
-            return "skip";
-        }
-
-        if (await isAccountDeletionUnderway(ctx, args.userId)) {
+        if (!(await captureAllowed(ctx, args.threadId, args.userId, ctx.now))) {
             return "skip";
         }
 
@@ -101,6 +107,12 @@ export const claimLearnedCapture = internalMutation
 
         return budget.ok ? "claimed" : "skip";
     });
+
+/** The claim's chat, opt-in and erasure checks read again, right before the typed words go to the model. */
+export const isCaptureAllowed = internalQuery
+    .input({ now: v.number(), threadId: v.id("threads"), userId: v.string().max(MAX_LENGTH.id) })
+    .output(v.boolean())
+    .query(async ({ args, ctx }) => await captureAllowed(ctx, args.threadId, args.userId, args.now));
 
 /** Saves a drafted procedure in the run's scope, through the one write path (which re-reads the opt-ins and the erasure). */
 export const saveCapturedProcedure = internalMutation
@@ -162,6 +174,14 @@ export const captureLearnedProcedure = internalAction
                 threadId: args.threadId,
                 userId: args.userId,
             });
+
+            // The chat may have been locked or shared, or an opt-in turned off, since the claim: then the words are not sent.
+            if (!(await ctx.runQuery(internal.skills.learned_capture.isCaptureAllowed, { now: Date.now(), threadId: args.threadId, userId: args.userId }))) {
+                ctx.log.event("skills.learned_capture", { outcome: "skip" });
+
+                return null;
+            }
+
             const result = await generateText({
                 abortSignal: AbortSignal.timeout(DRAFT_CALL_TIMEOUT_MS),
                 maxOutputTokens: DRAFT_MAX_OUTPUT_TOKENS,

@@ -20,8 +20,10 @@
 - **Capture** (`learned-capture.ts`, logic in `learned-capture-logic.ts`; not scheduled by any run yet): one job per prompt,
   claimed on thread + prompt message, in the claim: no privacy marker (`private`), no secret in the typed text, a long (`MIN_TOOL_STEPS`) or
   steered run with typed text, both opt-ins, `requestedChatRefusal`, no account erasure, then the day's `skills/learnedDraft` budget. The drafter reads
-  only typed text and step kinds (a built-in by name, others as `mcp`, `device`, `other`), never arguments, results or
-  the reply; the job maps each kind again (`toolKind`) and calls once (`maxRetries: 0`). The save re-checks the chat, and
+  only typed text and step kinds (a built-in by name, others as `mcp`, `device`, `other`; a preliminary result is no step,
+  and a JSON result `{ ok: false }` is a failed one), never arguments, results or the reply; the job maps each kind again
+  (`toolKind`, which keeps a kind), re-checks the opt-ins, the chat and the erasure right before the call (`isCaptureAllowed`)
+  and calls once (`maxRetries: 0`). The save re-checks the chat, and
   also refuses during erasure (`deleting`) and tells a health drop apart (`health`).
 - Opt-in: `userSettings.learnedSkillsEnabled`, absent = off, and memory must be on too. Turning it off stops capture
   and keeps the rows. They are erased with the account (`gdpr.ts`) and exported (`collectLearnedSkillsForExport`).

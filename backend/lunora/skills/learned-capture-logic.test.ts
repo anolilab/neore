@@ -49,6 +49,27 @@ describe(toolStepsOf, () => {
         expect(JSON.stringify(steps)).not.toContain(CANARY);
     });
 
+    it("counts a tool answering ok: false (a device action denied, failed or expired) as failed, and reads nothing else of it", () => {
+        const steps = toolStepsOf([
+            {
+                message: {
+                    content: [
+                        { output: { type: "json", value: { error: CANARY, ok: false, status: "denied" } }, toolName: "device_abc__run", type: "tool-result" },
+                    ],
+                },
+            },
+            { message: { content: [{ output: { type: "json", value: { ok: true, output: CANARY } }, toolName: "device_abc__run", type: "tool-result" }] } },
+            { message: { content: [{ output: { type: "json", value: null }, toolName: "webSearch", type: "tool-result" }] } },
+        ]);
+
+        expect(steps).toStrictEqual([
+            { kind: "device", ok: false },
+            { kind: "device", ok: true },
+            { kind: "webSearch", ok: true },
+        ]);
+        expect(JSON.stringify(steps)).not.toContain(CANARY);
+    });
+
     it("counts a call with an interim result once, by its final result", () => {
         const steps = toolStepsOf([
             { message: { content: [{ output: { type: "json", value: {} }, preliminary: true, toolName: "webSearch", type: "tool-result" }] } },

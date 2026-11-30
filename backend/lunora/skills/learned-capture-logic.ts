@@ -58,7 +58,7 @@ export const toolKind = (runtimeName: string): string => {
 
 /** A saved message's content parts, as far as the step summary reads them. */
 interface ContentPart {
-    output?: { type?: string };
+    output?: { type?: string; value?: unknown };
     preliminary?: boolean;
     toolName?: unknown;
     type?: unknown;
@@ -86,8 +86,13 @@ export const toolStepsOf = (savedMessages: ReadonlyArray<{ message?: { content?:
                 continue;
             }
 
-            // A denied call did not run: it is no step that worked.
-            const failed = part.output?.type === "error-text" || part.output?.type === "error-json" || part.output?.type === "execution-denied";
+            // A denied call did not run: it is no step that worked. A tool answering `{ ok: false }` (a device action denied, failed
+            // or expired) failed too; only that flag is read of its result.
+            const failed =
+                part.output?.type === "error-text" ||
+                part.output?.type === "error-json" ||
+                part.output?.type === "execution-denied" ||
+                (part.output?.type === "json" && (part.output.value as { ok?: unknown } | null)?.ok === false);
 
             steps.push({ kind: toolKind(part.toolName), ok: !failed });
         }

@@ -14,8 +14,8 @@ import { MIN_TOOL_STEPS } from "./learned-capture-logic";
 /** The day's drafts, as `skills/learnedDraft` in `lib/rate-limiter.ts` allows them. */
 const DRAFTS_PER_DAY = 5;
 
-const { generateText, registry } = vi.hoisted(() => {
-    return { generateText: vi.fn(), registry: new Map<string, unknown>() };
+const { generateText, modelSetup, registry } = vi.hoisted(() => {
+    return { generateText: vi.fn(), modelSetup: vi.fn(), registry: new Map<string, unknown>() };
 });
 
 vi.mock("../_generated/api", async (importOriginal) => registeredApi(await importOriginal(), registry));
@@ -34,6 +34,8 @@ vi.mock("../lib/utility-model", async (importOriginal) => {
     return {
         ...(await importOriginal<typeof import("../lib/utility-model")>()),
         getUtilityModel: async () => {
+            await modelSetup();
+
             return {};
         },
     };
@@ -56,6 +58,7 @@ beforeEach(async () => {
     harness = lunoraTest(schema as never);
     await settings({ learnedSkillsEnabled: true, memoryEnabled: true });
     generateText.mockReset();
+    modelSetup.mockReset();
     generateText.mockResolvedValue({ text: String.raw`{"title": "Release the web app", "whenToUse": "When asked to release", "steps": "1. Tag.\n2. Push."}` });
 });
 
@@ -205,6 +208,15 @@ describe("the capture job", () => {
         await capture(args);
 
         expect(await procedures()).toEqual([]);
+    });
+
+    it("sends nothing to the model when the chat stopped being the owner's alone after the claim", async () => {
+        const shared = await seed();
+
+        modelSetup.mockImplementationOnce(async () => await run(async (ctx) => await ctx.db.patch("threads", shared.threadId, { isPublic: true })));
+        await capture(shared);
+
+        expect(generateText).not.toHaveBeenCalled();
     });
 
     it("saves nothing when the drafter skips", async () => {
