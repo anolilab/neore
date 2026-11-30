@@ -84,6 +84,8 @@ vi.mock("./lib/agent-run", async (importOriginal) => {
 
     return {
         ...actual,
+        // Passed through; watched for what a finished reply schedules.
+        afterRun: vi.fn(actual.afterRun),
         // Passed through; watched for the snapshot a pause would record.
         finishRun: vi.fn(actual.finishRun),
         loadRunContext: vi.fn(async () => {
@@ -178,7 +180,7 @@ vi.mock("./lib/get-agent", () => {
 const { scheduleReplyUsage } = await import("../usage/schedule");
 const { runGroupTurn } = await import("./group/run");
 const { runStreamingAgent } = await import("./execute");
-const { finishRun, loadRunContext } = await import("./lib/agent-run");
+const { afterRun, finishRun, loadRunContext } = await import("./lib/agent-run");
 const { stopActiveForThread } = await import("./streaming/persistent/library");
 
 type Harness = ReturnType<typeof lunoraTest>;
@@ -934,5 +936,47 @@ describe("runStreamingAgent: an Auto thread", () => {
         await run({ model: MODEL, skill: { rawArgs: "the thread", slug: "summarise" }, userPrompt: "/summarise the thread" });
 
         expect(autoState.requests).toBe(0);
+    });
+});
+
+describe("runStreamingAgent: the learned-procedure capture", () => {
+    const withLearnedSkills = () => {
+        vi.mocked(loadRunContext).mockResolvedValueOnce({
+            botId: undefined,
+            contextParts: [],
+            contextPartsWithoutInstructions: [],
+            knowledgeSources: [],
+            memoryEnabled: false,
+            prefs: { language: undefined, learnedSkillsEnabled: true, location: undefined, personalization: undefined, timezone: "Europe/Berlin" },
+            projectInstructions: [],
+            researchDepth: "balanced",
+            retrievedMemories: [],
+            systemContext: ["instructions"],
+            threadSettings: { projectId: "project-a" },
+            untrustedContext: false,
+            userProviderKeys: undefined,
+        } as never);
+    };
+
+    it("is offered with the run's project for a reply that ended", async () => {
+        withLearnedSkills();
+
+        await run();
+
+        expect(vi.mocked(afterRun).mock.calls.at(-1)?.[1]).toMatchObject({ learnedSkills: true, projectId: "project-a" });
+    });
+
+    it("is not offered for a reply paused on an approval: its continuation carries no prompt to claim", async () => {
+        withLearnedSkills();
+
+        const finish = vi.mocked(finishRun).getMockImplementation()!;
+
+        vi.mocked(finishRun).mockImplementationOnce(async (...args) => {
+            return { ...(await finish(...args)), paused: true };
+        });
+
+        await run();
+
+        expect(vi.mocked(afterRun).mock.calls.at(-1)?.[1]).toMatchObject({ learnedSkills: false });
     });
 });
