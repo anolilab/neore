@@ -118,9 +118,9 @@ Answer with JSON only, either {"skip": true} or
 /** A finished reply, as `afterRun` holds it. */
 interface FinishedTurn {
     botId?: string;
+    projectId?: string;
     /** The whole prompt, typed or not: the privacy marker is read over all of it. */
     prompt: string;
-    projectId?: string;
     promptMessageId: string;
     /** What the owner typed of the prompt (`typedTextOf`), empty when the prompt is not their words. */
     quotablePrompt: string;

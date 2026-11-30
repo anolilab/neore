@@ -288,13 +288,10 @@ describe("the learned-procedure capture", () => {
     });
 
     it("is not scheduled when the setting is off or not passed, memory is not extracted, or the reply has no prompt of its own", async () => {
-        const { learnedSkills: _, ...unset } = captureArgs;
-        const { promptMessageId: __, ...continuation } = captureArgs;
-
         expect(await scheduledCapture({ ...captureArgs, learnedSkills: false })).toEqual([]);
-        expect(await scheduledCapture(unset)).toEqual([]);
+        expect(await scheduledCapture({ ...captureArgs, learnedSkills: undefined })).toEqual([]);
         expect(await scheduledCapture({ ...captureArgs, extractMemory: false })).toEqual([]);
-        expect(await scheduledCapture(continuation)).toEqual([]);
+        expect(await scheduledCapture({ ...captureArgs, promptMessageId: undefined })).toEqual([]);
     });
 
     it("is not scheduled for a privacy marker anywhere in the turn, a steer the owner did not type included", async () => {

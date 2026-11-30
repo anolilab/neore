@@ -113,12 +113,13 @@ const procedures = async (): Promise<any[]> => await run(async (ctx) => await ct
 describe("the capture claim", () => {
     it("takes what a finished reply schedules (`learnedCaptureArgsOf`), a long typed text and a full run included", async () => {
         const { promptMessageId, threadId } = await seed();
-        const toolResult = { message: { content: [{ output: { type: "text", value: "x" }, toolName: "webSearch", type: "tool-result" }] } };
         const args = learnedCaptureArgsOf({
             prompt: "Release the web app",
             promptMessageId,
             quotablePrompt: "Release the web app, then tag it ".repeat(400),
-            savedMessages: Array.from({ length: 40 }, () => toolResult),
+            savedMessages: Array.from({ length: 40 }, (_, index) => {
+                return { message: { content: [{ output: { type: "text", value: String(index) }, toolName: "webSearch", type: "tool-result" }] } };
+            }),
             steered: [],
             threadId,
             userId: OWNER,
