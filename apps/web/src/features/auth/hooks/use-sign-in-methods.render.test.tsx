@@ -68,6 +68,41 @@ describe("useSignInMethods().inviteOnly", () => {
         });
     });
 
+    it("keeps a failed answer while it is read again, so the page does not go back to loading", async () => {
+        answer(async () => new Response("down", { status: 503 }));
+
+        const client = new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } });
+        const { result } = renderHook(() => useSignInMethods(), { wrapper: wrapperFor(client) });
+
+        await waitFor(() => {
+            expect(result.current.inviteOnly).toBe(true);
+        });
+
+        // A remount or a return to the tab reads it again; that read is still out.
+        answer(
+            () =>
+                new Promise<Response>(() => {
+                    // Never answers.
+                }),
+        );
+        void client.refetchQueries({ queryKey: ["auth", "sign-in-methods"] });
+
+        await waitFor(() => {
+            expect(client.isFetching({ queryKey: ["auth", "sign-in-methods"] })).toBe(1);
+        });
+        expect(result.current.inviteOnly).toBe(true);
+    });
+
+    it("sends the page's cookies, so a proxy in front of the app lets the read through", async () => {
+        answer(async () => Response.json({ inviteOnly: true, oidc: null, passkey: true, social: [] }));
+
+        renderHook(() => useSignInMethods(), { wrapper });
+
+        await waitFor(() => {
+            expect(fetch).toHaveBeenCalledWith("/api/auth/sign-in-methods", expect.not.objectContaining({ credentials: "omit" }));
+        });
+    });
+
     it("reads the policy again once its answer is five minutes old", async () => {
         let inviteOnly = true;
 
