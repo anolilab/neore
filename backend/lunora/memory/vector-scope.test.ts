@@ -215,6 +215,29 @@ describe("the backfill", () => {
         expect(keys).toStrictEqual([undefined, undefined, undefined, undefined]);
     });
 
+    it("passes over a link naming another dimension's vector or no valid id, and still finishes the walk", async () => {
+        const ids = await run(async (ctx) => {
+            const narrow = await insertMemory(ctx, {}, false);
+            const other = await ctx.db.insert("embeddings_768", {
+                model: "m",
+                table: "memories",
+                userId: OWNER,
+                vector: Array.from({ length: 768 }, (_, index) => index / 768),
+            });
+
+            await ctx.db.patch("memories", narrow.memoryId, { embeddingId: other });
+            await insertMemory(ctx, { embeddingId: "not-an-id" }, false);
+
+            return { fine: await vectorOf(ctx) };
+        });
+
+        await sweep();
+        await drive();
+
+        expect(await run(async (ctx) => await keyOf(ctx, ids.fine))).toBe("u");
+        expect(await run(async (ctx) => await isMemoryVectorScopeDone(ctx, OWNER))).toBe(true);
+    });
+
     it("resumes from its saved place after the lease lapsed and the claim purge ran, and a stale chain stops", async () => {
         await run(async (ctx) => {
             for (let index = 0; index < SCOPE_PAGE + 1; index += 1) {

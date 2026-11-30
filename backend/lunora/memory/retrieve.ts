@@ -160,17 +160,18 @@ export const retrieveRelevantMemories = internalAction
         ),
     )
     .action(async ({ args, ctx }) => {
-        // 1. Gate check
-        const memoryEnabled = await ctx.runQuery(internal.memory.functions.isMemoryEnabled, {
-            userId: args.userId,
-        });
+        // 1. Gate check. Beside it, the once-per-shard scope-key backfill is started for an idle shard (throttled, never
+        // rejects, and an action ctx has no `waitUntil`): it adds no round trip ahead of the search.
+        const [memoryEnabled] = await Promise.all([
+            ctx.runQuery(internal.memory.functions.isMemoryEnabled, {
+                userId: args.userId,
+            }),
+            startMemoryVectorScope(ctx, args.userId),
+        ]);
 
         if (!memoryEnabled) {
             return [];
         }
-
-        // Starts the once-per-shard scope-key backfill for an idle shard (throttled, never fails the search).
-        await startMemoryVectorScope(ctx, args.userId);
 
         // 2. Fetch the user's active memories still in effect today
         type ActiveMemory = {

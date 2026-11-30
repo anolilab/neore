@@ -31,7 +31,7 @@ import { MAX_LENGTH } from "../lib/validators";
 import { memoryScopeKey, rowScope } from "./retrieve-ranking";
 
 /** Memory rows one step reads: each with a vector costs one vector read and at most one patch. */
-export const SCOPE_PAGE = 50;
+export const SCOPE_PAGE = 32;
 
 /** How long a step chain is trusted to be alive; past it, the next sweep resumes it from its saved place. */
 export const SCOPE_LEASE_MS = 60 * 60 * 1000;
@@ -60,7 +60,8 @@ export const alignVectorScope = async (db: ScopeDb, memory: Pick<Doc<"memories">
         return false;
     }
 
-    const row = await db.get(VECTOR_TABLE, vectorId as Id<"embeddings_1024">);
+    // A link naming another dimension's table or no id at all must not stop the walk: it reads as no vector row.
+    const row = await db.get(VECTOR_TABLE, vectorId as Id<"embeddings_1024">).catch(() => null);
 
     if (row === null || row.table !== "memories" || row.userId !== memory.userId || row.memory_scope === key) {
         return false;
