@@ -141,13 +141,12 @@ export const learnedCaptureArgsOf = (turn: FinishedTurn) => {
     }
 
     const typedSteers = turn.steered.filter((steer) => steer.notTyped !== true).map((steer) => steer.text);
-    // The steers are kept whole and the prompt gives up the room: a steer is often the correction the procedure needs.
-    const steers = typedSteers.filter((text) => text.trim() !== "").join("\n\n");
-    const promptRoom = MAX_TYPED_CHARS - (steers === "" ? 0 : steers.length + 2);
-    const typed = [turn.quotablePrompt.slice(0, Math.max(0, promptRoom)), steers]
-        .filter((text) => text.trim() !== "")
-        .join("\n\n")
-        .slice(0, MAX_TYPED_CHARS);
+    // The steers come first and the prompt gives up the room: a steer is often the correction the procedure needs. Steers
+    // longer than the whole budget keep their end, the newest correction.
+    const joinedSteers = typedSteers.filter((text) => text.trim() !== "").join("\n\n");
+    const steers = joinedSteers.slice(-MAX_TYPED_CHARS);
+    const promptRoom = steers === "" ? MAX_TYPED_CHARS : MAX_TYPED_CHARS - steers.length - 2;
+    const typed = [turn.quotablePrompt.slice(0, Math.max(0, promptRoom)), steers].filter((text) => text.trim() !== "").join("\n\n");
     const steps = toolStepsOf(turn.savedMessages);
 
     if (typed.trim() === "" || !worthDrafting(steps, typedSteers.length)) {

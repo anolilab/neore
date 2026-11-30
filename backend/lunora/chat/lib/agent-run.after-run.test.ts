@@ -320,6 +320,20 @@ describe("the learned-procedure capture", () => {
         expect(typed.endsWith("\n\nactually, tag it as staging first")).toBe(true);
     });
 
+    it("keeps the end of typed steers longer than the whole typed text, the newest correction", async () => {
+        const [job] = await scheduledCapture({
+            ...captureArgs,
+            steered: [
+                { sentAt: 1, text: "a".repeat(2100) },
+                { sentAt: 2, text: `${"b".repeat(2100)} tag it as staging` },
+            ],
+        });
+        const typed = String(job?.typed);
+
+        expect(typed).toHaveLength(4000);
+        expect(typed.endsWith("b tag it as staging")).toBe(true);
+    });
+
     it("carries a typed steer and counts it, so a short steered run is drafted from", async () => {
         const [job] = await scheduledCapture({
             ...captureArgs,
