@@ -763,9 +763,10 @@ export const forkHostThreadRun = async (
 
         if (forkEnd !== null) {
             await ctx.runAction(internal.agent.messages.cloneThread, {
-                // One copy batch reads and rewrites its rows in one mutation against the 32 MiB transaction limit; a row can weigh a few
-                // hundred KB (an artifact or a long reply), so 20 rows (not the default 100) leave about 1.5 MiB a row before the limit.
-                batchSize: 20,
+                // One copy batch reads each source row and writes a copy of it in one mutation, against the 32 MiB read and write limits
+                // of a transaction. A row holds at most 2 MB (a Durable Object's SQLite row, `MAX_LENGTH.document`), so the default 100 rows
+                // could read 200 MB; 10 rows keep even a worst case of full rows at 20 MB. Ordinary rows are a few KB, so it only costs rounds.
+                batchSize: 10,
                 copyUserIdForVectorSearch: true,
                 refuseTrashedSource: true,
                 sourceThreadId: args.threadId,
