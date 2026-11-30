@@ -301,6 +301,7 @@ describe("Keep as mine", () => {
             memories: false,
             personalization: true,
             personalizationByImpersonator: pieces.personalization,
+            procedures: false,
             project: false,
             systemPrompt: undefined,
             threadLanguage: false,

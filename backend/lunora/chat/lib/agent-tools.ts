@@ -36,6 +36,8 @@ import type { ThreadPermissionMode } from "./thread-permission-mode";
 import type { SearchMode } from "./tool-builder";
 import { ToolName } from "../tools";
 import { instructionReadTool } from "../tools/instruction-read";
+import { type ListedProcedure, procedureReadTool } from "../tools/procedure-read";
+import { PROCEDURE_READ_TOOL } from "./person-tools";
 import { admittedKnowledgeSearchTool } from "../tools/knowledge-search";
 import { INSTRUCTION_READ_TOOL, type RunInstruction } from "../../projects/rule-files";
 import { getToolsForModelAndMode, listBuiltInTools, PULL_REQUEST_TOOLS } from "./tool-builder";
@@ -52,6 +54,12 @@ import { applyToolPermissions, toolPermissionKey } from "./tool-permissions";
  */
 export const withAdmittedBuiltIns = (builtIns: ToolSet, admittedRun: boolean | undefined): ToolSet =>
     admittedRun && builtIns[ToolName.KnowledgeSearch] ? { ...builtIns, [ToolName.KnowledgeSearch]: admittedKnowledgeSearchTool } : builtIns;
+
+/** The learned procedures a run lists and the scopes `procedure_read` reads them in. */
+export interface ProcedureOffer {
+    listed: ReadonlyArray<ListedProcedure>;
+    scopes: ReadonlyArray<{ botId: string | null; projectId: string | null }>;
+}
 
 export interface BuildAgentToolsOptions {
     /** Set ONLY by a run the stream gate admitted under the chat's lock (`streamRunThread`). See {@link withAdmittedBuiltIns}. */
@@ -108,6 +116,13 @@ export interface BuildAgentToolsOptions {
      * mode is read for the person the snapshot names — `full` is the owner's to give, not a collaborator's. Omitted, `userId`.
      */
     permissionModeUserId?: string;
+    /**
+     * The owner's learned procedures the run lists: offers `procedure_read` over them as one more built-in candidate, removed like
+     * `instruction_read` by the cap, a skill, a bot's selection and the user's permissions. Omitted or empty, no such tool; a snapshot
+     * rebuild that names the tool keeps it over an empty list, which answers every read as not found. The caller lists them only while
+     * the result still has the tool. A promise, because the rows come with the run's context, which loads while the tools are built.
+     */
+    procedures?: Promise<ProcedureOffer> | ProcedureOffer;
     searchMode: SearchMode;
     /**
      * An invoked skill's tool config. It only changes the CANDIDATES: extra
@@ -201,6 +216,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
         origin,
         permissionModeThreadId,
         permissionModeUserId,
+        procedures,
         searchMode,
         skillTools,
         snapshot,
@@ -368,7 +384,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
     ]);
 
     // The servers are connected by now: a failed read of the files closes them before it fails the run.
-    const listed = await Promise.resolve(instructions).catch(async (error: unknown) => {
+    const [listed, offeredProcedures] = await Promise.all([Promise.resolve(instructions), Promise.resolve(procedures)]).catch(async (error: unknown) => {
         await closeMCPClients(mcpResult.clients);
 
         throw error;
@@ -379,6 +395,16 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
         ...deviceResult.tools,
         // Last, so no server's tool of the same name takes its place.
         ...(listed && (listed.length > 0 || snapshot) && { [INSTRUCTION_READ_TOOL]: instructionReadTool(listed) }),
+        ...(offeredProcedures &&
+            threadId !== undefined &&
+            (offeredProcedures.listed.length > 0 || snapshot) && {
+                [PROCEDURE_READ_TOOL]: procedureReadTool(ctx as never, {
+                    listed: offeredProcedures.listed,
+                    scopes: offeredProcedures.scopes as never,
+                    threadId,
+                    userId,
+                }),
+            }),
     };
 
     if (snapshot) {
@@ -394,15 +420,16 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
         candidates = Object.fromEntries(Object.entries(candidates).filter(([name]) => !disabled.has(name)));
     }
 
-    // The project's instruction files are the run's context, not a capability a bot picks: an `allow` list naming other tools
-    // keeps them. An `exclude` naming `instruction_read` removes them (`bots/functions.ts` accepts the name), and so does an
-    // empty `allow` list, no tools at all, which a selection that could not be read is too.
-    const instructionRead: ToolSet =
-        Object.hasOwn(candidates, INSTRUCTION_READ_TOOL) &&
-        botToolSelection?.allow?.length !== 0 &&
-        !(botToolSelection?.exclude ?? []).includes(INSTRUCTION_READ_TOOL)
-            ? { [INSTRUCTION_READ_TOOL]: candidates[INSTRUCTION_READ_TOOL]! }
-            : {};
+    // The project's instruction files and the owner's learned procedures are the run's context, not a capability a bot picks: an
+    // `allow` list naming other tools keeps them. An `exclude` naming the tool removes it (`bots/functions.ts` accepts both names),
+    // and so does an empty `allow` list, no tools at all, which a selection that could not be read is too.
+    const instructionRead: ToolSet = Object.fromEntries(
+        [INSTRUCTION_READ_TOOL, PROCEDURE_READ_TOOL].flatMap((name) =>
+            Object.hasOwn(candidates, name) && botToolSelection?.allow?.length !== 0 && !(botToolSelection?.exclude ?? []).includes(name)
+                ? [[name, candidates[name]!]]
+                : [],
+        ),
+    );
 
     // The bot's own pick, by built-in name or `<server key>:tool` (`bots/tool-selectors.ts`: a server's stable key, so a rename
     // keeps its selectors matching); it only removes, so every rule below still applies.

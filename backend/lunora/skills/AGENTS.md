@@ -30,12 +30,17 @@
   (`toolKind`, which keeps a kind), re-checks the opt-ins, the chat and the erasure right before the call (`isCaptureAllowed`)
   and calls once (`maxRetries: 0`). The save re-checks the chat, and
   also refuses during erasure (`deleting`) and tells a health drop apart (`health`).
-- **Showing procedures to a run** (`learned-run.ts`, `chat/tools/procedure-read.ts`, `buildLearnedProceduresContext`; not wired into a run
-  yet): `listRunProcedures` lists at most 10 active rows across the run's scope pairs (each pair whole, never one naming both ids),
+- **Showing procedures to a run** (`learned-run.ts`, `chat/tools/procedure-read.ts`, `buildLearnedProceduresContext`): `listRunProcedures` lists at most 10 active rows across the run's scope pairs (each pair whole, never one naming both ids),
   without steps; `readRunProcedure` returns one's steps only for the user's own active row of one of those scopes, and only in a
   chat that is the owner's alone by memory's rule (`pastChatsRefusal`: a locked chat reads, a shared, public or background-run
   chat does not), the same `not_found` for a missing, foreign, archived or out-of-scope row. The use bump never fails the read.
   The block and the steps are notes, not instructions; `withoutMemoryContext` strips the block with the memory block.
+  Only the interactive chat run lists them (`loadRunContext({ procedures: true })`, from `execute.ts`): the scopes are
+  `scopesOf` over the bot, the thread's project and the user's own, listed only with both opt-ins on and the chat check passing
+  (asked for this purpose, memoised with memory's). A group turn, a headless or trigger run, a sub-agent's run and a recovered
+  reply list none. The block is in the prompt only while the run's tools hold `procedure_read` (a candidate like `instruction_read`,
+  kept by a bot's `allow` list, removed by an `exclude`); a listed procedure taints the run (`untrustedContext`, the `procedures`
+  system-context kind) even when the tool is later removed. A pause records `procedureScopes`; its continuation lists anew there.
 - Opt-in: `userSettings.learnedSkillsEnabled`, absent = off, and memory must be on too. Turning it off stops capture
   and keeps the rows. They are erased with the account (`gdpr.ts`) and exported (`collectLearnedSkillsForExport`).
 - **A bot's skill set** (`bots/skill-selection.ts`) is applied by `resolveSkillsForRun`; the rules are in

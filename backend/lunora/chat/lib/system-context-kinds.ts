@@ -11,6 +11,8 @@ export type SystemContextPieces = {
     memories: boolean;
     personalization: boolean;
     personalizationByImpersonator: boolean;
+    /** The owner's learned procedures the run listed: text the assistant wrote from earlier chats. */
+    procedures: boolean;
     project: boolean;
     /** The request's own instructions, or the thread's stored ones (which win). */
     systemPrompt: "request" | "thread" | undefined;
@@ -34,6 +36,11 @@ export const systemContextKinds = (pieces: SystemContextPieces): string[] => {
 
     if (pieces.knowledge) {
         kinds.push("knowledge");
+    }
+
+    // Never on the saved-login allowlist: the notes were written by the assistant from chats that may have read outside text.
+    if (pieces.procedures) {
+        kinds.push("procedures");
     }
 
     if (pieces.project) {

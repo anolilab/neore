@@ -15,7 +15,7 @@
  */
 import { lunoraTest } from "@lunora/testing";
 import { enabledModelOf, MODEL_REGISTRY } from "@neore/ai/models";
-import { buildMemoryContext } from "@neore/ai/prompts";
+import { buildLearnedProceduresContext, buildMemoryContext } from "@neore/ai/prompts";
 import { jsonSchema } from "ai";
 import { MockLanguageModelV3, simulateReadableStream } from "ai/test";
 import { v } from "lunorash/server";
@@ -54,6 +54,8 @@ const { autoState, groupState, modelState, prefsState, registry, skillState, too
             ctx: undefined as { runTurn?: unknown } | undefined,
             options: undefined as { untrustedContext?: Promise<boolean> | boolean } | undefined,
             removesInstructionRead: false,
+            /** The tools' own gates removed `procedure_read`. */
+            removesProcedureRead: false,
             /** When set, the tools the run is given, in place of the rule-file tool. */
             tools: undefined as Record<string, unknown> | undefined,
         },
@@ -103,6 +105,9 @@ vi.mock("./lib/agent-run", async (importOriginal) => {
                 knowledgeSources: [],
                 memoryEnabled: false,
                 prefs: { language: undefined, location: undefined, personalization: undefined, timezone: "Europe/Berlin" },
+                procedures: [],
+                proceduresBlock: undefined,
+                procedureScopes: [],
                 projectInstructions: [],
                 researchDepth: "balanced",
                 retrievedMemories: [],
@@ -141,15 +146,25 @@ vi.mock("./lib/agent-tools", async (importOriginal) => {
     return {
         ...(await importOriginal<typeof import("./lib/agent-tools")>()),
         buildAgentTools: vi.fn(
-            async (ctx: { runTurn?: unknown }, options: { instructions?: Promise<ReadonlyArray<unknown>>; untrustedContext?: Promise<boolean> | boolean }) => {
+            async (
+                ctx: { runTurn?: unknown },
+                options: {
+                    instructions?: Promise<ReadonlyArray<unknown>>;
+                    procedures?: Promise<{ listed: ReadonlyArray<unknown> }>;
+                    untrustedContext?: Promise<boolean> | boolean;
+                },
+            ) => {
                 toolsState.ctx = ctx;
                 toolsState.options = options;
 
                 // Offered as a candidate, kept unless the gates remove it (`agent-tools.bot-selection.test.ts`).
                 const listed = (await options.instructions) ?? [];
-                const tools =
-                    toolsState.tools ??
-                    (listed.length > 0 && !toolsState.removesInstructionRead ? { instruction_read: { description: "read", inputSchema: {} } } : {});
+                const offered = await options.procedures;
+                const procedures = offered?.listed ?? [];
+                const tools = toolsState.tools ?? {
+                    ...(listed.length > 0 && !toolsState.removesInstructionRead && { instruction_read: { description: "read", inputSchema: {} } }),
+                    ...(procedures.length > 0 && !toolsState.removesProcedureRead && { procedure_read: { description: "read", inputSchema: {} } }),
+                };
 
                 return { autoApprovals: {}, mcpClients: [], mcpLabels: {}, mcpServerNames: [], permissionKeys: {}, repeatable: [], tools };
             },
@@ -325,6 +340,14 @@ const run = async (
     );
 };
 
+/** The tools the run's agent was built with, and the system prompt the model was called with. */
+const firstCall = () => {
+    const [call] = (modelState.model as MockLanguageModelV3).doStreamCalls;
+    const system = call?.prompt.find((message) => message.role === "system");
+
+    return { system: typeof system?.content === "string" ? system.content : "", tools: modelState.tools };
+};
+
 const readState = async () =>
     await harness.run(async (ctx: any) => {
         const thread = await ctx.db.get("threads", ids.threadId as never);
@@ -422,14 +445,6 @@ describe("runStreamingAgent: a project's rule files read when needed", () => {
         } as never);
     };
 
-    /** The tools the run's agent was built with, and the system prompt the model was called with. */
-    const firstCall = () => {
-        const [call] = (modelState.model as MockLanguageModelV3).doStreamCalls;
-        const system = call?.prompt.find((message) => message.role === "system");
-
-        return { system: typeof system?.content === "string" ? system.content : "", tools: modelState.tools };
-    };
-
     it("lists them after the project's context and offers instruction_read over them", async () => {
         toolsState.allowTools = true;
         withInstructions();
@@ -476,6 +491,99 @@ describe("runStreamingAgent: a project's rule files read when needed", () => {
 
         expect(tools).not.toContain("instruction_read");
         expect(system).not.toContain("instruction_read");
+    });
+});
+
+describe("runStreamingAgent: the owner's learned procedures", () => {
+    const rows = [{ _id: "p1", title: "Release the app", whenToUse: "when asked to ship" }];
+    const block = buildLearnedProceduresContext(
+        rows.map((row) => {
+            return { id: row._id, title: row.title, whenToUse: row.whenToUse };
+        }),
+    );
+
+    /** The run's context with procedures listed, as `loadRunContext` reads them. */
+    const withProcedures = () => {
+        vi.mocked(loadRunContext).mockResolvedValueOnce({
+            botId: undefined,
+            contextParts: ["PROJECT CONTEXT:\nBe brief."],
+            contextPartsWithoutInstructions: ["PROJECT CONTEXT:\nBe brief."],
+            knowledgeSources: [],
+            memoryEnabled: true,
+            prefs: { language: undefined, location: undefined, personalization: undefined, timezone: "Europe/Berlin" },
+            procedures: rows,
+            proceduresBlock: block,
+            procedureScopes: [{ botId: null, projectId: null }],
+            projectInstructions: [],
+            researchDepth: "balanced",
+            retrievedMemories: [],
+            systemContext: ["instructions", "procedures"],
+            threadSettings: null,
+            untrustedContext: true,
+            userProviderKeys: undefined,
+        } as never);
+    };
+
+    it("asks for them, which only this run does", async () => {
+        toolsState.allowTools = true;
+
+        await run();
+
+        expect(vi.mocked(loadRunContext).mock.calls.at(-1)?.[1]).toMatchObject({ procedures: true });
+    });
+
+    it("puts the block in the system prompt and offers procedure_read while the tools hold it", async () => {
+        toolsState.allowTools = true;
+        withProcedures();
+
+        await run();
+
+        const { system, tools } = firstCall();
+
+        expect(tools).toContain("procedure_read");
+        expect(system).toContain("PROJECT CONTEXT:\nBe brief.\n\nLEARNED PROCEDURES (saved by the assistant");
+        expect(system).toContain("- Release the app (id: p1): when asked to ship");
+        expect(toolsState.options).toMatchObject({ procedures: expect.anything() });
+    });
+
+    it("records the scopes in the snapshot a pause would keep, so its continuation lists them anew", async () => {
+        toolsState.allowTools = true;
+        withProcedures();
+
+        await run();
+
+        expect(vi.mocked(finishRun).mock.calls.at(-1)?.[1].snapshot).toMatchObject({
+            procedureScopes: [{ botId: null, projectId: null }],
+            systemContext: expect.arrayContaining(["procedures"]),
+            untrustedContext: true,
+        });
+    });
+
+    it("neither lists them nor records scopes once the tools' own gates removed procedure_read, and the run stays tainted", async () => {
+        toolsState.allowTools = true;
+        toolsState.removesProcedureRead = true;
+        withProcedures();
+
+        await run();
+
+        const { system, tools } = firstCall();
+        const { snapshot } = vi.mocked(finishRun).mock.calls.at(-1)![1];
+
+        expect(tools).not.toContain("procedure_read");
+        expect(system).not.toContain("LEARNED PROCEDURES");
+        expect(snapshot).not.toHaveProperty("procedureScopes");
+        expect(snapshot.untrustedContext).toBe(true);
+    });
+
+    it("neither lists nor offers them to a model that takes no tools", async () => {
+        withProcedures();
+
+        await run();
+
+        const { system, tools } = firstCall();
+
+        expect(tools).not.toContain("procedure_read");
+        expect(system).not.toContain("LEARNED PROCEDURES");
     });
 });
 

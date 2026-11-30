@@ -29,6 +29,9 @@ type Rule = {
     refusal: (output: unknown, why: Refusal) => unknown;
 };
 
+/** What a row id looks like: one unbroken token of at least 16 characters, so a title (words, usually short) is not mistaken for one. */
+const PROCEDURE_ID_SHAPE = /^[\w-]{16,64}$/u;
+
 const listed = (value: unknown): boolean => Array.isArray(value) && value.length > 0;
 
 const RULES: Record<PrivateTool, Rule> = {
@@ -59,6 +62,20 @@ const RULES: Record<PrivateTool, Rule> = {
                 ...(deletedCount > 0 && { deletedCount, withheldBecause: why as WithheldReason }),
                 ...Object.fromEntries(counts),
             };
+        },
+    },
+    // The steps are the only private text. A call keeps its argument only when it is an id (what the run's list shows), never
+    // a title, which is the owner's own wording; a refusal is the tool's own `not_private` answer.
+    procedure_read: {
+        chat: "pastChats",
+        holdsPrivateText: (output) => output.found === true,
+        input: (input) => {
+            const { procedure } = (input ?? {}) as { procedure?: unknown };
+
+            return { procedure: typeof procedure === "string" && PROCEDURE_ID_SHAPE.test(procedure.trim()) ? procedure.trim() : "" };
+        },
+        refusal: () => {
+            return { found: false, note: "Procedures are not read in a chat other people can read.", refused: "not_private" };
         },
     },
     // What was written stays told as a count, beside why an asked fact was refused and what stopped the request (reasons,

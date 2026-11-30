@@ -9,6 +9,7 @@ const none: SystemContextPieces = {
     memories: false,
     personalization: false,
     personalizationByImpersonator: false,
+    procedures: false,
     project: false,
     systemPrompt: undefined,
     threadLanguage: false,
@@ -44,6 +45,7 @@ describe(systemContextKinds, () => {
         for (const pieces of [
             { memories: true },
             { knowledge: true },
+            { procedures: true },
             { project: true },
             { threadLanguage: true },
             { systemPrompt: "thread" as const },

@@ -12,6 +12,7 @@ import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { patchRow, withoutUndefined } from "../lib/patch";
 import { MAX_LENGTH } from "../lib/validators";
 import { readableProject } from "../projects/functions";
+import { PROCEDURE_READ_TOOL } from "../chat/lib/person-tools";
 import { INSTRUCTION_READ_TOOL } from "../projects/rule-files";
 import { canReadSkill, type SkillAccessSubject } from "../skills/access";
 import { SUB_AGENT_MAX_DEPTH } from "../sub-agents/logic";
@@ -140,8 +141,11 @@ const storedToolSelection = (selection: BotToolSelection | null): BotToolSelecti
         return undefined;
     }
 
-    // `instruction_read` is not in the tool list (it exists only in a run with a project's `auto` files), but an exclusion may name it.
-    const normalized = normalizeBotToolSelection(selection, new Set([...listBuiltInTools().map((tool) => tool.name as string), INSTRUCTION_READ_TOOL]));
+    // `instruction_read` and `procedure_read` are not in the tool list (each exists only in a run that lists files or procedures), but an exclusion may name them.
+    const normalized = normalizeBotToolSelection(
+        selection,
+        new Set([...listBuiltInTools().map((tool) => tool.name as string), INSTRUCTION_READ_TOOL, PROCEDURE_READ_TOOL]),
+    );
 
     if ("error" in normalized) {
         throw new LunoraError("BAD_REQUEST", normalized.error);

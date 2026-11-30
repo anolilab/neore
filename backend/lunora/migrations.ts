@@ -279,6 +279,18 @@ export const addApprovalProjectId = defineMigration({
 });
 
 /**
+ * The stored config gained an optional `procedureScopes` (`chat/lib/tool-run-config.ts`): the scopes a paused run listed its learned
+ * procedures from. Nothing to fill: a row without it offered no `procedure_read`. A no-op, so `lunora prepare` records the added
+ * optional key in the baseline.
+ */
+export const addApprovalProcedureScopes = defineMigration({
+    id: "add-approval-procedure-scopes",
+    table: "toolApprovalRuns",
+    // `undefined` leaves every row untouched (`MigrationTransform`).
+    up: () => undefined,
+});
+
+/**
  * A queued steer's not-typed mark gained `collaborator`: another person's message in a shared chat put back into the
  * composer (Restore to input). Only the union widened, so every stored mark still fits. A no-op, so `lunora prepare`
  * records the wider shape in the baseline.

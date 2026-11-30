@@ -18,7 +18,7 @@ import { messageCarriesGuestText } from "./attached-text";
 import { assistantText } from "./assistant-text";
 import { MODEL_LOOKUP, type ModelDefinition, type ModelFilterRules, parseCustomModelId } from "@neore/ai/models";
 import type { UserPersonalization } from "@neore/ai/prompts";
-import { buildMemoryContext, withoutMemoryContext } from "@neore/ai/prompts";
+import { buildLearnedProceduresContext, buildMemoryContext, withoutMemoryContext } from "@neore/ai/prompts";
 
 import { internal } from "../../_generated/internal";
 import type { Id } from "../../_generated/dataModel";
@@ -30,10 +30,10 @@ import { lastRowOf, SUMMARY_IDLE_MS, SUMMARY_MIN_ORDER } from "../../agent/threa
 import { LEFT_ORGANIZATION_MESSAGE } from "../../auth/lib/organization-policy";
 import type { MessageDoc } from "../../agent/validators";
 import { streamLogger } from "../../lib/logger";
-import { buildAgentTools } from "./agent-tools";
+import { buildAgentTools, type ProcedureOffer } from "./agent-tools";
 import { answerFilesMessage, filesTheModelReads, loadAskUserFiles, modelReads, withAnswerFiles } from "./ask-user-files";
 import { loadModelFilterRules } from "./model-filter-rules";
-import { BUILTIN_TOOLS_NEEDING_A_PERSON } from "./person-tools";
+import { BUILTIN_TOOLS_NEEDING_A_PERSON, PROCEDURE_READ_TOOL } from "./person-tools";
 import { backupCanServe, backupCapabilities, backupFilterRejection, eligibleBackupModels, supportsBackupFallback } from "./backup-model";
 import { allowsPaidModel, byokPaysFor, paidModelRefusal } from "./paid-model";
 import { compressContextMessages, getFallbackContextWindow, getMaxSteps } from "./auto-continue";
@@ -78,6 +78,7 @@ import { EXTRACTION_USER_MESSAGE_CHARS } from "../../memory/gate";
 import type { ReplySkill } from "../../usage/activity-logic";
 import { type DispatchOrigin, stopWhenRequested } from "../../sub-agents/logic";
 import { localDayOf, resolveTimeZone } from "../../memory/reflection-logic";
+import { type ScopePair, scopesOf } from "../../memory/retrieve-ranking";
 import { timeWindowOf } from "../../memory/time-window";
 import { learnedCaptureArgsOf } from "../../skills/learned-capture-logic";
 import { writeLoopStopNotice } from "../loop-stop";
@@ -535,7 +536,7 @@ export const memoryAllowedInChat = async (ctx: Pick<ActionCtx, "runQuery">, thre
 };
 
 /** The private-chat-only tools that answer by the memory block's own check (`getMemoryChatRefusal`): a step in a chat no longer the owner's alone is not offered them. */
-const MEMORY_CHAT_TOOLS: ReadonlySet<string> = new Set(["searchMemory", "searchPastChats"]);
+const MEMORY_CHAT_TOOLS: ReadonlySet<string> = new Set([PROCEDURE_READ_TOOL, "searchMemory", "searchPastChats"]);
 
 /**
  * Checks the chat again before each step of a run after its first, which goes on the check the run made at its start: once the
@@ -629,8 +630,21 @@ const retrieveKnowledgeContext = async (
  * Characters of the longest context a run of `context` may append: which of its two kinds it sends is known only once its
  * tools are built (`instruction_read` may be removed), so an Auto route, chosen before, is sized for the longer.
  */
-export const longestContextCharacters = (context: { contextParts: string[]; contextPartsWithoutInstructions: string[] }): number =>
-    Math.max(context.contextParts.join("\n\n").length, context.contextPartsWithoutInstructions.join("\n\n").length);
+export const longestContextCharacters = (context: {
+    contextParts: string[];
+    contextPartsWithoutInstructions: string[];
+    /** The learned procedures block, which the run adds only while its tools keep `procedure_read`. */
+    proceduresBlock?: string;
+}): number =>
+    Math.max(context.contextParts.join("\n\n").length, context.contextPartsWithoutInstructions.join("\n\n").length) +
+    (context.proceduresBlock ? context.proceduresBlock.length + 2 : 0);
+
+/** A learned procedure the run lists: the id and title the tool matches, and the line the prompt shows. */
+interface ListedProcedureRow {
+    _id: string;
+    title: string;
+    whenToUse: string;
+}
 
 /**
  * The per-user context an interactive run reads before it starts: preferences
@@ -649,6 +663,11 @@ export const loadRunContext = async (
         customSystemPrompt?: string;
         /** The files the run's message attaches: the project's rule files applied by pattern match their names. */
         fileIds?: string[];
+        /**
+         * List the owner's learned procedures (`procedure_read`): only the interactive chat run asks. A group turn, a headless or trigger
+         * run, a sub-agent's run and a recovered reply never do, so none of them pays the reads or carries the taint.
+         */
+        procedures?: boolean;
         promptText?: string;
         researchDepth?: string;
         /** Read the sub-agent role catalog: only a run that may hand work to one asks (a group turn does not). */
@@ -677,7 +696,39 @@ export const loadRunContext = async (
 
         return bot ? { ...bot, botId: settings.botId } : null;
     });
-    const [prefs, threadSettings, userProviderKeys, retrieved, knowledgeContext, project, bot, roleCatalog] = await Promise.all([
+    // One answer for memory and for the procedures list: a run that reads both asks once.
+    let chatAllowed: Promise<boolean> | undefined;
+    const chatAllowedForMemory = (): Promise<boolean> => {
+        chatAllowed ??= memoryAllowedInChat(ctx, threadId, userId);
+
+        return chatAllowed;
+    };
+    const proceduresPromise = args.procedures
+        ? Promise.all([prefsPromise, threadSettingsPromise, botPromise]).then(
+              async ([loaded, settings, proceduresBot]): Promise<{ rows: ListedProcedureRow[]; scopes: ScopePair[] } | undefined> => {
+                  // Both opt-ins, and the chat checked for this purpose: not inferred from whether memories came back.
+                  if (!loaded.learnedSkillsEnabled || !loaded.memoryEnabled || !(await chatAllowedForMemory())) {
+                      return undefined;
+                  }
+
+                  const scopes = scopesOf({ botId: proceduresBot?.botId, includeUserWide: true, projectId: settings?.projectId });
+
+                  try {
+                      const rows = await ctx.runQuery(internal.skills.learned_run.listRunProcedures, {
+                          scopes: scopes as { botId: Id<"bots"> | null; projectId: Id<"projects"> | null }[],
+                          userId,
+                      });
+
+                      return rows.length > 0 ? { rows, scopes } : undefined;
+                  } catch (error) {
+                      streamLogger.warn("[AgentRun] Learned procedures read failed, listing none:", error);
+
+                      return undefined;
+                  }
+              },
+          )
+        : undefined;
+    const [prefs, threadSettings, userProviderKeys, retrieved, knowledgeContext, project, bot, roleCatalog, procedures] = await Promise.all([
         prefsPromise,
         threadSettingsPromise,
         loadUserProviderKeys(ctx, userId),
@@ -688,7 +739,7 @@ export const loadRunContext = async (
 
             // Memory reaches the model only in a chat that is the user's alone: checked here, beside the bot read, for the
             // run's first step, and again before each later one (`recheckMemoryEachStep`).
-            const [allowed, memoryBot] = await Promise.all([memoryAllowedInChat(ctx, threadId, userId), botPromise]);
+            const [allowed, memoryBot] = await Promise.all([chatAllowedForMemory(), botPromise]);
 
             if (!allowed) {
                 return undefined;
@@ -709,10 +760,18 @@ export const loadRunContext = async (
         botPromise,
         // Alongside the project read, so it adds no wait of its own.
         args.roleCatalog ? ctx.runQuery(internal.sub_agents.role_settings.getRoleCatalogForRun, { threadId, userId }) : null,
+        proceduresPromise,
     ]);
 
     // Built here, as the prompt is put together, so its "today" is this run's.
     const memoryContext = memoryBlock(retrieved?.memories ?? [], prefs.timezone, Date.now());
+    const proceduresBlock = procedures
+        ? buildLearnedProceduresContext(
+              procedures.rows.map((row) => {
+                  return { id: row._id, title: row.title, whenToUse: row.whenToUse };
+              }),
+          )
+        : undefined;
     const customSystemPrompt = threadSettings?.customSystemPrompt ?? args.customSystemPrompt;
     const partsWith = (projectText: string | null | undefined): string[] =>
         [
@@ -751,6 +810,13 @@ export const loadRunContext = async (
             threadSummariesEnabled: prefs.threadSummariesEnabled,
             timezone: prefs.timezone,
         },
+        procedures: procedures?.rows ?? [],
+        proceduresBlock,
+        /**
+         * The learned procedures the run may list (`procedure_read`), from the same read as `proceduresBlock`: a run puts the block in its
+         * prompt only while its tools keep that tool. Empty when none were listed, whatever the reason.
+         */
+        procedureScopes: procedures?.scopes ?? [],
         /**
          * The project's `auto` rule files, from the same read: a run whose tools keep `instruction_read` over them
          * (`buildAgentTools`) lists them after `contextParts` (`renderInstructionList`); one that does not leaves them out.
@@ -768,15 +834,20 @@ export const loadRunContext = async (
             memories: Boolean(memoryContext),
             personalization: personalization !== undefined || Boolean(prefs.location) || Boolean(prefs.language),
             personalizationByImpersonator: prefs.personalizationByImpersonator,
+            procedures: Boolean(proceduresBlock),
             project: Boolean(project),
             systemPrompt: customSystemPrompt ? systemPromptSource : undefined,
             threadLanguage: Boolean(args.threadLanguage),
         }),
         threadSettings,
-        /** Knowledge, memory or project context is in the prompt: the quick check for low-risk tool calls never runs (`low-risk-approval.ts`). */
+        /**
+         * Knowledge, memory, learned procedures or project context is in the prompt: the quick check for low-risk tool calls never runs
+         * (`low-risk-approval.ts`). Set whenever a procedure was listed, even if the run's tools later lose `procedure_read`.
+         */
         untrustedContext: injectsUntrustedContext({
             knowledge: knowledgeContext?.context,
             memory: memoryContext,
+            procedures: proceduresBlock,
             project: [project?.text, renderInstructionList(project?.instructions ?? [])].filter(Boolean).join("\n\n") || undefined,
             threadPrompt: threadSettings?.customSystemPrompt,
         }),
@@ -798,6 +869,42 @@ const readProjectInstructions = async (ctx: ActionCtx, projectId: string | undef
     const project = await ctx.runQuery(internal.projects.functions.getProjectContextForRun, { projectId: projectId as Id<"projects">, userId });
 
     return project?.instructions ?? [];
+};
+
+/**
+ * The learned procedures a paused run offered `procedure_read` over, listed anew in the scopes it recorded: the same checks as a
+ * fresh run (both opt-ins, the chat the owner's alone), and any refusal or failed read lists none, so the tool is still built but
+ * finds nothing. Never throws: the continuation does not fail for a list it cannot read.
+ */
+const readResumeProcedures = async (
+    ctx: ActionCtx,
+    scopes: ReadonlyArray<{ botId: string | null; projectId: string | null }>,
+    threadId: string,
+    userId: string,
+): Promise<ProcedureOffer> => {
+    try {
+        const prefs = await ctx.runQuery(internal.auth.functions.getUserPreferencesQuery, { userId });
+
+        if (!prefs.learnedSkillsEnabled || !prefs.memoryEnabled || !(await memoryAllowedInChat(ctx, threadId, userId))) {
+            return { listed: [], scopes };
+        }
+
+        const rows = await ctx.runQuery(internal.skills.learned_run.listRunProcedures, {
+            scopes: scopes as { botId: Id<"bots"> | null; projectId: Id<"projects"> | null }[],
+            userId,
+        });
+
+        return {
+            listed: rows.map(({ _id, title }) => {
+                return { _id, title };
+            }),
+            scopes,
+        };
+    } catch (error) {
+        streamLogger.warn("[AgentRun] Learned procedures unavailable to the resumed run, listing none:", error);
+
+        return { listed: [], scopes };
+    }
 };
 
 /** A message the user sent into a running reply, and when they sent it. */
@@ -1613,6 +1720,12 @@ export const resumeApprovedRun = async (
     // A run whose tools are all removed never awaits it; a failed read still fails a run that does.
     resumeInstructions?.catch(() => undefined);
 
+    // Likewise for `procedure_read`: offered again over the learned procedures listed anew in the scopes the paused run recorded.
+    const resumeProcedures =
+        config.toolNames.includes(PROCEDURE_READ_TOOL) && config.procedureScopes
+            ? readResumeProcedures(ctx, config.procedureScopes, threadId, userId)
+            : undefined;
+
     const [toolResult, userProviderKeys, preferences, instructions] = await Promise.all([
         buildAgentTools(ctx, {
             ...(options.admittedRun && { admittedRun: true }),
@@ -1621,6 +1734,7 @@ export const resumeApprovedRun = async (
             // A person just answered in the chat; a sub-agent child is still rebuilt headless below.
             deviceThreadId: threadId,
             ...(resumeInstructions && { instructions: resumeInstructions }),
+            ...(resumeProcedures && { procedures: resumeProcedures }),
             ...(subAgentChild && {
                 headless: true,
                 headlessCanAsk: true,

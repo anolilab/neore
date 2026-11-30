@@ -5,6 +5,7 @@
     "add-agent-commands-persistent-chunks",
     "add-approval-bot-lookup",
     "add-approval-chain-source",
+    "add-approval-procedure-scopes",
     "add-approval-project-id",
     "add-approval-run-turn",
     "add-approval-tool-origins",
@@ -33354,6 +33355,62 @@
               "optional": true,
               "unique": false,
               "refined": true
+            },
+            "procedureScopes": {
+              "kind": "array",
+              "nullable": false,
+              "optional": true,
+              "unique": false,
+              "of": {
+                "kind": "object",
+                "nullable": false,
+                "optional": false,
+                "unique": false,
+                "fields": {
+                  "botId": {
+                    "kind": "union",
+                    "nullable": false,
+                    "optional": false,
+                    "unique": false,
+                    "members": [
+                      {
+                        "kind": "null",
+                        "nullable": false,
+                        "optional": false,
+                        "unique": false
+                      },
+                      {
+                        "kind": "string",
+                        "nullable": false,
+                        "optional": false,
+                        "unique": false,
+                        "refined": true
+                      }
+                    ]
+                  },
+                  "projectId": {
+                    "kind": "union",
+                    "nullable": false,
+                    "optional": false,
+                    "unique": false,
+                    "members": [
+                      {
+                        "kind": "null",
+                        "nullable": false,
+                        "optional": false,
+                        "unique": false
+                      },
+                      {
+                        "kind": "string",
+                        "nullable": false,
+                        "optional": false,
+                        "unique": false,
+                        "refined": true
+                      }
+                    ]
+                  }
+                }
+              }
             },
             "projectId": {
               "kind": "string",

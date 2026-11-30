@@ -18,6 +18,7 @@ export const BUILTIN_TOOLS_SAFE_TO_REPEAT: ReadonlySet<string> = new Set([
     "githubSearch",
     "instruction_read",
     "knowledgeSearch",
+    "procedure_read",
     "retrieve",
     "searchMemory",
     "searchPastChats",
