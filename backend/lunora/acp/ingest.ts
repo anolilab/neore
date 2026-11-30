@@ -118,6 +118,13 @@ const openSession = async (ctx: MutationCtx, device: Doc<"devices">, hostSession
             await settleForkFallback(ctx, existing, now);
         } else if (existing.awaitingForkResult === true) {
             await patchRow(ctx.db, "acpSessions", existing, { awaitingForkResult: undefined, forkSourceThreadId: undefined });
+
+            // A fork that did not fork, reported after a newer session became the chat's current one (a message reopened it, or an agent
+            // switch): the chat is not a branch of the source whichever session is current, so the link goes as it does for the current one.
+            // Not the fallback's divider and handoff: those belong to the session the chat now runs on.
+            if (notForked) {
+                await dropBranchLinks(ctx, existing.threadId);
+            }
         }
 
         // A thread deleted in the app ends its session: the desktop learns it is over instead of posting into it.

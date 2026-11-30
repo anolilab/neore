@@ -11,6 +11,7 @@ import { DatabaseSync } from "node:sqlite";
 import { MIN_DEVICE_PROTOCOL } from "../devices/lib/constants";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { checkRateLimit } from "../lib/rate-limiter";
 import { hashPasscode, mintUnlockProof, newPasscodeEpoch } from "../lib/thread-lock";
 import { FORK_FALLBACK_MAX_PAGES } from "./lib/fork-fallback";
 
@@ -819,6 +820,50 @@ describe("forkHostThread", () => {
         await expect(fork(threadId, "new")).rejects.toThrow();
 
         expect(await fork(threadId, "kept")).toEqual({ started: false, threadId: first.threadId });
+    });
+
+    it("gives the fork the source's worker policy: its restricted sources and its hourly dispatch cap", async () => {
+        const { threadId } = await started();
+        const workerPolicy = { allowedSources: ["user", "lead"], hostDispatch: "ask", maxDispatchesPerHour: 3 };
+
+        await run(async (ctx) => {
+            await ctx.db.patch("threads", threadId, { workerPolicy } as never);
+        });
+
+        const result = (await fork(threadId)) as { threadId: string };
+
+        expect(await fieldOf(result.threadId, "workerPolicy")).toEqual(workerPolicy);
+    });
+
+    it("leaves a fork of a chat with no worker policy without one", async () => {
+        const { threadId } = await started();
+        const result = (await fork(threadId)) as { threadId: string };
+
+        expect(await fieldOf(result.threadId, "workerPolicy")).toBeUndefined();
+    });
+
+    it("answers a retry of a finished fork after the source was deleted, and refuses another click", async () => {
+        const { threadId } = await started();
+        const first = (await fork(threadId, "lost-answer")) as { threadId: string };
+
+        await run(async (ctx) => {
+            await ctx.db.patch("threads", threadId, { deleted: true });
+        });
+
+        expect(await fork(threadId, "lost-answer")).toEqual({ started: false, threadId: first.threadId });
+        await expect(fork(threadId, "another-click")).rejects.toThrow("Chat not found");
+    });
+
+    it("answers a retry of a finished fork after the source was locked, and refuses another click", async () => {
+        const { threadId } = await started();
+        const first = (await fork(threadId, "lost-answer")) as { threadId: string };
+
+        await run(async (ctx) => {
+            await ctx.db.patch("threads", threadId, { lockedAt: Date.now() });
+        });
+
+        expect(await fork(threadId, "lost-answer")).toEqual({ started: false, threadId: first.threadId });
+        await expect(fork(threadId, "another-click")).rejects.toThrow("Unlock this chat to fork it.");
     });
 
     it("takes the link back for a failed fork reported after the new chat was deleted and restored", async () => {
@@ -2016,7 +2061,7 @@ describe("forkHostThread", () => {
             const { device, threadId } = await started();
             const result = (await fork(threadId)) as { threadId: string };
 
-            expect(await outcomeOfSend(threadId)).toBe("session_starting");
+            expect(await outcomeOfSend(threadId)).toBe("fork_pending");
 
             const [opening] = await rows("acpSessions", { threadId: result.threadId });
 
@@ -2050,7 +2095,7 @@ describe("forkHostThread", () => {
 
                 const result = (await fork(threadId)) as { threadId: string };
 
-                expect(await outcomeOfSend(threadId)).toBe("session_starting");
+                expect(await outcomeOfSend(threadId)).toBe("fork_pending");
 
                 // The start lapses unclaimed: its session ends, and the report that would have cleared the wait can no longer arrive.
                 vi.setSystemTime(Date.now() + ACP_CLAIM_WINDOW_MS + 2000);
@@ -2240,6 +2285,61 @@ describe("forkHostThread", () => {
                     expect(await outcomeOfSend(forkThreadId, "carry on")).toBe("sent");
                 });
 
+                it("answers turn_running for a turn already running, without opening a session, queueing a start or settling the fork", async () => {
+                    const { forkThreadId } = await failedFork();
+                    const streamId = await run(
+                        async (ctx) =>
+                            await ctx.db.insert("persistentStreams", {
+                                expiresAt: Date.now() + 60_000,
+                                hostTurnId: "running",
+                                messageId: "m",
+                                producer: "host",
+                                status: "streaming",
+                                streamingConfig: { contentType: "text", model: "host" },
+                                threadId: forkThreadId,
+                                userId: ownerId,
+                            } as never),
+                    );
+
+                    expect(await outcomeOfSend(forkThreadId, "carry on")).toBe("turn_running");
+
+                    const [still] = await rows("acpSessions", { threadId: forkThreadId });
+
+                    expect(await rows("acpSessions", { threadId: forkThreadId })).toHaveLength(1);
+                    expect(still).toMatchObject({ awaitingForkResult: true, status: "ended" });
+                    expect(still?.forkFallbackAt).toBeUndefined();
+                    expect(await rowsWithDividers(forkThreadId)).toHaveLength(0);
+                    expect(await startCalls(forkThreadId)).toHaveLength(1);
+
+                    // Once the turn is over the same chat reopens, so nothing was lost by the refusal.
+                    await run(async (ctx) => {
+                        await ctx.db.patch("persistentStreams", streamId as never, { status: "done" });
+                    });
+                    expect(await outcomeOfSend(forkThreadId, "carry on")).toBe("sent");
+                    expect(await rows("acpSessions", { threadId: forkThreadId })).toHaveLength(2);
+                });
+
+                it("answers rate_limited for a send over the limit, without opening a session, queueing a start or settling the fork", async () => {
+                    const { forkThreadId } = await failedFork();
+
+                    await run(async (ctx) => {
+                        for (let used = 0; used < 30; used += 1) {
+                            await checkRateLimit(ctx, "hosts/send:free", { key: ownerId });
+                        }
+                    });
+
+                    expect(await outcomeOfSend(forkThreadId, "carry on")).toBe("rate_limited");
+
+                    const [still] = await rows("acpSessions", { threadId: forkThreadId });
+
+                    expect(await rows("acpSessions", { threadId: forkThreadId })).toHaveLength(1);
+                    expect(still).toMatchObject({ awaitingForkResult: true, status: "ended" });
+                    expect(still?.forkFallbackAt).toBeUndefined();
+                    expect(await rowsWithDividers(forkThreadId)).toHaveLength(0);
+                    expect(await startCalls(forkThreadId)).toHaveLength(1);
+                    expect(await rows("deviceCalls", { threadId: forkThreadId, toolName: "acp_send" })).toHaveLength(0);
+                });
+
                 it("takes back the new session when the computer refuses its start, so the chat can still be reopened by the next message", async () => {
                     const { device, forkThreadId } = await failedFork();
 
@@ -2303,7 +2403,7 @@ describe("forkHostThread", () => {
                 const { threadId } = await started();
                 const result = (await fork(threadId)) as { threadId: string };
 
-                expect(await outcomeOfSend(threadId)).toBe("session_starting");
+                expect(await outcomeOfSend(threadId)).toBe("fork_pending");
 
                 await run(async (ctx) => {
                     await endHostThread(ctx, (await ctx.db.get("threads", result.threadId)) as never, Date.now());
@@ -2363,7 +2463,7 @@ describe("forkHostThread", () => {
                 });
                 expect(await sessionStatusOf(result.threadId)).toBe("offline");
                 // The agent may still open and fork the source's session: a turn sent into the source now would be in the fork, not in its chat.
-                expect(await outcomeOfSend(threadId)).toBe("session_starting");
+                expect(await outcomeOfSend(threadId)).toBe("fork_pending");
 
                 // The start's deadline passes with no open report: nothing will answer it, so the source is not held for it any more.
                 const [start] = await rows("deviceCalls", { threadId: result.threadId, toolName: "acp_start" });
@@ -2392,7 +2492,7 @@ describe("forkHostThread", () => {
                 expect(await sessionStatusOf(result.threadId)).toBe("ended");
                 // The computer took the start: the agent may still open and fork the source's session, so the trash does not release the source.
                 expect(await rows("acpSessions", { threadId: result.threadId })).toMatchObject([{ forkSourceThreadId: threadId }]);
-                expect(await outcomeOfSend(threadId)).toBe("session_starting");
+                expect(await outcomeOfSend(threadId)).toBe("fork_pending");
 
                 // The undo comes before the claim lapses: the source is still held, and a turn into it is refused.
                 await run(async (ctx) => {
@@ -2400,7 +2500,7 @@ describe("forkHostThread", () => {
                 });
                 expect(await sessionStatusOf(result.threadId)).toBe("offline");
                 expect(await rows("acpSessions", { threadId: result.threadId })).toMatchObject([{ forkSourceThreadId: threadId }]);
-                expect(await outcomeOfSend(threadId)).toBe("session_starting");
+                expect(await outcomeOfSend(threadId)).toBe("fork_pending");
 
                 // The claim lapses with no open report: nothing can fork the source any more, so it takes a turn.
                 const [start] = await rows("deviceCalls", { threadId: result.threadId, toolName: "acp_start" });
@@ -2423,7 +2523,7 @@ describe("forkHostThread", () => {
                 await run(async (ctx) => {
                     await endHostThread(ctx, (await ctx.db.get("threads", result.threadId)) as never, Date.now());
                 });
-                expect(await outcomeOfSend(threadId)).toBe("session_starting");
+                expect(await outcomeOfSend(threadId)).toBe("fork_pending");
 
                 const [start] = await rows("deviceCalls", { threadId: result.threadId, toolName: "acp_start" });
 
@@ -2458,7 +2558,7 @@ describe("forkHostThread", () => {
                 });
                 expect(await rows("deviceCalls", { threadId: result.threadId, toolName: "acp_start" })).toMatchObject([{ status: "pending" }]);
                 // It may still run, so the source is held until the deadline.
-                expect(await outcomeOfSend(threadId)).toBe("session_starting");
+                expect(await outcomeOfSend(threadId)).toBe("fork_pending");
 
                 const [start] = await rows("deviceCalls", { threadId: result.threadId, toolName: "acp_start" });
 
@@ -2679,6 +2779,64 @@ describe("forkHostThread", () => {
                 expect(await rows("threadRelationships", { branchType: "branch", threadId: result.threadId })).toHaveLength(0);
             });
 
+            // A session row to insert beside `opening`: the same computer, folder and agent, with none of its identity or fork wait.
+            const newerSessionLike = (opening: Row): Row =>
+                Object.fromEntries(
+                    Object.entries(opening).filter(([key]) => !["_creationTime", "_id", "awaitingForkResult", "forkSourceThreadId"].includes(key)),
+                );
+
+            it("takes back a failed fork's branch link when its report comes after a newer session became the chat's own, so that session is not shown as a fork", async () => {
+                const { device, threadId } = await started();
+                const result = (await fork(threadId)) as { threadId: string };
+                const [opening] = await rows("acpSessions", { threadId: result.threadId });
+
+                expect(await rows("threadRelationships", { branchType: "branch", threadId: result.threadId })).toHaveLength(1);
+
+                // A fresh agent session opened in the chat since (a switch of agent): it is the newest, so the fork's own session is not current.
+                await run(async (ctx) => {
+                    await ctx.db.insert("acpSessions", {
+                        ...newerSessionLike(opening as Row),
+                        hostSessionId: "fresh-after-failed-fork",
+                        status: "idle",
+                    } as never);
+                });
+                await run(
+                    async (ctx) =>
+                        await ctx.runMutation(applyHostEvents, {
+                            deviceId: device.deviceId,
+                            events: [{ ...SESSION_OPEN, fork: { forked: false, reason: "fork_failed" } }],
+                            sessionId: opening?.hostSessionId as string,
+                        }),
+                );
+
+                expect(await rows("threadRelationships", { branchType: "branch", threadId: result.threadId })).toHaveLength(0);
+                // The wait is over as well, and the divider and handoff belong to the session the chat runs on, so none is written here.
+                const [reported] = await rows("acpSessions", { hostSessionId: opening?.hostSessionId as string });
+
+                expect(reported?.awaitingForkResult).toBeUndefined();
+                expect(await fieldOf(result.threadId, "hasHandoff")).toBeUndefined();
+            });
+
+            it("keeps a fork's branch link when the agent did fork, whichever session is current by then", async () => {
+                const { device, threadId } = await started();
+                const result = (await fork(threadId)) as { threadId: string };
+                const [opening] = await rows("acpSessions", { threadId: result.threadId });
+
+                await run(async (ctx) => {
+                    await ctx.db.insert("acpSessions", { ...newerSessionLike(opening as Row), hostSessionId: "after-fork", status: "idle" } as never);
+                });
+                await run(
+                    async (ctx) =>
+                        await ctx.runMutation(applyHostEvents, {
+                            deviceId: device.deviceId,
+                            events: [{ ...SESSION_OPEN, fork: { forked: true } }],
+                            sessionId: opening?.hostSessionId as string,
+                        }),
+                );
+
+                expect(await rows("threadRelationships", { branchType: "branch", threadId: result.threadId })).toHaveLength(1);
+            });
+
             it("clears a fork's wait when its agent opened while the chat was deleted, so the restored chat is not held for it", async () => {
                 const { device, threadId } = await started();
                 const result = (await fork(threadId)) as { threadId: string };
@@ -2779,7 +2937,7 @@ describe("forkHostThread", () => {
                 const { threadId } = await started();
 
                 await fork(threadId);
-                expect(await outcomeOfSend(threadId)).toBe("session_starting");
+                expect(await outcomeOfSend(threadId)).toBe("fork_pending");
             });
 
             // 25 forks of the chat, each with a session that has already said whether it forked.
@@ -2824,7 +2982,7 @@ describe("forkHostThread", () => {
 
                 const result = (await fork(threadId)) as { threadId: string };
 
-                expect(await outcomeOfSend(threadId)).toBe("session_starting");
+                expect(await outcomeOfSend(threadId)).toBe("fork_pending");
                 expect(await rows("acpSessions", { threadId: result.threadId })).toMatchObject([{ forkSourceThreadId: threadId }]);
             });
 
@@ -2883,7 +3041,7 @@ describe("forkHostThread", () => {
                 // A fork's session ended by the desktop closing it: the source is no longer held for it, and the mark is gone.
                 const closed = (await fork(threadId, "fork-b")) as { threadId: string };
 
-                expect(await outcomeOfSend(threadId)).toBe("session_starting");
+                expect(await outcomeOfSend(threadId)).toBe("fork_pending");
 
                 const [closing] = await rows("acpSessions", { threadId: closed.threadId });
 
