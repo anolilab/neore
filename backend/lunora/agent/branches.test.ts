@@ -16,7 +16,7 @@ import { findPendingApprovalOnLatestTurn } from "../chat/lib/tool-approval-claim
 import schema from "../schema";
 import type { BranchTree } from "./branch-tree";
 import { resolveLeafRow, resolveLeafRowBounded, rowAfter, rowsBefore } from "./branch-rows";
-import { BRANCH_ROOT, buildBranchTree, continuationOrder, forkEnd, resolveActivePath } from "./branch-tree";
+import { BRANCH_ROOT, buildBranchTree, compareBranchRows, continuationOrder, forkEnd, resolveActivePath } from "./branch-tree";
 import { editAssistantReplyHandler, forkPathSlice, getForkContextIds, listActivePathPage, resolveForkEnd, saveEditedSiblingHandler } from "./branches";
 import { addMessagesHandler, cloneMessageBatch, cloneThread, getMaxMessage } from "./messages";
 import { FORK_PATH_SLICE_MAX } from "./shared";
@@ -611,11 +611,14 @@ describe("copying a branched thread with many inactive branches", () => {
         /** Leaves the stored leaf at u1, under which sit `INACTIVE` sibling replies and then a chain of five rows sharing one position. */
         const leafAboveSiblings = async () => {
             await addInactiveBranches();
-            await harness.run(async (ctx: any) => {
+
+            return await harness.run(async (ctx: any) => {
                 await ctx.db.patch("threads", threadId, { activeLeafMessageId: ids.u1 });
 
+                const tailIds: string[] = [];
+
                 for (let index = 0; index < 5; index += 1) {
-                    await ctx.db.insert("messages", {
+                    const id = await ctx.db.insert("messages", {
                         message: assistantText(`tail ${index}`),
                         order: 3,
                         status: "success",
@@ -624,12 +627,23 @@ describe("copying a branched thread with many inactive branches", () => {
                         tool: false,
                         userId: OWNER,
                     });
+
+                    tailIds.push(id);
                 }
+
+                return tailIds;
             });
         };
 
         it("finds the leaf the unbounded descent finds, reading a few rows a step instead of every sibling", async () => {
-            await leafAboveSiblings();
+            const tailIds = await leafAboveSiblings();
+            // The five rows share one position up to `_creationTime`, which the harness can stamp alike, and then the random id decides which
+            // one ends the chain: the expected leaf is the last by the storage position, not the last inserted.
+            const lastByPosition: any = await harness.run(async (ctx: any) => {
+                const rows = await Promise.all(tailIds.map(async (id) => await ctx.db.get("messages", id)));
+
+                return rows.toSorted(compareBranchRows).at(-1);
+            });
 
             const unbounded = await countingMessageRows(
                 async () => await harness.run(async (ctx: any) => await resolveLeafRow(ctx, threadId as never, ids.u1 as string)),
@@ -638,8 +652,9 @@ describe("copying a branched thread with many inactive branches", () => {
                 async () => await harness.run(async (ctx: any) => await resolveLeafRowBounded(ctx, threadId as never, ids.u1 as string)),
             );
 
+            expect((unbounded.result as any)._id).toBe(lastByPosition._id);
             expect((bounded.result as any)._id).toBe((unbounded.result as any)._id);
-            expect((bounded.result as any).message.content[0].text).toBe("tail 4");
+            expect((bounded.result as any).message.content[0].text).toBe(lastByPosition.message.content[0].text);
             // The unbounded descent reads all the siblings at the step below u1; the bounded one never takes more than a few in a statement.
             expect(unbounded.read).toBeGreaterThanOrEqual(INACTIVE);
             // At most the four explicit-child candidates the step looks at, and the page's one lookahead row.
