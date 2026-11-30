@@ -35569,6 +35569,10 @@ msgstr "智能体已结束，但未给出指南。请重新撰写。"
 msgid "The agent is finishing a browser action, which can take over a minute. Try again shortly."
 msgstr "智能体正在完成一项浏览器操作，可能需要一分钟以上。请稍后再试。"
 
+#: src/features/chat/host/host-fork.tsx:126
+msgid "The agent is starting. You can fork once it is up."
+msgstr "智能体正在启动。启动完成后即可分叉。"
+
 #: src/features/chat/host/host-send-errors.ts:22
 msgid "The agent is still opening its session. Try again in a moment."
 msgstr "智能体仍在打开会话。请稍后重试。"

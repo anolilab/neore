@@ -35569,6 +35569,10 @@ msgstr "エージェントがガイドを作成せずに終了しました。も
 msgid "The agent is finishing a browser action, which can take over a minute. Try again shortly."
 msgstr "エージェントがブラウザー操作を終えるところです。1 分以上かかることがあります。少ししてからもう一度お試しください。"
 
+#: src/features/chat/host/host-fork.tsx:126
+msgid "The agent is starting. You can fork once it is up."
+msgstr "エージェントを起動しています。起動したらフォークできます。"
+
 #: src/features/chat/host/host-send-errors.ts:22
 msgid "The agent is still opening its session. Try again in a moment."
 msgstr "エージェントはまだセッションを開いています。しばらくしてからもう一度お試しください。"
