@@ -30,6 +30,12 @@
   (`toolKind`, which keeps a kind), re-checks the opt-ins, the chat and the erasure right before the call (`isCaptureAllowed`)
   and calls once (`maxRetries: 0`). The save re-checks the chat, and
   also refuses during erasure (`deleting`) and tells a health drop apart (`health`).
+- **Showing procedures to a run** (`learned-run.ts`, `chat/tools/procedure-read.ts`, `buildLearnedProceduresContext`; not wired into a run
+  yet): `listRunProcedures` lists at most 10 active rows across the run's scope pairs (each pair whole, never one naming both ids),
+  without steps; `readRunProcedure` returns one's steps only for the user's own active row of one of those scopes, and only in a
+  chat that is the owner's alone by memory's rule (`pastChatsRefusal`: a locked chat reads, a shared, public or background-run
+  chat does not), the same `not_found` for a missing, foreign, archived or out-of-scope row. The use bump never fails the read.
+  The block and the steps are notes, not instructions; `withoutMemoryContext` strips the block with the memory block.
 - Opt-in: `userSettings.learnedSkillsEnabled`, absent = off, and memory must be on too. Turning it off stops capture
   and keeps the rows. They are erased with the account (`gdpr.ts`) and exported (`collectLearnedSkillsForExport`).
 - **A bot's skill set** (`bots/skill-selection.ts`) is applied by `resolveSkillsForRun`; the rules are in
