@@ -270,8 +270,8 @@ export class HostPoster implements SessionObserver {
     /**
      * Asks the backend whether a fork of this session's chat is still being copied (`POST /hosts/fork-hold`), before a prompt typed on this
      * computer reaches the agent: a turn taken now would be in the source's agent session before the fork is decided, and the fork would miss
-     * it. Signed like a turn post and answered with one boolean. A session with no backend chat (not paired, or its open not yet answered)
-     * has nothing to fork, so it is `clear`; anything but a 200 that says `pending: false` (a refusal, a timeout, a redirect, a body that is
+     * it. Signed like a turn post and answered with one boolean. A session that is not on this computer, or stays local (not paired), has
+     * nothing to fork, so it is `clear`; a session whose open is not answered yet is asked about too. Anything but a 200 that says `pending: false` (a refusal, a timeout, a redirect, a body that is
      * not the answer) is not an answer, and the prompt is held back. Its own request, not {@link request}: a 401 here must not count towards
      * the revoked-device streak, and a person is waiting, so the deadline is short.
      */
@@ -279,7 +279,10 @@ export class HostPoster implements SessionObserver {
         const deviceId = this.options.deviceId();
         const link = this.sessions.get(sessionId);
 
-        if (deviceId === undefined || typeof link?.threadId !== "string") {
+        // The question names the session, not a thread: the backend resolves the chat from the device and session, and answers "not pending" for a
+        // session it does not know. A session whose open has not been answered here may still have a chat there (the answer can be lost after the
+        // backend committed it), so only a session that is not on this computer, or stays local, is clear without asking.
+        if (deviceId === undefined || link === undefined || link.threadId === null) {
             return "clear";
         }
 
