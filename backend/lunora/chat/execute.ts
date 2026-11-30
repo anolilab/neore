@@ -1103,8 +1103,9 @@ export const runStreamingAgent = internalAction
                     botId: runContext.botId,
                     extractMemory,
                     firstTokenTime,
-                    // A reply paused on an approval is captured by none of its legs: its continuation carries no prompt.
-                    learnedSkills: runContext.prefs.learnedSkillsEnabled && !finished.paused,
+                    // A reply paused on an approval is captured by none of its legs: its continuation carries no prompt. A run the
+                    // repeated-call guard ended was a loop, no procedure.
+                    learnedSkills: runContext.prefs.learnedSkillsEnabled && !finished.paused && loopGuard.finding === undefined,
                     ...(appThread?.projectId && { projectId: appThread.projectId }),
                     prompt,
                     // Only the user's own words are quoted: not a prompt an outside agent wrote (its origin, or the mark it was saved with, since a

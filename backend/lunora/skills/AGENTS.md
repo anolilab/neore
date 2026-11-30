@@ -19,7 +19,8 @@
   the archive holds its cap of locked rows; a row the cap evicts may be pruned at once. A bring-back past a cap is refused (CONFLICT) and evicts nothing.
 - **Capture** (`learned-capture.ts`, logic in `learned-capture-logic.ts`): scheduled by `afterRun` only for the owner's
   own reply on their shard that ended (`execute.ts` passes `learnedSkills` off for a reply paused on an approval, whose
-  continuation carries no prompt; group turns, headless runs and recovered replies pass none), with memory extracted and
+  continuation carries no prompt, and for a run the repeated-call guard ended; group turns, headless runs and recovered
+  replies pass none), with memory extracted and
   the opt-in on; `learnedCaptureArgsOf` builds its input. One job per prompt,
   claimed on thread + prompt message, in the claim: no privacy marker (`private`), no secret or health condition (`mentionsHealth`) in the typed text, a long (`MIN_TOOL_STEPS`) or
   steered run with typed text, both opt-ins, `requestedChatRefusal`, no account erasure, then the day's `skills/learnedDraft` budget. The drafter reads

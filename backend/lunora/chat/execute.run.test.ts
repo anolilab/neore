@@ -989,6 +989,20 @@ describe("runStreamingAgent: the learned-procedure capture", () => {
         expect(vi.mocked(afterRun).mock.calls.at(-1)?.[1]).toMatchObject({ learnedSkills: false });
     });
 
+    it("is not offered for a run the repeated-call guard ended: a loop is no procedure", async () => {
+        toolsState.allowTools = true;
+        // The same call with the same answer, again and again: the guard ends the run.
+        toolsState.tools = {
+            probe: { description: "probe", execute: async () => "same", inputSchema: jsonSchema({ properties: {}, type: "object" }) },
+        };
+        modelState.model = scriptedModel([...[1, 2, 3, 4, 5].map((n) => toolCallStep("probe", `c${String(n)}`)), textStep("Done.")]);
+        withLearnedSkills();
+
+        await run();
+
+        expect(vi.mocked(afterRun).mock.calls.at(-1)?.[1]).toMatchObject({ learnedSkills: false });
+    });
+
     it("builds, from the rows a run of four tool steps saved, a job input the claim takes", async () => {
         let probes = 0;
 
