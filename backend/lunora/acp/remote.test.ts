@@ -3347,13 +3347,10 @@ describe("forkHostThread", () => {
             });
         });
 
-        it("accepts the source's prompt when many restored forks lapsed while it was idle, clearing a bounded number of their marks per check", async () => {
-            const { device, threadId } = await started();
-            const lapsed = PENDING_FORKS_MAX_PAGES * 20 * 2 + 50;
-
-            // Restored forks (`offline`, still waiting on their report) whose start call is gone: each one's wait has lapsed.
+        // Restored forks (`offline`, still waiting on their report) whose start call is gone: each one's wait has lapsed.
+        const insertLapsedForks = async (device: { deviceId: string }, threadId: string, count: number) => {
             await run(async (ctx) => {
-                for (let index = 0; index < lapsed; index += 1) {
+                for (let index = 0; index < count; index += 1) {
                     const child = await ctx.db.insert("threads", {
                         runner: "host",
                         status: "active",
@@ -3378,17 +3375,67 @@ describe("forkHostThread", () => {
                     } as never);
                 }
             });
+        };
+        const markedForks = async (threadId: string) => {
+            const marked = await rows("acpSessions", { forkSourceThreadId: threadId });
 
-            const marked = async () => {
-                const found = await rows("acpSessions", { forkSourceThreadId: threadId });
+            return marked.length;
+        };
+        const BATCH = PENDING_FORKS_MAX_PAGES * 20;
 
-                return found.length;
-            };
+        it("drains many stale fork marks over a few prompts, refusing each one that left marks it did not examine, then accepts", async () => {
+            const { device, threadId } = await started();
+            const lapsed = BATCH * 2 + 50;
 
-            expect(await marked()).toBe(lapsed);
-            // The prompt is accepted, and the check cleared only as many stale marks as its bound allows.
+            await insertLapsedForks(device, threadId, lapsed);
+            expect(await markedForks(threadId)).toBe(lapsed);
+
+            // Each check clears one bounded batch and, with marks still left unexamined, answers pending rather than clear.
+            expect(await outcomeOfSend(threadId)).toBe("fork_pending");
+            expect(await markedForks(threadId)).toBe(lapsed - BATCH);
+            expect(await outcomeOfSend(threadId)).toBe("fork_pending");
+            expect(await markedForks(threadId)).toBe(lapsed - BATCH * 2);
+            // The last batch reaches the end of the list: nothing is left unexamined, so the prompt is accepted.
             expect(await outcomeOfSend(threadId)).toBe("sent");
-            expect(await marked()).toBe(lapsed - PENDING_FORKS_MAX_PAGES * 20);
+            expect(await markedForks(threadId)).toBe(0);
+        });
+
+        it("accepts a prompt when exactly one bounded batch of stale marks is all there is, without a refusal first", async () => {
+            const { device, threadId } = await started();
+
+            await insertLapsedForks(device, threadId, BATCH);
+            expect(await outcomeOfSend(threadId)).toBe("sent");
+            expect(await markedForks(threadId)).toBe(0);
+        });
+
+        it("refuses the source's prompt while a live undecided fork sits behind more stale marks than one check reads, until it is decided", async () => {
+            const { device, threadId } = await started();
+
+            await insertLapsedForks(device, threadId, BATCH + 1);
+
+            const live = (await fork(threadId)) as { threadId: string };
+
+            // 101 stale marks, then one live fork: the first check clears 100 stale marks and never reaches the live one.
+            expect(await markedForks(threadId)).toBe(BATCH + 2);
+            expect(await outcomeOfSend(threadId)).toBe("fork_pending");
+            expect(await markedForks(threadId)).toBe(2);
+            // The last stale mark is cleared and the live fork is found: still refused, and it stays marked.
+            expect(await outcomeOfSend(threadId)).toBe("fork_pending");
+            expect(await rows("acpSessions", { forkSourceThreadId: threadId })).toMatchObject([{ threadId: live.threadId }]);
+            expect(await outcomeOfSend(threadId)).toBe("fork_pending");
+
+            // Decided: the agent reports, the mark goes, and the source takes the prompt.
+            const [opening] = await rows("acpSessions", { threadId: live.threadId });
+
+            await run(
+                async (ctx) =>
+                    await ctx.runMutation(applyHostEvents, {
+                        deviceId: device.deviceId,
+                        events: [{ ...SESSION_OPEN, fork: { forked: true } }],
+                        sessionId: opening?.hostSessionId as string,
+                    }),
+            );
+            expect(await outcomeOfSend(threadId)).toBe("sent");
         });
 
         describe("where the source is filed when the fork's session is queued", () => {

@@ -86,8 +86,10 @@ export const forkStartStillLive = async (ctx: Pick<MutationCtx, "db">, session: 
  * Every path that ends a session removes the mark (`endSessionRow`) unless that claimed start is still live; one that slipped past (an
  * older row) is cleared here, so a stale mark never blocks the source for good.
  *
- * One check reads at most `PENDING_FORKS_MAX_PAGES` pages, all of whose rows it clears when none is live: stale marks past that bound stay for
- * a later check and never block the prompt, so a prompt is refused only while a live undecided fork is found within the bound.
+ * One check reads at most `PENDING_FORKS_MAX_PAGES` pages and clears the stale marks among them. When the budget runs out with marks still
+ * left (the end of the list was not reached), the answer is `true`: a live undecided fork may sit past the bound, and a prompt must not be
+ * let through over a mark nobody looked at. The refusal is retryable and makes progress, since every check clears another bounded batch, so
+ * the stale marks drain over a few prompts and the answer settles once only live ones, or none, remain.
  */
 export const hasUndecidedFork = async (ctx: MutationCtx, threadId: Id<"threads">): Promise<boolean> => {
     for (let pages = 0; pages < PENDING_FORKS_MAX_PAGES; pages += 1) {
@@ -116,5 +118,8 @@ export const hasUndecidedFork = async (ctx: MutationCtx, threadId: Id<"threads">
         }
     }
 
-    return false;
+    // The budget is spent on full pages of stale marks, all cleared above: a mark still there was not examined, so the source stays held.
+    const { page: rest } = await ctx.db.acpSessions.findMany({ limit: 1, where: { forkSourceThreadId: threadId } });
+
+    return rest.length > 0;
 };
