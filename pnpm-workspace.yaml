@@ -26,6 +26,22 @@ auditConfig:
     # those dependencies move up.
     - GHSA-g3hv-75wg-m249
     - GHSA-3g3m-2fjr-6pw4
+    # glob >=13.0.5 <=14.0.5 (`ignore` patterns skip the brace-expansion cap) is fixed only in
+    # 14.0.6; the 14.x copies take it through the overrides. The 13.x consumers are @expo/config
+    # and @expo/config-plugins (mobile prebuild) and Storybook's docgen plugin (dev only), each
+    # with its own fixed patterns. glob 14 changes how `ignore` patterns match, so it is not
+    # forced onto them. Drop this once they ask for glob 14.
+    - GHSA-qxr8-q827-836c
+    # minimatch >=7.4.0 <=11.0.7 (`escape()` output that does not match the literal) is fixed only
+    # in 11.0.8; the 11.x copies take it through the overrides. The 10.x consumers (typescript-estree,
+    # eslint-plugin-import-x, eslint-plugin-sonarjs, @ts-morph/common, @expo/fingerprint, glob 13)
+    # run at lint, codegen or build time, and minimatch 11 removed `makeRe` (see the overrides).
+    - GHSA-c859-jr93-m5j4
+    # tar >=7.5.22 <8 (UnpackSync hangs after a failing entry) is fixed only in 8.0.0, a new API
+    # (promises, no streams or `sync` option). The 7.x consumers are electron-builder, which
+    # unpacks its own downloads when the desktop app is built, and the backend's e2b, which only
+    # calls `create` (packing) inside its template builder; nothing here unpacks untrusted input.
+    - GHSA-25mm-r35j-6hgm
 
 # OFF: auto-installing peers materialised Next.js — which nothing here uses — as
 # the peer of fumadocs, geist, better-auth, @visulima/pail and friends, and its
@@ -688,6 +704,8 @@ overrides:
   "@xmldom/xmldom@<0.9.12": ">=0.9.12"
   # GHSA on glob 10.5.0 (AbortSignal cancellation bypass). Pulled in by @bacons/apple-targets, which runs at prebuild only.
   "glob@10.5.0": 11.1.0
+  # GHSA-qxr8-q827-836c for the 14.x copies (rimraf, e2b); the 13.x ones are in ignoreGhsas.
+  glob@>=14.0.0 <14.0.6: "^14.0.6"
   # plist 3.1.0 still needs @xmldom/xmldom 0.8 and calls its parser without a mime type,
   # so the 0.9.12 pin above broke electron-builder's Info.plist read on macOS. 3.1.1 moved
   # to the 0.9 line; this override sends the old range there, with the security pin intact.
@@ -728,6 +746,9 @@ overrides:
   # before the job reaches anything else. Patched rather than added to
   # `ignoreGhsas`: the fix costs nothing here.
   browserslist@<=4.28.6: ">=4.28.7"
+  # GHSA-ghv9-86vm-4v8m (Windows batch-file command injection). Same major; eslint, expo's
+  # spawn-async and @ai-sdk/mcp ask for ^7.
+  cross-spawn@>=7.0.0 <7.1.0: "^7.1.2"
   deepmerge-ts@<8.0.0: ">=8.0.0"
   defu@<=6.1.4: ">=6.1.5"
   diff@>=6.0.0 <8.0.3: ">=8.0.3"
@@ -801,6 +822,9 @@ overrides:
   minimatch@>=10.0.0 <10.2.3: ^10.2.3
   minimatch@>=5.0.0 <5.1.8: ^10.2.3
   minimatch@>=9.0.0 <9.0.7: ^10.2.3
+  # GHSA-cf2h-pxjq-68xw, GHSA-hqmv-qgp3-jx75 and GHSA-c859-jr93-m5j4 for the 11.x copies
+  # (eslint, glob 14). The 10.x ones have no fix in their major and are in ignoreGhsas.
+  minimatch@>=11.0.0 <11.0.8: ^11.0.8
   moment@>=2.29.2 <2.31.0: ">=2.31.0"
   mysql2@<=3.23.0: ">=3.23.1"
   nanoid@<3.3.17: ">=3.3.17"
@@ -854,6 +878,8 @@ overrides:
   tar-fs@>=2.0.0 <2.1.4: ">=3.1.1"
   tar@<=7.5.20: ">=7.5.21"
   tar@<=7.5.3: ">=7.5.4"
+  # GHSA-6jpm-p5cq-9q44 (input source map content leaks into the output). Metro's minifier.
+  terser@>=5.0.0 <5.51.3: "^5.51.3"
   tmp@<0.2.6: ">=0.2.6"
   undici: ">=7.29.0"
   undici@<6.24.0: ">=6.24.0"
@@ -864,8 +890,10 @@ overrides:
   valibot@<1.4.2: ">=1.4.2"
   vite@>=8.0.0 <8.0.16: ">=8.0.16"
   webpack@>=5.49.0 <=5.104.0: ">=5.104.1"
-  ws@>=8.0.0 <8.20.1: ">=8.20.1"
-  ws@>=8.0.0 <8.21.0: ">=8.21.0"
+  # GHSA-37g9-w4hg-h9qr (unbounded automatic pongs), which also covers the two older 8.x
+  # entries this replaces. Kept in each major: Metro asks for ws 7, miniflare for ws 8.
+  ws@>=7.0.0 <7.5.14: "^7.5.14"
+  ws@>=8.0.0 <8.23.0: "^8.23.0"
   # A direct tarball: its lockfile entry MUST carry an `integrity`, or every
   # install fails with ERR_PNPM_MISSING_TARBALL_INTEGRITY. pnpm 10.34.5's
   # `dedupe` and 11.4's `install` dropped it; on 11.28.2 and 12.8.1 `install`,
