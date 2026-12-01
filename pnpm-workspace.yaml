@@ -302,22 +302,22 @@ catalogs:
     "@lunora/auth": 1.0.0-alpha.282
     "@lunora/bindings": 1.0.0-alpha.154
     "@lunora/client": 1.0.0-alpha.306
-    "@lunora/cli": 1.0.0-alpha.514
-    "@lunora/d1": 1.0.0-alpha.242
+    "@lunora/cli": 1.0.0-alpha.520
+    "@lunora/d1": 1.0.0-alpha.244
     "@lunora/mail": 1.0.0-alpha.141
     "@lunora/notify": 1.0.0-alpha.113
-    "@lunora/payment": 1.0.0-alpha.283
+    "@lunora/payment": 1.0.0-alpha.284
     "@lunora/queue": 1.0.0-alpha.146
     "@lunora/react": 1.0.0-alpha.307
     "@lunora/scheduler": 1.0.0-alpha.175
     "@lunora/seed": 1.0.0-alpha.283
-    "@lunora/server": 1.0.0-alpha.283
+    "@lunora/server": 1.0.0-alpha.290
     "@lunora/storage": 1.0.0-alpha.175
-    "@lunora/studio": 1.0.0-alpha.392
+    "@lunora/studio": 1.0.0-alpha.393
     "@lunora/testing": 1.0.0-alpha.343
     "@lunora/workflow": 1.0.0-alpha.111
     "@lunora/wire": 1.0.0-alpha.6
-    lunorash: 1.0.0-alpha.481
+    lunorash: 1.0.0-alpha.482
   markdown:
     "@streamdown/cjk": 1.0.5
     "@streamdown/math": 1.0.4
@@ -366,9 +366,9 @@ catalogs:
     "@hono/swagger-ui": 0.6.2
     "@hono/zod-openapi": 1.6.3
     "@visulima/health-check": 6.0.0
-    creem: 1.14.0
+    creem: 2.1.0
     cookie-es: 3.1.1
-    hono: 4.13.19
+    hono: 4.13.23
   state:
     zustand: 5.1.0
   style:
@@ -759,7 +759,7 @@ overrides:
   http-cache-semantics@<=4.2.0: ">=4.3.0"
   # One copy, in step with the `server` catalog: `@lunora/*` pins hono exactly, and
   # `@visulima/pail`'s middleware typed against another copy fails `app.use` (TS2769).
-  hono: 4.13.19
+  hono: 4.13.23
   immutable: ">=5.1.8"
   immutable@>=4.0.0-rc.1 <4.3.8: ">=4.3.8"
   immutable@>=5.0.0-beta.1 <5.1.8: ">=5.1.8"
