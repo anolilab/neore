@@ -743,3 +743,20 @@ jobs:
                   STAGE: "${{ needs.resolve-env.outputs.stage }}"
                   LUNORA_ADMIN_TOKEN: "${{ secrets.LUNORA_ADMIN_TOKEN }}"
               run: "pnpm exec tsx scripts/run-data-migrations.ts"
+
+            # Staging only: proves one account's memory vectors carry their scope key and that a query filtered on it works
+            # (`POST /admin/memory-vector-scope-check`, which answers 404 in production), before retrieval relies on the
+            # filter. The account is the staging environment's `MEMORY_SCOPE_CHECK_EMAIL` when set, else the first address of
+            # `ADMIN`, an account the staging seed already invites; with neither the step skips with a notice. The addresses and
+            # the token reach the script only through its environment, and the public log prints the check's flags and counts
+            # only (`scripts/memory-scope-check.ts`). A check that does not pass fails the job; an account with no memory
+            # vectors yet is a notice.
+            - name: "Check the memory scope filter (staging)"
+              if: "${{ !inputs.dry_run && steps.smoke.conclusion == 'success' && needs.resolve-env.outputs.deploy-env == 'staging' && needs.resolve-env.outputs.stage == 'staging' }}"
+              timeout-minutes: 30
+              env:
+                  BACKEND_URL: "${{ steps.origins.outputs.backend }}"
+                  LUNORA_ADMIN_TOKEN: "${{ secrets.LUNORA_ADMIN_TOKEN }}"
+                  MEMORY_SCOPE_CHECK_EMAIL: "${{ secrets.MEMORY_SCOPE_CHECK_EMAIL }}"
+                  ADMIN_EMAILS: "${{ secrets.ADMIN }}"
+              run: "pnpm exec tsx scripts/run-memory-scope-check.ts"

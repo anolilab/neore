@@ -32,7 +32,9 @@ const REPO_ROOT = join(import.meta.dirname, "..");
 const workflow = readFileSync(join(REPO_ROOT, ".github/workflows/deploy.yml"), "utf8");
 const smokeAt = workflow.indexOf('- name: "Smoke test the deployment"');
 const start = workflow.indexOf(`- name: "Run the backend's data migrations"`);
-const step = workflow.slice(start);
+/** The staging-only memory scope check: the one step after the migrations (`scripts/run-memory-scope-check.ts`). */
+const scopeCheckAt = workflow.indexOf('- name: "Check the memory scope filter (staging)"');
+const step = workflow.slice(start, scopeCheckAt === -1 ? undefined : scopeCheckAt);
 const runner = readFileSync(join(REPO_ROOT, "scripts/run-data-migrations.ts"), "utf8");
 /** The refusal of a definition whose `id` or `table` the runner cannot read. */
 /** A check's digest or a row id in printed output. */
@@ -75,13 +77,15 @@ const sourceFiles = (directory: string): string[] =>
     });
 
 describe("the post-deploy data migrations", () => {
-    it("run after a successful smoke test of a real deploy, as the job's last step", () => {
+    it("run after a successful smoke test of a real deploy, followed only by the staging scope check", () => {
         expect(smokeAt).toBeGreaterThan(-1);
         expect(start).toBeGreaterThan(smokeAt);
         expect(step).toContain("!inputs.dry_run");
         expect(step).toContain("steps.smoke.conclusion == 'success'");
         expect(workflow.slice(smokeAt, start)).toContain('id: "smoke"');
         expect(step.slice(step.indexOf("\n") + 1)).not.toContain("- name:");
+        expect(scopeCheckAt).toBeGreaterThan(start);
+        expect(workflow.slice(scopeCheckAt).slice(workflow.slice(scopeCheckAt).indexOf("\n") + 1)).not.toContain("- name:");
     });
 
     it("target the deployed backend, with the admin token only in the step's environment", () => {
