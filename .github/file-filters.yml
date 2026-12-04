@@ -67,6 +67,8 @@ packages: &packages
     # What backend/deploy-migrations.test.ts pins: the post-deploy migration runner and its step.
     - "scripts/data-migrations.ts"
     - "scripts/run-data-migrations.ts"
+    - "scripts/memory-scope-check.ts"
+    - "scripts/run-memory-scope-check.ts"
     - ".github/workflows/deploy.yml"
     # The jobs themselves: a change to how tests run is tested by running them.
     - ".github/workflows/test.yml"
