@@ -143,29 +143,32 @@ export const restartMemoryVectorScope = async (ctx: Pick<MutationCtx, "db">, use
 };
 
 /**
- * When this shard's backfill finished, or `null` while it is running, never started or the claim is missing. A plain `done`
- * (written before the time was kept) reads as the claim's `claimedAt`, when that walk began: an earlier time, so its settle
- * counts from sooner. One indexed read.
+ * When this shard's backfill finished, or `null` while it is running, never started, the claim is missing, or the walk finished
+ * before the time was kept (a plain `done`): when that walk ended is unknown, so no settle can be counted from it, and the
+ * next sweep walks the shard again ({@link sweepMemoryVectorScope}). One indexed read.
  */
 export const memoryVectorScopeDoneAt = async (ctx: Pick<QueryCtx, "db">, userId: string): Promise<number | null> => {
     const claim = await claimRow(ctx, SCOPE_CLAIM, userId);
     const result = claim?.result;
 
-    if (claim === null || result === undefined || !isDoneResult(result)) {
+    if (result === undefined || result === DONE || !isDoneResult(result)) {
         return null;
     }
 
     const finishedAt = Number(result.slice(DONE.length + 1));
 
-    return result !== DONE && Number.isFinite(finishedAt) ? finishedAt : claim.claimedAt;
+    return Number.isFinite(finishedAt) ? finishedAt : null;
 };
 
 /**
- * Whether every memory vector of this shard's user carries its scope key: the backfill finished, and every writer since
- * stamps it. One indexed read; false while the walk is running, never started or the claim is missing.
+ * Whether every memory vector of this shard's user carries its scope key: the backfill finished (either marker), and every
+ * writer since stamps it. One indexed read; false while the walk is running, never started or the claim is missing.
  */
-export const isMemoryVectorScopeDone = async (ctx: Pick<QueryCtx, "db">, userId: string): Promise<boolean> =>
-    (await memoryVectorScopeDoneAt(ctx, userId)) !== null;
+export const isMemoryVectorScopeDone = async (ctx: Pick<QueryCtx, "db">, userId: string): Promise<boolean> => {
+    const claim = await claimRow(ctx, SCOPE_CLAIM, userId);
+
+    return isDoneResult(claim?.result);
+};
 
 /**
  * Starts this shard's backfill, or takes over one whose chain died (its lease lapsed) from the place it saved. A finished or
@@ -184,9 +187,13 @@ export const sweepMemoryVectorScope = internalMutation
         }
 
         const now = Date.now();
-        const existing = await claimRow(ctx, SCOPE_CLAIM, userId);
+        let existing = await claimRow(ctx, SCOPE_CLAIM, userId);
 
-        if (isDoneResult(existing?.result)) {
+        // A walk that finished before its time was kept: walked again once, so the filter's settle counts from a known end.
+        if (existing?.result === DONE) {
+            await ctx.db.delete("idempotencyClaims", existing._id);
+            existing = null;
+        } else if (isDoneResult(existing?.result)) {
             return null;
         }
 

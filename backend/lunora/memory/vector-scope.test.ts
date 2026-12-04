@@ -179,7 +179,7 @@ describe("the backfill", () => {
         expect(await resultOf()).toBe(finished);
     });
 
-    it("reads a plain done, written before the finish time was kept, as when its walk began; both forms are done", async () => {
+    it("gives no finish time for a plain done, written before the time was kept, though both forms are done; a sweep walks it again", async () => {
         const put = async (result: string) =>
             await run(async (ctx) => {
                 const row = await ctx.db
@@ -207,7 +207,7 @@ describe("the backfill", () => {
 
         await put("done");
 
-        expect(await read()).toStrictEqual({ at: 1000, done: true });
+        expect(await read()).toStrictEqual({ at: null, done: true });
 
         await put("done:5000");
 
@@ -218,11 +218,19 @@ describe("the backfill", () => {
 
         expect(await read()).toStrictEqual({ at: null, done: false });
 
-        // A plain done is not started again by a sweep.
+        // A plain done is walked again by the next sweep: a new walk runs, whose end will carry its finish time.
         await put("done");
         await sweep();
 
-        expect(await resultOf()).toBe("done");
+        const restarted = await read();
+
+        expect(restarted).toStrictEqual({ at: null, done: false });
+
+        // A timed done is not walked again.
+        await put("done:5000");
+        await sweep();
+
+        expect(await resultOf()).toBe("done:5000");
     });
 
     it("skips a missing vector row, a memory with no vector and a pair naming both, and keys the rest", async () => {

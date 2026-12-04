@@ -605,23 +605,19 @@ describe("scope filter in the index", () => {
         expect(lastMetadataFilter()).toEqual({ memory_scope: { $in: ["u"] } });
     });
 
-    it("reads a plain done from when its walk began", async () => {
+    it("never filters on a plain done, however long ago its walk began: when it ended is unknown", async () => {
         await seed([{ embeddingId: "emb-trip", memory: "went to the coast in May", type: "activity" }]);
-        await markScopeWalkDone({ finishedAgoMs: 60_000, legacy: true });
+        await markScopeWalkDone({ legacy: true });
         hits(["emb-trip", 0.9]);
-
-        await retrieve();
-
-        expect(lastMetadataFilter()).toBeUndefined();
 
         await harness.run(async (ctx: any) => {
             const claim = await ctx.db.query("idempotencyClaims").first();
 
-            await ctx.db.patch("idempotencyClaims", claim._id, { claimedAt: Date.now() - SCOPE_FILTER_SETTLE_MS - 1 });
+            await ctx.db.patch("idempotencyClaims", claim._id, { claimedAt: Date.now() - SCOPE_FILTER_SETTLE_MS * 10 });
         });
         await retrieve();
 
-        expect(lastMetadataFilter()).toEqual({ memory_scope: { $in: ["u"] } });
+        expect(lastMetadataFilter()).toBeUndefined();
     });
 
     it("still drops a hit of another scope that a filtered query returns", async () => {
