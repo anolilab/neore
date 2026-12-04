@@ -9,7 +9,6 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { HookApprovals } from "./hooks/approvals";
-import { DEBOUNCE_MS } from "./hooks/runner";
 import type { ForkHold, ForkHoldReserved, SessionObserver } from "./host-events";
 import { AcpManager, FORK_HELD_MESSAGE } from "./manager";
 import { spawnAgent } from "./process";
@@ -57,6 +56,19 @@ let ackStart: (() => void) | undefined;
 /** What the observer's `turnStartPosted` does for the next turn; a test sets it to hold the acknowledgement back. */
 let startPosted: ((turnId: string) => Promise<void>) | undefined;
 const asked: string[] = [];
+/** Tests waiting for the backend to have been asked `count` questions; `forkHold` wakes them, so no test polls `asked`. */
+let askedWaiters: { count: number; resolve: () => void }[] = [];
+
+/** Settles once the backend has been asked `count` questions: the hand-over reaches `forkHold` through promises and one debounce timer, and says so there. */
+const questionAsked = async (count: number): Promise<void> => {
+    if (asked.length >= count) {
+        return;
+    }
+
+    await new Promise<void>((resolve) => {
+        askedWaiters.push({ count, resolve });
+    });
+};
 const logged: string[] = [];
 
 const hooks = JSON.stringify({
@@ -72,6 +84,14 @@ const observer = (): SessionObserver => {
     return {
         forkHold: (sessionId) => {
             asked.push(sessionId);
+
+            const due = askedWaiters.filter((entry) => asked.length >= entry.count);
+
+            askedWaiters = askedWaiters.filter((entry) => asked.length < entry.count);
+
+            for (const waiter of due) {
+                waiter.resolve();
+            }
 
             return answered(sessionId);
         },
@@ -136,6 +156,7 @@ beforeEach(() => {
     releaseFails = false;
     released.length = 0;
     asked.length = 0;
+    askedWaiters = [];
     logged.length = 0;
     fs = new FakeFs(scratch.work);
     fs.write(".neore/hooks.json", hooks);
@@ -213,9 +234,9 @@ describe("a prompt typed on this computer while a fork of its chat is being copi
         const first = manager.sendLocal(id, "first");
         const second = manager.sendLocal(id, "second");
 
-        await vi.waitFor(() => {
-            expect(asked).toHaveLength(1);
-        });
+        // Only the first question is asked: the second prompt waits for the first one's hand-over.
+        await questionAsked(1);
+        expect(asked).toHaveLength(1);
         expect(manager.snapshot(id).turns).toEqual([]);
 
         release?.();
@@ -497,7 +518,8 @@ describe("a prompt typed on this computer while a fork of its chat is being copi
             await approved(id);
             hold();
             fs.emit("change", "src/a.ts");
-            await expect.poll(() => asked.length, { timeout: DEBOUNCE_MS + 4000 }).toBe(1);
+            await questionAsked(1);
+            expect(asked).toHaveLength(1);
 
             // The person types while the question is still in the air; the hook's prompt must not run after it.
             manager.send(id, "typed meanwhile");
@@ -515,7 +537,8 @@ describe("a prompt typed on this computer while a fork of its chat is being copi
             await approved(id);
             answer = "held";
             fs.emit("change", "src/a.ts");
-            await expect.poll(() => asked.length, { timeout: DEBOUNCE_MS + 4000 }).toBe(1);
+            await questionAsked(1);
+            expect(asked).toHaveLength(1);
 
             // Refused: nothing reached the agent, and the trigger is still waiting.
             expect(manager.snapshot(id).turns).toEqual([]);
@@ -532,7 +555,8 @@ describe("a prompt typed on this computer while a fork of its chat is being copi
             await approved(id);
             hold();
             fs.emit("change", "src/a.ts");
-            await expect.poll(() => asked.length, { timeout: DEBOUNCE_MS + 4000 }).toBe(1);
+            await questionAsked(1);
+            expect(asked).toHaveLength(1);
 
             release?.();
             await expect.poll(() => manager.snapshot(id).turns.length, { timeout: 8000 }).toBe(1);
@@ -545,7 +569,8 @@ describe("a prompt typed on this computer while a fork of its chat is being copi
             await approved(id);
             hold();
             fs.emit("change", "src/a.ts");
-            await expect.poll(() => asked.length, { timeout: DEBOUNCE_MS + 4000 }).toBe(1);
+            await questionAsked(1);
+            expect(asked).toHaveLength(1);
 
             await manager.revokeHooks(id);
             release?.();
