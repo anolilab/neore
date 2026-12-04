@@ -51,6 +51,11 @@ msgstr "……还有 {0} 个"
 msgid "\"{0}\" has variables that need values."
 msgstr "“{0}” 中有变量需要填写。"
 
+#. placeholder {0}: procedure.title
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:133
+msgid "“{0}” will be deleted for good."
+msgstr "“{0}”将被永久删除。"
+
 #. placeholder {0}: task.title
 #: src/features/tasks/components/tasks-page.tsx:124
 msgid "\"{0}\" will start once its dependencies are done"
@@ -2032,6 +2037,10 @@ msgstr "{requestNoun}标题最多 {0} 个字符。"
 msgid "A background run never stops to wait for you. Questions to you are dropped from it, so it finishes on its own or fails."
 msgstr "后台运行不会停下来等你。它不会向你提问，因此会自行完成或失败。"
 
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:249
+msgid "A bot"
+msgstr "一个机器人"
+
 #: src/features/settings/components/chat/bot-skills-dialog.tsx:132
 msgid "A bot can list at most {MAX_ENABLED_SKILLS} skills here."
 msgstr "一个机器人在此最多可列出 {MAX_ENABLED_SKILLS} 个技能。"
@@ -2238,6 +2247,10 @@ msgstr "口令可防止任何使用你已登录浏览器的人打开此聊天。
 msgid "A placeholder or @mention outside quotes is read as null here, so this error may come from it until a run fills it in"
 msgstr "引号外的占位符或 @提及 在此处会被读作 null，因此在运行填入之前，此错误可能由它引起"
 
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:251
+msgid "A project"
+msgstr "一个项目"
+
 #: src/features/projects/components/project-repositories.tsx:186
 msgid "A project can list at most {MAX_REPOSITORIES} repositories."
 msgstr "一个项目最多可列出 {MAX_REPOSITORIES} 个仓库。"
@@ -2418,7 +2431,7 @@ msgstr "关于 {0}（在新标签页中打开）"
 msgid "about me"
 msgstr "关于我"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:224
+#: src/features/settings/components/personalization/personalization-settings.tsx:225
 #: src/features/settings/lib/settings-keywords.ts:105
 #: src/features/settings/lib/settings-keywords.ts:106
 #: src/features/settings/lib/settings-keywords.ts:107
@@ -3268,6 +3281,10 @@ msgstr "南非荷兰语（南非）"
 msgid "After"
 msgstr "之后"
 
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:465
+msgid "After a long or corrected chat, the assistant keeps the steps as a procedure and offers it later. Your saved procedures stay when you turn this off."
+msgstr "在较长或经过纠正的对话之后，助手会把步骤保存为流程，并在以后建议使用。关闭此功能后，已保存的流程仍会保留。"
+
 #: src/features/marketing/use-cases/use-case-data.ts:119
 msgid "After a reply, a fast check decides whether the exchange could hold a fact about you. Most turns, like a thank you, are skipped."
 msgstr "每次回复后，快速检查会判断此次对话是否可能包含关于你的事实。大多数轮次（如道谢）会被跳过。"
@@ -4020,7 +4037,7 @@ msgstr "分析型"
 msgid "Analytical (deep structure)"
 msgstr "分析型（深层结构）"
 
-#: src/features/settings/lib/settings-keywords.ts:135
+#: src/features/settings/lib/settings-keywords.ts:136
 msgid "analytics"
 msgstr "分析"
 
@@ -4348,8 +4365,8 @@ msgstr "应用风格"
 msgid "Applying..."
 msgstr "正在应用..."
 
-#: src/features/settings/lib/settings-keywords.ts:120
 #: src/features/settings/lib/settings-keywords.ts:121
+#: src/features/settings/lib/settings-keywords.ts:122
 msgid "approval"
 msgstr "审批"
 
@@ -4474,6 +4491,7 @@ msgid "archive"
 msgstr "归档"
 
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx:377
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:103
 #: src/features/sub-agents/components/worker-list.tsx:175
 msgid "Archive"
 msgstr "归档"
@@ -4529,6 +4547,11 @@ msgstr "已归档的对话仍可搜索，你可以从归档中恢复。"
 #: src/features/admin/components/admin-shard-footprint-row.tsx:142
 msgid "Archived for at least"
 msgstr "已归档至少"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:514
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:524
+msgid "Archived procedures"
+msgstr "已归档的流程"
 
 #: src/components/command-palette.tsx:799
 msgid "Archived Threads"
@@ -4669,7 +4692,7 @@ msgstr "希望在开源、易用模型中获得 Krea 美学品质的艺术家"
 msgid "Asc"
 msgstr "升序"
 
-#: src/features/settings/lib/settings-keywords.ts:120
+#: src/features/settings/lib/settings-keywords.ts:121
 msgid "ask"
 msgstr "询问"
 
@@ -4911,7 +4934,7 @@ msgstr "身份验证"
 msgid "Authentication Required"
 msgstr "需要身份验证"
 
-#: src/features/settings/lib/settings-keywords.ts:120
+#: src/features/settings/lib/settings-keywords.ts:121
 msgid "auto"
 msgstr "自动"
 
@@ -5192,7 +5215,7 @@ msgstr "背景颜色（可选）"
 msgid "Background Removal"
 msgstr "背景移除"
 
-#: src/features/settings/lib/settings-keywords.ts:132
+#: src/features/settings/lib/settings-keywords.ts:133
 msgid "backup"
 msgstr "备份"
 
@@ -5662,6 +5685,11 @@ msgstr "波斯尼亚语"
 msgid "Bosnian (Bosnia)"
 msgstr "波斯尼亚语（波斯尼亚）"
 
+#. placeholder {0}: botNames.get(scope.id) ?? t`A bot`
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:249
+msgid "Bot · {0}"
+msgstr "机器人 · {0}"
+
 #: src/features/settings/components/chat/bots-settings.tsx:250
 msgid "Bot created"
 msgstr "机器人已创建"
@@ -5778,6 +5806,7 @@ msgstr "此提示词的简短描述"
 msgid "Brightness"
 msgstr "亮度"
 
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:95
 #: src/features/settings/components/personalization/retired-memories.tsx:105
 msgid "Bring back"
 msgstr "恢复"
@@ -5911,7 +5940,7 @@ msgid "Budget alert deleted"
 msgstr "预算提醒已删除"
 
 #: src/features/settings/components/chat/usage-settings.tsx:414
-#: src/features/settings/lib/settings-keywords.ts:127
+#: src/features/settings/lib/settings-keywords.ts:128
 msgid "Budget Alerts"
 msgstr "预算提醒"
 
@@ -5961,7 +5990,7 @@ msgstr "生成前内置推理"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx:369
 #: src/features/settings/components/chat/tool-permissions-settings.tsx:370
-#: src/features/settings/lib/settings-keywords.ts:120
+#: src/features/settings/lib/settings-keywords.ts:121
 msgid "Built-in tools"
 msgstr "内置工具"
 
@@ -6272,6 +6301,8 @@ msgstr "加拿大"
 #: src/features/settings/components/chat/usage-settings.tsx:573
 #: src/features/settings/components/chat/usage-settings.tsx:581
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx:421
+#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:130
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:136
 #: src/features/settings/components/personalization/memory-item.tsx:368
 #: src/features/settings/components/personalization/memory-settings.tsx:118
 #: src/features/settings/components/privacy/chat-import/data-import.tsx:381
@@ -6416,6 +6447,18 @@ msgstr "说明文字"
 #: ../../packages/ui/src/components/canvas-editor/canvas-element-palette.tsx:188
 msgid "Caption text"
 msgstr "说明文字"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:264
+msgid "Capture has stopped here: all {count} procedures are ones you edited. Archive or delete one so new ones can be saved."
+msgstr "此处已停止保存：全部 {count} 个流程都是你编辑过的。请归档或删除一个，以便保存新的流程。"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:485
+msgid "Capture has stopped: all {activeCount} of your procedures are ones you edited. Archive or delete one so new ones can be saved."
+msgstr "已停止保存：你的全部 {activeCount} 个流程都是你编辑过的。请归档或删除一个，以便保存新的流程。"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:480
+msgid "Capture is off; your saved procedures stay."
+msgstr "保存已关闭；已保存的流程仍会保留。"
 
 #: src/features/chat/thread/composer-input-area.tsx:279
 msgid "Capture screen"
@@ -6570,6 +6613,7 @@ msgid "Changed"
 msgstr "已更改"
 
 #: src/features/admin/components/changed-by-admin-mark.tsx:66
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:89
 msgid "Changed by an admin"
 msgstr "已由管理员更改"
 
@@ -6752,7 +6796,7 @@ msgstr "通过 Feishu 或 Lark 自建应用机器人与 AI 聊天，支持私聊
 msgid "Chat, create, <0>and build.</0>"
 msgstr "聊天、创作，<0>动手构建。</0>"
 
-#: src/features/settings/lib/settings-keywords.ts:133
+#: src/features/settings/lib/settings-keywords.ts:134
 msgid "chatgpt"
 msgstr "chatgpt"
 
@@ -7139,7 +7183,7 @@ msgstr "流通供应量"
 msgid "city"
 msgstr "城市"
 
-#: src/features/settings/lib/settings-keywords.ts:133
+#: src/features/settings/lib/settings-keywords.ts:134
 msgid "claude"
 msgstr "claude"
 
@@ -7369,6 +7413,7 @@ msgstr "克隆或新建…"
 #: src/features/settings/components/chat/custom-providers-settings.tsx:433
 #: src/features/settings/components/chat/mcp/server-form.tsx:167
 #: src/features/settings/components/chat/native-providers-settings.tsx:459
+#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:51
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx:172
 #: src/features/workflow/components/nodes/node-expand-modal.tsx:312
 msgid "Close"
@@ -7525,7 +7570,7 @@ msgstr "代码导航"
 msgid "Code output"
 msgstr "代码输出"
 
-#: src/features/settings/lib/settings-keywords.ts:117
+#: src/features/settings/lib/settings-keywords.ts:118
 msgid "code review"
 msgstr "代码审查"
 
@@ -8559,7 +8604,7 @@ msgid "Connectors talk to each provider's own MCP server over OAuth 2.0. Your to
 msgstr "连接器通过 OAuth 2.0 与各提供商自己的 MCP 服务器通信。你的 token 加密存储，AI 在使用可能更改数据的工具前会先询问，断开连接即撤销访问权限。"
 
 #: src/features/settings/components/privacy/consent-preferences.tsx:17
-#: src/features/settings/lib/settings-keywords.ts:135
+#: src/features/settings/lib/settings-keywords.ts:136
 msgid "Consent Preferences"
 msgstr "同意偏好"
 
@@ -8895,7 +8940,7 @@ msgstr "转换为 TypeScript"
 msgid "Converting..."
 msgstr "正在转换..."
 
-#: src/features/settings/lib/settings-keywords.ts:135
+#: src/features/settings/lib/settings-keywords.ts:136
 msgid "cookies"
 msgstr "cookie"
 
@@ -9099,7 +9144,7 @@ msgid "Cost {display}"
 msgstr "费用 {display}"
 
 #: src/features/settings/components/chat/usage-settings.tsx:312
-#: src/features/settings/lib/settings-keywords.ts:125
+#: src/features/settings/lib/settings-keywords.ts:126
 msgid "Cost by Model"
 msgstr "按模型统计费用"
 
@@ -10280,8 +10325,8 @@ msgstr "自定义指令"
 msgid "Custom instructions"
 msgstr "自定义指令"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:317
-#: src/features/settings/components/personalization/personalization-settings.tsx:331
+#: src/features/settings/components/personalization/personalization-settings.tsx:318
+#: src/features/settings/components/personalization/personalization-settings.tsx:332
 #: src/features/settings/lib/settings-keywords.ts:111
 msgid "Custom Instructions"
 msgstr "自定义指令"
@@ -10419,7 +10464,7 @@ msgid "Daily cost (microdollars)"
 msgstr "每日费用（微美元）"
 
 #: src/features/settings/components/chat/usage-settings.tsx:356
-#: src/features/settings/lib/settings-keywords.ts:126
+#: src/features/settings/lib/settings-keywords.ts:127
 msgid "Daily Cost Trend"
 msgstr "每日费用趋势"
 
@@ -10474,12 +10519,12 @@ msgid "Data & Analysis"
 msgstr "数据与分析"
 
 #: src/features/settings/components/privacy/data-access.tsx:21
-#: src/features/settings/lib/settings-keywords.ts:134
+#: src/features/settings/lib/settings-keywords.ts:135
 msgid "Data Access Summary"
 msgstr "数据访问摘要"
 
 #: src/features/settings/components/privacy/data-export.tsx:99
-#: src/features/settings/lib/settings-keywords.ts:132
+#: src/features/settings/lib/settings-keywords.ts:133
 msgid "Data Export"
 msgstr "数据导出"
 
@@ -10806,7 +10851,7 @@ msgstr "默认声音"
 msgid "Define default values and descriptions for variables used in your prompt. These help others understand what values to provide."
 msgstr "为提示词中使用的变量定义默认值和说明，帮助他人了解应提供什么值。"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:317
+#: src/features/settings/components/personalization/personalization-settings.tsx:318
 msgid "Define how you want the AI to respond. These instructions apply to all conversations."
 msgstr "定义你希望 AI 如何回复。这些指令适用于所有对话。"
 
@@ -10822,7 +10867,7 @@ msgstr "角度"
 msgid "Delayed"
 msgstr "延误"
 
-#: src/features/settings/lib/settings-keywords.ts:117
+#: src/features/settings/lib/settings-keywords.ts:118
 msgid "delegate"
 msgstr "委派"
 
@@ -10856,6 +10901,8 @@ msgstr "委派的{0}工作在此模型上运行。"
 #: src/features/settings/components/chat/bots-settings.tsx:628
 #: src/features/settings/components/chat/system-prompt-preset-settings.tsx:335
 #: src/features/settings/components/chat/trigger-settings.tsx:1094
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:109
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:145
 #: src/features/skills/components/skill-list.tsx:311
 #: src/features/tasks/components/goal-list.tsx:51
 #: src/features/tasks/components/task-card.tsx:113
@@ -11116,6 +11163,10 @@ msgstr "删除此用例？"
 #: src/features/vault/components/site-logins.tsx:665
 msgid "Delete this login?"
 msgstr "删除此登录信息？"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:132
+msgid "Delete this procedure?"
+msgstr "删除此流程？"
 
 #: ../../packages/chat-ui/src/threads/thread-item.tsx:118
 #: src/components/command-palette.tsx:728
@@ -11906,7 +11957,7 @@ msgstr "双击重命名"
 msgid "down"
 msgstr "向下"
 
-#: src/features/settings/lib/settings-keywords.ts:132
+#: src/features/settings/lib/settings-keywords.ts:133
 msgid "download"
 msgstr "下载"
 
@@ -12284,7 +12335,7 @@ msgstr "例如：更简洁、要求 Markdown 输出、添加安全规则..."
 msgid "e.g., Make it stricter about JSON output, add a code example..."
 msgstr "例如：对 JSON 输出更严格、添加代码示例..."
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:292
+#: src/features/settings/components/personalization/personalization-settings.tsx:293
 msgid "e.g., Product Designer, Software Developer"
 msgstr "例如：产品设计师、软件开发者"
 
@@ -12413,6 +12464,7 @@ msgstr "边缘引导生成"
 #: src/features/prompts/components/prompt-list-view.tsx:218
 #: src/features/prompts/components/prompts-sidebar-tab.tsx:730
 #: src/features/prompts/components/prompts-sidebar-tab.tsx:869
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:100
 #: src/features/tasks/components/goal-list.tsx:48
 #: src/features/tasks/components/task-card.tsx:110
 #: src/features/workflow/components/version-history.tsx:67
@@ -12521,6 +12573,10 @@ msgstr "编辑或删除设置中列出的记忆。“全部清除”会先要求
 #: src/features/settings/components/chat/system-prompt-preset-settings.tsx:291
 msgid "Edit preset"
 msgstr "编辑预设"
+
+#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:87
+msgid "Edit procedure"
+msgstr "编辑流程"
 
 #: src/features/projects/components/project-form-dialog.tsx:243
 msgid "Edit Project"
@@ -13239,7 +13295,7 @@ msgstr "输入你的当前密码"
 msgid "Enter your current password and choose a new one"
 msgstr "输入当前密码并设置新密码"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:336
+#: src/features/settings/components/personalization/personalization-settings.tsx:337
 msgid "Enter your custom instructions..."
 msgstr "输入你的自定义指令..."
 
@@ -13305,7 +13361,7 @@ msgstr "在下方输入你的新邮箱地址"
 msgid "Enter your new password below"
 msgstr "在下方输入你的新密码"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:265
+#: src/features/settings/components/personalization/personalization-settings.tsx:266
 msgid "Enter your nickname"
 msgstr "输入你的昵称"
 
@@ -13328,7 +13384,7 @@ msgstr "输入密码以停用双重验证"
 msgid "Enter your password to enable two-factor authentication"
 msgstr "输入密码以启用双重验证"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:287
+#: src/features/settings/components/personalization/personalization-settings.tsx:288
 msgid "Enter your profession"
 msgstr "输入你的职业"
 
@@ -13336,7 +13392,7 @@ msgstr "输入你的职业"
 msgid "Enter your prompt content here... Use {VARIABLE_PLACEHOLDER} for dynamic content."
 msgstr "在此输入提示词内容... 使用 {VARIABLE_PLACEHOLDER} 表示动态内容。"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:362
+#: src/features/settings/components/personalization/personalization-settings.tsx:363
 msgid "Enter your title instructions..."
 msgstr "输入你的标题指令..."
 
@@ -14210,6 +14266,10 @@ msgstr "应用预设失败"
 msgid "Failed to apply system prompt"
 msgstr "应用系统提示词失败"
 
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:413
+msgid "Failed to archive procedure"
+msgstr "无法归档流程"
+
 #: src/features/sub-agents/components/worker-list.tsx:93
 msgid "Failed to archive the worker"
 msgstr "归档工作进程失败"
@@ -14231,6 +14291,10 @@ msgstr "附加文件失败"
 #: src/features/admin/components/ban-user-dialog.tsx:67
 msgid "Failed to ban user"
 msgstr "封禁用户失败"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:414
+msgid "Failed to bring back procedure"
+msgstr "无法恢复流程"
 
 #: src/features/settings/components/privacy/data-export.tsx:81
 msgid "Failed to cancel export"
@@ -14357,6 +14421,10 @@ msgstr "删除通行密钥失败"
 #: src/features/settings/components/chat/system-prompt-preset-settings.tsx:125
 msgid "Failed to delete preset"
 msgstr "删除预设失败"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:415
+msgid "Failed to delete procedure"
+msgstr "无法删除流程"
 
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx:696
 msgid "Failed to delete project"
@@ -14720,6 +14788,10 @@ msgstr "保存消息平台密钥失败"
 msgid "Failed to save preset"
 msgstr "保存预设失败"
 
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:420
+msgid "Failed to save procedure"
+msgstr "无法保存流程"
+
 #: src/features/prompts/components/prompt-list.tsx:227
 #: src/features/prompts/components/prompts-sidebar-tab.tsx:496
 msgid "Failed to save prompt"
@@ -14738,8 +14810,8 @@ msgstr "保存评分失败"
 #: src/features/settings/components/chat/chat-action-confirm-settings.tsx:61
 #: src/features/settings/components/chat/chat-lifecycle-settings.tsx:43
 #: src/features/settings/components/chat/chat-lifecycle-settings.tsx:139
-#: src/features/settings/components/personalization/personalization-settings.tsx:117
-#: src/features/settings/components/personalization/personalization-settings.tsx:201
+#: src/features/settings/components/personalization/personalization-settings.tsx:118
+#: src/features/settings/components/personalization/personalization-settings.tsx:202
 msgid "Failed to save settings"
 msgstr "保存设置失败"
 
@@ -14909,6 +14981,7 @@ msgstr "无法更新拉取请求设置"
 msgid "Failed to update reply tools"
 msgstr "无法更新回复工具"
 
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:436
 #: src/features/settings/components/personalization/memory-settings.tsx:328
 #: src/features/settings/components/personalization/schedule-ideas-switch.tsx:41
 msgid "Failed to update setting"
@@ -15924,11 +15997,11 @@ msgstr "如需包括对话和消息在内的详细信息，请使用数据导出
 msgid "For each message from you, the chat decides who answers. A routed or mentioned turn has at most three speakers."
 msgstr "对于你发送的每条消息，聊天会决定由谁回答。经路由或被提及的一轮最多有三位发言者。"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:325
+#: src/features/settings/components/personalization/personalization-settings.tsx:326
 msgid "For example: \"Focus on Python best practices\", \"Maintain a professional tone\", or \"Always cite sources for key conclusions\"."
 msgstr "例如：“专注于 Python 最佳实践”“保持专业语气”或“关键结论务必注明来源”。"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:350
+#: src/features/settings/components/personalization/personalization-settings.tsx:351
 msgid "For example: \"Keep titles under four words\", \"Write titles in German\", or \"Start with a verb\"."
 msgstr "例如：“标题不超过四个词”“用德语写标题”或“以动词开头”。"
 
@@ -16416,8 +16489,8 @@ msgstr "网关版块"
 msgid "Gaussian Blur"
 msgstr "高斯模糊"
 
-#: src/features/settings/lib/settings-keywords.ts:132
-#: src/features/settings/lib/settings-keywords.ts:134
+#: src/features/settings/lib/settings-keywords.ts:133
+#: src/features/settings/lib/settings-keywords.ts:135
 msgid "gdpr"
 msgstr "gdpr"
 
@@ -16425,7 +16498,7 @@ msgstr "gdpr"
 msgid "GDPR Requests:"
 msgstr "GDPR 请求："
 
-#: src/features/settings/lib/settings-keywords.ts:133
+#: src/features/settings/lib/settings-keywords.ts:134
 msgid "gemini"
 msgstr "gemini"
 
@@ -17504,7 +17577,7 @@ msgstr "帮我写一封专业的邮件，向新团队介绍自己。"
 msgid "Help me write a professional email to my manager"
 msgstr "帮我给经理写一封专业的邮件"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:223
+#: src/features/settings/components/personalization/personalization-settings.tsx:224
 msgid "Help the AI understand you better by sharing some information about yourself. This information is used to personalize responses across all tasks."
 msgstr "分享一些关于你的信息，帮助 AI 更好地了解你。这些信息会用于在所有任务中个性化回复。"
 
@@ -17906,7 +17979,7 @@ msgstr "临时聊天在自动删除前保留的时长。默认：24 小时。"
 msgid "How often the agent retries with the verifier's feedback before asking you to review."
 msgstr "在请你审核之前，智能体根据验证器反馈重试的次数。"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:352
+#: src/features/settings/components/personalization/personalization-settings.tsx:353
 #: src/features/settings/lib/settings-keywords.ts:113
 msgid "How should titles be written?"
 msgstr "标题应如何撰写？"
@@ -17920,11 +17993,11 @@ msgid "How to merge"
 msgstr "合并方式"
 
 #: src/features/settings/components/chat/trigger-settings.tsx:1056
-#: src/features/settings/lib/settings-keywords.ts:123
+#: src/features/settings/lib/settings-keywords.ts:124
 msgid "How Triggers Work"
 msgstr "触发器的工作原理"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:327
+#: src/features/settings/components/personalization/personalization-settings.tsx:328
 #: src/features/settings/lib/settings-keywords.ts:110
 msgid "How would you like the AI to respond?"
 msgstr "你希望 AI 如何回复？"
@@ -18362,7 +18435,7 @@ msgid "Import complete!"
 msgstr "导入完成！"
 
 #: src/features/settings/components/privacy/chat-import/data-import.tsx:333
-#: src/features/settings/lib/settings-keywords.ts:133
+#: src/features/settings/lib/settings-keywords.ts:134
 msgid "Import Conversations"
 msgstr "导入对话"
 
@@ -18876,7 +18949,7 @@ msgstr "指令型"
 msgid "Instruction files"
 msgstr "指令文件"
 
-#: src/features/settings/lib/settings-keywords.ts:118
+#: src/features/settings/lib/settings-keywords.ts:119
 msgid "instructions"
 msgstr "指令"
 
@@ -18969,7 +19042,7 @@ msgstr "被中断的回复将停止"
 msgid "Intimate, street photography"
 msgstr "亲近感，街头摄影"
 
-#: src/features/settings/lib/settings-keywords.ts:115
+#: src/features/settings/lib/settings-keywords.ts:116
 msgid "intro"
 msgstr "简介"
 
@@ -19261,6 +19334,10 @@ msgstr "迭代"
 #: src/features/marketing/data/models-data.ts:243
 msgid "Iterative video creation where live previews help refine results before committing to final generation"
 msgstr "借助实时预览在最终生成前优化结果的迭代式视频创作"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:122
+msgid "Its owner edited this procedure, so it can't be edited or deleted while you act as them."
+msgstr "此流程已由其所有者编辑，因此在你以其身份操作时无法编辑或删除。"
 
 #: src/features/chat/core/utils/language-utilities.ts:369
 msgid "Japan"
@@ -19662,7 +19739,7 @@ msgid "Language & Localization"
 msgstr "语言与本地化"
 
 #. placeholder {0}: userSettings.language
-#: src/features/settings/components/personalization/personalization-settings.tsx:247
+#: src/features/settings/components/personalization/personalization-settings.tsx:248
 msgid "Language: {0}"
 msgstr "语言：{0}"
 
@@ -19792,6 +19869,11 @@ msgstr "上次触发：{lastTriggeredAt}"
 #: src/features/pages/components/public-page-view.tsx:56
 msgid "Last updated <0>{0}</0>"
 msgstr "最后更新于 <0>{0}</0>"
+
+#. placeholder {0}: i18n.date(new Date(procedure.lastUsedAt), { dateStyle: "medium" })
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:125
+msgid "Last used {0}"
+msgstr "上次使用 {0}"
 
 #: src/features/auth/components/settings/api-key/api-key-cell.tsx:54
 msgid "Last used {date}"
@@ -19981,6 +20063,10 @@ msgstr "了解更多"
 msgid "Learn more about MCP"
 msgstr "了解更多关于 MCP 的信息"
 
+#: src/features/settings/lib/settings-keywords.ts:115
+msgid "learned"
+msgstr "已学习"
+
 #. placeholder {0}: memory.botName
 #: src/features/settings/components/personalization/retired-memories.tsx:86
 msgid "Learned by {0}"
@@ -20005,6 +20091,24 @@ msgstr "由共享聊天的机器人学习 · {learnedOn}"
 #: src/features/settings/components/personalization/memory-item.tsx:90
 msgid "Learned in chat · {learnedOn}"
 msgstr "在聊天中学习 · {learnedOn}"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:450
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:492
+#: src/features/settings/lib/settings-keywords.ts:115
+msgid "Learned procedures"
+msgstr "已学习的流程"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:305
+msgid "Learned procedures could not be loaded."
+msgstr "无法加载已学习的流程。"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:430
+msgid "Learned procedures disabled"
+msgstr "已关闭已学习的流程"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:430
+msgid "Learned procedures enabled"
+msgstr "已开启已学习的流程"
 
 #: src/features/chat/tags/thread-categories.ts:15
 msgid "Learning"
@@ -20073,7 +20177,7 @@ msgstr "从左到右（LTR）"
 msgid "Left: this version. Right: the page now."
 msgstr "左侧：此版本。右侧：当前页面。"
 
-#: src/features/settings/lib/settings-keywords.ts:136
+#: src/features/settings/lib/settings-keywords.ts:137
 msgid "legal"
 msgstr "法律"
 
@@ -20547,6 +20651,10 @@ msgstr "正在加载图像编辑器…"
 msgid "Loading images"
 msgstr "正在加载图片"
 
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:298
+msgid "Loading learned procedures…"
+msgstr "正在加载已学习的流程…"
+
 #: src/features/settings/connectors/messenger/messenger-page.tsx:102
 msgid "Loading messenger connections..."
 msgstr "正在加载即时通讯连接..."
@@ -20804,7 +20912,7 @@ msgid "Location updated"
 msgstr "位置已更新"
 
 #. placeholder {0}: userSettings.location
-#: src/features/settings/components/personalization/personalization-settings.tsx:248
+#: src/features/settings/components/personalization/personalization-settings.tsx:249
 msgid "Location: {0}"
 msgstr "位置：{0}"
 
@@ -20828,6 +20936,10 @@ msgstr "立即锁定"
 #: src/features/chat/lock/thread-lock-dialog.tsx:152
 msgid "Lock this chat"
 msgstr "锁定此聊天"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:86
+msgid "Locked"
+msgstr "已锁定"
 
 #: src/features/chat/header/chat-header.tsx:42
 #: src/features/chat/thread-list/thread-node.tsx:297
@@ -21514,7 +21626,7 @@ msgstr "MCP 服务器"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx:386
 #: src/features/settings/components/chat/tool-permissions-settings.tsx:387
-#: src/features/settings/lib/settings-keywords.ts:121
+#: src/features/settings/lib/settings-keywords.ts:122
 msgid "MCP tools"
 msgstr "MCP 工具"
 
@@ -21918,7 +22030,7 @@ msgid "Messenger Bots"
 msgstr "即时通讯机器人"
 
 #: src/features/settings/connectors/messenger/messenger-page.tsx:99
-#: src/features/settings/lib/settings-keywords.ts:130
+#: src/features/settings/lib/settings-keywords.ts:131
 msgid "Messenger Integration"
 msgstr "即时通讯集成"
 
@@ -21974,7 +22086,7 @@ msgstr "麦克风访问被拒绝。请在浏览器设置中允许访问麦克风
 msgid "Microsoft App ID of your Azure Bot"
 msgstr "你的 Azure Bot 的 Microsoft App ID"
 
-#: src/features/settings/lib/settings-keywords.ts:133
+#: src/features/settings/lib/settings-keywords.ts:134
 msgid "migrate"
 msgstr "迁移"
 
@@ -22258,7 +22370,7 @@ msgstr "模型筛选"
 msgid "Model info"
 msgstr "模型信息"
 
-#: src/features/settings/lib/settings-keywords.ts:117
+#: src/features/settings/lib/settings-keywords.ts:118
 msgid "Model per kind of work"
 msgstr "按工作类型选择模型"
 
@@ -22453,8 +22565,8 @@ msgstr "Workers AI 上的 Moonshot 多模态 Kimi K2.5"
 msgid "More"
 msgstr "多"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:299
-#: src/features/settings/components/personalization/personalization-settings.tsx:303
+#: src/features/settings/components/personalization/personalization-settings.tsx:300
+#: src/features/settings/components/personalization/personalization-settings.tsx:304
 #: src/features/settings/lib/settings-keywords.ts:107
 msgid "More About You"
 msgstr "关于你的更多信息"
@@ -22775,7 +22887,7 @@ msgstr "静音"
 msgid "Mute thread"
 msgstr "将对话静音"
 
-#: src/features/settings/lib/settings-keywords.ts:132
+#: src/features/settings/lib/settings-keywords.ts:133
 msgid "my data"
 msgstr "我的数据"
 
@@ -23548,7 +23660,7 @@ msgid "Nicaragua"
 msgstr "尼加拉瓜"
 
 #: src/features/settings/components/chat/favorite-models-settings.tsx:56
-#: src/features/settings/components/personalization/personalization-settings.tsx:272
+#: src/features/settings/components/personalization/personalization-settings.tsx:273
 #: src/features/settings/lib/settings-keywords.ts:105
 msgid "Nickname"
 msgstr "昵称"
@@ -23593,6 +23705,10 @@ msgstr "没有 API 密钥。创建一个开始使用吧。"
 #: src/features/auth/components/settings/api-key/api-key-cell.tsx:61
 msgid "No API permissions"
 msgstr "无 API 权限"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:521
+msgid "No archived procedures."
+msgstr "没有已归档的流程。"
 
 #: ../../packages/ui/src/components/ai-elements/attachments.tsx:255
 msgid "No attachments"
@@ -23856,6 +23972,10 @@ msgstr "没有隐藏的实验室。"
 #: src/features/chat/thread/composer-language-selector.tsx:183
 msgid "No languages found"
 msgstr "未找到语言"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:489
+msgid "No learned procedures yet."
+msgstr "还没有已学习的流程。"
 
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts:62
 msgid "No lens selected"
@@ -24664,7 +24784,7 @@ msgstr "物体提示词"
 msgid "occupation"
 msgstr "职业"
 
-#: src/features/settings/lib/settings-keywords.ts:120
+#: src/features/settings/lib/settings-keywords.ts:121
 msgid "off"
 msgstr "关"
 
@@ -24817,8 +24937,8 @@ msgstr "按需网页抓取和数据提取方案"
 msgid "On-premise option"
 msgstr "本地部署选项"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:389
-#: src/features/settings/lib/settings-keywords.ts:115
+#: src/features/settings/components/personalization/personalization-settings.tsx:392
+#: src/features/settings/lib/settings-keywords.ts:116
 msgid "Onboarding"
 msgstr "新手引导"
 
@@ -24842,7 +24962,7 @@ msgstr "新手引导进度"
 msgid "Onboarding steps"
 msgstr "新手引导步骤"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:385
+#: src/features/settings/components/personalization/personalization-settings.tsx:388
 msgid "Onboarding will restart on your next visit to chat."
 msgstr "下次访问聊天时将重新开始新手引导。"
 
@@ -25774,11 +25894,11 @@ msgstr "优化风格"
 #: src/features/chat/sidebar/thread-sidebar.tsx:197
 #: src/features/prompts/components/prompt-optimize-dialog.tsx:227
 #: src/features/settings/components/chat/system-prompt-preset-settings.tsx:222
-#: src/features/settings/components/personalization/personalization-settings.tsx:322
+#: src/features/settings/components/personalization/personalization-settings.tsx:323
 msgid "Optimize"
 msgstr "优化"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:376
+#: src/features/settings/components/personalization/personalization-settings.tsx:377
 msgid "Optimize custom instructions"
 msgstr "优化自定义指令"
 
@@ -26718,8 +26838,8 @@ msgstr "权限模式：{0}"
 msgid "Permission requests from the agent"
 msgstr "来自智能体的权限请求"
 
-#: src/features/settings/lib/settings-keywords.ts:120
 #: src/features/settings/lib/settings-keywords.ts:121
+#: src/features/settings/lib/settings-keywords.ts:122
 msgid "permissions"
 msgstr "权限"
 
@@ -26735,7 +26855,7 @@ msgstr "波斯语"
 msgid "Persian (Iran)"
 msgstr "波斯语（伊朗）"
 
-#: src/features/settings/lib/settings-keywords.ts:118
+#: src/features/settings/lib/settings-keywords.ts:119
 msgid "persona"
 msgstr "角色设定"
 
@@ -27639,7 +27759,7 @@ msgid "Privacy & Data"
 msgstr "隐私与数据"
 
 #: src/features/settings/components/privacy/privacy-policy.tsx:16
-#: src/features/settings/lib/settings-keywords.ts:136
+#: src/features/settings/lib/settings-keywords.ts:137
 msgid "Privacy Policy"
 msgstr "隐私政策"
 
@@ -27691,6 +27811,34 @@ msgstr "问题"
 #: src/features/develop/components/pull-request-fixes.tsx:128
 msgid "Problems on {name}: {count}"
 msgstr "{name} 上的问题：{count}"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:413
+msgid "Procedure archived"
+msgstr "流程已归档"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:414
+msgid "Procedure brought back"
+msgstr "流程已恢复"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:415
+msgid "Procedure deleted"
+msgstr "流程已删除"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:419
+msgid "Procedure saved"
+msgstr "流程已保存"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:419
+msgid "Procedure saved and locked"
+msgstr "流程已保存并锁定"
+
+#: src/features/settings/lib/settings-keywords.ts:115
+msgid "procedures"
+msgstr "流程"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:519
+msgid "Procedures you archived, or that were archived to make room. Bring one back to use it again."
+msgstr "你归档的流程，或为腾出空间而被归档的流程。恢复其中一个即可再次使用。"
 
 #: src/features/workflow/components/prompt-to-workflow-dialog.tsx:29
 msgid "Process a text file with AI to extract key points, then generate an image based on the summary"
@@ -27760,7 +27908,7 @@ msgstr "生产级 4K，最高 50 FPS，支持口型同步和拟音"
 msgid "Productivity"
 msgstr "效率"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:294
+#: src/features/settings/components/personalization/personalization-settings.tsx:295
 #: src/features/settings/lib/settings-keywords.ts:106
 msgid "Profession"
 msgstr "职业"
@@ -27838,7 +27986,7 @@ msgstr "专业级编辑精度"
 msgid "Professionals who need versatile, high-quality image creation from descriptive text prompts"
 msgstr "适合需要根据描述性文本提示词生成多样、高质量图像的专业人士"
 
-#: src/features/settings/lib/settings-keywords.ts:134
+#: src/features/settings/lib/settings-keywords.ts:135
 msgid "profile"
 msgstr "个人资料"
 
@@ -27863,6 +28011,11 @@ msgstr "{toolName} 的进度"
 #: src/features/tasks/components/task-form-dialog.tsx:429
 msgid "Project"
 msgstr "项目"
+
+#. placeholder {0}: projectNames.get(scope.id) ?? t`A project`
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:251
+msgid "Project · {0}"
+msgstr "项目 · {0}"
 
 #: src/features/chat/thread-list/group-header.tsx:169
 msgid "Project actions"
@@ -27924,7 +28077,7 @@ msgstr "提供此设备的项目"
 msgid "Promote to Admin"
 msgstr "提升为管理员"
 
-#: src/features/settings/lib/settings-keywords.ts:118
+#: src/features/settings/lib/settings-keywords.ts:119
 msgid "prompt"
 msgstr "提示词"
 
@@ -29610,11 +29763,11 @@ msgstr "已被更新的版本取代"
 msgid "Replaced by a newer, conflicting memory"
 msgstr "已被更新的、相互矛盾的记忆取代"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:387
+#: src/features/settings/components/personalization/personalization-settings.tsx:390
 msgid "Replay Onboarding"
 msgstr "重新播放新手引导"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:388
+#: src/features/settings/components/personalization/personalization-settings.tsx:391
 msgid "Replay the welcome tour to review the core features of Neore."
 msgstr "重新播放欢迎导览，回顾 Neore 的核心功能。"
 
@@ -30328,7 +30481,7 @@ msgstr "角色已更新"
 msgid "Role Updates"
 msgstr "角色变更"
 
-#: src/features/settings/lib/settings-keywords.ts:117
+#: src/features/settings/lib/settings-keywords.ts:118
 msgid "roles"
 msgstr "角色"
 
@@ -30735,6 +30888,7 @@ msgstr "沙特阿拉伯"
 #: src/features/settings/components/chat/bot-skills-dialog.tsx:332
 #: src/features/settings/components/chat/custom-providers-settings.tsx:633
 #: src/features/settings/components/chat/native-providers-settings.tsx:708
+#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:133
 #: src/features/settings/components/personalization/memory-item.tsx:372
 #: src/features/slides/components/slide-editor-dialog.tsx:118
 #: src/features/workflow/components/canvas/workflow-controls.tsx:401
@@ -30796,6 +30950,10 @@ msgstr "保存失败"
 #: ../../packages/ui/src/components/image-editor.tsx:359
 msgid "Save Image"
 msgstr "保存图像"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:471
+msgid "Save learned procedures"
+msgstr "保存已学习的流程"
 
 #: src/features/vault/components/site-logins.tsx:643
 msgid "Save login"
@@ -30886,10 +31044,18 @@ msgstr "已保存的记忆"
 msgid "Saved on {hostLabel}."
 msgstr "已在 {hostLabel} 上保存。"
 
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:476
+msgid "Saved procedures"
+msgstr "已保存的流程"
+
 #. placeholder {0}: chosen.name
 #: src/features/evals/components/save-eval-case-action.tsx:70
 msgid "Saved to \"{0}\""
 msgstr "已保存到“{0}”"
+
+#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:91
+msgid "Saving locks this procedure: the assistant won't rewrite it, and it is never archived to make room."
+msgstr "保存会锁定此流程：助手不会改写它，也不会为腾出空间而将其归档。"
 
 #: src/features/settings/components/chat/bots-settings.tsx:601
 #: src/features/settings/components/chat/bots-settings.tsx:604
@@ -30920,6 +31086,7 @@ msgstr "正在保存..."
 #: src/features/develop/components/pull-request-edit-action.tsx:174
 #: src/features/settings/components/chat/bot-skills-dialog.tsx:332
 #: src/features/settings/components/chat/bot-skills-dialog.tsx:335
+#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:133
 #: src/features/skills/components/skill-builder-dialog.tsx:182
 #: src/features/skills/components/skill-form-dialog.tsx:515
 msgid "Saving…"
@@ -31956,7 +32123,7 @@ msgstr "Server-Sent Events（SSE）"
 msgid "Serverless Postgres database with branching"
 msgstr "支持分支的 Serverless Postgres 数据库"
 
-#: src/features/settings/lib/settings-keywords.ts:121
+#: src/features/settings/lib/settings-keywords.ts:122
 msgid "servers"
 msgstr "服务器"
 
@@ -32053,8 +32220,8 @@ msgid "Settings"
 msgstr "设置"
 
 #: src/features/settings/components/chat/chat-action-confirm-settings.tsx:56
-#: src/features/settings/components/personalization/personalization-settings.tsx:115
-#: src/features/settings/components/personalization/personalization-settings.tsx:197
+#: src/features/settings/components/personalization/personalization-settings.tsx:116
+#: src/features/settings/components/personalization/personalization-settings.tsx:198
 msgid "Settings saved"
 msgstr "设置已保存"
 
@@ -32779,6 +32946,10 @@ msgstr "技能：{skillName}"
 #: src/features/skills/components/skill-import-dialog.tsx:207
 msgid "SKILL.md"
 msgstr "SKILL.md"
+
+#: src/features/settings/lib/settings-keywords.ts:115
+msgid "skills"
+msgstr "技能"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx:33
 #: src/features/layout/components/sidebar-shortcut.tsx:96
@@ -33854,9 +34025,12 @@ msgid "StepFun's fast and efficient model"
 msgstr "阶跃星辰快速高效的模型"
 
 #: src/features/settings/lib/settings-keywords.ts:56
+#: src/features/settings/lib/settings-keywords.ts:115
 msgid "steps"
 msgstr "步骤"
 
+#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:37
+#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:117
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx:174
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx:178
 msgid "Steps"
@@ -34376,7 +34550,7 @@ msgstr "风格化结果"
 msgid "stylized animation"
 msgstr "风格化动画"
 
-#: src/features/settings/lib/settings-keywords.ts:117
+#: src/features/settings/lib/settings-keywords.ts:118
 msgid "sub-agent"
 msgstr "子代理"
 
@@ -34763,7 +34937,7 @@ msgid "System prompt applied"
 msgstr "系统提示词已应用"
 
 #: src/features/settings/components/chat/system-prompt-preset-settings.tsx:276
-#: src/features/settings/lib/settings-keywords.ts:118
+#: src/features/settings/lib/settings-keywords.ts:119
 msgid "System Prompt Presets"
 msgstr "系统提示词预设"
 
@@ -35117,7 +35291,7 @@ msgstr "长焦"
 msgid "Telephoto, elegant distance"
 msgstr "长焦，优雅的距离感"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:346
+#: src/features/settings/components/personalization/personalization-settings.tsx:347
 msgid "Tell the AI how to word the titles it gives new conversations. This adds to the default title style."
 msgstr "告诉 AI 如何为新对话拟定标题。这会补充默认的标题风格。"
 
@@ -35129,7 +35303,7 @@ msgstr "明确告诉助手要做什么。用 {VARIABLE_PLACEHOLDER} 表示输入
 msgid "Tell us about an idea or a problem. You can paste or drop screenshots too."
 msgstr "告诉我们你的想法或遇到的问题。你也可以粘贴或拖入截图。"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:308
+#: src/features/settings/components/personalization/personalization-settings.tsx:309
 msgid "Tell us about yourself..."
 msgstr "介绍一下你自己..."
 
@@ -35194,7 +35368,7 @@ msgstr "已启用临时模式"
 msgid "Temporary mode enabled ({0})"
 msgstr "已启用临时模式（{0}）"
 
-#: src/features/settings/lib/settings-keywords.ts:136
+#: src/features/settings/lib/settings-keywords.ts:137
 msgid "terms"
 msgstr "条款"
 
@@ -35734,6 +35908,10 @@ msgstr "助手正在请求一个密钥"
 #: src/features/chat/thread/request-secret-prompt.tsx:357
 msgid "The assistant needs a secret"
 msgstr "助手需要一个密钥"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:449
+msgid "The assistant saves steps it worked out, using only what you typed, and suggests them in later chats. You can view, edit, archive or delete each one."
+msgstr "助手只根据你输入的内容，保存自己摸索出的步骤，并在以后的对话中建议使用。你可以查看、编辑、归档或删除每一个。"
 
 #: src/features/settings/components/chat/bots-settings.tsx:629
 msgid "The bot and its computer are removed. Its chats stay, as plain chats."
@@ -37249,6 +37427,10 @@ msgstr "此模型无法为你运行，因此该角色不会提供给助手。请
 msgid "This model has no reasoning effort"
 msgstr "此模型没有推理强度"
 
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:466
+msgid "This needs memory, which is off."
+msgstr "这需要记忆功能，但它目前已关闭。"
+
 #: src/features/chat/guest-links/guest-link-panel.tsx:255
 msgid "This note waits in its own chat. Open that chat to send it."
 msgstr "此消息在其所属的聊天中等待。请打开该聊天以发送。"
@@ -37651,7 +37833,7 @@ msgstr "对话摘要"
 msgid "thread titles"
 msgstr "对话标题"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:347
+#: src/features/settings/components/personalization/personalization-settings.tsx:348
 #: src/features/settings/lib/settings-keywords.ts:113
 msgid "Thread Titles"
 msgstr "对话标题"
@@ -37757,6 +37939,7 @@ msgstr "时区已更新"
 #: src/features/chat/thread-list/rename-thread-dialog.tsx:148
 #: src/features/develop/components/pull-request-edit-action.tsx:124
 #: src/features/projects/components/project-form-dialog.tsx:254
+#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:96
 #: src/features/slides/components/slide-editor-dialog.tsx:90
 #: src/features/tasks/components/goal-form-dialog.tsx:88
 #: src/features/tasks/components/task-form-dialog.tsx:223
@@ -38152,7 +38335,7 @@ msgstr "追踪每一个 token 和每一美元。"
 msgid "Track your LLM token usage, cost, and set budget alerts"
 msgstr "追踪你的 LLM token 用量和成本，并设置预算提醒"
 
-#: src/features/settings/lib/settings-keywords.ts:135
+#: src/features/settings/lib/settings-keywords.ts:136
 msgid "tracking"
 msgstr "追踪"
 
@@ -38398,6 +38581,7 @@ msgstr "尝试调整搜索词。"
 #: src/features/projects/components/project-repositories.tsx:291
 #: src/features/projects/components/repo-rule-file-import.tsx:183
 #: src/features/settings/components/chat/default-models-settings.tsx:467
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:307
 #: src/features/settings/components/personalization/memory-file-import.tsx:512
 #: src/features/settings/components/personalization/memory-settings.tsx:237
 #: src/features/settings/components/personalization/memory-settings.tsx:283
@@ -38512,7 +38696,7 @@ msgstr "请先开启记忆，再导入文件。"
 msgid "Turns these tools off:"
 msgstr "关闭以下工具："
 
-#: src/features/settings/lib/settings-keywords.ts:115
+#: src/features/settings/lib/settings-keywords.ts:116
 msgid "tutorial"
 msgstr "教程"
 
@@ -39202,7 +39386,7 @@ msgstr "升级到 Pro"
 msgid "Upgrade to Pro, monthly"
 msgstr "升级为 Pro（按月）"
 
-#: src/features/settings/lib/settings-keywords.ts:133
+#: src/features/settings/lib/settings-keywords.ts:134
 msgid "upload"
 msgstr "上传"
 
@@ -40185,6 +40369,10 @@ msgstr "查看拉取请求"
 msgid "View Sessions"
 msgstr "查看会话"
 
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:91
+msgid "View steps"
+msgstr "查看步骤"
+
 #: src/features/develop/components/files-tab.tsx:264
 msgid "Viewed"
 msgstr "已查看"
@@ -40711,7 +40899,7 @@ msgstr "欢迎回来"
 msgid "Welcome to Neore"
 msgstr "欢迎使用 Neore"
 
-#: src/features/settings/lib/settings-keywords.ts:115
+#: src/features/settings/lib/settings-keywords.ts:116
 msgid "welcome tour"
 msgstr "欢迎导览"
 
@@ -40808,7 +40996,7 @@ msgstr "智能体应该更改什么？"
 msgid "What should the agent do?"
 msgstr "智能体应该做什么？"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:270
+#: src/features/settings/components/personalization/personalization-settings.tsx:271
 msgid "What should the AI call you?"
 msgstr "AI 应该怎么称呼你？"
 
@@ -40854,7 +41042,7 @@ msgstr "监视内容"
 msgid "What users sent from the app, newest first"
 msgstr "用户从应用发送的内容，最新的在前"
 
-#: src/features/settings/lib/settings-keywords.ts:134
+#: src/features/settings/lib/settings-keywords.ts:135
 msgid "what we store"
 msgstr "我们存储的内容"
 
@@ -40947,6 +41135,15 @@ msgstr "何时委派"
 #: src/features/projects/components/project-rule-files.tsx:307
 msgid "When to read it"
 msgstr "何时读取"
+
+#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:106
+msgid "When to use"
+msgstr "何时使用"
+
+#. placeholder {0}: procedure.whenToUse
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:119
+msgid "When to use: {0}"
+msgstr "何时使用：{0}"
 
 #: src/features/settings/components/chat/sub-agent-open-place-settings.tsx:48
 msgid "Where a sub-agent or side chat opens"
@@ -41383,6 +41580,10 @@ msgstr "你即将从文件库中删除“{fileName}”。此操作无法撤销�
 msgid "You are about to impersonate {userName}. You will see the application as they do and can perform actions on their behalf."
 msgstr "你即将模拟登录 {userName}。你将看到对方看到的应用界面，并可以代表对方执行操作。"
 
+#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:90
+msgid "You are acting as this account, so saving changes the text without locking it: the assistant may still rewrite it or archive it to make room."
+msgstr "你正在以此账号的身份操作，因此保存只会修改文本而不会锁定流程：助手仍可能改写它，或为腾出空间而将其归档。"
+
 #: src/features/knowledge/hooks/use-knowledge-import.ts:284
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx:148
 msgid "You are adding documents too quickly. Wait a moment and try again."
@@ -41696,7 +41897,7 @@ msgstr "你的 API 密钥已创建。请立即复制，之后将无法再次查�
 msgid "Your Azure OpenAI resource: endpoint, API version and deployment names."
 msgstr "你的 Azure OpenAI 资源：端点、API 版本和部署名称。"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:297
+#: src/features/settings/components/personalization/personalization-settings.tsx:298
 msgid "Your background, preferences, or location to help the AI understand you better"
 msgstr "你的背景、偏好或所在地，帮助 AI 更好地了解你"
 
@@ -41925,6 +42126,10 @@ msgstr "所选期间内，组织所有成员汇总的项目用量"
 msgid "Your overview could not be loaded."
 msgstr "无法加载你的概览。"
 
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:246
+msgid "Your own"
+msgstr "你自己的"
+
 #: src/features/settings/components/chat/api-keys-settings.tsx:57
 msgid "Your own Anthropic key. Required to delegate work to Claude Code."
 msgstr "你自己的 Anthropic 密钥。将工作委派给 Claude Code 时必需。"
@@ -41945,7 +42150,7 @@ msgstr "你自己的 OpenAI 密钥——用于 OpenAI 模型，将工作委派�
 msgid "Your pages"
 msgstr "你的页面"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:232
+#: src/features/settings/components/personalization/personalization-settings.tsx:233
 msgid "Your personalization"
 msgstr "你的个性化设置"
 
