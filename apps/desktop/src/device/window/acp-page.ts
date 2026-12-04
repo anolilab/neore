@@ -80,9 +80,6 @@ const field = (id: string): string => $<HTMLInputElement | HTMLTextAreaElement>(
 
 /** The prompt form's text box, shared by the form's submit and by the refused prompts that are put back into it. */
 const promptBox = {
-    clear: (): void => {
-        $<HTMLTextAreaElement>("acp-prompt").value = "";
-    },
     read: (): string => field("acp-prompt"),
     write: (text: string): void => {
         $<HTMLTextAreaElement>("acp-prompt").value = text;

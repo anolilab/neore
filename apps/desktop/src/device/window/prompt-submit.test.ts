@@ -17,9 +17,6 @@ const setup = () => {
     const answers: (() => void)[] = [];
     const failures: ((error: Error) => void)[] = [];
     const textBox = {
-        clear: () => {
-            box.value = "";
-        },
         read: () => box.value,
         write: (text: string) => {
             box.value = text;

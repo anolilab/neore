@@ -1,6 +1,5 @@
-/** The text box the prompt form sends from: what is typed now, and a way to empty it or to replace it. */
+/** The text box the prompt form sends from: what is typed now, and a way to replace it. */
 export interface PromptBox {
-    clear: () => void;
     read: () => string;
     write: (text: string) => void;
 }
