@@ -364,6 +364,14 @@ export const deleteVectorRow = async (db: Database, vectorId: Id<VectorTableName
 };
 
 /**
+ * Sets the `memory_scope` key of a memory's vector row (`memory/vector-scope.ts`): the write surface the memory module's
+ * backfill reaches `embeddings_1024` through. The caller has read the row and checked it is its memory's own vector.
+ */
+export const setMemoryVectorScope = async (db: Database, vectorId: Id<"embeddings_1024">, memoryScope: string): Promise<void> => {
+    await db.patch("embeddings_1024", vectorId, { memory_scope: memoryScope });
+};
+
+/**
  * Marks a project changed by a save of its rule files (`projects.functions.setProjectRuleFiles`), and with
  * `clearContext`, the legacy `context` text the save moved into the list, empties it while it is still that text, in
  * one conditional write (`patchIf`): a `.global()` read and a later write are not one transaction, and removing the

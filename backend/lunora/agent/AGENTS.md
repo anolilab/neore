@@ -97,4 +97,4 @@
   into a user row is `appWrittenTextPart`, so it has none. Detail: `docs/agents/backend-lunora.md#agent-columns`.
 - **Archived flag on thread vectors** (`agent/thread-vector-archived.ts`) — title/summary vectors carry `archived`
   (`embeddings-1024` metadata) so a meaning search filters before its top-K cut; set at insert, corrected in
-  `commitThreadSearch`, moved by the threads update trigger, backfilled once per shard. Detail: backend-lunora.md.
+  `commitThreadSearch`, moved by the threads update trigger, backfilled once per shard. Detail: backend-lunora.md. Memory vectors carry the same kind of key, `memory_scope` (`memory/vector-scope.ts`): stamped by every writer, backfilled once per shard; `table-writes.ts#setMemoryVectorScope` is its write.

@@ -12,7 +12,8 @@ import { searchVectors } from "../agent/vector/index";
 import { validateVectorDimension, type VectorDimension } from "../agent/vector/tables";
 import { gatewayFetch, type ServiceFetch } from "../lib/services";
 import type { FactDates } from "./dates";
-import { rowScope, sameScope } from "./retrieve-ranking";
+import { memoryScopeKey, rowScope, sameScope } from "./retrieve-ranking";
+import type { ScopePair } from "./retrieve-ranking";
 
 const WHITESPACE_RE = /\s+/;
 
@@ -340,16 +341,21 @@ export const linkMemoryVectors = async (ctx: ActionCtx, userId: string, links: R
 
 /**
  * Stores the vectors computed for dedup on the rows a run saved, and links them. Never throws.
- * `text` is what each row was saved with, so a row edited since is not linked to its old vector.
+ * `text` is what each row was saved with, so a row edited since is not linked to its old vector. `scope` is the row's own
+ * pair, stamped on its vector as `memory_scope`; a pair naming both a bot and a project has no key, so it gets no vector.
  */
 export const saveMemoryVectors = async (
     ctx: ActionCtx,
     userId: string,
-    saved: ReadonlyArray<{ memoryId: Id<"memories"> | null; text: string; vector: number[] | null }>,
+    saved: ReadonlyArray<{ memoryId: Id<"memories"> | null; scope: ScopePair; text: string; vector: number[] | null }>,
     logPrefix: string,
 ): Promise<void> => {
     try {
-        const withVector = saved.flatMap(({ memoryId, text, vector }) => (memoryId && vector && vector.length > 0 ? [{ memoryId, text, vector }] : []));
+        const withVector = saved.flatMap(({ memoryId, scope, text, vector }) => {
+            const memoryScope = memoryScopeKey(scope);
+
+            return memoryId && memoryScope !== null && vector && vector.length > 0 ? [{ memoryId, memoryScope, text, vector }] : [];
+        });
 
         if (withVector.length === 0) {
             return;
@@ -363,8 +369,16 @@ export const saveMemoryVectors = async (
             vectorDimension: dimension as VectorDimension,
             // `threadId` / `messageId` are `v.optional(...)`, but the generated reference renders
             // them `T | undefined`, so the key is required even though the value may be undefined.
-            vectors: withVector.map(({ vector }) => {
-                return { messageId: undefined, model: MEMORY_EMBEDDING_MODEL_NAME, table: "memories", threadId: undefined, userId, vector };
+            vectors: withVector.map(({ memoryScope, vector }) => {
+                return {
+                    memory_scope: memoryScope,
+                    messageId: undefined,
+                    model: MEMORY_EMBEDDING_MODEL_NAME,
+                    table: "memories",
+                    threadId: undefined,
+                    userId,
+                    vector,
+                };
             }),
         });
 

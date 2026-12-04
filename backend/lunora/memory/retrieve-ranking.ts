@@ -152,6 +152,22 @@ export const rowScope = (row: { botId?: string | null; projectId?: string | null
 };
 
 /**
+ * The `memory_scope` a memory's vector carries (a Vectorize metadata field, so a search can filter scope before its top-K
+ * cut): `u` for the user's own, `b:<botId>`, `p:<projectId>`, and `null` for a pair naming both, which lives in no scope.
+ */
+export const memoryScopeKey = (scope: ScopePair): string | null => {
+    if (scope.botId !== null && scope.projectId !== null) {
+        return null;
+    }
+
+    if (scope.botId !== null) {
+        return `b:${scope.botId}`;
+    }
+
+    return scope.projectId === null ? "u" : `p:${scope.projectId}`;
+};
+
+/**
  * Whether a row lives in `pair`, the whole pair compared: a project's row is never the user's own, though it names no bot.
  * A row naming both a bot and a project (refused at write, `insertMemory`) lives in no scope.
  */

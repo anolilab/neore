@@ -22,6 +22,7 @@ import { gatewayFetch, SERVICE_ORIGIN } from "../lib/services";
 import { getMemoryEmbeddingModel, MEMORY_EMBEDDING_MODEL_NAME } from "./dedup";
 import { localDayOf } from "./reflection-logic";
 import { withClaimDeadline } from "./remember-dispatch";
+import { startMemoryVectorScope } from "./vector-scope";
 import {
     CANDIDATE_WINDOW_SIZE,
     fuseSearchHits,
@@ -159,10 +160,15 @@ export const retrieveRelevantMemories = internalAction
         ),
     )
     .action(async ({ args, ctx }) => {
-        // 1. Gate check
-        const memoryEnabled = await ctx.runQuery(internal.memory.functions.isMemoryEnabled, {
-            userId: args.userId,
-        });
+        // 1. Gate check. Beside it, the once-per-shard scope-key backfill is started for an idle shard (throttled, never
+        // rejects; awaited, since an action ctx has no `waitUntil`): the first search of a throttle window waits for the slower
+        // of the two, a round trip to the user's shard when the action runs elsewhere.
+        const [memoryEnabled] = await Promise.all([
+            ctx.runQuery(internal.memory.functions.isMemoryEnabled, {
+                userId: args.userId,
+            }),
+            startMemoryVectorScope(ctx, args.userId),
+        ]);
 
         if (!memoryEnabled) {
             return [];
