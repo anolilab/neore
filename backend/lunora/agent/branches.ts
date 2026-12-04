@@ -434,11 +434,13 @@ export const forkPathSlice = internalQuery
  * tool call, means the reply is mid-way, so the fork ends at the message before it. A message earlier on the path whose
  * tool call never got a settled result (an interrupted run) is never copied either: the fork ends before it.
  * The scan reads at most `SETTLED_SCAN_MAX_PAGES` pages: a path longer than that gives `null` (no fork end), so one call never
- * does unbounded work.
+ * does unbounded work. `null` then also reads as "nothing settled" to a caller that cannot tell the two apart; one that must (a side
+ * chat, which refuses an empty chat and a too-long one differently) passes `refuseTooLong`, and gets the typed `PAYLOAD_TOO_LARGE`
+ * instead when the scan (or the descent to the leaf) ran out of its bounds.
  */
 export const lastSettledMessageId = internalQuery
     // `pageSize` and `maxPages` are the scan's bounds; the defaults are the constants above, and a test passes smaller ones.
-    .input({ maxPages: v.optional(v.number()), pageSize: v.optional(v.number()), threadId: v.id("threads") })
+    .input({ maxPages: v.optional(v.number()), pageSize: v.optional(v.number()), refuseTooLong: v.optional(v.boolean()), threadId: v.id("threads") })
     .output(v.union(v.null(), v.string()))
     .query(async ({ args, ctx }) => {
         const thread = await ctx.db.get("threads", args.threadId);
@@ -455,7 +457,7 @@ export const lastSettledMessageId = internalQuery
                 : await getMaxMessage(ctx, args.threadId);
         } catch (error) {
             // A path too long to find the leaf of is as unknown as one too long to scan: no fork end.
-            if (isPathTooLong(error)) {
+            if (isPathTooLong(error) && args.refuseTooLong !== true) {
                 return null;
             }
 
@@ -476,6 +478,10 @@ export const lastSettledMessageId = internalQuery
             // The whole path is read, because an older unanswered call cuts the fork below a newer settled reply. When the budget runs
             // out first the answer is unknown, and no fork end is better than one that might carry an unfinished call: `null`.
             if (pages >= (args.maxPages ?? SETTLED_SCAN_MAX_PAGES)) {
+                if (args.refuseTooLong === true) {
+                    throw pathTooLongError();
+                }
+
                 return null;
             }
 
