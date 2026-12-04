@@ -3117,6 +3117,58 @@ describe("the fork hold question", () => {
         expect(await release("x".repeat(1000))).toMatchObject({ status: 400 });
     });
 
+    it("extends a live reservation's lease when its computer renews it, and refuses to bring back one that was released or lapsed", async () => {
+        const device = await pair(ownerId);
+        const source = await openSession(device);
+        const renew = async (id: unknown, from = device) => await holdQuestion(from, "host-s1", { check: "fork_renew", reservationId: id });
+
+        // One that was released, or one nobody took, is not brought back.
+        const released = await reservationOf(device);
+
+        await holdQuestion(device, "host-s1", { check: "fork_release", reservationId: released });
+        expect(await renew(released)).toMatchObject({ json: { renewed: false }, status: 200 });
+        expect(await renew("nobody-took-this")).toMatchObject({ json: { renewed: false }, status: 200 });
+        expect(await reserved(source)).toBe(false);
+
+        // A renewal names its reservation; one without it, or too long, is malformed.
+        expect(await renew(undefined)).toMatchObject({ status: 400 });
+        expect(await renew("x".repeat(1000))).toMatchObject({ status: 400 });
+
+        const reservationId = await reservationOf(device);
+
+        vi.useFakeTimers({ toFake: ["Date"] });
+
+        try {
+            // Renewed 20 s in, the reservation is still live 40 s in, which the original 30 s lease would not be.
+            vi.setSystemTime(Date.now() + FORK_RESERVATION_TTL_MS - 10_000);
+            expect(await renew(reservationId)).toMatchObject({ json: { renewed: true }, status: 200 });
+            vi.setSystemTime(Date.now() + FORK_RESERVATION_TTL_MS - 10_000);
+            expect(await reserved(source)).toBe(true);
+
+            // A renewal of a reservation that has lapsed does not bring it back.
+            vi.setSystemTime(Date.now() + FORK_RESERVATION_TTL_MS + 1000);
+            expect(await reserved(source)).toBe(false);
+            expect(await renew(reservationId)).toMatchObject({ json: { renewed: false }, status: 200 });
+            expect(await reserved(source)).toBe(false);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it("renews only a reservation of the computer's own, and only with its signature", async () => {
+        const device = await pair(ownerId);
+        const source = await openSession(device);
+        const stranger = await pair(await insertUser());
+        const reservationId = await reservationOf(device);
+
+        // Another computer naming the same session id resolves no such session on its device: nothing is renewed.
+        expect(await holdQuestion(stranger, "host-s1", { check: "fork_renew", reservationId })).toMatchObject({ json: { renewed: false }, status: 200 });
+
+        // A bad signature is refused before anything is read.
+        expect(await holdQuestion(device, "host-s1", { check: "fork_renew", reservationId }, "00".repeat(32))).toMatchObject({ status: 401 });
+        expect(await reserved(source)).toBe(true);
+    });
+
     it("lets a lapsed reservation go on its own, and never lets another computer release one", async () => {
         const device = await pair(ownerId);
         const source = await openSession(device);

@@ -15,7 +15,7 @@ import { v } from "lunorash/server";
 import { internalMutation } from "../_generated/server";
 import { checkRateLimit } from "../lib/rate-limiter";
 import { MAX_LENGTH } from "../lib/validators";
-import { releaseForkHoldReservation, reserveForkHold } from "./lib/fork-reservation";
+import { releaseForkHoldReservation, renewForkHoldReservation, reserveForkHold } from "./lib/fork-reservation";
 import { hasUndecidedFork } from "./lib/undecided-fork";
 
 const vForkHoldResult = v.union(
@@ -86,4 +86,25 @@ export const releaseForkHold = internalMutation
         await releaseForkHoldReservation(ctx, session.threadId, args.reservationId);
 
         return { released: true };
+    });
+
+/**
+ * The computer's turn-start post is still being retried, so the prompt is not recorded yet: extends the reservation `checkForkHold` made by
+ * another lease, only while it is still live. A reservation that was released, lapsed or never existed answers `renewed: false` and is not
+ * brought back, which tells the computer to stop. The device, session and chat are resolved as for a release, so a computer renews only what it
+ * could have taken. No rate limit: it spends nothing, and the computer's own 2-minute bound ends the renewals.
+ */
+export const renewForkHold = internalMutation
+    .input({ deviceId: v.string().max(MAX_LENGTH.id), reservationId: v.string().max(MAX_LENGTH.id), sessionId: v.string().max(MAX_LENGTH.id) })
+    .output(v.object({ renewed: v.boolean() }))
+    .mutation(async ({ args, ctx }) => {
+        const deviceId = ctx.db.normalizeId("devices", args.deviceId);
+        const device = deviceId ? await ctx.db.devices.findFirst({ where: { _id: deviceId } }) : null;
+        const session = device?.encryptedSecret ? await ctx.db.acpSessions.findFirst({ where: { deviceId: device._id, hostSessionId: args.sessionId } }) : null;
+
+        if (!device || !session || session.userId !== device.userId) {
+            return { renewed: false };
+        }
+
+        return { renewed: await renewForkHoldReservation(ctx, session.threadId, args.reservationId) };
     });
