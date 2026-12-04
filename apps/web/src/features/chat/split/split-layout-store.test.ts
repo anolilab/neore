@@ -3,7 +3,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 
 import { activeThreadIds } from "./split-layout";
-import { hydrateSplitLayout, openThreadBesideFocusedPane, readSavedLayoutOrEmpty, survivingPaneAfterDelete, useSplitLayoutStore } from "./split-layout-store";
+import {
+    hydrateSplitLayout,
+    openThreadBesideFocusedPane,
+    openThreadInSplitView,
+    readSavedLayoutOrEmpty,
+    survivingPaneAfterDelete,
+    useSplitLayoutStore,
+} from "./split-layout-store";
 
 const layoutOf = (panes: string[]) => {
     return {
@@ -164,6 +171,42 @@ describe("a click a later one has overtaken", () => {
 
         expect(result).toBe("superseded");
         expect(activeThreadIds(useSplitLayoutStore.getState().layout)).toEqual(["a"]);
+    });
+});
+
+describe("openThreadInSplitView (the sidebar's Open in split view)", () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it("opens the chat as a second pane, not as a tab of the focused pane", async () => {
+        vi.spyOn(useSplitLayoutStore.persist, "hasHydrated").mockReturnValue(true);
+        useSplitLayoutStore.setState({ layout: layoutOf(["a"]) });
+
+        await expect(openThreadInSplitView("b")).resolves.toBe("opened");
+
+        expect(useSplitLayoutStore.getState().layout.panes).toEqual([
+            { active: 0, tabs: ["a"] },
+            { active: 0, tabs: ["b"] },
+        ]);
+        expect(useSplitLayoutStore.getState().layout.focus).toBe(1);
+    });
+
+    it("refuses a fourth pane with full, changing nothing", async () => {
+        vi.spyOn(useSplitLayoutStore.persist, "hasHydrated").mockReturnValue(true);
+        useSplitLayoutStore.setState({ layout: layoutOf(["a", "b", "c"]) });
+        const before = useSplitLayoutStore.getState().layout;
+
+        await expect(openThreadInSplitView("d")).resolves.toBe("full");
+        expect(useSplitLayoutStore.getState().layout).toBe(before);
+    });
+
+    it("focuses a chat that is already open", async () => {
+        vi.spyOn(useSplitLayoutStore.persist, "hasHydrated").mockReturnValue(true);
+        useSplitLayoutStore.setState({ layout: layoutOf(["a", "b", "c"]) });
+
+        await expect(openThreadInSplitView("b")).resolves.toBe("focused");
+        expect(useSplitLayoutStore.getState().layout.focus).toBe(1);
     });
 });
 

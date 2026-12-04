@@ -202,10 +202,11 @@ const openPane = async (threadId: string, type: "open" | "openBeside", after: st
 };
 
 /**
- * Opens a chat as a new tab of the focused pane. `"focused"` when it was already open (anywhere: that tab is shown and its pane focused).
+ * Opens a chat as a new pane beside the focused one. `"focused"` when it was already open (anywhere: that tab is
+ * shown and its pane focused), `"full"` when every pane is taken (nothing changes). A plain navigation (`show`) adds a tab instead.
  * Loads the saved layout first, so a click before the split view has mounted does not lose the panes saved earlier.
  */
-export const openThreadInSplitView = (threadId: string): Promise<PaneOpenResult> => openPane(threadId, "open", undefined, () => true);
+export const openThreadInSplitView = (threadId: string): Promise<PaneOpenResult> => openPane(threadId, "openBeside", undefined, () => true);
 
 /**
  * Opens a chat as a pane right after `afterThreadId`'s pane, or after the focused one when that chat has no pane: the side panel a

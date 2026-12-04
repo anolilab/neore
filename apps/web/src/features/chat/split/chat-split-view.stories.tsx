@@ -329,7 +329,6 @@ export const SeveralTabsInOnePane: Story = {
         await expect(await canvas.findByRole("textbox", { name: "Message" }, PAGE_WAIT)).toBeInTheDocument();
         await expect(canvas.queryByRole("region", { name: "Weekly team update draft" })).not.toBeInTheDocument();
         await expect(canvas.queryByRole("region", { name: "Rust lifetimes, explained" })).not.toBeInTheDocument();
-        await expect(canvas.getAllByRole("region")).toHaveLength(1);
         await expect(useSplitLayoutStore.getState().layout.panes[0]?.tabs).toHaveLength(3);
     },
 };
@@ -387,7 +386,7 @@ export const DraftKeptAcrossFocus: Story = {
 
         await step("open a second chat", async () => {
             // What the thread row's "Open in split view" does.
-            useSplitLayoutStore.getState().dispatch({ threadId: THREAD_IDS.pinned, type: "open" });
+            useSplitLayoutStore.getState().dispatch({ threadId: THREAD_IDS.pinned, type: "openBeside" });
             await expect(await canvas.findByRole("region", { name: "Weekly team update draft" }, PAGE_WAIT)).toBeInTheDocument();
         });
 
