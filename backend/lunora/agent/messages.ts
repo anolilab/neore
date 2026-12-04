@@ -987,8 +987,15 @@ export const cloneThread = internalAction
 
             let copied = 0;
 
-            for (let at = 0; at < pathIds.length && copied < (limit ?? Infinity); at += size) {
-                copied += await copyByIds(pathIds.slice(at, at + size));
+            let at = 0;
+
+            while (at < pathIds.length && copied < (limit ?? Infinity)) {
+                // Trimmed to what the limit still allows, so the count never passes it (the unbranched path below keeps to it too). The
+                // next slice starts after the ids handed over, not after a full window: a batch can copy fewer rows than it was given.
+                const slice = pathIds.slice(at, at + Math.min(size, (limit ?? Infinity) - copied));
+
+                copied += await copyByIds(slice);
+                at += slice.length;
             }
 
             return copied;

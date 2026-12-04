@@ -873,9 +873,21 @@ export const forkHostThreadRun = async (
             }
         }
 
-        // The cleanup is best effort and never replaces the error that caused it: a failed discard must neither hide that error nor
-        // leave the click's claim held, so each step is tried whatever the one before did.
-        await discardNewThread(ctx, newThreadId).catch(() => undefined);
+        // A failed discard never replaces the error that caused it. But it can leave part of the copy (messages, file references, the
+        // chat, its branch link) behind, committed by separate mutations, so the click's claim is NOT given back then: it stays held for its
+        // lease (`FORK_CLAIM_TTL_MS`), so no second fork starts for this click meanwhile (a retry is told the fork is still being made), and
+        // the leftover chat has no session row, so a retry after the lease is never handed it as a fork (`beginHostFork`). Logged, metadata only.
+        const discarded = await discardNewThread(ctx, newThreadId)
+            .then(() => true)
+            .catch(() => false);
+
+        if (!discarded) {
+            // Nothing retries the cleanup, so this is the only pointer to the leftover chat.
+            ctx.log.event("acp.fork_host_thread_cleanup_failed", { leftoverThreadId: newThreadId, sourceThreadId: args.threadId });
+
+            throw error;
+        }
+
         await ctx
             .runMutation(internal.acp.remote.releaseHostForkClaim, {
                 claimedAt: begun.open.claimedAt,

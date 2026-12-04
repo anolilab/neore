@@ -552,6 +552,34 @@ describe("copying a branched thread with many inactive branches", () => {
         ]);
     });
 
+    it("copies exactly `limit` rows of a branched source when the limit is smaller than the batch", async () => {
+        await addInactiveBranches();
+
+        const target = await newThread();
+        const copied = await harness.action(
+            async (ctx: any) =>
+                await ctx.runAction(cloneThread, { batchSize: 10, limit: 3, sourceThreadId: threadId, statuses: ["success"], targetThreadId: target }),
+        );
+
+        expect(copied).toBe(3);
+        // The path is copied newest first, so what the limit leaves out is its oldest row.
+        expect(await copiedTexts(target)).toStrictEqual([
+            { order: 0, text: "done differently" },
+            { order: 1, text: "thanks" },
+            { order: 1, text: "you're welcome" },
+        ]);
+
+        // A limit that cuts the second slice copies the rows after the first, with none skipped between them.
+        const second = await newThread();
+        const copiedInSlices = await harness.action(
+            async (ctx: any) =>
+                await ctx.runAction(cloneThread, { batchSize: 2, limit: 3, sourceThreadId: threadId, statuses: ["success"], targetThreadId: second }),
+        );
+
+        expect(copiedInSlices).toBe(3);
+        expect(await copiedTexts(second)).toStrictEqual(await copiedTexts(target));
+    });
+
     it("resolves the path in pages, and a batch handed its slice reads that slice and none of the inactive rows", async () => {
         await addInactiveBranches();
 
