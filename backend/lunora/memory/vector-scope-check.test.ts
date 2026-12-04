@@ -8,7 +8,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { registerModule, registeredApi } from "../../test/registered-api";
 import { runInShard } from "../lib/shard-context";
 import schema from "../schema";
-import { checkMemoryVectorScope, countKeylessMemoryVectors, PROBE_RETRY_MS, PROBE_TEXT, PROBE_TRIES, removeScopeProbe } from "./vector-scope-check";
+import { checkMemoryVectorScope, countKeylessMemoryVectors, PROBE_RETRY_MS, PROBE_TRIES } from "./vector-scope-check";
 
 const { registry } = vi.hoisted(() => {
     return { registry: new Map<string, unknown>() };
@@ -142,7 +142,7 @@ const checked = async (options: { blindFor?: number; seed?: (ctx: any) => Promis
 };
 
 describe("the memory scope check", () => {
-    it("runs the walk to its end, finds the probe through the filter and removes it", async () => {
+    it("runs the walk to its end, finds the probe vector through the filter and removes it, writing no memory", async () => {
         const seeded: string[] = [];
         const { memories, queries, result, sleep, vectors } = await checked({
             seed: async (ctx) => {
@@ -159,7 +159,7 @@ describe("the memory scope check", () => {
             },
         });
 
-        expect(result).toStrictEqual({ done: true, filteredHits: 5, keyless: 0, memoryVectors: 40, probeFound: true });
+        expect(result).toStrictEqual({ done: true, filteredHits: 5, keyless: 0, memoryVectors: 40, probeFound: true, probeRemoved: true });
         expect(sleep).not.toHaveBeenCalled();
 
         // The query is the user's own, filtered on the key, top 5, with the probe's fixed vector.
@@ -168,7 +168,7 @@ describe("the memory scope check", () => {
         expect(queries[0]?.filter).toStrictEqual({ memory_scope: { $in: ["u"] }, model_table_userId: `${MODEL}|memories|${OWNER}` });
 
         // The probe is gone, memory and vector; everything else is as it was.
-        expect(memories.some((memory) => memory.memory === PROBE_TEXT)).toBe(false);
+        // The probe is a vector alone: no memory row was written, so none of the user's is added or removed.
         expect(memories).toHaveLength(41);
         expect(vectors).toHaveLength(seeded.length + 1);
     });
@@ -176,20 +176,20 @@ describe("the memory scope check", () => {
     it("tries again while the index has not caught up, and says so when it never does", async () => {
         const lagging = await checked({ blindFor: 2 });
 
-        expect(lagging.result).toStrictEqual({ done: true, filteredHits: 1, keyless: 0, memoryVectors: 0, probeFound: true });
+        expect(lagging.result).toStrictEqual({ done: true, filteredHits: 1, keyless: 0, memoryVectors: 0, probeFound: true, probeRemoved: true });
         expect(lagging.sleep).toHaveBeenCalledTimes(2);
         expect(lagging.sleep).toHaveBeenCalledWith(PROBE_RETRY_MS);
 
         const blind = await checked({ blindFor: 100 });
 
-        expect(blind.result).toStrictEqual({ done: true, filteredHits: 0, keyless: 0, memoryVectors: 0, probeFound: false });
+        expect(blind.result).toStrictEqual({ done: true, filteredHits: 0, keyless: 0, memoryVectors: 0, probeFound: false, probeRemoved: true });
         expect(blind.queries).toHaveLength(PROBE_TRIES);
         expect(blind.sleep).toHaveBeenCalledTimes(PROBE_TRIES - 1);
         expect(blind.memories).toHaveLength(0);
         expect(blind.vectors).toHaveLength(0);
     });
 
-    it("removes the probe memory and its vector when the query throws", async () => {
+    it("removes the probe vector when the query throws", async () => {
         const outcome = await checked({
             seed: async (ctx) => {
                 await seedMemory(ctx, OWNER);
@@ -230,22 +230,23 @@ describe("keyless memory vectors", () => {
     });
 });
 
-describe("removing a probe", () => {
-    it("leaves a memory that is not the user's probe alone", async () => {
-        const { others, own } = await run(async (ctx) => {
-            const mine = await seedMemory(ctx, OWNER);
-            const theirs = await seedMemory(ctx, OTHER, {}, { memory: PROBE_TEXT });
-
-            return { others: theirs.memoryId, own: mine.memoryId };
-        });
-
+describe("an account being erased", () => {
+    it("refuses the check before it walks or writes anything", async () => {
         await run(async (ctx) => {
-            await ctx.runMutation(removeScopeProbe as never, { memoryId: own, userId: OWNER } as never);
-            await ctx.runMutation(removeScopeProbe as never, { memoryId: others, userId: OWNER } as never);
+            await seedMemory(ctx, OWNER);
+            await ctx.db.insert("gdprRequests", {
+                requestedAt: 1,
+                requestType: "deletion",
+                status: "processing",
+                userEmail: "owner@example.com",
+                userId: OWNER,
+            });
         });
 
-        const rows = await run(async (ctx) => await ctx.db.query("memories").collect());
+        const outcome = await checked({});
 
-        expect(rows).toHaveLength(2);
+        expect(outcome.error).toMatchObject({ code: "CONFLICT" });
+        expect(outcome.queries).toHaveLength(0);
+        expect(outcome.vectors).toHaveLength(1);
     });
 });

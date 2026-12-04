@@ -167,7 +167,7 @@ Write`; without them the deploy fails, hence the switch.
 - **Staging proof of the memory scope filter** (`backend/lunora/memory/vector-scope-check.ts`). Before a memory search filters
   `memory_scope: { $in: [...] }`, staging must show that one user's key walk finishes and that a filtered query returns hits.
   `POST /admin/memory-vector-scope-check` runs the user's walk to its end (at most 200 steps), counts the memories whose vector
-  still lacks the key (`keyless`), writes a probe memory with a fixed vector (no model call), queries through the filter (up to
+  still lacks the key (`keyless`), writes a probe vector alone, with no memory row and a fixed vector (no model call), queries through the filter (up to
   6 tries, 2 s apart) and removes the probe in a `finally`. It answers 404 unless `ENVIRONMENT` is `preview` or `development`,
   so never in production. The staging call:
 
@@ -180,7 +180,7 @@ Write`; without them the deploy fails, hence the switch.
 
     **Pass:** `done` true, `keyless` 0, `memoryVectors` above 0 and `probeFound` true, with `filteredHits` at least 2 (the
     probe and one of the account's own). `done: false` is a walk that 200 steps did not finish (call again: it resumes).
-    `keyless` above 0 is a vector the walk cannot key. `probeFound: false` after 6 tries means the `memory_scope` metadata
+    `keyless` above 0 is a vector the walk cannot key; `probeRemoved: false` is a probe vector it could not remove (it holds no memory, so no chat sees it; a pass needs it true). An account being erased answers 409. `probeFound: false` after 6 tries means the `memory_scope` metadata
     index is missing or does not serve the filter, or the after-commit upsert failed or lagged. The body names the account by
     `email` or `userId`; one no account has answers 404 `USER_NOT_FOUND`, so a pass is never for nobody. `memoryVectors` 0
     proves only the probe: use an account with memories. The e2e seed account (`e2e-test@neore.test`) exists on staging

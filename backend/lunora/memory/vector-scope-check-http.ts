@@ -8,11 +8,12 @@
  *
  * An address or id no account has answers 404 (`USER_NOT_FOUND`), so a pass is never for nobody.
  *
- * It writes a probe memory (and removes it again), so it must not exist in production: any environment but `preview` and
+ * It writes a probe vector (and removes it again), so it must not exist in production: any environment but `preview` and
  * `development` answers 404, exactly what an unmounted path answers, before the rate limit and the token are looked at.
  * An unset `ENVIRONMENT` reads as `""` and is refused too. The answer and the log carry counts only, never a memory's text.
  */
 import type { HttpActionCtx } from "lunorash/server";
+import { LunoraError } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
 import type { AdminBearerDependencies } from "../auth/admin-bearer";
@@ -98,6 +99,10 @@ export const createMemoryVectorScopeCheckHandler =
 
             return Response.json(await dependencies.run(userId), { headers: NO_STORE });
         } catch (error) {
+            if (error instanceof LunoraError && error.code === "CONFLICT") {
+                return Response.json({ code: "CONFLICT", error: "The account is being erased" }, { headers: NO_STORE, status: 409 });
+            }
+
             console.error("[memory/vector-scope-check] The check failed:", error);
 
             return Response.json({ code: "CHECK_FAILED", error: "The check failed; see the Worker's logs" }, { headers: NO_STORE, status: 500 });

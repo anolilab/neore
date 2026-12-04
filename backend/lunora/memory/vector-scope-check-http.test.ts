@@ -1,10 +1,11 @@
+import { LunoraError } from "lunorash/server";
 import { describe, expect, it, vi } from "vitest";
 
 import type { MemoryVectorScopeCheckResult } from "./vector-scope-check";
 import { createMemoryVectorScopeCheckHandler } from "./vector-scope-check-http";
 
 const TOKEN = "admin-token-for-tests";
-const RESULT: MemoryVectorScopeCheckResult = { done: true, filteredHits: 3, keyless: 0, memoryVectors: 2, probeFound: true };
+const RESULT: MemoryVectorScopeCheckResult = { done: true, filteredHits: 3, keyless: 0, memoryVectors: 2, probeFound: true, probeRemoved: true };
 
 const handlerWith = (
     options: { environment?: string; known?: boolean; run?: () => Promise<MemoryVectorScopeCheckResult>; token?: string; underLimit?: boolean } = {},
@@ -73,7 +74,7 @@ describe("POST /admin/memory-vector-scope-check", () => {
         expect(run).not.toHaveBeenCalled();
     });
 
-    it.each(["preview", "development"])("runs the check where ENVIRONMENT is %s, and answers only the four fields", async (environment) => {
+    it.each(["preview", "development"])("runs the check where ENVIRONMENT is %s, and answers its counts", async (environment) => {
         const { handler, run } = handlerWith({ environment });
         const response = await handler(post(`Bearer ${TOKEN}`, { userId: "user-1" }));
 
@@ -95,7 +96,7 @@ describe("POST /admin/memory-vector-scope-check", () => {
         { userId: "x".repeat(1000) },
         { email: "no-at-sign" },
         { email: "a@b.c", userId: "u1" },
-    ])("answers 400 for the body %j, after the token, and runs nothing", async (body) => {
+    ])("answers 400 for the body %j, and runs nothing", async (body) => {
         const { handler, run } = handlerWith();
         const response = await handler(post(`Bearer ${TOKEN}`, body));
 
@@ -123,6 +124,17 @@ describe("POST /admin/memory-vector-scope-check", () => {
         expect(responses.map((response) => response.status)).toStrictEqual([404, 404]);
         await expect(responses[0]!.json()).resolves.toMatchObject({ code: "USER_NOT_FOUND" });
         expect(run).not.toHaveBeenCalled();
+    });
+
+    it("answers 409 when the account is being erased, and 500 with no detail for any other failure", async () => {
+        const { handler } = handlerWith({
+            run: async () => {
+                throw new LunoraError("CONFLICT", "The account is being erased");
+            },
+        });
+        const response = await handler(post(`Bearer ${TOKEN}`, { userId: "u1" }));
+
+        expect(response.status).toBe(409);
     });
 
     it("answers 500 with no detail when the check throws", async () => {
