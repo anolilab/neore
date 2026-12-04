@@ -103,15 +103,14 @@ export const MAX_MEDIA_PER_TURN = 8;
 export const FORK_CLAIM_TTL_MS = 10 * 60 * 1000;
 
 /**
- * How long a deferred fork's new chat stays on record (`host-fork-child`, naming the chat of each attempt) after the attempt's claim:
- * effectively forever (ten years, still a finite `expiresAt`, as the other claims that must outlast any sweep). The record is the only
- * pointer to a chat made by an attempt whose action stopped between the two halves, and the shard's housekeeping may not visit a dormant
- * shard for longer than any fixed window, so the time must not decide when it goes: the claim purge (`purgeExpiredClaims`) would take it
- * before the sweep found the chat, and every read ignores an expired row. It is dropped when the fork opens (`openHostFork`), when its
- * chat is taken back, and when the cleanup finds the chat gone or finished; a cleanup that fails keeps it. With the account's erasure
- * (the record is tagged with the owner) it is the only other way out.
+ * The `expiresAt` of the record that names a deferred fork's new chat (`host-fork-child`, one per attempt): it never lapses, so the claim
+ * purge (`purgeExpiredClaims`, which takes only rows with `expiresAt` below now) never selects it and every read still sees it. The record is
+ * the only pointer to a chat made by an attempt whose action stopped between the two halves, and the shard's housekeeping may not visit a
+ * dormant shard for longer than any fixed window, so no time may decide when it goes, not even a long one. It is dropped when the fork opens
+ * (`openHostFork`), when its chat is taken back and found gone, and when the cleanup finds the chat finished or deleted; a cleanup that
+ * fails keeps it. With the account's erasure (the record is tagged with the owner) it is the only other way out.
  */
-export const FORK_CHILD_RECORD_TTL_MS = 10 * 365 * 24 * 60 * 60 * 1000;
+export const FORK_CHILD_RECORD_EXPIRES_AT = Number.MAX_SAFE_INTEGER;
 
 /**
  * How long a "clear" answer to a prompt typed on the computer keeps its source chat from being forked (`acp/lib/fork-reservation.ts`). The
