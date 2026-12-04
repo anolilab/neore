@@ -2,6 +2,7 @@ import type { Doc, Id } from "../../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../../_generated/server";
 import { patchById } from "../../lib/patch";
 import { SESSION_TOUCH_MS } from "./constants";
+import { offerOf } from "./start";
 import { forkStartStillLive } from "./undecided-fork";
 
 type Session = Doc<"acpSessions">;
@@ -15,13 +16,39 @@ type SessionStatus = Session["status"];
 export const sessionOfThread = async (ctx: Pick<QueryCtx, "db">, threadId: Id<"threads">): Promise<Session | null> =>
     await ctx.db.acpSessions.findFirst({ orderBy: [{ _creationTime: "desc" }], where: { threadId } });
 
+type ForkDevice = Pick<Doc<"devices">, "_id" | "acpOffers" | "encryptedSecret" | "userId">;
+
+/**
+ * Whether the computer a session ran on can still take its start: it exists, belongs to the session's owner, is still paired (its secret
+ * is kept until it is revoked or removed) and still offers the (agent, folder) pair. The one check `reopenFailedFork` makes first, answered
+ * `session_ended` when it fails, so what the web is told and what the send does read the same rule.
+ */
+export const forkDeviceUsable = (session: Pick<Session, "agentKey" | "deviceId" | "folderId" | "userId">, device: ForkDevice | null | undefined): boolean =>
+    device !== null &&
+    device !== undefined &&
+    device._id === session.deviceId &&
+    device.userId === session.userId &&
+    Boolean(device.encryptedSecret) &&
+    offerOf(device, session.agentKey, session.folderId) !== undefined;
+
+/** The session's computer, from the primary as a start reads it: the pairing decides the start, and a replica can show it as it was. */
+export const forkDeviceOf = async (ctx: Pick<QueryCtx, "db">, session: Pick<Session, "deviceId" | "userId">): Promise<Doc<"devices"> | null> =>
+    await ctx.db.devices.findFirst({ consistency: "primary", where: { _id: session.deviceId, userId: session.userId } });
+
 /**
  * A fork whose start failed before its agent opened: the session ended still waiting on the agent's report, so a message sent to it
- * opens a fresh session in the same chat (`fork-reopen.ts`). One condition for the send and for what the web is told, so the composer
- * accepts the message exactly when the send would reopen.
+ * opens a fresh session in the same chat (`fork-reopen.ts`) - but only while its computer can still take the start. One condition for the
+ * send and for what the web is told, so the composer accepts the message exactly when the send would reopen. A fork whose computer was
+ * removed keeps `awaitingForkResult` and is ended for good.
  */
-export const canResumeFork = (session: Pick<Session, "awaitingForkResult" | "status"> | null | undefined): boolean =>
-    session?.status === "ended" && session.awaitingForkResult === true;
+export const canResumeFork = (
+    session: Pick<Session, "agentKey" | "awaitingForkResult" | "deviceId" | "folderId" | "status" | "userId"> | null | undefined,
+    device: ForkDevice | null | undefined,
+): boolean => session?.status === "ended" && session.awaitingForkResult === true && forkDeviceUsable(session, device);
+
+/** Whether a session read now can be resumed, as {@link canResumeFork} says: the computer is looked up only for an ended session still awaiting its report. The send and the read both ask this. */
+export const resumableFork = async (ctx: Pick<QueryCtx, "db">, session: Session | null | undefined): Promise<boolean> =>
+    session?.status === "ended" && session.awaitingForkResult === true && canResumeFork(session, await forkDeviceOf(ctx, session));
 
 /**
  * Writes the session only when something it shows changed; `lastEventAt` moves at most every {@link SESSION_TOUCH_MS}.

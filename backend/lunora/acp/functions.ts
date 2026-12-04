@@ -14,7 +14,7 @@ import { vCapabilityReport } from "../lib/capability-report";
 import { MAX_LENGTH } from "../lib/validators";
 import { newestHostStream } from "./lib/host-streams";
 import { isHostRunThread } from "./lib/host-thread";
-import { canResumeFork } from "./lib/sessions";
+import { resumableFork } from "./lib/sessions";
 import { vAcpAgentState, vAcpOptionResult, vAcpSessionStatus, vHostEndReason } from "./validators";
 
 const MAX_LISTED_SESSIONS = 50;
@@ -146,7 +146,7 @@ export const getHostSession = authQuery
         return {
             ...toView(row),
             ...(row.agentState !== undefined && { agentState: row.agentState }),
-            ...(canResumeFork(row) && { canResumeFork: true }),
+            ...((await resumableFork(ctx, row)) && { canResumeFork: true }),
             ...(last?.hostEndReason !== undefined && { lastEndReason: last.hostEndReason }),
             ...(ended && { lastEndStreamId: String(ended._id) }),
             ...(ended?.hostEndReason !== undefined && { lastEndedReason: ended.hostEndReason }),

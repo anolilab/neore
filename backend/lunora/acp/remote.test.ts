@@ -2701,6 +2701,49 @@ describe("forkHostThread", () => {
                     expect(text).toContain("first question");
                 });
 
+                describe("whether the web is offered the resume", () => {
+                    const readFork = async (threadId: string) => (await as(ownerId).query(getHostSession as never, { threadId } as never)) as Row;
+
+                    it("reports it for an ended fork awaiting its result on a paired computer, and the send reopens it", async () => {
+                        const { forkThreadId } = await failedFork();
+
+                        expect(await readFork(forkThreadId)).toMatchObject({ canResumeFork: true, status: "ended" });
+                        expect(await outcomeOfSend(forkThreadId, "carry on")).toBe("sent");
+                        expect(await rows("acpSessions", { threadId: forkThreadId })).toHaveLength(2);
+                    });
+
+                    it("does not report it once the computer was removed, and refuses a message to it without reopening", async () => {
+                        const { device, forkThreadId } = await failedFork();
+
+                        await run(async (ctx) => {
+                            await ctx.db.delete("devices", device.deviceId);
+                        });
+
+                        const view = await readFork(forkThreadId);
+
+                        expect(view).toMatchObject({ status: "ended" });
+                        expect(view).not.toHaveProperty("canResumeFork");
+                        expect(await outcomeOfSend(forkThreadId, "carry on")).toBe("session_ended");
+                        expect(await rows("acpSessions", { threadId: forkThreadId })).toHaveLength(1);
+                        expect(await rowsWithDividers(forkThreadId)).toHaveLength(0);
+                        expect(await rows("deviceCalls", { threadId: forkThreadId, toolName: "acp_send" })).toHaveLength(0);
+                    });
+
+                    it("does not report it for an ended ordinary chat", async () => {
+                        const { device, threadId } = await started();
+
+                        await run(async (ctx) => {
+                            await endHostSessionsOfDevice(ctx, device.deviceId as never, Date.now());
+                        });
+
+                        const view = await readFork(threadId);
+
+                        expect(view).toMatchObject({ status: "ended" });
+                        expect(view).not.toHaveProperty("canResumeFork");
+                        expect(await outcomeOfSend(threadId, "carry on")).toBe("session_ended");
+                    });
+                });
+
                 it("leaves a fork that opened normally as it was: a closed one still refuses, and none is reopened", async () => {
                     const { device, threadId } = await started();
 

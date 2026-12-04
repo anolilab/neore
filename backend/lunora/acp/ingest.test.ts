@@ -192,6 +192,15 @@ const ingest = async (device: Paired, body: Body, overrides: { secret?: string }
 
 const SESSION_OPEN = { agentKey: "claude", agentLabel: "Claude Code", folderId: "f1", folderLabel: "neore", kind: "session_open" };
 
+/** The computer offers the pair its sessions run on, as a paired one does after its local approval: a fork can be resumed only while it does. */
+const offerSessionPair = async (device: Paired) => {
+    await harness.run(async (ctx: any) => {
+        await ctx.db.patch("devices", device.deviceId, {
+            acpOffers: [{ agentKey: "claude", agentLabel: "Claude Code", folderId: "f1", folderLabel: "neore" }],
+        });
+    });
+};
+
 const openSession = async (device: Paired) => {
     const result = await ingest(device, { events: [SESSION_OPEN] });
 
@@ -1889,6 +1898,8 @@ describe("whether the web may resume a fork", () => {
 
     it("reports it for an ended fork that still awaits its agent's report", async () => {
         const device = await pair(ownerId);
+
+        await offerSessionPair(device);
         const threadId = await openSession(device);
 
         await setSession(threadId, { awaitingForkResult: true, status: "ended" });
@@ -2973,6 +2984,9 @@ describe("the fork hold question", () => {
 
     it("lets the web resume a fork whose start failed, but not one whose agent opened", async () => {
         const device = await pair(ownerId);
+
+        await offerSessionPair(device);
+
         const source = await openSession(device);
         const failed = await queueFork(device, source, "fork-s1");
         const opened = await queueFork(device, source, "fork-s2");
