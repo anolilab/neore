@@ -18,6 +18,7 @@ import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import type { ActionCtx } from "../_generated/server";
 import { internalMutation, internalQuery } from "../_generated/server";
+import { forkEndByPaging } from "../agent/fork-end-paged";
 import { threadSharedWithOthers } from "../agent/live-grant";
 import { isTeamMember } from "../auth/lib/team-helpers";
 import { publicThread } from "../agent/threads";
@@ -243,8 +244,7 @@ export const createSideChat = authAction
         // The last SETTLED row of the active path: a reply still in flight or one that failed is never copied, and a parent
         // with no settled row has nothing to fork.
         const settledId = await ctx.runQuery(internal.agent.branches.lastSettledMessageId, { threadId });
-        const forkEnd =
-            settledId === null ? null : await ctx.runQuery(internal.agent.branches.resolveForkEnd, { index: undefined, messageId: settledId, threadId });
+        const forkEnd = settledId === null ? null : await forkEndByPaging(ctx, { messageId: settledId, threadId });
 
         if (forkEnd === null) {
             return refuse("empty");

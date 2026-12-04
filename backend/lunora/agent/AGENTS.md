@@ -53,7 +53,7 @@
   (storage-order range reads plus the `by_threadId_parentMessageId` index),
   costing about the page size; only a deleted leaf loads the whole tree for the
   other readers (`buildBranchTree` — which must keep the walk's parent rule; the walk is
-  what `branch-rows.test.ts` pins). A fork never does: `resolveLeafRowBounded` descends a stored leaf, or finds a gone one from the top, in at most `LEAF_DESCENT_MAX_STEPS` bounded steps (never every sibling reply), `resolveForkEnd` reads 25 pages of 200, past either a typed `PAYLOAD_TOO_LARGE`. `cloneThread` pages a branched source's path once (`forkPathSlice`) and hands each batch its slice (`pathMessageIds`). a batch is cut between messages at `FORK_COPY_MAX_FILE_REFS` file rows (`maxFileRefs`; the rest comes back as `remainingIds`). A fork (`branchThread`) takes the clicked
+  what `branch-rows.test.ts` pins). A fork never does: `resolveLeafRowBounded` descends a stored leaf, or finds a gone one from the top, in at most `LEAF_DESCENT_MAX_STEPS` bounded steps (never every sibling reply), `resolveForkEnd` reads 25 pages of 200, past either a typed `PAYLOAD_TOO_LARGE`. The actions that fork (`branchThread`, side chats) find the end with `forkEndByPaging` (`fork-end-paged.ts`, one `forkEndPage` query a page): the display position counts from the TOP, so it walks the whole path, and only the search for the target is capped, so a long chat forks at its newest message or whole. `cloneThread` pages a branched source's path once (`forkPathSlice`) and hands each batch its slice (`pathMessageIds`). a batch is cut between messages at `FORK_COPY_MAX_FILE_REFS` file rows (`maxFileRefs`; the rest comes back as `remainingIds`). A fork (`branchThread`) takes the clicked
   message's id and resolves it along the active path (`resolveForkEnd`), never
   a raw row index, which would count off-path siblings; with neither id nor
   index it forks the whole active path (the thread-level "Create branch"). The stored
@@ -88,13 +88,9 @@
   threshold is `PROMPT_CACHE_COLD_START_TOKENS` (`@neore/ai/models`), shared with the gateway's
   downgrade policy.
 
-- **Grant revisions** (`agent/grant-revision.ts`) — each grant write advances a per-thread-and-grantee count
-  (`threadAccessRevisions`) that outlives the row; non-owner answers carry it, web cards drop older ones. A guest merge
-  marks, folds, unmarks; a write racing the purge takes itself back; a stamped row grants nothing (`live-grant.ts`).
+- **Grant revisions** (`agent/grant-revision.ts`) — each grant write advances a per-thread-and-grantee count (`threadAccessRevisions`) that outlives the row; non-owner answers carry it, web cards drop older ones. A guest merge marks, folds, unmarks; a write racing the purge takes itself back; a stamped row grants nothing (`live-grant.ts`).
 - **Typed words column** (`messages.typedText`) — `text` stays as sent; `typedText` is only what the person typed
   (`typedTextColumn`), indexed by `typed_text_search`. Every writer of a user row's `text` sets it beside it
   (`addMessagesHandler`, `updateMessage`, `table-writes.ts`); server-only, stripped by `publicMessage`. Text the app writes
   into a user row is `appWrittenTextPart`, so it has none. Detail: `docs/agents/backend-lunora.md#agent-columns`.
-- **Archived flag on thread vectors** (`agent/thread-vector-archived.ts`) — title/summary vectors carry `archived`
-  (`embeddings-1024` metadata) so a meaning search filters before its top-K cut; set at insert, corrected in
-  `commitThreadSearch`, moved by the threads update trigger, backfilled once per shard. Detail: backend-lunora.md.
+- **Archived flag on thread vectors** (`agent/thread-vector-archived.ts`) — title/summary vectors carry `archived` (`embeddings-1024` metadata) so a meaning search filters before its top-K cut; set at insert, corrected in `commitThreadSearch`, moved by the threads update trigger, backfilled once per shard. Detail: backend-lunora.md.

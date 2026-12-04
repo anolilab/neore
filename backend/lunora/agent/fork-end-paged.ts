@@ -1,0 +1,46 @@
+import type { Id } from "../_generated/dataModel";
+import { internal } from "../_generated/internal";
+import type { ActionCtx as ActionContext } from "../_generated/server";
+import { forkEnd } from "./branch-tree";
+import { pathTooLongError } from "./branch-rows";
+
+/** The pages `forkEndByPaging` reads while it looks for the target (`resolveForkEnd`'s ceiling: 25 pages of 200 rows). */
+const TARGET_MAX_PAGES = 25;
+
+/**
+ * Where a fork ends, from an action: pages the active path newest first (`forkEndPage`, one bounded query a page), as the copy pages it
+ * (`cloneThread`). The display position (`branchPoint`) is counted from the TOP of the path, so the walk goes there even when the target is
+ * the newest message, which is found on the first page. Only the search for the target has a ceiling: a target deeper than `maxPages`
+ * pages throws `pathTooLongError`, a path that is merely long does not. `null` when the target is not on the path or the thread is empty.
+ * No `messageId` ends the fork at the newest row (a thread-level fork).
+ */
+export const forkEndByPaging = async (
+    context: Pick<ActionContext, "runQuery">,
+    args: { maxPages?: number; messageId?: string; pageSize?: number; threadId: Id<"threads"> },
+): Promise<{ endId: Id<"messages">; index: number } | null> => {
+    const newestFirst: { _id: string; order: number; role?: string }[] = [];
+    let found = args.messageId === undefined;
+    let fromMessageId: Id<"messages"> | undefined;
+    let pages = 0;
+
+    do {
+        if (!found && pages >= (args.maxPages ?? TARGET_MAX_PAGES)) {
+            throw pathTooLongError();
+        }
+
+        pages += 1;
+
+        const page: { next: Id<"messages"> | null; rows: { _id: string; order: number; role?: string }[] } = await context.runQuery(
+            internal.agent.branches.forkEndPage,
+            { fromMessageId, pageSize: args.pageSize, threadId: args.threadId },
+        );
+
+        newestFirst.push(...page.rows);
+        found ||= page.rows.some((row) => row._id === args.messageId);
+        fromMessageId = page.next ?? undefined;
+    } while (fromMessageId !== undefined);
+
+    const end = forkEnd(newestFirst.toReversed(), args.messageId === undefined ? undefined : { messageId: args.messageId });
+
+    return end ? { endId: end.endId as Id<"messages">, index: end.index } : null;
+};
