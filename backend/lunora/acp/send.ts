@@ -34,7 +34,7 @@ import { isHostRunThread } from "./lib/host-thread";
 import { hostOrganizationOf, hostOrganizationRefusalCode } from "./lib/organization-cap";
 import { awaitingReattach, pendingHandoffOf } from "./lib/pending-handoff";
 import { queueHostTurn } from "./lib/send-turn";
-import { canResumeFork, sessionOfThread } from "./lib/sessions";
+import { resumableFork, sessionOfThread } from "./lib/sessions";
 import { forkStartLapsed, hasUndecidedFork } from "./lib/undecided-fork";
 import { FORK_CLAIM_TTL_MS } from "./lib/constants";
 import { settleForkFallback } from "./lib/fork-fallback";
@@ -158,7 +158,8 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
     // A fork whose start failed before its agent opened ended still waiting on the agent's report: the chat holds none of the copied
     // history in any session, so this message opens a fresh one that carries it (`reopenFailedFork`). That waits for the turn guards
     // below, so a send answered `turn_running` or `rate_limited` queues no start and settles nothing.
-    const reopens = canResumeFork(session);
+    // A fork whose computer was removed is not resumable and is refused below as ended.
+    const reopens = await resumableFork(ctx, session);
 
     if (!session || (session.status === "ended" && !reopens)) {
         return { outcome: "session_ended" as const };

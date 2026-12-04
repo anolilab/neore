@@ -6,6 +6,7 @@ import { isDeviceOnline } from "../../devices/lib/state";
 import { patchRow } from "../../lib/patch";
 import { writableProject } from "../../projects/functions";
 import { settleForkFallback } from "./fork-fallback";
+import { forkDeviceOf, forkDeviceUsable } from "./sessions";
 import { offerOf, webSessionId } from "./start";
 import { openHostSession } from "./start-session";
 
@@ -33,10 +34,12 @@ export const reopenFailedFork = async (
     const { userId } = session;
 
     // From the primary, as a start reads them: the pairing and the scope decide the start, and a replica can show them as they were.
-    const device = await ctx.db.devices.findFirst({ consistency: "primary", where: { _id: session.deviceId, userId } });
+    const device = await forkDeviceOf(ctx, session);
+
     const offer = offerOf(device, session.agentKey, session.folderId);
 
-    if (!device?.encryptedSecret || !offer || thread.deletingAt !== undefined) {
+    // `forkDeviceUsable` is the check `canResumeFork` makes, so a send the web was not offered is refused here as it is there.
+    if (!device || !offer || !forkDeviceUsable(session, device) || thread.deletingAt !== undefined) {
         return { outcome: "session_ended" };
     }
 
