@@ -432,81 +432,78 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
         );
 
         // ---- Undo / Redo ----
+
+        /**
+         * Puts a history entry back on the canvas. One reload runs at a time: a second request while it is under way is ignored, as the
+         * flag and the fallback snapshot of the unmount save belong to the reload that set them. A reload that fails leaves the canvas as it
+         * was (Fabric clears it only once every object is built), so the gate opens again and an edit still pending goes on to be saved.
+         */
+        const reloadFromHistory = useCallback(
+            async (pick: (canvas: Canvas) => string | undefined) => {
+                const canvas = fabricRef.current;
+
+                if (!canvas || !loadedRef.current) {
+                    return;
+                }
+
+                const serialized = pick(canvas);
+
+                if (!serialized) {
+                    return;
+                }
+
+                historyRef.current.setIgnore(true);
+                reloadSnapshotRef.current = unsavedEditRef.current ? snapshotCanvas(canvas) : null;
+                loadedRef.current = false;
+
+                let failed = false;
+
+                try {
+                    await canvas.loadFromJSON(JSON.parse(serialized) as TOptions<Canvas>);
+                } catch {
+                    failed = true;
+                }
+
+                // The editor was unmounted meanwhile: the canvas is gone, and the cleanup has saved what there was to save.
+                if (fabricRef.current !== canvas) {
+                    return;
+                }
+
+                loadedRef.current = true;
+                reloadSnapshotRef.current = null;
+                historyRef.current.setIgnore(false);
+
+                if (!failed) {
+                    canvas.renderAll();
+                    unsavedEditRef.current = true;
+                    setCanUndo(historyRef.current.canUndo);
+                    setCanRedo(historyRef.current.canRedo);
+                }
+
+                if (unsavedEditRef.current) {
+                    scheduleSave();
+                }
+            },
+            [scheduleSave],
+        );
+
         const handleUndo = useCallback(async () => {
-            const canvas = fabricRef.current;
+            await reloadFromHistory((canvas) => {
+                // Save current state to redo stack
+                historyRef.current.pushToRedo(JSON.stringify(canvas.toJSON()));
 
-            if (!canvas) {
-                return;
-            }
-
-            // Save current state to redo stack
-            const current = JSON.stringify(canvas.toJSON());
-
-            historyRef.current.pushToRedo(current);
-
-            const prev = historyRef.current.undo();
-
-            if (!prev) {
-                return;
-            }
-
-            historyRef.current.setIgnore(true);
-            reloadSnapshotRef.current = unsavedEditRef.current ? snapshotCanvas(canvas) : null;
-            loadedRef.current = false;
-            await canvas.loadFromJSON(JSON.parse(prev) as TOptions<Canvas>);
-
-            // The editor was unmounted meanwhile: the canvas is gone, and the cleanup has saved what there was to save.
-            if (fabricRef.current !== canvas) {
-                return;
-            }
-
-            canvas.renderAll();
-            loadedRef.current = true;
-            reloadSnapshotRef.current = null;
-            unsavedEditRef.current = true;
-            historyRef.current.setIgnore(false);
-            setCanUndo(historyRef.current.canUndo);
-            setCanRedo(historyRef.current.canRedo);
-            scheduleSave();
-        }, [scheduleSave]);
+                return historyRef.current.undo() ?? undefined;
+            });
+        }, [reloadFromHistory]);
 
         const handleRedo = useCallback(async () => {
-            const canvas = fabricRef.current;
+            await reloadFromHistory((canvas) => {
+                // Save current state to undo stack
+                historyRef.current.push(JSON.stringify(canvas.toJSON()));
 
-            if (!canvas) {
-                return;
-            }
-
-            // Save current state to undo stack
-            const current = JSON.stringify(canvas.toJSON());
-
-            historyRef.current.push(current);
-
-            const next = historyRef.current.redo();
-
-            if (!next) {
-                return;
-            }
-
-            historyRef.current.setIgnore(true);
-            reloadSnapshotRef.current = unsavedEditRef.current ? snapshotCanvas(canvas) : null;
-            loadedRef.current = false;
-            await canvas.loadFromJSON(JSON.parse(next) as TOptions<Canvas>);
-
-            // The editor was unmounted meanwhile: the canvas is gone, and the cleanup has saved what there was to save.
-            if (fabricRef.current !== canvas) {
-                return;
-            }
-
-            canvas.renderAll();
-            loadedRef.current = true;
-            reloadSnapshotRef.current = null;
-            unsavedEditRef.current = true;
-            historyRef.current.setIgnore(false);
-            setCanUndo(historyRef.current.canUndo);
-            setCanRedo(historyRef.current.canRedo);
-            scheduleSave();
-        }, [scheduleSave]);
+                return historyRef.current.redo() ?? undefined;
+            });
+        }, [reloadFromHistory]);
 
         // ---- Delete selected ----
         const handleDeleteSelected = useCallback(() => {

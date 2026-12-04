@@ -17,6 +17,8 @@ const fake = vi.hoisted(() => {
         failExport: false,
         json: { objects: [], version: "test" } as Record<string, unknown>,
         listeners: {} as Record<string, Listener[] | undefined>,
+        loadCalls: 0,
+        loadFailed: undefined as ((error: Error) => void) | undefined,
         loadFinished: undefined as (() => void) | undefined,
     };
 });
@@ -51,10 +53,14 @@ vi.mock("fabric", () => {
             add: vi.fn(),
             dispose: vi.fn(),
             getObjects: () => [],
-            loadFromJSON: () =>
-                new Promise<void>((resolve) => {
+            loadFromJSON: () => {
+                fake.loadCalls += 1;
+
+                return new Promise<void>((resolve, reject) => {
                     fake.loadFinished = resolve;
-                }),
+                    fake.loadFailed = reject;
+                });
+            },
             on: (event: string, listener: Listener) => {
                 fake.listeners[event] = [...(fake.listeners[event] ?? []), listener];
             },
@@ -80,6 +86,12 @@ const emit = (event: string) => {
     for (const listener of listeners) {
         listener();
     }
+};
+
+const clickUndo = (container: HTMLElement) => {
+    act(() => {
+        container.querySelector<HTMLButtonElement>('button[aria-label="Undo"]')?.click();
+    });
 };
 
 const renderEditor = (onSave: (json: Record<string, unknown>, preview: string) => void) => {
@@ -116,6 +128,8 @@ beforeEach(() => {
     fake.failExport = false;
     fake.json = { objects: [], version: "test" };
     fake.listeners = {};
+    fake.loadCalls = 0;
+    fake.loadFailed = undefined;
     fake.loadFinished = undefined;
 });
 
@@ -231,5 +245,66 @@ describe("FabricCanvasEditor unmount", () => {
 
         expect(() => unmount()).not.toThrow();
         expect(onSave).not.toHaveBeenCalled();
+    });
+
+    it("keeps saving after an undo whose reload failed", async () => {
+        const onSave = vi.fn();
+        const { container, unmount } = renderEditor(onSave);
+
+        await settle(true);
+        act(() => emit("object:modified"));
+        act(() => {
+            vi.advanceTimersByTime(1500);
+        });
+        clickUndo(container);
+        await act(async () => {
+            fake.loadFailed?.(new Error("bad json"));
+        });
+        act(() => emit("object:modified"));
+        act(() => {
+            vi.advanceTimersByTime(1500);
+        });
+
+        expect(onSave).toHaveBeenCalledTimes(2);
+
+        unmount();
+
+        expect(onSave).toHaveBeenCalledTimes(2);
+    });
+
+    it("saves an edit that was pending before an undo whose reload failed, with no new edit", async () => {
+        const onSave = vi.fn();
+        const { container } = renderEditor(onSave);
+
+        await settle(true);
+        act(() => emit("object:modified"));
+        clickUndo(container);
+        await act(async () => {
+            fake.loadFailed?.(new Error("bad json"));
+        });
+        act(() => {
+            vi.advanceTimersByTime(1500);
+        });
+
+        expect(onSave).toHaveBeenCalledTimes(1);
+    });
+
+    it("ignores a second undo while the first reload is under way", async () => {
+        const onSave = vi.fn();
+        const { container, unmount } = renderEditor(onSave);
+
+        await settle(true);
+        fake.json = { objects: [{ type: "rect" }], version: "edited" };
+        act(() => emit("object:modified"));
+        clickUndo(container);
+        clickUndo(container);
+
+        expect(fake.loadCalls).toBe(2);
+
+        fake.json = { objects: [], version: "half-loaded" };
+        unmount();
+
+        expect(onSave).toHaveBeenCalledTimes(1);
+        expect(onSave).toHaveBeenCalledWith({ objects: [{ type: "rect" }], version: "edited" }, "data:image/png;base64,PREVIEW");
     });
 });
