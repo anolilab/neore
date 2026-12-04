@@ -50,6 +50,11 @@ msgstr "...and {0} more"
 msgid "\"{0}\" has variables that need values."
 msgstr "\"{0}\" has variables that need values."
 
+#. placeholder {0}: procedure.title
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:105
+msgid "“{0}” will be deleted for good."
+msgstr "“{0}” will be deleted for good."
+
 #. placeholder {0}: task.title
 #: src/features/tasks/components/tasks-page.tsx:124
 msgid "\"{0}\" will start once its dependencies are done"
@@ -142,7 +147,7 @@ msgstr "(deleted task)"
 msgid "(did not fit in one read: import it on its own)"
 msgstr "(did not fit in one read: import it on its own)"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:388
+#: src/features/settings/components/chat/bot-tool-selection.tsx:390
 msgid "(disconnected)"
 msgstr "(disconnected)"
 
@@ -2027,11 +2032,15 @@ msgstr "A {requestNoun} title is at most {0} characters."
 msgid "A background run never stops to wait for you. Questions to you are dropped from it, so it finishes on its own or fails."
 msgstr "A background run never stops to wait for you. Questions to you are dropped from it, so it finishes on its own or fails."
 
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:145
+msgid "A bot"
+msgstr "A bot"
+
 #: src/features/settings/components/chat/bot-skills-dialog.tsx:132
 msgid "A bot can list at most {MAX_ENABLED_SKILLS} skills here."
 msgstr "A bot can list at most {MAX_ENABLED_SKILLS} skills here."
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:517
+#: src/features/settings/components/chat/bot-tool-selection.tsx:519
 msgid "A built-in tool by its name, a server's tool as server:tool, or a whole server as server:*."
 msgstr "A built-in tool by its name, a server's tool as server:tool, or a whole server as server:*."
 
@@ -2144,7 +2153,7 @@ msgstr "A key is saved. Leave blank to keep it."
 msgid "A key is saved. Leave blank to keep it. Changing the endpoint, region or access key id requires entering it again."
 msgstr "A key is saved. Leave blank to keep it. Changing the endpoint, region or access key id requires entering it again."
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:369
+#: src/features/settings/components/chat/bot-tool-selection.tsx:371
 msgid "A listed built-in tool no longer exists. Remove it before saving."
 msgstr "A listed built-in tool no longer exists. Remove it before saving."
 
@@ -2232,6 +2241,10 @@ msgstr "A passcode keeps this chat closed to anyone using a browser you are alre
 #: src/features/workflow/components/nodes/text-node.tsx:223
 msgid "A placeholder or @mention outside quotes is read as null here, so this error may come from it until a run fills it in"
 msgstr "A placeholder or @mention outside quotes is read as null here, so this error may come from it until a run fills it in"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:147
+msgid "A project"
+msgstr "A project"
 
 #: src/features/projects/components/project-repositories.tsx:186
 msgid "A project can list at most {MAX_REPOSITORIES} repositories."
@@ -2413,7 +2426,7 @@ msgstr "about {0} (opens in a new tab)"
 msgid "about me"
 msgstr "about me"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:224
+#: src/features/settings/components/personalization/personalization-settings.tsx:225
 #: src/features/settings/lib/settings-keywords.ts:105
 #: src/features/settings/lib/settings-keywords.ts:106
 #: src/features/settings/lib/settings-keywords.ts:107
@@ -2614,7 +2627,7 @@ msgstr "Activity per month"
 
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx:225
 #: src/features/projects/components/project-repositories.tsx:419
-#: src/features/settings/components/chat/bot-tool-selection.tsx:359
+#: src/features/settings/components/chat/bot-tool-selection.tsx:361
 #: src/features/settings/components/chat/mcp/server-catalog.tsx:102
 #: src/features/workflow/components/gallery/publish-dialog.tsx:227
 msgid "Add"
@@ -3259,6 +3272,10 @@ msgstr "Afrikaans (South Africa)"
 msgid "After"
 msgstr "After"
 
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:314
+msgid "After a long or corrected chat, the assistant keeps the steps as a procedure and offers it later. Your saved procedures stay when you turn this off."
+msgstr "After a long or corrected chat, the assistant keeps the steps as a procedure and offers it later. Your saved procedures stay when you turn this off."
+
 #: src/features/marketing/use-cases/use-case-data.ts:119
 msgid "After a reply, a fast check decides whether the exchange could hold a fact about you. Most turns, like a thank you, are skipped."
 msgstr "After a reply, a fast check decides whether the exchange could hold a fact about you. Most turns, like a thank you, are skipped."
@@ -3758,7 +3775,7 @@ msgstr "All shards measured."
 msgid "All tasks"
 msgstr "All tasks"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:476
+#: src/features/settings/components/chat/bot-tool-selection.tsx:478
 msgid "All tools"
 msgstr "All tools"
 
@@ -3830,7 +3847,7 @@ msgstr "Allowed Providers"
 msgid "Allowed Regions"
 msgstr "Allowed Regions"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:519
+#: src/features/settings/components/chat/bot-tool-selection.tsx:521
 msgid "Allowed tools"
 msgstr "Allowed tools"
 
@@ -3970,7 +3987,7 @@ msgstr "An error occurred while loading the {routeName} page."
 msgid "An event cannot end before it starts."
 msgstr "An event cannot end before it starts."
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:532
+#: src/features/settings/components/chat/bot-tool-selection.tsx:534
 msgid "An excluded server was removed or its address changed. Until you remove it here, the bot gets none of your own servers' tools."
 msgstr "An excluded server was removed or its address changed. Until you remove it here, the bot gets none of your own servers' tools."
 
@@ -4011,7 +4028,7 @@ msgstr "analytical"
 msgid "Analytical (deep structure)"
 msgstr "Analytical (deep structure)"
 
-#: src/features/settings/lib/settings-keywords.ts:135
+#: src/features/settings/lib/settings-keywords.ts:136
 msgid "analytics"
 msgstr "analytics"
 
@@ -4339,8 +4356,8 @@ msgstr "Apply Style"
 msgid "Applying..."
 msgstr "Applying..."
 
-#: src/features/settings/lib/settings-keywords.ts:120
 #: src/features/settings/lib/settings-keywords.ts:121
+#: src/features/settings/lib/settings-keywords.ts:122
 msgid "approval"
 msgstr "approval"
 
@@ -4465,6 +4482,7 @@ msgid "archive"
 msgstr "archive"
 
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx:377
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:86
 #: src/features/sub-agents/components/worker-list.tsx:175
 msgid "Archive"
 msgstr "Archive"
@@ -4520,6 +4538,10 @@ msgstr "Archived chats stay searchable, and you can restore them from the archiv
 #: src/features/admin/components/admin-shard-footprint-row.tsx:142
 msgid "Archived for at least"
 msgstr "Archived for at least"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:354
+msgid "Archived procedures"
+msgstr "Archived procedures"
 
 #: src/components/command-palette.tsx:799
 msgid "Archived Threads"
@@ -4660,7 +4682,7 @@ msgstr "Artists who want Krea's aesthetic quality in an open-source, accessible 
 msgid "Asc"
 msgstr "Asc"
 
-#: src/features/settings/lib/settings-keywords.ts:120
+#: src/features/settings/lib/settings-keywords.ts:121
 msgid "ask"
 msgstr "ask"
 
@@ -4902,7 +4924,7 @@ msgstr "Authentication"
 msgid "Authentication Required"
 msgstr "Authentication Required"
 
-#: src/features/settings/lib/settings-keywords.ts:120
+#: src/features/settings/lib/settings-keywords.ts:121
 msgid "auto"
 msgstr "auto"
 
@@ -5183,7 +5205,7 @@ msgstr "Background Color (optional)"
 msgid "Background Removal"
 msgstr "Background Removal"
 
-#: src/features/settings/lib/settings-keywords.ts:132
+#: src/features/settings/lib/settings-keywords.ts:133
 msgid "backup"
 msgstr "backup"
 
@@ -5653,6 +5675,11 @@ msgstr "Bosnian"
 msgid "Bosnian (Bosnia)"
 msgstr "Bosnian (Bosnia)"
 
+#. placeholder {0}: botNames.get(scope.id) ?? t`A bot`
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:145
+msgid "Bot · {0}"
+msgstr "Bot · {0}"
+
 #: src/features/settings/components/chat/bots-settings.tsx:250
 msgid "Bot created"
 msgstr "Bot created"
@@ -5769,6 +5796,7 @@ msgstr "Brief description of this prompt"
 msgid "Brightness"
 msgstr "Brightness"
 
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:78
 #: src/features/settings/components/personalization/retired-memories.tsx:105
 msgid "Bring back"
 msgstr "Bring back"
@@ -5902,7 +5930,7 @@ msgid "Budget alert deleted"
 msgstr "Budget alert deleted"
 
 #: src/features/settings/components/chat/usage-settings.tsx:414
-#: src/features/settings/lib/settings-keywords.ts:127
+#: src/features/settings/lib/settings-keywords.ts:128
 msgid "Budget Alerts"
 msgstr "Budget Alerts"
 
@@ -5952,7 +5980,7 @@ msgstr "Built-in reasoning before generating"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx:369
 #: src/features/settings/components/chat/tool-permissions-settings.tsx:370
-#: src/features/settings/lib/settings-keywords.ts:120
+#: src/features/settings/lib/settings-keywords.ts:121
 msgid "Built-in tools"
 msgstr "Built-in tools"
 
@@ -6263,6 +6291,8 @@ msgstr "Canada"
 #: src/features/settings/components/chat/usage-settings.tsx:573
 #: src/features/settings/components/chat/usage-settings.tsx:581
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx:421
+#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:112
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:108
 #: src/features/settings/components/personalization/memory-item.tsx:368
 #: src/features/settings/components/personalization/memory-settings.tsx:118
 #: src/features/settings/components/privacy/chat-import/data-import.tsx:381
@@ -6406,6 +6436,14 @@ msgstr "Caption"
 #: ../../packages/ui/src/components/canvas-editor/canvas-element-palette.tsx:188
 msgid "Caption text"
 msgstr "Caption text"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:160
+msgid "Capture has stopped here: all {count} procedures are ones you edited. Archive or delete one so new ones can be saved."
+msgstr "Capture has stopped here: all {count} procedures are ones you edited. Archive or delete one so new ones can be saved."
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:326
+msgid "Capture is off; your saved procedures stay."
+msgstr "Capture is off; your saved procedures stay."
 
 #: src/features/chat/thread/composer-input-area.tsx:279
 msgid "Capture screen"
@@ -6742,7 +6780,7 @@ msgstr "Chat with the AI from a Feishu or Lark custom app bot, in direct message
 msgid "Chat, create, <0>and build.</0>"
 msgstr "Chat, create, <0>and build.</0>"
 
-#: src/features/settings/lib/settings-keywords.ts:133
+#: src/features/settings/lib/settings-keywords.ts:134
 msgid "chatgpt"
 msgstr "chatgpt"
 
@@ -7129,7 +7167,7 @@ msgstr "Circulating Supply"
 msgid "city"
 msgstr "city"
 
-#: src/features/settings/lib/settings-keywords.ts:133
+#: src/features/settings/lib/settings-keywords.ts:134
 msgid "claude"
 msgstr "claude"
 
@@ -7359,6 +7397,7 @@ msgstr "Clone or create new…"
 #: src/features/settings/components/chat/custom-providers-settings.tsx:433
 #: src/features/settings/components/chat/mcp/server-form.tsx:167
 #: src/features/settings/components/chat/native-providers-settings.tsx:459
+#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:38
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx:172
 #: src/features/workflow/components/nodes/node-expand-modal.tsx:312
 msgid "Close"
@@ -7509,7 +7548,7 @@ msgstr "Code navigation"
 msgid "Code output"
 msgstr "Code output"
 
-#: src/features/settings/lib/settings-keywords.ts:117
+#: src/features/settings/lib/settings-keywords.ts:118
 msgid "code review"
 msgstr "code review"
 
@@ -8543,7 +8582,7 @@ msgid "Connectors talk to each provider's own MCP server over OAuth 2.0. Your to
 msgstr "Connectors talk to each provider's own MCP server over OAuth 2.0. Your tokens are stored encrypted, the AI asks before using a tool that can change data, and disconnecting revokes access."
 
 #: src/features/settings/components/privacy/consent-preferences.tsx:17
-#: src/features/settings/lib/settings-keywords.ts:135
+#: src/features/settings/lib/settings-keywords.ts:136
 msgid "Consent Preferences"
 msgstr "Consent Preferences"
 
@@ -8878,7 +8917,7 @@ msgstr "Convert to TypeScript"
 msgid "Converting..."
 msgstr "Converting..."
 
-#: src/features/settings/lib/settings-keywords.ts:135
+#: src/features/settings/lib/settings-keywords.ts:136
 msgid "cookies"
 msgstr "cookies"
 
@@ -9082,7 +9121,7 @@ msgid "Cost {display}"
 msgstr "Cost {display}"
 
 #: src/features/settings/components/chat/usage-settings.tsx:312
-#: src/features/settings/lib/settings-keywords.ts:125
+#: src/features/settings/lib/settings-keywords.ts:126
 msgid "Cost by Model"
 msgstr "Cost by Model"
 
@@ -10220,7 +10259,7 @@ msgstr "Currently restricted"
 #: src/features/marketing/components/gateway-landing-page.tsx:792
 #: src/features/marketing/components/landing-page.tsx:1014
 #: src/features/prompts/components/prompt-form-dialog.tsx:408
-#: src/features/settings/components/chat/bot-tool-selection.tsx:480
+#: src/features/settings/components/chat/bot-tool-selection.tsx:482
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx:77
 msgid "Custom"
 msgstr "Custom"
@@ -10254,8 +10293,8 @@ msgstr "custom instructions"
 msgid "Custom instructions"
 msgstr "Custom instructions"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:317
-#: src/features/settings/components/personalization/personalization-settings.tsx:331
+#: src/features/settings/components/personalization/personalization-settings.tsx:318
+#: src/features/settings/components/personalization/personalization-settings.tsx:332
 #: src/features/settings/lib/settings-keywords.ts:111
 msgid "Custom Instructions"
 msgstr "Custom Instructions"
@@ -10393,7 +10432,7 @@ msgid "Daily cost (microdollars)"
 msgstr "Daily cost (microdollars)"
 
 #: src/features/settings/components/chat/usage-settings.tsx:356
-#: src/features/settings/lib/settings-keywords.ts:126
+#: src/features/settings/lib/settings-keywords.ts:127
 msgid "Daily Cost Trend"
 msgstr "Daily Cost Trend"
 
@@ -10448,12 +10487,12 @@ msgid "Data & Analysis"
 msgstr "Data & Analysis"
 
 #: src/features/settings/components/privacy/data-access.tsx:21
-#: src/features/settings/lib/settings-keywords.ts:134
+#: src/features/settings/lib/settings-keywords.ts:135
 msgid "Data Access Summary"
 msgstr "Data Access Summary"
 
 #: src/features/settings/components/privacy/data-export.tsx:99
-#: src/features/settings/lib/settings-keywords.ts:132
+#: src/features/settings/lib/settings-keywords.ts:133
 msgid "Data Export"
 msgstr "Data Export"
 
@@ -10780,7 +10819,7 @@ msgstr "Default voice"
 msgid "Define default values and descriptions for variables used in your prompt. These help others understand what values to provide."
 msgstr "Define default values and descriptions for variables used in your prompt. These help others understand what values to provide."
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:317
+#: src/features/settings/components/personalization/personalization-settings.tsx:318
 msgid "Define how you want the AI to respond. These instructions apply to all conversations."
 msgstr "Define how you want the AI to respond. These instructions apply to all conversations."
 
@@ -10796,7 +10835,7 @@ msgstr "Degrees"
 msgid "Delayed"
 msgstr "Delayed"
 
-#: src/features/settings/lib/settings-keywords.ts:117
+#: src/features/settings/lib/settings-keywords.ts:118
 msgid "delegate"
 msgstr "delegate"
 
@@ -10830,6 +10869,8 @@ msgstr "Delegated {0} work runs on this model."
 #: src/features/settings/components/chat/bots-settings.tsx:628
 #: src/features/settings/components/chat/system-prompt-preset-settings.tsx:335
 #: src/features/settings/components/chat/trigger-settings.tsx:1094
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:91
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:117
 #: src/features/skills/components/skill-list.tsx:311
 #: src/features/tasks/components/goal-list.tsx:51
 #: src/features/tasks/components/task-card.tsx:113
@@ -11090,6 +11131,10 @@ msgstr "Delete this case?"
 #: src/features/vault/components/site-logins.tsx:665
 msgid "Delete this login?"
 msgstr "Delete this login?"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:104
+msgid "Delete this procedure?"
+msgstr "Delete this procedure?"
 
 #: ../../packages/chat-ui/src/threads/thread-item.tsx:118
 #: src/components/command-palette.tsx:728
@@ -11877,7 +11922,7 @@ msgstr "Double-click to rename"
 msgid "down"
 msgstr "down"
 
-#: src/features/settings/lib/settings-keywords.ts:132
+#: src/features/settings/lib/settings-keywords.ts:133
 msgid "download"
 msgstr "download"
 
@@ -12255,7 +12300,7 @@ msgstr "e.g., Make it more concise, require markdown output, add safety rules...
 msgid "e.g., Make it stricter about JSON output, add a code example..."
 msgstr "e.g., Make it stricter about JSON output, add a code example..."
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:292
+#: src/features/settings/components/personalization/personalization-settings.tsx:293
 msgid "e.g., Product Designer, Software Developer"
 msgstr "e.g., Product Designer, Software Developer"
 
@@ -12384,6 +12429,7 @@ msgstr "Edge-guided generation"
 #: src/features/prompts/components/prompt-list-view.tsx:218
 #: src/features/prompts/components/prompts-sidebar-tab.tsx:730
 #: src/features/prompts/components/prompts-sidebar-tab.tsx:869
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:83
 #: src/features/tasks/components/goal-list.tsx:48
 #: src/features/tasks/components/task-card.tsx:110
 #: src/features/workflow/components/version-history.tsx:67
@@ -12492,6 +12538,10 @@ msgstr "Edit or delete the memories listed in settings. Clear all asks for confi
 #: src/features/settings/components/chat/system-prompt-preset-settings.tsx:291
 msgid "Edit preset"
 msgstr "Edit preset"
+
+#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:76
+msgid "Edit procedure"
+msgstr "Edit procedure"
 
 #: src/features/projects/components/project-form-dialog.tsx:243
 msgid "Edit Project"
@@ -13210,7 +13260,7 @@ msgstr "Enter your current password"
 msgid "Enter your current password and choose a new one"
 msgstr "Enter your current password and choose a new one"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:336
+#: src/features/settings/components/personalization/personalization-settings.tsx:337
 msgid "Enter your custom instructions..."
 msgstr "Enter your custom instructions..."
 
@@ -13276,7 +13326,7 @@ msgstr "Enter your new email address below"
 msgid "Enter your new password below"
 msgstr "Enter your new password below"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:265
+#: src/features/settings/components/personalization/personalization-settings.tsx:266
 msgid "Enter your nickname"
 msgstr "Enter your nickname"
 
@@ -13299,7 +13349,7 @@ msgstr "Enter your password to disable two-factor authentication"
 msgid "Enter your password to enable two-factor authentication"
 msgstr "Enter your password to enable two-factor authentication"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:287
+#: src/features/settings/components/personalization/personalization-settings.tsx:288
 msgid "Enter your profession"
 msgstr "Enter your profession"
 
@@ -13307,7 +13357,7 @@ msgstr "Enter your profession"
 msgid "Enter your prompt content here... Use {VARIABLE_PLACEHOLDER} for dynamic content."
 msgstr "Enter your prompt content here... Use {VARIABLE_PLACEHOLDER} for dynamic content."
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:362
+#: src/features/settings/components/personalization/personalization-settings.tsx:363
 msgid "Enter your title instructions..."
 msgstr "Enter your title instructions..."
 
@@ -13705,7 +13755,7 @@ msgstr "Exceptional text rendering inside images"
 msgid "Exceptionally sharp detail and clarity"
 msgstr "Exceptionally sharp detail and clarity"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:529
+#: src/features/settings/components/chat/bot-tool-selection.tsx:531
 msgid "Excluded tools"
 msgstr "Excluded tools"
 
@@ -14181,6 +14231,10 @@ msgstr "Failed to apply preset"
 msgid "Failed to apply system prompt"
 msgstr "Failed to apply system prompt"
 
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:270
+msgid "Failed to archive procedure"
+msgstr "Failed to archive procedure"
+
 #: src/features/sub-agents/components/worker-list.tsx:93
 msgid "Failed to archive the worker"
 msgstr "Failed to archive the worker"
@@ -14202,6 +14256,10 @@ msgstr "Failed to attach file"
 #: src/features/admin/components/ban-user-dialog.tsx:67
 msgid "Failed to ban user"
 msgstr "Failed to ban user"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:271
+msgid "Failed to bring back procedure"
+msgstr "Failed to bring back procedure"
 
 #: src/features/settings/components/privacy/data-export.tsx:81
 msgid "Failed to cancel export"
@@ -14328,6 +14386,10 @@ msgstr "Failed to delete passkey"
 #: src/features/settings/components/chat/system-prompt-preset-settings.tsx:125
 msgid "Failed to delete preset"
 msgstr "Failed to delete preset"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:272
+msgid "Failed to delete procedure"
+msgstr "Failed to delete procedure"
 
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx:696
 msgid "Failed to delete project"
@@ -14691,6 +14753,10 @@ msgstr "Failed to save messenger key"
 msgid "Failed to save preset"
 msgstr "Failed to save preset"
 
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:273
+msgid "Failed to save procedure"
+msgstr "Failed to save procedure"
+
 #: src/features/prompts/components/prompt-list.tsx:227
 #: src/features/prompts/components/prompts-sidebar-tab.tsx:496
 msgid "Failed to save prompt"
@@ -14709,8 +14775,8 @@ msgstr "Failed to save rating"
 #: src/features/settings/components/chat/chat-action-confirm-settings.tsx:61
 #: src/features/settings/components/chat/chat-lifecycle-settings.tsx:43
 #: src/features/settings/components/chat/chat-lifecycle-settings.tsx:139
-#: src/features/settings/components/personalization/personalization-settings.tsx:117
-#: src/features/settings/components/personalization/personalization-settings.tsx:201
+#: src/features/settings/components/personalization/personalization-settings.tsx:118
+#: src/features/settings/components/personalization/personalization-settings.tsx:202
 msgid "Failed to save settings"
 msgstr "Failed to save settings"
 
@@ -14880,6 +14946,7 @@ msgstr "Failed to update pull request settings"
 msgid "Failed to update reply tools"
 msgstr "Failed to update reply tools"
 
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:288
 #: src/features/settings/components/personalization/memory-settings.tsx:328
 #: src/features/settings/components/personalization/schedule-ideas-switch.tsx:41
 msgid "Failed to update setting"
@@ -15895,11 +15962,11 @@ msgstr "For detailed information including conversations and messages, please us
 msgid "For each message from you, the chat decides who answers. A routed or mentioned turn has at most three speakers."
 msgstr "For each message from you, the chat decides who answers. A routed or mentioned turn has at most three speakers."
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:325
+#: src/features/settings/components/personalization/personalization-settings.tsx:326
 msgid "For example: \"Focus on Python best practices\", \"Maintain a professional tone\", or \"Always cite sources for key conclusions\"."
 msgstr "For example: \"Focus on Python best practices\", \"Maintain a professional tone\", or \"Always cite sources for key conclusions\"."
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:350
+#: src/features/settings/components/personalization/personalization-settings.tsx:351
 msgid "For example: \"Keep titles under four words\", \"Write titles in German\", or \"Start with a verb\"."
 msgstr "For example: \"Keep titles under four words\", \"Write titles in German\", or \"Start with a verb\"."
 
@@ -16387,8 +16454,8 @@ msgstr "Gateway sections"
 msgid "Gaussian Blur"
 msgstr "Gaussian Blur"
 
-#: src/features/settings/lib/settings-keywords.ts:132
-#: src/features/settings/lib/settings-keywords.ts:134
+#: src/features/settings/lib/settings-keywords.ts:133
+#: src/features/settings/lib/settings-keywords.ts:135
 msgid "gdpr"
 msgstr "gdpr"
 
@@ -16396,7 +16463,7 @@ msgstr "gdpr"
 msgid "GDPR Requests:"
 msgstr "GDPR Requests:"
 
-#: src/features/settings/lib/settings-keywords.ts:133
+#: src/features/settings/lib/settings-keywords.ts:134
 msgid "gemini"
 msgstr "gemini"
 
@@ -17475,7 +17542,7 @@ msgstr "Help me write a professional email to introduce myself to a new team."
 msgid "Help me write a professional email to my manager"
 msgstr "Help me write a professional email to my manager"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:223
+#: src/features/settings/components/personalization/personalization-settings.tsx:224
 msgid "Help the AI understand you better by sharing some information about yourself. This information is used to personalize responses across all tasks."
 msgstr "Help the AI understand you better by sharing some information about yourself. This information is used to personalize responses across all tasks."
 
@@ -17877,7 +17944,7 @@ msgstr "How long temporary chats are kept before being automatically deleted. De
 msgid "How often the agent retries with the verifier's feedback before asking you to review."
 msgstr "How often the agent retries with the verifier's feedback before asking you to review."
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:352
+#: src/features/settings/components/personalization/personalization-settings.tsx:353
 #: src/features/settings/lib/settings-keywords.ts:113
 msgid "How should titles be written?"
 msgstr "How should titles be written?"
@@ -17891,11 +17958,11 @@ msgid "How to merge"
 msgstr "How to merge"
 
 #: src/features/settings/components/chat/trigger-settings.tsx:1056
-#: src/features/settings/lib/settings-keywords.ts:123
+#: src/features/settings/lib/settings-keywords.ts:124
 msgid "How Triggers Work"
 msgstr "How Triggers Work"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:327
+#: src/features/settings/components/personalization/personalization-settings.tsx:328
 #: src/features/settings/lib/settings-keywords.ts:110
 msgid "How would you like the AI to respond?"
 msgstr "How would you like the AI to respond?"
@@ -18332,7 +18399,7 @@ msgid "Import complete!"
 msgstr "Import complete!"
 
 #: src/features/settings/components/privacy/chat-import/data-import.tsx:333
-#: src/features/settings/lib/settings-keywords.ts:133
+#: src/features/settings/lib/settings-keywords.ts:134
 msgid "Import Conversations"
 msgstr "Import Conversations"
 
@@ -18846,7 +18913,7 @@ msgstr "instruct"
 msgid "Instruction files"
 msgstr "Instruction files"
 
-#: src/features/settings/lib/settings-keywords.ts:118
+#: src/features/settings/lib/settings-keywords.ts:119
 msgid "instructions"
 msgstr "instructions"
 
@@ -18939,7 +19006,7 @@ msgstr "Interrupted replies will stop"
 msgid "Intimate, street photography"
 msgstr "Intimate, street photography"
 
-#: src/features/settings/lib/settings-keywords.ts:115
+#: src/features/settings/lib/settings-keywords.ts:116
 msgid "intro"
 msgstr "intro"
 
@@ -19632,7 +19699,7 @@ msgid "Language & Localization"
 msgstr "Language & Localization"
 
 #. placeholder {0}: userSettings.language
-#: src/features/settings/components/personalization/personalization-settings.tsx:247
+#: src/features/settings/components/personalization/personalization-settings.tsx:248
 msgid "Language: {0}"
 msgstr "Language: {0}"
 
@@ -19762,6 +19829,11 @@ msgstr "Last triggered: {lastTriggeredAt}"
 #: src/features/pages/components/public-page-view.tsx:56
 msgid "Last updated <0>{0}</0>"
 msgstr "Last updated <0>{0}</0>"
+
+#. placeholder {0}: i18n.date(new Date(procedure.lastUsedAt), { dateStyle: "medium" })
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:97
+msgid "Last used {0}"
+msgstr "Last used {0}"
 
 #: src/features/auth/components/settings/api-key/api-key-cell.tsx:54
 msgid "Last used {date}"
@@ -19951,6 +20023,10 @@ msgstr "Learn More"
 msgid "Learn more about MCP"
 msgstr "Learn more about MCP"
 
+#: src/features/settings/lib/settings-keywords.ts:115
+msgid "learned"
+msgstr "learned"
+
 #. placeholder {0}: memory.botName
 #: src/features/settings/components/personalization/retired-memories.tsx:86
 msgid "Learned by {0}"
@@ -19975,6 +20051,24 @@ msgstr "Learned by the shared chat's bot · {learnedOn}"
 #: src/features/settings/components/personalization/memory-item.tsx:90
 msgid "Learned in chat · {learnedOn}"
 msgstr "Learned in chat · {learnedOn}"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:299
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:333
+#: src/features/settings/lib/settings-keywords.ts:115
+msgid "Learned procedures"
+msgstr "Learned procedures"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:194
+msgid "Learned procedures could not be loaded."
+msgstr "Learned procedures could not be loaded."
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:282
+msgid "Learned procedures disabled"
+msgstr "Learned procedures disabled"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:282
+msgid "Learned procedures enabled"
+msgstr "Learned procedures enabled"
 
 #: src/features/chat/tags/thread-categories.ts:15
 msgid "Learning"
@@ -20043,7 +20137,7 @@ msgstr "Left to Right (LTR)"
 msgid "Left: this version. Right: the page now."
 msgstr "Left: this version. Right: the page now."
 
-#: src/features/settings/lib/settings-keywords.ts:136
+#: src/features/settings/lib/settings-keywords.ts:137
 msgid "legal"
 msgstr "legal"
 
@@ -20517,6 +20611,10 @@ msgstr "Loading image editor…"
 msgid "Loading images"
 msgstr "Loading images"
 
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:187
+msgid "Loading learned procedures…"
+msgstr "Loading learned procedures…"
+
 #: src/features/settings/connectors/messenger/messenger-page.tsx:102
 msgid "Loading messenger connections..."
 msgstr "Loading messenger connections..."
@@ -20696,7 +20794,7 @@ msgstr "Loading your overview…"
 msgid "Loading your projects…"
 msgstr "Loading your projects…"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:488
+#: src/features/settings/components/chat/bot-tool-selection.tsx:490
 msgid "Loading your servers, connectors and computers…"
 msgstr "Loading your servers, connectors and computers…"
 
@@ -20773,7 +20871,7 @@ msgid "Location updated"
 msgstr "Location updated"
 
 #. placeholder {0}: userSettings.location
-#: src/features/settings/components/personalization/personalization-settings.tsx:248
+#: src/features/settings/components/personalization/personalization-settings.tsx:249
 msgid "Location: {0}"
 msgstr "Location: {0}"
 
@@ -20797,6 +20895,10 @@ msgstr "Lock now"
 #: src/features/chat/lock/thread-lock-dialog.tsx:152
 msgid "Lock this chat"
 msgstr "Lock this chat"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:70
+msgid "Locked"
+msgstr "Locked"
 
 #: src/features/chat/header/chat-header.tsx:42
 #: src/features/chat/thread-list/thread-node.tsx:295
@@ -21478,7 +21580,7 @@ msgstr "MCP Servers"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx:386
 #: src/features/settings/components/chat/tool-permissions-settings.tsx:387
-#: src/features/settings/lib/settings-keywords.ts:121
+#: src/features/settings/lib/settings-keywords.ts:122
 msgid "MCP tools"
 msgstr "MCP tools"
 
@@ -21882,7 +21984,7 @@ msgid "Messenger Bots"
 msgstr "Messenger Bots"
 
 #: src/features/settings/connectors/messenger/messenger-page.tsx:99
-#: src/features/settings/lib/settings-keywords.ts:130
+#: src/features/settings/lib/settings-keywords.ts:131
 msgid "Messenger Integration"
 msgstr "Messenger Integration"
 
@@ -21938,7 +22040,7 @@ msgstr "Microphone access denied. Please allow microphone access in your browser
 msgid "Microsoft App ID of your Azure Bot"
 msgstr "Microsoft App ID of your Azure Bot"
 
-#: src/features/settings/lib/settings-keywords.ts:133
+#: src/features/settings/lib/settings-keywords.ts:134
 msgid "migrate"
 msgstr "migrate"
 
@@ -22222,7 +22324,7 @@ msgstr "Model filter"
 msgid "Model info"
 msgstr "Model info"
 
-#: src/features/settings/lib/settings-keywords.ts:117
+#: src/features/settings/lib/settings-keywords.ts:118
 msgid "Model per kind of work"
 msgstr "Model per kind of work"
 
@@ -22417,8 +22519,8 @@ msgstr "Moonshot's multimodal Kimi K2.5 on Workers AI"
 msgid "More"
 msgstr "More"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:299
-#: src/features/settings/components/personalization/personalization-settings.tsx:303
+#: src/features/settings/components/personalization/personalization-settings.tsx:300
+#: src/features/settings/components/personalization/personalization-settings.tsx:304
 #: src/features/settings/lib/settings-keywords.ts:107
 msgid "More About You"
 msgstr "More About You"
@@ -22735,7 +22837,7 @@ msgstr "Mute"
 msgid "Mute thread"
 msgstr "Mute thread"
 
-#: src/features/settings/lib/settings-keywords.ts:132
+#: src/features/settings/lib/settings-keywords.ts:133
 msgid "my data"
 msgstr "my data"
 
@@ -23162,7 +23264,7 @@ msgstr "Never covers a tool you set to Ask yourself, built-in tools, device tool
 msgid "Never expires"
 msgstr "Never expires"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:527
+#: src/features/settings/components/chat/bot-tool-selection.tsx:529
 msgid "Never given to the bot, even when allowed above."
 msgstr "Never given to the bot, even when allowed above."
 
@@ -23507,7 +23609,7 @@ msgid "Nicaragua"
 msgstr "Nicaragua"
 
 #: src/features/settings/components/chat/favorite-models-settings.tsx:56
-#: src/features/settings/components/personalization/personalization-settings.tsx:272
+#: src/features/settings/components/personalization/personalization-settings.tsx:273
 #: src/features/settings/lib/settings-keywords.ts:105
 msgid "Nickname"
 msgstr "Nickname"
@@ -23553,6 +23655,10 @@ msgstr "No API keys found. Create one to get started."
 msgid "No API permissions"
 msgstr "No API permissions"
 
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:361
+msgid "No archived procedures."
+msgstr "No archived procedures."
+
 #: ../../packages/ui/src/components/ai-elements/attachments.tsx:255
 msgid "No attachments"
 msgstr "No attachments"
@@ -23574,7 +23680,7 @@ msgstr "No bots yet."
 msgid "No budget alerts configured."
 msgstr "No budget alerts configured."
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:208
+#: src/features/settings/components/chat/bot-tool-selection.tsx:210
 msgid "No built-in tool is named {unknownBuiltIn}."
 msgstr "No built-in tool is named {unknownBuiltIn}."
 
@@ -23815,6 +23921,10 @@ msgstr "No labs are hidden."
 #: src/features/chat/thread/composer-language-selector.tsx:183
 msgid "No languages found"
 msgstr "No languages found"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:330
+msgid "No learned procedures yet."
+msgstr "No learned procedures yet."
 
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts:62
 msgid "No lens selected"
@@ -24077,7 +24187,7 @@ msgstr "No runs yet. Start one to score every case."
 msgid "No sent prompts match \"{searched}\"."
 msgstr "No sent prompts match \"{searched}\"."
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:218
+#: src/features/settings/components/chat/bot-tool-selection.tsx:220
 msgid "No server, connector or computer matches {unknownServer}."
 msgstr "No server, connector or computer matches {unknownServer}."
 
@@ -24619,7 +24729,7 @@ msgstr "Object Prompt"
 msgid "occupation"
 msgstr "occupation"
 
-#: src/features/settings/lib/settings-keywords.ts:120
+#: src/features/settings/lib/settings-keywords.ts:121
 msgid "off"
 msgstr "off"
 
@@ -24772,8 +24882,8 @@ msgstr "On-demand web scraping and data extraction recipes"
 msgid "On-premise option"
 msgstr "On-premise option"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:389
-#: src/features/settings/lib/settings-keywords.ts:115
+#: src/features/settings/components/personalization/personalization-settings.tsx:392
+#: src/features/settings/lib/settings-keywords.ts:116
 msgid "Onboarding"
 msgstr "Onboarding"
 
@@ -24797,7 +24907,7 @@ msgstr "Onboarding progress"
 msgid "Onboarding steps"
 msgstr "Onboarding steps"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:385
+#: src/features/settings/components/personalization/personalization-settings.tsx:388
 msgid "Onboarding will restart on your next visit to chat."
 msgstr "Onboarding will restart on your next visit to chat."
 
@@ -24936,7 +25046,7 @@ msgstr "Only GitHub repositories can be imported from."
 msgid "Only in one run"
 msgstr "Only in one run"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:501
+#: src/features/settings/components/chat/bot-tool-selection.tsx:503
 msgid "Only listed tools"
 msgstr "Only listed tools"
 
@@ -25725,11 +25835,11 @@ msgstr "Optimization style"
 #: src/features/chat/sidebar/thread-sidebar.tsx:197
 #: src/features/prompts/components/prompt-optimize-dialog.tsx:227
 #: src/features/settings/components/chat/system-prompt-preset-settings.tsx:222
-#: src/features/settings/components/personalization/personalization-settings.tsx:322
+#: src/features/settings/components/personalization/personalization-settings.tsx:323
 msgid "Optimize"
 msgstr "Optimize"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:376
+#: src/features/settings/components/personalization/personalization-settings.tsx:377
 msgid "Optimize custom instructions"
 msgstr "Optimize custom instructions"
 
@@ -26669,8 +26779,8 @@ msgstr "Permission mode: {0}"
 msgid "Permission requests from the agent"
 msgstr "Permission requests from the agent"
 
-#: src/features/settings/lib/settings-keywords.ts:120
 #: src/features/settings/lib/settings-keywords.ts:121
+#: src/features/settings/lib/settings-keywords.ts:122
 msgid "permissions"
 msgstr "permissions"
 
@@ -26686,7 +26796,7 @@ msgstr "Persian"
 msgid "Persian (Iran)"
 msgstr "Persian (Iran)"
 
-#: src/features/settings/lib/settings-keywords.ts:118
+#: src/features/settings/lib/settings-keywords.ts:119
 msgid "persona"
 msgstr "persona"
 
@@ -27586,7 +27696,7 @@ msgid "Privacy & Data"
 msgstr "Privacy & Data"
 
 #: src/features/settings/components/privacy/privacy-policy.tsx:16
-#: src/features/settings/lib/settings-keywords.ts:136
+#: src/features/settings/lib/settings-keywords.ts:137
 msgid "Privacy Policy"
 msgstr "Privacy Policy"
 
@@ -27638,6 +27748,30 @@ msgstr "Problems"
 #: src/features/develop/components/pull-request-fixes.tsx:128
 msgid "Problems on {name}: {count}"
 msgstr "Problems on {name}: {count}"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:270
+msgid "Procedure archived"
+msgstr "Procedure archived"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:271
+msgid "Procedure brought back"
+msgstr "Procedure brought back"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:272
+msgid "Procedure deleted"
+msgstr "Procedure deleted"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:273
+msgid "Procedure saved and locked"
+msgstr "Procedure saved and locked"
+
+#: src/features/settings/lib/settings-keywords.ts:115
+msgid "procedures"
+msgstr "procedures"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:359
+msgid "Procedures you archived, or that were archived to make room. Bring one back to use it again."
+msgstr "Procedures you archived, or that were archived to make room. Bring one back to use it again."
 
 #: src/features/workflow/components/prompt-to-workflow-dialog.tsx:29
 msgid "Process a text file with AI to extract key points, then generate an image based on the summary"
@@ -27707,7 +27841,7 @@ msgstr "Production-grade 4K at up to 50 FPS with lip sync and foley"
 msgid "Productivity"
 msgstr "Productivity"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:294
+#: src/features/settings/components/personalization/personalization-settings.tsx:295
 #: src/features/settings/lib/settings-keywords.ts:106
 msgid "Profession"
 msgstr "Profession"
@@ -27785,7 +27919,7 @@ msgstr "Professional-grade editing precision"
 msgid "Professionals who need versatile, high-quality image creation from descriptive text prompts"
 msgstr "Professionals who need versatile, high-quality image creation from descriptive text prompts"
 
-#: src/features/settings/lib/settings-keywords.ts:134
+#: src/features/settings/lib/settings-keywords.ts:135
 msgid "profile"
 msgstr "profile"
 
@@ -27810,6 +27944,11 @@ msgstr "Progress of {toolName}"
 #: src/features/tasks/components/task-form-dialog.tsx:427
 msgid "Project"
 msgstr "Project"
+
+#. placeholder {0}: projectNames.get(scope.id) ?? t`A project`
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:147
+msgid "Project · {0}"
+msgstr "Project · {0}"
 
 #: src/features/chat/thread-list/group-header.tsx:169
 msgid "Project actions"
@@ -27871,7 +28010,7 @@ msgstr "Projects this device is offered in"
 msgid "Promote to Admin"
 msgstr "Promote to Admin"
 
-#: src/features/settings/lib/settings-keywords.ts:118
+#: src/features/settings/lib/settings-keywords.ts:119
 msgid "prompt"
 msgstr "prompt"
 
@@ -29278,7 +29417,7 @@ msgstr "Remove {modelId} from blocked list"
 msgid "Remove {name}"
 msgstr "Remove {name}"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:390
+#: src/features/settings/components/chat/bot-tool-selection.tsx:392
 msgid "Remove {shown}"
 msgstr "Remove {shown}"
 
@@ -29473,7 +29612,7 @@ msgstr "Removed"
 msgid "Removed from favorites"
 msgstr "Removed from favorites"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:245
+#: src/features/settings/components/chat/bot-tool-selection.tsx:247
 msgid "Removed server"
 msgstr "Removed server"
 
@@ -29557,11 +29696,11 @@ msgstr "Replaced by a newer version"
 msgid "Replaced by a newer, conflicting memory"
 msgstr "Replaced by a newer, conflicting memory"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:387
+#: src/features/settings/components/personalization/personalization-settings.tsx:390
 msgid "Replay Onboarding"
 msgstr "Replay Onboarding"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:388
+#: src/features/settings/components/personalization/personalization-settings.tsx:391
 msgid "Replay the welcome tour to review the core features of Neore."
 msgstr "Replay the welcome tour to review the core features of Neore."
 
@@ -30029,7 +30168,7 @@ msgstr "retry"
 #: src/features/onboarding/components/setup-checklist.tsx:296
 #: src/features/settings/components/chat/agent-settings.tsx:213
 #: src/features/settings/components/chat/bot-skills-dialog.tsx:309
-#: src/features/settings/components/chat/bot-tool-selection.tsx:495
+#: src/features/settings/components/chat/bot-tool-selection.tsx:497
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx:485
 #: src/features/tasks/components/task-detail-dialog.tsx:108
 #: src/features/tasks/components/task-suggestions.tsx:194
@@ -30275,7 +30414,7 @@ msgstr "Role Updated"
 msgid "Role Updates"
 msgstr "Role Updates"
 
-#: src/features/settings/lib/settings-keywords.ts:117
+#: src/features/settings/lib/settings-keywords.ts:118
 msgid "roles"
 msgstr "roles"
 
@@ -30682,6 +30821,7 @@ msgstr "Saudi Arabia"
 #: src/features/settings/components/chat/bot-skills-dialog.tsx:332
 #: src/features/settings/components/chat/custom-providers-settings.tsx:633
 #: src/features/settings/components/chat/native-providers-settings.tsx:708
+#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:115
 #: src/features/settings/components/personalization/memory-item.tsx:372
 #: src/features/slides/components/slide-editor-dialog.tsx:118
 #: src/features/workflow/components/canvas/workflow-controls.tsx:401
@@ -30743,6 +30883,10 @@ msgstr "Save failed"
 #: ../../packages/ui/src/components/image-editor.tsx:359
 msgid "Save Image"
 msgstr "Save Image"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:320
+msgid "Save learned procedures"
+msgstr "Save learned procedures"
 
 #: src/features/vault/components/site-logins.tsx:643
 msgid "Save login"
@@ -30838,6 +30982,10 @@ msgstr "Saved on {hostLabel}."
 msgid "Saved to \"{0}\""
 msgstr "Saved to \"{0}\""
 
+#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:77
+msgid "Saving locks this procedure: the assistant won't rewrite it, and it is never archived to make room."
+msgstr "Saving locks this procedure: the assistant won't rewrite it, and it is never archived to make room."
+
 #: src/features/settings/components/chat/bots-settings.tsx:601
 #: src/features/settings/components/chat/bots-settings.tsx:604
 msgid "Saving tools…"
@@ -30867,6 +31015,7 @@ msgstr "Saving..."
 #: src/features/develop/components/pull-request-edit-action.tsx:174
 #: src/features/settings/components/chat/bot-skills-dialog.tsx:332
 #: src/features/settings/components/chat/bot-skills-dialog.tsx:335
+#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:115
 #: src/features/skills/components/skill-builder-dialog.tsx:182
 #: src/features/skills/components/skill-form-dialog.tsx:515
 msgid "Saving…"
@@ -31903,7 +32052,7 @@ msgstr "Server-Sent Events (SSE)"
 msgid "Serverless Postgres database with branching"
 msgstr "Serverless Postgres database with branching"
 
-#: src/features/settings/lib/settings-keywords.ts:121
+#: src/features/settings/lib/settings-keywords.ts:122
 msgid "servers"
 msgstr "servers"
 
@@ -32000,8 +32149,8 @@ msgid "Settings"
 msgstr "Settings"
 
 #: src/features/settings/components/chat/chat-action-confirm-settings.tsx:56
-#: src/features/settings/components/personalization/personalization-settings.tsx:115
-#: src/features/settings/components/personalization/personalization-settings.tsx:197
+#: src/features/settings/components/personalization/personalization-settings.tsx:116
+#: src/features/settings/components/personalization/personalization-settings.tsx:198
 msgid "Settings saved"
 msgstr "Settings saved"
 
@@ -32722,6 +32871,10 @@ msgstr "Skill: {skillName}"
 #: src/features/skills/components/skill-import-dialog.tsx:207
 msgid "SKILL.md"
 msgstr "SKILL.md"
+
+#: src/features/settings/lib/settings-keywords.ts:115
+msgid "skills"
+msgstr "skills"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx:33
 #: src/features/layout/components/sidebar-shortcut.tsx:96
@@ -33785,9 +33938,12 @@ msgid "StepFun's fast and efficient model"
 msgstr "StepFun's fast and efficient model"
 
 #: src/features/settings/lib/settings-keywords.ts:56
+#: src/features/settings/lib/settings-keywords.ts:115
 msgid "steps"
 msgstr "steps"
 
+#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:34
+#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:100
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx:174
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx:178
 msgid "Steps"
@@ -34307,7 +34463,7 @@ msgstr "Styled Result"
 msgid "stylized animation"
 msgstr "stylized animation"
 
-#: src/features/settings/lib/settings-keywords.ts:117
+#: src/features/settings/lib/settings-keywords.ts:118
 msgid "sub-agent"
 msgstr "sub-agent"
 
@@ -34694,7 +34850,7 @@ msgid "System prompt applied"
 msgstr "System prompt applied"
 
 #: src/features/settings/components/chat/system-prompt-preset-settings.tsx:276
-#: src/features/settings/lib/settings-keywords.ts:118
+#: src/features/settings/lib/settings-keywords.ts:119
 msgid "System Prompt Presets"
 msgstr "System Prompt Presets"
 
@@ -35044,7 +35200,7 @@ msgstr "Telephoto"
 msgid "Telephoto, elegant distance"
 msgstr "Telephoto, elegant distance"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:346
+#: src/features/settings/components/personalization/personalization-settings.tsx:347
 msgid "Tell the AI how to word the titles it gives new conversations. This adds to the default title style."
 msgstr "Tell the AI how to word the titles it gives new conversations. This adds to the default title style."
 
@@ -35056,7 +35212,7 @@ msgstr "Tell the assistant exactly what to do. Use {VARIABLE_PLACEHOLDER} for in
 msgid "Tell us about an idea or a problem. You can paste or drop screenshots too."
 msgstr "Tell us about an idea or a problem. You can paste or drop screenshots too."
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:308
+#: src/features/settings/components/personalization/personalization-settings.tsx:309
 msgid "Tell us about yourself..."
 msgstr "Tell us about yourself..."
 
@@ -35121,7 +35277,7 @@ msgstr "Temporary mode enabled"
 msgid "Temporary mode enabled ({0})"
 msgstr "Temporary mode enabled ({0})"
 
-#: src/features/settings/lib/settings-keywords.ts:136
+#: src/features/settings/lib/settings-keywords.ts:137
 msgid "terms"
 msgstr "terms"
 
@@ -35654,11 +35810,15 @@ msgstr "The assistant is asking for a secret"
 msgid "The assistant needs a secret"
 msgstr "The assistant needs a secret"
 
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:298
+msgid "The assistant saves steps it worked out, using only what you typed, and suggests them in later chats. You can view, edit, archive or delete each one."
+msgstr "The assistant saves steps it worked out, using only what you typed, and suggests them in later chats. You can view, edit, archive or delete each one."
+
 #: src/features/settings/components/chat/bots-settings.tsx:629
 msgid "The bot and its computer are removed. Its chats stay, as plain chats."
 msgstr "The bot and its computer are removed. Its chats stay, as plain chats."
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:503
+#: src/features/settings/components/chat/bot-tool-selection.tsx:505
 msgid "The bot gets only the tools you allow. With none allowed, it gets no tools."
 msgstr "The bot gets only the tools you allow. With none allowed, it gets no tools."
 
@@ -35702,11 +35862,11 @@ msgstr "The browser has since moved on from {site}. Mark the check done if you c
 msgid "The builder could not answer. Try again."
 msgstr "The builder could not answer. Try again."
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:207
+#: src/features/settings/components/chat/bot-tool-selection.tsx:209
 msgid "The built-in tools are still loading. Try again in a moment."
 msgstr "The built-in tools are still loading. Try again in a moment."
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:203
+#: src/features/settings/components/chat/bot-tool-selection.tsx:205
 msgid "The built-in tools could not be loaded. Reload the page to add one."
 msgstr "The built-in tools could not be loaded. Reload the page to add one."
 
@@ -37094,7 +37254,7 @@ msgstr "This link is not complete. Ask for the full link."
 msgid "This link is not taking messages right now. Try again later."
 msgstr "This link is not taking messages right now. Try again later."
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:365
+#: src/features/settings/components/chat/bot-tool-selection.tsx:367
 msgid "This list is full: remove a tool before adding another."
 msgstr "This list is full: remove a tool before adding another."
 
@@ -37163,6 +37323,10 @@ msgstr "This model cannot run for you, so the role is not offered to the assista
 #: src/features/chat/thread/composer-effort-shortcuts.tsx:67
 msgid "This model has no reasoning effort"
 msgstr "This model has no reasoning effort"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:315
+msgid "This needs memory, which is off."
+msgstr "This needs memory, which is off."
 
 #: src/features/chat/guest-links/guest-link-panel.tsx:255
 msgid "This note waits in its own chat. Open that chat to send it."
@@ -37566,7 +37730,7 @@ msgstr "Thread summary"
 msgid "thread titles"
 msgstr "thread titles"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:347
+#: src/features/settings/components/personalization/personalization-settings.tsx:348
 #: src/features/settings/lib/settings-keywords.ts:113
 msgid "Thread Titles"
 msgstr "Thread Titles"
@@ -37672,6 +37836,7 @@ msgstr "Timezone updated"
 #: src/features/chat/thread-list/rename-thread-dialog.tsx:148
 #: src/features/develop/components/pull-request-edit-action.tsx:124
 #: src/features/projects/components/project-form-dialog.tsx:254
+#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:81
 #: src/features/slides/components/slide-editor-dialog.tsx:90
 #: src/features/tasks/components/goal-form-dialog.tsx:88
 #: src/features/tasks/components/task-form-dialog.tsx:221
@@ -37860,7 +38025,7 @@ msgstr "Too large to attach: {0}. Reduce the file and attach it again."
 msgid "Too large to preview · Click to download"
 msgstr "Too large to preview · Click to download"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:366
+#: src/features/settings/components/chat/bot-tool-selection.tsx:368
 msgid "Too long to add: the server's address or the tool's name is too long."
 msgstr "Too long to add: the server's address or the tool's name is too long."
 
@@ -37945,7 +38110,7 @@ msgstr "Tool Provider Keys"
 msgid "Tool results of 64 KB or more, in threads idle at least {0} days"
 msgstr "Tool results of 64 KB or more, in threads idle at least {0} days"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:467
+#: src/features/settings/components/chat/bot-tool-selection.tsx:469
 #: src/features/settings/components/chat/bots-settings.tsx:534
 #: src/features/settings/components/chat/custom-providers-settings.tsx:365
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx:134
@@ -38067,7 +38232,7 @@ msgstr "Track every token and dollar."
 msgid "Track your LLM token usage, cost, and set budget alerts"
 msgstr "Track your LLM token usage, cost, and set budget alerts"
 
-#: src/features/settings/lib/settings-keywords.ts:135
+#: src/features/settings/lib/settings-keywords.ts:136
 msgid "tracking"
 msgstr "tracking"
 
@@ -38313,6 +38478,7 @@ msgstr "Try adjusting your search terms."
 #: src/features/projects/components/project-repositories.tsx:291
 #: src/features/projects/components/repo-rule-file-import.tsx:183
 #: src/features/settings/components/chat/default-models-settings.tsx:467
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:196
 #: src/features/settings/components/personalization/memory-file-import.tsx:512
 #: src/features/settings/components/personalization/memory-settings.tsx:237
 #: src/features/settings/components/personalization/memory-settings.tsx:283
@@ -38426,7 +38592,7 @@ msgstr "Turn on memory to import a file."
 msgid "Turns these tools off:"
 msgstr "Turns these tools off:"
 
-#: src/features/settings/lib/settings-keywords.ts:115
+#: src/features/settings/lib/settings-keywords.ts:116
 msgid "tutorial"
 msgstr "tutorial"
 
@@ -39108,7 +39274,7 @@ msgstr "Upgrade to Pro"
 msgid "Upgrade to Pro, monthly"
 msgstr "Upgrade to Pro, monthly"
 
-#: src/features/settings/lib/settings-keywords.ts:133
+#: src/features/settings/lib/settings-keywords.ts:134
 msgid "upload"
 msgstr "upload"
 
@@ -40013,6 +40179,7 @@ msgid "Vietnamese (Vietnam)"
 msgstr "Vietnamese (Vietnam)"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-view-menu.tsx:41
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:74
 msgid "View"
 msgstr "View"
 
@@ -40551,7 +40718,7 @@ msgstr "Webhook URL copied to clipboard"
 msgid "WebP (Smaller)"
 msgstr "WebP (Smaller)"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:346
+#: src/features/settings/components/chat/bot-tool-selection.tsx:348
 msgid "webSearch or server:tool"
 msgstr "webSearch or server:tool"
 
@@ -40617,7 +40784,7 @@ msgstr "Welcome back"
 msgid "Welcome to Neore"
 msgstr "Welcome to Neore"
 
-#: src/features/settings/lib/settings-keywords.ts:115
+#: src/features/settings/lib/settings-keywords.ts:116
 msgid "welcome tour"
 msgstr "welcome tour"
 
@@ -40714,7 +40881,7 @@ msgstr "What should the agent change?"
 msgid "What should the agent do?"
 msgstr "What should the agent do?"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:270
+#: src/features/settings/components/personalization/personalization-settings.tsx:271
 msgid "What should the AI call you?"
 msgstr "What should the AI call you?"
 
@@ -40760,7 +40927,7 @@ msgstr "What to watch"
 msgid "What users sent from the app, newest first"
 msgstr "What users sent from the app, newest first"
 
-#: src/features/settings/lib/settings-keywords.ts:134
+#: src/features/settings/lib/settings-keywords.ts:135
 msgid "what we store"
 msgstr "what we store"
 
@@ -40853,6 +41020,15 @@ msgstr "When to delegate"
 #: src/features/projects/components/project-rule-files.tsx:307
 msgid "When to read it"
 msgstr "When to read it"
+
+#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:90
+msgid "When to use"
+msgstr "When to use"
+
+#. placeholder {0}: procedure.whenToUse
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:96
+msgid "When to use: {0}"
+msgstr "When to use: {0}"
 
 #: src/features/settings/components/chat/sub-agent-open-place-settings.tsx:48
 msgid "Where a sub-agent or side chat opens"
@@ -41594,7 +41770,7 @@ msgstr "Your API key has been created successfully. Make sure to copy it now as 
 msgid "Your Azure OpenAI resource: endpoint, API version and deployment names."
 msgstr "Your Azure OpenAI resource: endpoint, API version and deployment names."
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:297
+#: src/features/settings/components/personalization/personalization-settings.tsx:298
 msgid "Your background, preferences, or location to help the AI understand you better"
 msgstr "Your background, preferences, or location to help the AI understand you better"
 
@@ -41823,6 +41999,10 @@ msgstr "Your organization's projects, summed over every member, for the selected
 msgid "Your overview could not be loaded."
 msgstr "Your overview could not be loaded."
 
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:142
+msgid "Your own"
+msgstr "Your own"
+
 #: src/features/settings/components/chat/api-keys-settings.tsx:57
 msgid "Your own Anthropic key. Required to delegate work to Claude Code."
 msgstr "Your own Anthropic key. Required to delegate work to Claude Code."
@@ -41843,7 +42023,7 @@ msgstr "Your own OpenAI key — used for OpenAI models and required to delegate 
 msgid "Your pages"
 msgstr "Your pages"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:232
+#: src/features/settings/components/personalization/personalization-settings.tsx:233
 msgid "Your personalization"
 msgstr "Your personalization"
 
@@ -41910,15 +42090,15 @@ msgstr "Your saved logins could not be loaded."
 msgid "Your saved MCP servers could not be loaded, so this cannot be saved yet."
 msgstr "Your saved MCP servers could not be loaded, so this cannot be saved yet."
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:217
+#: src/features/settings/components/chat/bot-tool-selection.tsx:219
 msgid "Your servers, connectors and computers are still loading. Try again in a moment."
 msgstr "Your servers, connectors and computers are still loading. Try again in a moment."
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:493
+#: src/features/settings/components/chat/bot-tool-selection.tsx:495
 msgid "Your servers, connectors and computers could not be loaded."
 msgstr "Your servers, connectors and computers could not be loaded."
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:213
+#: src/features/settings/components/chat/bot-tool-selection.tsx:215
 msgid "Your servers, connectors and computers could not be loaded. Retry above to add one by name."
 msgstr "Your servers, connectors and computers could not be loaded. Retry above to add one by name."
 

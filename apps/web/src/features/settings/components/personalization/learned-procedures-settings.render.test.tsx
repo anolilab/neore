@@ -1,0 +1,310 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { LearnedProcedure } from "./learned-procedures-model";
+
+const harness = vi.hoisted(() => {
+    return {
+        archived: [] as unknown[],
+        active: [] as unknown[],
+        bots: [{ _id: "bot-1", name: "Docs helper" }] as unknown[],
+        calls: [] as { args: unknown; name: string }[],
+        failWith: undefined as Error | undefined,
+        refuseEnable: undefined as Error | undefined,
+        settings: { learnedSkillsEnabled: true, memoryEnabled: true } as { learnedSkillsEnabled?: boolean; memoryEnabled?: boolean } | undefined,
+        updates: [] as unknown[],
+    };
+});
+
+const toast = vi.hoisted(() => {
+    return { error: vi.fn(), success: vi.fn() };
+});
+
+vi.mock("sonner", () => {
+    return { toast };
+});
+
+vi.mock("@lingui/react/macro", () => {
+    return {
+        useLingui: () => {
+            return {
+                i18n: { date: (value: Date) => new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" }).format(value) },
+                t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values),
+            };
+        },
+    };
+});
+
+vi.mock("@/features/auth/hooks/use-user-settings", () => {
+    return {
+        useUpdateUserSettings: () => {
+            return {
+                updateLatest: async (build: () => unknown) => {
+                    harness.updates.push(build());
+
+                    if (harness.refuseEnable) {
+                        throw harness.refuseEnable;
+                    }
+                },
+            };
+        },
+        useUserSettings: () => {
+            return { data: harness.settings };
+        },
+    };
+});
+
+vi.mock("@/lib/lunora/crpc", () => {
+    const query = (key: string, read: (args: { status?: string }) => unknown) => {
+        return {
+            queryKey: (args: unknown) => [key, args],
+            queryOptions: (args: { projectId?: string; status?: string }) => {
+                return { queryFn: async () => read(args), queryKey: [key, args] };
+            },
+        };
+    };
+    const mutation = (name: string) => {
+        return {
+            mutationOptions: () => {
+                return {
+                    mutationFn: async (args: unknown) => {
+                        harness.calls.push({ args, name });
+
+                        if (harness.failWith) {
+                            throw harness.failWith;
+                        }
+
+                        return null;
+                    },
+                };
+            },
+        };
+    };
+
+    return {
+        useCRPC: () => {
+            return {
+                bots: { functions: { listBots: query("bots", () => harness.bots) } },
+                projects: {
+                    functions: {
+                        getProject: query("project", (args) => ((args as { projectId?: string }).projectId === "project-1" ? { title: "Website" } : null)),
+                    },
+                },
+                skills: {
+                    learned_functions: {
+                        archiveLearnedSkill: mutation("archive"),
+                        bringBackLearnedSkill: mutation("bringBack"),
+                        deleteLearnedSkill: mutation("delete"),
+                        listLearnedSkills: query("learned", ({ status }) => (status === "active" ? harness.active : harness.archived)),
+                        updateLearnedSkill: mutation("update"),
+                    },
+                },
+            };
+        },
+    };
+});
+
+const { default: LearnedProceduresSettings } = await import("./learned-procedures-settings");
+
+const DAY = 86_400_000;
+const NOW = Date.UTC(2026, 10, 5);
+
+const procedure = (id: string, overrides: Partial<LearnedProcedure> = {}): LearnedProcedure =>
+    ({
+        _id: id,
+        createdAt: NOW - 10 * DAY,
+        lastUsedAt: NOW - DAY,
+        status: "active",
+        steps: `Steps of ${id}`,
+        title: `Procedure ${id}`,
+        updatedAt: NOW - DAY,
+        useCount: 1,
+        whenToUse: `When ${id} applies`,
+        ...overrides,
+    }) as LearnedProcedure;
+
+const renderCard = () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+    return render(
+        <QueryClientProvider client={client}>
+            <LearnedProceduresSettings />
+        </QueryClientProvider>,
+    );
+};
+
+const SAVING_LOCKS = /Saving locks this procedure/;
+const STOPPED = /Capture has stopped here: all 20 procedures/;
+const NEEDS_MEMORY = /This needs memory, which is off/;
+
+/** The list item whose text holds the title: its own buttons are what the row's actions are found by. */
+const rowOf = async (title: string): Promise<HTMLElement> => {
+    await screen.findByText(title);
+
+    return screen.getAllByRole("listitem").find((item) => item.textContent?.includes(title)) as HTMLElement;
+};
+
+describe("LearnedProceduresSettings", () => {
+    beforeEach(() => {
+        // A dialog's scroll area watches its size with a ResizeObserver and reads getAnimations; jsdom has neither.
+        Element.prototype.getAnimations = () => [];
+        vi.stubGlobal(
+            "ResizeObserver",
+            class {
+                disconnect = vi.fn();
+
+                observe = vi.fn();
+
+                unobserve = vi.fn();
+            },
+        );
+        harness.active = [];
+        harness.archived = [];
+        harness.calls = [];
+        harness.failWith = undefined;
+        harness.refuseEnable = undefined;
+        harness.settings = { learnedSkillsEnabled: true, memoryEnabled: true };
+        harness.updates = [];
+        toast.error.mockClear();
+        toast.success.mockClear();
+    });
+
+    it("says there are none yet", async () => {
+        renderCard();
+
+        expect(await screen.findByText("No learned procedures yet.")).toBeTruthy();
+    });
+
+    it("groups rows by scope, names the bot and project, and labels an unreadable one neutrally", async () => {
+        harness.active = [
+            procedure("own"),
+            procedure("bot", { botId: "bot-1" as never }),
+            procedure("project", { projectId: "project-1" as never }),
+            procedure("gone", { botId: "bot-gone" as never }),
+            procedure("lost", { projectId: "project-gone" as never }),
+        ];
+        renderCard();
+
+        await screen.findByText("Procedure own");
+
+        expect(await screen.findByRole("heading", { name: "Bot · Docs helper" })).toBeTruthy();
+        expect(await screen.findByRole("heading", { name: "Project · Website" })).toBeTruthy();
+        expect(screen.getByRole("heading", { name: "Your own" })).toBeTruthy();
+        expect(screen.getByRole("heading", { name: "Bot · A bot" })).toBeTruthy();
+        expect(screen.getByRole("heading", { name: "Project · A project" })).toBeTruthy();
+        expect(screen.getAllByText("Last used Nov 4, 2026")).toHaveLength(5);
+    });
+
+    it("shows a lock badge only on a locked row", async () => {
+        harness.active = [procedure("a", { lockedAt: NOW }), procedure("b")];
+        renderCard();
+
+        expect(within(await rowOf("Procedure a")).getByText("Locked")).toBeTruthy();
+        expect(within(await rowOf("Procedure b")).queryByText("Locked")).toBeNull();
+    });
+
+    it("reads the steps in a view dialog without asking for them again", async () => {
+        harness.active = [procedure("a")];
+        renderCard();
+
+        fireEvent.click(within(await rowOf("Procedure a")).getByRole("button", { name: "View" }));
+
+        expect(await screen.findByText("Steps of a")).toBeTruthy();
+        expect(harness.calls).toEqual([]);
+    });
+
+    it("saves an edit through the mutation and says it locks the row", async () => {
+        harness.active = [procedure("a")];
+        renderCard();
+
+        fireEvent.click(within(await rowOf("Procedure a")).getByRole("button", { name: "Edit" }));
+
+        const dialog = await screen.findByRole("dialog");
+
+        expect(within(dialog).getByText(SAVING_LOCKS)).toBeTruthy();
+
+        const save = within(dialog).getByRole("button", { name: "Save" });
+
+        expect((save as HTMLButtonElement).disabled).toBe(true);
+
+        fireEvent.change(within(dialog).getByLabelText("Title"), { target: { value: "Renamed" } });
+        fireEvent.click(save);
+
+        await waitFor(() =>
+            expect(harness.calls).toEqual([{ args: { id: "a", steps: "Steps of a", title: "Renamed", whenToUse: "When a applies" }, name: "update" }]),
+        );
+        await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Procedure saved and locked"));
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    });
+
+    it("archives a row, and deletes only after a confirmation", async () => {
+        harness.active = [procedure("a")];
+        renderCard();
+
+        const row = await rowOf("Procedure a");
+
+        fireEvent.click(within(row).getByRole("button", { name: "Archive" }));
+        await waitFor(() => expect(harness.calls).toEqual([{ args: { id: "a" }, name: "archive" }]));
+
+        fireEvent.click(within(row).getByRole("button", { name: "Delete" }));
+
+        const confirm = await screen.findByRole("alertdialog");
+
+        expect(harness.calls).toHaveLength(1);
+
+        fireEvent.click(within(confirm).getByRole("button", { name: "Delete" }));
+        await waitFor(() => expect(harness.calls[1]).toEqual({ args: { id: "a" }, name: "delete" }));
+    });
+
+    it("lists archived rows once opened and shows the cap message when bringing one back is refused", async () => {
+        harness.archived = [procedure("old", { status: "archived" })];
+        harness.failWith = new Error("Too many active procedures here: archive one before you bring this one back");
+        renderCard();
+
+        fireEvent.click(await screen.findByRole("button", { name: "Archived procedures" }));
+        fireEvent.click(within(await rowOf("Procedure old")).getByRole("button", { name: "Bring back" }));
+
+        await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Too many active procedures here: archive one before you bring this one back"));
+    });
+
+    it("warns that capture stopped only where every procedure is locked and the scope is at its cap", async () => {
+        harness.active = [
+            ...Array.from({ length: 20 }, (_, index) => procedure(`full-${String(index)}`, { botId: "bot-1" as never, lockedAt: NOW })),
+            ...Array.from({ length: 20 }, (_, index) => procedure(`mixed-${String(index)}`, { lockedAt: index === 0 ? undefined : NOW })),
+        ];
+        renderCard();
+
+        // Waits on plain text first: a role query over forty rows is slow to poll while they render.
+        await screen.findByText("Procedure full-0");
+
+        const section = await screen.findByRole("region", { name: "Bot · Docs helper" });
+
+        expect(within(section).getByRole("status").textContent).toMatch(STOPPED);
+        expect(screen.getAllByRole("status")).toHaveLength(1);
+    });
+
+    it("is disabled with memory off and says capture is off while rows stay", async () => {
+        harness.settings = { learnedSkillsEnabled: false, memoryEnabled: false };
+        harness.active = [procedure("a")];
+        renderCard();
+
+        const control = screen.getByRole("switch", { name: "Save learned procedures" });
+
+        expect(control.matches(":disabled, [data-disabled]")).toBe(true);
+        expect(await screen.findByText("Capture is off; your saved procedures stay.")).toBeTruthy();
+        expect(screen.getByText(NEEDS_MEMORY)).toBeTruthy();
+    });
+
+    it("turns capture on, and shows the server's message when that is refused", async () => {
+        harness.settings = { learnedSkillsEnabled: false, memoryEnabled: true };
+        harness.refuseEnable = new Error("Learned procedures cannot be turned on from an impersonated or grant session");
+        renderCard();
+
+        fireEvent.click(screen.getByRole("switch", { name: "Save learned procedures" }));
+
+        await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Learned procedures cannot be turned on from an impersonated or grant session"));
+        expect(harness.updates).toEqual([{ learnedSkillsEnabled: true }]);
+    });
+});
