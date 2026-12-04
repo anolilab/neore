@@ -16,6 +16,8 @@ const harness = vi.hoisted(() => {
         impersonation: "self" as "impersonating" | "self" | "unknown",
         /** While set, a change waits for it before it answers. */
         gate: undefined as Promise<void> | undefined,
+        /** While set, a read of the procedure lists waits for it before it answers. */
+        readGate: undefined as Promise<void> | undefined,
         /** While set, archiving, bringing back and deleting take the row out of the lists the next read returns. */
         removesRows: false,
         refuseEnable: undefined as Error | undefined,
@@ -91,6 +93,14 @@ vi.mock("@/lib/lunora/crpc", () => {
                             throw harness.failWith;
                         }
 
+                        if (name === "update") {
+                            const { id, ...fields } = args as { id: string };
+
+                            harness.active = harness.active.map((row) =>
+                                (row as { _id: string })._id === id ? { ...(row as Record<string, string>), ...fields } : row,
+                            );
+                        }
+
                         if (harness.removesRows && name !== "update") {
                             const { id } = args as { id: string };
 
@@ -119,7 +129,19 @@ vi.mock("@/lib/lunora/crpc", () => {
                         archiveLearnedSkill: mutation("archive"),
                         bringBackLearnedSkill: mutation("bringBack"),
                         deleteLearnedSkill: mutation("delete"),
-                        listLearnedSkills: query("learned", ({ status }) => (status === "active" ? harness.active : harness.archived)),
+                        listLearnedSkills: {
+                            ...query("learned", () => null),
+                            queryOptions: (args: { status?: string }, _options?: { live: boolean }) => {
+                                return {
+                                    queryFn: async () => {
+                                        await harness.readGate;
+
+                                        return args.status === "active" ? harness.active : harness.archived;
+                                    },
+                                    queryKey: ["learned", args],
+                                };
+                            },
+                        },
                         updateLearnedSkill: mutation("update"),
                     },
                 },
@@ -192,6 +214,7 @@ describe("LearnedProceduresSettings", () => {
         harness.calls = [];
         harness.failWith = undefined;
         harness.gate = undefined;
+        harness.readGate = undefined;
         harness.impersonation = "self";
         harness.removesRows = false;
         harness.refuseEnable = undefined;
@@ -239,7 +262,7 @@ describe("LearnedProceduresSettings", () => {
         harness.active = [procedure("a")];
         renderCard();
 
-        fireEvent.click(within(await rowOf("Procedure a")).getByRole("button", { name: "View" }));
+        fireEvent.click(within(await rowOf("Procedure a")).getByRole("button", { name: "View steps" }));
 
         const dialog = await screen.findByRole("dialog", { name: "Procedure a" });
 
@@ -269,6 +292,35 @@ describe("LearnedProceduresSettings", () => {
         );
         await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Procedure saved and locked"));
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    });
+
+    it("closes the edit dialog only once the list shows the save, so a quick re-edit starts from the saved text", async () => {
+        harness.active = [procedure("a")];
+        renderCard();
+
+        fireEvent.click(within(await rowOf("Procedure a")).getByRole("button", { name: "Edit" }));
+
+        const dialog = await screen.findByRole("dialog");
+        let release: () => void = () => {};
+
+        // The project's TypeScript lib has no `Promise.withResolvers` yet.
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        harness.readGate = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        fireEvent.change(within(dialog).getByLabelText("Title"), { target: { value: "Renamed" } });
+        fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+        await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Procedure saved and locked"));
+
+        // Saved, but the list has not been read again: the row still holds the old title, so the dialog stays.
+        expect(screen.getByRole("dialog")).toBe(dialog);
+
+        release();
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+        fireEvent.click(within(await rowOf("Renamed")).getByRole("button", { name: "Edit" }));
+
+        expect((within(await screen.findByRole("dialog")).getByLabelText("Title") as HTMLInputElement).value).toBe("Renamed");
     });
 
     it("archives a row, and deletes only after a confirmation", async () => {

@@ -3277,7 +3277,7 @@ msgstr "アフリカーンス語（南アフリカ）"
 msgid "After"
 msgstr "変更後"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:450
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:454
 msgid "After a long or corrected chat, the assistant keeps the steps as a procedure and offers it later. Your saved procedures stay when you turn this off."
 msgstr "長いチャットや修正の多いチャットのあと、アシスタントは手順を保存し、後で提案します。オフにしても保存済みの手順は残ります。"
 
@@ -4544,7 +4544,7 @@ msgstr "アーカイブしたチャットも検索でき、アーカイブから
 msgid "Archived for at least"
 msgstr "アーカイブ後の経過期間（以上）"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:499
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:503
 msgid "Archived procedures"
 msgstr "アーカイブ済みの手順"
 
@@ -6446,11 +6446,11 @@ msgstr "キャプションテキスト"
 msgid "Capture has stopped here: all {count} procedures are ones you edited. Archive or delete one so new ones can be saved."
 msgstr "ここでは保存が停止しています。{count} 件の手順すべてをあなたが編集しています。新しい手順を保存できるように、1 件をアーカイブまたは削除してください。"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:470
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:474
 msgid "Capture has stopped: all {activeCount} of your procedures are ones you edited. Archive or delete one so new ones can be saved."
 msgstr "保存が停止しています。あなたの {activeCount} 件の手順すべてをあなたが編集しています。新しい手順を保存できるように、1 件をアーカイブまたは削除してください。"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:465
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:469
 msgid "Capture is off; your saved procedures stay."
 msgstr "保存はオフです。保存済みの手順は残ります。"
 
@@ -14241,7 +14241,7 @@ msgstr "プリセットを適用できませんでした"
 msgid "Failed to apply system prompt"
 msgstr "システムプロンプトを適用できませんでした"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:398
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:402
 msgid "Failed to archive procedure"
 msgstr "手順をアーカイブできませんでした"
 
@@ -14267,7 +14267,7 @@ msgstr "ファイルを添付できませんでした"
 msgid "Failed to ban user"
 msgstr "ユーザーを利用停止にできませんでした"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:399
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:403
 msgid "Failed to bring back procedure"
 msgstr "手順を元に戻せませんでした"
 
@@ -14397,7 +14397,7 @@ msgstr "パスキーを削除できませんでした"
 msgid "Failed to delete preset"
 msgstr "プリセットを削除できませんでした"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:400
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:404
 msgid "Failed to delete procedure"
 msgstr "手順を削除できませんでした"
 
@@ -14763,7 +14763,7 @@ msgstr "メッセンジャーキーを保存できませんでした"
 msgid "Failed to save preset"
 msgstr "プリセットを保存できませんでした"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:405
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:409
 msgid "Failed to save procedure"
 msgstr "手順を保存できませんでした"
 
@@ -14956,7 +14956,7 @@ msgstr "プルリクエストの設定を更新できませんでした"
 msgid "Failed to update reply tools"
 msgstr "返信ツールを更新できませんでした"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:421
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:425
 #: src/features/settings/components/personalization/memory-settings.tsx:328
 #: src/features/settings/components/personalization/schedule-ideas-switch.tsx:41
 msgid "Failed to update setting"
@@ -20066,8 +20066,8 @@ msgstr "共有チャットのボットが学習 · {learnedOn}"
 msgid "Learned in chat · {learnedOn}"
 msgstr "チャットで学習 · {learnedOn}"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:435
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:477
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:439
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:481
 #: src/features/settings/lib/settings-keywords.ts:115
 msgid "Learned procedures"
 msgstr "学習した手順"
@@ -20076,11 +20076,11 @@ msgstr "学習した手順"
 msgid "Learned procedures could not be loaded."
 msgstr "学習した手順を読み込めませんでした。"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:415
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:419
 msgid "Learned procedures disabled"
 msgstr "学習した手順をオフにしました"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:415
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:419
 msgid "Learned procedures enabled"
 msgstr "学習した手順をオンにしました"
 
@@ -23673,7 +23673,7 @@ msgstr "API キーがありません。作成して始めましょう。"
 msgid "No API permissions"
 msgstr "API の権限なし"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:506
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:510
 msgid "No archived procedures."
 msgstr "アーカイブ済みの手順はありません。"
 
@@ -23940,7 +23940,7 @@ msgstr "非表示のラボはありません。"
 msgid "No languages found"
 msgstr "言語が見つかりません"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:474
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:478
 msgid "No learned procedures yet."
 msgstr "学習した手順はまだありません。"
 
@@ -27767,23 +27767,23 @@ msgstr "問題"
 msgid "Problems on {name}: {count}"
 msgstr "{name} の問題: {count}"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:398
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:402
 msgid "Procedure archived"
 msgstr "手順をアーカイブしました"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:399
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:403
 msgid "Procedure brought back"
 msgstr "手順を元に戻しました"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:400
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:404
 msgid "Procedure deleted"
 msgstr "手順を削除しました"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:404
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:408
 msgid "Procedure saved"
 msgstr "手順を保存しました"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:404
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:408
 msgid "Procedure saved and locked"
 msgstr "手順を保存してロックしました"
 
@@ -27791,7 +27791,7 @@ msgstr "手順を保存してロックしました"
 msgid "procedures"
 msgstr "手順"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:504
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:508
 msgid "Procedures you archived, or that were archived to make room. Bring one back to use it again."
 msgstr "あなたがアーカイブした手順、または空きを作るためにアーカイブされた手順です。元に戻すと再び使われます。"
 
@@ -30906,7 +30906,7 @@ msgstr "保存に失敗しました"
 msgid "Save Image"
 msgstr "画像を保存"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:456
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:460
 msgid "Save learned procedures"
 msgstr "学習した手順を保存"
 
@@ -30999,7 +30999,7 @@ msgstr "保存されたメモリ"
 msgid "Saved on {hostLabel}."
 msgstr "{hostLabel} に保存しました。"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:461
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:465
 msgid "Saved procedures"
 msgstr "保存済みの手順"
 
@@ -35844,7 +35844,7 @@ msgstr "アシスタントがシークレットを求めています"
 msgid "The assistant needs a secret"
 msgstr "アシスタントにシークレットが必要です"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:434
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:438
 msgid "The assistant saves steps it worked out, using only what you typed, and suggests them in later chats. You can view, edit, archive or delete each one."
 msgstr "アシスタントは、あなたが入力した内容だけをもとに、自分で見つけた手順を保存し、今後のチャットで提案します。それぞれ表示、編集、アーカイブ、削除ができます。"
 
@@ -37358,7 +37358,7 @@ msgstr "このモデルは利用できないため、このロールはアシス
 msgid "This model has no reasoning effort"
 msgstr "このモデルには推論の強度がありません"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:451
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:455
 msgid "This needs memory, which is off."
 msgstr "メモリが必要ですが、現在オフです。"
 
@@ -40213,7 +40213,6 @@ msgid "Vietnamese (Vietnam)"
 msgstr "ベトナム語（ベトナム）"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-view-menu.tsx:41
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:91
 msgid "View"
 msgstr "表示"
 
@@ -40291,6 +40290,10 @@ msgstr "プルリクエストを表示"
 #: src/features/admin/components/user-cell.tsx:125
 msgid "View Sessions"
 msgstr "セッションを表示"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:91
+msgid "View steps"
+msgstr "手順を表示"
 
 #: src/features/develop/components/files-tab.tsx:264
 msgid "Viewed"

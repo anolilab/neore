@@ -88,7 +88,7 @@ const ProcedureRow: FC<ProcedureRowProps> = ({ archived, busy, onArchive, onBrin
                 )}
                 {procedure.editedByImpersonator === true && <Badge variant="outline">{t`Changed by an admin`}</Badge>}
                 <div className="ml-auto flex items-center gap-0.5">
-                    <Button aria-label={t`View`} onClick={() => setView(true)} {...iconButton}>
+                    <Button aria-label={t`View steps`} onClick={() => setView(true)} {...iconButton}>
                         <EyeIcon aria-hidden="true" className="size-3" />
                     </Button>
                     {archived ? (
@@ -365,9 +365,13 @@ const LearnedProceduresSettings: FC = () => {
         }
     });
 
-    const refresh = () => {
-        void queryClient.invalidateQueries({ queryKey: crpc.skills.learned_functions.listLearnedSkills.queryKey({ status: "active" }) });
-        void queryClient.invalidateQueries({ queryKey: crpc.skills.learned_functions.listLearnedSkills.queryKey({ status: "archived" }) });
+    // Resolves once both lists are read again (a closed archive is only marked stale), so a change counts as done only when the
+    // rows show it: an edit dialog reopened right after a save starts from the saved text, never the one it replaced.
+    const refresh = async () => {
+        await Promise.all([
+            queryClient.invalidateQueries({ queryKey: crpc.skills.learned_functions.listLearnedSkills.queryKey({ status: "active" }) }),
+            queryClient.invalidateQueries({ queryKey: crpc.skills.learned_functions.listLearnedSkills.queryKey({ status: "archived" }) }),
+        ]);
     };
 
     const update = useMutation(crpc.skills.learned_functions.updateLearnedSkill.mutationOptions());
@@ -379,9 +383,9 @@ const LearnedProceduresSettings: FC = () => {
     // Resolves true when the change went through; a refusal (a cap, a lock) shows the server's own message.
     const settle = async (change: Promise<unknown>, done: string, failed: string): Promise<boolean> =>
         await change
-            .then(() => {
-                refresh();
+            .then(async () => {
                 toast.success(done);
+                await refresh();
 
                 return true;
             })

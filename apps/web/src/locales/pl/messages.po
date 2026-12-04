@@ -3277,7 +3277,7 @@ msgstr "Afrikaans (Republika Południowej Afryki)"
 msgid "After"
 msgstr "Po"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:450
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:454
 msgid "After a long or corrected chat, the assistant keeps the steps as a procedure and offers it later. Your saved procedures stay when you turn this off."
 msgstr "Po długiej lub poprawianej rozmowie asystent zapisuje kroki jako procedurę i proponuje ją później. Zapisane procedury zostają, gdy to wyłączysz."
 
@@ -4544,7 +4544,7 @@ msgstr "Zarchiwizowane czaty nadal można wyszukiwać, a przywrócisz je z archi
 msgid "Archived for at least"
 msgstr "Zarchiwizowane od co najmniej"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:499
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:503
 msgid "Archived procedures"
 msgstr "Zarchiwizowane procedury"
 
@@ -6446,11 +6446,11 @@ msgstr "Tekst podpisu"
 msgid "Capture has stopped here: all {count} procedures are ones you edited. Archive or delete one so new ones can be saved."
 msgstr "Zapisywanie jest tu zatrzymane: wszystkie procedury ({count}) edytowałeś(-aś) samodzielnie. Zarchiwizuj lub usuń jedną, aby można było zapisać nowe."
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:470
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:474
 msgid "Capture has stopped: all {activeCount} of your procedures are ones you edited. Archive or delete one so new ones can be saved."
 msgstr "Zapisywanie jest zatrzymane: wszystkie Twoje procedury ({activeCount}) edytowałeś(-aś) samodzielnie. Zarchiwizuj lub usuń jedną, aby można było zapisać nowe."
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:465
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:469
 msgid "Capture is off; your saved procedures stay."
 msgstr "Zapisywanie jest wyłączone; zapisane procedury zostają."
 
@@ -14241,7 +14241,7 @@ msgstr "Nie udało się zastosować ustawienia wstępnego"
 msgid "Failed to apply system prompt"
 msgstr "Nie udało się zastosować promptu systemowego"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:398
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:402
 msgid "Failed to archive procedure"
 msgstr "Nie udało się zarchiwizować procedury"
 
@@ -14267,7 +14267,7 @@ msgstr "Nie udało się dołączyć pliku"
 msgid "Failed to ban user"
 msgstr "Nie udało się zablokować użytkownika"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:399
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:403
 msgid "Failed to bring back procedure"
 msgstr "Nie udało się przywrócić procedury"
 
@@ -14397,7 +14397,7 @@ msgstr "Nie udało się usunąć klucza dostępu"
 msgid "Failed to delete preset"
 msgstr "Nie udało się usunąć ustawienia wstępnego"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:400
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:404
 msgid "Failed to delete procedure"
 msgstr "Nie udało się usunąć procedury"
 
@@ -14763,7 +14763,7 @@ msgstr "Nie udało się zapisać klucza komunikatora"
 msgid "Failed to save preset"
 msgstr "Nie udało się zapisać ustawienia wstępnego"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:405
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:409
 msgid "Failed to save procedure"
 msgstr "Nie udało się zapisać procedury"
 
@@ -14956,7 +14956,7 @@ msgstr "Nie udało się zaktualizować ustawień pull requestów"
 msgid "Failed to update reply tools"
 msgstr "Nie udało się zaktualizować narzędzi odpowiedzi"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:421
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:425
 #: src/features/settings/components/personalization/memory-settings.tsx:328
 #: src/features/settings/components/personalization/schedule-ideas-switch.tsx:41
 msgid "Failed to update setting"
@@ -20066,8 +20066,8 @@ msgstr "Nauczone przez bota współdzielonego czatu · {learnedOn}"
 msgid "Learned in chat · {learnedOn}"
 msgstr "Nauczone w czacie · {learnedOn}"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:435
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:477
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:439
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:481
 #: src/features/settings/lib/settings-keywords.ts:115
 msgid "Learned procedures"
 msgstr "Wyuczone procedury"
@@ -20076,11 +20076,11 @@ msgstr "Wyuczone procedury"
 msgid "Learned procedures could not be loaded."
 msgstr "Nie udało się wczytać wyuczonych procedur."
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:415
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:419
 msgid "Learned procedures disabled"
 msgstr "Wyuczone procedury wyłączone"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:415
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:419
 msgid "Learned procedures enabled"
 msgstr "Wyuczone procedury włączone"
 
@@ -23673,7 +23673,7 @@ msgstr "Nie znaleziono kluczy API. Utwórz pierwszy, aby zacząć."
 msgid "No API permissions"
 msgstr "Brak uprawnień API"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:506
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:510
 msgid "No archived procedures."
 msgstr "Brak zarchiwizowanych procedur."
 
@@ -23940,7 +23940,7 @@ msgstr "Żadne laboratoria nie są ukryte."
 msgid "No languages found"
 msgstr "Nie znaleziono języków"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:474
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:478
 msgid "No learned procedures yet."
 msgstr "Brak jeszcze wyuczonych procedur."
 
@@ -27767,23 +27767,23 @@ msgstr "Problemy"
 msgid "Problems on {name}: {count}"
 msgstr "Problemy w {name}: {count}"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:398
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:402
 msgid "Procedure archived"
 msgstr "Procedura zarchiwizowana"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:399
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:403
 msgid "Procedure brought back"
 msgstr "Procedura przywrócona"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:400
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:404
 msgid "Procedure deleted"
 msgstr "Procedura usunięta"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:404
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:408
 msgid "Procedure saved"
 msgstr "Procedura zapisana"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:404
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:408
 msgid "Procedure saved and locked"
 msgstr "Procedura zapisana i zablokowana"
 
@@ -27791,7 +27791,7 @@ msgstr "Procedura zapisana i zablokowana"
 msgid "procedures"
 msgstr "procedury"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:504
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:508
 msgid "Procedures you archived, or that were archived to make room. Bring one back to use it again."
 msgstr "Procedury, które zarchiwizowałeś(-aś) lub które zarchiwizowano, by zrobić miejsce. Przywróć jedną, aby znów jej używać."
 
@@ -30906,7 +30906,7 @@ msgstr "Zapis nie powiódł się"
 msgid "Save Image"
 msgstr "Zapisz obraz"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:456
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:460
 msgid "Save learned procedures"
 msgstr "Zapisuj wyuczone procedury"
 
@@ -30999,7 +30999,7 @@ msgstr "Zapisane wspomnienia"
 msgid "Saved on {hostLabel}."
 msgstr "Zapisano w {hostLabel}."
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:461
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:465
 msgid "Saved procedures"
 msgstr "Zapisane procedury"
 
@@ -35844,7 +35844,7 @@ msgstr "Asystent prosi o sekret"
 msgid "The assistant needs a secret"
 msgstr "Asystent potrzebuje sekretu"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:434
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:438
 msgid "The assistant saves steps it worked out, using only what you typed, and suggests them in later chats. You can view, edit, archive or delete each one."
 msgstr "Asystent zapisuje kroki, do których doszedł, opierając się tylko na tym, co wpisałeś(-aś), i proponuje je w kolejnych rozmowach. Każdą możesz wyświetlić, edytować, zarchiwizować lub usunąć."
 
@@ -37358,7 +37358,7 @@ msgstr "Ten model nie może działać dla ciebie, więc rola nie jest proponowan
 msgid "This model has no reasoning effort"
 msgstr "Ten model nie ma wysiłku rozumowania"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:451
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:455
 msgid "This needs memory, which is off."
 msgstr "Wymaga to pamięci, która jest wyłączona."
 
@@ -40213,7 +40213,6 @@ msgid "Vietnamese (Vietnam)"
 msgstr "Wietnamski (Wietnam)"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-view-menu.tsx:41
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:91
 msgid "View"
 msgstr "Widok"
 
@@ -40291,6 +40290,10 @@ msgstr "Zobacz pull request"
 #: src/features/admin/components/user-cell.tsx:125
 msgid "View Sessions"
 msgstr "Pokaż sesje"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:91
+msgid "View steps"
+msgstr "Pokaż kroki"
 
 #: src/features/develop/components/files-tab.tsx:264
 msgid "Viewed"

@@ -3277,7 +3277,7 @@ msgstr "南非荷兰语（南非）"
 msgid "After"
 msgstr "之后"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:450
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:454
 msgid "After a long or corrected chat, the assistant keeps the steps as a procedure and offers it later. Your saved procedures stay when you turn this off."
 msgstr "在较长或经过纠正的对话之后，助手会把步骤保存为流程，并在以后建议使用。关闭此功能后，已保存的流程仍会保留。"
 
@@ -4544,7 +4544,7 @@ msgstr "已归档的对话仍可搜索，你可以从归档中恢复。"
 msgid "Archived for at least"
 msgstr "已归档至少"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:499
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:503
 msgid "Archived procedures"
 msgstr "已归档的流程"
 
@@ -6446,11 +6446,11 @@ msgstr "说明文字"
 msgid "Capture has stopped here: all {count} procedures are ones you edited. Archive or delete one so new ones can be saved."
 msgstr "此处已停止保存：全部 {count} 个流程都是你编辑过的。请归档或删除一个，以便保存新的流程。"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:470
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:474
 msgid "Capture has stopped: all {activeCount} of your procedures are ones you edited. Archive or delete one so new ones can be saved."
 msgstr "已停止保存：你的全部 {activeCount} 个流程都是你编辑过的。请归档或删除一个，以便保存新的流程。"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:465
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:469
 msgid "Capture is off; your saved procedures stay."
 msgstr "保存已关闭；已保存的流程仍会保留。"
 
@@ -14241,7 +14241,7 @@ msgstr "应用预设失败"
 msgid "Failed to apply system prompt"
 msgstr "应用系统提示词失败"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:398
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:402
 msgid "Failed to archive procedure"
 msgstr "无法归档流程"
 
@@ -14267,7 +14267,7 @@ msgstr "附加文件失败"
 msgid "Failed to ban user"
 msgstr "封禁用户失败"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:399
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:403
 msgid "Failed to bring back procedure"
 msgstr "无法恢复流程"
 
@@ -14397,7 +14397,7 @@ msgstr "删除通行密钥失败"
 msgid "Failed to delete preset"
 msgstr "删除预设失败"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:400
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:404
 msgid "Failed to delete procedure"
 msgstr "无法删除流程"
 
@@ -14763,7 +14763,7 @@ msgstr "保存消息平台密钥失败"
 msgid "Failed to save preset"
 msgstr "保存预设失败"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:405
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:409
 msgid "Failed to save procedure"
 msgstr "无法保存流程"
 
@@ -14956,7 +14956,7 @@ msgstr "无法更新拉取请求设置"
 msgid "Failed to update reply tools"
 msgstr "无法更新回复工具"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:421
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:425
 #: src/features/settings/components/personalization/memory-settings.tsx:328
 #: src/features/settings/components/personalization/schedule-ideas-switch.tsx:41
 msgid "Failed to update setting"
@@ -20066,8 +20066,8 @@ msgstr "由共享聊天的机器人学习 · {learnedOn}"
 msgid "Learned in chat · {learnedOn}"
 msgstr "在聊天中学习 · {learnedOn}"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:435
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:477
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:439
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:481
 #: src/features/settings/lib/settings-keywords.ts:115
 msgid "Learned procedures"
 msgstr "已学习的流程"
@@ -20076,11 +20076,11 @@ msgstr "已学习的流程"
 msgid "Learned procedures could not be loaded."
 msgstr "无法加载已学习的流程。"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:415
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:419
 msgid "Learned procedures disabled"
 msgstr "已关闭已学习的流程"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:415
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:419
 msgid "Learned procedures enabled"
 msgstr "已开启已学习的流程"
 
@@ -23673,7 +23673,7 @@ msgstr "没有 API 密钥。创建一个开始使用吧。"
 msgid "No API permissions"
 msgstr "无 API 权限"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:506
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:510
 msgid "No archived procedures."
 msgstr "没有已归档的流程。"
 
@@ -23940,7 +23940,7 @@ msgstr "没有隐藏的实验室。"
 msgid "No languages found"
 msgstr "未找到语言"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:474
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:478
 msgid "No learned procedures yet."
 msgstr "还没有已学习的流程。"
 
@@ -27767,23 +27767,23 @@ msgstr "问题"
 msgid "Problems on {name}: {count}"
 msgstr "{name} 上的问题：{count}"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:398
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:402
 msgid "Procedure archived"
 msgstr "流程已归档"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:399
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:403
 msgid "Procedure brought back"
 msgstr "流程已恢复"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:400
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:404
 msgid "Procedure deleted"
 msgstr "流程已删除"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:404
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:408
 msgid "Procedure saved"
 msgstr "流程已保存"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:404
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:408
 msgid "Procedure saved and locked"
 msgstr "流程已保存并锁定"
 
@@ -27791,7 +27791,7 @@ msgstr "流程已保存并锁定"
 msgid "procedures"
 msgstr "流程"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:504
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:508
 msgid "Procedures you archived, or that were archived to make room. Bring one back to use it again."
 msgstr "你归档的流程，或为腾出空间而被归档的流程。恢复其中一个即可再次使用。"
 
@@ -30906,7 +30906,7 @@ msgstr "保存失败"
 msgid "Save Image"
 msgstr "保存图像"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:456
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:460
 msgid "Save learned procedures"
 msgstr "保存已学习的流程"
 
@@ -30999,7 +30999,7 @@ msgstr "已保存的记忆"
 msgid "Saved on {hostLabel}."
 msgstr "已在 {hostLabel} 上保存。"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:461
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:465
 msgid "Saved procedures"
 msgstr "已保存的流程"
 
@@ -35844,7 +35844,7 @@ msgstr "助手正在请求一个密钥"
 msgid "The assistant needs a secret"
 msgstr "助手需要一个密钥"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:434
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:438
 msgid "The assistant saves steps it worked out, using only what you typed, and suggests them in later chats. You can view, edit, archive or delete each one."
 msgstr "助手只根据你输入的内容，保存自己摸索出的步骤，并在以后的对话中建议使用。你可以查看、编辑、归档或删除每一个。"
 
@@ -37358,7 +37358,7 @@ msgstr "此模型无法为你运行，因此该角色不会提供给助手。请
 msgid "This model has no reasoning effort"
 msgstr "此模型没有推理强度"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:451
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:455
 msgid "This needs memory, which is off."
 msgstr "这需要记忆功能，但它目前已关闭。"
 
@@ -40213,7 +40213,6 @@ msgid "Vietnamese (Vietnam)"
 msgstr "越南语（越南）"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-view-menu.tsx:41
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:91
 msgid "View"
 msgstr "视图"
 
@@ -40291,6 +40290,10 @@ msgstr "查看拉取请求"
 #: src/features/admin/components/user-cell.tsx:125
 msgid "View Sessions"
 msgstr "查看会话"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:91
+msgid "View steps"
+msgstr "查看步骤"
 
 #: src/features/develop/components/files-tab.tsx:264
 msgid "Viewed"
