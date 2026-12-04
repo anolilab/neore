@@ -364,6 +364,30 @@ describe("rows that share an order and a stepOrder", () => {
         expect(forwards, label(shape)).toStrictEqual(ascending);
     });
 
+    it("walks rows that tie on order, stepOrder and creation time by their id: newest id first going back, oldest first going forward", async () => {
+        const rows = await seedTied({ branched: false, sameInstant: true });
+        const group = rows.filter((row) => row.order === 0 && row.stepOrder === 1).map((row) => row._id as string);
+
+        expect(group).toHaveLength(5);
+
+        // The index reads the group in id order, so the explicit tie-break must agree with it in both directions.
+        expect(group).toStrictEqual(group.toSorted((a, b) => a.localeCompare(b)));
+
+        const before: any[] = await harness.run(async (ctx: any) => await rowsBefore(ctx, threadId as never, rows[6], 10));
+
+        expect(before.map((row) => row._id)).toStrictEqual([...group.toReversed(), rows[0]._id]);
+
+        const forwards: string[] = [];
+        let after: any = rows[0];
+
+        for (let step = 0; step < group.length; step += 1) {
+            after = await harness.run(async (ctx: any) => await rowAfter(ctx, threadId as never, after));
+            forwards.push(after._id);
+        }
+
+        expect(forwards).toStrictEqual(group);
+    });
+
     it.each(cases)(
         "resolves a fork at every message and every index as the whole path does, paging two rows at a time: $branched $sameInstant",
         async (shape) => {

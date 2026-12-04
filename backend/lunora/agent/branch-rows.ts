@@ -27,10 +27,12 @@ const MAX_BATCH = 100;
  * LIMIT, so each `.first()` below read the rest of the thread (fixed in
  * `@lunora/server@alpha.145`, anolilab/lunora#822).
  * The orderings are the `by_threadId_order_stepOrder` walk spelled out
- * (`chat/read-cost.test.ts` covers the same trap for the thread list).
+ * (`chat/read-cost.test.ts` covers the same trap for the thread list). `_id` is the last key, named rather than left to the query
+ * layer's default: `beforeInSameOrder` / `afterInSameOrder` compare `_id` the same way, so rows that tie on the other three keys
+ * are walked in the order the predicates assume.
  */
-const STORAGE_ORDER_DESC = [{ order: "desc" }, { stepOrder: "desc" }, { _creationTime: "desc" }] as const;
-const STORAGE_ORDER_ASC = [{ order: "asc" }, { stepOrder: "asc" }, { _creationTime: "asc" }] as const;
+const STORAGE_ORDER_DESC = [{ order: "desc" }, { stepOrder: "desc" }, { _creationTime: "desc" }, { _id: "desc" }] as const;
+const STORAGE_ORDER_ASC = [{ order: "asc" }, { stepOrder: "asc" }, { _creationTime: "asc" }, { _id: "asc" }] as const;
 
 export const loadBranchTree = async (context: Reader, threadId: Id<"threads">): Promise<{ rows: Row[]; tree: BranchTree }> => {
     const rows = await context.db
