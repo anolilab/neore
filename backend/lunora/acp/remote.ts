@@ -846,7 +846,10 @@ const judgeForkChildRecord = async (ctx: MutationCtx, key: string, claimedAt: nu
         return childId;
     }
 
-    if (!child || child.deleted === true || child.deletingAt !== undefined || !isHostRunThread(child)) {
+    // A chat whose delete began (`deletingAt`, stamped by its first page) and whose rest never ran is what a discard that only scheduled its
+    // later pages leaves when they fail: it is taken back again (the pages start over and are safe to repeat), not dropped as gone. A trashed
+    // one (`deleted`) is the person's own and is dropped.
+    if (!child || child.deleted === true || !isHostRunThread(child)) {
         await releaseClaim(ctx, FORK_CHILD_SCOPE, key, claimedAt);
 
         return null;
@@ -862,6 +865,33 @@ const judgeForkChildRecord = async (ctx: MutationCtx, key: string, claimedAt: nu
     return child._id;
 };
 
+/**
+ * Whether the chat a fork attempt's record names is verifiably gone: no thread row (read from the primary, whoever its state) and no branch
+ * link left. `discardNewThread` can return after it only scheduled further deletion pages, so the record may be forgotten only on this
+ * answer. A record that is not this attempt's any more, or names no chat, has nothing left to keep: `true`.
+ */
+export const isForkChildGone = internalQuery
+    .input({ claimedAt: v.number(), key: v.string().max(MAX_LENGTH.cursor) })
+    .output(v.boolean())
+    .query(async ({ args, ctx }) => {
+        const record = await claimRow(ctx, FORK_CHILD_SCOPE, args.key);
+
+        if (record?.claimedAt !== args.claimedAt || record.result === undefined) {
+            return true;
+        }
+
+        const childId = ctx.db.normalizeId("threads", record.result);
+
+        if (childId === null || record.userId === undefined) {
+            return true;
+        }
+
+        return (
+            (await ctx.db.threads.findFirst({ consistency: "primary", where: { _id: childId, userId: record.userId } })) === null &&
+            (await ctx.db.threadRelationships.findFirst({ where: { threadId: childId } })) === null
+        );
+    });
+
 /** Drops the record of a fork attempt whose chat was taken back, only while it still is that attempt's. */
 export const forgetForkChild = internalMutation
     .input({ claimedAt: v.number(), key: v.string().max(MAX_LENGTH.cursor) })
@@ -876,9 +906,11 @@ export const forgetForkChild = internalMutation
  * Takes back the new chat of one fork attempt whose action stopped between the two halves (after `beginHostFork` committed the chat and its
  * branch link, before `openHostFork` queued its session): ends nothing it did not make, since the chat has no session, and deletes the chat
  * with its link as a failed copy does (`discardNewThread`). Returns whether a chat was taken back; a failed cleanup keeps the record, so
- * the sweep tries again.
+ * the sweep tries again. `discardNewThread` may return after only scheduling further deletion pages (and those can fail), so the record
+ * is forgotten only once the chat is verifiably gone ({@link isForkChildGone}); until then it stays and the next sweep or fork of the
+ * chat judges it again. Returns `false` while the chat is still there.
  */
-export const reapAbandonedHostFork = async (ctx: Pick<ActionCtx, "runMutation">, record: { claimedAt: number; key: string }): Promise<boolean> => {
+export const reapAbandonedHostFork = async (ctx: Pick<ActionCtx, "runMutation" | "runQuery">, record: { claimedAt: number; key: string }): Promise<boolean> => {
     const childId = await ctx.runMutation(internal.acp.remote.judgeForkChild, record);
 
     if (childId === null) {
@@ -886,6 +918,11 @@ export const reapAbandonedHostFork = async (ctx: Pick<ActionCtx, "runMutation">,
     }
 
     await discardNewThread(ctx, childId);
+
+    if (!(await ctx.runQuery(internal.acp.remote.isForkChildGone, record))) {
+        return false;
+    }
+
     await ctx.runMutation(internal.acp.remote.forgetForkChild, record);
 
     return true;
