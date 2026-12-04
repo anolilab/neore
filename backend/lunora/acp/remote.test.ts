@@ -3226,6 +3226,90 @@ describe("forkHostThread", () => {
                     expect(await rows("idempotencyClaims", { scope: "host-fork-child" })).toHaveLength(0);
                 });
 
+                it("keeps the record while the discard has only scheduled the rest of the chat's deletion, until a later sweep sees the chat gone", async () => {
+                    vi.useFakeTimers({ toFake: ["Date"] });
+
+                    const { threadId } = await started();
+
+                    await say(threadId, [["asked", "success", 0]]);
+
+                    const begun = (await run(
+                        async (ctx) => await ctx.runMutation(remote.beginHostFork, { clientId: "scheduled", threadId, userId: ownerId } as never),
+                    )) as { threadId: string };
+
+                    vi.setSystemTime(Date.now() + FORK_CLAIM_TTL_MS + 2000);
+
+                    const [record] = await rows("idempotencyClaims", { scope: "host-fork-child" });
+                    const reap = async () =>
+                        await harness.action(async (ctx: any) => await remote.reapAbandonedHostFork(ctx, { claimedAt: record!.claimedAt, key: record!.key }));
+
+                    // A discard that returns with the thread row still there: its first page stamps `deletingAt` as the real one does, then
+                    // reports done without removing the row, and the scheduled continuation has not run (or failed when it did).
+                    registry.set(
+                        "agent_threads:_deletePageForThreadId",
+                        internalMutation
+                            .input({ cursor: v.optional(v.string()), threadId: v.id("threads") })
+                            .output(v.object({ cursor: v.union(v.string(), v.null()), isDone: v.boolean() }))
+                            .mutation(async ({ args, ctx }) => {
+                                await ctx.db.patch("threads", args.threadId, { deletingAt: ctx.now });
+
+                                return { cursor: null, isDone: true };
+                            }),
+                    );
+                    registry.set(
+                        "agent_threads:deleteAllForThreadIdAsync",
+                        internalMutation
+                            .input({ threadId: v.id("threads") })
+                            .output(v.object({ isDone: v.boolean() }))
+                            .mutation(async () => {
+                                return { isDone: false };
+                            }),
+                    );
+
+                    try {
+                        expect(await reap()).toBe(false);
+                    } finally {
+                        registerModule(registry, "agent_threads", agentThreads);
+                    }
+
+                    // The chat is still there, marked as deleting, so the record stays for the sweep.
+                    const [remaining, ...others] = await rows("threads", { _id: begun.threadId });
+
+                    expect(others).toHaveLength(0);
+                    expect(remaining?.deletingAt).toBeDefined();
+                    expect(await rows("idempotencyClaims", { scope: "host-fork-child" })).toHaveLength(1);
+
+                    // A later sweep finds the record again and, the deletion working this time, the chat goes and the record with it.
+                    const swept = (await run(async (ctx) => await ctx.runMutation(remote.sweepAbandonedHostForks as never, {} as never))) as number;
+
+                    expect(swept).toBe(1);
+                    expect(await reap()).toBe(true);
+                    expect(await rows("threads", { _id: begun.threadId })).toHaveLength(0);
+                    expect(await rows("idempotencyClaims", { scope: "host-fork-child" })).toHaveLength(0);
+                });
+
+                it("forgets the record when the discard removes the chat", async () => {
+                    vi.useFakeTimers({ toFake: ["Date"] });
+
+                    const { threadId } = await started();
+
+                    await say(threadId, [["asked", "success", 0]]);
+
+                    const begun = (await run(
+                        async (ctx) => await ctx.runMutation(remote.beginHostFork, { clientId: "complete", threadId, userId: ownerId } as never),
+                    )) as { threadId: string };
+
+                    vi.setSystemTime(Date.now() + FORK_CLAIM_TTL_MS + 2000);
+
+                    const [record] = await rows("idempotencyClaims", { scope: "host-fork-child" });
+
+                    expect(
+                        await harness.action(async (ctx: any) => await remote.reapAbandonedHostFork(ctx, { claimedAt: record!.claimedAt, key: record!.key })),
+                    ).toBe(true);
+                    expect(await rows("threads", { _id: begun.threadId })).toHaveLength(0);
+                    expect(await rows("idempotencyClaims", { scope: "host-fork-child" })).toHaveLength(0);
+                });
+
                 it("takes the abandoned chat back from the housekeeping sweep when nobody forks the chat again", async () => {
                     vi.useFakeTimers({ toFake: ["Date"] });
 
