@@ -2162,6 +2162,31 @@ describe("asking whether a fork of a session's chat is being copied", () => {
         }
     });
 
+    it("cancels the body of a hold answer that is not a 200 unread, and is still unreachable when that cancel fails", async () => {
+        for (const cancelFails of [false, true]) {
+            let cancels = 0;
+            const { fetcher } = asker(
+                () =>
+                    ({
+                        body: {
+                            cancel: async () => {
+                                cancels += 1;
+
+                                if (cancelFails) {
+                                    throw new Error("the stream is broken");
+                                }
+                            },
+                        },
+                        status: 502,
+                    }) as unknown as Response,
+            );
+
+            // eslint-disable-next-line no-await-in-loop -- each case is its own poster
+            await expect(withChat(fetcher).forkHold("s1")).resolves.toBe("unreachable");
+            expect(cancels).toBe(1);
+        }
+    });
+
     it("counts a 401 to its question as nothing against the revoked-device streak", async () => {
         const { fetcher } = asker(() => Response.json({ error: "unauthorized" }, { status: 401 }));
         const host = withChat(fetcher);

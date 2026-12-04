@@ -246,8 +246,8 @@ describe("a prompt typed on this computer while a fork of its chat is being copi
         await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
 
         expect(manager.snapshot(id).turns.map((turn) => turn.user)).toEqual(["first", "second"]);
-        // The second prompt was asked about only once the first was handed over.
-        expect(asked).toEqual([id, id]);
+        // The second prompt was asked about only once the first was handed over, and again when it left the queue behind the first one's turn.
+        expect(asked).toEqual([id, id, id]);
     });
 
     it("does not hold a later prompt back when an earlier one failed", async () => {
@@ -578,5 +578,102 @@ describe("a prompt typed on this computer while a fork of its chat is being copi
 
             expect(manager.snapshot(id).turns).toEqual([]);
         });
+    });
+});
+
+describe("a prompt typed here that is waiting when the person presses Stop", () => {
+    beforeEach(() => {
+        reserving = true;
+    });
+
+    it("is not sent when the answer comes after the Stop, gives its reservation back, and does not hold back a prompt typed after it", async () => {
+        const id = await start();
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this package's `lib` has no `Promise.withResolvers`
+        const answerLate = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+
+        questionGates = [answerLate];
+
+        const waiting = manager.sendLocal(id, "late");
+        const refused = expect(waiting).rejects.toThrow("stopped before it was sent");
+
+        await questionAsked(1);
+
+        // The prompt is not in the session's queue, so the Stop has nothing to drop there.
+        manager.cancel(id);
+        release?.();
+        await refused;
+
+        expect(manager.snapshot(id).turns).toEqual([]);
+        expect(released).toEqual([{ sessionId: id, status: "idle" }]);
+
+        // A prompt submitted after the Stop is a new submission.
+        await expect(manager.sendLocal(id, "fresh")).resolves.toMatchObject({ status: "started" });
+        await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
+        expect(manager.snapshot(id).turns.map((turn) => turn.user)).toEqual(["fresh"]);
+    });
+});
+
+describe("a prompt typed here that waits behind a running turn", () => {
+    beforeEach(() => {
+        reserving = true;
+    });
+
+    it("is asked about again when its turn comes, so an answer that lapsed while it waited is not relied on", async () => {
+        const id = await start();
+
+        manager.send(id, "slow turn");
+        await expect(manager.sendLocal(id, "second")).resolves.toMatchObject({ status: "queued" });
+        expect(asked).toEqual([id]);
+
+        await expect.poll(() => manager.snapshot(id).turns.length, { timeout: 8000 }).toBe(2);
+        await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
+
+        expect(asked).toEqual([id, id]);
+        expect(manager.snapshot(id).turns.map((turn) => turn.user)).toEqual(["slow turn", "second"]);
+        // The first answer's reservation is given back when the second one replaces it, and that one when the turn is recorded.
+        expect(released).toHaveLength(2);
+    });
+
+    it("is not sent when that second question is refused, reports it, and gives the reservation back", async () => {
+        const id = await start();
+
+        manager.send(id, "slow turn");
+        await expect(manager.sendLocal(id, "second")).resolves.toMatchObject({ status: "queued" });
+
+        // A fork of the chat was queued while the prompt waited.
+        answer = "held";
+
+        await expect.poll(() => logged.some((line) => line.includes("a queued prompt was not sent")), { timeout: 8000 }).toBe(true);
+        await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
+
+        expect(manager.snapshot(id).turns.map((turn) => turn.user)).toEqual(["slow turn"]);
+        expect(manager.snapshot(id).queued).toEqual([]);
+        expect(asked).toEqual([id, id]);
+        expect(released).toHaveLength(1);
+        expect(scratch.violations()).toEqual([]);
+    });
+
+    it("is not sent when a Stop comes while that second question is in the air", async () => {
+        const id = await start();
+
+        manager.send(id, "slow turn");
+        await expect(manager.sendLocal(id, "second")).resolves.toMatchObject({ status: "queued" });
+
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this package's `lib` has no `Promise.withResolvers`
+        const answerLate = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+
+        questionGates = [answerLate];
+        await questionAsked(2);
+        manager.cancel(id);
+        release?.();
+
+        await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
+        expect(manager.snapshot(id).turns.map((turn) => turn.user)).toEqual(["slow turn"]);
+        // The lapsed reservation, and the one the late answer made: neither is left to the lease.
+        expect(released).toHaveLength(2);
     });
 });

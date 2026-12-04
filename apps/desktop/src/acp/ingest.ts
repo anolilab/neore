@@ -296,7 +296,14 @@ export class HostPoster implements SessionObserver {
                 redirect: "error",
                 signal: AbortSignal.timeout(FORK_HOLD_TIMEOUT_MS),
             });
-            const body: unknown = response.status === 200 ? await response.json() : null;
+            let body: unknown = null;
+
+            if (response.status === 200) {
+                body = await response.json();
+            } else {
+                // Not an answer, and its body is not read: a body left alone keeps its connection until it is collected.
+                await response.body?.cancel();
+            }
 
             if (isRecord(body) && typeof body.pending === "boolean") {
                 if (body.pending) {

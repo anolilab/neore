@@ -99,6 +99,13 @@ const giveBack = (release: (() => Promise<void>) | undefined): void => {
     release?.().catch(() => undefined);
 };
 
+/** The backend's reservation of the chat against a fork for one prompt, if its answer made one: a queued prompt's second answer replaces it. */
+interface Reservation {
+    release?: () => Promise<void>;
+}
+
+const STOPPED_MESSAGE = "the prompt was stopped before it was sent";
+
 /** A prompt that is in the session: what `send` answered, and when its turn is recorded by the backend (the end of its fork reservation). */
 interface HandedOver {
     recorded: Promise<void>;
@@ -446,7 +453,9 @@ export class AcpManager {
      * {@link send}, never here: refusing it would leave its turn on "Sending".
      */
     public async sendLocal(sessionId: string, prompt: string | (() => Promise<string>), options: { onlyIfIdle?: boolean } = {}): Promise<SendResult> {
-        this.require(sessionId);
+        // A Stop drops what the session has queued, but not a prompt that is still waiting here for its answer: it is current only while the session's
+        // submission epoch is still this one (see `handOver`).
+        const submittedAt = this.require(sessionId).submissionEpoch;
 
         // The session is reserved as taking a turn from the submission until the backend has recorded the turn's start (or the prompt is refused),
         // also while it waits for an earlier prompt's hand-over: a fork that starts from this session meanwhile would otherwise see it idle, or
@@ -459,7 +468,7 @@ export class AcpManager {
         const turn = (async (): Promise<HandedOver> => {
             await previous;
 
-            return await this.handOver(sessionId, prompt, options);
+            return await this.handOver(sessionId, prompt, options, submittedAt);
         })();
         const tail = (async (): Promise<void> => {
             try {
@@ -873,21 +882,35 @@ export class AcpManager {
         }
     }
 
-    /** One prompt of {@link sendLocal}, once the ones before it for the session have been handed over or refused. */
-    private async handOver(sessionId: string, prompt: string | (() => Promise<string>), options: { onlyIfIdle?: boolean }): Promise<HandedOver> {
+    /**
+     * One prompt of {@link sendLocal}, once the ones before it for the session have been handed over or refused. `submittedAt` is the session's
+     * submission epoch when the prompt was submitted: a Stop advances it, and a prompt that was waiting for its answer then is refused instead of sent.
+     */
+    private async handOver(
+        sessionId: string,
+        prompt: string | (() => Promise<string>),
+        options: { onlyIfIdle?: boolean },
+        submittedAt: number,
+    ): Promise<HandedOver> {
         const now = this.options.now ?? (() => performance.now());
+        const stopped = (): boolean => this.require(sessionId).submissionEpoch !== submittedAt;
 
         // Set when the backend's clear answer also reserved the chat against a fork: given back once the backend has recorded the prompt's turn
-        // (the prompt is in the agent, but the fork would still copy the chat without it), or at once when the prompt is refused.
-        let release: (() => Promise<void>) | undefined;
+        // (the prompt is in the agent, but the fork would still copy the chat without it), or at once when the prompt is refused. A queued prompt
+        // that is asked about again swaps in the newer reservation.
+        const reservation: Reservation = {};
         let sent: HandedOver | undefined;
 
         try {
+            if (stopped()) {
+                throw new PromptNotSentError(STOPPED_MESSAGE);
+            }
+
             const answer = (await this.options.observer?.forkHold?.(sessionId)) ?? "clear";
             const answeredAt = now();
 
             if (typeof answer !== "string") {
-                release = answer.release;
+                reservation.release = answer.release;
             } else if (answer !== "clear") {
                 throw new ForkHeldError();
             }
@@ -915,18 +938,45 @@ export class AcpManager {
                 throw new PromptNotSentError("the agent became busy while the hook's prompt waited; it was not sent");
             }
 
+            // A Stop that came while the answer (or a hook's build) was in the air has dropped the session's queue, but not this prompt: it is not current any more.
+            if (stopped()) {
+                throw new PromptNotSentError(STOPPED_MESSAGE);
+            }
+
             // `AgentSession.send` does not wait for the turn start to reach the backend: that post goes out a moment later, and a fork queued before
             // it would copy the chat without this prompt, or find the session idle again if the turn ends first. So the reservation, here and on the
             // backend, outlasts the hand-over until that post is acknowledged.
-            const recording = this.turnRecording(release);
+            const recording = this.turnRecording(reservation);
 
-            sent = { recorded: recording.recorded, result: this.require(sessionId).send(text, undefined, recording.onTurn) };
+            // A prompt that has to wait behind a running turn is asked about again when its turn comes: the answer above may have lapsed by then
+            // (its reservation lasts 30 s on the backend), and a fork could have been queued since.
+            const recheck = async (): Promise<void> => {
+                if (stopped()) {
+                    throw new PromptNotSentError(STOPPED_MESSAGE);
+                }
+
+                const again = (await this.options.observer?.forkHold?.(sessionId)) ?? "clear";
+
+                if (typeof again !== "string") {
+                    // The lapsed one is given back and the new one is what `recorded` gives back.
+                    giveBack(reservation.release);
+                    reservation.release = again.release;
+                } else if (again !== "clear") {
+                    throw new ForkHeldError();
+                }
+
+                if (stopped()) {
+                    throw new PromptNotSentError(STOPPED_MESSAGE);
+                }
+            };
+
+            sent = { recorded: recording.recorded, result: this.require(sessionId).send(text, undefined, recording.onTurn, recheck) };
 
             return sent;
         } finally {
             // A prompt that did not go in gives the reservation back at once. One that did gives it back when `recorded` says so (above).
             if (sent === undefined) {
-                giveBack(release);
+                giveBack(reservation.release);
             }
         }
     }
@@ -950,7 +1000,7 @@ export class AcpManager {
      * given back then, before it resolves. The session's `send` reports the turn through `onTurn` (a prompt that waits in the queue has none
      * yet). Never rejects.
      */
-    private turnRecording(release: (() => Promise<void>) | undefined): { onTurn: (turnId: string | undefined) => void; recorded: Promise<void> } {
+    private turnRecording(reservation: Reservation): { onTurn: (turnId: string | undefined) => void; recorded: Promise<void> } {
         let onTurn: (turnId: string | undefined) => void = () => {};
         // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this package's `lib` has no `Promise.withResolvers`
         const ran = new Promise<string | undefined>((resolve) => {
@@ -982,7 +1032,7 @@ export class AcpManager {
                 }
             }
 
-            giveBack(release);
+            giveBack(reservation.release);
         })();
 
         return { onTurn, recorded };
