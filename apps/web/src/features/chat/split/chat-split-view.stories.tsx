@@ -116,6 +116,8 @@ const perThread = (streaming?: string) => [
     // The server says whether the signed-in author may save (`canEdit`); the story's author may, so the editor shows.
     lunora(api.agent.documents.getDocument, () => Object.assign(ownedBy(LAUNCH_NOTES), { canEdit: true })),
     lunora(api.agent.documents.updateDocument, documentUpdate),
+    // The canvas header's pin toggle reads whether the document is pinned: it is not.
+    lunora(api.chat.pins.functions.getDocumentPin, null),
     lunora(api.chat.streaming.getActiveStreamForThread, ({ threadId }) =>
         streaming !== undefined && threadId === streaming ? ({ streamId: STREAM_ID } as never) : null,
     ),
