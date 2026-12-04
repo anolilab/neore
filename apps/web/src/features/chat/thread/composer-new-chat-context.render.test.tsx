@@ -31,6 +31,7 @@ const state = vi.hoisted(() => {
         isAnonymous: false,
         navigate: vi.fn(),
         newChatsTemporary: false,
+        project: { _id: "p1", userId: "me" } as { _id: string; userId?: string } | null,
         repos: [] as object[],
         reposFail: false,
         toastError: vi.fn(),
@@ -49,7 +50,11 @@ vi.mock("@tanstack/react-query", () => {
         },
         useQueryClient: () => {
             return {
-                fetchQuery: async () => {
+                fetchQuery: async (options: { kind?: string }) => {
+                    if (options.kind === "project") {
+                        return state.reposFail ? Promise.reject(new Error("Project not found")) : state.project;
+                    }
+
                     if (state.reposFail) {
                         throw new Error("Project not found");
                     }
@@ -67,10 +72,10 @@ vi.mock("sonner", () => {
     return { toast: { error: state.toastError } };
 });
 
-const option = () => {
+const option = (kind?: string) => {
     return {
         queryOptions: () => {
-            return {};
+            return { kind };
         },
         mutationOptions: () => {
             return {};
@@ -85,7 +90,7 @@ vi.mock("@/lib/lunora/crpc", () => {
                 acp: { remote: { startHostSession: option() } },
                 chat: { functions: { getThread: option() } },
                 devices: { functions: { listDevices: option() } },
-                projects: { functions: { listProjectRepos: option() } },
+                projects: { functions: { getProject: option("project"), listProjectRepos: option("repos") } },
             };
         },
     };
@@ -95,6 +100,13 @@ vi.mock("@/features/chat/core/context/chat-context", () => {
     return {
         useChatThread: () => {
             return { isNewThread: true, thread: undefined, threadId: undefined };
+        },
+    };
+});
+vi.mock("@/features/auth/hooks/use-auth-session", () => {
+    return {
+        useAuthSession: () => {
+            return { data: { user: { id: "me" } } };
         },
     };
 });
@@ -151,6 +163,7 @@ beforeEach(() => {
     state.isAnonymous = false;
     state.navigate.mockReset();
     state.newChatsTemporary = false;
+    state.project = { _id: "p1", userId: "me" };
     state.repos = [];
     state.reposFail = false;
     state.toastError.mockReset();
@@ -329,5 +342,30 @@ describe("new chat context row", () => {
         expect((chip as HTMLButtonElement).disabled).toBe(true);
         await screen.findByRole("dialog");
         expect(chip.getAttribute("aria-busy")).toBe("false");
+    });
+
+    it("opens the task without a teammate's project, repository or branch, and says so", async () => {
+        state.project = { _id: "p1", userId: "someone-else" };
+        state.repos = [{ defaultBranch: "main", id: "r1", isDefault: true, revision: 1, url: "https://github.com/acme/neore" }];
+        useChatUIStore.setState({ composerText: "Fix it" });
+        render(<ComposerContext busy={false} textMode />);
+        fireEvent.click(screen.getByRole("button", { name: "Add to task" }));
+
+        const dialog = await screen.findByRole("dialog");
+
+        expect(dialog.textContent).toContain("project:undefined");
+        expect(dialog.textContent).toContain("repo:undefined");
+        expect(state.toastError).toHaveBeenCalledWith(expect.stringContaining("cannot be filed"));
+    });
+
+    it("keeps an organization project nobody owns", async () => {
+        state.project = { _id: "p1" };
+        useChatUIStore.setState({ composerText: "Fix it" });
+        render(<ComposerContext busy={false} textMode />);
+        fireEvent.click(screen.getByRole("button", { name: "Add to task" }));
+
+        const dialog = await screen.findByRole("dialog");
+
+        expect(dialog.textContent).toContain("project:p1");
     });
 });

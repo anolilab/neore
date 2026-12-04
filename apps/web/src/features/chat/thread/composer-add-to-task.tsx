@@ -8,6 +8,7 @@ import type { FC } from "react";
 import { lazy, Suspense, useState } from "react";
 import { toast } from "sonner";
 
+import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import type { TaskFormValues } from "@/features/tasks/lib/task-board";
 import { TITLE_MAX } from "@/features/tasks/lib/task-board";
@@ -20,15 +21,40 @@ const DraftTaskDialog = lazy(() => import("@/features/tasks/components/draft-tas
 /** The first line of the draft, as the task's title. */
 const titleOf = (draft: string): string => (draft.trim().split("\n", 1)[0] ?? "").slice(0, TITLE_MAX);
 
-/** The project's repositories, or undefined when they cannot be read: the helper keeps the component free of `try`. */
-const readRepos = async (queryClient: ReturnType<typeof useQueryClient>, crpc: ReturnType<typeof useCRPC>, projectId: string) => {
+const fetchRepos = async (queryClient: ReturnType<typeof useQueryClient>, crpc: ReturnType<typeof useCRPC>, projectId: string) =>
+    await queryClient.fetchQuery({
+        ...crpc.projects.functions.listProjectRepos.queryOptions({ projectId: projectId as Id<"projects"> }, { live: false }),
+        staleTime: 0,
+    });
+
+/**
+ * What the task form may take from the project: its repositories, when the project can be read and the person may file tasks
+ * in it (`writableProject`: their own, or an organization project nobody owns), else why not. The helper keeps the component
+ * free of `try`.
+ */
+const readProject = async (
+    queryClient: ReturnType<typeof useQueryClient>,
+    crpc: ReturnType<typeof useCRPC>,
+    projectId: string,
+    userId: string | undefined,
+): Promise<"unreadable" | "not-writable" | Awaited<ReturnType<typeof fetchRepos>>> => {
     try {
-        return await queryClient.fetchQuery({
-            ...crpc.projects.functions.listProjectRepos.queryOptions({ projectId: projectId as Id<"projects"> }, { live: false }),
+        const project = await queryClient.fetchQuery({
+            ...crpc.projects.functions.getProject.queryOptions({ projectId: projectId as Id<"projects"> }, { live: false }),
             staleTime: 0,
         });
+
+        if (!project) {
+            return "unreadable";
+        }
+
+        if (project.userId && project.userId !== userId) {
+            return "not-writable";
+        }
+
+        return await fetchRepos(queryClient, crpc, projectId);
     } catch {
-        return undefined;
+        return "unreadable";
     }
 };
 
@@ -42,6 +68,7 @@ const ComposerAddToTask: FC<{ projectId: string | undefined }> = ({ projectId })
     const queryClient = useQueryClient();
     const [prefill, setPrefill] = useState<Partial<TaskFormValues> | undefined>(undefined);
     const [reading, setReading] = useState(false);
+    const userId = useAuthSession().data?.user?.id;
 
     const open = async () => {
         // Read now, not by subscription: the row does not re-render on every key.
@@ -51,13 +78,16 @@ const ComposerAddToTask: FC<{ projectId: string | undefined }> = ({ projectId })
         if (projectId !== undefined) {
             setReading(true);
 
-            const repos = await readRepos(queryClient, crpc, projectId);
+            const repos = await readProject(queryClient, crpc, projectId, userId);
 
             setReading(false);
 
-            if (repos === undefined) {
+            if (repos === "unreadable") {
                 // The project cannot be read (deleted, access revoked): the task opens without it, and says so.
                 toast.error(t`That project could not be read, so the task opens without it.`);
+            } else if (repos === "not-writable") {
+                // A teammate's project in the organization: readable, but a task cannot be filed in it.
+                toast.error(t`Tasks cannot be filed in that project, so the task opens without it.`);
             } else {
                 const chosen = repos.find((entry) => entry.isDefault) ?? repos[0];
 
