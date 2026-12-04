@@ -517,7 +517,7 @@ describe("runStreamingAgent: the owner's learned procedures", () => {
             projectInstructions: [],
             researchDepth: "balanced",
             retrievedMemories: [],
-            systemContext: ["instructions", "procedures"],
+            systemContext: ["instructions", "learned-procedures"],
             threadSettings: null,
             untrustedContext: true,
             userProviderKeys: undefined,
@@ -554,7 +554,7 @@ describe("runStreamingAgent: the owner's learned procedures", () => {
 
         expect(vi.mocked(finishRun).mock.calls.at(-1)?.[1].snapshot).toMatchObject({
             procedureScopes: [{ botId: null, projectId: null }],
-            systemContext: expect.arrayContaining(["procedures"]),
+            systemContext: expect.arrayContaining(["learned-procedures"]),
             untrustedContext: true,
         });
     });

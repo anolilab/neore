@@ -513,6 +513,14 @@ describe("runHeadlessAgent project instructions", () => {
         expect(seen.tools.at(-1)).not.toContain("instruction_read");
         expect(seen.system.at(-1)).not.toContain("instruction_read");
     });
+
+    it("never lists the owner's learned procedures: the run hands the tools none and its prompt carries no block", async () => {
+        await run("headless");
+
+        expect(seen.buildOptions.at(-1)).not.toHaveProperty("procedures");
+        expect(seen.tools.at(-1)).not.toContain("procedure_read");
+        expect(seen.system.at(-1)).not.toContain("LEARNED PROCEDURES");
+    });
 });
 
 describe("runHeadlessAgent backup model", () => {

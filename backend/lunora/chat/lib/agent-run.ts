@@ -831,10 +831,10 @@ export const loadRunContext = async (
         systemContext: systemContextKinds({
             bot,
             knowledge: Boolean(knowledgeContext?.context),
+            learnedProcedures: Boolean(proceduresBlock),
             memories: Boolean(memoryContext),
             personalization: personalization !== undefined || Boolean(prefs.location) || Boolean(prefs.language),
             personalizationByImpersonator: prefs.personalizationByImpersonator,
-            procedures: Boolean(proceduresBlock),
             project: Boolean(project),
             systemPrompt: customSystemPrompt ? systemPromptSource : undefined,
             threadLanguage: Boolean(args.threadLanguage),

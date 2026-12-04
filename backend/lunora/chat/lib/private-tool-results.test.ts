@@ -335,7 +335,26 @@ describe("private-chat-only tool results at save time", () => {
         try {
             const threadId = await setUp(harness);
             const steps = { found: true, note: "notes", steps: "Run the build, then tag.", title: "Release the app" };
-            const procedureId = "k57e4f3a9c2d1b8e6f0a7c5d3b1e9f24";
+            // A real row's id, as the run's list shows it.
+            const procedureId = (await harness.run(async (ctx: any) => {
+                const source = await insertThread(ctx, { title: "source" });
+
+                return String(
+                    await ctx.db.insert("learnedSkills", {
+                        createdAt: 1,
+                        lastUsedAt: 1,
+                        source: { at: 1, threadId: source },
+                        status: "active",
+                        steps: "Run the build, then tag.",
+                        title: "Release the app",
+                        updatedAt: 1,
+                        useCount: 0,
+                        userId: OWNER,
+                        version: 1,
+                        whenToUse: "when asked to ship",
+                    }),
+                );
+            })) as string;
             const input = { procedure: procedureId };
             const kept = await saveStep(
                 harness,
@@ -357,6 +376,16 @@ describe("private-chat-only tool results at save time", () => {
             );
 
             expect(titleCall).toMatchObject([{ input: { procedure: "" } }]);
+
+            // A title spelled like one token is still a title.
+            const [oneTokenCall] = await saveStep(
+                harness,
+                threadId,
+                { input: { procedure: "deploy-to-production" }, toolCallId: "call-token", toolName: "procedure_read", type: "tool-call" },
+                { ...resultPart("procedure_read", steps, "call-token"), input: { procedure: "deploy-to-production" } },
+            );
+
+            expect(oneTokenCall).toMatchObject([{ input: { procedure: "" } }]);
             expect(titleResult).toMatchObject([
                 {
                     input: { procedure: "" },

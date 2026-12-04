@@ -6,10 +6,10 @@ import { agentPromptKinds, type AgentPromptPieces, resumedSystemContext, type Sy
 const none: SystemContextPieces = {
     bot: null,
     knowledge: false,
+    learnedProcedures: false,
     memories: false,
     personalization: false,
     personalizationByImpersonator: false,
-    procedures: false,
     project: false,
     systemPrompt: undefined,
     threadLanguage: false,
@@ -45,7 +45,7 @@ describe(systemContextKinds, () => {
         for (const pieces of [
             { memories: true },
             { knowledge: true },
-            { procedures: true },
+            { learnedProcedures: true },
             { project: true },
             { threadLanguage: true },
             { systemPrompt: "thread" as const },

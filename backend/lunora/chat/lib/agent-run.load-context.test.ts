@@ -328,7 +328,7 @@ describe("learned procedures", () => {
         ]);
         expect((listed(made)[0] as unknown[])[1]).toStrictEqual({ scopes: result.procedureScopes, userId: "u1" });
         expect(result.untrustedContext).toBe(true);
-        expect(result.systemContext).toContain("procedures");
+        expect(result.systemContext).toContain("learned-procedures");
     });
 
     it("lists none, and reads none, when the run does not ask", async () => {
@@ -339,7 +339,7 @@ describe("learned procedures", () => {
         expect(result.procedures).toStrictEqual([]);
         expect(result.proceduresBlock).toBeUndefined();
         expect(listed(made)).toHaveLength(0);
-        expect(result.systemContext).not.toContain("procedures");
+        expect(result.systemContext).not.toContain("learned-procedures");
     });
 
     it.each([

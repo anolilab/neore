@@ -29,8 +29,8 @@ type Rule = {
     refusal: (output: unknown, why: Refusal) => unknown;
 };
 
-/** What a row id looks like: one unbroken token of at least 16 characters, so a title (words, usually short) is not mistaken for one. */
-const PROCEDURE_ID_SHAPE = /^[\w-]{16,64}$/u;
+/** What a stored row id looks like (a UUID): a title, however it is spelled, never matches, so the owner's wording is never kept as an id. */
+const PROCEDURE_ID_SHAPE = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/iu;
 
 const listed = (value: unknown): boolean => Array.isArray(value) && value.length > 0;
 
