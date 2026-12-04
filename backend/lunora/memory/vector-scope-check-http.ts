@@ -3,8 +3,10 @@
  * that a query filtered on the key returns hits (`vector-scope-check.ts`), with bearer `LUNORA_ADMIN_TOKEN`. The deploy step
  * calls it, since there is no wrangler and no Cloudflare login to run the check another way.
  *
- *     { "userId": "<id of the user whose shard is checked>" }
- *     → { "done": true, "keyless": 0, "filteredHits": 1, "probeFound": true }
+ *     { "email": "<the account's address>" }  or  { "userId": "<its id>" }
+ *     → { "done": true, "keyless": 0, "memoryVectors": 12, "filteredHits": 13, "probeFound": true }
+ *
+ * An address or id no account has answers 404 (`USER_NOT_FOUND`), so a pass is never for nobody.
  *
  * It writes a probe memory (and removes it again), so it must not exist in production: any environment but `preview` and
  * `development` answers 404, exactly what an unmounted path answers, before the rate limit and the token are looked at.
@@ -28,12 +30,17 @@ const CHECKABLE_ENVIRONMENTS = new Set(["development", "preview"]);
 export interface MemoryVectorScopeCheckDependencies extends AdminBearerDependencies {
     /** The deployment's `ENVIRONMENT`. */
     environment: () => string;
+    /** The account the request names, or `null` when none has it. */
+    resolveUser: (request: CheckRequest) => Promise<string | null>;
     /** Runs the check on `userId`'s shard. */
     run: (userId: string) => Promise<MemoryVectorScopeCheckResult>;
 }
 
-/** The user id `text` names, or `undefined` when it is not exactly `{ "userId": "<id>" }`. */
-export const parseCheckRequest = (text: string): string | undefined => {
+/** The account a check names: by address or by id. */
+export type CheckRequest = { email: string } | { userId: string };
+
+/** The account `text` names, or `undefined` when it is not exactly `{ "email": "<address>" }` or `{ "userId": "<id>" }`. */
+export const parseCheckRequest = (text: string): CheckRequest | undefined => {
     let body: unknown;
 
     try {
@@ -47,9 +54,17 @@ export const parseCheckRequest = (text: string): string | undefined => {
     }
 
     const record = body as Record<string, unknown>;
-    const { userId } = record;
+    const { email, userId } = record;
 
-    return Object.keys(record).length === 1 && typeof userId === "string" && userId.length > 0 && userId.length <= MAX_LENGTH.id ? userId : undefined;
+    if (Object.keys(record).length !== 1) {
+        return undefined;
+    }
+
+    if (typeof userId === "string" && userId.length > 0 && userId.length <= MAX_LENGTH.id) {
+        return { userId };
+    }
+
+    return typeof email === "string" && email.includes("@") && email.length <= MAX_LENGTH.short ? { email } : undefined;
 };
 
 export const createMemoryVectorScopeCheckHandler =
@@ -65,13 +80,22 @@ export const createMemoryVectorScopeCheckHandler =
             return refusal;
         }
 
-        const userId = parseCheckRequest(await request.text());
+        const checkRequest = parseCheckRequest(await request.text());
 
-        if (userId === undefined) {
-            return Response.json({ code: "BAD_REQUEST", error: 'Expected { "userId": "<id>" }' }, { headers: NO_STORE, status: 400 });
+        if (checkRequest === undefined) {
+            return Response.json(
+                { code: "BAD_REQUEST", error: 'Expected { "email": "<address>" } or { "userId": "<id>" }' },
+                { headers: NO_STORE, status: 400 },
+            );
         }
 
         try {
+            const userId = await dependencies.resolveUser(checkRequest);
+
+            if (userId === null) {
+                return Response.json({ code: "USER_NOT_FOUND", error: "No account has that address or id" }, { headers: NO_STORE, status: 404 });
+            }
+
             return Response.json(await dependencies.run(userId), { headers: NO_STORE });
         } catch (error) {
             console.error("[memory/vector-scope-check] The check failed:", error);
@@ -86,5 +110,6 @@ export const memoryVectorScopeCheckHttpAction = async (context: HttpActionCtx, r
         environment: () => process.env.ENVIRONMENT ?? "",
         rateLimit: async (identifier) =>
             await context.runMutation(internal.lib.rate_limiter_mutations.applyRateLimit, { identifier, key: MEMORY_VECTOR_SCOPE_CHECK_RATE_LIMIT_KEY }),
+        resolveUser: async (checkRequest) => await context.runQuery(internal.memory.vector_scope_check.findCheckUser, checkRequest),
         run: async (userId) => await callOnShard(internal.memory.vector_scope_check.runMemoryVectorScopeCheck, { userId }, { shardKey: userId }),
     })(request);

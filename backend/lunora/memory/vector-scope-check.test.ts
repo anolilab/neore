@@ -159,7 +159,7 @@ describe("the memory scope check", () => {
             },
         });
 
-        expect(result).toStrictEqual({ done: true, filteredHits: 5, keyless: 0, probeFound: true });
+        expect(result).toStrictEqual({ done: true, filteredHits: 5, keyless: 0, memoryVectors: 40, probeFound: true });
         expect(sleep).not.toHaveBeenCalled();
 
         // The query is the user's own, filtered on the key, top 5, with the probe's fixed vector.
@@ -176,13 +176,13 @@ describe("the memory scope check", () => {
     it("tries again while the index has not caught up, and says so when it never does", async () => {
         const lagging = await checked({ blindFor: 2 });
 
-        expect(lagging.result).toStrictEqual({ done: true, filteredHits: 1, keyless: 0, probeFound: true });
+        expect(lagging.result).toStrictEqual({ done: true, filteredHits: 1, keyless: 0, memoryVectors: 0, probeFound: true });
         expect(lagging.sleep).toHaveBeenCalledTimes(2);
         expect(lagging.sleep).toHaveBeenCalledWith(PROBE_RETRY_MS);
 
         const blind = await checked({ blindFor: 100 });
 
-        expect(blind.result).toStrictEqual({ done: true, filteredHits: 0, keyless: 0, probeFound: false });
+        expect(blind.result).toStrictEqual({ done: true, filteredHits: 0, keyless: 0, memoryVectors: 0, probeFound: false });
         expect(blind.queries).toHaveLength(PROBE_TRIES);
         expect(blind.sleep).toHaveBeenCalledTimes(PROBE_TRIES - 1);
         expect(blind.memories).toHaveLength(0);

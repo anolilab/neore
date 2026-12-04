@@ -4,19 +4,24 @@ import type { MemoryVectorScopeCheckResult } from "./vector-scope-check";
 import { createMemoryVectorScopeCheckHandler } from "./vector-scope-check-http";
 
 const TOKEN = "admin-token-for-tests";
-const RESULT: MemoryVectorScopeCheckResult = { done: true, filteredHits: 1, keyless: 0, probeFound: true };
+const RESULT: MemoryVectorScopeCheckResult = { done: true, filteredHits: 3, keyless: 0, memoryVectors: 2, probeFound: true };
 
-const handlerWith = (options: { environment?: string; run?: () => Promise<MemoryVectorScopeCheckResult>; token?: string; underLimit?: boolean } = {}) => {
+const handlerWith = (
+    options: { environment?: string; known?: boolean; run?: () => Promise<MemoryVectorScopeCheckResult>; token?: string; underLimit?: boolean } = {},
+) => {
     const run = vi.fn(options.run ?? (async () => RESULT));
+    // The account a request names: "user-1" by id or by address, unless the test makes it unknown.
+    const resolveUser = vi.fn(async () => (options.known === false ? null : "user-1"));
     const rateLimit = vi.fn(async () => (options.underLimit === false ? { ok: false, retryAfter: 90_000 } : { ok: true }));
     const handler = createMemoryVectorScopeCheckHandler({
         adminToken: () => options.token ?? TOKEN,
         environment: () => options.environment ?? "preview",
         rateLimit,
+        resolveUser,
         run,
     });
 
-    return { handler, rateLimit, run };
+    return { handler, rateLimit, resolveUser, run };
 };
 
 const post = (authorization?: string, body?: unknown): Request =>
@@ -88,11 +93,35 @@ describe("POST /admin/memory-vector-scope-check", () => {
         { id: "u1" },
         { extra: true, userId: "u1" },
         { userId: "x".repeat(1000) },
+        { email: "no-at-sign" },
+        { email: "a@b.c", userId: "u1" },
     ])("answers 400 for the body %j, after the token, and runs nothing", async (body) => {
         const { handler, run } = handlerWith();
         const response = await handler(post(`Bearer ${TOKEN}`, body));
 
         expect(response.status).toBe(400);
+        expect(run).not.toHaveBeenCalled();
+    });
+
+    it("resolves an account by its address, and checks that account's shard", async () => {
+        const { handler, resolveUser, run } = handlerWith();
+        const response = await handler(post(`Bearer ${TOKEN}`, { email: "e2e-test@neore.test" }));
+
+        expect(response.status).toBe(200);
+        expect(resolveUser).toHaveBeenCalledWith({ email: "e2e-test@neore.test" });
+        expect(run).toHaveBeenCalledWith("user-1");
+        await expect(response.json()).resolves.toStrictEqual(RESULT);
+    });
+
+    it("answers 404 for an address or id no account has, and runs nothing, so a pass is never for nobody", async () => {
+        const { handler, run } = handlerWith({ known: false });
+        const responses = await Promise.all([
+            handler(post(`Bearer ${TOKEN}`, { userId: "nobody" })),
+            handler(post(`Bearer ${TOKEN}`, { email: "nobody@example.invalid" })),
+        ]);
+
+        expect(responses.map((response) => response.status)).toStrictEqual([404, 404]);
+        await expect(responses[0]!.json()).resolves.toMatchObject({ code: "USER_NOT_FOUND" });
         expect(run).not.toHaveBeenCalled();
     });
 

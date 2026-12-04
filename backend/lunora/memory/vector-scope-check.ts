@@ -47,10 +47,32 @@ export interface MemoryVectorScopeCheckResult {
     done: boolean;
     filteredHits: number;
     keyless: number;
+    /** The user's memories with a vector: a pass over none proves only the probe. */
+    memoryVectors: number;
     probeFound: boolean;
 }
 
-const vCheckResult = v.object({ done: v.boolean(), filteredHits: v.number(), keyless: v.number(), probeFound: v.boolean() });
+const vCheckResult = v.object({ done: v.boolean(), filteredHits: v.number(), keyless: v.number(), memoryVectors: v.number(), probeFound: v.boolean() });
+
+/** The account a check names, by its id or its address; `null` when none has it. The route refuses an unknown one. */
+export const findCheckUser = internalQuery
+    .input({ email: v.optional(v.string().max(MAX_LENGTH.short)), userId: v.optional(v.string().max(MAX_LENGTH.id)) })
+    .output(v.union(v.string(), v.null()))
+    .query(async ({ args, ctx }) => {
+        if (args.userId !== undefined) {
+            const user = await ctx.db.user.findFirst({ where: { _id: args.userId as Id<"user"> } });
+
+            return user ? (user._id as string) : null;
+        }
+
+        if (args.email === undefined) {
+            return null;
+        }
+
+        const user = await ctx.db.user.findFirst({ where: { email: args.email } });
+
+        return user ? (user._id as string) : null;
+    });
 
 /** Where the user's walk stands: finished, or the chain and cursor of the step that runs next. */
 export const scopeWalkPlace = internalQuery
@@ -70,21 +92,28 @@ export const scopeWalkPlace = internalQuery
 /** One page of the user's memories: how many have a vector the walk would still key or re-key. */
 export const countKeylessMemoryVectors = internalQuery
     .input({ cursor: v.optional(v.string().max(MAX_LENGTH.cursor)), userId: v.string() })
-    .output(v.object({ keyless: v.number(), next: v.union(v.string(), v.null()) }))
+    .output(v.object({ keyless: v.number(), next: v.union(v.string(), v.null()), vectors: v.number() }))
     .query(async ({ args, ctx }) => {
         const page = await ctx.db
             .query("memories")
             .withIndex("by_userId_type", (q) => q.eq("userId", args.userId))
             .paginate({ cursor: args.cursor ?? null, numItems: KEYLESS_PAGE });
         let keyless = 0;
+        let vectors = 0;
 
         for (const memory of page.page) {
-            if (memory.embeddingId && scopeKeyToSet(memory, await readMemoryVectorRow(ctx.db, memory.embeddingId)) !== null) {
+            if (!memory.embeddingId) {
+                continue;
+            }
+
+            vectors += 1;
+
+            if (scopeKeyToSet(memory, await readMemoryVectorRow(ctx.db, memory.embeddingId)) !== null) {
                 keyless += 1;
             }
         }
 
-        return { keyless, next: page.isDone ? null : page.continueCursor };
+        return { keyless, next: page.isDone ? null : page.continueCursor, vectors };
     });
 
 /** Removes the probe memory with its vector (`deleteMemoryRows`, the one delete path). A row that is not the user's probe is left alone. */
@@ -140,18 +169,23 @@ const runWalk = async (ctx: ActionCtx, userId: string): Promise<boolean> => {
     return last.done;
 };
 
-/** Memories of the user whose vector the walk would still change. Throws when there are more memories than the bounded read covers. */
-const countKeyless = async (ctx: ActionCtx, userId: string): Promise<number> => {
+/**
+ * Memories of the user whose vector the walk would still change, and those with a vector at all. Throws when there are more
+ * memories than the bounded read covers.
+ */
+const countKeyless = async (ctx: ActionCtx, userId: string): Promise<{ keyless: number; memoryVectors: number }> => {
     let keyless = 0;
+    let memoryVectors = 0;
     let cursor: string | undefined;
 
     for (let page = 0; page < KEYLESS_MAX_PAGES; page += 1) {
         const result = await ctx.runQuery(internal.memory.vector_scope_check.countKeylessMemoryVectors, { userId, ...(cursor !== undefined && { cursor }) });
 
         keyless += result.keyless;
+        memoryVectors += result.vectors;
 
         if (result.next === null) {
-            return keyless;
+            return { keyless, memoryVectors };
         }
 
         cursor = result.next;
@@ -247,9 +281,9 @@ export const checkMemoryVectorScope = async (
     options: MemoryVectorScopeCheckOptions = {},
 ): Promise<MemoryVectorScopeCheckResult> => {
     const done = await runWalk(ctx, userId);
-    const keyless = await countKeyless(ctx, userId);
+    const { keyless, memoryVectors } = await countKeyless(ctx, userId);
     const { filteredHits, probeFound } = await probe(ctx, userId, options.sleep ?? pause);
-    const result = { done, filteredHits, keyless, probeFound };
+    const result = { done, filteredHits, keyless, memoryVectors, probeFound };
 
     ctx.log.event("memory.vector_scope_check", result);
 
