@@ -23,6 +23,7 @@ import { toast } from "sonner";
 
 import SettingsCard from "@/components/settings/settings-card";
 import SettingsRow from "@/components/settings/settings-row";
+import { useImpersonating } from "@/features/admin/hooks/use-is-impersonating";
 import { useUpdateUserSettings, useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { TOUCH_TARGET } from "@/lib/touch-target";
@@ -55,6 +56,10 @@ interface ProcedureRowProps extends RowActions {
 const ProcedureRow: FC<ProcedureRowProps> = ({ archived, busy, onArchive, onBringBack, onDelete, onSave, procedure, rowRef }) => {
     const { i18n, t } = useLingui();
     const titleId = useId();
+    const lockNoteId = useId();
+    // The server refuses an admin acting as the owner any edit or delete of a procedure the owner edited; unknown counts as acting.
+    const impersonating = useImpersonating();
+    const ownerLocked = impersonating && procedure.lockedAt !== undefined;
     const [view, setView] = useState(false);
     const [edit, setEdit] = useState(false);
     const [confirmDelete, setConfirmDelete] = useState(false);
@@ -66,6 +71,8 @@ const ProcedureRow: FC<ProcedureRowProps> = ({ archived, busy, onArchive, onBrin
         size: "icon-xs",
         variant: "ghost",
     } as const;
+    // Kept focusable, so the reason is read when it is reached.
+    const lockedButton = { "aria-describedby": `${titleId} ${lockNoteId}`, disabled: true } as const;
 
     return (
         <li className="not-first:border-border/50 space-y-1 py-3 text-sm not-first:border-t" ref={rowRef}>
@@ -79,6 +86,7 @@ const ProcedureRow: FC<ProcedureRowProps> = ({ archived, busy, onArchive, onBrin
                         {t`Locked`}
                     </Badge>
                 )}
+                {procedure.editedByImpersonator === true && <Badge variant="outline">{t`Changed by an admin`}</Badge>}
                 <div className="ml-auto flex items-center gap-0.5">
                     <Button aria-label={t`View`} onClick={() => setView(true)} {...iconButton}>
                         <EyeIcon aria-hidden="true" className="size-3" />
@@ -89,7 +97,7 @@ const ProcedureRow: FC<ProcedureRowProps> = ({ archived, busy, onArchive, onBrin
                         </Button>
                     ) : (
                         <>
-                            <Button aria-label={t`Edit`} onClick={() => setEdit(true)} {...iconButton}>
+                            <Button aria-label={t`Edit`} onClick={() => setEdit(true)} {...iconButton} {...(ownerLocked && lockedButton)}>
                                 <PencilIcon aria-hidden="true" className="size-3" />
                             </Button>
                             <Button aria-label={t`Archive`} data-action="archive" onClick={async () => await onArchive(procedure._id)} {...iconButton}>
@@ -97,12 +105,23 @@ const ProcedureRow: FC<ProcedureRowProps> = ({ archived, busy, onArchive, onBrin
                             </Button>
                         </>
                     )}
-                    <Button aria-label={t`Delete`} data-action="delete" onClick={() => setConfirmDelete(true)} {...iconButton}>
+                    <Button
+                        aria-label={t`Delete`}
+                        data-action="delete"
+                        onClick={() => setConfirmDelete(true)}
+                        {...iconButton}
+                        {...(ownerLocked && lockedButton)}
+                    >
                         <Trash2Icon aria-hidden="true" className="size-3" />
                     </Button>
                 </div>
             </div>
             <p className="text-muted-foreground">{t`When to use: ${procedure.whenToUse}`}</p>
+            {ownerLocked && (
+                <p className="text-muted-foreground text-xs" id={lockNoteId}>
+                    {t`Its owner edited this procedure, so it can't be edited or deleted while you act as them.`}
+                </p>
+            )}
             <p className="text-muted-foreground text-xs">{t`Last used ${i18n.date(new Date(procedure.lastUsedAt), { dateStyle: "medium" })}`}</p>
 
             <ViewProcedureDialog onOpenChange={setView} open={view} procedure={procedure} />
@@ -157,6 +176,13 @@ const useFocusAfterLeave = (groups: LearnedGroup[], rowActions: RowActions, fall
 
     useLayoutEffect(() => {
         if (leaving === null || groups.some((group) => group.rows.some((procedure) => procedure._id === leaving.id))) {
+            return;
+        }
+
+        // Only a focus the removal itself dropped (to the page body) is moved: a person who tabbed elsewhere while the change ran keeps their place.
+        if (document.activeElement !== document.body) {
+            setLeaving(null);
+
             return;
         }
 
@@ -300,8 +326,17 @@ const LearnedProceduresSettings: FC = () => {
     const memoryEnabled = userSettings?.memoryEnabled ?? false;
 
     // The list is bounded by the server (every active and archived row the caps allow, at most 300) and has no cursor.
-    const active = useQuery(crpc.skills.learned_functions.listLearnedSkills.queryOptions({ status: "active" }));
-    const archived = useQuery({ ...crpc.skills.learned_functions.listLearnedSkills.queryOptions({ status: "archived" }), enabled: archivedOpen });
+    // Read by refetches, not a subscription: every procedure a run reads bumps its use counter, which would push up to 300 rows of
+    // steps to each open settings page. It is read again when the person comes back to the page and after each change made here.
+    const active = useQuery({
+        ...crpc.skills.learned_functions.listLearnedSkills.queryOptions({ status: "active" }, { live: false }),
+        refetchOnWindowFocus: "always",
+    });
+    const archived = useQuery({
+        ...crpc.skills.learned_functions.listLearnedSkills.queryOptions({ status: "archived" }, { live: false }),
+        enabled: archivedOpen,
+        refetchOnWindowFocus: "always",
+    });
     const activeGroups = groupByScope(active.data ?? []);
     const archivedGroups = groupByScope(archived.data ?? []);
     const everyGroup = [...activeGroups, ...(archivedOpen ? archivedGroups : [])];
@@ -352,12 +387,19 @@ const LearnedProceduresSettings: FC = () => {
                 return false;
             });
 
+    const impersonating = useImpersonating();
+
     const actions: RowActions = {
         busy,
         onArchive: async (id) => await settle(archive.mutateAsync({ id }), t`Procedure archived`, t`Failed to archive procedure`),
         onBringBack: async (id) => await settle(bringBack.mutateAsync({ id }), t`Procedure brought back`, t`Failed to bring back procedure`),
         onDelete: async (id) => await settle(remove.mutateAsync({ id }), t`Procedure deleted`, t`Failed to delete procedure`),
-        onSave: async (id, fields) => await settle(update.mutateAsync({ id, ...fields }), t`Procedure saved and locked`, t`Failed to save procedure`),
+        onSave: async (id, fields) =>
+            await settle(
+                update.mutateAsync({ id, ...fields }),
+                impersonating ? t`Procedure saved` : t`Procedure saved and locked`,
+                t`Failed to save procedure`,
+            ),
     };
 
     const toggle = (checked: boolean) => {

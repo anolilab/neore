@@ -9,7 +9,7 @@ import { Textarea } from "@neore/ui/components/textarea";
 import type { FC } from "react";
 import { useId, useState } from "react";
 
-import { useImpersonationState } from "@/features/admin/hooks/use-is-impersonating";
+import { useImpersonating } from "@/features/admin/hooks/use-is-impersonating";
 import { TOUCH_TARGET } from "@/lib/touch-target";
 
 import type { LearnedProcedure } from "./learned-procedures-model";
@@ -54,8 +54,9 @@ interface EditDialogProps {
 /** The form, mounted afresh each time the dialog opens, so a cancelled edit never leaks into the next one. */
 const EditForm: FC<Omit<EditDialogProps, "open">> = ({ onOpenChange, onSave, procedure }) => {
     const { t } = useLingui();
-    // An admin acting as the owner changes the text without locking it (`updateLearnedSkill`), so the sentence differs.
-    const impersonating = useImpersonationState() === "impersonating";
+    // An admin acting as the owner changes the text without locking it (`updateLearnedSkill`), so the sentence differs. Unknown counts as
+    // acting, so the lock is never promised on a first render.
+    const impersonating = useImpersonating();
     const ids = { steps: useId(), title: useId(), whenToUse: useId() };
     const [draft, setDraft] = useState({ steps: procedure.steps, title: procedure.title, whenToUse: procedure.whenToUse });
     const [saving, setSaving] = useState(false);

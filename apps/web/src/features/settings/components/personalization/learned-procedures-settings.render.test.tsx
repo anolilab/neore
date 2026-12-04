@@ -1,7 +1,7 @@
 /* eslint-disable testing-library/no-node-access -- focus placement (document.activeElement) is what the focus tests assert */
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { LearnedProcedure } from "./learned-procedures-model";
@@ -14,6 +14,8 @@ const harness = vi.hoisted(() => {
         calls: [] as { args: unknown; name: string }[],
         failWith: undefined as Error | undefined,
         impersonation: "self" as "impersonating" | "self" | "unknown",
+        /** While set, a change waits for it before it answers. */
+        gate: undefined as Promise<void> | undefined,
         /** While set, archiving, bringing back and deleting take the row out of the lists the next read returns. */
         removesRows: false,
         refuseEnable: undefined as Error | undefined,
@@ -42,7 +44,7 @@ vi.mock("@lingui/react/macro", () => {
 });
 
 vi.mock("@/features/admin/hooks/use-is-impersonating", () => {
-    return { useImpersonationState: () => harness.impersonation };
+    return { useImpersonating: () => harness.impersonation !== "self", useImpersonationState: () => harness.impersonation };
 });
 
 vi.mock("@/features/auth/hooks/use-user-settings", () => {
@@ -68,7 +70,7 @@ vi.mock("@/lib/lunora/crpc", () => {
     const query = (key: string, read: (args: { status?: string }) => unknown) => {
         return {
             queryKey: (args: unknown) => [key, args],
-            queryOptions: (args: { projectId?: string; status?: string }) => {
+            queryOptions: (args: { projectId?: string; status?: string }, _options?: { live: boolean }) => {
                 return { queryFn: async () => read(args), queryKey: [key, args] };
             },
         };
@@ -79,6 +81,7 @@ vi.mock("@/lib/lunora/crpc", () => {
                 return {
                     mutationFn: async (args: unknown) => {
                         harness.calls.push({ args, name });
+                        await harness.gate;
 
                         if (harness.failWith) {
                             throw harness.failWith;
@@ -143,17 +146,20 @@ const procedure = (id: string, overrides: Partial<LearnedProcedure> = {}): Learn
 const renderCard = () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
-    return render(
+    render(
         <QueryClientProvider client={client}>
             <LearnedProceduresSettings />
         </QueryClientProvider>,
     );
+
+    return { client };
 };
 
 const SAVING_LOCKS = /Saving locks this procedure/;
 const NOT_LOCKED = /saving changes the text without locking it/;
 const STOPPED = /Capture has stopped here: all 20 procedures/;
 const NEEDS_MEMORY = /This needs memory, which is off/;
+const OWNER_EDITED = /Its owner edited this procedure/;
 
 /** The list item whose text holds the title: its own buttons are what the row's actions are found by. */
 const rowOf = async (title: string): Promise<HTMLElement> => {
@@ -180,6 +186,7 @@ describe("LearnedProceduresSettings", () => {
         harness.archived = [];
         harness.calls = [];
         harness.failWith = undefined;
+        harness.gate = undefined;
         harness.impersonation = "self";
         harness.removesRows = false;
         harness.refuseEnable = undefined;
@@ -339,6 +346,42 @@ describe("LearnedProceduresSettings", () => {
 
         expect(within(dialog).getByText(NOT_LOCKED)).toBeTruthy();
         expect(within(dialog).queryByText(SAVING_LOCKS)).toBeNull();
+
+        fireEvent.change(within(dialog).getByLabelText("Title"), { target: { value: "Renamed" } });
+        fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+
+        await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Procedure saved"));
+    });
+
+    it("cannot edit or delete a procedure its owner edited while an admin acts as the owner, and says why", async () => {
+        harness.active = [procedure("a", { lockedAt: NOW }), procedure("b")];
+        harness.impersonation = "impersonating";
+        renderCard();
+
+        const locked = within(await rowOf("Procedure a"));
+        const note = locked.getByText(OWNER_EDITED);
+
+        for (const name of ["Edit", "Delete"]) {
+            const button = locked.getByRole("button", { name }) as HTMLButtonElement;
+
+            expect(button.disabled || button.getAttribute("aria-disabled") === "true").toBe(true);
+            expect(button.getAttribute("aria-describedby")).toContain(note.id);
+        }
+
+        expect((locked.getByRole("button", { name: "Archive" }) as HTMLButtonElement).disabled).toBe(false);
+
+        const open = within(await rowOf("Procedure b"));
+
+        expect(open.queryByText(OWNER_EDITED)).toBeNull();
+        expect((open.getByRole("button", { name: "Edit" }) as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it("marks a procedure an admin changed, apart from one the owner locked", async () => {
+        harness.active = [procedure("a", { editedByImpersonator: true }), procedure("b", { lockedAt: NOW })];
+        renderCard();
+
+        expect(within(await rowOf("Procedure a")).getByText("Changed by an admin")).toBeTruthy();
+        expect(within(await rowOf("Procedure b")).queryByText("Changed by an admin")).toBeNull();
     });
 
     describe("focus after a row leaves its list", () => {
@@ -397,10 +440,32 @@ describe("LearnedProceduresSettings", () => {
             expect(document.activeElement).toBe(toggle);
         });
 
-        it("leaves focus where it was when the change is refused", async () => {
+        it("leaves focus where the person moved it while the change was still running", async () => {
+            harness.active = [procedure("a"), procedure("b")];
+            let release: () => void = () => {};
+
+            // The project's TypeScript lib has no `Promise.withResolvers` yet.
+            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+            harness.gate = new Promise<void>((resolve) => {
+                release = resolve;
+            });
+            renderCard();
+
+            fireEvent.click(archiveButton(await rowOf("Procedure a")));
+
+            const elsewhere = screen.getByRole("switch", { name: "Save learned procedures" });
+
+            elsewhere.focus();
+            release();
+            await waitFor(() => expect(screen.queryByText("Procedure a")).toBeNull());
+
+            expect(document.activeElement).toBe(elsewhere);
+        });
+
+        it("does not move focus later for a row whose change was refused, when something else removes that row", async () => {
             harness.active = [procedure("a"), procedure("b")];
             harness.failWith = new Error("The archive is full of procedures you edited: delete one before you archive another");
-            renderCard();
+            const { client } = renderCard();
 
             const button = archiveButton(await rowOf("Procedure a"));
 
@@ -409,6 +474,15 @@ describe("LearnedProceduresSettings", () => {
             await waitFor(() => expect(toast.error).toHaveBeenCalled());
 
             expect(document.activeElement).toBe(button);
+
+            // Another tab archives it: the next read no longer has the row, and the focus it held falls to the page body.
+            harness.active = [procedure("b")];
+            await act(async () => {
+                await client.invalidateQueries();
+            });
+            await waitFor(() => expect(screen.queryByText("Procedure a")).toBeNull());
+
+            expect(document.activeElement).toBe(document.body);
         });
     });
 });
