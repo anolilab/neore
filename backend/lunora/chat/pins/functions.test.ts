@@ -22,6 +22,7 @@ import {
     dropRoutesWithoutPins,
     eraseUserPinsOnThread,
     finishRouteCleanup,
+    getDocumentPin,
     getThreadPins,
     isPinShapeValid,
     PENDING_RESTORE_BATCH,
@@ -319,6 +320,44 @@ describe("document pins", () => {
 
         expect(lookup).toHaveBeenCalled();
         expect(lookup.mock.calls.every((call) => call[4]?.primary === true)).toBe(true);
+    });
+
+    describe("finding the pin of one document", () => {
+        const pinOf = (documentId: string, caller = OWNER) => as(caller).query(getDocumentPin as never, { documentId, threadId } as never);
+
+        it("is the pin's id once the document is pinned, and null before", async () => {
+            const documentId = await insertDocument({ kind: "design" });
+
+            expect(await pinOf(documentId)).toBeNull();
+
+            const pinId = await pinDocument(documentId);
+
+            expect(await pinOf(documentId)).toBe(pinId);
+        });
+
+        it("still finds a pin that fell out of the thread's newest 200", async () => {
+            const documentId = await insertDocument({ kind: "design" });
+            const pinId = await pinDocument(documentId);
+
+            await harness.run(async (context: any) => {
+                for (let index = 0; index < 260; index += 1) {
+                    await context.db.insert("threadPins", { createdAt: 1, messageRole: "assistant", threadId, updatedAt: 1, userId: OWNER });
+                }
+            });
+
+            const listed = await pinsOf();
+
+            expect(listed.some((pin) => pin._id === pinId)).toBe(false);
+            expect(await pinOf(documentId)).toBe(pinId);
+        });
+
+        it("reads no pin for a caller without a grant on the thread", async () => {
+            const documentId = await insertDocument({ kind: "design" });
+
+            await pinDocument(documentId);
+
+            expect(await pinOf(documentId, STRANGER)).toBeNull();
+        });
     });
 });
 

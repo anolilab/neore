@@ -26867,6 +26867,14 @@ msgstr "メモリをピン留め"
 msgid "Pin message"
 msgstr "メッセージをピン留め"
 
+#: src/features/chat/pins/document-pin-body.tsx:47
+msgid "Open document"
+msgstr "ドキュメントを開く"
+
+#: src/features/chat/pins/document-pin-button.tsx:54
+msgid "Pin this visual or plan"
+msgstr "このビジュアルまたはプランをピン留め"
+
 #: ../../packages/chat-ui/src/threads/thread-item.tsx:81
 #: src/components/command-palette.tsx:712
 #: src/features/chat/thread-list/thread-node.tsx:136
@@ -38868,6 +38876,10 @@ msgstr "メモリのピン留めを解除"
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx:323
 msgid "Unpin this chat?"
 msgstr "このチャットのピン留めを解除しますか？"
+
+#: src/features/chat/pins/document-pin-button.tsx:54
+msgid "Unpin this visual or plan"
+msgstr "このビジュアルまたはプランのピン留めを外す"
 
 #: ../../packages/chat-ui/src/threads/thread-item.tsx:81
 #: src/components/command-palette.tsx:712

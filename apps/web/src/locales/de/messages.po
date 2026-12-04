@@ -26867,6 +26867,14 @@ msgstr "Erinnerung anheften"
 msgid "Pin message"
 msgstr "Nachricht anheften"
 
+#: src/features/chat/pins/document-pin-body.tsx:47
+msgid "Open document"
+msgstr "Dokument öffnen"
+
+#: src/features/chat/pins/document-pin-button.tsx:54
+msgid "Pin this visual or plan"
+msgstr "Dieses Visual oder diesen Plan anheften"
+
 #: ../../packages/chat-ui/src/threads/thread-item.tsx:81
 #: src/components/command-palette.tsx:712
 #: src/features/chat/thread-list/thread-node.tsx:136
@@ -38868,6 +38876,10 @@ msgstr "Erinnerung nicht mehr anheften"
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx:323
 msgid "Unpin this chat?"
 msgstr "Diesen Chat nicht mehr anheften?"
+
+#: src/features/chat/pins/document-pin-button.tsx:54
+msgid "Unpin this visual or plan"
+msgstr "Dieses Visual oder diesen Plan lösen"
 
 #: ../../packages/chat-ui/src/threads/thread-item.tsx:81
 #: src/components/command-palette.tsx:712

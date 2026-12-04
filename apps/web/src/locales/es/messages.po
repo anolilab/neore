@@ -26867,6 +26867,14 @@ msgstr "Fijar recuerdo"
 msgid "Pin message"
 msgstr "Fijar mensaje"
 
+#: src/features/chat/pins/document-pin-body.tsx:47
+msgid "Open document"
+msgstr "Abrir documento"
+
+#: src/features/chat/pins/document-pin-button.tsx:54
+msgid "Pin this visual or plan"
+msgstr "Anclar este visual o plan"
+
 #: ../../packages/chat-ui/src/threads/thread-item.tsx:81
 #: src/components/command-palette.tsx:712
 #: src/features/chat/thread-list/thread-node.tsx:136
@@ -38868,6 +38876,10 @@ msgstr "Desfijar recuerdo"
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx:323
 msgid "Unpin this chat?"
 msgstr "¿Desfijar este chat?"
+
+#: src/features/chat/pins/document-pin-button.tsx:54
+msgid "Unpin this visual or plan"
+msgstr "Desanclar este visual o plan"
 
 #: ../../packages/chat-ui/src/threads/thread-item.tsx:81
 #: src/components/command-palette.tsx:712
