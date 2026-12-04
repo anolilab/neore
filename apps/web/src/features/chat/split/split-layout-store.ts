@@ -7,7 +7,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 
 import type { SplitAction, SplitLayout } from "./split-layout";
-import { activeThreadIds, findTab, initialSplitLayout, openThreadIds, parseSplitLayout, splitLayoutReducer } from "./split-layout";
+import { activeThreadIds, initialSplitLayout, openThreadIds, parseSplitLayout, splitLayoutReducer } from "./split-layout";
 
 type SplitLayoutState = {
     dispatch: (action: SplitAction) => void;
@@ -190,15 +190,15 @@ const openPane = async (threadId: string, type: "open" | "openBeside", after: st
         return "superseded";
     }
 
-    const wasOpen = findTab(useSplitLayoutStore.getState().layout, threadId) !== undefined;
+    const wasShown = activeThreadIds(useSplitLayoutStore.getState().layout).includes(threadId);
 
     useSplitLayoutStore.getState().dispatch(type === "open" ? { threadId, type } : { after, threadId, type });
 
-    if (wasOpen) {
+    if (wasShown) {
         return "focused";
     }
 
-    return findTab(useSplitLayoutStore.getState().layout, threadId) === undefined ? "full" : "opened";
+    return activeThreadIds(useSplitLayoutStore.getState().layout).includes(threadId) ? "opened" : "full";
 };
 
 /**

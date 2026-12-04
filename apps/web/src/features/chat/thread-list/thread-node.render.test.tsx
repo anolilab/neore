@@ -628,6 +628,14 @@ describe("ThreadNode", () => {
             expect(rowOf()?.hasAttribute("data-split-open")).toBe(true);
         });
 
+        it("shows no marker for a chat that is only a background tab, since no pane shows it", () => {
+            setSplit(true, ["t9"], 0);
+            useSplitLayoutStore.setState({ layout: { focus: 0, panes: [{ active: 0, tabs: ["t9", "t1"] }], sizes: {} } });
+            render(<ThreadNode {...baseProps} />);
+
+            expect(screen.queryByRole("img", { name: "Open in split view" })).toBeNull();
+        });
+
         it("shows no marker for a chat that is not a pane, or while the split view preference is off", () => {
             setSplit(true, ["t9"], 0);
             const { unmount } = render(<ThreadNode {...baseProps} />);

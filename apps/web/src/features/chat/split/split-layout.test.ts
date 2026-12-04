@@ -125,11 +125,32 @@ describe("show", () => {
         expect(splitLayoutReducer(opened("a", "b"), { threadId: "a", type: "show" }).focus).toBe(0);
     });
 
-    it("adds a chat that is not open as a tab of the focused pane, even when every pane is taken", () => {
+    it("replaces the focused pane's chat with a chat that is not open, even when every pane is taken", () => {
         const layout = splitLayoutReducer({ ...opened("a", "b", "c"), focus: 1 }, { threadId: "d", type: "show" });
 
-        expect(layout.panes).toEqual([pane("a"), { active: 1, tabs: ["b", "d"] }, pane("c")]);
+        expect(layout.panes).toEqual([pane("a"), pane("d"), pane("c")]);
         expect(layout.focus).toBe(1);
+    });
+
+    it("leaves no hidden tab behind when the route moves on, so a pane keeps one chat", () => {
+        let layout = splitLayoutReducer(initialSplitLayout(), { threadId: "a", type: "show" });
+
+        layout = splitLayoutReducer(layout, { threadId: "b", type: "show" });
+        layout = splitLayoutReducer(layout, { threadId: "c", type: "show" });
+
+        expect(layout.panes).toEqual([pane("c")]);
+    });
+
+    it("hands the replaced pane's width to the chat that takes its place", () => {
+        const sized = splitLayoutReducer(opened("a", "b"), { sizes: { a: 40, b: 60 }, type: "resize" });
+
+        expect(splitLayoutReducer(sized, { threadId: "c", type: "show" }).sizes).toEqual({ a: 40, c: 60 });
+    });
+
+    it("replaces only the active tab of a pane that holds several", () => {
+        const layout = splitLayoutReducer({ focus: 0, panes: [{ active: 1, tabs: ["a", "b", "c"] }], sizes: {} }, { threadId: "d", type: "show" });
+
+        expect(layout.panes).toEqual([{ active: 1, tabs: ["a", "d", "c"] }]);
     });
 });
 
@@ -533,9 +554,30 @@ describe("openBeside", () => {
         expect(splitLayoutReducer(full, { threadId: "d", type: "openBeside" })).toBe(full);
     });
 
-    it("creates a pane with one tab, and focuses a chat that is a background tab instead of adding it", () => {
-        const layout = splitLayoutReducer({ focus: 0, panes: [{ active: 0, tabs: ["a", "b"] }], sizes: {} }, { threadId: "b", type: "openBeside" });
+    it("moves a chat that is only a background tab out into a new pane beside the focused one", () => {
+        // Open S, then navigate back to A in the same pane: S is a background tab of pane 0.
+        const layout = splitLayoutReducer({ focus: 0, panes: [{ active: 0, tabs: ["a", "s"] }], sizes: {} }, { threadId: "s", type: "openBeside" });
 
-        expect(layout.panes).toEqual([{ active: 1, tabs: ["a", "b"] }]);
+        expect(layout.panes).toEqual([pane("a"), pane("s")]);
+        expect(layout.focus).toBe(1);
+    });
+
+    it("keeps the holder's active chat when a background tab before it moves out", () => {
+        const layout = splitLayoutReducer({ focus: 0, panes: [{ active: 2, tabs: ["s", "x", "a"] }], sizes: {} }, { threadId: "s", type: "openBeside" });
+
+        expect(layout.panes).toEqual([{ active: 1, tabs: ["x", "a"] }, pane("s")]);
+    });
+
+    it("refuses a background tab at the pane cap, leaving it where it is", () => {
+        const full: SplitLayout = { focus: 0, panes: [{ active: 0, tabs: ["a", "s"] }, pane("b"), pane("c")], sizes: {} };
+
+        expect(splitLayoutReducer(full, { threadId: "s", type: "openBeside" })).toBe(full);
+    });
+
+    it("only focuses a chat that is a pane's active tab", () => {
+        const layout = splitLayoutReducer({ focus: 0, panes: [pane("a"), { active: 1, tabs: ["x", "s"] }], sizes: {} }, { threadId: "s", type: "openBeside" });
+
+        expect(layout.panes).toHaveLength(2);
+        expect(layout.focus).toBe(1);
     });
 });

@@ -201,6 +201,17 @@ describe("openThreadInSplitView (the sidebar's Open in split view)", () => {
         expect(useSplitLayoutStore.getState().layout).toBe(before);
     });
 
+    it("moves a background tab into its own pane instead of swapping it into its pane", async () => {
+        vi.spyOn(useSplitLayoutStore.persist, "hasHydrated").mockReturnValue(true);
+        useSplitLayoutStore.setState({ layout: { focus: 0, panes: [{ active: 0, tabs: ["a", "s"] }], sizes: {} } });
+
+        await expect(openThreadInSplitView("s")).resolves.toBe("opened");
+        expect(useSplitLayoutStore.getState().layout.panes).toEqual([
+            { active: 0, tabs: ["a"] },
+            { active: 0, tabs: ["s"] },
+        ]);
+    });
+
     it("focuses a chat that is already open", async () => {
         vi.spyOn(useSplitLayoutStore.persist, "hasHydrated").mockReturnValue(true);
         useSplitLayoutStore.setState({ layout: layoutOf(["a", "b", "c"]) });

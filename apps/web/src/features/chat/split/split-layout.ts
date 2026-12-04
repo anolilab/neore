@@ -134,8 +134,8 @@ const activateTab = (layout: SplitLayout, paneIndex: number, tabIndex: number): 
 };
 
 /**
- * Shows the chat: a chat open in any pane is focused there (its tab becomes the pane's active one); otherwise it is added as a new
- * tab of the focused pane. A pane at `MAX_TABS` drops its oldest inactive tab first, so this never refuses.
+ * Adds the chat as a new tab of the focused pane and shows it; a chat open in any pane is focused there instead (its tab becomes the
+ * pane's active one). A pane at `MAX_TABS` drops its oldest inactive tab first, so this never refuses.
  */
 const openTab = (layout: SplitLayout, threadId: string): SplitLayout => {
     const existing = findTab(layout, threadId);
@@ -170,13 +170,39 @@ const openTab = (layout: SplitLayout, threadId: string): SplitLayout => {
 };
 
 /**
- * Adds the chat as a new pane (one tab) right after `after`'s pane (or the focused one, when `after` is not open) and focuses it; a chat
- * already open is only focused. Refuses past `MAX_PANES`, so a chat opened from a pane sits beside that pane, not at the end of the row.
+ * Plain navigation to a chat. A chat open in any pane is focused there; otherwise it takes the place of the focused pane's active tab
+ * (the pane keeps one chat), or starts the layout.
+ *
+ * B2 (the visible tab strip) flips this to `openTab`, so navigation adds a tab. Until the strip shows and closes tabs, adding them here
+ * would leave hidden ones behind.
+ */
+const showChat = (layout: SplitLayout, threadId: string): SplitLayout => {
+    const existing = findTab(layout, threadId);
+
+    if (existing !== undefined) {
+        return activateTab(layout, existing.pane, existing.tab);
+    }
+
+    const pane = layout.panes[layout.focus];
+
+    if (pane === undefined) {
+        return openTab(layout, threadId);
+    }
+
+    const tabs = pane.tabs.map((id, i) => (i === pane.active ? threadId : id));
+
+    return { ...layout, panes: replacePane(layout, layout.focus, { ...pane, tabs }), sizes: moveSize(layout.sizes, activeThreadIdOf(pane), threadId) };
+};
+
+/**
+ * Adds the chat as a new pane (one tab) right after `after`'s pane (or the focused one, when `after` is not open) and focuses it. A chat
+ * that is a pane's active tab is only focused; one that is a background tab moves out of its pane into the new one. Refuses past
+ * `MAX_PANES`, so a chat opened from a pane sits beside that pane, not at the end of the row.
  */
 const openBeside = (layout: SplitLayout, threadId: string, after?: string): SplitLayout => {
     const existing = findTab(layout, threadId);
 
-    if (existing !== undefined) {
+    if (existing !== undefined && layout.panes[existing.pane]?.active === existing.tab) {
         return activateTab(layout, existing.pane, existing.tab);
     }
 
@@ -184,8 +210,23 @@ const openBeside = (layout: SplitLayout, threadId: string, after?: string): Spli
         return layout;
     }
 
+    let base = layout;
+
+    if (existing !== undefined) {
+        const holder = layout.panes[existing.pane] as SplitPane;
+
+        // The holder keeps its active chat (a background tab is never its active one), so no pane disappears and indices hold.
+        base = {
+            ...layout,
+            panes: replacePane(layout, existing.pane, {
+                active: existing.tab < holder.active ? holder.active - 1 : holder.active,
+                tabs: holder.tabs.filter((_, i) => i !== existing.tab),
+            }),
+        };
+    }
+
     const origin = after === undefined ? -1 : (findTab(layout, after)?.pane ?? -1);
-    let at = layout.panes.length === 0 ? 0 : layout.focus + 1;
+    let at = base.panes.length === 0 ? 0 : base.focus + 1;
 
     if (origin !== -1) {
         at = origin + 1;
@@ -193,8 +234,8 @@ const openBeside = (layout: SplitLayout, threadId: string, after?: string): Spli
 
     return {
         focus: at,
-        panes: [...layout.panes.slice(0, at), { active: 0, tabs: [threadId] }, ...layout.panes.slice(at)],
-        sizes: sizesWithRoom(layout, threadId),
+        panes: [...base.panes.slice(0, at), { active: 0, tabs: [threadId] }, ...base.panes.slice(at)],
+        sizes: sizesWithRoom(base, threadId),
     };
 };
 
@@ -314,8 +355,7 @@ export const splitLayoutReducer = (layout: SplitLayout, action: SplitAction): Sp
         case "focus": {
             return hasPane(layout, action.index) && layout.focus !== action.index ? { ...layout, focus: action.index } : layout;
         }
-        case "open":
-        case "show": {
+        case "open": {
             return openTab(layout, action.threadId);
         }
         case "openBeside": {
@@ -326,6 +366,9 @@ export const splitLayoutReducer = (layout: SplitLayout, action: SplitAction): Sp
         }
         case "resize": {
             return resize(layout, action.sizes);
+        }
+        case "show": {
+            return showChat(layout, action.threadId);
         }
         default: {
             return layout;

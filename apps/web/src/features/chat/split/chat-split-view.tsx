@@ -23,7 +23,7 @@ import { useIsDesktop } from "./desktop-layout";
 import { COMPOSER_INPUT, focusComposerWhenMounted, useComposerFocusRequest } from "./focus-composer";
 import { leaveSplitView, restoreLiveComposerFor, syncFocusedModel, watchPaneFocus } from "./pane-state";
 import { useFocusFollowsPaneSwitch } from "./pane-switch-focus";
-import { activeThreadIds, findTab, focusedThreadIdOf, MIN_PANE_PX, openThreadIds } from "./split-layout";
+import { activeThreadIds, findTab, focusedThreadIdOf, MIN_PANE_PX } from "./split-layout";
 import { readSavedLayoutOrEmpty, useSplitLayoutStore } from "./split-layout-store";
 import { useChatHasDraft } from "./use-chat-has-draft";
 
@@ -360,6 +360,8 @@ const ChatSplitView: FC<ChatSplitViewProps> = ({ headerSlot = null, initialMessa
 
     const focusedThreadId = focusedThreadIdOf(layout);
     const shownIds = activeThreadIds(layout);
+    // A stable key of the shown chats: a resize makes a new `layout`, and must not re-run the focus move after a close.
+    const shownKey = shownIds.join(",");
 
     // The old pane's header and composer go away with the switch; focus they held follows to the new pane.
     useFocusFollowsPaneSwitch(containerRef, focusedThreadId);
@@ -384,7 +386,7 @@ const ChatSplitView: FC<ChatSplitViewProps> = ({ headerSlot = null, initialMessa
     useEffect(() => {
         const closed = closedPaneRef.current;
 
-        if (!closed || openThreadIds(layout).includes(closed.threadId)) {
+        if (!closed || shownKey.split(",").includes(closed.threadId)) {
             return undefined;
         }
 
@@ -392,7 +394,8 @@ const ChatSplitView: FC<ChatSplitViewProps> = ({ headerSlot = null, initialMessa
 
         // The pane that took the closed one's place, or the one before it, is its neighbour; otherwise the first.
         const isNeighbour = layout.focus === closed.index || layout.focus === closed.index - 1;
-        const target = isNeighbour ? focusedThreadIdOf(layout) : activeThreadIds(layout)[0];
+        const shown = shownKey.split(",");
+        const target = isNeighbour ? shown[layout.focus] : shown[0];
         const frame = requestAnimationFrame(() => {
             const panes = containerRef.current?.querySelectorAll<HTMLElement>("[data-pane-thread-id]") ?? [];
             const pane = [...panes].find((node) => node.dataset.paneThreadId === target) ?? panes[0];
@@ -401,7 +404,7 @@ const ChatSplitView: FC<ChatSplitViewProps> = ({ headerSlot = null, initialMessa
         });
 
         return () => cancelAnimationFrame(frame);
-    }, [layout]);
+    }, [layout.focus, shownKey]);
 
     if (!ready || layout.panes.length === 0) {
         return <div className="h-full" />;
