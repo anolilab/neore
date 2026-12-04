@@ -933,12 +933,28 @@ describe("forkHostThread", () => {
             return { code: "PAYLOAD_TOO_LARGE", message: expect.stringContaining("too long to be forked or copied") };
         };
 
-        const expectNothingCopied = async (threadId: string) => {
+        // The history copy, probed: `probe.sessions` gets one entry each time `cloneThread` starts, so a refusal that came before the copy
+        // is told from one that came after it, where the failed fork's cleanup also leaves no copied row behind.
+        const withCopyProbe = async (work: (probe: { queued: number[]; sessions: number[] }) => Promise<void>) => {
+            const probe = { fail: false, queued: [] as number[], sessions: [] as number[] };
+
+            probeCopy(probe);
+
+            try {
+                await work(probe);
+            } finally {
+                registerModule(registry, "agent_messages", agentMessages);
+            }
+        };
+
+        const expectNothingCopied = async (threadId: string, probe: { sessions: number[] }) => {
+            // The copy never started: not made and taken back, which would leave the rows below empty as well.
+            expect(probe.sessions).toHaveLength(0);
             expect(await rows("acpSessions")).toHaveLength(1);
             expect(await rows("deviceCalls", { toolName: "acp_start" })).toHaveLength(1);
             expect(await rows("threads", { createdBy: ownerId })).toHaveLength(1);
             expect(await rows("threadRelationships", { parentThreadId: threadId })).toHaveLength(0);
-            // The refusal comes before the copy: no message exists outside the source chat, not even one taken back afterwards.
+
             const everyMessage = await rows("messages");
 
             expect(everyMessage.filter((message) => message.threadId !== threadId)).toHaveLength(0);
@@ -950,8 +966,10 @@ describe("forkHostThread", () => {
             // 12 rows of 1.9 MB, about 22 MiB read one by one on the way down from the top: more than the 16 MiB budget.
             await sayWith(threadId, 12, BIG);
             await withGoneLeaf(threadId, 12);
-            await expect(fork(threadId, "too-big")).rejects.toMatchObject(tooLong());
-            await expectNothingCopied(threadId);
+            await withCopyProbe(async (probe) => {
+                await expect(fork(threadId, "too-big")).rejects.toMatchObject(tooLong());
+                await expectNothingCopied(threadId, probe);
+            });
         }, 120_000);
 
         it("refuses a stale stored leaf with large rows below it the same way", async () => {
@@ -962,9 +980,52 @@ describe("forkHostThread", () => {
             await run(async (ctx) => {
                 await ctx.db.patch("threads", threadId, { activeLeafMessageId: ids[0] });
             });
-            await expect(fork(threadId, "too-big")).rejects.toMatchObject(tooLong());
-            await expectNothingCopied(threadId);
+            await withCopyProbe(async (probe) => {
+                await expect(fork(threadId, "too-big")).rejects.toMatchObject(tooLong());
+                await expectNothingCopied(threadId, probe);
+            });
         }, 120_000);
+
+        it("refuses a chat that switched to another branch after the fork began with the conflict, not the size error of descending it", async () => {
+            const { threadId } = await started();
+            const ids = await sayWith(threadId, 12, "row");
+            let switched = false;
+
+            // The chat moves to another branch between the settled read and the fork-end check, onto the first row: descending from there takes
+            // eleven steps, past the ceiling set below, which would answer the size error before the branch was compared.
+            registry.set(
+                "agent_branches:settledPage",
+                internalQuery
+                    .input({ fromMessageId: v.optional(v.id("messages")), pageSize: v.optional(v.number()), threadId: v.id("threads") })
+                    .output(v.any())
+                    .query(async ({ args }) => {
+                        const settled = await run(async (inner) => await inner.runQuery(agentBranches.settledPage, args));
+
+                        if (!switched) {
+                            switched = true;
+                            await run(async (ctx) => {
+                                await ctx.db.patch("threads", threadId, { activeLeafMessageId: ids[0] });
+                            });
+                        }
+
+                        return settled;
+                    }),
+            );
+            leafBounds.maxSteps = 2;
+
+            try {
+                await withCopyProbe(async (probe) => {
+                    await expect(fork(threadId, "branch-switch")).rejects.toMatchObject({
+                        code: "CONFLICT",
+                        message: expect.stringContaining("switched branch"),
+                    });
+                    await expectNothingCopied(threadId, probe);
+                });
+            } finally {
+                delete leafBounds.maxSteps;
+                registerModule(registry, "agent_branches", agentBranches);
+            }
+        });
 
         it("refuses a settled message followed by many large failed rows with the typed error, without reading the whole tail", async () => {
             const { threadId } = await started();
@@ -2739,11 +2800,22 @@ describe("forkHostThread", () => {
             // After the claim lapses, a sweep takes the chat back for good, and the record goes with it.
             vi.setSystemTime(Date.now() + FORK_CLAIM_TTL_MS + 2000);
 
-            // The sweep finds the record; the cleanup it starts finishes now that the deletion works.
+            // The sweep finds the record and schedules the cleanup for exactly that attempt, on the shard of the person who made it.
+            runAfterOnShard.mockClear();
             expect(await run(async (ctx) => await ctx.runMutation(remote.sweepAbandonedHostForks as never, {} as never))).toBe(1);
-            expect(await harness.action(async (ctx: any) => await remote.reapAbandonedHostFork(ctx, { claimedAt: record!.claimedAt, key: record!.key }))).toBe(
-                true,
-            );
+
+            const reaps = runAfterOnShard.mock.calls.filter((call) => call[2] === internal.acp.remote.reapAbandonedHostForkJob);
+
+            expect(reaps).toHaveLength(1);
+
+            const reapArgs = reaps[0]![3];
+            const reapShard = reaps[0]![4];
+
+            expect(reapArgs).toStrictEqual({ claimedAt: record!.claimedAt, key: record!.key });
+            expect(reapShard).toBe(ownerId);
+
+            // The cleanup finishes with the arguments the sweep sent, now that the deletion works.
+            expect(await harness.action(async (ctx: any) => await remote.reapAbandonedHostFork(ctx, reapArgs as never))).toBe(true);
             expect(await rows("threads", { createdBy: ownerId })).toHaveLength(1);
             expect(await rows("idempotencyClaims", { scope: "host-fork-child" })).toHaveLength(0);
         });

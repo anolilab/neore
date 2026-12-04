@@ -334,7 +334,9 @@ export const createSideChat = authAction
                 return refuse("shared_or_temporary");
             }
 
-            if ((await settledMessageIdByPaging(ctx, { threadId: newThreadId })) === null) {
+            // With `refuseTooLong` a scan that stopped at its ceiling throws the typed too-long error (the catch below takes the copy back),
+            // so a `null` here means only that the copy holds no settled message.
+            if ((await settledMessageIdByPaging(ctx, { refuseTooLong: true, threadId: newThreadId })) === null) {
                 await discard();
 
                 return refuse("empty");
