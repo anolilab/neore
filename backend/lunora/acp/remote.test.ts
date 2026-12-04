@@ -17,6 +17,7 @@ import { LEFT_ORGANIZATION_MESSAGE } from "../auth/lib/organization-policy";
 import { FORK_RESERVATION_TTL_MS } from "./lib/constants";
 import { HOST_NOT_UNDER_AUTO } from "./lib/organization-cap";
 import { FORK_FALLBACK_MAX_PAGES } from "./lib/fork-fallback";
+import { endHostSessionsOfDevice } from "./lib/revoke";
 import { releaseForkHoldReservation, reserveForkHold } from "./lib/fork-reservation";
 
 const { activeOrganization, sessionFrom } = vi.hoisted(() => {
@@ -2426,6 +2427,22 @@ describe("forkHostThread", () => {
                 });
 
                 expect(await outcomeOfSend(threadId)).toBe("sent");
+            });
+
+            it("takes the branch link back when the computer is revoked before the fork's agent opened", async () => {
+                const { device, threadId } = await started();
+                const pending = (await fork(threadId, "revoked")) as { threadId: string };
+
+                expect(await rows("threadRelationships", { branchType: "branch", threadId: pending.threadId })).toHaveLength(1);
+
+                await run(async (ctx) => {
+                    await endHostSessionsOfDevice(ctx, device.deviceId as never, Date.now());
+                });
+
+                expect(await sessionStatusOf(pending.threadId)).toBe("ended");
+                expect(await rows("threadRelationships", { branchType: "branch", threadId: pending.threadId })).toHaveLength(0);
+                // The chat itself stays, as for a start that lapsed.
+                expect(await fieldOf(pending.threadId, "deleted")).not.toBe(true);
             });
 
             it("hands a retry the chat of a fork whose start lapsed before its agent opened, as for one that opened and closed", async () => {
