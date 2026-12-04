@@ -207,15 +207,16 @@ export class LiveQueryManager {
             resetShardRegistry();
             // Nor are another user's unlocked chats (`unlock-proofs.ts`).
             forgetAllUnlockProofs();
-            // Nor another user's prompt outline or learned procedures. Removed rather than invalidated: an invalidated query keeps its
-            // old data while the new account's read runs or fails, and that would show the previous account's text.
-            this.queryClient.removeQueries({ predicate: (query) => isLunoraKey(query.queryKey) && ACCOUNT_TEXT_REFS.has(query.queryKey[1]) });
             // Nor the threads they read. Only a hydrating page's first token, the one the server rendered its threads
             // with, keeps them. Any other token from none may follow a cookie session of another account.
             // A NEW function identity is what makes `setWsTicket` close the open
             // sockets; the client resends every subscription on reconnect. First: the thread reads below subscribe
             // again at once, and on the previous account's socket a push could refill what they just emptied.
             this.client.setWsTicket(this.wsTicketProvider());
+            // Nor another user's prompt outline or learned procedures, even for a hydrating page's first token. Blanked rather
+            // than invalidated: an invalidated query keeps its old data while the new account's read runs or fails, and a
+            // mounted list would go on showing the previous account's text. Removing it alone tells no observer.
+            this.forgetReads(ACCOUNT_TEXT_REFS);
 
             if (!adoptsHydratedToken) {
                 this.forgetThreadReads();
@@ -336,8 +337,13 @@ export class LiveQueryManager {
      * It is emptied outright, not reset: a reset returns a query to its initial state, which `initialData` fills.
      */
     private forgetThreadReads(): void {
+        this.forgetReads(THREAD_QUERY_PATHS);
+    }
+
+    /** Drops the reads of `paths`: an unobserved one from the cache, an observed one blanked and read again for the current account. */
+    private forgetReads(paths: ReadonlySet<string>): void {
         const cache = this.queryClient.getQueryCache();
-        const reads = cache.findAll({ predicate: (query) => isLunoraKey(query.queryKey) && THREAD_QUERY_PATHS.has(query.queryKey[1]) });
+        const reads = cache.findAll({ predicate: (query) => isLunoraKey(query.queryKey) && paths.has(query.queryKey[1]) });
 
         for (const query of reads) {
             if (query.getObserversCount() === 0) {

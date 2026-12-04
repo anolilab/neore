@@ -8,6 +8,7 @@ import {
     FIRST_VALUE_TIMEOUT_MS,
     LINGER_MS,
     LIVE_ARGS_META_KEY,
+    LIVE_META_KEY,
     LiveQueryManager,
     MAX_CONCURRENT_SEEDS,
     SEED_SLOT_TIMEOUT_MS,
@@ -498,19 +499,45 @@ describe(LiveQueryManager, () => {
         unobserve();
     });
 
-    it("removes the previous user's prompt outline and learned procedures when the token's subject changes, even while observed", () => {
+    it("blanks the previous user's prompt outline and learned procedures on a subject change, and a mounted list shows none of them", async () => {
         fake.setToken(jwt("alice"));
         const procedures = key("skills_learned_functions:listLearnedSkills", { status: "active" });
         const outline = key("chat_prompt_outline:getThreadPromptOutline", { threadId: "t1" });
 
-        queryClient.setQueryData(procedures, [{ title: "alice's procedure" }]);
         queryClient.setQueryData(outline, ["alice's prompt"]);
         queryClient.setQueryData(key("tasks_functions:getTaskBoard"), ["kept"]);
-        const unobserve = observe(procedures);
 
+        // A mounted list read once, not live (`crpc`'s `live: false`): its observer holds alice's rows.
+        let readFails = false;
+        const observer = new QueryObserver(queryClient, {
+            meta: { [LIVE_META_KEY]: false },
+            queryFn: async () => {
+                if (readFails) {
+                    throw new Error("FORBIDDEN");
+                }
+
+                return [{ title: "alice's procedure" }];
+            },
+            queryKey: procedures,
+            retry: false,
+        });
+        const results: unknown[] = [];
+        const unobserve = observer.subscribe((result) => {
+            results.push(result.data);
+        });
+
+        await vi.runAllTimersAsync();
+
+        expect(observer.getCurrentResult().data).toStrictEqual([{ title: "alice's procedure" }]);
+
+        // Bob's read fails: nothing of alice's may come back with it.
+        readFails = true;
         fake.setToken(jwt("bob"));
+        await vi.runAllTimersAsync();
 
-        expect(queryClient.getQueryData(procedures)).toBeUndefined();
+        expect(observer.getCurrentResult().data).toBeUndefined();
+        expect(observer.getCurrentResult().status).toBe("error");
+        expect(results.at(-1)).toBeUndefined();
         expect(queryClient.getQueryData(outline)).toBeUndefined();
         expect(queryClient.getQueryData(key("tasks_functions:getTaskBoard"))).toStrictEqual(["kept"]);
 
