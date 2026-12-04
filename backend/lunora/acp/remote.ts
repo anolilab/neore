@@ -31,7 +31,7 @@ import { createAcpCall } from "../devices/lib/acp-call";
 import { isDeviceInScope } from "../devices/lib/scope";
 import { ACP_CLAIM_WINDOW_MS, MAX_DEVICES_PER_USER } from "../devices/lib/constants";
 import { countOpenCalls, isDeviceOnline, isDeviceOutdated } from "../devices/lib/state";
-import { FORK_CHILD_RECORD_TTL_MS, FORK_CLAIM_TTL_MS } from "./lib/constants";
+import { FORK_CHILD_RECORD_EXPIRES_AT, FORK_CLAIM_TTL_MS } from "./lib/constants";
 import { FORK_RESERVED_MESSAGE, hasForkReservation } from "./lib/fork-reservation";
 import { withdrawSend } from "./lib/withdraw";
 import { isThreadLocked } from "../lib/thread-lock";
@@ -374,7 +374,7 @@ const claimKeyOf = (recordKey: string, claimedAt: number): string => recordKey.s
 const recordForkChild = async (ctx: MutationCtx, claimKey: string, claimedAt: number, childId: string, userId: string): Promise<void> => {
     await ctx.db.insert("idempotencyClaims", {
         claimedAt,
-        expiresAt: claimedAt + FORK_CHILD_RECORD_TTL_MS,
+        expiresAt: FORK_CHILD_RECORD_EXPIRES_AT,
         key: forkChildKey(claimKey, claimedAt),
         result: childId,
         scope: FORK_CHILD_SCOPE,

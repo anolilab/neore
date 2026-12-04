@@ -126,8 +126,8 @@ const { signDevicePayload } = await import("../devices/lib/signing");
 const { ACP_CLAIM_LEASE_MS, ACP_CLAIM_WINDOW_MS, DEVICE_CALL_DEADLINE_MS, MAX_OPEN_ACP_CALLS_PER_DEVICE } = await import("../devices/lib/constants");
 const { FORK_CLAIM_TTL_MS, START_GRACE_MS } = await import("./lib/constants");
 
-/** The window the record had before it was kept until its sweep: a clock past it must not lose the record. */
-const FORK_CHILD_RECORD_TTL_MS_OLD = 24 * 60 * 60 * 1000;
+/** A clock moved past ten years: no time window, however long, may lose a fork attempt's record while its chat is still there. */
+const PAST_TEN_YEARS_MS = 11 * 365 * 24 * 60 * 60 * 1000;
 const { parseAcpOffers } = await import("../devices/lib/manifest");
 const { applyHostEvents, recordOpenedRunner } = await import("./ingest");
 const { routeSchedule } = await import("../lib/shard-scheduler");
@@ -3552,11 +3552,15 @@ describe("forkHostThread", () => {
                     expect(await sweep()).toBe(0);
                     expect(await rows("idempotencyClaims", { scope: "host-fork-child" })).toHaveLength(1);
 
-                    // The shard then sits idle past the record's old 24 h window; the purge runs before any sweep finds the lapsed claim.
-                    vi.setSystemTime(Date.now() + FORK_CHILD_RECORD_TTL_MS_OLD + 60 * 60 * 1000);
+                    // The shard then sits idle for over ten years; the purge runs before any sweep finds the lapsed claim.
+                    vi.setSystemTime(Date.now() + PAST_TEN_YEARS_MS);
                     await purge();
 
                     expect(await rows("idempotencyClaims", { scope: "host-fork-child" })).toHaveLength(1);
+                    // The record has no time to lapse at, so no clock selects it for the purge.
+                    const kept = await rows("idempotencyClaims", { scope: "host-fork-child" });
+
+                    expect(kept.map((entry) => entry.expiresAt)).toStrictEqual([Number.MAX_SAFE_INTEGER]);
                     // The attempt's own claim is purged, as any lapsed one is.
                     expect(await rows("idempotencyClaims", { scope: "host-fork" })).toHaveLength(0);
 
@@ -3602,7 +3606,7 @@ describe("forkHostThread", () => {
 
                     expect(afterOpen.map((record) => record.result)).toStrictEqual([dead.threadId]);
 
-                    vi.setSystemTime(Date.now() + FORK_CHILD_RECORD_TTL_MS_OLD + 60 * 60 * 1000);
+                    vi.setSystemTime(Date.now() + PAST_TEN_YEARS_MS);
                     await run(async (ctx) => await ctx.runMutation(purgeExpiredClaims, {}));
 
                     const [record] = await rows("idempotencyClaims", { scope: "host-fork-child" });
