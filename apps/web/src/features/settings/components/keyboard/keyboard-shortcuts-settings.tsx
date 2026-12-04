@@ -16,7 +16,7 @@ import * as z from "zod";
 import SettingsCard from "@/components/settings/settings-card";
 import SettingsRow from "@/components/settings/settings-row";
 import { findEffortConflicts } from "@/features/keyboard/lib/recorded-shortcut-converter";
-import { SHORTCUT_ENTRIES } from "@/features/keyboard/lib/shortcut-sheet";
+import { SHORTCUT_ENTRIES, TAB_SHORTCUT_CHORDS } from "@/features/keyboard/lib/shortcut-sheet";
 import { useKeyboardShortcuts } from "@/features/layout/hooks/use-ui-state";
 import type { KeyboardShortcuts } from "@/features/layout/stores/ui-state-store";
 import { defaultKeyboardShortcuts, useUIStateStore } from "@/features/layout/stores/ui-state-store";
@@ -32,7 +32,8 @@ const shortcutValueSchema = z.string().refine(isValidShortcut, { error: "Not a v
 const shortcutIdentity = (value: string): string => {
     const parts = value.toLowerCase().split("+");
     const key = parts.pop() ?? "";
-    const modifiers = new Set(parts.map((modifier) => (modifier === "cmd" ? "meta" : modifier)));
+    // "control" is the literal Control key and "ctrl" the platform modifier: both are Control wherever the chord can clash with it.
+    const modifiers = new Set(parts.map((modifier) => ({ cmd: "meta", control: "ctrl" })[modifier] ?? modifier));
 
     return [...[...modifiers].toSorted((a, b) => a.localeCompare(b)), key].join("+");
 };
@@ -102,6 +103,15 @@ const keyboardShortcutSchema = z
             const value = context.value[key];
 
             if (value && isValidShortcut(value) && fixedChords.has(shortcutIdentity(value))) {
+                context.issues.push({ code: "custom", input: context.value, message: DUPLICATE_SHORTCUT_MESSAGE, path: [key] });
+            }
+        }
+
+        // The split view's tab keys register at runtime beside every action: none may take their chords (1 to 9 included).
+        const tabChords = new Set(TAB_SHORTCUT_CHORDS.map((chord) => shortcutIdentity(chord)));
+
+        for (const [key, value] of Object.entries(context.value)) {
+            if (value && isValidShortcut(value) && tabChords.has(shortcutIdentity(value))) {
                 context.issues.push({ code: "custom", input: context.value, message: DUPLICATE_SHORTCUT_MESSAGE, path: [key] });
             }
         }

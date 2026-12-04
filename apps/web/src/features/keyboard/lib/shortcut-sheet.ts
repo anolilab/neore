@@ -6,6 +6,14 @@ export type ShortcutGroupId = "chat" | "composer" | "navigation" | "threadList";
 /** Either a user-bindable action (shown with the user's current chord) or a key that is fixed in code. */
 export type ShortcutEntry = { action: keyof KeyboardShortcuts; group: ShortcutGroupId; id: string } | { fixed: string; group: ShortcutGroupId; id: string };
 
+/** Every chord of the split view's tab keys (`features/chat/split/tab-shortcuts.ts`): the sheet shows 1 to 9 as one row, a binding must avoid each. */
+export const TAB_SHORTCUT_CHORDS: ReadonlyArray<string> = [
+    "control+alt+arrowright",
+    "control+alt+arrowleft",
+    "control+alt+w",
+    ...Array.from({ length: 9 }, (_, i) => `control+alt+${i + 1}`),
+];
+
 export const SHORTCUT_GROUP_ORDER: ReadonlyArray<ShortcutGroupId> = ["navigation", "chat", "composer", "threadList"];
 
 export const SHORTCUT_ENTRIES: ReadonlyArray<ShortcutEntry> = [

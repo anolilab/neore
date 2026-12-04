@@ -1,9 +1,26 @@
-import { describe, expect, it } from "vitest";
+// @vitest-environment jsdom
 
-import { tabShortcutFor } from "./tab-shortcuts";
+import { afterEach, describe, expect, it } from "vitest";
 
-const press = (code: string, extra: Partial<Parameters<typeof tabShortcutFor>[0]> = {}) =>
-    tabShortcutFor({ altKey: true, code, ctrlKey: true, getModifierState: () => false, metaKey: false, repeat: false, shiftKey: false, ...extra });
+import { isTabShortcutBlocked, tabShortcutFor } from "./tab-shortcuts";
+
+const KEYS: Record<string, string> = { ArrowLeft: "ArrowLeft", ArrowRight: "ArrowRight", KeyW: "w" };
+
+const press = (code: string, extra: Partial<Parameters<typeof tabShortcutFor>[0]> = {}, isMac = false) =>
+    tabShortcutFor(
+        {
+            altKey: true,
+            code,
+            ctrlKey: true,
+            getModifierState: () => false,
+            key: KEYS[code] ?? code.replace("Digit", ""),
+            metaKey: false,
+            repeat: false,
+            shiftKey: false,
+            ...extra,
+        },
+        isMac,
+    );
 
 describe(tabShortcutFor, () => {
     it("steps with the arrows, closes with W and jumps with the digits", () => {
@@ -25,7 +42,60 @@ describe(tabShortcutFor, () => {
         expect(press("Digit7", { getModifierState: (key: string) => key === "AltGraph" })).toBeUndefined();
     });
 
+    it("does not take Ctrl+Alt+7 on a layout where it types a character", () => {
+        expect(press("Digit7", { key: "{" })).toBeUndefined();
+        expect(press("KeyW", { key: "ł" })).toBeUndefined();
+        expect(press("ArrowLeft", { key: "Unidentified" })).toBeUndefined();
+    });
+
+    it("trusts the code alone on a Mac, where Option rewrites the key", () => {
+        expect(press("KeyW", { key: "∑" }, true)).toEqual({ type: "close" });
+        expect(press("Digit3", { key: "£" }, true)).toEqual({ number: 3, type: "jump" });
+    });
+
     it("never closes twice for a held key", () => {
         expect(press("KeyW", { repeat: true })).toBeUndefined();
+    });
+});
+
+describe(isTabShortcutBlocked, () => {
+    const on = (selector: string): Element | null => document.body.querySelector(selector);
+    const event = (target: Element | null, extra: Partial<KeyboardEvent> = {}) => {
+        return { defaultPrevented: false, repeat: false, target, ...extra };
+    };
+
+    const blocked = (target: Element | null, extra: Partial<KeyboardEvent> = {}): boolean => isTabShortcutBlocked(event(target, extra));
+
+    afterEach(() => {
+        document.body.replaceChildren();
+    });
+
+    it("lets a keystroke on the page through", () => {
+        expect(blocked(document.body)).toBe(false);
+    });
+
+    it.each([
+        ["an input", "<input />"],
+        ["a textarea", "<textarea></textarea>"],
+        ["a select", "<select></select>"],
+        ["a contenteditable editor (the canvas, the composer)", '<div contenteditable="true"><p>text</p></div>'],
+    ])("stays out of %s", (_name, html) => {
+        document.body.innerHTML = html;
+
+        expect(blocked(on("input, textarea, select, p, div"))).toBe(true);
+    });
+
+    it("stays out of a keystroke something already handled, and of a held key", () => {
+        expect(blocked(document.body, { defaultPrevented: true })).toBe(true);
+        expect(blocked(document.body, { repeat: true })).toBe(true);
+    });
+
+    it("stays out of the way while a modal is open", () => {
+        document.body.innerHTML = '<div role="dialog" aria-modal="true"><button>Record</button></div>';
+
+        expect(blocked(on("button"))).toBe(true);
+
+        document.body.innerHTML = '<div role="alertdialog"></div>';
+        expect(blocked(document.body)).toBe(true);
     });
 });
