@@ -67,7 +67,7 @@ import { ownedChatFileIdsIn } from "../lib/storage-ownership";
  */
 export const publicMessage = (message: Doc<"messages">): MessageDoc => {
     // eslint-disable-next-line sonarjs/no-unused-vars -- the rest pattern is the point of this line
-    const { typedText: _typedText, ...visible } = message;
+    const { copiedFromMessageId: _copiedFrom, typedText: _typedText, ...visible } = message;
 
     // Optional fields are never null at runtime (only undefined),
     // but the column builders generate null|T types in TypeScript.
@@ -658,6 +658,17 @@ export const updateMessage = internalMutation
 
         await patchRow(ctx.db, "messages", message, patch);
 
+        // A rewrite of what a message says moves the thread's revision in the same transaction, so a fork that copies the history in several
+        // batches (`openHostFork`) can tell that an EARLIER copied message changed, which the epoch of a reply edit and the digest of the last
+        // message cannot.
+        if (args.patch.message !== undefined || args.patch.status !== undefined || args.patch.error !== undefined || args.patch.fileIds !== undefined) {
+            const thread = await ctx.db.get("threads", message.threadId);
+
+            if (thread) {
+                await ctx.db.patch("threads", thread._id, { messageContentRevision: (thread.messageContentRevision ?? 0) + 1 });
+            }
+        }
+
         return publicMessage((await ctx.db.get("messages", args.messageId))!);
     });
 
@@ -783,35 +794,42 @@ export const cloneMessageBatch = internalMutation
         const firstMessage = result.page[0];
         const lastMessage = result.page.at(-1);
 
-        const existing =
-            !firstMessage || !lastMessage
-                ? []
-                : await mergedStream<Doc<"messages">>(
-                      [true, false].flatMap((tool) =>
-                          messageStatuses.map((status) =>
-                              stream(ctx.db)
-                                  .query<Doc<"messages">>("messages")
-                                  .withIndex("threadId_status_tool_order_stepOrder", (q) =>
-                                      q
-                                          .eq("threadId", args.targetThreadId)
-                                          .eq("status", status)
-                                          .eq("tool", tool)
-                                          .gte("order", firstMessage.order)
-                                          .lte("order", lastMessage.order),
-                                  ),
-                          ),
-                      ),
-                      ["order", "stepOrder"],
-                  ).collect();
+        // The copies this batch's rows already have in the target, read by the SOURCE row they name. A row's place is no identity: imported
+        // consecutive replies can share one (order, stepOrder), and a batch cut by `maxFileRefs` or split into slices would take the
+        // second one's turn for the first one's copy.
+        const copiedFrom = new Set<string>();
+
+        if (firstMessage && lastMessage) {
+            const orders = result.page.map((m) => orderOffset + m.order);
+            const [lowest, highest] = [Math.min(...orders), Math.max(...orders)];
+            const existing = await mergedStream<Doc<"messages">>(
+                [true, false].flatMap((tool) =>
+                    messageStatuses.map((status) =>
+                        stream(ctx.db)
+                            .query<Doc<"messages">>("messages")
+                            .withIndex("threadId_status_tool_order_stepOrder", (q) =>
+                                q.eq("threadId", args.targetThreadId).eq("status", status).eq("tool", tool).gte("order", lowest).lte("order", highest),
+                            ),
+                    ),
+                ),
+                ["order", "stepOrder"],
+            ).collect();
+
+            for (const row of existing) {
+                if (row.copiedFromMessageId !== undefined) {
+                    copiedFrom.add(row.copiedFromMessageId);
+                }
+            }
+        }
 
         // Each file's count is read, then written back one higher: two copied messages sharing a file would both read the
         // same count and lose an increment, so the file links of a batch are taken one after another.
         let fileLinks: Promise<void> = Promise.resolve();
 
-        const candidates = result.page
+        const inScope = result.page
             .filter((m) => !activePath || activePath.has(m._id))
-            .filter((m) => !lastToCopy || m.order < lastToCopy.order || m.stepOrder <= lastToCopy.stepOrder)
-            .filter((m) => existing.every((existingMessage) => !(existingMessage.order === m.order && existingMessage.stepOrder === m.stepOrder)));
+            .filter((m) => !lastToCopy || m.order < lastToCopy.order || m.stepOrder <= lastToCopy.stepOrder);
+        const candidates = inScope.filter((m) => !copiedFrom.has(m._id));
 
         // A caller that bounds the file rows of a transaction (`cloneThread`) gets the leading messages whose files fit, and the ids of
         // the page rows left over to hand back. The first message is always taken, so a message with more files than the cap still copies.
@@ -869,7 +887,16 @@ export const cloneMessageBatch = internalMutation
                 }
 
                 await ctx.db.insert("messages", {
-                    ...omit(m as unknown as Doc<"messages">, ["_id", "_creationTime", "threadId", "order", "embeddingId", "parentMessageId"]),
+                    ...omit(m as unknown as Doc<"messages">, [
+                        "_id",
+                        "_creationTime",
+                        "threadId",
+                        "order",
+                        "embeddingId",
+                        "parentMessageId",
+                        "copiedFromMessageId",
+                    ]),
+                    copiedFromMessageId: m._id,
                     createdAt: m.createdAt ?? m._creationTime,
                     embeddingId,
                     order: orderOffset + m.order,
@@ -878,10 +905,13 @@ export const cloneMessageBatch = internalMutation
             }),
         );
 
+        // A row skipped because its copy is already there was copied by an earlier batch: it is consumed, but never counted again.
+        const alreadyCopied = inScope.filter((m) => copiedFrom.has(m._id) && !remaining.includes(m)).length;
+
         return {
             continueCursor: result.continueCursor,
             isDone: result.isDone,
-            numCopied: result.page.length - remaining.length,
+            numCopied: result.page.length - remaining.length - alreadyCopied,
             ...(remaining.length > 0 && { remainingIds: remaining.map((m) => m._id) }),
         };
     });

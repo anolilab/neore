@@ -335,6 +335,11 @@ const vBegunFork = v.object({
             folderId: v.string(),
             forkSessionId: v.string(),
             /**
+             * The source chat's content revision when the fork began (`threads.messageContentRevision`, moved by every in-place rewrite of any message): the
+             * session is queued only while it is unchanged, so no EARLIER copied message was rewritten between two copy batches.
+             */
+            sourceContentRevision: v.number(),
+            /**
              * The source chat's edit count when the fork began (`threads.summaryEpoch`, moved by every in-place edit of a reply, whichever one on the
              * path): the session is queued only while it is unchanged, so no copied reply was edited after the agent's session took its own copy.
              */
@@ -491,6 +496,7 @@ export const beginHostFork = internalMutation
                         deviceId: session.deviceId,
                         folderId: session.folderId,
                         forkSessionId: nativeId,
+                        sourceContentRevision: thread.messageContentRevision ?? 0,
                         sourceEditEpoch: thread.summaryEpoch ?? 0,
                         ...(thread.activeLeafMessageId !== undefined && { sourceLeafId: thread.activeLeafMessageId as string }),
                         ...(newest !== null && newest !== undefined && { sourceNewestMessageId: newest._id as string }),
@@ -517,6 +523,7 @@ export const openHostFork = internalMutation
         folderId: v.string(),
         forkOfThreadId: v.id("threads"),
         forkSessionId: v.string(),
+        sourceContentRevision: v.number(),
         sourceEditEpoch: v.number(),
         sourceLeafId: v.optional(v.string()),
         sourceNewestMessageId: v.optional(v.string()),
@@ -589,6 +596,11 @@ export const openHostFork = internalMutation
         // may show the edited one (or the other way round). Any reply of the path moves the edit count (`editAssistantReply`); the digest of the
         // last settled message backs it for a writer that edits a row without moving it (`updateMessage`).
         if ((source.summaryEpoch ?? 0) !== args.sourceEditEpoch) {
+            throw new LunoraError("CONFLICT", FORK_CHANGED_MESSAGE);
+        }
+
+        // Any message rewritten in place since the fork began, the earlier ones of a copy made in several batches included.
+        if ((source.messageContentRevision ?? 0) !== args.sourceContentRevision) {
             throw new LunoraError("CONFLICT", FORK_CHANGED_MESSAGE);
         }
 

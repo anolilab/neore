@@ -2029,6 +2029,10 @@ export const schema = defineSchema({
 
     messages: defineTable({
         agentName: v.optional(v.string()),
+        // On a row made by a fork (`agent/messages.ts#cloneMessageBatch`): the id of the source row it copies. A batch skips a source row
+        // whose id is already here, so a copy resumed or split across mutations never doubles or drops a row, even when imported replies
+        // share one (order, stepOrder). Server-only; unset on every other row.
+        copiedFromMessageId: v.optional(v.string()),
         // Display time in ms (an imported message keeps its source time). Never an ordering
         // key: rows are ordered by (order, stepOrder). Unset on rows from before this column.
         createdAt: v.optional(v.number()),
@@ -4216,6 +4220,9 @@ export const schema = defineSchema({
         // Where the sweep's scan for an owed merge stands in this chat's links, saved between sweeps for a chat too large to scan in
         // one mutation. Empty: the scan starts from the first link. Any new owed merge empties it, so a scan cannot pass that link.
         mergeOwedScan: v.optional(v.string()),
+        // Moves each time a message's content is rewritten in place (`agent/messages.ts#updateMessage`): a fork that copies the history in
+        // several batches refuses to open when it moved meanwhile (`acp/remote.ts#openHostFork`). Unset = never rewritten.
+        messageContentRevision: v.optional(v.number()),
         messengerConnectionId: v.optional(v.id("messengerConnections")),
         mode: v.optional(v.string()),
         model: v.optional(v.string()),

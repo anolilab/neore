@@ -12833,6 +12833,12 @@
           "optional": true,
           "unique": false
         },
+        "copiedFromMessageId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "createdAt": {
           "kind": "number",
           "nullable": false,
@@ -32421,6 +32427,12 @@
         },
         "mergeOwedScan": {
           "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "messageContentRevision": {
+          "kind": "number",
           "nullable": false,
           "optional": true,
           "unique": false
