@@ -519,9 +519,18 @@ const LearnedProceduresSettings: FC = () => {
                         <p className="text-muted-foreground text-xs">{t`Procedures you archived, or that were archived to make room. Bring one back to use it again.`}</p>
                         <LoadState failed={archived.isError} onRetry={async () => await archived.refetch()} pending={archived.isPending} />
                         {archived.isSuccess && archivedGroups.length === 0 && <p className="text-muted-foreground text-xs">{t`No archived procedures.`}</p>}
-                        <div className="-mx-2 max-h-96 space-y-3 overflow-y-auto px-2">
-                            <ProcedureGroups archived focus={archivedFocus} groups={archivedGroups} {...listProps} />
-                        </div>
+                        {archivedGroups.length > 0 && (
+                            <div
+                                aria-label={t`Archived procedures`}
+                                className="focus-visible:ring-ring/30 -mx-2 max-h-96 space-y-3 overflow-y-auto rounded-md px-2 outline-none focus-visible:ring-[2px]"
+                                role="region"
+                                // A height-limited list a keyboard must be able to scroll, like the active one.
+                                // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrollable region takes focus to be scrolled by keyboard
+                                tabIndex={0}
+                            >
+                                <ProcedureGroups archived focus={archivedFocus} groups={archivedGroups} {...listProps} />
+                            </div>
+                        )}
                     </div>
                 )}
             </section>

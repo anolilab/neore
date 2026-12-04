@@ -342,6 +342,18 @@ describe("LearnedProceduresSettings", () => {
         await waitFor(() => expect(harness.calls[1]).toEqual({ args: { id: "a" }, name: "delete" }));
     });
 
+    it("lets a keyboard scroll the archived list, as it can the active one", async () => {
+        harness.active = [procedure("a")];
+        harness.archived = [procedure("old", { status: "archived" })];
+        renderCard();
+
+        fireEvent.click(await screen.findByRole("button", { name: "Archived procedures" }));
+        await screen.findByText("Procedure old");
+
+        expect(screen.getByRole("region", { name: "Learned procedures" }).tabIndex).toBe(0);
+        expect(screen.getByRole("region", { name: "Archived procedures" }).tabIndex).toBe(0);
+    });
+
     it("lists archived rows once opened and shows the cap message when bringing one back is refused", async () => {
         harness.archived = [procedure("old", { status: "archived" })];
         harness.failWith = new Error("Too many active procedures here: archive one before you bring this one back");
