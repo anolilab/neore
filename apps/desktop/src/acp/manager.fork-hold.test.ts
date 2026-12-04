@@ -679,6 +679,27 @@ describe("a prompt typed here that waits behind a running turn", () => {
         expect(manager.snapshot(id).turns.map((turn) => turn.user)).toEqual(["slow turn"]);
     });
 
+    it("is kept for the window, with its text, when a Stop drops it from the queue, and is not sent", async () => {
+        const id = await start();
+
+        manager.send(id, "slow turn");
+        await expect(manager.sendLocal(id, "second")).resolves.toMatchObject({ status: "queued" });
+        await expect(manager.sendLocal(id, async () => "from a hook")).resolves.toMatchObject({ status: "queued" });
+        expect(manager.snapshot(id).queued).toEqual(["second", "from a hook"]);
+
+        manager.cancel(id);
+
+        await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
+
+        expect(manager.snapshot(id).queued).toEqual([]);
+        expect(manager.snapshot(id).turns.map((turn) => turn.user)).toEqual(["slow turn"]);
+        // The typed prompt's text goes back to the window; the hook's prompt is not typed text.
+        expect(manager.snapshot(id).refused).toEqual([{ id: expect.any(Number), text: "second" }]);
+        // Neither prompt was judged again: only the first question was asked, and its reservations are given back.
+        expect(asked).toEqual([id, id]);
+        expect(released).toHaveLength(2);
+    });
+
     it("does not keep a refused hook prompt for the window: it is not typed text", async () => {
         const id = await start();
 

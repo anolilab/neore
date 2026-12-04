@@ -147,6 +147,7 @@ describe("a queued prompt that was refused", () => {
     const looked = () => {
         const made = setup();
 
+        made.refusals.select("s1");
         made.refusals.apply("s1", undefined);
 
         return made;
@@ -220,6 +221,78 @@ describe("a queued prompt that was refused", () => {
         expect(sent).toEqual(["Fix the build."]);
         failures[0]?.(new Error("the send is over"));
         await expect(again).rejects.toThrow("the send is over");
+    });
+
+    describe("when another session is opened", () => {
+        it("does not carry the restored text into the other session's box, and gives it back when its own session is opened again", () => {
+            const { box, refusals, shown } = looked();
+
+            refusals.apply("s1", [{ id: 1, text: "Fix the build." }]);
+            expect(box.value).toBe("Fix the build.");
+
+            refusals.select("s2");
+            refusals.apply("s2", undefined);
+
+            expect(box.value).toBe("");
+
+            refusals.select("s1");
+
+            expect(box.value).toBe("Fix the build.");
+            expect(shown).toEqual([REFUSED_PROMPT_MESSAGE, REFUSED_PROMPT_MESSAGE]);
+        });
+
+        it("keeps what was typed after the restored text with it, for its own session", () => {
+            const { box, refusals } = looked();
+
+            refusals.apply("s1", [{ id: 1, text: "Fix the build." }]);
+            box.value = "Fix the build.\n\nAnd the lint.";
+            refusals.select("s2");
+
+            expect(box.value).toBe("");
+
+            refusals.select("s1");
+
+            expect(box.value).toBe("Fix the build.\n\nAnd the lint.");
+        });
+
+        it("holds a refusal that arrives for a session that is not open until it is opened, and never writes it into the open session's box", () => {
+            const { box, refusals, shown } = looked();
+
+            refusals.select("s2");
+            refusals.apply("s2", undefined);
+            // A late snapshot of s1 (its refusal came after the person left it).
+            refusals.apply("s1", [{ id: 1, text: "Fix the build." }]);
+
+            expect(box.value).toBe("");
+            expect(shown).toEqual([]);
+
+            refusals.select("s1");
+
+            expect(box.value).toBe("Fix the build.");
+            expect(shown).toEqual([REFUSED_PROMPT_MESSAGE]);
+        });
+
+        it("does not bring back a text that was sent, or one that was cleared, when its session is opened again", () => {
+            const { box, refusals, shown } = looked();
+
+            refusals.apply("s1", [{ id: 1, text: "Fix the build." }]);
+            box.value = "";
+            refusals.select("s2");
+            refusals.select("s1");
+
+            expect(box.value).toBe("");
+            expect(shown).toHaveLength(1);
+        });
+
+        it("leaves text the person typed in another session alone", () => {
+            const { box, refusals } = looked();
+
+            refusals.select("s2");
+            box.value = "Typed in s2.";
+            refusals.select("s1");
+
+            expect(box.value).toBe("Typed in s2.");
+        });
     });
 
     it("leaves a prompt that was sent alone: the box is cleared and nothing is shown as refused", async () => {

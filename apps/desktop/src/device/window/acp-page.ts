@@ -929,6 +929,7 @@ const portsRead = { busy: false, latest: 0, quiet: 0, shown: undefined as string
  */
 const selectSession = (id: string | undefined): void => {
     state.selected = id;
+    refusedPrompts.select(id);
     portsRead.latest += 1;
     portsRead.quiet = 0;
     portsRead.shown = undefined;

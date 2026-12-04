@@ -11,14 +11,55 @@ export const REFUSED_PROMPT_MESSAGE =
  * stays after it, a blank line apart, so nothing typed is overwritten; a box that already holds the refused text is left as it is. It never
  * sends anything. A refusal is acted on once: the first snapshot of a session only sets the mark (a window that was reloaded, or a session
  * opened later, does not bring an old refusal back), and later snapshots restore what is past the mark.
+ *
+ * The box is one for every session, so each restored text belongs to the session it came from: it is only ever put into the box while that
+ * session is the open one ({@link select}). A refusal that arrives for another session waits for it, and a restored text that is still in the
+ * box when another session is opened goes back to wait for its own session, so it cannot be sent into a chat it was not typed in.
  */
 export class RefusedPrompts {
+    private current: string | undefined;
+
+    /** Text that waits for its session to be the open one. */
+    private readonly pending = new Map<string, string>();
+
     private readonly seen = new Map<string, number>();
+
+    /** The refused text last put into the box, and the session it came from; cleared once it has left the box for good. */
+    private restored: { sessionId: string; text: string } | undefined;
 
     public constructor(
         private readonly box: PromptBox,
         private readonly notify: (message: string) => void,
     ) {}
+
+    /** The open session changed (`undefined`: none). Call it from the one place that changes it, before the new session's snapshot is applied. */
+    public select(sessionId: string | undefined): void {
+        if (sessionId === this.current) {
+            return;
+        }
+
+        const { restored } = this;
+
+        // Still in the box (sent, it would have left it): it goes back to wait for its own session, together with what was typed after it.
+        if (restored !== undefined && this.current === restored.sessionId && this.box.read().includes(restored.text)) {
+            this.park(restored.sessionId, this.box.read());
+            this.box.clear();
+        }
+
+        this.restored = undefined;
+        this.current = sessionId;
+
+        if (sessionId === undefined) {
+            return;
+        }
+
+        const waiting = this.pending.get(sessionId);
+
+        if (waiting !== undefined) {
+            this.pending.delete(sessionId);
+            this.restore(sessionId, waiting);
+        }
+    }
 
     public apply(sessionId: string, refused: ReadonlyArray<RefusedPrompt> | undefined): void {
         const latest = Math.max(0, ...(refused ?? []).map((entry) => entry.id));
@@ -33,6 +74,21 @@ export class RefusedPrompts {
         }
 
         const text = fresh.map((entry) => entry.text).join("\n\n");
+
+        if (sessionId === this.current) {
+            this.restore(sessionId, text);
+        } else {
+            this.park(sessionId, text);
+        }
+    }
+
+    private park(sessionId: string, text: string): void {
+        const before = this.pending.get(sessionId);
+
+        this.pending.set(sessionId, before === undefined ? text : `${before}\n\n${text}`);
+    }
+
+    private restore(sessionId: string, text: string): void {
         const typed = this.box.read();
 
         if (typed.trim() === "") {
@@ -41,6 +97,7 @@ export class RefusedPrompts {
             this.box.write(`${text}\n\n${typed}`);
         }
 
+        this.restored = { sessionId, text };
         this.notify(REFUSED_PROMPT_MESSAGE);
     }
 }
