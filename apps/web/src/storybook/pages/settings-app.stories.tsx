@@ -65,12 +65,13 @@ export const Keyboard: Story = {
     },
 };
 
-/** Three text sections, the memory list with a digest, and the replay-onboarding action. */
+/** Three text sections, the memory list with a digest, the learned procedures, and the replay-onboarding action. */
 export const Personalization: Story = {
     args: openAt("chat-personalization"),
     play: async () => {
         await settingsDialog();
         await expect(await screen.findByDisplayValue("Dani", undefined, PAGE_WAIT)).toBeVisible();
+        await expect(await screen.findByText("Cut a release", undefined, PAGE_WAIT)).toBeVisible();
     },
 };
 
