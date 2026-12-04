@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { checkRateLimit } from "../lib/rate-limiter";
 import { hashPasscode, mintUnlockProof, newPasscodeEpoch } from "../lib/thread-lock";
 import { LEFT_ORGANIZATION_MESSAGE } from "../auth/lib/organization-policy";
+import { purgeExpiredClaims } from "../lib/claim-once";
 import { FORK_RESERVATION_TTL_MS } from "./lib/constants";
 import { HOST_NOT_UNDER_AUTO } from "./lib/organization-cap";
 import { FORK_FALLBACK_MAX_PAGES } from "./lib/fork-fallback";
@@ -94,6 +95,9 @@ const projectRunner = await import("./lib/project-runner");
 const { signDevicePayload } = await import("../devices/lib/signing");
 const { ACP_CLAIM_LEASE_MS, ACP_CLAIM_WINDOW_MS, DEVICE_CALL_DEADLINE_MS, MAX_OPEN_ACP_CALLS_PER_DEVICE } = await import("../devices/lib/constants");
 const { FORK_CLAIM_TTL_MS, START_GRACE_MS } = await import("./lib/constants");
+
+/** The window the record had before it was kept until its sweep: a clock past it must not lose the record. */
+const FORK_CHILD_RECORD_TTL_MS_OLD = 24 * 60 * 60 * 1000;
 const { parseAcpOffers } = await import("../devices/lib/manifest");
 const { applyHostEvents, recordOpenedRunner } = await import("./ingest");
 const { routeSchedule } = await import("../lib/shard-scheduler");
@@ -3141,6 +3145,103 @@ describe("forkHostThread", () => {
                     expect(await rows("threads", { _id: begun.threadId })).toHaveLength(0);
                     expect(await childrenOf(threadId)).toHaveLength(0);
                     expect(await sweep()).toBe(0);
+                });
+
+                it("keeps the record through the claim purge on an idle shard until a later sweep cleans the chat up", async () => {
+                    vi.useFakeTimers({ toFake: ["Date"] });
+
+                    const { threadId } = await started();
+
+                    await say(threadId, [["asked", "success", 0]]);
+
+                    const begun = (await run(
+                        async (ctx) => await ctx.runMutation(remote.beginHostFork, { clientId: "idle", threadId, userId: ownerId } as never),
+                    )) as { threadId: string };
+                    const sweep = async () => (await run(async (ctx) => await ctx.runMutation(remote.sweepAbandonedHostForks as never, {} as never))) as number;
+                    const purge = async () => await run(async (ctx) => await ctx.runMutation(purgeExpiredClaims, {}));
+
+                    // (a) A sweep inside the attempt's claim leaves the record alone.
+                    expect(await sweep()).toBe(0);
+                    expect(await rows("idempotencyClaims", { scope: "host-fork-child" })).toHaveLength(1);
+
+                    // The shard then sits idle past the record's old 24 h window; the purge runs before any sweep finds the lapsed claim.
+                    vi.setSystemTime(Date.now() + FORK_CHILD_RECORD_TTL_MS_OLD + 60 * 60 * 1000);
+                    await purge();
+
+                    expect(await rows("idempotencyClaims", { scope: "host-fork-child" })).toHaveLength(1);
+                    // The attempt's own claim is purged, as any lapsed one is.
+                    expect(await rows("idempotencyClaims", { scope: "host-fork" })).toHaveLength(0);
+
+                    // (b) The later sweep still finds the record and takes the chat back with its link.
+                    expect(await sweep()).toBe(1);
+
+                    const [record] = await rows("idempotencyClaims", { scope: "host-fork-child" });
+
+                    expect(
+                        await harness.action(async (ctx: any) => await remote.reapAbandonedHostFork(ctx, { claimedAt: record!.claimedAt, key: record!.key })),
+                    ).toBe(true);
+                    expect(await rows("threads", { _id: begun.threadId })).toHaveLength(0);
+                    expect(await childrenOf(threadId)).toHaveLength(0);
+                    expect(await rows("idempotencyClaims", { scope: "host-fork-child" })).toHaveLength(0);
+                });
+
+                it("keeps the record through the purge when the cleanup fails, and does not keep that of a finished fork", async () => {
+                    vi.useFakeTimers({ toFake: ["Date"] });
+
+                    const { threadId } = await started();
+
+                    await say(threadId, [["asked", "success", 0]]);
+
+                    const dead = (await run(
+                        async (ctx) => await ctx.runMutation(remote.beginHostFork, { clientId: "dead", threadId, userId: ownerId } as never),
+                    )) as { threadId: string };
+                    const finished = (await run(
+                        async (ctx) => await ctx.runMutation(remote.beginHostFork, { clientId: "done", threadId, userId: ownerId } as never),
+                    )) as { open: Record<string, unknown>; threadId: string };
+
+                    // (c) The open of a finished fork drops its own record in its transaction.
+                    await run(
+                        async (ctx) =>
+                            await ctx.runMutation(remote.openHostFork, {
+                                ...finished.open,
+                                clientId: "done",
+                                forkOfThreadId: threadId,
+                                threadId: finished.threadId,
+                                userId: ownerId,
+                            } as never),
+                    );
+                    const afterOpen = await rows("idempotencyClaims", { scope: "host-fork-child" });
+
+                    expect(afterOpen.map((record) => record.result)).toStrictEqual([dead.threadId]);
+
+                    vi.setSystemTime(Date.now() + FORK_CHILD_RECORD_TTL_MS_OLD + 60 * 60 * 1000);
+                    await run(async (ctx) => await ctx.runMutation(purgeExpiredClaims, {}));
+
+                    const [record] = await rows("idempotencyClaims", { scope: "host-fork-child" });
+
+                    registry.set(
+                        "agent_threads:deleteThreadRelationship",
+                        internalMutation
+                            .input({ threadId: v.id("threads") })
+                            .output(v.null())
+                            .mutation(async () => {
+                                throw new Error("cleanup failed");
+                            }),
+                    );
+
+                    try {
+                        await harness
+                            .action(async (ctx: any) => await remote.reapAbandonedHostFork(ctx, { claimedAt: record!.claimedAt, key: record!.key }))
+                            .catch(() => undefined);
+                    } finally {
+                        registerModule(registry, "agent_threads", agentThreads);
+                    }
+
+                    // A failed cleanup keeps the record for the next sweep, and the finished fork's chat is never touched.
+                    const kept = await rows("idempotencyClaims", { scope: "host-fork-child" });
+
+                    expect(kept.map((entry) => entry.result)).toStrictEqual([dead.threadId]);
+                    expect(await rows("threads", { _id: finished.threadId })).toHaveLength(1);
                 });
             });
 
