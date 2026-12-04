@@ -11,6 +11,7 @@ import { useCRPC, useLunoraAuth } from "@/lib/lunora/crpc";
 
 import { useDateBoundaries } from "../contexts/date-boundaries-context";
 import { isIdleThread, nextSnoozeWake, partitionDerivedSections } from "../lib/derived-sections";
+import { lastActivityAt } from "../lib/elapsed";
 import type { NodesById } from "../lib/share-unchanged-nodes";
 import { shareUnchangedNodes } from "../lib/share-unchanged-nodes";
 import { indexRelationships, nodeBranchType } from "../lib/thread-relationships";
@@ -19,10 +20,10 @@ import type { BranchNode, GroupType, MinimalThreadRelationship, ThreadGroup } fr
 import { usePersistThreadList, useThreadListPlaceholder } from "./use-thread-list-cache";
 
 /**
- * Sorts threads by custom order, then by creation time (newest first).
+ * Sorts threads by custom order, then by `recency` (newest first; the creation time unless the group says otherwise).
  * Used for sorting threads within groups (no search relevance).
  */
-const sortThreadsInGroup = (threads: BranchNode[]): BranchNode[] => {
+const sortThreadsInGroup = (threads: BranchNode[], recency: (thread: BranchNode) => number = (thread) => thread.createdAt): BranchNode[] => {
     if (threads.length <= 1) {
         return threads;
     }
@@ -44,10 +45,13 @@ const sortThreadsInGroup = (threads: BranchNode[]): BranchNode[] => {
             return 1;
         }
 
-        // Then by creation time (newest first)
-        return b.createdAt - a.createdAt;
+        // Then by recency (newest first)
+        return recency(b) - recency(a);
     });
 };
+
+/** The date sections hold chats by their last activity, and list them the same way. */
+const DATE_GROUPS: ReadonlySet<GroupType> = new Set(["last7days", "lastMonth", "older", "today"]);
 
 /** The nodes of one build, shared with the build before it, and the build they came from. */
 interface SharedNodes {
@@ -204,6 +208,8 @@ const useThreadGroups = (
 
         const { childrenMap, pinnedThreadsSet, rootThreads, temporaryRootThreads, threadMap, threadOrderMap } = lookupMaps;
         const userTags = compositeData?.tags;
+        // Absent from the stored placeholder copy and from search results: those rows simply show no people.
+        const participantsById = new Map((compositeData?.participants ?? []).map((entry) => [entry.threadId, entry]));
 
         const buildHierarchy = (threadId: string, depth: number = 0): BranchNode | null => {
             // Skip optimistically deleted threads (instant UI removal)
@@ -260,9 +266,11 @@ const useThreadGroups = (
                 expiresAt: thread.expiresAt,
                 isPinned: optimisticPin === undefined ? pinnedThreadsSet.has(threadId) : optimisticPin,
                 lastReplyAt: thread.lastReplyAt,
+                lastUserMessageAt: thread.lastUserMessageAt,
                 lastViewedAt: thread.lastViewedAt,
                 model: thread.model,
                 order: threadOrderMap.get(threadId),
+                participants: participantsById.get(threadId),
                 projectId: thread.projectId,
                 relevantMessages: thread.relevantMessages,
                 runner: thread.runner,
@@ -288,7 +296,7 @@ const useThreadGroups = (
             .filter((node: BranchNode | null): node is BranchNode => node !== null && node.expiresAt !== undefined);
 
         return [threads, temporaryNodes];
-    }, [lookupMaps, optimisticPins, optimisticStatuses, optimisticDeletions, compositeData?.tags, titleRevision, now, t]);
+    }, [lookupMaps, optimisticPins, optimisticStatuses, optimisticDeletions, compositeData?.tags, compositeData?.participants, titleRevision, now, t]);
 
     // --- Sharing: an unchanged thread gets the node it had, so only the rows whose thread changed re-render ---
     // Kept in state and adjusted during render, not in a ref: an update made during a render is thrown away with that render, so the
@@ -530,15 +538,18 @@ const useThreadGroups = (
                 continue;
             }
 
+            // The date sections follow the time the row shows: the last activity, not the creation.
+            const activeAt = lastActivityAt(thread);
+
             if (thread.status === "archived") {
                 archivedThreads.push(thread);
             } else if (thread.isPinned) {
                 pinnedThreadsList.push(thread);
-            } else if (thread.createdAt >= todayTimestamp) {
+            } else if (activeAt >= todayTimestamp) {
                 todayThreads.push(thread);
-            } else if (thread.createdAt >= sevenDaysAgo) {
+            } else if (activeAt >= sevenDaysAgo) {
                 last7DaysThreads.push(thread);
-            } else if (thread.createdAt >= thirtyDaysAgo) {
+            } else if (activeAt >= thirtyDaysAgo) {
                 lastMonthThreads.push(thread);
             } else {
                 olderThreads.push(thread);
@@ -666,7 +677,7 @@ const useThreadGroups = (
                 groups.push({
                     groupType: config.groupType,
                     isCollapsed: collapsedGroups.has(config.groupType),
-                    threads: sortThreadsInGroup(config.threads),
+                    threads: DATE_GROUPS.has(config.groupType) ? sortThreadsInGroup(config.threads, lastActivityAt) : sortThreadsInGroup(config.threads),
                     title: config.title,
                 });
             }

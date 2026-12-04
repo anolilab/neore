@@ -35,6 +35,10 @@ vi.mock("@lingui/core/macro", () => {
     return { msg: (strings: TemplateStringsArray) => strings[0] };
 });
 
+const activeLocale = vi.hoisted(() => {
+    return { value: "en" };
+});
+
 vi.mock("@lingui/react/macro", () => {
     const t = (strings: TemplateStringsArray | string, ...values: unknown[]) =>
         typeof strings === "string" ? strings : String.raw({ raw: strings }, ...values);
@@ -42,7 +46,7 @@ vi.mock("@lingui/react/macro", () => {
     return {
         Plural: () => null,
         useLingui: () => {
-            return { i18n: { _: (value: string) => value }, t };
+            return { i18n: { _: (value: string) => value, locale: activeLocale.value }, t };
         },
     };
 });
@@ -80,7 +84,11 @@ vi.mock("@tanstack/react-query", () => {
 vi.mock("@tanstack/react-router", () => {
     return {
         // The thread title is a router link (#548); it renders as a plain anchor here.
-        Link: ({ children, to }: { children: unknown; to: string }) => <a href={to}>{children as never}</a>,
+        Link: ({ "aria-describedby": describedBy, children, to }: { "aria-describedby"?: string; children: unknown; to: string }) => (
+            <a aria-describedby={describedBy} href={to}>
+                {children as never}
+            </a>
+        ),
         useLocation: (options?: { select?: (location: { pathname: string }) => unknown }) => {
             const location = { pathname: "/chat" };
 
@@ -229,9 +237,11 @@ vi.mock("./stores/thread-list-ui-store", () => {
 });
 
 const { default: ThreadNode } = await import("./thread-node");
+const { isOwnAvatarSource } = await import("./thread-participants");
 const { KeyboardSelectionProvider } = await import("./contexts/keyboard-selection-context");
 
 const SNOOZE_BUTTON = /^Snooze thread/u;
+const SHARED_WITH = /^Shared with/u;
 
 /** Renders the row with its options menu open, as the context-menu key leaves it; the row's actions are items in it. */
 const renderWithMenu = (ui: React.ReactElement) => {
@@ -454,9 +464,133 @@ describe("ThreadNode", () => {
     });
 
     it("words the time since the last activity in short form, in the title's line", () => {
-        render(<ThreadNode {...baseProps} node={{ ...baseProps.node, updatedAt: NOW - 5 * 60_000 }} />);
+        render(<ThreadNode {...baseProps} node={{ ...baseProps.node, lastReplyAt: NOW - 5 * 60_000 }} />);
 
         expect(screen.getByText("5m")).toBeTruthy();
+    });
+
+    it("shows the people a chat is shared with: two faces, a +n for the rest, and the names by label", () => {
+        const people = [{ name: "Ada Lovelace", userId: "u1" }, { name: "Bob Ross", userId: "u2" }, { userId: "u3" }];
+
+        render(<ThreadNode {...baseProps} node={{ ...baseProps.node, participants: { count: 5, coverage: "complete", people } }} />);
+
+        const mark = screen.getByRole("img", { name: "Shared with Ada Lovelace, Bob Ross, Someone, and 2 more" });
+
+        expect(mark.textContent).toContain("+3");
+    });
+
+    it("loads a grantee's picture only from the app's own storage, else draws the generated face", () => {
+        const people = [
+            { image: "https://tracker.example/pixel.png", name: "Ada", userId: "u1" },
+            { image: "data:image/png;base64,AAAA", name: "Bob", userId: "u2" },
+        ];
+
+        render(<ThreadNode {...baseProps} node={{ ...baseProps.node, participants: { count: 2, coverage: "complete", people } }} />);
+
+        // The row draws with a foreign picture URL in its data; which sources may load is decided by `isOwnAvatarSource`.
+        expect(screen.getByRole("img", { name: "Shared with Ada and Bob" })).toBeTruthy();
+        expect(isOwnAvatarSource("data:image/png;base64,AAAA")).toBe(true);
+        expect(isOwnAvatarSource("/avatars/ada.png")).toBe(true);
+        expect(isOwnAvatarSource("//tracker.example/pixel.png")).toBe(false);
+        expect(isOwnAvatarSource(String.raw`/\evil.example/a.png`)).toBe(false);
+        expect(isOwnAvatarSource("/\t/evil.example/a.png")).toBe(false);
+        expect(isOwnAvatarSource("/\n/evil.example/a.png")).toBe(false);
+        expect(isOwnAvatarSource("/avatars/x.png")).toBe(true);
+        expect(isOwnAvatarSource("https://tracker.example/pixel.png")).toBe(false);
+        expect(isOwnAvatarSource("data:text/html;base64,AAAA")).toBe(false);
+    });
+
+    it("writes the +n of the hidden people in the active locale's digits", () => {
+        activeLocale.value = "ar-EG";
+
+        try {
+            render(
+                <ThreadNode
+                    {...baseProps}
+                    node={{
+                        ...baseProps.node,
+                        participants: {
+                            count: 14,
+                            coverage: "complete",
+                            people: [
+                                { name: "Ada", userId: "u1" },
+                                { name: "Bob", userId: "u2" },
+                            ],
+                        },
+                    }}
+                />,
+            );
+
+            expect(screen.getByRole("img", { name: SHARED_WITH }).textContent).toContain("+١٢");
+        } finally {
+            activeLocale.value = "en";
+        }
+    });
+
+    it("keeps the known names when not every grant was read, and words the +n as a floor", () => {
+        const { unmount } = render(
+            <ThreadNode
+                {...baseProps}
+                node={{ ...baseProps.node, participants: { count: 1, coverage: "incomplete", people: [{ name: "Ada", userId: "u1" }] } }}
+            />,
+        );
+
+        expect(screen.getByRole("img", { name: "Shared with Ada and more people" })).toBeTruthy();
+        expect(screen.getByRole("img", { name: "Shared with Ada and more people" }).textContent).toContain("+");
+        unmount();
+
+        render(
+            <ThreadNode
+                {...baseProps}
+                node={{
+                    ...baseProps.node,
+                    participants: {
+                        count: 9,
+                        coverage: "incomplete",
+                        people: [
+                            { name: "Ada", userId: "u1" },
+                            { name: "Bob", userId: "u2" },
+                        ],
+                    },
+                }}
+            />,
+        );
+
+        // A floor, not a total: "+7+", where a complete count of 9 would read "+7".
+        expect(screen.getByRole("img", { name: "Shared with Ada, Bob, and more people" }).textContent).toContain("+7+");
+    });
+
+    it("describes the title link with who the chat is shared with, and only on a shared chat", () => {
+        const { unmount } = render(
+            <ThreadNode
+                {...baseProps}
+                node={{
+                    ...baseProps.node,
+                    participants: {
+                        count: 2,
+                        coverage: "complete",
+                        people: [
+                            { name: "Ada", userId: "u1" },
+                            { name: "Bob", userId: "u2" },
+                        ],
+                    },
+                }}
+            />,
+        );
+
+        expect(screen.getByRole("link", { name: "Quarterly plan" }).getAttribute("aria-describedby")).toBeTruthy();
+        expect(screen.getByRole("link", { name: "Quarterly plan", description: "Shared with Ada and Bob" })).toBeTruthy();
+        unmount();
+
+        render(<ThreadNode {...baseProps} />);
+
+        expect(screen.getByRole("link", { name: "Quarterly plan" }).hasAttribute("aria-describedby")).toBe(false);
+    });
+
+    it("shows no people mark on a chat that is not shared", () => {
+        render(<ThreadNode {...baseProps} />);
+
+        expect(screen.queryByRole("img", { name: SHARED_WITH })).toBeNull();
     });
 
     it("puts what is attached to the thread in a second line: branches, host runner and linked pull requests", () => {

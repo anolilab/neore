@@ -143,7 +143,7 @@ msgstr "(tâche supprimée)"
 msgid "(did not fit in one read: import it on its own)"
 msgstr "(ne tenait pas dans une seule lecture : importez-le seul)"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:388
+#: src/features/settings/components/chat/bot-tool-selection.tsx:390
 msgid "(disconnected)"
 msgstr "(déconnecté)"
 
@@ -259,7 +259,7 @@ msgid "{0, plural, one {# active day} other {# active days}}"
 msgstr "{0, plural, one {# jour actif} other {# jours actifs}}"
 
 #. placeholder {0}: node.children.length
-#: src/features/chat/thread-list/thread-node.tsx:983
+#: src/features/chat/thread-list/thread-node.tsx:988
 msgid "{0, plural, one {# branch} other {# branches}}"
 msgstr "{0, plural, one {# branche} other {# branches}}"
 
@@ -329,7 +329,7 @@ msgid "{0, plural, one {# line} other {# lines}}"
 msgstr "{0, plural, one {# ligne} other {# lignes}}"
 
 #. placeholder {0}: node.relevantMessages?.length ?? 0
-#: src/features/chat/thread-list/thread-node.tsx:1027
+#: src/features/chat/thread-list/thread-node.tsx:1032
 msgid "{0, plural, one {# match} other {# matches}}"
 msgstr "{0, plural, one {# correspondance} other {# correspondances}}"
 
@@ -892,7 +892,7 @@ msgstr "{0} % des dépenses"
 msgid "{0}+ text models, {1}+ image models, and {2}+ video models — from Claude and GPT-5 to Flux and Veo — all included in one plan. Switch between any of them mid-conversation."
 msgstr "Plus de {0} modèles de texte, {1} modèles d’image et {2} modèles vidéo — de Claude et GPT-5 à Flux et Veo — tous inclus dans une seule offre. Passez de l’un à l’autre en pleine conversation."
 
-#: src/features/chat/thread-list/thread-node.tsx:297
+#: src/features/chat/thread-list/thread-node.tsx:298
 msgid "{action}: {displayTitle}"
 msgstr "{action} : {displayTitle}"
 
@@ -1031,7 +1031,7 @@ msgstr "{date} : aucune réponse"
 msgid "{days} days"
 msgstr "{days} jours"
 
-#: src/features/chat/thread-list/thread-node.tsx:385
+#: src/features/chat/thread-list/thread-node.tsx:386
 msgid "{days}d"
 msgstr "{days} j"
 
@@ -1147,6 +1147,10 @@ msgstr "{full} crédits"
 msgid "{handoff} credits"
 msgstr "{handoff} crédits"
 
+#: src/features/chat/thread-list/thread-participants.tsx:52
+msgid "{hidden} more"
+msgstr "{hidden} de plus"
+
 #: ../../packages/ui/src/components/file-renderers/delimited-text-preview.tsx:54
 msgid "{hiddenColumns, plural, one {+# more column is not shown.} other {+# more columns are not shown.}}"
 msgstr "{hiddenColumns, plural, one {+# colonne de plus n’est pas affichée.} other {+# colonnes de plus ne sont pas affichées.}}"
@@ -1216,11 +1220,11 @@ msgstr "{hostLabel} fusionnera ce(tte) {requestNoun} avec « {0} » dès que ses
 msgid "{hours} hours"
 msgstr "{hours} heures"
 
-#: src/features/chat/thread-list/thread-node.tsx:390
+#: src/features/chat/thread-list/thread-node.tsx:391
 msgid "{hours}h"
 msgstr "{hours} h"
 
-#: src/features/chat/thread-list/thread-node.tsx:420
+#: src/features/chat/thread-list/thread-node.tsx:421
 msgid "{hours}h {minutes}m"
 msgstr "{hours} h {minutes} min"
 
@@ -1333,8 +1337,8 @@ msgstr "{mins} min"
 msgid "{mins}m {secs}s"
 msgstr "{mins} min {secs} s"
 
-#: src/features/chat/thread-list/thread-node.tsx:395
-#: src/features/chat/thread-list/thread-node.tsx:423
+#: src/features/chat/thread-list/thread-node.tsx:396
+#: src/features/chat/thread-list/thread-node.tsx:424
 msgid "{minutes}m"
 msgstr "{minutes} min"
 
@@ -2032,7 +2036,7 @@ msgstr "Une exécution en arrière-plan ne s’arrête jamais pour vous attendre
 msgid "A bot can list at most {MAX_ENABLED_SKILLS} skills here."
 msgstr "Un bot peut lister ici au plus {MAX_ENABLED_SKILLS} compétences."
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:517
+#: src/features/settings/components/chat/bot-tool-selection.tsx:519
 msgid "A built-in tool by its name, a server's tool as server:tool, or a whole server as server:*."
 msgstr "Un outil intégré par son nom, l'outil d'un serveur sous la forme server:tool, ou un serveur entier sous la forme server:*."
 
@@ -2145,7 +2149,7 @@ msgstr "Une clé est enregistrée. Laissez vide pour la conserver."
 msgid "A key is saved. Leave blank to keep it. Changing the endpoint, region or access key id requires entering it again."
 msgstr "Une clé est enregistrée. Laissez vide pour la conserver. Si vous modifiez le point de terminaison, la région ou l'ID de clé d'accès, vous devrez la saisir à nouveau."
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:369
+#: src/features/settings/components/chat/bot-tool-selection.tsx:371
 msgid "A listed built-in tool no longer exists. Remove it before saving."
 msgstr "Un outil intégré de la liste n’existe plus. Retirez-le avant d’enregistrer."
 
@@ -2615,7 +2619,7 @@ msgstr "Activité par mois"
 
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx:225
 #: src/features/projects/components/project-repositories.tsx:419
-#: src/features/settings/components/chat/bot-tool-selection.tsx:359
+#: src/features/settings/components/chat/bot-tool-selection.tsx:361
 #: src/features/settings/components/chat/mcp/server-catalog.tsx:102
 #: src/features/workflow/components/gallery/publish-dialog.tsx:227
 msgid "Add"
@@ -3759,7 +3763,7 @@ msgstr "Tous les shards ont été mesurés."
 msgid "All tasks"
 msgstr "Toutes les tâches"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:476
+#: src/features/settings/components/chat/bot-tool-selection.tsx:478
 msgid "All tools"
 msgstr "Tous les outils"
 
@@ -3831,7 +3835,7 @@ msgstr "Fournisseurs autorisés"
 msgid "Allowed Regions"
 msgstr "Régions autorisées"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:519
+#: src/features/settings/components/chat/bot-tool-selection.tsx:521
 msgid "Allowed tools"
 msgstr "Outils autorisés"
 
@@ -3971,7 +3975,7 @@ msgstr "Une erreur s’est produite lors du chargement de la page {routeName}."
 msgid "An event cannot end before it starts."
 msgstr "Un événement ne peut pas se terminer avant de commencer."
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:532
+#: src/features/settings/components/chat/bot-tool-selection.tsx:534
 msgid "An excluded server was removed or its address changed. Until you remove it here, the bot gets none of your own servers' tools."
 msgstr "Un serveur exclu a été supprimé ou son adresse a changé. Tant que tu ne le retires pas ici, le bot ne reçoit aucun outil de tes propres serveurs."
 
@@ -4345,7 +4349,7 @@ msgstr "Application..."
 msgid "approval"
 msgstr "approbation"
 
-#: src/features/chat/thread-list/thread-node.tsx:949
+#: src/features/chat/thread-list/thread-node.tsx:954
 msgid "Approval"
 msgstr "Approbation"
 
@@ -4500,12 +4504,12 @@ msgstr "Archiver ce chat ?"
 #: ../../packages/chat-ui/src/threads/thread-item.tsx:98
 #: src/components/command-palette.tsx:722
 #: src/components/command-palette.tsx:1032
-#: src/features/chat/thread-list/thread-node.tsx:143
+#: src/features/chat/thread-list/thread-node.tsx:144
 msgid "Archive thread"
 msgstr "Archiver la conversation"
 
 #: src/components/command-palette.tsx:977
-#: src/features/chat/thread-list/hooks/use-thread-groups.ts:656
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts:667
 #: src/features/chat/thread-list/section-bar.tsx:46
 #: src/features/sub-agents/components/worker-list.tsx:107
 #: src/features/tasks/components/goal-form-dialog.tsx:47
@@ -4556,7 +4560,7 @@ msgid "Are you sure you want to delete this item? This action cannot be undone."
 msgstr "Voulez-vous vraiment supprimer cet élément ? Cette action est irréversible."
 
 #: src/components/command-palette.tsx:915
-#: src/features/chat/thread-list/thread-node.tsx:1190
+#: src/features/chat/thread-list/thread-node.tsx:1195
 #: src/features/chat/thread/thread-shortcuts-listener.tsx:82
 msgid "Are you sure you want to delete this thread? This action cannot be undone and will permanently remove all messages in this conversation."
 msgstr "Voulez-vous vraiment supprimer cette conversation ? Cette action est irréversible et supprimera définitivement tous ses messages."
@@ -4699,7 +4703,7 @@ msgstr "Posez une question pour démarrer une discussion…"
 msgid "Ask GPT-4, Claude, and Gemini the same question. Run the same prompt across FLUX, Imagen, and Stable Diffusion. Pick the winner — not the default."
 msgstr "Posez la même question à GPT-4, Claude et Gemini. Lancez le même prompt sur FLUX, Imagen et Stable Diffusion. Choisissez le meilleur — pas celui par défaut."
 
-#: src/features/chat/thread/composer.tsx:199
+#: src/features/chat/thread/composer.tsx:215
 msgid "Ask me anything..."
 msgstr "Demandez-moi n’importe quoi..."
 
@@ -4909,7 +4913,7 @@ msgstr "auto"
 
 #: src/features/chat/sidebar/thread-context.tsx:63
 #: src/features/chat/sidebar/thread-context.tsx:111
-#: src/features/chat/thread-list/thread-node.tsx:781
+#: src/features/chat/thread-list/thread-node.tsx:782
 #: src/features/chat/thread/composer-image-settings.tsx:28
 #: src/features/chat/thread/composer-image-settings.tsx:52
 #: src/features/chat/thread/composer-image-settings.tsx:206
@@ -6524,7 +6528,7 @@ msgid "Change it in settings"
 msgstr "Le modifier dans les paramètres"
 
 #: src/features/chat/lock/thread-lock-dialog.tsx:150
-#: src/features/chat/thread-list/thread-node.tsx:665
+#: src/features/chat/thread-list/thread-node.tsx:666
 msgid "Change passcode"
 msgstr "Changer le code d’accès"
 
@@ -6690,12 +6694,12 @@ msgstr "L'importation des discussions a échoué"
 msgid "Chat import finished"
 msgstr "Importation des discussions terminée"
 
-#: src/features/chat/thread-list/thread-node.tsx:646
-#: src/features/chat/thread-list/thread-node.tsx:648
+#: src/features/chat/thread-list/thread-node.tsx:647
+#: src/features/chat/thread-list/thread-node.tsx:649
 msgid "Chat lock"
 msgstr "Verrouillage du chat"
 
-#: src/features/chat/thread-list/thread-node.tsx:646
+#: src/features/chat/thread-list/thread-node.tsx:647
 msgid "Chat lock: locked"
 msgstr "Verrouillage du chat : verrouillé"
 
@@ -7643,7 +7647,7 @@ msgstr "Réduire les opérations {groupLabel}"
 msgid "Collapse {title}"
 msgstr "Replier {title}"
 
-#: src/features/chat/thread-list/thread-node.tsx:985
+#: src/features/chat/thread-list/thread-node.tsx:990
 msgid "Collapse branches"
 msgstr "Réduire les branches"
 
@@ -8861,8 +8865,8 @@ msgstr "Convertir en pièce jointe pour une meilleure lisibilité ?"
 msgid "Convert to Full Account"
 msgstr "Convertir en compte complet"
 
-#: src/features/chat/thread-list/thread-node.tsx:689
-#: src/features/chat/thread-list/thread-node.tsx:694
+#: src/features/chat/thread-list/thread-node.tsx:690
+#: src/features/chat/thread-list/thread-node.tsx:695
 msgid "Convert to permanent"
 msgstr "Rendre permanente"
 
@@ -8874,8 +8878,8 @@ msgstr "Convertissez pour enregistrer vos données"
 msgid "Convert to TypeScript"
 msgstr "Convertir en TypeScript"
 
-#: src/features/chat/thread-list/thread-node.tsx:689
-#: src/features/chat/thread-list/thread-node.tsx:694
+#: src/features/chat/thread-list/thread-node.tsx:690
+#: src/features/chat/thread-list/thread-node.tsx:695
 msgid "Converting..."
 msgstr "Conversion..."
 
@@ -9859,8 +9863,8 @@ msgid "Create bot"
 msgstr "Créer un bot"
 
 #: src/components/command-palette.tsx:706
-#: src/features/chat/thread-list/thread-node.tsx:595
-#: src/features/chat/thread-list/thread-node.tsx:600
+#: src/features/chat/thread-list/thread-node.tsx:596
+#: src/features/chat/thread-list/thread-node.tsx:601
 msgid "Create branch"
 msgstr "Créer une branche"
 
@@ -10023,8 +10027,8 @@ msgstr "Crée un lien à usage unique, valable 7 jours. Toute personne connecté
 msgid "Creating bot…"
 msgstr "Création du bot…"
 
-#: src/features/chat/thread-list/thread-node.tsx:595
-#: src/features/chat/thread-list/thread-node.tsx:600
+#: src/features/chat/thread-list/thread-node.tsx:596
+#: src/features/chat/thread-list/thread-node.tsx:601
 msgid "Creating branch..."
 msgstr "Création de la branche..."
 
@@ -10221,7 +10225,7 @@ msgstr "Actuellement restreints"
 #: src/features/marketing/components/gateway-landing-page.tsx:792
 #: src/features/marketing/components/landing-page.tsx:1014
 #: src/features/prompts/components/prompt-form-dialog.tsx:408
-#: src/features/settings/components/chat/bot-tool-selection.tsx:480
+#: src/features/settings/components/chat/bot-tool-selection.tsx:482
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx:77
 msgid "Custom"
 msgstr "Personnalisé"
@@ -10538,7 +10542,7 @@ msgstr "Tours de débat"
 msgid "Debates for {0} rounds."
 msgstr "Débat pendant {0} tours."
 
-#: src/features/chat/thread/composer.tsx:205
+#: src/features/chat/thread/composer.tsx:221
 msgid "Debug an error or review my code..."
 msgstr "Déboguer une erreur ou relire mon code..."
 
@@ -11095,13 +11099,13 @@ msgstr "Supprimer cet identifiant ?"
 #: ../../packages/chat-ui/src/threads/thread-item.tsx:118
 #: src/components/command-palette.tsx:728
 #: src/components/command-palette.tsx:1057
-#: src/features/chat/thread-list/thread-node.tsx:701
-#: src/features/chat/thread-list/thread-node.tsx:707
+#: src/features/chat/thread-list/thread-node.tsx:702
+#: src/features/chat/thread-list/thread-node.tsx:708
 #: src/features/pages/components/page-comments-panel.tsx:190
 msgid "Delete thread"
 msgstr "Supprimer la conversation"
 
-#: src/features/chat/thread-list/thread-node.tsx:1204
+#: src/features/chat/thread-list/thread-node.tsx:1209
 msgid "Delete Thread"
 msgstr "Supprimer la conversation"
 
@@ -11142,8 +11146,8 @@ msgstr "Supprime 3 fichiers dans /drafts"
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-file.tsx:77
 #: src/components/delete-confirmation-dialog.tsx:68
 #: src/features/admin/components/admin-cleanup-dashboard.tsx:299
-#: src/features/chat/thread-list/thread-node.tsx:701
-#: src/features/chat/thread-list/thread-node.tsx:707
+#: src/features/chat/thread-list/thread-node.tsx:702
+#: src/features/chat/thread-list/thread-node.tsx:708
 msgid "Deleting..."
 msgstr "Suppression..."
 
@@ -12013,8 +12017,8 @@ msgstr "Télécharger en texte"
 msgid "Download the Neore desktop app for macOS, Windows and Linux."
 msgstr "Téléchargez l'application de bureau Neore pour macOS, Windows et Linux."
 
-#: src/features/chat/thread-list/thread-node.tsx:677
-#: src/features/chat/thread-list/thread-node.tsx:679
+#: src/features/chat/thread-list/thread-node.tsx:678
+#: src/features/chat/thread-list/thread-node.tsx:680
 msgid "Download thread"
 msgstr "Télécharger la conversation"
 
@@ -12022,8 +12026,8 @@ msgstr "Télécharger la conversation"
 msgid "Download Word document"
 msgstr "Télécharger le document Word"
 
-#: src/features/chat/thread-list/thread-node.tsx:677
-#: src/features/chat/thread-list/thread-node.tsx:679
+#: src/features/chat/thread-list/thread-node.tsx:678
+#: src/features/chat/thread-list/thread-node.tsx:680
 msgid "Downloading..."
 msgstr "Téléchargement..."
 
@@ -12032,7 +12036,7 @@ msgid "Downloads open the GitHub releases page. If no installers are listed ther
 msgstr "Les téléchargements ouvrent la page des versions GitHub. Si aucun programme d'installation n'y figure encore, la version de bureau n'a pas encore été publiée."
 
 #: src/features/chat/link-preview/link-preview-card.tsx:117
-#: src/features/chat/thread-list/thread-node.tsx:1007
+#: src/features/chat/thread-list/thread-node.tsx:1012
 #: src/features/develop/components/inbox-list.tsx:119
 #: src/features/develop/components/pull-request-view.tsx:83
 #: src/features/skills/components/skill-builder-review.tsx:136
@@ -12043,7 +12047,7 @@ msgstr "Brouillon"
 msgid "Draft a cover letter for a software engineering position"
 msgstr "Rédiger une lettre de motivation pour un poste d’ingénieur logiciel"
 
-#: src/features/chat/thread/composer.tsx:203
+#: src/features/chat/thread/composer.tsx:219
 msgid "Draft an email, report, or essay..."
 msgstr "Rédiger un e-mail, un rapport ou une dissertation..."
 
@@ -13706,7 +13710,7 @@ msgstr "Rendu exceptionnel du texte dans les images"
 msgid "Exceptionally sharp detail and clarity"
 msgstr "Détails et clarté d’une netteté exceptionnelle"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:529
+#: src/features/settings/components/chat/bot-tool-selection.tsx:531
 msgid "Excluded tools"
 msgstr "Outils exclus"
 
@@ -13782,7 +13786,7 @@ msgstr "Développer les opérations {groupLabel}"
 msgid "Expand {title}"
 msgstr "Déplier {title}"
 
-#: src/features/chat/thread-list/thread-node.tsx:985
+#: src/features/chat/thread-list/thread-node.tsx:990
 msgid "Expand branches"
 msgstr "Développer les branches"
 
@@ -13878,7 +13882,7 @@ msgstr "Expiration mise à jour : {0}"
 msgid "expired"
 msgstr "expiré"
 
-#: src/features/chat/thread-list/thread-node.tsx:413
+#: src/features/chat/thread-list/thread-node.tsx:414
 #: src/features/devices/components/devices-settings.tsx:456
 #: src/features/settings/connectors/connector-card.tsx:78
 msgid "Expired"
@@ -13908,7 +13912,7 @@ msgstr "Expire le"
 msgid "Expires {date}"
 msgstr "Expire le {date}"
 
-#: src/features/chat/thread-list/thread-node.tsx:1019
+#: src/features/chat/thread-list/thread-node.tsx:1024
 msgid "Expires in {remainingTime}"
 msgstr "Expire dans {remainingTime}"
 
@@ -13929,7 +13933,7 @@ msgstr "Expire : {expiresAt}"
 msgid "Expiring soon"
 msgstr "Expire bientôt"
 
-#: src/features/chat/thread/composer.tsx:206
+#: src/features/chat/thread/composer.tsx:222
 msgid "Explain a concept in simple terms..."
 msgstr "Expliquez un concept simplement..."
 
@@ -13974,7 +13978,7 @@ msgstr "Exporter le bundle"
 msgid "Export cancelled"
 msgstr "Export annulé"
 
-#: src/features/chat/signed-out/signed-out-chat.tsx:285
+#: src/features/chat/signed-out/signed-out-chat.tsx:286
 msgid "Export chat"
 msgstr "Exporter la conversation"
 
@@ -16488,7 +16492,7 @@ msgstr "Générer une image à partir d’un prompt textuel et l’agrandir 4x"
 msgid "Generate an image of a cozy reading nook with warm lighting and plants."
 msgstr "Générez l’image d’un coin lecture douillet avec une lumière chaude et des plantes."
 
-#: src/features/chat/thread/composer.tsx:208
+#: src/features/chat/thread/composer.tsx:224
 msgid "Generate an image or video..."
 msgstr "Générez une image ou une vidéo..."
 
@@ -18012,7 +18016,7 @@ msgid "Identity"
 msgstr "Identité"
 
 #: ../../packages/chat-ui/src/chat/auto-continue-status.tsx:53
-#: src/features/chat/thread-list/thread-node.tsx:1008
+#: src/features/chat/thread-list/thread-node.tsx:1013
 #: src/features/sub-agents/components/worker-list.tsx:104
 msgid "Idle"
 msgstr "Inactif"
@@ -19672,7 +19676,7 @@ msgstr "Dernières 24 h"
 msgid "Last 30 days"
 msgstr "30 derniers jours"
 
-#: src/features/chat/thread-list/hooks/use-thread-groups.ts:653
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts:664
 #: src/features/settings/components/chat/usage-settings.tsx:251
 #: src/features/settings/components/chat/usage-settings.tsx:260
 #: src/features/settings/components/chat/usage-settings.tsx:268
@@ -19731,7 +19735,7 @@ msgstr "Dernier message du client"
 msgid "Last message: {lastMessageAt}"
 msgstr "Dernier message : {lastMessageAt}"
 
-#: src/features/chat/thread-list/hooks/use-thread-groups.ts:654
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts:665
 msgid "Last month"
 msgstr "Mois dernier"
 
@@ -20262,7 +20266,7 @@ msgstr "Lier des pull requests"
 msgid "Linked by hand"
 msgstr "Lié manuellement"
 
-#: src/features/chat/thread-list/thread-node.tsx:1002
+#: src/features/chat/thread-list/thread-node.tsx:1007
 msgid "Linked pull requests: {linkedPullRequests}"
 msgstr "Pull requests liées : {linkedPullRequests}"
 
@@ -20697,7 +20701,7 @@ msgstr "Chargement de votre aperçu…"
 msgid "Loading your projects…"
 msgstr "Chargement de vos projets…"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:488
+#: src/features/settings/components/chat/bot-tool-selection.tsx:490
 msgid "Loading your servers, connectors and computers…"
 msgstr "Chargement de vos serveurs, connecteurs et ordinateurs…"
 
@@ -20778,7 +20782,7 @@ msgstr "Localisation mise à jour"
 msgid "Location: {0}"
 msgstr "Lieu : {0}"
 
-#: src/features/chat/thread-list/thread-node.tsx:671
+#: src/features/chat/thread-list/thread-node.tsx:672
 msgid "Lock chat"
 msgstr "Verrouiller le chat"
 
@@ -20791,7 +20795,7 @@ msgstr "Verrouiller le groupe"
 msgid "Lock node"
 msgstr "Verrouiller le nœud"
 
-#: src/features/chat/thread-list/thread-node.tsx:659
+#: src/features/chat/thread-list/thread-node.tsx:660
 msgid "Lock now"
 msgstr "Verrouiller maintenant"
 
@@ -20800,7 +20804,7 @@ msgid "Lock this chat"
 msgstr "Verrouiller ce chat"
 
 #: src/features/chat/header/chat-header.tsx:42
-#: src/features/chat/thread-list/thread-node.tsx:295
+#: src/features/chat/thread-list/thread-node.tsx:296
 msgid "Locked chat"
 msgstr "Chat verrouillé"
 
@@ -20826,7 +20830,7 @@ msgid "Log out"
 msgstr "Se déconnecter"
 
 #: src/features/auth/components/auth/login-modal.tsx:46
-#: src/features/chat/signed-out/signed-out-chat.tsx:275
+#: src/features/chat/signed-out/signed-out-chat.tsx:276
 #: src/features/layout/components/app-sidebar.tsx:62
 #: src/features/layout/components/app-sidebar.tsx:75
 #: src/features/marketing/components/gateway-navbar.tsx:90
@@ -21835,8 +21839,8 @@ msgstr "Messages"
 msgid "Messages API (/v1/messages) — Anthropic and services that mirror it."
 msgstr "Messages API (/v1/messages) — Anthropic et les services qui la reproduisent."
 
-#: src/features/chat/thread-list/thread-node.tsx:1036
-#: src/features/chat/thread-list/thread-node.tsx:1048
+#: src/features/chat/thread-list/thread-node.tsx:1041
+#: src/features/chat/thread-list/thread-node.tsx:1053
 msgid "Messages from {sourceName}"
 msgstr "Messages de {sourceName}"
 
@@ -22193,7 +22197,7 @@ msgstr "Modèle déjà bloqué"
 msgid "Model Breakdown"
 msgstr "Répartition par modèle"
 
-#: src/features/chat/thread-list/thread-node.tsx:902
+#: src/features/chat/thread-list/thread-node.tsx:903
 msgid "Model comparison"
 msgstr "Comparaison de modèles"
 
@@ -22455,6 +22459,10 @@ msgstr "Plus d’options"
 msgid "More pages"
 msgstr "Plus de pages"
 
+#: src/features/chat/thread-list/thread-participants.tsx:50
+msgid "more people"
+msgstr "d’autres personnes"
+
 #: src/features/sub-agents/components/sub-agent-approvals.tsx:85
 msgid "More requests are waiting in the sub-agent's thread."
 msgstr "D’autres demandes attendent dans la conversation du sous-agent."
@@ -22622,8 +22630,8 @@ msgstr "Aller à la cellule suivante"
 msgid "Move to previous cell"
 msgstr "Aller à la cellule précédente"
 
-#: src/features/chat/thread-list/thread-node.tsx:602
-#: src/features/chat/thread-list/thread-node.tsx:604
+#: src/features/chat/thread-list/thread-node.tsx:603
+#: src/features/chat/thread-list/thread-node.tsx:605
 msgid "Move to project"
 msgstr "Déplacer vers un projet"
 
@@ -22978,7 +22986,7 @@ msgid "Needs review"
 msgstr "À vérifier"
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx:496
-#: src/features/chat/thread-list/hooks/use-thread-groups.ts:554
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts:565
 #: src/features/chat/thread-list/section-bar.tsx:47
 #: src/features/home/components/home-page.tsx:168
 msgid "Needs you"
@@ -23022,7 +23030,7 @@ msgstr "Neore {0}"
 msgid "Neore agent"
 msgstr "Agent Neore"
 
-#: src/features/chat/thread/composer.tsx:628
+#: src/features/chat/thread/composer.tsx:204
 msgid "Neore can make mistakes. Check important information."
 msgstr "Neore peut se tromper. Vérifiez les informations importantes."
 
@@ -23163,7 +23171,7 @@ msgstr "Jamais ne couvre un outil que vous réglez vous-même sur Demander, les 
 msgid "Never expires"
 msgstr "N’expire jamais"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:527
+#: src/features/settings/components/chat/bot-tool-selection.tsx:529
 msgid "Never given to the bot, even when allowed above."
 msgstr "Jamais donnés au bot, même s'ils sont autorisés ci-dessus."
 
@@ -23208,8 +23216,8 @@ msgstr "Nouveau chat"
 #: ../../packages/chat-ui/src/threads/thread-item.tsx:46
 #: ../../packages/chat-ui/src/threads/thread-list.tsx:113
 #: src/features/chat/header/chat-header.tsx:52
-#: src/features/chat/signed-out/signed-out-chat.tsx:296
-#: src/features/chat/thread-list/hooks/use-thread-groups.ts:278
+#: src/features/chat/signed-out/signed-out-chat.tsx:297
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts:286
 #: src/features/chat/thread-list/rename-thread-dialog.tsx:159
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:167
 #: src/features/settings/lib/settings-keywords.ts:37
@@ -23575,7 +23583,7 @@ msgstr "Aucun bot pour l’instant."
 msgid "No budget alerts configured."
 msgstr "Aucune alerte de budget configurée."
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:208
+#: src/features/settings/components/chat/bot-tool-selection.tsx:210
 msgid "No built-in tool is named {unknownBuiltIn}."
 msgstr "Aucun outil intégré ne s’appelle {unknownBuiltIn}."
 
@@ -24078,7 +24086,7 @@ msgstr "Aucune exécution pour l’instant. Lancez-en une pour noter chaque cas.
 msgid "No sent prompts match \"{searched}\"."
 msgstr "Aucun prompt envoyé ne correspond à \"{searched}\"."
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:218
+#: src/features/settings/components/chat/bot-tool-selection.tsx:220
 msgid "No server, connector or computer matches {unknownServer}."
 msgstr "Aucun serveur, connecteur ou ordinateur ne correspond à {unknownServer}."
 
@@ -24188,7 +24196,7 @@ msgstr "Aucun fil dans cette section"
 msgid "No threads were active in that date range."
 msgstr "Aucun fil n’était actif sur cette période."
 
-#: src/features/chat/signed-out/signed-out-chat.tsx:263
+#: src/features/chat/signed-out/signed-out-chat.tsx:264
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx:1112
 msgid "No threads yet"
 msgstr "Aucune conversation pour l’instant"
@@ -24560,7 +24568,7 @@ msgstr "architecture inédite"
 msgid "Novel diffusion-based language model architecture"
 msgstr "Architecture inédite de modèle de langage basée sur la diffusion"
 
-#: src/features/chat/thread-list/thread-node.tsx:398
+#: src/features/chat/thread-list/thread-node.tsx:399
 msgid "now"
 msgstr "maintenant"
 
@@ -24717,7 +24725,7 @@ msgstr "anciennes lignes {text}"
 
 #: ../../packages/chat-ui/src/threads/thread-list.tsx:45
 #: src/features/admin/components/feedback-admin-page.tsx:195
-#: src/features/chat/thread-list/hooks/use-thread-groups.ts:655
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts:666
 msgid "Older"
 msgstr "Plus anciennes"
 
@@ -24937,7 +24945,7 @@ msgstr "Seuls les dépôts GitHub peuvent être importés."
 msgid "Only in one run"
 msgstr "Dans une seule exécution"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:501
+#: src/features/settings/components/chat/bot-tool-selection.tsx:503
 msgid "Only listed tools"
 msgstr "Uniquement les outils listés"
 
@@ -25185,13 +25193,13 @@ msgstr "Génération d’images ouverte"
 msgid "Open in full screen"
 msgstr "Ouvrir en plein écran"
 
-#: src/features/chat/thread-list/thread-node.tsx:608
-#: src/features/chat/thread-list/thread-node.tsx:614
+#: src/features/chat/thread-list/thread-node.tsx:609
+#: src/features/chat/thread-list/thread-node.tsx:615
 #: src/features/pages/components/page-window-button.tsx:23
 msgid "Open in new window"
 msgstr "Ouvrir dans une nouvelle fenêtre"
 
-#: src/features/chat/thread-list/thread-node.tsx:922
+#: src/features/chat/thread-list/thread-node.tsx:923
 #: src/features/chat/thread-list/thread-options-menu.tsx:160
 msgid "Open in split view"
 msgstr "Ouvrir en vue scindée"
@@ -26861,7 +26869,7 @@ msgstr "Épingler le message"
 
 #: ../../packages/chat-ui/src/threads/thread-item.tsx:81
 #: src/components/command-palette.tsx:712
-#: src/features/chat/thread-list/thread-node.tsx:135
+#: src/features/chat/thread-list/thread-node.tsx:136
 msgid "Pin thread"
 msgstr "Épingler la conversation"
 
@@ -26882,7 +26890,7 @@ msgstr "Rose"
 msgid "pinned"
 msgstr "épinglé"
 
-#: src/features/chat/thread-list/hooks/use-thread-groups.ts:650
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts:661
 msgid "Pinned"
 msgstr "Épinglées"
 
@@ -26930,7 +26938,7 @@ msgstr "plan"
 msgid "Plan"
 msgstr "Plan"
 
-#: src/features/chat/thread/composer.tsx:202
+#: src/features/chat/thread/composer.tsx:218
 msgid "Plan a project or brainstorm ideas..."
 msgstr "Planifiez un projet ou trouvez des idées..."
 
@@ -27665,8 +27673,8 @@ msgid "Processing voice input"
 msgstr "Traitement de la saisie vocale"
 
 #: src/features/chat/header/temporary-chat-dropdown.tsx:211
-#: src/features/chat/thread-list/thread-node.tsx:132
-#: src/features/chat/thread-list/thread-node.tsx:140
+#: src/features/chat/thread-list/thread-node.tsx:133
+#: src/features/chat/thread-list/thread-node.tsx:141
 #: src/features/settings/components/privacy/data-export.tsx:105
 msgid "Processing..."
 msgstr "Traitement..."
@@ -27839,7 +27847,7 @@ msgstr "Projet : {0}"
 
 #: src/components/command-palette.tsx:761
 #: src/components/command-palette.tsx:969
-#: src/features/chat/thread-list/hooks/use-thread-groups.ts:610
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts:621
 msgid "Projects"
 msgstr "Projets"
 
@@ -28239,7 +28247,7 @@ msgstr "Niveaux de complexité des requêtes attribués par le moteur de routage
 msgid "Query usage analytics and costs"
 msgstr "Interroger l’analyse d’utilisation et les coûts"
 
-#: src/features/chat/thread-list/thread-node.tsx:949
+#: src/features/chat/thread-list/thread-node.tsx:954
 msgid "Question"
 msgstr "Question"
 
@@ -29279,7 +29287,7 @@ msgstr "Retirer {modelId} de la liste des modèles bloqués"
 msgid "Remove {name}"
 msgstr "Retirer {name}"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:390
+#: src/features/settings/components/chat/bot-tool-selection.tsx:392
 msgid "Remove {shown}"
 msgstr "Retirer {shown}"
 
@@ -29400,7 +29408,7 @@ msgid "Remove or add objects in an image"
 msgstr "Supprimer ou ajouter des objets dans une image"
 
 #: src/features/chat/lock/thread-lock-dialog.tsx:151
-#: src/features/chat/thread-list/thread-node.tsx:666
+#: src/features/chat/thread-list/thread-node.tsx:667
 msgid "Remove passcode"
 msgstr "Supprimer le code d’accès"
 
@@ -29474,7 +29482,7 @@ msgstr "Supprimé"
 msgid "Removed from favorites"
 msgstr "Retiré des favoris"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:245
+#: src/features/settings/components/chat/bot-tool-selection.tsx:247
 msgid "Removed server"
 msgstr "Serveur supprimé"
 
@@ -29503,7 +29511,7 @@ msgstr "Renommages, fichiers de verrouillage, snapshots et fichiers générés. 
 msgid "Reopen"
 msgstr "Rouvrir"
 
-#: src/features/chat/thread-list/thread-node.tsx:862
+#: src/features/chat/thread-list/thread-node.tsx:863
 msgid "Reorder"
 msgstr "Réorganiser"
 
@@ -29747,7 +29755,7 @@ msgstr "Recherche"
 msgid "Research a topic"
 msgstr "Faire des recherches sur un sujet"
 
-#: src/features/chat/thread/composer.tsx:204
+#: src/features/chat/thread/composer.tsx:220
 msgid "Research a topic in depth..."
 msgstr "Approfondissez un sujet..."
 
@@ -29878,7 +29886,7 @@ msgstr "Ressources"
 msgid "Response"
 msgstr "Réponse"
 
-#: src/features/chat/thread-list/thread-node.tsx:934
+#: src/features/chat/thread-list/thread-node.tsx:936
 msgid "Response failed - try again"
 msgstr "Échec de la réponse - réessayez"
 
@@ -30030,7 +30038,7 @@ msgstr "réessayer"
 #: src/features/onboarding/components/setup-checklist.tsx:296
 #: src/features/settings/components/chat/agent-settings.tsx:213
 #: src/features/settings/components/chat/bot-skills-dialog.tsx:309
-#: src/features/settings/components/chat/bot-tool-selection.tsx:495
+#: src/features/settings/components/chat/bot-tool-selection.tsx:497
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx:485
 #: src/features/tasks/components/task-detail-dialog.tsx:108
 #: src/features/tasks/components/task-suggestions.tsx:194
@@ -30554,7 +30562,7 @@ msgstr "Fonctionne sur Cloudflare Workers — démarrages à froid sous 50 ms, p
 msgid "Runs on the schedule {0}{1}, on {2}."
 msgstr "S’exécute selon la planification {0}{1}, le {2}."
 
-#: src/features/chat/thread-list/thread-node.tsx:992
+#: src/features/chat/thread-list/thread-node.tsx:997
 msgid "Runs on your computer"
 msgstr "S’exécute sur votre ordinateur"
 
@@ -31171,7 +31179,7 @@ msgid "Search results"
 msgstr "Résultats de recherche"
 
 #. placeholder {0}: sortedThreads.length
-#: src/features/chat/thread-list/hooks/use-thread-groups.ts:464
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts:472
 msgid "Search Results ({0})"
 msgstr "Résultats de recherche ({0})"
 
@@ -31366,7 +31374,7 @@ msgstr "Seed"
 #: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:585
 #: ../../packages/ui/src/components/data-grid/data-grid-column-header.tsx:30
 #: src/features/chat/forward/select-messages-action.tsx:29
-#: src/features/chat/thread-list/thread-node.tsx:877
+#: src/features/chat/thread-list/thread-node.tsx:878
 #: src/features/prompts/components/prompt-list.tsx:589
 #: src/features/workflow/components/canvas/workflow-bottom-toolbar.tsx:220
 msgid "Select"
@@ -32124,9 +32132,14 @@ msgstr "Compétences partagées"
 msgid "Shared threads"
 msgstr "Conversations partagées"
 
+#: src/features/chat/thread-list/thread-participants.tsx:57
+msgid "Shared with {nameList}"
+msgstr "Partagé avec {nameList}"
+
 #: src/features/pages/components/pages-sidebar.tsx:263
 msgid "Shared with me"
 msgstr "Partagées avec moi"
+
 
 #: src/features/knowledge/components/collection-picker.tsx:91
 msgid "Shared with your organization"
@@ -32459,7 +32472,7 @@ msgstr "Connectez-vous à un compte pour rédiger un guide."
 msgid "Sign in to fork this workflow"
 msgstr "Connectez-vous pour dupliquer ce workflow"
 
-#: src/features/chat/signed-out/signed-out-chat.tsx:264
+#: src/features/chat/signed-out/signed-out-chat.tsx:265
 msgid "Sign in to see your chats."
 msgstr "Connectez-vous pour voir vos discussions."
 
@@ -32930,8 +32943,8 @@ msgstr "Transitions fluides"
 msgid "Snooze"
 msgstr "Reporter"
 
-#: src/features/chat/thread-list/thread-node.tsx:566
-#: src/features/chat/thread-list/thread-node.tsx:1132
+#: src/features/chat/thread-list/thread-node.tsx:567
+#: src/features/chat/thread-list/thread-node.tsx:1137
 msgid "Snooze 1 hour"
 msgstr "Reporter d’1 heure"
 
@@ -32939,9 +32952,9 @@ msgstr "Reporter d’1 heure"
 msgid "Snooze chats until the limit resets"
 msgstr "Reporter les discussions jusqu’à la réinitialisation de la limite"
 
-#: src/features/chat/thread-list/thread-node.tsx:563
-#: src/features/chat/thread-list/thread-node.tsx:1111
-#: src/features/chat/thread-list/thread-node.tsx:1125
+#: src/features/chat/thread-list/thread-node.tsx:564
+#: src/features/chat/thread-list/thread-node.tsx:1116
+#: src/features/chat/thread-list/thread-node.tsx:1130
 msgid "Snooze thread"
 msgstr "Reporter le fil"
 
@@ -32949,22 +32962,22 @@ msgstr "Reporter le fil"
 msgid "Snooze until"
 msgstr "Reporter jusqu’à"
 
-#: src/features/chat/thread-list/thread-node.tsx:570
-#: src/features/chat/thread-list/thread-node.tsx:1138
+#: src/features/chat/thread-list/thread-node.tsx:571
+#: src/features/chat/thread-list/thread-node.tsx:1143
 msgid "Snooze until next week"
 msgstr "Reporter à la semaine prochaine"
 
-#: src/features/chat/thread-list/thread-node.tsx:569
-#: src/features/chat/thread-list/thread-node.tsx:1134
+#: src/features/chat/thread-list/thread-node.tsx:570
+#: src/features/chat/thread-list/thread-node.tsx:1139
 msgid "Snooze until tomorrow 09:00"
 msgstr "Reporter à demain 09:00"
 
-#: src/features/chat/thread-list/thread-node.tsx:571
-#: src/features/chat/thread-list/thread-node.tsx:1139
+#: src/features/chat/thread-list/thread-node.tsx:572
+#: src/features/chat/thread-list/thread-node.tsx:1144
 msgid "Snooze until…"
 msgstr "Reporter jusqu’à…"
 
-#: src/features/chat/thread-list/hooks/use-thread-groups.ts:662
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts:673
 #: src/features/chat/thread-list/section-bar.tsx:48
 msgid "Snoozed"
 msgstr "Reporté"
@@ -33025,6 +33038,10 @@ msgstr "Certaines images de cette exécution n'ont pas pu être enregistrées."
 #: src/features/chat/thread/message-cost-badge.tsx:80
 msgid "Some steps had no pricing data; the total is a minimum."
 msgstr "Certaines étapes n’avaient pas de données tarifaires ; le total est un minimum."
+
+#: src/features/chat/thread-list/thread-participants.tsx:46
+msgid "Someone"
+msgstr "Quelqu’un"
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx:435
 #: src/features/chat/browser-live-view/browser-live-view.tsx:1037
@@ -33337,7 +33354,7 @@ msgstr "Vue scindée désactivée"
 msgid "Split view enabled"
 msgstr "Vue scindée activée"
 
-#: src/features/chat/thread-list/thread-node.tsx:332
+#: src/features/chat/thread-list/thread-node.tsx:333
 msgid "Split view is full. Close a chat first."
 msgstr "La vue scindée est pleine. Fermez d’abord un chat."
 
@@ -33736,7 +33753,7 @@ msgid "Stated by you"
 msgstr "Dit par vous"
 
 #: src/features/chat/header/chat-header.tsx:180
-#: src/features/chat/thread-list/hooks/use-thread-groups.ts:651
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts:662
 msgid "Stateless"
 msgstr "Sans état"
 
@@ -33952,7 +33969,7 @@ msgstr "Streamable HTTP (recommandé)"
 msgid "Streaming"
 msgstr "Streaming"
 
-#: src/features/chat/thread-list/thread-node.tsx:933
+#: src/features/chat/thread-list/thread-node.tsx:935
 msgid "Streaming..."
 msgstr "Streaming..."
 
@@ -34451,7 +34468,7 @@ msgstr "Résumer mes notes d’aujourd’hui"
 msgid "Summarise my notes in three bullets."
 msgstr "Résume mes notes en trois points."
 
-#: src/features/chat/thread/composer.tsx:201
+#: src/features/chat/thread/composer.tsx:217
 msgid "Summarize a document or URL..."
 msgstr "Résumez un document ou une URL..."
 
@@ -34726,8 +34743,8 @@ msgstr "Tableau"
 
 #: src/features/chat/tags/thread-tags-menu.tsx:98
 #: src/features/chat/thread-list/thread-list-filter-menu.tsx:137
-#: src/features/chat/thread-list/thread-node.tsx:625
-#: src/features/chat/thread-list/thread-node.tsx:631
+#: src/features/chat/thread-list/thread-node.tsx:626
+#: src/features/chat/thread-list/thread-node.tsx:632
 #: src/features/prompts/components/prompt-form-dialog.tsx:270
 #: src/features/prompts/components/prompt-list-view.tsx:161
 #: src/features/skills/components/skill-builder-diff.tsx:37
@@ -34743,7 +34760,7 @@ msgstr "Tags (10 max.)"
 msgid "Tags are your own labels for chats. Filter the chat list by them alongside the automatic categories."
 msgstr "Les tags sont vos propres libellés pour les conversations. Filtrez la liste des conversations avec eux, en plus des catégories automatiques."
 
-#: src/features/chat/thread-list/thread-node.tsx:629
+#: src/features/chat/thread-list/thread-node.tsx:630
 msgid "Tags for {displayTitle}"
 msgstr "Tags de {displayTitle}"
 
@@ -34751,7 +34768,7 @@ msgstr "Tags de {displayTitle}"
 msgid "Tags for {threadTitle}"
 msgstr "Tags de {threadTitle}"
 
-#: src/features/chat/thread-list/thread-node.tsx:620
+#: src/features/chat/thread-list/thread-node.tsx:621
 msgid "Tags unavailable for temporary chats"
 msgstr "Tags indisponibles pour les conversations temporaires"
 
@@ -35078,16 +35095,16 @@ msgstr "Modèle"
 msgid "Templates"
 msgstr "Modèles"
 
-#: src/features/chat/thread-list/hooks/use-thread-groups.ts:649
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts:660
 msgid "Temporary"
 msgstr "Temporaires"
 
-#: src/features/chat/thread-list/thread-node.tsx:1019
+#: src/features/chat/thread-list/thread-node.tsx:1024
 msgid "Temporary chat"
 msgstr "Conversation temporaire"
 
 #: src/features/chat/header/temporary-chat-dropdown.tsx:293
-#: src/features/chat/signed-out/signed-out-chat.tsx:290
+#: src/features/chat/signed-out/signed-out-chat.tsx:291
 msgid "Temporary Chat"
 msgstr "Conversation temporaire"
 
@@ -35109,7 +35126,7 @@ msgstr "Conservation des conversations temporaires (heures)"
 msgid "Temporary chat settings, {0}"
 msgstr "Paramètres du chat temporaire, {0}"
 
-#: src/features/chat/thread-list/thread-node.tsx:622
+#: src/features/chat/thread-list/thread-node.tsx:623
 msgid "Temporary chats expire, so they can't be tagged. Convert it to a permanent chat to add tags."
 msgstr "Les conversations temporaires expirent et ne peuvent donc pas être taguées. Convertissez-la en conversation permanente pour ajouter des tags."
 
@@ -35659,7 +35676,7 @@ msgstr "L’assistant a besoin d’un secret"
 msgid "The bot and its computer are removed. Its chats stay, as plain chats."
 msgstr "Le bot et son ordinateur sont supprimés. Ses chats restent, comme de simples chats."
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:503
+#: src/features/settings/components/chat/bot-tool-selection.tsx:505
 msgid "The bot gets only the tools you allow. With none allowed, it gets no tools."
 msgstr "Le bot ne reçoit que les outils que vous autorisez. Sans aucun outil autorisé, il n'en reçoit aucun."
 
@@ -35703,11 +35720,11 @@ msgstr "Le navigateur a depuis quitté {site}. Marquez la vérification comme fa
 msgid "The builder could not answer. Try again."
 msgstr "Le créateur n’a pas pu répondre. Réessayez."
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:207
+#: src/features/settings/components/chat/bot-tool-selection.tsx:209
 msgid "The built-in tools are still loading. Try again in a moment."
 msgstr "Les outils intégrés sont encore en cours de chargement. Réessayez dans un instant."
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:203
+#: src/features/settings/components/chat/bot-tool-selection.tsx:205
 msgid "The built-in tools could not be loaded. Reload the page to add one."
 msgstr "Impossible de charger les outils intégrés. Rechargez la page pour en ajouter un."
 
@@ -37095,7 +37112,7 @@ msgstr "Ce lien est incomplet. Demandez le lien complet."
 msgid "This link is not taking messages right now. Try again later."
 msgstr "Ce lien n’accepte pas de messages pour le moment. Réessayez plus tard."
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:365
+#: src/features/settings/components/chat/bot-tool-selection.tsx:367
 msgid "This list is full: remove a tool before adding another."
 msgstr "Cette liste est pleine : retirez un outil avant d’en ajouter un autre."
 
@@ -37717,7 +37734,7 @@ msgid "To install Neore on iPhone or iPad, tap Share in Safari, then Add to Home
 msgstr "Pour installer Neore sur iPhone ou iPad, appuyez sur Partager dans Safari, puis sur « Sur l'écran d'accueil »."
 
 #: ../../packages/chat-ui/src/threads/thread-list.tsx:47
-#: src/features/chat/thread-list/hooks/use-thread-groups.ts:652
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts:663
 #: src/features/pages/components/page-version-panel.tsx:55
 msgid "Today"
 msgstr "Aujourd’hui"
@@ -37861,7 +37878,7 @@ msgstr "Trop volumineux pour être joint : {0}. Réduisez le fichier et joignez-
 msgid "Too large to preview · Click to download"
 msgstr "Trop volumineux pour l’aperçu · Cliquez pour télécharger"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:366
+#: src/features/settings/components/chat/bot-tool-selection.tsx:368
 msgid "Too long to add: the server's address or the tool's name is too long."
 msgstr "Trop long pour être ajouté : l'adresse du serveur ou le nom de l'outil est trop long."
 
@@ -37946,7 +37963,7 @@ msgstr "Clés des fournisseurs d’outils"
 msgid "Tool results of 64 KB or more, in threads idle at least {0} days"
 msgstr "Résultats d’outils de 64 Ko ou plus, dans les conversations inactives depuis au moins {0} jours"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:467
+#: src/features/settings/components/chat/bot-tool-selection.tsx:469
 #: src/features/settings/components/chat/bots-settings.tsx:534
 #: src/features/settings/components/chat/custom-providers-settings.tsx:365
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx:134
@@ -38131,7 +38148,7 @@ msgstr "Image transformée"
 msgid "Translate"
 msgstr "Traduire"
 
-#: src/features/chat/thread/composer.tsx:207
+#: src/features/chat/thread/composer.tsx:223
 msgid "Translate text to another language..."
 msgstr "Traduisez un texte dans une autre langue..."
 
@@ -38633,7 +38650,7 @@ msgstr "désarchiver"
 
 #: src/components/command-palette.tsx:722
 #: src/components/command-palette.tsx:1032
-#: src/features/chat/thread-list/thread-node.tsx:143
+#: src/features/chat/thread-list/thread-node.tsx:144
 msgid "Unarchive thread"
 msgstr "Désarchiver la conversation"
 
@@ -38790,7 +38807,7 @@ msgid "Unlink"
 msgstr "Dissocier"
 
 #: src/features/chat/lock/locked-chat-gate.tsx:127
-#: src/features/chat/thread-list/thread-node.tsx:662
+#: src/features/chat/thread-list/thread-node.tsx:663
 msgid "Unlock chat"
 msgstr "Déverrouiller le chat"
 
@@ -38854,7 +38871,7 @@ msgstr "Désépingler ce chat ?"
 
 #: ../../packages/chat-ui/src/threads/thread-item.tsx:81
 #: src/components/command-palette.tsx:712
-#: src/features/chat/thread-list/thread-node.tsx:135
+#: src/features/chat/thread-list/thread-node.tsx:136
 msgid "Unpin thread"
 msgstr "Désépingler la conversation"
 
@@ -38862,7 +38879,7 @@ msgstr "Désépingler la conversation"
 msgid "Unpublish"
 msgstr "Dépublier"
 
-#: src/features/chat/thread-list/thread-node.tsx:957
+#: src/features/chat/thread-list/thread-node.tsx:962
 msgid "Unread"
 msgstr "Non lus"
 
@@ -38874,8 +38891,8 @@ msgstr "Modifications non enregistrées"
 msgid "Unsent draft"
 msgstr "Brouillon non envoyé"
 
-#: src/features/chat/thread-list/thread-node.tsx:573
-#: src/features/chat/thread-list/thread-node.tsx:1141
+#: src/features/chat/thread-list/thread-node.tsx:574
+#: src/features/chat/thread-list/thread-node.tsx:1146
 msgid "Unsnooze"
 msgstr "Réactiver"
 
@@ -40400,8 +40417,8 @@ msgstr "En attente de la fin des téléversements…"
 msgid "Waiting for you"
 msgstr "En attente de vous"
 
-#: src/features/chat/thread-list/thread-node.tsx:936
-#: src/features/chat/thread-list/thread-node.tsx:943
+#: src/features/chat/thread-list/thread-node.tsx:938
+#: src/features/chat/thread-list/thread-node.tsx:945
 #: src/features/chat/thread/ask-user-prompt.tsx:184
 msgid "Waiting for your answer"
 msgstr "En attente de votre réponse"
@@ -40411,8 +40428,8 @@ msgstr "En attente de votre réponse"
 msgid "Waiting for your answer in {0}"
 msgstr "En attente de votre réponse dans {0}"
 
-#: src/features/chat/thread-list/thread-node.tsx:935
-#: src/features/chat/thread-list/thread-node.tsx:942
+#: src/features/chat/thread-list/thread-node.tsx:937
+#: src/features/chat/thread-list/thread-node.tsx:944
 #: src/features/chat/thread/tool-approval.tsx:93
 #: src/features/home/components/home-page.tsx:119
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx:20
@@ -40552,7 +40569,7 @@ msgstr "URL du webhook copiée dans le presse-papiers"
 msgid "WebP (Smaller)"
 msgstr "WebP (plus léger)"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:346
+#: src/features/settings/components/chat/bot-tool-selection.tsx:348
 msgid "webSearch or server:tool"
 msgstr "webSearch ou server:tool"
 
@@ -41037,7 +41054,7 @@ msgstr "Modèles de workflow"
 msgid "Workflows"
 msgstr "Workflows"
 
-#: src/features/chat/thread-list/hooks/use-thread-groups.ts:555
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts:566
 #: src/features/chat/thread-list/section-bar.tsx:49
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx:64
 #: src/features/sub-agents/components/worker-list.tsx:104
@@ -41108,7 +41125,7 @@ msgstr "Rédigez des contenus longs à côté du chat"
 msgid "Write long-form content in a side-by-side canvas editor. Go from chat to finished document without switching tools."
 msgstr "Rédigez des contenus longs dans un éditeur de canevas côte à côte. Passez du chat au document final sans changer d’outil."
 
-#: src/features/chat/thread/composer.tsx:200
+#: src/features/chat/thread/composer.tsx:216
 msgid "Write some code for me..."
 msgstr "Écrivez-moi du code..."
 
@@ -41911,15 +41928,15 @@ msgstr "Impossible de charger vos identifiants enregistrés."
 msgid "Your saved MCP servers could not be loaded, so this cannot be saved yet."
 msgstr "Vos serveurs MCP enregistrés n’ont pas pu être chargés, ceci ne peut donc pas encore être enregistré."
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:217
+#: src/features/settings/components/chat/bot-tool-selection.tsx:219
 msgid "Your servers, connectors and computers are still loading. Try again in a moment."
 msgstr "Vos serveurs, connecteurs et ordinateurs sont encore en cours de chargement. Réessayez dans un instant."
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:493
+#: src/features/settings/components/chat/bot-tool-selection.tsx:495
 msgid "Your servers, connectors and computers could not be loaded."
 msgstr "Impossible de charger vos serveurs, connecteurs et ordinateurs."
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:213
+#: src/features/settings/components/chat/bot-tool-selection.tsx:215
 msgid "Your servers, connectors and computers could not be loaded. Retry above to add one by name."
 msgstr "Impossible de charger vos serveurs, connecteurs et ordinateurs. Réessayez ci-dessus pour en ajouter un par son nom."
 

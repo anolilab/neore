@@ -53,7 +53,7 @@ import {
     Users,
 } from "lucide-react";
 import type { FC } from "react";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 
 import DeleteConfirmationDialog from "@/components/delete-confirmation-dialog";
 import { useImpersonating } from "@/features/admin/hooks/use-is-impersonating";
@@ -85,7 +85,7 @@ import { useConfirmBeforeDelete } from "./hooks/use-confirm-before-delete";
 import useMinuteClock from "./hooks/use-minute-clock";
 import { useThreadStateActions } from "./hooks/use-thread-state-actions";
 import type { Elapsed } from "./lib/elapsed";
-import { describeElapsed } from "./lib/elapsed";
+import { describeElapsed, lastActivityAt } from "./lib/elapsed";
 import { releaseBlinkWindow } from "./lib/needs-you-blink";
 import { hasUnreadReply, isSnoozed } from "./lib/thread-state-rules";
 import MessageSearchMatches from "./message-search-matches";
@@ -93,6 +93,7 @@ import SortableThreadItem from "./sortable-thread-item";
 import { selectSetShowManageTagsDialog, useThreadListUIStore } from "./stores/thread-list-ui-store";
 import { isThreadLocked } from "./thread-lock";
 import ThreadOptionsMenu from "./thread-options-menu";
+import ThreadParticipantsMark, { useSharedWithLabel } from "./thread-participants";
 import ThreadStatusIcon, { NEEDS_YOU_TEXT_CLASS } from "./thread-status-icon";
 import type { BranchNode, LoadingStates } from "./types";
 
@@ -723,8 +724,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
         threadId: node.threadId,
     };
 
-    // The latest of the reply, the update and the creation, as the sections sort by (`derived-sections.ts`).
-    const lastActiveAt = Math.max(node.lastReplyAt ?? 0, node.updatedAt ?? 0, node.createdAt);
+    const lastActiveAt = lastActivityAt(node);
     // Drawn twice, one copy hidden: in the hover-only action strip, and in the row's flow on a touch screen.
     const renderStopButton = (className: string) =>
         isStreaming &&
@@ -760,6 +760,8 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                 </Tooltip>
             </span>
         );
+    const sharedWith = useSharedWithLabel(node.participants);
+    const sharedWithId = useId();
     const timeLabel = formatElapsed(describeElapsed(lastActiveAt, clock));
     const isArchived = node.status === "archived";
     const hasTags = node.tags !== undefined && node.tags.length > 0;
@@ -907,6 +909,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                                 ) : (
                                     // The title is the row's keyboard target: the row itself holds no role, so the link is what Tab reaches.
                                     <Link
+                                        aria-describedby={sharedWith === undefined ? undefined : sharedWithId}
                                         className={cn(
                                             "focus-visible:ring-ring truncate rounded-sm focus-visible:ring-2 focus-visible:outline-none",
                                             isUnread && "font-medium",
@@ -931,12 +934,20 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                     />
                     <TooltipContent className="max-w-xs" side="right">
                         <p className="break-words">{displayTitle}</p>
+                        {sharedWith !== undefined && <p className="text-muted-foreground mt-1 text-xs">{sharedWith}</p>}
                         {isStreaming && <p className="text-muted-foreground mt-1 text-xs">{t`Streaming...`}</p>}
                         {isFailed && <p className="text-destructive mt-1 text-xs">{t`Response failed - try again`}</p>}
                         {needsYou === "approval" && <p className="mt-1 text-xs">{t`Waiting for your approval`}</p>}
                         {needsYou === "question" && <p className="mt-1 text-xs">{t`Waiting for your answer`}</p>}
                     </TooltipContent>
                 </Tooltip>
+
+                {/* Who a shared chat is with, read with the title link: the people mark sits in the strip that hides while the row is focused. */}
+                {sharedWith !== undefined && (
+                    <span className="sr-only" id={sharedWithId}>
+                        {sharedWith}
+                    </span>
+                )}
 
                 {/* Always mounted, so a thread that starts waiting is announced to a user whose focus is elsewhere. */}
                 <span className="sr-only" role="status">
@@ -946,6 +957,9 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
 
                 {/* The time and marks give way to the action strip while the row is hovered, focused or has a menu open. */}
                 <span className="flex shrink-0 items-center gap-1.5 group-focus-within/action-item:invisible group-hover/action-item:invisible group-has-[[data-popup-open]]/action-item:invisible [@media(hover:none)]:group-focus-within/action-item:visible [@media(hover:none)]:group-hover/action-item:visible">
+                    {node.participants !== undefined && sharedWith !== undefined && (
+                        <ThreadParticipantsMark label={sharedWith} participants={node.participants} />
+                    )}
                     {needsYou !== undefined && (
                         <span className={cn("text-[11.5px] font-medium", NEEDS_YOU_TEXT_CLASS)}>{needsYou === "approval" ? t`Approval` : t`Question`}</span>
                     )}
