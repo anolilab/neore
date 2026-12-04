@@ -1267,9 +1267,13 @@ export const initAcp = async (): Promise<void> => {
     });
 
     const promptSubmit = new PromptSubmit(
-        promptBox,
-        async (prompt) => {
-            await globalThis.neoreDevice.acpSend(selectedId(), prompt);
+        promptDrafts,
+        async (sessionId, prompt) => {
+            if (sessionId === undefined) {
+                throw new Error("open a session first");
+            }
+
+            await globalThis.neoreDevice.acpSend(sessionId, prompt);
         },
     );
 

@@ -12,6 +12,7 @@ const AFTER = 2000;
 const setup = () => {
     const box = { value: "" };
     const sent: string[] = [];
+    const sentTo: (string | undefined)[][] = [];
     const shown: string[] = [];
     const answers: (() => void)[] = [];
     const failures: ((error: Error) => void)[] = [];
@@ -24,14 +25,15 @@ const setup = () => {
             box.value = text;
         },
     };
-    const prompt = new PromptSubmit(textBox, async (text) => {
+    const drafts = new PromptDrafts(textBox);
+    const prompt = new PromptSubmit(drafts, async (sessionId, text) => {
         sent.push(text);
+        sentTo.push([sessionId, text]);
         await new Promise<void>((resolve, reject) => {
             answers.push(resolve);
             failures.push(reject);
         });
     });
-    const drafts = new PromptDrafts(textBox);
     const refusals = new RefusedPrompts(
         drafts,
         (message) => {
@@ -46,7 +48,7 @@ const setup = () => {
         refusals.select(sessionId);
     };
 
-    return { answers, box, drafts, failures, open, prompt, refusals, sent, shown };
+    return { answers, box, drafts, failures, open, prompt, refusals, sent, sentTo, shown };
 };
 
 describe("the prompt form's submit", () => {
@@ -147,6 +149,98 @@ describe("the prompt form's submit", () => {
         expect(sent).toHaveLength(2);
         failures[1]?.(new Error("again"));
         await expect(retry).rejects.toThrow("again");
+    });
+
+    describe("when another session is opened while a send waits", () => {
+        it("keeps the send with the session it started in: the other session's identical draft is its own prompt, and is not cleared by the first", async () => {
+            const { answers, box, open, prompt, sentTo } = setup();
+
+            open("a");
+            box.value = "Run the tests";
+
+            const fromA = prompt.submit();
+
+            open("b");
+            box.value = "Run the tests";
+
+            const fromB = prompt.submit();
+
+            expect(sentTo).toEqual([["a", "Run the tests"], ["b", "Run the tests"]]);
+
+            // A's answer comes while B is open: B's draft stays, A's is cleared.
+            answers[0]?.();
+            await fromA;
+
+            expect(box.value).toBe("Run the tests");
+
+            open("a");
+
+            expect(box.value).toBe("");
+
+            open("b");
+            answers[1]?.();
+            await fromB;
+
+            expect(box.value).toBe("");
+        });
+
+        it("leaves a different draft typed in the other session alone, and still empties the session that was sent", async () => {
+            const { answers, box, open, prompt, sentTo } = setup();
+
+            open("a");
+            box.value = "Run the tests";
+
+            const sending = prompt.submit();
+
+            open("b");
+            box.value = "Something for b.";
+            answers[0]?.();
+            await sending;
+
+            expect(box.value).toBe("Something for b.");
+            expect(sentTo).toEqual([["a", "Run the tests"]]);
+
+            open("a");
+
+            expect(box.value).toBe("");
+        });
+
+        it("keeps the first session's text when its send fails after another session was opened, and never moves it", async () => {
+            const { box, failures, open, prompt } = setup();
+
+            open("a");
+            box.value = "Run the tests";
+
+            const sending = prompt.submit();
+
+            open("b");
+            failures[0]?.(new Error("the backend said no"));
+
+            await expect(sending).rejects.toThrow("the backend said no");
+            expect(box.value).toBe("");
+
+            open("a");
+
+            expect(box.value).toBe("Run the tests");
+        });
+
+        it("still does not send the same text again from the same session while its first send waits, even after a visit to another", async () => {
+            const { answers, box, open, prompt, sent } = setup();
+
+            open("a");
+            box.value = "Run the tests";
+
+            const first = prompt.submit();
+
+            open("b");
+            open("a");
+            await prompt.submit();
+
+            expect(sent).toEqual(["Run the tests"]);
+
+            answers[0]?.();
+            await first;
+        });
     });
 
     it("sends nothing for an empty box", async () => {
