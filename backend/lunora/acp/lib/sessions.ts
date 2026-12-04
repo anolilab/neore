@@ -16,6 +16,14 @@ export const sessionOfThread = async (ctx: Pick<QueryCtx, "db">, threadId: Id<"t
     await ctx.db.acpSessions.findFirst({ orderBy: [{ _creationTime: "desc" }], where: { threadId } });
 
 /**
+ * A fork whose start failed before its agent opened: the session ended still waiting on the agent's report, so a message sent to it
+ * opens a fresh session in the same chat (`fork-reopen.ts`). One condition for the send and for what the web is told, so the composer
+ * accepts the message exactly when the send would reopen.
+ */
+export const canResumeFork = (session: Pick<Session, "awaitingForkResult" | "status"> | null | undefined): boolean =>
+    session?.status === "ended" && session.awaitingForkResult === true;
+
+/**
  * Writes the session only when something it shows changed; `lastEventAt` moves at most every {@link SESSION_TOUCH_MS}.
  * A `starting` session is left `starting`: only its agent opening it (`session_open`) or the start failing leaves
  * that state, and a message held for it (acp-agent-host.md §4.6) must not skip either.

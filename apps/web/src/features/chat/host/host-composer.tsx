@@ -386,7 +386,9 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
 
     const trimmed = cleanPromptText(text);
     const status = session?.status;
-    const blocked = status === "ended";
+    // A fork that ended before its agent opened still takes a message: the backend opens a fresh session in the chat for it
+    // (`canResumeFork`, the condition `acp/send.ts` reopens on). Any other ended session takes none.
+    const blocked = status === "ended" && session?.canResumeFork !== true;
     const starting = status === "starting";
     const overLimit = trimmed.length > MAX_HOST_PROMPT_CHARS;
     const limitNote = overLimit || refusedPaste;
@@ -974,7 +976,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                     {t`Starting the agent on your computer. A message you send now goes out once it is up.`}
                 </p>
             )}
-            {status === "ended" && (
+            {blocked && (
                 <p className="text-muted-foreground text-sm" role="status">
                     {t`This session has ended. Start a new one from the desktop app.`}
                 </p>
@@ -1148,7 +1150,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             )}
             {/* Keyed by the session too: a new session in the thread starts with no change of its own waiting. */}
             <HostOptions
-                ended={blocked}
+                ended={status === "ended"}
                 key={`${threadId}:${session?._id ?? ""}`}
                 optionResult={session?.optionResult}
                 sessionId={session?._id ?? ""}
