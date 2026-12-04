@@ -13,6 +13,29 @@
       procedure is archived (`evicted`); when every one is locked nothing is saved (`full`). The archive keeps 100,
       oldest unlocked deleted first. Text loses invisible characters before redaction, and identity and account numbers (an SSN, an IBAN, a
       Luhn-valid card number) are redacted too; a near copy updates the most alike. The write re-reads both opt-ins (`off`).
+- **Owner procedures** (`learned-functions.ts`): list, edit, archive, bring back, delete, each NOT_FOUND on another user's row.
+  An edit is scrubbed and locks the row (an admin acting as the owner sets `editedByImpersonator` instead). Only an active row is edited,
+  and an admin may not edit or delete a locked one. The owner's archive spares its row from the prune and is refused once
+  the archive holds its cap of locked rows; a row the cap evicts may be pruned at once. A bring-back past a cap is refused (CONFLICT) and evicts nothing.
+- **Capture** (`learned-capture.ts`, logic in `learned-capture-logic.ts`): scheduled by `afterRun` only for the owner's
+  own reply on their shard that ended (`execute.ts` passes `learnedSkills` off for a reply paused on an approval, whose
+  continuation carries no prompt, and for a run the repeated-call guard ended; group turns, headless runs and replies recovered after
+  their worker died, `recover-finished-reply.ts`, pass none; nor does a resumed invocation (a rate limit or an interrupted run), which holds only its own steers), with memory extracted and
+  the opt-in on; `learnedCaptureArgsOf` builds its input, reading secrets and health
+  words over everything typed before the cut. One job per prompt,
+  claimed on thread + prompt message, in the claim: no privacy marker (`private`), no secret or health condition (`mentionsHealth`) in the typed text, a long (`MIN_TOOL_STEPS`) or
+  steered run with typed text, both opt-ins, `requestedChatRefusal`, no account erasure, then the day's `skills/learnedDraft` budget. The drafter reads
+  only typed text and step kinds (a built-in by name, others as `mcp`, `device`, `other`; a preliminary result is no step,
+  and a JSON result `{ ok: false }` is a failed one), never arguments, results or the reply; the job maps each kind again
+  (`toolKind`, which keeps a kind), re-checks the opt-ins, the chat and the erasure right before the call (`isCaptureAllowed`)
+  and calls once (`maxRetries: 0`). The save re-checks the chat, and
+  also refuses during erasure (`deleting`) and tells a health drop apart (`health`).
+- **Showing procedures to a run** (`learned-run.ts`, `chat/tools/procedure-read.ts`, `buildLearnedProceduresContext`; not wired into a run
+  yet): `listRunProcedures` lists at most 10 active rows across the run's scope pairs (each pair whole, never one naming both ids),
+  without steps; `readRunProcedure` returns one's steps only for the user's own active row of one of those scopes, and only in a
+  chat that is the owner's alone by memory's rule (`pastChatsRefusal`: a locked chat reads, a shared, public or background-run
+  chat does not), the same `not_found` for a missing, foreign, archived or out-of-scope row. The use bump never fails the read.
+  The block and the steps are notes, not instructions; `withoutMemoryContext` strips the block with the memory block.
 - Opt-in: `userSettings.learnedSkillsEnabled`, absent = off, and memory must be on too. Turning it off stops capture
   and keeps the rows. They are erased with the account (`gdpr.ts`) and exported (`collectLearnedSkillsForExport`).
 - **A bot's skill set** (`bots/skill-selection.ts`) is applied by `resolveSkillsForRun`; the rules are in

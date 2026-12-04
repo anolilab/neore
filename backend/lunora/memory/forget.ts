@@ -20,7 +20,7 @@ import { typedTextOf } from "../chat/lib/attached-text";
 import { hasPrivacyMarker } from "./gate";
 import type { WithheldReason } from "../chat/lib/person-tools";
 import { dropRememberDispatch, takeRememberDispatch } from "./remember-dispatch";
-import { scopesOf } from "./retrieve-ranking";
+import { sameScope, scopesOf } from "./retrieve-ranking";
 
 /** Candidates handed back for the user to confirm, and memories one confirmed call deletes. */
 export const FORGET_MAX_CANDIDATES = 5;
@@ -186,7 +186,7 @@ export const deleteForgotten = internalMutation
 
         const scopes = scopesOf({ botId: await botScopeOf(ctx, check.thread, userId), includeUserWide: true });
         const visible = (row: Doc<"memories"> | null): row is Doc<"memories"> =>
-            row !== null && row.userId === userId && scopes.includes((row.botId as string | undefined) ?? null);
+            row !== null && row.userId === userId && scopes.some((pair) => sameScope(row, pair));
         const rows: Doc<"memories">[] = [];
         // The version in effect each superseded id led to, one entry per confirmed id (several may share one).
         const successors: Doc<"memories">[] = [];

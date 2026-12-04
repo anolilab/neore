@@ -22,9 +22,11 @@ import { gatewayFetch, SERVICE_ORIGIN } from "../lib/services";
 import { getMemoryEmbeddingModel, MEMORY_EMBEDDING_MODEL_NAME } from "./dedup";
 import { localDayOf } from "./reflection-logic";
 import { withClaimDeadline } from "./remember-dispatch";
+import { startMemoryVectorScope } from "./vector-scope";
 import {
     CANDIDATE_WINDOW_SIZE,
     fuseSearchHits,
+    injectionStatsOf,
     keywordLookupTerms,
     keywordSignalsFor,
     MAX_AUTO_INJECT,
@@ -158,10 +160,15 @@ export const retrieveRelevantMemories = internalAction
         ),
     )
     .action(async ({ args, ctx }) => {
-        // 1. Gate check
-        const memoryEnabled = await ctx.runQuery(internal.memory.functions.isMemoryEnabled, {
-            userId: args.userId,
-        });
+        // 1. Gate check. Beside it, the once-per-shard scope-key backfill is started for an idle shard (throttled, never
+        // rejects; awaited, since an action ctx has no `waitUntil`): the first search of a throttle window waits for the slower
+        // of the two, a round trip to the user's shard when the action runs elsewhere.
+        const [memoryEnabled] = await Promise.all([
+            ctx.runQuery(internal.memory.functions.isMemoryEnabled, {
+                userId: args.userId,
+            }),
+            startMemoryVectorScope(ctx, args.userId),
+        ]);
 
         if (!memoryEnabled) {
             return [];
@@ -220,6 +227,8 @@ export const retrieveRelevantMemories = internalAction
         let hitMemories: ActiveMemory[] = [];
         // Whether the search answered with a full in-scope cut: then an old embedded memory it lacks is not relevant.
         let vectorSearched = false;
+        // Whether the search answered and its hits resolved, whatever it found: what the injection log reports.
+        let vectorRan = false;
         // The user's rules allow Workers AI, which serves the reranker as it does the embedding model: the rerank route
         // checks no rules of its own, so without this a memory would reach a provider the user excluded.
         let workersAiAllowed = false;
@@ -286,6 +295,8 @@ export const retrieveRelevantMemories = internalAction
                         hitMemories = scopedHits;
                         vectorSearched = vectorCutIsFull(scopedHits);
                     }
+
+                    vectorRan = true;
                 }
             }
         } catch (error) {
@@ -322,12 +333,10 @@ export const retrieveRelevantMemories = internalAction
         // Injection ranks twice what it injects for the reranker, unless the search names a time (the time signal
         // orders those: the reranker reads no dates, and on the eval it buried the asked month's event), is too long for
         // the model to read beside a memory, or the user's rules exclude its provider. A search keeps the scored order.
+        // Injection ranks every row that clears the floor and cuts afterwards, so its log counts them all.
+        const injection = args.search !== true;
         const reranks =
-            args.search !== true &&
-            timeWindow === undefined &&
-            args.searchText.trim() !== "" &&
-            args.searchText.length <= RERANK_MAX_QUERY_CHARS &&
-            workersAiAllowed;
+            injection && timeWindow === undefined && args.searchText.trim() !== "" && args.searchText.length <= RERANK_MAX_QUERY_CHARS && workersAiAllowed;
         const ranked = rankMemories({
             candidates,
             // The whole search text: only the lookups and the embedding are bounded.
@@ -339,18 +348,28 @@ export const retrieveRelevantMemories = internalAction
                 orderByRelevance: args.orderByRelevance === true,
                 threshold: SEARCH_THRESHOLD,
             }),
-            ...(reranks && { limit: RERANK_CANDIDATES }),
+            ...(injection && { limit: Infinity }),
             now,
             ...(timeWindow !== undefined && { timeWindow }),
             vectorScores: vectorScoreMap,
             vectorSearched,
         });
 
-        if (!reranks) {
+        if (!injection) {
             return ranked;
         }
 
-        return rerankMemories(ranked, ranked.length > MAX_AUTO_INJECT ? await rerankScoresFor(ctx, args.searchText, ranked) : null);
+        const pool = ranked.slice(0, reranks ? RERANK_CANDIDATES : MAX_AUTO_INJECT);
+        const scores = reranks && pool.length > MAX_AUTO_INJECT ? await rerankScoresFor(ctx, args.searchText, pool) : null;
+        // Without scores (no rerank, or a failed one) this is the scored order cut to what is injected.
+        const injected = rerankMemories(pool, scores);
+
+        ctx.log.event(
+            "memory.inject",
+            injectionStatsOf({ cleared: ranked.length, injected: injected.length, vectorScores: vectorScoreMap, vectorSearch: vectorRan }),
+        );
+
+        return injected;
     });
 
 export default retrieveRelevantMemories;

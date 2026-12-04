@@ -17,6 +17,7 @@
 import { DEFAULT_CHAT_MODEL } from "@neore/ai/constants";
 import { promptCannotBeQuoted, typedTextOf } from "./lib/attached-text";
 import { estimateTokensFromCharacters, hasActiveFilters, MODEL_LOOKUP, parseCustomModelId } from "@neore/ai/models";
+import { withoutMemoryContext } from "@neore/ai/prompts";
 import { v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
@@ -49,6 +50,7 @@ import {
     readResumeInterruptedRuns,
     readRunPlan,
     readUsageLimitPreferences,
+    recheckMemoryEachStep,
     resolveBackupModelIds,
     resolveRunModel,
     resumeApprovedRun,
@@ -781,6 +783,15 @@ export const runStreamingAgent = internalAction
                     return;
                 }
 
+                // The first step goes on the chat check `loadRunContext` made; each later one checks the chat again, so a chat
+                // shared while the reply runs gets no more memory from it. The wrap-up below reads the same check.
+                const memoryStillAllowed = recheckMemoryEachStep(ctx, streamTextArgs, {
+                    system: streamTextArgs.system ?? agent.options.instructions,
+                    threadId,
+                    toolNames: Object.keys(tools),
+                    userId,
+                });
+
                 const result = await threadObject.streamText(streamTextArgs, {
                     admittedRun: true,
                     // The step's rows land only while this run holds the stream: `addMessages` checks it in its own transaction.
@@ -809,7 +820,15 @@ export const runStreamingAgent = internalAction
                 const recordRun = async (
                     extra: Pick<
                         Parameters<typeof afterRun>[1],
-                        "botId" | "extractMemory" | "firstTokenTime" | "prompt" | "promptAt" | "promptMessageId" | "quotablePrompt"
+                        | "botId"
+                        | "extractMemory"
+                        | "firstTokenTime"
+                        | "learnedSkills"
+                        | "projectId"
+                        | "prompt"
+                        | "promptAt"
+                        | "promptMessageId"
+                        | "quotablePrompt"
                     >,
                 ) => {
                     // The rows an earlier invocation of this reply saved (before a pause or a death) were never stamped with their
@@ -948,13 +967,16 @@ export const runStreamingAgent = internalAction
                             reasoningEffort: threadReasoningEffort,
                             shouldAutoContinue: isAutoContinue,
                         });
+                        const runSystem: string | undefined = streamTextArgs.system ?? agent.options.instructions;
+                        const wrapUpSystem =
+                            memoryStillAllowed && runSystem !== undefined && !(await memoryStillAllowed()) ? withoutMemoryContext(runSystem) : runSystem;
                         const wrapUp = await threadObject.streamText(
                             {
                                 ...wrapUpArgs,
                                 abortSignal: AbortSignal.any([stopping.signal, wrapUpStop.signal]),
                                 promptMessageId: lastSavedRowId,
                                 stopWhen: stopWhenStopped(ctx, streamId, 1),
-                                system: [streamTextArgs.system ?? agent.options.instructions, CAP_WRAP_UP_INSTRUCTION].filter(Boolean).join("\n\n"),
+                                system: [wrapUpSystem, CAP_WRAP_UP_INSTRUCTION].filter(Boolean).join("\n\n"),
                                 // No tool can be called: the model is told so, and the call offers none.
                                 toolChoice: "none",
                                 tools: {},
@@ -1081,6 +1103,11 @@ export const runStreamingAgent = internalAction
                     botId: runContext.botId,
                     extractMemory,
                     firstTokenTime,
+                    // A reply paused on an approval is captured by none of its legs: its continuation carries no prompt. A resumed
+                    // invocation (a rate limit or an interrupted run) holds only its own steers, not the earlier invocation's, so a
+                    // privacy marker in one of those would go unread. A run the repeated-call guard ended was a loop, no procedure.
+                    learnedSkills: runContext.prefs.learnedSkillsEnabled && !finished.paused && resumedFrom === undefined && loopGuard.finding === undefined,
+                    ...(appThread?.projectId && { projectId: appThread.projectId }),
                     prompt,
                     // Only the user's own words are quoted: not a prompt an outside agent wrote (its origin, or the mark it was saved with, since a
                     // regenerate runs with no origin), nor a collaborator's prompt the user regenerated. Such a prompt still carries an EMPTY

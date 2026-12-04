@@ -26,6 +26,46 @@ auditConfig:
     # those dependencies move up.
     - GHSA-g3hv-75wg-m249
     - GHSA-3g3m-2fjr-6pw4
+    # glob >=13.0.5 <=14.0.5 (`ignore` patterns skip the brace-expansion cap) is fixed only in
+    # 14.0.6; the 14.x copies take it through the overrides. The 13.x consumers are @expo/config
+    # and @expo/config-plugins (mobile prebuild) and Storybook's docgen plugin (dev only), each
+    # with its own fixed patterns. glob 14 changes how `ignore` patterns match, so it is not
+    # forced onto them. Drop this once they ask for glob 14.
+    - GHSA-qxr8-q827-836c
+    # minimatch >=7.4.0 <=11.0.7 (`escape()` output that does not match the literal) is fixed only
+    # in 11.0.8; the 11.x copies take it through the overrides. The 10.x consumers (typescript-estree,
+    # eslint-plugin-import-x, eslint-plugin-sonarjs, @ts-morph/common, @expo/fingerprint, glob 13)
+    # run at lint, codegen or build time, and minimatch 11 removed `makeRe` (see the overrides).
+    - GHSA-c859-jr93-m5j4
+    # tar <8.0.0 (symlink and PAX parsing bypasses on extract, hangs, crashes and memory or CPU
+    # exhaustion on crafted archives; GHSA-7c32-79xj-j3jp needs 8.0.2) is fixed only in tar 8, a new
+    # API: promises and web streams, sync as separate `*Sync` commands. Every installed consumer asks
+    # for ^7 and uses the 7.x API: node-gyp pipes a download into `tar.extract({ filter, onwarn })` as
+    # a Node stream, app-builder-lib calls `extract` and `create`, and e2b calls `create` from its
+    # template builder. The 7.x copies take 7.5.24 through the overrides (the only advisory with a
+    # 7.x fix). What gets extracted is the Electron and Node header archives that electron-builder and
+    # node-gyp download from their own release hosts (electronjs.org, nodejs.org) when the desktop
+    # app is built or rebuilt, and e2b only packs. Nothing here unpacks an archive from user input.
+    # Drop these once the consumers move to tar 8.
+    - GHSA-25mm-r35j-6hgm
+    - GHSA-mhqm-9wj8-w7r4
+    - GHSA-jmj2-9c5q-vw73
+    - GHSA-hqgx-p3r3-2cfg
+    - GHSA-gvrf-jx37-rjv5
+    - GHSA-6wwr-g865-f46r
+    - GHSA-4pf9-5fpx-xmr6
+    - GHSA-3wwj-8j6r-q339
+    - GHSA-98v3-7xjr-fg83
+    - GHSA-wpwg-r92p-fjjh
+    - GHSA-rgjp-p5j7-w36x
+    - GHSA-qv2w-fc3h-pm27
+    - GHSA-p96f-8xj2-g85p
+    - GHSA-mpg7-vg3p-wc3m
+    - GHSA-ffhw-4r4q-5cwv
+    - GHSA-7c32-79xj-j3jp
+    - GHSA-72fp-85cc-g945
+    - GHSA-xm6h-2993-3ch9
+    - GHSA-9hmx-4f52-v64x
 
 # OFF: auto-installing peers materialised Next.js — which nothing here uses — as
 # the peer of fumadocs, geist, better-auth, @visulima/pail and friends, and its
@@ -302,22 +342,22 @@ catalogs:
     "@lunora/auth": 1.0.0-alpha.282
     "@lunora/bindings": 1.0.0-alpha.154
     "@lunora/client": 1.0.0-alpha.306
-    "@lunora/cli": 1.0.0-alpha.514
-    "@lunora/d1": 1.0.0-alpha.242
+    "@lunora/cli": 1.0.0-alpha.520
+    "@lunora/d1": 1.0.0-alpha.244
     "@lunora/mail": 1.0.0-alpha.141
     "@lunora/notify": 1.0.0-alpha.113
-    "@lunora/payment": 1.0.0-alpha.283
+    "@lunora/payment": 1.0.0-alpha.284
     "@lunora/queue": 1.0.0-alpha.146
     "@lunora/react": 1.0.0-alpha.307
     "@lunora/scheduler": 1.0.0-alpha.175
     "@lunora/seed": 1.0.0-alpha.283
-    "@lunora/server": 1.0.0-alpha.283
+    "@lunora/server": 1.0.0-alpha.290
     "@lunora/storage": 1.0.0-alpha.175
-    "@lunora/studio": 1.0.0-alpha.392
+    "@lunora/studio": 1.0.0-alpha.393
     "@lunora/testing": 1.0.0-alpha.343
     "@lunora/workflow": 1.0.0-alpha.111
     "@lunora/wire": 1.0.0-alpha.6
-    lunorash: 1.0.0-alpha.481
+    lunorash: 1.0.0-alpha.482
   markdown:
     "@streamdown/cjk": 1.0.5
     "@streamdown/math": 1.0.4
@@ -359,16 +399,16 @@ catalogs:
     "@hcaptcha/react-hcaptcha": 2.2.0
     "@marsidev/react-turnstile": 1.6.3
     "@visulima/content-safety": 2.0.0
-    dompurify: 3.4.18
+    dompurify: 3.5.1
     tldts: 7.5.5
   server:
     "@aws-sdk/client-s3": 3.1173.0
     "@hono/swagger-ui": 0.6.2
     "@hono/zod-openapi": 1.6.3
     "@visulima/health-check": 6.0.0
-    creem: 1.14.0
+    creem: 2.1.0
     cookie-es: 3.1.1
-    hono: 4.13.19
+    hono: 4.13.23
   state:
     zustand: 5.1.0
   style:
@@ -688,6 +728,8 @@ overrides:
   "@xmldom/xmldom@<0.9.12": ">=0.9.12"
   # GHSA on glob 10.5.0 (AbortSignal cancellation bypass). Pulled in by @bacons/apple-targets, which runs at prebuild only.
   "glob@10.5.0": 11.1.0
+  # GHSA-qxr8-q827-836c for the 14.x copies (rimraf, e2b); the 13.x ones are in ignoreGhsas.
+  glob@>=14.0.0 <14.0.6: "^14.0.6"
   # plist 3.1.0 still needs @xmldom/xmldom 0.8 and calls its parser without a mime type,
   # so the 0.9.12 pin above broke electron-builder's Info.plist read on macOS. 3.1.1 moved
   # to the 0.9 line; this override sends the old range there, with the security pin intact.
@@ -728,11 +770,13 @@ overrides:
   # before the job reaches anything else. Patched rather than added to
   # `ignoreGhsas`: the fix costs nothing here.
   browserslist@<=4.28.6: ">=4.28.7"
+  # GHSA-ghv9-86vm-4v8m (Windows batch-file command injection). Same major; eslint, expo's
+  # spawn-async and @ai-sdk/mcp ask for ^7.
+  cross-spawn@>=7.0.0 <7.1.0: "^7.1.2"
   deepmerge-ts@<8.0.0: ">=8.0.0"
   defu@<=6.1.4: ">=6.1.5"
   diff@>=6.0.0 <8.0.3: ">=8.0.3"
-  dompurify@<=3.3.1: ">=3.3.2"
-  dompurify@<=3.4.12: ">=3.4.13"
+  dompurify@<3.5.0: ">=3.5.0"
   drizzle-orm@<0.45.2: ">=0.45.2"
   effect@<3.20.0: ">=3.20.0"
   # Moves with the `iac` catalog's effect/platform-node: platform-node 4.0.5 asks for
@@ -759,7 +803,7 @@ overrides:
   http-cache-semantics@<=4.2.0: ">=4.3.0"
   # One copy, in step with the `server` catalog: `@lunora/*` pins hono exactly, and
   # `@visulima/pail`'s middleware typed against another copy fails `app.use` (TS2769).
-  hono: 4.13.19
+  hono: 4.13.23
   immutable: ">=5.1.8"
   immutable@>=4.0.0-rc.1 <4.3.8: ">=4.3.8"
   immutable@>=5.0.0-beta.1 <5.1.8: ">=5.1.8"
@@ -801,6 +845,9 @@ overrides:
   minimatch@>=10.0.0 <10.2.3: ^10.2.3
   minimatch@>=5.0.0 <5.1.8: ^10.2.3
   minimatch@>=9.0.0 <9.0.7: ^10.2.3
+  # GHSA-cf2h-pxjq-68xw, GHSA-hqmv-qgp3-jx75 and GHSA-c859-jr93-m5j4 for the 11.x copies
+  # (eslint, glob 14). The 10.x ones have no fix in their major and are in ignoreGhsas.
+  minimatch@>=11.0.0 <11.0.8: ^11.0.8
   moment@>=2.29.2 <2.31.0: ">=2.31.0"
   mysql2@<=3.23.0: ">=3.23.1"
   nanoid@<3.3.17: ">=3.3.17"
@@ -852,8 +899,10 @@ overrides:
   # Windows command injection in services(); only reached through dev tooling.
   systeminformation@<5.33.16: ">=5.33.16"
   tar-fs@>=2.0.0 <2.1.4: ">=3.1.1"
-  tar@<=7.5.20: ">=7.5.21"
-  tar@<=7.5.3: ">=7.5.4"
+  # GHSA-ph3c-p786-j4rp is fixed in 7.5.24; every other tar advisory needs 8 (see auditConfig).
+  tar@<7.5.24: ">=7.5.24 <8"
+  # GHSA-6jpm-p5cq-9q44 (input source map content leaks into the output). Metro's minifier.
+  terser@>=5.0.0 <5.51.3: "^5.51.3"
   tmp@<0.2.6: ">=0.2.6"
   undici: ">=7.29.0"
   undici@<6.24.0: ">=6.24.0"
@@ -864,8 +913,10 @@ overrides:
   valibot@<1.4.2: ">=1.4.2"
   vite@>=8.0.0 <8.0.16: ">=8.0.16"
   webpack@>=5.49.0 <=5.104.0: ">=5.104.1"
-  ws@>=8.0.0 <8.20.1: ">=8.20.1"
-  ws@>=8.0.0 <8.21.0: ">=8.21.0"
+  # GHSA-37g9-w4hg-h9qr (unbounded automatic pongs), which also covers the two older 8.x
+  # entries this replaces. Kept in each major: Metro asks for ws 7, miniflare for ws 8.
+  ws@>=7.0.0 <7.5.14: "^7.5.14"
+  ws@>=8.0.0 <8.23.0: "^8.23.0"
   # A direct tarball: its lockfile entry MUST carry an `integrity`, or every
   # install fails with ERR_PNPM_MISSING_TARBALL_INTEGRITY. pnpm 10.34.5's
   # `dedupe` and 11.4's `install` dropped it; on 11.28.2 and 12.8.1 `install`,

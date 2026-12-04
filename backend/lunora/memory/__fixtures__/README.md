@@ -13,7 +13,7 @@ synthetic; there are no real people and nothing comes from a public benchmark.
 - `build-retrieval-eval.mjs` — combines the bank with a seeded random generator into personas, memories and queries.
   The script is deterministic: `node backend/lunora/memory/__fixtures__/build-retrieval-eval.mjs`, then
   `npx oxfmt backend/lunora/memory/__fixtures__`, rewrites `retrieval-eval.json` identically. The phrases and the
-  labelling rules are written by hand; the 1,183 memory rows and their ages, confidences and tags are generated. The
+  labelling rules are written by hand; the 2,842 memory rows and their ages, confidences and tags are generated. The
   ages and the confidence and importance ranges are assumed (older rows are more common; identity rows score higher
   than activity rows), not read from what extraction emits. Every row is created before it is last confirmed, and
   neither is after `today` (the script refuses to write one that is not, and the test checks it).
@@ -26,9 +26,10 @@ synthetic; there are no real people and nothing comes from a public benchmark.
 
 ## What is in it
 
-- 5 personas with 201 to 281 memories each (153 to 205 own active rows), and a sixth (`p6`, 221) for the `dated`
-  questions: a copy of the first with 22 rows added, so no row the first 180 questions read changes. Each has more than the 100 rows of the
-  candidate window, so which rows reach scoring matters.
+- 5 personas with 244 to 324 memories each (153 to 205 own active rows, with a project's rows beside them: below), and a sixth
+  (`p6`, 244) for the `dated` questions: a copy of the first with 22 rows added, so no row the first 180 questions read changes.
+  Each has more than the 100 rows of the candidate window, so which rows reach scoring matters. A seventh (`p7`, 1,182)
+  is the dilution persona (below).
 - Types: identity, preference, context, activity, experience. Dated rows (`eventStart` in the past and ahead, `validUntil` in the past, today and
   ahead), older versions of a fact (replaced, expired, or still active but confirmed longer ago), pinned rows, rows of two bots (`bot-a` joins some chats, `bot-b` never does), expired rows,
   low-signal filler, and a few rows with no vector (`noVector`).
@@ -68,6 +69,53 @@ The `exact` rows are a second pass of the generator with its own seed, so the ro
 and NDCG@8 read 0.500 → 1.000 and the abstain rate 0.750 → 1.000 once those formats are identifiers and their other
 spellings are searched; every other slice is unchanged. Each is
 older than the window, embedded, and copied onto a superseded, an expired or a `bot-b` row that must never be the answer.
+
+**Project-scoped rows** are a sixth pass, with its own seed per persona, appended after every row and question above: the
+existing entries are byte for byte as they were (checked by parsing main's fixture and comparing each persona's memories and
+the queries as exact prefixes, and `git diff` shows no removed line). A row's scope is the pair (`botId`, `projectId`): the
+user's own row has neither, a bot's row has a bot, a project's row a project, and a row with both is refused at write (the
+test checks the fixture has none). Each of `p1` to `p6` gets rows of two projects, `project-p1` and `project-p2`:
+
+- a _twin_ of every row a question expects, 15 to 39 per persona: the same words, the row's own tags plus the question's (so its
+  cosine to that question beats the answer's), mostly younger than the answer (all but six by creation time; so it mostly leads a keyword page, which orders by
+  occurrences, then newest). An event keeps its dates, a fact its end date while in effect, so a twin of a dated event is
+  relevant by its date alone for the `dated` questions. The twins of `exact` and `identifier` facts hold the same code.
+- eight low-signal notes that brush a topic of the persona.
+
+None is ever the answer, and every question runs with no project in scope, as before. The test asserts no project row is
+ever injected or a candidate (with and without a vector search), and runs the same questions with each project row read as
+the user's own (`projects: "stripped"`): 252 of the 269 questions of `p1` to `p6` then inject a project row, so the rows
+sit close enough to win a slot and the assertion has teeth. They do take slots before the scope filter, as in production (the 90-hit
+vector fetch, the 50-row keyword page); that moved nothing: every one of the 269 questions injects the same rows in the same order
+as before, with and without vectors (measured per question, not by the tolerance), and the no-vector Recall@8 (0.603) and abstain
+rate (0.667) are as they were.
+
+**The dilution persona** (`p7`, a seventh pass with its own seed, never in `overall`) holds 182 user-wide rows (the facts of
+twelve topics and 110 low-signal notes, more than the 100 of the candidate window) and 20 projects of 50 rows each
+(`project-d01` to `project-d20`, 1,000 rows) whose vectors crowd the 90-hit vector fetch. Each project row copies a question's
+tags, so its cosine to that question beats the user-wide answer's; its words (`Project d03 board entry 17`) share none with any
+question, so only the vector leg is crowded, never a keyword page (the test asserts no keyword page holds a project row). The
+crowding per question runs from 130 project rows (more than the whole fetch) to 60, and the two abstain questions are crowded
+too. Ten questions: eight `single`, labelled with the user-wide answer, two `abstain`, none naming a time, none in a bot's scope.
+It is reported as the `dilution` slice. Control (the same questions with the 1,000 project rows left out) → with them:
+
+| Slice    | Recall@8      | NDCG@8        | Expected in window | Off-topic rate | Abstain rate  | Abstain precision |
+| -------- | ------------- | ------------- | ------------------ | -------------- | ------------- | ----------------- |
+| dilution | 1.000 → 0.500 | 0.766 → 0.345 | 1.000 → 0.625      | 0.846 → 0.778  | 1.000 → 1.000 | 1.000 → 0.500     |
+
+Six questions' fetches are all project rows (90 of 90); the others hold 84 and 70 (the answerable) and 86 and 68 (the abstains).
+**The crowding costs the user-wide answers, four of eight**, and no project row is ever injected. With the whole fetch taken the
+in-scope vector hits are none, so no row has a hit and the retrieval reads as if no vector search ran (`vectorCutIsFull` is
+false): an answer inside the newest 100 rows is found by its words alone (`p7-dilution-0` and `-2` inject one or two rows,
+not six to eight), an older one is lost (`-1`, `-4` and `-5` never become candidates), and one is a candidate and not injected (`-3`). The project rows
+are near copies of the question's vector, 60 to 130 per question, so this is a worst case. As retrieval is written today
+(nothing writes `projectId` yet) the vector query asks the index for the nearest 90 of all the user's rows and filters scope only
+afterwards (`retrieve.ts`, `topScopedHits`), so a user with that many project rows near a question would see the same. The floors are
+the measured numbers; a change that keeps a project's rows out of the fetch (a filter in the index query) would lift this slice
+toward its control, and should raise the floors and the off-topic ceiling (0.778 toward 0.846).
+
+The `p7` questions have no stored reranker scores, so they rank in the scored order (`rerank` falls back as a failed reranker does).
+A `MEMORY_EVAL_VECTORS` file from before this pass has no vectors for the project rows or `p7`; embed them too before using it.
 
 ## Vectors without a model
 
@@ -165,6 +213,26 @@ vectors). The `german` questions (30, a
 `single` question asked in German of a fact stored in English) are reported on their own. With real vectors the
 relevance floor gates far less than with tags (abstain rate 0.167): the tags decide the floors, real vectors only check
 a change's direction.
+
+**The floor with real vectors.** On `bge-m3` the best in-scope cosine of an `abstain` question runs from 0.29 to 0.68
+(median 0.51; one naming a code nobody has reaches 0.86, and abstains only by the keyword rules), and that of an
+answerable one from 0.47 (`morgen?`) to 0.86: the ranges overlap. Swept through this eval, each rule chosen on a tune
+half and checked on a report half (queries alternated by id within each slice; at these sizes one question moves a
+slice by 0.04 to 0.2); the table is the whole set, against the abstain rate (0.167) and Recall@8 / NDCG@8 at 0.45:
+
+| Rule                               | Abstain (bge-m3) | Worst slice (bge-m3)     | Tags                                   |
+| ---------------------------------- | ---------------- | ------------------------ | -------------------------------------- |
+| floor 0.50                         | 0.400            | german Recall@8 −0.067   | `datedAbstain` 0.857 → 1.000           |
+| floor 0.55                         | 0.567            | german Recall@8 −0.233   | `datedAbstain` 0.857 → 1.000           |
+| best hit − 0.10 (at least 0.45)    | 0.167            | temporal Recall@8 −0.200 | off-topic 0.838 → 0.624, update −0.012 |
+| nothing unless the best hit ≥ 0.48 | 0.300            | none                     | `datedAbstain` 0.857 → 1.000           |
+| nothing unless the best hit ≥ 0.50 | 0.400            | single Recall@8 −0.040   | `datedAbstain` 0.857 → 1.000           |
+| nothing unless the best hit ≥ 0.55 | 0.567            | german Recall@8 −0.200   | `datedAbstain` 0.857 → 1.000           |
+
+Only a best-hit gate up to 0.48 loses no slice, and it sits 0.002 under one question ("what is my skill level", 0.482)
+on an int8 stand-in of the production model, so the floor stays 0.45. Injection logs `memory.inject` (`retrieve.ts`:
+the best cosine, the rows that cleared the floor, those injected, whether it abstained) to tune it on production's own
+cosines.
 
 **The asked time** (`../time-window.ts`), measured with and without it on this fixture (the test prints both):
 

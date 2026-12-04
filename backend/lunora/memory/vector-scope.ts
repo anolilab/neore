@@ -1,0 +1,275 @@
+/**
+ * The `memory_scope` key on a memory's vector (`memoryScopeKey` in `retrieve-ranking.ts`): a Vectorize metadata field on
+ * `embeddings_1024`, so a memory search can filter a scope before its top-K cut. Every writer of a memory vector stamps it
+ * (`insertBatch` refuses one without). Vectors written before the key existed get it here: a per-shard backfill, started
+ * by the shard housekeeping sweep and by a memory search (a shard idle past the housekeeping horizon is not swept), walks
+ * the user's memories {@link SCOPE_PAGE} at a time and sets the key on each memory's vector row. Lunora's vector sync
+ * writes a patched row to the index after commit, so a patch is a row write with no model call.
+ *
+ * The walk's place is kept in a claim row that never expires (`lib/claim-once.ts`), so a finished shard costs one read on
+ * later sweeps, and {@link isMemoryVectorScopeDone} says whether a shard's vectors are all keyed. A step runs only when it
+ * is the one the saved place names (its chain and cursor): a late or repeated delivery, or a step of a chain another sweep
+ * took over once its lease lapsed, writes and schedules nothing, so the chain never forks. Each step reads the vector row
+ * again and patches only one that differs, so a rerun converges. A vector is patched only when it is the memory's own
+ * (`table: "memories"`, the memory's owner); a memory without a vector row, or naming both a bot and a project (no key),
+ * is left as it is. It stands down for an account being erased: the claim row is tagged with the user, and one written
+ * behind the erasure would survive it.
+ */
+import { v } from "lunorash/server";
+
+import type { Doc, Id } from "../_generated/dataModel";
+import { internal } from "../_generated/internal";
+import type { ActionCtx, MutationCtx, QueryCtx } from "../_generated/server";
+import { internalMutation } from "../_generated/server";
+import { setMemoryVectorScope } from "../agent/table-writes";
+import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
+import { claimFence, claimRow, recordClaimResult } from "../lib/claim-once";
+import { callOnShard } from "../lib/cross-shard";
+import { currentUserShard } from "../lib/shard-context";
+import { SYNC_RETRY } from "../agent/thread-search-triggers";
+import { runAfterOnShard } from "../lib/shard-scheduler";
+import { MAX_LENGTH } from "../lib/validators";
+import { memoryScopeKey, rowScope } from "./retrieve-ranking";
+
+/** Memory rows one step reads: each with a vector costs one vector read and at most one patch. */
+export const SCOPE_PAGE = 32;
+
+/** How long a step chain is trusted to be alive; past it, the next sweep resumes it from its saved place. */
+export const SCOPE_LEASE_MS = 60 * 60 * 1000;
+
+/** The claim holds the walk's place, so the claim purge must not take it: it never lapses in practice. */
+const SCOPE_CLAIM_TTL_MS = 10 * 365 * 24 * 60 * 60 * 1000;
+
+/** Claim scope of the backfill; the key is the shard's user id. */
+export const SCOPE_CLAIM = "memory-vector-scope";
+
+const DONE = "done";
+
+/** The table memory vectors live in (bge-m3, 1024 wide). */
+const VECTOR_TABLE = "embeddings_1024";
+
+type ScopeDb = Pick<MutationCtx, "db">["db"];
+
+/**
+ * Sets the memory's scope key on its vector row. Does nothing for a vector row that is gone, is not a memory vector of the
+ * memory's owner (fail closed), or already carries the key. Whether it patched.
+ */
+export const alignVectorScope = async (db: ScopeDb, memory: Pick<Doc<"memories">, "botId" | "projectId" | "userId">, vectorId: string): Promise<boolean> => {
+    const key = memoryScopeKey(rowScope(memory));
+
+    if (key === null) {
+        return false;
+    }
+
+    // An id of another table reads as no row (`db.get` looks in the named table only). A read that throws is a real fault: it
+    // fails the step, which rolls back and resumes from its saved place, so the walk never marks done past a row it could not read.
+    const row = await db.get(VECTOR_TABLE, vectorId as Id<"embeddings_1024">);
+
+    if (row === null || row.table !== "memories" || row.userId !== memory.userId || row.memory_scope === key) {
+        return false;
+    }
+
+    await setMemoryVectorScope(db, row._id, key);
+
+    return true;
+};
+
+/** Where the walk stands: the cursor of the next page (absent for the first), the chain that walks it and until when it is trusted. */
+export interface ScopePlace {
+    chain?: number;
+    cursor?: string;
+    leaseUntil?: number;
+}
+
+/** Pure: the saved place, or the start for a missing or unreadable one (every step is idempotent). */
+export const parseScopePlace = (result: string | undefined): ScopePlace => {
+    try {
+        const parsed = JSON.parse(result ?? "{}") as ScopePlace;
+
+        return {
+            ...(typeof parsed.chain === "number" && { chain: parsed.chain }),
+            ...(typeof parsed.cursor === "string" && { cursor: parsed.cursor }),
+            ...(typeof parsed.leaseUntil === "number" && { leaseUntil: parsed.leaseUntil }),
+        };
+    } catch {
+        return {};
+    }
+};
+
+/** Saves `cursor` as the place under `chain` with a fresh lease, and schedules the step that reads from it. */
+const continueScope = async (ctx: Pick<MutationCtx, "db" | "scheduler">, userId: string, claimedAt: number, chain: number, cursor: string | undefined) => {
+    const place: ScopePlace = { chain, leaseUntil: Date.now() + SCOPE_LEASE_MS, ...(cursor !== undefined && { cursor }) };
+
+    await recordClaimResult(ctx, SCOPE_CLAIM, userId, claimedAt, JSON.stringify(place));
+    await runAfterOnShard(
+        ctx.scheduler,
+        0,
+        internal.memory.vector_scope.stepMemoryVectorScope,
+        { chain, ...(cursor !== undefined && { cursor }) },
+        userId,
+        SYNC_RETRY,
+    );
+};
+
+/**
+ * Starts this shard's backfill over from the beginning: its claim is removed, so the filter stays off until a new walk is
+ * done, and a running chain stands down at its next step. For rows that arrive with vectors a walk has not seen (a guest's,
+ * moved in by the account merge), whatever key their copy carries.
+ */
+export const restartMemoryVectorScope = async (ctx: Pick<MutationCtx, "db">, userId: string): Promise<void> => {
+    const claim = await claimRow(ctx, SCOPE_CLAIM, userId);
+
+    if (claim !== null) {
+        await ctx.db.delete("idempotencyClaims", claim._id);
+    }
+};
+
+/**
+ * Whether every memory vector of this shard's user carries its scope key: the backfill finished, and every writer since
+ * stamps it. One indexed read; false while the walk is running, never started or the claim is missing.
+ */
+export const isMemoryVectorScopeDone = async (ctx: Pick<QueryCtx, "db">, userId: string): Promise<boolean> => {
+    const claim = await claimRow(ctx, SCOPE_CLAIM, userId);
+
+    return claim?.result === DONE;
+};
+
+/**
+ * Starts this shard's backfill, or takes over one whose chain died (its lease lapsed) from the place it saved. A finished or
+ * running backfill is left alone. Run by the shard housekeeping sweep, and by a memory search. One indexed read when there
+ * is nothing to do.
+ */
+export const sweepMemoryVectorScope = internalMutation
+    .input({})
+    .output(v.null())
+    .mutation(async ({ ctx }) => {
+        const userId = currentUserShard();
+
+        // A claim row written behind the deletion workflow's claim step would survive the erasure.
+        if (userId === undefined || (await isAccountDeletionUnderway(ctx, userId))) {
+            return null;
+        }
+
+        const now = Date.now();
+        const existing = await claimRow(ctx, SCOPE_CLAIM, userId);
+
+        if (existing?.result === DONE) {
+            return null;
+        }
+
+        const place = parseScopePlace(existing?.result);
+
+        if (place.leaseUntil !== undefined && place.leaseUntil > now) {
+            return null;
+        }
+
+        const claimedAt = existing?.claimedAt ?? (await claimFence(ctx, SCOPE_CLAIM, userId, { ttlMs: SCOPE_CLAIM_TTL_MS, userId }));
+
+        if (claimedAt !== null) {
+            // A new chain: a step of the dead one, delivered late, no longer matches and stops.
+            await continueScope(ctx, userId, claimedAt, now, place.cursor);
+        }
+
+        return null;
+    });
+
+/**
+ * One step on the current shard: up to {@link SCOPE_PAGE} of the user's memories, the vector of each keyed with its
+ * memory's scope, then the next step, or the walk is done. Only the step the saved place names runs.
+ */
+export const stepMemoryVectorScope = internalMutation
+    .input({ chain: v.number(), cursor: v.optional(v.string().max(MAX_LENGTH.cursor)) })
+    .output(v.null())
+    .mutation(async ({ args, ctx }) => {
+        const userId = currentUserShard();
+
+        if (userId === undefined) {
+            return null;
+        }
+
+        const claim = await claimRow(ctx, SCOPE_CLAIM, userId);
+
+        if (claim === null || claim.result === DONE) {
+            return null;
+        }
+
+        const place = parseScopePlace(claim.result);
+
+        if (place.chain !== args.chain || place.cursor !== args.cursor || (await isAccountDeletionUnderway(ctx, userId))) {
+            return null;
+        }
+
+        const page = await ctx.db
+            .query("memories")
+            .withIndex("by_userId_type", (q) => q.eq("userId", userId))
+            .paginate({ cursor: args.cursor ?? null, numItems: SCOPE_PAGE });
+        let patched = 0;
+
+        for (const memory of page.page) {
+            if (memory.embeddingId && (await alignVectorScope(ctx.db, memory, memory.embeddingId))) {
+                patched += 1;
+            }
+        }
+
+        // A page with no cursor to go on ends the walk: starting over would loop.
+        const next = page.isDone ? null : page.continueCursor;
+
+        ctx.log.event("memory.vector_scope_swept", { done: next === null, patched, read: page.page.length });
+
+        // The place is saved with the step's own writes, so a chain that dies resumes here, not at the start.
+        await (next === null
+            ? recordClaimResult(ctx, SCOPE_CLAIM, userId, claim.claimedAt, DONE)
+            : continueScope(ctx, userId, claim.claimedAt, args.chain, next));
+
+        return null;
+    });
+
+/** When each shard last asked for its backfill from this isolate (`startMemoryVectorScope`), oldest first. */
+const askedAt = new Map<string, number>();
+
+export const SCOPE_ASK_INTERVAL_MS = 10 * 60 * 1000;
+/** Shards {@link askedAt} remembers at most; past it, the oldest ask is forgotten (it may ask again sooner). */
+const SCOPE_ASKED_MAX = 1000;
+
+/** How many shards the throttle remembers (for tests). */
+export const scopeAsksRemembered = (): number => askedAt.size;
+
+/** Clears the throttle (for tests). */
+export const resetScopeAsks = (): void => {
+    askedAt.clear();
+};
+
+/**
+ * Starts the shard's backfill if it never ran or its chain died. Housekeeping skips a shard idle past its horizon, and a
+ * search records no activity, so a returning user's memory search is what reaches it. At most once per shard per isolate
+ * per interval; best effort, a search never fails on it.
+ */
+export const startMemoryVectorScope = async (ctx: ActionCtx, userId: string): Promise<void> => {
+    const now = Date.now();
+
+    if (now - (askedAt.get(userId) ?? 0) < SCOPE_ASK_INTERVAL_MS) {
+        return;
+    }
+
+    // Delete first, so the re-inserted key moves to the end and the map stays in ask order.
+    askedAt.delete(userId);
+
+    for (const [key, at] of askedAt) {
+        if (now - at < SCOPE_ASK_INTERVAL_MS && askedAt.size < SCOPE_ASKED_MAX) {
+            break;
+        }
+
+        askedAt.delete(key);
+    }
+
+    askedAt.set(userId, now);
+
+    try {
+        // The sweep keys its walk on the shard it runs on, so it must run on `userId`'s.
+        await (currentUserShard() === userId
+            ? ctx.runMutation(internal.memory.vector_scope.sweepMemoryVectorScope, {})
+            : callOnShard(internal.memory.vector_scope.sweepMemoryVectorScope, {}, { shardKey: userId }));
+    } catch (error) {
+        console.warn("[memory/vector-scope] Could not start the scope backfill:", error);
+    }
+};

@@ -1,7 +1,8 @@
 /**
  * A run that paused for an approval replays the system prompt it saved. When the chat stopped being the owner's alone during
  * the pause, the continuation's model call goes out without the memory block; a chat that is still theirs alone, a locked
- * one too, keeps the prompt as saved. The chat check is the real one (`getMemoryChatRefusal`) over a seeded thread.
+ * one too, keeps the prompt as saved. A chat shared after the continuation's first step loses the block from its next one
+ * (`recheckMemoryEachStep`). The chat check is the real one (`getMemoryChatRefusal`) over a seeded thread.
  */
 import { buildMemoryContext } from "@neore/ai/prompts";
 import { lunoraTest } from "@lunora/testing";
@@ -35,6 +36,20 @@ const SAVED_PROMPT = ["You are a helpful assistant.", MEMORY, "PROJECT CONTEXT:\
 
 let harness: ReturnType<typeof lunoraTest> | undefined;
 
+type PrepareStep = (step: { instructions?: unknown; messages: unknown[]; stepNumber: number }) => Promise<unknown>;
+
+/** Shares the owner's chat with the guest, read only. */
+const shareChat = async (ctx: any, threadId: string): Promise<void> => {
+    await ctx.db.insert("threadAccess", {
+        grantedAt: Date.now() - 1,
+        grantedBy: OWNER,
+        ownerId: OWNER,
+        permission: "read",
+        threadId,
+        userId: GUEST,
+    });
+};
+
 afterEach(() => {
     harness?.close();
     harness = undefined;
@@ -44,7 +59,7 @@ afterEach(() => {
  * Seeds the owner's chat (locked or shared during the pause as asked), resumes its approval and returns the system prompt the
  * continuation's model call carries, read when the call is made, with the chat check's calls.
  */
-const resumedPrompt = async (chat: { locked?: boolean; sharedDuringPause?: boolean }) => {
+const resumedPrompt = async (chat: { locked?: boolean; sharedAfterFirstStep?: boolean; sharedDuringPause?: boolean }) => {
     const current = lunoraTest(schema as never);
 
     harness = current;
@@ -60,14 +75,7 @@ const resumedPrompt = async (chat: { locked?: boolean; sharedDuringPause?: boole
         });
 
         if (chat.sharedDuringPause) {
-            await ctx.db.insert("threadAccess", {
-                grantedAt: Date.now() - 1,
-                grantedBy: OWNER,
-                ownerId: OWNER,
-                permission: "read",
-                threadId: id,
-                userId: GUEST,
-            });
+            await shareChat(ctx, id);
         }
 
         return id;
@@ -85,9 +93,19 @@ const resumedPrompt = async (chat: { locked?: boolean; sharedDuringPause?: boole
     });
 
     let sent: unknown;
+    let secondStep: unknown;
     const agent = {
-        approveToolCall: vi.fn(async (_ctx: unknown, _thread: unknown, _approval: unknown, streamTextArgs: { system?: unknown }) => {
+        approveToolCall: vi.fn(async (_ctx: unknown, _thread: unknown, _approval: unknown, streamTextArgs: { prepareStep?: PrepareStep; system?: unknown }) => {
             sent = streamTextArgs.system ?? agent.options.instructions;
+
+            // The continuation's own steps, as the SDK calls them: the chat is shared, if asked, between the first and the second.
+            await streamTextArgs.prepareStep?.({ instructions: sent, messages: [], stepNumber: 0 });
+
+            if (chat.sharedAfterFirstStep) {
+                await current.run(async (ctx: any) => await shareChat(ctx, threadId));
+            }
+
+            secondStep = await streamTextArgs.prepareStep?.({ instructions: sent, messages: [], stepNumber: 1 });
 
             throw new Error("stop after the model call is made");
         }),
@@ -107,7 +125,7 @@ const resumedPrompt = async (chat: { locked?: boolean; sharedDuringPause?: boole
 
     expect(agent.approveToolCall).toHaveBeenCalledTimes(1);
 
-    return { chatChecks, sent, threadId };
+    return { chatChecks, secondStep, sent, threadId };
 };
 
 describe("the memory block of a resumed approval", () => {
@@ -120,16 +138,33 @@ describe("the memory block of a resumed approval", () => {
     });
 
     it("is kept, after the chat is checked again, when the chat is still the owner's alone", async () => {
-        const { chatChecks, sent, threadId } = await resumedPrompt({});
+        const { chatChecks, secondStep, sent, threadId } = await resumedPrompt({});
 
-        expect(chatChecks).toStrictEqual([{ now: expect.any(Number), threadId, userId: OWNER }]);
+        // The resume's check, then the continuation's second step's, which keeps that step as it was.
+        expect(chatChecks).toStrictEqual([
+            { now: expect.any(Number), threadId, userId: OWNER },
+            { now: expect.any(Number), threadId, userId: OWNER },
+        ]);
         expect(sent).toBe(SAVED_PROMPT);
+        expect(secondStep).toBeUndefined();
     });
 
     it("is kept, after the chat is checked again, in a locked chat, which is still the owner's alone", async () => {
         const { chatChecks, sent, threadId } = await resumedPrompt({ locked: true });
 
-        expect(chatChecks).toStrictEqual([{ now: expect.any(Number), threadId, userId: OWNER }]);
+        expect(chatChecks).toStrictEqual([
+            { now: expect.any(Number), threadId, userId: OWNER },
+            { now: expect.any(Number), threadId, userId: OWNER },
+        ]);
         expect(sent).toBe(SAVED_PROMPT);
+    });
+
+    it("is kept for the continuation's first step and dropped from its next one when the chat is shared in between", async () => {
+        const { chatChecks, secondStep, sent } = await resumedPrompt({ sharedAfterFirstStep: true });
+
+        expect(sent).toBe(SAVED_PROMPT);
+        // The resume's check, then the second step's: the first step went on the resume's.
+        expect(chatChecks).toHaveLength(2);
+        expect(secondStep).toStrictEqual({ activeTools: [], instructions: WITHOUT_MEMORY });
     });
 });

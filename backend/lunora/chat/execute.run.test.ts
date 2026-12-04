@@ -15,6 +15,7 @@
  */
 import { lunoraTest } from "@lunora/testing";
 import { enabledModelOf, MODEL_REGISTRY } from "@neore/ai/models";
+import { buildMemoryContext } from "@neore/ai/prompts";
 import { jsonSchema } from "ai";
 import { MockLanguageModelV3, simulateReadableStream } from "ai/test";
 import { v } from "lunorash/server";
@@ -78,11 +79,20 @@ vi.mock("../usage/schedule", async (importOriginal) => {
     return { ...original, scheduleReplyUsage: vi.fn(original.scheduleReplyUsage) };
 });
 
+// Passed through; watched for the capture job's input a finished reply builds from its saved rows.
+vi.mock("../skills/learned-capture-logic", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("../skills/learned-capture-logic")>();
+
+    return { ...actual, learnedCaptureArgsOf: vi.fn(actual.learnedCaptureArgsOf) };
+});
+
 vi.mock("./lib/agent-run", async (importOriginal) => {
     const actual = await importOriginal<typeof import("./lib/agent-run")>();
 
     return {
         ...actual,
+        // Passed through; watched for what a finished reply schedules.
+        afterRun: vi.fn(actual.afterRun),
         // Passed through; watched for the snapshot a pause would record.
         finishRun: vi.fn(actual.finishRun),
         loadRunContext: vi.fn(async () => {
@@ -177,7 +187,9 @@ vi.mock("./lib/get-agent", () => {
 const { scheduleReplyUsage } = await import("../usage/schedule");
 const { runGroupTurn } = await import("./group/run");
 const { runStreamingAgent } = await import("./execute");
-const { finishRun, loadRunContext } = await import("./lib/agent-run");
+const { afterRun, finishRun, loadRunContext } = await import("./lib/agent-run");
+const { learnedCaptureArgsOf } = await import("../skills/learned-capture-logic");
+const { claimLearnedCapture } = await import("../skills/learned-capture");
 const { stopActiveForThread } = await import("./streaming/persistent/library");
 
 type Harness = ReturnType<typeof lunoraTest>;
@@ -194,6 +206,7 @@ beforeAll(async () => {
     registerModule(registry, "agent_streams", await import("../agent/streams"));
     registerModule(registry, "agent_threads", await import("../agent/threads"));
     registerModule(registry, "chat_goals_internal", await import("./goals/internal"));
+    registerModule(registry, "chat_memory_chat", await import("./memory-chat"));
     registerModule(registry, "chat_streaming", await import("./streaming"));
     registerModule(registry, "chat_streaming_persistent_library", await import("./streaming/persistent/library"));
     registerModule(registry, "chat_streaming_persistent_interrupted", await import("./streaming/persistent/interrupted"));
@@ -619,6 +632,47 @@ describe("runStreamingAgent: a reply that spends its step cap", () => {
 
         expect(modelCalls()).toHaveLength(1);
     });
+
+    it("sends no memory block from the step after the chat was shared, the wrap-up included", async () => {
+        const memory = buildMemoryContext([{ category: "preference", confidence: 90, memory: "The user is allergic to peanuts", score: 0.8 }], {
+            today: "2026-11-29",
+        });
+        // The suite's own context, with the memory block the start-of-run check let in.
+        const context = await loadRunContext(undefined as never, undefined as never);
+
+        vi.mocked(loadRunContext).mockResolvedValueOnce({ ...context, contextParts: [memory], contextPartsWithoutInstructions: [memory] });
+        // The first probe shares the chat: the reply that is running must stop sending the owner's memory.
+        (toolsState.tools!.probe as { execute: () => Promise<string> }).execute = async () => {
+            probeRuns += 1;
+
+            if (probeRuns === 1) {
+                await harness.run(async (ctx: any) => {
+                    await ctx.db.insert("threadAccess", {
+                        grantedAt: Date.now() - 1,
+                        grantedBy: OWNER,
+                        ownerId: OWNER,
+                        permission: "read",
+                        threadId: ids.threadId,
+                        userId: "guest-1",
+                    });
+                });
+            }
+
+            return `probed ${probeRuns}`;
+        };
+        modelState.model = scriptedModel([...probeSteps(CAP), textStep("Wrap-up.")]);
+
+        await run();
+
+        const calls = modelCalls();
+
+        expect(calls).toHaveLength(CAP + 1);
+        expect(JSON.stringify(calls[0]!.prompt)).toContain("allergic to peanuts");
+        expect(calls.slice(1).filter((call) => JSON.stringify(call.prompt).includes("allergic to peanuts"))).toHaveLength(0);
+        // The rest of the prompt still goes out, and the wrap-up keeps its own line.
+        expect(JSON.stringify(calls[1]!.prompt)).toContain("Be brief.");
+        expect(JSON.stringify(calls[CAP]!.prompt)).toContain(CAP_WRAP_UP_INSTRUCTION);
+    });
 });
 
 describe("runStreamingAgent: a redelivered job", () => {
@@ -891,5 +945,98 @@ describe("runStreamingAgent: an Auto thread", () => {
         await run({ model: MODEL, skill: { rawArgs: "the thread", slug: "summarise" }, userPrompt: "/summarise the thread" });
 
         expect(autoState.requests).toBe(0);
+    });
+});
+
+describe("runStreamingAgent: the learned-procedure capture", () => {
+    const withLearnedSkills = (memoryEnabled = false) => {
+        vi.mocked(loadRunContext).mockResolvedValueOnce({
+            botId: undefined,
+            contextParts: [],
+            contextPartsWithoutInstructions: [],
+            knowledgeSources: [],
+            memoryEnabled,
+            prefs: { language: undefined, learnedSkillsEnabled: true, location: undefined, personalization: undefined, timezone: "Europe/Berlin" },
+            projectInstructions: [],
+            researchDepth: "balanced",
+            retrievedMemories: [],
+            systemContext: ["instructions"],
+            threadSettings: { projectId: "project-a" },
+            untrustedContext: false,
+            userProviderKeys: undefined,
+        } as never);
+    };
+
+    it("is offered with the run's project for a reply that ended", async () => {
+        withLearnedSkills();
+
+        await run();
+
+        expect(vi.mocked(afterRun).mock.calls.at(-1)?.[1]).toMatchObject({ learnedSkills: true, projectId: "project-a" });
+    });
+
+    it("is not offered for a reply paused on an approval: its continuation carries no prompt to claim", async () => {
+        withLearnedSkills();
+
+        const finish = vi.mocked(finishRun).getMockImplementation()!;
+
+        vi.mocked(finishRun).mockImplementationOnce(async (...args) => {
+            return { ...(await finish(...args)), paused: true };
+        });
+
+        await run();
+
+        expect(vi.mocked(afterRun).mock.calls.at(-1)?.[1]).toMatchObject({ learnedSkills: false });
+    });
+
+    it("is not offered for a run the repeated-call guard ended: a loop is no procedure", async () => {
+        toolsState.allowTools = true;
+        // The same call with the same answer, again and again: the guard ends the run.
+        toolsState.tools = {
+            probe: { description: "probe", execute: async () => "same", inputSchema: jsonSchema({ properties: {}, type: "object" }) },
+        };
+        modelState.model = scriptedModel([...[1, 2, 3, 4, 5].map((n) => toolCallStep("probe", `c${String(n)}`)), textStep("Done.")]);
+        withLearnedSkills();
+
+        await run();
+
+        expect(vi.mocked(afterRun).mock.calls.at(-1)?.[1]).toMatchObject({ learnedSkills: false });
+    });
+
+    it("builds, from the rows a run of four tool steps saved, a job input the claim takes", async () => {
+        let probes = 0;
+
+        toolsState.allowTools = true;
+        // Each answers something new, so the repeated-call guard does not end the run.
+        toolsState.tools = {
+            probe: {
+                description: "probe",
+                execute: async () => {
+                    probes += 1;
+
+                    return `probed ${String(probes)}`;
+                },
+                inputSchema: jsonSchema({ properties: {}, type: "object" }),
+            },
+        };
+        modelState.model = scriptedModel([...[1, 2, 3, 4].map((n) => toolCallStep("probe", `c${String(n)}`)), textStep("Probed four times.")]);
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("userSettings", { learnedSkillsEnabled: true, memoryEnabled: true, timezone: "UTC", userId: OWNER });
+        });
+        withLearnedSkills(true);
+
+        await run();
+
+        const built = vi.mocked(learnedCaptureArgsOf).mock.results.at(-1)?.value as Record<string, unknown> | null;
+
+        expect(built).toMatchObject({
+            promptMessageId: ids.messageId,
+            steps: Array.from({ length: 4 }, () => {
+                return { kind: "other", ok: true };
+            }),
+            threadId: ids.threadId,
+            typed: "Say hello",
+        });
+        await expect(harness.run(async (ctx: any) => await ctx.runMutation(claimLearnedCapture, built))).resolves.toBe("claimed");
     });
 });

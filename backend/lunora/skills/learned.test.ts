@@ -122,6 +122,27 @@ describe(saveLearnedSkill, () => {
         expect(await rows()).toEqual([]);
     });
 
+    it("tells a draft dropped for a health detail apart, and writes nothing while the account is being erased", async () => {
+        await expect(save(await draft("Release", { steps: "Remind me to take my diabetes medication" }))).resolves.toEqual({
+            kind: "dropped",
+            reason: "health",
+        });
+
+        await run(
+            async (ctx) =>
+                await ctx.db.insert("gdprRequests", {
+                    requestedAt: 1,
+                    requestType: "deletion",
+                    status: "processing",
+                    userEmail: "a@example.com",
+                    userId: USER,
+                }),
+        );
+
+        await expect(save(await draft("Release the web app"))).resolves.toEqual({ kind: "dropped", reason: "deleting" });
+        expect(await rows()).toEqual([]);
+    });
+
     it("drops a draft whose steps are only a secret, and stores the others scrubbed", async () => {
         await expect(save(await draft("Release", { steps: TOKEN }))).resolves.toEqual({ kind: "dropped", reason: "scrubbed" });
         await expect(save(await draft("Release", { steps: `Use ${TOKEN} to push` }))).resolves.toMatchObject({ kind: "added" });
