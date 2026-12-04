@@ -10,7 +10,18 @@ import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { chatDefaultOpen, chatSidebarNames, chatSidebarStyle } from "@/features/chat/shell-layout";
 import useCanvasPanel from "@/features/chat/use-canvas-panel";
 import type { ChatMessage } from "@/storybook/fixtures/chat";
-import { assistantMessage, chatFixtures, CONVERSATION, pageOf, STREAM_ID, streamingBody, THREAD_IDS, THREADS, userMessage } from "@/storybook/fixtures/chat";
+import {
+    assistantMessage,
+    chatFixtures,
+    CONVERSATION,
+    pageOf,
+    STREAM_ID,
+    streamingBody,
+    thread as makeThread,
+    THREAD_IDS,
+    THREADS,
+    userMessage,
+} from "@/storybook/fixtures/chat";
 import { gatewayModelsHandler } from "@/storybook/fixtures/models";
 import { ownedBy, OWNER } from "@/storybook/fixtures/owner";
 import { shellFixtures } from "@/storybook/fixtures/shell";
@@ -46,7 +57,7 @@ const seed = (panes: (string | string[])[], focus = 0, active: number[] = []): v
     };
 
     localStorage.setItem("chat-split-layout", JSON.stringify({ state: { layout }, version: 2 }));
-    useSplitLayoutStore.setState({ layout });
+    useSplitLayoutStore.setState({ layout, tabThreads: {}, titles: {} });
     clearComposerDrafts();
     useChatUIStore.getState().clearComposer();
     useChatUIStore.getState().closeCanvas();
@@ -228,7 +239,7 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-/** One chat: a pane with its header and the live composer. */
+/** One chat: a pane with its tab strip and the live composer. */
 export const OnePane: Story = {
     loaders: [async () => seed([THREAD_IDS.main])],
     play: async ({ canvas }) => {
@@ -253,7 +264,7 @@ export const TwoPanes: Story = {
             await expect(await canvas.findByRole("button", { name: "Continue in this chat" })).toBeInTheDocument();
             await expect(canvas.getByRole("separator", { name: "Resize chats 1 and 2" })).toBeInTheDocument();
 
-            // Cards 8px apart with no line between, and a 36px header (mirrored panes in RTL: sort by position).
+            // Cards 8px apart with no line between, and a 36px tab strip (mirrored panes in RTL: sort by position).
             const [left, right] = [
                 canvas.getByRole("region", { name: "Plan the Q1 product launch" }),
                 canvas.getByRole("region", { name: "Weekly team update draft" }),
@@ -262,7 +273,7 @@ export const TwoPanes: Story = {
             await expect(Math.abs((right as HTMLElement).getBoundingClientRect().left - (left as HTMLElement).getBoundingClientRect().right - 8)).toBeLessThan(
                 1,
             );
-            await expect((left as HTMLElement).querySelector("header")?.getBoundingClientRect().height).toBe(36);
+            await expect((left as HTMLElement).querySelector("[data-pane-strip]")?.getBoundingClientRect().height).toBe(36);
         } else {
             // A phone shows the focused chat alone.
             await expect(canvas.queryByRole("button", { name: "Continue in this chat" })).not.toBeInTheDocument();
@@ -321,7 +332,7 @@ export const CappedAtThreePanes: Story = {
     },
 };
 
-/** A pane holds several tabs but shows only the active one: the other chats are not mounted, and the pane header names the active chat. */
+/** A pane holds several tabs but shows only the active one: the other chats are not mounted. */
 export const SeveralTabsInOnePane: Story = {
     loaders: [async () => seed([[THREAD_IDS.pinned, THREAD_IDS.main, THREAD_IDS.older]], 0, [1])],
     play: async ({ canvas }) => {
@@ -330,6 +341,159 @@ export const SeveralTabsInOnePane: Story = {
         await expect(canvas.queryByRole("region", { name: "Weekly team update draft" })).not.toBeInTheDocument();
         await expect(canvas.queryByRole("region", { name: "Rust lifetimes, explained" })).not.toBeInTheDocument();
         await expect(useSplitLayoutStore.getState().layout.panes[0]?.tabs).toHaveLength(3);
+
+        // The strip names every tab, the background ones from the thread list, and the active one is selected.
+        await expect(await canvas.findByRole("tab", { name: "Weekly team update draft" }, PAGE_WAIT)).toHaveAttribute("aria-selected", "false");
+        await expect(canvas.getByRole("tab", { name: "Plan the Q1 product launch" })).toHaveAttribute("aria-selected", "true");
+        const active = canvas.getByRole("tab", { name: "Plan the Q1 product launch" });
+
+        const panelId = CSS.escape(active.getAttribute("aria-controls") as string);
+
+        await expect(document.querySelector(`#${panelId}`)).toHaveAttribute("role", "tabpanel");
+        await expect(canvas.getByRole("tablist", { name: "Open chats" }).closest("[data-pane-strip]")?.getBoundingClientRect().height).toBe(36);
+    },
+};
+
+/** Fixed chat ids past the five fixtures: tabs with a title of their own, to fill a strip. */
+const extraId = (n: number): string => `0193c1b2-7d1e-7a3c-9f00-0000000001${String(n).padStart(2, "0")}`;
+const EXTRA_TITLES = [
+    "Release checklist",
+    "Invoice export bug",
+    "Onboarding email copy",
+    "Database index review",
+    "Roadmap sync notes",
+    "Refund policy wording",
+    "Sidebar a11y audit",
+];
+
+/** Seeds one pane with every fixture chat plus `EXTRA_TITLES` as tabs, the route's chat active, and gives the extras their titles. */
+const seedManyTabs = (): void => {
+    const extras = EXTRA_TITLES.map((_, i) => extraId(i));
+
+    seed([[THREAD_IDS.pinned, THREAD_IDS.older, THREAD_IDS.recent, THREAD_IDS.project, THREAD_IDS.main, ...extras]], 0, [4]);
+    useSplitLayoutStore.setState({ titles: Object.fromEntries(extras.map((id, i) => [id, EXTRA_TITLES[i] as string])) });
+};
+
+/** More tabs than fit: the strip scrolls sideways and keeps every tab readable, and the menu lists them all. */
+export const TabsOverflowAtNarrowWidth: Story = {
+    decorators: [
+        (Story) => (
+            <div className="h-dvh" style={{ width: 480 }}>
+                <Story />
+            </div>
+        ),
+    ],
+    loaders: [async () => seedManyTabs()],
+    play: async ({ canvas }) => {
+        // The tablist owns its tabs by id and holds none: the tabs sit in the scrolling strip around it.
+        const list = await canvas.findByRole("tablist", { name: "Open chats" }, PAGE_WAIT);
+        const tablist = list.parentElement as HTMLElement;
+
+        await expect(within(tablist).getAllByRole("tab")).toHaveLength(12);
+        await expect(tablist.scrollWidth).toBeGreaterThan(tablist.clientWidth);
+
+        // No tab is squeezed below a readable width.
+        for (const tab of within(tablist).getAllByRole("tab")) {
+            await expect(tab.parentElement?.getBoundingClientRect().width).toBeGreaterThanOrEqual(120);
+        }
+
+        // The tab in use is scrolled into view inside the strip.
+        const selected = within(tablist).getByRole("tab", { selected: true }).getBoundingClientRect();
+        const strip = tablist.getBoundingClientRect();
+
+        await expect(selected.left).toBeGreaterThanOrEqual(strip.left - 1);
+        await expect(selected.right).toBeLessThanOrEqual(strip.right + 1);
+
+        await userEvent.click(canvas.getByRole("button", { name: "All chats in this pane" }));
+        await expect(await within(document.body).findAllByRole("menuitem")).toHaveLength(12);
+    },
+};
+
+/** Two panes, each with its own tabs; the focused pane's strip is the brighter one. */
+export const TwoPanesWithTabs: Story = {
+    // The background tabs' titles come from reading each chat, not from the sidebar's page or a seeded map.
+    loaders: [
+        async () =>
+            seed([
+                [THREAD_IDS.main, THREAD_IDS.older, THREAD_IDS.project],
+                [THREAD_IDS.pinned, THREAD_IDS.recent],
+            ]),
+    ],
+    play: async ({ canvas }) => {
+        if (!isWide()) {
+            return;
+        }
+
+        const tablists = await canvas.findAllByRole("tablist", { name: "Open chats" }, PAGE_WAIT);
+
+        await expect(tablists).toHaveLength(2);
+        await expect(within(tablists[0]?.parentElement as HTMLElement).getAllByRole("tab")).toHaveLength(3);
+        await expect(within(tablists[1]?.parentElement as HTMLElement).getAllByRole("tab")).toHaveLength(2);
+
+        // Picking the other pane's background tab makes it that pane's chat and focuses the pane.
+        await userEvent.click(await canvas.findByRole("tab", { name: "Fix flaky Playwright test" }, STATE_WAIT));
+        await waitFor(() => expect(focusedThreadIdOf(useSplitLayoutStore.getState().layout)).toBe(THREAD_IDS.recent), PAGE_WAIT);
+        await expect(await canvas.findByRole("region", { name: "Fix flaky Playwright test" }, PAGE_WAIT)).toBeInTheDocument();
+    },
+};
+
+/** A background chat the sidebar does not list: read for its tab, which shows the status of a reply that is on its way. */
+export const TabShowsStatus: Story = {
+    loaders: [async () => seed([[THREAD_IDS.main, extraId(0)]])],
+    parameters: {
+        msw: {
+            handlers: {
+                ...handlers(),
+                lunora: lunoraHandlers(
+                    ...userFixtures(),
+                    ...shellFixtures(),
+                    ...chatFixtures(),
+                    ...perThread(),
+                    lunora(api.chat.functions.getThread, ({ threadId }) =>
+                        ownedBy(
+                            threadId === extraId(0)
+                                ? makeThread({ _id: extraId(0), status: "running", title: "Release checklist" })
+                                : (BY_ID[threadId] ?? THREADS.main),
+                        ),
+                    ),
+                ),
+            },
+        },
+    },
+    play: async ({ canvas }) => {
+        const tab = await canvas.findByRole("tab", { name: "Release checklist" }, STATE_WAIT);
+
+        await waitFor(() => expect(tab).toHaveAccessibleDescription("Streaming"), STATE_WAIT);
+    },
+};
+
+/** Two tabs with the same title tell themselves apart by the last four characters of their ids. */
+export const TitleCollision: Story = {
+    loaders: [
+        async () => {
+            seed([[THREAD_IDS.main, THREAD_IDS.older]]);
+            useSplitLayoutStore.setState({ titles: { [THREAD_IDS.older]: THREADS.main.title ?? "" } });
+        },
+    ],
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByRole("tab", { name: `${THREADS.main.title} #0001` }, PAGE_WAIT)).toBeInTheDocument();
+        await expect(canvas.getByRole("tab", { name: `${THREADS.main.title} #0004` })).toBeInTheDocument();
+    },
+};
+
+/** Closing the active tab shows its neighbour, and closing the last tab of a pane closes the pane. */
+export const ClosingTabs: Story = {
+    loaders: [async () => seed([[THREAD_IDS.main, THREAD_IDS.pinned], THREAD_IDS.recent])],
+    play: async ({ canvas }) => {
+        if (!isWide()) {
+            return;
+        }
+
+        await userEvent.click(await canvas.findByLabelText("Close tab: Plan the Q1 product launch", undefined, PAGE_WAIT));
+        await waitFor(() => expect(useSplitLayoutStore.getState().layout.panes[0]).toEqual({ active: 0, tabs: [THREAD_IDS.pinned] }), PAGE_WAIT);
+
+        await userEvent.click(await canvas.findByLabelText("Close tab: Weekly team update draft", undefined, PAGE_WAIT));
+        await waitFor(() => expect(activeThreadIds(useSplitLayoutStore.getState().layout)).toEqual([THREAD_IDS.recent]), PAGE_WAIT);
     },
 };
 

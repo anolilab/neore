@@ -1,0 +1,260 @@
+"use client";
+
+import { useLingui } from "@lingui/react/macro";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@neore/ui/components/dropdown-menu";
+import cn from "@neore/ui/utils/cn";
+import { CheckIcon, ChevronDownIcon, CrosshairIcon, PlusIcon, XIcon } from "lucide-react";
+import type { FC, KeyboardEvent, MouseEvent } from "react";
+import { useLayoutEffect, useRef } from "react";
+
+import TooltipIconButton from "@/features/chat/components/tooltip-icon-button";
+import ThreadStatusIcon from "@/features/chat/thread-list/thread-status-icon";
+
+import type { SplitPane } from "./split-layout";
+import type { TabInfo } from "./tab-info";
+import { useChatHasDraft } from "./use-chat-has-draft";
+
+interface TabProps {
+    /** False for the only tab of the only pane: closing it would close nothing. */
+    canClose: boolean;
+    id: string;
+    info: TabInfo;
+    isActive: boolean;
+    isFocused: boolean;
+    onActivate: () => void;
+    onClose: () => void;
+    onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
+    panelId: string;
+    threadId: string;
+}
+
+const Tab: FC<TabProps> = ({ canClose, id, info, isActive, isFocused, onActivate, onClose, onKeyDown, panelId, threadId }) => {
+    const { t } = useLingui();
+    const hasDraft = useChatHasDraft(threadId);
+    const ref = useRef<HTMLDivElement>(null);
+
+    // The strip scrolls sideways: the tab in use is never out of sight. Only the strip scrolls (`scrollIntoView` would also scroll
+    // the split container); a title that changes moves the tabs after it, so it runs again then.
+    useLayoutEffect(() => {
+        const tab = ref.current;
+        const strip = tab?.parentElement;
+
+        if (!isActive || !tab || !strip) {
+            return;
+        }
+
+        const { left: from, right: to } = strip.getBoundingClientRect();
+        const { left, right } = tab.getBoundingClientRect();
+
+        if (left < from) {
+            strip.scrollLeft += left - from;
+        } else if (right > to) {
+            strip.scrollLeft += right - to;
+        }
+    }, [isActive, info.title, info.suffix]);
+
+    // A middle click closes the tab, as in a browser; the press itself would otherwise start an autoscroll.
+    const closeOnMiddle = (event: MouseEvent) => {
+        if (event.button !== 1) {
+            return;
+        }
+
+        event.preventDefault();
+        onClose();
+    };
+
+    return (
+        <div
+            className={cn(
+                "group/tab relative flex h-8 min-w-[120px] max-w-[220px] shrink-0 items-center rounded-t-lg pointer-coarse:h-10",
+                isActive ? "bg-card text-foreground" : "text-muted-foreground hover:bg-muted/80 hover:text-foreground",
+                isActive && !isFocused && "text-muted-foreground",
+            )}
+            onAuxClick={closeOnMiddle}
+            onMouseDown={(event) => {
+                if (event.button === 1) {
+                    event.preventDefault();
+                }
+            }}
+            ref={ref}
+            role="presentation"
+        >
+            <button
+                aria-controls={isActive ? panelId : undefined}
+                aria-describedby={[info.status !== undefined && `${id}-status`, hasDraft && `${id}-draft`].filter(Boolean).join(" ") || undefined}
+                aria-label={info.suffix ? `${info.title} ${info.suffix}` : info.title}
+                aria-selected={isActive}
+                className="focus-visible:ring-ring flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-t-lg ps-3 pe-8 text-start text-sm font-medium focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
+                data-tab-thread-id={threadId}
+                id={id}
+                onClick={onActivate}
+                onKeyDown={onKeyDown}
+                role="tab"
+                tabIndex={isActive ? 0 : -1}
+                type="button"
+            >
+                {info.status !== undefined && (
+                    <span className="flex shrink-0 items-center" id={`${id}-status`}>
+                        <ThreadStatusIcon status={info.status} threadId={threadId} />
+                    </span>
+                )}
+                {hasDraft && <span aria-hidden="true" className="border-muted-foreground size-2 shrink-0 rounded-full border-[1.5px] border-dashed" />}
+                <span className="min-w-0 truncate">{info.title}</span>
+                {/* Outside the truncated title: the suffix is what tells two tabs apart. */}
+                {info.suffix && <span className="shrink-0 font-normal">{info.suffix}</span>}
+                {hasDraft && (
+                    <span className="sr-only" id={`${id}-draft`}>
+                        {t`Unsent draft`}
+                    </span>
+                )}
+            </button>
+            {/* Beside the tab, not inside it: a tab may not hold a control. Hidden until hover on a tab that is not active. */}
+            {canClose && (
+                <button
+                    aria-label={t`Close tab: ${info.title}`}
+                    className={cn(
+                        "hover:bg-accent focus-visible:ring-ring absolute end-1 flex size-5 items-center justify-center rounded-md focus-visible:ring-2 focus-visible:outline-none pointer-coarse:size-8",
+                        !isActive && "opacity-0 group-hover/tab:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100",
+                    )}
+                    onClick={onClose}
+                    tabIndex={-1}
+                    type="button"
+                >
+                    <XIcon aria-hidden="true" className="size-3.5" />
+                </button>
+            )}
+        </div>
+    );
+};
+
+interface PaneTabStripProps {
+    canClosePane: boolean;
+    info: Record<string, TabInfo>;
+    isFocused: boolean;
+    onActivateTab: (tab: number) => void;
+    onClosePane: () => void;
+    onCloseTab: (tab: number) => void;
+    onFocusComposer: () => void;
+    onNewChat: () => void;
+    pane: SplitPane;
+    paneKey: string;
+    /** The id of the element the pane shows its active chat in; the active tab controls it. */
+    panelId: string;
+}
+
+/**
+ * The top of a split pane: its tabs, a menu with all of them, a "+" for a new chat, and the pane's own focus and close buttons.
+ * A tab is a button that activates it; the close button beside it closes it. Arrow keys move between tabs and Enter or Space
+ * activates one (focus on a tab does not mount its chat), Delete closes it.
+ */
+const PaneTabStrip: FC<PaneTabStripProps> = ({
+    canClosePane,
+    info,
+    isFocused,
+    onActivateTab,
+    onClosePane,
+    onCloseTab,
+    onFocusComposer,
+    onNewChat,
+    pane,
+    panelId,
+    paneKey,
+}) => {
+    const { t } = useLingui();
+    const listRef = useRef<HTMLDivElement>(null);
+    const title = info[pane.tabs[pane.active] as string]?.title ?? t`Chat`;
+
+    // Arrow keys move focus between tabs (activating one would mount its chat), Delete closes the focused one.
+    const onTabKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+        const tabs = [...(listRef.current?.querySelectorAll<HTMLElement>('[role="tab"]') ?? [])];
+        const at = tabs.indexOf(event.currentTarget);
+        const isRtl = getComputedStyle(event.currentTarget).direction === "rtl";
+        const next = { ArrowLeft: isRtl ? at + 1 : at - 1, ArrowRight: isRtl ? at - 1 : at + 1, End: tabs.length - 1, Home: 0 }[event.key];
+
+        if (event.key === "Delete") {
+            event.preventDefault();
+            onCloseTab(at);
+        } else if (next !== undefined) {
+            event.preventDefault();
+            tabs[(next + tabs.length) % tabs.length]?.focus();
+        }
+    };
+
+    return (
+        <div
+            className={cn("bg-muted/60 flex h-9 shrink-0 items-end gap-0.5 ps-1 pe-2 pt-1 pointer-coarse:h-11", isFocused && "bg-muted")}
+            data-chrome=""
+            data-pane-strip=""
+        >
+            {/* The scrollbar of a strip that overflows would sit on the tabs: the strip scrolls without drawing one. */}
+            <div className="flex min-w-0 [scrollbar-width:none] items-end overflow-x-auto [&::-webkit-scrollbar]:hidden" ref={listRef}>
+                {/* Owns the tabs by id, so the close buttons can sit beside them and still be reachable by name. */}
+                <div aria-label={t`Open chats`} aria-owns={pane.tabs.map((threadId) => `${paneKey}-tab-${threadId}`).join(" ")} role="tablist" />
+                {pane.tabs.map((threadId, index) => (
+                    <Tab
+                        canClose={canClosePane || pane.tabs.length > 1}
+                        id={`${paneKey}-tab-${threadId}`}
+                        info={info[threadId] ?? { title: t`Chat` }}
+                        isActive={index === pane.active}
+                        isFocused={isFocused}
+                        key={threadId}
+                        onActivate={() => onActivateTab(index)}
+                        onClose={() => onCloseTab(index)}
+                        onKeyDown={onTabKeyDown}
+                        panelId={panelId}
+                        threadId={threadId}
+                    />
+                ))}
+            </div>
+            <div className="flex h-8 shrink-0 items-center pointer-coarse:h-10">
+                <TooltipIconButton
+                    className="transition-none pointer-coarse:size-11"
+                    onClick={onNewChat}
+                    tooltip={t`New chat: opens the new-chat view, and the chat becomes a tab once sent`}
+                >
+                    <PlusIcon aria-hidden="true" className="size-4" />
+                </TooltipIconButton>
+                <DropdownMenu>
+                    <DropdownMenuTrigger
+                        render={
+                            <TooltipIconButton className="transition-none pointer-coarse:size-11" tooltip={t`All chats in this pane`}>
+                                <ChevronDownIcon aria-hidden="true" className="size-4" />
+                            </TooltipIconButton>
+                        }
+                    />
+                    <DropdownMenuContent align="end" className="w-64 max-w-[calc(100vw-1rem)]">
+                        {pane.tabs.map((threadId, index) => {
+                            const tab = info[threadId];
+
+                            return (
+                                <DropdownMenuItem key={threadId} onClick={() => onActivateTab(index)}>
+                                    <span className="min-w-0 flex-1 truncate">{tab?.suffix ? `${tab.title} ${tab.suffix}` : (tab?.title ?? t`Chat`)}</span>
+                                    {index === pane.active && <CheckIcon aria-label={t`Current chat`} role="img" />}
+                                </DropdownMenuItem>
+                            );
+                        })}
+                    </DropdownMenuContent>
+                </DropdownMenu>
+            </div>
+            <div className="flex-1" />
+            <div className="flex h-8 shrink-0 items-center pointer-coarse:h-10">
+                <TooltipIconButton
+                    aria-pressed={isFocused}
+                    className="transition-none pointer-coarse:size-11"
+                    data-pane-focus=""
+                    onClick={onFocusComposer}
+                    tooltip={t`Focus chat: ${title}`}
+                >
+                    <CrosshairIcon aria-hidden="true" className="size-4" />
+                </TooltipIconButton>
+                {canClosePane && (
+                    <TooltipIconButton className="transition-none pointer-coarse:size-11" onClick={onClosePane} tooltip={t`Close pane: ${title}`}>
+                        <XIcon aria-hidden="true" className="size-4" />
+                    </TooltipIconButton>
+                )}
+            </div>
+        </div>
+    );
+};
+
+export default PaneTabStrip;

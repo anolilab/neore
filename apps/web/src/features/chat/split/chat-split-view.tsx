@@ -4,12 +4,11 @@ import { useLingui } from "@lingui/react/macro";
 import { isLunoraId } from "@neore/client-runtime";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@neore/ui/components/resizable";
 import cn from "@neore/ui/utils/cn";
-import { CrosshairIcon, XIcon } from "lucide-react";
+import { useNavigate } from "@tanstack/react-router";
 import type { FC } from "react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-import TooltipIconButton from "@/features/chat/components/tooltip-icon-button";
 import { ChatProvider, useChatThread } from "@/features/chat/core/context/chat-context";
 import ChatSiteHeader, { LockedChatSiteHeader } from "@/features/chat/header/chat-header";
 import { LockedChatGate } from "@/features/chat/lock/locked-chat-gate";
@@ -23,9 +22,12 @@ import { useIsDesktop } from "./desktop-layout";
 import { COMPOSER_INPUT, focusComposerWhenMounted, useComposerFocusRequest } from "./focus-composer";
 import { leaveSplitView, restoreLiveComposerFor, syncFocusedModel, watchPaneFocus } from "./pane-state";
 import { useFocusFollowsPaneSwitch } from "./pane-switch-focus";
+import PaneTabStrip from "./pane-tab-strip";
+import type { SplitAction, SplitPane } from "./split-layout";
 import { activeThreadIds, findTab, focusedThreadIdOf, MIN_PANE_PX } from "./split-layout";
 import { readSavedLayoutOrEmpty, useSplitLayoutStore } from "./split-layout-store";
-import { useChatHasDraft } from "./use-chat-has-draft";
+import type { TabInfo } from "./tab-info";
+import { TabThreadReaders, useTabInfo } from "./tab-info";
 
 /** The space between two panes: the resize handle itself, so there is no line between them. */
 const GAP_PX = 8;
@@ -52,33 +54,26 @@ const FocusModelSync: FC<{ isFocused: boolean }> = ({ isFocused }) => {
     return null;
 };
 
-/**
- * The `#abcd` that tells two panes with the same title apart, or undefined. Reads the titles itself with a selector that answers
- * a string, so a pane re-renders only when its own suffix changes, not for every title change in the layout.
- */
-const usePaneSuffix = (threadId: string, paneIds: ReadonlyArray<string>): string | undefined =>
-    useSplitLayoutStore((state) => {
-        const title = state.titles[threadId];
-        const isAmbiguous = title !== undefined && paneIds.some((id) => id !== threadId && state.titles[id] === title);
-
-        return isAmbiguous ? `#${threadId.slice(-4)}` : undefined;
-    });
-
 interface PaneProps {
     canClose: boolean;
     /** Where the focused pane's header goes; the page's header slot. */
     headerSlot: HTMLElement | null;
+    /** What each open chat's tab shows. */
+    info: Record<string, TabInfo>;
     initialMessage?: string;
     initialThread?: Parameters<typeof ChatProvider>[0]["initialThread"];
     isFocused: boolean;
     isRouteThread: boolean;
     jwtToken: string;
+    onActivateTab: (tab: number) => void;
     onClose: () => void;
+    onCloseTab: (tab: number) => void;
     onFocus: () => void;
     /** The chat does not exist (deleted elsewhere): the pane has nothing to show. */
     onMissing: () => void;
-    /** Every pane's chat, to tell which other pane has the same title. */
-    paneIds: ReadonlyArray<string>;
+    onNewChat: () => void;
+    /** The pane's tabs; the chat below is the active one. */
+    pane: SplitPane;
     /** The right-hand panel: the focused pane renders its chat's details into it, under its own gate and provider. */
     sidebarSlot: HTMLElement | null;
     threadId: string;
@@ -90,16 +85,20 @@ interface PaneProps {
  */
 const Pane: FC<PaneProps> = ({
     canClose,
+    info,
     initialMessage,
     initialThread,
     headerSlot,
     isFocused,
     isRouteThread,
     jwtToken,
+    onActivateTab,
     onClose,
+    onCloseTab,
     onFocus,
     onMissing,
-    paneIds,
+    onNewChat,
+    pane,
     sidebarSlot,
     threadId,
 }) => {
@@ -114,8 +113,7 @@ const Pane: FC<PaneProps> = ({
     // Read only once the shard is settled: before that a chat on another shard answers not-found, and the provider reads the same key.
     const { data: paneState, isError: paneReadFailed } = useThreadPaneState(threadId, { enabled: shardReady });
     const title = paneState?.title ?? t`Chat`;
-    const hasDraft = useChatHasDraft(threadId);
-    const suffix = usePaneSuffix(threadId, paneIds);
+    const panelId = `${headingId}-panel`;
     // The chat in the URL is the page's own: it is never closed from here, whatever a read says for a moment.
     // Only a read that answers null closes the pane; a failed read keeps it and says so.
     const isMissing = paneState === null && !isRouteThread;
@@ -163,7 +161,7 @@ const Pane: FC<PaneProps> = ({
 
     return (
         <section
-            aria-labelledby={headingId}
+            aria-label={info[threadId]?.suffix ? `${title} ${info[threadId]?.suffix}` : title}
             className={cn(
                 "border-border bg-card flex h-full min-w-0 flex-col overflow-hidden rounded-[14px] border outline-2 -outline-offset-2",
                 isFocused ? "outline-ring/40" : "outline-transparent",
@@ -172,36 +170,20 @@ const Pane: FC<PaneProps> = ({
             data-pane-thread-id={threadId}
             ref={paneRef}
         >
-            {/* Brighter when focused, in either theme: --muted is darker than --card in light and lighter in dark. */}
-            <header
-                className={cn(
-                    "flex h-9 shrink-0 items-center gap-1 px-3 pointer-coarse:h-11",
-                    isFocused ? "text-foreground dark:bg-muted" : "bg-muted/60 text-muted-foreground dark:bg-transparent",
-                )}
-                data-chrome=""
-            >
-                {hasDraft && <span aria-hidden="true" className="border-muted-foreground size-2 shrink-0 rounded-full border-[1.5px] border-dashed" />}
-                <h2 className="min-w-0 flex-1 truncate text-sm font-medium" id={headingId}>
-                    {title}
-                    {suffix && <span className="ml-1 font-normal">{suffix}</span>}
-                    {hasDraft && <span className="sr-only">{t`Unsent draft`}</span>}
-                </h2>
-                <TooltipIconButton
-                    aria-pressed={isFocused}
-                    className="transition-none pointer-coarse:size-11"
-                    data-pane-focus=""
-                    onClick={focusComposer}
-                    tooltip={t`Focus chat: ${title}`}
-                >
-                    <CrosshairIcon aria-hidden="true" className="size-4" />
-                </TooltipIconButton>
-                {canClose && (
-                    <TooltipIconButton className="transition-none pointer-coarse:size-11" onClick={onClose} tooltip={t`Close pane: ${title}`}>
-                        <XIcon aria-hidden="true" className="size-4" />
-                    </TooltipIconButton>
-                )}
-            </header>
-            <div className="relative min-h-0 flex-1">
+            <PaneTabStrip
+                canClosePane={canClose}
+                info={info}
+                isFocused={isFocused}
+                onActivateTab={onActivateTab}
+                onClosePane={onClose}
+                onCloseTab={onCloseTab}
+                onFocusComposer={focusComposer}
+                onNewChat={onNewChat}
+                pane={pane}
+                paneKey={headingId}
+                panelId={panelId}
+            />
+            <div aria-labelledby={`${headingId}-tab-${threadId}`} className="relative min-h-0 flex-1" id={panelId} role="tabpanel">
                 {paneReadFailed && (
                     <p className="bg-card text-destructive absolute inset-x-0 top-0 z-10 px-3 py-2 text-sm" role="alert">
                         {t`Could not load this chat's details.`}
@@ -259,7 +241,7 @@ interface ChatSplitViewProps {
     initialMessage?: string;
     initialThread?: PaneProps["initialThread"];
     jwtToken: string;
-    /** The chat in the URL. It is shown (focused, or in place of the focused pane) whenever it changes. Absent on `/chat`. */
+    /** The chat in the URL. It is shown (focused, or added as a tab of the focused pane) whenever it changes. Absent on `/chat`. */
     routeThreadId?: string;
     /** Where the right-hand panel goes; the page's panel wrapper. */
     sidebarSlot: HTMLElement | null;
@@ -273,6 +255,8 @@ const ChatSplitView: FC<ChatSplitViewProps> = ({ headerSlot = null, initialMessa
     const { t } = useLingui();
     const layout = useSplitLayoutStore((state) => state.layout);
     const dispatch = useSplitLayoutStore((state) => state.dispatch);
+    const navigate = useNavigate();
+    const tabInfo = useTabInfo();
     const isDesktop = useIsDesktop();
     const [ready, setReady] = useState(false);
     const lastRouteThreadId = useRef(routeThreadId);
@@ -358,6 +342,27 @@ const ChatSplitView: FC<ChatSplitViewProps> = ({ headerSlot = null, initialMessa
         }
     }, [dispatch, ready, routeThreadId]);
 
+    // A tab action. The address follows the focused pane's active chat, so when the focused chat is not the one the route names after
+    // the action (a tab picked, the active one closed, a pane focused), the route moves to it. A close replaces the entry: going back
+    // must not reopen the tab that was just closed.
+    const runTabAction = useCallback(
+        (action: SplitAction) => {
+            dispatch(action);
+
+            const after = focusedThreadIdOf(useSplitLayoutStore.getState().layout);
+
+            if (after !== undefined && after !== routeRef.current) {
+                void navigate({
+                    params: { threadId: after },
+                    replace: action.type === "close" || action.type === "closeTab",
+                    search: {},
+                    to: "/chat/$threadId",
+                });
+            }
+        },
+        [dispatch, navigate],
+    );
+
     const focusedThreadId = focusedThreadIdOf(layout);
     const shownIds = activeThreadIds(layout);
     // A stable key of the shown chats: a resize makes a new `layout`, and must not re-run the focus move after a close.
@@ -421,19 +426,33 @@ const ChatSplitView: FC<ChatSplitViewProps> = ({ headerSlot = null, initialMessa
         <Pane
             canClose={layout.panes.length > 1}
             headerSlot={headerSlot}
+            info={tabInfo}
             initialMessage={threadId === routeThreadId ? initialMessage : undefined}
             initialThread={threadId === routeThreadId ? initialThread : undefined}
             isFocused={index === layout.focus}
             isRouteThread={threadId === routeThreadId}
             jwtToken={jwtToken}
             key={threadId}
+            onActivateTab={(tab) => runTabAction({ pane: index, tab, type: "activateTab" })}
             onClose={() => {
                 closedPaneRef.current = { index, threadId };
-                dispatch({ index, type: "close" });
+                runTabAction({ index, type: "close" });
+            }}
+            onCloseTab={(tab) => {
+                // The last tab closes its pane, and focus then moves to a surviving pane as it does for the pane's own close.
+                if (layout.panes[index]?.tabs.length === 1 && layout.panes.length > 1) {
+                    closedPaneRef.current = { index, threadId };
+                }
+
+                runTabAction({ pane: index, tab, type: "closeTab" });
             }}
             onFocus={() => dispatch({ index, type: "focus" })}
             onMissing={() => closeThread(threadId)}
-            paneIds={shownIds}
+            onNewChat={() => {
+                dispatch({ index, type: "focus" });
+                void navigate({ search: {}, to: "/chat" });
+            }}
+            pane={layout.panes[index] as SplitPane}
             sidebarSlot={sidebarSlot}
             threadId={threadId}
         />
@@ -445,6 +464,7 @@ const ChatSplitView: FC<ChatSplitViewProps> = ({ headerSlot = null, initialMessa
         return (
             <div className="h-full min-h-0 p-2 pt-0" data-split-view="" ref={containerRef}>
                 {renderPane(focusedPane, layout.focus)}
+                <TabThreadReaders routeThreadId={routeThreadId} />
             </div>
         );
     }
@@ -471,6 +491,7 @@ const ChatSplitView: FC<ChatSplitViewProps> = ({ headerSlot = null, initialMessa
                     );
                 })}
             </ResizablePanelGroup>
+            <TabThreadReaders routeThreadId={routeThreadId} />
         </div>
     );
 };

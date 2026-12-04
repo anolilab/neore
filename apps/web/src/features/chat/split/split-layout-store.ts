@@ -9,11 +9,16 @@ import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import type { SplitAction, SplitLayout } from "./split-layout";
 import { activeThreadIds, findTab, initialSplitLayout, openThreadIds, parseSplitLayout, splitLayoutReducer } from "./split-layout";
 
+export type TabThread = { awaitingInput?: "approval" | "question"; lockedAt?: number; status?: string; title?: string };
+
 type SplitLayoutState = {
     dispatch: (action: SplitAction) => void;
     layout: SplitLayout;
     /** Each pane's header title, reported by the pane once its chat has loaded. Not saved: a reload reads them again. */
+    setTabThread: (threadId: string, thread: TabThread) => void;
     setTitle: (threadId: string, title: string) => void;
+    /** What a tab shows of a chat the sidebar does not list, read once for the tab. Not saved. */
+    tabThreads: Record<string, TabThread>;
     titles: Record<string, string>;
 };
 
@@ -65,11 +70,15 @@ export const useSplitLayoutStore = create<SplitLayoutState>()(
                     }
                 },
                 layout: initialSplitLayout(),
+                setTabThread: (threadId, thread) => {
+                    set({ tabThreads: { ...get().tabThreads, [threadId]: thread } });
+                },
                 setTitle: (threadId, title) => {
                     if (get().titles[threadId] !== title) {
                         set({ titles: { ...get().titles, [threadId]: title } });
                     }
                 },
+                tabThreads: {},
                 titles: {},
             };
         },
@@ -232,7 +241,7 @@ const openPane = async (threadId: string, type: "open" | "openBeside", after: st
 /**
  * Opens a chat as a new pane beside the focused one. `"focused"` when a pane already shows it. A chat that is only a
  * background tab moves into a new pane (`"opened"`), or, with every pane taken, is brought into view in its own pane (`"focused"`).
- * `"full"` when every pane is taken and the chat is not open (nothing changes). A plain navigation (`show`) replaces the focused pane's chat.
+ * `"full"` when every pane is taken and the chat is not open (nothing changes). A plain navigation (`show`) adds the chat as a tab of the focused pane.
  * Loads the saved layout first, so a click before the split view has mounted does not lose the panes saved earlier.
  */
 export const openThreadInSplitView = (threadId: string): Promise<PaneOpenResult> => openPane(threadId, "openBeside", undefined, () => true);
@@ -245,8 +254,7 @@ export const openThreadBesideFocusedPane = (threadId: string, afterThreadId?: st
     openPane(threadId, "openBeside", afterThreadId, isCurrent);
 
 /**
- * Shows a chat in the main view while the split view is on: focuses its pane, or puts it in place of the focused pane's active chat
- * (until the tab strip lands, a pane keeps one chat), as a route change does. A route that already names the chat does not change, so the main view needs this to move focus to it.
+ * Shows a chat in the main view while the split view is on: focuses its tab, or adds it as a tab of the focused pane, as a route change does. A route that already names the chat does not change, so the main view needs this to move focus to it.
  */
 export const showThreadInSplitView = async (threadId: string, isCurrent: () => boolean = () => true): Promise<void> => {
     await hydrateSplitLayout();

@@ -170,31 +170,6 @@ const openTab = (layout: SplitLayout, threadId: string): SplitLayout => {
 };
 
 /**
- * Plain navigation to a chat. A chat open in any pane is focused there; otherwise it takes the place of the focused pane's active tab
- * (the pane keeps one chat), or starts the layout.
- *
- * B2 (the visible tab strip) flips this to `openTab`, so navigation adds a tab. Until the strip shows and closes tabs, adding them here
- * would leave hidden ones behind.
- */
-const showChat = (layout: SplitLayout, threadId: string): SplitLayout => {
-    const existing = findTab(layout, threadId);
-
-    if (existing !== undefined) {
-        return activateTab(layout, existing.pane, existing.tab);
-    }
-
-    const pane = layout.panes[layout.focus];
-
-    if (pane === undefined) {
-        return openTab(layout, threadId);
-    }
-
-    const tabs = pane.tabs.map((id, i) => (i === pane.active ? threadId : id));
-
-    return { ...layout, panes: replacePane(layout, layout.focus, { ...pane, tabs }), sizes: moveSize(layout.sizes, activeThreadIdOf(pane), threadId) };
-};
-
-/**
  * Adds the chat as a new pane (one tab) right after `after`'s pane (or the focused one, when `after` is not open) and focuses it. A chat
  * that is a pane's active tab is only focused; one that is a background tab moves out of its pane into the new one. Past
  * `MAX_PANES` a new chat is refused, and a background tab is shown in its own pane instead.
@@ -356,7 +331,9 @@ export const splitLayoutReducer = (layout: SplitLayout, action: SplitAction): Sp
         case "focus": {
             return hasPane(layout, action.index) && layout.focus !== action.index ? { ...layout, focus: action.index } : layout;
         }
-        case "open": {
+        // A route change and an explicit open do the same: the chat joins the focused pane as a tab, or the tab that holds it is focused.
+        case "open":
+        case "show": {
             return openTab(layout, action.threadId);
         }
         case "openBeside": {
@@ -367,9 +344,6 @@ export const splitLayoutReducer = (layout: SplitLayout, action: SplitAction): Sp
         }
         case "resize": {
             return resize(layout, action.sizes);
-        }
-        case "show": {
-            return showChat(layout, action.threadId);
         }
         default: {
             return layout;

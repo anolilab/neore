@@ -9,6 +9,7 @@ import {
     openThreadBesideFocusedPane,
     openThreadInSplitView,
     readSavedLayoutOrEmpty,
+    showThreadInSplitView,
     survivingPaneAfterDelete,
     useSplitLayoutStore,
 } from "./split-layout-store";
@@ -172,6 +173,34 @@ describe("a click a later one has overtaken", () => {
 
         expect(result).toBe("superseded");
         expect(activeThreadIds(useSplitLayoutStore.getState().layout)).toEqual(["a"]);
+    });
+});
+
+describe("showThreadInSplitView (plain navigation)", () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it("adds the chat as a tab of the focused pane and keeps the one it was on", async () => {
+        vi.spyOn(useSplitLayoutStore.persist, "hasHydrated").mockReturnValue(true);
+        useSplitLayoutStore.setState({ layout: layoutOf(["a", "b"]) });
+
+        await showThreadInSplitView("c");
+
+        expect(useSplitLayoutStore.getState().layout.panes).toEqual([
+            { active: 1, tabs: ["a", "c"] },
+            { active: 0, tabs: ["b"] },
+        ]);
+    });
+
+    it("focuses the tab of a chat that is open in another pane instead of adding a second one", async () => {
+        vi.spyOn(useSplitLayoutStore.persist, "hasHydrated").mockReturnValue(true);
+        useSplitLayoutStore.setState({ layout: layoutOf(["a", "b"]) });
+
+        await showThreadInSplitView("b");
+
+        expect(useSplitLayoutStore.getState().layout.focus).toBe(1);
+        expect(useSplitLayoutStore.getState().layout.panes).toHaveLength(2);
     });
 });
 
