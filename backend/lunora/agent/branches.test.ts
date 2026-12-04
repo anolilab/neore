@@ -18,7 +18,16 @@ import type { BranchTree } from "./branch-tree";
 import { FORK_READ_BYTES, resolveLeafRow, resolveLeafRowBounded, ROW_MAX_BYTES, rowAfter, rowsBefore } from "./branch-rows";
 import { BRANCH_ROOT, buildBranchTree, compareBranchRows, continuationOrder, forkEnd, resolveActivePath } from "./branch-tree";
 import { forkEndByPaging } from "./fork-end-paged";
-import { editAssistantReplyHandler, forkPathSlice, getForkContextIds, listActivePathPage, resolveForkEnd, saveEditedSiblingHandler } from "./branches";
+import { settledMessageIdByPaging } from "./settled-scan-paged";
+import {
+    editAssistantReplyHandler,
+    forkPathSlice,
+    getForkContextIds,
+    lastSettledMessageId,
+    listActivePathPage,
+    resolveForkEnd,
+    saveEditedSiblingHandler,
+} from "./branches";
 import { addMessagesHandler, cloneMessageBatch, cloneThread, getMaxMessage } from "./messages";
 import { FORK_COPY_MAX_FILE_REFS, FORK_PATH_SLICE_MAX } from "./shared";
 
@@ -1670,4 +1679,147 @@ describe("a fork-end page of rows near the 2 MB row maximum", () => {
 
         await expect(harness.run(async (ctx: any) => await ctx.runQuery(resolveForkEnd, { threadId }))).rejects.toThrow(TOO_LONG);
     }, 60_000);
+
+    /** `settledMessageIdByPaging` with one transaction per page, as `pagedFork` runs `forkEndByPaging`. */
+    const pagedSettled = async (pageSize?: number) => {
+        const meter = measure();
+        const perQuery: number[] = [];
+
+        try {
+            const result = await settledMessageIdByPaging(
+                {
+                    runQuery: async (reference: any, args: any) => {
+                        meter.take();
+
+                        const answer = await harness.run(async (ctx: any) => await ctx.runQuery(reference, args));
+
+                        perQuery.push(meter.take());
+
+                        return answer;
+                    },
+                } as never,
+                { pageSize, threadId: threadId as never },
+            );
+
+            return { perQuery, result };
+        } finally {
+            meter.restore();
+        }
+    };
+
+    /** Turn 3's reply (`path[7]`) holds a tool call; `answered` stores its result in a row of its own after it, in the same message. */
+    const callInTurnThree = async (path: string[], answered: boolean) => {
+        await harness.run(async (ctx: any) => {
+            await ctx.db.patch("messages", path[7], {
+                message: {
+                    content: [
+                        { text: "assistant 3 ".padEnd(ROW_TEXT, "x"), type: "text" },
+                        { input: {}, toolCallId: "c1", toolName: "lookup", type: "tool-call" },
+                    ],
+                    role: "assistant",
+                },
+            });
+        });
+
+        if (answered) {
+            await harness.run(async (ctx: any) => {
+                await ctx.db.insert("messages", {
+                    message: {
+                        content: [{ output: { type: "text", value: "done".padEnd(ROW_TEXT, "y") }, toolCallId: "c1", toolName: "lookup", type: "tool-result" }],
+                        role: "tool",
+                    },
+                    order: 3,
+                    status: "success",
+                    stepOrder: 2,
+                    threadId,
+                    tool: true,
+                    userId: OWNER,
+                });
+            });
+        }
+    };
+
+    it.each([true, false])(
+        "finds the last settled message with every page under the read budget, though the path is more than a transaction may read (branched: %s)",
+        async (branched) => {
+            const path = await seedBigPath(branched);
+
+            const whole = await pagedSettled();
+
+            expect(whole.result).toBe(path.at(-1));
+            // Far fewer rows than a page of 200 fits the budget, so the scan takes several queries…
+            expect(whole.perQuery.length).toBeGreaterThan(1);
+            // …together more than one transaction may read, so the one-query scan could not have read it…
+            expect(whole.perQuery.reduce((sum, bytes) => sum + bytes, 0)).toBeGreaterThan(TRANSACTION_READ_BYTES);
+
+            // …and each stays within the budget, the rows the walk always takes past it, and the page's start row.
+            for (const bytes of whole.perQuery) {
+                expect(bytes).toBeLessThan(TRANSACTION_READ_BYTES);
+                expect(bytes).toBeLessThanOrEqual(FORK_READ_BYTES + 5 * ROW_MAX_BYTES);
+            }
+        },
+        120_000,
+    );
+
+    it.each([
+        [true, undefined],
+        [true, 5],
+        [false, 4],
+    ])(
+        "judges a message that a page boundary cuts through whole, so a call with no result ends the fork before it, answered or not (branched: %s, page: %s)",
+        async (branched, pageSize) => {
+            const path = await seedBigPath(branched);
+
+            await callInTurnThree(path, false);
+            // Turn 3's reply holds a call that never reached a result: the fork ends at the prompt before it, not after the newer replies.
+            const unanswered = await pagedSettled(pageSize);
+
+            expect(unanswered.result).toBe(path[6]);
+
+            await callInTurnThree(path, true);
+            // The result lands in the same message: it is whole again, and the newest reply is the end.
+            const answered = await pagedSettled(pageSize);
+
+            expect(answered.result).toBe(path.at(-1));
+        },
+        120_000,
+    );
+
+    it("answers as the one-query scan does where that scan fits one transaction", async () => {
+        threadId = await harness.run(async (ctx: any) => await ctx.db.insert("threads", { status: "active", title: "Small", userId: OWNER }));
+
+        const rowsIn = [
+            ["user", { content: "q1", role: "user" }, 0, 0],
+            ["assistant", { content: [{ input: {}, toolCallId: "c1", toolName: "t", type: "tool-call" }], role: "assistant" }, 0, 1],
+            ["tool", { content: [{ output: { type: "text", value: "r" }, toolCallId: "c1", toolName: "t", type: "tool-result" }], role: "tool" }, 0, 2],
+            ["user", { content: "q2", role: "user" }, 1, 0],
+            ["assistant", assistantText("a2"), 1, 1],
+            ["assistant", { content: [{ input: {}, toolCallId: "c2", toolName: "t", type: "tool-call" }], role: "assistant" }, 1, 2],
+        ] as const;
+
+        for (const [role, message, order, stepOrder] of rowsIn) {
+            await harness.run(
+                async (ctx: any) =>
+                    await ctx.db.insert("messages", {
+                        message,
+                        order,
+                        status: "success",
+                        stepOrder,
+                        threadId,
+                        tool: (role !== "user" && role !== "assistant") || stepOrder === 2,
+                        userId: OWNER,
+                    }),
+            );
+        }
+
+        const single = await harness.run(async (ctx: any) => await ctx.runQuery(lastSettledMessageId, { threadId }));
+
+        expect(single).not.toBeNull();
+
+        for (const pageSize of [undefined, 1, 2, 3]) {
+            const paged = await pagedSettled(pageSize);
+
+            expect(paged.result).toBe(single);
+        }
+    });
 });

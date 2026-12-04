@@ -60,6 +60,21 @@ vi.mock("../projects/functions", async (importOriginal) => {
     };
 });
 
+// The bounds the fork's scan for the chat's last settled message runs under, when a test narrows them (the real scan otherwise).
+const { scanBounds } = vi.hoisted(() => {
+    return { scanBounds: {} as { maxPages?: number; pageSize?: number } };
+});
+
+vi.mock("../agent/settled-scan-paged", async (importOriginal) => {
+    const original = await importOriginal<typeof import("../agent/settled-scan-paged")>();
+
+    return {
+        ...original,
+        settledMessageIdByPaging: async (...args: Parameters<typeof original.settledMessageIdByPaging>) =>
+            await original.settledMessageIdByPaging(args[0], { ...args[1], ...scanBounds }),
+    };
+});
+
 // The shard each scheduled job is named onto, seen through the real helper (`runAfterOnShard` still schedules it).
 const { runAfterOnShard } = vi.hoisted(() => {
     return { runAfterOnShard: vi.fn() };
@@ -4104,12 +4119,12 @@ describe("forkHostThread", () => {
             const [message] = await rows("messages", { threadId });
 
             registry.set(
-                "agent_branches:lastSettledMessageId",
+                "agent_branches:settledPage",
                 internalQuery
-                    .input({ threadId: v.id("threads") })
-                    .output(v.union(v.null(), v.string()))
+                    .input({ fromMessageId: v.optional(v.id("messages")), pageSize: v.optional(v.number()), threadId: v.id("threads") })
+                    .output(v.any())
                     .query(async ({ args }) => {
-                        const settled = await run(async (inner) => await inner.runQuery(agentBranches.lastSettledMessageId, { threadId: args.threadId }));
+                        const settled = await run(async (inner) => await inner.runQuery(agentBranches.settledPage, args));
 
                         // The chat moves to another branch between the settled read and the copy.
                         await run(async (ctx) => {
@@ -4308,26 +4323,17 @@ describe("forkHostThread", () => {
             ["q3", "success", 4],
             ["a3", "success", 5],
         ]);
-        // The real scan with the smallest budget: two pages of two rows end before the path does, so it has no answer.
-        registry.set(
-            "agent_branches:lastSettledMessageId",
-            internalQuery
-                .input({ threadId: v.id("threads") })
-                .output(v.union(v.null(), v.string()))
-                .query(
-                    async ({ args }) =>
-                        await run(
-                            async (inner) => await inner.runQuery(agentBranches.lastSettledMessageId, { maxPages: 1, pageSize: 2, threadId: args.threadId }),
-                        ),
-                ),
-        );
+        // The real scan with the smallest budget: a page of two rows ends before the path does, so it has no answer.
+        scanBounds.maxPages = 1;
+        scanBounds.pageSize = 2;
 
         try {
             await expect(fork(threadId, "long")).rejects.toThrow("too long to fork");
             expect(await rows("acpSessions")).toHaveLength(1);
             expect(await rows("threads", { createdBy: ownerId })).toHaveLength(1);
         } finally {
-            registerModule(registry, "agent_branches", agentBranches);
+            delete scanBounds.maxPages;
+            delete scanBounds.pageSize;
         }
     });
 
