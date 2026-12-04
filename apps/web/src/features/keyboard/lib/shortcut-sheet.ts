@@ -28,6 +28,11 @@ export const SHORTCUT_ENTRIES: ReadonlyArray<ShortcutEntry> = [
     { action: "copyLastCodeBlock", group: "chat", id: "copyLastCodeBlock" },
     { action: "archiveThread", group: "chat", id: "archiveThread" },
     { action: "deleteThread", group: "chat", id: "deleteThread" },
+    // Fixed (`features/chat/split/tab-shortcuts.ts`): the literal Control key with Alt, which no browser takes for its own tabs.
+    { fixed: "control+alt+arrowright", group: "chat", id: "nextTab" },
+    { fixed: "control+alt+arrowleft", group: "chat", id: "previousTab" },
+    { fixed: "control+alt+w", group: "chat", id: "closeTab" },
+    { fixed: "control+alt+1", group: "chat", id: "goToTab" },
     { action: "audioRecord", group: "composer", id: "audioRecord" },
     { action: "increaseEffort", group: "composer", id: "increaseEffort" },
     { action: "decreaseEffort", group: "composer", id: "decreaseEffort" },
