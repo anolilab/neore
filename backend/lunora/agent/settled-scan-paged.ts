@@ -21,6 +21,9 @@ export const settledMessageIdByPaging = async (
     const scan = newSettledScan();
     const ceilingRows = (args.maxPages ?? SETTLED_SCAN_MAX_PAGES) * (args.pageSize ?? SETTLED_SCAN_PAGE);
     let from: Id<"messages"> | undefined;
+    // The steps taken so far by a descent to the path's newest row that ran out of its byte budget (`settledPage`'s `descending`):
+    // such a page holds no rows, and the next one continues the descent. The step ceiling counts across them, so they end.
+    let descentSteps: number | undefined;
     let read = 0;
 
     do {
@@ -34,9 +37,9 @@ export const settledMessageIdByPaging = async (
             return null;
         }
 
-        const page: { next: Id<"messages"> | null; read: number; rows: SettledRow[]; tooLong: boolean } = await context.runQuery(
+        const page: { descending?: number; next: Id<"messages"> | null; read: number; rows: SettledRow[]; tooLong: boolean } = await context.runQuery(
             internal.agent.branches.settledPage,
-            { fromMessageId: from, pageSize: args.pageSize, threadId: args.threadId },
+            { descentSteps, fromMessageId: from, pageSize: args.pageSize, threadId: args.threadId },
         );
 
         // A path too long to find the leaf of is as unknown as one too long to scan.
@@ -48,9 +51,16 @@ export const settledMessageIdByPaging = async (
             return null;
         }
 
-        read += page.read;
-        scanSettledPage(scan, page.rows, page.next !== null);
+        descentSteps = page.descending;
         from = page.next ?? undefined;
+
+        // Still looking for the newest row: nothing to scan yet.
+        if (descentSteps !== undefined) {
+            continue;
+        }
+
+        read += page.read;
+        scanSettledPage(scan, page.rows, from !== undefined);
     } while (from !== undefined);
 
     return scan.settledId;

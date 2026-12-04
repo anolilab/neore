@@ -16,7 +16,7 @@ import { BRANCH_ROOT, buildBranchTree, compareBranchRows, resolveActivePath } fr
  * one batched range read per straight run) and `by_threadId_parentMessageId`
  * (explicit children) — so its cost scales with what it returns, not with the
  * thread. `loadBranchTree` reads every row instead, and is only for a stored
- * leaf that no longer exists (a copy uses `resolveLeafRowBounded`).
+ * leaf that no longer exists (a copy uses `descendLeafMetered`).
  */
 
 type Row = Doc<"messages">;
@@ -30,7 +30,8 @@ export const ROW_MAX_BYTES = MAX_LENGTH.document;
 /**
  * The most stored bytes one fork-end query reads (`forkEndPage`, `resolveForkEnd`): 16 MiB, half of the 32 MiB a transaction may read.
  * The other half is the headroom for what a bounded read cannot count first: the last batch and the row that ends a page (each at most
- * {@link ROW_MAX_BYTES}), and the leaf descent the first page starts with. Rows hold up to 2 MB, so 200 of them (a page by rows alone)
+ * {@link ROW_MAX_BYTES}), and the last step of the leaf descent the first page starts with (about six rows, `descendLeafMetered`; the
+ * descent is charged to the same meter and ends its read at the budget). Rows hold up to 2 MB, so 200 of them (a page by rows alone)
  * can read 400 MB; this is what stops a page early.
  */
 export const FORK_READ_BYTES = 16 * 1024 * 1024;
@@ -188,7 +189,7 @@ export const getThreadRow = async (context: Reader, threadId: Id<"threads">, id:
  * the parent is implicit — including a dangling or forward id, which
  * `buildBranchTree` ignores the same way.
  */
-const explicitParentOf = async (context: Reader, threadId: Id<"threads">, row: Row): Promise<Row | null | undefined> => {
+const explicitParentOf = async (context: Reader, threadId: Id<"threads">, row: Row, meter?: ByteMeter): Promise<Row | null | undefined> => {
     const id = row.parentMessageId;
 
     if (!id) {
@@ -200,6 +201,9 @@ const explicitParentOf = async (context: Reader, threadId: Id<"threads">, row: R
     }
 
     const parent = await getThreadRow(context, threadId, id);
+
+    // The parent row was read whether or not it counts as one: a meter charges what the read returned.
+    charge(meter, parent ? [parent] : []);
 
     return parent && isBefore(parent, row) ? parent : undefined;
 };
@@ -283,16 +287,23 @@ export const isPathTooLong = (error: unknown): boolean => error instanceof Lunor
  * The latest child of `parent` (the top level for `null`) — what `childrenOf(...).at(-1)` returns — read as the one explicit child
  * with the highest storage position plus the implicit next row, never all the siblings.
  */
-const latestChildOf = async (context: Reader, threadId: Id<"threads">, parent: Row | null): Promise<Row | null> => {
+const latestChildOf = async (context: Reader, threadId: Id<"threads">, parent: Row | null, meter?: ByteMeter): Promise<Row | null> => {
     const { page } = (await context.db.messages.findMany({
         limit: LATEST_CHILD_CANDIDATES,
         orderBy: [...STORAGE_ORDER_DESC],
         // A child never sits before its parent, so the range read leaves out the rows `childrenOf` would drop afterwards.
         where: parent ? { order: { gte: parent.order }, parentMessageId: parent._id, threadId } : { parentMessageId: BRANCH_ROOT, threadId },
     })) as { page: Row[] };
+
+    charge(meter, page);
+
     const explicit = parent ? page.find((row) => isBefore(parent, row)) : page[0];
     const next = await rowAfter(context, threadId, parent);
-    const implicit = next && next._id !== explicit?._id && (await explicitParentOf(context, threadId, next)) === undefined ? next : undefined;
+
+    // A row the candidates read is not charged again as the next row.
+    charge(meter, next && page.every((row) => row._id !== next._id) ? [next] : []);
+
+    const implicit = next && next._id !== explicit?._id && (await explicitParentOf(context, threadId, next, meter)) === undefined ? next : undefined;
 
     return (
         [explicit, implicit]
@@ -317,13 +328,43 @@ export const resolveLeafRowBounded = async (
 ): Promise<Row | null> => {
     // A stored leaf is descended from by the same bounded step as the walk from the top: `descendFrom` would read every sibling reply
     // under each row on the way down. A gone leaf starts from the top of the thread.
-    let current: Row | null = await getThreadRow(context, threadId, storedLeafId);
+    const found = await descendLeafMetered(context, threadId, await getThreadRow(context, threadId, storedLeafId), { maxSteps });
 
-    for (let steps = 0; ; steps += 1) {
-        const next: Row | null = await latestChildOf(context, threadId, current);
+    // No meter, so the descent always ends at the leaf.
+    return "leaf" in found ? found.leaf : null;
+};
+
+/** Where a metered descent ended: at the leaf, or at `resume`, the row the next read continues from, `steps` steps in. */
+export type LeafDescent = { leaf: Row | null } | { resume: Row; steps: number };
+
+/**
+ * The descent of `resolveLeafRowBounded` from `from` (the thread's top for `null`), read within a byte budget as well as the step
+ * ceiling. A step reads a few rows (the explicit-child candidates, `rowAfter`, a parent check), at most about six, and each is charged to
+ * `meter`; the budget is checked between steps, so a read never starts a step once it is spent, and the descent returns `resume`, the row
+ * it stopped at, with the steps taken. A further read continues from there (`steps` carried over, so `maxSteps` stays a total across
+ * reads) and finds the same leaf: no row is skipped, since a step only moves to a row it has fully read. Without a `meter` the descent
+ * always ends at the leaf. The caller charges `from`, which it read.
+ */
+export const descendLeafMetered = async (
+    context: Reader,
+    threadId: Id<"threads">,
+    from: Row | null,
+    options: { maxSteps?: number; meter?: ByteMeter; steps?: number },
+): Promise<LeafDescent> => {
+    const { maxSteps = LEAF_DESCENT_MAX_STEPS, meter } = options;
+    let current = from;
+    let steps = options.steps ?? 0;
+
+    for (;;) {
+        // The budget is spent: hand the row over for the next read. A descent from the top (`null`) has read nothing yet and goes on.
+        if (current !== null && meter !== undefined && meter.used >= meter.limit) {
+            return { resume: current, steps };
+        }
+
+        const next: Row | null = await latestChildOf(context, threadId, current, meter);
 
         if (!next) {
-            return current;
+            return { leaf: current };
         }
 
         if (steps >= maxSteps) {
@@ -331,6 +372,7 @@ export const resolveLeafRowBounded = async (
         }
 
         current = next;
+        steps += 1;
     }
 };
 
