@@ -1,11 +1,21 @@
-import { LunoraError } from "lunorash/server";
 import { describe, expect, it, vi } from "vitest";
 
 import type { MemoryVectorScopeCheckResult } from "./vector-scope-check";
 import { createMemoryVectorScopeCheckHandler } from "./vector-scope-check-http";
 
 const TOKEN = "admin-token-for-tests";
-const RESULT: MemoryVectorScopeCheckResult = { done: true, filteredHits: 3, keyless: 0, memoryVectors: 2, probeFound: true, probeRemoved: true };
+const RESULT: MemoryVectorScopeCheckResult = {
+    backfilledFound: true,
+    counted: true,
+    done: true,
+    erasing: false,
+    filteredHits: 3,
+    keyless: 0,
+    memoryVectors: 2,
+    otherScopeExcluded: true,
+    probeFound: true,
+    probeRemoved: true,
+};
 
 const handlerWith = (
     options: { environment?: string; known?: boolean; run?: () => Promise<MemoryVectorScopeCheckResult>; token?: string; underLimit?: boolean } = {},
@@ -126,10 +136,10 @@ describe("POST /admin/memory-vector-scope-check", () => {
         expect(run).not.toHaveBeenCalled();
     });
 
-    it("answers 409 when the account is being erased, and 500 with no detail for any other failure", async () => {
+    it("answers 409 when the account is being erased", async () => {
         const { handler } = handlerWith({
             run: async () => {
-                throw new LunoraError("CONFLICT", "The account is being erased");
+                return { ...RESULT, erasing: true };
             },
         });
         const response = await handler(post(`Bearer ${TOKEN}`, { userId: "u1" }));

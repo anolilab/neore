@@ -11,7 +11,7 @@
  *
  * The answer and the log carry counts and flags only, never a memory's text.
  */
-import { LunoraError, v } from "lunorash/server";
+import { v } from "lunorash/server";
 
 import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
@@ -41,24 +41,66 @@ export const PROBE_RETRY_MS = 2000;
 const PROBE_SCOPE = "u";
 
 export interface MemoryVectorScopeCheckResult {
+    /** One of the user's own backfilled vectors came back through a filter on its own key; `null` when none is keyed. */
+    backfilledFound: boolean | null;
+    /** Every memory was read for the counts below; false when the account holds more than one check reads. */
+    counted: boolean;
     done: boolean;
+    /** The account is being erased: nothing ran, every other field is its zero. */
+    erasing: boolean;
     filteredHits: number;
     keyless: number;
-    /** The user's memories with a vector: a pass over none proves only the probe. */
+    /** The user's memories with a vector: a pass over none proves only the probes. */
     memoryVectors: number;
+    /** The probe of another scope, indexed beside it, did not: the filter excludes, it does not only pass through. */
+    otherScopeExcluded: boolean;
+    /** The probe of the user's own scope came back through the filter. */
     probeFound: boolean;
-    /** The probe vector was removed again; a check that could not remove it does not pass. */
+    /** Both probe vectors were removed again; a check that could not remove them does not pass. */
     probeRemoved: boolean;
 }
 
 const vCheckResult = v.object({
+    backfilledFound: v.union(v.boolean(), v.null()),
+    counted: v.boolean(),
     done: v.boolean(),
+    erasing: v.boolean(),
     filteredHits: v.number(),
     keyless: v.number(),
     memoryVectors: v.number(),
+    otherScopeExcluded: v.boolean(),
     probeFound: v.boolean(),
     probeRemoved: v.boolean(),
 });
+
+/** The scope of the second probe: a bot id no bot has, so no chat ever reads it. */
+const OTHER_PROBE_SCOPE = "b:memory-scope-check";
+
+/** One of the user's vectors the walk keyed, with its stored vector, for a filtered query on its own key; `null` when none is. */
+export const sampleKeyedVector = internalQuery
+    .input({ userId: v.string() })
+    .output(v.union(v.null(), v.object({ key: v.string(), vector: v.array(v.number()), vectorId: v.string() })))
+    .query(async ({ args, ctx }) => {
+        const page = await ctx.db
+            .query("memories")
+            .withIndex("by_userId_type", (q) => q.eq("userId", args.userId))
+            .take(KEYLESS_PAGE);
+
+        for (const memory of page) {
+            if (!memory.embeddingId || memory.supersededBy) {
+                continue;
+            }
+
+            const row = await readMemoryVectorRow(ctx.db, memory.embeddingId);
+            const key = row?.memory_scope;
+
+            if (row && key && scopeKeyToSet(memory, row) === null) {
+                return { key, vector: row.vector, vectorId: row._id as string };
+            }
+        }
+
+        return null;
+    });
 
 /** The account a check names, by its id or its address; `null` when none has it. The route refuses an unknown one. */
 export const findCheckUser = internalQuery
@@ -168,10 +210,10 @@ const runWalk = async (ctx: ActionCtx, userId: string): Promise<boolean> => {
 };
 
 /**
- * Memories of the user whose vector the walk would still change, and those with a vector at all. Throws when there are more
- * memories than the bounded read covers.
+ * Memories of the user whose vector the walk would still change, and those with a vector at all, over at most
+ * `KEYLESS_MAX_PAGES` pages: `counted` false when the account holds more, and the check does not pass then.
  */
-const countKeyless = async (ctx: ActionCtx, userId: string): Promise<{ keyless: number; memoryVectors: number }> => {
+const countKeyless = async (ctx: ActionCtx, userId: string): Promise<{ counted: boolean; keyless: number; memoryVectors: number }> => {
     let keyless = 0;
     let memoryVectors = 0;
     let cursor: string | undefined;
@@ -183,82 +225,108 @@ const countKeyless = async (ctx: ActionCtx, userId: string): Promise<{ keyless: 
         memoryVectors += result.vectors;
 
         if (result.next === null) {
-            return { keyless, memoryVectors };
+            return { counted: true, keyless, memoryVectors };
         }
 
         cursor = result.next;
     }
 
-    throw new Error("The user has more memories than the check reads");
+    return { counted: false, keyless, memoryVectors };
 };
 
-/** Writes the probe, queries it through the scope filter and removes it; the probe is removed even when a step throws. */
+/** A probe vector: a memory vector alone, with no memory row (retrieval maps a hit to a memory by its `embeddingId`). */
+const probeVector = (scope: string, userId: string) => {
+    // Explicit `undefined`s: the generated reference renders optional keys as required.
+    return {
+        memory_scope: scope,
+        messageId: undefined,
+        model: MEMORY_EMBEDDING_MODEL_NAME,
+        table: "memories",
+        threadId: undefined,
+        userId,
+        vector: PROBE_VECTOR,
+    };
+};
+
+const filteredIds = async (ctx: ActionCtx, userId: string, vector: number[], scope: string): Promise<string[]> => {
+    const hits = await searchVectors(ctx, vector, {
+        dimension: 1024,
+        // Wide enough that a vector tied with its exact duplicates (the same text saved twice) is still among the hits.
+        limit: 50,
+        metadataFilter: { memory_scope: { $in: [scope] } },
+        model: MEMORY_EMBEDDING_MODEL_NAME,
+        searchAllMessagesForUserId: userId,
+        table: "memories",
+    });
+
+    return hits.map((hit) => hit._id as string);
+};
+
+/**
+ * Writes two probes with the same vector, one of the user's own scope and one of another, waits until each comes back through
+ * a filter on its own key (so both are indexed), and then reads whether the user's own filter left the other one out. Both are
+ * removed in a `finally`, whatever failed; the answer is built only after that, so `probeRemoved` is what happened.
+ */
 const probe = async (
     ctx: ActionCtx,
     userId: string,
     sleep: (milliseconds: number) => Promise<void>,
-): Promise<{ filteredHits: number; probeFound: boolean; probeRemoved: boolean }> => {
-    let vectorId: string | undefined;
+): Promise<{ filteredHits: number; otherScopeExcluded: boolean; probeFound: boolean; probeRemoved: boolean }> => {
+    let ids: string[] = [];
     let probeRemoved = true;
+    let found = { filteredHits: 0, otherScopeExcluded: false, probeFound: false };
 
-    // The probe is a memory vector alone, with no memory row: retrieval maps a hit to a memory by its `embeddingId`, so no chat,
-    // extraction or reflection ever sees it, and removing it touches no digest.
     try {
-        const [embeddingId] = await ctx.runMutation(internal.agent.vector.insertBatch, {
+        ids = (await ctx.runMutation(internal.agent.vector.insertBatch, {
             vectorDimension: 1024,
-            // Explicit `undefined`s: the generated reference renders optional keys as required.
-            vectors: [
-                {
-                    memory_scope: PROBE_SCOPE,
-                    messageId: undefined,
-                    model: MEMORY_EMBEDDING_MODEL_NAME,
-                    table: "memories",
-                    threadId: undefined,
-                    userId,
-                    vector: PROBE_VECTOR,
-                },
-            ],
-        });
+            vectors: [probeVector(PROBE_SCOPE, userId), probeVector(OTHER_PROBE_SCOPE, userId)],
+        })) as string[];
 
-        vectorId = embeddingId as string | undefined;
+        const [own, other] = ids;
 
-        if (vectorId === undefined) {
-            throw new Error("The probe vector was not stored");
+        if (own === undefined || other === undefined) {
+            throw new Error("The probe vectors were not stored");
         }
-
-        let filteredHits = 0;
 
         for (let attempt = 0; attempt < PROBE_TRIES; attempt += 1) {
             if (attempt > 0) {
                 await sleep(PROBE_RETRY_MS);
             }
 
-            const hits = await searchVectors(ctx, PROBE_VECTOR, {
-                dimension: 1024,
-                limit: 5,
-                metadataFilter: { memory_scope: { $in: [PROBE_SCOPE] } },
-                model: MEMORY_EMBEDDING_MODEL_NAME,
-                searchAllMessagesForUserId: userId,
-                table: "memories",
-            });
+            const ownHits = await filteredIds(ctx, userId, PROBE_VECTOR, PROBE_SCOPE);
+            const otherHits = await filteredIds(ctx, userId, PROBE_VECTOR, OTHER_PROBE_SCOPE);
+            const otherIndexed = otherHits.includes(other);
 
-            filteredHits = hits.length;
+            found = { filteredHits: ownHits.length, otherScopeExcluded: otherIndexed && !ownHits.includes(other), probeFound: ownHits.includes(own) };
 
-            if (hits.some((hit) => hit._id === vectorId)) {
-                return { filteredHits, probeFound: true, probeRemoved };
+            if (found.probeFound && otherIndexed) {
+                break;
             }
         }
-
-        return { filteredHits, probeFound: false, probeRemoved };
     } finally {
-        if (vectorId !== undefined) {
-            await ctx.runMutation(internal.agent.vector.deleteBatch, { ids: [vectorId as Id<"embeddings_1024">] }).catch((error: unknown) => {
+        if (ids.length > 0) {
+            await ctx.runMutation(internal.agent.vector.deleteBatch, { ids: ids as Id<"embeddings_1024">[] }).catch((error: unknown) => {
                 // A failed removal is part of the answer: the check does not pass then.
                 probeRemoved = false;
                 console.error("[memory/vector-scope-check] Probe vector cleanup failed:", error);
             });
         }
     }
+
+    return { ...found, probeRemoved };
+};
+
+/** Whether one of the user's backfilled vectors comes back through a filter on its own key; `null` when none is keyed. */
+const findBackfilled = async (ctx: ActionCtx, userId: string): Promise<boolean | null> => {
+    const sample = await ctx.runQuery(internal.memory.vector_scope_check.sampleKeyedVector, { userId });
+
+    if (sample === null) {
+        return null;
+    }
+
+    const hits = await filteredIds(ctx, userId, sample.vector, sample.key);
+
+    return hits.includes(sample.vectorId);
 };
 
 /** The whole check, on the user's shard. Exported for the tests; the route reaches it through {@link runMemoryVectorScopeCheck}. */
@@ -267,14 +335,27 @@ export const checkMemoryVectorScope = async (
     userId: string,
     options: MemoryVectorScopeCheckOptions = {},
 ): Promise<MemoryVectorScopeCheckResult> => {
+    // Answered as a field, not thrown: an error's code does not survive the call to the user's shard.
     if (await ctx.runQuery(internal.memory.vector_scope_check.isCheckBlocked, { userId })) {
-        throw new LunoraError("CONFLICT", "The account is being erased");
+        return {
+            backfilledFound: null,
+            counted: false,
+            done: false,
+            erasing: true,
+            filteredHits: 0,
+            keyless: 0,
+            memoryVectors: 0,
+            otherScopeExcluded: false,
+            probeFound: false,
+            probeRemoved: true,
+        };
     }
 
     const done = await runWalk(ctx, userId);
-    const { keyless, memoryVectors } = await countKeyless(ctx, userId);
-    const { filteredHits, probeFound, probeRemoved } = await probe(ctx, userId, options.sleep ?? pause);
-    const result = { done, filteredHits, keyless, memoryVectors, probeFound, probeRemoved };
+    const { counted, keyless, memoryVectors } = await countKeyless(ctx, userId);
+    const backfilledFound = await findBackfilled(ctx, userId);
+    const probed = await probe(ctx, userId, options.sleep ?? pause);
+    const result = { backfilledFound, counted, done, erasing: false, keyless, memoryVectors, ...probed };
 
     ctx.log.event("memory.vector_scope_check", result);
 

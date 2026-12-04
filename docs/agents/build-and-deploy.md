@@ -178,14 +178,18 @@ Write`; without them the deploy fails, hence the switch.
          -d '{"email":"<the address of a staging account with memories>"}'
     ```
 
-    **Pass:** `done` true, `keyless` 0, `memoryVectors` above 0 and `probeFound` true, with `filteredHits` at least 2 (the
-    probe and one of the account's own). `done: false` is a walk that 200 steps did not finish (call again: it resumes).
-    `keyless` above 0 is a vector the walk cannot key; `probeRemoved: false` is a probe vector it could not remove (it holds no memory, so no chat sees it; a pass needs it true). An account being erased answers 409. `probeFound: false` after 6 tries means the `memory_scope` metadata
-    index is missing or does not serve the filter, or the after-commit upsert failed or lagged. The body names the account by
-    `email` or `userId`; one no account has answers 404 `USER_NOT_FOUND`, so a pass is never for nobody. `memoryVectors` 0
-    proves only the probe: use an account with memories. The e2e seed account (`e2e-test@neore.test`) exists on staging
-    only if someone signed it up with an invitation (`/e2e/invitations` answers 404 there), so the owner's own staging
-    account is the usual choice.
+    **Pass:** `done` and `counted` true, `keyless` 0, `memoryVectors` above 0, `probeFound`, `otherScopeExcluded`,
+    `backfilledFound` and `probeRemoved` true. Two probe vectors share one fixed vector (no memory row, so no chat ever sees
+    them): one of the account's own scope, one of a bot id no bot has. `probeFound` is the own probe through the own filter;
+    `otherScopeExcluded` is the other probe, indexed (it comes back through its own key), left out of the own filter, so a
+    filter the index ignores fails. `backfilledFound` is one of the account's walked vectors back through a filter on its own
+    key (`null` with none keyed): the backfill reached the index, not only the rows. `done: false` is a walk that 200 steps
+    did not finish (call again: it resumes); `counted: false` is an account past 6,400 memories, more than one check reads.
+    `keyless` above 0 is a vector the walk cannot key. `probeRemoved: false` is a probe it could not remove. A `probeFound` or
+    `otherScopeExcluded` false after 6 tries means the `memory_scope` index is missing or ignored, or an upsert lagged or
+    failed. The body names the account by `email` or `userId`; one no account has answers 404 `USER_NOT_FOUND`, an account
+    being erased 409. The e2e seed account (`e2e-test@neore.test`) exists on staging only if someone signed it up with an
+    invitation (`/e2e/invitations` answers 404 there), so the owner's own staging account is the usual choice.
 - **A Worker that passes the size cap can still fail Cloudflare's startup check** ("Script startup
   exceeded CPU time limit", error 10021): the module-level code of the whole bundle may take 1 s of
   CPU, and it is checked at upload, so it first shows on a deploy. `cd backend && pnpm exec wrangler

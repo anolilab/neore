@@ -4,7 +4,8 @@
  * calls it, since there is no wrangler and no Cloudflare login to run the check another way.
  *
  *     { "email": "<the account's address>" }  or  { "userId": "<its id>" }
- *     → { "done": true, "keyless": 0, "memoryVectors": 12, "filteredHits": 13, "probeFound": true }
+ *     → { "done": true, "counted": true, "keyless": 0, "memoryVectors": 12, "filteredHits": 5, "probeFound": true,
+ *         "otherScopeExcluded": true, "backfilledFound": true, "probeRemoved": true, "erasing": false }
  *
  * An address or id no account has answers 404 (`USER_NOT_FOUND`), so a pass is never for nobody.
  *
@@ -13,7 +14,6 @@
  * An unset `ENVIRONMENT` reads as `""` and is refused too. The answer and the log carry counts only, never a memory's text.
  */
 import type { HttpActionCtx } from "lunorash/server";
-import { LunoraError } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
 import type { AdminBearerDependencies } from "../auth/admin-bearer";
@@ -97,12 +97,12 @@ export const createMemoryVectorScopeCheckHandler =
                 return Response.json({ code: "USER_NOT_FOUND", error: "No account has that address or id" }, { headers: NO_STORE, status: 404 });
             }
 
-            return Response.json(await dependencies.run(userId), { headers: NO_STORE });
-        } catch (error) {
-            if (error instanceof LunoraError && error.code === "CONFLICT") {
-                return Response.json({ code: "CONFLICT", error: "The account is being erased" }, { headers: NO_STORE, status: 409 });
-            }
+            const result = await dependencies.run(userId);
 
+            return result.erasing
+                ? Response.json({ code: "CONFLICT", error: "The account is being erased" }, { headers: NO_STORE, status: 409 })
+                : Response.json(result, { headers: NO_STORE });
+        } catch (error) {
             console.error("[memory/vector-scope-check] The check failed:", error);
 
             return Response.json({ code: "CHECK_FAILED", error: "The check failed; see the Worker's logs" }, { headers: NO_STORE, status: 500 });

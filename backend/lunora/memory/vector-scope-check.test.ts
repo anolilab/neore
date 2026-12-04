@@ -6,6 +6,7 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { registerModule, registeredApi } from "../../test/registered-api";
+import { internal } from "../_generated/internal";
 import { runInShard } from "../lib/shard-context";
 import schema from "../schema";
 import { checkMemoryVectorScope, countKeylessMemoryVectors, PROBE_RETRY_MS, PROBE_TRIES } from "./vector-scope-check";
@@ -74,7 +75,7 @@ interface Query {
 const dot = (a: number[], b: number[]): number => a.reduce((sum, value, index) => sum + value * (b[index] ?? 0), 0);
 
 /** Vectorize over the harness's vector rows: a row matches when every filter key equals, or is `$in`, its column; the best score first. */
-const fakeVectors = (ctx: any, options: { blindFor?: number; throws?: boolean } = {}) => {
+const fakeVectors = (ctx: any, options: { blindFor?: number; ignoresScope?: boolean; throws?: boolean } = {}) => {
     const queries: Query[] = [];
     let blind = options.blindFor ?? 0;
 
@@ -97,10 +98,12 @@ const fakeVectors = (ctx: any, options: { blindFor?: number; throws?: boolean } 
                 const rows = await ctx.db.query("embeddings_1024").collect();
                 const matches = rows
                     .filter((row: Record<string, unknown>) =>
-                        Object.entries(input.filter).every(([key, wanted]) =>
-                            typeof wanted === "object" && wanted !== null && "$in" in wanted
-                                ? (wanted as { $in: unknown[] }).$in.includes(row[key])
-                                : row[key] === wanted,
+                        Object.entries(input.filter).every(
+                            ([key, wanted]) =>
+                                (options.ignoresScope === true && key === "memory_scope") ||
+                                (typeof wanted === "object" && wanted !== null && "$in" in wanted
+                                    ? (wanted as { $in: unknown[] }).$in.includes(row[key])
+                                    : row[key] === wanted),
                         ),
                     )
                     .map((row: { _id: string; vector: number[] }) => {
@@ -116,7 +119,7 @@ const fakeVectors = (ctx: any, options: { blindFor?: number; throws?: boolean } 
 };
 
 /** The check on OWNER's shard, then what is left in the tables (read in the same run, so a thrown check cannot roll the read back). */
-const checked = async (options: { blindFor?: number; seed?: (ctx: any) => Promise<void>; throws?: boolean } = {}) => {
+const checked = async (options: { blindFor?: number; ignoresScope?: boolean; seed?: (ctx: any) => Promise<void>; throws?: boolean } = {}) => {
     const sleep = vi.fn(async (_milliseconds: number) => undefined);
 
     const outcome = await run(async (ctx) => {
@@ -159,13 +162,28 @@ describe("the memory scope check", () => {
             },
         });
 
-        expect(result).toStrictEqual({ done: true, filteredHits: 5, keyless: 0, memoryVectors: 40, probeFound: true, probeRemoved: true });
+        expect(result).toStrictEqual({
+            backfilledFound: true,
+            counted: true,
+            done: true,
+            erasing: false,
+            filteredHits: 41,
+            keyless: 0,
+            memoryVectors: 40,
+            otherScopeExcluded: true,
+            probeFound: true,
+            probeRemoved: true,
+        });
         expect(sleep).not.toHaveBeenCalled();
 
-        // The query is the user's own, filtered on the key, top 5, with the probe's fixed vector.
-        expect(queries).toHaveLength(1);
-        expect(queries[0]?.topK).toBe(5);
-        expect(queries[0]?.filter).toStrictEqual({ memory_scope: { $in: ["u"] }, model_table_userId: `${MODEL}|memories|${OWNER}` });
+        // Three queries, each filtered on one key and the user's own: a backfilled vector on its own key, then the user's probe
+        // and the other probe, each through its own.
+        expect(queries.map((query) => query.filter)).toStrictEqual([
+            { memory_scope: { $in: ["u"] }, model_table_userId: `${MODEL}|memories|${OWNER}` },
+            { memory_scope: { $in: ["u"] }, model_table_userId: `${MODEL}|memories|${OWNER}` },
+            { memory_scope: { $in: ["b:memory-scope-check"] }, model_table_userId: `${MODEL}|memories|${OWNER}` },
+        ]);
+        expect(queries.every((query) => query.topK === 50)).toBe(true);
 
         // The probe is gone, memory and vector; everything else is as it was.
         // The probe is a vector alone: no memory row was written, so none of the user's is added or removed.
@@ -174,19 +192,58 @@ describe("the memory scope check", () => {
     });
 
     it("tries again while the index has not caught up, and says so when it never does", async () => {
-        const lagging = await checked({ blindFor: 2 });
+        // Two tries blind (two queries each), found on the third.
+        const lagging = await checked({ blindFor: 4 });
 
-        expect(lagging.result).toStrictEqual({ done: true, filteredHits: 1, keyless: 0, memoryVectors: 0, probeFound: true, probeRemoved: true });
+        expect(lagging.result).toMatchObject({
+            backfilledFound: null,
+            filteredHits: 1,
+            memoryVectors: 0,
+            otherScopeExcluded: true,
+            probeFound: true,
+            probeRemoved: true,
+        });
         expect(lagging.sleep).toHaveBeenCalledTimes(2);
         expect(lagging.sleep).toHaveBeenCalledWith(PROBE_RETRY_MS);
 
         const blind = await checked({ blindFor: 100 });
 
-        expect(blind.result).toStrictEqual({ done: true, filteredHits: 0, keyless: 0, memoryVectors: 0, probeFound: false, probeRemoved: true });
-        expect(blind.queries).toHaveLength(PROBE_TRIES);
+        expect(blind.result).toMatchObject({ filteredHits: 0, otherScopeExcluded: false, probeFound: false, probeRemoved: true });
+        // Two queries a try: the user's own probe through its filter, and the other probe through its own.
+        expect(blind.queries).toHaveLength(PROBE_TRIES * 2);
         expect(blind.sleep).toHaveBeenCalledTimes(PROBE_TRIES - 1);
         expect(blind.memories).toHaveLength(0);
         expect(blind.vectors).toHaveLength(0);
+    });
+
+    it("does not pass when the index ignores the scope filter: the other scope's probe comes back too", async () => {
+        const { result } = await checked({ ignoresScope: true });
+
+        expect(result).toMatchObject({ otherScopeExcluded: false, probeFound: true });
+    });
+
+    it("says the probes stayed when removing them failed, and the check does not pass", async () => {
+        const { result } = await run(async (ctx) => {
+            const fake = fakeVectors(ctx);
+            const failing = Object.create(ctx, {
+                runMutation: {
+                    value: async (reference: unknown, args: unknown) => {
+                        if (reference === internal.agent.vector.deleteBatch) {
+                            throw new Error("delete refused");
+                        }
+
+                        return await ctx.runMutation(reference, args);
+                    },
+                },
+                vectors: { value: fake.vectors },
+            });
+
+            vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+            return { result: await checkMemoryVectorScope(failing, OWNER, { sleep: async () => undefined }) };
+        });
+
+        expect(result).toMatchObject({ probeFound: true, probeRemoved: false });
     });
 
     it("removes the probe vector when the query throws", async () => {
@@ -245,7 +302,7 @@ describe("an account being erased", () => {
 
         const outcome = await checked({});
 
-        expect(outcome.error).toMatchObject({ code: "CONFLICT" });
+        expect(outcome.result).toMatchObject({ erasing: true, probeFound: false });
         expect(outcome.queries).toHaveLength(0);
         expect(outcome.vectors).toHaveLength(1);
     });
