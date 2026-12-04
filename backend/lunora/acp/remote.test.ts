@@ -86,7 +86,7 @@ vi.mock("../agent/branch-rows", async (importOriginal) => {
     return {
         ...original,
         resolveLeafRowBounded: async (...args: Parameters<typeof original.resolveLeafRowBounded>) =>
-            await original.resolveLeafRowBounded(args[0], args[1], args[2], args[3] ?? leafBounds.maxSteps),
+            await original.resolveLeafRowBounded(args[0], args[1], args[2], args[3] ?? leafBounds.maxSteps, args[4]),
     };
 });
 
@@ -882,6 +882,105 @@ describe("forkHostThread", () => {
         } finally {
             delete leafBounds.maxSteps;
         }
+    });
+
+    describe("the byte budget of the leaf descent", () => {
+        // Near the 2 MB row maximum: a few of them read in one query pass the 16 MiB the descent may spend, far before its step ceiling.
+        const BIG = "x".repeat(1_900_000);
+
+        const sayWith = async (threadId: string, count: number, content: string) => {
+            const ids: string[] = [];
+
+            for (let order = 0; order < count; order += 1) {
+                await run(async (ctx) => {
+                    ids.push(
+                        await ctx.db.insert("messages", {
+                            message: { content, role: order % 2 === 0 ? "user" : "assistant" },
+                            order,
+                            status: "success",
+                            stepOrder: 0,
+                            threadId,
+                            tool: false,
+                            userId: ownerId,
+                        }),
+                    );
+                });
+            }
+
+            return ids;
+        };
+
+        // The stored leaf points at a row that was deleted, so the descent is found from the top of the chat.
+        const withGoneLeaf = async (threadId: string, count: number) => {
+            let gone = "";
+
+            await run(async (ctx) => {
+                gone = await ctx.db.insert("messages", {
+                    message: { content: "gone", role: "assistant" },
+                    order: count,
+                    status: "success",
+                    stepOrder: 0,
+                    threadId,
+                    tool: false,
+                    userId: ownerId,
+                });
+                await ctx.db.delete("messages", gone as never);
+                await ctx.db.patch("threads", threadId, { activeLeafMessageId: gone });
+            });
+        };
+
+        const tooLong = () => {
+            return { code: "PAYLOAD_TOO_LARGE", message: expect.stringContaining("too long to be forked or copied") };
+        };
+
+        const expectNothingCopied = async (threadId: string) => {
+            expect(await rows("acpSessions")).toHaveLength(1);
+            expect(await rows("deviceCalls", { toolName: "acp_start" })).toHaveLength(1);
+            expect(await rows("threads", { createdBy: ownerId })).toHaveLength(1);
+            expect(await rows("threadRelationships", { parentThreadId: threadId })).toHaveLength(0);
+            // The refusal comes before the copy: no message exists outside the source chat, not even one taken back afterwards.
+            const everyMessage = await rows("messages");
+
+            expect(everyMessage.filter((message) => message.threadId !== threadId)).toHaveLength(0);
+        };
+
+        it("refuses a chat whose gone stored leaf is found through rows that together pass the budget, and copies nothing", async () => {
+            const { threadId } = await started();
+
+            // 12 rows of 1.9 MB, about 22 MiB read one by one on the way down from the top: more than the 16 MiB budget.
+            await sayWith(threadId, 12, BIG);
+            await withGoneLeaf(threadId, 12);
+            await expect(fork(threadId, "too-big")).rejects.toMatchObject(tooLong());
+            await expectNothingCopied(threadId);
+        }, 120_000);
+
+        it("refuses a stale stored leaf with large rows below it the same way", async () => {
+            const { threadId } = await started();
+            const ids = await sayWith(threadId, 12, BIG);
+
+            // The stored leaf exists but is the first row, not the newest: the descent goes down eleven large rows to the displayed one.
+            await run(async (ctx) => {
+                await ctx.db.patch("threads", threadId, { activeLeafMessageId: ids[0] });
+            });
+            await expect(fork(threadId, "too-big")).rejects.toMatchObject(tooLong());
+            await expectNothingCopied(threadId);
+        }, 120_000);
+
+        it("forks the same chat with the same leaf when its rows fit the budget", async () => {
+            const { threadId } = await started();
+            const content = Array.from({ length: 12 }, (_, order) => `row ${order}`);
+
+            await say(
+                threadId,
+                content.map((text, order) => [text, "success", order]),
+            );
+            await withGoneLeaf(threadId, 12);
+
+            const result = (await fork(threadId, "fits")) as { started: boolean; threadId: string };
+
+            expect(result.started).toBe(true);
+            expect(await textOf(result.threadId)).toEqual(content);
+        });
     });
 
     it("copies the source chat's settled messages into the new chat, in order", async () => {
