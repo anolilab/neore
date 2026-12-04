@@ -14,7 +14,7 @@ import { canImportSessions } from "./import-control";
 import { approveAllIds, barSignature, groupBySession } from "./permission-bar";
 import { PromptDrafts } from "./prompt-drafts";
 import { PromptSubmit } from "./prompt-submit";
-import { RefusedPrompts } from "./refused-prompts";
+import { REFUSED_PROMPT_MESSAGE, RefusedPrompts } from "./refused-prompts";
 
 const TOOL_LABELS: Record<ToolStatus, string> = {
     cancelled: "stopped",
@@ -90,7 +90,12 @@ const promptBox = {
 const promptDrafts = new PromptDrafts(promptBox);
 
 /** A typed prompt that was queued and then refused is shown in the error line and put back in its own session's draft (`RefusedPrompts`). */
-const refusedPrompts = new RefusedPrompts(promptDrafts, showError);
+const refusedPrompts = new RefusedPrompts(promptDrafts, showError, () => {
+    // Only the refusal notice goes: another message that has replaced it since is not this session's to take down.
+    if ($("acp-error").textContent === REFUSED_PROMPT_MESSAGE) {
+        $("acp-error").textContent = "";
+    }
+});
 
 const guarded = async (action: () => Promise<void>): Promise<void> => {
     clearError();
