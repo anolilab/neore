@@ -413,6 +413,7 @@ export const collectOrgSharesForExport = internalQuery
                     organizationId: v.string(),
                     orgPermission: v.literal("read"),
                     orgSharedAt: v.number(),
+                    revision: v.number(),
                     threadId: v.string(),
                     updatedAt: v.number(),
                 }),
@@ -435,6 +436,7 @@ export const collectOrgSharesForExport = internalQuery
                     organizationId: row.organizationId,
                     orgPermission: row.orgPermission,
                     orgSharedAt: row.orgSharedAt,
+                    revision: row.revision,
                     threadId: row.threadId as string,
                     updatedAt: row.updatedAt,
                 };

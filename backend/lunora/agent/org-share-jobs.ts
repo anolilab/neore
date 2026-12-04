@@ -15,7 +15,7 @@ import { currentUserShard, ROOT_SHARD_KEY } from "../lib/shard-context";
 import { runAfterOnShard } from "../lib/shard-scheduler";
 import { storedPage, storedRows } from "../lib/stored-row";
 import { MAX_LENGTH } from "../lib/validators";
-import { clearOrgSharedField, readOrgShare } from "./org-share";
+import { clearOrgSharedField } from "./org-share";
 
 const shareLogger = logger.scope("org-share");
 
@@ -36,16 +36,15 @@ const PRUNE_PAGE = 20;
 const SWEEP_PAGE = 10;
 
 /**
- * Clears `orgSharedWith` on the owner's shard, unless a share row exists by now: a re-share may have landed between the delete
- * that queued this and its run. Runs on the owner's shard.
+ * Clears `orgSharedWith` on the owner's shard, but only while the thread still carries `shareId`, the marker of the share whose
+ * row was deleted: a share written since has a fresh one, and this is then a no-op (compare and clear, in the owner's own
+ * transaction, so it is atomic with the field read). Runs on the owner's shard.
  */
 export const clearOrgShareField = internalMutation
-    .input({ threadId: v.id("threads") })
+    .input({ shareId: v.optional(v.string()), threadId: v.id("threads") })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
-        if ((await readOrgShare(ctx, args.threadId, { primary: true })) === null) {
-            await clearOrgSharedField(ctx, args.threadId);
-        }
+        await clearOrgSharedField(ctx, args.threadId, { ifShareId: args.shareId });
 
         return null;
     });
@@ -73,8 +72,9 @@ const sweepFieldsPage = async (ctx: MutationCtx, cursor: string | null): Promise
 
         const stranded = page.page.filter((candidate) => !shared.has(candidate._id));
 
+        // Each clear names the marker the page read: a share written since carries another, and is left alone.
         for (const thread of stranded) {
-            await clearOrgSharedField(ctx, thread._id);
+            await clearOrgSharedField(ctx, thread._id, { ifShareId: thread.orgShareId });
         }
     }
 
@@ -115,7 +115,13 @@ export const eraseOrganizationShares = internalMutation
 
         for (const row of storedRows(page)) {
             await ctx.db.delete("threadShares", row._id);
-            await runAfterOnShard(ctx.scheduler, 0, internal.agent.org_share_jobs.clearOrgShareField, { threadId: row.threadId }, row.ownerId);
+            await runAfterOnShard(
+                ctx.scheduler,
+                0,
+                internal.agent.org_share_jobs.clearOrgShareField,
+                { shareId: row.shareId, threadId: row.threadId },
+                row.ownerId,
+            );
         }
 
         if (page.length >= ERASE_PAGE) {
@@ -134,6 +140,11 @@ export const pruneOrganizationShares = internalMutation
             await ctx.db.threadShares.findMany({ consistency: "primary", cursor: cursor ?? null, limit: PRUNE_PAGE, where: { organizationId } }),
         );
         const owners = [...new Set(shares.page.map((row) => row.ownerId))];
+
+        if (owners.length === 0) {
+            return null;
+        }
+
         const { page: members } = await ctx.db.member.findMany({
             consistency: "primary",
             limit: owners.length,
@@ -145,7 +156,13 @@ export const pruneOrganizationShares = internalMutation
 
         for (const row of departed) {
             await ctx.db.delete("threadShares", row._id);
-            await runAfterOnShard(ctx.scheduler, 0, internal.agent.org_share_jobs.clearOrgShareField, { threadId: row.threadId }, row.ownerId);
+            await runAfterOnShard(
+                ctx.scheduler,
+                0,
+                internal.agent.org_share_jobs.clearOrgShareField,
+                { shareId: row.shareId, threadId: row.threadId },
+                row.ownerId,
+            );
         }
 
         if (!shares.isDone && shares.continueCursor) {
@@ -209,7 +226,13 @@ export const sweepOrphanedOrganizationShares = internalMutation
 
         for (const row of orphans) {
             await ctx.db.delete("threadShares", row._id);
-            await runAfterOnShard(ctx.scheduler, 0, internal.agent.org_share_jobs.clearOrgShareField, { threadId: row.threadId }, row.ownerId);
+            await runAfterOnShard(
+                ctx.scheduler,
+                0,
+                internal.agent.org_share_jobs.clearOrgShareField,
+                { shareId: row.shareId, threadId: row.threadId },
+                row.ownerId,
+            );
         }
 
         if (!shares.isDone && shares.continueCursor) {

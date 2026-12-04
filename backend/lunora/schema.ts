@@ -4221,6 +4221,8 @@ export const schema = defineSchema({
         // The organization this chat is shared with, read-only (`agent/org-share.ts`). Set with its `threadShares` row; either
         // one alone grants nothing. Written only by `chat/sharing.ts#setThreadOrgShare` and the revocation jobs.
         orgSharedWith: v.optional(v.string()),
+        // The marker of the share that set `orgSharedWith`, fresh with every share write and kept in the row (`threadShares.shareId`): a queued clear removes the field only if it still carries the marker it was told to remove, so a share written meanwhile survives it.
+        orgShareId: v.optional(v.string()),
         parentThreadIds: v.optional(v.array(v.string())),
         // How much of a cloud run the owner leaves unasked (`chat/lib/thread-permission-mode.ts`). Unset = "auto", today's
         // behaviour. Never set on a host thread, whose approvals keep their own rules.
@@ -4324,6 +4326,8 @@ export const schema = defineSchema({
         /** The thread's owner: the shard it lives on, and the key `authorizeShard` admits an organization member to. */
         ownerId: v.string(),
         revision: v.number(),
+        /** Fresh with every share write; the thread's `orgShareId` carries the same value (see there). Optional: a row from before it has none. */
+        shareId: v.optional(v.string()),
         threadId: v.id("threads"),
         updatedAt: v.number(),
     })

@@ -39,13 +39,23 @@ const sharesOf = async (ctx: Reader, threadId: Id<"threads">) => {
     return storedRows(page);
 };
 
-/** Takes the field off the thread, if it is set. */
-export const clearOrgSharedField = async (ctx: Pick<MutationCtx, "db">, threadId: Id<"threads">): Promise<void> => {
+/**
+ * Takes the share's field and marker off the thread. With `ifShareId` (the marker of the share a queued job deleted), only if the
+ * thread still carries that marker, read here in the owner's own transaction: a share written since carries a fresh one, and a
+ * stale clear is then a no-op, so a row never ends up without its field.
+ */
+export const clearOrgSharedField = async (
+    ctx: Pick<MutationCtx, "db">,
+    threadId: Id<"threads">,
+    options: { ifShareId?: string } | undefined = undefined,
+): Promise<void> => {
     const thread = await ctx.db.get("threads", threadId);
 
-    if (thread?.orgSharedWith !== undefined) {
-        await patchRow(ctx.db, "threads", thread, { orgSharedWith: undefined });
+    if (thread?.orgSharedWith === undefined || (options !== undefined && thread.orgShareId !== options.ifShareId)) {
+        return;
     }
+
+    await patchRow(ctx.db, "threads", thread, { orgSharedWith: undefined, orgShareId: undefined });
 };
 
 /**
@@ -89,13 +99,23 @@ export const writeOrgShare = async (ctx: Pick<MutationCtx, "db">, threadId: Id<"
     const ownerId = thread.userId;
     const existing = await readOrgShare(ctx, threadId, { primary: true });
 
-    if (thread.orgSharedWith !== organizationId) {
-        await patchRow(ctx.db, "threads", thread, { orgSharedWith: organizationId });
-    }
+    // A fresh marker with every write, in the field and in the row: a clear queued for an earlier share finds another and does nothing.
+    const shareId = crypto.randomUUID();
+
+    await patchRow(ctx.db, "threads", thread, { orgSharedWith: organizationId, orgShareId: shareId });
 
     if (existing) {
-        await ctx.db.patch("threadShares", existing._id, { organizationId, ownerId, revision: existing.revision + 1, updatedAt: now });
+        await ctx.db.patch("threadShares", existing._id, { organizationId, ownerId, revision: existing.revision + 1, shareId, updatedAt: now });
     } else {
-        await ctx.db.insert("threadShares", { organizationId, orgPermission: "read", orgSharedAt: now, ownerId, revision: 1, threadId, updatedAt: now });
+        await ctx.db.insert("threadShares", {
+            organizationId,
+            orgPermission: "read",
+            orgSharedAt: now,
+            ownerId,
+            revision: 1,
+            shareId,
+            threadId,
+            updatedAt: now,
+        });
     }
 };

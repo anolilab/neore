@@ -31918,6 +31918,12 @@
           "optional": false,
           "unique": false
         },
+        "shareId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "threadId": {
           "kind": "id",
           "nullable": false,
@@ -32549,6 +32555,12 @@
         },
         "order": {
           "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "orgShareId": {
+          "kind": "string",
           "nullable": false,
           "optional": true,
           "unique": false

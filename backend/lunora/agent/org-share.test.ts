@@ -163,7 +163,11 @@ describe("setThreadOrgShare refusals", () => {
         });
 
         await share(threadId, false);
-        await expect(as(OWNER).mutation(enableThreadLock as never, { passcode: "passcode-1", threadId } as never)).resolves.toBeDefined();
+        await as(OWNER).mutation(enableThreadLock as never, { passcode: "passcode-1", threadId } as never);
+
+        const locked = await run(async (ctx) => await ctx.db.get("threads", threadId));
+
+        expect(locked.lockedAt).toEqual(expect.any(Number));
     });
 
     it("shares again as one row, and unshares a half-written share from either side", async () => {
@@ -264,10 +268,13 @@ describe("what ends an organization share", () => {
         const threadId = await newThread();
 
         await share(threadId);
+
+        const [{ shareId }] = await sharesOf(threadId);
+
         await run(async (ctx) => await ctx.runMutation(eraseOrganizationShares, { organizationId: ORG }));
         expect(await sharesOf(threadId)).toHaveLength(0);
 
-        await run(async (ctx) => await ctx.runMutation(clearOrgShareField, { threadId }));
+        await run(async (ctx) => await ctx.runMutation(clearOrgShareField, { shareId, threadId }));
         expect(await fieldOf(threadId)).toBeUndefined();
     });
 
@@ -286,13 +293,38 @@ describe("what ends an organization share", () => {
         expect(await sharesOf(kept)).toHaveLength(1);
     });
 
-    it("does not clear the field of a chat that was shared again meanwhile", async () => {
+    it("keeps the field and the row of a chat shared again between a revocation and its queued clear", async () => {
         const threadId = await newThread();
 
         await share(threadId);
-        await run(async (ctx) => await ctx.runMutation(clearOrgShareField, { threadId }));
+
+        const [{ shareId: stale }] = await sharesOf(threadId);
+
+        // The revocation deleted the row; before its clear ran, the owner shared again (a fresh marker in field and row).
+        await dropShareRow(threadId);
+        await share(threadId);
+        await run(async (ctx) => await ctx.runMutation(clearOrgShareField, { shareId: stale, threadId }));
+
+        const [row] = await sharesOf(threadId);
 
         expect(await fieldOf(threadId)).toBe(ORG);
+        expect(row.shareId).not.toBe(stale);
+        const thread = await run(async (ctx) => await ctx.db.get("threads", threadId));
+
+        expect(thread.orgShareId).toBe(row.shareId);
+    });
+
+    it("clears the field when the marker is the one the deleted row carried", async () => {
+        const threadId = await newThread();
+
+        await share(threadId);
+
+        const [{ shareId }] = await sharesOf(threadId);
+
+        await dropShareRow(threadId);
+        await run(async (ctx) => await ctx.runMutation(clearOrgShareField, { shareId, threadId }));
+
+        expect(await fieldOf(threadId)).toBeUndefined();
     });
 });
 
@@ -403,7 +435,7 @@ describe("the account export", () => {
         const exported = await run(async (ctx) => await ctx.runQuery(collectOrgSharesForExport, { userId: OWNER }));
 
         expect(exported.shares).toEqual([
-            { organizationId: ORG, orgPermission: "read", orgSharedAt: stored.orgSharedAt, threadId, updatedAt: stored.updatedAt },
+            { organizationId: ORG, orgPermission: "read", orgSharedAt: stored.orgSharedAt, revision: stored.revision, threadId, updatedAt: stored.updatedAt },
         ]);
         expect(exported.continueCursor).toBeUndefined();
     });
@@ -448,7 +480,16 @@ describe("a full page of a share job stays within a Worker invocation's 50 D1 st
                 const organizationId = (await ctx.db.insert("organization", { createdAt: 0, name: `O${String(index)}`, slug: `o-${String(index)}` })) as string;
                 const threadId = await insertThread(ctx.db, { createdBy: ownerId, organizationId, status: "active", title: "T", userId: ownerId });
 
-                await ctx.db.insert("threadShares", { organizationId, orgPermission: "read", orgSharedAt: 0, ownerId, revision: 1, threadId, updatedAt: 0 });
+                await ctx.db.insert("threadShares", {
+                    organizationId,
+                    orgPermission: "read",
+                    orgSharedAt: 0,
+                    ownerId,
+                    revision: 1,
+                    shareId: "legacy",
+                    threadId,
+                    updatedAt: 0,
+                });
                 made.push({ organizationId, ownerId, threadId });
             }
 
