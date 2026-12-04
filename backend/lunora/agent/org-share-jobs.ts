@@ -15,12 +15,25 @@ import { currentUserShard, ROOT_SHARD_KEY } from "../lib/shard-context";
 import { runAfterOnShard } from "../lib/shard-scheduler";
 import { storedPage, storedRows } from "../lib/stored-row";
 import { MAX_LENGTH } from "../lib/validators";
-import { clearOrgSharedField, isOrgMember, readOrgShare } from "./org-share";
+import { clearOrgSharedField, readOrgShare } from "./org-share";
 
 const shareLogger = logger.scope("org-share");
 
-/** Share rows one run looks at: each costs a delete, and a field clear scheduled on its owner's shard. */
-const PAGE = 25;
+/**
+ * Page sizes, set by the worst case in D1 statements (`.global()` tables only; a Worker invocation has 50, and the scheduler and
+ * the owner's shard-local writes cost none):
+ *
+ * - erase:  1 page read + at most ERASE_PAGE deletes                       = 1 + 20 = 21
+ * - prune:  1 page read + 1 membership read (`IN` the page's owners) + at most PRUNE_PAGE deletes = 2 + 20 = 22
+ * - sweep:  1 page read + 1 organization read (`IN`) + at most SWEEP_PAGE membership reads (one per organization in the page,
+ *           each `IN` its owners, so the answer is exact) + at most SWEEP_PAGE deletes = 2 + 2 * 10 = 22
+ * - fields: 1 share read (`IN` the page's threads), the clears being shard-local                    = 1
+ *
+ * Each stays under 25 with room for the races that re-read.
+ */
+const ERASE_PAGE = 20;
+const PRUNE_PAGE = 20;
+const SWEEP_PAGE = 10;
 
 /**
  * Clears `orgSharedWith` on the owner's shard, unless a share row exists by now: a re-share may have landed between the delete
@@ -37,8 +50,8 @@ export const clearOrgShareField = internalMutation
         return null;
     });
 
-/** Chats one pass of {@link sweepOrgSharedFields} looks at: each costs a read of its share row on the primary. */
-const FIELD_PAGE = 20;
+/** Chats one pass of {@link sweepOrgSharedFields} looks at: their share rows are read in one statement. */
+export const FIELD_PAGE = 20;
 
 const sweepFieldsPage = async (ctx: MutationCtx, cursor: string | null): Promise<void> => {
     const userId = currentUserShard();
@@ -52,9 +65,15 @@ const sweepFieldsPage = async (ctx: MutationCtx, cursor: string | null): Promise
         .withIndex("by_user_and_orgSharedWith", (q) => q.eq("userId", userId).gt("orgSharedWith", ""))
         .paginate({ cursor, numItems: FIELD_PAGE });
 
-    for (const thread of page.page) {
-        // The row is read on the primary, so a re-share that landed meanwhile keeps its field.
-        if ((await readOrgShare(ctx, thread._id, { primary: true })) === null) {
+    if (page.page.length > 0) {
+        // One read of the page's rows, on the primary, so a re-share that landed meanwhile keeps its field.
+        const ids = page.page.map((thread) => thread._id);
+        const { page: rows } = await ctx.db.threadShares.findMany({ consistency: "primary", limit: ids.length, where: { threadId: { in: ids } } });
+        const shared = new Set(storedRows(rows).map((row) => row.threadId as string));
+
+        const stranded = page.page.filter((candidate) => !shared.has(candidate._id));
+
+        for (const thread of stranded) {
             await clearOrgSharedField(ctx, thread._id);
         }
     }
@@ -92,14 +111,14 @@ export const eraseOrganizationShares = internalMutation
     .input({ organizationId: v.string().max(MAX_LENGTH.id) })
     .output(v.null())
     .mutation(async ({ args: { organizationId }, ctx }) => {
-        const { page } = await ctx.db.threadShares.findMany({ consistency: "primary", limit: PAGE, where: { organizationId } });
+        const { page } = await ctx.db.threadShares.findMany({ consistency: "primary", limit: ERASE_PAGE, where: { organizationId } });
 
         for (const row of storedRows(page)) {
             await ctx.db.delete("threadShares", row._id);
             await runAfterOnShard(ctx.scheduler, 0, internal.agent.org_share_jobs.clearOrgShareField, { threadId: row.threadId }, row.ownerId);
         }
 
-        if (page.length >= PAGE) {
+        if (page.length >= ERASE_PAGE) {
             await ctx.scheduler.runAfter(0, internal.agent.org_share_jobs.eraseOrganizationShares, { organizationId });
         }
 
@@ -112,10 +131,14 @@ export const pruneOrganizationShares = internalMutation
     .output(v.null())
     .mutation(async ({ args: { cursor, organizationId }, ctx }) => {
         const shares = storedPage(
-            await ctx.db.threadShares.findMany({ consistency: "primary", cursor: cursor ?? null, limit: PAGE, where: { organizationId } }),
+            await ctx.db.threadShares.findMany({ consistency: "primary", cursor: cursor ?? null, limit: PRUNE_PAGE, where: { organizationId } }),
         );
         const owners = [...new Set(shares.page.map((row) => row.ownerId))];
-        const { page: members } = await ctx.db.member.findMany({ consistency: "primary", limit: PAGE, where: { organizationId, userId: { in: owners } } });
+        const { page: members } = await ctx.db.member.findMany({
+            consistency: "primary",
+            limit: owners.length,
+            where: { organizationId, userId: { in: owners } },
+        });
         const stillMembers = new Set(storedRows(members).map((member) => member.userId));
 
         const departed = shares.page.filter((share) => !stillMembers.has(share.ownerId));
@@ -132,16 +155,20 @@ export const pruneOrganizationShares = internalMutation
         return null;
     });
 
-/** Whether an organization still exists: `"unreadable"` when the read failed, which keeps the share (a failed read never deletes). */
-const organizationState = async (db: MutationCtx["db"], organizationId: string): Promise<"exists" | "missing" | "unreadable"> => {
+/** The organizations among `organizationIds` that still exist, in one read; `null` when it failed, which keeps every share (a failed read never deletes). */
+const existingOrganizations = async (db: MutationCtx["db"], organizationIds: string[]): Promise<Set<string> | null> => {
     try {
-        return (await db.organization.findFirst({ consistency: "primary", where: { _id: db.asId("organization", organizationId) } })) === null
-            ? "missing"
-            : "exists";
-    } catch (error) {
-        shareLogger.error("Reading an organization during the share sweep failed; its shares are kept", { error, organizationId });
+        const { page } = await db.organization.findMany({
+            consistency: "primary",
+            limit: organizationIds.length,
+            where: { _id: { in: organizationIds.map((id) => db.asId("organization", id)) } },
+        });
 
-        return "unreadable";
+        return new Set(page.map((organization) => organization._id as string));
+    } catch (error) {
+        shareLogger.error("Reading organizations during the share sweep failed; their shares are kept", { error });
+
+        return null;
     }
 };
 
@@ -149,20 +176,38 @@ const organizationState = async (db: MutationCtx["db"], organizationId: string):
  * The daily backstop for the queued removals above (`crons.ts`): one page of every share, by cursor, deleting those whose
  * organization is gone or whose owner is no longer a member, and clearing the field on the owner's shard. It repairs a
  * removal whose enqueue failed after the membership or organization had changed. Rows it keeps stay for the next run.
+ * Statements per page: see the arithmetic at the page sizes.
  */
 export const sweepOrphanedOrganizationShares = internalMutation
     .input({ cursor: v.optional(v.string().max(MAX_LENGTH.cursor)) })
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
-        const shares = storedPage(await ctx.db.threadShares.findMany({ consistency: "primary", cursor: args.cursor ?? null, limit: PAGE }));
+        const shares = storedPage(await ctx.db.threadShares.findMany({ consistency: "primary", cursor: args.cursor ?? null, limit: SWEEP_PAGE }));
+        const organizationIds = [...new Set(shares.page.map((row) => row.organizationId))];
+        const existing = organizationIds.length === 0 ? new Set<string>() : await existingOrganizations(ctx.db, organizationIds);
+        // The owners of each organization that still exists, read once per organization and exact (`IN` its owners in this page).
+        const members = new Map<string, Set<string>>();
 
-        for (const row of shares.page) {
-            const organization = await organizationState(ctx.db, row.organizationId);
+        if (existing !== null) {
+            const present = organizationIds.filter((id) => existing.has(id));
 
-            if (organization === "unreadable" || (organization === "exists" && (await isOrgMember(ctx, row.organizationId, row.ownerId, { primary: true })))) {
-                continue;
+            for (const organizationId of present) {
+                const owners = [...new Set(shares.page.filter((row) => row.organizationId === organizationId).map((row) => row.ownerId))];
+                const { page } = await ctx.db.member.findMany({
+                    consistency: "primary",
+                    limit: owners.length,
+                    where: { organizationId, userId: { in: owners } },
+                });
+
+                members.set(organizationId, new Set(storedRows(page).map((member) => member.userId)));
             }
+        }
 
+        // Kept unless the organization read worked and says it is gone, or says it exists without the owner.
+        const orphans =
+            existing === null ? [] : shares.page.filter((row) => !existing.has(row.organizationId) || !members.get(row.organizationId)?.has(row.ownerId));
+
+        for (const row of orphans) {
             await ctx.db.delete("threadShares", row._id);
             await runAfterOnShard(ctx.scheduler, 0, internal.agent.org_share_jobs.clearOrgShareField, { threadId: row.threadId }, row.ownerId);
         }

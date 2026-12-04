@@ -80,6 +80,12 @@ export const writeOrgShare = async (ctx: Pick<MutationCtx, "db">, threadId: Id<"
         throw new LunoraError("BAD_REQUEST", "A locked chat cannot be shared. Unlock it first.");
     }
 
+    // The organization the caller validated must still be the chat's: a refile that landed meanwhile revoked the old share, and
+    // this write must not bring it back.
+    if (thread.organizationId !== organizationId) {
+        throw new LunoraError("CONFLICT", "This chat was filed under another organization meanwhile. Try again.");
+    }
+
     const ownerId = thread.userId;
     const existing = await readOrgShare(ctx, threadId, { primary: true });
 
