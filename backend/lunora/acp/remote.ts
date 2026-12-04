@@ -14,9 +14,8 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import type { ActionCtx, MutationCtx, QueryCtx } from "../_generated/server";
 import { internalAction, internalMutation, internalQuery } from "../_generated/server";
-import { leafRowOf } from "../agent/agent-switch";
 import { agentSwitchOf } from "../agent/agent-switch-logic";
-import { walkPath } from "../agent/branch-rows";
+import { resolveLeafRowBounded, walkPath } from "../agent/branch-rows";
 import { forkEndByPaging } from "../agent/fork-end-paged";
 import { settledMessageIdByPaging } from "../agent/settled-scan-paged";
 import { isTeamMember } from "../auth/lib/team-helpers";
@@ -734,7 +733,13 @@ export const forkEndsPath = internalQuery
     .output(v.union(v.literal("ok"), v.literal("branch"), v.literal("tail")))
     .query(async ({ args, ctx }) => {
         const thread = await ctx.db.get("threads", args.threadId);
-        const leaf = thread ? await leafRowOf(ctx, thread) : null;
+        // `leafRowOf` loads the whole message tree when the stored leaf was deleted, which a fork of a long chat of large rows cannot afford: the
+        // bounded descent finds the same row and throws the typed too-long error past its step ceiling. A chat that never branched has no stored leaf.
+        let leaf: Doc<"messages"> | null = null;
+
+        if (thread) {
+            leaf = thread.activeLeafMessageId ? await resolveLeafRowBounded(ctx, thread._id, thread.activeLeafMessageId) : await getMaxMessage(ctx, thread._id);
+        }
 
         if (!thread || !leaf) {
             return "tail" as const;
