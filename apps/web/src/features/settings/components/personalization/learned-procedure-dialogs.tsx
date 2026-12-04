@@ -120,12 +120,7 @@ const EditForm: FC<Omit<EditDialogProps, "open">> = ({ onOpenChange, onSave, pro
 };
 
 export const EditProcedureDialog: FC<EditDialogProps> = ({ onOpenChange, open, onSave, procedure }) => (
-    <Dialog
-        onOpenChange={(next) => {
-            onOpenChange(next);
-        }}
-        open={open}
-    >
+    <Dialog onOpenChange={onOpenChange} open={open}>
         <DialogPopup>{open && <EditForm onOpenChange={onOpenChange} onSave={onSave} procedure={procedure} />}</DialogPopup>
     </Dialog>
 );

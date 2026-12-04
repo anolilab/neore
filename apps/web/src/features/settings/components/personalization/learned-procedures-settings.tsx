@@ -56,7 +56,14 @@ const ProcedureRow: FC<ProcedureRowProps> = ({ archived, busy, onArchive, onBrin
     const [view, setView] = useState(false);
     const [edit, setEdit] = useState(false);
     const [confirmDelete, setConfirmDelete] = useState(false);
-    const iconButton = { "aria-describedby": titleId, className: TOUCH_TARGET, disabled: busy, size: "icon-xs", variant: "ghost" } as const;
+    const iconButton = {
+        "aria-describedby": titleId,
+        className: TOUCH_TARGET,
+        disabled: busy,
+        focusableWhenDisabled: true,
+        size: "icon-xs",
+        variant: "ghost",
+    } as const;
 
     return (
         <li className="not-first:border-border/50 space-y-1 py-3 text-sm not-first:border-t">

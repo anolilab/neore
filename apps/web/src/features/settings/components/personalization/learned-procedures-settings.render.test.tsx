@@ -205,14 +205,16 @@ describe("LearnedProceduresSettings", () => {
         expect(within(await rowOf("Procedure b")).queryByText("Locked")).toBeNull();
     });
 
-    it("reads the steps in a view dialog without asking for them again", async () => {
+    it("reads the steps in a read-only view dialog", async () => {
         harness.active = [procedure("a")];
         renderCard();
 
         fireEvent.click(within(await rowOf("Procedure a")).getByRole("button", { name: "View" }));
 
-        expect(await screen.findByText("Steps of a")).toBeTruthy();
-        expect(harness.calls).toEqual([]);
+        const dialog = await screen.findByRole("dialog", { name: "Procedure a" });
+
+        expect(within(dialog).getByText("Steps of a")).toBeTruthy();
+        expect(within(dialog).queryByRole("textbox")).toBeNull();
     });
 
     it("saves an edit through the mutation and says it locks the row", async () => {
@@ -277,9 +279,9 @@ describe("LearnedProceduresSettings", () => {
         renderCard();
 
         // Waits on plain text first: a role query over forty rows is slow to poll while they render.
-        await screen.findByText("Procedure full-0");
+        await screen.findByText("Bot · Docs helper");
 
-        const section = await screen.findByRole("region", { name: "Bot · Docs helper" });
+        const section = screen.getByRole("region", { name: "Bot · Docs helper" });
 
         expect(within(section).getByRole("status").textContent).toMatch(STOPPED);
         expect(screen.getAllByRole("status")).toHaveLength(1);

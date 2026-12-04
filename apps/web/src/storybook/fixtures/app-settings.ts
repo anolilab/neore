@@ -116,6 +116,45 @@ export const KNOWLEDGE_FILES = [
     },
 ];
 
+/** The owner's learned procedures, in their own scope: an unlocked one, one they edited, and an archived one. */
+const LEARNED = [
+    {
+        _id: rowId("learned_docs"),
+        createdAt: NOW - 20 * DAY,
+        lastUsedAt: NOW - 2 * DAY,
+        status: "active" as const,
+        steps: "1. Build the docs site.\n2. Check the links.\n3. Publish the preview.",
+        title: "Preview the docs site",
+        updatedAt: NOW - 2 * DAY,
+        useCount: 3,
+        whenToUse: "When asked to publish or preview documentation.",
+    },
+    {
+        _id: rowId("learned_release"),
+        createdAt: NOW - 30 * DAY,
+        lastUsedAt: NOW - 9 * DAY,
+        lockedAt: NOW - 8 * DAY,
+        status: "active" as const,
+        steps: "1. Bump the version.\n2. Write the changelog.\n3. Tag the release.",
+        title: "Cut a release",
+        updatedAt: NOW - 8 * DAY,
+        useCount: 5,
+        whenToUse: "When asked to ship a new version.",
+    },
+    {
+        _id: rowId("learned_old"),
+        archivedReason: "evicted" as const,
+        createdAt: NOW - 60 * DAY,
+        lastUsedAt: NOW - 40 * DAY,
+        status: "archived" as const,
+        steps: "1. Export the report.\n2. Email it.",
+        title: "Send the weekly report",
+        updatedAt: NOW - 35 * DAY,
+        useCount: 1,
+        whenToUse: "Every Friday afternoon.",
+    },
+];
+
 /** What the memory section lists: one of every kind of row it draws. */
 export const MEMORIES = [
     {
@@ -197,6 +236,7 @@ export const appSettingsFixtures = (options: { memories?: typeof MEMORIES } = {}
         lunora(api.knowledge.functions.listFiles, KNOWLEDGE_FILES),
         lunora(api.knowledge.collections.listCollections, COLLECTIONS),
         lunora(api.memory.functions.listUserMemories, memories),
+        lunora(api.skills.learned_functions.listLearnedSkills, ({ status }) => LEARNED.filter((row) => row.status === status)),
         lunora(api.memory.functions.getMemoryStats, () => {
             const byType: Record<string, number> = {};
 
