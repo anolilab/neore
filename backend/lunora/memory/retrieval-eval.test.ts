@@ -18,9 +18,12 @@ import {
     keywordLookupTerms,
     lookupSearchesOf,
     keywordSignalsFor,
+    memoryScopeKey,
     rankMemories,
     RERANK_CANDIDATES,
     rerankMemories,
+    rowScope,
+    scopesOf,
     selectCandidateWindow,
     topKeywordHits,
     topScopedHits,
@@ -155,12 +158,14 @@ const indexSearch = <T extends { _creationTime: number; _id: string; memory: str
 };
 
 /**
- * One query as retrieval runs it: the window, the vector hits (top K over all of the user's vectors), the keyword hits
+ * One query as retrieval runs it: the window, the vector hits (top K over the chat's scopes, or over all of the user's vectors unfiltered), the keyword hits
  * (one search-index lookup per salient term), the ranking. Without `vectors` no vector search ran (the model refused,
  * the index failed): the window and the keyword hits, ranked by keyword. Without `time` the asked time is not read. With
  * `rerank` the best `RERANK_CANDIDATES` go through `rerankMemories` with the stored scores, unless the question names a
  * time, as `retrieve.ts` decides. `projects` is a control: `scoped` (the default) keeps each project's rows as production does,
- * `absent` drops them, and `stripped` reads each as the user's own, as if scope were ignored.
+ * `absent` drops them, and `stripped` reads each as the user's own, as if scope were ignored. `scopeFiltered` (the default)
+ * is the vector query of a shard whose key walk is done: the index keeps only rows whose `memory_scope` is one of the chat's
+ * before its top-K cut. `false` is the query before the walk is done (the whole user's vectors, scope kept afterwards).
  */
 const run = (
     query: FixtureQuery,
@@ -168,6 +173,7 @@ const run = (
     time = true,
     rerank = true,
     projects: "absent" | "scoped" | "stripped" = "scoped",
+    scopeFiltered = true,
 ): { fetched: string[]; ids: string[]; inWindow: Set<string>; keywordProjectRows: number; ranked: RankedMemory[] } => {
     const persona = fixture.personas.find((p) => p.id === query.persona)!;
     const rows = (projects === "absent" ? persona.memories.filter((m) => m.projectId === undefined) : persona.memories).map((m) => {
@@ -183,17 +189,19 @@ const run = (
     });
     const queryVector = realVectors?.queries[query.id] ?? unitVector(query.tags);
 
-    // The vector index holds every row of the user that has an embedding: other bots', expired and superseded ones too.
-    // The lookup then drops a superseded row, so it uses up a hit slot and scores nothing.
+    // The vector index holds every row of the user that has an embedding: other bots', expired and superseded ones too, unless
+    // the query filters scope (`scopeFiltered`), which cuts to the chat's scopes before the top-K. The lookup then drops
+    // a superseded row, so it uses up a hit slot and scores nothing.
+    const scope = { botId: query.asBot, includeUserWide: query.asBot !== undefined };
+    const scopeKeys = new Set(scopesOf(scope).flatMap((pair) => memoryScopeKey(pair) ?? []));
     const hits = rows
-        .filter((m) => !m.noVector)
+        .filter((m) => !m.noVector && (!scopeFiltered || scopeKeys.has(memoryScopeKey(rowScope(m)) ?? "")))
         .map((m) => {
             return { cosine: cosine(queryVector, realVectors?.memories[m.id]!.text ?? unitVector(m.tags)), id: m.id };
         })
         .toSorted((a, b) => b.cosine - a.cosine || (a.id < b.id ? -1 : 1))
         .slice(0, vectors ? VECTOR_FETCH_K : 0);
     const superseded = new Set(rows.filter((m) => m.supersededBy).map((m) => m.id));
-    const scope = { botId: query.asBot, includeUserWide: query.asBot !== undefined };
     const active = rows.filter((m) => !m.supersededBy);
     // The lookup drops a superseded row and an expired one (not pinned), then production keeps the best VECTOR_TOP_K hits of the chat's own scopes.
     const byId = new Map(active.filter((m) => isUsableOn(m, today)).map((m) => [m._id, m]));
@@ -347,13 +355,11 @@ const BASELINE: Record<"datedPhrases" | "german" | "overall" | Category, Floor> 
     // Recall@8 0.727 without the asked time. The eval ranks, so it skips no short question: that `tomorrow?` reaches
     // retrieval at all is `agent-run.load-context.test.ts`.
     datedPhrases: { inWindow: 1, ndcgAt8: 0.993, offTopicRate: 0.75, recallAt8: 1 },
-    // Recall@8 1.000, NDCG@8 0.766, expected in window 1.000 and off-topic rate 0.846 with the project rows left out: 20
-    // projects' 1,000 rows fill the 90-hit vector fetch of six questions and part of two more, and four of the eight user-wide
-    // answers are lost to it (three never become candidates, one is a candidate and not injected). No project row is ever
-    // injected; the loss is the vector leg's, which retrieval as written today shares (see `__fixtures__/README.md`). A change
-    // that keeps project rows out of the fetch lifts this slice toward its control and raises the off-topic ceiling (0.778
-    // toward 0.846): raise the floors then.
-    dilution: { abstainRate: 1, inWindow: 0.625, ndcgAt8: 0.345, offTopicRate: 0.778, recallAt8: 0.5 },
+    // Recall@8 1.000, NDCG@8 0.766, expected in window 1.000 and off-topic rate 0.846, the numbers of the control with the
+    // project rows left out: the vector query filters `memory_scope` inside the index, so 20 projects' 1,000 rows no longer fill
+    // the 90-hit fetch. Before the walk of a shard's keys is done the query is unfiltered and the slice measured 0.500 / 0.345 /
+    // 0.625 / 0.778 (`run` with `scopeFiltered` false; the dilution test below holds that too).
+    dilution: { abstainRate: 1, inWindow: 1, ndcgAt8: 0.766, offTopicRate: 0.846, recallAt8: 1 },
     exact: { inWindow: 1, ndcgAt8: 1, offTopicRate: 0.048, recallAt8: 1 },
     // 0.758 NDCG@8 without the reranker, which reads the German question beside the English row (0.520 from 0.497 with
     // real vectors).
@@ -726,9 +732,10 @@ describe("memory retrieval eval", { timeout: 20_000 }, () => {
         expect(crowded).toHaveLength(10);
     });
 
-    it("dilution: 1,000 project rows crowd the vector fetch, and the cost lands on the user-wide answers, not on a project row", () => {
+    it("dilution: 1,000 project rows crowd an unfiltered vector fetch, and the scope filter in the index keeps them out of it", () => {
         const asked = fixture.queries.filter((query) => query.slice === "dilution");
         const control = empty();
+        const unfiltered = empty();
         const table: Record<string, Record<string, number | string>> = {};
         /** Whether every expected row is among `ids`; `-` for a question with no answer. */
         const holds = (query: FixtureQuery, ids: Iterable<string>): string => {
@@ -743,9 +750,11 @@ describe("memory retrieval eval", { timeout: 20_000 }, () => {
 
         for (const query of asked) {
             const off = run(query, true, true, true, "absent");
+            const before = run(query, true, true, true, "scoped", false);
             const on = ranked.get(query.id)!;
 
             record(control, query, off.ids, off.inWindow);
+            record(unfiltered, query, before.ids, before.inWindow);
             table[query.id] = {
                 "answer in candidates": holds(query, on.inWindow),
                 "answer injected": holds(query, on.ids),
@@ -753,6 +762,8 @@ describe("memory retrieval eval", { timeout: 20_000 }, () => {
                 injected: on.ids.length,
                 "keyword rows of a project": on.keywordProjectRows,
                 "project rows in the 90": on.fetched.filter((id) => projectRows.has(id)).length,
+                "unfiltered: answer injected": holds(query, before.ids),
+                "unfiltered: project rows in the 90": before.fetched.filter((id) => projectRows.has(id)).length,
                 "without project rows: answer injected": holds(query, off.ids),
                 "without project rows: injected": off.ids.length,
             };
@@ -761,9 +772,9 @@ describe("memory retrieval eval", { timeout: 20_000 }, () => {
         // eslint-disable-next-line no-console
         console.table(table);
 
-        // The crowding is real and only the vector leg's: every question's fetch holds at least 60 project rows (six of them
-        // nothing else), and their words never reach a keyword page.
-        const crowdedFetches = asked.map((query) => ranked.get(query.id)!.fetched.filter((id) => projectRows.has(id)).length);
+        // Unfiltered (a shard whose walk is not done) the crowding is real and only the vector leg's: every question's fetch
+        // holds at least 60 project rows (six of them nothing else), and their words never reach a keyword page.
+        const crowdedFetches = asked.map((query) => run(query, true, true, true, "scoped", false).fetched.filter((id) => projectRows.has(id)).length);
 
         // None names a time, so the asked time never moves one of them.
         expect(asked.filter((query) => timeWindowOf(query.text, today) !== undefined)).toEqual([]);
@@ -771,21 +782,39 @@ describe("memory retrieval eval", { timeout: 20_000 }, () => {
         expect(crowdedFetches.filter((n) => n === VECTOR_FETCH_K).length).toBeGreaterThanOrEqual(6);
         expect(asked.map((query) => ranked.get(query.id)!.keywordProjectRows)).toEqual(asked.map(() => 0));
 
-        const without = summary(control);
+        // Filtered, no project row is fetched at all, and every answer is found as it is without the projects' rows.
+        expect(asked.map((query) => ranked.get(query.id)!.fetched.filter((id) => projectRows.has(id)).length)).toEqual(asked.map(() => 0));
 
-        // The control: without the projects' rows every user-wide answer is found and injected, so all of the loss is the crowding.
+        const without = summary(control);
+        const before = summary(unfiltered);
+
+        // The control: without the projects' rows every user-wide answer is found and injected; unfiltered, the crowding loses
+        // some of them, and filtered, nothing is lost.
         expect(without.recallAt8).toBe(1);
         expect(without.inWindow).toBe(1);
+        expect(before.recallAt8).toBeLessThan(1);
+        expect(results.dilution!.recallAt8).toBe(without.recallAt8);
+        expect(results.dilution!.inWindow).toBe(without.inWindow);
+        expect(results.dilution!.ndcgAt8).toBeCloseTo(without.ndcgAt8!, 10);
+        expect(results.dilution!.offTopicRate).toBeCloseTo(without.offTopicRate, 10);
+
         const arrow = (a: number | undefined, b: number | undefined) => `${a?.toFixed(3) ?? "-"} → ${b?.toFixed(3) ?? "-"}`;
 
         // eslint-disable-next-line no-console
         console.table({
-            dilution: {
+            "dilution, filtered": {
                 "abstain rate": arrow(without.abstainRate, results.dilution!.abstainRate),
                 "expected in window": arrow(without.inWindow, results.dilution!.inWindow),
                 "NDCG@8": arrow(without.ndcgAt8, results.dilution!.ndcgAt8),
                 "off-topic rate": arrow(without.offTopicRate, results.dilution!.offTopicRate),
                 "Recall@8": arrow(without.recallAt8, results.dilution!.recallAt8),
+            },
+            "dilution, unfiltered": {
+                "abstain rate": arrow(without.abstainRate, before.abstainRate),
+                "expected in window": arrow(without.inWindow, before.inWindow),
+                "NDCG@8": arrow(without.ndcgAt8, before.ndcgAt8),
+                "off-topic rate": arrow(without.offTopicRate, before.offTopicRate),
+                "Recall@8": arrow(without.recallAt8, before.recallAt8),
             },
         });
     });

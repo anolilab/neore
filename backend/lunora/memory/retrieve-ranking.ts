@@ -811,13 +811,17 @@ export const rankMemories = (input: {
  * an id. `topCosine` is the best in-scope vector hit before the floor, rounded to 2 decimals, so a run that abstained
  * still carries it; it is left out when there was no hit, as when no vector search ran (`vectorSearch` false), so a
  * missing search never reads as cosine 0. `cleared` counts the rows that cleared the floor and the score threshold,
- * before the cut to what is injected. A type, not an interface: `ctx.log.event` takes fields with an index signature.
+ * before the cut to what is injected. `scopeFiltered` is whether the vector query filtered `memory_scope` inside the index
+ * (a shard whose key walk is done), and `vectorFetched` how many hits it returned before the in-scope cut (`vectorHits`
+ * counts the kept ones). A type, not an interface: `ctx.log.event` takes fields with an index signature.
  */
 export type InjectionStats = {
     abstained: boolean;
     cleared: number;
     injected: number;
+    scopeFiltered: boolean;
     topCosine?: number;
+    vectorFetched: number;
     vectorHits: number;
     vectorSearch: boolean;
 };
@@ -825,16 +829,20 @@ export type InjectionStats = {
 export const injectionStatsOf = (input: {
     cleared: number;
     injected: number;
+    scopeFiltered: boolean;
+    vectorFetched: number;
     vectorScores: ReadonlyMap<string, number>;
     vectorSearch: boolean;
 }): InjectionStats => {
-    const { cleared, injected, vectorScores, vectorSearch } = input;
+    const { cleared, injected, scopeFiltered, vectorFetched, vectorScores, vectorSearch } = input;
 
     return {
         abstained: injected === 0,
         cleared,
         injected,
+        scopeFiltered,
         ...(vectorScores.size > 0 && { topCosine: Math.round(Math.max(...vectorScores.values()) * 100) / 100 }),
+        vectorFetched,
         vectorHits: vectorScores.size,
         vectorSearch,
     };
