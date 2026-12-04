@@ -8,7 +8,7 @@ import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 
 import { CONTEXT_CHIP_CLASS } from "./composer-context-chip";
-import { useDraftTaskStore } from "./composer-draft-task";
+import { useDraftTaskStore } from "./draft-task-store";
 
 /**
  * Starts a task from the draft: asks for the task form with the draft as its instructions and the chosen project, with that

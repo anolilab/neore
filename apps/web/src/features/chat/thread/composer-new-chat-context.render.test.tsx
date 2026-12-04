@@ -9,7 +9,7 @@ import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { useModelStore } from "@/features/chat/core/stores/model-store";
 
 import ComposerContext from "./composer-context";
-import { useDraftTaskStore } from "./composer-draft-task";
+import { useDraftTaskStore } from "./draft-task-store";
 
 // Unit tests do not compile the Lingui macros.
 vi.mock("@lingui/react/macro", () => {
@@ -228,7 +228,7 @@ describe("new chat context row", () => {
         render(<ComposerContext busy={false} textMode />);
         await openMenu();
 
-        expect(await screen.findByText(NONE_ONLINE)).toBeTruthy();
+        expect(await screen.findByText(NONE_ONLINE, { selector: "p" })).toBeTruthy();
         expect(screen.queryByRole("menuitem", { name: START_CLAUDE })).toBeNull();
     });
 
@@ -437,7 +437,7 @@ describe("new chat context row", () => {
         render(<ComposerContext busy={false} textMode />);
         await openMenu();
 
-        expect(await screen.findByText("Looking for your computers…")).toBeTruthy();
+        expect(await screen.findByText("Looking for your computers…", { selector: "p" })).toBeTruthy();
         expect(screen.queryByRole("menuitem", { name: START_CLAUDE })).toBeNull();
         expect(screen.getByRole("menuitemcheckbox", { name: "Cloud" })).toBeTruthy();
     });
@@ -447,7 +447,7 @@ describe("new chat context row", () => {
         render(<ComposerContext busy={false} textMode />);
         await openMenu();
 
-        expect(await screen.findByText("Could not load your computers.")).toBeTruthy();
+        expect(await screen.findByText("Could not load your computers.", { selector: "p" })).toBeTruthy();
         expect(screen.queryByRole("menuitem", { name: START_CLAUDE })).toBeNull();
         expect(screen.getByRole("menuitemcheckbox", { name: "Cloud" })).toBeTruthy();
     });
@@ -484,5 +484,89 @@ describe("new chat context row", () => {
         const dialog = await screen.findByRole("dialog");
 
         expect(dialog.textContent).toContain("project:undefined");
+    });
+
+    it("announces the loading, failure and empty messages in one polite status region", async () => {
+        state.devices = [];
+        render(<ComposerContext busy={false} textMode />);
+
+        const status = await screen.findByRole("status");
+
+        expect(status.getAttribute("aria-live")).toBe("polite");
+        expect(status.textContent).toBe("");
+        await openMenu();
+        expect(await screen.findByText(NONE_ONLINE, { selector: "p" })).toBeTruthy();
+        expect(screen.getByRole("status").textContent).toMatch(NONE_ONLINE);
+    });
+
+    it("shows loading, not the old error, when the menu is reopened after a failed read", async () => {
+        state.devicesError = true;
+
+        const { rerender } = render(<ComposerContext busy={false} textMode />);
+
+        await openMenu();
+        expect(await screen.findByText("Could not load your computers.", { selector: "p" })).toBeTruthy();
+
+        // Reopened: the read is under way again while the failed result is still held.
+        state.fetching = true;
+        fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+        rerender(<ComposerContext busy={false} textMode />);
+        await openMenu();
+
+        expect(await screen.findByText("Looking for your computers…", { selector: "p" })).toBeTruthy();
+        expect(screen.queryByText("Could not load your computers.", { selector: "p" })).toBeNull();
+    });
+
+    it("drops a pending task request when the account switches", async () => {
+        let release: () => void = () => {};
+
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` is not in this project's TypeScript lib
+        state.projectGate = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        render(<ComposerContext busy={false} textMode />);
+        fireEvent.click(screen.getByRole("button", { name: "Add to task" }));
+        // What the root does after a successful switch.
+        useDraftTaskStore.getState().reset();
+        await act(async () => {
+            release();
+        });
+
+        expect(screen.queryByRole("dialog")).toBeNull();
+        expect(useDraftTaskStore.getState().prefill).toBeUndefined();
+    });
+
+    it("closes an open task form when the account switches", async () => {
+        useChatUIStore.setState({ composerText: "Fix it" });
+        render(<ComposerContext busy={false} textMode />);
+        fireEvent.click(screen.getByRole("button", { name: "Add to task" }));
+        await screen.findByRole("dialog");
+
+        act(() => {
+            useDraftTaskStore.getState().reset();
+        });
+
+        expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    it("drops a pending task request when the composer is left, and keeps it when only the row hides", async () => {
+        let release: () => void = () => {};
+
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` is not in this project's TypeScript lib
+        state.projectGate = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+
+        const view = render(<ComposerContext busy={false} textMode />);
+
+        fireEvent.click(screen.getByRole("button", { name: "Add to task" }));
+        view.unmount();
+        // Back in a composer: the old draft's read finishes now, and must not open here.
+        render(<ComposerContext busy={false} textMode />);
+        await act(async () => {
+            release();
+        });
+
+        expect(screen.queryByRole("dialog")).toBeNull();
     });
 });

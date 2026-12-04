@@ -4,52 +4,16 @@ import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import { useQueryClient } from "@tanstack/react-query";
 import type { FC } from "react";
-import { lazy, Suspense, useEffect } from "react";
+import { lazy, Suspense, useEffect, useId } from "react";
 import { toast } from "sonner";
-import { create } from "zustand";
 
 import type { TaskFormValues } from "@/features/tasks/lib/task-board";
 import { TITLE_MAX } from "@/features/tasks/lib/task-board";
 import { useCRPC } from "@/lib/lunora/crpc";
 
+import { useDraftTaskStore } from "./draft-task-store";
+
 const DraftTaskDialog = lazy(() => import("@/features/tasks/components/draft-task-dialog"));
-
-interface DraftTaskRequest {
-    /** The composer's text when the chip was pressed. */
-    draft: string;
-    projectId: string | undefined;
-    /** The signed-in user, known by the time the chip can be pressed. */
-    userId: string;
-}
-
-interface DraftTaskStore {
-    ask: (request: DraftTaskRequest) => void;
-    close: () => void;
-    open: (prefill: Partial<TaskFormValues>) => void;
-    prefill: Partial<TaskFormValues> | undefined;
-    /** The request being read, until its prefill is ready. */
-    reading: boolean;
-    request: DraftTaskRequest | undefined;
-}
-
-/**
- * The task being started from a draft. It lives outside the row that holds the chip, so a mode change or a send that hides the
- * row while the project is read still ends in the open form.
- */
-export const useDraftTaskStore = create<DraftTaskStore>()((set, get) => {
-    return {
-        ask: (request) => {
-            if (!get().reading) {
-                set({ reading: true, request });
-            }
-        },
-        close: () => set({ prefill: undefined }),
-        open: (prefill) => set({ prefill, reading: false, request: undefined }),
-        prefill: undefined,
-        reading: false,
-        request: undefined,
-    };
-});
 
 /** The first line of the draft, as the task's title. */
 const titleOf = (draft: string): string => (draft.trim().split("\n", 1)[0] ?? "").slice(0, TITLE_MAX);
@@ -104,6 +68,14 @@ const DraftTaskHost: FC = () => {
     const queryClient = useQueryClient();
     const request = useDraftTaskStore((state) => state.request);
     const prefill = useDraftTaskStore((state) => state.prefill);
+    const owner = useId();
+
+    // The requests belong to this composer: leaving it drops them, a row that only hides does not.
+    useEffect(() => {
+        useDraftTaskStore.getState().attach(owner);
+
+        return () => useDraftTaskStore.getState().detach(owner);
+    }, [owner]);
 
     useEffect(() => {
         if (request === undefined) {
@@ -132,7 +104,7 @@ const DraftTaskHost: FC = () => {
                 }
             }
 
-            useDraftTaskStore.getState().open({ instructions: request.draft, title: titleOf(request.draft), ...project });
+            useDraftTaskStore.getState().open(request.token, { instructions: request.draft, title: titleOf(request.draft), ...project });
         };
 
         void run();

@@ -8,7 +8,7 @@ import { useCommandDialogStore } from "@/components/command-dialog-store";
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { useModelStore } from "@/features/chat/core/stores/model-store";
 import { useGoalComposer } from "@/features/chat/goal/goal-store";
-import { useDraftTaskStore } from "@/features/chat/thread/composer-draft-task";
+import { useDraftTaskStore } from "@/features/chat/thread/draft-task-store";
 import { useThreadListUIStore } from "@/features/chat/thread-list/stores/thread-list-ui-store";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import { Route as ThreadRoute } from "@/routes/(chat)/chat/$threadId";
@@ -21,7 +21,7 @@ import { tasksFixtures } from "@/storybook/fixtures/library";
 import { gatewayModelsHandler } from "@/storybook/fixtures/models";
 import { shellFixtures } from "@/storybook/fixtures/shell";
 import { userFixtures } from "@/storybook/fixtures/user";
-import { lunora, lunoraError, lunoraHandlers, lunoraIdle } from "@/storybook/lunora";
+import { lunora, lunoraAnswered, lunoraError, lunoraHandlers, lunoraIdle } from "@/storybook/lunora";
 import { StoryPage } from "@/storybook/page";
 
 // Page data arrives after the route loads; under a loaded machine that can outlast the 1 s default of `find*`.
@@ -647,7 +647,7 @@ export const NewChatRunsOnNoComputer: Story = {
     play: async ({ canvas }) => {
         await settle(canvas);
         await userEvent.click(await canvas.findByRole("button", { name: "Where it runs: Cloud" }, STATE_WAIT));
-        await expect(await within(document.body).findByText(/No paired computer is online/, {}, STATE_WAIT)).toBeVisible();
+        await expect(await within(document.body).findByText(/No paired computer is online/, { selector: "p" }, STATE_WAIT)).toBeVisible();
     },
 };
 
@@ -666,11 +666,14 @@ export const NewChatAddToTask: Story = {
         useChatUIStore.getState().setComposerText("Draft the Q1 launch checklist");
         await userEvent.click(await canvas.findByRole("button", { name: "Add to task" }, STATE_WAIT));
 
-        const dialog = within(await within(document.body).findByRole("dialog", {}, STATE_WAIT));
+        // The form opens once the board has been read, in a dialog of its own: look it up after that, not the loading one.
+        await lunoraAnswered(api.tasks.functions.getTaskBoard);
+
+        const dialog = within(document.body);
 
         await expect(await dialog.findByLabelText("Instructions", {}, STATE_WAIT)).toHaveValue("Draft the Q1 launch checklist");
         // The project shows as picked; the repository and branch show once the assignee is a coding agent.
-        await expect(await dialog.findByText("Q1 Launch", {}, STATE_WAIT)).toBeVisible();
+        await expect(await within(await dialog.findByRole("dialog", {}, STATE_WAIT)).findByText("Q1 Launch", {}, STATE_WAIT)).toBeVisible();
         await expect(useChatUIStore.getState().composerText).toBe("Draft the Q1 launch checklist");
     },
 };

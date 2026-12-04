@@ -73,98 +73,116 @@ const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> 
 
     // Only a list THIS opening read is offered: while it is read again, or when that read failed, the cached one (perhaps minutes
     // old, a computer since gone offline) offers nothing to start. Cloud stays.
-    const loading = !isError && (isFetching || dataUpdatedAt < now);
+    // A retry after a failure is loading, not the old error: the error shows only once nothing is being read.
+    const loading = isFetching || (!isError && dataUpdatedAt < now);
     const fresh = devices !== undefined && !isError && !loading;
+    const showError = isError && !loading;
+    const noneOnline = t`No paired computer is online. Pair one in Settings, Devices.`;
     const computers = fresh ? devices.filter((device) => (device.acpOffers?.length ?? 0) > 0 && isDeviceOnline(device.lastSeenAt, now)) : [];
 
-    return (
-        <DropdownMenu
-            onOpenChange={(next) => {
-                setNow(Date.now());
-                setOpen(next);
-            }}
-            open={open}
-        >
-            <DropdownMenuTrigger
-                render={
-                    <button aria-label={t`Where it runs: Cloud`} className={CONTEXT_CHIP_CLASS} disabled={disabled || start.isPending} type="button">
-                        <CloudIcon aria-hidden="true" className="size-3 shrink-0 opacity-60" />
-                        <span className="@max-[22rem]/context:sr-only">{t`Cloud`}</span>
-                        <ChevronDownIcon aria-hidden="true" className="size-3 shrink-0 opacity-60" />
-                    </button>
-                }
-            />
-            <DropdownMenuContent align="start" className="w-72" side="bottom">
-                <DropdownMenuGroup>
-                    <DropdownMenuLabel>{t`Where it runs`}</DropdownMenuLabel>
-                    <DropdownMenuCheckboxItem checked>
-                        <CloudIcon aria-hidden="true" />
-                        {t`Cloud`}
-                    </DropdownMenuCheckboxItem>
-                </DropdownMenuGroup>
-                {loading && <p className="text-muted-foreground px-2 py-1.5 text-xs">{t`Looking for your computers…`}</p>}
-                {isError && <p className="text-muted-foreground px-2 py-1.5 text-xs">{t`Could not load your computers.`}</p>}
-                {fresh && computers.length === 0 && (
-                    <p className="text-muted-foreground px-2 py-1.5 text-xs">{t`No paired computer is online. Pair one in Settings, Devices.`}</p>
-                )}
-                {computers.map((device) => {
-                    // A computer limited to some projects starts agents only in one of them: with the chosen project among them it
-                    // starts there, otherwise each of its projects is offered, and the pick files the chat in it. The server checks again.
-                    const scoped = device.projectIds !== undefined;
-                    const projects = scoped ? (device.scopeProjects ?? []) : [];
-                    const chosenAllowed = projectId !== undefined && projects.some((project) => project._id === projectId);
-                    const targets: { id: string | undefined; title: string | undefined }[] = scoped
-                        ? projects
-                              .filter((project) => !chosenAllowed || project._id === projectId)
-                              .map((project) => {
-                                  return { id: project._id, title: chosenAllowed ? undefined : project.title };
-                              })
-                        : [{ id: projectId, title: undefined }];
+    // The menu's role admits only items, so the live region sits beside it, mounted for as long as the chip is: a message changing
+    // while the menu is open is heard, and the visible text in the menu stays.
+    let status = "";
 
-                    return (
-                        <DropdownMenuGroup key={device._id}>
-                            <DropdownMenuLabel className="flex items-center gap-1.5">
-                                <MonitorIcon aria-hidden="true" className="size-3" />
-                                {device.name}
-                            </DropdownMenuLabel>
-                            {(device.acpOffers ?? []).flatMap((offer) =>
-                                targets.map((target) => (
-                                    <DropdownMenuItem
-                                        disabled={device.updateRequired === true || start.isPending}
-                                        key={`${offer.agentKey}:${offer.folderId}:${target.id ?? ""}`}
-                                        onClick={() => {
-                                            void startHost(
-                                                start.mutateAsync,
-                                                {
-                                                    agentKey: offer.agentKey,
-                                                    clientId: crypto.randomUUID(),
-                                                    deviceId: device._id as Id<"devices">,
-                                                    folderId: offer.folderId,
-                                                    ...(target.id !== undefined && { projectId: target.id as Id<"projects"> }),
-                                                },
-                                                navigate,
-                                            );
-                                        }}
-                                    >
-                                        <span className="truncate">
-                                            {target.title === undefined
-                                                ? t`Start ${offer.agentLabel} in ${offer.folderLabel}`
-                                                : t`Start ${offer.agentLabel} in ${offer.folderLabel} for ${target.title}`}
-                                        </span>
-                                    </DropdownMenuItem>
-                                )),
-                            )}
-                            {scoped && projects.length === 0 && (
-                                <p className="text-muted-foreground px-2 pb-1 text-xs">{t`This computer is limited to projects that are not available to you.`}</p>
-                            )}
-                            {device.updateRequired === true && (
-                                <p className="text-muted-foreground px-2 pb-1 text-xs">{t`Update the desktop app on this computer first.`}</p>
-                            )}
-                        </DropdownMenuGroup>
-                    );
-                })}
-            </DropdownMenuContent>
-        </DropdownMenu>
+    if (open && loading) {
+        status = t`Looking for your computers…`;
+    } else if (open && showError) {
+        status = t`Could not load your computers.`;
+    } else if (open && fresh && computers.length === 0) {
+        status = noneOnline;
+    }
+
+    return (
+        <>
+            <DropdownMenu
+                onOpenChange={(next) => {
+                    setNow(Date.now());
+                    setOpen(next);
+                }}
+                open={open}
+            >
+                <DropdownMenuTrigger
+                    render={
+                        <button aria-label={t`Where it runs: Cloud`} className={CONTEXT_CHIP_CLASS} disabled={disabled || start.isPending} type="button">
+                            <CloudIcon aria-hidden="true" className="size-3 shrink-0 opacity-60" />
+                            <span className="@max-[22rem]/context:sr-only">{t`Cloud`}</span>
+                            <ChevronDownIcon aria-hidden="true" className="size-3 shrink-0 opacity-60" />
+                        </button>
+                    }
+                />
+                <DropdownMenuContent align="start" className="w-72" side="bottom">
+                    <DropdownMenuGroup>
+                        <DropdownMenuLabel>{t`Where it runs`}</DropdownMenuLabel>
+                        <DropdownMenuCheckboxItem checked>
+                            <CloudIcon aria-hidden="true" />
+                            {t`Cloud`}
+                        </DropdownMenuCheckboxItem>
+                    </DropdownMenuGroup>
+                    {loading && <p className="text-muted-foreground px-2 py-1.5 text-xs">{t`Looking for your computers…`}</p>}
+                    {showError && <p className="text-muted-foreground px-2 py-1.5 text-xs">{t`Could not load your computers.`}</p>}
+                    {fresh && computers.length === 0 && <p className="text-muted-foreground px-2 py-1.5 text-xs">{noneOnline}</p>}
+                    {computers.map((device) => {
+                        // A computer limited to some projects starts agents only in one of them: with the chosen project among them it
+                        // starts there, otherwise each of its projects is offered, and the pick files the chat in it. The server checks again.
+                        const scoped = device.projectIds !== undefined;
+                        const projects = scoped ? (device.scopeProjects ?? []) : [];
+                        const chosenAllowed = projectId !== undefined && projects.some((project) => project._id === projectId);
+                        const targets: { id: string | undefined; title: string | undefined }[] = scoped
+                            ? projects
+                                  .filter((project) => !chosenAllowed || project._id === projectId)
+                                  .map((project) => {
+                                      return { id: project._id, title: chosenAllowed ? undefined : project.title };
+                                  })
+                            : [{ id: projectId, title: undefined }];
+
+                        return (
+                            <DropdownMenuGroup key={device._id}>
+                                <DropdownMenuLabel className="flex items-center gap-1.5">
+                                    <MonitorIcon aria-hidden="true" className="size-3" />
+                                    {device.name}
+                                </DropdownMenuLabel>
+                                {(device.acpOffers ?? []).flatMap((offer) =>
+                                    targets.map((target) => (
+                                        <DropdownMenuItem
+                                            disabled={device.updateRequired === true || start.isPending}
+                                            key={`${offer.agentKey}:${offer.folderId}:${target.id ?? ""}`}
+                                            onClick={() => {
+                                                void startHost(
+                                                    start.mutateAsync,
+                                                    {
+                                                        agentKey: offer.agentKey,
+                                                        clientId: crypto.randomUUID(),
+                                                        deviceId: device._id as Id<"devices">,
+                                                        folderId: offer.folderId,
+                                                        ...(target.id !== undefined && { projectId: target.id as Id<"projects"> }),
+                                                    },
+                                                    navigate,
+                                                );
+                                            }}
+                                        >
+                                            <span className="truncate">
+                                                {target.title === undefined
+                                                    ? t`Start ${offer.agentLabel} in ${offer.folderLabel}`
+                                                    : t`Start ${offer.agentLabel} in ${offer.folderLabel} for ${target.title}`}
+                                            </span>
+                                        </DropdownMenuItem>
+                                    )),
+                                )}
+                                {scoped && projects.length === 0 && (
+                                    <p className="text-muted-foreground px-2 pb-1 text-xs">{t`This computer is limited to projects that are not available to you.`}</p>
+                                )}
+                                {device.updateRequired === true && (
+                                    <p className="text-muted-foreground px-2 pb-1 text-xs">{t`Update the desktop app on this computer first.`}</p>
+                                )}
+                            </DropdownMenuGroup>
+                        );
+                    })}
+                </DropdownMenuContent>
+            </DropdownMenu>
+            <span aria-live="polite" className="sr-only" role="status">
+                {status}
+            </span>
+        </>
     );
 };
 

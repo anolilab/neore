@@ -1,0 +1,70 @@
+import { create } from "zustand";
+
+import type { TaskFormValues } from "@/features/tasks/lib/task-board";
+
+export interface DraftTaskRequest {
+    /** The composer's text when the chip was pressed. */
+    draft: string;
+    projectId: string | undefined;
+    /** Names this request: a result for any other token is stale and dropped. */
+    token: number;
+    /** The signed-in user, known by the time the chip can be pressed. */
+    userId: string;
+}
+
+interface DraftTaskStore {
+    ask: (request: Omit<DraftTaskRequest, "token">) => void;
+    /** A composer context mounted: requests belong to it until it unmounts. */
+    attach: (owner: string) => void;
+    close: () => void;
+    detach: (owner: string) => void;
+    /** Opens the form for `token`, only while that request is still the current one. */
+    open: (token: number, prefill: Partial<TaskFormValues>) => void;
+    /** The composer context the requests belong to. */
+    owner: string | undefined;
+    prefill: Partial<TaskFormValues> | undefined;
+    /** The request being read, until its prefill is ready. */
+    reading: boolean;
+    request: DraftTaskRequest | undefined;
+    /** Drops the pending request and the open form (an account switch, a left composer); a late result is then ignored. */
+    reset: () => void;
+    token: number;
+}
+
+/**
+ * The task being started from a draft. It lives outside the row that holds the chip, so a mode change or a send that hides the
+ * row while the project is read still ends in the open form; leaving the composer or switching account drops it.
+ */
+export const useDraftTaskStore = create<DraftTaskStore>()((set, get) => {
+    const cleared = { prefill: undefined, reading: false, request: undefined } as const;
+
+    return {
+        ask: (request) => {
+            if (get().reading) {
+                return;
+            }
+
+            const token = get().token + 1;
+
+            set({ reading: true, request: { ...request, token }, token });
+        },
+        attach: (owner) => set({ owner }),
+        close: () => set({ prefill: undefined }),
+        detach: (owner) => {
+            if (get().owner === owner) {
+                set({ ...cleared, owner: undefined, token: get().token + 1 });
+            }
+        },
+        open: (token, prefill) => {
+            if (get().token === token) {
+                set({ prefill, reading: false, request: undefined });
+            }
+        },
+        owner: undefined,
+        prefill: undefined,
+        reading: false,
+        request: undefined,
+        reset: () => set({ ...cleared, token: get().token + 1 }),
+        token: 0,
+    };
+});

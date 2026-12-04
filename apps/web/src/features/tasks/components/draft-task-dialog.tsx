@@ -1,5 +1,8 @@
 "use client";
 
+import { useLingui } from "@lingui/react/macro";
+import { Button } from "@neore/ui/components/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@neore/ui/components/responsive-dialog";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { FC } from "react";
 
@@ -10,32 +13,55 @@ import TaskFormDialog from "./task-form-dialog";
 
 /**
  * The task form for a task started from a chat draft: a new task with `prefill`, saved through `createTask`. Mounted only while
- * it is open (lazily, from the composer), so the board is not read, and the form not loaded, for every new chat.
+ * it is open (lazily, from the composer), so the board is not read, and the form not loaded, for every new chat. The form's goal
+ * and task choices come from the board, so it opens once the board is read: until then a loading note, and a retry when the read
+ * failed, never an empty board.
  */
 const DraftTaskDialog: FC<{ onClose: () => void; prefill: Partial<TaskFormValues> }> = ({ onClose, prefill }) => {
+    const { t } = useLingui();
     const crpc = useCRPC();
     const queryClient = useQueryClient();
-    const boardQuery = crpc.tasks.functions.getTaskBoard.queryOptions({});
-    const { data: board } = useQuery(boardQuery);
+    // One read for the form's choices, not a subscription: the new chat page already holds many, and the board page's own copy is
+    // refreshed when the task is saved.
+    const { data: board, isError, refetch } = useQuery(crpc.tasks.functions.getTaskBoard.queryOptions({}, { live: false }));
     const createTask = useMutation(
         crpc.tasks.functions.createTask.mutationOptions({
             onSettled: async () => {
-                await queryClient.invalidateQueries({ queryKey: boardQuery.queryKey });
+                await queryClient.invalidateQueries({ queryKey: crpc.tasks.functions.getTaskBoard.queryKey({}) });
             },
         }),
     );
 
+    if (board) {
+        return (
+            <TaskFormDialog
+                goals={board.goals}
+                onClose={onClose}
+                onSubmit={async (payload) => {
+                    await createTask.mutateAsync(payload);
+                }}
+                open
+                prefill={prefill}
+                tasks={board.tasks}
+            />
+        );
+    }
+
     return (
-        <TaskFormDialog
-            goals={board?.goals ?? []}
-            onClose={onClose}
-            onSubmit={async (payload) => {
-                await createTask.mutateAsync(payload);
-            }}
-            open
-            prefill={prefill}
-            tasks={board?.tasks ?? []}
-        />
+        <Dialog onOpenChange={(next) => !next && onClose()} open>
+            <DialogContent>
+                <DialogHeader>
+                    <DialogTitle>{t`New task`}</DialogTitle>
+                    <DialogDescription role={isError ? "alert" : "status"}>{isError ? t`Could not load your tasks and goals.` : t`Loading…`}</DialogDescription>
+                </DialogHeader>
+                <DialogFooter>
+                    <Button onClick={onClose} variant="outline">
+                        {t`Cancel`}
+                    </Button>
+                    {isError && <Button onClick={() => refetch()}>{t`Try again`}</Button>}
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
     );
 };
 
