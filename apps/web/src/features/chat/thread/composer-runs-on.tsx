@@ -17,6 +17,7 @@ import { ChevronDownIcon, CloudIcon, MonitorIcon } from "lucide-react";
 import type { FC } from "react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { create } from "zustand";
 
 import { isDeviceOnline } from "@/features/devices/lib/device-relay";
 import { useCRPC } from "@/lib/lunora/crpc";
@@ -32,6 +33,14 @@ interface StartInput {
 }
 
 /**
+ * Whether a host start is in flight. Kept outside the component: each pick mints its own client id, so a row that unmounts and
+ * mounts again mid-start (the temporary toggle, a send in flight) must still see the start and not make a second thread.
+ */
+const useHostStartStore = create<{ starting: boolean }>()(() => {
+    return { starting: false };
+});
+
+/**
  * Starts the host chat and opens it. A plain async function, not `mutate`'s callbacks: those are skipped once the row has unmounted
  * (a mode switch or the temporary toggle while the start is in flight), and the chat is started all the same.
  */
@@ -41,6 +50,12 @@ const startHost = async (
     navigate: ReturnType<typeof useNavigate>,
     refusal: string,
 ): Promise<void> => {
+    if (useHostStartStore.getState().starting) {
+        return;
+    }
+
+    useHostStartStore.setState({ starting: true });
+
     try {
         const result = await mutateAsync(input);
 
@@ -52,6 +67,8 @@ const startHost = async (
         }
     } catch (error) {
         toast.error((error as Error).message);
+    } finally {
+        useHostStartStore.setState({ starting: false });
     }
 };
 
@@ -74,6 +91,7 @@ const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> 
         isFetching,
     } = useQuery({ ...crpc.devices.functions.listDevices.queryOptions({}, { live: false }), enabled: open, staleTime: 0 });
     const start = useMutation(crpc.acp.remote.startHostSession.mutationOptions());
+    const starting = useHostStartStore((state) => state.starting);
 
     // Only a list THIS opening read is offered: while it is read again, or when that read failed, the cached one (perhaps minutes
     // old, a computer since gone offline) offers nothing to start. Cloud stays.
@@ -107,7 +125,7 @@ const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> 
             >
                 <DropdownMenuTrigger
                     render={
-                        <button aria-label={t`Where it runs: Cloud`} className={CONTEXT_CHIP_CLASS} disabled={disabled || start.isPending} type="button">
+                        <button aria-label={t`Where it runs: Cloud`} className={CONTEXT_CHIP_CLASS} disabled={disabled || starting} type="button">
                             <CloudIcon aria-hidden="true" className="size-3 shrink-0 opacity-60" />
                             <span className="@max-[22rem]/context:sr-only">{t`Cloud`}</span>
                             <ChevronDownIcon aria-hidden="true" className="size-3 shrink-0 opacity-60" />
@@ -148,7 +166,7 @@ const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> 
                                 {(device.acpOffers ?? []).flatMap((offer) =>
                                     targets.map((target) => (
                                         <DropdownMenuItem
-                                            disabled={device.updateRequired === true || start.isPending}
+                                            disabled={device.updateRequired === true || starting}
                                             key={`${offer.agentKey}:${offer.folderId}:${target.id ?? ""}`}
                                             onClick={() => {
                                                 void startHost(

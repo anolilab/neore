@@ -632,4 +632,35 @@ describe("new chat context row", () => {
         expect((chip as HTMLButtonElement).disabled).toBe(false);
         expect(chip.getAttribute("aria-busy")).toBe("false");
     });
+
+    it("keeps the computer items disabled, and sends one start, when the row remounts mid-start", async () => {
+        let finish: (value: { started: boolean; threadId: string }) => void = () => {};
+
+        state.start.mockReturnValue(
+            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` is not in this project's TypeScript lib
+            new Promise((resolve) => {
+                finish = resolve;
+            }),
+        );
+
+        const view = render(<ComposerContext busy={false} textMode />);
+
+        await openMenu();
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
+        view.unmount();
+
+        render(<ComposerContext busy={false} textMode />);
+
+        const trigger = await screen.findByRole("button", { name: "Where it runs: Cloud" });
+
+        expect((trigger as HTMLButtonElement).disabled).toBe(true);
+        expect(state.start).toHaveBeenCalledTimes(1);
+
+        await act(async () => {
+            finish({ started: true, threadId: "t9" });
+        });
+
+        expect(state.navigate).toHaveBeenCalledTimes(1);
+        expect((screen.getByRole("button", { name: "Where it runs: Cloud" }) as HTMLButtonElement).disabled).toBe(false);
+    });
 });
