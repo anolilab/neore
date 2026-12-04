@@ -13,7 +13,7 @@ import { LunoraError, v } from "lunorash/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import type { ActionCtx, MutationCtx, QueryCtx } from "../_generated/server";
-import { internalMutation, internalQuery } from "../_generated/server";
+import { internalAction, internalMutation, internalQuery } from "../_generated/server";
 import { leafRowOf } from "../agent/agent-switch";
 import { agentSwitchOf } from "../agent/agent-switch-logic";
 import { walkPath } from "../agent/branch-rows";
@@ -21,16 +21,17 @@ import { forkEndByPaging } from "../agent/fork-end-paged";
 import { isTeamMember } from "../auth/lib/team-helpers";
 import { insertThread, insertThreadRelationship, patchThread } from "../agent/table-writes";
 import { stopHostTurn } from "./lib/finish";
-import { claimFence, claimRow, recordClaimResult, releaseClaim } from "../lib/claim-once";
+import { claimFence, claimRow, prefixEnd, recordClaimResult, releaseClaim } from "../lib/claim-once";
 import { getMaxMessage } from "../agent/messages";
 import { discardNewThread } from "../chat/side-chat";
+import { runAfterOnShard } from "../lib/shard-scheduler";
 import { authAction, authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { MAX_LENGTH } from "../lib/validators";
 import { createAcpCall } from "../devices/lib/acp-call";
 import { isDeviceInScope } from "../devices/lib/scope";
 import { ACP_CLAIM_WINDOW_MS, MAX_DEVICES_PER_USER } from "../devices/lib/constants";
 import { countOpenCalls, isDeviceOnline, isDeviceOutdated } from "../devices/lib/state";
-import { FORK_CLAIM_TTL_MS } from "./lib/constants";
+import { FORK_CHILD_RECORD_TTL_MS, FORK_CLAIM_TTL_MS } from "./lib/constants";
 import { FORK_RESERVED_MESSAGE, hasForkReservation } from "./lib/fork-reservation";
 import { withdrawSend } from "./lib/withdraw";
 import { isThreadLocked } from "../lib/thread-lock";
@@ -360,6 +361,27 @@ const vBegunFork = v.object({
     threadId: v.optional(v.string()),
 });
 
+/** The scope of the record that names the new chat of a fork attempt (key: the attempt's claim key and `claimedAt`, `result`: the chat's id). */
+const FORK_CHILD_SCOPE = "host-fork-child";
+
+/** The record key of one attempt: a retry of the same click (same claim key) never replaces the record of an earlier attempt that left a chat behind. */
+const forkChildKey = (claimKey: string, claimedAt: number): string => `${claimKey}:${claimedAt}`;
+
+/** The claim key an attempt's record key was made from. */
+const claimKeyOf = (recordKey: string, claimedAt: number): string => recordKey.slice(0, recordKey.length - `:${claimedAt}`.length);
+
+/** Names `childId` as the new chat of the attempt that took the claim `claimedAt`. */
+const recordForkChild = async (ctx: MutationCtx, claimKey: string, claimedAt: number, childId: string, userId: string): Promise<void> => {
+    await ctx.db.insert("idempotencyClaims", {
+        claimedAt,
+        expiresAt: claimedAt + FORK_CHILD_RECORD_TTL_MS,
+        key: forkChildKey(claimKey, claimedAt),
+        result: childId,
+        scope: FORK_CHILD_SCOPE,
+        userId,
+    });
+};
+
 const FORK_CHANGED_MESSAGE = "This chat changed while it was being forked. Fork it again once its reply has finished.";
 
 export const beginHostFork = internalMutation
@@ -465,6 +487,12 @@ export const beginHostFork = internalMutation
 
         // Once, by the start that made the thread: a retry of it finds the link already there.
         if (result.started && result.threadId !== undefined) {
+            // The chat is named on a record of this attempt before anything can stop the action: if it stops before the session is queued, the
+            // claim lapses and the chat has no owner left, which a later fork of this chat or the sweep finds from here (`reapAbandonedHostFork`).
+            if (result.claimedAt !== undefined) {
+                await recordForkChild(ctx, forkClaimKey(userId, String(thread._id), args.clientId), result.claimedAt, result.threadId, userId);
+            }
+
             await insertThreadRelationship(ctx.db, {
                 branchType: "branch",
                 createdAt: ctx.now,
@@ -623,6 +651,14 @@ export const openHostFork = internalMutation
             throw new LunoraError("CONFLICT", "This fork took too long and was given up. Fork it again.");
         }
 
+        // The session row written below makes the chat a finished fork: the record that marks it as one to take back goes in the same transaction.
+        await releaseClaim(
+            ctx,
+            FORK_CHILD_SCOPE,
+            forkChildKey(forkClaimKey(userId, String(args.forkOfThreadId), args.clientId), args.claimedAt),
+            args.claimedAt,
+        );
+
         // The new chat was filed under the source's project when the fork began: a source moved to another project meanwhile would otherwise be
         // forked under the old project's writability and computer scope.
         if ((source.projectId ?? "") !== (thread.projectId ?? "")) {
@@ -746,9 +782,153 @@ export const releaseHostForkClaim = internalMutation
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
         // Only the claim this attempt took: a late failure must not clear the claim of a retry that took the key after this one lapsed.
-        await releaseClaim(ctx, "host-fork", forkClaimKey(args.userId, args.forkOfThreadId, args.clientId), args.claimedAt);
+        const key = forkClaimKey(args.userId, args.forkOfThreadId, args.clientId);
+
+        await releaseClaim(ctx, "host-fork", key, args.claimedAt);
+        // The chat of this attempt was taken back by the caller: nothing is left for the cleanup to find.
+        await releaseClaim(ctx, FORK_CHILD_SCOPE, forkChildKey(key, args.claimedAt), args.claimedAt);
 
         return null;
+    });
+
+/** Records a retry or one sweep pass looks at; the rest wait for the next. */
+const FORK_CHILD_BATCH = 20;
+
+/** The fork attempts of this chat on record whose chat may need taking back: their keys, for {@link reapAbandonedHostFork} to judge. */
+export const listForkChildren = internalQuery
+    .input({ threadId: v.id("threads"), userId: v.string() })
+    .output(v.array(v.object({ claimedAt: v.number(), key: v.string() })))
+    .query(async ({ args, ctx }) => {
+        const prefix = `${args.userId}:${String(args.threadId)}:`;
+        const records = await ctx.db
+            .query("idempotencyClaims")
+            .withIndex("by_scope_key", (q) => q.eq("scope", FORK_CHILD_SCOPE).gte("key", prefix).lt("key", prefixEnd(prefix)))
+            .take(FORK_CHILD_BATCH);
+
+        return records.map((row) => {
+            return { claimedAt: row.claimedAt, key: row.key };
+        });
+    });
+
+/**
+ * Judges the record of one fork attempt: the chat to take back, or `null` when there is none to take back. A chat is taken back only when
+ * the attempt's claim has lapsed (a live one is an action still at work, or a retry's), the chat still exists and has no session of its
+ * own, read from the primary: `openHostFork` writes the session in the transaction that gives the click its fork, and it refuses once the
+ * claim lapsed, so a chat with no session after the lapse never gets one. A chat that has one is a finished fork whose answer was lost, and is
+ * kept; a record of a chat that is gone (its branch link apart) or deleted is dropped.
+ */
+export const judgeForkChild = internalMutation
+    .input({ claimedAt: v.number(), key: v.string().max(MAX_LENGTH.cursor) })
+    .output(v.union(v.null(), v.id("threads")))
+    .mutation(async ({ args, ctx }) => await judgeForkChildRecord(ctx, args.key, args.claimedAt));
+
+const judgeForkChildRecord = async (ctx: MutationCtx, key: string, claimedAt: number): Promise<Id<"threads"> | null> => {
+    const record = await claimRow(ctx, FORK_CHILD_SCOPE, key);
+
+    // A record that is gone or was replaced by a later attempt (`claimedAt`) is not this one's to judge.
+    if (record?.claimedAt !== claimedAt || record.result === undefined || record.userId === undefined) {
+        return null;
+    }
+
+    // The attempt's own claim is still held: its action may be copying. A claim a retry took since is another attempt's, and this one is dead.
+    const attemptClaim = await claimRow(ctx, "host-fork", claimKeyOf(key, claimedAt));
+
+    if (attemptClaim?.claimedAt === claimedAt) {
+        return null;
+    }
+
+    const childId = ctx.db.normalizeId("threads", record.result);
+    const child = childId === null ? null : await ctx.db.threads.findFirst({ consistency: "primary", where: { _id: childId, userId: record.userId } });
+
+    // A chat that is gone may have left its branch link (a cleanup that removed the chat but not the link): the link is still taken back.
+    if (childId !== null && child === null && (await ctx.db.threadRelationships.findFirst({ where: { threadId: childId } })) !== null) {
+        return childId;
+    }
+
+    if (!child || child.deleted === true || child.deletingAt !== undefined || !isHostRunThread(child)) {
+        await releaseClaim(ctx, FORK_CHILD_SCOPE, key, claimedAt);
+
+        return null;
+    }
+
+    // A session of the chat's own: the fork was finished, its answer is what was lost. The chat stays.
+    if ((await ctx.db.acpSessions.findFirst({ consistency: "primary", where: { threadId: child._id, userId: record.userId } })) !== null) {
+        await releaseClaim(ctx, FORK_CHILD_SCOPE, key, claimedAt);
+
+        return null;
+    }
+
+    return child._id;
+};
+
+/** Drops the record of a fork attempt whose chat was taken back, only while it still is that attempt's. */
+export const forgetForkChild = internalMutation
+    .input({ claimedAt: v.number(), key: v.string().max(MAX_LENGTH.cursor) })
+    .output(v.null())
+    .mutation(async ({ args, ctx }) => {
+        await releaseClaim(ctx, FORK_CHILD_SCOPE, args.key, args.claimedAt);
+
+        return null;
+    });
+
+/**
+ * Takes back the new chat of one fork attempt whose action stopped between the two halves (after `beginHostFork` committed the chat and its
+ * branch link, before `openHostFork` queued its session): ends nothing it did not make, since the chat has no session, and deletes the chat
+ * with its link as a failed copy does (`discardNewThread`). Returns whether a chat was taken back; a failed cleanup keeps the record, so
+ * the sweep tries again.
+ */
+export const reapAbandonedHostFork = async (ctx: Pick<ActionCtx, "runMutation">, record: { claimedAt: number; key: string }): Promise<boolean> => {
+    const childId = await ctx.runMutation(internal.acp.remote.judgeForkChild, record);
+
+    if (childId === null) {
+        return false;
+    }
+
+    await discardNewThread(ctx, childId);
+    await ctx.runMutation(internal.acp.remote.forgetForkChild, record);
+
+    return true;
+};
+
+/** {@link reapAbandonedHostFork} as a job, for the sweep. */
+export const reapAbandonedHostForkJob = internalAction
+    .input({ claimedAt: v.number(), key: v.string().max(MAX_LENGTH.cursor) })
+    .output(v.boolean())
+    .action(async ({ args, ctx }) => await reapAbandonedHostFork(ctx, args));
+
+/**
+ * Housekeeping sweep (`shardSweeps()`): schedules the cleanup of the new chat of each fork attempt whose claim lapsed with no session (see
+ * {@link judgeForkChild}), for a person who never forks that chat again. The jobs judge the record again; this only finds the records.
+ */
+export const sweepAbandonedHostForks = internalMutation
+    .input({})
+    .output(v.number())
+    .mutation(async ({ ctx }) => {
+        const records = await ctx.db
+            .query("idempotencyClaims")
+            .withIndex("by_scope_key", (q) => q.eq("scope", FORK_CHILD_SCOPE))
+            .take(FORK_CHILD_BATCH);
+        let scheduled = 0;
+
+        for (const record of records) {
+            // A record whose attempt still holds its claim is at work; the job would find the same, so it is not scheduled.
+            const attemptClaim = record.userId === undefined ? null : await claimRow(ctx, "host-fork", claimKeyOf(record.key, record.claimedAt));
+
+            if (record.userId === undefined || attemptClaim?.claimedAt === record.claimedAt) {
+                continue;
+            }
+
+            await runAfterOnShard(
+                ctx.scheduler,
+                0,
+                internal.acp.remote.reapAbandonedHostForkJob,
+                { claimedAt: record.claimedAt, key: record.key },
+                record.userId,
+            );
+            scheduled += 1;
+        }
+
+        return scheduled;
     });
 
 /**
@@ -761,6 +941,18 @@ export const forkHostThreadRun = async (
     ctx: Pick<ActionCtx, "log" | "runAction" | "runMutation" | "runQuery">,
     args: { clientId: string; threadId: Id<"threads">; userId: string },
 ): Promise<{ started: boolean; threadId?: string }> => {
+    // An earlier attempt on this chat whose action stopped between its halves left a new chat with no session and no owner: it is taken
+    // back before another attempt begins. Best effort, so a cleanup that fails never blocks the fork; the record stays for the sweep.
+    try {
+        const records = await ctx.runQuery(internal.acp.remote.listForkChildren, { threadId: args.threadId, userId: args.userId });
+
+        for (const record of records) {
+            await reapAbandonedHostFork(ctx, record);
+        }
+    } catch {
+        ctx.log.event("acp.fork_host_thread_cleanup_failed", { sourceThreadId: args.threadId });
+    }
+
     const begun = await ctx.runMutation(internal.acp.remote.beginHostFork, args);
 
     // A retry of a fork that went through: its history was copied and its session queued by the first try. An answer that is neither a
@@ -880,7 +1072,7 @@ export const forkHostThreadRun = async (
             .catch(() => false);
 
         if (!discarded) {
-            // Nothing retries the cleanup, so this is the only pointer to the leftover chat.
+            // The record of the attempt stays, so a later fork of this chat or the sweep retries the cleanup; this is the pointer to the chat.
             ctx.log.event("acp.fork_host_thread_cleanup_failed", { leftoverThreadId: newThreadId, sourceThreadId: args.threadId });
 
             throw error;

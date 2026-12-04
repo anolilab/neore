@@ -2927,6 +2927,180 @@ describe("forkHostThread", () => {
                 expect(await outcomeOfSend(child)).toBe("session_ended");
             });
 
+            describe("a fork whose action stopped between its halves", () => {
+                const childrenOf = async (threadId: string) => await rows("threadRelationships", { parentThreadId: threadId });
+
+                it("takes the abandoned chat back on the next fork of the chat, once its claim lapsed", async () => {
+                    vi.useFakeTimers({ toFake: ["Date"] });
+
+                    const { device, threadId } = await started();
+
+                    await say(threadId, [["asked", "success", 0]]);
+
+                    // The first half committed the chat, its link and the record of the attempt; the action died before queueing the session.
+                    const begun = (await run(
+                        async (ctx) => await ctx.runMutation(remote.beginHostFork, { clientId: "dead", threadId, userId: ownerId } as never),
+                    )) as { threadId: string };
+
+                    expect(await rows("idempotencyClaims", { scope: "host-fork-child" })).toHaveLength(1);
+
+                    // Another click while the attempt still holds its claim leaves it alone: it may be copying.
+                    const early = (await fork(threadId, "fork-early")) as { threadId: string };
+
+                    expect(await rows("threads", { _id: begun.threadId })).toHaveLength(1);
+
+                    vi.setSystemTime(Date.now() + FORK_CLAIM_TTL_MS + 2000);
+                    await run(async (ctx) => {
+                        await ctx.db.patch("devices", device.deviceId, { lastSeenAt: Date.now() });
+                    });
+
+                    const result = (await fork(threadId, "fork-2")) as { started: boolean; threadId: string };
+
+                    expect(result.started).toBe(true);
+                    expect(result.threadId).not.toBe(begun.threadId);
+                    expect(await rows("threads", { _id: begun.threadId })).toHaveLength(0);
+                    expect(await rows("threads", { _id: result.threadId })).toHaveLength(1);
+                    // The abandoned chat's link went with it; the finished fork before it and the new one are left, and the record is gone.
+                    const children = await childrenOf(threadId);
+                    const links = children.map((link) => link.threadId as string);
+
+                    expect(links.toSorted((a, b) => a.localeCompare(b))).toStrictEqual(
+                        [early.threadId, result.threadId].toSorted((a, b) => a.localeCompare(b)),
+                    );
+                    expect(await rows("acpSessions", { threadId: result.threadId })).toHaveLength(1);
+                    expect(await rows("idempotencyClaims", { scope: "host-fork-child" })).toHaveLength(0);
+                });
+
+                it("keeps a fork that opened but whose answer was lost", async () => {
+                    vi.useFakeTimers({ toFake: ["Date"] });
+
+                    const { threadId } = await started();
+
+                    await say(threadId, [["asked", "success", 0]]);
+
+                    const begun = (await run(
+                        async (ctx) => await ctx.runMutation(remote.beginHostFork, { clientId: "lost", threadId, userId: ownerId } as never),
+                    )) as { open: Record<string, unknown>; threadId: string };
+
+                    await run(
+                        async (ctx) =>
+                            await ctx.runMutation(remote.openHostFork, {
+                                ...begun.open,
+                                clientId: "lost",
+                                forkOfThreadId: threadId,
+                                threadId: begun.threadId,
+                                userId: ownerId,
+                            } as never),
+                    );
+
+                    // The open dropped its own record; one that is left (a copy of an older attempt's) must still not take an opened chat back.
+                    await run(async (ctx) => {
+                        await ctx.db.insert("idempotencyClaims", {
+                            claimedAt: 1,
+                            expiresAt: Date.now() + 24 * 60 * 60 * 1000,
+                            key: `${ownerId}:${threadId}:old:1`,
+                            result: begun.threadId,
+                            scope: "host-fork-child",
+                            userId: ownerId,
+                        });
+                    });
+                    vi.setSystemTime(Date.now() + FORK_CLAIM_TTL_MS + 2000);
+
+                    await fork(threadId, "fork-2").catch(() => undefined);
+                    await run(async (ctx) => {
+                        await ctx.runMutation(remote.sweepAbandonedHostForks as never, {} as never);
+                    });
+
+                    expect(await rows("threads", { _id: begun.threadId })).toHaveLength(1);
+                    expect(await rows("acpSessions", { threadId: begun.threadId })).toHaveLength(1);
+                    // The record of a chat that is a finished fork is dropped, not kept for the next pass.
+                    expect(await rows("idempotencyClaims", { key: `${ownerId}:${threadId}:old:1`, scope: "host-fork-child" })).toHaveLength(0);
+                });
+
+                it("keeps the record of an abandoned chat whose cleanup failed, through a retry of the same click, for the sweep", async () => {
+                    vi.useFakeTimers({ toFake: ["Date"] });
+
+                    const { device, threadId } = await started();
+
+                    await say(threadId, [["asked", "success", 0]]);
+
+                    const begun = (await run(
+                        async (ctx) => await ctx.runMutation(remote.beginHostFork, { clientId: "same-click", threadId, userId: ownerId } as never),
+                    )) as { threadId: string };
+
+                    vi.setSystemTime(Date.now() + FORK_CLAIM_TTL_MS + 2000);
+                    await run(async (ctx) => {
+                        await ctx.db.patch("devices", device.deviceId, { lastSeenAt: Date.now() });
+                    });
+                    registry.set(
+                        "agent_threads:deleteThreadRelationship",
+                        internalMutation
+                            .input({ threadId: v.id("threads") })
+                            .output(v.null())
+                            .mutation(async () => {
+                                throw new Error("cleanup failed");
+                            }),
+                    );
+
+                    let retried: { threadId: string };
+
+                    try {
+                        // The same click comes back after the lapse; its cleanup of the abandoned chat fails, and the fork goes on.
+                        retried = (await fork(threadId, "same-click")) as { threadId: string };
+                    } finally {
+                        registerModule(registry, "agent_threads", agentThreads);
+                    }
+
+                    expect(retried.threadId).not.toBe(begun.threadId);
+                    // The new attempt did not replace the pointer to the abandoned chat: its record is still there, and the finished fork's is gone.
+                    const records = await rows("idempotencyClaims", { scope: "host-fork-child" });
+
+                    expect(records.map((record) => record.result)).toStrictEqual([begun.threadId]);
+
+                    const [record] = records;
+
+                    expect(
+                        await harness.action(async (ctx: any) => await remote.reapAbandonedHostFork(ctx, { claimedAt: record!.claimedAt, key: record!.key })),
+                    ).toBe(true);
+                    expect(await rows("threads", { _id: begun.threadId })).toHaveLength(0);
+
+                    const links = await rows("threadRelationships", { parentThreadId: threadId });
+
+                    expect(links.map((link) => link.threadId)).toStrictEqual([retried.threadId]);
+                    expect(await rows("idempotencyClaims", { scope: "host-fork-child" })).toHaveLength(0);
+                });
+
+                it("takes the abandoned chat back from the housekeeping sweep when nobody forks the chat again", async () => {
+                    vi.useFakeTimers({ toFake: ["Date"] });
+
+                    const { threadId } = await started();
+
+                    await say(threadId, [["asked", "success", 0]]);
+
+                    const begun = (await run(
+                        async (ctx) => await ctx.runMutation(remote.beginHostFork, { clientId: "dead", threadId, userId: ownerId } as never),
+                    )) as { threadId: string };
+                    const sweep = async () => (await run(async (ctx) => await ctx.runMutation(remote.sweepAbandonedHostForks as never, {} as never))) as number;
+
+                    // The attempt is still within its claim: nothing is scheduled.
+                    expect(await sweep()).toBe(0);
+
+                    vi.setSystemTime(Date.now() + FORK_CLAIM_TTL_MS + 2000);
+
+                    expect(await sweep()).toBe(1);
+
+                    const [record] = await rows("idempotencyClaims", { scope: "host-fork-child" });
+
+                    expect(
+                        await harness.action(async (ctx: any) => await remote.reapAbandonedHostFork(ctx, { claimedAt: record!.claimedAt, key: record!.key })),
+                    ).toBe(true);
+
+                    expect(await rows("threads", { _id: begun.threadId })).toHaveLength(0);
+                    expect(await childrenOf(threadId)).toHaveLength(0);
+                    expect(await sweep()).toBe(0);
+                });
+            });
+
             it("hands a restored fork whose start lapsed the copied history as its first turn's context, as a fork that did not fork is", async () => {
                 vi.useFakeTimers({ toFake: ["Date"] });
 
