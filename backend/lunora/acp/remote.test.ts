@@ -75,6 +75,21 @@ vi.mock("../agent/settled-scan-paged", async (importOriginal) => {
     };
 });
 
+// The step ceiling of the leaf descent `forkEndsPath` makes (the one `remote.ts` imports; the fork-end paging keeps its own, real one).
+const { leafBounds } = vi.hoisted(() => {
+    return { leafBounds: {} as { maxSteps?: number } };
+});
+
+vi.mock("../agent/branch-rows", async (importOriginal) => {
+    const original = await importOriginal<typeof import("../agent/branch-rows")>();
+
+    return {
+        ...original,
+        resolveLeafRowBounded: async (...args: Parameters<typeof original.resolveLeafRowBounded>) =>
+            await original.resolveLeafRowBounded(args[0], args[1], args[2], args[3] ?? leafBounds.maxSteps),
+    };
+});
+
 // The shard each scheduled job is named onto, seen through the real helper (`runAfterOnShard` still schedules it).
 const { runAfterOnShard } = vi.hoisted(() => {
     return { runAfterOnShard: vi.fn() };
@@ -817,6 +832,56 @@ describe("forkHostThread", () => {
 
         expect(result.started).toBe(true);
         expect(await textOf(result.threadId)).toEqual(expected);
+    });
+
+    it("refuses a chat whose gone stored leaf is deeper than the leaf descent reaches, with the too-long error, and copies nothing", async () => {
+        const { threadId } = await started();
+        let deletedLeaf = "";
+
+        await say(threadId, [
+            ["q1", "success", 0],
+            ["a1", "success", 1],
+            ["q2", "success", 2],
+            ["a2", "success", 3],
+            ["q3", "success", 4],
+            ["a3", "success", 5],
+        ]);
+        await run(async (ctx) => {
+            deletedLeaf = await ctx.db.insert("messages", {
+                message: { content: "gone", role: "assistant" },
+                order: 6,
+                status: "success",
+                stepOrder: 0,
+                threadId,
+                tool: false,
+                userId: ownerId,
+            });
+            await ctx.db.delete("messages", deletedLeaf as never);
+            await ctx.db.patch("threads", threadId, { activeLeafMessageId: deletedLeaf });
+        });
+        // Found from the top, the six rows take more steps than this ceiling: the whole tree is not loaded to answer instead.
+        leafBounds.maxSteps = 2;
+
+        try {
+            await expect(fork(threadId, "too-deep")).rejects.toMatchObject({
+                code: "PAYLOAD_TOO_LARGE",
+                message: expect.stringContaining("too long to be forked or copied"),
+            });
+            expect(await rows("acpSessions")).toHaveLength(1);
+            expect(await rows("deviceCalls", { toolName: "acp_start" })).toHaveLength(1);
+            expect(await rows("threads", { createdBy: ownerId })).toHaveLength(1);
+            expect(await rows("threadRelationships", { parentThreadId: threadId })).toHaveLength(0);
+
+            // The same chat under the real ceiling forks, so the refusal came from the ceiling and not the chat.
+            delete leafBounds.maxSteps;
+
+            const result = (await fork(threadId, "deep-enough")) as { started: boolean; threadId: string };
+
+            expect(result.started).toBe(true);
+            expect(await textOf(result.threadId)).toEqual(["q1", "a1", "q2", "a2", "q3", "a3"]);
+        } finally {
+            delete leafBounds.maxSteps;
+        }
     });
 
     it("copies the source chat's settled messages into the new chat, in order", async () => {
