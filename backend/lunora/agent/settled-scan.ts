@@ -25,7 +25,7 @@ export type SettledRow = {
 
 /** What the scan carries from one page to the next. */
 export type SettledScan = {
-    /** Tool calls a settled result answers: a result is stored after its call, so by the time a call is read its result was. */
+    /** Tool-call ids a settled result answers, among the results from the current candidate endpoint's message down (none while there is no candidate). */
     answered: Set<string>;
     /** The oldest displayed message of the last page, which may continue on the next one (newest row first). */
     held: SettledRow[];
@@ -64,8 +64,8 @@ export const settledRowOf = (row: { _id: string; message?: unknown; order: numbe
 
 /**
  * Takes the next page of the path (older rows than every earlier page, newest first) into the scan: `more` says the path goes on past it.
- * A call is answered by a settled result anywhere on the path, so the whole path is read, and a message holding a call that never
- * reached a result cuts the fork below it.
+ * A call is answered only by a settled result with its id at or below the endpoint (a result after it is not in the copy), so the whole
+ * path is read, and a message holding a call with no such result cuts the fork below it.
  */
 export const scanSettledPage = (scan: SettledScan, rows: ReadonlyArray<SettledRow>, more: boolean): void => {
     const chunk = [...scan.held, ...rows].toReversed();
@@ -75,17 +75,18 @@ export const scanSettledPage = (scan: SettledScan, rows: ReadonlyArray<SettledRo
 
     for (const group of groups.toReversed()) {
         const succeeded = group.filter((entry) => entry.status === "success");
+        // A result answers a call by the call's id alone, and only when it lies at or before the endpoint: one after it is not in the copy.
+        // A part with no id answers nothing, and is never answered.
+        const results = new Set(succeeded.flatMap((entry) => entry.results).filter((id) => id !== ""));
 
-        for (const entry of succeeded) {
-            for (const id of entry.results) {
-                scan.answered.add(id);
-            }
-        }
+        // The results kept are those from the candidate endpoint's message down: with no candidate yet, this message's own results only.
+        const answeredHere = scan.settledId === null ? results : new Set([...scan.answered, ...results]);
 
-        // A message holding a call that never reached a settled result (an interrupted run): a fork ends before it, whatever
-        // finished message follows, so what was found newer than it is dropped and the scan goes on below it.
-        if (succeeded.some((entry) => entry.calls.some((id) => !scan.answered.has(id)))) {
+        // A message holding a call with no result at or before the endpoint (an interrupted run, or a result that comes after the
+        // endpoint): a fork ends before it, whatever finished message follows, so what was found newer than it is dropped and the scan goes on below it.
+        if (succeeded.some((entry) => entry.calls.some((id) => !answeredHere.has(id)))) {
             scan.settledId = null;
+            scan.answered = new Set();
             continue;
         }
 
@@ -94,5 +95,7 @@ export const scanSettledPage = (scan: SettledScan, rows: ReadonlyArray<SettledRo
         if (scan.settledId === null && last !== undefined && last.status === "success" && !last.tool && !last.isTool) {
             scan.settledId = last._id;
         }
+
+        scan.answered = scan.settledId === null ? new Set() : answeredHere;
     }
 };
