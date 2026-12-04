@@ -9,7 +9,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { HookApprovals } from "./hooks/approvals";
-import type { ForkHold, ForkHoldReserved, SessionObserver } from "./host-events";
+import type { ForkHold, ForkHoldReserved, ForkRenewal, SessionObserver } from "./host-events";
 import { AcpManager, FORK_HELD_MESSAGE } from "./manager";
 import { spawnAgent } from "./process";
 import { Scratch } from "./testing/harness";
@@ -32,6 +32,9 @@ let reserving = false;
 const released: { sessionId: string; status: string | undefined }[] = [];
 /** Makes the next release throw, as a lost one would. */
 let releaseFails = false;
+/** How many times a reservation was renewed, and what the backend answers to a renewal. */
+let renewals = 0;
+let renewAnswer: ForkRenewal = "renewed";
 
 const answered = async (sessionId: string): Promise<ForkHold | ForkHoldReserved> => {
     await (questionGates.shift() ?? gate);
@@ -45,6 +48,11 @@ const answered = async (sessionId: string): Promise<ForkHold | ForkHoldReserved>
                 if (releaseFails) {
                     throw new Error("the release was lost");
                 }
+            },
+            renew: async () => {
+                renewals += 1;
+
+                return renewAnswer;
             },
         };
     }
@@ -126,13 +134,14 @@ const start = async (): Promise<string> => {
 };
 
 /** A manager whose hook-build deadline is `forkPrepareMs`, standing for the backend's 30 s lease; `now` is its clock. */
-const startWithDeadline = async (forkPrepareMs: number, now?: () => number, forkTurnPostMs?: number): Promise<string> => {
+const startWithDeadline = async (forkPrepareMs: number, now?: () => number, forkTurnPostMs?: number, forkRenewMs?: number): Promise<string> => {
     manager.killAll();
     manager = new AcpManager({
         appVersion: "9.9.9",
         cancelGraceMs: 400,
         forkPrepareMs,
         ...(forkTurnPostMs !== undefined && { forkTurnPostMs }),
+        ...(forkRenewMs !== undefined && { forkRenewMs }),
         ...(now !== undefined && { now }),
         observer: observer(),
         onChange: () => {},
@@ -154,6 +163,8 @@ beforeEach(() => {
     answer = "clear";
     reserving = false;
     releaseFails = false;
+    renewals = 0;
+    renewAnswer = "renewed";
     released.length = 0;
     asked.length = 0;
     askedWaiters = [];
@@ -421,6 +432,137 @@ describe("a prompt typed on this computer while a fork of its chat is being copi
             await expect.poll(() => released.length).toBe(2);
             await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
             expect(forkRefused(id)).toBe(false);
+        });
+
+        it("renews the reservation while the turn-start post is still retrying, and gives it back once the post is acknowledged", async () => {
+            const id = await startWithDeadline(10_000, () => 0, 10_000, 100);
+
+            await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
+
+            startPosted = async () =>
+                // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this package's `lib` has no `Promise.withResolvers`
+                await new Promise<void>((resolve) => {
+                    ackStart = resolve;
+                });
+            renewals = 0;
+            vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+
+            try {
+                const sent = manager.sendLocal(id, "hello");
+
+                await vi.advanceTimersByTimeAsync(0);
+                await sent;
+
+                // The post is still in the air at each renewal: the reservation is kept, and renewed once per interval.
+                await vi.advanceTimersByTimeAsync(99);
+                expect(renewals).toBe(0);
+                await vi.advanceTimersByTimeAsync(1);
+                expect(renewals).toBe(1);
+                await vi.advanceTimersByTimeAsync(300);
+                expect(renewals).toBe(4);
+                expect(released).toEqual([]);
+
+                // The acknowledgement gives it back and ends the renewals.
+                ackStart?.();
+                await vi.advanceTimersByTimeAsync(0);
+                expect(released).toHaveLength(1);
+                await vi.advanceTimersByTimeAsync(1000);
+                expect(renewals).toBe(4);
+            } finally {
+                vi.useRealTimers();
+            }
+        });
+
+        it("stops renewing and gives the reservation back once the total time since the turn ran is over", async () => {
+            const id = await startWithDeadline(10_000, () => 0, 1000, 100);
+
+            await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
+
+            // A post that never succeeds.
+            startPosted = async () => await new Promise<void>(() => {});
+            renewals = 0;
+            vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+
+            try {
+                const sent = manager.sendLocal(id, "hello");
+
+                await vi.advanceTimersByTimeAsync(0);
+                await sent;
+                await vi.advanceTimersByTimeAsync(999);
+                expect(renewals).toBe(9);
+                expect(released).toEqual([]);
+
+                await vi.advanceTimersByTimeAsync(1);
+                expect(released).toHaveLength(1);
+
+                const total = renewals;
+
+                await vi.advanceTimersByTimeAsync(2000);
+                expect(renewals).toBe(total);
+                expect(released).toHaveLength(1);
+            } finally {
+                vi.useRealTimers();
+            }
+        });
+
+        it("stops renewing once the backend refuses a renewal, but still waits for the post up to the total", async () => {
+            const id = await startWithDeadline(10_000, () => 0, 1000, 100);
+
+            await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
+
+            startPosted = async () => await new Promise<void>(() => {});
+            renewals = 0;
+            renewAnswer = "refused";
+            vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+
+            try {
+                const sent = manager.sendLocal(id, "hello");
+
+                await vi.advanceTimersByTimeAsync(0);
+                await sent;
+                await vi.advanceTimersByTimeAsync(500);
+                expect(renewals).toBe(1);
+
+                // A refusal is not a reason to let the chat go early: the local wait runs to its total.
+                expect(forkRefused(id)).toBe(true);
+                expect(released).toEqual([]);
+
+                await vi.advanceTimersByTimeAsync(500);
+                expect(released).toHaveLength(1);
+            } finally {
+                vi.useRealTimers();
+            }
+        });
+
+        it("times the first renewal from the answer, not from the turn, so a hook's prompt built for a while is renewed before its lease runs out", async () => {
+            let clock = 0;
+            const id = await startWithDeadline(10_000, () => clock, 10_000, 100);
+
+            await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
+
+            startPosted = async () => await new Promise<void>(() => {});
+            renewals = 0;
+            vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+
+            try {
+                // The build took 60 ms of the 100 ms between renewals, so the first one is due 40 ms after the turn runs.
+                const sent = manager.sendLocal(id, async () => {
+                    clock += 60;
+
+                    return "hello";
+                });
+
+                await vi.advanceTimersByTimeAsync(0);
+                await sent;
+                await vi.advanceTimersByTimeAsync(39);
+                expect(renewals).toBe(0);
+                await vi.advanceTimersByTimeAsync(1);
+                expect(renewals).toBe(1);
+                await vi.advanceTimersByTimeAsync(100);
+                expect(renewals).toBe(2);
+            } finally {
+                vi.useRealTimers();
+            }
         });
 
         it("gives it back when the session refuses the prompt", async () => {

@@ -165,7 +165,16 @@ export type ForkHold = "clear" | "held" | "unreachable";
 export interface ForkHoldReserved {
     hold: "clear";
     release: () => Promise<void>;
+
+    /**
+     * Extends the reservation's lease while the prompt's turn start is still being posted. `refused` is the backend's word that it is no longer live
+     * (released, lapsed), which ends the renewals; `unreachable` is no word, and the next tick tries again. Never throws. Absent: nothing to extend.
+     */
+    renew?: () => Promise<ForkRenewal>;
 }
+
+/** What the backend answered to a renewal of a reservation ({@link ForkHoldReserved.renew}). */
+export type ForkRenewal = "refused" | "renewed" | "unreachable";
 
 /** What an `AgentSession` tells whoever persists its turns. Every method returns at once and never throws. */
 export interface SessionObserver {
