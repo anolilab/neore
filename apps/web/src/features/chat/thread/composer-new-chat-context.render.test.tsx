@@ -32,6 +32,8 @@ const state = vi.hoisted(() => {
         devices: [] as object[] | undefined,
         devicesError: false,
         fetching: false,
+        projectArgs: undefined as unknown,
+        finalFocus: undefined as { current: HTMLElement | null } | undefined,
         projectGate: undefined as Promise<void> | undefined,
         settingsError: false,
         settings: { newChatsTemporary: false } as { newChatsTemporary: boolean } | undefined,
@@ -57,8 +59,9 @@ vi.mock("@tanstack/react-query", () => {
         },
         useQueryClient: () => {
             return {
-                fetchQuery: async (options: { kind?: string }) => {
+                fetchQuery: async (options: { args?: unknown; kind?: string }) => {
                     if (options.kind === "project") {
+                        state.projectArgs = options.args;
                         await state.projectGate;
 
                         return state.reposFail ? Promise.reject(new Error("Project not found")) : state.project;
@@ -83,8 +86,8 @@ vi.mock("sonner", () => {
 
 const option = (kind?: string) => {
     return {
-        queryOptions: () => {
-            return { kind };
+        queryOptions: (args?: unknown) => {
+            return { args, kind };
         },
         mutationOptions: () => {
             return {};
@@ -138,13 +141,23 @@ vi.mock("./composer-project-hint", () => {
 });
 vi.mock("@/features/tasks/components/draft-task-dialog", () => {
     return {
-        default: ({ prefill }: { prefill: { instructions: string; projectId?: string; repoUrl?: string } }) => (
-            <div role="dialog">
-                <p>{`instructions:${prefill.instructions}`}</p>
-                <p>{`project:${prefill.projectId}`}</p>
-                <p>{`repo:${prefill.repoUrl}`}</p>
-            </div>
-        ),
+        default: ({
+            finalFocus,
+            prefill,
+        }: {
+            finalFocus?: { current: HTMLElement | null };
+            prefill: { instructions: string; projectId?: string; repoUrl?: string };
+        }) => {
+            state.finalFocus = finalFocus;
+
+            return (
+                <div role="dialog">
+                    <p>{`instructions:${prefill.instructions}`}</p>
+                    <p>{`project:${prefill.projectId}`}</p>
+                    <p>{`repo:${prefill.repoUrl}`}</p>
+                </div>
+            );
+        },
     };
 });
 
@@ -726,5 +739,28 @@ describe("new chat context row", () => {
 
         expect(screen.queryByRole("menuitem", { name: START_CLAUDE })).toBeNull();
         expect(screen.getByText(NONE_ONLINE, { selector: "p" })).toBeTruthy();
+    });
+
+    it("reads the project from the primary", async () => {
+        render(<ComposerContext busy={false} textMode />);
+        fireEvent.click(screen.getByRole("button", { name: "Add to task" }));
+        await screen.findByRole("dialog");
+
+        expect(state.projectArgs).toEqual({ primary: true, projectId: "p1" });
+    });
+
+    it("returns focus to the Add to task button, or to the composer input once the row is gone", async () => {
+        render(<div aria-label="Message" role="textbox" />);
+
+        const input = screen.getByRole("textbox");
+        const view = render(<ComposerContext busy={false} textMode />);
+        const chip = screen.getByRole("button", { name: "Add to task" });
+
+        fireEvent.click(chip);
+        await screen.findByRole("dialog");
+        expect(state.finalFocus?.current).toBe(chip);
+
+        view.unmount();
+        expect(state.finalFocus?.current).toBe(input);
     });
 });

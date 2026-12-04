@@ -1,5 +1,7 @@
+import type { RefObject } from "react";
 import { create } from "zustand";
 
+import { COMPOSER_INPUT } from "@/features/chat/split/focus-composer";
 import type { TaskFormValues } from "@/features/tasks/lib/task-board";
 
 export interface DraftTaskRequest {
@@ -79,3 +81,21 @@ export const useDraftTaskStore = create<DraftTaskStore>()((set, get) => {
         token: 0,
     };
 });
+
+/** The "Add to task" button that asked for the form, set when it is pressed. */
+export const draftTaskTrigger: { element: HTMLElement | null } = { element: null };
+
+/**
+ * Where focus goes when the task form closes (the mobile sheet has no trigger of its own to return to): the button that opened it,
+ * or the composer's input once the row holding the button is gone.
+ */
+export const draftTaskReturnFocus: RefObject<HTMLElement | null> = {
+    get current(): HTMLElement | null {
+        const button = draftTaskTrigger.element;
+
+        return button?.isConnected ? button : document.querySelector<HTMLElement>(COMPOSER_INPUT);
+    },
+    set current(_element: HTMLElement | null) {
+        // Read only: the element is whichever of the two is on the page when the form closes.
+    },
+};

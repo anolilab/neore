@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
 import { Textarea } from "@neore/ui/components/textarea";
 import { useQuery } from "@tanstack/react-query";
+import type { RefObject } from "react";
 import { useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 
@@ -42,6 +43,8 @@ interface TaskFormDialogProps {
     /** Pre-selects this goal for a new task. */
     defaultGoalId?: Id<"goals"> | null;
     editingTask?: BoardTask | null;
+    /** Where focus returns when the form closes, for a form opened without a trigger of its own. */
+    finalFocus?: RefObject<HTMLElement | null>;
     goals: ReadonlyArray<BoardGoal>;
     onClose: () => void;
     onSubmit: (payload: ReturnType<typeof toTaskPayload>) => Promise<void>;
@@ -53,7 +56,7 @@ interface TaskFormDialogProps {
 
 type BodyProps = Omit<TaskFormDialogProps, "open">;
 
-const TaskFormDialogBody = ({ defaultGoalId, editingTask, goals, onClose, onSubmit, prefill, tasks }: BodyProps) => {
+const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, onClose, onSubmit, prefill, tasks }: BodyProps) => {
     const { t } = useLingui();
     const crpc = useCRPC();
     const baseId = useId();
@@ -203,7 +206,7 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, goals, onClose, onSubm
     const repoError = fieldError("repoUrl");
 
     return (
-        <DialogContent className="max-w-2xl">
+        <DialogContent className="max-w-2xl" finalFocus={finalFocus}>
             <DialogHeader>
                 <DialogTitle>{editingTask ? t`Edit task` : t`New task`}</DialogTitle>
                 <DialogDescription>{t`An agent works the task on its own, then a verifier checks the result against your success criteria.`}</DialogDescription>

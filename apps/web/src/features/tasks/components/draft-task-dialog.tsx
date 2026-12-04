@@ -4,7 +4,7 @@ import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@neore/ui/components/responsive-dialog";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { FC } from "react";
+import type { FC, RefObject } from "react";
 import { useState } from "react";
 
 import { useCRPC } from "@/lib/lunora/crpc";
@@ -18,7 +18,11 @@ import TaskFormDialog from "./task-form-dialog";
  * and task choices come from the board, so it opens once the board is read: until then a loading note, and a retry when the read
  * failed, never an empty board.
  */
-const DraftTaskDialog: FC<{ onClose: () => void; prefill: Partial<TaskFormValues> }> = ({ onClose, prefill }) => {
+const DraftTaskDialog: FC<{ finalFocus?: RefObject<HTMLElement | null>; onClose: () => void; prefill: Partial<TaskFormValues> }> = ({
+    finalFocus,
+    onClose,
+    prefill,
+}) => {
     const { t } = useLingui();
     const crpc = useCRPC();
     const queryClient = useQueryClient();
@@ -44,6 +48,7 @@ const DraftTaskDialog: FC<{ onClose: () => void; prefill: Partial<TaskFormValues
     if (board && dataUpdatedAt >= openedAt) {
         return (
             <TaskFormDialog
+                finalFocus={finalFocus}
                 goals={board.goals}
                 onClose={onClose}
                 onSubmit={async (payload) => {
@@ -58,7 +63,7 @@ const DraftTaskDialog: FC<{ onClose: () => void; prefill: Partial<TaskFormValues
 
     return (
         <Dialog onOpenChange={(next) => !next && onClose()} open>
-            <DialogContent>
+            <DialogContent finalFocus={finalFocus}>
                 <DialogHeader>
                     <DialogTitle>{t`New task`}</DialogTitle>
                     <DialogDescription role={isError ? "alert" : "status"}>{isError ? t`Could not load your tasks and goals.` : t`Loading…`}</DialogDescription>

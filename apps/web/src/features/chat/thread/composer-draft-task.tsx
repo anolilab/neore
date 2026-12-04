@@ -11,7 +11,7 @@ import type { TaskFormValues } from "@/features/tasks/lib/task-board";
 import { TITLE_MAX } from "@/features/tasks/lib/task-board";
 import { useCRPC } from "@/lib/lunora/crpc";
 
-import { useDraftTaskStore } from "./draft-task-store";
+import { draftTaskReturnFocus, useDraftTaskStore } from "./draft-task-store";
 
 const DraftTaskDialog = lazy(() => import("@/features/tasks/components/draft-task-dialog"));
 
@@ -39,8 +39,9 @@ const readProject = async (
     userId: string,
 ): Promise<"unreadable" | "not-writable" | Awaited<ReturnType<typeof fetchRepos>>> => {
     try {
+        // From the primary: a replica that has not yet seen a project just created or shared would answer none, and the form would drop it.
         const project = await queryClient.fetchQuery({
-            ...crpc.projects.functions.getProject.queryOptions({ projectId: projectId as Id<"projects"> }, { live: false }),
+            ...crpc.projects.functions.getProject.queryOptions({ primary: true, projectId: projectId as Id<"projects"> }, { live: false }),
             staleTime: 0,
         });
 
@@ -122,7 +123,7 @@ const DraftTaskHost: FC = () => {
 
     return (
         <Suspense fallback={null}>
-            <DraftTaskDialog onClose={() => useDraftTaskStore.getState().close(prefillToken ?? 0)} prefill={prefill} />
+            <DraftTaskDialog finalFocus={draftTaskReturnFocus} onClose={() => useDraftTaskStore.getState().close(prefillToken ?? 0)} prefill={prefill} />
         </Suspense>
     );
 };
