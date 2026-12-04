@@ -65,6 +65,22 @@ vi.mock("@/features/projects/hooks/use-projects", () => {
     return { useProject: () => state.project };
 });
 
+vi.mock("@/features/auth/hooks/use-is-anonymous", () => {
+    return {
+        default: () => {
+            return { isAnonymous: true };
+        },
+    };
+});
+
+vi.mock("@/features/auth/hooks/use-user-settings", () => {
+    return {
+        useUserSettings: () => {
+            return { data: {} };
+        },
+    };
+});
+
 vi.mock("./composer-project-hint", () => {
     return { default: () => <button type="button">File in Billing</button> };
 });

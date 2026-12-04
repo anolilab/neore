@@ -5,13 +5,51 @@ import type { Id } from "@neore/backend/dataModel";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { FolderKanban } from "lucide-react";
 import type { FC } from "react";
+import { lazy, Suspense } from "react";
 
+import useIsAnonymous from "@/features/auth/hooks/use-is-anonymous";
+import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import { useChatThread } from "@/features/chat/core/context/chat-context";
+import { selectPendingSettings, useModelStore } from "@/features/chat/core/stores/model-store";
+import { newChatTemporaryFields } from "@/features/chat/core/utils/new-chat-temporary";
 import { useProject } from "@/features/projects/hooks/use-projects";
 import { useCRPC } from "@/lib/lunora/crpc";
 
+import ComposerAddToTask from "./composer-add-to-task";
 import ComposerChip from "./composer-chip";
 import ComposerProjectHint from "./composer-project-hint";
+
+const ComposerRunsOn = lazy(() => import("./composer-runs-on"));
+
+/**
+ * The new chat's row under the panel: the project, where it runs (Cloud, or an agent on a paired computer) and "Add to task".
+ * The last two need an account, and where it runs is not offered for a temporary chat (a host chat is always kept).
+ */
+const NewChatContext: FC = () => {
+    const { t } = useLingui();
+    const { isAnonymous } = useIsAnonymous();
+    const { data: userSettings } = useUserSettings();
+    const pendingSettings = useModelStore(selectPendingSettings);
+
+    if (isAnonymous) {
+        return <ComposerProjectHint />;
+    }
+
+    const temporary = newChatTemporaryFields(pendingSettings, userSettings?.newChatsTemporary === true) !== undefined;
+    const projectId = pendingSettings?.projectId;
+
+    return (
+        <div aria-label={t`Context`} className="@container/context flex flex-wrap items-center gap-1.5" role="group">
+            <ComposerProjectHint />
+            {!temporary && (
+                <Suspense fallback={null}>
+                    <ComposerRunsOn projectId={projectId} />
+                </Suspense>
+            )}
+            <ComposerAddToTask projectId={projectId} />
+        </div>
+    );
+};
 
 /** The project an existing chat is filed in, as a quiet chip. Nothing for a chat in no project. */
 const ThreadProjectChip: FC<{ projectId: Id<"projects"> }> = ({ projectId }) => {
@@ -49,7 +87,7 @@ const ComposerContext: FC<{ busy: boolean; textMode: boolean }> = ({ busy, textM
     );
 
     if (isNewThread) {
-        return busy || !textMode ? null : <ComposerProjectHint />;
+        return busy || !textMode ? null : <NewChatContext />;
     }
 
     return thread?.projectId && liveThread !== null ? <ThreadProjectChip projectId={thread.projectId as Id<"projects">} /> : null;

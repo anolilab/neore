@@ -46,16 +46,18 @@ interface TaskFormDialogProps {
     onClose: () => void;
     onSubmit: (payload: ReturnType<typeof toTaskPayload>) => Promise<void>;
     open: boolean;
+    /** Values a new task starts with, over the defaults (a task started from a chat draft). */
+    prefill?: Partial<TaskFormValues>;
     tasks: ReadonlyArray<BoardTask>;
 }
 
 type BodyProps = Omit<TaskFormDialogProps, "open">;
 
-const TaskFormDialogBody = ({ defaultGoalId, editingTask, goals, onClose, onSubmit, tasks }: BodyProps) => {
+const TaskFormDialogBody = ({ defaultGoalId, editingTask, goals, onClose, onSubmit, prefill, tasks }: BodyProps) => {
     const { t } = useLingui();
     const crpc = useCRPC();
     const baseId = useId();
-    const [values, setValues] = useState<TaskFormValues>(() => getTaskFormDefaults(editingTask, defaultGoalId));
+    const [values, setValues] = useState<TaskFormValues>(() => getTaskFormDefaults(editingTask, defaultGoalId, prefill));
     const [preset, setPreset] = useState<SchedulePresetKey>(() => presetForCron(values.cronExpression));
     const [submitted, setSubmitted] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);

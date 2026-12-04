@@ -95,7 +95,7 @@ export interface TaskFormValues {
     title: string;
 }
 
-export const getTaskFormDefaults = (task?: BoardTask | null, goalId?: Id<"goals"> | null): TaskFormValues => {
+export const getTaskFormDefaults = (task?: BoardTask | null, goalId?: Id<"goals"> | null, prefill?: Partial<TaskFormValues>): TaskFormValues => {
     return {
         assignee: task?.codingAgent?.agent ?? "chat",
         branch: task?.codingAgent?.branch ?? "",
@@ -114,6 +114,7 @@ export const getTaskFormDefaults = (task?: BoardTask | null, goalId?: Id<"goals"
         skillId: task?.skillId ?? "",
         successCriteria: task?.successCriteria ?? "",
         title: task?.title ?? "",
+        ...prefill,
     };
 };
 
