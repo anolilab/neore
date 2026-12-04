@@ -24091,6 +24091,10 @@ msgstr "Keine Seiten gefunden. Exportiere aus Notion als „Markdown & CSV“ od
 msgid "No pages yet."
 msgstr "Noch keine Seiten."
 
+#: src/features/chat/thread/composer-runs-on.tsx:137
+msgid "No coding agent is approved on your online computers. Approve one in the Neore desktop app."
+msgstr "Auf deinen Computern, die online sind, ist kein Coding-Agent freigegeben. Gib einen in der Neore-Desktop-App frei."
+
 #: src/features/chat/thread/composer-runs-on.tsx:126
 msgid "No paired computer is online. Pair one in Settings, Devices."
 msgstr "Kein gekoppelter Computer ist online. Koppele einen unter Einstellungen, Geräte."

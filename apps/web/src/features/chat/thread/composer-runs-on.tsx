@@ -129,8 +129,13 @@ const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> 
     const loading = isFetching || (!isError && dataUpdatedAt < now);
     const fresh = devices !== undefined && !isError && !loading;
     const showError = isError && !loading;
-    const noneOnline = t`No paired computer is online. Pair one in Settings, Devices.`;
-    const computers = fresh ? devices.filter((device) => (device.acpOffers?.length ?? 0) > 0 && isDeviceOnline(device.lastSeenAt, clock)) : [];
+    const online = fresh ? devices.filter((device) => isDeviceOnline(device.lastSeenAt, clock)) : [];
+    const computers = online.filter((device) => (device.acpOffers?.length ?? 0) > 0);
+    // An online computer without an approved coding agent needs an approval in the desktop app, not another pairing.
+    const noneOnline =
+        online.length > 0
+            ? t`No coding agent is approved on your online computers. Approve one in the Neore desktop app.`
+            : t`No paired computer is online. Pair one in Settings, Devices.`;
 
     // The menu's role admits only items, so the live region sits beside it, mounted for as long as the chip is: a message changing
     // while the menu is open is heard, and the visible text in the menu stays.

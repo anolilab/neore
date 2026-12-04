@@ -24,6 +24,7 @@ vi.mock("@lingui/react/macro", () => {
 
 const NOW = 1_000_000_000_000;
 const NONE_ONLINE = /No paired computer is online/u;
+const NO_AGENT = /No coding agent is approved on your online computers/u;
 const START_CLAUDE = /Start Claude Code/u;
 
 const state = vi.hoisted(() => {
@@ -250,6 +251,15 @@ describe("new chat context row", () => {
 
         expect(await screen.findByText(NONE_ONLINE, { selector: "p" })).toBeTruthy();
         expect(screen.queryByRole("menuitem", { name: START_CLAUDE })).toBeNull();
+    });
+
+    it("asks for an agent approval, not a pairing, when an online computer has no coding agent", async () => {
+        state.devices = [{ ...mac, acpOffers: [] }];
+        render(<ComposerContext busy={false} textMode />);
+        await openMenu();
+
+        expect(await screen.findByText(NO_AGENT, { selector: "p" })).toBeTruthy();
+        expect(screen.queryByText(NONE_ONLINE, { selector: "p" })).toBeNull();
     });
 
     it("starts a host chat on the chosen computer, in the chosen project, and opens it", async () => {

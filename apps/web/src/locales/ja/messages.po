@@ -24091,6 +24091,10 @@ msgstr "ページが見つかりません。Notion から「Markdown & CSV」ま
 msgid "No pages yet."
 msgstr "ページはまだありません。"
 
+#: src/features/chat/thread/composer-runs-on.tsx:137
+msgid "No coding agent is approved on your online computers. Approve one in the Neore desktop app."
+msgstr "オンラインのコンピューターで承認済みのコーディングエージェントがありません。Neore デスクトップアプリで承認してください。"
+
 #: src/features/chat/thread/composer-runs-on.tsx:126
 msgid "No paired computer is online. Pair one in Settings, Devices."
 msgstr "オンラインのペアリング済みコンピューターがありません。設定のデバイスでペアリングしてください。"
