@@ -7,12 +7,14 @@ import { isThreadLocked, throwThreadLocked } from "../lib/thread-lock";
 
 import { isUnlockProofValid } from "./thread-passcode";
 import { findLiveGrant } from "./live-grant";
+import { orgShareAdmitsReader } from "./org-share-read";
 
 /**
  * Who may read a thread's raw message rows through a CLIENT-reachable procedure.
  *
- * The owner, or a member invited through `chat/sharing.ts` whose grant has not
- * expired. `isPublic` deliberately grants nothing here: the public surface of a
+ * The owner, a member invited through `chat/sharing.ts` whose grant has not
+ * expired, or (read only) a member of the organization the owner shared the chat with
+ * (`agent/org-share.ts`). `isPublic` deliberately grants nothing here: the public surface of a
  * shared thread is `chat_sharing.getPublicThread`, keyed by the share token and
  * projected to an allow-list. Treating `isPublic` as a read grant on raw rows
  * let any signed-in caller holding a thread id read user ids, provider metadata
@@ -38,6 +40,9 @@ export const hasThreadReadAccess = ({ access, now, thread, userId }: ThreadReadA
     return access.expiresAt === undefined || access.expiresAt >= now;
 };
 
+/** How a `full` read was granted: the owner, a `threadAccess` grant, or the organization share (read only; it exposes the chat, never the owner's signed-in resources). */
+export type ThreadAccessVia = "grant" | "organization" | "owner";
+
 /** Access level on a thread, weakest first. The owner is always `admin`. */
 export type ThreadPermission = "admin" | "read" | "write";
 
@@ -47,7 +52,7 @@ export const meetsThreadPermission = (granted: ThreadPermission, required: Threa
     PERMISSION_LEVELS[granted] >= PERMISSION_LEVELS[required];
 
 /**
- * - `full` — owner (`admin`) or live grantee (the grant's permission): the raw row. `expiresAt`: when a
+ * - `full` — owner (`admin`), live grantee (the grant's permission) or, read only, an organization member (`via`): the raw row. `expiresAt`: when a
  *   grantee's grant ends, for a live read that must stop showing the thread then (a cached live query is not
  *   re-run when only the clock moves). `revision`: a grantee's grant revision as this read saw it
  *   (`agent/grant-revision.ts`; 0 for a grant from before revisions).
@@ -61,7 +66,7 @@ export const meetsThreadPermission = (granted: ThreadPermission, required: Threa
  *   public view).
  */
 export type ThreadReadAccess =
-    | { expiresAt?: number; kind: "full"; permission: ThreadPermission; revision?: number; thread: Doc<"threads"> }
+    | { expiresAt?: number; kind: "full"; permission: ThreadPermission; revision?: number; thread: Doc<"threads">; via: ThreadAccessVia }
     | { kind: "locked"; thread: Doc<"threads"> }
     | { kind: "redacted"; thread: Doc<"threads"> }
     | null;
@@ -103,7 +108,7 @@ export const resolveThreadReadAccess = async (
 
         admitThread(context, threadId, "admin", userId);
 
-        return { kind: "full", permission: "admin", thread };
+        return { kind: "full", permission: "admin", thread, via: "owner" };
     }
 
     // A locked thread is owner-only: no grant or public view reads past its passcode.
@@ -116,17 +121,37 @@ export const resolveThreadReadAccess = async (
         // `primary`: a caller about to write on the strength of the grant must not see one a replica still holds.
         // A copy a removal or a merge is deleting (its tombstone) grants nothing, also when that delete stopped part way.
         const access = await findLiveGrant(context, threadId, userId, { primary: options.primary === true });
+        const grant = access && hasThreadReadAccess({ access, now: Date.now(), thread, userId }) ? access : null;
+        // A read grant that ends, on a chat shared with the caller's organization: the share outlasts it, so the answer names no end.
+        const outlivedByShare = grant?.permission === "read" && grant.expiresAt !== undefined;
 
-        if (access && hasThreadReadAccess({ access, now: Date.now(), thread, userId })) {
-            admitThread(context, threadId, access.permission, userId);
+        const answerFromGrant = (held: NonNullable<typeof grant>): ThreadReadAccess => {
+            admitThread(context, threadId, held.permission, userId);
 
             return {
-                ...(access.expiresAt !== undefined && { expiresAt: access.expiresAt }),
+                ...(held.expiresAt !== undefined && { expiresAt: held.expiresAt }),
                 kind: "full",
-                permission: access.permission,
-                revision: access.revision ?? 0,
+                permission: held.permission,
+                revision: held.revision ?? 0,
                 thread,
+                via: "grant",
             };
+        };
+
+        if (grant && (!outlivedByShare || thread.orgSharedWith === undefined)) {
+            return answerFromGrant(grant);
+        }
+
+        // The organization share: read only, no grant revision (nothing orders an org read against an unshare), and only on a
+        // chat that names a share, so a chat that is not shared costs no extra read.
+        if (thread.orgSharedWith !== undefined && (await orgShareAdmitsReader(context, thread, userId, { primary: options.primary === true }))) {
+            admitThread(context, threadId, "read", userId);
+
+            return { kind: "full", permission: "read", thread, via: "organization" };
+        }
+
+        if (grant) {
+            return answerFromGrant(grant);
         }
     }
 

@@ -1,0 +1,405 @@
+/**
+ * Admission to an organization-shared chat (`org-share-read.ts`): who may read it, what they may not do, where it routes.
+ * Procedures run as the caller (`withIdentity`, no active organization in the session), so row-level security and the dropped
+ * session organization are in play, not just the helper. Writing and ending shares is `org-share.test.ts`.
+ *
+ * The harness is one database for every shard: routing and the shard gate on real shards are not proven here.
+ */
+import { lunoraTest } from "@lunora/testing";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { threadModeForApp } from "../chat/tool-permissions";
+import { getThreadBrowser } from "../browser/live-view";
+import { canWriteThread } from "../chat/lib/tool-approval-claim";
+import { threadGateOutcome } from "../chat/lib/thread-gate";
+import { getThreadAccess, setThreadOrgShare } from "../chat/sharing";
+import { measureDb } from "../../test/db-cost";
+import schema from "../schema";
+import { addFile, getFileForUser } from "./files";
+import { eraseOrganizationShares, pruneOrganizationShares } from "./org-share-jobs";
+import { listMessagesByThreadId } from "./messages";
+import { grantOwnerForThread } from "./sharing";
+import { insertThread } from "./table-writes";
+import { getThread, softDeleteThread } from "./threads";
+import { resolveThreadReadAccess } from "./thread-read-access";
+
+const { sessionFrom } = vi.hoisted(() => {
+    return {
+        sessionFrom: async (context: { auth: { userId?: string | null } }) =>
+            context.auth.userId ? { activeOrganization: null, id: context.auth.userId, isAdmin: false, userId: context.auth.userId } : null,
+    };
+});
+
+vi.mock("../lib/crpc-auth-helpers", async (importOriginal) => {
+    return {
+        ...(await importOriginal<typeof import("../lib/crpc-auth-helpers")>()),
+        getSessionUser: sessionFrom,
+        getSessionUserForQuery: sessionFrom,
+        getSessionUserForQueryLite: sessionFrom,
+    };
+});
+
+vi.mock("../lib/rate-limiter", async (importOriginal) => {
+    return { ...(await importOriginal<typeof import("../lib/rate-limiter")>()), rateLimitGuard: async () => undefined };
+});
+
+vi.mock("../auth", async (importOriginal) => {
+    return {
+        ...(await importOriginal<typeof import("../auth")>()),
+        getAuthUserIdentity: async (context: { auth: { userId?: string | null } }) =>
+            context.auth.userId ? { subject: context.auth.userId, userId: context.auth.userId } : null,
+    };
+});
+
+const OWNER = "org-owner";
+const MEMBER = "org-member";
+const OUTSIDER = "org-outsider";
+/** The organization every test shares under: a real row, since sharing checks that it still exists. */
+let ORG = "";
+
+let harness: ReturnType<typeof lunoraTest>;
+
+const as = (userId: string) => harness.withIdentity({ userId } as never);
+const run = <T>(body: (ctx: any) => Promise<T>): Promise<T> => harness.run(body as never);
+
+const addMember = async (userId: string, organizationId = ORG) =>
+    await run(async (ctx) => await ctx.db.insert("member", { createdAt: 0, organizationId, role: "member", userId }));
+
+const newThread = async (extra: Record<string, unknown> = {}): Promise<string> =>
+    await run(
+        async (ctx) =>
+            await insertThread(ctx.db, {
+                createdBy: OWNER,
+                mode: "text",
+                organizationId: ORG,
+                status: "active",
+                title: "T",
+                updatedAt: Date.now(),
+                userId: OWNER,
+                ...extra,
+            }),
+    );
+
+const share = async (threadId: string, on = true, userId = OWNER) => await as(userId).mutation(setThreadOrgShare as never, { share: on, threadId } as never);
+
+const dropMember = async (userId: string) =>
+    await run(async (ctx) => {
+        const row = await ctx.db.member.findFirst({ where: { organizationId: ORG, userId } });
+
+        await ctx.db.delete("member", row._id);
+    });
+
+const pageOf = async (result: Promise<any>): Promise<any[]> => {
+    const { page } = await result;
+
+    return page;
+};
+
+const read = async (threadId: string, userId: string): Promise<any> => await as(userId).query(getThread as never, { threadId } as never);
+const messages = async (threadId: string, userId: string): Promise<any> =>
+    await as(userId).query(listMessagesByThreadId as never, { order: "asc", threadId } as never);
+const gate = async (threadId: string, userId: string, level: "read" | "write") =>
+    await run(async (ctx) => await threadGateOutcome(ctx, { level, primary: true, threadId: threadId as never, userId }));
+
+beforeEach(async () => {
+    process.env.STORAGE_SIGNING_SECRET = "test-storage-signing-secret";
+    harness = lunoraTest(schema as never);
+    ORG = (await run(async (ctx) => await ctx.db.insert("organization", { createdAt: 0, name: "Org", slug: "org" }))) as string;
+    await addMember(OWNER);
+    await addMember(MEMBER);
+});
+
+afterEach(() => {
+    harness.close();
+});
+
+describe("who reads an organization-shared chat", () => {
+    it("lets a member read the thread, its messages, and refuses a non-member", async () => {
+        const threadId = await newThread();
+
+        await run(async (ctx) => {
+            await ctx.db.insert("messages", { order: 0, status: "success", stepOrder: 0, text: "hello", threadId, tool: false, userId: OWNER });
+        });
+        await share(threadId);
+
+        expect(await read(threadId, MEMBER)).toMatchObject({ _id: threadId, title: "T" });
+        expect(await pageOf(messages(threadId, MEMBER))).toHaveLength(1);
+        expect(await read(threadId, OUTSIDER)).toBeNull();
+        expect(await pageOf(messages(threadId, OUTSIDER))).toHaveLength(0);
+    });
+
+    it("lets a member read an attached file, and refuses an outsider", async () => {
+        const threadId = await newThread();
+        const { fileId } = (await run(
+            async (ctx) =>
+                await ctx.runMutation(addFile, { filename: "a.png", hash: "h-org", mediaType: "image/png", storageId: "agent-files/h-org", userId: OWNER }),
+        )) as { fileId: string };
+
+        await run(async (ctx) => {
+            await ctx.db.insert("messages", { fileIds: [fileId], order: 0, status: "success", stepOrder: 0, threadId, tool: false, userId: OWNER });
+        });
+        await share(threadId);
+
+        const lookup = async (userId: string) => await run(async (ctx) => await ctx.runQuery(getFileForUser, { fileId, threadId, userId }));
+
+        expect(await lookup(MEMBER)).toMatchObject({ storageId: "agent-files/h-org" });
+        expect(await lookup(OUTSIDER)).toBeNull();
+    });
+
+    it("tells a member their access is read, not owner and not a guess of read", async () => {
+        const threadId = await newThread();
+
+        await share(threadId);
+
+        await expect(as(MEMBER).query(getThreadAccess as never, { threadId } as never)).resolves.toMatchObject({ isOwner: false, permission: "read" });
+        await expect(as(OUTSIDER).query(getThreadAccess as never, { threadId } as never)).rejects.toBeDefined();
+    });
+
+    it("grants nothing to a member of an organization whose chat was never shared", async () => {
+        const threadId = await newThread();
+
+        expect(await read(threadId, MEMBER)).toBeNull();
+    });
+
+    it("refuses a member once their member row is deleted", async () => {
+        const threadId = await newThread();
+
+        await share(threadId);
+        expect(await read(threadId, MEMBER)).not.toBeNull();
+
+        await run(async (ctx) => {
+            const row = await ctx.db.member.findFirst({ where: { organizationId: ORG, userId: MEMBER } });
+
+            await ctx.db.delete("member", row._id);
+        });
+
+        expect(await read(threadId, MEMBER)).toBeNull();
+        expect(await pageOf(messages(threadId, MEMBER))).toHaveLength(0);
+    });
+
+    it("refuses everyone once the owner has left the organization", async () => {
+        const threadId = await newThread();
+
+        await share(threadId);
+        await dropMember(OWNER);
+
+        expect(await read(threadId, MEMBER)).toBeNull();
+    });
+
+    it("refuses a share whose chat was filed under another organization since", async () => {
+        const threadId = await newThread();
+
+        await share(threadId);
+        await run(async (ctx) => await ctx.db.patch("threads", threadId, { organizationId: "org-2" }));
+
+        expect(await read(threadId, MEMBER)).toBeNull();
+    });
+
+    it("reads past an expired grant at the organization's read level, and an expired grant alone grants nothing", async () => {
+        const shared = await newThread();
+        const alone = await newThread();
+
+        for (const threadId of [shared, alone]) {
+            await run(async (ctx) => {
+                await ctx.db.insert("threadAccess", {
+                    expiresAt: Date.now() - 1000,
+                    grantedAt: 0,
+                    grantedBy: OWNER,
+                    ownerId: OWNER,
+                    permission: "write",
+                    threadId,
+                    userId: MEMBER,
+                });
+            });
+        }
+
+        await share(shared);
+
+        expect(await read(shared, MEMBER)).not.toBeNull();
+        expect(await read(alone, MEMBER)).toBeNull();
+        await expect(gate(shared, MEMBER, "write")).resolves.toBe("denied");
+    });
+
+    it("answers a read grant that would end with the organization's read, which has no end", async () => {
+        const threadId = await newThread();
+
+        await run(async (ctx) => {
+            await ctx.db.insert("threadAccess", {
+                expiresAt: Date.now() + 60_000,
+                grantedAt: 0,
+                grantedBy: OWNER,
+                ownerId: OWNER,
+                permission: "read",
+                threadId,
+                userId: MEMBER,
+            });
+        });
+        await share(threadId);
+
+        const access = await run(async (ctx) => await resolveThreadReadAccess(ctx, threadId as never, MEMBER));
+
+        expect(access).toMatchObject({ kind: "full", permission: "read" });
+        expect(access).not.toHaveProperty("expiresAt");
+    });
+});
+
+describe("what an organization member may not do", () => {
+    it("is refused sending, editing and approving a tool call, while reading passes", async () => {
+        const threadId = await newThread();
+
+        await share(threadId);
+
+        await expect(gate(threadId, MEMBER, "read")).resolves.toBe("ok");
+        await expect(gate(threadId, MEMBER, "write")).resolves.toBe("denied");
+
+        const thread = await run(async (ctx) => await ctx.db.get("threads", threadId));
+
+        await expect(run(async (ctx) => await canWriteThread(ctx, thread, MEMBER))).resolves.toBe(false);
+        await expect(run(async (ctx) => await canWriteThread(ctx, thread, OWNER))).resolves.toBe(true);
+    });
+});
+
+describe("routing to an organization-shared chat", () => {
+    it("costs an owner routing their own unshared chat no read of the global tables", async () => {
+        const threadId = await newThread();
+        const { cost, result } = await measureDb(async () => await run(async (ctx) => await grantOwnerForThread(ctx, threadId, OWNER)));
+
+        expect(result).toBeNull();
+        expect(cost.global).toBe(0);
+    });
+
+    it("routes a member to the owner's shard, and the owner and an outsider to their own", async () => {
+        const threadId = await newThread();
+
+        await share(threadId);
+
+        await expect(run(async (ctx) => await grantOwnerForThread(ctx, threadId, MEMBER))).resolves.toBe(OWNER);
+        await expect(run(async (ctx) => await grantOwnerForThread(ctx, threadId, OWNER))).resolves.toBeNull();
+        await expect(run(async (ctx) => await grantOwnerForThread(ctx, threadId, OUTSIDER))).resolves.toBeNull();
+    });
+});
+
+describe("an organization read is of the chat, not of its owner's resources", () => {
+    it("is marked as organization, and the grant and owner reads are not", async () => {
+        const threadId = await newThread();
+
+        await share(threadId);
+
+        const asMember = await run(async (ctx) => await resolveThreadReadAccess(ctx, threadId as never, MEMBER));
+        const asOwner = await run(async (ctx) => await resolveThreadReadAccess(ctx, threadId as never, OWNER));
+
+        expect(asMember).toMatchObject({ kind: "full", via: "organization" });
+        expect(asOwner).toMatchObject({ kind: "full", via: "owner" });
+    });
+
+    it("does not list who else the chat is shared with", async () => {
+        const threadId = await newThread();
+
+        await run(async (ctx) => {
+            await ctx.db.insert("threadAccess", { grantedAt: 0, grantedBy: OWNER, ownerId: OWNER, permission: "read", threadId, userId: "someone-invited" });
+        });
+        await share(threadId);
+
+        await expect(as(MEMBER).query(getThreadAccess as never, { threadId } as never)).resolves.toMatchObject({ users: [] });
+        await expect(as(OWNER).query(getThreadAccess as never, { threadId } as never)).resolves.toMatchObject({
+            users: [expect.objectContaining({ userId: "someone-invited" })],
+        });
+    });
+
+    it("shows the owner's browser to the owner only", async () => {
+        const threadId = await newThread();
+
+        await share(threadId);
+
+        await expect(as(MEMBER).query(getThreadBrowser as never, { threadId } as never)).resolves.toMatchObject({ kind: "denied" });
+        await expect(as(OWNER).query(getThreadBrowser as never, { threadId } as never)).resolves.toMatchObject({ kind: "none" });
+    });
+
+    it("runs and approves no tool, which would use the owner's connectors and devices", async () => {
+        const threadId = await newThread();
+
+        await share(threadId);
+
+        await expect(run(async (ctx) => await threadModeForApp(ctx, threadId, MEMBER))).resolves.toMatchObject({ allowed: false });
+        await expect(run(async (ctx) => await threadModeForApp(ctx, threadId, OWNER))).resolves.toMatchObject({ allowed: true });
+    });
+
+    it("is refused for a chat that became stateless, even when the share row survived", async () => {
+        const threadId = await newThread();
+
+        await share(threadId);
+        await run(async (ctx) => await ctx.db.patch("threads", threadId, { statelessMode: true }));
+
+        expect(await read(threadId, MEMBER)).toBeNull();
+    });
+});
+
+describe("a row and a field that are not the same share", () => {
+    it("grants nothing for a row whose marker is not the field's, nor for a row with no field", async () => {
+        const threadId = await newThread();
+
+        await share(threadId);
+        expect(await read(threadId, MEMBER)).not.toBeNull();
+
+        // An orphan row of an earlier share: the field was replaced by another marker.
+        await run(async (ctx) => await ctx.db.patch("threads", threadId, { orgShareId: "another-share" }));
+        expect(await read(threadId, MEMBER)).toBeNull();
+
+        // A row whose field is gone.
+        await run(async (ctx) => {
+            const doc = await ctx.db.get("threads", threadId);
+
+            await ctx.db.replace(
+                "threads",
+                threadId,
+                Object.fromEntries(Object.entries(doc).filter(([key]) => !key.startsWith("_") && key !== "orgSharedWith" && key !== "orgShareId")),
+            );
+        });
+        expect(await read(threadId, MEMBER)).toBeNull();
+    });
+});
+
+describe("an owner who left and rejoined", () => {
+    it("does not revive a share made before they left, while the old row and field are still there", async () => {
+        const threadId = await newThread();
+
+        await share(threadId);
+        expect(await read(threadId, MEMBER)).not.toBeNull();
+
+        // The owner leaves and is added again before the prune ran: a NEW member row, created after the share.
+        await dropMember(OWNER);
+        await run(async (ctx) => await ctx.db.insert("member", { createdAt: Date.now() + 5000, organizationId: ORG, role: "member", userId: OWNER }));
+
+        expect(await read(threadId, MEMBER)).toBeNull();
+    });
+});
+
+describe("what ends access to an organization-shared chat", () => {
+    it("ends with the chat going to the trash", async () => {
+        const threadId = await newThread();
+
+        await share(threadId);
+        await run(async (ctx) => await ctx.runMutation(softDeleteThread, { threadId }));
+
+        expect(await read(threadId, MEMBER)).toBeNull();
+    });
+
+    it("ends with the organization", async () => {
+        const threadId = await newThread();
+
+        await share(threadId);
+        await run(async (ctx) => await ctx.runMutation(eraseOrganizationShares, { organizationId: ORG }));
+
+        expect(await read(threadId, MEMBER)).toBeNull();
+    });
+
+    it("ends for the members of an owner who left, once pruned", async () => {
+        const threadId = await newThread();
+
+        await share(threadId);
+        await dropMember(OWNER);
+        await run(async (ctx) => await ctx.runMutation(pruneOrganizationShares, { organizationId: ORG }));
+
+        expect(await read(threadId, MEMBER)).toBeNull();
+    });
+});

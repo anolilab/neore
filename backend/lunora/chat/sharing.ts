@@ -17,8 +17,8 @@ import {
     throwOwnerMerging,
 } from "../agent/sharing";
 import { isOrgMember, revokeOrgShare, writeOrgShare } from "../agent/org-share";
-import { meetsThreadPermission, requireOwnedThreadIgnoringLock, type ThreadPermission } from "../agent/thread-read-access";
-import { checkThreadAccessBatchHandler } from "../agent/threads";
+import { meetsThreadPermission, requireOwnedThreadIgnoringLock, resolveThreadReadAccess, type ThreadPermission } from "../agent/thread-read-access";
+import { checkThreadAccessBatchHandler, threadForViewer } from "../agent/threads";
 import { toUIMessages } from "../agent/ui-messages";
 import type { MessageDoc } from "../agent/validators";
 import { vThreadDocFields } from "../agent/validators";
@@ -140,54 +140,49 @@ export const getThreadAccess = authQuery
     .query(async ({ args: { threadId, unlockProof }, ctx: context }): Promise<Infer<typeof vGetThreadAccessOutput>> => {
         const { userId } = context.user;
 
-        // Direct handler calls — bypasses 3 levels of runQuery validator overhead.
-        // In order, not in parallel: the access check is what admits the thread,
-        // and row-level security shows the other grants only after it.
-        const accessResult = await checkThreadAccessBatchHandler(context, {
-            requiredPermission: "read",
-            threadId: threadId as Id<"threads">,
-            unlockProof,
-            userId,
-        });
-        const accessList = await listThreadAccessHandler(context, {
-            threadId: threadId as Id<"threads">,
-        });
+        // In order, not in parallel: the access decision is what admits the thread, and row-level security shows the other
+        // grants only after it. Decided here, not through `checkThreadAccessBatchHandler`, to know HOW access was granted.
+        const access = await resolveThreadReadAccess(context, threadId as Id<"threads">, userId, unlockProof);
 
-        if (!accessResult.hasAccess || !accessResult.thread) {
+        if (access?.kind !== "full") {
             throw new LunoraError("FORBIDDEN", "Access denied");
         }
 
-        const { thread } = accessResult;
+        const thread = threadForViewer(access.thread, userId);
         const isOwner = thread.userId === userId;
+        // Who else a chat is shared with is not told to someone admitted only through the organization: that is a list of
+        // people they were never introduced to, and an organization read is not a collaboration.
+        const accessList = access.via === "organization" ? [] : await listThreadAccessHandler(context, { threadId: threadId as Id<"threads"> });
 
         // Batch fetch user details for all access entries - using Promise.all is fine here
         // since we need ALL users. This is not an N+1 - it's a necessary batch fetch.
-        const userIds = accessList.map((access) => access.userId);
+        const userIds = accessList.map((entry) => entry.userId);
         // Through the table facade: behind row-level security an un-hinted `db.get`
         // of a `.global()` row probes every policed table to learn which one it is.
         const usersData = await Promise.all(userIds.map(async (uid) => await context.db.user.findFirst({ where: { _id: uid as Id<"user"> } })));
 
         // Who else a thread is shared with is visible to every grantee (names,
         // permissions), but their EMAIL addresses only to those who manage sharing.
-        const canManageSharing = accessResult.permission === "admin";
+        const canManageSharing = access.permission === "admin";
 
-        const users = accessList.map((access, index) => {
+        const users = accessList.map((entry, index) => {
             const user = usersData[index];
 
             return {
                 email: canManageSharing ? user?.email || "" : "",
-                expiresAt: access.expiresAt,
-                grantedAt: access.grantedAt,
+                expiresAt: entry.expiresAt,
+                grantedAt: entry.grantedAt,
                 name: typeof user?.name === "string" ? user.name : undefined,
-                permission: access.permission,
-                userId: access.userId,
+                permission: entry.permission,
+                userId: entry.userId,
             };
         });
 
         return {
             isOwner,
             isPublic: thread.isPublic || false,
-            permission: isOwner ? "admin" : accessList.find((a) => a.userId === userId)?.permission || "read",
+            // What the caller's access was decided as: a grant's level, or an organization share's (`read`), never a guess.
+            permission: isOwner ? "admin" : access.permission,
             publicAccessToken: thread.publicAccessToken,
             users,
         };
