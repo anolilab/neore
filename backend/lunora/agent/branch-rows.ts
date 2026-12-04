@@ -426,10 +426,11 @@ export const walkPath = async (
 
         rows.push(current);
 
-        const explicit = await explicitParentOf(context, threadId, current);
+        // `explicitParentOf` charges the row it read, a forward one that it ignores included, so a valid parent is charged
+        // here once and not again when it becomes `current`.
+        const explicit = await explicitParentOf(context, threadId, current, meter);
 
         if (explicit !== undefined) {
-            charge(meter, explicit === null ? [] : [explicit]);
             current = explicit;
             before = [];
             continue;

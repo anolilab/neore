@@ -15,7 +15,7 @@ import { registeredApi, registerModule } from "../../test/registered-api";
 import { findPendingApprovalOnLatestTurn } from "../chat/lib/tool-approval-claim";
 import schema from "../schema";
 import type { BranchTree } from "./branch-tree";
-import { FORK_READ_BYTES, resolveLeafRow, resolveLeafRowBounded, ROW_MAX_BYTES, rowAfter, rowsBefore } from "./branch-rows";
+import { FORK_READ_BYTES, resolveLeafRow, resolveLeafRowBounded, ROW_MAX_BYTES, rowAfter, rowsBefore, walkPath } from "./branch-rows";
 import { BRANCH_ROOT, buildBranchTree, compareBranchRows, continuationOrder, forkEnd, resolveActivePath } from "./branch-tree";
 import { forkEndByPaging } from "./fork-end-paged";
 import { settledMessageIdByPaging } from "./settled-scan-paged";
@@ -1703,6 +1703,88 @@ describe("a fork-end page of rows near the 2 MB row maximum", () => {
             index: path.length - 1,
         });
     }, 60_000);
+
+    describe("rows whose explicit parent is a LATER row", () => {
+        /**
+         * `rowCount` big rows on the active path, each naming one big row stored after them as its parent. That parent is ignored (the
+         * walk falls back to the previous row) but is still read for every step, so the walk's reads are about twice its rows'.
+         */
+        const seedForwardParents = async (rowCount: number): Promise<string[]> => {
+            const path = await seedBigPath(true, rowCount);
+            const late = await harness.run(
+                async (ctx: any) =>
+                    await ctx.db.insert("messages", {
+                        message: { content: "late ".padEnd(ROW_TEXT, "x"), role: "user" },
+                        order: rowCount,
+                        parentMessageId: BRANCH_ROOT,
+                        status: "success",
+                        stepOrder: 0,
+                        threadId,
+                        tool: false,
+                        userId: OWNER,
+                    }),
+            );
+
+            for (const id of path) {
+                await harness.run(async (ctx: any) => await ctx.db.patch("messages", id, { parentMessageId: late }));
+            }
+
+            return path;
+        };
+
+        it("charges the forward-parent reads to the meter, so a walk that reads them past the budget stops", async () => {
+            // 9 rows are 16.2 MB of the 16.8 MB budget, but each step also reads the 1.8 MB forward parent: 32.4 MB in all.
+            const path = await seedForwardParents(9);
+            const reads = measure();
+
+            try {
+                const walked = await harness.run(async (ctx: any) => {
+                    const from = await ctx.db.get("messages", path.at(-1));
+                    const meter = { limit: FORK_READ_BYTES, used: 0 };
+
+                    return { ...(await walkPath(ctx, threadId as never, from, { limit: Infinity, meter })), meter };
+                });
+
+                // The walk ended early at the budget, with the row it would continue from…
+                expect(walked.rows.length).toBeLessThan(path.length);
+                expect(walked.next).not.toBeNull();
+                // …and what it read is what the meter counted, which stays at the budget and the rows the walk takes past it.
+                expect(walked.meter.used).toBeGreaterThanOrEqual(FORK_READ_BYTES);
+                expect(reads.reads.reduce((sum, read) => sum + read.bytes, 0)).toBeLessThanOrEqual(FORK_READ_BYTES + 3 * ROW_MAX_BYTES);
+            } finally {
+                reads.restore();
+            }
+        }, 60_000);
+
+        it("answers a single-query fork end that only the forward-parent reads push past the budget with the typed error", async () => {
+            await seedForwardParents(6);
+
+            await expect(harness.run(async (ctx: any) => await ctx.runQuery(resolveForkEnd, { threadId }))).rejects.toThrow(TOO_LONG);
+        }, 60_000);
+
+        it("reads the same rows as before when the parents are valid: a parent is charged once", async () => {
+            // 9 rows of about 1.8 MB are 16.2 MB of the budget; a parent charged twice (once to follow it, once as the next row) would pass it.
+            const path = await seedBigPath(true, 9);
+
+            await harness.run(async (ctx: any) => {
+                for (const [index, id] of path.entries()) {
+                    if (index > 0) {
+                        await ctx.db.patch("messages", id, { parentMessageId: path[index - 1] });
+                    }
+                }
+            });
+
+            const walked = await harness.run(async (ctx: any) => {
+                const from = await ctx.db.get("messages", path.at(-1));
+                const meter = { limit: FORK_READ_BYTES, used: 0 };
+
+                return { ...(await walkPath(ctx, threadId as never, from, { limit: Infinity, meter })), meter };
+            });
+
+            expect(walked.rows.map((row: { _id: string }) => row._id)).toStrictEqual(path.toReversed());
+            expect(walked.next).toBeNull();
+        }, 60_000);
+    });
 
     /** `settledMessageIdByPaging` with one transaction per page, as `pagedFork` runs `forkEndByPaging`. */
     const pagedSettled = async (pageSize?: number) => {
