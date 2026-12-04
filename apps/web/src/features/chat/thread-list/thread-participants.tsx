@@ -1,0 +1,56 @@
+import { useLingui } from "@lingui/react/macro";
+import { Avatar, AvatarFallback, AvatarGroup, AvatarGroupCount, AvatarImage } from "@neore/ui/components/avatar";
+import { Users } from "lucide-react";
+
+import type { ThreadParticipants } from "./types";
+
+/** Faces a row shows; the rest are a "+n". */
+const FACES_SHOWN = 2;
+
+/** The names of the people in a chat, worded for its label and its tooltip. */
+export const useSharedWithLabel = (participants: ThreadParticipants | undefined): string | undefined => {
+    const { i18n, t } = useLingui();
+
+    if (participants === undefined) {
+        return undefined;
+    }
+
+    const hidden = participants.count - participants.people.length;
+    const names = participants.people.map((person) => person.name || t`Someone`);
+
+    if (hidden > 0) {
+        names.push(t`${hidden} more`);
+    }
+
+    const nameList = new Intl.ListFormat(i18n.locale, { style: "long", type: "conjunction" }).format(names);
+
+    return t`Shared with ${nameList}`;
+};
+
+interface ThreadParticipantsMarkProps {
+    label: string;
+    participants: ThreadParticipants;
+}
+
+/** The people a chat is shared with, on its row: the shared icon, up to two faces and a "+n" for the rest. The names are in the title's tooltip. */
+const ThreadParticipantsMark = ({ label, participants }: ThreadParticipantsMarkProps) => {
+    const faces = participants.people.slice(0, FACES_SHOWN);
+    const rest = participants.count - faces.length;
+
+    return (
+        <span aria-label={label} className="text-muted-foreground flex shrink-0 items-center gap-1" role="img">
+            <Users aria-hidden="true" className="size-3" />
+            <AvatarGroup aria-hidden="true" className="-space-x-1.5">
+                {faces.map((person) => (
+                    <Avatar className="size-4 after:hidden" key={person.userId}>
+                        {person.image && <AvatarImage alt="" src={person.image} />}
+                        <AvatarFallback name={person.name || person.userId} />
+                    </Avatar>
+                ))}
+                {rest > 0 && <AvatarGroupCount className="size-4 text-[9px] tabular-nums">+{rest}</AvatarGroupCount>}
+            </AvatarGroup>
+        </span>
+    );
+};
+
+export default ThreadParticipantsMark;

@@ -28,3 +28,7 @@ export const describeElapsed = (timestamp: number, now: number): Elapsed => {
 
     return { kind: "date", value: timestamp };
 };
+
+/** When a chat last saw activity: the latest of its reply, its update and its creation. What a row's time, the date sections and the derived sections all read. */
+export const lastActivityAt = (thread: { createdAt: number; lastReplyAt?: number; updatedAt?: number }): number =>
+    Math.max(thread.lastReplyAt ?? 0, thread.updatedAt ?? 0, thread.createdAt);

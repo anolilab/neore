@@ -35,6 +35,7 @@ import { liteAuthQuery } from "../lib/crpc";
 import { systemDb } from "../lib/rls/scope";
 import { isThreadLocked, throwThreadLocked } from "../lib/thread-lock";
 import { readChildThreads } from "./lib/child-threads";
+import { readThreadParticipants, type ThreadParticipants } from "./lib/thread-participants";
 import { loadNsfwStatuses, type RedactedUIMessage, redactUIMessagesForPublicViewer } from "./lib/public-thread";
 import { threadGateOutcome } from "./lib/thread-gate";
 import { toolResultRowIds, trimToolOutputs } from "./tool-output-trim";
@@ -299,6 +300,8 @@ export const getThreadPaneState = liteAuthQuery
 
 // Type definitions for thread list composite result
 interface ThreadListDataResult {
+    /** Who else is in each of the caller's chats that is shared with someone: the first few people and the total. Absent chats are not shared. */
+    participants: ThreadParticipants[];
     pinnedThreads: ThreadDoc[];
     relationships: {
         branchPoint?: number;
@@ -342,8 +345,18 @@ export const getThreadListData = liteAuthQuery
             }),
         ]);
 
+        // The caller's own list rows only: a chat shared WITH the caller is not in them, so its grants are never read.
+        const listedIds = new Set<string>();
+
+        for (const row of [...listData.threads.page, ...listData.pinnedThreads, ...listData.threadOrders, ...listData.temporaryThreads.page]) {
+            listedIds.add(row._id as string);
+        }
+
+        const participants = await readThreadParticipants(context, userId, [...listedIds], Date.now());
+
         return {
             ...listData,
+            participants,
             tags: tags.page.map((tag) => {
                 return { _id: tag._id as string, color: tag.color, name: tag.name, order: tag.order };
             }),

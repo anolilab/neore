@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { describeElapsed } from "./elapsed";
+import { describeElapsed, lastActivityAt } from "./elapsed";
 
 const NOW = Date.UTC(2026, 10, 5, 12, 0, 0);
 const MINUTE = 60_000;
@@ -24,5 +24,13 @@ describe("describeElapsed", () => {
 
     it("gives a date from a week on, carrying the timestamp", () => {
         expect(describeElapsed(NOW - 7 * DAY, NOW)).toEqual({ kind: "date", value: NOW - 7 * DAY });
+    });
+});
+
+describe("lastActivityAt", () => {
+    it("is the latest of the reply, the update and the creation", () => {
+        expect(lastActivityAt({ createdAt: 10 })).toBe(10);
+        expect(lastActivityAt({ createdAt: 10, updatedAt: 30 })).toBe(30);
+        expect(lastActivityAt({ createdAt: 10, lastReplyAt: 50, updatedAt: 30 })).toBe(50);
     });
 });

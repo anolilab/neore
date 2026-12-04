@@ -232,6 +232,7 @@ const { default: ThreadNode } = await import("./thread-node");
 const { KeyboardSelectionProvider } = await import("./contexts/keyboard-selection-context");
 
 const SNOOZE_BUTTON = /^Snooze thread/u;
+const SHARED_WITH = /^Shared with/u;
 
 /** Renders the row with its options menu open, as the context-menu key leaves it; the row's actions are items in it. */
 const renderWithMenu = (ui: React.ReactElement) => {
@@ -457,6 +458,22 @@ describe("ThreadNode", () => {
         render(<ThreadNode {...baseProps} node={{ ...baseProps.node, updatedAt: NOW - 5 * 60_000 }} />);
 
         expect(screen.getByText("5m")).toBeTruthy();
+    });
+
+    it("shows the people a chat is shared with: two faces, a +n for the rest, and the names by label", () => {
+        const people = [{ name: "Ada Lovelace", userId: "u1" }, { name: "Bob Ross", userId: "u2" }, { userId: "u3" }];
+
+        render(<ThreadNode {...baseProps} node={{ ...baseProps.node, participants: { count: 5, people } }} />);
+
+        const mark = screen.getByRole("img", { name: "Shared with Ada Lovelace, Bob Ross, Someone, and 2 more" });
+
+        expect(mark.textContent).toContain("+3");
+    });
+
+    it("shows no people mark on a chat that is not shared", () => {
+        render(<ThreadNode {...baseProps} />);
+
+        expect(screen.queryByRole("img", { name: SHARED_WITH })).toBeNull();
     });
 
     it("puts what is attached to the thread in a second line: branches, host runner and linked pull requests", () => {

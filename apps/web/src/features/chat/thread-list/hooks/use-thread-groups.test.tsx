@@ -105,9 +105,11 @@ vi.mock("@/features/chat/core/stores/thread-store-hooks", () => {
         useOptimisticStatuses: () => statuses,
     };
 });
-vi.mock("../contexts/date-boundaries-context", () => {
-    const boundaries = { dayKey: "k", sevenDaysAgo: 0, thirtyDaysAgo: 0, today: 0, yesterday: 0 };
+const boundaries = vi.hoisted(() => {
+    return { dayKey: "k", sevenDaysAgo: 0, thirtyDaysAgo: 0, today: 0, yesterday: 0 };
+});
 
+vi.mock("../contexts/date-boundaries-context", () => {
     return { useDateBoundaries: () => boundaries };
 });
 vi.mock("../stores/thread-list-ui-store", () => {
@@ -189,6 +191,56 @@ describe("project chats while the project list is unavailable", () => {
 
         expect(titles(view, "Projects")).toBeUndefined();
         expect(titles(view, "Today")?.toSorted((x, y) => x.localeCompare(y))).toEqual(["In project", "Loose"]);
+    });
+});
+
+describe("date sections", () => {
+    const original = composite.threads.page;
+    const DAY = 86_400_000;
+
+    beforeEach(() => {
+        state.isPlaceholderData = false;
+        state.projects = [];
+        state.projectsAnswered = true;
+        Object.assign(boundaries, { sevenDaysAgo: NOW - 7 * DAY, thirtyDaysAgo: NOW - 30 * DAY, today: NOW - 6 * 3_600_000 });
+    });
+
+    afterEach(() => {
+        composite.threads.page = original;
+        Object.assign(boundaries, { sevenDaysAgo: 0, thirtyDaysAgo: 0, today: 0 });
+    });
+
+    it("buckets a chat by its last activity, not by when it was created", () => {
+        composite.threads.page = [
+            { _id: "a", _creationTime: 1, createdAt: NOW - 90 * DAY, lastReplyAt: NOW - 3_600_000, status: "active", title: "Old but replied" },
+            { _id: "b", _creationTime: 1, createdAt: NOW - 90 * DAY, updatedAt: NOW - 3 * DAY, status: "active", title: "Touched this week" },
+            { _id: "c", _creationTime: 1, createdAt: NOW - 2 * 3_600_000, updatedAt: NOW - 20 * DAY, status: "active", title: "New row, stale update" },
+            { _id: "d", _creationTime: 1, createdAt: NOW - 45 * DAY, status: "active", title: "Untouched" },
+            { _id: "e", _creationTime: 1, createdAt: NOW - 15 * DAY, status: "active", title: "Mid month" },
+        ] as never;
+        const view = groupsFor();
+
+        expect(titles(view, "Today")).toEqual(["Old but replied", "New row, stale update"]);
+        expect(titles(view, "Last 7 days")).toEqual(["Touched this week"]);
+        expect(titles(view, "Last month")).toEqual(["Mid month"]);
+        expect(titles(view, "Older")).toEqual(["Untouched"]);
+    });
+
+    it("puts the people of a shared chat on its node, and none on a chat without", () => {
+        composite.threads.page = [
+            { _id: "a", _creationTime: 1, createdAt: NOW, status: "active", title: "Shared" },
+            { _id: "b", _creationTime: 1, createdAt: NOW, status: "active", title: "Private" },
+        ] as never;
+        (composite as Record<string, unknown>).participants = [{ count: 2, people: [{ name: "Ada", userId: "u1" }], threadId: "a" }];
+
+        try {
+            const today = groupsFor().find((group) => group.title === "Today");
+
+            expect(today?.threads.find((thread) => thread.title === "Shared")?.participants?.count).toBe(2);
+            expect(today?.threads.find((thread) => thread.title === "Private")?.participants).toBeUndefined();
+        } finally {
+            delete (composite as Record<string, unknown>).participants;
+        }
     });
 });
 
