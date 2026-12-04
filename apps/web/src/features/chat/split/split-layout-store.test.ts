@@ -214,6 +214,22 @@ describe("a busy tab dropped at the cap", () => {
         expect(evictedBusyThreads.has("t0")).toBe(true);
     });
 
+    it("marks the chat as kept before the layout is published, so the subscribers that prune parked state see it", () => {
+        fill();
+        useSplitLayoutStore.setState({ busyThreads: Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`t${i}`, `Chat ${i}`])) });
+        evictedBusyThreads.clear();
+
+        let keptWhenPublished: boolean | undefined;
+        const unsubscribe = useSplitLayoutStore.subscribe(() => {
+            keptWhenPublished ??= evictedBusyThreads.has("t0");
+        });
+
+        useSplitLayoutStore.getState().dispatch({ threadId: "new", type: "show" });
+        unsubscribe();
+
+        expect(keptWhenPublished).toBe(true);
+    });
+
     it("stays quiet when an idle tab made the room", () => {
         fill();
         useSplitLayoutStore.setState({ busyThreads: { t0: "Chat 0" } });

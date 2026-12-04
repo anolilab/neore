@@ -1035,7 +1035,7 @@ msgstr "{days} jours"
 msgid "{days}d"
 msgstr "{days} j"
 
-#: src/features/chat/pins/pin-item.tsx:54
+#: src/features/chat/pins/pin-item.tsx:55
 #: src/features/settings/components/chat/api-keys-settings.tsx:288
 msgid "{days}d ago"
 msgstr "il y a {days} j"
@@ -1232,7 +1232,7 @@ msgstr "{hours} h {minutes} min"
 msgid "{hours}h {minutes}m remaining"
 msgstr "{hours} h {minutes} min restantes"
 
-#: src/features/chat/pins/pin-item.tsx:50
+#: src/features/chat/pins/pin-item.tsx:51
 #: src/features/settings/components/chat/api-keys-settings.tsx:284
 msgid "{hours}h ago"
 msgstr "il y a {hours} h"
@@ -1342,7 +1342,7 @@ msgstr "{mins} min {secs} s"
 msgid "{minutes}m"
 msgstr "{minutes} min"
 
-#: src/features/chat/pins/pin-item.tsx:46
+#: src/features/chat/pins/pin-item.tsx:47
 #: src/features/settings/components/chat/api-keys-settings.tsx:280
 msgid "{minutes}m ago"
 msgstr "il y a {minutes} min"
@@ -1371,7 +1371,7 @@ msgstr "{more, plural, one {# autre} other {# autres}}"
 msgid "{moreCount, plural, one {# more item} other {# more items}}"
 msgstr "{moreCount, plural, one {# élément de plus} other {# éléments de plus}}"
 
-#: src/features/canvas/canvas-panel.tsx:246
+#: src/features/canvas/canvas-panel.tsx:247
 msgid "{n, plural, one {# unsaved edit} other {# unsaved edits}}"
 msgstr "{n, plural, one {# modification non enregistrée} other {# modifications non enregistrées}}"
 
@@ -2660,7 +2660,7 @@ msgstr "Ajouter une note (facultatif)…"
 msgid "Add a note..."
 msgstr "Ajouter une note..."
 
-#: src/features/chat/pins/pin-item.tsx:233
+#: src/features/chat/pins/pin-item.tsx:244
 msgid "Add a note…"
 msgstr "Ajouter une note…"
 
@@ -2767,7 +2767,7 @@ msgstr "Ajouter un point de terminaison"
 msgid "Add error handling"
 msgstr "Ajouter la gestion des erreurs"
 
-#: src/features/chat/pins/pin-item.tsx:289
+#: src/features/chat/pins/pin-item.tsx:302
 msgid "Add excerpt"
 msgstr "Ajouter un extrait"
 
@@ -3066,7 +3066,7 @@ msgstr "N’ajoute aucun outil."
 msgid "Adds these tools:"
 msgstr "Ajoute ces outils :"
 
-#: src/features/canvas/canvas-panel.tsx:122
+#: src/features/canvas/canvas-panel.tsx:123
 msgid "Adjust"
 msgstr "Ajuster"
 
@@ -3368,7 +3368,7 @@ msgstr "Les agents traitent vos tâches en autonomie. Un vérificateur contrôle
 msgid "Aggregate scores of both runs"
 msgstr "Scores agrégés des deux exécutions"
 
-#: src/features/chat/pins/pin-item.tsx:247
+#: src/features/chat/pins/pin-item.tsx:258
 #: src/features/workflow/types/index.ts:384
 msgid "AI"
 msgstr "IA"
@@ -3633,7 +3633,7 @@ msgstr "Toutes les modifications sont enregistrées"
 msgid "All chats"
 msgstr "Toutes les discussions"
 
-#: src/features/chat/split/pane-tab-strip.tsx:241
+#: src/features/chat/split/pane-tab-strip.tsx:245
 msgid "All chats in this pane"
 msgstr "Tous les chats de ce volet"
 
@@ -3903,7 +3903,7 @@ msgstr "Le LLM le plus récent et le plus petit d’Amazon"
 msgid "Amber"
 msgstr "Ambre"
 
-#: src/features/canvas/canvas-panel.tsx:221
+#: src/features/canvas/canvas-panel.tsx:222
 msgid "Amount"
 msgstr "Montant"
 
@@ -4305,7 +4305,7 @@ msgstr "S’applique"
 msgid "Applies to"
 msgstr "S’applique à"
 
-#: src/features/canvas/canvas-panel.tsx:120
+#: src/features/canvas/canvas-panel.tsx:121
 #: src/features/chat/prompt-improvement/components/prompt-improvement-panel.tsx:331
 #: src/features/chat/prompt-improvement/components/system-prompt-optimizer-dialog.tsx:433
 #: src/features/prompts/components/prompt-optimize-dialog.tsx:212
@@ -5605,13 +5605,13 @@ msgid "Blog Header"
 msgstr "En-tête de blog"
 
 #: src/features/appearance/components/appearance-controls.tsx:158
-#: src/features/canvas/canvas-panel.tsx:222
+#: src/features/canvas/canvas-panel.tsx:223
 #: src/features/chat/tags/thread-tag-color-picker.tsx:16
 #: src/features/workflow/components/nodes/comment-node.tsx:15
 msgid "Blue"
 msgstr "Bleu"
 
-#: src/features/canvas/canvas-panel.tsx:137
+#: src/features/canvas/canvas-panel.tsx:138
 msgid "Blue Channel"
 msgstr "Canal bleu"
 
@@ -5699,7 +5699,7 @@ msgstr "Bots autorisés à l’utiliser"
 msgid "Bottom"
 msgstr "Bas"
 
-#: src/features/canvas/canvas-panel.tsx:141
+#: src/features/canvas/canvas-panel.tsx:142
 msgid "Box Blur"
 msgstr "Flou de boîte"
 
@@ -5774,7 +5774,7 @@ msgstr "Brève description de ce projet"
 msgid "Brief description of this prompt"
 msgstr "Brève description de ce prompt"
 
-#: src/features/canvas/canvas-panel.tsx:143
+#: src/features/canvas/canvas-panel.tsx:144
 msgid "Brightness"
 msgstr "Luminosité"
 
@@ -6217,7 +6217,7 @@ msgstr "Canada"
 #: src/features/auth/components/team/delete-team-dialog.tsx:76
 #: src/features/auth/components/team/leave-team-dialog.tsx:76
 #: src/features/auth/components/team/team-settings-dialog.tsx:209
-#: src/features/canvas/canvas-panel.tsx:121
+#: src/features/canvas/canvas-panel.tsx:122
 #: src/features/chat/components/reference-picker/reference-picker-dialog.tsx:258
 #: src/features/chat/forward/forward-dialog.tsx:169
 #: src/features/chat/forward/forward-selection-bar.tsx:78
@@ -6226,7 +6226,7 @@ msgstr "Canada"
 #: src/features/chat/host/host-composer.tsx:1046
 #: src/features/chat/lock/thread-lock-dialog.tsx:211
 #: src/features/chat/model-settings/agent-switch-confirm-dialog.tsx:70
-#: src/features/chat/pins/pin-item.tsx:303
+#: src/features/chat/pins/pin-item.tsx:316
 #: src/features/chat/prompt-improvement/components/system-prompt-optimizer-dialog.tsx:408
 #: src/features/chat/prompt-improvement/components/system-prompt-optimizer-dialog.tsx:417
 #: src/features/chat/thread-list/rename-thread-dialog.tsx:178
@@ -6601,7 +6601,7 @@ msgstr "Changer l’URL nécessite de saisir à nouveau la clé API."
 msgid "Channel secret from the Basic settings tab, used to verify X-Line-Signature"
 msgstr "« Channel secret » de l’onglet « Basic settings », utilisé pour vérifier X-Line-Signature"
 
-#: src/features/canvas/canvas-panel.tsx:123
+#: src/features/canvas/canvas-panel.tsx:124
 msgid "Channels"
 msgstr "Canaux"
 
@@ -6642,10 +6642,10 @@ msgid "chat"
 msgstr "chat"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx:29
-#: src/features/chat/split/chat-split-view.tsx:117
-#: src/features/chat/split/pane-tab-strip.tsx:168
-#: src/features/chat/split/pane-tab-strip.tsx:218
-#: src/features/chat/split/pane-tab-strip.tsx:252
+#: src/features/chat/split/chat-split-view.tsx:118
+#: src/features/chat/split/pane-tab-strip.tsx:175
+#: src/features/chat/split/pane-tab-strip.tsx:222
+#: src/features/chat/split/pane-tab-strip.tsx:256
 #: src/features/chat/split/tab-info.tsx:56
 #: src/features/chat/thread/composer-search-mode.tsx:49
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx:66
@@ -7363,7 +7363,7 @@ msgstr "Cloner ou créer…"
 #: ../../packages/ui/src/components/sheet.tsx:75
 #: src/components/command-palette.tsx:1116
 #: src/features/admin/components/user-sessions-dialog.tsx:159
-#: src/features/canvas/canvas-panel.tsx:839
+#: src/features/canvas/canvas-panel.tsx:843
 #: src/features/canvas/pdf-preview-panel.tsx:105
 #: src/features/chat/thread/composer-text-attachment-editor.tsx:868
 #: src/features/develop/components/thread-pull-requests.tsx:438
@@ -7399,7 +7399,7 @@ msgstr "Fermer la recherche"
 msgid "Close full screen"
 msgstr "Quitter le plein écran"
 
-#: src/features/canvas/canvas-panel.tsx:792
+#: src/features/canvas/canvas-panel.tsx:793
 msgid "Close history"
 msgstr "Fermer l’historique"
 
@@ -7413,7 +7413,7 @@ msgstr "Fermer la recherche de nœuds"
 msgid "Close pane"
 msgstr "Fermer le volet"
 
-#: src/features/chat/split/pane-tab-strip.tsx:272
+#: src/features/chat/split/pane-tab-strip.tsx:276
 msgid "Close pane: {title}"
 msgstr "Fermer le volet : {title}"
 
@@ -7428,11 +7428,12 @@ msgid "Close search"
 msgstr "Fermer la recherche"
 
 #. placeholder {0}: info.title
-#: src/features/chat/split/pane-tab-strip.tsx:117
+#: src/features/chat/split/pane-tab-strip.tsx:124
 msgid "Close tab: {0}"
 msgstr "Fermer l’onglet : {0}"
 
 #: src/features/canvas/document-artifact.tsx:47
+#: src/features/chat/pins/document-pin-body.tsx:39
 msgid "Close the document open in another chat to view this one."
 msgstr "Fermez le document ouvert dans une autre conversation pour afficher celle-ci."
 
@@ -7454,7 +7455,7 @@ msgstr "Fermé"
 msgid "Closed — the conversation moved on. Ask again in the chat."
 msgstr "Clos — la conversation a continué. Posez à nouveau la question dans le chat."
 
-#: src/features/chat/split/split-layout-store.ts:107
+#: src/features/chat/split/split-layout-store.ts:106
 msgid "Closed the tab \"{title}\" to make room. Open it again from the sidebar."
 msgstr "L’onglet « {title} » a été fermé pour faire de la place. Rouvrez-le depuis la barre latérale."
 
@@ -7477,7 +7478,7 @@ msgstr "Les modèles Cloudflare Workers AI s'exécutent là où Cloudflare dispo
 #: src/features/auth/components/device-code-parts.tsx:46
 #: src/features/auth/components/device-code-parts.tsx:80
 #: src/features/auth/components/device-code-parts.tsx:134
-#: src/features/canvas/canvas-panel.tsx:774
+#: src/features/canvas/canvas-panel.tsx:775
 #: src/features/chat/thread/composer-search-mode.tsx:57
 #: src/features/code/components/code-workspace.tsx:257
 #: src/features/layout/components/workspace-switch.tsx:48
@@ -7544,7 +7545,7 @@ msgstr "Comité de revue de code"
 msgid "Code Sandbox"
 msgstr "Bac à sable de code"
 
-#: src/features/canvas/canvas-panel.tsx:767
+#: src/features/canvas/canvas-panel.tsx:768
 msgid "Code view"
 msgstr "Vue code"
 
@@ -7712,7 +7713,7 @@ msgstr "Collections"
 msgid "Colombia"
 msgstr "Colombie"
 
-#: src/features/canvas/canvas-panel.tsx:124
+#: src/features/canvas/canvas-panel.tsx:125
 #: src/features/projects/components/project-form-dialog.tsx:299
 msgid "Color"
 msgstr "Couleur"
@@ -7730,7 +7731,7 @@ msgstr "Mode de couleur"
 msgid "Color of tag {0}"
 msgstr "Couleur du tag {0}"
 
-#: src/features/canvas/canvas-panel.tsx:144
+#: src/features/canvas/canvas-panel.tsx:145
 msgid "Colorize"
 msgstr "Coloriser"
 
@@ -8758,7 +8759,7 @@ msgid "Continued quality improvements over 2.5"
 msgstr "Améliorations continues de la qualité par rapport à 2.5"
 
 #: src/features/appearance/components/appearance-controls.tsx:247
-#: src/features/canvas/canvas-panel.tsx:145
+#: src/features/canvas/canvas-panel.tsx:146
 msgid "Contrast"
 msgstr "Contraste"
 
@@ -8961,7 +8962,7 @@ msgstr "Copier en texte brut"
 msgid "Copy command: {label}"
 msgstr "Copier la commande : {label}"
 
-#: src/features/canvas/canvas-panel.tsx:807
+#: src/features/canvas/canvas-panel.tsx:811
 msgid "Copy content"
 msgstr "Copier le contenu"
 
@@ -9366,7 +9367,7 @@ msgstr "Impossible de lier. Réessayez."
 msgid "Could not load API keys. Try again later."
 msgstr "Impossible de charger les clés API. Réessayez plus tard."
 
-#: src/features/canvas/canvas-panel.tsx:132
+#: src/features/canvas/canvas-panel.tsx:133
 msgid "Could not load image"
 msgstr "Impossible de charger l’image"
 
@@ -9411,7 +9412,7 @@ msgstr "Impossible de charger les fils de ce(tte) {requestNoun}."
 msgid "Could not load this"
 msgstr "Impossible de charger ceci"
 
-#: src/features/chat/split/chat-split-view.tsx:196
+#: src/features/chat/split/chat-split-view.tsx:197
 #: src/features/chat/thread/thread.tsx:384
 msgid "Could not load this chat's details."
 msgstr "Impossible de charger les détails de cette conversation."
@@ -10197,7 +10198,7 @@ msgstr "Conversion de devises"
 msgid "Current"
 msgstr "Actuelle"
 
-#: src/features/chat/split/pane-tab-strip.tsx:253
+#: src/features/chat/split/pane-tab-strip.tsx:257
 msgid "Current chat"
 msgstr "Chat actuel"
 
@@ -10456,7 +10457,7 @@ msgstr "Danois (Danemark)"
 msgid "Dark"
 msgstr "Sombre"
 
-#: src/features/canvas/canvas-panel.tsx:146
+#: src/features/canvas/canvas-panel.tsx:147
 msgid "Darken"
 msgstr "Assombrir"
 
@@ -10814,7 +10815,7 @@ msgstr "Définissez comment l’IA doit vous répondre. Ces instructions s’app
 msgid "Degraded"
 msgstr "Dégradé"
 
-#: src/features/canvas/canvas-panel.tsx:223
+#: src/features/canvas/canvas-panel.tsx:224
 msgid "Degrees"
 msgstr "Degrés"
 
@@ -11016,7 +11017,7 @@ msgstr "Supprimer la conversation ouverte"
 msgid "Delete Organization"
 msgstr "Supprimer l’organisation"
 
-#: src/features/chat/pins/pin-item.tsx:276
+#: src/features/chat/pins/pin-item.tsx:289
 msgid "Delete pin"
 msgstr "Supprimer l’épingle"
 
@@ -11278,7 +11279,7 @@ msgstr "Noms de déploiement"
 msgid "Deployments, edge functions, and frontend infra"
 msgstr "Déploiements, fonctions edge et infrastructure frontend"
 
-#: src/features/canvas/canvas-panel.tsx:224
+#: src/features/canvas/canvas-panel.tsx:225
 msgid "Depth"
 msgstr "Profondeur"
 
@@ -11290,7 +11291,7 @@ msgstr "Carte de profondeur"
 msgid "Depth-aware generation"
 msgstr "Génération tenant compte de la profondeur"
 
-#: src/features/canvas/canvas-panel.tsx:147
+#: src/features/canvas/canvas-panel.tsx:148
 msgid "Desaturate"
 msgstr "Désaturer"
 
@@ -11420,11 +11421,12 @@ msgid "Deselect image"
 msgstr "Désélectionner l’image"
 
 #: ../../packages/chat-ui/src/chat/document-artifact.tsx:41
+#: src/features/chat/pins/document-pin-body.tsx:19
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx:52
 msgid "Design"
 msgstr "Design"
 
-#: src/features/canvas/canvas-panel.tsx:306
+#: src/features/canvas/canvas-panel.tsx:307
 msgid "Design preview unavailable"
 msgstr "Aperçu du design indisponible"
 
@@ -11788,7 +11790,7 @@ msgstr "Répartir uniformément"
 msgid "Distribute evenly (D)"
 msgstr "Répartir uniformément (D)"
 
-#: src/features/canvas/canvas-panel.tsx:148
+#: src/features/canvas/canvas-panel.tsx:149
 msgid "Dither"
 msgstr "Tramage"
 
@@ -11812,6 +11814,8 @@ msgstr "Voulez-vous ajouter des lignes ?"
 #: ../../packages/ui/src/components/file-renderers/docx-preview.tsx:115
 #: ../../packages/ui/src/components/file-renderers/epub-preview.tsx:308
 #: ../../packages/ui/src/components/tiptap-canvas-editor.tsx:184
+#: src/features/chat/pins/document-pin-body.tsx:21
+#: src/features/chat/pins/document-pin-body.tsx:53
 msgid "Document"
 msgstr "Document"
 
@@ -11911,8 +11915,8 @@ msgstr "télécharger"
 #: ../../packages/ui/src/components/media-preview-dialog.tsx:183
 #: ../../packages/ui/src/components/save-file-button.tsx:27
 #: src/features/auth/components/settings/two-factor/backup-codes-dialog.tsx:82
-#: src/features/canvas/canvas-panel.tsx:815
-#: src/features/canvas/canvas-panel.tsx:832
+#: src/features/canvas/canvas-panel.tsx:819
+#: src/features/canvas/canvas-panel.tsx:836
 #: src/features/download/components/download-page.tsx:156
 #: src/features/skills/components/bundle-export-dialog.tsx:227
 #: src/features/workflow/components/nodes/node-expand-modal.tsx:300
@@ -11961,7 +11965,7 @@ msgstr "Téléchargez une copie de toutes vos données personnelles au format JS
 msgid "Download a model"
 msgstr "Télécharger un modèle"
 
-#: src/features/canvas/canvas-panel.tsx:823
+#: src/features/canvas/canvas-panel.tsx:827
 msgid "Download as CSV"
 msgstr "Télécharger en CSV"
 
@@ -11969,7 +11973,7 @@ msgstr "Télécharger en CSV"
 msgid "Download as Markdown"
 msgstr "Télécharger au format Markdown"
 
-#: src/features/canvas/canvas-panel.tsx:827
+#: src/features/canvas/canvas-panel.tsx:831
 msgid "Download as XLSX"
 msgstr "Télécharger en XLSX"
 
@@ -12022,7 +12026,7 @@ msgstr "Télécharger Neore pour ordinateur"
 msgid "Download PDF"
 msgstr "Télécharger en PDF"
 
-#: src/features/canvas/canvas-panel.tsx:129
+#: src/features/canvas/canvas-panel.tsx:130
 msgid "Download PNG"
 msgstr "Télécharger en PNG"
 
@@ -12390,7 +12394,7 @@ msgstr "Déployé en edge"
 msgid "Edge detection"
 msgstr "Détection des contours"
 
-#: src/features/canvas/canvas-panel.tsx:149
+#: src/features/canvas/canvas-panel.tsx:150
 msgid "Edge Detection"
 msgstr "Détection des contours"
 
@@ -12399,7 +12403,7 @@ msgid "Edge-guided generation"
 msgstr "Génération guidée par les contours"
 
 #: src/features/admin/components/admin-cleanup-dashboard.tsx:154
-#: src/features/canvas/canvas-panel.tsx:787
+#: src/features/canvas/canvas-panel.tsx:788
 #: src/features/chat/host/host-composer.tsx:1089
 #: src/features/chat/thread-list/group-header.tsx:178
 #: src/features/chat/thread/composer-text-attachment-editor.tsx:799
@@ -12464,8 +12468,8 @@ msgstr "Modifier le jeu de données"
 msgid "Edit Endpoint"
 msgstr "Modifier le point de terminaison"
 
-#: src/features/chat/pins/pin-item.tsx:268
-#: src/features/chat/pins/pin-item.tsx:289
+#: src/features/chat/pins/pin-item.tsx:280
+#: src/features/chat/pins/pin-item.tsx:302
 msgid "Edit excerpt"
 msgstr "Modifier l’extrait"
 
@@ -12625,7 +12629,7 @@ msgstr "Retouche et remix d’images existantes à l’aide d’instructions en 
 msgid "Editing: {editingNodeId}"
 msgstr "Modifie : {editingNodeId}"
 
-#: src/features/canvas/canvas-panel.tsx:125
+#: src/features/canvas/canvas-panel.tsx:126
 msgid "Effects"
 msgstr "Effets"
 
@@ -12843,7 +12847,7 @@ msgstr "E-mail à la fin d'une tâche"
 msgid "Email:"
 msgstr "E-mail :"
 
-#: src/features/canvas/canvas-panel.tsx:150
+#: src/features/canvas/canvas-panel.tsx:151
 msgid "Emboss"
 msgstr "Relief"
 
@@ -13784,7 +13788,7 @@ msgstr "existe"
 msgid "Exit {0}"
 msgstr "Quitter {0}"
 
-#: src/features/canvas/canvas-panel.tsx:836
+#: src/features/canvas/canvas-panel.tsx:840
 msgid "Exit fullscreen"
 msgstr "Quitter le plein écran"
 
@@ -14465,7 +14469,7 @@ msgstr "Impossible d’effacer les souvenirs retirés"
 msgid "Failed to export"
 msgstr "Échec de l’export"
 
-#: src/features/canvas/canvas-panel.tsx:682
+#: src/features/canvas/canvas-panel.tsx:683
 msgid "Failed to export as XLSX."
 msgstr "Impossible d’exporter en XLSX."
 
@@ -14508,11 +14512,11 @@ msgstr "Impossible d’obtenir les périphériques audio"
 msgid "Failed to import cases"
 msgstr "Impossible d’importer les cas"
 
-#: src/features/canvas/canvas-panel.tsx:665
+#: src/features/canvas/canvas-panel.tsx:666
 msgid "Failed to import the spreadsheet file."
 msgstr "Impossible d’importer le fichier de tableur."
 
-#: src/features/canvas/canvas-panel.tsx:131
+#: src/features/canvas/canvas-panel.tsx:132
 msgid "Failed to initialize image editor"
 msgstr "Impossible d’initialiser l’éditeur d’image"
 
@@ -15652,7 +15656,7 @@ msgstr "Filtre :"
 msgid "Filtering"
 msgstr "Filtrage"
 
-#: src/features/canvas/canvas-panel.tsx:126
+#: src/features/canvas/canvas-panel.tsx:127
 #: src/features/settings/components/chat/models-settings.tsx:404
 msgid "Filters"
 msgstr "Filtres"
@@ -15806,11 +15810,11 @@ msgstr "Raisonnement activable à la demande pour optimiser chaque tâche"
 msgid "Flexible Standard and Pro output modes"
 msgstr "Modes de sortie Standard et Pro au choix"
 
-#: src/features/canvas/canvas-panel.tsx:184
+#: src/features/canvas/canvas-panel.tsx:185
 msgid "Flip Horizontal"
 msgstr "Retourner horizontalement"
 
-#: src/features/canvas/canvas-panel.tsx:185
+#: src/features/canvas/canvas-panel.tsx:186
 msgid "Flip Vertical"
 msgstr "Retourner verticalement"
 
@@ -15847,7 +15851,7 @@ msgstr "Focale"
 msgid "Focal Length"
 msgstr "Focale"
 
-#: src/features/chat/split/pane-tab-strip.tsx:267
+#: src/features/chat/split/pane-tab-strip.tsx:271
 msgid "Focus chat: {title}"
 msgstr "Mettre le focus sur le chat : {title}"
 
@@ -16326,7 +16330,7 @@ msgstr "Création vidéo de qualité de pointe nécessitant le contrôle de l’
 msgid "Frontier-tier quality from BFL"
 msgstr "Qualité de pointe signée BFL"
 
-#: src/features/canvas/canvas-panel.tsx:186
+#: src/features/canvas/canvas-panel.tsx:187
 msgid "Frosted Glass"
 msgstr "Verre dépoli"
 
@@ -16350,7 +16354,7 @@ msgstr "Accès complet"
 msgid "Full chain-of-thought reasoning visibility"
 msgstr "Visibilité complète du raisonnement en chaîne de pensée"
 
-#: src/features/chat/pins/pin-item.tsx:186
+#: src/features/chat/pins/pin-item.tsx:197
 msgid "Full message pinned"
 msgstr "Message entier épinglé"
 
@@ -16374,7 +16378,7 @@ msgstr "Visuel principal pleine largeur"
 msgid "Full-width promotional"
 msgstr "Promotionnel pleine largeur"
 
-#: src/features/canvas/canvas-panel.tsx:836
+#: src/features/canvas/canvas-panel.tsx:840
 msgid "Fullscreen"
 msgstr "Plein écran"
 
@@ -16396,7 +16400,7 @@ msgstr "Galicien (Espagne)"
 msgid "Gallery item"
 msgstr "Élément de la galerie"
 
-#: src/features/canvas/canvas-panel.tsx:187
+#: src/features/canvas/canvas-panel.tsx:188
 msgid "Gamma"
 msgstr "Gamma"
 
@@ -16409,7 +16413,7 @@ msgstr "Passerelle"
 msgid "Gateway sections"
 msgstr "Sections de la passerelle"
 
-#: src/features/canvas/canvas-panel.tsx:189
+#: src/features/canvas/canvas-panel.tsx:190
 msgid "Gaussian Blur"
 msgstr "Flou gaussien"
 
@@ -16840,8 +16844,8 @@ msgid "Go to last item"
 msgstr "Aller au dernier élément"
 
 #: src/features/chat/image-gallery/thread-image-gallery.tsx:225
-#: src/features/chat/pins/pin-item.tsx:256
-#: src/features/chat/pins/pin-item.tsx:259
+#: src/features/chat/pins/pin-item.tsx:267
+#: src/features/chat/pins/pin-item.tsx:270
 msgid "Go to message"
 msgstr "Aller au message"
 
@@ -17212,11 +17216,11 @@ msgstr "Graphistes ayant besoin d’images extrêmement nettes et détaillées a
 msgid "Gray"
 msgstr "Gris"
 
-#: src/features/canvas/canvas-panel.tsx:191
+#: src/features/canvas/canvas-panel.tsx:192
 msgid "Grayscale"
 msgstr "Niveaux de gris"
 
-#: src/features/canvas/canvas-panel.tsx:192
+#: src/features/canvas/canvas-panel.tsx:193
 msgid "Grayscale (Human)"
 msgstr "Niveaux de gris (humain)"
 
@@ -17237,13 +17241,13 @@ msgid "Greek (Greece)"
 msgstr "Grec (Grèce)"
 
 #: src/features/appearance/components/appearance-controls.tsx:161
-#: src/features/canvas/canvas-panel.tsx:225
+#: src/features/canvas/canvas-panel.tsx:226
 #: src/features/chat/tags/thread-tag-color-picker.tsx:18
 #: src/features/workflow/components/nodes/comment-node.tsx:16
 msgid "Green"
 msgstr "Vert"
 
-#: src/features/canvas/canvas-panel.tsx:138
+#: src/features/canvas/canvas-panel.tsx:139
 msgid "Green Channel"
 msgstr "Canal vert"
 
@@ -17827,7 +17831,7 @@ msgstr "Hong Kong"
 msgid "Horizontal rule"
 msgstr "Ligne horizontale"
 
-#: src/features/canvas/canvas-panel.tsx:193
+#: src/features/canvas/canvas-panel.tsx:194
 msgid "Horizontal Strips"
 msgstr "Bandes horizontales"
 
@@ -17954,7 +17958,7 @@ msgstr "https://... (blanc = modifier, noir = conserver)"
 msgid "https://... or from input"
 msgstr "https://... ou depuis l’entrée"
 
-#: src/features/canvas/canvas-panel.tsx:194
+#: src/features/canvas/canvas-panel.tsx:195
 msgid "Hue Rotate"
 msgstr "Rotation de teinte"
 
@@ -18082,6 +18086,7 @@ msgstr "illustration"
 #: ../../packages/ui/src/components/tiptap-canvas-editor.tsx:354
 #: src/components/model-picker/model-picker.tsx:1261
 #: src/features/chat/image-gallery/thread-image-gallery.tsx:80
+#: src/features/chat/pins/document-pin-body.tsx:20
 #: src/features/chat/sidebar/usage-card.tsx:129
 #: src/features/chat/thread/composer.tsx:138
 #: src/features/marketing/components/landing-footer.tsx:165
@@ -18438,7 +18443,7 @@ msgstr "Importer un workflow"
 msgid "Import workflow (ZIP or JSON)"
 msgstr "Importer un workflow (ZIP ou JSON)"
 
-#: src/features/canvas/canvas-panel.tsx:800
+#: src/features/canvas/canvas-panel.tsx:801
 msgid "Import XLSX"
 msgstr "Importer un XLSX"
 
@@ -18932,7 +18937,7 @@ msgstr "Composition de scène intelligente"
 msgid "Intelligent video model that thinks before generating"
 msgstr "Modèle vidéo intelligent qui réfléchit avant de générer"
 
-#: src/features/canvas/canvas-panel.tsx:226
+#: src/features/canvas/canvas-panel.tsx:227
 msgid "Intensity"
 msgstr "Intensité"
 
@@ -19026,7 +19031,7 @@ msgstr "Format d’URL non valide"
 msgid "Invalid verification code"
 msgstr "Code de vérification non valide"
 
-#: src/features/canvas/canvas-panel.tsx:195
+#: src/features/canvas/canvas-panel.tsx:196
 msgid "Invert"
 msgstr "Inverser"
 
@@ -19336,7 +19341,7 @@ msgid "Jump to prompt {promptNumber}: {preview}"
 msgstr "Aller au prompt {promptNumber} : {preview}"
 
 #: ../../packages/chat-ui/src/chat/browser-panel.tsx:154
-#: src/features/chat/pins/pin-item.tsx:43
+#: src/features/chat/pins/pin-item.tsx:44
 #: src/features/settings/components/chat/api-keys-settings.tsx:277
 msgid "just now"
 msgstr "à l’instant"
@@ -20110,7 +20115,7 @@ msgstr "Laissez l’agent travailler sur un serveur auquel vous accédez en SSH.
 msgid "Let the bot use its computer"
 msgstr "Laisser le bot utiliser son ordinateur"
 
-#: src/features/canvas/canvas-panel.tsx:227
+#: src/features/canvas/canvas-panel.tsx:228
 msgid "Level"
 msgstr "Niveau"
 
@@ -20119,7 +20124,7 @@ msgstr "Niveau"
 msgid "Light"
 msgstr "Lumière"
 
-#: src/features/canvas/canvas-panel.tsx:196
+#: src/features/canvas/canvas-panel.tsx:197
 msgid "Lighten"
 msgstr "Éclaircir"
 
@@ -20457,7 +20462,7 @@ msgstr "Chargement"
 msgid "Loading API keys…"
 msgstr "Chargement des clés API…"
 
-#: src/features/canvas/canvas-panel.tsx:319
+#: src/features/canvas/canvas-panel.tsx:320
 msgid "Loading canvas editor..."
 msgstr "Chargement de l’éditeur de canevas..."
 
@@ -20488,7 +20493,7 @@ msgstr "Chargement des jeux de données…"
 msgid "Loading devices..."
 msgstr "Chargement des appareils..."
 
-#: src/features/canvas/canvas-panel.tsx:855
+#: src/features/canvas/canvas-panel.tsx:859
 msgid "Loading document..."
 msgstr "Chargement du document..."
 
@@ -20496,16 +20501,16 @@ msgstr "Chargement du document..."
 msgid "Loading document…"
 msgstr "Chargement du document…"
 
-#: src/features/canvas/canvas-panel.tsx:102
-#: src/features/canvas/canvas-panel.tsx:293
-#: src/features/canvas/canvas-panel.tsx:370
-#: src/features/canvas/canvas-panel.tsx:859
+#: src/features/canvas/canvas-panel.tsx:103
+#: src/features/canvas/canvas-panel.tsx:294
+#: src/features/canvas/canvas-panel.tsx:371
+#: src/features/canvas/canvas-panel.tsx:863
 #: src/features/chat/thread/composer-text-attachment-editor.tsx:916
 msgid "Loading editor..."
 msgstr "Chargement de l’éditeur..."
 
 #: ../../packages/ui/src/components/tiptap-canvas-editor.tsx:291
-#: src/features/canvas/canvas-panel.tsx:133
+#: src/features/canvas/canvas-panel.tsx:134
 #: src/features/pages/components/page-editor.tsx:40
 msgid "Loading editor…"
 msgstr "Chargement de l’éditeur…"
@@ -20531,11 +20536,11 @@ msgstr "Chargement des fichiers…"
 msgid "Loading folders…"
 msgstr "Chargement des dossiers…"
 
-#: src/features/canvas/canvas-panel.tsx:359
+#: src/features/canvas/canvas-panel.tsx:360
 msgid "Loading image editor..."
 msgstr "Chargement de l’éditeur d’image..."
 
-#: src/features/canvas/canvas-panel.tsx:134
+#: src/features/canvas/canvas-panel.tsx:135
 msgid "Loading image editor…"
 msgstr "Chargement de l’éditeur d’image…"
 
@@ -20733,9 +20738,9 @@ msgstr "Chargement de vos compétences…"
 #: ../../packages/chat-ui/src/threads/thread-list.tsx:178
 #: ../../packages/ui/src/components/elevenlabs/mic-selector.tsx:62
 #: src/components/default-loading.tsx:8
-#: src/features/canvas/canvas-panel.tsx:751
+#: src/features/canvas/canvas-panel.tsx:752
 #: src/features/changelog/components/changelog-panel.tsx:109
-#: src/features/chat/split/chat-split-view.tsx:202
+#: src/features/chat/split/chat-split-view.tsx:203
 #: src/features/chat/thread/composer-text-attachment-editor.tsx:874
 #: src/features/settings/components/chat/agent-settings.tsx:87
 #: src/features/settings/components/chat/api-keys-settings.tsx:460
@@ -23246,7 +23251,7 @@ msgstr "Nouveau chat"
 msgid "New Chat"
 msgstr "Nouvelle conversation"
 
-#: src/features/chat/split/pane-tab-strip.tsx:234
+#: src/features/chat/split/pane-tab-strip.tsx:238
 msgid "New chat: opens the new-chat view, and the chat becomes a tab once sent"
 msgstr "Nouveau chat : ouvre la vue de nouveau chat, et le chat devient un onglet une fois envoyé"
 
@@ -24326,7 +24331,7 @@ msgstr "Recherche de nœuds"
 msgid "Node type"
 msgstr "Type de nœud"
 
-#: src/features/canvas/canvas-panel.tsx:197
+#: src/features/canvas/canvas-panel.tsx:198
 msgid "Noise Reduction"
 msgstr "Réduction du bruit"
 
@@ -24358,7 +24363,7 @@ msgstr "Normal"
 msgid "Normal Map"
 msgstr "Carte de normales"
 
-#: src/features/canvas/canvas-panel.tsx:198
+#: src/features/canvas/canvas-panel.tsx:199
 msgid "Normalize"
 msgstr "Normaliser"
 
@@ -24707,21 +24712,21 @@ msgid "Offline – reconnecting…"
 msgstr "Hors ligne – reconnexion…"
 
 #: ../../packages/ui/src/components/file-renderers/hex-viewer.tsx:258
-#: src/features/canvas/canvas-panel.tsx:228
 #: src/features/canvas/canvas-panel.tsx:229
-#: src/features/canvas/canvas-panel.tsx:231
+#: src/features/canvas/canvas-panel.tsx:230
+#: src/features/canvas/canvas-panel.tsx:232
 msgid "Offset"
 msgstr "Décalage"
 
-#: src/features/canvas/canvas-panel.tsx:199
+#: src/features/canvas/canvas-panel.tsx:200
 msgid "Offset Blue"
 msgstr "Décalage bleu"
 
-#: src/features/canvas/canvas-panel.tsx:200
+#: src/features/canvas/canvas-panel.tsx:201
 msgid "Offset Green"
 msgstr "Décalage vert"
 
-#: src/features/canvas/canvas-panel.tsx:201
+#: src/features/canvas/canvas-panel.tsx:202
 msgid "Offset Red"
 msgstr "Décalage rouge"
 
@@ -24729,7 +24734,7 @@ msgstr "Décalage rouge"
 msgid "Offset: 0x{hoveredOffsetHex} ({hoveredByte}) = 0x{hoveredValueHex} ({hoveredValue})"
 msgstr "Décalage : 0x{hoveredOffsetHex} ({hoveredByte}) = 0x{hoveredValueHex} ({hoveredValue})"
 
-#: src/features/canvas/canvas-panel.tsx:202
+#: src/features/canvas/canvas-panel.tsx:203
 msgid "Oil Painting"
 msgstr "Peinture à l’huile"
 
@@ -25161,7 +25166,7 @@ msgstr "Ouvrir en tant que page"
 msgid "Open chat"
 msgstr "Ouvrir la conversation"
 
-#: src/features/chat/split/pane-tab-strip.tsx:213
+#: src/features/chat/split/pane-tab-strip.tsx:217
 msgid "Open chats"
 msgstr "Chats ouverts"
 
@@ -25193,6 +25198,10 @@ msgstr "Ouvrir Développement"
 #: src/features/chat/thread/host-changes.tsx:59
 msgid "Open diff"
 msgstr "Ouvrir le diff"
+
+#: src/features/chat/pins/document-pin-body.tsx:47
+msgid "Open document"
+msgstr "Ouvrir le document"
 
 #: src/features/layout/components/sidebar-shortcut.tsx:110
 msgid "Open Evals"
@@ -25738,7 +25747,7 @@ msgstr "Ouverture de la page partagée…"
 msgid "Operating system"
 msgstr "Système d’exploitation"
 
-#: src/features/canvas/canvas-panel.tsx:135
+#: src/features/canvas/canvas-panel.tsx:136
 msgid "Operation \"{label}\" failed"
 msgstr "L’opération « {label} » a échoué"
 
@@ -26897,11 +26906,7 @@ msgstr "Épingler le souvenir"
 msgid "Pin message"
 msgstr "Épingler le message"
 
-#: src/features/chat/pins/document-pin-body.tsx:47
-msgid "Open document"
-msgstr "Ouvrir le document"
-
-#: src/features/chat/pins/document-pin-button.tsx:54
+#: src/features/chat/pins/document-pin-button.tsx:62
 msgid "Pin this visual or plan"
 msgstr "Épingler ce visuel ou ce plan"
 
@@ -26952,11 +26957,11 @@ msgstr "Épingles"
 msgid "Pinterest Pin"
 msgstr "Épingle Pinterest"
 
-#: src/features/canvas/canvas-panel.tsx:234
+#: src/features/canvas/canvas-panel.tsx:235
 msgid "Pixel Size"
 msgstr "Taille des pixels"
 
-#: src/features/canvas/canvas-panel.tsx:203
+#: src/features/canvas/canvas-panel.tsx:204
 msgid "Pixelize"
 msgstr "Pixeliser"
 
@@ -27445,8 +27450,8 @@ msgstr "aperçu"
 #: ../../packages/ui/src/components/ai-elements/web-preview.tsx:163
 #: ../../packages/ui/src/components/media-preview-dialog.tsx:62
 #: ../../packages/ui/src/components/media-preview-dialog.tsx:139
-#: src/features/canvas/canvas-panel.tsx:782
-#: src/features/canvas/canvas-panel.tsx:787
+#: src/features/canvas/canvas-panel.tsx:783
+#: src/features/canvas/canvas-panel.tsx:788
 #: src/features/chat/thread/composer-text-attachment-editor.tsx:790
 #: src/features/prompts/components/variable-fill-dialog.tsx:174
 #: src/features/settings/components/personalization/memory-import-dialog.tsx:317
@@ -27499,7 +27504,7 @@ msgstr "Aperçu des capacités de raisonnement nouvelle génération"
 msgid "Preview of next-generation capabilities"
 msgstr "Aperçu des capacités nouvelle génération"
 
-#: src/features/canvas/canvas-panel.tsx:237
+#: src/features/canvas/canvas-panel.tsx:238
 msgid "Preview: {label}"
 msgstr "Aperçu : {label}"
 
@@ -27589,7 +27594,7 @@ msgstr "Prix : croissant"
 msgid "Pricing"
 msgstr "Tarifs"
 
-#: src/features/canvas/canvas-panel.tsx:204
+#: src/features/canvas/canvas-panel.tsx:205
 msgid "Primary"
 msgstr "Principal"
 
@@ -28420,7 +28425,7 @@ msgstr "Le raisonnement de R1 distillé dans un modèle compact de 32B"
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx:247
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx:249
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx:333
-#: src/features/canvas/canvas-panel.tsx:233
+#: src/features/canvas/canvas-panel.tsx:234
 msgid "Radius"
 msgstr "Rayon"
 
@@ -28618,7 +28623,7 @@ msgstr "Ordre de lecture"
 msgid "Reading…"
 msgstr "Lecture…"
 
-#: src/features/canvas/canvas-panel.tsx:238
+#: src/features/canvas/canvas-panel.tsx:239
 msgid "Ready"
 msgstr "Prêt"
 
@@ -28915,12 +28920,12 @@ msgstr "Le modèle texte-vers-image de Recraft avec génération de textes longs
 msgid "Rectangle"
 msgstr "Rectangle"
 
-#: src/features/canvas/canvas-panel.tsx:232
+#: src/features/canvas/canvas-panel.tsx:233
 #: src/features/chat/tags/thread-tag-color-picker.tsx:21
 msgid "Red"
 msgstr "Rouge"
 
-#: src/features/canvas/canvas-panel.tsx:140
+#: src/features/canvas/canvas-panel.tsx:141
 msgid "Red Channel"
 msgstr "Canal rouge"
 
@@ -28935,7 +28940,7 @@ msgstr "Redirection vers la conversation..."
 #: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:607
 #: ../../packages/ui/src/components/tiptap-canvas-editor.tsx:304
 #: ../../packages/ui/src/components/tiptap-editor.tsx:186
-#: src/features/canvas/canvas-panel.tsx:239
+#: src/features/canvas/canvas-panel.tsx:240
 #: src/features/workflow/components/canvas/keyboard-shortcuts-dialog.tsx:37
 msgid "Redo"
 msgstr "Rétablir"
@@ -29818,7 +29823,7 @@ msgid "Resend Verification Email"
 msgstr "Renvoyer l’e-mail de vérification"
 
 #: ../../packages/ui/src/components/image-editor.tsx:311
-#: src/features/canvas/canvas-panel.tsx:240
+#: src/features/canvas/canvas-panel.tsx:241
 #: src/features/chat/components/cinema-studio/cinema-panel.tsx:88
 #: src/features/settings/components/chat/models-settings.tsx:586
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx:351
@@ -29883,7 +29888,7 @@ msgstr "Réinitialiser le zoom (100 %)"
 msgid "Resize {label} column"
 msgstr "Redimensionner la colonne {label}"
 
-#: src/features/chat/split/chat-split-view.tsx:531
+#: src/features/chat/split/chat-split-view.tsx:542
 msgid "Resize chats {index} and {next}"
 msgstr "Redimensionner les conversations {index} et {next}"
 
@@ -30346,15 +30351,15 @@ msgstr "Rome"
 msgid "Rose"
 msgstr "Rose"
 
-#: src/features/canvas/canvas-panel.tsx:205
+#: src/features/canvas/canvas-panel.tsx:206
 msgid "Rotate 180°"
 msgstr "Rotation de 180°"
 
-#: src/features/canvas/canvas-panel.tsx:206
+#: src/features/canvas/canvas-panel.tsx:207
 msgid "Rotate 90° CCW"
 msgstr "Rotation de 90° antihoraire"
 
-#: src/features/canvas/canvas-panel.tsx:208
+#: src/features/canvas/canvas-panel.tsx:209
 msgid "Rotate 90° CW"
 msgstr "Rotation de 90° horaire"
 
@@ -30694,7 +30699,7 @@ msgstr "Sans empattement"
 msgid "Sans (default)"
 msgstr "Sans empattement (par défaut)"
 
-#: src/features/canvas/canvas-panel.tsx:209
+#: src/features/canvas/canvas-panel.tsx:210
 msgid "Saturate"
 msgstr "Saturer"
 
@@ -30716,7 +30721,7 @@ msgstr "Arabie saoudite"
 #: src/features/auth/components/team/team-settings-dialog.tsx:218
 #: src/features/chat/goal/pinned-goal.tsx:134
 #: src/features/chat/host/host-composer.tsx:1035
-#: src/features/chat/pins/pin-item.tsx:304
+#: src/features/chat/pins/pin-item.tsx:317
 #: src/features/chat/prompt-improvement/components/system-prompt-optimizer-dialog.tsx:397
 #: src/features/chat/thread-list/rename-thread-dialog.tsx:181
 #: src/features/chat/thread/composer-prompt-queue.tsx:640
@@ -30783,7 +30788,7 @@ msgstr "Enregistrer les modifications"
 msgid "Save Changes"
 msgstr "Enregistrer les modifications"
 
-#: src/features/canvas/canvas-panel.tsx:242
+#: src/features/canvas/canvas-panel.tsx:243
 msgid "Save failed"
 msgstr "Échec de l’enregistrement"
 
@@ -30835,11 +30840,11 @@ msgstr "Enregistrer les outils"
 msgid "Save Variables"
 msgstr "Enregistrer les variables"
 
-#: src/features/canvas/canvas-panel.tsx:243
+#: src/features/canvas/canvas-panel.tsx:244
 msgid "Save version"
 msgstr "Enregistrer la version"
 
-#: src/features/canvas/canvas-panel.tsx:241
+#: src/features/canvas/canvas-panel.tsx:242
 msgid "Save version as new"
 msgstr "Enregistrer la version comme nouvelle"
 
@@ -30910,7 +30915,7 @@ msgstr "Enregistrement de votre réponse…"
 msgid "Saving..."
 msgstr "Enregistrement..."
 
-#: src/features/canvas/canvas-panel.tsx:244
+#: src/features/canvas/canvas-panel.tsx:245
 #: src/features/develop/components/pull-request-edit-action.tsx:174
 #: src/features/settings/components/chat/bot-skills-dialog.tsx:332
 #: src/features/settings/components/chat/bot-skills-dialog.tsx:335
@@ -31883,7 +31888,7 @@ msgstr "Envoyé à {device}…"
 msgid "Separate tags with commas."
 msgstr "Séparez les tags par des virgules."
 
-#: src/features/canvas/canvas-panel.tsx:210
+#: src/features/canvas/canvas-panel.tsx:211
 msgid "Sepia"
 msgstr "Sépia"
 
@@ -32186,7 +32191,7 @@ msgstr "Partagée avec votre organisation"
 msgid "sharp detail"
 msgstr "détails nets"
 
-#: src/features/canvas/canvas-panel.tsx:211
+#: src/features/canvas/canvas-panel.tsx:212
 msgid "Sharpen"
 msgstr "Accentuer la netteté"
 
@@ -32320,7 +32325,7 @@ msgid "Show Labels"
 msgstr "Afficher les libellés"
 
 #: ../../packages/ui/src/components/chat-markdown.tsx:83
-#: src/features/chat/pins/pin-item.tsx:214
+#: src/features/chat/pins/pin-item.tsx:225
 #: src/features/skills/components/bundle-import-dialog.tsx:104
 #: src/features/tasks/components/task-suggestions.tsx:265
 msgid "Show less"
@@ -32330,7 +32335,7 @@ msgstr "Afficher moins"
 msgid "Show less of the instructions for \"{title}\""
 msgstr "Afficher moins des instructions de « {title} »"
 
-#: src/features/chat/pins/pin-item.tsx:214
+#: src/features/chat/pins/pin-item.tsx:225
 #: src/features/settings/components/personalization/retired-memories.tsx:279
 msgid "Show more"
 msgstr "Afficher plus"
@@ -33052,7 +33057,7 @@ msgstr "Tâches de développement logiciel nécessitant le modèle de code spéc
 msgid "software engineering"
 msgstr "génie logiciel"
 
-#: src/features/canvas/canvas-panel.tsx:212
+#: src/features/canvas/canvas-panel.tsx:213
 msgid "Solarize"
 msgstr "Solariser"
 
@@ -33405,7 +33410,7 @@ msgstr "Spotify"
 msgid "Spreadsheet"
 msgstr "Feuille de calcul"
 
-#: src/features/canvas/canvas-panel.tsx:663
+#: src/features/canvas/canvas-panel.tsx:664
 msgid "Spreadsheet imported successfully."
 msgstr "Tableur importé avec succès."
 
@@ -34021,7 +34026,7 @@ msgstr "Force"
 msgid "Strikethrough"
 msgstr "Barré"
 
-#: src/features/canvas/canvas-panel.tsx:235
+#: src/features/canvas/canvas-panel.tsx:236
 msgid "Strips"
 msgstr "Bandes"
 
@@ -34593,15 +34598,15 @@ msgstr "Swahili"
 msgid "Swahili (Kenya)"
 msgstr "Swahili (Kenya)"
 
-#: src/features/canvas/canvas-panel.tsx:213
+#: src/features/canvas/canvas-panel.tsx:214
 msgid "Swap G↔B"
 msgstr "Inverser V↔B"
 
-#: src/features/canvas/canvas-panel.tsx:214
+#: src/features/canvas/canvas-panel.tsx:215
 msgid "Swap R↔B"
 msgstr "Inverser R↔B"
 
-#: src/features/canvas/canvas-panel.tsx:215
+#: src/features/canvas/canvas-panel.tsx:216
 msgid "Swap R↔G"
 msgstr "Inverser R↔V"
 
@@ -35914,7 +35919,7 @@ msgstr "Le téléchargement n'a pas pu être préparé. Veuillez réessayer dans
 msgid "The draft is full. Send or remove some comments before adding more."
 msgstr "Le brouillon est plein. Envoyez ou retirez des commentaires avant d’en ajouter."
 
-#: src/features/canvas/canvas-panel.tsx:130
+#: src/features/canvas/canvas-panel.tsx:131
 msgid "The edited image is too large to save (>1 MB). Try cropping, downscaling, or applying fewer effects."
 msgstr "L’image modifiée est trop volumineuse pour être enregistrée (>1 Mo). Essayez de la recadrer, de la réduire ou d’appliquer moins d’effets."
 
@@ -36114,7 +36119,7 @@ msgstr "Les icônes n’ont pas pu être chargées."
 msgid "The import stopped before it finished."
 msgstr "L'importation s'est arrêtée avant la fin."
 
-#: src/features/canvas/canvas-panel.tsx:648
+#: src/features/canvas/canvas-panel.tsx:649
 msgid "The imported file appears to be empty."
 msgstr "Le fichier importé semble vide."
 
@@ -37088,7 +37093,7 @@ msgstr "Cet hôte utilise {key} dans ~/.ssh/config, ce que Neore ne prend pas en
 msgid "This image has been flagged for review"
 msgstr "Cette image a été signalée pour vérification"
 
-#: src/features/canvas/canvas-panel.tsx:128
+#: src/features/canvas/canvas-panel.tsx:129
 msgid "This image's host does not allow editing. Re-upload or generate a new image to enable editing."
 msgstr "L’hébergeur de cette image n’autorise pas la modification. Téléversez-la à nouveau ou générez une nouvelle image pour pouvoir la modifier."
 
@@ -37503,7 +37508,7 @@ msgstr "Cela supprimera définitivement le prompt « {0} ». Cette action est ir
 msgid "This will permanently remove these {0} files from your knowledge base, including their indexed content. The original files in your vault will not be affected."
 msgstr "Ces {0} fichiers seront définitivement retirés de votre base de connaissances, y compris leur contenu indexé. Les fichiers originaux de votre coffre-fort ne seront pas affectés."
 
-#: src/features/canvas/canvas-panel.tsx:654
+#: src/features/canvas/canvas-panel.tsx:655
 msgid "This workbook has {sheetCount} sheets — only the first sheet was imported."
 msgstr "Ce classeur contient {sheetCount} feuilles — seule la première a été importée."
 
@@ -37665,7 +37670,7 @@ msgstr "Fils travaillant sur ce(tte) {requestNoun}"
 msgid "Three steps to use coding agents on your own machines. Skip any of them and come back later."
 msgstr "Trois étapes pour utiliser des agents de codage sur vos propres machines. Vous pouvez ignorer l’une d’elles et revenir plus tard."
 
-#: src/features/canvas/canvas-panel.tsx:216
+#: src/features/canvas/canvas-panel.tsx:217
 #: src/features/settings/components/chat/usage-settings.tsx:497
 msgid "Threshold"
 msgstr "Seuil"
@@ -38148,7 +38153,7 @@ msgid "transform"
 msgstr "transformer"
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx:290
-#: src/features/canvas/canvas-panel.tsx:127
+#: src/features/canvas/canvas-panel.tsx:128
 #: src/features/workflow/templates/index.ts:331
 msgid "Transform"
 msgstr "Transformer"
@@ -38741,7 +38746,7 @@ msgstr "Souligné"
 #: ../../packages/ui/src/components/tiptap-canvas-editor.tsx:301
 #: ../../packages/ui/src/components/tiptap-editor.tsx:183
 #: src/components/model-picker/model-picker.tsx:858
-#: src/features/canvas/canvas-panel.tsx:245
+#: src/features/canvas/canvas-panel.tsx:246
 #: src/features/canvas/components/canvas-ai-diff-banner.tsx:51
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx:186
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx:288
@@ -38906,7 +38911,7 @@ msgstr "Désépingler le souvenir"
 msgid "Unpin this chat?"
 msgstr "Désépingler ce chat ?"
 
-#: src/features/chat/pins/document-pin-button.tsx:54
+#: src/features/chat/pins/document-pin-button.tsx:62
 msgid "Unpin this visual or plan"
 msgstr "Désépingler ce visuel ou ce plan"
 
@@ -38924,11 +38929,11 @@ msgstr "Dépublier"
 msgid "Unread"
 msgstr "Non lus"
 
-#: src/features/canvas/canvas-panel.tsx:753
+#: src/features/canvas/canvas-panel.tsx:754
 msgid "Unsaved changes"
 msgstr "Modifications non enregistrées"
 
-#: src/features/chat/split/pane-tab-strip.tsx:110
+#: src/features/chat/split/pane-tab-strip.tsx:117
 msgid "Unsent draft"
 msgstr "Brouillon non envoyé"
 
@@ -39878,7 +39883,7 @@ msgstr "Contenu de la version {0}"
 msgid "Version {position} of {total}"
 msgstr "Version {position} sur {total}"
 
-#: src/features/canvas/canvas-panel.tsx:792
+#: src/features/canvas/canvas-panel.tsx:793
 #: src/features/pages/components/page-version-panel.tsx:80
 #: src/features/pages/components/page-version-panel.tsx:82
 #: src/features/pages/components/page-view.tsx:484
@@ -39911,7 +39916,7 @@ msgstr "Mise en page promo verticale"
 msgid "Vertical story"
 msgstr "Story verticale"
 
-#: src/features/canvas/canvas-panel.tsx:217
+#: src/features/canvas/canvas-panel.tsx:218
 msgid "Vertical Strips"
 msgstr "Bandes verticales"
 
@@ -40458,7 +40463,7 @@ msgstr "En attente de la fin des téléversements…"
 msgid "Waiting for you"
 msgstr "En attente de vous"
 
-#: src/features/chat/split/pane-tab-strip.tsx:101
+#: src/features/chat/split/pane-tab-strip.tsx:108
 #: src/features/chat/thread-list/thread-node.tsx:941
 #: src/features/chat/thread-list/thread-node.tsx:955
 #: src/features/chat/thread/ask-user-prompt.tsx:184
@@ -40470,7 +40475,7 @@ msgstr "En attente de votre réponse"
 msgid "Waiting for your answer in {0}"
 msgstr "En attente de votre réponse dans {0}"
 
-#: src/features/chat/split/pane-tab-strip.tsx:100
+#: src/features/chat/split/pane-tab-strip.tsx:107
 #: src/features/chat/thread-list/thread-node.tsx:940
 #: src/features/chat/thread-list/thread-node.tsx:954
 #: src/features/chat/thread/tool-approval.tsx:93
@@ -41322,7 +41327,7 @@ msgid "Yesterday"
 msgstr "Hier"
 
 #: src/features/chat/forward/forward-selection-bar.tsx:54
-#: src/features/chat/pins/pin-item.tsx:247
+#: src/features/chat/pins/pin-item.tsx:258
 msgid "You"
 msgstr "Vous"
 

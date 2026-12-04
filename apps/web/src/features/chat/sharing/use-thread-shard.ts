@@ -18,16 +18,10 @@ export const isListedThread = (queryClient: QueryClient, threadId: string): bool
         .some(([, data]) => [...(data?.threads?.page ?? []), ...(data?.temporaryThreads?.page ?? [])].some((thread) => thread._id === threadId));
 
 /**
- * Settle which shard `threadId` lives on before anything queries it:
- * the caller's own, or — for a thread shared
- * with them — its owner's, which `crpc` then names on every call about it.
- * Returns `true` once the thread's calls can go out.
- *
- * A thread in the caller's cached thread list is their own and settles with no
- * request; anything else asks `chat_sharing.resolveThreadShard` once. A failed
- * lookup settles as "own shard", which is where the thread then is or is not.
+ * `useThreadShard`, and whether the lookup failed. A failed lookup settles as "own shard", where a shared chat answers not-found:
+ * a caller that would act on a not-found (close a tab) must not do so when `failed` is true.
  */
-export const useThreadShard = (threadId: string | undefined, enabled: boolean = true): boolean => {
+export const useThreadShardState = (threadId: string | undefined, enabled: boolean = true): { failed: boolean; ready: boolean } => {
     const crpc = useCRPC();
     const queryClient = useQueryClient();
 
@@ -45,5 +39,17 @@ export const useThreadShard = (threadId: string | undefined, enabled: boolean = 
         noteThreadShard(threadId, isSuccess ? data : null);
     }
 
-    return known || isSuccess || isError;
+    return { failed: isError, ready: known || isSuccess || isError };
 };
+
+/**
+ * Settle which shard `threadId` lives on before anything queries it:
+ * the caller's own, or — for a thread shared
+ * with them — its owner's, which `crpc` then names on every call about it.
+ * Returns `true` once the thread's calls can go out.
+ *
+ * A thread in the caller's cached thread list is their own and settles with no
+ * request; anything else asks `chat_sharing.resolveThreadShard` once. A failed
+ * lookup settles as "own shard", which is where the thread then is or is not.
+ */
+export const useThreadShard = (threadId: string | undefined, enabled: boolean = true): boolean => useThreadShardState(threadId, enabled).ready;

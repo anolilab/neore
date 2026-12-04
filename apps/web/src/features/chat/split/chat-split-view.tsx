@@ -29,6 +29,7 @@ import { activeThreadIds, findTab, focusedThreadIdOf, MIN_PANE_PX } from "./spli
 import { readSavedLayoutOrEmpty, useSplitLayoutStore } from "./split-layout-store";
 import type { TabInfo } from "./tab-info";
 import { TabThreadReaders, useTabInfo } from "./tab-info";
+import { useFocusAfterTabClose } from "./tab-strip-focus";
 
 /** The space between two panes: the resize handle itself, so there is no line between them. */
 const GAP_PX = 8;
@@ -349,6 +350,8 @@ const ChatSplitView: FC<ChatSplitViewProps> = ({ headerSlot = null, initialMessa
         }
     }, [dispatch, ready, routeThreadId]);
 
+    const { cancel: cancelFocusAfterClose, remember: rememberFocusAfterClose } = useFocusAfterTabClose(layout);
+
     // The navigation last asked for and not yet settled. A second action before the first commits compares against it, not against the
     // route that has not moved yet, so going from A to B and straight back to A ends on A.
     const pendingRouteRef = useRef<string | undefined>(undefined);
@@ -487,7 +490,15 @@ const ChatSplitView: FC<ChatSplitViewProps> = ({ headerSlot = null, initialMessa
                     closedPaneRef.current = { index, threadId };
                 }
 
+                // Focus follows to the neighbouring tab, in this pane or any other (an unfocused pane's tab is closed the same way).
+                const before = useSplitLayoutStore.getState().layout;
+
+                rememberFocusAfterClose(before, index, tab);
                 runTabAction({ pane: index, tab, type: "closeTab" });
+
+                if (useSplitLayoutStore.getState().layout === before) {
+                    cancelFocusAfterClose();
+                }
             }}
             onFocus={() => dispatch({ index, type: "focus" })}
             onMissing={() => closeThread(threadId)}

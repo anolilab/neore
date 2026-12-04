@@ -93,10 +93,9 @@ export const useSplitLayoutStore = create<SplitLayoutState>()(
                         return;
                     }
 
-                    set({ layout: next });
-
                     if (isOpening) {
-                        // A tab that left to make room while busy says so: nothing else tells the person it is gone.
+                        // A tab that left to make room while busy says so: nothing else tells the person it is gone. It is marked before the
+                        // layout is published, since the subscribers prune parked state as the layout changes.
                         const after = new Set(openThreadIds(next));
 
                         for (const id of openThreadIds(before)) {
@@ -108,6 +107,8 @@ export const useSplitLayoutStore = create<SplitLayoutState>()(
                             }
                         }
                     }
+
+                    set({ layout: next });
                 },
                 layout: initialSplitLayout(),
                 setBusyThreads: (busy) => {

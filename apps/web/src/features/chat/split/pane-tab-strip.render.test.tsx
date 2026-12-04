@@ -3,7 +3,7 @@
 /* eslint-disable testing-library/no-node-access -- focus placement (document.activeElement) is what these tests assert */
 
 // eslint-disable-next-line testing-library/no-manual-cleanup -- vitest runs without globals, so nothing else cleans up between tests
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import type { FC } from "react";
 import { useState } from "react";
@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import PaneTabStrip from "./pane-tab-strip";
 import type { SplitPane } from "./split-layout";
 import type { TabInfo } from "./tab-info";
+import { useFocusAfterTabClose } from "./tab-strip-focus";
 
 vi.mock("@lingui/react/macro", () => {
     const t = (strings: TemplateStringsArray | string, ...values: unknown[]) =>
@@ -56,6 +57,13 @@ const Strip: FC<{ canClosePane?: boolean; handlers: ReturnType<typeof handlers>;
     handlers: given,
     pane = PANE,
 }) => <PaneTabStrip canClosePane={canClosePane} info={INFO} isFocused pane={pane} paneKey="p" panelId="panel" {...given} />;
+
+/** The pane without the tab; the active one stays on its own chat, or the nearest. */
+const withoutTab = (pane: SplitPane, tab: number): SplitPane => {
+    const tabs = pane.tabs.filter((_, at) => at !== tab);
+
+    return { active: Math.min(pane.active, tabs.length - 1), tabs };
+};
 
 describe(PaneTabStrip, () => {
     beforeEach(() => {
@@ -153,37 +161,109 @@ describe(PaneTabStrip, () => {
         expect(given.onNewChat).toHaveBeenCalledTimes(1);
     });
 
-    it("moves focus to the tab that takes the closed one's place, or the previous when it was last", async () => {
-        const user = userEvent.setup();
-        const Stateful: FC = () => {
-            const [tabs, setTabs] = useState(["a", "b", "c"]);
+    describe("focus after a close", () => {
+        /** Two panes as the view renders them: a pane's strip is keyed by its active chat, so closing the active tab remounts it. */
+        const Panes: FC = () => {
+            const [panes, setPanes] = useState<SplitPane[]>([
+                { active: 0, tabs: ["a", "b", "c"] },
+                { active: 0, tabs: ["d", "e"] },
+            ]);
+            const { remember } = useFocusAfterTabClose({ focus: 0, panes, sizes: {} });
 
             return (
-                <PaneTabStrip
-                    canClosePane
-                    info={INFO}
-                    isFocused
-                    onActivateTab={vi.fn()}
-                    onClosePane={vi.fn()}
-                    onCloseTab={(index) => setTabs((current) => current.filter((_, i) => i !== index))}
-                    onFocusComposer={vi.fn()}
-                    onNewChat={vi.fn()}
-                    pane={{ active: 0, tabs }}
-                    paneKey="p"
-                    panelId="panel"
-                />
+                <>
+                    {panes.map((pane, paneIndex) => (
+                        <PaneTabStrip
+                            canClosePane
+                            info={INFO}
+                            isFocused={paneIndex === 0}
+                            key={pane.tabs[pane.active]}
+                            onActivateTab={vi.fn()}
+                            onClosePane={vi.fn()}
+                            onCloseTab={(tab) => {
+                                remember({ focus: 0, panes, sizes: {} }, paneIndex, tab);
+                                setPanes((current) => current.map((candidate, i) => (i === paneIndex ? withoutTab(candidate, tab) : candidate)));
+                            }}
+                            onFocusComposer={vi.fn()}
+                            onNewChat={vi.fn()}
+                            pane={pane}
+                            paneKey={`p${paneIndex}`}
+                            panelId={`panel${paneIndex}`}
+                        />
+                    ))}
+                </>
             );
         };
 
-        render(<Stateful />);
-        screen.getByRole("tab", { name: "Plan the launch" }).focus();
+        it.each([
+            ["Delete", async (user: ReturnType<typeof userEvent.setup>) => user.keyboard("{Delete}")],
+            ["the close button", async (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByLabelText("Close tab: Plan the launch"))],
+            [
+                "a middle click",
+                async () => fireEvent(screen.getByRole("tab", { name: "Plan the launch" }), new MouseEvent("auxclick", { bubbles: true, button: 1 })),
+            ],
+        ])("moves to the neighbouring tab of the focused pane after %s", async (_name, close) => {
+            const user = userEvent.setup();
 
-        await user.keyboard("{Delete}");
-        expect(document.activeElement).toBe(screen.getByRole("tab", { name: FLAKY }));
+            render(<Panes />);
+            screen.getByRole("tab", { name: "Plan the launch" }).focus();
+            await close(user);
 
-        screen.getByRole("tab", { name: "Weekly update #cccc" }).focus();
-        await user.keyboard("{Delete}");
-        expect(document.activeElement).toBe(screen.getByRole("tab", { name: FLAKY }));
+            expect(document.activeElement).toBe(screen.getByRole("tab", { name: FLAKY }));
+        });
+
+        it("moves to the next tab after the active tab of a pane that is not focused is closed (its strip remounts)", async () => {
+            render(<Panes />);
+            screen.getByRole("tab", { name: "Weekly update #dddd" }).focus();
+            fireEvent(screen.getByRole("tab", { name: "Weekly update #dddd" }), new MouseEvent("auxclick", { bubbles: true, button: 1 }));
+
+            await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("tab", { name: "Chat" })));
+        });
+
+        it("moves to the previous tab when the last one is closed, in a pane that is not focused", async () => {
+            render(<Panes />);
+            screen.getByRole("tab", { name: "Chat" }).focus();
+            fireEvent(screen.getByRole("tab", { name: "Chat" }), new MouseEvent("auxclick", { bubbles: true, button: 1 }));
+
+            await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("tab", { name: "Weekly update #dddd" })));
+        });
+    });
+
+    it("brings the selected tab back into view when the strip is resized", () => {
+        const observers: (() => void)[] = [];
+
+        // A constructor that keeps the callback, so the test can say the strip was resized.
+        class CapturingObserver {
+            disconnect = vi.fn();
+
+            observe = vi.fn();
+
+            unobserve = vi.fn();
+
+            constructor(callback: () => void) {
+                observers.push(callback);
+            }
+        }
+
+        vi.stubGlobal("ResizeObserver", CapturingObserver);
+        render(<Strip handlers={handlers()} />);
+
+        const strip = screen.getByRole("tablist").parentElement as HTMLElement;
+        const selected = screen.getByRole("tab", { selected: true }).parentElement as HTMLElement;
+        let scrollLeft = 0;
+
+        Object.defineProperty(strip, "scrollLeft", {
+            configurable: true,
+            get: () => scrollLeft,
+            set: (value: number) => {
+                scrollLeft = value;
+            },
+        });
+        strip.getBoundingClientRect = () => ({ left: 0, right: 100 }) as DOMRect;
+        selected.getBoundingClientRect = () => ({ left: 130, right: 250 }) as DOMRect;
+        observers.at(-1)?.();
+
+        expect(scrollLeft).toBe(150);
     });
 
     it("says in words that a chat is waiting for approval or an answer", () => {

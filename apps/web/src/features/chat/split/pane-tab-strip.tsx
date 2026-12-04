@@ -5,7 +5,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import cn from "@neore/ui/utils/cn";
 import { CheckIcon, ChevronDownIcon, CrosshairIcon, PlusIcon, XIcon } from "lucide-react";
 import type { FC, KeyboardEvent, MouseEvent } from "react";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 
 import TooltipIconButton from "@/features/chat/components/tooltip-icon-button";
 import ThreadStatusIcon from "@/features/chat/thread-list/thread-status-icon";
@@ -28,6 +28,25 @@ interface TabProps {
     threadId: string;
 }
 
+/** Scrolls the strip (and nothing else: `scrollIntoView` would move the split container too) until the tab is fully in it. */
+const revealTab = (strip: HTMLElement | null | undefined, tab: HTMLElement | null | undefined): void => {
+    if (!strip || !tab) {
+        return;
+    }
+
+    const { left: from, right: to } = strip.getBoundingClientRect();
+    const { left, right } = tab.getBoundingClientRect();
+
+    // The strip is the element to move: scrolling is a property of it.
+    /* eslint-disable no-param-reassign */
+    if (left < from) {
+        strip.scrollLeft += left - from;
+    } else if (right > to) {
+        strip.scrollLeft += right - to;
+    }
+    /* eslint-enable no-param-reassign */
+};
+
 const Tab: FC<TabProps> = ({ canClose, id, info, isActive, isFocused, onActivate, onClose, onKeyDown, panelId, threadId }) => {
     const { t } = useLingui();
     const hasDraft = useChatHasDraft(threadId);
@@ -36,20 +55,8 @@ const Tab: FC<TabProps> = ({ canClose, id, info, isActive, isFocused, onActivate
     // The strip scrolls sideways: the tab in use is never out of sight. Only the strip scrolls (`scrollIntoView` would also scroll
     // the split container); a title that changes moves the tabs after it, so it runs again then.
     useLayoutEffect(() => {
-        const tab = ref.current;
-        const strip = tab?.parentElement;
-
-        if (!isActive || !tab || !strip) {
-            return;
-        }
-
-        const { left: from, right: to } = strip.getBoundingClientRect();
-        const { left, right } = tab.getBoundingClientRect();
-
-        if (left < from) {
-            strip.scrollLeft += left - from;
-        } else if (right > to) {
-            strip.scrollLeft += right - to;
+        if (isActive) {
+            revealTab(ref.current?.parentElement, ref.current);
         }
     }, [isActive, info.title, info.suffix]);
 
@@ -84,7 +91,7 @@ const Tab: FC<TabProps> = ({ canClose, id, info, isActive, isFocused, onActivate
                 aria-describedby={[info.status !== undefined && `${id}-status`, hasDraft && `${id}-draft`].filter(Boolean).join(" ") || undefined}
                 aria-label={info.suffix ? `${info.title} ${info.suffix}` : info.title}
                 aria-selected={isActive}
-                className="focus-visible:ring-ring flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-t-lg ps-3 pe-8 text-start text-sm font-medium focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
+                className="focus-visible:ring-ring flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-t-lg ps-3 pe-1 text-start text-sm font-medium focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
                 data-tab-thread-id={threadId}
                 id={id}
                 onClick={onActivate}
@@ -111,12 +118,12 @@ const Tab: FC<TabProps> = ({ canClose, id, info, isActive, isFocused, onActivate
                     </span>
                 )}
             </button>
-            {/* Beside the tab, not inside it: a tab may not hold a control. Hidden until hover on a tab that is not active. */}
+            {/* Beside the tab button, not inside or over it: a tab may not hold a control. 24px, hidden until hover on a tab that is not active. */}
             {canClose && (
                 <button
                     aria-label={t`Close tab: ${info.title}`}
                     className={cn(
-                        "hover:bg-accent focus-visible:ring-ring absolute end-1 flex size-5 items-center justify-center rounded-md focus-visible:ring-2 focus-visible:outline-none pointer-coarse:size-8",
+                        "hover:bg-accent focus-visible:ring-ring me-1 flex size-6 shrink-0 items-center justify-center rounded-md focus-visible:ring-2 focus-visible:outline-none pointer-coarse:size-8",
                         !isActive && "opacity-0 group-hover/tab:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100",
                     )}
                     onClick={onClose}
@@ -167,23 +174,20 @@ const PaneTabStrip: FC<PaneTabStripProps> = ({
     const listRef = useRef<HTMLDivElement>(null);
     const title = info[pane.tabs[pane.active] as string]?.title ?? t`Chat`;
 
-    // Closing a tab with the keyboard or its button must not drop focus to the page: it goes to the tab that took its place (the next,
-    // or the previous when it was the last). With none left the pane closes, and the view moves focus to a surviving pane.
-    const focusAfterCloseRef = useRef<string | undefined>(undefined);
-    const closeTab = (index: number) => {
-        focusAfterCloseRef.current = pane.tabs[index + 1] ?? pane.tabs[index - 1];
-        onCloseTab(index);
-    };
+    // The strip scrolls sideways: when the pane is resized the selected tab may no longer fit, so it is brought back into view.
+    useLayoutEffect(() => {
+        const strip = listRef.current;
 
-    useEffect(() => {
-        const next = focusAfterCloseRef.current;
-
-        focusAfterCloseRef.current = undefined;
-
-        if (next !== undefined) {
-            listRef.current?.querySelector<HTMLElement>(`[data-tab-thread-id="${CSS.escape(next)}"]`)?.focus();
+        if (!strip || typeof ResizeObserver === "undefined") {
+            return undefined;
         }
-    }, [pane.tabs]);
+
+        const observer = new ResizeObserver(() => revealTab(strip, strip.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.parentElement));
+
+        observer.observe(strip);
+
+        return () => observer.disconnect();
+    }, []);
 
     // Arrow keys move focus between tabs (activating one would mount its chat), Delete closes the focused one.
     const onTabKeyDown = (event: KeyboardEvent<HTMLElement>) => {
@@ -194,7 +198,7 @@ const PaneTabStrip: FC<PaneTabStripProps> = ({
 
         if (event.key === "Delete") {
             event.preventDefault();
-            closeTab(at);
+            onCloseTab(at);
         } else if (next !== undefined) {
             event.preventDefault();
             tabs[(next + tabs.length) % tabs.length]?.focus();
@@ -220,7 +224,7 @@ const PaneTabStrip: FC<PaneTabStripProps> = ({
                         isFocused={isFocused}
                         key={threadId}
                         onActivate={() => onActivateTab(index)}
-                        onClose={() => closeTab(index)}
+                        onClose={() => onCloseTab(index)}
                         onKeyDown={onTabKeyDown}
                         panelId={panelId}
                         threadId={threadId}

@@ -22,7 +22,13 @@ vi.mock("@lingui/react/macro", () => {
 });
 
 const harness = vi.hoisted(() => {
-    return { auth: { isAuthenticated: true, isLoading: false }, listed: [] as Record<string, unknown>[], loaded: true, reads: {} as Record<string, unknown> };
+    return {
+        auth: { isAuthenticated: true, isLoading: false },
+        listed: [] as Record<string, unknown>[],
+        loaded: true,
+        reads: {} as Record<string, unknown>,
+        shardFailed: false,
+    };
 });
 
 vi.mock("@/features/chat/core/hooks/use-all-threads-data", () => {
@@ -34,7 +40,11 @@ vi.mock("@/features/chat/core/hooks/use-all-threads-data", () => {
 });
 
 vi.mock("@/features/chat/sharing/use-thread-shard", () => {
-    return { useThreadShard: () => true };
+    return {
+        useThreadShardState: () => {
+            return { failed: harness.shardFailed, ready: true };
+        },
+    };
 });
 
 vi.mock("@/lib/lunora/crpc", () => {
@@ -77,6 +87,7 @@ describe("tab info", () => {
         harness.listed = [];
         harness.loaded = true;
         harness.reads = {};
+        harness.shardFailed = false;
     });
 
     afterEach(() => {
@@ -182,6 +193,18 @@ describe("tab info", () => {
         harness.auth = { isAuthenticated: true, isLoading: false };
         harness.loaded = false;
         rerender(<TabThreadReaders />);
+
+        await settle();
+        expect(useSplitLayoutStore.getState().layout.panes[0]?.tabs).toEqual(["d", "e"]);
+    });
+
+    it("keeps a shared chat's tab when the shard lookup failed, since the read went to the wrong shard", async () => {
+        harness.reads = {};
+        harness.shardFailed = true;
+        open("d", "e");
+        vi.spyOn(useSplitLayoutStore.persist, "hasHydrated").mockReturnValue(true);
+
+        render(<TabThreadReaders />, { wrapper: Wrapper });
 
         await settle();
         expect(useSplitLayoutStore.getState().layout.panes[0]?.tabs).toEqual(["d", "e"]);

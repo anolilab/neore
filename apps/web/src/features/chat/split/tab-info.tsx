@@ -8,7 +8,7 @@ import { useEffect } from "react";
 import { useShallow } from "zustand/react/shallow";
 
 import useAllThreadsData from "@/features/chat/core/hooks/use-all-threads-data";
-import { useThreadShard } from "@/features/chat/sharing/use-thread-shard";
+import { useThreadShardState } from "@/features/chat/sharing/use-thread-shard";
 import { isThreadLocked } from "@/features/chat/thread-list/thread-lock";
 import type { ThreadStatus } from "@/features/chat/thread-list/thread-status-icon";
 import { useCRPC, useLunoraAuth } from "@/lib/lunora/crpc";
@@ -69,7 +69,7 @@ export const useTabInfo = (): Record<string, TabInfo> => {
 /** Reads one chat the sidebar does not list (past its first page, or shared) and files its title and status for the tab. */
 const TabThreadReader: FC<{ isRoute: boolean; threadId: string }> = ({ isRoute, threadId }) => {
     const crpc = useCRPC();
-    const isShardReady = useThreadShard(threadId);
+    const { failed: isShardLookupFailed, ready: isShardReady } = useThreadShardState(threadId);
     const setTabThread = useSplitLayoutStore((state) => state.setTabThread);
     const { data } = useQuery(crpc.chat.functions.getThread.queryOptions(isShardReady ? { threadId: threadId as Id<"threads"> } : skipToken));
 
@@ -79,9 +79,10 @@ const TabThreadReader: FC<{ isRoute: boolean; threadId: string }> = ({ isRoute, 
         }
 
         if (data === null) {
-            // Gone, or not the person's to read: a definite answer, since the readers mount only once the session and the list are in.
+            // Gone, or not the person's to read: a definite answer, since the readers mount only once the session and the list are in and
+            // the chat's shard was resolved. After a failed shard lookup the read went to the wrong shard, so null proves nothing.
             // The tab goes, as a pane's does. The chat in the address is the page's own and stays.
-            if (!isRoute) {
+            if (!isRoute && !isShardLookupFailed) {
                 void forgetDeletedChats([threadId]);
             }
 
@@ -89,7 +90,7 @@ const TabThreadReader: FC<{ isRoute: boolean; threadId: string }> = ({ isRoute, 
         }
 
         setTabThread(threadId, { awaitingInput: data.awaitingInput, lockedAt: data.lockedAt, status: data.status, title: data.title });
-    }, [data, isRoute, setTabThread, threadId]);
+    }, [data, isRoute, isShardLookupFailed, setTabThread, threadId]);
 
     return null;
 };
