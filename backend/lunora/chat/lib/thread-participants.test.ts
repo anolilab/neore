@@ -160,4 +160,32 @@ describe("getThreadListData participants", () => {
         expect(rows.every((row: any) => row.count === 1 && row.people[0].name.startsWith("p"))).toBe(true);
         expect(rows.map((row: any) => row.threadId)).not.toContain(orphan);
     });
+
+    it("finds the faces of the listed chats among more than 500 stale grants on chats that are not listed", async () => {
+        const ada = await addUser("ada");
+        const stale = await addThread(OWNER, "trashed");
+        const shared = await addThread(OWNER, "shared");
+
+        await run(async (ctx) => await ctx.db.patch("threads", stale, { deleted: true }));
+
+        for (let index = 0; index < 520; index += 1) {
+            await grant(stale, `ghost-${String(index)}`, OWNER);
+        }
+
+        await grant(shared, ada, OWNER);
+
+        expect(await participantsOf(OWNER)).toEqual([
+            { count: 1, people: [{ image: "https://img.test/ada.png", name: "ada", userId: ada }], threadId: shared },
+        ]);
+    }, 60_000);
+
+    it("lists nobody on a locked chat", async () => {
+        const ada = await addUser("ada");
+        const locked = await addThread(OWNER, "locked");
+
+        await run(async (ctx) => await ctx.db.patch("threads", locked, { lockedAt: 5 }));
+        await grant(locked, ada, OWNER);
+
+        expect(await participantsOf(OWNER)).toEqual([]);
+    });
 });

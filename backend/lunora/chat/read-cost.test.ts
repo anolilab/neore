@@ -141,8 +141,8 @@ describe("thread list and thread page cost", () => {
             // Was 37 statements (10 temporary threads × 3 for an un-hinted get,
             // plus a `count()`) and ~1,230 rows (every list read the whole range).
             // Pinned threads are two index reads now: trashed-false rows, then never-trashed ones.
-            // Plus one read of the caller's own grants, for the participants of shared chats (none here).
-            expect(cost.statements, JSON.stringify(cost.byTable)).toBe(9);
+            // Plus the caller's own grants on the listed chats, 25 chats a statement (89 + 10 listed: 4), for the participants.
+            expect(cost.statements, JSON.stringify(cost.byTable)).toBe(12);
             // 101 (page + lookahead) + 10 + 10 temporary + 5 pinned + 300 ordered + 1 + 1.
             expect(cost.rowsRead).toBe(428);
         } finally {

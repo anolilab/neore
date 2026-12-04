@@ -213,8 +213,8 @@ describe("date sections", () => {
     it("buckets a chat by its last activity, not by when it was created", () => {
         composite.threads.page = [
             { _id: "a", _creationTime: 1, createdAt: NOW - 90 * DAY, lastReplyAt: NOW - 3_600_000, status: "active", title: "Old but replied" },
-            { _id: "b", _creationTime: 1, createdAt: NOW - 90 * DAY, updatedAt: NOW - 3 * DAY, status: "active", title: "Touched this week" },
-            { _id: "c", _creationTime: 1, createdAt: NOW - 2 * 3_600_000, updatedAt: NOW - 20 * DAY, status: "active", title: "New row, stale update" },
+            { _id: "b", _creationTime: 1, createdAt: NOW - 90 * DAY, lastUserMessageAt: NOW - 3 * DAY, status: "active", title: "Touched this week" },
+            { _id: "c", _creationTime: 1, createdAt: NOW - 2 * 3_600_000, status: "active", title: "New row, stale update" },
             { _id: "d", _creationTime: 1, createdAt: NOW - 45 * DAY, status: "active", title: "Untouched" },
             { _id: "e", _creationTime: 1, createdAt: NOW - 15 * DAY, status: "active", title: "Mid month" },
         ] as never;
@@ -224,6 +224,35 @@ describe("date sections", () => {
         expect(titles(view, "Last 7 days")).toEqual(["Touched this week"]);
         expect(titles(view, "Last month")).toEqual(["Mid month"]);
         expect(titles(view, "Older")).toEqual(["Untouched"]);
+    });
+
+    it("keeps a chat in its old group when it is only organised: reordered, unpinned or its settings changed", () => {
+        composite.threads.page = [
+            {
+                _id: "a",
+                _creationTime: 1,
+                createdAt: NOW - 90 * DAY,
+                lastReplyAt: NOW - 40 * DAY,
+                order: 1,
+                status: "active",
+                title: "Reordered",
+                updatedAt: NOW,
+            },
+            {
+                _id: "b",
+                _creationTime: 1,
+                createdAt: NOW - 20 * DAY,
+                lastReplyAt: NOW - 15 * DAY,
+                status: "active",
+                title: "Unpinned",
+                updatedAt: NOW - 60_000,
+            },
+        ] as never;
+        const view = groupsFor();
+
+        expect(titles(view, "Older")).toEqual(["Reordered"]);
+        expect(titles(view, "Last month")).toEqual(["Unpinned"]);
+        expect(titles(view, "Today")).toBeUndefined();
     });
 
     it("puts the people of a shared chat on its node, and none on a chat without", () => {

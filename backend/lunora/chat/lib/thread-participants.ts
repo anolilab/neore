@@ -1,8 +1,8 @@
 /**
  * Who else is in each chat of the caller's sidebar page: up to `MAX_PEOPLE` live grantees per chat and the total.
  *
- * One read of the caller's own grants (`threadAccess.by_owner`, behind `systemDb` because the read policy shows an owner
- * only the grants of chats already admitted), kept to the chats this page lists. A grant of a chat somebody else owns
+ * Reads the caller's own grants on the chats the page lists (`threadAccess.by_owner`, `threadId in …`, a few chats per
+ * statement, behind `systemDb` because the read policy shows an owner only the grants of chats already admitted). A grant of a chat somebody else owns
  * carries that person as `ownerId`, so it never matches the caller; the chat ids come from the caller's own list rows, so
  * a grant on any other chat is dropped even if its `ownerId` were wrong. Only the name and picture of a grantee leave,
  * never the e-mail address, as in the share dialog for a non-admin.
@@ -18,8 +18,9 @@ const USER_IDS_PER_READ = 50;
 /** People a row shows by face; the rest are counted. */
 export const MAX_PARTICIPANTS_SHOWN = 3;
 
-/** Grants of the caller read per page: past it, the sidebar shows fewer people for the oldest-granted chats, never someone else's. */
-export const PARTICIPANT_GRANTS_READ = 500;
+/** Chats per read of their grants, and the grants one read returns: past them a chat shows a lower count, never someone else's grantees. */
+const THREADS_PER_READ = 25;
+const GRANTS_PER_READ = 500;
 
 export interface ThreadParticipants {
     /** Live grantees of the chat, not only those shown. */
@@ -39,7 +40,18 @@ export const readThreadParticipants = async (
     }
 
     const listed = new Set(threadIds);
-    const { page } = await systemDb(ctx).threadAccess.findMany({ limit: PARTICIPANT_GRANTS_READ, where: { ownerId } });
+    // Only the listed chats' grants, a few chats per statement: stale grants on other chats never crowd these out.
+    const wantedThreads = [...listed];
+    const reads = [];
+
+    for (let from = 0; from < wantedThreads.length; from += THREADS_PER_READ) {
+        const ids = wantedThreads.slice(from, from + THREADS_PER_READ);
+
+        reads.push(systemDb(ctx).threadAccess.findMany({ limit: GRANTS_PER_READ, where: { ownerId, threadId: { in: ids as never[] } } }));
+    }
+
+    const results = await Promise.all(reads);
+    const page = results.flatMap((result) => result.page);
     const granteesByThread = new Map<string, string[]>();
 
     for (const grant of storedRows(page)) {

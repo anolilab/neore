@@ -1147,7 +1147,7 @@ msgstr "{full} クレジット"
 msgid "{handoff} credits"
 msgstr "{handoff} クレジット"
 
-#: src/features/chat/thread-list/thread-participants.tsx:22
+#: src/features/chat/thread-list/thread-participants.tsx:37
 msgid "{hidden} more"
 msgstr "ほか{hidden}人"
 
@@ -4509,7 +4509,7 @@ msgid "Archive thread"
 msgstr "スレッドをアーカイブ"
 
 #: src/components/command-palette.tsx:977
-#: src/features/chat/thread-list/hooks/use-thread-groups.ts:666
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts:667
 #: src/features/chat/thread-list/section-bar.tsx:46
 #: src/features/sub-agents/components/worker-list.tsx:107
 #: src/features/tasks/components/goal-form-dialog.tsx:47
@@ -19676,7 +19676,7 @@ msgstr "過去 24 時間"
 msgid "Last 30 days"
 msgstr "過去 30 日間"
 
-#: src/features/chat/thread-list/hooks/use-thread-groups.ts:663
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts:664
 #: src/features/settings/components/chat/usage-settings.tsx:251
 #: src/features/settings/components/chat/usage-settings.tsx:260
 #: src/features/settings/components/chat/usage-settings.tsx:268
@@ -19735,7 +19735,7 @@ msgstr "顧客からの最後のメッセージ"
 msgid "Last message: {lastMessageAt}"
 msgstr "最後のメッセージ: {lastMessageAt}"
 
-#: src/features/chat/thread-list/hooks/use-thread-groups.ts:664
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts:665
 msgid "Last month"
 msgstr "先月"
 
@@ -22982,7 +22982,7 @@ msgid "Needs review"
 msgstr "要レビュー"
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx:496
-#: src/features/chat/thread-list/hooks/use-thread-groups.ts:564
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts:565
 #: src/features/chat/thread-list/section-bar.tsx:47
 #: src/features/home/components/home-page.tsx:168
 msgid "Needs you"
@@ -23213,7 +23213,7 @@ msgstr "新しいチャット"
 #: ../../packages/chat-ui/src/threads/thread-list.tsx:113
 #: src/features/chat/header/chat-header.tsx:52
 #: src/features/chat/signed-out/signed-out-chat.tsx:297
-#: src/features/chat/thread-list/hooks/use-thread-groups.ts:285
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts:286
 #: src/features/chat/thread-list/rename-thread-dialog.tsx:159
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:167
 #: src/features/settings/lib/settings-keywords.ts:37
@@ -24721,7 +24721,7 @@ msgstr "旧 {text} 行目"
 
 #: ../../packages/chat-ui/src/threads/thread-list.tsx:45
 #: src/features/admin/components/feedback-admin-page.tsx:195
-#: src/features/chat/thread-list/hooks/use-thread-groups.ts:665
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts:666
 msgid "Older"
 msgstr "それ以前"
 
@@ -26886,7 +26886,7 @@ msgstr "ピンク"
 msgid "pinned"
 msgstr "固定"
 
-#: src/features/chat/thread-list/hooks/use-thread-groups.ts:660
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts:661
 msgid "Pinned"
 msgstr "ピン留め済み"
 
@@ -27843,7 +27843,7 @@ msgstr "プロジェクト: {0}"
 
 #: src/components/command-palette.tsx:761
 #: src/components/command-palette.tsx:969
-#: src/features/chat/thread-list/hooks/use-thread-groups.ts:620
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts:621
 msgid "Projects"
 msgstr "プロジェクト"
 
@@ -31175,7 +31175,7 @@ msgid "Search results"
 msgstr "検索結果"
 
 #. placeholder {0}: sortedThreads.length
-#: src/features/chat/thread-list/hooks/use-thread-groups.ts:471
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts:472
 msgid "Search Results ({0})"
 msgstr "検索結果（{0}）"
 
@@ -32128,7 +32128,7 @@ msgstr "共有スキル"
 msgid "Shared threads"
 msgstr "共有スレッド"
 
-#: src/features/chat/thread-list/thread-participants.tsx:27
+#: src/features/chat/thread-list/thread-participants.tsx:42
 msgid "Shared with {nameList}"
 msgstr "{nameList}と共有中"
 
@@ -32972,7 +32972,7 @@ msgstr "明日の 9:00 までスヌーズ"
 msgid "Snooze until…"
 msgstr "スヌーズ期限を指定…"
 
-#: src/features/chat/thread-list/hooks/use-thread-groups.ts:672
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts:673
 #: src/features/chat/thread-list/section-bar.tsx:48
 msgid "Snoozed"
 msgstr "スヌーズ中"
@@ -33034,7 +33034,7 @@ msgstr "この実行の一部の画像を保存できませんでした。"
 msgid "Some steps had no pricing data; the total is a minimum."
 msgstr "一部のステップに料金データがありませんでした。合計は最小値です。"
 
-#: src/features/chat/thread-list/thread-participants.tsx:19
+#: src/features/chat/thread-list/thread-participants.tsx:34
 msgid "Someone"
 msgstr "誰か"
 
@@ -33748,7 +33748,7 @@ msgid "Stated by you"
 msgstr "あなたが明言"
 
 #: src/features/chat/header/chat-header.tsx:180
-#: src/features/chat/thread-list/hooks/use-thread-groups.ts:661
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts:662
 msgid "Stateless"
 msgstr "ステートレス"
 
@@ -35090,7 +35090,7 @@ msgstr "テンプレート"
 msgid "Templates"
 msgstr "テンプレート"
 
-#: src/features/chat/thread-list/hooks/use-thread-groups.ts:659
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts:660
 msgid "Temporary"
 msgstr "一時"
 
@@ -37729,7 +37729,7 @@ msgid "To install Neore on iPhone or iPad, tap Share in Safari, then Add to Home
 msgstr "iPhone や iPad に Neore をインストールするには、Safari で共有をタップし、「ホーム画面に追加」をタップします。"
 
 #: ../../packages/chat-ui/src/threads/thread-list.tsx:47
-#: src/features/chat/thread-list/hooks/use-thread-groups.ts:662
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts:663
 #: src/features/pages/components/page-version-panel.tsx:55
 msgid "Today"
 msgstr "今日"
@@ -41049,7 +41049,7 @@ msgstr "ワークフローテンプレート"
 msgid "Workflows"
 msgstr "ワークフロー"
 
-#: src/features/chat/thread-list/hooks/use-thread-groups.ts:565
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts:566
 #: src/features/chat/thread-list/section-bar.tsx:49
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx:64
 #: src/features/sub-agents/components/worker-list.tsx:104

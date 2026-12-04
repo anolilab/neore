@@ -7,6 +7,21 @@ import type { ThreadParticipants } from "./types";
 /** Faces a row shows; the rest are a "+n". */
 const FACES_SHOWN = 2;
 
+const INLINE_IMAGE = /^data:image\/(?:png|jpe?g|webp|gif);base64,/iu;
+
+/**
+ * A grantee's picture is theirs to choose, and loading it from another host would tell that host the owner's address, which the
+ * share dialog never does. Profile pictures uploaded in the app are stored inline (`data:image/…`), so only those, and paths on this
+ * origin, load; anything else (a sign-in provider's host included) gets the generated face.
+ */
+export const isOwnAvatarSource = (source: string): boolean => {
+    if (INLINE_IMAGE.test(source)) {
+        return true;
+    }
+
+    return source.startsWith("/") && !source.startsWith("//");
+};
+
 /** The names of the people in a chat, worded for its label and its tooltip. */
 export const useSharedWithLabel = (participants: ThreadParticipants | undefined): string | undefined => {
     const { i18n, t } = useLingui();
@@ -43,7 +58,7 @@ const ThreadParticipantsMark = ({ label, participants }: ThreadParticipantsMarkP
             <AvatarGroup aria-hidden="true" className="-space-x-1.5">
                 {faces.map((person) => (
                     <Avatar className="size-4 after:hidden" key={person.userId}>
-                        {person.image && <AvatarImage alt="" src={person.image} />}
+                        {person.image && isOwnAvatarSource(person.image) && <AvatarImage alt="" src={person.image} />}
                         <AvatarFallback name={person.name || person.userId} />
                     </Avatar>
                 ))}

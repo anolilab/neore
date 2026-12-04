@@ -1147,7 +1147,7 @@ msgstr "{full} créditos"
 msgid "{handoff} credits"
 msgstr "{handoff} créditos"
 
-#: src/features/chat/thread-list/thread-participants.tsx:22
+#: src/features/chat/thread-list/thread-participants.tsx:37
 msgid "{hidden} more"
 msgstr "{hidden} más"
 
@@ -4509,7 +4509,7 @@ msgid "Archive thread"
 msgstr "Archivar conversación"
 
 #: src/components/command-palette.tsx:977
-#: src/features/chat/thread-list/hooks/use-thread-groups.ts:666
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts:667
 #: src/features/chat/thread-list/section-bar.tsx:46
 #: src/features/sub-agents/components/worker-list.tsx:107
 #: src/features/tasks/components/goal-form-dialog.tsx:47
@@ -19676,7 +19676,7 @@ msgstr "Últimas 24 h"
 msgid "Last 30 days"
 msgstr "Últimos 30 días"
 
-#: src/features/chat/thread-list/hooks/use-thread-groups.ts:663
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts:664
 #: src/features/settings/components/chat/usage-settings.tsx:251
 #: src/features/settings/components/chat/usage-settings.tsx:260
 #: src/features/settings/components/chat/usage-settings.tsx:268
@@ -19735,7 +19735,7 @@ msgstr "Último mensaje del cliente"
 msgid "Last message: {lastMessageAt}"
 msgstr "Último mensaje: {lastMessageAt}"
 
-#: src/features/chat/thread-list/hooks/use-thread-groups.ts:664
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts:665
 msgid "Last month"
 msgstr "Último mes"
 
@@ -22982,7 +22982,7 @@ msgid "Needs review"
 msgstr "Necesita revisión"
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx:496
-#: src/features/chat/thread-list/hooks/use-thread-groups.ts:564
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts:565
 #: src/features/chat/thread-list/section-bar.tsx:47
 #: src/features/home/components/home-page.tsx:168
 msgid "Needs you"
@@ -23213,7 +23213,7 @@ msgstr "Nuevo chat"
 #: ../../packages/chat-ui/src/threads/thread-list.tsx:113
 #: src/features/chat/header/chat-header.tsx:52
 #: src/features/chat/signed-out/signed-out-chat.tsx:297
-#: src/features/chat/thread-list/hooks/use-thread-groups.ts:285
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts:286
 #: src/features/chat/thread-list/rename-thread-dialog.tsx:159
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:167
 #: src/features/settings/lib/settings-keywords.ts:37
@@ -24721,7 +24721,7 @@ msgstr "líneas anteriores {text}"
 
 #: ../../packages/chat-ui/src/threads/thread-list.tsx:45
 #: src/features/admin/components/feedback-admin-page.tsx:195
-#: src/features/chat/thread-list/hooks/use-thread-groups.ts:665
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts:666
 msgid "Older"
 msgstr "Anteriores"
 
@@ -26886,7 +26886,7 @@ msgstr "Rosa"
 msgid "pinned"
 msgstr "fijado"
 
-#: src/features/chat/thread-list/hooks/use-thread-groups.ts:660
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts:661
 msgid "Pinned"
 msgstr "Fijadas"
 
@@ -27843,7 +27843,7 @@ msgstr "Proyecto: {0}"
 
 #: src/components/command-palette.tsx:761
 #: src/components/command-palette.tsx:969
-#: src/features/chat/thread-list/hooks/use-thread-groups.ts:620
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts:621
 msgid "Projects"
 msgstr "Proyectos"
 
@@ -31175,7 +31175,7 @@ msgid "Search results"
 msgstr "Resultados de búsqueda"
 
 #. placeholder {0}: sortedThreads.length
-#: src/features/chat/thread-list/hooks/use-thread-groups.ts:471
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts:472
 msgid "Search Results ({0})"
 msgstr "Resultados de búsqueda ({0})"
 
@@ -32128,7 +32128,7 @@ msgstr "Habilidades compartidas"
 msgid "Shared threads"
 msgstr "Conversaciones compartidas"
 
-#: src/features/chat/thread-list/thread-participants.tsx:27
+#: src/features/chat/thread-list/thread-participants.tsx:42
 msgid "Shared with {nameList}"
 msgstr "Compartido con {nameList}"
 
@@ -32972,7 +32972,7 @@ msgstr "Posponer hasta mañana a las 09:00"
 msgid "Snooze until…"
 msgstr "Posponer hasta…"
 
-#: src/features/chat/thread-list/hooks/use-thread-groups.ts:672
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts:673
 #: src/features/chat/thread-list/section-bar.tsx:48
 msgid "Snoozed"
 msgstr "Pospuestos"
@@ -33034,7 +33034,7 @@ msgstr "Algunas imágenes de esta ejecución no se pudieron guardar."
 msgid "Some steps had no pricing data; the total is a minimum."
 msgstr "Algunos pasos no tenían datos de precio; el total es un mínimo."
 
-#: src/features/chat/thread-list/thread-participants.tsx:19
+#: src/features/chat/thread-list/thread-participants.tsx:34
 msgid "Someone"
 msgstr "Alguien"
 
@@ -33748,7 +33748,7 @@ msgid "Stated by you"
 msgstr "Dicho por ti"
 
 #: src/features/chat/header/chat-header.tsx:180
-#: src/features/chat/thread-list/hooks/use-thread-groups.ts:661
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts:662
 msgid "Stateless"
 msgstr "Sin estado"
 
@@ -35090,7 +35090,7 @@ msgstr "Plantilla"
 msgid "Templates"
 msgstr "Plantillas"
 
-#: src/features/chat/thread-list/hooks/use-thread-groups.ts:659
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts:660
 msgid "Temporary"
 msgstr "Temporales"
 
@@ -37729,7 +37729,7 @@ msgid "To install Neore on iPhone or iPad, tap Share in Safari, then Add to Home
 msgstr "Para instalar Neore en el iPhone o iPad, toca Compartir en Safari y después “Añadir a pantalla de inicio”."
 
 #: ../../packages/chat-ui/src/threads/thread-list.tsx:47
-#: src/features/chat/thread-list/hooks/use-thread-groups.ts:662
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts:663
 #: src/features/pages/components/page-version-panel.tsx:55
 msgid "Today"
 msgstr "Hoy"
@@ -41049,7 +41049,7 @@ msgstr "Plantillas de flujos de trabajo"
 msgid "Workflows"
 msgstr "Flujos de trabajo"
 
-#: src/features/chat/thread-list/hooks/use-thread-groups.ts:565
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts:566
 #: src/features/chat/thread-list/section-bar.tsx:49
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx:64
 #: src/features/sub-agents/components/worker-list.tsx:104

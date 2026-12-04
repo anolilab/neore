@@ -28,9 +28,13 @@ describe("describeElapsed", () => {
 });
 
 describe("lastActivityAt", () => {
-    it("is the latest of the reply, the update and the creation", () => {
+    it("is the latest of the reply, the user's message and the creation", () => {
         expect(lastActivityAt({ createdAt: 10 })).toBe(10);
-        expect(lastActivityAt({ createdAt: 10, updatedAt: 30 })).toBe(30);
-        expect(lastActivityAt({ createdAt: 10, lastReplyAt: 50, updatedAt: 30 })).toBe(50);
+        expect(lastActivityAt({ createdAt: 10, lastUserMessageAt: 30 })).toBe(30);
+        expect(lastActivityAt({ createdAt: 10, lastReplyAt: 50, lastUserMessageAt: 30 })).toBe(50);
+    });
+
+    it("ignores updatedAt, which organising a chat stamps", () => {
+        expect(lastActivityAt({ createdAt: 10, lastReplyAt: 20, updatedAt: 999 } as never)).toBe(20);
     });
 });

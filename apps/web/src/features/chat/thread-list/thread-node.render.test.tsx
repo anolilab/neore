@@ -229,6 +229,7 @@ vi.mock("./stores/thread-list-ui-store", () => {
 });
 
 const { default: ThreadNode } = await import("./thread-node");
+const { isOwnAvatarSource } = await import("./thread-participants");
 const { KeyboardSelectionProvider } = await import("./contexts/keyboard-selection-context");
 
 const SNOOZE_BUTTON = /^Snooze thread/u;
@@ -455,7 +456,7 @@ describe("ThreadNode", () => {
     });
 
     it("words the time since the last activity in short form, in the title's line", () => {
-        render(<ThreadNode {...baseProps} node={{ ...baseProps.node, updatedAt: NOW - 5 * 60_000 }} />);
+        render(<ThreadNode {...baseProps} node={{ ...baseProps.node, lastReplyAt: NOW - 5 * 60_000 }} />);
 
         expect(screen.getByText("5m")).toBeTruthy();
     });
@@ -468,6 +469,23 @@ describe("ThreadNode", () => {
         const mark = screen.getByRole("img", { name: "Shared with Ada Lovelace, Bob Ross, Someone, and 2 more" });
 
         expect(mark.textContent).toContain("+3");
+    });
+
+    it("loads a grantee's picture only from the app's own storage, else draws the generated face", () => {
+        const people = [
+            { image: "https://tracker.example/pixel.png", name: "Ada", userId: "u1" },
+            { image: "data:image/png;base64,AAAA", name: "Bob", userId: "u2" },
+        ];
+
+        render(<ThreadNode {...baseProps} node={{ ...baseProps.node, participants: { count: 2, people } }} />);
+
+        // The row draws with a foreign picture URL in its data; which sources may load is decided by `isOwnAvatarSource`.
+        expect(screen.getByRole("img", { name: "Shared with Ada and Bob" })).toBeTruthy();
+        expect(isOwnAvatarSource("data:image/png;base64,AAAA")).toBe(true);
+        expect(isOwnAvatarSource("/avatars/ada.png")).toBe(true);
+        expect(isOwnAvatarSource("//tracker.example/pixel.png")).toBe(false);
+        expect(isOwnAvatarSource("https://tracker.example/pixel.png")).toBe(false);
+        expect(isOwnAvatarSource("data:text/html;base64,AAAA")).toBe(false);
     });
 
     it("shows no people mark on a chat that is not shared", () => {

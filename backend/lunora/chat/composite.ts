@@ -345,14 +345,17 @@ export const getThreadListData = liteAuthQuery
             }),
         ]);
 
-        // The caller's own list rows only: a chat shared WITH the caller is not in them, so its grants are never read.
-        const listedIds = new Set<string>();
+        // The rows the sidebar draws (the page and temporary chats) of the caller's own list: a chat shared WITH the caller is not
+        // in them, so its grants are never read. A locked chat's grantees stay behind its unlock proof, so it lists none.
+        const listedIds: string[] = [];
 
-        for (const row of [...listData.threads.page, ...listData.pinnedThreads, ...listData.threadOrders, ...listData.temporaryThreads.page]) {
-            listedIds.add(row._id as string);
+        for (const row of [...listData.threads.page, ...listData.temporaryThreads.page]) {
+            if (row.lockedAt === undefined || row.lockedAt === null) {
+                listedIds.push(row._id as string);
+            }
         }
 
-        const participants = await readThreadParticipants(context, userId, [...listedIds], Date.now());
+        const participants = await readThreadParticipants(context, userId, listedIds, Date.now());
 
         return {
             ...listData,

@@ -266,6 +266,7 @@ const useThreadGroups = (
                 expiresAt: thread.expiresAt,
                 isPinned: optimisticPin === undefined ? pinnedThreadsSet.has(threadId) : optimisticPin,
                 lastReplyAt: thread.lastReplyAt,
+                lastUserMessageAt: thread.lastUserMessageAt,
                 lastViewedAt: thread.lastViewedAt,
                 model: thread.model,
                 order: threadOrderMap.get(threadId),
