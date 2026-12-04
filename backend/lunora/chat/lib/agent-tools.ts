@@ -35,8 +35,9 @@ import type { ToolProgressSink } from "./mcp-progress";
 import type { ThreadPermissionMode } from "./thread-permission-mode";
 import type { SearchMode } from "./tool-builder";
 import { ToolName } from "../tools";
+import type { ScopePair } from "../../memory/retrieve-ranking";
 import { instructionReadTool } from "../tools/instruction-read";
-import { type ListedProcedure, procedureReadTool } from "../tools/procedure-read";
+import { type ListedProcedure, procedureReadTool, type ProcedureReadRun } from "../tools/procedure-read";
 import { PROCEDURE_READ_TOOL } from "./person-tools";
 import { admittedKnowledgeSearchTool } from "../tools/knowledge-search";
 import { INSTRUCTION_READ_TOOL, type RunInstruction } from "../../projects/rule-files";
@@ -58,7 +59,7 @@ export const withAdmittedBuiltIns = (builtIns: ToolSet, admittedRun: boolean | u
 /** The learned procedures a run lists and the scopes `procedure_read` reads them in. */
 export interface ProcedureOffer {
     listed: ReadonlyArray<ListedProcedure>;
-    scopes: ReadonlyArray<{ botId: string | null; projectId: string | null }>;
+    scopes: ReadonlyArray<ScopePair>;
 }
 
 export interface BuildAgentToolsOptions {
@@ -400,7 +401,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
             (offeredProcedures.listed.length > 0 || snapshot) && {
                 [PROCEDURE_READ_TOOL]: procedureReadTool(ctx as never, {
                     listed: offeredProcedures.listed,
-                    scopes: offeredProcedures.scopes as never,
+                    scopes: offeredProcedures.scopes as ProcedureReadRun["scopes"],
                     threadId,
                     userId,
                 }),
@@ -423,7 +424,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
     // The project's instruction files and the owner's learned procedures are the run's context, not a capability a bot picks: an
     // `allow` list naming other tools keeps them. An `exclude` naming the tool removes it (`bots/functions.ts` accepts both names),
     // and so does an empty `allow` list, no tools at all, which a selection that could not be read is too.
-    const instructionRead: ToolSet = Object.fromEntries(
+    const contextTools: ToolSet = Object.fromEntries(
         [INSTRUCTION_READ_TOOL, PROCEDURE_READ_TOOL].flatMap((name) =>
             Object.hasOwn(candidates, name) && botToolSelection?.allow?.length !== 0 && !(botToolSelection?.exclude ?? []).includes(name)
                 ? [[name, candidates[name]!]]
@@ -446,7 +447,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
         return device && { server: deviceServerKey(device.deviceId) ?? "", tool: device.toolName };
     });
 
-    candidates = { ...candidates, ...instructionRead };
+    candidates = { ...candidates, ...contextTools };
 
     // A teammate's access per connection (`connectors/access.ts`). A write tool its level does not allow is not offered to the
     // model at all, and a connection set to none offers nothing. Fails closed: when the settings cannot be read, no connector

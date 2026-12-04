@@ -647,6 +647,35 @@ interface ListedProcedureRow {
 }
 
 /**
+ * The owner's learned procedures in `scopes`: none unless learned procedures and memory are both on and the chat is the owner's
+ * alone (`allowed`, memory's own check). A failed read lists none, so a run goes on without them.
+ */
+const listProcedureRows = async (
+    ctx: Pick<ActionCtx, "runQuery">,
+    run: {
+        allowed: () => Promise<boolean>;
+        prefs: { learnedSkillsEnabled?: boolean; memoryEnabled: boolean };
+        scopes: ReadonlyArray<ScopePair>;
+        userId: string;
+    },
+): Promise<ListedProcedureRow[]> => {
+    if (!run.prefs.learnedSkillsEnabled || !run.prefs.memoryEnabled || !(await run.allowed())) {
+        return [];
+    }
+
+    try {
+        return await ctx.runQuery(internal.skills.learned_run.listRunProcedures, {
+            scopes: run.scopes as { botId: Id<"bots"> | null; projectId: Id<"projects"> | null }[],
+            userId: run.userId,
+        });
+    } catch (error) {
+        streamLogger.warn("[AgentRun] Learned procedures read failed, listing none:", error);
+
+        return [];
+    }
+};
+
+/**
  * The per-user context an interactive run reads before it starts: preferences
  * and personalization, the thread's settings, the user's provider keys, and the
  * extra system-prompt context — relevant memories, knowledge-base excerpts,
@@ -706,25 +735,10 @@ export const loadRunContext = async (
     const proceduresPromise = args.procedures
         ? Promise.all([prefsPromise, threadSettingsPromise, botPromise]).then(
               async ([loaded, settings, proceduresBot]): Promise<{ rows: ListedProcedureRow[]; scopes: ScopePair[] } | undefined> => {
-                  // Both opt-ins, and the chat checked for this purpose: not inferred from whether memories came back.
-                  if (!loaded.learnedSkillsEnabled || !loaded.memoryEnabled || !(await chatAllowedForMemory())) {
-                      return undefined;
-                  }
-
                   const scopes = scopesOf({ botId: proceduresBot?.botId, includeUserWide: true, projectId: settings?.projectId });
+                  const rows = await listProcedureRows(ctx, { allowed: chatAllowedForMemory, prefs: loaded, scopes, userId });
 
-                  try {
-                      const rows = await ctx.runQuery(internal.skills.learned_run.listRunProcedures, {
-                          scopes: scopes as { botId: Id<"bots"> | null; projectId: Id<"projects"> | null }[],
-                          userId,
-                      });
-
-                      return rows.length > 0 ? { rows, scopes } : undefined;
-                  } catch (error) {
-                      streamLogger.warn("[AgentRun] Learned procedures read failed, listing none:", error);
-
-                      return undefined;
-                  }
+                  return rows.length > 0 ? { rows, scopes } : undefined;
               },
           )
         : undefined;
@@ -872,39 +886,19 @@ const readProjectInstructions = async (ctx: ActionCtx, projectId: string | undef
 };
 
 /**
- * The learned procedures a paused run offered `procedure_read` over, listed anew in the scopes it recorded: the same checks as a
- * fresh run (both opt-ins, the chat the owner's alone), and any refusal or failed read lists none, so the tool is still built but
- * finds nothing. Never throws: the continuation does not fail for a list it cannot read.
+ * The learned procedures a paused run offered `procedure_read` over, listed anew in the scopes it recorded with the same checks as
+ * a fresh run. Any refusal or failed read lists none, so the tool is still built but finds nothing.
  */
-const readResumeProcedures = async (
-    ctx: ActionCtx,
-    scopes: ReadonlyArray<{ botId: string | null; projectId: string | null }>,
-    threadId: string,
-    userId: string,
-): Promise<ProcedureOffer> => {
-    try {
-        const prefs = await ctx.runQuery(internal.auth.functions.getUserPreferencesQuery, { userId });
+const readResumeProcedures = async (ctx: ActionCtx, scopes: ReadonlyArray<ScopePair>, threadId: string, userId: string): Promise<ProcedureOffer> => {
+    const prefs = await ctx.runQuery(internal.auth.functions.getUserPreferencesQuery, { userId }).catch(() => undefined);
+    const rows = prefs ? await listProcedureRows(ctx, { allowed: async () => await memoryAllowedInChat(ctx, threadId, userId), prefs, scopes, userId }) : [];
 
-        if (!prefs.learnedSkillsEnabled || !prefs.memoryEnabled || !(await memoryAllowedInChat(ctx, threadId, userId))) {
-            return { listed: [], scopes };
-        }
-
-        const rows = await ctx.runQuery(internal.skills.learned_run.listRunProcedures, {
-            scopes: scopes as { botId: Id<"bots"> | null; projectId: Id<"projects"> | null }[],
-            userId,
-        });
-
-        return {
-            listed: rows.map(({ _id, title }) => {
-                return { _id, title };
-            }),
-            scopes,
-        };
-    } catch (error) {
-        streamLogger.warn("[AgentRun] Learned procedures unavailable to the resumed run, listing none:", error);
-
-        return { listed: [], scopes };
-    }
+    return {
+        listed: rows.map(({ _id, title }) => {
+            return { _id, title };
+        }),
+        scopes,
+    };
 };
 
 /** A message the user sent into a running reply, and when they sent it. */
