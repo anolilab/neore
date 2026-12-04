@@ -1545,6 +1545,100 @@ describe("forkHostThread", () => {
             expect(handoff).not.toContain("an old question");
         });
 
+        // The divider is the newest row. Read it alone: a read of every row, or of the 20 `pendingHandoffOf` looks at, is more than a chat of 2 MB rows allows.
+        const newestDividerOf = async (threadId: string) =>
+            await run(async (ctx) => {
+                const newest = await ctx.db.messages.findFirst({ orderBy: [{ order: "desc" }], where: { threadId } });
+
+                return newest ? agentSwitchOf(newest as never) : undefined;
+            });
+        const storedHandoffOf = async (threadId: string) => {
+            const divider = await newestDividerOf(threadId);
+
+            return divider?.handoff ?? "";
+        };
+
+        // Rows with no text and an image of `chars` characters: they weigh `chars` stored bytes and give the summary nothing to stop the walk at.
+        const addImageRows = async (threadId: string, count: number, chars: number) => {
+            const image = `data:image/png;base64,${"A".repeat(chars)}`;
+
+            // One transaction each: a long chat in one would meet the harness's limit on trigger recursion.
+            for (let order = 1; order <= count; order += 1) {
+                await run(async (ctx) => {
+                    await ctx.db.insert("messages", {
+                        message: { content: [{ image, type: "image" }], role: order % 2 === 0 ? "user" : "assistant" },
+                        order,
+                        status: "success",
+                        stepOrder: 0,
+                        threadId,
+                        tool: false,
+                        userId: ownerId,
+                    });
+                });
+            }
+        };
+
+        it("commits the open report and writes the handoff for a chat of rows near the size maximum", async () => {
+            const { device, threadId } = await started();
+
+            await say(threadId, [["an old question", "success", 0]]);
+
+            const result = (await fork(threadId)) as { threadId: string };
+
+            // 18 rows of about 1.9 MB: 34 MB, past the 32 MiB a transaction may read, so five unmetered pages could not all be read.
+            await addImageRows(result.threadId, 18, 1_900_000);
+            await open(device, result.threadId, { forked: false, reason: "fork_unsupported" });
+
+            const [opened] = await rows("acpSessions", { threadId: result.threadId });
+            const handoff = await storedHandoffOf(result.threadId);
+
+            expect(opened?.awaitingForkResult).toBeUndefined();
+            expect(opened?.forkFallbackAt).toBeDefined();
+            expect(opened?.status).toBe("idle");
+            expect(await newestDividerOf(result.threadId)).toMatchObject({ mode: "portable" });
+            expect(await fieldOf(result.threadId, "hasHandoff")).toBe(true);
+            // The scan stopped on its byte budget, long before the question at the top of the chat.
+            expect(handoff).toContain("Earlier turns are not included.");
+            expect(handoff).not.toContain("an old question");
+        });
+
+        it("notes the earlier turns as left out when the byte budget stops the scan, and the older turn is not carried", async () => {
+            const { device, threadId } = await started();
+
+            await say(threadId, [["an old question", "success", 0]]);
+
+            const result = (await fork(threadId)) as { threadId: string };
+
+            // 6 rows of about 1.9 MB: 11 MB, over the 8 MiB the scan may read, though far fewer than a page of rows.
+            await addImageRows(result.threadId, 6, 1_900_000);
+            await open(device, result.threadId, { forked: false, reason: "fork_unsupported" });
+
+            const handoff = await storedHandoffOf(result.threadId);
+
+            expect(await newestDividerOf(result.threadId)).toMatchObject({ mode: "portable" });
+            expect(handoff).toContain("Earlier turns are not included.");
+            expect(handoff).not.toContain("an old question");
+        });
+
+        it("carries a small chat as before: the whole history is read and nothing is noted as left out", async () => {
+            const { device, threadId } = await started();
+
+            await say(threadId, [["an old question", "success", 0]]);
+
+            const result = (await fork(threadId)) as { threadId: string };
+
+            // A few small rows with no text after the question: far under the budget.
+            await addImageRows(result.threadId, 3, 1000);
+            await open(device, result.threadId, { forked: false, reason: "fork_unsupported" });
+
+            const handoff = await storedHandoffOf(result.threadId);
+
+            expect(await dividersOf(result.threadId)).toHaveLength(1);
+            expect(await fieldOf(result.threadId, "hasHandoff")).toBe(true);
+            expect(handoff).toContain("an old question");
+            expect(handoff).not.toContain("Earlier turns are not included.");
+        });
+
         it("marks it once when the report arrives twice", async () => {
             const { device, threadId } = await started();
 
