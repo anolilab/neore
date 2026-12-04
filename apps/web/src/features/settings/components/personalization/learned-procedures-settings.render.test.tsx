@@ -525,6 +525,32 @@ describe("LearnedProceduresSettings", () => {
             expect(document.activeElement).toBe(archiveButton(await rowOf("Procedure helper")));
         });
 
+        it("keeps the rows busy until the list is read again after a change, so a second one cannot start before the first row leaves", async () => {
+            harness.active = [procedure("a"), procedure("b"), procedure("c")];
+            renderCard();
+
+            const nextArchive = archiveButton(await rowOf("Procedure b"));
+            let release: () => void = () => {};
+
+            // The project's TypeScript lib has no `Promise.withResolvers` yet.
+            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+            harness.readGate = new Promise<void>((resolve) => {
+                release = resolve;
+            });
+            fireEvent.click(archiveButton(await rowOf("Procedure a")));
+            await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Procedure archived"));
+
+            // Archived, but the list has not been read again: row a is still shown, and nothing else can be archived yet.
+            expect(screen.getByText("Procedure a")).toBeTruthy();
+            expect((nextArchive as HTMLButtonElement).disabled || nextArchive.getAttribute("aria-disabled") === "true").toBe(true);
+
+            release();
+            await waitFor(() => expect(screen.queryByText("Procedure a")).toBeNull());
+
+            expect(document.activeElement).toBe(nextArchive);
+            await waitFor(() => expect(nextArchive.getAttribute("aria-disabled") === "true" || (nextArchive as HTMLButtonElement).disabled).toBe(false));
+        });
+
         it("moves to the next row's Delete button after a confirmed delete", async () => {
             harness.active = [procedure("a"), procedure("b")];
             renderCard();

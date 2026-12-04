@@ -378,11 +378,16 @@ const LearnedProceduresSettings: FC = () => {
     const archive = useMutation(crpc.skills.learned_functions.archiveLearnedSkill.mutationOptions());
     const bringBack = useMutation(crpc.skills.learned_functions.bringBackLearnedSkill.mutationOptions());
     const remove = useMutation(crpc.skills.learned_functions.deleteLearnedSkill.mutationOptions());
-    const busy = update.isPending || archive.isPending || bringBack.isPending || remove.isPending;
+    // Changes still running, each until the lists are read again after it: the rows stay busy across that read too, so a second
+    // archive or delete cannot start before the first row has left and taken its focus move with it.
+    const [settling, setSettling] = useState(0);
+    const busy = settling > 0;
 
     // Resolves true when the change went through; a refusal (a cap, a lock) shows the server's own message.
-    const settle = async (change: Promise<unknown>, done: string, failed: string): Promise<boolean> =>
-        await change
+    const settle = async (change: Promise<unknown>, done: string, failed: string): Promise<boolean> => {
+        setSettling((count) => count + 1);
+
+        return await change
             .then(async () => {
                 toast.success(done);
                 await refresh();
@@ -393,7 +398,13 @@ const LearnedProceduresSettings: FC = () => {
                 toast.error(messageOf(error, failed));
 
                 return false;
+            })
+            .then((outcome) => {
+                setSettling((count) => count - 1);
+
+                return outcome;
             });
+    };
 
     const impersonating = useImpersonating();
 
