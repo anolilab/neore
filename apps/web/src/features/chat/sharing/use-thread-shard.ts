@@ -1,6 +1,6 @@
 "use client";
 
-import { isThreadShardKnown, noteThreadShard } from "@neore/client-runtime";
+import { hasThreadShardLookupFailed, isThreadShardKnown, noteThreadShard, noteThreadShardLookupFailed } from "@neore/client-runtime";
 import type { QueryClient } from "@tanstack/react-query";
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 
@@ -17,11 +17,8 @@ export const isListedThread = (queryClient: QueryClient, threadId: string): bool
         .getQueriesData<ThreadListPages>({ queryKey: ["lunora", "chat_composite:getThreadListData"] })
         .some(([, data]) => [...(data?.threads?.page ?? []), ...(data?.temporaryThreads?.page ?? [])].some((thread) => thread._id === threadId));
 
-/** Chats whose owner-shard lookup failed in this page. Kept apart from the shard registry, which a failure fills with "own shard". */
-const failedShardLookups = new Set<string>();
-
 /** Whether the owner-shard lookup of `threadId` failed: its reads went to the caller's own shard, which may be the wrong one. */
-export const hasShardLookupFailed = (threadId: string): boolean => failedShardLookups.has(threadId);
+export const hasShardLookupFailed = (threadId: string): boolean => hasThreadShardLookupFailed(threadId);
 
 /**
  * `useThreadShard`, and whether the lookup failed. A failed lookup settles as "own shard", where a shared chat answers not-found:
@@ -43,14 +40,14 @@ export const useThreadShardState = (threadId: string | undefined, enabled: boole
 
     if (threadId && !known && isError) {
         // Recorded before the shard is settled as "own": that makes the next render skip the query, and the error with it.
-        failedShardLookups.add(threadId);
+        noteThreadShardLookupFailed(threadId);
     }
 
     if (threadId && !known && (isSuccess || isError)) {
         noteThreadShard(threadId, isSuccess ? data : null);
     }
 
-    return { failed: isError || (threadId !== undefined && failedShardLookups.has(threadId)), ready: known || isSuccess || isError };
+    return { failed: isError || (threadId !== undefined && hasThreadShardLookupFailed(threadId)), ready: known || isSuccess || isError };
 };
 
 /**

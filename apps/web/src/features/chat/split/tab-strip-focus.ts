@@ -8,7 +8,9 @@ import type { SplitLayout } from "./split-layout";
  * tab is found by its chat id once the layout that dropped the closed one has rendered. Only a close made from inside the strip moves
  * focus (Delete on a tab, a close button): a pointer close with focus in the composer or elsewhere leaves it there.
  */
-export const useFocusAfterTabClose = (layout: SplitLayout): { cancel: () => void; remember: (from: SplitLayout, paneIndex: number, tab: number) => void } => {
+export const useFocusAfterTabClose = (
+    layout: SplitLayout,
+): { cancel: () => void; remember: (from: SplitLayout, paneIndex: number, tab: number) => void; rememberTab: (threadId: string) => void } => {
     const pending = useRef<string | undefined>(undefined);
 
     useEffect(() => {
@@ -27,9 +29,13 @@ export const useFocusAfterTabClose = (layout: SplitLayout): { cancel: () => void
 
         pending.current = isFocusInStrip ? (tabs[tab + 1] ?? tabs[tab - 1]) : undefined;
     }, []);
+    // A tab activated from the keyboard keeps focus: the pane switch would otherwise move it to the composer.
+    const rememberTab = useCallback((threadId: string) => {
+        pending.current = threadId;
+    }, []);
     const cancel = useCallback(() => {
         pending.current = undefined;
     }, []);
 
-    return { cancel, remember };
+    return { cancel, remember, rememberTab };
 };

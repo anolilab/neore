@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 
-import { clearDraftsForSessionSwitch } from "./composer-drafts";
+import { clearComposerDrafts, clearDraftsForSessionSwitch } from "./composer-drafts";
 import { activeThreadIds } from "./split-layout";
 import {
     evictedBusyThreads,
@@ -192,6 +192,21 @@ describe("a click a later one has overtaken", () => {
     });
 });
 
+describe("setTabInfo", () => {
+    it("keeps the stored object when what each tab shows has not changed, so nothing re-renders for it", () => {
+        useSplitLayoutStore.setState({ tabInfo: {} });
+        useSplitLayoutStore.getState().setTabInfo({ a: { isListed: true, title: "A" } });
+
+        const first = useSplitLayoutStore.getState().tabInfo;
+
+        useSplitLayoutStore.getState().setTabInfo({ a: { isListed: true, title: "A" } });
+        expect(useSplitLayoutStore.getState().tabInfo).toBe(first);
+
+        useSplitLayoutStore.getState().setTabInfo({ a: { isListed: true, title: "Renamed" } });
+        expect(useSplitLayoutStore.getState().tabInfo).not.toBe(first);
+    });
+});
+
 describe("an account switch", () => {
     it("forgets the titles and statuses read for the departing account's chats", () => {
         useSplitLayoutStore.setState({
@@ -209,6 +224,17 @@ describe("an account switch", () => {
         expect(state.titles).toEqual({});
         expect(state.busyThreads).toEqual({});
         expect(state.isBusyKnown).toBe(false);
+    });
+});
+
+describe("a session that ended", () => {
+    it("takes the tab titles read for its chats with it, as an account switch does", () => {
+        useSplitLayoutStore.setState({ tabThreads: { a: { title: "Private plans" } }, titles: { a: "Private plans" } });
+
+        clearComposerDrafts("user-1");
+
+        expect(useSplitLayoutStore.getState().tabThreads).toEqual({});
+        expect(useSplitLayoutStore.getState().titles).toEqual({});
     });
 });
 

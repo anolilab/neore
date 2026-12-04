@@ -10,8 +10,6 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { ChatProvider, useChatThread } from "@/features/chat/core/context/chat-context";
-import useAllThreadsData from "@/features/chat/core/hooks/use-all-threads-data";
-import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import ChatSiteHeader, { LockedChatSiteHeader } from "@/features/chat/header/chat-header";
 import { LockedChatGate } from "@/features/chat/lock/locked-chat-gate";
 import { useThreadShard } from "@/features/chat/sharing/use-thread-shard";
@@ -19,7 +17,7 @@ import ThreadSidebar, { LockedThreadSidebar } from "@/features/chat/sidebar/thre
 import Thread from "@/features/chat/thread/thread";
 import { useThreadPaneState } from "@/features/chat/thread/use-thread-pane-state";
 
-import { setSplitViewMounted, useParkedDraftStore } from "./composer-drafts";
+import { setSplitViewMounted } from "./composer-drafts";
 import { useIsDesktop } from "./desktop-layout";
 import { COMPOSER_INPUT, focusComposerWhenMounted, useComposerFocusRequest } from "./focus-composer";
 import { leaveSplitView, restoreLiveComposerFor, syncFocusedModel, watchPaneFocus } from "./pane-state";
@@ -28,8 +26,7 @@ import PaneTabStrip from "./pane-tab-strip";
 import type { SplitAction, SplitPane } from "./split-layout";
 import { activeThreadIds, findTab, focusedThreadIdOf, MIN_PANE_PX } from "./split-layout";
 import { readSavedLayoutOrEmpty, useSplitLayoutStore } from "./split-layout-store";
-import type { TabInfo } from "./tab-info";
-import { TabThreadReaders, useTabInfo } from "./tab-info";
+import { TabInfoSync, TabThreadReaders } from "./tab-info";
 import { useFocusAfterTabClose } from "./tab-strip-focus";
 
 /** The space between two panes: the resize handle itself, so there is no line between them. */
@@ -61,14 +58,12 @@ interface PaneProps {
     canClose: boolean;
     /** Where the focused pane's header goes; the page's header slot. */
     headerSlot: HTMLElement | null;
-    /** What each open chat's tab shows. */
-    info: Record<string, TabInfo>;
     initialMessage?: string;
     initialThread?: Parameters<typeof ChatProvider>[0]["initialThread"];
     isFocused: boolean;
     isRouteThread: boolean;
     jwtToken: string;
-    onActivateTab: (tab: number) => void;
+    onActivateTab: (tab: number, viaKeyboard?: boolean) => void;
     onClose: () => void;
     onCloseTab: (tab: number) => void;
     onFocus: () => void;
@@ -88,7 +83,6 @@ interface PaneProps {
  */
 const Pane: FC<PaneProps> = ({
     canClose,
-    info,
     initialMessage,
     initialThread,
     headerSlot,
@@ -107,6 +101,8 @@ const Pane: FC<PaneProps> = ({
 }) => {
     const { t } = useLingui();
     const headingId = useId();
+    // What every tab shows, filed by `TabInfoSync`: this changes only when a tab's own title, status or suffix does.
+    const info = useSplitLayoutStore((state) => state.tabInfo);
     const setTitle = useSplitLayoutStore((state) => state.setTitle);
     const clearTitle = useSplitLayoutStore((state) => state.clearTitle);
     const paneRef = useRef<HTMLElement>(null);
@@ -265,7 +261,6 @@ const ChatSplitView: FC<ChatSplitViewProps> = ({ headerSlot = null, initialMessa
     const layout = useSplitLayoutStore((state) => state.layout);
     const dispatch = useSplitLayoutStore((state) => state.dispatch);
     const navigate = useNavigate();
-    const tabInfo = useTabInfo();
     const isDesktop = useIsDesktop();
     const [ready, setReady] = useState(false);
     const lastRouteThreadId = useRef(routeThreadId);
@@ -351,7 +346,7 @@ const ChatSplitView: FC<ChatSplitViewProps> = ({ headerSlot = null, initialMessa
         }
     }, [dispatch, ready, routeThreadId]);
 
-    const { cancel: cancelFocusAfterClose, remember: rememberFocusAfterClose } = useFocusAfterTabClose(layout);
+    const { cancel: cancelFocusAfterClose, remember: rememberFocusAfterClose, rememberTab: rememberTabFocus } = useFocusAfterTabClose(layout);
 
     // The navigation last asked for and not yet settled. A second action before the first commits compares against it, not against the
     // route that has not moved yet, so going from A to B and straight back to A ends on A.
@@ -384,33 +379,6 @@ const ChatSplitView: FC<ChatSplitViewProps> = ({ headerSlot = null, initialMessa
         },
         [dispatch, navigate],
     );
-
-    // Which open tabs a full strip must not drop silently, for the layout's eviction: an unsent draft, a reply on its way, or
-    // something waiting on the person.
-    const parkedDrafts = useParkedDraftStore((state) => state.threadIds);
-    const hasLiveDraft = useChatUIStore((state) => state.composerText !== "" || state.composerAttachments.length > 0 || state.attachedReferences.length > 0);
-    const setBusyThreads = useSplitLayoutStore((state) => state.setBusyThreads);
-    // Tab status comes from the thread list: until it has answered, nothing is known to be idle.
-    const { isLoaded: isListLoaded } = useAllThreadsData();
-    const focusedForBusy = focusedThreadIdOf(layout);
-
-    useEffect(() => {
-        const busy: Record<string, string> = {};
-
-        for (const [id, info] of Object.entries(tabInfo)) {
-            if (
-                info.status === "running" ||
-                info.status === "approval" ||
-                info.status === "question" ||
-                parkedDrafts.has(id) ||
-                (hasLiveDraft && id === focusedForBusy)
-            ) {
-                busy[id] = info.title;
-            }
-        }
-
-        setBusyThreads(busy, isListLoaded);
-    }, [focusedForBusy, hasLiveDraft, isListLoaded, parkedDrafts, setBusyThreads, tabInfo]);
 
     const focusedThreadId = focusedThreadIdOf(layout);
     const shownIds = activeThreadIds(layout);
@@ -475,14 +443,29 @@ const ChatSplitView: FC<ChatSplitViewProps> = ({ headerSlot = null, initialMessa
         <Pane
             canClose={layout.panes.length > 1}
             headerSlot={headerSlot}
-            info={tabInfo}
             initialMessage={threadId === routeThreadId ? initialMessage : undefined}
             initialThread={threadId === routeThreadId ? initialThread : undefined}
             isFocused={index === layout.focus}
             isRouteThread={threadId === routeThreadId}
             jwtToken={jwtToken}
             key={threadId}
-            onActivateTab={(tab) => runTabAction({ pane: index, tab, type: "activateTab" })}
+            onActivateTab={(tab, viaKeyboard) => {
+                // Enter or Space on a tab keeps focus on the tab that becomes active, in the strip it is remounted into (the pane switch
+                // would otherwise send it to the composer). A pointer keeps going to the composer.
+                const activated = layout.panes[index]?.tabs[tab];
+
+                const before = useSplitLayoutStore.getState().layout;
+
+                if (viaKeyboard && activated !== undefined) {
+                    rememberTabFocus(activated);
+                }
+
+                runTabAction({ pane: index, tab, type: "activateTab" });
+
+                if (useSplitLayoutStore.getState().layout === before) {
+                    cancelFocusAfterClose();
+                }
+            }}
             onClose={() => {
                 closedPaneRef.current = { index, threadId };
                 runTabAction({ index, type: "close" });
@@ -521,6 +504,7 @@ const ChatSplitView: FC<ChatSplitViewProps> = ({ headerSlot = null, initialMessa
         return (
             <div className="h-full min-h-0 p-2 pt-0" data-split-view="" ref={containerRef}>
                 {renderPane(focusedPane, layout.focus)}
+                <TabInfoSync />
                 <TabThreadReaders routeThreadId={routeThreadId} />
             </div>
         );
@@ -548,6 +532,7 @@ const ChatSplitView: FC<ChatSplitViewProps> = ({ headerSlot = null, initialMessa
                     );
                 })}
             </ResizablePanelGroup>
+            <TabInfoSync />
             <TabThreadReaders routeThreadId={routeThreadId} />
         </div>
     );

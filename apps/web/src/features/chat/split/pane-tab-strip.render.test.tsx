@@ -95,7 +95,18 @@ describe(PaneTabStrip, () => {
         render(<Strip handlers={given} />);
         await userEvent.setup().click(screen.getByRole("tab", { name: "Plan the launch" }));
 
-        expect(given.onActivateTab).toHaveBeenCalledWith(0);
+        expect(given.onActivateTab).toHaveBeenCalledWith(0, false);
+    });
+
+    it("tells a keyboard activation (Enter) from a pointer one", async () => {
+        const given = handlers();
+        const user = userEvent.setup();
+
+        render(<Strip handlers={given} />);
+        screen.getByRole("tab", { name: "Plan the launch" }).focus();
+        await user.keyboard("{Enter}");
+
+        expect(given.onActivateTab).toHaveBeenLastCalledWith(0, true);
     });
 
     it("closes a tab with its close button, which names the chat, and with a middle click", async () => {
@@ -168,7 +179,7 @@ describe(PaneTabStrip, () => {
                 { active: 0, tabs: ["a", "b", "c"] },
                 { active: 0, tabs: ["d", "e"] },
             ]);
-            const { remember } = useFocusAfterTabClose({ focus: 0, panes, sizes: {} });
+            const { remember, rememberTab } = useFocusAfterTabClose({ focus: 0, panes, sizes: {} });
 
             return (
                 <>
@@ -179,7 +190,13 @@ describe(PaneTabStrip, () => {
                             info={INFO}
                             isFocused={paneIndex === 0}
                             key={pane.tabs[pane.active]}
-                            onActivateTab={vi.fn()}
+                            onActivateTab={(tab, viaKeyboard) => {
+                                if (viaKeyboard) {
+                                    rememberTab(pane.tabs[tab] as string);
+                                }
+
+                                setPanes((current) => current.map((candidate, i) => (i === paneIndex ? { ...candidate, active: tab } : candidate)));
+                            }}
                             onClosePane={vi.fn()}
                             onCloseTab={(tab) => {
                                 remember({ focus: 0, panes, sizes: {} }, paneIndex, tab);
@@ -211,6 +228,18 @@ describe(PaneTabStrip, () => {
             await close(user);
 
             expect(document.activeElement).toBe(screen.getByRole("tab", { name: FLAKY }));
+        });
+
+        it("keeps focus on the tab that becomes active after Enter, in the strip it is remounted into", async () => {
+            const user = userEvent.setup();
+
+            render(<Panes />);
+            screen.getByRole("tab", { name: "Plan the launch" }).focus();
+            await user.keyboard("{ArrowRight}");
+            await user.keyboard("{Enter}");
+
+            await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("tab", { name: FLAKY })));
+            expect(screen.getByRole("tab", { name: FLAKY }).getAttribute("aria-selected")).toBe("true");
         });
 
         it("leaves focus in the composer when a tab is closed with a middle click from there", async () => {

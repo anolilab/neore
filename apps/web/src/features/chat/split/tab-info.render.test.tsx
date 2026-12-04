@@ -8,7 +8,7 @@ import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useSplitLayoutStore } from "./split-layout-store";
-import { TabThreadReaders, useTabInfo } from "./tab-info";
+import { busyTabsOf, TabThreadReaders, useTabInfo } from "./tab-info";
 
 vi.mock("@lingui/react/macro", () => {
     const t = (strings: TemplateStringsArray | string, ...values: unknown[]) =>
@@ -112,12 +112,12 @@ describe("tab info", () => {
 
         const { result } = renderHook(() => useTabInfo(), { wrapper: Wrapper });
 
-        expect(result.current.a).toEqual({ status: "running", suffix: undefined, title: "Plan the launch" });
+        expect(result.current.a).toEqual({ isListed: true, status: "running", suffix: undefined, title: "Plan the launch" });
     });
 
     it("reads a chat the sidebar does not list, then shows its title and status", async () => {
         harness.reads = { b: { awaitingInput: "question", status: "active", title: "Shared plan" } };
-        open("b");
+        open("shown", "b");
 
         const { result } = renderHook(() => useTabInfo(), {
             wrapper: ({ children }) => (
@@ -129,13 +129,13 @@ describe("tab info", () => {
         });
 
         expect(result.current.b?.title).toBe("Chat");
-        await waitFor(() => expect(result.current.b).toEqual({ status: "question", suffix: undefined, title: "Shared plan" }));
+        await waitFor(() => expect(result.current.b).toEqual({ isListed: false, status: "question", suffix: undefined, title: "Shared plan" }));
     });
 
     it("reads an unlisted chat one-shot, not through a live subscription slot", async () => {
         harness.reads = { b: { status: "active", title: "Shared plan" } };
         harness.queryArgs = [];
-        open("b");
+        open("shown", "b");
 
         renderHook(() => useTabInfo(), {
             wrapper: ({ children }) => (
@@ -150,9 +150,31 @@ describe("tab info", () => {
         expect(harness.queryArgs.every((options) => (options as { live?: boolean }).live === false)).toBe(true);
     });
 
+    it("leaves a chat that is observed live alone: a pane's active chat and the chat in the address", async () => {
+        harness.reads = { b: { title: "B" }, c: { title: "C" }, d: { title: "D" } };
+        open("shown", "b", "c", "d");
+
+        render(<TabThreadReaders routeThreadId="b" />, { wrapper: Wrapper });
+
+        // Only c and d are read; a one-shot read of the active chat or the routed one would switch off their live subscription.
+        await waitFor(() => expect(harness.fetched.toSorted((a, b) => a.localeCompare(b))).toEqual(["c", "d"]));
+        expect(harness.queryArgs.every((options) => (options as { live?: boolean }).live === false)).toBe(true);
+    });
+
+    it("counts a chat as busy unless the thread list knows it is idle", () => {
+        const info = {
+            a: { isListed: true, title: "Listed and idle" },
+            b: { isListed: true, status: "running" as const, title: "Listed and running" },
+            c: { title: "Off the sidebar, status unknown" },
+            d: { isListed: true, title: "Listed with a draft" },
+        };
+
+        expect(busyTabsOf(info, (id) => id === "d")).toEqual({ b: "Listed and running", c: "Off the sidebar, status unknown", d: "Listed with a draft" });
+    });
+
     it("shows the placeholder for a locked chat, never its title", async () => {
         harness.reads = { c: { lockedAt: 5, status: "active", title: "Secret plans" } };
-        open("c");
+        open("shown", "c");
 
         const { result } = renderHook(() => useTabInfo(), {
             wrapper: ({ children }) => (
@@ -233,7 +255,7 @@ describe("tab info", () => {
     it("keeps a shared chat's tab when the shard lookup failed, since the read went to the wrong shard", async () => {
         harness.reads = {};
         harness.shardFailed = true;
-        open("d", "e");
+        open("shown", "d", "e");
         vi.spyOn(useSplitLayoutStore.persist, "hasHydrated").mockReturnValue(true);
 
         render(<TabThreadReaders />, { wrapper: Wrapper });
@@ -241,16 +263,16 @@ describe("tab info", () => {
         // Both reads have answered null: the only thing left to see is whether either tab was pruned.
         await waitFor(() => expect(harness.fetched.toSorted((a, b) => a.localeCompare(b))).toEqual(["d", "e"]));
         await settle();
-        expect(useSplitLayoutStore.getState().layout.panes[0]?.tabs).toEqual(["d", "e"]);
+        expect(useSplitLayoutStore.getState().layout.panes[0]?.tabs).toEqual(["shown", "d", "e"]);
     });
 
-    it("prunes a tab whose chat no longer exists, except the chat in the address", async () => {
+    it("prunes a background tab whose chat no longer exists", async () => {
         harness.reads = {};
-        open("d", "e");
+        open("shown", "d", "e");
         vi.spyOn(useSplitLayoutStore.persist, "hasHydrated").mockReturnValue(true);
 
-        render(<TabThreadReaders routeThreadId="e" />, { wrapper: Wrapper });
+        render(<TabThreadReaders />, { wrapper: Wrapper });
 
-        await waitFor(() => expect(useSplitLayoutStore.getState().layout.panes[0]?.tabs).toEqual(["e"]));
+        await waitFor(() => expect(useSplitLayoutStore.getState().layout.panes[0]?.tabs).toEqual(["shown"]));
     });
 });

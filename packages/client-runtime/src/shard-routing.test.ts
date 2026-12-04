@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
+    hasThreadShardLookupFailed,
     isPageShardKnown,
     isThreadShardKnown,
     notePageShard,
     noteThreadShard,
+    noteThreadShardLookupFailed,
     registerPageShard,
     registerStreamOfThread,
     registerThreadShard,
@@ -68,5 +70,15 @@ describe("shard routing", () => {
         resetShardRegistry();
 
         expect(shardKeyForArgs({ threadId: "t1" })).toBeUndefined();
+    });
+});
+
+describe("a failed owner-shard lookup", () => {
+    it("is remembered until the registry is reset for another account", () => {
+        noteThreadShardLookupFailed("t-failed");
+        expect(hasThreadShardLookupFailed("t-failed")).toBe(true);
+
+        resetShardRegistry();
+        expect(hasThreadShardLookupFailed("t-failed")).toBe(false);
     });
 });

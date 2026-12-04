@@ -23,7 +23,7 @@ interface TabProps {
     info: TabInfo;
     isActive: boolean;
     isFocused: boolean;
-    onActivate: () => void;
+    onActivate: (viaKeyboard: boolean) => void;
     onClose: () => void;
     onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
     panelId: string;
@@ -98,7 +98,8 @@ const Tab: FC<TabProps> = ({ canClose, count, id, info, isActive, isFocused, onA
                 className="focus-visible:ring-ring flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-t-lg ps-3 pe-1 text-start text-sm font-medium focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
                 data-tab-thread-id={threadId}
                 id={id}
-                onClick={onActivate}
+                // `detail` is 0 for a click made by Enter or Space.
+                onClick={(event) => onActivate(event.detail === 0)}
                 onKeyDown={onKeyDown}
                 role="tab"
                 tabIndex={isActive ? 0 : -1}
@@ -146,7 +147,7 @@ interface PaneTabStripProps {
     canClosePane: boolean;
     info: Record<string, TabInfo>;
     isFocused: boolean;
-    onActivateTab: (tab: number) => void;
+    onActivateTab: (tab: number, viaKeyboard?: boolean) => void;
     onClosePane: () => void;
     onCloseTab: (tab: number) => void;
     onFocusComposer: () => void;
@@ -229,7 +230,7 @@ const PaneTabStrip: FC<PaneTabStripProps> = ({
                         isActive={index === pane.active}
                         isFocused={isFocused}
                         key={threadId}
-                        onActivate={() => onActivateTab(index)}
+                        onActivate={(viaKeyboard) => onActivateTab(index, viaKeyboard)}
                         onClose={() => onCloseTab(index)}
                         onKeyDown={onTabKeyDown}
                         panelId={panelId}

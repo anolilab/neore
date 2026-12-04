@@ -12,6 +12,7 @@ import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import { onSessionSwitchClear } from "./composer-drafts";
 import type { SplitAction, SplitLayout } from "./split-layout";
 import { activeThreadIds, findTab, initialSplitLayout, openThreadIds, parseSplitLayout, splitLayoutReducer } from "./split-layout";
+import type { TabInfo } from "./tab-info";
 
 export type TabThread = { awaitingInput?: "approval" | "question"; lockedAt?: number; status?: string; title?: string };
 
@@ -28,8 +29,12 @@ type SplitLayoutState = {
     layout: SplitLayout;
     /** Replaces `busyThreads`, and says whether they have been worked out. */
     setBusyThreads: (busy: Readonly<Record<string, string>>, isKnown: boolean) => void;
+    /** Files what each tab shows. An equal value keeps the stored object, so what reads it does not re-render for nothing. */
+    setTabInfo: (info: Readonly<Record<string, TabInfo>>) => void;
     setTabThread: (threadId: string, thread: TabThread) => void;
     setTitle: (threadId: string, title: string) => void;
+    /** What each open tab shows, kept by `TabInfoSync`. Not saved. */
+    tabInfo: Readonly<Record<string, TabInfo>>;
     /** What a tab shows of a chat the sidebar does not list, read once for the tab. Not saved. */
     tabThreads: Record<string, TabThread>;
 
@@ -89,7 +94,7 @@ export const useSplitLayoutStore = create<SplitLayoutState>()(
                 busyThreads: {},
                 isBusyKnown: false,
                 clearAccountData: () => {
-                    set({ busyThreads: {}, isBusyKnown: false, tabThreads: {}, titles: {} });
+                    set({ busyThreads: {}, isBusyKnown: false, tabInfo: {}, tabThreads: {}, titles: {} });
                 },
                 clearTitle: (threadId) => {
                     if (get().titles[threadId] === undefined) {
@@ -141,6 +146,27 @@ export const useSplitLayoutStore = create<SplitLayoutState>()(
                         set({ busyThreads: busy, isBusyKnown: isKnown });
                     }
                 },
+                setTabInfo: (info) => {
+                    const current = get().tabInfo;
+                    const keys = Object.keys(info);
+                    const isSame =
+                        keys.length === Object.keys(current).length &&
+                        keys.every((id) => {
+                            const before = current[id];
+                            const after = info[id];
+
+                            return (
+                                before?.isListed === after?.isListed &&
+                                before?.status === after?.status &&
+                                before?.suffix === after?.suffix &&
+                                before?.title === after?.title
+                            );
+                        });
+
+                    if (!isSame) {
+                        set({ tabInfo: info });
+                    }
+                },
                 setTabThread: (threadId, thread) => {
                     set({ tabThreads: { ...get().tabThreads, [threadId]: thread } });
                 },
@@ -149,6 +175,7 @@ export const useSplitLayoutStore = create<SplitLayoutState>()(
                         set({ titles: { ...get().titles, [threadId]: title } });
                     }
                 },
+                tabInfo: {},
                 tabThreads: {},
                 titles: {},
             };

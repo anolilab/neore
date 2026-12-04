@@ -8,15 +8,23 @@ import { useEffect } from "react";
 import { useShallow } from "zustand/react/shallow";
 
 import useAllThreadsData from "@/features/chat/core/hooks/use-all-threads-data";
+import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { useThreadShardState } from "@/features/chat/sharing/use-thread-shard";
 import { isThreadLocked } from "@/features/chat/thread-list/thread-lock";
 import type { ThreadStatus } from "@/features/chat/thread-list/thread-status-icon";
 import { useCRPC, useLunoraAuth } from "@/lib/lunora/crpc";
 
-import { openThreadIds } from "./split-layout";
+import { useParkedDraftStore } from "./composer-drafts";
+import { activeThreadIds, focusedThreadIdOf, openThreadIds } from "./split-layout";
 import { forgetDeletedChats, useSplitLayoutStore } from "./split-layout-store";
 
-export type TabInfo = { status?: ThreadStatus; suffix?: string; title: string };
+export type TabInfo = {
+    /** The sidebar's thread list holds the chat, so its status is the list's own and current. Without it the status is read, late or never. */
+    isListed?: boolean;
+    status?: ThreadStatus;
+    suffix?: string;
+    title: string;
+};
 
 type ThreadFields = { awaitingInput?: "approval" | "question"; lockedAt?: number; status?: string; title?: string };
 
@@ -60,17 +68,40 @@ export const useTabInfo = (): Record<string, TabInfo> => {
     for (const [i, id] of ids.entries()) {
         const title = titles[i] as string;
 
-        info[id] = { status: tabStatusOf(threads[i]), suffix: titles.some((other, j) => j !== i && other === title) ? `#${id.slice(-4)}` : undefined, title };
+        info[id] = {
+            isListed: rows.has(id),
+            status: tabStatusOf(threads[i]),
+            suffix: titles.some((other, j) => j !== i && other === title) ? `#${id.slice(-4)}` : undefined,
+            title,
+        };
     }
 
     return info;
+};
+
+/**
+ * The open chats a full strip must not drop silently, with the title their tab shows: every chat the thread list does not know to be
+ * idle. A chat off the sidebar has a status that is read late (or never, after a failed shard lookup) and polled, so it counts as busy.
+ */
+export const busyTabsOf = (info: Record<string, TabInfo>, hasDraft: (threadId: string) => boolean): Record<string, string> => {
+    const busy: Record<string, string> = {};
+
+    for (const [id, tab] of Object.entries(info)) {
+        const isWorking = tab.status !== undefined && ["approval", "question", "running"].includes(tab.status);
+
+        if (tab.isListed !== true || isWorking || hasDraft(id)) {
+            busy[id] = tab.title;
+        }
+    }
+
+    return busy;
 };
 
 /** How often a tab's chat is read again. */
 const TAB_REFRESH_MS = 30_000;
 
 /** Reads one chat the sidebar does not list (past its first page, or shared) and files its title and status for the tab. */
-const TabThreadReader: FC<{ isRoute: boolean; threadId: string }> = ({ isRoute, threadId }) => {
+const TabThreadReader: FC<{ threadId: string }> = ({ threadId }) => {
     const crpc = useCRPC();
     const { failed: isShardLookupFailed, ready: isShardReady } = useThreadShardState(threadId);
     const setTabThread = useSplitLayoutStore((state) => state.setTabThread);
@@ -91,8 +122,8 @@ const TabThreadReader: FC<{ isRoute: boolean; threadId: string }> = ({ isRoute, 
         if (data === null) {
             // Gone, or not the person's to read: a definite answer, since the readers mount only once the session and the list are in and
             // the chat's shard was resolved. After a failed shard lookup the read went to the wrong shard, so null proves nothing.
-            // The tab goes, as a pane's does. The chat in the address is the page's own and stays.
-            if (!isRoute && !isShardLookupFailed) {
+            // The tab goes, as a pane's does.
+            if (!isShardLookupFailed) {
                 void forgetDeletedChats([threadId]);
             }
 
@@ -100,17 +131,20 @@ const TabThreadReader: FC<{ isRoute: boolean; threadId: string }> = ({ isRoute, 
         }
 
         setTabThread(threadId, { awaitingInput: data.awaitingInput, lockedAt: data.lockedAt, status: data.status, title: data.title });
-    }, [data, isRoute, isShardLookupFailed, setTabThread, threadId]);
+    }, [data, isShardLookupFailed, setTabThread, threadId]);
 
     return null;
 };
 
 /**
- * One reader per open chat that the sidebar's data does not cover. Nothing reads before the session is in and the list has answered:
- * until then every chat looks unlisted, and a read refused for want of a session must not close anyone's tab.
+ * One reader per open chat that the sidebar's data does not cover and nothing else observes live: a pane's active chat and the chat in
+ * the address already hold a live read of the chat, and a one-shot read on the same key would switch that subscription off.
+ * Nothing reads before the session is in and the list has answered: until then every chat looks unlisted, and a read refused for want
+ * of a session must not close anyone's tab.
  */
 export const TabThreadReaders: FC<{ routeThreadId?: string }> = ({ routeThreadId }) => {
     const ids = useSplitLayoutStore(useShallow((state) => openThreadIds(state.layout)));
+    const shown = useSplitLayoutStore(useShallow((state) => activeThreadIds(state.layout)));
     const { isAuthenticated, isLoading } = useLunoraAuth();
     const { isLoaded, lunora } = useAllThreadsData();
 
@@ -118,7 +152,33 @@ export const TabThreadReaders: FC<{ routeThreadId?: string }> = ({ routeThreadId
         return null;
     }
 
-    const listed = new Set(lunora.map((row) => String(row._id)));
+    const skipped = new Set([...lunora.map((row) => String(row._id)), ...shown, ...(routeThreadId === undefined ? [] : [routeThreadId])]);
 
-    return ids.filter((id) => !listed.has(id)).map((id) => <TabThreadReader isRoute={id === routeThreadId} key={id} threadId={id} />);
+    return ids.filter((id) => !skipped.has(id)).map((id) => <TabThreadReader key={id} threadId={id} />);
+};
+
+/**
+ * Works out what every tab shows and which tabs are busy, and files both in the store. It is its own component so that a change of
+ * the thread list re-renders this and not the view and its panes: they read the result, which only changes when a tab's own title,
+ * status or suffix does.
+ */
+export const TabInfoSync: FC = () => {
+    const info = useTabInfo();
+    const { isLoaded } = useAllThreadsData();
+    const parkedDrafts = useParkedDraftStore((state) => state.threadIds);
+    const focused = useSplitLayoutStore((state) => focusedThreadIdOf(state.layout));
+    const hasLiveDraft = useChatUIStore((state) => state.composerText !== "" || state.composerAttachments.length > 0 || state.attachedReferences.length > 0);
+    const setTabInfo = useSplitLayoutStore((state) => state.setTabInfo);
+    const setBusyThreads = useSplitLayoutStore((state) => state.setBusyThreads);
+
+    useEffect(() => {
+        setTabInfo(info);
+        // Nothing is known idle until the thread list has answered.
+        setBusyThreads(
+            busyTabsOf(info, (id) => parkedDrafts.has(id) || (hasLiveDraft && id === focused)),
+            isLoaded,
+        );
+    }, [focused, hasLiveDraft, info, isLoaded, parkedDrafts, setBusyThreads, setTabInfo]);
+
+    return null;
 };
