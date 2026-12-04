@@ -434,6 +434,45 @@ describe("a prompt typed on this computer while a fork of its chat is being copi
             expect(forkRefused(id)).toBe(false);
         });
 
+        it("retries a renewal the backend could not be reached for after the short retry, inside the lease", async () => {
+            const id = await startWithDeadline(10_000, () => 0, 100_000, 20_000);
+
+            await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
+
+            startPosted = async () =>
+                // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this package's `lib` has no `Promise.withResolvers`
+                await new Promise<void>((resolve) => {
+                    ackStart = resolve;
+                });
+            renewals = 0;
+            renewAnswer = "unreachable";
+            vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+
+            try {
+                const sent = manager.sendLocal(id, "hello");
+
+                await vi.advanceTimersByTimeAsync(0);
+                await sent;
+
+                // The first renewal, at the interval, finds the backend unreachable: the next comes 4 s later, inside the 30 s lease,
+                // not a full interval later.
+                await vi.advanceTimersByTimeAsync(19_999);
+                expect(renewals).toBe(0);
+                await vi.advanceTimersByTimeAsync(1);
+                expect(renewals).toBe(1);
+                await vi.advanceTimersByTimeAsync(3999);
+                expect(renewals).toBe(1);
+                await vi.advanceTimersByTimeAsync(1);
+                expect(renewals).toBe(2);
+
+                ackStart?.();
+                await vi.advanceTimersByTimeAsync(0);
+            } finally {
+                renewAnswer = "renewed";
+                vi.useRealTimers();
+            }
+        });
+
         it("renews the reservation while the turn-start post is still retrying, and gives it back once the post is acknowledged", async () => {
             const id = await startWithDeadline(10_000, () => 0, 10_000, 100);
 

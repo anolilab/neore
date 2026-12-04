@@ -52,11 +52,17 @@ const FORK_PREPARE_DEADLINE_MS = 10_000;
 
 /**
  * How often a prompt typed here renews its reservation of the chat on the backend while the turn's start is still being posted. The backend's
- * lease is 30 s (`FORK_RESERVATION_TTL_MS`), so a renewal every 20 s keeps it live with room for one that is slow. A renewal that fails outright is
- * tried again one interval later, which is past the lease: the backend then answers it as gone and the renewals end, so after that only this
- * computer's own wait holds the chat.
+ * lease is 30 s (`FORK_RESERVATION_TTL_MS`), so a renewal every 20 s keeps it live with room for one that is slow. A renewal the backend could not be
+ * reached for is tried again after `FORK_RENEW_RETRY_MS`, inside the lease; the backend answers a renewal of a reservation already gone as refused,
+ * and the renewals end, so after that only this computer's own wait holds the chat.
  */
 const FORK_RENEW_INTERVAL_MS = 20_000;
+
+/**
+ * How soon a renewal that could not reach the backend is tried again. The lease is still live for the 10 s after a renewal at 20 s, so a 4 s
+ * retry gives two more tries before it lapses at 30 s; one a full interval later would land past the lease, after it had already gone.
+ */
+const FORK_RENEW_RETRY_MS = 4000;
 
 /**
  * The most a prompt typed here keeps its reservation of the chat, from the moment its turn runs, while the backend has not yet recorded the
@@ -136,7 +142,7 @@ const renewWhile = (reservation: Reservation, intervalMs: number, firstMs: numbe
         }
 
         if (live && renewal !== undefined && renewal !== "refused") {
-            arm(intervalMs);
+            arm(renewal === "unreachable" ? Math.min(FORK_RENEW_RETRY_MS, intervalMs) : intervalMs);
         }
     };
 
