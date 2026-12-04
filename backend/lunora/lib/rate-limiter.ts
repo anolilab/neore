@@ -70,6 +70,8 @@ export const RATE_LIMIT_CONFIGS = {
     "admin/cleanup:free": Ratelimit.fixedWindow(5, HOUR),
 
     "admin/cleanup:premium": Ratelimit.fixedWindow(10, HOUR),
+    // `POST /admin/memory-vector-scope-check`, per client IP and charged before the token check, like `admin/seedInvitations`.
+    "admin/memoryVectorScopeCheck": Ratelimit.fixedWindow(10, 15 * MINUTE),
     // Admin reads: dashboards and lists.
     "admin/read:free": Ratelimit.fixedWindow(60, MINUTE),
     "admin/read:premium": Ratelimit.fixedWindow(120, MINUTE),

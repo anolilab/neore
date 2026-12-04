@@ -164,6 +164,33 @@ Write`; without them the deploy fails, hence the switch.
   goes on from the saved cursor. A run makes at most 5,000 calls (inside the step's 30 minutes at the route's 3,000 per 15 minutes); one that stops
   there fails the step, and the next deploy goes on. The log prints counts only, never a token or an id; a refused call prints its code, and outside production its
   message with URLs replaced.
+- **Staging proof of the memory scope filter** (`backend/lunora/memory/vector-scope-check.ts`). Before a memory search filters
+  `memory_scope: { $in: [...] }`, staging must show that one user's key walk finishes and that a filtered query returns hits.
+  `POST /admin/memory-vector-scope-check` runs the user's walk to its end (at most 200 steps), counts the memories whose vector
+  still lacks the key (`keyless`), writes a probe vector alone, with no memory row and a fixed vector (no model call), queries through the filter (up to
+  6 tries, 2 s apart) and removes the probe in a `finally`. It answers 404 unless `ENVIRONMENT` is `preview` or `development`,
+  so never in production. The staging call:
+
+    ```bash
+    curl -fsS -X POST "$BACKEND_PUBLIC_ORIGIN/admin/memory-vector-scope-check" \
+         -H "Authorization: Bearer $LUNORA_ADMIN_TOKEN" \
+         -H "Content-Type: application/json" \
+         -d '{"email":"<the address of a staging account with memories>"}'
+    ```
+
+    The route answers 200 with `passed: true` only for a pass, and 422 with `passed: false` otherwise, so `curl -f` fails
+    on a failed check; the body says which part failed. **Pass:** `done` and `counted` true, `keyless` 0, `memoryVectors` above 0, `probeFound`, `otherScopeExcluded`,
+    `backfilledFound` and `probeRemoved` true. Two probe vectors share one fixed vector (no memory row, so no chat ever sees
+    them): one of the account's own scope, one of a bot id no bot has. `probeFound` is the own probe through the own filter;
+    `otherScopeExcluded` is the other probe, indexed (it comes back through its own key), left out of the own filter, so a
+    filter the index ignores fails. `backfilledFound` is one of the account's walked vectors back through a filter on its own
+    key (`null` with none keyed): the backfill reached the index, not only the rows. `done: false` is a walk that 200 steps
+    did not finish (call again: it resumes); `counted: false` is an account past 6,400 memories, more than one check reads.
+    `keyless` above 0 is a vector the walk cannot key. `probeRemoved: false` is a probe it could not remove. A `probeFound` or
+    `otherScopeExcluded` false after 6 tries means the `memory_scope` index is missing or ignored, or an upsert lagged or
+    failed. The body names the account by `email` or `userId`; one no account has answers 404 `USER_NOT_FOUND`, an account
+    being erased 409. The e2e seed account (`e2e-test@neore.test`) exists on staging only if someone signed it up with an
+    invitation (`/e2e/invitations` answers 404 there), so the owner's own staging account is the usual choice.
 - **A Worker that passes the size cap can still fail Cloudflare's startup check** ("Script startup
   exceeded CPU time limit", error 10021): the module-level code of the whole bundle may take 1 s of
   CPU, and it is checked at upload, so it first shows on a deploy. `cd backend && pnpm exec wrangler

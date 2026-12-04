@@ -33,7 +33,7 @@ vi.mock("@lingui/core/macro", () => {
 
 // The chrome around the input is static and covered by the render check; these tests are about sending.
 vi.mock("@/features/chat/thread/composer", () => {
-    return { ComposerModeSwitcher: () => null };
+    return { ComposerDisclaimer: () => <div>AI disclaimer</div>, ComposerModeSwitcher: () => null };
 });
 
 vi.mock("@/features/chat/thread/composer-search-mode", () => {
@@ -117,6 +117,12 @@ describe("SignedOutComposer", () => {
         fireEvent.click(screen.getByRole("button", { name: "Send message" }));
 
         expect(JSON.parse(sessionStorage.getItem("neore:pending-send") ?? "{}")).toMatchObject({ draftFrom: "suggestion" });
+    });
+
+    it("says under the box that answers can be wrong, as the signed-in composer does", () => {
+        render(<SignedOutComposer />);
+
+        expect(screen.getByText("AI disclaimer")).toBeTruthy();
     });
 
     it("does nothing for an empty draft", () => {

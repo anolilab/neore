@@ -38,7 +38,7 @@ export interface ComposerBaseProps {
     mode: ComposerMode;
     /** Content to render in the mode settings row (above input) */
     modeSettings?: ReactNode;
-    /** The output mode switch, on the panel's top edge (a new chat only) */
+    /** The output mode switch, at the top of the panel (a new chat only) */
     modeTabs?: ReactNode;
     /** Drag event handlers */
     onDragEnter?: (e: React.DragEvent) => void;
@@ -119,13 +119,10 @@ const ComposerBase = ({
                 type: "spring",
             }}
         >
-            {modeTabs && <div className="relative z-20 flex">{modeTabs}</div>}
             {/* Main composer container: one raised panel, the input sits on it without a box of its own. */}
             <motion.div
                 className={clsx(
                     "surface-raised w-full overflow-hidden rounded-2xl",
-                    // The mode tabs sit on the first corner, so it squares off under them.
-                    modeTabs && "rounded-ss-md",
                     "data-[dragging=true]:outline-ring data-[dragging=true]:bg-accent/50 data-[dragging=true]:-outline-offset-2 data-[dragging=true]:outline-2 data-[dragging=true]:outline-dashed",
                     "relative z-10",
                 )}
@@ -136,6 +133,8 @@ const ComposerBase = ({
                 <div aria-hidden="true" className={clsx("pointer-events-none absolute inset-0 bg-gradient-to-br to-transparent", MODE_TINT[mode])} />
                 {/* Content wrapper, above the tint */}
                 <div className="relative z-10">
+                    {/* The mode switch starts where the settings strip below starts; a panel too narrow for it scrolls it sideways */}
+                    {modeTabs && <div className="flex overflow-x-auto px-1.5 pt-1.5">{modeTabs}</div>}
                     {/* Status line: chips for what is going on; the wrapper hides itself while the line renders nothing */}
                     {status && <div className="px-3 pt-2.5 empty:hidden">{status}</div>}
 
