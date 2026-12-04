@@ -1,10 +1,8 @@
 import type { Doc } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { leafRowOf } from "../../agent/agent-switch";
-import { walkPath } from "../../agent/branch-rows";
-import { isContextResetRow } from "../../agent/context-reset-shape";
 import { composeHandoff, composeTailHandoff, HandoffTooLargeError, jsonBytes } from "../../agent/handoff";
-import { collectHandoffSource, MAX_SEARCH_PAGES } from "../../agent/handoff-source";
+import { collectHandoffSource } from "../../agent/handoff-source";
 import { insertAgentSwitchRow, patchAgentSwitchRow, patchThread } from "../../agent/table-writes";
 import { HOST_HANDOFF_TAINT } from "../../agent/thread-summary-taint";
 import { mergeTaint } from "../../devices/lib/taint";
@@ -16,30 +14,15 @@ export const FORK_HANDOFF_MAX_BYTES = 6 * 1024;
 /** Pages of 100 rows the fallback reads of the copied history: 500 rows, more than a handoff of {@link FORK_HANDOFF_MAX_BYTES} can use. */
 export const FORK_FALLBACK_MAX_PAGES = 5;
 
-/** Whether the path ending at `leaf` holds a user or assistant message after its newest context reset, text or not (a divider and a reset are not messages). */
-const hasCopiedMessages = async (ctx: MutationCtx, threadId: Doc<"threads">["_id"], leaf: Doc<"messages">): Promise<boolean> => {
-    let cursor: Doc<"messages"> | null = leaf;
-
-    for (let page = 0; cursor && page < MAX_SEARCH_PAGES; page += 1) {
-        const { next, rows } = await walkPath(ctx, threadId, cursor, { limit: 100 });
-
-        for (const row of rows) {
-            if (isContextResetRow(row)) {
-                return false;
-            }
-
-            const role = (row.message as { role?: string } | undefined)?.role;
-
-            if (role === "user" || role === "assistant") {
-                return true;
-            }
-        }
-
-        cursor = next;
-    }
-
-    return false;
-};
+/**
+ * The most stored bytes the fallback reads of the copied history: 8 MiB, a quarter of the 32 MiB a transaction may read. Rows hold up to
+ * 2 MB, so five pages of 100 can read 1 GB; the pages are cut by this budget instead (the next starts at the row that ended the last, so
+ * none is skipped) and the scan stops once it is spent, with the earlier rows noted as left out. The walk overshoots the budget by a
+ * couple of rows at most (each read takes only the rows that cannot pass it at the 2 MB maximum), and the rest of the open report's
+ * mutation (the session, thread and device rows, the divider insert) is small, so about 12 MiB is the most the whole transaction reads;
+ * this scan is smaller than the fork-end walk's `FORK_READ_BYTES` (16 MiB) because a 6 KiB handoff needs far less than a copy does.
+ */
+export const FORK_FALLBACK_READ_BYTES = 8 * 1024 * 1024;
 
 /**
  * A fork whose agent could not fork its session (`fork_unsupported`, `fork_failed`) opened a FRESH session: it holds none of the copied
@@ -71,13 +54,16 @@ const markForkFellBack = async (ctx: MutationCtx, session: Doc<"acpSessions">): 
         return false;
     }
 
-    // Bounded: this runs inside the open report's mutation, and a path of images and files has no text to reach the summary's limit, so an
-    // unbounded walk of a media-heavy chat would meet the transaction's read limit and roll back the report with the handoff.
-    const source = await collectHandoffSource(ctx, thread._id, leaf, { maxPages: FORK_FALLBACK_MAX_PAGES });
+    // Bounded by pages AND stored bytes: this runs inside the open report's mutation, and a path of images, files or very large messages has
+    // no text to reach the summary's limit, so an unbounded walk would meet the transaction's read limit and roll back the report with the handoff.
+    const source = await collectHandoffSource(ctx, thread._id, leaf, {
+        maxPages: FORK_FALLBACK_MAX_PAGES,
+        meter: { limit: FORK_FALLBACK_READ_BYTES, used: 0 },
+    });
 
     // No text to summarise is no history only when there is no message either: a copied history of images and files alone still left the
     // agent without it, and the chat still says so with a note that earlier content is not included. Rows left unread are history too.
-    if (source.turns.length === 0 && !source.omittedEarlier && !(await hasCopiedMessages(ctx, thread._id, leaf))) {
+    if (source.turns.length === 0 && !source.omittedEarlier && !source.sawMessage) {
         return false;
     }
 

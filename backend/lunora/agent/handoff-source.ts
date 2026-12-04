@@ -11,7 +11,7 @@ import type { QueryCtx } from "../_generated/server";
 import { agentKeyOf, agentSwitchOf } from "./agent-switch-logic";
 import type { AgentSwitchPart } from "./agent-switch-validators";
 import { FILE_TOKEN_ESTIMATE_CHARS, IMAGE_TOKEN_ESTIMATE_CHARS } from "../chat/lib/auto-continue";
-import { walkPath } from "./branch-rows";
+import { type ByteMeter, walkPath } from "./branch-rows";
 import { isContextResetRow } from "./context-reset-shape";
 import { HANDOFF_BUDGET_TOKENS, HANDOFF_SUMMARY_INPUT_TOKENS, type HandoffTurn } from "./handoff";
 import { extractText } from "./shared";
@@ -71,6 +71,8 @@ export interface HandoffSource {
     authorIds: string[];
     /** Rows older than the ones read exist, so the summary does not cover the whole thread. */
     omittedEarlier: boolean;
+    /** A user or assistant message (text or not) sits on the rows read, after the newest context reset. */
+    sawMessage: boolean;
     /** Newest first. */
     turns: HandoffTurn[];
 }
@@ -79,12 +81,14 @@ export interface HandoffSource {
  * The turns from the path ending at `leaf` upward, newest first, until `stopAtId` (exclusive), the top of the
  * path, or as much as the tail and the summary's input can use. The text limit does not bound a path of rows with no text (images,
  * files), so a caller that reads inside a mutation passes `maxPages`: the walk stops after that many pages of rows and says it left earlier ones out.
+ * Rows weigh up to 2 MB, so a page count does not bound the bytes: a `meter` does. Its pages end when the stored bytes read pass its limit,
+ * the next page starts at the row that ended the last (none skipped), and once it is spent the walk stops and says it left earlier rows out.
  */
 export const collectHandoffSource = async (
     context: Reader,
     threadId: Id<"threads">,
     leaf: Row,
-    options: { maxPages?: number; stopAtId?: string } = {},
+    options: { maxPages?: number; meter?: ByteMeter; stopAtId?: string } = {},
 ): Promise<HandoffSource> => {
     const limit = (HANDOFF_BUDGET_TOKENS + HANDOFF_SUMMARY_INPUT_TOKENS) * CHARACTERS_PER_TOKEN;
     const turns: HandoffTurn[] = [];
@@ -96,17 +100,30 @@ export const collectHandoffSource = async (
     // person cleared reaches another agent or a computer. Stopping there is not leaving turns out.
     let reachedReset = false;
     let pages = 0;
+    let sawMessage = false;
+    const { meter } = options;
 
-    while (cursor && cursor._id !== options.stopAtId && characters < limit && !reachedReset && pages < (options.maxPages ?? Infinity)) {
+    while (
+        cursor &&
+        cursor._id !== options.stopAtId &&
+        characters < limit &&
+        !reachedReset &&
+        pages < (options.maxPages ?? Infinity) &&
+        (meter === undefined || meter.used < meter.limit)
+    ) {
         pages += 1;
 
-        const { next, rows } = await walkPath(context, threadId, cursor, { limit: PAGE_ROWS, stopAtId: options.stopAtId });
+        const { next, rows } = await walkPath(context, threadId, cursor, { limit: PAGE_ROWS, meter, stopAtId: options.stopAtId });
 
         for (const [index, row] of rows.entries()) {
             if (isContextResetRow(row)) {
                 reachedReset = true;
                 break;
             }
+
+            const role = (row.message as { role?: string } | undefined)?.role;
+
+            sawMessage ||= role === "user" || role === "assistant";
 
             const turn = turnOfRow(row);
 
@@ -133,6 +150,7 @@ export const collectHandoffSource = async (
     return {
         authorIds: [...authorIds],
         omittedEarlier: !reachedReset && (cutShort || (cursor !== null && cursor._id !== options.stopAtId)),
+        sawMessage,
         turns: joinSameRole(turns),
     };
 };
