@@ -2029,6 +2029,10 @@ export const schema = defineSchema({
 
     messages: defineTable({
         agentName: v.optional(v.string()),
+        // On a row made by a fork (`agent/messages.ts#cloneMessageBatch`): the id of the source row it copies. A batch skips a source row
+        // whose id is already here, so a copy resumed or split across mutations never doubles or drops a row, even when imported replies
+        // share one (order, stepOrder). Server-only; unset on every other row.
+        copiedFromMessageId: v.optional(v.string()),
         // Display time in ms (an imported message keeps its source time). Never an ordering
         // key: rows are ordered by (order, stepOrder). Unset on rows from before this column.
         createdAt: v.optional(v.number()),
