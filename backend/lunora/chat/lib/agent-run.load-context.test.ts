@@ -25,12 +25,16 @@ const deferred = <T>() => {
 const NOTES = { instructions: [] as { content: string; description: string; id: string; title: string }[], text: "Project notes" as string | null };
 
 const makeCtx = (
-    prefs: Promise<{ memoryEnabled: boolean; timezone?: string }>,
+    prefs: Promise<{ learnedSkillsEnabled?: boolean; memoryEnabled: boolean; timezone?: string }>,
     settings: Promise<{ projectId?: string } | null>,
     project = NOTES,
     cachedMemories?: unknown[],
     /** What the chat check answers: `null` for a chat that is the owner's alone, a reason otherwise, an error for a failed read. */
     memoryChat: Error | string | null = null,
+    /** What the learned procedures read answers: rows, or an error for a failed read. */
+    procedureRows: Error | { _id: string; title: string; whenToUse: string }[] = [],
+    /** The bot the thread runs as, when it has one. */
+    botId?: string,
 ) => {
     const runQuery = vi.fn(async (reference: unknown) => {
         switch (reference) {
@@ -39,6 +43,9 @@ const makeCtx = (
             }
             case internal.auth.functions.getUserPreferencesQuery: {
                 return await prefs;
+            }
+            case internal.bots.functions.getBotForRun: {
+                return botId ? { instructions: "Be kind.", name: "Helper" } : null;
             }
             case internal.chat.functions.getThreadSettings: {
                 return await settings;
@@ -56,6 +63,13 @@ const makeCtx = (
             }
             case internal.projects.functions.getProjectContextForRun: {
                 return project;
+            }
+            case internal.skills.learned_run.listRunProcedures: {
+                if (procedureRows instanceof Error) {
+                    throw procedureRows;
+                }
+
+                return procedureRows;
             }
             case internal.sub_agents.role_settings.getRoleCatalogForRun: {
                 return null;
@@ -283,7 +297,113 @@ describe(loadRunContext, () => {
     });
 });
 
+describe("learned procedures", () => {
+    const rows = [{ _id: "p1", title: "Release the app", whenToUse: "when asked to ship" }];
+    const on = Promise.resolve({ learnedSkillsEnabled: true, memoryEnabled: true });
+    const listing = { ...args, procedures: true };
+    const listed = (ctxMock: ReturnType<typeof makeCtx>) =>
+        ctxMock.runQuery.mock.calls.filter(([reference]) => reference === internal.skills.learned_run.listRunProcedures);
+
+    it("lists them in the owner's own chat with both opt-ins on, with the block, the scopes and the taint", async () => {
+        const made = makeCtx(
+            on,
+            Promise.resolve({ botId: "bot-1", projectId: "project-1" } as never),
+            { instructions: [], text: null },
+            undefined,
+            null,
+            rows,
+            "bot-1",
+        );
+
+        // No prompt text: nothing but the procedures can taint the run.
+        const result = await loadRunContext(made.ctx, { ...listing, promptText: undefined });
+
+        expect(result.procedures).toStrictEqual(rows);
+        expect(result.proceduresBlock).toContain("- Release the app (id: p1): when asked to ship");
+        // The bot's own, the project's own and the user's own, each a whole pair.
+        expect(result.procedureScopes).toStrictEqual([
+            { botId: "bot-1", projectId: null },
+            { botId: null, projectId: "project-1" },
+            { botId: null, projectId: null },
+        ]);
+        expect((listed(made)[0] as unknown[])[1]).toStrictEqual({ scopes: result.procedureScopes, userId: "u1" });
+        expect(result.untrustedContext).toBe(true);
+        expect(result.systemContext).toContain("learned-procedures");
+    });
+
+    it("lists none, and reads none, when the run does not ask", async () => {
+        const made = makeCtx(on, Promise.resolve(null), NOTES, undefined, null, rows);
+
+        const result = await loadRunContext(made.ctx, args);
+
+        expect(result.procedures).toStrictEqual([]);
+        expect(result.proceduresBlock).toBeUndefined();
+        expect(listed(made)).toHaveLength(0);
+        expect(result.systemContext).not.toContain("learned-procedures");
+    });
+
+    it.each([
+        ["learned procedures are off", { learnedSkillsEnabled: false, memoryEnabled: true }],
+        ["memory is off", { learnedSkillsEnabled: true, memoryEnabled: false }],
+        ["learned procedures are not set", { memoryEnabled: true }],
+    ])("lists none when %s", async (_name, prefs) => {
+        const made = makeCtx(Promise.resolve(prefs), Promise.resolve(null), NOTES, undefined, null, rows);
+
+        const result = await loadRunContext(made.ctx, { ...listing, promptText: undefined });
+
+        expect(result.procedures).toStrictEqual([]);
+        expect(listed(made)).toHaveLength(0);
+        expect(result.untrustedContext).toBe(false);
+    });
+
+    it.each([
+        ["shared", "shared"],
+        ["a sub-agent's", "background_run"],
+        ["unreadable", new Error("shard unavailable")],
+    ])("lists none, and reads none, when the chat check says the chat is %s", async (_name, refusal) => {
+        // No prompt to search memory with: the chat is checked for this purpose, not inferred from retrieved memories.
+        const made = makeCtx(on, Promise.resolve(null), NOTES, undefined, refusal, rows);
+
+        const result = await loadRunContext(made.ctx, { ...listing, promptText: undefined });
+
+        expect(result.procedures).toStrictEqual([]);
+        expect(result.proceduresBlock).toBeUndefined();
+        expect(listed(made)).toHaveLength(0);
+        expect(result.untrustedContext).toBe(false);
+    });
+
+    it("asks the chat check once for memory and procedures together", async () => {
+        const made = makeCtx(on, Promise.resolve(null), NOTES, undefined, null, rows);
+
+        await loadRunContext(made.ctx, listing);
+
+        expect(made.runQuery.mock.calls.filter(([reference]) => reference === internal.chat.memory_chat.getMemoryChatRefusal)).toHaveLength(1);
+    });
+
+    it("lists none, and does not fail the run, when the read fails", async () => {
+        const made = makeCtx(on, Promise.resolve(null), NOTES, undefined, null, new Error("boom"));
+
+        const result = await loadRunContext(made.ctx, { ...listing, promptText: undefined });
+
+        expect(result.procedures).toStrictEqual([]);
+        expect(result.untrustedContext).toBe(false);
+    });
+
+    it("lists none when the user has none saved, and the run is not tainted for it", async () => {
+        const made = makeCtx(on, Promise.resolve(null), NOTES, undefined, null, []);
+
+        const result = await loadRunContext(made.ctx, { ...listing, promptText: undefined });
+
+        expect(result.proceduresBlock).toBeUndefined();
+        expect(result.untrustedContext).toBe(false);
+    });
+});
+
 describe(longestContextCharacters, () => {
+    it("counts the procedures block a run adds on top of the longer context", () => {
+        expect(longestContextCharacters({ contextParts: ["AB"], contextPartsWithoutInstructions: ["A"], proceduresBlock: "XYZ" })).toBe(2 + 3 + 2);
+    });
+
     it("counts the longer of the two kinds, so an Auto route fits whichever the run sends", () => {
         const longer = "PROJECT CONTEXT:\nBe brief.\n\nAlso this.";
 

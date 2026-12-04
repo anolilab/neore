@@ -8,6 +8,8 @@ import type { LanguageModel, Tool, ToolSet } from "ai";
 import { toolsLogger } from "../../lib/logger";
 import { INSTRUCTION_READ_TOOL } from "../../projects/rule-files";
 import { instructionReadTool } from "../tools/instruction-read";
+import { procedureReadTool } from "../tools/procedure-read";
+import { PROCEDURE_READ_TOOL } from "./person-tools";
 import {
     academicSearchTool,
     askUserTool,
@@ -484,6 +486,10 @@ const ALL_TOOLS: Record<ToolName, unknown> = {
 export const builtInToolNamed = (name: string): Tool | undefined => {
     if (name === INSTRUCTION_READ_TOOL) {
         return instructionReadTool([]) as Tool;
+    }
+
+    if (name === PROCEDURE_READ_TOOL) {
+        return procedureReadTool({} as never, { listed: [], scopes: [], threadId: "", userId: "" }) as Tool;
     }
 
     return Object.hasOwn(ALL_TOOLS, name) ? (ALL_TOOLS[name as ToolName] as Tool) : undefined;

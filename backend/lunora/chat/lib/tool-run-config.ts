@@ -77,6 +77,13 @@ export const vToolRunConfig = v.object({
     /** The organization the paused run was started from, which caps its continuation when its thread has no stored one. */
     organizationId: v.optional(v.string().max(MAX_LENGTH.id)),
     /**
+     * The scopes the paused run listed learned procedures from and offered `procedure_read` over: the continuation lists them anew in
+     * those scopes (both opt-ins and the chat checked again), never the scopes its thread is in by then. Absent: no such tool.
+     */
+    procedureScopes: v.optional(
+        v.array(v.object({ botId: v.union(v.string().max(MAX_LENGTH.id), v.null()), projectId: v.union(v.string().max(MAX_LENGTH.id), v.null()) })),
+    ),
+    /**
      * The project whose `auto` rule files the paused run listed and offered `instruction_read` over: the continuation reads
      * that project's files anew, with its access check, never the project the thread is in by then. Absent: no such tool.
      */

@@ -218,6 +218,14 @@ describe("a tool-approval continuation", () => {
         expect((recorded as unknown[] | undefined)?.[1]).toMatchObject({ config: { memory: CARRIED } });
     });
 
+    it("hands the next approval the scopes it listed learned procedures from, so a second pause still offers procedure_read", async () => {
+        const procedureScopes = [{ botId: null, projectId: null }];
+        const { runMutation } = await resume({ ...BASE_CONFIG, procedureScopes } as ToolRunConfig, [pausedAgain]);
+        const recorded = runMutation.mock.calls.find((call) => (call as unknown[])[0] === internal.chat.tool_permissions.recordPendingToolApprovals);
+
+        expect((recorded as unknown[] | undefined)?.[1]).toMatchObject({ config: { procedureScopes } });
+    });
+
     it("runs a sub-agent child headless and hands its next approval what is left of its budget; an interactive one neither", async () => {
         const recordedConfig = (runMutation: ReturnType<typeof vi.fn>) =>
             (runMutation.mock.calls.find((call) => (call as unknown[])[0] === internal.chat.tool_permissions.recordPendingToolApprovals) as unknown[])[1];

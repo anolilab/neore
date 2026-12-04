@@ -43,6 +43,8 @@ const MEMORY_TEXT = /Lisbon|Berlin|owns a cat/u;
 const MEMORY_SEARCH_TEXT = /Lisbon|where does/u;
 /** The past-chat words and the query that could repeat them. */
 const SEARCH_TEXT = /Lisbon|Alfama/u;
+/** The steps and the title a `procedure_read` result carries. */
+const PROCEDURE_TEXT = /Run the build|Release the app/u;
 
 const insertThread = (ctx: any, fields: Record<string, unknown> = {}) =>
     ctx.db.insert("threads", { model: "gpt-4o", status: "active", tags: ["chat"], title: "Today", userId: OWNER, ...fields });
@@ -323,6 +325,83 @@ describe("private-chat-only tool results at save time", () => {
             expect(callRow).toMatchObject([{ input: { query: "" } }]);
             expect(resultRow).toMatchObject([{ input: { query: "" }, output: { value: { hits: [], unavailable: "not_private" } } }]);
             expect(JSON.stringify([callRow, resultRow])).not.toMatch(SEARCH_TEXT);
+        } finally {
+            harness.close();
+        }
+    });
+    it("stores procedure_read's steps in a still-private chat, and its own refusal with the id only once the chat was shared", async () => {
+        const harness = lunoraTest(schema as never);
+
+        try {
+            const threadId = await setUp(harness);
+            const steps = { found: true, note: "notes", steps: "Run the build, then tag.", title: "Release the app" };
+            // A real row's id, as the run's list shows it.
+            const procedureId = (await harness.run(async (ctx: any) => {
+                const source = await insertThread(ctx, { title: "source" });
+
+                return String(
+                    await ctx.db.insert("learnedSkills", {
+                        createdAt: 1,
+                        lastUsedAt: 1,
+                        source: { at: 1, threadId: source },
+                        status: "active",
+                        steps: "Run the build, then tag.",
+                        title: "Release the app",
+                        updatedAt: 1,
+                        useCount: 0,
+                        userId: OWNER,
+                        version: 1,
+                        whenToUse: "when asked to ship",
+                    }),
+                );
+            })) as string;
+            const input = { procedure: procedureId };
+            const kept = await saveStep(
+                harness,
+                threadId,
+                { input, toolCallId: "call-read", toolName: "procedure_read", type: "tool-call" },
+                { ...resultPart("procedure_read", steps, "call-read"), input },
+            );
+
+            expect(kept[1]).toMatchObject([{ output: { value: steps } }]);
+
+            await harness.run(async (ctx: any) => await shareWithOther(ctx, threadId));
+
+            // By title: the owner's own words, stored empty. By id: kept, and the refusal holds no steps.
+            const [titleCall, titleResult] = await saveStep(
+                harness,
+                threadId,
+                { input: { procedure: "Release the app" }, toolCallId: "call-title", toolName: "procedure_read", type: "tool-call" },
+                { ...resultPart("procedure_read", steps, "call-title"), input: { procedure: "Release the app" } },
+            );
+
+            expect(titleCall).toMatchObject([{ input: { procedure: "" } }]);
+
+            // A title spelled like one token is still a title.
+            const [oneTokenCall] = await saveStep(
+                harness,
+                threadId,
+                { input: { procedure: "deploy-to-production" }, toolCallId: "call-token", toolName: "procedure_read", type: "tool-call" },
+                { ...resultPart("procedure_read", steps, "call-token"), input: { procedure: "deploy-to-production" } },
+            );
+
+            expect(oneTokenCall).toMatchObject([{ input: { procedure: "" } }]);
+            expect(titleResult).toMatchObject([
+                {
+                    input: { procedure: "" },
+                    output: { value: { found: false, note: "Procedures are not read in a chat other people can read.", refused: "not_private" } },
+                },
+            ]);
+
+            const [idCall, idResult] = await saveStep(
+                harness,
+                threadId,
+                { input, toolCallId: "call-id", toolName: "procedure_read", type: "tool-call" },
+                { ...resultPart("procedure_read", steps, "call-id"), input },
+            );
+
+            expect(idCall).toMatchObject([{ input: { procedure: procedureId } }]);
+            expect(JSON.stringify([titleCall, titleResult, idCall, idResult])).not.toMatch(PROCEDURE_TEXT);
         } finally {
             harness.close();
         }

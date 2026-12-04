@@ -12,7 +12,6 @@ import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { patchRow, withoutUndefined } from "../lib/patch";
 import { MAX_LENGTH } from "../lib/validators";
 import { readableProject } from "../projects/functions";
-import { INSTRUCTION_READ_TOOL } from "../projects/rule-files";
 import { canReadSkill, type SkillAccessSubject } from "../skills/access";
 import { SUB_AGENT_MAX_DEPTH } from "../sub-agents/logic";
 import { isTaskModelAllowed } from "../tasks/logic";
@@ -20,7 +19,7 @@ import { markBotOwnerDeleted } from "./owner";
 import type { BotToolSelection } from "./tool-selectors";
 import { readRunToolSelection, savedServerUrlsOf, subAgentParentOf } from "./run-tool-selection";
 import { type BotSkillSelection, normalizeSkillSelection, vSkillSelection, vSkillSelectionInput } from "./skill-selection";
-import { BOT_TOOL_SELECTOR_MAX_COUNT, BOT_TOOL_SELECTOR_MAX_LENGTH, normalizeBotToolSelection } from "./tool-selectors";
+import { BOT_TOOL_SELECTOR_MAX_COUNT, BOT_TOOL_SELECTOR_MAX_LENGTH, CONTEXT_TOOL_NAMES, normalizeBotToolSelection } from "./tool-selectors";
 
 const vPermissionMode = v.union(v.literal("supervised"), v.literal("auto"), v.literal("full"));
 
@@ -140,8 +139,8 @@ const storedToolSelection = (selection: BotToolSelection | null): BotToolSelecti
         return undefined;
     }
 
-    // `instruction_read` is not in the tool list (it exists only in a run with a project's `auto` files), but an exclusion may name it.
-    const normalized = normalizeBotToolSelection(selection, new Set([...listBuiltInTools().map((tool) => tool.name as string), INSTRUCTION_READ_TOOL]));
+    // `instruction_read` and `procedure_read` are not in the tool list (each exists only in a run that lists files or procedures), but an exclusion may name them.
+    const normalized = normalizeBotToolSelection(selection, new Set([...listBuiltInTools().map((tool) => tool.name as string), ...CONTEXT_TOOL_NAMES]));
 
     if ("error" in normalized) {
         throw new LunoraError("BAD_REQUEST", normalized.error);
