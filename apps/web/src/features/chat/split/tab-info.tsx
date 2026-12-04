@@ -11,7 +11,7 @@ import useAllThreadsData from "@/features/chat/core/hooks/use-all-threads-data";
 import { useThreadShard } from "@/features/chat/sharing/use-thread-shard";
 import { isThreadLocked } from "@/features/chat/thread-list/thread-lock";
 import type { ThreadStatus } from "@/features/chat/thread-list/thread-status-icon";
-import { useCRPC } from "@/lib/lunora/crpc";
+import { useCRPC, useLunoraAuth } from "@/lib/lunora/crpc";
 
 import { openThreadIds } from "./split-layout";
 import { forgetDeletedChats, useSplitLayoutStore } from "./split-layout-store";
@@ -46,7 +46,15 @@ export const useTabInfo = (): Record<string, TabInfo> => {
     const { lunora } = useAllThreadsData();
     const rows = new Map(lunora.map((row) => [String(row._id), row as ThreadFields]));
     const threads = ids.map((id, i) => rows.get(id) ?? read[i]);
-    const titles = ids.map((_id, i) => (isThreadLocked(threads[i]?.lockedAt) ? t`Locked chat` : (shown[i] ?? threads[i]?.title ?? t`Chat`)));
+    // The live sources first: the sidebar's row, then the chat's own read. What a pane once reported is the last resort, since a rename
+    // made elsewhere never reaches a pane that is no longer mounted.
+    const titles = ids.map((id, i) => {
+        if (isThreadLocked(threads[i]?.lockedAt)) {
+            return t`Locked chat`;
+        }
+
+        return rows.get(id)?.title ?? read[i]?.title ?? shown[i] ?? t`Chat`;
+    });
     const info: Record<string, TabInfo> = {};
 
     for (const [i, id] of ids.entries()) {
@@ -71,7 +79,8 @@ const TabThreadReader: FC<{ isRoute: boolean; threadId: string }> = ({ isRoute, 
         }
 
         if (data === null) {
-            // Gone (deleted elsewhere): the tab goes, as a pane's does. The chat in the address is the page's own and stays.
+            // Gone, or not the person's to read: a definite answer, since the readers mount only once the session and the list are in.
+            // The tab goes, as a pane's does. The chat in the address is the page's own and stays.
             if (!isRoute) {
                 void forgetDeletedChats([threadId]);
             }
@@ -85,10 +94,19 @@ const TabThreadReader: FC<{ isRoute: boolean; threadId: string }> = ({ isRoute, 
     return null;
 };
 
-/** One reader per open chat that the sidebar's data does not cover. At most `MAX_TABS` per pane are open, so this stays small. */
+/**
+ * One reader per open chat that the sidebar's data does not cover. Nothing reads before the session is in and the list has answered:
+ * until then every chat looks unlisted, and a read refused for want of a session must not close anyone's tab.
+ */
 export const TabThreadReaders: FC<{ routeThreadId?: string }> = ({ routeThreadId }) => {
     const ids = useSplitLayoutStore(useShallow((state) => openThreadIds(state.layout)));
-    const { lunora } = useAllThreadsData();
+    const { isAuthenticated, isLoading } = useLunoraAuth();
+    const { isLoaded, lunora } = useAllThreadsData();
+
+    if (!isAuthenticated || isLoading || !isLoaded) {
+        return null;
+    }
+
     const listed = new Set(lunora.map((row) => String(row._id)));
 
     return ids.filter((id) => !listed.has(id)).map((id) => <TabThreadReader isRoute={id === routeThreadId} key={id} threadId={id} />);

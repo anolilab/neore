@@ -10,6 +10,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { ChatProvider, useChatThread } from "@/features/chat/core/context/chat-context";
+import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import ChatSiteHeader, { LockedChatSiteHeader } from "@/features/chat/header/chat-header";
 import { LockedChatGate } from "@/features/chat/lock/locked-chat-gate";
 import { useThreadShard } from "@/features/chat/sharing/use-thread-shard";
@@ -17,7 +18,7 @@ import ThreadSidebar, { LockedThreadSidebar } from "@/features/chat/sidebar/thre
 import Thread from "@/features/chat/thread/thread";
 import { useThreadPaneState } from "@/features/chat/thread/use-thread-pane-state";
 
-import { setSplitViewMounted } from "./composer-drafts";
+import { setSplitViewMounted, useParkedDraftStore } from "./composer-drafts";
 import { useIsDesktop } from "./desktop-layout";
 import { COMPOSER_INPUT, focusComposerWhenMounted, useComposerFocusRequest } from "./focus-composer";
 import { leaveSplitView, restoreLiveComposerFor, syncFocusedModel, watchPaneFocus } from "./pane-state";
@@ -105,6 +106,7 @@ const Pane: FC<PaneProps> = ({
     const { t } = useLingui();
     const headingId = useId();
     const setTitle = useSplitLayoutStore((state) => state.setTitle);
+    const clearTitle = useSplitLayoutStore((state) => state.clearTitle);
     const paneRef = useRef<HTMLElement>(null);
     // Set when the stub handed focus over: the composer is not there yet, so the focus follows once it is.
     const focusComposerRef = useRef(false);
@@ -114,6 +116,8 @@ const Pane: FC<PaneProps> = ({
     const { data: paneState, isError: paneReadFailed } = useThreadPaneState(threadId, { enabled: shardReady });
     const title = paneState?.title ?? t`Chat`;
     const panelId = `${headingId}-panel`;
+    // The tab's own name for the chat, so the pane and its tab agree and two panes never share a name.
+    const tabLabel = [info[threadId]?.title ?? title, info[threadId]?.suffix].filter(Boolean).join(" ");
     // The chat in the URL is the page's own: it is never closed from here, whatever a read says for a moment.
     // Only a read that answers null closes the pane; a failed read keeps it and says so.
     const isMissing = paneState === null && !isRouteThread;
@@ -121,6 +125,9 @@ const Pane: FC<PaneProps> = ({
     useEffect(() => {
         setTitle(threadId, title);
     }, [setTitle, threadId, title]);
+
+    // The title is a pane's own while it is mounted. Once the pane is gone (another tab is shown) a rename would never reach it.
+    useEffect(() => () => clearTitle(threadId), [clearTitle, threadId]);
 
     useEffect(() => {
         if (isMissing) {
@@ -161,7 +168,7 @@ const Pane: FC<PaneProps> = ({
 
     return (
         <section
-            aria-label={info[threadId]?.suffix ? `${title} ${info[threadId]?.suffix}` : title}
+            aria-label={tabLabel}
             className={cn(
                 "border-border bg-card flex h-full min-w-0 flex-col overflow-hidden rounded-[14px] border outline-2 -outline-offset-2",
                 isFocused ? "outline-ring/40" : "outline-transparent",
@@ -342,26 +349,62 @@ const ChatSplitView: FC<ChatSplitViewProps> = ({ headerSlot = null, initialMessa
         }
     }, [dispatch, ready, routeThreadId]);
 
+    // The navigation last asked for and not yet settled. A second action before the first commits compares against it, not against the
+    // route that has not moved yet, so going from A to B and straight back to A ends on A.
+    const pendingRouteRef = useRef<string | undefined>(undefined);
+
     // A tab action. The address follows the focused pane's active chat, so when the focused chat is not the one the route names after
     // the action (a tab picked, the active one closed, a pane focused), the route moves to it. A close replaces the entry: going back
-    // must not reopen the tab that was just closed.
+    // must not reopen the tab that was just closed. (That leaves the entry the closed chat sat on and the one before it both naming
+    // the new chat when it was the previous stop; the browser gives no way to tell what the previous entry is, so going back instead
+    // is not done.)
     const runTabAction = useCallback(
         (action: SplitAction) => {
             dispatch(action);
 
             const after = focusedThreadIdOf(useSplitLayoutStore.getState().layout);
 
-            if (after !== undefined && after !== routeRef.current) {
+            if (after !== undefined && after !== (pendingRouteRef.current ?? routeRef.current)) {
+                pendingRouteRef.current = after;
                 void navigate({
                     params: { threadId: after },
                     replace: action.type === "close" || action.type === "closeTab",
                     search: {},
                     to: "/chat/$threadId",
+                }).finally(() => {
+                    if (pendingRouteRef.current === after) {
+                        pendingRouteRef.current = undefined;
+                    }
                 });
             }
         },
         [dispatch, navigate],
     );
+
+    // Which open tabs a full strip must not drop silently, for the layout's eviction: an unsent draft, a reply on its way, or
+    // something waiting on the person.
+    const parkedDrafts = useParkedDraftStore((state) => state.threadIds);
+    const hasLiveDraft = useChatUIStore((state) => state.composerText !== "" || state.composerAttachments.length > 0 || state.attachedReferences.length > 0);
+    const setBusyThreads = useSplitLayoutStore((state) => state.setBusyThreads);
+    const focusedForBusy = focusedThreadIdOf(layout);
+
+    useEffect(() => {
+        const busy: Record<string, string> = {};
+
+        for (const [id, info] of Object.entries(tabInfo)) {
+            if (
+                info.status === "running" ||
+                info.status === "approval" ||
+                info.status === "question" ||
+                parkedDrafts.has(id) ||
+                (hasLiveDraft && id === focusedForBusy)
+            ) {
+                busy[id] = info.title;
+            }
+        }
+
+        setBusyThreads(busy);
+    }, [focusedForBusy, hasLiveDraft, parkedDrafts, setBusyThreads, tabInfo]);
 
     const focusedThreadId = focusedThreadIdOf(layout);
     const shownIds = activeThreadIds(layout);

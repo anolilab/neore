@@ -22,13 +22,13 @@ vi.mock("@lingui/react/macro", () => {
 });
 
 const harness = vi.hoisted(() => {
-    return { listed: [] as Record<string, unknown>[], reads: {} as Record<string, unknown> };
+    return { auth: { isAuthenticated: true, isLoading: false }, listed: [] as Record<string, unknown>[], loaded: true, reads: {} as Record<string, unknown> };
 });
 
 vi.mock("@/features/chat/core/hooks/use-all-threads-data", () => {
     return {
         default: () => {
-            return { hasMore: false, lunora: harness.listed };
+            return { hasMore: false, isLoaded: harness.loaded, lunora: harness.listed };
         },
     };
 });
@@ -39,6 +39,7 @@ vi.mock("@/features/chat/sharing/use-thread-shard", () => {
 
 vi.mock("@/lib/lunora/crpc", () => {
     return {
+        useLunoraAuth: () => harness.auth,
         useCRPC: () => {
             return {
                 chat: {
@@ -55,6 +56,12 @@ vi.mock("@/lib/lunora/crpc", () => {
     };
 });
 
+/** Lets a read that would wrongly prune have answered. */
+const settle = (): Promise<void> =>
+    new Promise((resolve) => {
+        setTimeout(resolve, 30);
+    });
+
 const Wrapper: FC<{ children: ReactNode }> = ({ children }) => {
     const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
 
@@ -66,7 +73,9 @@ const open = (...ids: string[]) =>
 
 describe("tab info", () => {
     beforeEach(() => {
+        harness.auth = { isAuthenticated: true, isLoading: false };
         harness.listed = [];
+        harness.loaded = true;
         harness.reads = {};
     });
 
@@ -115,6 +124,67 @@ describe("tab info", () => {
 
         await waitFor(() => expect(useSplitLayoutStore.getState().tabThreads.c).toBeDefined());
         expect(result.current.c?.title).toBe("Locked chat");
+    });
+
+    it("shows a rename made in the sidebar over the title a pane reported before it unmounted", () => {
+        harness.listed = [{ _id: "a", title: "Old name" }];
+        open("a");
+        useSplitLayoutStore.getState().setTitle("a", "Old name");
+
+        const { result, rerender } = renderHook(() => useTabInfo(), { wrapper: Wrapper });
+
+        expect(result.current.a?.title).toBe("Old name");
+
+        harness.listed = [{ _id: "a", title: "New name" }];
+        rerender();
+
+        expect(result.current.a?.title).toBe("New name");
+    });
+
+    it("uses what a pane reported only for a chat nothing else knows", () => {
+        open("a");
+        useSplitLayoutStore.getState().setTitle("a", "From the pane");
+
+        const { result } = renderHook(() => useTabInfo(), { wrapper: Wrapper });
+
+        expect(result.current.a?.title).toBe("From the pane");
+
+        useSplitLayoutStore.getState().clearTitle("a");
+        const { result: after } = renderHook(() => useTabInfo(), { wrapper: Wrapper });
+
+        expect(after.current.a?.title).toBe("Chat");
+    });
+
+    it("tells two tabs apart by the resolved titles", () => {
+        harness.listed = [
+            { _id: "aaaa", title: "Same" },
+            { _id: "bbbb", title: "Same" },
+        ];
+        open("aaaa", "bbbb");
+
+        const { result } = renderHook(() => useTabInfo(), { wrapper: Wrapper });
+
+        expect(result.current.aaaa?.suffix).toBe("#aaaa");
+        expect(result.current.bbbb?.suffix).toBe("#bbbb");
+    });
+
+    it("prunes nothing on a cold load: no read before the session and the list are in", async () => {
+        harness.reads = {};
+        open("d", "e");
+        vi.spyOn(useSplitLayoutStore.persist, "hasHydrated").mockReturnValue(true);
+
+        harness.auth = { isAuthenticated: false, isLoading: true };
+        const { rerender } = render(<TabThreadReaders />, { wrapper: Wrapper });
+
+        await settle();
+        expect(useSplitLayoutStore.getState().layout.panes[0]?.tabs).toEqual(["d", "e"]);
+
+        harness.auth = { isAuthenticated: true, isLoading: false };
+        harness.loaded = false;
+        rerender(<TabThreadReaders />);
+
+        await settle();
+        expect(useSplitLayoutStore.getState().layout.panes[0]?.tabs).toEqual(["d", "e"]);
     });
 
     it("prunes a tab whose chat no longer exists, except the chat in the address", async () => {

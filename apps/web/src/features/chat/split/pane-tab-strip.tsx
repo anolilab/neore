@@ -5,7 +5,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import cn from "@neore/ui/utils/cn";
 import { CheckIcon, ChevronDownIcon, CrosshairIcon, PlusIcon, XIcon } from "lucide-react";
 import type { FC, KeyboardEvent, MouseEvent } from "react";
-import { useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 
 import TooltipIconButton from "@/features/chat/components/tooltip-icon-button";
 import ThreadStatusIcon from "@/features/chat/thread-list/thread-status-icon";
@@ -96,6 +96,9 @@ const Tab: FC<TabProps> = ({ canClose, id, info, isActive, isFocused, onActivate
                 {info.status !== undefined && (
                     <span className="flex shrink-0 items-center" id={`${id}-status`}>
                         <ThreadStatusIcon status={info.status} threadId={threadId} />
+                        {/* The icon of a chat that needs the person is silent; the sidebar prints the same words beside it. */}
+                        {info.status === "approval" && <span className="sr-only">{t`Waiting for your approval`}</span>}
+                        {info.status === "question" && <span className="sr-only">{t`Waiting for your answer`}</span>}
                     </span>
                 )}
                 {hasDraft && <span aria-hidden="true" className="border-muted-foreground size-2 shrink-0 rounded-full border-[1.5px] border-dashed" />}
@@ -164,6 +167,24 @@ const PaneTabStrip: FC<PaneTabStripProps> = ({
     const listRef = useRef<HTMLDivElement>(null);
     const title = info[pane.tabs[pane.active] as string]?.title ?? t`Chat`;
 
+    // Closing a tab with the keyboard or its button must not drop focus to the page: it goes to the tab that took its place (the next,
+    // or the previous when it was the last). With none left the pane closes, and the view moves focus to a surviving pane.
+    const focusAfterCloseRef = useRef<string | undefined>(undefined);
+    const closeTab = (index: number) => {
+        focusAfterCloseRef.current = pane.tabs[index + 1] ?? pane.tabs[index - 1];
+        onCloseTab(index);
+    };
+
+    useEffect(() => {
+        const next = focusAfterCloseRef.current;
+
+        focusAfterCloseRef.current = undefined;
+
+        if (next !== undefined) {
+            listRef.current?.querySelector<HTMLElement>(`[data-tab-thread-id="${CSS.escape(next)}"]`)?.focus();
+        }
+    }, [pane.tabs]);
+
     // Arrow keys move focus between tabs (activating one would mount its chat), Delete closes the focused one.
     const onTabKeyDown = (event: KeyboardEvent<HTMLElement>) => {
         const tabs = [...(listRef.current?.querySelectorAll<HTMLElement>('[role="tab"]') ?? [])];
@@ -173,7 +194,7 @@ const PaneTabStrip: FC<PaneTabStripProps> = ({
 
         if (event.key === "Delete") {
             event.preventDefault();
-            onCloseTab(at);
+            closeTab(at);
         } else if (next !== undefined) {
             event.preventDefault();
             tabs[(next + tabs.length) % tabs.length]?.focus();
@@ -199,7 +220,7 @@ const PaneTabStrip: FC<PaneTabStripProps> = ({
                         isFocused={isFocused}
                         key={threadId}
                         onActivate={() => onActivateTab(index)}
-                        onClose={() => onCloseTab(index)}
+                        onClose={() => closeTab(index)}
                         onKeyDown={onTabKeyDown}
                         panelId={panelId}
                         threadId={threadId}

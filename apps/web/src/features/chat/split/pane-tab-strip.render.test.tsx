@@ -6,6 +6,7 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import type { FC } from "react";
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import PaneTabStrip from "./pane-tab-strip";
@@ -150,6 +151,61 @@ describe(PaneTabStrip, () => {
         await userEvent.setup().click(screen.getByRole("button", { name: "New chat: opens the new-chat view, and the chat becomes a tab once sent" }));
 
         expect(given.onNewChat).toHaveBeenCalledTimes(1);
+    });
+
+    it("moves focus to the tab that takes the closed one's place, or the previous when it was last", async () => {
+        const user = userEvent.setup();
+        const Stateful: FC = () => {
+            const [tabs, setTabs] = useState(["a", "b", "c"]);
+
+            return (
+                <PaneTabStrip
+                    canClosePane
+                    info={INFO}
+                    isFocused
+                    onActivateTab={vi.fn()}
+                    onClosePane={vi.fn()}
+                    onCloseTab={(index) => setTabs((current) => current.filter((_, i) => i !== index))}
+                    onFocusComposer={vi.fn()}
+                    onNewChat={vi.fn()}
+                    pane={{ active: 0, tabs }}
+                    paneKey="p"
+                    panelId="panel"
+                />
+            );
+        };
+
+        render(<Stateful />);
+        screen.getByRole("tab", { name: "Plan the launch" }).focus();
+
+        await user.keyboard("{Delete}");
+        expect(document.activeElement).toBe(screen.getByRole("tab", { name: FLAKY }));
+
+        screen.getByRole("tab", { name: "Weekly update #cccc" }).focus();
+        await user.keyboard("{Delete}");
+        expect(document.activeElement).toBe(screen.getByRole("tab", { name: FLAKY }));
+    });
+
+    it("says in words that a chat is waiting for approval or an answer", () => {
+        const given = handlers();
+
+        render(
+            <PaneTabStrip
+                canClosePane
+                info={{ a: { status: "approval", title: "One" }, b: { status: "question", title: "Two" } }}
+                isFocused
+                pane={{ active: 0, tabs: ["a", "b"] }}
+                paneKey="p"
+                panelId="panel"
+                {...given}
+            />,
+        );
+
+        const described = (name: string): string | null | undefined =>
+            document.querySelector(`[id="${CSS.escape(screen.getByRole("tab", { name }).getAttribute("aria-describedby") ?? "")}"]`)?.textContent;
+
+        expect(described("One")).toBe("Waiting for your approval");
+        expect(described("Two")).toBe("Waiting for your answer");
     });
 
     it("names every close button, and offers none on the only tab of the only pane", () => {

@@ -168,6 +168,33 @@ describe("show", () => {
     });
 });
 
+describe("eviction at the cap", () => {
+    const full = (): SplitLayout => {
+        let layout = initialSplitLayout();
+
+        for (let i = 0; i < MAX_TABS; i += 1) {
+            layout = splitLayoutReducer(layout, { threadId: `t${i}`, type: "open" });
+        }
+
+        return layout;
+    };
+
+    it("drops the oldest inactive tab that is not busy", () => {
+        const layout = splitLayoutReducer(full(), { isBusy: (id) => id === "t0" || id === "t1", threadId: "new", type: "show" });
+
+        expect(layout.panes[0]?.tabs).not.toContain("t2");
+        expect(layout.panes[0]?.tabs).toContain("t0");
+        expect(layout.panes[0]?.tabs).toContain("t1");
+    });
+
+    it("drops the oldest one when every inactive tab is busy", () => {
+        const layout = splitLayoutReducer(full(), { isBusy: () => true, threadId: "new", type: "show" });
+
+        expect(layout.panes[0]?.tabs).not.toContain("t0");
+        expect(layout.panes[0]?.tabs.at(-1)).toBe("new");
+    });
+});
+
 describe("activateTab", () => {
     it("shows the tab and focuses its pane", () => {
         const layout = splitLayoutReducer(

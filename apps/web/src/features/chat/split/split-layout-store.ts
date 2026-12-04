@@ -1,5 +1,8 @@
 "use client";
 
+import { i18n } from "@lingui/core";
+import { msg } from "@lingui/core/macro";
+import { toast } from "sonner";
 import { create } from "zustand";
 import type { StateStorage } from "zustand/middleware";
 import { createJSONStorage, persist } from "zustand/middleware";
@@ -12,15 +15,24 @@ import { activeThreadIds, findTab, initialSplitLayout, openThreadIds, parseSplit
 export type TabThread = { awaitingInput?: "approval" | "question"; lockedAt?: number; status?: string; title?: string };
 
 type SplitLayoutState = {
+    /** The open chats a tab must not lose silently (an unsent draft, a reply on its way, something waiting on the person), with the title their tab shows. */
+    busyThreads: Readonly<Record<string, string>>;
+    /** Forgets the title a pane reported. */
+    clearTitle: (threadId: string) => void;
     dispatch: (action: SplitAction) => void;
     layout: SplitLayout;
     /** Each pane's header title, reported by the pane once its chat has loaded. Not saved: a reload reads them again. */
+    setBusyThreads: (busy: Readonly<Record<string, string>>) => void;
     setTabThread: (threadId: string, thread: TabThread) => void;
     setTitle: (threadId: string, title: string) => void;
     /** What a tab shows of a chat the sidebar does not list, read once for the tab. Not saved. */
     tabThreads: Record<string, TabThread>;
+    /** A pane's title for its chat while the pane is mounted; cleared when it unmounts, so a rename is read from the live sources. */
     titles: Record<string, string>;
 };
+
+/** Chats a full tab strip had to close while they were busy: their parked state stays until the chat is opened or forgotten. */
+export const evictedBusyThreads = new Set<string>();
 
 /**
  * Whether the saved layout has been read in this page. Until it has, the store holds an empty layout, and a write would replace the
@@ -62,14 +74,50 @@ export const useSplitLayoutStore = create<SplitLayoutState>()(
     persist(
         (set, get) => {
             return {
-                dispatch: (action) => {
-                    const next = splitLayoutReducer(get().layout, action);
+                busyThreads: {},
+                clearTitle: (threadId) => {
+                    if (get().titles[threadId] === undefined) {
+                        return;
+                    }
 
-                    if (next !== get().layout) {
-                        set({ layout: next });
+                    const kept = Object.entries(get().titles).filter(([id]) => id !== threadId);
+
+                    set({ titles: Object.fromEntries(kept) });
+                },
+                dispatch: (action) => {
+                    const before = get().layout;
+                    const isOpening = action.type === "open" || action.type === "show";
+                    const next = splitLayoutReducer(before, isOpening ? { ...action, isBusy: (id) => get().busyThreads[id] !== undefined } : action);
+
+                    if (next === before) {
+                        return;
+                    }
+
+                    set({ layout: next });
+
+                    if (isOpening) {
+                        // A tab that left to make room while busy says so: nothing else tells the person it is gone.
+                        const after = new Set(openThreadIds(next));
+
+                        for (const id of openThreadIds(before)) {
+                            const title = get().busyThreads[id];
+
+                            if (!after.has(id) && title !== undefined) {
+                                evictedBusyThreads.add(id);
+                                toast.info(i18n._(msg`Closed the tab "${title}" to make room. Open it again from the sidebar.`));
+                            }
+                        }
                     }
                 },
                 layout: initialSplitLayout(),
+                setBusyThreads: (busy) => {
+                    const current = get().busyThreads;
+                    const keys = Object.keys(busy);
+
+                    if (keys.length !== Object.keys(current).length || keys.some((id) => current[id] !== busy[id])) {
+                        set({ busyThreads: busy });
+                    }
+                },
                 setTabThread: (threadId, thread) => {
                     set({ tabThreads: { ...get().tabThreads, [threadId]: thread } });
                 },

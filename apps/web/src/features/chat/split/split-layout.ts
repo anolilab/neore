@@ -26,9 +26,9 @@ export type SplitLayout = {
 };
 
 export type SplitAction =
-    | { threadId: string; type: "open" }
+    | { isBusy?: (threadId: string) => boolean; threadId: string; type: "open" }
     | { after?: string; threadId: string; type: "openBeside" }
-    | { threadId: string; type: "show" }
+    | { isBusy?: (threadId: string) => boolean; threadId: string; type: "show" }
     | { index: number; type: "focus" }
     | { index: number; type: "close" }
     | { pane: number; tab: number; type: "activateTab" }
@@ -135,9 +135,10 @@ const activateTab = (layout: SplitLayout, paneIndex: number, tabIndex: number): 
 
 /**
  * Adds the chat as a new tab of the focused pane and shows it; a chat open in any pane is focused there instead (its tab becomes the
- * pane's active one). A pane at `MAX_TABS` drops its oldest inactive tab first, so this never refuses.
+ * pane's active one). A pane at `MAX_TABS` drops its oldest inactive tab first, so this never refuses: one that is not busy (no
+ * unsent draft, no reply on its way, nothing waiting on the person) when there is one, the oldest otherwise.
  */
-const openTab = (layout: SplitLayout, threadId: string): SplitLayout => {
+const openTab = (layout: SplitLayout, threadId: string, isBusy: (id: string) => boolean = () => false): SplitLayout => {
     const existing = findTab(layout, threadId);
 
     if (existing !== undefined) {
@@ -153,7 +154,9 @@ const openTab = (layout: SplitLayout, threadId: string): SplitLayout => {
     let { tabs } = pane;
 
     if (tabs.length >= MAX_TABS) {
-        const evicted = tabs.findIndex((_, i) => i !== pane.active);
+        const inactive = (i: number): boolean => i !== pane.active;
+        const idle = tabs.findIndex((id, i) => inactive(i) && !isBusy(id));
+        const evicted = idle === -1 ? tabs.findIndex((_, i) => inactive(i)) : idle;
 
         tabs = tabs.filter((_, i) => i !== evicted);
     }
@@ -334,7 +337,7 @@ export const splitLayoutReducer = (layout: SplitLayout, action: SplitAction): Sp
         // A route change and an explicit open do the same: the chat joins the focused pane as a tab, or the tab that holds it is focused.
         case "open":
         case "show": {
-            return openTab(layout, action.threadId);
+            return openTab(layout, action.threadId, action.isBusy);
         }
         case "openBeside": {
             return openBeside(layout, action.threadId, action.after);

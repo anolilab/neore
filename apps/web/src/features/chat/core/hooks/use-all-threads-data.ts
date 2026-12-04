@@ -25,6 +25,8 @@ const useAllThreadsData = (enabled: boolean = true) => {
     return {
         /** More threads exist than this first page holds; a view that filters the page says it is cut. */
         hasMore: data?.threads.isDone === false,
+        /** The list has answered at least once: before that, an empty list means nothing. */
+        isLoaded: data !== undefined,
         lunora: data?.threads.page ?? [],
     };
 };

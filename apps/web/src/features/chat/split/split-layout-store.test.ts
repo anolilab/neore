@@ -4,6 +4,7 @@ import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 
 import { activeThreadIds } from "./split-layout";
 import {
+    evictedBusyThreads,
     forgetDeletedChats,
     hydrateSplitLayout,
     openThreadBesideFocusedPane,
@@ -13,6 +14,20 @@ import {
     survivingPaneAfterDelete,
     useSplitLayoutStore,
 } from "./split-layout-store";
+
+const toastInfo = vi.hoisted(() => vi.fn());
+
+vi.mock("@lingui/core/macro", () => {
+    return { msg: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values) };
+});
+
+vi.mock("@lingui/core", () => {
+    return { i18n: { _: (message: string) => message } };
+});
+
+vi.mock("sonner", () => {
+    return { toast: { info: toastInfo } };
+});
 
 const layoutOf = (panes: string[]) => {
     return {
@@ -173,6 +188,40 @@ describe("a click a later one has overtaken", () => {
 
         expect(result).toBe("superseded");
         expect(activeThreadIds(useSplitLayoutStore.getState().layout)).toEqual(["a"]);
+    });
+});
+
+describe("a busy tab dropped at the cap", () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+        toastInfo.mockClear();
+    });
+
+    const fill = (): void => {
+        const tabs = Array.from({ length: 12 }, (_, i) => `t${i}`);
+
+        useSplitLayoutStore.setState({ layout: { focus: 0, panes: [{ active: 11, tabs }], sizes: {} } });
+    };
+
+    it("says which chat left and keeps its parked state when every inactive tab is busy", () => {
+        fill();
+        useSplitLayoutStore.setState({ busyThreads: Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`t${i}`, `Chat ${i}`])) });
+
+        useSplitLayoutStore.getState().dispatch({ threadId: "new", type: "show" });
+
+        expect(toastInfo).toHaveBeenCalledTimes(1);
+        expect(String(toastInfo.mock.calls[0]?.[0])).toContain("Chat 0");
+        expect(evictedBusyThreads.has("t0")).toBe(true);
+    });
+
+    it("stays quiet when an idle tab made the room", () => {
+        fill();
+        useSplitLayoutStore.setState({ busyThreads: { t0: "Chat 0" } });
+
+        useSplitLayoutStore.getState().dispatch({ threadId: "new", type: "show" });
+
+        expect(toastInfo).not.toHaveBeenCalled();
+        expect(useSplitLayoutStore.getState().layout.panes[0]?.tabs).toContain("t0");
     });
 });
 
