@@ -52,6 +52,10 @@ const answered = async (sessionId: string): Promise<ForkHold | ForkHoldReserved>
 
     return answer;
 };
+/** While set, the backend's record of a turn's start is not acknowledged until it is called: the turn-start post still in the air. */
+let ackStart: (() => void) | undefined;
+/** What the observer's `turnStartPosted` does for the next turn; a test sets it to hold the acknowledgement back. */
+let startPosted: ((turnId: string) => Promise<void>) | undefined;
 const asked: string[] = [];
 const logged: string[] = [];
 
@@ -80,7 +84,16 @@ const observer = (): SessionObserver => {
         tool: vi.fn(),
         turnEnded: vi.fn(),
         turnStarted: vi.fn(),
+        turnStartPosted: async (turnId) => await startPosted?.(turnId),
     };
+};
+
+/** What a fork's own guard asks (`AcpManager#sourceTakingTurn`) for the session: whether a fork of its agent session would be refused now. */
+const forkRefused = (id: string): boolean => {
+    const guard = manager as unknown as { sourceTakingTurn: (agentKey: string, source: string) => boolean };
+    const native = (manager as unknown as { sessions: Map<string, { agentKey: string; nativeSessionId: string }> }).sessions.get(id);
+
+    return guard.sourceTakingTurn(native?.agentKey ?? "", native?.nativeSessionId ?? "");
 };
 
 const start = async (): Promise<string> => {
@@ -93,12 +106,13 @@ const start = async (): Promise<string> => {
 };
 
 /** A manager whose hook-build deadline is `forkPrepareMs`, standing for the backend's 30 s lease; `now` is its clock. */
-const startWithDeadline = async (forkPrepareMs: number, now?: () => number): Promise<string> => {
+const startWithDeadline = async (forkPrepareMs: number, now?: () => number, forkTurnPostMs?: number): Promise<string> => {
     manager.killAll();
     manager = new AcpManager({
         appVersion: "9.9.9",
         cancelGraceMs: 400,
         forkPrepareMs,
+        ...(forkTurnPostMs !== undefined && { forkTurnPostMs }),
         ...(now !== undefined && { now }),
         observer: observer(),
         onChange: () => {},
@@ -129,6 +143,8 @@ beforeEach(() => {
     gate = undefined;
     questionGates = [];
     release = undefined;
+    ackStart = undefined;
+    startPosted = undefined;
     manager = new AcpManager({
         appVersion: "9.9.9",
         cancelGraceMs: 400,
@@ -231,7 +247,7 @@ describe("a prompt typed on this computer while a fork of its chat is being copi
             reserving = true;
         });
 
-        it("gives the reservation back once the prompt is in the agent, not before", async () => {
+        it("gives the reservation back once the backend has recorded the turn, with the prompt already in the agent", async () => {
             const id = await start();
 
             await expect(manager.sendLocal(id, "hello")).resolves.toMatchObject({ status: "started" });
@@ -323,6 +339,67 @@ describe("a prompt typed on this computer while a fork of its chat is being copi
                 }),
             ).resolves.toMatchObject({ status: "started" });
             await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
+        });
+
+        it("keeps the chat reserved against a fork until the backend has recorded the turn's start, though the prompt is in the agent and its turn is over", async () => {
+            const id = await start();
+
+            // The turn-start post is in the air until `ackStart` is called.
+            startPosted = async () =>
+                // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this package's `lib` has no `Promise.withResolvers`
+                await new Promise<void>((resolve) => {
+                    ackStart = resolve;
+                });
+
+            await expect(manager.sendLocal(id, "hello")).resolves.toMatchObject({ status: "started" });
+            // The scripted turn is short: it is over while the post is still not acknowledged, so the busy check alone would find the session idle.
+            await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
+
+            expect(forkRefused(id)).toBe(true);
+            expect(released).toEqual([]);
+
+            ackStart?.();
+            await expect.poll(() => released.length).toBe(1);
+            await expect.poll(() => forkRefused(id)).toBe(false);
+            expect(released).toEqual([{ sessionId: id, status: "idle" }]);
+        });
+
+        it("gives the reservation back after the bounded wait when the turn-start post never succeeds, and when it fails outright", async () => {
+            const id = await startWithDeadline(10_000, undefined, 500);
+
+            await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
+
+            // A post that is retried for ever: the desktop gives the reservation up after `forkTurnPostMs`, not never.
+            startPosted = async () => await new Promise<void>(() => {});
+            vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+
+            try {
+                const sent = manager.sendLocal(id, "hello");
+
+                await vi.advanceTimersByTimeAsync(0);
+                await sent;
+                await vi.advanceTimersByTimeAsync(499);
+                expect(forkRefused(id)).toBe(true);
+                expect(released).toEqual([]);
+
+                await vi.advanceTimersByTimeAsync(1);
+                expect(released).toHaveLength(1);
+            } finally {
+                vi.useRealTimers();
+            }
+
+            // Once the agent's own turn is over nothing holds the chat any more: the reservation did not outlive the bounded wait.
+            await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
+            expect(forkRefused(id)).toBe(false);
+
+            // A record that fails outright gives it back too.
+            startPosted = async () => {
+                throw new Error("the post failed");
+            };
+            await manager.sendLocal(id, "again");
+            await expect.poll(() => released.length).toBe(2);
+            await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
+            expect(forkRefused(id)).toBe(false);
         });
 
         it("gives it back when the session refuses the prompt", async () => {

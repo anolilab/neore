@@ -90,6 +90,8 @@ export type SendResult = { position: number; status: "queued" } | { status: "sta
 
 /** A prompt waiting behind a running turn. `turnId` is set when the backend queued it (`acp_send`). */
 interface QueuedPrompt {
+    /** Told which turn the prompt became once it runs, or `undefined` when it was dropped from the queue without running ({@link AgentSession.send}). */
+    onTurn?: (turnId: string | undefined) => void;
     prompt: string;
     turnId?: string;
 }
@@ -540,8 +542,13 @@ export class AgentSession {
         this.reportOptions();
     }
 
-    /** `turnId` is the id the backend gave the turn (`acp_send`): the turn keeps it, and the backend hears it was received. */
-    public send(prompt: string, turnId?: string): SendResult {
+    /**
+     * `turnId` is the id the backend gave the turn (`acp_send`): the turn keeps it, and the backend hears it was received.
+     * `onTurn` is told the id of the turn the prompt becomes, right after the turn's start was handed to the observer (at once when the session
+     * is idle, later when the prompt waited in the queue), or `undefined` when the queue dropped it without running it. It is called once at
+     * most, and never when `send` throws.
+     */
+    public send(prompt: string, turnId?: string, onTurn?: (turnId: string | undefined) => void): SendResult {
         if (this.status === "ended") {
             throw new Error("this session has ended");
         }
@@ -564,7 +571,7 @@ export class AgentSession {
 
         // Right after a cancelled turn the agent may still flush that turn's output: a prompt waits out the pause.
         if (this.status === "busy" || Date.now() < this.settleUntil) {
-            this.queue.push({ prompt, turnId });
+            this.queue.push({ onTurn, prompt, turnId });
 
             // Busy is set before the window is told, so a sleep lock that reads the status sees the queued turn at once.
             if (this.status !== "busy") {
@@ -577,7 +584,7 @@ export class AgentSession {
             return { position: this.queue.length, status: "queued" };
         }
 
-        this.run(prompt, turnId);
+        this.run(prompt, turnId, onTurn);
 
         return { status: "started" };
     }
@@ -954,6 +961,8 @@ export class AgentSession {
         this.queue.length = 0;
 
         for (const entry of dropped) {
+            entry.onTurn?.(undefined);
+
             if (entry.turnId === undefined) {
                 continue;
             }
@@ -964,7 +973,7 @@ export class AgentSession {
         }
     }
 
-    private run(prompt: string, turnId?: string): void {
+    private run(prompt: string, turnId?: string, onTurn?: (turnId: string | undefined) => void): void {
         const turn = new Turn(prompt, this.options.process.scrub, turnId);
 
         if (this.options.observer !== undefined && this.options.folderIsRemote !== true) {
@@ -977,6 +986,7 @@ export class AgentSession {
         this.cancelRequested = false;
         this.options.lifecycle?.turnStarted();
         this.observe((observer) => observer.turnStarted(this.id, turn.id, this.options.process.scrub(prompt)));
+        onTurn?.(turn.id);
         this.options.onChange();
         this.prompt(turn);
     }
@@ -1086,7 +1096,7 @@ export class AgentSession {
         if (next === undefined) {
             this.options.onChange();
         } else {
-            this.run(next.prompt, next.turnId);
+            this.run(next.prompt, next.turnId, next.onTurn);
         }
     }
 
