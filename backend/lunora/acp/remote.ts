@@ -15,7 +15,7 @@ import { internal } from "../_generated/internal";
 import type { ActionCtx, MutationCtx, QueryCtx } from "../_generated/server";
 import { internalAction, internalMutation, internalQuery } from "../_generated/server";
 import { agentSwitchOf } from "../agent/agent-switch-logic";
-import { resolveLeafRowBounded, walkPath } from "../agent/branch-rows";
+import { FORK_READ_BYTES, resolveLeafRowBounded, walkPath } from "../agent/branch-rows";
 import { forkEndByPaging } from "../agent/fork-end-paged";
 import { settledMessageIdByPaging } from "../agent/settled-scan-paged";
 import { isTeamMember } from "../auth/lib/team-helpers";
@@ -735,10 +735,15 @@ export const forkEndsPath = internalQuery
         const thread = await ctx.db.get("threads", args.threadId);
         // `leafRowOf` loads the whole message tree when the stored leaf was deleted, which a fork of a long chat of large rows cannot afford: the
         // bounded descent finds the same row and throws the typed too-long error past its step ceiling. A chat that never branched has no stored leaf.
+        // Every step of the descent runs in this one query, so they share a byte meter: `FORK_READ_BYTES` (16 MiB, the budget the fork-end walk
+        // keeps). The budget is checked between steps, so the descent reads at most that plus its last step (about six rows of up to 2 MB, 12 MB),
+        // about 28 MiB, under the 32 MiB a transaction may read. The tail walk below is not metered.
         let leaf: Doc<"messages"> | null = null;
 
         if (thread) {
-            leaf = thread.activeLeafMessageId ? await resolveLeafRowBounded(ctx, thread._id, thread.activeLeafMessageId) : await getMaxMessage(ctx, thread._id);
+            leaf = thread.activeLeafMessageId
+                ? await resolveLeafRowBounded(ctx, thread._id, thread.activeLeafMessageId, undefined, { limit: FORK_READ_BYTES, used: 0 })
+                : await getMaxMessage(ctx, thread._id);
         }
 
         if (!thread || !leaf) {

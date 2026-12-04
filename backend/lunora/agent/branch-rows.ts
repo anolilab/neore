@@ -319,19 +319,35 @@ const latestChildOf = async (context: Reader, threadId: Id<"threads">, parent: R
  * as `resolveActivePath` finds it. Either way a step is one read of the explicit children (at most `LATEST_CHILD_CANDIDATES`), one
  * `rowAfter` and one parent check, so sibling replies and inactive branches are never read, and at most `maxSteps` steps are taken;
  * a longer descent throws `pathTooLongError`.
+ *
+ * With a `meter` the whole descent is also bounded by the stored bytes it reads, across every step: the stored leaf row and each row a
+ * step reads are charged to it, and a descent that has spent it throws `pathTooLongError` instead of reading on. A caller that answers
+ * in ONE query cannot hand `resume` to a next read, and the step ceiling bounds the count of reads, not their bytes: rows reach 2 MB,
+ * so a chain of them passes a transaction's read limit long before 1000 steps. Without a `meter` only the step ceiling applies. The
+ * other readers of the leaf (switch, handoff, context reset) use their own resolver, which this does not touch.
  */
 export const resolveLeafRowBounded = async (
     context: Reader,
     threadId: Id<"threads">,
     storedLeafId: string,
     maxSteps: number = LEAF_DESCENT_MAX_STEPS,
+    meter?: ByteMeter,
 ): Promise<Row | null> => {
     // A stored leaf is descended from by the same bounded step as the walk from the top: `descendFrom` would read every sibling reply
     // under each row on the way down. A gone leaf starts from the top of the thread.
-    const found = await descendLeafMetered(context, threadId, await getThreadRow(context, threadId, storedLeafId), { maxSteps });
+    const from = await getThreadRow(context, threadId, storedLeafId);
 
-    // No meter, so the descent always ends at the leaf.
-    return "leaf" in found ? found.leaf : null;
+    charge(meter, from ? [from] : []);
+
+    const found = await descendLeafMetered(context, threadId, from, { maxSteps, meter });
+
+    // The budget is spent before the leaf was found: a single query cannot continue from `resume`, so the chat is too long for it.
+    if ("resume" in found) {
+        throw pathTooLongError();
+    }
+
+    // Without a meter the descent always ends at the leaf.
+    return found.leaf;
 };
 
 /** Where a metered descent ended: at the leaf, or at `resume`, the row the next read continues from, `steps` steps in. */
