@@ -105,7 +105,7 @@ export const FORK_CLAIM_TTL_MS = 10 * 60 * 1000;
 /**
  * How long a "clear" answer to a prompt typed on the computer keeps its source chat from being forked (`acp/lib/fork-reservation.ts`). The
  * desktop releases it as soon as the prompt is in the agent, which takes well under a second, so this is only the bound on a computer that
- * died between the answer and the release. 30 s is the computer's own claim lease on an `acp_*` call (`ACP_CLAIM_WINDOW_MS`): longer than any
+ * died between the answer and the release. 30 s is the computer's own claim lease on an `acp_*` call (`ACP_CLAIM_LEASE_MS`): longer than any
  * live hand-off (the question's own deadline is a few seconds), short enough that a dead computer holds up a fork for no more than half a minute.
  */
 export const FORK_RESERVATION_TTL_MS = 30_000;
