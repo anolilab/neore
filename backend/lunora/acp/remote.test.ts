@@ -3162,6 +3162,136 @@ describe("forkHostThread", () => {
                     expect(await sweep()).toBe(0);
                 });
 
+                describe("paging the sweep over many records", () => {
+                    const BATCH = 20;
+                    const LIVE_MS = 60 * 60 * 1000;
+                    const keyOf = (index: number) => `${ownerId}:thread:c${String(index).padStart(3, "0")}`;
+                    const sweep = async () => (await run(async (ctx) => await ctx.runMutation(remote.sweepAbandonedHostForks as never, {} as never))) as number;
+                    // `count` records of abandoned attempts; those at `live` indexes still hold their attempt's claim.
+                    const seed = async (count: number, live: (index: number) => boolean) => {
+                        await run(async (ctx) => {
+                            for (let index = 0; index < count; index += 1) {
+                                const claimedAt = 1000 + index;
+
+                                await ctx.db.insert("idempotencyClaims", {
+                                    claimedAt,
+                                    expiresAt: Date.now() + 10 * LIVE_MS,
+                                    key: `${keyOf(index)}:${claimedAt}`,
+                                    result: "orphan",
+                                    scope: "host-fork-child",
+                                    userId: ownerId,
+                                });
+
+                                if (live(index)) {
+                                    await ctx.db.insert("idempotencyClaims", {
+                                        claimedAt,
+                                        expiresAt: Date.now() + LIVE_MS,
+                                        key: keyOf(index),
+                                        scope: "host-fork",
+                                        userId: ownerId,
+                                    });
+                                }
+                            }
+                        });
+                    };
+
+                    it("reaches an orphan behind a full batch of live attempts, and again after the live ones lapse", async () => {
+                        vi.useFakeTimers({ toFake: ["Date"] });
+
+                        // The first batch is all live; the five after it are orphans.
+                        await seed(BATCH + 5, (index) => index < BATCH);
+
+                        // The live batch schedules nothing and does not end the walk: the next run reaches the orphans.
+                        expect(await sweep()).toBe(0);
+                        expect(await sweep()).toBe(5);
+
+                        // The walk wrapped: the live attempts lapse and the first batch is reached from the start.
+                        vi.setSystemTime(Date.now() + LIVE_MS + 1000);
+
+                        expect(await sweep()).toBe(BATCH);
+                        expect(await sweep()).toBe(5);
+                        expect(await sweep()).toBe(BATCH);
+                    });
+
+                    it("visits every record over the cycle, one page a run, and wraps", async () => {
+                        vi.useFakeTimers({ toFake: ["Date"] });
+
+                        // One orphan per page (and one on the last, short page), the rest live.
+                        const orphans = new Set([3, 22, 44]);
+
+                        await seed(45, (index) => !orphans.has(index));
+
+                        expect(await sweep()).toBe(1);
+                        expect(await sweep()).toBe(1);
+                        expect(await sweep()).toBe(1);
+                        // Past the last record the cursor is gone, so the next run starts again from the first.
+                        expect(await rows("idempotencyClaims", { scope: "host-fork-sweep" })).toHaveLength(0);
+                        expect(await sweep()).toBe(1);
+                        expect(await rows("idempotencyClaims", { scope: "host-fork-sweep" })).toHaveLength(1);
+                    });
+
+                    it("takes up exactly one page when the records fill it, with no empty run before the wrap", async () => {
+                        vi.useFakeTimers({ toFake: ["Date"] });
+
+                        await seed(BATCH, () => false);
+
+                        expect(await sweep()).toBe(BATCH);
+                        expect(await rows("idempotencyClaims", { scope: "host-fork-sweep" })).toHaveLength(0);
+                        expect(await sweep()).toBe(BATCH);
+                    });
+
+                    it("starts again from the first record when the cursor has expired", async () => {
+                        vi.useFakeTimers({ toFake: ["Date"] });
+
+                        await seed(BATCH + 5, (index) => index < BATCH);
+
+                        expect(await sweep()).toBe(0);
+
+                        // A week on the cursor is ignored and the walk begins at the first page again: still live there, so nothing is
+                        // scheduled (a walk that went on would reach the five orphans).
+                        vi.setSystemTime(Date.now() + 8 * 24 * 60 * 60 * 1000);
+
+                        const liveClaims = await rows("idempotencyClaims", { scope: "host-fork" });
+
+                        await run(async (ctx) => {
+                            for (const liveClaim of liveClaims) {
+                                await ctx.db.patch("idempotencyClaims", liveClaim._id, { expiresAt: Date.now() + LIVE_MS });
+                            }
+                        });
+
+                        expect(await sweep()).toBe(0);
+                        expect(await rows("idempotencyClaims", { scope: "host-fork-sweep" })).toHaveLength(1);
+                    });
+
+                    it("does not schedule the record of a finished fork", async () => {
+                        vi.useFakeTimers({ toFake: ["Date"] });
+
+                        const { threadId } = await started();
+
+                        await say(threadId, [["asked", "success", 0]]);
+
+                        const begun = (await run(
+                            async (ctx) => await ctx.runMutation(remote.beginHostFork, { clientId: "finished", threadId, userId: ownerId } as never),
+                        )) as { open: Record<string, unknown>; threadId: string };
+
+                        await run(
+                            async (ctx) =>
+                                await ctx.runMutation(remote.openHostFork, {
+                                    ...begun.open,
+                                    clientId: "finished",
+                                    forkOfThreadId: threadId,
+                                    threadId: begun.threadId,
+                                    userId: ownerId,
+                                } as never),
+                        );
+                        vi.setSystemTime(Date.now() + FORK_CLAIM_TTL_MS + 2000);
+
+                        // The open dropped the record in its own transaction, and its claim has lapsed: there is nothing to schedule.
+                        expect(await sweep()).toBe(0);
+                        expect(await rows("threads", { _id: begun.threadId })).toHaveLength(1);
+                    });
+                });
+
                 it("keeps the record through the claim purge on an idle shard until a later sweep cleans the chat up", async () => {
                     vi.useFakeTimers({ toFake: ["Date"] });
 

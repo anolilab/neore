@@ -898,17 +898,40 @@ export const reapAbandonedHostForkJob = internalAction
     .action(async ({ args, ctx }) => await reapAbandonedHostFork(ctx, args));
 
 /**
+ * The claim scope of where {@link sweepAbandonedHostForks} reads on from: one row (key `cursor`), its `result` the key of the last record
+ * a pass looked at. Dropped once a pass reaches the end of the records, so the next one starts again from the first; tagged with that
+ * record's user, so the account's erasure takes it.
+ */
+const FORK_SWEEP_SCOPE = "host-fork-sweep";
+
+const FORK_SWEEP_KEY = "cursor";
+
+/** A cursor not moved for this long is ignored (the purge then takes it), and the walk starts from the first record: harmless, only a restart. */
+const FORK_SWEEP_CURSOR_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
  * Housekeeping sweep (`shardSweeps()`): schedules the cleanup of the new chat of each fork attempt whose claim lapsed with no session (see
  * {@link judgeForkChild}), for a person who never forks that chat again. The jobs judge the record again; this only finds the records.
+ * A pass looks at {@link FORK_CHILD_BATCH} records, on from the key the last one stopped at ({@link FORK_SWEEP_SCOPE}), and a record whose
+ * attempt still holds its claim is passed over, not waited on, so live attempts never hide the lapsed ones behind them. The pass that
+ * reaches the last record drops the cursor, so the next starts from the first and a record that lapses later is still reached.
  */
 export const sweepAbandonedHostForks = internalMutation
     .input({})
     .output(v.number())
     .mutation(async ({ ctx }) => {
-        const records = await ctx.db
+        const { now } = ctx;
+        const cursor = await ctx.db
             .query("idempotencyClaims")
-            .withIndex("by_scope_key", (q) => q.eq("scope", FORK_CHILD_SCOPE))
-            .take(FORK_CHILD_BATCH);
+            .withIndex("by_scope_key", (q) => q.eq("scope", FORK_SWEEP_SCOPE).eq("key", FORK_SWEEP_KEY))
+            .first();
+        const after = cursor !== null && cursor.expiresAt > now ? cursor.result : undefined;
+        // One more than a pass looks at: whether it exists says that records are left past this pass's.
+        const found = await ctx.db
+            .query("idempotencyClaims")
+            .withIndex("by_scope_key", (q) => (after === undefined ? q.eq("scope", FORK_CHILD_SCOPE) : q.eq("scope", FORK_CHILD_SCOPE).gt("key", after)))
+            .take(FORK_CHILD_BATCH + 1);
+        const records = found.slice(0, FORK_CHILD_BATCH);
         let scheduled = 0;
 
         for (const record of records) {
@@ -928,6 +951,25 @@ export const sweepAbandonedHostForks = internalMutation
             );
             scheduled += 1;
         }
+
+        const last = records.at(-1);
+        const tag = records.findLast((record) => record.userId !== undefined)?.userId ?? cursor?.userId;
+
+        if (found.length <= FORK_CHILD_BATCH || last === undefined || tag === undefined) {
+            // The end of the records (or no user to tag a cursor with): the next pass starts from the first.
+            if (cursor !== null) {
+                await ctx.db.delete("idempotencyClaims", cursor._id);
+            }
+
+            return scheduled;
+        }
+
+        const fields = { claimedAt: now, expiresAt: now + FORK_SWEEP_CURSOR_TTL_MS, result: last.key, userId: tag };
+
+        // Patched in place, an expired one included, so the key never holds two rows.
+        await (cursor === null
+            ? ctx.db.insert("idempotencyClaims", { ...fields, key: FORK_SWEEP_KEY, scope: FORK_SWEEP_SCOPE })
+            : ctx.db.patch("idempotencyClaims", cursor._id, fields));
 
         return scheduled;
     });
