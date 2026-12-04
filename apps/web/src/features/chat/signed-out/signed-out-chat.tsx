@@ -244,7 +244,7 @@ export const SignedOutComposer: FC = () => {
                     value={text}
                 />
             </ComposerBase>
-            <ComposerDisclaimer />
+            <ComposerDisclaimer className="static" />
         </div>
     );
 };
@@ -304,7 +304,7 @@ const SignedOutChat: FC = () => {
                                 <div className="flex flex-1 flex-col items-center justify-center">
                                     <ThreadWelcome />
                                 </div>
-                                <div className="sticky bottom-0 mx-auto flex w-full flex-col items-center justify-end bg-inherit pb-7">
+                                <div className="sticky bottom-0 mx-auto flex w-full flex-col items-center justify-end bg-inherit pb-1">
                                     <SignedOutComposer />
                                 </div>
                             </div>

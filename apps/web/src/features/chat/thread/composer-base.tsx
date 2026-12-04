@@ -133,8 +133,8 @@ const ComposerBase = ({
                 <div aria-hidden="true" className={clsx("pointer-events-none absolute inset-0 bg-gradient-to-br to-transparent", MODE_TINT[mode])} />
                 {/* Content wrapper, above the tint */}
                 <div className="relative z-10">
-                    {/* The mode switch starts where the settings strip below starts */}
-                    {modeTabs && <div className="flex px-1.5 pt-1.5">{modeTabs}</div>}
+                    {/* The mode switch starts where the settings strip below starts; a panel too narrow for it scrolls it sideways */}
+                    {modeTabs && <div className="flex overflow-x-auto px-1.5 pt-1.5">{modeTabs}</div>}
                     {/* Status line: chips for what is going on; the wrapper hides itself while the line renders nothing */}
                     {status && <div className="px-3 pt-2.5 empty:hidden">{status}</div>}
 

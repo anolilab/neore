@@ -191,11 +191,19 @@ export const ComposerModeSwitcher: FC<{
     );
 };
 
-/** The line under the composer that AI answers can be wrong. It hangs below the box, so the layout leaves room for it (`pb-7`). */
-export const ComposerDisclaimer: FC = () => {
+/**
+ * The line under the composer that AI answers can be wrong. By default it hangs below the box, so the layout leaves room
+ * for it (`pb-7`); `className="static"` puts it in the flow instead, so a wrapped line pushes the layout rather than
+ * spilling past that room.
+ */
+export const ComposerDisclaimer: FC<{ className?: string }> = ({ className }) => {
     const { t } = useLingui();
 
-    return <div className="text-foreground absolute top-full w-full pt-2 text-center text-xs">{t`Neore can make mistakes. Check important information.`}</div>;
+    return (
+        <div className={cn("text-foreground absolute top-full w-full pt-2 text-center text-xs", className)}>
+            {t`Neore can make mistakes. Check important information.`}
+        </div>
+    );
 };
 
 const CYCLING_PLACEHOLDER_INTERVAL_MS = 4000;
