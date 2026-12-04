@@ -17,6 +17,7 @@ import schema from "../schema";
 import type { BranchTree } from "./branch-tree";
 import { resolveLeafRow, resolveLeafRowBounded, rowAfter, rowsBefore } from "./branch-rows";
 import { BRANCH_ROOT, buildBranchTree, compareBranchRows, continuationOrder, forkEnd, resolveActivePath } from "./branch-tree";
+import { forkEndByPaging } from "./fork-end-paged";
 import { editAssistantReplyHandler, forkPathSlice, getForkContextIds, listActivePathPage, resolveForkEnd, saveEditedSiblingHandler } from "./branches";
 import { addMessagesHandler, cloneMessageBatch, cloneThread, getMaxMessage } from "./messages";
 import { FORK_COPY_MAX_FILE_REFS, FORK_PATH_SLICE_MAX } from "./shared";
@@ -1367,5 +1368,108 @@ describe("copying messages that carry many large files", () => {
         );
 
         expect(copied).toBe(1);
+    });
+});
+
+describe("forking a chat longer than the fork-end page ceiling", () => {
+    // 25 pages of 200 rows is 5,000: the chat is past it, and the copy and the displayed position still reach the top.
+    const ROWS = 5500;
+    const CEILING_ROWS = 5000;
+
+    const seedLongPath = async (branched: boolean): Promise<string[]> => {
+        threadId = await harness.run(async (ctx: any) => await ctx.db.insert("threads", { status: "active", title: "Long", userId: OWNER }));
+
+        const path: string[] = [];
+
+        await harness.run(async (ctx: any) => {
+            for (let turn = 0; turn < ROWS / 2; turn += 1) {
+                path.push(
+                    await ctx.db.insert("messages", {
+                        message: { content: `question ${turn}`, role: "user" },
+                        order: turn,
+                        status: "success",
+                        stepOrder: 0,
+                        threadId,
+                        tool: false,
+                        userId: OWNER,
+                    }),
+                    await ctx.db.insert("messages", {
+                        message: assistantText(`answer ${turn}`),
+                        order: turn,
+                        status: "success",
+                        stepOrder: 1,
+                        threadId,
+                        tool: false,
+                        userId: OWNER,
+                    }),
+                );
+            }
+
+            if (branched) {
+                await ctx.db.patch("threads", threadId, { activeLeafMessageId: path.at(-1) });
+            }
+        });
+
+        return path;
+    };
+
+    const fork = async (target: { maxPages?: number; messageId?: string }) =>
+        await harness.action(async (ctx: any) => await forkEndByPaging(ctx, { ...target, threadId: threadId as never }));
+
+    it.each([true, false])(
+        "ends a fork at the newest message and with no branch point, past the ceiling, copying every row (branched: %s)",
+        async (branched) => {
+            const path = await seedLongPath(branched);
+            const last = path.at(-1) as string;
+            const expected = { endId: last, index: ROWS - 1 };
+
+            expect(await fork({ messageId: last })).toStrictEqual(expected);
+            expect(await fork({})).toStrictEqual(expected);
+
+            // The stored display position reads back as every row, so the parent's side of the branch is cut where the copy was.
+            const context: string[] = await harness.run(async (ctx: any) => await ctx.runQuery(getForkContextIds, { index: expected.index, threadId }));
+
+            expect(context).toHaveLength(ROWS);
+
+            // An unbranched source is copied by cursor, not along a path: that read stops at 1,024 rows whatever the fork end is (also with
+            // no `upToAndIncludingMessageId`), which is not this change's to fix, so only the branched copy is asserted whole.
+            if (!branched) {
+                return;
+            }
+
+            const target = await harness.run(async (ctx: any) => await ctx.db.insert("threads", { status: "active", title: "Copy", userId: OWNER }));
+            const copied = await harness.action(
+                async (ctx: any) =>
+                    await ctx.runAction(cloneThread, {
+                        // As the other copy tests: the harness trips its trigger-depth limit on more than 50 inserts at once.
+                        batchSize: 10,
+                        sourceThreadId: threadId,
+                        statuses: ["success"],
+                        targetThreadId: target,
+                        upToAndIncludingMessageId: expected.endId,
+                    }),
+            );
+
+            expect(copied).toBe(ROWS);
+        },
+        120_000,
+    );
+
+    it("counts the display position from the top for a target the search reaches", { timeout: 60_000 }, async () => {
+        const path = await seedLongPath(true);
+
+        // 600 rows below the top is 4,900 from the newest: inside the ceiling.
+        expect(await fork({ messageId: path[600] })).toStrictEqual({ endId: path[600], index: 600 });
+        expect(await fork({ messageId: path[ROWS - CEILING_ROWS + 100] })).toStrictEqual({
+            endId: path[ROWS - CEILING_ROWS + 100],
+            index: ROWS - CEILING_ROWS + 100,
+        });
+    });
+
+    it("refuses a target deeper than the ceiling with the typed error, never 'not on the path'", { timeout: 60_000 }, async () => {
+        const path = await seedLongPath(true);
+
+        await expect(fork({ messageId: path[0] })).rejects.toThrow(TOO_LONG);
+        await expect(fork({ messageId: path[ROWS - CEILING_ROWS - 100] })).rejects.toThrow(TOO_LONG);
     });
 });

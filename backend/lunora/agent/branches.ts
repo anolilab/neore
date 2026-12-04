@@ -251,6 +251,72 @@ const loadForkPath = async (
     return { index: end.index, rows: path.slice(0, path.findIndex((row) => row._id === end.endId) + 1) };
 };
 
+type ForkPathRow = { _id: string; order: number; role?: string };
+
+const toForkPathRow = (row: Doc<"messages">): ForkPathRow => {
+    return { _id: row._id as string, order: row.order, role: (row.message as { role?: string } | undefined)?.role };
+};
+
+/** The newest row of the path a fork reads: the leaf of a branched thread (descended in bounded steps), else its last row in storage order. */
+const forkPathStart = async (context: QueryContext, thread: Doc<"threads">): Promise<Doc<"messages"> | null> =>
+    thread.activeLeafMessageId ? await resolveLeafRowBounded(context, thread._id, thread.activeLeafMessageId) : await getMaxMessage(context, thread._id);
+
+/**
+ * One page of that path, newest first, from `from`. A thread that never branched is read in storage order, every row, parents ignored: as
+ * `loadActivePath` reads it for the readers that cut at the same row (`getForkContextIds`), a retry's explicit parent included. A branched
+ * one follows its parent links.
+ */
+const readForkPathPage = async (
+    context: QueryContext,
+    thread: Doc<"threads">,
+    from: Doc<"messages">,
+    pageSize: number,
+): Promise<{ next: Doc<"messages"> | null; rows: Doc<"messages">[] }> => {
+    if (thread.activeLeafMessageId) {
+        return await walkPath(context, thread._id, from, { limit: pageSize });
+    }
+
+    const earlier = await rowsBefore(context, thread._id, from, pageSize);
+
+    return { next: earlier[pageSize - 1] ?? null, rows: [from, ...earlier.slice(0, pageSize - 1)] };
+};
+
+/**
+ * One page of the path a fork ends on, newest first, as the three fields `forkEnd` reads: from `fromMessageId` (the path's newest row when
+ * absent), `pageSize` rows. `next` is where the following page starts, `null` past the top. Its caller pages it (`forkEndByPaging`), so one
+ * query never reads more than a page however long the chat is.
+ */
+export const forkEndPage = internalQuery
+    .input({ fromMessageId: v.optional(v.id("messages")), pageSize: v.optional(v.number()), threadId: v.id("threads") })
+    .output(
+        v.object({
+            next: v.union(v.null(), v.id("messages")),
+            rows: v.array(v.object({ _id: v.id("messages"), order: v.number(), role: v.optional(v.string()) })),
+        }),
+    )
+    .query(async ({ args, ctx }) => {
+        const thread = await ctx.db.get("threads", args.threadId);
+
+        if (!thread) {
+            return { next: null, rows: [] };
+        }
+
+        const from = args.fromMessageId ? await getThreadRow(ctx, args.threadId, args.fromMessageId) : await forkPathStart(ctx, thread);
+
+        if (!from) {
+            return { next: null, rows: [] };
+        }
+
+        const { next, rows } = await readForkPathPage(ctx, thread, from, Math.max(Math.floor(args.pageSize ?? FORK_END_PAGE), 1));
+
+        return {
+            next: next?._id ?? null,
+            rows: rows.map((row) => {
+                return { ...toForkPathRow(row), _id: row._id };
+            }),
+        };
+    });
+
 /**
  * Where a fork ends, read a bounded number of rows at a time: the path newest first, `pageSize` rows a page and at most `maxPages`
  * pages, keeping only the three fields `forkEnd` reads between pages. A path past that ceiling throws `pathTooLongError` — never a
@@ -266,10 +332,9 @@ const forkEndOnActivePath = async (
         return null;
     }
 
-    const { activeLeafMessageId } = thread;
     const pageSize = Math.max(Math.floor(args.pageSize ?? FORK_END_PAGE), 1);
-    let from = activeLeafMessageId ? await resolveLeafRowBounded(context, args.threadId, activeLeafMessageId) : await getMaxMessage(context, args.threadId);
-    const newestFirst: { _id: string; order: number; role?: string }[] = [];
+    let from = await forkPathStart(context, thread);
+    const newestFirst: ForkPathRow[] = [];
     let pages = 0;
 
     while (from !== null) {
@@ -279,24 +344,9 @@ const forkEndOnActivePath = async (
 
         pages += 1;
 
-        // A thread that never branched is read in storage order, every row, parents ignored: as `loadActivePath` reads it for the readers
-        // that cut at the same row (`getForkContextIds`), a retry's explicit parent included. A branched one follows its parent links.
-        let page: { next: Doc<"messages"> | null; rows: Doc<"messages">[] };
+        const { next, rows } = await readForkPathPage(context, thread, from, pageSize);
 
-        if (activeLeafMessageId) {
-            page = await walkPath(context, args.threadId, from, { limit: pageSize });
-        } else {
-            const earlier = await rowsBefore(context, args.threadId, from, pageSize);
-
-            page = { next: earlier[pageSize - 1] ?? null, rows: [from, ...earlier.slice(0, pageSize - 1)] };
-        }
-
-        const { next, rows } = page;
-
-        for (const row of rows) {
-            newestFirst.push({ _id: row._id as string, order: row.order, role: (row.message as { role?: string } | undefined)?.role });
-        }
-
+        newestFirst.push(...rows.map((row) => toForkPathRow(row)));
         from = next;
     }
 
