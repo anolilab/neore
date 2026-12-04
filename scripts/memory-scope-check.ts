@@ -87,6 +87,17 @@ export const runMemoryScopeCheck = async (options: {
     for (let attempt = 1; attempt <= maxCalls; attempt += 1) {
         const response = await options.call();
 
+        // The staging seed invites the admin address; until someone signs up with it there is no account to check.
+        if (response.status === 404 && codeOf(response.body) === "USER_NOT_FOUND") {
+            return {
+                exitCode: 0,
+                lines: [
+                    ...lines,
+                    "::notice::The checked address has no account yet, so the check is not a pass: sign up with it on staging, chat with memory on, then deploy again",
+                ],
+            };
+        }
+
         if (response.status !== 200 && response.status !== 422) {
             return { exitCode: 1, lines: [...lines, `::error::The memory scope check was refused: HTTP ${String(response.status)} ${codeOf(response.body)}`] };
         }

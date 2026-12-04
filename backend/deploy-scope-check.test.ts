@@ -136,13 +136,30 @@ describe(runMemoryScopeCheck, () => {
         expect(call).toHaveBeenCalledOnce();
     });
 
-    it("fails on a refusal with its status and code only, never its message", async () => {
+    it("is a notice, not a failure, when the address has no account yet", async () => {
         const { call, sleep } = answers({ body: { code: "USER_NOT_FOUND", error: `No account has ${EMAIL}` }, status: 404 });
         const outcome = await runMemoryScopeCheck({ call, sleep });
 
-        expect(outcome.exitCode).toBe(1);
-        expect(outcome.lines.at(-1)).toBe("::error::The memory scope check was refused: HTTP 404 USER_NOT_FOUND");
+        expect(outcome.exitCode).toBe(0);
+        expect(outcome.lines.at(-1)).toContain("::notice::The checked address has no account yet");
         expect(outcome.lines.join("\n")).not.toContain(EMAIL);
+    });
+
+    it("fails on any other refusal with its status and code only, never its message", async () => {
+        const { call, sleep } = answers({ body: { code: "CONFLICT", error: `The account ${EMAIL} is being erased` }, status: 409 });
+        const outcome = await runMemoryScopeCheck({ call, sleep });
+
+        expect(outcome.exitCode).toBe(1);
+        expect(outcome.lines.at(-1)).toBe("::error::The memory scope check was refused: HTTP 409 CONFLICT");
+        expect(outcome.lines.join("\n")).not.toContain(EMAIL);
+    });
+
+    it("fails on a 404 that is not the route's own answer, such as the route missing", async () => {
+        const { call, sleep } = answers({ body: undefined, status: 404 });
+        const outcome = await runMemoryScopeCheck({ call, sleep });
+
+        expect(outcome.exitCode).toBe(1);
+        expect(outcome.lines.at(-1)).toBe("::error::The memory scope check was refused: HTTP 404 unknown");
     });
 
     it("prints no value a field holds unless it is a flag or a count", async () => {
