@@ -212,6 +212,8 @@ export const schema = defineSchema({
         // The chat this session is a fork of, while its agent has yet to say whether it forked: the source's turns wait on it, and
         // `by_forkSourceThreadId` finds those forks without reading every fork the chat ever had (`acp/lib/undecided-fork.ts`).
         // Removed when the fork is decided or its session ends; unlike `awaitingForkResult`, which stays to keep a restored chat from waiting.
+        // The one exception: a fork trashed after its computer claimed its `acp_start` keeps the mark until that start lapses (`endSessionRow`,
+        // `forkStartStillLive`), because the computer can still fork the source session.
         forkSourceThreadId: v.optional(v.id("threads")),
         // When a prompt sent from the app carried the handoff this session was opened for (`acp/lib/send-turn.ts`). A prompt typed
         // in the computer's own window is a turn too but carries none, so a turn alone does not show the agent got it. Unset: not yet.
