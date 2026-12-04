@@ -509,7 +509,8 @@ export const forkPathSlice = internalQuery
 
 /**
  * The last finished reply on the thread's active path, or `null` when there is none: where a fork that must not carry a
- * reply in flight or one that failed ends (`createSideChat`). The unit is the displayed message (`groupPathRows`),
+ * reply in flight or one that failed ends. No caller uses it now: the side chat and the host fork page the same scan
+ * (`settledMessageIdByPaging`); it stays as the single-query form of that scan, and `settledPage` is its paged one. The unit is the displayed message (`groupPathRows`),
  * because a fork at a row keeps the whole message it belongs to. A message is finished when its last row succeeded and
  * is a user message or an assistant message with no tool call; a tool result, or an assistant row that still holds a
  * tool call, means the reply is mid-way, so the fork ends at the message before it. A message earlier on the path whose

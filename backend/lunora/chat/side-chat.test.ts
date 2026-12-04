@@ -48,6 +48,21 @@ const { registry } = vi.hoisted(() => {
     return { registry: new Map<string, unknown>() };
 });
 
+// The bounds the side chat's scan for the parent's last settled message runs under, when a test narrows them (the real scan otherwise).
+const { scanBounds } = vi.hoisted(() => {
+    return { scanBounds: {} as { maxPages?: number; pageSize?: number } };
+});
+
+vi.mock("../agent/settled-scan-paged", async (importOriginal) => {
+    const original = await importOriginal<typeof import("../agent/settled-scan-paged")>();
+
+    return {
+        ...original,
+        settledMessageIdByPaging: async (...args: Parameters<typeof original.settledMessageIdByPaging>) =>
+            await original.settledMessageIdByPaging(args[0], { ...args[1], ...scanBounds }),
+    };
+});
+
 vi.mock("../_generated/api", async (importOriginal) => registeredApi(await importOriginal(), registry));
 vi.mock("../_generated/internal", async (importOriginal) => registeredApi(await importOriginal(), registry));
 
@@ -194,31 +209,16 @@ describe("createSideChat", () => {
     });
 
     describe("a parent whose history is longer than the scan for its last settled message reads", () => {
-        // The real scan with the smallest budget (two pages of two rows end before a twelve-message path does), through the same arguments.
+        // The real paged scan with the smallest budget (two pages of two rows end before a twelve-message path does).
         const withSmallScan = async (work: () => Promise<void>): Promise<void> => {
-            registry.set(
-                "agent_branches:lastSettledMessageId",
-                internalQuery
-                    .input({ refuseTooLong: v.optional(v.boolean()), threadId: v.id("threads") })
-                    .output(v.union(v.null(), v.string()))
-                    .query(
-                        async ({ args }) =>
-                            await harness.run(
-                                async (ctx: any) =>
-                                    await ctx.runQuery(lastSettledMessageId, {
-                                        maxPages: 2,
-                                        pageSize: 2,
-                                        refuseTooLong: args.refuseTooLong,
-                                        threadId: args.threadId,
-                                    }),
-                            ),
-                    ),
-            );
+            scanBounds.maxPages = 2;
+            scanBounds.pageSize = 2;
 
             try {
                 await work();
             } finally {
-                registerModule(registry, "agent_branches", await import("../agent/branches"));
+                delete scanBounds.maxPages;
+                delete scanBounds.pageSize;
             }
         };
 
@@ -237,6 +237,41 @@ describe("createSideChat", () => {
             expect(await sideRelations()).toHaveLength(0);
         });
 
+        it("reads a parent of rows near the 2 MB maximum a page at a time, and answers the typed too-long error at the page ceiling", async () => {
+            const parentId = await parentWith(OWNER);
+            const large = "x".repeat(1_900_000);
+
+            // Inserted as stored rows (a send also keeps `text` copies, which no real row of this size could hold), one a transaction.
+            // 20 rows are about 38 MB: one query reading them all passes the 32 MiB a transaction may read.
+            for (let index = 0; index < 20; index += 1) {
+                await harness.run(async (ctx: any) => {
+                    await ctx.db.insert("messages", {
+                        message: { content: large, role: index % 2 === 0 ? "user" : "assistant" },
+                        order: index,
+                        status: "success",
+                        stepOrder: 0,
+                        threadId: parentId,
+                        tool: false,
+                        userId: OWNER,
+                    });
+                });
+            }
+
+            // The ceiling is five rows, so the paged scan ends in the typed error. The actions share the harness's one transaction, so this
+            // pins what the side chat asks for (a paged read, never the single-query scan), not a byte budget of its own.
+            scanBounds.maxPages = 1;
+            scanBounds.pageSize = 5;
+
+            try {
+                await expect(as(OWNER).action(createSideChat as never, { threadId: parentId } as never)).rejects.toThrow(TOO_LONG);
+            } finally {
+                delete scanBounds.maxPages;
+                delete scanBounds.pageSize;
+            }
+
+            expect(await sideRelations()).toHaveLength(0);
+        }, 120_000);
+
         it("still refuses a chat with no message at all as empty", async () => {
             const parentId = await parentWith(OWNER);
 
@@ -244,6 +279,27 @@ describe("createSideChat", () => {
                 expect(await as(OWNER).action(createSideChat as never, { threadId: parentId } as never)).toStrictEqual({ reason: "empty", status: "refused" });
             });
         });
+    });
+
+    it("never asks for the single-transaction scan of the last settled message, for the parent or for the copied child", async () => {
+        const parentId = await parentWith(OWNER);
+
+        await withMessages(parentId, OWNER, ["question"]);
+        registry.set(
+            "agent_branches:lastSettledMessageId",
+            internalQuery
+                .input({ refuseTooLong: v.optional(v.boolean()), threadId: v.id("threads") })
+                .output(v.union(v.null(), v.string()))
+                .query(async () => {
+                    throw new Error("the single-transaction scan was used");
+                }),
+        );
+
+        try {
+            expect(await as(OWNER).action(createSideChat as never, { threadId: parentId } as never)).toMatchObject({ status: "ok" });
+        } finally {
+            registerModule(registry, "agent_branches", await import("../agent/branches"));
+        }
     });
 
     it("refuses a parent of someone else, and writes nothing", async () => {

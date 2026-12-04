@@ -20,6 +20,7 @@ import type { ActionCtx } from "../_generated/server";
 import { internalMutation, internalQuery } from "../_generated/server";
 import { forkEndByPaging } from "../agent/fork-end-paged";
 import { threadSharedWithOthers } from "../agent/live-grant";
+import { settledMessageIdByPaging } from "../agent/settled-scan-paged";
 import { isTeamMember } from "../auth/lib/team-helpers";
 import { publicThread } from "../agent/threads";
 import { insertThread, patchThread } from "../agent/table-writes";
@@ -243,8 +244,9 @@ export const createSideChat = authAction
 
         // The last SETTLED row of the active path: a reply still in flight or one that failed is never copied, and a parent
         // with no settled row has nothing to fork. A path the scan could not read to its end is not empty: it is answered with the typed
-        // too-long error (`refuseTooLong`), as a fork end deeper than its ceiling is.
-        const settledId = await ctx.runQuery(internal.agent.branches.lastSettledMessageId, { refuseTooLong: true, threadId });
+        // too-long error (`refuseTooLong`), as a fork end deeper than its ceiling is. The scan is paged by rows and by stored bytes
+        // (`settledMessageIdByPaging`), so no one query reads more than a transaction may, whatever the size of the parent's rows.
+        const settledId = await settledMessageIdByPaging(ctx, { refuseTooLong: true, threadId });
         const forkEnd = settledId === null ? null : await forkEndByPaging(ctx, { messageId: settledId, threadId });
 
         if (forkEnd === null) {
@@ -332,7 +334,7 @@ export const createSideChat = authAction
                 return refuse("shared_or_temporary");
             }
 
-            if ((await ctx.runQuery(internal.agent.branches.lastSettledMessageId, { threadId: newThreadId })) === null) {
+            if ((await settledMessageIdByPaging(ctx, { threadId: newThreadId })) === null) {
                 await discard();
 
                 return refuse("empty");
