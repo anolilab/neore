@@ -706,6 +706,44 @@ describe("forkHostThread", () => {
         expect(await textOf(result.threadId)).toEqual(expected);
     });
 
+    it("forks an unbranched settled chat of more than 1,024 rows whole, tool rows included and an unsettled row left out", async () => {
+        const { threadId } = await started();
+        const expected: string[] = [];
+
+        // 1,100 settled rows and one failed row among them. Every fiftieth row is a tool row, so both sides of the (status, tool) merge the list
+        // used to make hold rows, and the non-tool side holds more than 1,024: its read bound cut the copy there with no error.
+        for (let order = 0; order < 1101; order += 1) {
+            const failed = order === 500;
+            const text = `${order % 2 === 0 ? "question" : "answer"} ${order}`;
+
+            if (!failed) {
+                expected.push(text);
+            }
+
+            await run(
+                async (ctx) =>
+                    await ctx.db.insert("messages", {
+                        message: { content: text, role: order % 2 === 0 ? "user" : "assistant" },
+                        order,
+                        status: failed ? "failed" : "success",
+                        stepOrder: 0,
+                        threadId,
+                        tool: order % 50 === 3,
+                        userId: ownerId,
+                    }),
+            );
+        }
+
+        const result = (await fork(threadId)) as { started: boolean; threadId: string };
+
+        expect(result.started).toBe(true);
+
+        const copied = await textOf(result.threadId);
+
+        expect(copied).toHaveLength(1100);
+        expect(copied).toEqual(expected);
+    }, 600_000);
+
     it("forks a long branched chat whose stored leaf is gone, along the displayed path and none of the abandoned side", async () => {
         const { threadId } = await started();
         const expected: string[] = [];
