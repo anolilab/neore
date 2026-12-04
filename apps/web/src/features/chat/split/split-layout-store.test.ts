@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 
+import { clearDraftsForSessionSwitch } from "./composer-drafts";
 import { activeThreadIds } from "./split-layout";
 import {
     evictedBusyThreads,
@@ -188,6 +189,26 @@ describe("a click a later one has overtaken", () => {
 
         expect(result).toBe("superseded");
         expect(activeThreadIds(useSplitLayoutStore.getState().layout)).toEqual(["a"]);
+    });
+});
+
+describe("an account switch", () => {
+    it("forgets the titles and statuses read for the departing account's chats", () => {
+        useSplitLayoutStore.setState({
+            busyThreads: { a: "A" },
+            isBusyKnown: true,
+            tabThreads: { a: { title: "Private plans" } },
+            titles: { a: "Private plans" },
+        });
+
+        clearDraftsForSessionSwitch("after", "user-1");
+
+        const state = useSplitLayoutStore.getState();
+
+        expect(state.tabThreads).toEqual({});
+        expect(state.titles).toEqual({});
+        expect(state.busyThreads).toEqual({});
+        expect(state.isBusyKnown).toBe(false);
     });
 });
 

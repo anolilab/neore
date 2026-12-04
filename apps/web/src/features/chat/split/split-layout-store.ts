@@ -9,6 +9,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 
+import { onSessionSwitchClear } from "./composer-drafts";
 import type { SplitAction, SplitLayout } from "./split-layout";
 import { activeThreadIds, findTab, initialSplitLayout, openThreadIds, parseSplitLayout, splitLayoutReducer } from "./split-layout";
 
@@ -17,6 +18,8 @@ export type TabThread = { awaitingInput?: "approval" | "question"; lockedAt?: nu
 type SplitLayoutState = {
     /** The open chats a tab must not lose silently (an unsent draft, a reply on its way, something waiting on the person), with the title their tab shows. */
     busyThreads: Readonly<Record<string, string>>;
+    /** Forgets everything tied to the signed-in account: tab titles and statuses read for its chats, and what is busy. */
+    clearAccountData: () => void;
     /** Forgets the title a pane reported. */
     clearTitle: (threadId: string) => void;
     dispatch: (action: SplitAction) => void;
@@ -79,9 +82,15 @@ const guardedLocalStorage: StateStorage = {
 export const useSplitLayoutStore = create<SplitLayoutState>()(
     persist(
         (set, get) => {
+            // What the store holds about the signed-in account's chats must not outlive the session.
+            onSessionSwitchClear(() => get().clearAccountData());
+
             return {
                 busyThreads: {},
                 isBusyKnown: false,
+                clearAccountData: () => {
+                    set({ busyThreads: {}, isBusyKnown: false, tabThreads: {}, titles: {} });
+                },
                 clearTitle: (threadId) => {
                     if (get().titles[threadId] === undefined) {
                         return;

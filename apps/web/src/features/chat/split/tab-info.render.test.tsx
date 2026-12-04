@@ -26,6 +26,7 @@ const harness = vi.hoisted(() => {
         auth: { isAuthenticated: true, isLoading: false },
         listed: [] as Record<string, unknown>[],
         loaded: true,
+        queryArgs: [] as unknown[],
         reads: {} as Record<string, unknown>,
         shardFailed: false,
     };
@@ -55,7 +56,9 @@ vi.mock("@/lib/lunora/crpc", () => {
                 chat: {
                     functions: {
                         getThread: {
-                            queryOptions: (args: { threadId: string }) => {
+                            queryOptions: (args: { threadId: string }, options?: unknown) => {
+                                harness.queryArgs.push(options);
+
                                 return { queryFn: async () => harness.reads[args.threadId] ?? null, queryKey: ["getThread", args.threadId] };
                             },
                         },
@@ -118,6 +121,24 @@ describe("tab info", () => {
 
         expect(result.current.b?.title).toBe("Chat");
         await waitFor(() => expect(result.current.b).toEqual({ status: "question", suffix: undefined, title: "Shared plan" }));
+    });
+
+    it("reads an unlisted chat one-shot, not through a live subscription slot", async () => {
+        harness.reads = { b: { status: "active", title: "Shared plan" } };
+        harness.queryArgs = [];
+        open("b");
+
+        renderHook(() => useTabInfo(), {
+            wrapper: ({ children }) => (
+                <Wrapper>
+                    <TabThreadReaders />
+                    {children}
+                </Wrapper>
+            ),
+        });
+
+        await waitFor(() => expect(harness.queryArgs.length).toBeGreaterThan(0));
+        expect(harness.queryArgs.every((options) => (options as { live?: boolean }).live === false)).toBe(true);
     });
 
     it("shows the placeholder for a locked chat, never its title", async () => {

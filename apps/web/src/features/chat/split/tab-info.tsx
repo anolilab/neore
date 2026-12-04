@@ -66,12 +66,22 @@ export const useTabInfo = (): Record<string, TabInfo> => {
     return info;
 };
 
+/** How often a tab's chat is read again. */
+const TAB_REFRESH_MS = 30_000;
+
 /** Reads one chat the sidebar does not list (past its first page, or shared) and files its title and status for the tab. */
 const TabThreadReader: FC<{ isRoute: boolean; threadId: string }> = ({ isRoute, threadId }) => {
     const crpc = useCRPC();
     const { failed: isShardLookupFailed, ready: isShardReady } = useThreadShardState(threadId);
     const setTabThread = useSplitLayoutStore((state) => state.setTabThread);
-    const { data } = useQuery(crpc.chat.functions.getThread.queryOptions(isShardReady ? { threadId: threadId as Id<"threads"> } : skipToken));
+    // Not live: a socket holds 32 subscriptions, and a full split layout can have more tabs than that off the sidebar. A one-shot read
+    // never goes stale on its own, so it is read again every half minute while the page is visible, which keeps a background tab's title
+    // and status reasonably fresh without a live slot per tab.
+    const { data } = useQuery({
+        ...crpc.chat.functions.getThread.queryOptions(isShardReady ? { threadId: threadId as Id<"threads"> } : skipToken, { live: false }),
+        refetchInterval: TAB_REFRESH_MS,
+        staleTime: TAB_REFRESH_MS,
+    });
 
     useEffect(() => {
         if (data === undefined) {

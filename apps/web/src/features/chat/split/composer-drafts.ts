@@ -227,12 +227,27 @@ export const clearComposerDrafts = (userId?: string): void => {
     syncParked();
 };
 
+const sessionSwitchListeners = new Set<() => void>();
+
+/** Runs `listener` whenever an account switch or sign-out clears the departing account's split-view data. Returns the way to stop. */
+export const onSessionSwitchClear = (listener: () => void): (() => void) => {
+    sessionSwitchListeners.add(listener);
+
+    return () => sessionSwitchListeners.delete(listener);
+};
+
 /**
  * An account switch's drafts: the departing account's go once the switch has gone through, so a failed one keeps the in-memory
  * ones. When its session was not read, whose stored drafts are whose cannot be told: every account's go as the switch starts, as
  * on a sign-out that cannot read who signs out (the next account's included, never the departing one's left behind).
  */
 export const clearDraftsForSessionSwitch = (phase: "after" | "before", departingUserId: string | undefined): void => {
+    // What other split-view state keeps of the departing account (tab titles read for its chats) goes with it, as the switch starts and
+    // once it is through: the next account must never see it.
+    for (const listener of sessionSwitchListeners) {
+        listener();
+    }
+
     if (phase === "before") {
         if (departingUserId === undefined) {
             dropStoredDrafts();
