@@ -30,6 +30,7 @@ import { clearRecordedTitleAnswers, titleDispatchInFlight } from "./thread-title
 import { passcodeHashOf, readPasscodeRow, type PasscodeRow, unlockSecret } from "./thread-passcode";
 import { requireOwnedThreadIgnoringLock } from "./thread-read-access";
 import { threadHasLiveGrant } from "./live-grant";
+import { readOrgShare } from "./org-share";
 
 const vPasscode = v.string().max(PASSCODE_MAX_LENGTH);
 
@@ -156,7 +157,12 @@ export const enableThreadLock = authMutation
             throw new LunoraError("BAD_REQUEST", "Stop sharing this chat before you lock it.");
         }
 
-        if (await threadHasLiveGrant(context, threadId)) {
+        // An organization share is the field or its row: a half-written one still refuses, so a lock never lands over it.
+        if (
+            thread.orgSharedWith !== undefined ||
+            (await readOrgShare(context, threadId, { primary: true })) !== null ||
+            (await threadHasLiveGrant(context, threadId))
+        ) {
             throw new LunoraError("BAD_REQUEST", "Remove shared access before you lock this chat.");
         }
 

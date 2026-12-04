@@ -8,6 +8,7 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { type StoredRow, storedRows } from "../lib/stored-row";
+import { readOrgShare } from "./org-share";
 
 /** Copies of one grant read to find a live one: nothing keys `(threadId, userId)` unique, but more than a few is a fault. Past them, no access. */
 export const GRANT_COPIES_SCANNED = 4;
@@ -34,7 +35,7 @@ export const findLiveGrant = async (
     return storedRows(page).find((grant) => !isTombstonedGrant(grant)) ?? null;
 };
 
-/** Whether anyone holds a grant on `threadId` that is not being deleted. */
+/** Whether anyone holds a grant on `threadId` that is not being deleted. An organization share is the thread's `orgSharedWith` field, which the callers read from the row (`org-share.ts`). */
 export const threadHasLiveGrant = async (ctx: Pick<QueryCtx, "db">, threadId: Id<"threads">): Promise<boolean> => {
     const { page } = await ctx.db.threadAccess.findMany({ limit: GRANT_COPIES_SCANNED, where: { threadId } });
 
@@ -44,7 +45,7 @@ export const threadHasLiveGrant = async (ctx: Pick<QueryCtx, "db">, threadId: Id
 
 /**
  * Whether someone other than `ownerId` holds a grant on `threadId` that is still in force: not being deleted and not past its
- * `expiresAt`. Read on the primary, since a replica may not yet hold an invitation that was just accepted.
+ * `expiresAt`, or the chat is shared with an organization. Read on the primary, since a replica may not yet hold an invitation that was just accepted.
  */
 export const threadSharedWithOthers = async (ctx: Pick<QueryCtx, "db">, threadId: Id<"threads">, ownerId: string, now: number): Promise<boolean> => {
     const { page } = await ctx.db.threadAccess.findMany({ consistency: "primary", limit: GRANT_COPIES_SCANNED, where: { threadId } });
@@ -52,6 +53,7 @@ export const threadSharedWithOthers = async (ctx: Pick<QueryCtx, "db">, threadId
     // Past a page of copies, taken as shared: the callers refuse what a shared chat may not do.
     return (
         page.length === GRANT_COPIES_SCANNED ||
-        storedRows(page).some((grant) => !isTombstonedGrant(grant) && grant.userId !== ownerId && (grant.expiresAt === undefined || grant.expiresAt > now))
+        storedRows(page).some((grant) => !isTombstonedGrant(grant) && grant.userId !== ownerId && (grant.expiresAt === undefined || grant.expiresAt > now)) ||
+        (await readOrgShare(ctx, threadId, { primary: true })) !== null
     );
 };

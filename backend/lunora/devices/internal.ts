@@ -38,18 +38,19 @@ import { countOpenCalls, isAcpTool, isDeviceOnline, isDeviceOutdated, isTerminal
 import { vDeviceCallStatus, vDeviceManifestTool, vDevicePlatform, vDeviceTaintSource } from "./validators";
 import { threadHasLiveGrant } from "../agent/live-grant";
 
-type ThreadRow = Pick<Doc<"threads">, "deleted" | "externalThreadId" | "groupChat" | "isPublic" | "userId">;
+type ThreadRow = Pick<Doc<"threads">, "deleted" | "externalThreadId" | "groupChat" | "isPublic" | "orgSharedWith" | "userId">;
 
 /**
  * Whether a thread may reach its owner's devices at all: the run's user owns it
- * and nobody else's text can be in its context — not shared, not public, not a
- * group chat, not a messenger conversation. Pure; pinned by `internal.test.ts`.
+ * and nobody else's text can be in its context — not shared (with a person or
+ * an organization), not public, not a group chat, not a messenger conversation. Pure; pinned by `internal.test.ts`.
  */
 export const isDeviceEligibleThread = (thread: ThreadRow | null, userId: string, hasGrants: boolean): boolean =>
     thread !== null &&
     thread.deleted !== true &&
     thread.userId === userId &&
     thread.isPublic !== true &&
+    thread.orgSharedWith === undefined &&
     thread.groupChat === undefined &&
     thread.externalThreadId === undefined &&
     !hasGrants;

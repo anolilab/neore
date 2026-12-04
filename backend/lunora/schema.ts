@@ -3969,7 +3969,6 @@ export const schema = defineSchema({
                 thread: r.one("threads", { field: "threadId" }),
             };
         }),
-
     /**
      * A guest link for one thread (`chat/guest-links.ts`): what a person without access can use to LEAVE a
      * message for the owner. It grants no read of the thread. Only the SHA-256 of the link token is stored
@@ -4219,6 +4218,9 @@ export const schema = defineSchema({
         multiChat: v.optional(v.boolean()),
         order: v.optional(v.number()),
         organizationId: v.optional(v.string()),
+        // The organization this chat is shared with, read-only (`agent/org-share.ts`). Set with its `threadShares` row; either
+        // one alone grants nothing. Written only by `chat/sharing.ts#setThreadOrgShare` and the revocation jobs.
+        orgSharedWith: v.optional(v.string()),
         parentThreadIds: v.optional(v.array(v.string())),
         // How much of a cloud run the owner leaves unasked (`chat/lib/thread-permission-mode.ts`). Unset = "auto", today's
         // behaviour. Never set on a host thread, whose approvals keep their own rules.
@@ -4307,6 +4309,29 @@ export const schema = defineSchema({
                 relationships: r.many("threadRelationships", { field: "threadId" }),
             };
         }),
+
+    /**
+     * A chat shared with every member of its organization, read-only (`agent/org-share.ts`): one row per chat. It is an
+     * explicit grant: membership alone grants nothing. Membership is checked at each read, so a member who left, or an
+     * owner who left, reads nothing whatever this row says. Erased with the chat, the organization and either account.
+     */
+    threadShares: defineTable({
+        organizationId: v.string(),
+        orgPermission: v.literal("read"),
+        orgSharedAt: v.number(),
+        /** The thread's owner: the shard it lives on, and the key `authorizeShard` admits an organization member to. */
+        ownerId: v.string(),
+        revision: v.number(),
+        threadId: v.id("threads"),
+        updatedAt: v.number(),
+    })
+        // `.global()`: read across users, and by the shard gate in raw SQL.
+        .global()
+        .index("by_thread", ["threadId"], { unique: true })
+        .index("by_owner", ["ownerId"])
+        .index("by_organization", ["organizationId"])
+        // The shard gate's join: an owner's shares in an organization the caller belongs to.
+        .index("by_owner_and_organization", ["ownerId", "organizationId"]),
 
     // User-defined thread labels. Sharded with `threads` because deleting a tag
     // strips its id from the owner's threads in the same mutation.

@@ -177,6 +177,7 @@ const projectThread = (
         | "category"
         | "lastViewedAt"
         | "model"
+        | "orgSharedWith"
         | "snoozeChosenAt"
         | "snoozedUntil"
         | "summary"
@@ -200,6 +201,8 @@ const projectThread = (
         createdAt: thread._creationTime,
         lastViewedAt: thread.lastViewedAt,
         model: thread.model,
+        // The organization the chat is shared with, read-only (`agent/org-share.ts`). Unset for a chat shared with no organization.
+        orgSharedWith: thread.orgSharedWith,
         // When the owner last chose a snooze, or the thread last woke from one.
         snoozeChosenAt: thread.snoozeChosenAt,
         snoozedUntil: thread.snoozedUntil,

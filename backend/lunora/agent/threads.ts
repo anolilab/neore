@@ -12,6 +12,7 @@ import { deleteFollowRowsOfThread } from "../chat/follows/functions";
 import { dropQueuedSteersForThread } from "../chat/lib/steer-cleanup";
 import { revokeGuestLinksForThread, withdrawGuestLinksForThread } from "../chat/lib/guest-link-store";
 import { followupDispatchInFlight } from "./followup-suggestions";
+import { revokeOrgShare } from "./org-share";
 import { revokeThreadGrants } from "./sharing";
 import { deleteThreadSecrets } from "../chat/lib/secret-requests";
 import { deleteToolApprovalRunsForThread } from "../chat/lib/tool-approval-cleanup";
@@ -306,6 +307,10 @@ export const updateThread = internalMutation
 
         // The run-state rules (a pause ending, a pause or failure waking a snooze) live in `patchThread`.
         await patchThread(ctx.db, args.threadId, keptQuestion ? rest : args.patch, { failed: args.failed });
+
+        if (args.patch.statelessMode === true) {
+            await revokeOrgShare(ctx, args.threadId);
+        }
 
         const newThread = (await ctx.db.get("threads", args.threadId))!;
 
@@ -957,6 +962,11 @@ export const updateThreadSettings = internalMutation
         const patch = Object.fromEntries(Object.entries(args.patch).filter(([, value]) => value !== undefined));
 
         await ctx.db.patch("threads", args.threadId, { ...patch, updatedAt: ctx.now });
+
+        // A stateless chat is shared with no one: the organization share ends with the setting (`agent/org-share.ts`).
+        if (patch["statelessMode"] === true) {
+            await revokeOrgShare(ctx, args.threadId);
+        }
 
         const newThread = (await ctx.db.get("threads", args.threadId))!;
 

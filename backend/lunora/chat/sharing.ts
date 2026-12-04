@@ -16,12 +16,14 @@ import {
     refuseGrantOnMergingOwner,
     throwOwnerMerging,
 } from "../agent/sharing";
-import { meetsThreadPermission, type ThreadPermission } from "../agent/thread-read-access";
+import { isOrgMember, revokeOrgShare, writeOrgShare } from "../agent/org-share";
+import { meetsThreadPermission, requireOwnedThreadIgnoringLock, type ThreadPermission } from "../agent/thread-read-access";
 import { checkThreadAccessBatchHandler } from "../agent/threads";
 import { toUIMessages } from "../agent/ui-messages";
 import type { MessageDoc } from "../agent/validators";
 import { vThreadDocFields } from "../agent/validators";
 import { callOnShard } from "../lib/cross-shard";
+import { refuseWhileWaking } from "../source-control/pr-watch-wake-lease";
 import { ensureThreadFollowDefault, withdrawThreadFollowDefault } from "./follows/functions";
 import { authAction, authMutation, authQuery, publicAction, rateLimit } from "../lib/crpc";
 import { rateLimitGuard, shareLinkBucket } from "../lib/rate-limiter";
@@ -202,6 +204,58 @@ export const resolveThreadShard = authQuery
     .input({ threadId: v.string().max(MAX_LENGTH.id) })
     .output(v.union(v.string(), v.null()))
     .query(async ({ args: { threadId }, ctx: context }) => await grantOwnerForThread(context, threadId, context.user.userId));
+
+/**
+ * Shares a chat with every member of its organization, read-only, or stops (`agent/org-share.ts`). The owner only, never an
+ * admin grantee: the share exposes the chat to people the owner never named. Sharing writes the thread's field, then the
+ * `.global()` row last, so a failure leaves no row without the field; unsharing deletes the row first, then clears the
+ * field, and repairs a half-written share whichever half is left. Membership does the rest at each read.
+ */
+export const setThreadOrgShare = authMutation
+    .use(rateLimit("sharing/update"))
+    .input({ share: v.boolean(), threadId: v.id("threads") })
+    .output(v.object({ organizationId: v.union(v.string(), v.null()), shared: v.boolean() }))
+    .mutation(async ({ args: { share, threadId }, ctx: context }) => {
+        const { userId } = context.user;
+        // Even a locked, trashed or host-run chat can be unshared: the row and the field go whatever state the chat is in.
+        const thread = await requireOwnedThreadIgnoringLock(context, threadId, userId);
+
+        if (!share) {
+            await revokeOrgShare(context, threadId);
+            context.log.event("chat.set_thread_org_share", { shared: false });
+
+            return { organizationId: null, shared: false };
+        }
+
+        const { organizationId } = thread;
+
+        if (!organizationId) {
+            throw new LunoraError("BAD_REQUEST", "Only a chat filed under an organization can be shared with it.");
+        }
+
+        if (isThreadLocked(thread)) {
+            throw new LunoraError("BAD_REQUEST", "A locked chat cannot be shared. Unlock it first.");
+        }
+
+        if (thread.deleted === true || thread.isTemporary === true || thread.statelessMode === true) {
+            throw new LunoraError("BAD_REQUEST", "A deleted, temporary or stateless chat cannot be shared with an organization.");
+        }
+
+        refuseHostThread(thread, "shared");
+        await refuseGrantOnMergingOwner(context, userId);
+        await refuseWhileWaking(context, userId, threadId);
+
+        // The owner must still belong to the organization the chat is filed under: an ex-member's share would grant nothing anyway.
+        if (!(await isOrgMember(context, organizationId, userId, { primary: true }))) {
+            throw new LunoraError("FORBIDDEN", "You are not a member of this chat's organization.");
+        }
+
+        await writeOrgShare(context, threadId, organizationId, context.now);
+
+        context.log.event("chat.set_thread_org_share", { shared: true });
+
+        return { organizationId, shared: true };
+    });
 
 // Create an invite for a thread
 export const createThreadInvite = authMutation

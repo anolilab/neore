@@ -368,21 +368,29 @@ export const eraseThreadMetadataForUser = async (ctx: MutationCtx, userId: strin
 /** Grant revisions each of {@link eraseGrantRevisionsForUser}'s two reads takes: both reads and every delete within `GRANT_PAGE_STATEMENTS`. */
 const GRANT_REVISIONS_ERASED = Math.floor((GRANT_PAGE_STATEMENTS - 2) / (2 * WRITE_STATEMENTS));
 
+/** Organization shares of the user's chats one {@link eraseGrantRevisionsForUser} batch deletes: inside the invocation's slack beside the revisions. */
+const ORG_SHARES_ERASED = 4;
+
 /**
- * One batch of the grant revisions (`agent/grant-revision.ts`) of grants the user held or gave. They outlive the grants,
+ * One batch of the grant revisions (`agent/grant-revision.ts`) of grants the user held or gave, and of the user's organization shares. They outlive the grants,
  * so a user shared on many chats has many: drained a batch at a time. Read from the primary: a short page ends the
  * erasure, and a lagging replica's short page would leave a revision written just before behind.
  */
 export const eraseGrantRevisionsForUser = async (ctx: MutationCtx, userId: string): Promise<BatchResult> => {
-    const [{ page: held }, { page: given }] = await Promise.all([
+    const [{ page: held }, { page: given }, { page: shares }] = await Promise.all([
         ctx.db.threadAccessRevisions.findMany({ consistency: "primary", limit: GRANT_REVISIONS_ERASED, where: { userId } }),
         ctx.db.threadAccessRevisions.findMany({ consistency: "primary", limit: GRANT_REVISIONS_ERASED, where: { ownerId: userId } }),
+        // The user's chats shared with an organization (`org-share.ts`): a chat deleted for good already took its row, so this is the backstop.
+        ctx.db.threadShares.findMany({ consistency: "primary", limit: ORG_SHARES_ERASED, where: { ownerId: userId } }),
     ]);
     const rows = [...held, ...given.filter((row) => row.userId !== userId)];
 
-    await Promise.all(rows.map(async (row) => await ctx.db.delete("threadAccessRevisions", row._id)));
+    await Promise.all([
+        ...rows.map(async (row) => await ctx.db.delete("threadAccessRevisions", row._id)),
+        ...shares.map(async (row) => await ctx.db.delete("threadShares", row._id)),
+    ]);
 
-    return { hasMore: held.length >= GRANT_REVISIONS_ERASED || given.length >= GRANT_REVISIONS_ERASED };
+    return { hasMore: held.length >= GRANT_REVISIONS_ERASED || given.length >= GRANT_REVISIONS_ERASED || shares.length >= ORG_SHARES_ERASED };
 };
 
 /** Grant revisions one {@link collectGrantRevisionsForExport} page reads (one D1 query). */

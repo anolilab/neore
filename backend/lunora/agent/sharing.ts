@@ -32,6 +32,7 @@ import {
 } from "./grant-revision";
 import { meetsThreadPermission, resolveThreadReadAccess, type ThreadPermission } from "./thread-read-access";
 import { findLiveGrant, GRANT_COPIES_SCANNED, isTombstonedGrant } from "./live-grant";
+import { revokeOrgShare } from "./org-share";
 
 /**
  * A locked chat is owner-only and is not shared: no grant or invite is written for it.
@@ -521,9 +522,15 @@ export const dropThreadPurgeMark = internalMutation
 
 /**
  * Starts revoking a deleted thread's share grants and pending invites ({@link revokeThreadGrantsJob}); `purge` for a chat
- * deleted for good, whose grant revisions go too.
+ * deleted for good, whose grant revisions go too. Ends its organization share inline.
  */
-export const revokeThreadGrants = async (ctx: Pick<MutationCtx, "scheduler">, threadId: Id<"threads">, options: { purge?: boolean } = {}): Promise<void> => {
+export const revokeThreadGrants = async (
+    ctx: Pick<MutationCtx, "db" | "scheduler">,
+    threadId: Id<"threads">,
+    options: { purge?: boolean } = {},
+): Promise<void> => {
+    // The organization share is one row: ended here, in the delete's own transaction, never left to a job (`org-share.ts`).
+    await revokeOrgShare(ctx, threadId);
     await ctx.scheduler.runAfter(0, internal.agent.sharing.revokeThreadGrantsJob, { ...(options.purge === true && { purge: true }), threadId });
 };
 

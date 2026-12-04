@@ -1,0 +1,95 @@
+/**
+ * A chat shared with its whole organization, read-only.
+ *
+ * An explicit grant, like a `threadAccess` row: membership alone grants nothing. Two stores say "shared", and a read needs both:
+ * the thread's `orgSharedWith` (on the owner's shard) and its `threadShares` row (`.global()`, which the shard gate and the
+ * routing read). Writes keep one order so every partial failure fails closed: sharing writes the field, then the row;
+ * unsharing deletes the row, then the field. A lone field or a lone row grants nothing, and counts as shared for the
+ * checks that refuse what a shared chat may not do (lock, device tools, private chat).
+ *
+ * Membership is read at each use, never taken from the session: `liteAuthQuery` carries no active organization, and an
+ * ex-member must lose access on their next call whatever any cache holds.
+ */
+import type { Doc, Id } from "../_generated/dataModel";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { LunoraError } from "lunorash/server";
+import { patchRow } from "../lib/patch";
+import { isThreadLocked } from "../lib/thread-lock";
+import { systemDb } from "../lib/rls/scope";
+import { type StoredRow, storedRow, storedRows } from "../lib/stored-row";
+
+type Reader = Pick<QueryCtx, "db">;
+
+/** The thread's share row, or `null`. `primary` for a decision that enforces a removal: a replica may still hold a deleted row. */
+export const readOrgShare = async (
+    ctx: Reader,
+    threadId: Id<"threads">,
+    { primary = false }: { primary?: boolean } = {},
+): Promise<StoredRow<Doc<"threadShares">> | null> =>
+    storedRow(await systemDb(ctx).threadShares.findFirst({ ...(primary && { consistency: "primary" as const }), where: { threadId } }));
+
+/** Whether `userId` is a member of `organizationId`, past row-level security. */
+export const isOrgMember = async (ctx: Reader, organizationId: string, userId: string, { primary = false }: { primary?: boolean } = {}): Promise<boolean> =>
+    (await systemDb(ctx).member.findFirst({ ...(primary && { consistency: "primary" as const }), where: { organizationId, userId } })) !== null;
+
+/** The share row of a chat, read past row-level security for the delete below. */
+const sharesOf = async (ctx: Reader, threadId: Id<"threads">) => {
+    const { page } = await systemDb(ctx).threadShares.findMany({ consistency: "primary", limit: 4, where: { threadId } });
+
+    return storedRows(page);
+};
+
+/** Takes the field off the thread, if it is set. */
+export const clearOrgSharedField = async (ctx: Pick<MutationCtx, "db">, threadId: Id<"threads">): Promise<void> => {
+    const thread = await ctx.db.get("threads", threadId);
+
+    if (thread?.orgSharedWith !== undefined) {
+        await patchRow(ctx.db, "threads", thread, { orgSharedWith: undefined });
+    }
+};
+
+/**
+ * Ends a chat's organization share, in the order that fails closed: the row first, then the field. Safe to run on a chat that
+ * is not shared, or half shared. Inline in the writes that make a chat nobody else's (trash, delete for good).
+ */
+export const revokeOrgShare = async (ctx: Pick<MutationCtx, "db">, threadId: Id<"threads">): Promise<void> => {
+    const rows = await sharesOf(ctx, threadId);
+
+    for (const row of rows) {
+        await ctx.db.delete("threadShares", row._id);
+    }
+
+    await clearOrgSharedField(ctx, threadId);
+};
+
+/**
+ * Shares the chat with `organizationId`: the field, then the row, last. An existing row (a re-share, or a chat refiled under
+ * another organization) is rewritten in place, since the row's thread key is unique.
+ *
+ * The thread is read AGAIN here, on the owner's shard and in the transaction that writes: a lock, a trash, a temporary or a
+ * stateless setting that landed after the caller read its copy is refused, so a share is never written over one.
+ */
+export const writeOrgShare = async (ctx: Pick<MutationCtx, "db">, threadId: Id<"threads">, organizationId: string, now: number): Promise<void> => {
+    const thread = await ctx.db.get("threads", threadId);
+
+    if (!thread?.userId || thread.deleted === true || thread.deletingAt !== undefined || thread.isTemporary === true || thread.statelessMode === true) {
+        throw new LunoraError("BAD_REQUEST", "A deleted, temporary or stateless chat cannot be shared with an organization.");
+    }
+
+    if (isThreadLocked(thread)) {
+        throw new LunoraError("BAD_REQUEST", "A locked chat cannot be shared. Unlock it first.");
+    }
+
+    const ownerId = thread.userId;
+    const existing = await readOrgShare(ctx, threadId, { primary: true });
+
+    if (thread.orgSharedWith !== organizationId) {
+        await patchRow(ctx.db, "threads", thread, { orgSharedWith: organizationId });
+    }
+
+    if (existing) {
+        await ctx.db.patch("threadShares", existing._id, { organizationId, ownerId, revision: existing.revision + 1, updatedAt: now });
+    } else {
+        await ctx.db.insert("threadShares", { organizationId, orgPermission: "read", orgSharedAt: now, ownerId, revision: 1, threadId, updatedAt: now });
+    }
+};
