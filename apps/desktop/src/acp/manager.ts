@@ -747,9 +747,9 @@ export class AcpManager {
 
         for (const session of this.sessions.values()) {
             if (
-                session.agentKey === agentKey &&
-                session.nativeSessionId === source &&
-                (session.summary().status === "busy" || this.sendReservations.has(session.id))
+                session.agentKey === agentKey
+                && session.nativeSessionId === source
+                && (session.summary().status === "busy" || this.sendReservations.has(session.id))
             ) {
                 return true;
             }
