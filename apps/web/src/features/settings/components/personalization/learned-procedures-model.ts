@@ -7,11 +7,12 @@ export type LearnedProcedure = ReturnOf<typeof api.skills.learned_functions.list
  * The caps the backend enforces (`LEARNED_LIMITS` in its skills folder). That module imports server code, so the web app
  * mirrors the few numbers it shows. Keep them equal to `LEARNED_LIMITS` there.
  */
-export const LEARNED_ACTIVE_PER_SCOPE = 20;
+const LEARNED_ACTIVE_PER_SCOPE = 20;
+
 export const LEARNED_FIELD_LIMITS = { steps: 4000, title: 80, whenToUse: 200 } as const;
 
 /** Where a procedure applies: the user's own, one bot's or one project's. */
-export type LearnedScope = { id: string; kind: "bot" | "project" } | { kind: "own" };
+type LearnedScope = { id: string; kind: "bot" | "project" } | { kind: "own" };
 
 export interface LearnedGroup {
     /** `own`, `bot:<id>` or `project:<id>`: stable across reads. */
@@ -22,7 +23,7 @@ export interface LearnedGroup {
     stopped: boolean;
 }
 
-export const scopeOf = (row: LearnedProcedure): LearnedScope => {
+const scopeOf = (row: LearnedProcedure): LearnedScope => {
     if (row.botId !== undefined) {
         return { id: row.botId, kind: "bot" };
     }
