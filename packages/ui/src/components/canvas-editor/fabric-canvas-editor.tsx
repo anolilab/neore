@@ -216,9 +216,10 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
                 const canvas = fabricRef.current;
                 const save = onSaveRef.current;
 
-                // A reload under way schedules its own save once it is done. A canvas that cannot be read keeps its edit pending, for
-                // the save on unmount to try again.
-                if (!canvas || !save || !loadedRef.current) {
+                // A reload under way schedules its own save once it is done. The events of the load itself start this timer too, and a
+                // design that was only opened is not saved as a new version. A canvas that cannot be read keeps its edit pending, for the
+                // save on unmount to try again.
+                if (!canvas || !save || !loadedRef.current || !unsavedEditRef.current) {
                     return;
                 }
 

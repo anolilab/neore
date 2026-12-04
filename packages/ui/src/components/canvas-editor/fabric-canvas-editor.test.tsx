@@ -188,6 +188,26 @@ describe("FabricCanvasEditor unmount", () => {
         expect(onSave).not.toHaveBeenCalled();
     });
 
+    it("does not save a design that was only opened, when its load ends within the autosave delay", async () => {
+        const onSave = vi.fn();
+        const { unmount } = renderEditor(onSave);
+
+        await settle(false);
+        act(() => emit("object:added"));
+        await act(async () => {
+            fake.loadFinished?.();
+        });
+        act(() => {
+            vi.advanceTimersByTime(1500);
+        });
+
+        expect(onSave).not.toHaveBeenCalled();
+
+        unmount();
+
+        expect(onSave).not.toHaveBeenCalled();
+    });
+
     it("keeps an edit pending when the autosave cannot read the canvas, and saves it on unmount", async () => {
         const onSave = vi.fn();
         const { unmount } = renderEditor(onSave);
