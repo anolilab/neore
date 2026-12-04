@@ -3,9 +3,10 @@
 import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import { useQueryClient } from "@tanstack/react-query";
-import { ListTodoIcon } from "lucide-react";
+import { ListTodoIcon, Loader2Icon } from "lucide-react";
 import type { FC } from "react";
 import { lazy, Suspense, useState } from "react";
+import { toast } from "sonner";
 
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import type { TaskFormValues } from "@/features/tasks/lib/task-board";
@@ -19,6 +20,18 @@ const DraftTaskDialog = lazy(() => import("@/features/tasks/components/draft-tas
 /** The first line of the draft, as the task's title. */
 const titleOf = (draft: string): string => (draft.trim().split("\n", 1)[0] ?? "").slice(0, TITLE_MAX);
 
+/** The project's repositories, or undefined when they cannot be read: the helper keeps the component free of `try`. */
+const readRepos = async (queryClient: ReturnType<typeof useQueryClient>, crpc: ReturnType<typeof useCRPC>, projectId: string) => {
+    try {
+        return await queryClient.fetchQuery({
+            ...crpc.projects.functions.listProjectRepos.queryOptions({ projectId: projectId as Id<"projects"> }, { live: false }),
+            staleTime: 0,
+        });
+    } catch {
+        return undefined;
+    }
+};
+
 /**
  * Starts a task from the draft: opens the task form with the draft as its instructions and the chosen project, with that
  * project's default repository and branch. There is no link between the chat and the task, and the draft stays in the composer.
@@ -28,38 +41,41 @@ const ComposerAddToTask: FC<{ projectId: string | undefined }> = ({ projectId })
     const crpc = useCRPC();
     const queryClient = useQueryClient();
     const [prefill, setPrefill] = useState<Partial<TaskFormValues> | undefined>(undefined);
+    const [reading, setReading] = useState(false);
 
     const open = async () => {
         // Read now, not by subscription: the row does not re-render on every key.
         const draft = useChatUIStore.getState().composerText;
-        let repo: { branch: string; repoUrl: string } | undefined;
+        let project: Partial<TaskFormValues> = {};
 
         if (projectId !== undefined) {
-            try {
-                const repos = await queryClient.fetchQuery({
-                    ...crpc.projects.functions.listProjectRepos.queryOptions({ projectId: projectId as Id<"projects"> }, { live: false }),
-                    staleTime: 0,
-                });
+            setReading(true);
+
+            const repos = await readRepos(queryClient, crpc, projectId);
+
+            setReading(false);
+
+            if (repos === undefined) {
+                // The project cannot be read (deleted, access revoked): the task opens without it, and says so.
+                toast.error(t`That project could not be read, so the task opens without it.`);
+            } else {
                 const chosen = repos.find((entry) => entry.isDefault) ?? repos[0];
 
-                repo = chosen && { branch: chosen.defaultBranch ?? "", repoUrl: chosen.url };
-            } catch {
-                // No repository is no reason to refuse: the form still opens, and its picker offers one.
+                project = { projectId: projectId as Id<"projects">, ...(chosen && { branch: chosen.defaultBranch ?? "", repoUrl: chosen.url }) };
             }
         }
 
-        setPrefill({
-            instructions: draft,
-            title: titleOf(draft),
-            ...(projectId !== undefined && { projectId: projectId as Id<"projects"> }),
-            ...repo,
-        });
+        setPrefill({ instructions: draft, title: titleOf(draft), ...project });
     };
 
     return (
         <>
-            <button className={CONTEXT_CHIP_CLASS} onClick={open} type="button">
-                <ListTodoIcon aria-hidden="true" className="size-3 shrink-0 opacity-60" />
+            <button aria-busy={reading} className={CONTEXT_CHIP_CLASS} disabled={reading} onClick={open} type="button">
+                {reading ? (
+                    <Loader2Icon aria-hidden="true" className="size-3 shrink-0 animate-spin" />
+                ) : (
+                    <ListTodoIcon aria-hidden="true" className="size-3 shrink-0 opacity-60" />
+                )}
                 <span className="@max-[22rem]/context:sr-only">{t`Add to task`}</span>
             </button>
             {prefill && (

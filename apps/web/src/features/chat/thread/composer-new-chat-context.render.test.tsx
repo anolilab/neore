@@ -2,7 +2,7 @@
  * The new chat's context row: where it runs (a paired computer starts a host chat), "Add to task" (opens the task form with the
  * draft, and leaves the draft in the composer), and who sees the chips.
  */
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
@@ -30,7 +30,10 @@ const state = vi.hoisted(() => {
         devices: [] as object[] | undefined,
         isAnonymous: false,
         navigate: vi.fn(),
+        newChatsTemporary: false,
         repos: [] as object[],
+        reposFail: false,
+        toastError: vi.fn(),
         start: vi.fn(),
     };
 });
@@ -39,13 +42,21 @@ vi.mock("@tanstack/react-query", () => {
     return {
         skipToken: Symbol("skipToken"),
         useMutation: () => {
-            return { isPending: false, mutate: state.start };
+            return { isPending: false, mutateAsync: state.start };
         },
         useQuery: () => {
             return { data: state.devices };
         },
         useQueryClient: () => {
-            return { fetchQuery: async () => state.repos };
+            return {
+                fetchQuery: async () => {
+                    if (state.reposFail) {
+                        throw new Error("Project not found");
+                    }
+
+                    return state.repos;
+                },
+            };
         },
     };
 });
@@ -53,7 +64,7 @@ vi.mock("@tanstack/react-router", () => {
     return { useNavigate: () => state.navigate };
 });
 vi.mock("sonner", () => {
-    return { toast: { error: vi.fn() } };
+    return { toast: { error: state.toastError } };
 });
 
 const option = () => {
@@ -97,7 +108,7 @@ vi.mock("@/features/auth/hooks/use-is-anonymous", () => {
 vi.mock("@/features/auth/hooks/use-user-settings", () => {
     return {
         useUserSettings: () => {
-            return { data: {} };
+            return { data: { newChatsTemporary: state.newChatsTemporary } };
         },
     };
 });
@@ -139,7 +150,10 @@ beforeEach(() => {
     state.devices = [mac];
     state.isAnonymous = false;
     state.navigate.mockReset();
+    state.newChatsTemporary = false;
     state.repos = [];
+    state.reposFail = false;
+    state.toastError.mockReset();
     state.start.mockReset();
     useModelStore.setState({ pendingSettings: { projectId: "p1" } as never });
     useChatUIStore.setState({ composerText: "" });
@@ -186,28 +200,83 @@ describe("new chat context row", () => {
     });
 
     it("starts a host chat on the chosen computer, in the chosen project, and opens it", async () => {
-        state.start.mockImplementation((_input: unknown, options: { onSuccess: (result: { threadId: string }) => void }) =>
-            options.onSuccess({ threadId: "t9" }),
-        );
+        state.start.mockResolvedValue({ started: true, threadId: "t9" });
         render(<ComposerContext busy={false} textMode />);
         await openMenu();
         fireEvent.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
 
-        expect(state.start).toHaveBeenCalledWith(
-            expect.objectContaining({ agentKey: "claude", deviceId: "d1", folderId: "f1", projectId: "p1" }),
-            expect.anything(),
-        );
-        expect(state.navigate).toHaveBeenCalledWith({ params: { threadId: "t9" }, to: "/chat/$threadId" });
+        await waitFor(() => expect(state.navigate).toHaveBeenCalledWith({ params: { threadId: "t9" }, to: "/chat/$threadId" }));
+        expect(state.start).toHaveBeenCalledWith(expect.objectContaining({ agentKey: "claude", deviceId: "d1", folderId: "f1", projectId: "p1" }));
     });
 
-    it("disables a computer limited to other projects", async () => {
-        state.devices = [{ ...mac, projectIds: ["p2"] }];
+    it("still opens the chat when the row unmounts while the start is in flight", async () => {
+        let finish: (value: { started: boolean; threadId: string }) => void = () => {};
+
+        state.start.mockReturnValue(
+            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` is not in this project's TypeScript lib
+            new Promise((resolve) => {
+                finish = resolve;
+            }),
+        );
+
+        const { unmount } = render(<ComposerContext busy={false} textMode />);
+
+        await openMenu();
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
+        unmount();
+        finish({ started: true, threadId: "t9" });
+
+        await waitFor(() => expect(state.navigate).toHaveBeenCalledWith({ params: { threadId: "t9" }, to: "/chat/$threadId" }));
+    });
+
+    it("shows the server's refusal as an error", async () => {
+        state.start.mockRejectedValue(new Error("That computer is not online."));
         render(<ComposerContext busy={false} textMode />);
         await openMenu();
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
 
-        const item = await screen.findByRole("menuitem", { name: "Start Claude Code in neore" });
+        await waitFor(() => expect(state.toastError).toHaveBeenCalledWith("That computer is not online."));
+        expect(state.navigate).not.toHaveBeenCalled();
+    });
 
-        expect(item.getAttribute("aria-disabled")).toBe("true");
+    it("offers a computer limited to some projects each of its projects, and starts in the one picked", async () => {
+        useModelStore.setState({ pendingSettings: undefined as never });
+        state.devices = [
+            {
+                ...mac,
+                projectIds: ["p2", "p3"],
+                scopeProjects: [
+                    { _id: "p2", title: "Billing" },
+                    { _id: "p3", title: "Search" },
+                ],
+            },
+        ];
+        state.start.mockResolvedValue({ started: true, threadId: "t5" });
+        render(<ComposerContext busy={false} textMode />);
+        await openMenu();
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore for Search" }));
+
+        expect(screen.queryByRole("menuitem", { name: "Start Claude Code in neore" })).toBeNull();
+        await waitFor(() => expect(state.start).toHaveBeenCalledWith(expect.objectContaining({ deviceId: "d1", projectId: "p3" })));
+    });
+
+    it("starts a limited computer in the chosen project when it is one of its projects", async () => {
+        state.devices = [
+            {
+                ...mac,
+                projectIds: ["p1", "p3"],
+                scopeProjects: [
+                    { _id: "p1", title: "Q1" },
+                    { _id: "p3", title: "Search" },
+                ],
+            },
+        ];
+        state.start.mockResolvedValue({ started: true, threadId: "t5" });
+        render(<ComposerContext busy={false} textMode />);
+        await openMenu();
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
+
+        await waitFor(() => expect(state.start).toHaveBeenCalledWith(expect.objectContaining({ projectId: "p1" })));
     });
 
     it("opens the task form with the draft, project and repository, and keeps the draft", async () => {
@@ -222,5 +291,43 @@ describe("new chat context row", () => {
         expect(await screen.findByText("project:p1")).toBeTruthy();
         expect(screen.getByText("repo:https://github.com/acme/neore")).toBeTruthy();
         expect(useChatUIStore.getState().composerText).toBe("Fix the flaky upload test\nit fails on CI");
+    });
+
+    it("leaves the project, repository and branch out of the task for a temporary chat", async () => {
+        state.newChatsTemporary = true;
+        state.repos = [{ defaultBranch: "main", id: "r1", isDefault: true, revision: 1, url: "https://github.com/acme/neore" }];
+        useChatUIStore.setState({ composerText: "Fix it" });
+        render(<ComposerContext busy={false} textMode />);
+        fireEvent.click(screen.getByRole("button", { name: "Add to task" }));
+
+        const dialog = await screen.findByRole("dialog");
+
+        expect(dialog.textContent).toContain("project:undefined");
+        expect(dialog.textContent).toContain("repo:undefined");
+    });
+
+    it("opens the task without the project, and says so, when its repositories cannot be read", async () => {
+        state.reposFail = true;
+        useChatUIStore.setState({ composerText: "Fix it" });
+        render(<ComposerContext busy={false} textMode />);
+        fireEvent.click(screen.getByRole("button", { name: "Add to task" }));
+
+        const dialog = await screen.findByRole("dialog");
+
+        expect(dialog.textContent).toContain("project:undefined");
+        expect(state.toastError).toHaveBeenCalledWith(expect.stringContaining("could not be read"));
+    });
+
+    it("shows the chip as busy while the repositories are read", async () => {
+        state.reposFail = true;
+        render(<ComposerContext busy={false} textMode />);
+
+        const chip = screen.getByRole("button", { name: "Add to task" });
+
+        fireEvent.click(chip);
+        expect(chip.getAttribute("aria-busy")).toBe("true");
+        expect((chip as HTMLButtonElement).disabled).toBe(true);
+        await screen.findByRole("dialog");
+        expect(chip.getAttribute("aria-busy")).toBe("false");
     });
 });

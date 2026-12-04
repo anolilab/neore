@@ -46,7 +46,8 @@ const NewChatContext: FC = () => {
                     <ComposerRunsOn projectId={projectId} />
                 </Suspense>
             )}
-            <ComposerAddToTask projectId={projectId} />
+            {/* A temporary chat is filed in no project (its chip is hidden), so none goes with the draft. */}
+            <ComposerAddToTask projectId={temporary ? undefined : projectId} />
         </div>
     );
 };

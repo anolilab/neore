@@ -23,10 +23,38 @@ import { useCRPC } from "@/lib/lunora/crpc";
 
 import { CONTEXT_CHIP_CLASS } from "./composer-context-chip";
 
+interface StartInput {
+    agentKey: string;
+    clientId: string;
+    deviceId: Id<"devices">;
+    folderId: string;
+    projectId?: Id<"projects">;
+}
+
+/**
+ * Starts the host chat and opens it. A plain async function, not `mutate`'s callbacks: those are skipped once the row has unmounted
+ * (a mode switch or the temporary toggle while the start is in flight), and the chat is started all the same.
+ */
+const startHost = async (
+    mutateAsync: (input: StartInput) => Promise<{ started: boolean; threadId?: string }>,
+    input: StartInput,
+    navigate: ReturnType<typeof useNavigate>,
+): Promise<void> => {
+    try {
+        const result = await mutateAsync(input);
+
+        if (result.threadId !== undefined) {
+            await navigate({ params: { threadId: result.threadId }, to: "/chat/$threadId" });
+        }
+    } catch (error) {
+        toast.error((error as Error).message);
+    }
+};
+
 /**
  * Where the new chat runs: Cloud (checked, the default) or an agent on a paired computer. Picking an agent starts a host chat
  * there through `startHostSession` and opens it; the draft stays in this composer. Only online computers that offer an
- * approved agent are listed, and one limited to other projects is disabled for the chosen project, as in the Devices settings.
+ * approved agent are listed, and one limited to some projects offers those projects instead.
  */
 const ComposerRunsOn: FC<{ projectId: string | undefined }> = ({ projectId }) => {
     const { t } = useLingui();
@@ -71,7 +99,18 @@ const ComposerRunsOn: FC<{ projectId: string | undefined }> = ({ projectId }) =>
                     <p className="text-muted-foreground px-2 py-1.5 text-xs">{t`No paired computer is online. Pair one in Settings, Devices.`}</p>
                 )}
                 {computers.map((device) => {
-                    const outOfScope = device.projectIds !== undefined && (projectId === undefined || !device.projectIds.includes(projectId));
+                    // A computer limited to some projects starts agents only in one of them: with the chosen project among them it
+                    // starts there, otherwise each of its projects is offered, and the pick files the chat in it. The server checks again.
+                    const scoped = device.projectIds !== undefined;
+                    const projects = scoped ? (device.scopeProjects ?? []) : [];
+                    const chosenAllowed = projectId !== undefined && projects.some((project) => project._id === projectId);
+                    const targets: { id: string | undefined; title: string | undefined }[] = scoped
+                        ? projects
+                              .filter((project) => !chosenAllowed || project._id === projectId)
+                              .map((project) => {
+                                  return { id: project._id, title: chosenAllowed ? undefined : project.title };
+                              })
+                        : [{ id: projectId, title: undefined }];
 
                     return (
                         <DropdownMenuGroup key={device._id}>
@@ -79,35 +118,35 @@ const ComposerRunsOn: FC<{ projectId: string | undefined }> = ({ projectId }) =>
                                 <MonitorIcon aria-hidden="true" className="size-3" />
                                 {device.name}
                             </DropdownMenuLabel>
-                            {(device.acpOffers ?? []).map((offer) => (
-                                <DropdownMenuItem
-                                    disabled={device.updateRequired === true || outOfScope || start.isPending}
-                                    key={`${offer.agentKey}:${offer.folderId}`}
-                                    onClick={() => {
-                                        start.mutate(
-                                            {
-                                                agentKey: offer.agentKey,
-                                                clientId: crypto.randomUUID(),
-                                                deviceId: device._id as Id<"devices">,
-                                                folderId: offer.folderId,
-                                                ...(projectId !== undefined && { projectId: projectId as Id<"projects"> }),
-                                            },
-                                            {
-                                                onError: (error) => toast.error(error.message),
-                                                onSuccess: (result) => {
-                                                    if (result.threadId !== undefined) {
-                                                        void navigate({ params: { threadId: result.threadId }, to: "/chat/$threadId" });
-                                                    }
+                            {(device.acpOffers ?? []).flatMap((offer) =>
+                                targets.map((target) => (
+                                    <DropdownMenuItem
+                                        disabled={device.updateRequired === true || start.isPending}
+                                        key={`${offer.agentKey}:${offer.folderId}:${target.id ?? ""}`}
+                                        onClick={() => {
+                                            void startHost(
+                                                start.mutateAsync,
+                                                {
+                                                    agentKey: offer.agentKey,
+                                                    clientId: crypto.randomUUID(),
+                                                    deviceId: device._id as Id<"devices">,
+                                                    folderId: offer.folderId,
+                                                    ...(target.id !== undefined && { projectId: target.id as Id<"projects"> }),
                                                 },
-                                            },
-                                        );
-                                    }}
-                                >
-                                    <span className="truncate">{t`Start ${offer.agentLabel} in ${offer.folderLabel}`}</span>
-                                </DropdownMenuItem>
-                            ))}
-                            {outOfScope && (
-                                <p className="text-muted-foreground px-2 pb-1 text-xs">{t`Limited to other projects. Choose one of its projects first.`}</p>
+                                                navigate,
+                                            );
+                                        }}
+                                    >
+                                        <span className="truncate">
+                                            {target.title === undefined
+                                                ? t`Start ${offer.agentLabel} in ${offer.folderLabel}`
+                                                : t`Start ${offer.agentLabel} in ${offer.folderLabel} for ${target.title}`}
+                                        </span>
+                                    </DropdownMenuItem>
+                                )),
+                            )}
+                            {scoped && projects.length === 0 && (
+                                <p className="text-muted-foreground px-2 pb-1 text-xs">{t`This computer is limited to projects that are not available to you.`}</p>
                             )}
                             {device.updateRequired === true && (
                                 <p className="text-muted-foreground px-2 pb-1 text-xs">{t`Update the desktop app on this computer first.`}</p>
