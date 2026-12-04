@@ -757,16 +757,22 @@ export const cloneMessageBatch = internalMutation
         let result: { continueCursor: null | string; isDone: boolean; page: Doc<"messages">[] };
         let activePath: Set<string> | undefined;
 
+        // The two filters are applied below, NOT passed to the list: a list with a status or tool subset merges one bounded read per
+        // (status, tool) stream and pages that merge by offset (`lib/streams.ts`), which ends at 1,024 rows with `isDone` true and no error.
+        // Without them the list is one index read with a real cursor, and a page the filters empty still lets the copy go on to the next.
+        const statuses: ReadonlyArray<string> = args.statuses ?? messageStatuses;
+        const keptByFilters = (row: Doc<"messages">): boolean => statuses.includes(row.status) && (args.excludeToolMessages !== true || !row.tool);
+
         if (args.pathMessageIds === undefined) {
-            result = await listMessagesByThreadIdHandler(ctx, {
-                excludeToolMessages: args.excludeToolMessages,
+            const listed = await listMessagesByThreadIdHandler(ctx, {
                 order: "desc",
                 paginationOpts: args.paginationOpts,
-                statuses: args.statuses,
                 threadId: args.sourceThreadId,
                 unlockProof: args.unlockProof,
                 upToAndIncludingMessageId: args.upToAndIncludingMessageId,
             });
+
+            result = { ...listed, page: listed.page.filter((row) => keptByFilters(row)) };
 
             const sourceThread = await ctx.db.get("threads", args.sourceThreadId);
 
@@ -778,14 +784,10 @@ export const cloneMessageBatch = internalMutation
         } else {
             assert(args.pathMessageIds.length <= FORK_PATH_SLICE_MAX, "A copy batch takes at most FORK_PATH_SLICE_MAX rows");
 
-            const statuses: ReadonlyArray<string> = args.statuses ?? messageStatuses;
             const found = await Promise.all(args.pathMessageIds.map(async (id) => await ctx.db.get("messages", id)));
             const page = found
                 .filter((row): row is Doc<"messages"> => row !== null && row.threadId === args.sourceThreadId)
-                .filter(
-                    (row) =>
-                        statuses.includes(row.status) && (args.excludeToolMessages !== true || !row.tool) && (!lastToCopy || row.order <= lastToCopy.order),
-                )
+                .filter((row) => keptByFilters(row) && (!lastToCopy || row.order <= lastToCopy.order))
                 .toSorted((a, b) => b.order - a.order || b.stepOrder - a.stepOrder);
 
             result = { continueCursor: null, isDone: true, page };
