@@ -583,14 +583,12 @@ export class HookRunner {
 
         const events = await this.classify(pending);
 
-        // Classified now, so `known` stays right; fired when the trigger that is waiting is done with.
-        if (this.holding()) {
-            this.defer(events);
+        // Classified now, so `known` stays right; while a trigger waits they are kept, and fired when it is done with.
+        this.defer(events);
 
+        if (this.holding()) {
             return;
         }
-
-        this.defer(events);
 
         const due = this.deferred;
 
