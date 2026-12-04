@@ -12,6 +12,7 @@ import type { AcpView, ImportSummary, NativeSessionView, PermissionView, Session
 import { HooksPanelModel } from "./hooks-panel";
 import { canImportSessions } from "./import-control";
 import { approveAllIds, barSignature, groupBySession } from "./permission-bar";
+import { PromptSubmit } from "./prompt-submit";
 
 const TOOL_LABELS: Record<ToolStatus, string> = {
     cancelled: "stopped",
@@ -1239,18 +1240,21 @@ export const initAcp = async (): Promise<void> => {
         });
     });
 
+    const promptSubmit = new PromptSubmit(
+        {
+            clear: () => {
+                $<HTMLTextAreaElement>("acp-prompt").value = "";
+            },
+            read: () => field("acp-prompt"),
+        },
+        async (prompt) => {
+            await globalThis.neoreDevice.acpSend(selectedId(), prompt);
+        },
+    );
+
     $("acp-prompt-form").addEventListener("submit", (event) => {
         event.preventDefault();
-        guarded(async () => {
-            const prompt = field("acp-prompt");
-
-            if (prompt.trim() === "") {
-                return;
-            }
-
-            await globalThis.neoreDevice.acpSend(selectedId(), prompt);
-            $<HTMLTextAreaElement>("acp-prompt").value = "";
-        });
+        guarded(() => promptSubmit.submit());
     });
 
     $("acp-stop").addEventListener("click", () => guarded(() => globalThis.neoreDevice.acpCancel(selectedId())));

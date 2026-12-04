@@ -584,6 +584,45 @@ describe("a trigger the fork hold refuses", () => {
         expect(sent[0]).toMatch(REVIEW_PROMPT);
     });
 
+    it("takes a save made while it waits into the one prompt it sends, and does not send twice", async () => {
+        await setup([review]);
+        await refusedSave();
+        fs.write("src/b.ts");
+        fs.emit("change", "src/b.ts");
+        await settle();
+
+        expect(sent).toEqual([]);
+
+        refusal = undefined;
+        await tick();
+        await settle();
+
+        expect(sent).toHaveLength(1);
+        expect(sent[0]).toContain('"src/a.ts"');
+        expect(sent[0]).toContain('"src/b.ts"');
+        expect(attempts).toBe(2);
+    });
+
+    it("fires a save made while it waited when the fork hold's deadline gives it up", async () => {
+        await setup([review]);
+        await refusedSave();
+        await vi.advanceTimersByTimeAsync(FORK_HOLD_DEADLINE_MS - 2000);
+        fs.write("src/b.ts");
+        fs.emit("change", "src/b.ts");
+        await settle();
+        // The last retry before the deadline is still waiting for the backend when the deadline passes: the trigger is refused unsent.
+        refusal = undefined;
+        holdAnswer();
+        await tick();
+        await vi.advanceTimersByTimeAsync(5000);
+        await answer();
+
+        expect(logged.some((line) => line.includes("for too long"))).toBe(true);
+        expect(sent).toHaveLength(1);
+        expect(sent[0]).toContain('"src/b.ts"');
+        expect(sent[0]).not.toContain('"src/a.ts"');
+    });
+
     it("is dropped when a turn starts first, and leaves the hook free to fire again", async () => {
         await setup([review]);
         await refusedSave();
