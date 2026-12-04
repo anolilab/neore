@@ -868,8 +868,8 @@ catalogs:
       specifier: 2.0.0
       version: 2.0.0
     dompurify:
-      specifier: 3.4.18
-      version: 3.4.18
+      specifier: 3.5.1
+      version: 3.5.1
     tldts:
       specifier: 7.5.5
       version: 7.5.5
@@ -1355,8 +1355,7 @@ overrides:
   deepmerge-ts@<8.0.0: '>=8.0.0'
   defu@<=6.1.4: '>=6.1.5'
   diff@>=6.0.0 <8.0.3: '>=8.0.3'
-  dompurify@<=3.3.1: '>=3.3.2'
-  dompurify@<=3.4.12: '>=3.4.13'
+  dompurify@<3.5.0: '>=3.5.0'
   drizzle-orm@<0.45.2: '>=0.45.2'
   effect@<3.20.0: '>=3.20.0'
   '@effect/platform-node>@effect/platform-node-shared': 4.0.5
@@ -1440,8 +1439,7 @@ overrides:
   svgo@>=4.0.0 <4.0.2: '>=4.0.2'
   systeminformation@<5.33.16: '>=5.33.16'
   tar-fs@>=2.0.0 <2.1.4: '>=3.1.1'
-  tar@<=7.5.20: '>=7.5.21'
-  tar@<=7.5.3: '>=7.5.4'
+  tar@<7.5.24: '>=7.5.24 <8'
   terser@>=5.0.0 <5.51.3: ^5.51.3
   tmp@<0.2.6: '>=0.2.6'
   undici: '>=7.29.0'
@@ -2237,7 +2235,7 @@ importers:
         version: 4.4.0
       dompurify:
         specifier: catalog:security
-        version: 3.4.18
+        version: 3.5.1
       fumadocs-core:
         specifier: catalog:fumadocs
         version: 16.19.5(@mdx-js/mdx@3.1.1(supports-color@10.2.2))(@modelcontextprotocol/server@2.4.0)(@tanstack/react-router@1.170.46(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/react@19.3.0)(lucide-react@1.77.0(@types/react@19.3.0)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@10.2.2)(zod@4.6.7)
@@ -3214,7 +3212,7 @@ importers:
         version: 4.4.0
       dompurify:
         specifier: catalog:security
-        version: 3.4.18
+        version: 3.5.1
       embla-carousel-react:
         specifier: catalog:utils
         version: 8.6.0(react@19.3.1)
@@ -18120,8 +18118,8 @@ packages:
     resolution: {integrity: sha512-cgwlv/1iFQiFnU96XXgROh8xTeetsnJiDsTc7TYCLFd9+/WNkIqPTxiM/8pSd8VIrhXGTf1Ny1q1hquVqDJB5w==}
     engines: {node: '>= 4'}
 
-  dompurify@3.4.18:
-    resolution: {integrity: sha512-ofe3wI/uNm68HInABYFJYqQxRw1EaKAjNdrFVKqjUY+UZurvNd2L/HuQe097s/4RivWiZyP6tT7aoT8atjfhwg==}
+  dompurify@3.5.1:
+    resolution: {integrity: sha512-9fRTM0QJhaSDzR2y4Ym59AW3J3wvNIsQrFQmDilCsExEA/Daks2t5UXh75tE38PB7v8S2/3+JP1UT89Zo9YvEg==}
 
   domutils@3.2.2:
     resolution: {integrity: sha512-6kZKyUajlDuqlHKVX1w7gyslj9MPIXzIFiz/rGu35uC1wMi+kMhQwGhl4lt9unC9Vb9INnY9Z3/ZA3+FhASLaw==}
@@ -24805,8 +24803,8 @@ packages:
   tar-stream@3.2.2:
     resolution: {integrity: sha512-+8NeqHRjQWH9nYlwo2gamAMImZCVzI4UoEgDpWorBt9OEfppiZn+uSkskzQKPWIZyji/C8fpWO7u69G0DX0tbg==}
 
-  tar@7.5.22:
-    resolution: {integrity: sha512-MFO/QzvtAOmJbkhOaCTvbGcFN9L9b+JunIsDwaKljSOdcLMea3NJ1k9Usz/rjdfSXTq4dfzfeS7W4p4YOAAHeA==}
+  tar@7.5.24:
+    resolution: {integrity: sha512-to/OxuCk5DeVONcjjODT7aeoRq5NIPPlfPc0tNML+wLlnf6u5BcJz97Uukv3pT3jzorkFhUevylkAiBr+ZmV2w==}
     engines: {node: '>=18'}
 
   teex@1.0.1:
@@ -26084,6 +26082,7 @@ packages:
   yuku-core@0.19.0:
     resolution: {integrity: sha512-kYK9e1XdfirNhkipzW0wmMcSWcVF/CWnuugodfVYRCUwvoBefweL9HzB96OiKEhsx78V5WbUxbJqlizMX869Qg==}
     engines: {node: '>=14.18.0'}
+    deprecated: 'Yuku is now one package with one core. Use "yuku" instead: https://yuku.fyi/javascript/. Existing installs keep working but get no more fixes.'
 
   yuku-parser@0.19.0:
     resolution: {integrity: sha512-XrBh9ZiQK5mJVRxZBAvD6LwRyAYrK3MFtH3+onyuxFL5hFD44EC3QOmIC1FjTj6H2MMwq46/NAI+NZxLZPZgxg==}
@@ -35145,7 +35144,7 @@ snapshots:
     dependencies:
       '@posthog/core': 1.69.2
       '@posthog/types': 1.427.0
-      dompurify: 3.4.18
+      dompurify: 3.5.1
       preact: 10.29.8
     transitivePeerDependencies:
       - preact-render-to-string
@@ -41744,7 +41743,7 @@ snapshots:
       proper-lockfile: 4.1.2
       resedit: 1.7.2
       semver: 7.7.4
-      tar: 7.5.22
+      tar: 7.5.24
       temp-file: 3.4.0
       tiny-async-pool: 1.3.0
       unzipper: 0.12.5
@@ -43552,7 +43551,7 @@ snapshots:
     dependencies:
       domelementtype: 2.3.0
 
-  dompurify@3.4.18:
+  dompurify@3.5.1:
     optionalDependencies:
       '@types/trusted-types': 2.0.7
 
@@ -43669,7 +43668,7 @@ snapshots:
       glob: 14.0.7
       openapi-fetch: 0.17.0
       platform: 1.3.6
-      tar: 7.5.22
+      tar: 7.5.24
       undici: 8.12.3
 
   easydrawer@0.0.15:
@@ -47137,7 +47136,7 @@ snapshots:
     optionalDependencies:
       canvg: 3.0.11
       core-js: 3.50.0
-      dompurify: 3.4.18
+      dompurify: 3.5.1
       html2canvas: 1.4.1
 
   jsx-ast-utils-x@0.1.0: {}
@@ -47910,7 +47909,7 @@ snapshots:
       d3-sankey: 0.12.3
       dagre-d3-es: 7.0.14
       dayjs: 1.11.23
-      dompurify: 3.4.18
+      dompurify: 3.5.1
       es-toolkit: 1.53.2
       fastdom: 1.0.12
       katex: 0.19.1
@@ -47936,7 +47935,7 @@ snapshots:
       d3-sankey: 0.12.3
       dagre-d3-es: 7.0.14
       dayjs: 1.11.23
-      dompurify: 3.4.18
+      dompurify: 3.5.1
       elkjs: 0.12.1
       es-toolkit: 1.53.2
       katex: 0.19.1
@@ -48748,7 +48747,7 @@ snapshots:
       nopt: 9.0.0
       proc-log: 6.1.0
       semver: 7.7.4
-      tar: 7.5.22
+      tar: 7.5.24
       tinyglobby: 0.2.17
       undici: 8.12.3
       which: 6.0.1
@@ -49651,7 +49650,7 @@ snapshots:
       '@posthog/core': 1.69.2
       '@posthog/types': 1.427.0
       core-js: 3.50.0
-      dompurify: 3.4.18
+      dompurify: 3.5.1
       fflate: 0.4.9
       preact: 10.29.8
       query-selector-shadow-dom: 1.0.1
@@ -52300,7 +52299,7 @@ snapshots:
       - react-native-b4a
     optional: true
 
-  tar@7.5.22:
+  tar@7.5.24:
     dependencies:
       '@isaacs/fs-minipass': 4.0.1
       chownr: 3.0.0
