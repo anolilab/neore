@@ -13,6 +13,7 @@ import { HooksPanelModel } from "./hooks-panel";
 import { canImportSessions } from "./import-control";
 import { approveAllIds, barSignature, groupBySession } from "./permission-bar";
 import { PromptSubmit } from "./prompt-submit";
+import { RefusedPrompts } from "./refused-prompts";
 
 const TOOL_LABELS: Record<ToolStatus, string> = {
     cancelled: "stopped",
@@ -75,6 +76,20 @@ const clearError = (): void => {
 };
 
 const field = (id: string): string => $<HTMLInputElement | HTMLTextAreaElement>(id).value;
+
+/** The prompt form's text box, shared by the form's submit and by the refused prompts that are put back into it. */
+const promptBox = {
+    clear: (): void => {
+        $<HTMLTextAreaElement>("acp-prompt").value = "";
+    },
+    read: (): string => field("acp-prompt"),
+    write: (text: string): void => {
+        $<HTMLTextAreaElement>("acp-prompt").value = text;
+    },
+};
+
+/** A typed prompt that was queued and then refused is shown in the error line and put back in the box (`RefusedPrompts`). */
+const refusedPrompts = new RefusedPrompts(promptBox, showError);
 
 const guarded = async (action: () => Promise<void>): Promise<void> => {
     clearError();
@@ -1158,6 +1173,11 @@ const refreshSessions = async (): Promise<void> => {
 
     renderSession(snapshot);
 
+    // Only a snapshot of the session that is shown now may touch the prompt box (the guard above).
+    if (selected !== undefined && snapshot !== undefined) {
+        refusedPrompts.apply(selected, snapshot.refused);
+    }
+
     if (snapshot === undefined) {
         clearHooks();
     } else {
@@ -1241,12 +1261,7 @@ export const initAcp = async (): Promise<void> => {
     });
 
     const promptSubmit = new PromptSubmit(
-        {
-            clear: () => {
-                $<HTMLTextAreaElement>("acp-prompt").value = "";
-            },
-            read: () => field("acp-prompt"),
-        },
+        promptBox,
         async (prompt) => {
             await globalThis.neoreDevice.acpSend(selectedId(), prompt);
         },
