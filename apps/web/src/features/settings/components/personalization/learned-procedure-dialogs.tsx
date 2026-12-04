@@ -23,6 +23,7 @@ interface ViewDialogProps {
 /** The steps of one procedure, read-only. They come with the list, so opening this asks for nothing more. */
 export const ViewProcedureDialog: FC<ViewDialogProps> = ({ onOpenChange, open, procedure }) => {
     const { t } = useLingui();
+    const stepsId = useId();
 
     return (
         <Dialog onOpenChange={onOpenChange} open={open}>
@@ -32,8 +33,19 @@ export const ViewProcedureDialog: FC<ViewDialogProps> = ({ onOpenChange, open, p
                     <DialogDescription>{procedure.whenToUse}</DialogDescription>
                 </DialogHeader>
                 <DialogPanel className="space-y-1">
-                    <p className="text-sm font-medium">{t`Steps`}</p>
-                    <pre className="bg-muted max-h-96 overflow-y-auto rounded-md p-3 text-xs break-words whitespace-pre-wrap">{procedure.steps}</pre>
+                    <p className="text-sm font-medium" id={stepsId}>
+                        {t`Steps`}
+                    </p>
+                    <pre
+                        aria-labelledby={stepsId}
+                        className="bg-muted focus-visible:ring-ring/30 max-h-96 overflow-y-auto rounded-md p-3 text-xs break-words whitespace-pre-wrap outline-none focus-visible:ring-[2px]"
+                        role="region"
+                        // Long steps scroll inside a height-limited box a keyboard must be able to scroll.
+                        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrollable region takes focus to be scrolled by keyboard
+                        tabIndex={0}
+                    >
+                        {procedure.steps}
+                    </pre>
                 </DialogPanel>
                 <DialogFooter>
                     <DialogClose render={<Button className={TOUCH_TARGET} variant="outline" />}>{t`Close`}</DialogClose>
@@ -131,11 +143,10 @@ export const EditProcedureDialog: FC<EditDialogProps> = ({ onOpenChange, open, o
     const save: EditDialogProps["onSave"] = async (fields) => {
         setSaving(true);
 
-        try {
-            return await onSave(fields);
-        } finally {
+        // A promise's own `finally`, not a `try … finally` block, which the React Compiler skips (apps/web/AGENTS.md).
+        return await onSave(fields).finally(() => {
             setSaving(false);
-        }
+        });
     };
 
     // While a save runs nothing dismisses the dialog (its close button, Escape, the backdrop): the request can still lock the
