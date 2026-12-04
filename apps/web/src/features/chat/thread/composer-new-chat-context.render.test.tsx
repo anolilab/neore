@@ -663,4 +663,63 @@ describe("new chat context row", () => {
         expect(state.navigate).toHaveBeenCalledTimes(1);
         expect((screen.getByRole("button", { name: "Where it runs: Cloud" }) as HTMLButtonElement).disabled).toBe(false);
     });
+
+    it("drops the outcome of a start that finishes after an account switch", async () => {
+        let finish: (value: { started: boolean; threadId: string }) => void = () => {};
+
+        state.start.mockReturnValue(
+            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` is not in this project's TypeScript lib
+            new Promise((resolve) => {
+                finish = resolve;
+            }),
+        );
+        render(<ComposerContext busy={false} textMode />);
+        await openMenu();
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
+        // What the root does after a successful switch.
+        useDraftTaskStore.getState().reset();
+        await act(async () => {
+            finish({ started: true, threadId: "t9" });
+        });
+
+        expect(state.navigate).not.toHaveBeenCalled();
+        expect(state.toastError).not.toHaveBeenCalled();
+    });
+
+    it("drops a refusal that arrives after an account switch", async () => {
+        let fail: (error: Error) => void = () => {};
+
+        state.start.mockReturnValue(
+            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` is not in this project's TypeScript lib
+            new Promise((_resolve, reject) => {
+                fail = reject;
+            }),
+        );
+        render(<ComposerContext busy={false} textMode />);
+        await openMenu();
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
+        useDraftTaskStore.getState().reset();
+        await act(async () => {
+            fail(new Error("That computer is not online."));
+        });
+
+        expect(state.toastError).not.toHaveBeenCalled();
+    });
+
+    it("disables a computer whose heartbeat lapses while the menu is open", async () => {
+        vi.useFakeTimers({ now: NOW, toFake: ["Date", "setInterval", "clearInterval"] });
+        // Seen 60 s ago: online now (the window is 75 s), offline 15 s later.
+        state.devices = [{ ...mac, lastSeenAt: NOW - 60_000 }];
+        render(<ComposerContext busy={false} textMode />);
+        await openMenu();
+
+        expect(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" })).toBeTruthy();
+
+        await act(async () => {
+            vi.advanceTimersByTime(30_000);
+        });
+
+        expect(screen.queryByRole("menuitem", { name: START_CLAUDE })).toBeNull();
+        expect(screen.getByText(NONE_ONLINE, { selector: "p" })).toBeTruthy();
+    });
 });

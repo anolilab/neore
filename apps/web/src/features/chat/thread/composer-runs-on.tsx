@@ -15,7 +15,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { ChevronDownIcon, CloudIcon, MonitorIcon } from "lucide-react";
 import type { FC } from "react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { create } from "zustand";
 
@@ -23,6 +23,7 @@ import { isDeviceOnline } from "@/features/devices/lib/device-relay";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 import { CONTEXT_CHIP_CLASS } from "./composer-context-chip";
+import { useDraftTaskStore } from "./draft-task-store";
 
 interface StartInput {
     agentKey: string;
@@ -36,6 +37,9 @@ interface StartInput {
  * Whether a host start is in flight. Kept outside the component: each pick mints its own client id, so a row that unmounts and
  * mounts again mid-start (the temporary toggle, a send in flight) must still see the start and not make a second thread.
  */
+/** How often an open menu re-reads the clock its online check uses. */
+const CLOCK_REFRESH_MS = 15_000;
+
 const useHostStartStore = create<{ starting: boolean }>()(() => {
     return { starting: false };
 });
@@ -56,8 +60,17 @@ const startHost = async (
 
     useHostStartStore.setState({ starting: true });
 
+    // The account that started it: after a switch (`reset`, from the root) the start finishes on the server, but its outcome is no
+    // business of the account now signed in, so it opens nothing and says nothing.
+    const { epoch } = useDraftTaskStore.getState();
+    const sameAccount = () => useDraftTaskStore.getState().epoch === epoch;
+
     try {
         const result = await mutateAsync(input);
+
+        if (!sameAccount()) {
+            return;
+        }
 
         if (result.threadId === undefined) {
             // Answered without a chat (a start that was not made): the person is told, not left with a menu that did nothing.
@@ -66,7 +79,9 @@ const startHost = async (
             await navigate({ params: { threadId: result.threadId }, to: "/chat/$threadId" });
         }
     } catch (error) {
-        toast.error((error as Error).message);
+        if (sameAccount()) {
+            toast.error((error as Error).message);
+        }
     } finally {
         useHostStartStore.setState({ starting: false });
     }
@@ -82,6 +97,9 @@ const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> 
     const crpc = useCRPC();
     const navigate = useNavigate();
     const [now, setNow] = useState(0);
+    // The clock the online check reads: it moves while the menu is open, so a heartbeat that lapses disables its computer. `now` stays
+    // the moment of the opening, which a read must have come after.
+    const [clock, setClock] = useState(0);
     const [open, setOpen] = useState(false);
     // `staleTime: 0`: "online" is read off the heartbeat time, so each open reads the list again, not the one from before.
     const {
@@ -90,6 +108,12 @@ const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> 
         isError,
         isFetching,
     } = useQuery({ ...crpc.devices.functions.listDevices.queryOptions({}, { live: false }), enabled: open, staleTime: 0 });
+
+    useEffect(() => {
+        const timer = open ? setInterval(() => setClock(Date.now()), CLOCK_REFRESH_MS) : undefined;
+
+        return () => clearInterval(timer);
+    }, [open]);
     const start = useMutation(crpc.acp.remote.startHostSession.mutationOptions());
     const starting = useHostStartStore((state) => state.starting);
 
@@ -100,7 +124,7 @@ const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> 
     const fresh = devices !== undefined && !isError && !loading;
     const showError = isError && !loading;
     const noneOnline = t`No paired computer is online. Pair one in Settings, Devices.`;
-    const computers = fresh ? devices.filter((device) => (device.acpOffers?.length ?? 0) > 0 && isDeviceOnline(device.lastSeenAt, now)) : [];
+    const computers = fresh ? devices.filter((device) => (device.acpOffers?.length ?? 0) > 0 && isDeviceOnline(device.lastSeenAt, clock)) : [];
 
     // The menu's role admits only items, so the live region sits beside it, mounted for as long as the chip is: a message changing
     // while the menu is open is heard, and the visible text in the menu stays.
@@ -119,6 +143,7 @@ const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> 
             <DropdownMenu
                 onOpenChange={(next) => {
                     setNow(Date.now());
+                    setClock(Date.now());
                     setOpen(next);
                 }}
                 open={open}

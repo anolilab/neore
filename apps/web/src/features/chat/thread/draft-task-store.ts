@@ -19,6 +19,8 @@ interface DraftTaskStore {
     /** Closes the form `token` opened; a late close from an earlier form leaves a newer one alone. */
     close: (token: number) => void;
     detach: (owner: string) => void;
+    /** Counts account switches (`reset`): an outcome that started under an earlier count is dropped. */
+    epoch: number;
     /** Opens the form for `token`, only while that request is still the current one. */
     open: (token: number, prefill: Partial<TaskFormValues>) => void;
     /** The composer context the requests belong to. */
@@ -67,12 +69,13 @@ export const useDraftTaskStore = create<DraftTaskStore>()((set, get) => {
                 set({ prefill, prefillToken: token, reading: false, request: undefined });
             }
         },
+        epoch: 0,
         owner: undefined,
         prefill: undefined,
         prefillToken: undefined,
         reading: false,
         request: undefined,
-        reset: () => set({ ...cleared, token: get().token + 1 }),
+        reset: () => set({ ...cleared, epoch: get().epoch + 1, token: get().token + 1 }),
         token: 0,
     };
 });
