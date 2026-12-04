@@ -7,6 +7,7 @@ import type { FC } from "react";
 import { useEffect } from "react";
 import { useShallow } from "zustand/react/shallow";
 
+import { useChatThread } from "@/features/chat/core/context/chat-context";
 import useAllThreadsData from "@/features/chat/core/hooks/use-all-threads-data";
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { useThreadShardState } from "@/features/chat/sharing/use-thread-shard";
@@ -155,6 +156,28 @@ export const TabThreadReaders: FC<{ routeThreadId?: string }> = ({ routeThreadId
     const skipped = new Set([...lunora.map((row) => String(row._id)), ...shown, ...(routeThreadId === undefined ? [] : [routeThreadId])]);
 
     return ids.filter((id) => !skipped.has(id)).map((id) => <TabThreadReader key={id} threadId={id} />);
+};
+
+/**
+ * Inside a pane's provider: files the mounted chat's own title and status for its tab, live. The readers skip a pane's active chat (its
+ * live read must stay on), so without this a tab that was read while it was in the background would freeze at that read once shown.
+ */
+export const ActiveTabSync: FC = () => {
+    const { thread, threadId } = useChatThread();
+    const setTabThread = useSplitLayoutStore((state) => state.setTabThread);
+    const awaitingInput = (thread as { awaitingInput?: "approval" | "question" } | null | undefined)?.awaitingInput;
+    const lockedAt = thread?.lockedAt ?? undefined;
+    const status = thread?.status;
+    const title = thread?.title;
+    const isLoaded = thread !== null && thread !== undefined;
+
+    useEffect(() => {
+        if (threadId && isLoaded) {
+            setTabThread(threadId, { awaitingInput, lockedAt, status, title });
+        }
+    }, [awaitingInput, isLoaded, lockedAt, setTabThread, status, threadId, title]);
+
+    return null;
 };
 
 /**

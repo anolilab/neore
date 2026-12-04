@@ -8,7 +8,7 @@ import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useSplitLayoutStore } from "./split-layout-store";
-import { busyTabsOf, TabThreadReaders, useTabInfo } from "./tab-info";
+import { ActiveTabSync, busyTabsOf, TabThreadReaders, useTabInfo } from "./tab-info";
 
 vi.mock("@lingui/react/macro", () => {
     const t = (strings: TemplateStringsArray | string, ...values: unknown[]) =>
@@ -23,6 +23,7 @@ vi.mock("@lingui/react/macro", () => {
 
 const harness = vi.hoisted(() => {
     return {
+        chatThread: { thread: undefined as unknown, threadId: "b" },
         auth: { isAuthenticated: true, isLoading: false },
         listed: [] as Record<string, unknown>[],
         loaded: true,
@@ -31,6 +32,10 @@ const harness = vi.hoisted(() => {
         reads: {} as Record<string, unknown>,
         shardFailed: false,
     };
+});
+
+vi.mock("@/features/chat/core/context/chat-context", () => {
+    return { useChatThread: () => harness.chatThread };
 });
 
 vi.mock("@/features/chat/core/hooks/use-all-threads-data", () => {
@@ -159,6 +164,33 @@ describe("tab info", () => {
         // Only c and d are read; a one-shot read of the active chat or the routed one would switch off their live subscription.
         await waitFor(() => expect(harness.fetched.toSorted((a, b) => a.localeCompare(b))).toEqual(["c", "d"]));
         expect(harness.queryArgs.every((options) => (options as { live?: boolean }).live === false)).toBe(true);
+    });
+
+    it("follows the mounted chat once a background tab is shown: its title and status change live", () => {
+        harness.chatThread = { thread: { status: "active", title: "Read in the background" }, threadId: "b" };
+        useSplitLayoutStore.setState({ layout: { focus: 0, panes: [{ active: 1, tabs: ["a", "b"] }], sizes: {} }, tabThreads: {}, titles: {} });
+        useSplitLayoutStore.getState().setTabThread("b", { status: "active", title: "Read in the background" });
+
+        const { result, rerender } = renderHook(() => useTabInfo(), {
+            wrapper: ({ children }) => (
+                <Wrapper>
+                    <ActiveTabSync />
+                    {children}
+                </Wrapper>
+            ),
+        });
+
+        expect(result.current.b).toMatchObject({ title: "Read in the background" });
+
+        harness.chatThread = { thread: { awaitingInput: "question", status: "running", title: "Renamed while open" }, threadId: "b" };
+        rerender();
+
+        expect(result.current.b).toMatchObject({ status: "running", title: "Renamed while open" });
+
+        harness.chatThread = { thread: { awaitingInput: "question", status: "active", title: "Renamed while open" }, threadId: "b" };
+        rerender();
+
+        expect(result.current.b?.status).toBe("question");
     });
 
     it("counts a chat as busy unless the thread list knows it is idle", () => {

@@ -26,7 +26,7 @@ import PaneTabStrip from "./pane-tab-strip";
 import type { SplitAction, SplitPane } from "./split-layout";
 import { activeThreadIds, findTab, focusedThreadIdOf, MIN_PANE_PX } from "./split-layout";
 import { readSavedLayoutOrEmpty, useSplitLayoutStore } from "./split-layout-store";
-import { TabInfoSync, TabThreadReaders } from "./tab-info";
+import { ActiveTabSync, TabInfoSync, TabThreadReaders } from "./tab-info";
 import { useFocusAfterTabClose } from "./tab-strip-focus";
 
 /** The space between two panes: the resize handle itself, so there is no line between them. */
@@ -213,6 +213,7 @@ const Pane: FC<PaneProps> = ({
                     >
                         <ChatProvider initialThread={initialThread} jwtToken={jwtToken} splitPane threadId={threadId}>
                             <FocusModelSync isFocused={isFocused} />
+                            <ActiveTabSync />
                             {isFocused && headerSlot && createPortal(<ChatSiteHeader threadId={threadId} />, headerSlot)}
                             {isFocused && sidebarSlot && createPortal(<ThreadSidebar threadId={threadId} />, sidebarSlot)}
                             <Thread className="h-full" composerActive={isFocused} initialMessage={initialMessage} onActivateComposer={activate} splitPane />

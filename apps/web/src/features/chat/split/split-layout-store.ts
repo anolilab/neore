@@ -168,6 +168,17 @@ export const useSplitLayoutStore = create<SplitLayoutState>()(
                     }
                 },
                 setTabThread: (threadId, thread) => {
+                    const before = get().tabThreads[threadId];
+
+                    if (
+                        before?.awaitingInput === thread.awaitingInput &&
+                        before?.lockedAt === thread.lockedAt &&
+                        before?.status === thread.status &&
+                        before?.title === thread.title
+                    ) {
+                        return;
+                    }
+
                     set({ tabThreads: { ...get().tabThreads, [threadId]: thread } });
                 },
                 setTitle: (threadId, title) => {
