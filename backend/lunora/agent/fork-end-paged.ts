@@ -23,6 +23,9 @@ export const forkEndByPaging = async (
     const newestFirst: { _id: string; order: number; role?: string }[] = [];
     let found = args.messageId === undefined;
     let fromMessageId: Id<"messages"> | undefined;
+    // The steps taken so far by a descent to the path's newest row that ran out of its byte budget: its pages carry no rows, and the
+    // next one continues it (`forkEndPage`'s `descending`). The step ceiling counts across them, so they end.
+    let descentSteps: number | undefined;
     const ceilingRows = (args.maxPages ?? TARGET_MAX_PAGES) * (args.pageSize ?? TARGET_PAGE_ROWS);
 
     do {
@@ -30,13 +33,14 @@ export const forkEndByPaging = async (
             throw pathTooLongError();
         }
 
-        const page: { next: Id<"messages"> | null; rows: { _id: string; order: number; role?: string }[] } = await context.runQuery(
+        const page: { descending?: number; next: Id<"messages"> | null; rows: { _id: string; order: number; role?: string }[] } = await context.runQuery(
             internal.agent.branches.forkEndPage,
-            { fromMessageId, pageSize: args.pageSize, threadId: args.threadId },
+            { descentSteps, fromMessageId, pageSize: args.pageSize, threadId: args.threadId },
         );
 
         newestFirst.push(...page.rows);
         found ||= page.rows.some((row) => row._id === args.messageId);
+        descentSteps = page.descending;
         fromMessageId = page.next ?? undefined;
     } while (fromMessageId !== undefined);
 

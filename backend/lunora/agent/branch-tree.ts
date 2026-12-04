@@ -18,7 +18,7 @@
  *
  * Pure functions only. Requests are served by the incremental walk in
  * `branch-rows.ts`; `buildBranchTree` here is the whole-thread form, for a
- * stored leaf that no longer exists (a copy's `resolveLeafRowBounded` is its
+ * stored leaf that no longer exists (a copy's `descendLeafMetered` is its
  * bounded twin, pinned against `resolveActivePath`). Both must agree on the
  * parent rule above.
  */

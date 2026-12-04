@@ -1541,17 +1541,21 @@ describe("a fork-end page of rows near the 2 MB row maximum", () => {
     const TRANSACTION_READ_BYTES = 32 * 1024 * 1024;
     const TURNS = 12;
 
-    const seedBigPath = async (branched: boolean): Promise<string[]> => {
+    const seedBigPath = async (branched: boolean, rowCount = TURNS * 2): Promise<string[]> => {
         threadId = await harness.run(async (ctx: any) => await ctx.db.insert("threads", { status: "active", title: "Big rows", userId: OWNER }));
 
         const path: string[] = [];
 
         // One transaction per row: the rows together are past the 32 MiB a transaction may write.
-        for (let turn = 0; turn < TURNS; turn += 1) {
+        for (let turn = 0; turn * 2 < rowCount; turn += 1) {
             for (const [stepOrder, role] of [
                 [0, "user"],
                 [1, "assistant"],
             ] as const) {
+                if (path.length >= rowCount) {
+                    break;
+                }
+
                 const text = `${role} ${turn} `.padEnd(ROW_TEXT, "x");
 
                 path.push(
@@ -1581,6 +1585,8 @@ describe("a fork-end page of rows near the 2 MB row maximum", () => {
     /** Counts the stored bytes the `messages` statements hand back between two `take()` calls. */
     const measure = () => {
         let bytes = 0;
+        // Every `messages` statement alone: the rows it handed back and their stored size.
+        const reads: { bytes: number; rows: number }[] = [];
         const { prepare } = DatabaseSync.prototype;
         const spy = vi.spyOn(DatabaseSync.prototype, "prepare").mockImplementation(function countingPrepare(this: DatabaseSync, sql: string) {
             const statement = prepare.call(this, sql);
@@ -1594,7 +1600,10 @@ describe("a fork-end page of rows near the 2 MB row maximum", () => {
             statement.all = function countingAll(this: StatementSync, ...parameters: never[]) {
                 const found = (all as (...args: unknown[]) => unknown[]).apply(this, parameters);
 
-                bytes += JSON.stringify(found).length;
+                const size = JSON.stringify(found).length;
+
+                bytes += size;
+                reads.push({ bytes: size, rows: found.length });
 
                 return found;
             } as unknown as typeof statement.all;
@@ -1603,6 +1612,7 @@ describe("a fork-end page of rows near the 2 MB row maximum", () => {
         });
 
         return {
+            reads,
             restore: () => spy.mockRestore(),
             take: () => {
                 const taken = bytes;
@@ -1618,6 +1628,7 @@ describe("a fork-end page of rows near the 2 MB row maximum", () => {
     const pagedFork = async (target: { messageId?: string }) => {
         const meter = measure();
         const perQuery: number[] = [];
+        let descents = 0;
 
         try {
             const result = await forkEndByPaging(
@@ -1628,6 +1639,8 @@ describe("a fork-end page of rows near the 2 MB row maximum", () => {
                         const answer = await harness.run(async (ctx: any) => await ctx.runQuery(reference, args));
 
                         perQuery.push(meter.take());
+                        // A page that ran out of its budget before the leaf was found: the next one continues the descent.
+                        descents += answer.descending === undefined ? 0 : 1;
 
                         return answer;
                     },
@@ -1635,7 +1648,7 @@ describe("a fork-end page of rows near the 2 MB row maximum", () => {
                 { ...target, threadId: threadId as never },
             );
 
-            return { perQuery, result };
+            return { descents, perQuery, reads: meter.reads, result };
         } finally {
             meter.restore();
         }
@@ -1680,10 +1693,22 @@ describe("a fork-end page of rows near the 2 MB row maximum", () => {
         await expect(harness.run(async (ctx: any) => await ctx.runQuery(resolveForkEnd, { threadId }))).rejects.toThrow(TOO_LONG);
     }, 60_000);
 
+    it("still answers a single-query fork end for a branched chat just under the read budget: the leaf is counted once", async () => {
+        // 9 rows of about 1.8 MB: 16.2 MB of the 16.8 MB (16 MiB) budget, so counting the leaf twice (once to find it, once in the walk)
+        // would pass it.
+        const path = await seedBigPath(true, 9);
+
+        await expect(harness.run(async (ctx: any) => await ctx.runQuery(resolveForkEnd, { threadId }))).resolves.toStrictEqual({
+            endId: path.at(-1),
+            index: path.length - 1,
+        });
+    }, 60_000);
+
     /** `settledMessageIdByPaging` with one transaction per page, as `pagedFork` runs `forkEndByPaging`. */
     const pagedSettled = async (pageSize?: number) => {
         const meter = measure();
         const perQuery: number[] = [];
+        let descents = 0;
 
         try {
             const result = await settledMessageIdByPaging(
@@ -1694,6 +1719,7 @@ describe("a fork-end page of rows near the 2 MB row maximum", () => {
                         const answer = await harness.run(async (ctx: any) => await ctx.runQuery(reference, args));
 
                         perQuery.push(meter.take());
+                        descents += answer.descending === undefined ? 0 : 1;
 
                         return answer;
                     },
@@ -1701,7 +1727,7 @@ describe("a fork-end page of rows near the 2 MB row maximum", () => {
                 { pageSize, threadId: threadId as never },
             );
 
-            return { perQuery, result };
+            return { descents, perQuery, reads: meter.reads, result };
         } finally {
             meter.restore();
         }
@@ -1784,6 +1810,172 @@ describe("a fork-end page of rows near the 2 MB row maximum", () => {
         },
         120_000,
     );
+
+    describe("the descent to the leaf, from a stored leaf that is deleted or stale", () => {
+        /** Three large sibling replies under turn 2's prompt, off the active path: the descent reads its explicit-child candidates by bytes. */
+        const addLargeSiblings = async (path: string[]) => {
+            await harness.run(async (ctx: any) => await ctx.db.patch("messages", path[5], { parentMessageId: path[4] }));
+
+            for (let sibling = 0; sibling < 3; sibling += 1) {
+                await harness.run(
+                    async (ctx: any) =>
+                        await ctx.db.insert("messages", {
+                            message: assistantText(`sibling ${sibling} `.padEnd(ROW_TEXT, "x")),
+                            order: 2,
+                            parentMessageId: path[4],
+                            status: "success",
+                            stepOrder: 0,
+                            threadId,
+                            tool: false,
+                            userId: OWNER,
+                        }),
+                );
+            }
+        };
+
+        /** The stored leaf is gone: the last turn's two rows are deleted, and the thread still names the last one. */
+        const deleteStoredLeaf = async (path: string[]) => {
+            const lastTurn = path.slice(-2);
+
+            for (const id of lastTurn) {
+                await harness.run(async (ctx: any) => await ctx.db.delete("messages", id));
+            }
+        };
+
+        /** A stored leaf that exists but is not the end of the path: the very first row. */
+        const makeStoredLeafStale = async (path: string[]) => {
+            await harness.run(async (ctx: any) => await ctx.db.patch("threads", threadId, { activeLeafMessageId: path[0] }));
+        };
+
+        // What the descent must find: the last row left on the path.
+        const cases = [
+            ["deleted", deleteStoredLeaf, -3],
+            ["stale", makeStoredLeafStale, -1],
+        ] as const;
+
+        const withinBudget = (perQuery: number[], reads: { bytes: number; rows: number }[]) => {
+            for (const bytes of perQuery) {
+                expect(bytes).toBeLessThan(TRANSACTION_READ_BYTES);
+                expect(bytes).toBeLessThanOrEqual(FORK_READ_BYTES + 7 * ROW_MAX_BYTES);
+            }
+
+            // No single read is more than the budget, nor more rows than a step or a walk batch takes.
+            for (const read of reads) {
+                expect(read.bytes).toBeLessThanOrEqual(FORK_READ_BYTES);
+                expect(read.rows).toBeLessThanOrEqual(Math.ceil(FORK_READ_BYTES / ROW_MAX_BYTES));
+            }
+        };
+
+        it.each(cases)(
+            "ends each fork-end read at the byte budget and continues the descent from the next row, so the leaf is the same (%s)",
+            async (_name, breakStoredLeaf, leafAt) => {
+                const path = await seedBigPath(true);
+
+                await addLargeSiblings(path);
+                await breakStoredLeaf(path);
+
+                const leaf = path.at(leafAt) as string;
+                const pathLength = path.length + leafAt + 1;
+
+                const whole = await pagedFork({});
+
+                expect(whole.result).toStrictEqual({ endId: leaf, index: pathLength - 1 });
+                // The descent alone reads more than one transaction may, so it took several reads…
+                expect(whole.descents).toBeGreaterThan(0);
+                expect(whole.perQuery.reduce((sum, bytes) => sum + bytes, 0)).toBeGreaterThan(TRANSACTION_READ_BYTES);
+                // …and none of them passed the budget by more than the rows of its last step.
+                withinBudget(whole.perQuery, whole.reads);
+
+                const deep = await pagedFork({ messageId: path[3] });
+
+                expect(deep.result).toStrictEqual({ endId: path[3], index: 3 });
+            },
+            120_000,
+        );
+
+        it.each(cases)(
+            "ends each settled-scan read at the byte budget and continues the descent from the next row (%s)",
+            async (_name, breakStoredLeaf, leafAt) => {
+                const path = await seedBigPath(true);
+
+                await addLargeSiblings(path);
+                await breakStoredLeaf(path);
+
+                const whole = await pagedSettled();
+
+                expect(whole.result).toBe(path.at(leafAt));
+                expect(whole.descents).toBeGreaterThan(0);
+                withinBudget(whole.perQuery, whole.reads);
+            },
+            120_000,
+        );
+
+        /** `cloneThread`'s loop over `forkPathSlice`, one transaction per page, `maxLeafSteps` the ceiling of every page. */
+        const pagedSlice = async (maxLeafSteps?: number) => {
+            const meter = measure();
+            const perQuery: number[] = [];
+            const pathIds: string[] = [];
+            let descents = 0;
+
+            try {
+                let page: any = { next: null };
+                let descent: { descentSteps?: number; fromMessageId?: string } = {};
+
+                do {
+                    meter.take();
+                    page = await harness.run(async (ctx: any) => await ctx.runQuery(forkPathSlice, { ...descent, limit: 50, maxLeafSteps, threadId }));
+                    perQuery.push(meter.take());
+                    pathIds.push(...page.ids);
+                    descents += page.descending === undefined ? 0 : 1;
+                    descent = { descentSteps: page.descending, fromMessageId: page.next ?? undefined };
+                } while (page.next !== null);
+
+                return { descents, ids: pathIds, perQuery, reads: meter.reads };
+            } finally {
+                meter.restore();
+            }
+        };
+
+        it.each(cases)(
+            "finds the leaf a copy starts from, every read within the budget (%s)",
+            async (_name, breakStoredLeaf, leafAt) => {
+                const path = await seedBigPath(true);
+
+                await addLargeSiblings(path);
+                await breakStoredLeaf(path);
+
+                const { descents, ids: sliced, perQuery, reads } = await pagedSlice();
+
+                // Newest first: the path from the leaf up, every row once and none of the siblings.
+                expect(sliced).toStrictEqual(path.slice(0, path.length + leafAt + 1).toReversed());
+                expect(descents).toBeGreaterThan(0);
+                withinBudget(perQuery, reads);
+            },
+            120_000,
+        );
+
+        it("counts the step ceiling across the reads of one descent, not within each", async () => {
+            const path = await seedBigPath(true);
+
+            await deleteStoredLeaf(path);
+
+            // About 9 steps fit one read's budget, and the path is 22 rows: a ceiling of 15 is passed only by the steps of several reads.
+            await expect(pagedSlice(15)).rejects.toThrow(TOO_LONG);
+            await expect(pagedSlice(30)).resolves.toMatchObject({ ids: expect.any(Array) });
+        }, 120_000);
+
+        it("takes the typed error, not a read past the budget, where one transaction must find the leaf", async () => {
+            const path = await seedBigPath(true);
+
+            await deleteStoredLeaf(path);
+
+            await expect(harness.run(async (ctx: any) => await ctx.runQuery(resolveForkEnd, { threadId }))).rejects.toThrow(TOO_LONG);
+            await expect(harness.run(async (ctx: any) => await ctx.runQuery(lastSettledMessageId, { refuseTooLong: true, threadId }))).rejects.toThrow(
+                TOO_LONG,
+            );
+            await expect(harness.run(async (ctx: any) => await ctx.runQuery(lastSettledMessageId, { threadId }))).resolves.toBeNull();
+        }, 120_000);
+    });
 
     it("answers as the one-query scan does where that scan fits one transaction", async () => {
         threadId = await harness.run(async (ctx: any) => await ctx.db.insert("threads", { status: "active", title: "Small", userId: OWNER }));

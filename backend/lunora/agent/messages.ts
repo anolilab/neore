@@ -963,11 +963,24 @@ export const cloneThread = internalAction
 
         // A branched source is copied along its displayed path, which is resolved ONCE here (a page of ids at a time) and then handed to
         // the batches in slices, so no batch reads the thread's inactive branches to find out which rows it copies.
-        const first = await ctx.runQuery(internal.agent.branches.forkPathSlice, {
+        type SlicePage = { branched: boolean; descending?: number; ids: Id<"messages">[]; next: Id<"messages"> | null };
+        let first: SlicePage = await ctx.runQuery(internal.agent.branches.forkPathSlice, {
             limit: size,
             threadId: args.sourceThreadId,
             upToAndIncludingMessageId: args.upToAndIncludingMessageId,
         });
+
+        // The descent to the displayed leaf is read a byte budget at a time too: a page that ran out of it holds no ids and names the row
+        // it stopped at (`next`) and the steps taken, which the following page continues from. The step ceiling counts across them.
+        while (first.descending !== undefined && first.next !== null) {
+            first = await ctx.runQuery(internal.agent.branches.forkPathSlice, {
+                descentSteps: first.descending,
+                fromMessageId: first.next,
+                limit: size,
+                threadId: args.sourceThreadId,
+                upToAndIncludingMessageId: args.upToAndIncludingMessageId,
+            });
+        }
 
         if (first.branched) {
             const pathIds: Id<"messages">[] = [...first.ids];
