@@ -49,9 +49,13 @@ export class RefusedPrompts {
         this.restored = undefined;
         this.current = sessionId;
 
-        const waiting = sessionId === undefined ? undefined : this.pending.get(sessionId);
+        if (sessionId === undefined) {
+            return;
+        }
 
-        if (sessionId !== undefined && waiting !== undefined) {
+        const waiting = this.pending.get(sessionId);
+
+        if (waiting !== undefined) {
             this.pending.delete(sessionId);
             this.restore(sessionId, waiting);
         }
