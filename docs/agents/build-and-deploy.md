@@ -164,6 +164,29 @@ Write`; without them the deploy fails, hence the switch.
   goes on from the saved cursor. A run makes at most 5,000 calls (inside the step's 30 minutes at the route's 3,000 per 15 minutes); one that stops
   there fails the step, and the next deploy goes on. The log prints counts only, never a token or an id; a refused call prints its code, and outside production its
   message with URLs replaced.
+- **Staging proof of the memory scope filter** (`backend/lunora/memory/vector-scope-check.ts`). Before a memory search filters
+  `memory_scope: { $in: [...] }`, staging must show that one user's key walk finishes and that a filtered query returns hits.
+  `POST /admin/memory-vector-scope-check` runs the user's walk to its end (at most 200 steps), counts the memories whose vector
+  still lacks the key (`keyless`), writes a probe memory with a fixed vector (no model call), queries through the filter (up to
+  6 tries, 2 s apart) and removes the probe in a `finally`. It answers 404 unless `ENVIRONMENT` is `preview` or `development`,
+  so never in production. The staging call:
+
+    ```bash
+    curl -fsS -X POST "$BACKEND_PUBLIC_ORIGIN/admin/memory-vector-scope-check" \
+         -H "Authorization: Bearer $LUNORA_ADMIN_TOKEN" \
+         -H "Content-Type: application/json" \
+         -d "{\"userId\":\"$E2E_SEED_USER_ID\"}"
+    ```
+
+    **Pass:** `done` true, `keyless` 0, `probeFound` true (`{"done":true,"keyless":0,"filteredHits":<1 or more>,"probeFound":true}`).
+    `done: false` is a walk that 200 steps did not finish (call again: it resumes). `keyless` above 0 is a vector the walk
+    cannot key. `probeFound: false` after 6 tries means the `memory_scope` metadata index is missing or does not serve the
+    filter, or the after-commit upsert failed or lagged. The route checks only the shape of `userId`: an unknown id or a user
+    with no embedded memories also passes, with `filteredHits` 1 (the probe alone), so use an account with memories and look for
+    `filteredHits` of 2 or more. The e2e seed user's id is **not known ahead**: better-auth makes it at sign-up
+    (`scripts/dev-seed-user.ts` and the e2e fixtures fix only the address, `e2e-test@neore.test`), and `/e2e/invitations`
+    answers 404 on staging, so that account exists there only if someone signed up with an invitation. Take
+    `$E2E_SEED_USER_ID` from that account's session (`user.id`) after signing in.
 - **A Worker that passes the size cap can still fail Cloudflare's startup check** ("Script startup
   exceeded CPU time limit", error 10021): the module-level code of the whole bundle may take 1 s of
   CPU, and it is checked at upload, so it first shows on a deploy. `cd backend && pnpm exec wrangler
