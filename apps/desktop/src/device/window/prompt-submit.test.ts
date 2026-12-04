@@ -3,6 +3,11 @@ import { describe, expect, it } from "vitest";
 import { PromptSubmit } from "./prompt-submit";
 import { REFUSED_PROMPT_MESSAGE, RefusedPrompts } from "./refused-prompts";
 
+// The window's start, and a refusal time on either side of it (the manager stamps `at`).
+const WINDOW_STARTED = 1000;
+const BEFORE = 500;
+const AFTER = 2000;
+
 const setup = () => {
     const box = { value: "" };
     const sent: string[] = [];
@@ -25,9 +30,13 @@ const setup = () => {
             failures.push(reject);
         });
     });
-    const refusals = new RefusedPrompts(textBox, (message) => {
-        shown.push(message);
-    });
+    const refusals = new RefusedPrompts(
+        textBox,
+        (message) => {
+            shown.push(message);
+        },
+        WINDOW_STARTED,
+    );
 
     return { answers, box, failures, prompt, refusals, sent, shown };
 };
@@ -156,7 +165,7 @@ describe("a queued prompt that was refused", () => {
     it("shows the refusal and puts the text back in the empty box", () => {
         const { box, refusals, shown } = looked();
 
-        refusals.apply("s1", [{ id: 1, text: "Fix the build." }]);
+        refusals.apply("s1", [{ at: AFTER, id: 1, text: "Fix the build." }]);
 
         expect(shown).toEqual([REFUSED_PROMPT_MESSAGE]);
         expect(box.value).toBe("Fix the build.");
@@ -166,7 +175,7 @@ describe("a queued prompt that was refused", () => {
         const { box, refusals, shown } = looked();
 
         box.value = "Something else, typed meanwhile.";
-        refusals.apply("s1", [{ id: 1, text: "Fix the build." }]);
+        refusals.apply("s1", [{ at: AFTER, id: 1, text: "Fix the build." }]);
 
         expect(shown).toEqual([REFUSED_PROMPT_MESSAGE]);
         expect(box.value).toBe("Fix the build.\n\nSomething else, typed meanwhile.");
@@ -176,14 +185,14 @@ describe("a queued prompt that was refused", () => {
         const { box, refusals } = looked();
 
         box.value = "Fix the build.";
-        refusals.apply("s1", [{ id: 1, text: "Fix the build." }]);
+        refusals.apply("s1", [{ at: AFTER, id: 1, text: "Fix the build." }]);
 
         expect(box.value).toBe("Fix the build.");
     });
 
     it("puts each refusal back once, however often the session is read again", () => {
         const { box, refusals, shown } = looked();
-        const refused = [{ id: 1, text: "Fix the build." }];
+        const refused = [{ at: AFTER, id: 1, text: "Fix the build." }];
 
         refusals.apply("s1", refused);
         box.value = "";
@@ -194,25 +203,82 @@ describe("a queued prompt that was refused", () => {
         expect(shown).toHaveLength(1);
 
         // A later refusal is new; the first is past the mark.
-        refusals.apply("s1", [...refused, { id: 2, text: "Then run the tests." }]);
+        refusals.apply("s1", [...refused, { at: AFTER, id: 2, text: "Then run the tests." }]);
 
         expect(box.value).toBe("Then run the tests.");
         expect(shown).toHaveLength(2);
     });
 
-    it("does not bring back a refusal the window met when it first looked at the session", () => {
+    it("does not bring back a refusal from before the window started, for a session it was never told is open", () => {
         const { box, refusals, shown } = setup();
 
-        refusals.apply("other", [{ id: 7, text: "From before the window was reloaded." }]);
+        refusals.apply("other", [{ at: BEFORE, id: 7, text: "From before the window was reloaded." }]);
 
         expect(box.value).toBe("");
         expect(shown).toEqual([]);
     });
 
+    it("restores a refusal that came while the session's first snapshot was still being read, on that snapshot", () => {
+        const { box, refusals, shown } = setup();
+
+        refusals.select("s1");
+        // The first read of s1 was started before the prompt was refused and answers after it: its snapshot already holds the refusal.
+        refusals.apply("s1", [{ at: AFTER, id: 1, text: "Fix the build." }]);
+
+        expect(box.value).toBe("Fix the build.");
+        expect(shown).toEqual([REFUSED_PROMPT_MESSAGE]);
+
+        // Once only.
+        box.value = "";
+        refusals.apply("s1", [{ at: AFTER, id: 1, text: "Fix the build." }]);
+
+        expect(box.value).toBe("");
+        expect(shown).toHaveLength(1);
+    });
+
+    it("marks only the refusals from before the window started on the first snapshot, and restores a later one in the same snapshot", () => {
+        const { box, refusals, shown } = setup();
+
+        refusals.select("s1");
+        refusals.apply("s1", [
+            { at: BEFORE, id: 1, text: "From the earlier run." },
+            { at: AFTER, id: 2, text: "Fix the build." },
+        ]);
+
+        expect(box.value).toBe("Fix the build.");
+        expect(shown).toEqual([REFUSED_PROMPT_MESSAGE]);
+    });
+
+    it("does not restore a refusal stored before the window started, on the first snapshot or later ones", () => {
+        const { box, refusals, shown } = setup();
+        const old = [{ at: BEFORE, id: 3, text: "From before the window was reloaded." }];
+
+        refusals.select("s1");
+        refusals.apply("s1", old);
+        refusals.apply("s1", old);
+
+        expect(box.value).toBe("");
+        expect(shown).toEqual([]);
+    });
+
+    it("keeps a refusal received before the first snapshot of a session that is not open until that session is opened", () => {
+        const { box, refusals, shown } = setup();
+
+        refusals.select("s2");
+        refusals.apply("s1", [{ at: AFTER, id: 1, text: "Fix the build." }]);
+
+        expect(box.value).toBe("");
+
+        refusals.select("s1");
+
+        expect(box.value).toBe("Fix the build.");
+        expect(shown).toEqual([REFUSED_PROMPT_MESSAGE]);
+    });
+
     it("never sends the text itself; the person sends it again by hand", async () => {
         const { failures, prompt, refusals, sent } = looked();
 
-        refusals.apply("s1", [{ id: 1, text: "Fix the build." }]);
+        refusals.apply("s1", [{ at: AFTER, id: 1, text: "Fix the build." }]);
 
         expect(sent).toEqual([]);
 
@@ -227,7 +293,7 @@ describe("a queued prompt that was refused", () => {
         it("does not carry the restored text into the other session's box, and gives it back when its own session is opened again", () => {
             const { box, refusals, shown } = looked();
 
-            refusals.apply("s1", [{ id: 1, text: "Fix the build." }]);
+            refusals.apply("s1", [{ at: AFTER, id: 1, text: "Fix the build." }]);
             expect(box.value).toBe("Fix the build.");
 
             refusals.select("s2");
@@ -244,7 +310,7 @@ describe("a queued prompt that was refused", () => {
         it("keeps what was typed after the restored text with it, for its own session", () => {
             const { box, refusals } = looked();
 
-            refusals.apply("s1", [{ id: 1, text: "Fix the build." }]);
+            refusals.apply("s1", [{ at: AFTER, id: 1, text: "Fix the build." }]);
             box.value = "Fix the build.\n\nAnd the lint.";
             refusals.select("s2");
 
@@ -261,7 +327,7 @@ describe("a queued prompt that was refused", () => {
             refusals.select("s2");
             refusals.apply("s2", undefined);
             // A late snapshot of s1 (its refusal came after the person left it).
-            refusals.apply("s1", [{ id: 1, text: "Fix the build." }]);
+            refusals.apply("s1", [{ at: AFTER, id: 1, text: "Fix the build." }]);
 
             expect(box.value).toBe("");
             expect(shown).toEqual([]);
@@ -275,7 +341,7 @@ describe("a queued prompt that was refused", () => {
         it("does not bring back a text that was sent, or one that was cleared, when its session is opened again", () => {
             const { box, refusals, shown } = looked();
 
-            refusals.apply("s1", [{ id: 1, text: "Fix the build." }]);
+            refusals.apply("s1", [{ at: AFTER, id: 1, text: "Fix the build." }]);
             box.value = "";
             refusals.select("s2");
             refusals.select("s1");

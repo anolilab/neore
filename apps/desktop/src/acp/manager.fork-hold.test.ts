@@ -656,7 +656,7 @@ describe("a prompt typed here that waits behind a running turn", () => {
         expect(released).toHaveLength(1);
         expect(scratch.violations()).toEqual([]);
         // The window cleared the text when it was queued: the refusal is kept for it, with the text, to show and to give back.
-        expect(manager.snapshot(id).refused).toEqual([{ id: expect.any(Number), text: "second" }]);
+        expect(manager.snapshot(id).refused).toEqual([{ at: expect.any(Number), id: expect.any(Number), text: "second" }]);
     });
 
     it("keeps each refused prompt for the window, in order, until the session is forgotten", async () => {
@@ -694,7 +694,7 @@ describe("a prompt typed here that waits behind a running turn", () => {
         expect(manager.snapshot(id).queued).toEqual([]);
         expect(manager.snapshot(id).turns.map((turn) => turn.user)).toEqual(["slow turn"]);
         // The typed prompt's text goes back to the window; the hook's prompt is not typed text.
-        expect(manager.snapshot(id).refused).toEqual([{ id: expect.any(Number), text: "second" }]);
+        expect(manager.snapshot(id).refused).toEqual([{ at: expect.any(Number), id: expect.any(Number), text: "second" }]);
         // Neither prompt was judged again: only the first question was asked, and its reservations are given back.
         expect(asked).toEqual([id, id]);
         expect(released).toHaveLength(2);

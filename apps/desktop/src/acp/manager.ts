@@ -33,7 +33,7 @@ import type { SendResult } from "./session";
 import { AgentSession } from "./session";
 import { AgentSignedOutError } from "./signed-out";
 import type { TerminalHost } from "./terminals";
-import type { AcpUpdate, AcpView, ProbeResult, SessionSnapshot, SessionStatus, SessionSummary, SpawnPlan } from "./types";
+import type { AcpUpdate, AcpView, ProbeResult, RefusedPrompt, SessionSnapshot, SessionStatus, SessionSummary, SpawnPlan } from "./types";
 
 /** The window is told about changes at most this often; streamed text would otherwise re-render per chunk. */
 const CHANGE_INTERVAL_MS = 50;
@@ -200,7 +200,7 @@ export class AcpManager {
     private readonly sendChains = new Map<string, Promise<void>>();
 
     /** Typed prompts refused after they were queued, by session, oldest first; counted by `refusalCount` so the window can tell which it has seen. */
-    private readonly refusals = new Map<string, { id: number; text: string }[]>();
+    private readonly refusals = new Map<string, RefusedPrompt[]>();
 
     private refusalCount = 0;
 
@@ -1019,7 +1019,7 @@ export class AcpManager {
     /** Keeps a typed prompt that was refused after it was queued, so the window can show it and give its text back. Only the last few are kept. */
     private keepRefused(sessionId: string, text: string): void {
         this.refusalCount += 1;
-        this.refusals.set(sessionId, [...(this.refusals.get(sessionId) ?? []), { id: this.refusalCount, text }].slice(-MAX_KEPT_REFUSALS));
+        this.refusals.set(sessionId, [...(this.refusals.get(sessionId) ?? []), { at: Date.now(), id: this.refusalCount, text }].slice(-MAX_KEPT_REFUSALS));
         this.changed();
     }
 
