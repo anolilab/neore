@@ -670,7 +670,9 @@ describe("which chats may use a login", () => {
             expect(await forFill(plainThread, SITE, OWNER, { promptMessageId })).toBeNull();
         }
 
-        expect(await usable(plainThread)).toStrictEqual([{ site: SITE }]);
+        // The owner's own prompt, in a thread with no refused row above it. Rows sharing a position are ordered by creation time,
+        // then id, so the same thread would put the refused ones above whichever prompt it adds.
+        expect(await usable(await insertThread({}))).toStrictEqual([{ site: SITE }]);
     });
 
     it("a prompt, a row above it or a step the owner did not type gets none: every draft source, an admin's", async () => {
@@ -703,7 +705,8 @@ describe("which chats may use a login", () => {
         const typed = await insertPrompt(thread, { order: 1, parentMessageId: above });
 
         expect(await forFill(thread, SITE, OWNER, { promptMessageId: typed })).toBeNull();
-        expect(await usable(plainThread)).toStrictEqual([{ site: SITE }]);
+        // The owner's own prompt, in a thread with no marked row above it (`plainThread` holds the marked ones).
+        expect(await usable(await insertThread({}))).toStrictEqual([{ site: SITE }]);
     });
 
     it("names why a message the owner did not type is refused", () => {
@@ -749,10 +752,12 @@ describe("which chats may use a login", () => {
             expect(await forFill(plainThread, SITE, OWNER, { promptMessageId })).toBeNull();
         }
 
-        const plainString = await insertPrompt(plainThread, { message: { content: "Sign in and check my order", role: "user" } });
+        // The owner's own typed prompt, in a thread with none of the refused rows above it.
+        const clean = await insertThread({});
+        const plainString = await insertPrompt(clean, { message: { content: "Sign in and check my order", role: "user" } });
 
-        expect(await usable(plainThread, OWNER, { promptMessageId: plainString })).toStrictEqual([{ site: SITE }]);
-        expect(await usable(plainThread)).toStrictEqual([{ site: SITE }]);
+        expect(await usable(clean, OWNER, { promptMessageId: plainString })).toStrictEqual([{ site: SITE }]);
+        expect(await usable(clean)).toStrictEqual([{ site: SITE }]);
     });
 
     it("a prompt, a row above it or a step that quotes text from elsewhere gets none: a forward, a quoted reply, a pasted quote", async () => {
@@ -812,9 +817,11 @@ describe("which chats may use a login", () => {
         expect(await usable(threadId)).toStrictEqual([]);
 
         // A `>` inside a line is no quote, and the owner's typed prompt keeps its logins.
-        const comparison = await insertPrompt(plainThread, { message: { content: "Sign in if the total is > 10 EUR", role: "user" } });
+        // It sits in a thread with none of the quoting rows above it.
+        const clean = await insertThread({});
+        const comparison = await insertPrompt(clean, { message: { content: "Sign in if the total is > 10 EUR", role: "user" } });
 
-        expect(await usable(plainThread, OWNER, { promptMessageId: comparison })).toStrictEqual([{ site: SITE }]);
+        expect(await usable(clean, OWNER, { promptMessageId: comparison })).toStrictEqual([{ site: SITE }]);
     });
 
     it("a turn that has already read something untrusted gets none: a tool result in the step or on the path, injected context, a summary that folded one", async () => {
