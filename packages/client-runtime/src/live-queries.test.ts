@@ -692,6 +692,37 @@ describe(LiveQueryManager, () => {
         expect(queryClient.getQueryData(threadKey)).toStrictEqual({ title: "alice's" });
     });
 
+    it("blanks a mounted learned-procedure list when a cookie session's account changes, and a failed read shows none of it", async () => {
+        const procedures = key("skills_learned_functions:listLearnedSkills", { status: "active" });
+        let readFails = false;
+        const observer = new QueryObserver(queryClient, {
+            meta: { [LIVE_META_KEY]: false },
+            queryFn: async () => {
+                if (readFails) {
+                    throw new Error("FORBIDDEN");
+                }
+
+                return [{ title: "cookie user's procedure" }];
+            },
+            queryKey: procedures,
+            retry: false,
+        });
+        const unobserve = observer.subscribe(() => {});
+
+        await vi.runAllTimersAsync();
+
+        expect(observer.getCurrentResult().data).toStrictEqual([{ title: "cookie user's procedure" }]);
+
+        readFails = true;
+        fake.changeIdentity();
+        await vi.runAllTimersAsync();
+
+        expect(observer.getCurrentResult().data).toBeUndefined();
+        expect(observer.getCurrentResult().status).toBe("error");
+
+        unobserve();
+    });
+
     it("gives a slot back when a seed never answers, and skips queued entries that were released", () => {
         const first = Array.from({ length: MAX_CONCURRENT_SEEDS }, (_, index) => observe(key(`x:q${String(index)}`)));
         const queued = observe(key("x:queued"));

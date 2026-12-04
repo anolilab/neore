@@ -231,6 +231,7 @@ export class LiveQueryManager {
                 // The open sockets were authenticated as the previous account: a new provider closes them, so the
                 // subscriptions below go out on a socket under the current cookie, not the old one.
                 this.client.setWsTicket(this.wsTicketProvider());
+                this.forgetReads(ACCOUNT_TEXT_REFS);
                 this.forgetThreadReads();
             }
         });
