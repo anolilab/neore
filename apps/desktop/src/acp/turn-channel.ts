@@ -78,6 +78,11 @@ export class TurnChannel {
 
     private sending = false;
 
+    /** Set once the backend acknowledged the post that carried `turn_start`, or the channel ended without one: {@link whenStartPosted} resolves. */
+    private startSettled = false;
+
+    private readonly startWaiters: (() => void)[] = [];
+
     private stopped = false;
 
     private timer: ReturnType<typeof setTimeout> | undefined;
@@ -96,6 +101,21 @@ export class TurnChannel {
     /** Whether output is still waiting to be delivered. */
     public get busy(): boolean {
         return this.inflight !== undefined || this.pending.length > 0;
+    }
+
+    /**
+     * Resolves once the backend has acknowledged the post that carries this turn's `turn_start`, or when the channel ends without that (a
+     * refused post, a finished or stopped turn): the turn start will not arrive later. A backend that stays out of reach keeps it pending, as
+     * the retry goes on; the caller bounds the wait.
+     */
+    public async whenStartPosted(): Promise<void> {
+        if (this.startSettled) {
+            return;
+        }
+
+        await new Promise<void>((resolve) => {
+            this.startWaiters.push(resolve);
+        });
     }
 
     /** Whether the event was taken: a sealed or stopped channel, or one over its cap, takes nothing. */
@@ -164,6 +184,7 @@ export class TurnChannel {
         this.stopped = true;
         clearTimeout(this.timer);
         clearTimeout(this.keepalive);
+        this.settleStart();
     }
 
     /**
@@ -326,6 +347,10 @@ export class TurnChannel {
                 this.inflight = undefined;
                 this.nextSeq = result.next;
 
+                if (inflight.events.some((event) => event.kind === "turn_start")) {
+                    this.settleStart();
+                }
+
                 if (result.ended && !this.sealed) {
                     this.host.endedByBackend(this);
                 }
@@ -374,11 +399,26 @@ export class TurnChannel {
             return;
         }
 
+        // The backend already has the events before `next`: a turn start among them is recorded, though no later post carries it.
+        if (inflight.events.slice(0, Math.max(0, next - inflight.firstSeq)).some((event) => event.kind === "turn_start")) {
+            this.settleStart();
+        }
+
         this.probe = false;
         this.nextSeq = next;
         this.inflight = { events: inflight.events.slice(Math.max(0, next - inflight.firstSeq)), firstSeq: next };
         // The resend is a post like any other: it waits out the interval.
         this.schedule(Math.max(0, POST_INTERVAL_MS - (this.host.now() - this.lastPostAt)));
+    }
+
+    private settleStart(): void {
+        this.startSettled = true;
+
+        for (const resolve of this.startWaiters) {
+            resolve();
+        }
+
+        this.startWaiters.length = 0;
     }
 
     /** After an acknowledged batch: more output waits, or the turn idles under a keepalive. */

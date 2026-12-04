@@ -2202,3 +2202,42 @@ describe("asking whether a fork of a session's chat is being copied", () => {
         expect(questions.filter((asked) => asked.question.check === "fork_hold")).toEqual([]);
     });
 });
+
+describe("when the backend has recorded a turn's start", () => {
+    it("stays pending until the post that carries it is answered, and resolves at once for a turn that is not posted", async () => {
+        const host = poster();
+
+        await open(host);
+
+        let answer: (() => void) | undefined;
+
+        // The turn's first post is held in the air.
+        backend.gate = async (post) => {
+            if (post.events.some((event) => event.kind === "turn_start")) {
+                // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this package's `lib` has no `Promise.withResolvers`
+                await new Promise<void>((resolve) => {
+                    answer = resolve;
+                });
+            }
+        };
+
+        host.turnStarted("s1", "t1", "draw");
+
+        let recorded = false;
+        const waiting = (async (): Promise<void> => {
+            await host.turnStartPosted("t1");
+            recorded = true;
+        })();
+
+        await settle(1000);
+        expect(answer).toBeDefined();
+        expect(recorded).toBe(false);
+
+        answer?.();
+        await waiting;
+        expect(recorded).toBe(true);
+
+        // A turn with no channel (the session is not posted, or the turn is over) has nothing to wait for.
+        await expect(host.turnStartPosted("no-such-turn")).resolves.toBeUndefined();
+    });
+});

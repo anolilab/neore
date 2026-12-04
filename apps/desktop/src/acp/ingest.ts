@@ -438,6 +438,11 @@ export class HostPoster implements SessionObserver {
         this.persist();
     }
 
+    /** Resolves once the backend recorded this turn's start, or when it never will be (no channel: not posted, or the turn is over). */
+    public async turnStartPosted(turnId: string): Promise<void> {
+        await this.channels.get(turnId)?.whenStartPosted();
+    }
+
     public text(_sessionId: string, turnId: string, delta: string): void {
         const channel = this.channels.get(turnId);
 
@@ -624,8 +629,9 @@ export class HostPoster implements SessionObserver {
     // ─── Posting ────────────────────────────────────────────────────────────
 
     /**
-     * Gives back the reservation a clear {@link forkHold} made, once the prompt is in the agent or was refused. Never throws: a release that
-     * fails (no answer, a refusal, a restart) leaves the reservation to lapse on the backend, which only holds a fork up for its short lease.
+     * Gives back the reservation a clear {@link forkHold} made, once the backend has recorded the prompt's turn start (`turnStartPosted`) or
+     * the prompt was refused. Never throws: a release that fails (no answer, a refusal, a restart) leaves the reservation to lapse on the
+     * backend, which only holds a fork up for its short lease.
      */
     private async forkRelease(sessionId: string, deviceId: string, reservationId: string): Promise<void> {
         try {

@@ -190,6 +190,13 @@ export interface SessionObserver {
     /** A prompt the backend queued (`acp_send`) is in this computer's hands, running or waiting its turn: the turn is `received`. */
     turnReceived?: (sessionId: string, turnId: string, user: string) => void;
     turnStarted: (sessionId: string, turnId: string, user: string) => void;
+
+    /**
+     * Resolves once the backend has recorded the start of this turn (the post that carries `turn_start` was acknowledged), or once that post
+     * will not be made or was given up on (a refused post, a turn already over, a session that is not posted). Never rejects. A prompt typed on
+     * this computer keeps its fork reservation until then (`AcpManager.sendLocal`). Absent: nothing is posted, so there is nothing to wait for.
+     */
+    turnStartPosted?: (turnId: string) => Promise<void>;
 }
 
 // The backend's limits on what one event may carry (`backend/lunora/acp/validators.ts`). A post with one field past
