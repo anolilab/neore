@@ -170,6 +170,22 @@ describe("UniverSheetEditor unmount", () => {
         expect(onContentChange).not.toHaveBeenCalled();
     });
 
+    it("does not write a new version when a command leaves the sheet as it was, once the autosave has run", () => {
+        const onContentChange = vi.fn();
+        const { unmount } = renderEditor(onContentChange);
+
+        fake.onCommand?.();
+        act(() => {
+            vi.advanceTimersByTime(1500);
+        });
+
+        expect(onContentChange).not.toHaveBeenCalled();
+
+        unmount();
+
+        expect(onContentChange).not.toHaveBeenCalled();
+    });
+
     it("saves nothing when no command ran", () => {
         const onContentChange = vi.fn();
         const { unmount } = renderEditor(onContentChange);

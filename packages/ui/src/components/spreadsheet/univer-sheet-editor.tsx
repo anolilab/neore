@@ -141,6 +141,12 @@ export const UniverSheetEditor = ({
                     }
 
                     unsavedEditRef.current = false;
+
+                    // A command that left the sheet as it was (a selection, say) is not a new version.
+                    if (csv === savedCsvRef.current) {
+                        return;
+                    }
+
                     savedCsvRef.current = csv;
                     onContentChangeRef.current?.(csv);
                 }, autoSaveDebounceMs);

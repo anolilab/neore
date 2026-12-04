@@ -18,6 +18,7 @@ const fake = vi.hoisted(() => {
         json: { objects: [], version: "test" } as Record<string, unknown>,
         listeners: {} as Record<string, Listener[] | undefined>,
         loadCalls: 0,
+        loaded: [] as unknown[],
         loadFailed: undefined as ((error: Error) => void) | undefined,
         loadFinished: undefined as (() => void) | undefined,
     };
@@ -53,8 +54,9 @@ vi.mock("fabric", () => {
             add: vi.fn(),
             dispose: vi.fn(),
             getObjects: () => [],
-            loadFromJSON: () => {
+            loadFromJSON: (json: unknown) => {
                 fake.loadCalls += 1;
+                fake.loaded.push(json);
 
                 return new Promise<void>((resolve, reject) => {
                     fake.loadFinished = resolve;
@@ -129,6 +131,7 @@ beforeEach(() => {
     fake.json = { objects: [], version: "test" };
     fake.listeners = {};
     fake.loadCalls = 0;
+    fake.loaded = [];
     fake.loadFailed = undefined;
     fake.loadFinished = undefined;
 });
@@ -307,6 +310,22 @@ describe("FabricCanvasEditor unmount", () => {
         });
 
         expect(onSave).toHaveBeenCalledTimes(1);
+    });
+
+    it("puts the entry of a failed undo back, so the next undo shows it again", async () => {
+        const onSave = vi.fn();
+        const { container } = renderEditor(onSave);
+
+        await settle(true);
+        fake.json = { objects: [{ type: "rect" }], version: "edited" };
+        act(() => emit("object:modified"));
+        clickUndo(container);
+        await act(async () => {
+            fake.loadFailed?.(new Error("bad json"));
+        });
+        clickUndo(container);
+
+        expect(fake.loaded[1]).toEqual(fake.loaded[2]);
     });
 
     it("ignores a second undo while the first reload is under way", async () => {

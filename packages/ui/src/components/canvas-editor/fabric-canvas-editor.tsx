@@ -118,6 +118,16 @@ const createHistoryManager = (maxSize = 50) => {
 
             return state.json;
         },
+        /** Takes back a `redo()` whose entry could not be shown: the entry goes back on the redo stack. */
+        restoreRedone(json: string) {
+            undoStack.pop();
+            redoStack.push({ json });
+        },
+        /** Takes back an `undo()` whose entry could not be shown: the entry goes back on the undo stack. */
+        restoreUndone(json: string) {
+            redoStack.pop();
+            undoStack.push({ json });
+        },
         setIgnore(value: boolean) {
             ignoreChanges = value;
         },
@@ -440,16 +450,16 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
          * was (Fabric clears it only once every object is built), so the gate opens again and an edit still pending goes on to be saved.
          */
         const reloadFromHistory = useCallback(
-            async (pick: (canvas: Canvas) => string | undefined) => {
+            async (pick: (canvas: Canvas) => { json: string; rollback: () => void } | undefined) => {
                 const canvas = fabricRef.current;
 
                 if (!canvas || !loadedRef.current) {
                     return;
                 }
 
-                const serialized = pick(canvas);
+                const entry = pick(canvas);
 
-                if (!serialized) {
+                if (!entry) {
                     return;
                 }
 
@@ -460,7 +470,7 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
                 let failed = false;
 
                 try {
-                    await canvas.loadFromJSON(JSON.parse(serialized) as TOptions<Canvas>);
+                    await canvas.loadFromJSON(JSON.parse(entry.json) as TOptions<Canvas>);
                 } catch {
                     failed = true;
                 }
@@ -474,12 +484,15 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
                 reloadSnapshotRef.current = null;
                 historyRef.current.setIgnore(false);
 
-                if (!failed) {
+                if (failed) {
+                    entry.rollback();
+                } else {
                     canvas.renderAll();
                     unsavedEditRef.current = true;
-                    setCanUndo(historyRef.current.canUndo);
-                    setCanRedo(historyRef.current.canRedo);
                 }
+
+                setCanUndo(historyRef.current.canUndo);
+                setCanRedo(historyRef.current.canRedo);
 
                 if (unsavedEditRef.current) {
                     scheduleSave();
@@ -493,7 +506,9 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
                 // Save current state to redo stack
                 historyRef.current.pushToRedo(JSON.stringify(canvas.toJSON()));
 
-                return historyRef.current.undo() ?? undefined;
+                const json = historyRef.current.undo();
+
+                return json ? { json, rollback: () => historyRef.current.restoreUndone(json) } : undefined;
             });
         }, [reloadFromHistory]);
 
@@ -502,7 +517,9 @@ const FabricCanvasEditor: FC<FabricCanvasEditorProps> = memo(
                 // Save current state to undo stack
                 historyRef.current.push(JSON.stringify(canvas.toJSON()));
 
-                return historyRef.current.redo() ?? undefined;
+                const json = historyRef.current.redo();
+
+                return json ? { json, rollback: () => historyRef.current.restoreRedone(json) } : undefined;
             });
         }, [reloadFromHistory]);
 
