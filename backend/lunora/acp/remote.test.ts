@@ -151,7 +151,7 @@ const agentMessages = await import("../agent/messages");
 const { pendingHandoffOf } = await import("./lib/pending-handoff");
 const { FORK_HANDOFF_MAX_BYTES } = await import("./lib/fork-fallback");
 const { jsonBytes } = await import("../agent/handoff");
-const { agentSwitchOf } = await import("../agent/agent-switch-logic");
+const { agentSwitchOf, agentSwitchRowContent } = await import("../agent/agent-switch-logic");
 const streaming = await import("../chat/streaming/index");
 const { reapExpiredHostStreams } = await import("./lib/reap");
 
@@ -965,6 +965,61 @@ describe("forkHostThread", () => {
             await expect(fork(threadId, "too-big")).rejects.toMatchObject(tooLong());
             await expectNothingCopied(threadId);
         }, 120_000);
+
+        it("refuses a settled message followed by many large failed rows with the typed error, without reading the whole tail", async () => {
+            const { threadId } = await started();
+
+            await say(threadId, [
+                ["asked", "success", 0],
+                ["answered", "success", 1],
+            ]);
+
+            const [answered] = (await rows("messages", { order: 1, threadId })) as { _id: string }[];
+
+            // 19 failed rows of 1.9 MB after the settled reply, about 34 MiB: a read of the whole tail passes the 32 MiB a transaction may read.
+            for (let order = 2; order < 21; order += 1) {
+                await run(async (ctx) => {
+                    await ctx.db.insert("messages", {
+                        message: { content: BIG, role: "assistant" },
+                        order,
+                        status: "failed",
+                        stepOrder: 0,
+                        threadId,
+                        tool: false,
+                        userId: ownerId,
+                    });
+                });
+            }
+
+            // One query, as the fork makes it: the unmetered tail read passes the transaction's read limit (`TRANSACTION_LIMIT_EXCEEDED`),
+            // the metered one stops at its budget and answers the typed error.
+            await expect(
+                run(async (ctx) => await ctx.runQuery(remote.forkEndsPath as never, { endId: answered!._id, threadId } as never)),
+            ).rejects.toMatchObject(tooLong());
+        }, 120_000);
+
+        it("still passes a short tail of agent-switch dividers after the settled message", async () => {
+            const { threadId } = await started();
+
+            await say(threadId, [
+                ["asked", "success", 0],
+                ["answered", "success", 1],
+            ]);
+
+            const [answered] = (await rows("messages", { order: 1, threadId })) as { _id: string }[];
+            const divider = agentSwitchRowContent({
+                from: { kind: "model", model: "a" },
+                mode: "full",
+                startMessageId: "m1",
+                to: { kind: "model", model: "b" },
+            });
+
+            await run(async (ctx) => {
+                await ctx.db.insert("messages", { ...divider, order: 2, status: "success", stepOrder: 0, threadId, tool: false, userId: ownerId });
+            });
+
+            await expect(run(async (ctx) => await ctx.runQuery(remote.forkEndsPath as never, { endId: answered!._id, threadId } as never))).resolves.toBe("ok");
+        });
 
         it("forks the same chat with the same leaf when its rows fit the budget", async () => {
             const { threadId } = await started();

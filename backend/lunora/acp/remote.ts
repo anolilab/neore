@@ -15,7 +15,9 @@ import { internal } from "../_generated/internal";
 import type { ActionCtx, MutationCtx, QueryCtx } from "../_generated/server";
 import { internalAction, internalMutation, internalQuery } from "../_generated/server";
 import { agentSwitchOf } from "../agent/agent-switch-logic";
-import { FORK_READ_BYTES, resolveLeafRowBounded, walkPath } from "../agent/branch-rows";
+import { approxRowBytes } from "../admin/shard-footprint-logic";
+import type { ByteMeter } from "../agent/branch-rows";
+import { FORK_READ_BYTES, pathTooLongError, resolveLeafRowBounded, walkPath } from "../agent/branch-rows";
 import { forkEndByPaging } from "../agent/fork-end-paged";
 import { settledMessageIdByPaging } from "../agent/settled-scan-paged";
 import { isTeamMember } from "../auth/lib/team-helpers";
@@ -737,13 +739,20 @@ export const forkEndsPath = internalQuery
         // bounded descent finds the same row and throws the typed too-long error past its step ceiling. A chat that never branched has no stored leaf.
         // Every step of the descent runs in this one query, so they share a byte meter: `FORK_READ_BYTES` (16 MiB, the budget the fork-end walk
         // keeps). The budget is checked between steps, so the descent reads at most that plus its last step (about six rows of up to 2 MB, 12 MB),
-        // about 28 MiB, under the 32 MiB a transaction may read. The tail walk below is not metered.
+        // about 28 MiB, under the 32 MiB a transaction may read. The tail walk below keeps charging the same meter, so the whole query stays
+        // within that one budget however large the rows after the copy's end are.
+        const meter: ByteMeter = { limit: FORK_READ_BYTES, used: 0 };
         let leaf: Doc<"messages"> | null = null;
 
         if (thread) {
             leaf = thread.activeLeafMessageId
-                ? await resolveLeafRowBounded(ctx, thread._id, thread.activeLeafMessageId, undefined, { limit: FORK_READ_BYTES, used: 0 })
+                ? await resolveLeafRowBounded(ctx, thread._id, thread.activeLeafMessageId, undefined, meter)
                 : await getMaxMessage(ctx, thread._id);
+
+            // The walk below charges the leaf as its first row, and the descent already charged it: counted once (as `pathStartOf` does).
+            if (leaf && thread.activeLeafMessageId) {
+                meter.used -= approxRowBytes(leaf);
+            }
         }
 
         if (!thread || !leaf) {
@@ -758,7 +767,14 @@ export const forkEndsPath = internalQuery
             return "ok" as const;
         }
 
-        const { next, rows } = await walkPath(ctx, args.threadId, leaf, { limit: FORK_TAIL_ROWS, stopAtId: args.endId });
+        // Metered: a tail of large rows (failed replies, say) ends the walk at the budget instead of being read whole.
+        const { next, rows } = await walkPath(ctx, args.threadId, leaf, { limit: FORK_TAIL_ROWS, meter, stopAtId: args.endId });
+
+        // The budget ran out before the copy's end was reached: where the tail stops is not known within it, which is a chat too long to
+        // fork, whatever the rows read so far hold.
+        if (next !== null && next._id !== args.endId && rows.length < FORK_TAIL_ROWS && meter.used >= meter.limit) {
+            throw pathTooLongError();
+        }
 
         if (rows.some((row) => row.message !== undefined && !agentSwitchOf(row))) {
             return "tail" as const;
