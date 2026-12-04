@@ -21,8 +21,9 @@ const navigate = vi.fn();
 const undone: string[] = [];
 const successes: ReactNode[] = [];
 const errors: ReactNode[] = [];
-// What `deleteThreads` answers next: a count, or a refusal.
-const bulk: { refuse: boolean } = { refuse: false };
+// What `deleteThreads` answers next: a count (all requested, unless `deleted` says fewer), or a refusal.
+const bulk: { deleted?: number; refuse: boolean } = { refuse: false };
+const forgetDeletedChats = vi.fn(async (_ids: string[]) => undefined);
 
 vi.mock("@lingui/react/macro", () => {
     return {
@@ -63,7 +64,7 @@ vi.mock("@tanstack/react-query", () => {
                             throw new Error("FORBIDDEN");
                         }
 
-                        return { deletedCount: args.threadIds!.length };
+                        return { deletedCount: bulk.deleted ?? args.threadIds!.length };
                     }
 
                     return undefined;
@@ -142,7 +143,7 @@ vi.mock("@/features/chat/core/stores/thread-store-hooks", () => {
 });
 
 vi.mock("@/features/chat/split/split-layout-store", () => {
-    return { forgetDeletedChats: async () => undefined, routeIsOn: () => true, survivingPaneAfterDelete: async () => undefined };
+    return { forgetDeletedChats: async (ids: string[]) => forgetDeletedChats(ids), routeIsOn: () => true, survivingPaneAfterDelete: async () => undefined };
 });
 
 vi.mock("@/lib/toast", () => {
@@ -482,6 +483,8 @@ describe("useThreadHandlers deletes", () => {
         successes.length = 0;
         errors.length = 0;
         bulk.refuse = false;
+        bulk.deleted = undefined;
+        forgetDeletedChats.mockClear();
     });
 
     it("reports a refused delete without a success toast", async () => {
@@ -540,5 +543,33 @@ describe("useThreadHandlers deletes", () => {
         expect(successes).toHaveLength(0);
         expect(errors).toStrictEqual(["Failed to delete threads"]);
         expect(navigate).not.toHaveBeenCalled();
+    });
+
+    it("closes the deleted chats' tabs once every requested chat is gone", async () => {
+        expect.assertions(1);
+
+        const handlers = setup();
+
+        await act(async () => {
+            await handlers.current.handleBulkDeleteThreads(["other", "third"]);
+            await flush();
+        });
+
+        expect(forgetDeletedChats).toHaveBeenCalledWith(["other", "third"]);
+    });
+
+    it("leaves the tabs alone when the server deleted fewer chats than asked, since it does not say which", async () => {
+        expect.assertions(1);
+
+        bulk.deleted = 1;
+
+        const handlers = setup();
+
+        await act(async () => {
+            await handlers.current.handleBulkDeleteThreads(["other", "third"]);
+            await flush();
+        });
+
+        expect(forgetDeletedChats).not.toHaveBeenCalled();
     });
 });

@@ -402,8 +402,11 @@ const useThreadHandlers = (setLoadingStates: React.Dispatch<React.SetStateAction
                     }
 
                     const isDeletingCurrentThread = currentThreadId && threadIds.includes(currentThreadId);
+                    // The server can skip a chat (one it could not delete), and it answers with a count, not ids: tabs close
+                    // only when every requested chat went. Otherwise each pane drops its own chat once that is found missing.
+                    const allDeleted = count === threadIds.length;
 
-                    if (!isDeletingCurrentThread) {
+                    if (!isDeletingCurrentThread && allDeleted) {
                         void forgetDeletedChats(threadIds);
                     }
 
@@ -417,7 +420,9 @@ const useThreadHandlers = (setLoadingStates: React.Dispatch<React.SetStateAction
                                 return lunora.query(api.chat.functions.getThread, args, shardOptionsFor(args));
                             });
 
-                            await forgetDeletedChats(threadIds);
+                            if (allDeleted) {
+                                await forgetDeletedChats(threadIds);
+                            }
 
                             if (!routeIsOn(threadIds)) {
                                 return;
