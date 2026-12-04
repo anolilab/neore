@@ -8,6 +8,7 @@ import { useCommandDialogStore } from "@/components/command-dialog-store";
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { useModelStore } from "@/features/chat/core/stores/model-store";
 import { useGoalComposer } from "@/features/chat/goal/goal-store";
+import { useDraftTaskStore } from "@/features/chat/thread/composer-draft-task";
 import { useThreadListUIStore } from "@/features/chat/thread-list/stores/thread-list-ui-store";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import { Route as ThreadRoute } from "@/routes/(chat)/chat/$threadId";
@@ -478,7 +479,7 @@ export const ThreadInProject: Story = {
                     ...userFixtures(),
                     ...shellFixtures(),
                     ...chatFixtures({ thread: thread({ _id: THREAD_IDS.main, projectId: "project_q1" } as Parameters<typeof thread>[0]) }),
-                    lunora(api.projects.functions.getProject, PROJECT_Q1 as never),
+                    lunora(api.projects.functions.getProject, { ...PROJECT_Q1, userId: "user_pro" } as never),
                 ),
             },
         },
@@ -603,6 +604,7 @@ const newChatContextHandlers = (devices: unknown) => {
             lunora(api.projects.functions.listProjectRepos, [
                 { defaultBranch: "main", id: "repo_1", isDefault: true, revision: 1, url: "https://github.com/acme/storefront" },
             ]),
+            lunora(api.projects.functions.getProject, { ...PROJECT_Q1, userId: "user_pro" } as never),
             lunora(api.projects.functions.findRepoProject, null as never),
         ),
     };
@@ -653,6 +655,7 @@ export const NewChatRunsOnNoComputer: Story = {
 export const NewChatAddToTask: Story = {
     args: NewChat.args,
     beforeEach: () => () => {
+        useDraftTaskStore.getState().close();
         useModelStore.getState().setPendingSettings(undefined);
         useChatUIStore.getState().setComposerText("");
     },

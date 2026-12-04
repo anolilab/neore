@@ -81,6 +81,10 @@ vi.mock("@/features/auth/hooks/use-user-settings", () => {
     };
 });
 
+vi.mock("./composer-draft-task", () => {
+    return { default: () => null };
+});
+
 vi.mock("./composer-project-hint", () => {
     return { default: () => <button type="button">File in Billing</button> };
 });

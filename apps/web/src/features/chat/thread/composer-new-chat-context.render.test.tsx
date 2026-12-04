@@ -2,13 +2,14 @@
  * The new chat's context row: where it runs (a paired computer starts a host chat), "Add to task" (opens the task form with the
  * draft, and leaves the draft in the composer), and who sees the chips.
  */
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { useModelStore } from "@/features/chat/core/stores/model-store";
 
 import ComposerContext from "./composer-context";
+import { useDraftTaskStore } from "./composer-draft-task";
 
 // Unit tests do not compile the Lingui macros.
 vi.mock("@lingui/react/macro", () => {
@@ -27,10 +28,15 @@ const START_CLAUDE = /Start Claude Code/u;
 
 const state = vi.hoisted(() => {
     return {
+        dataUpdatedAt: 0,
         devices: [] as object[] | undefined,
+        devicesError: false,
+        fetching: false,
+        projectGate: undefined as Promise<void> | undefined,
+        settings: { newChatsTemporary: false } as { newChatsTemporary: boolean } | undefined,
+        userId: "me" as string | undefined,
         isAnonymous: false,
         navigate: vi.fn(),
-        newChatsTemporary: false,
         project: { _id: "p1", userId: "me" } as { _id: string; userId?: string } | null,
         repos: [] as object[],
         reposFail: false,
@@ -46,12 +52,14 @@ vi.mock("@tanstack/react-query", () => {
             return { isPending: false, mutateAsync: state.start };
         },
         useQuery: () => {
-            return { data: state.devices };
+            return { data: state.devices, dataUpdatedAt: state.dataUpdatedAt, isError: state.devicesError, isFetching: state.fetching };
         },
         useQueryClient: () => {
             return {
                 fetchQuery: async (options: { kind?: string }) => {
                     if (options.kind === "project") {
+                        await state.projectGate;
+
                         return state.reposFail ? Promise.reject(new Error("Project not found")) : state.project;
                     }
 
@@ -106,7 +114,7 @@ vi.mock("@/features/chat/core/context/chat-context", () => {
 vi.mock("@/features/auth/hooks/use-auth-session", () => {
     return {
         useAuthSession: () => {
-            return { data: { user: { id: "me" } } };
+            return { data: state.userId === undefined ? undefined : { user: { id: state.userId } } };
         },
     };
 });
@@ -120,7 +128,7 @@ vi.mock("@/features/auth/hooks/use-is-anonymous", () => {
 vi.mock("@/features/auth/hooks/use-user-settings", () => {
     return {
         useUserSettings: () => {
-            return { data: { newChatsTemporary: state.newChatsTemporary } };
+            return { data: state.settings };
         },
     };
 });
@@ -162,7 +170,13 @@ beforeEach(() => {
     state.devices = [mac];
     state.isAnonymous = false;
     state.navigate.mockReset();
-    state.newChatsTemporary = false;
+    state.settings = { newChatsTemporary: false };
+    state.dataUpdatedAt = NOW;
+    state.devicesError = false;
+    state.fetching = false;
+    state.projectGate = undefined;
+    state.userId = "me";
+    useDraftTaskStore.setState({ prefill: undefined, reading: false, request: undefined });
     state.project = { _id: "p1", userId: "me" };
     state.repos = [];
     state.reposFail = false;
@@ -171,6 +185,12 @@ beforeEach(() => {
     useModelStore.setState({ pendingSettings: { projectId: "p1" } as never });
     useChatUIStore.setState({ composerText: "" });
 });
+
+/** Lets the promises a click started (the mocked start, the repository read) settle, inside `act`. */
+const flush = async () => {
+    // eslint-disable-next-line testing-library/no-unnecessary-act -- drains the microtasks a click started; there is nothing else to run in it
+    await act(async () => {});
+};
 
 const openMenu = async () => fireEvent.click(await screen.findByRole("button", { name: "Where it runs: Cloud" }));
 
@@ -218,7 +238,8 @@ describe("new chat context row", () => {
         await openMenu();
         fireEvent.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
 
-        await waitFor(() => expect(state.navigate).toHaveBeenCalledWith({ params: { threadId: "t9" }, to: "/chat/$threadId" }));
+        await flush();
+        expect(state.navigate).toHaveBeenCalledWith({ params: { threadId: "t9" }, to: "/chat/$threadId" });
         expect(state.start).toHaveBeenCalledWith(expect.objectContaining({ agentKey: "claude", deviceId: "d1", folderId: "f1", projectId: "p1" }));
     });
 
@@ -237,9 +258,10 @@ describe("new chat context row", () => {
         await openMenu();
         fireEvent.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
         unmount();
-        finish({ started: true, threadId: "t9" });
-
-        await waitFor(() => expect(state.navigate).toHaveBeenCalledWith({ params: { threadId: "t9" }, to: "/chat/$threadId" }));
+        await act(async () => {
+            finish({ started: true, threadId: "t9" });
+        });
+        expect(state.navigate).toHaveBeenCalledWith({ params: { threadId: "t9" }, to: "/chat/$threadId" });
     });
 
     it("shows the server's refusal as an error", async () => {
@@ -248,7 +270,8 @@ describe("new chat context row", () => {
         await openMenu();
         fireEvent.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
 
-        await waitFor(() => expect(state.toastError).toHaveBeenCalledWith("That computer is not online."));
+        await flush();
+        expect(state.toastError).toHaveBeenCalledWith("That computer is not online.");
         expect(state.navigate).not.toHaveBeenCalled();
     });
 
@@ -270,7 +293,8 @@ describe("new chat context row", () => {
         fireEvent.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore for Search" }));
 
         expect(screen.queryByRole("menuitem", { name: "Start Claude Code in neore" })).toBeNull();
-        await waitFor(() => expect(state.start).toHaveBeenCalledWith(expect.objectContaining({ deviceId: "d1", projectId: "p3" })));
+        await flush();
+        expect(state.start).toHaveBeenCalledWith(expect.objectContaining({ deviceId: "d1", projectId: "p3" }));
     });
 
     it("starts a limited computer in the chosen project when it is one of its projects", async () => {
@@ -289,7 +313,8 @@ describe("new chat context row", () => {
         await openMenu();
         fireEvent.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
 
-        await waitFor(() => expect(state.start).toHaveBeenCalledWith(expect.objectContaining({ projectId: "p1" })));
+        await flush();
+        expect(state.start).toHaveBeenCalledWith(expect.objectContaining({ projectId: "p1" }));
     });
 
     it("opens the task form with the draft, project and repository, and keeps the draft", async () => {
@@ -307,7 +332,7 @@ describe("new chat context row", () => {
     });
 
     it("leaves the project, repository and branch out of the task for a temporary chat", async () => {
-        state.newChatsTemporary = true;
+        state.settings = { newChatsTemporary: true };
         state.repos = [{ defaultBranch: "main", id: "r1", isDefault: true, revision: 1, url: "https://github.com/acme/neore" }];
         useChatUIStore.setState({ composerText: "Fix it" });
         render(<ComposerContext busy={false} textMode />);
@@ -367,5 +392,97 @@ describe("new chat context row", () => {
         const dialog = await screen.findByRole("dialog");
 
         expect(dialog.textContent).toContain("project:p1");
+    });
+
+    it("holds the host start and the task chip back until the new-chat default is known", () => {
+        state.settings = undefined;
+        useModelStore.setState({ pendingSettings: { projectId: "p1" } as never });
+        render(<ComposerContext busy={false} textMode />);
+
+        expect((screen.getByRole("button", { name: "Add to task" }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it("lets an explicit temporary choice decide before the settings load", async () => {
+        state.settings = undefined;
+        useModelStore.setState({ pendingSettings: { isTempChat: false, projectId: "p1" } as never });
+        render(<ComposerContext busy={false} textMode />);
+
+        const trigger = await screen.findByRole("button", { name: "Where it runs: Cloud" });
+
+        expect((trigger as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it("disables the computer menu while the settings load", async () => {
+        state.settings = undefined;
+        render(<ComposerContext busy={false} textMode />);
+
+        const trigger = await screen.findByRole("button", { name: "Where it runs: Cloud" });
+
+        expect((trigger as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it("keeps Add to task unavailable until the signed-in user is known", () => {
+        state.userId = undefined;
+        render(<ComposerContext busy={false} textMode />);
+
+        const chip = screen.getByRole("button", { name: "Add to task" }) as HTMLButtonElement;
+
+        expect(chip.disabled).toBe(true);
+        fireEvent.click(chip);
+        expect(useDraftTaskStore.getState().request).toBeUndefined();
+    });
+
+    it("offers no cached computer while this opening's list is being read", async () => {
+        state.fetching = true;
+        render(<ComposerContext busy={false} textMode />);
+        await openMenu();
+
+        expect(await screen.findByText("Looking for your computers…")).toBeTruthy();
+        expect(screen.queryByRole("menuitem", { name: START_CLAUDE })).toBeNull();
+        expect(screen.getByRole("menuitemcheckbox", { name: "Cloud" })).toBeTruthy();
+    });
+
+    it("offers no cached computer after the list failed to load, and says so", async () => {
+        state.devicesError = true;
+        render(<ComposerContext busy={false} textMode />);
+        await openMenu();
+
+        expect(await screen.findByText("Could not load your computers.")).toBeTruthy();
+        expect(screen.queryByRole("menuitem", { name: START_CLAUDE })).toBeNull();
+        expect(screen.getByRole("menuitemcheckbox", { name: "Cloud" })).toBeTruthy();
+    });
+
+    it("still opens the task form when the row is hidden while the project is read", async () => {
+        let release: () => void = () => {};
+
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` is not in this project's TypeScript lib
+        state.projectGate = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        useChatUIStore.setState({ composerText: "Fix it" });
+
+        const { rerender } = render(<ComposerContext busy={false} textMode />);
+
+        fireEvent.click(screen.getByRole("button", { name: "Add to task" }));
+        rerender(<ComposerContext busy={false} textMode={false} />);
+        expect(screen.queryByRole("button", { name: "Add to task" })).toBeNull();
+
+        await act(async () => {
+            release();
+        });
+
+        const dialog = await screen.findByRole("dialog");
+
+        expect(dialog.textContent).toContain("project:p1");
+    });
+
+    it("keeps the different-owner rejection once the user is known", async () => {
+        state.project = { _id: "p1", userId: "someone-else" };
+        render(<ComposerContext busy={false} textMode />);
+        fireEvent.click(screen.getByRole("button", { name: "Add to task" }));
+
+        const dialog = await screen.findByRole("dialog");
+
+        expect(dialog.textContent).toContain("project:undefined");
     });
 });

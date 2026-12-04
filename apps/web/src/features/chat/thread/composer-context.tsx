@@ -4,7 +4,7 @@ import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { FolderKanban } from "lucide-react";
-import type { FC } from "react";
+import type { FC, ReactNode } from "react";
 import { lazy, Suspense } from "react";
 
 import useIsAnonymous from "@/features/auth/hooks/use-is-anonymous";
@@ -17,6 +17,7 @@ import { useCRPC } from "@/lib/lunora/crpc";
 
 import ComposerAddToTask from "./composer-add-to-task";
 import ComposerChip from "./composer-chip";
+import DraftTaskHost from "./composer-draft-task";
 import ComposerProjectHint from "./composer-project-hint";
 
 const ComposerRunsOn = lazy(() => import("./composer-runs-on"));
@@ -35,6 +36,9 @@ const NewChatContext: FC = () => {
         return <ComposerProjectHint />;
     }
 
+    // Until the settings have loaded, the default for new chats is unknown: a host start (always kept) or a project prefilled for
+    // what turns out to be a temporary chat waits for it, unless an explicit choice on the composer already decides.
+    const temporaryKnown = pendingSettings?.isTempChat !== undefined || userSettings !== undefined;
     const temporary = newChatTemporaryFields(pendingSettings, userSettings?.newChatsTemporary === true) !== undefined;
     const projectId = pendingSettings?.projectId;
 
@@ -43,11 +47,11 @@ const NewChatContext: FC = () => {
             <ComposerProjectHint />
             {!temporary && (
                 <Suspense fallback={null}>
-                    <ComposerRunsOn projectId={projectId} />
+                    <ComposerRunsOn disabled={!temporaryKnown} projectId={projectId} />
                 </Suspense>
             )}
             {/* A temporary chat is filed in no project (its chip is hidden), so none goes with the draft. */}
-            <ComposerAddToTask projectId={temporary ? undefined : projectId} />
+            <ComposerAddToTask projectId={temporary ? undefined : projectId} ready={temporaryKnown} />
         </div>
     );
 };
@@ -87,11 +91,21 @@ const ComposerContext: FC<{ busy: boolean; textMode: boolean }> = ({ busy, textM
         crpc.chat.functions.getThread.queryOptions(threadId && !isNewThread ? { threadId: threadId as Id<"threads"> } : skipToken),
     );
 
+    // The task form's host stays mounted whatever the row shows (another mode, a send in flight), so a prefill being read still opens.
+    let row: ReactNode = null;
+
     if (isNewThread) {
-        return busy || !textMode ? null : <NewChatContext />;
+        row = busy || !textMode ? null : <NewChatContext />;
+    } else if (thread?.projectId && liveThread !== null) {
+        row = <ThreadProjectChip projectId={thread.projectId as Id<"projects">} />;
     }
 
-    return thread?.projectId && liveThread !== null ? <ThreadProjectChip projectId={thread.projectId as Id<"projects">} /> : null;
+    return (
+        <>
+            <DraftTaskHost />
+            {row}
+        </>
+    );
 };
 
 export default ComposerContext;

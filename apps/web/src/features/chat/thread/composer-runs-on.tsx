@@ -56,17 +56,26 @@ const startHost = async (
  * there through `startHostSession` and opens it; the draft stays in this composer. Only online computers that offer an
  * approved agent are listed, and one limited to some projects offers those projects instead.
  */
-const ComposerRunsOn: FC<{ projectId: string | undefined }> = ({ projectId }) => {
+const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> = ({ disabled = false, projectId }) => {
     const { t } = useLingui();
     const crpc = useCRPC();
     const navigate = useNavigate();
     const [now, setNow] = useState(0);
     const [open, setOpen] = useState(false);
     // `staleTime: 0`: "online" is read off the heartbeat time, so each open reads the list again, not the one from before.
-    const { data: devices, isError } = useQuery({ ...crpc.devices.functions.listDevices.queryOptions({}, { live: false }), enabled: open, staleTime: 0 });
+    const {
+        data: devices,
+        dataUpdatedAt,
+        isError,
+        isFetching,
+    } = useQuery({ ...crpc.devices.functions.listDevices.queryOptions({}, { live: false }), enabled: open, staleTime: 0 });
     const start = useMutation(crpc.acp.remote.startHostSession.mutationOptions());
 
-    const computers = (devices ?? []).filter((device) => (device.acpOffers?.length ?? 0) > 0 && isDeviceOnline(device.lastSeenAt, now));
+    // Only a list THIS opening read is offered: while it is read again, or when that read failed, the cached one (perhaps minutes
+    // old, a computer since gone offline) offers nothing to start. Cloud stays.
+    const loading = !isError && (isFetching || dataUpdatedAt < now);
+    const fresh = devices !== undefined && !isError && !loading;
+    const computers = fresh ? devices.filter((device) => (device.acpOffers?.length ?? 0) > 0 && isDeviceOnline(device.lastSeenAt, now)) : [];
 
     return (
         <DropdownMenu
@@ -78,7 +87,7 @@ const ComposerRunsOn: FC<{ projectId: string | undefined }> = ({ projectId }) =>
         >
             <DropdownMenuTrigger
                 render={
-                    <button aria-label={t`Where it runs: Cloud`} className={CONTEXT_CHIP_CLASS} disabled={start.isPending} type="button">
+                    <button aria-label={t`Where it runs: Cloud`} className={CONTEXT_CHIP_CLASS} disabled={disabled || start.isPending} type="button">
                         <CloudIcon aria-hidden="true" className="size-3 shrink-0 opacity-60" />
                         <span className="@max-[22rem]/context:sr-only">{t`Cloud`}</span>
                         <ChevronDownIcon aria-hidden="true" className="size-3 shrink-0 opacity-60" />
@@ -93,9 +102,9 @@ const ComposerRunsOn: FC<{ projectId: string | undefined }> = ({ projectId }) =>
                         {t`Cloud`}
                     </DropdownMenuCheckboxItem>
                 </DropdownMenuGroup>
-                {devices === undefined && !isError && <p className="text-muted-foreground px-2 py-1.5 text-xs">{t`Looking for your computers…`}</p>}
+                {loading && <p className="text-muted-foreground px-2 py-1.5 text-xs">{t`Looking for your computers…`}</p>}
                 {isError && <p className="text-muted-foreground px-2 py-1.5 text-xs">{t`Could not load your computers.`}</p>}
-                {devices !== undefined && computers.length === 0 && (
+                {fresh && computers.length === 0 && (
                     <p className="text-muted-foreground px-2 py-1.5 text-xs">{t`No paired computer is online. Pair one in Settings, Devices.`}</p>
                 )}
                 {computers.map((device) => {
