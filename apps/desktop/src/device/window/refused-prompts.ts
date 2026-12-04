@@ -19,7 +19,8 @@ export const REFUSED_PROMPT_MESSAGE =
  * session it came from, open or not: it is never merged with another session's text and never shown in another session's box. The draft
  * stays that session's whatever is edited in it, so a text that is changed after it was restored is kept as the person left it. The notice
  * is shown when the draft is in front of the person: at once for the open session, else when that session is opened (once more on the next
- * opening only while the draft still holds text).
+ * opening only while the draft still holds text). The notice belongs to the session it refers to: opening another session hides it, and
+ * shows only that session's own notice, if it has one.
  */
 export class RefusedPrompts {
     /** Sessions whose draft holds a restored text the person has not been told about since they last had it open. */
@@ -27,12 +28,17 @@ export class RefusedPrompts {
 
     private current: string | undefined;
 
+    /** The session whose notice is on screen now. */
+    private showing: string | undefined;
+
     private readonly seen = new Map<string, number>();
 
     /** `startedAt` is when this window began (`Date.now()`, the clock the manager stamps `RefusedPrompt.at` with). */
     public constructor(
         private readonly drafts: PromptDrafts,
         private readonly notify: (message: string) => void,
+        /** Takes the notice off the screen; called when the session it belongs to is no longer the open one. */
+        private readonly hide: () => void,
         private readonly startedAt: number = Date.now(),
     ) {}
 
@@ -41,6 +47,11 @@ export class RefusedPrompts {
         const left = this.current;
 
         this.current = sessionId;
+
+        if (this.showing !== undefined && this.showing !== sessionId) {
+            this.showing = undefined;
+            this.hide();
+        }
 
         // A draft that was emptied before it was left has nothing to be told about on its return.
         if (left !== undefined && left !== sessionId && this.drafts.read(left).trim() === "") {
@@ -53,7 +64,7 @@ export class RefusedPrompts {
 
         // A draft that was sent or cleared meanwhile has nothing to announce.
         if (this.drafts.read(sessionId).trim() !== "") {
-            this.notify(REFUSED_PROMPT_MESSAGE);
+            this.announce(sessionId);
         }
     }
 
@@ -92,7 +103,12 @@ export class RefusedPrompts {
         this.unannounced.add(sessionId);
 
         if (sessionId === this.drafts.open) {
-            this.notify(REFUSED_PROMPT_MESSAGE);
+            this.announce(sessionId);
         }
+    }
+
+    private announce(sessionId: string): void {
+        this.showing = sessionId;
+        this.notify(REFUSED_PROMPT_MESSAGE);
     }
 }

@@ -14,6 +14,8 @@ const setup = () => {
     const sent: string[] = [];
     const sentTo: (string | undefined)[][] = [];
     const shown: string[] = [];
+    /** What the error line holds: set by a notice, emptied when it is hidden. */
+    const onScreen = { value: "" };
     const answers: (() => void)[] = [];
     const failures: ((error: Error) => void)[] = [];
     const textBox = {
@@ -27,6 +29,10 @@ const setup = () => {
         drafts,
         (message) => {
             shown.push(message);
+            onScreen.value = message;
+        },
+        () => {
+            onScreen.value = "";
         },
         WINDOW_STARTED,
     );
@@ -50,7 +56,7 @@ const setup = () => {
         refusals.select(sessionId);
     };
 
-    return { answers, box, drafts, failures, open, prompt, refusals, sent, sentTo, shown };
+    return { answers, box, drafts, failures, onScreen, open, prompt, refusals, sent, sentTo, shown };
 };
 
 describe("the prompt form's submit", () => {
@@ -409,6 +415,43 @@ describe("a queued prompt that was refused", () => {
 
             expect(box.value).toBe("Fix the build.");
             expect(shown).toEqual([REFUSED_PROMPT_MESSAGE, REFUSED_PROMPT_MESSAGE]);
+        });
+
+        it("takes the notice off the screen in another session, and shows it again when its own session is opened", () => {
+            const { box, onScreen, open, refusals } = looked();
+
+            refusals.apply("s1", [{ at: AFTER, id: 1, text: "Fix the build." }]);
+            expect(onScreen.value).toBe(REFUSED_PROMPT_MESSAGE);
+
+            open("s2");
+            refusals.apply("s2", undefined);
+
+            expect(onScreen.value).toBe("");
+            expect(box.value).toBe("");
+
+            open("s1");
+
+            expect(onScreen.value).toBe(REFUSED_PROMPT_MESSAGE);
+            expect(box.value).toBe("Fix the build.");
+        });
+
+        it("shows only the notice of the session that is opened, when the one it leaves has its own", () => {
+            const { onScreen, open, refusals } = looked();
+
+            open("s2");
+            refusals.apply("s2", undefined);
+            refusals.apply("s2", [{ at: AFTER, id: 1, text: "Run the tests." }]);
+            refusals.apply("s1", [{ at: AFTER, id: 1, text: "Fix the build." }]);
+
+            expect(onScreen.value).toBe(REFUSED_PROMPT_MESSAGE);
+
+            open("s1");
+
+            expect(onScreen.value).toBe(REFUSED_PROMPT_MESSAGE);
+
+            open("s3");
+
+            expect(onScreen.value).toBe("");
         });
 
         it("keeps what was typed after the restored text with it, for its own session", () => {
