@@ -603,6 +603,22 @@ describe("LearnedProceduresSettings", () => {
             await waitFor(() => expect(nextArchive.getAttribute("aria-disabled") === "true" || (nextArchive as HTMLButtonElement).disabled).toBe(false));
         });
 
+        it("drops the focus move when the read after the change fails, so a later read that removes the row does not pull focus", async () => {
+            harness.active = [procedure("a"), procedure("b")];
+            renderCard();
+
+            await screen.findByText("Procedure a");
+            harness.readFails = true;
+            fireEvent.click(archiveButton(await rowOf("Procedure a")));
+            await screen.findByText("Learned procedures could not be loaded.");
+
+            harness.readFails = false;
+            fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+            await waitFor(() => expect(screen.queryByText("Procedure a")).toBeNull());
+
+            expect(document.activeElement).toBe(document.body);
+        });
+
         it("moves to the next row's Delete button after a confirmed delete", async () => {
             harness.active = [procedure("a"), procedure("b")];
             renderCard();

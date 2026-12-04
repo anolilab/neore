@@ -170,12 +170,23 @@ interface FocusAfterLeave {
  * to the same action on the row after it, else the one before it, else `fallback` (the list's heading, or its toggle): never
  * back to the page's start. It lives above the list, which unmounts with its last row.
  */
-const useFocusAfterLeave = (groups: LearnedGroup[], rowActions: RowActions, fallback: RefObject<HTMLElement | null>): FocusAfterLeave => {
+const useFocusAfterLeave = (groups: LearnedGroup[], rowActions: RowActions, fallback: RefObject<HTMLElement | null>, readFailed: boolean): FocusAfterLeave => {
     const rows = useRef(new Map<string, HTMLLIElement>());
     const [leaving, setLeaving] = useState<LeavingRow | null>(null);
 
     useLayoutEffect(() => {
-        if (leaving === null || groups.some((group) => group.rows.some((procedure) => procedure._id === leaving.id))) {
+        if (leaving === null) {
+            return;
+        }
+
+        // The read after the change failed, so the row is still shown: the move is dropped, never kept for a later read.
+        if (readFailed) {
+            setLeaving(null);
+
+            return;
+        }
+
+        if (groups.some((group) => group.rows.some((procedure) => procedure._id === leaving.id))) {
             return;
         }
 
@@ -191,7 +202,7 @@ const useFocusAfterLeave = (groups: LearnedGroup[], rowActions: RowActions, fall
 
         (buttonOf(leaving.next) ?? buttonOf(leaving.previous) ?? fallback.current)?.focus();
         setLeaving(null);
-    }, [fallback, groups, leaving]);
+    }, [fallback, groups, leaving, readFailed]);
 
     const leave = (action: LeavingRow["action"], run: (id: string) => Promise<boolean>) => async (id: string) => {
         // Across the list's groups, in the order they render: the last row of one group is followed by the first of the next.
@@ -443,8 +454,8 @@ const LearnedProceduresSettings: FC = () => {
     const activeCount = active.data?.length ?? 0;
     const hasRows = activeCount > 0;
     const captureOff = !enabled || !memoryEnabled;
-    const activeFocus = useFocusAfterLeave(activeGroups, actions, activeHeadingRef);
-    const archivedFocus = useFocusAfterLeave(archivedGroups, actions, archivedToggleRef);
+    const activeFocus = useFocusAfterLeave(activeGroups, actions, activeHeadingRef, active.isError);
+    const archivedFocus = useFocusAfterLeave(archivedGroups, actions, archivedToggleRef, archived.isError);
     // A list whose last read failed still shows its earlier rows, beside the error and its retry: their actions wait for a good
     // read, so an edit never starts from text the server may already have replaced.
     const listProps = { botNames, onSave: actions.onSave, projectNames };
