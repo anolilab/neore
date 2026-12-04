@@ -163,8 +163,8 @@ export const retrieveRelevantMemories = internalAction
         ),
     )
     .action(async ({ args, ctx }) => {
-        // 1. Gate check, which also says whether this shard's vectors all carry their scope key (the walk is done: the vector
-        // query may then filter on it). Beside it, the once-per-shard scope-key backfill is started for an idle shard (throttled,
+        // 1. Gate check, which also says whether the vector query may filter on the scope key (this shard's walk finished a day
+        // ago or more, `SCOPE_FILTER_SETTLE_MS`). Beside it, the once-per-shard scope-key backfill is started for an idle shard (throttled,
         // never rejects; awaited, since an action ctx has no `waitUntil`): the first search of a throttle window waits for the
         // slower of the two, a round trip to the user's shard when the action runs elsewhere.
         const [gate] = await Promise.all([
@@ -271,9 +271,9 @@ export const retrieveRelevantMemories = internalAction
 
                     validateVectorDimension(dimension);
 
-                    // Once the walk is done the index cuts to the chat's scopes before its top-K, so other scopes' rows cannot
+                    // Once the walk has settled the index cuts to the chat's scopes before its top-K, so other scopes' rows cannot
                     // crowd the chat's own out of the fetch. Until then, the unfiltered query and `topScopedHits` below.
-                    const scopeKeys = gate.scopeDone ? scopesOf(scope).flatMap((pair) => memoryScopeKey(pair) ?? []) : [];
+                    const scopeKeys = gate.scopeFilter ? scopesOf(scope).flatMap((pair) => memoryScopeKey(pair) ?? []) : [];
 
                     scopeFiltered = scopeKeys.length > 0;
 

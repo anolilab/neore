@@ -682,12 +682,13 @@ describe("memory retrieval eval", { timeout: 20_000 }, () => {
     });
 
     // Every question of this fixture runs with no project in scope, so a project's row is no user's own: it may take a slot of
-    // the 90-hit fetch or of a keyword page (both are read before the scope filter), but it is never a candidate, never injected.
+    // a keyword page, and of the 90-hit fetch when the vector query is unfiltered (a shard whose keys are not settled), but
+    // it is never a candidate, never injected. Filtered, the fetch holds none.
     it("never injects a project's row, and never lets one into the candidates, with or without a vector search", () => {
         expect(projectRows.size).toBeGreaterThan(1000);
 
         for (const query of fixture.queries) {
-            for (const result of [ranked.get(query.id)!, run(query, false)]) {
+            for (const result of [ranked.get(query.id)!, run(query, true, true, true, "scoped", false), run(query, false)]) {
                 expect(
                     result.ids.filter((id) => projectRows.has(id)),
                     `${query.id} injects`,
@@ -702,12 +703,14 @@ describe("memory retrieval eval", { timeout: 20_000 }, () => {
 
     // The floors allow a little slack; this holds each question of the six personas to exactly what it injected before the
     // project rows were added, with and without a vector search.
+    // Filtered and unfiltered alike, so the equality holds on a shard whose keys have not settled too.
     it("injects, for every question of the first six personas, the same rows in the same order as without the projects' rows", () => {
         const changed = fixture.queries
             .filter((query) => query.persona !== "p7")
             .filter(
                 (query) =>
                     JSON.stringify(ranked.get(query.id)!.ids) !== JSON.stringify(run(query, true, true, true, "absent").ids) ||
+                    JSON.stringify(run(query, true, true, true, "scoped", false).ids) !== JSON.stringify(run(query, true, true, true, "absent", false).ids) ||
                     JSON.stringify(run(query, false).ids) !== JSON.stringify(run(query, false, true, true, "absent").ids),
             )
             .map((query) => query.id);

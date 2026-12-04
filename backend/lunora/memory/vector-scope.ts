@@ -43,7 +43,17 @@ const SCOPE_CLAIM_TTL_MS = 10 * 365 * 24 * 60 * 60 * 1000;
 /** Claim scope of the backfill; the key is the shard's user id. */
 export const SCOPE_CLAIM = "memory-vector-scope";
 
+/** The claim result of a finished walk, `done:<ms>` with the time it finished; a walk that finished before the time was kept left a plain `done`. */
 const DONE = "done";
+
+/**
+ * How long a finished walk settles before retrieval filters on the key. A vector the walk patched is upserted to the index
+ * after the commit, and a failed upsert is logged and not retried: until an operator's re-upsert of every vector row repairs it
+ * (`backfillVectors` with `restart`), a filtered fetch would never return that row, where the unfiltered one still did.
+ */
+export const SCOPE_FILTER_SETTLE_MS = 24 * 60 * 60 * 1000;
+
+const isDoneResult = (result: string | undefined): boolean => result === DONE || result?.startsWith(`${DONE}:`) === true;
 
 /** The table memory vectors live in (bge-m3, 1024 wide). */
 const VECTOR_TABLE = "embeddings_1024";
@@ -125,14 +135,29 @@ export const restartMemoryVectorScope = async (ctx: Pick<MutationCtx, "db">, use
 };
 
 /**
+ * When this shard's backfill finished, or `null` while it is running, never started or the claim is missing. A plain `done`
+ * (written before the time was kept) reads as the claim's `claimedAt`, when that walk began: an earlier time, so its settle
+ * counts from sooner. One indexed read.
+ */
+export const memoryVectorScopeDoneAt = async (ctx: Pick<QueryCtx, "db">, userId: string): Promise<number | null> => {
+    const claim = await claimRow(ctx, SCOPE_CLAIM, userId);
+    const result = claim?.result;
+
+    if (claim === null || result === undefined || !isDoneResult(result)) {
+        return null;
+    }
+
+    const finishedAt = Number(result.slice(DONE.length + 1));
+
+    return result !== DONE && Number.isFinite(finishedAt) ? finishedAt : claim.claimedAt;
+};
+
+/**
  * Whether every memory vector of this shard's user carries its scope key: the backfill finished, and every writer since
  * stamps it. One indexed read; false while the walk is running, never started or the claim is missing.
  */
-export const isMemoryVectorScopeDone = async (ctx: Pick<QueryCtx, "db">, userId: string): Promise<boolean> => {
-    const claim = await claimRow(ctx, SCOPE_CLAIM, userId);
-
-    return claim?.result === DONE;
-};
+export const isMemoryVectorScopeDone = async (ctx: Pick<QueryCtx, "db">, userId: string): Promise<boolean> =>
+    (await memoryVectorScopeDoneAt(ctx, userId)) !== null;
 
 /**
  * Starts this shard's backfill, or takes over one whose chain died (its lease lapsed) from the place it saved. A finished or
@@ -153,7 +178,7 @@ export const sweepMemoryVectorScope = internalMutation
         const now = Date.now();
         const existing = await claimRow(ctx, SCOPE_CLAIM, userId);
 
-        if (existing?.result === DONE) {
+        if (isDoneResult(existing?.result)) {
             return null;
         }
 
@@ -189,7 +214,7 @@ export const stepMemoryVectorScope = internalMutation
 
         const claim = await claimRow(ctx, SCOPE_CLAIM, userId);
 
-        if (claim === null || claim.result === DONE) {
+        if (claim === null || isDoneResult(claim.result)) {
             return null;
         }
 
@@ -218,7 +243,7 @@ export const stepMemoryVectorScope = internalMutation
 
         // The place is saved with the step's own writes, so a chain that dies resumes here, not at the start.
         await (next === null
-            ? recordClaimResult(ctx, SCOPE_CLAIM, userId, claim.claimedAt, DONE)
+            ? recordClaimResult(ctx, SCOPE_CLAIM, userId, claim.claimedAt, `${DONE}:${String(ctx.now)}`)
             : continueScope(ctx, userId, claim.claimedAt, args.chain, next));
 
         return null;

@@ -68,7 +68,7 @@ import { GOAL_CONTINUATION_AGENT } from "../chat/goals/shared";
 import { requestedChatRefusal } from "../chat/lib/private-chat";
 import { claimFence, claimRow, putClaimResult } from "../lib/claim-once";
 import { dropRememberDispatch, takeRememberDispatch } from "./remember-dispatch";
-import { alignVectorScope, isMemoryVectorScopeDone } from "./vector-scope";
+import { alignVectorScope, memoryVectorScopeDoneAt, SCOPE_FILTER_SETTLE_MS } from "./vector-scope";
 
 /**
  * Whether the user turned memory on. OPT-IN: absent means off. Memory extraction reads every
@@ -2816,17 +2816,18 @@ export const isMemoryEnabled = internalQuery
     .query(async ({ args: { userId }, ctx }) => readMemoryEnabled(ctx, userId));
 
 /**
- * The gate of a retrieval, and beside it whether this shard's memory vectors all carry their scope key (the walk is done,
- * `isMemoryVectorScopeDone`), so the vector query may filter on it: both in the one round trip the gate already makes. The
- * marker is read only for a user with memory on.
+ * The gate of a retrieval, and beside it whether the vector query may filter on `memory_scope`: this shard's key walk finished
+ * at least `SCOPE_FILTER_SETTLE_MS` ago, so a vector whose index upsert failed has been repaired by then. Both in the one round
+ * trip the gate already makes; the walk's marker is read only for a user with memory on.
  */
 export const getMemoryRetrievalGate = internalQuery
     .input({ userId: v.string() })
-    .output(v.object({ enabled: v.boolean(), scopeDone: v.boolean() }))
+    .output(v.object({ enabled: v.boolean(), scopeFilter: v.boolean() }))
     .query(async ({ args: { userId }, ctx }) => {
         const enabled = await readMemoryEnabled(ctx, userId);
+        const doneAt = enabled ? await memoryVectorScopeDoneAt(ctx, userId) : null;
 
-        return { enabled, scopeDone: enabled && (await isMemoryVectorScopeDone(ctx, userId)) };
+        return { enabled, scopeFilter: doneAt !== null && ctx.now - doneAt >= SCOPE_FILTER_SETTLE_MS };
     });
 
 /**
