@@ -1147,7 +1147,7 @@ msgstr "{full} 积分"
 msgid "{handoff} credits"
 msgstr "{handoff} 积分"
 
-#: src/features/chat/thread-list/thread-participants.tsx:37
+#: src/features/chat/thread-list/thread-participants.tsx:57
 msgid "{hidden} more"
 msgstr "另外 {hidden} 人"
 
@@ -32128,7 +32128,11 @@ msgstr "共享技能"
 msgid "Shared threads"
 msgstr "共享对话"
 
-#: src/features/chat/thread-list/thread-participants.tsx:42
+#: src/features/chat/thread-list/thread-participants.tsx:50
+msgid "Shared with {count}+ people"
+msgstr "已与 {count}+ 人共享"
+
+#: src/features/chat/thread-list/thread-participants.tsx:62
 msgid "Shared with {nameList}"
 msgstr "已与 {nameList} 共享"
 
@@ -33034,7 +33038,7 @@ msgstr "此次运行中的部分图像无法保存。"
 msgid "Some steps had no pricing data; the total is a minimum."
 msgstr "部分步骤缺少价格数据；总额为最低值。"
 
-#: src/features/chat/thread-list/thread-participants.tsx:34
+#: src/features/chat/thread-list/thread-participants.tsx:54
 msgid "Someone"
 msgstr "某人"
 

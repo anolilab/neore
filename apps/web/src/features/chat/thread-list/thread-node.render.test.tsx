@@ -35,6 +35,10 @@ vi.mock("@lingui/core/macro", () => {
     return { msg: (strings: TemplateStringsArray) => strings[0] };
 });
 
+const activeLocale = vi.hoisted(() => {
+    return { value: "en" };
+});
+
 vi.mock("@lingui/react/macro", () => {
     const t = (strings: TemplateStringsArray | string, ...values: unknown[]) =>
         typeof strings === "string" ? strings : String.raw({ raw: strings }, ...values);
@@ -42,7 +46,7 @@ vi.mock("@lingui/react/macro", () => {
     return {
         Plural: () => null,
         useLingui: () => {
-            return { i18n: { _: (value: string) => value }, t };
+            return { i18n: { _: (value: string) => value, locale: activeLocale.value }, t };
         },
     };
 });
@@ -484,8 +488,46 @@ describe("ThreadNode", () => {
         expect(isOwnAvatarSource("data:image/png;base64,AAAA")).toBe(true);
         expect(isOwnAvatarSource("/avatars/ada.png")).toBe(true);
         expect(isOwnAvatarSource("//tracker.example/pixel.png")).toBe(false);
+        expect(isOwnAvatarSource(String.raw`/\evil.example/a.png`)).toBe(false);
+        expect(isOwnAvatarSource("/\t/evil.example/a.png")).toBe(false);
+        expect(isOwnAvatarSource("/\n/evil.example/a.png")).toBe(false);
+        expect(isOwnAvatarSource("/avatars/x.png")).toBe(true);
         expect(isOwnAvatarSource("https://tracker.example/pixel.png")).toBe(false);
         expect(isOwnAvatarSource("data:text/html;base64,AAAA")).toBe(false);
+    });
+
+    it("writes the +n of the hidden people in the active locale's digits", () => {
+        activeLocale.value = "ar-EG";
+
+        try {
+            render(
+                <ThreadNode
+                    {...baseProps}
+                    node={{
+                        ...baseProps.node,
+                        participants: {
+                            count: 14,
+                            people: [
+                                { name: "Ada", userId: "u1" },
+                                { name: "Bob", userId: "u2" },
+                            ],
+                        },
+                    }}
+                />,
+            );
+
+            expect(screen.getByRole("img", { name: SHARED_WITH }).textContent).toContain("+١٢");
+        } finally {
+            activeLocale.value = "en";
+        }
+    });
+
+    it("words a count that is only a floor as such, without the names", () => {
+        render(
+            <ThreadNode {...baseProps} node={{ ...baseProps.node, participants: { count: 40, incomplete: true, people: [{ name: "Ada", userId: "u1" }] } }} />,
+        );
+
+        expect(screen.getByRole("img", { name: "Shared with 40+ people" })).toBeTruthy();
     });
 
     it("shows no people mark on a chat that is not shared", () => {

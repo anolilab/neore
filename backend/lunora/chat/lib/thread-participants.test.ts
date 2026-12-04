@@ -188,4 +188,28 @@ describe("getThreadListData participants", () => {
 
         expect(await participantsOf(OWNER)).toEqual([]);
     });
+
+    it("follows the cursor past 500 stale grants to the live ones, and counts across listed chats", async () => {
+        const ada = await addUser("ada");
+        const bob = await addUser("bob");
+        const first = await addThread(OWNER, "first");
+        const second = await addThread(OWNER, "second");
+
+        for (let index = 0; index < 510; index += 1) {
+            await grant(first, `gone-${String(index)}`, OWNER, { expiresAt: 1 });
+        }
+
+        await grant(first, ada, OWNER);
+        await grant(second, bob, OWNER);
+
+        for (let index = 0; index < 500; index += 1) {
+            await grant(second, `later-${String(index)}`, OWNER, { revision: -1 });
+        }
+
+        const rows = await participantsOf(OWNER);
+        const byThread = new Map(rows.map((row: any) => [row.threadId, row]));
+
+        expect(byThread.get(first)).toEqual({ count: 1, people: [{ image: "https://img.test/ada.png", name: "ada", userId: ada }], threadId: first });
+        expect(byThread.get(second)).toEqual({ count: 1, people: [{ image: "https://img.test/bob.png", name: "bob", userId: bob }], threadId: second });
+    }, 120_000);
 });

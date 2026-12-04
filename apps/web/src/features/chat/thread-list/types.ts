@@ -2,6 +2,8 @@ import type { ThreadTag } from "@/features/chat/tags/thread-tag-logic";
 
 export interface ThreadParticipants {
     count: number;
+    /** Not every grant was read: `count` is a floor. */
+    incomplete?: boolean;
     people: { image?: string; name?: string; userId: string }[];
 }
 

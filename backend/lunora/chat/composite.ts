@@ -355,7 +355,7 @@ export const getThreadListData = liteAuthQuery
             }
         }
 
-        const participants = await readThreadParticipants(context, userId, listedIds, Date.now());
+        const participants = await readThreadParticipants(context, userId, listedIds, context.now);
 
         return {
             ...listData,

@@ -7,6 +7,7 @@
  * a grant on any other chat is dropped even if its `ownerId` were wrong. Only the name and picture of a grantee leave,
  * never the e-mail address, as in the share dialog for a non-admin.
  */
+import type { Doc } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
 import { isTombstonedGrant } from "../../agent/live-grant";
 import { systemDb } from "../../lib/rls/scope";
@@ -21,13 +22,46 @@ export const MAX_PARTICIPANTS_SHOWN = 3;
 /** Chats per read of their grants, and the grants one read returns: past them a chat shows a lower count, never someone else's grantees. */
 const THREADS_PER_READ = 25;
 const GRANTS_PER_READ = 500;
+/** Pages followed per batch of chats: past the ceiling the batch's counts are a floor (`incomplete`), never presented as the total. */
+const MAX_PAGES_PER_READ = 4;
 
 export interface ThreadParticipants {
     /** Live grantees of the chat, not only those shown. */
     count: number;
+    /** Set when the grants were not all read: `count` is then a floor. */
+    incomplete?: true;
     people: { image?: string; name?: string; userId: string }[];
     threadId: string;
 }
+
+/** One batch of chats' grants, following the cursor up to the ceiling; the chats of a batch that did not finish are marked. */
+const readBatch = async (ctx: Pick<QueryCtx, "db">, ownerId: string, ids: string[], incompleteThreads: Set<string>) => {
+    const rows: unknown[] = [];
+    let cursor: string | null = null;
+
+    for (let pages = 0; pages < MAX_PAGES_PER_READ; pages += 1) {
+        const result: { continueCursor: string | null; isDone: boolean; page: unknown[] } = await systemDb(ctx).threadAccess.findMany({
+            cursor,
+            limit: GRANTS_PER_READ,
+            orderBy: [{ _creationTime: "asc" }],
+            where: { ownerId, threadId: { in: ids as never[] } },
+        });
+
+        rows.push(...result.page);
+
+        if (result.isDone) {
+            return rows;
+        }
+
+        cursor = result.continueCursor;
+    }
+
+    for (const id of ids) {
+        incompleteThreads.add(id);
+    }
+
+    return rows;
+};
 
 export const readThreadParticipants = async (
     ctx: Pick<QueryCtx, "db">,
@@ -42,16 +76,17 @@ export const readThreadParticipants = async (
     const listed = new Set(threadIds);
     // Only the listed chats' grants, a few chats per statement: stale grants on other chats never crowd these out.
     const wantedThreads = [...listed];
-    const reads = [];
+    const incompleteThreads = new Set<string>();
+    const reads: Promise<unknown[]>[] = [];
 
     for (let from = 0; from < wantedThreads.length; from += THREADS_PER_READ) {
         const ids = wantedThreads.slice(from, from + THREADS_PER_READ);
 
-        reads.push(systemDb(ctx).threadAccess.findMany({ limit: GRANTS_PER_READ, where: { ownerId, threadId: { in: ids as never[] } } }));
+        reads.push(readBatch(ctx, ownerId, ids, incompleteThreads));
     }
 
-    const results = await Promise.all(reads);
-    const page = results.flatMap((result) => result.page);
+    const batches = await Promise.all(reads);
+    const page = batches.flat() as Doc<"threadAccess">[];
     const granteesByThread = new Map<string, string[]>();
 
     for (const grant of storedRows(page)) {
@@ -99,6 +134,7 @@ export const readThreadParticipants = async (
     return [...granteesByThread].map(([threadId, grantees]) => {
         return {
             count: grantees.length,
+            ...(incompleteThreads.has(threadId) && { incomplete: true as const }),
             people: grantees.slice(0, MAX_PARTICIPANTS_SHOWN).map((userId) => {
                 return { userId, ...profiles.get(userId) };
             }),

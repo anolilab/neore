@@ -1147,7 +1147,7 @@ msgstr "{full} créditos"
 msgid "{handoff} credits"
 msgstr "{handoff} créditos"
 
-#: src/features/chat/thread-list/thread-participants.tsx:37
+#: src/features/chat/thread-list/thread-participants.tsx:57
 msgid "{hidden} more"
 msgstr "{hidden} más"
 
@@ -32128,7 +32128,11 @@ msgstr "Habilidades compartidas"
 msgid "Shared threads"
 msgstr "Conversaciones compartidas"
 
-#: src/features/chat/thread-list/thread-participants.tsx:42
+#: src/features/chat/thread-list/thread-participants.tsx:50
+msgid "Shared with {count}+ people"
+msgstr "Compartido con {count}+ personas"
+
+#: src/features/chat/thread-list/thread-participants.tsx:62
 msgid "Shared with {nameList}"
 msgstr "Compartido con {nameList}"
 
@@ -33034,7 +33038,7 @@ msgstr "Algunas imágenes de esta ejecución no se pudieron guardar."
 msgid "Some steps had no pricing data; the total is a minimum."
 msgstr "Algunos pasos no tenían datos de precio; el total es un mínimo."
 
-#: src/features/chat/thread-list/thread-participants.tsx:34
+#: src/features/chat/thread-list/thread-participants.tsx:54
 msgid "Someone"
 msgstr "Alguien"
 

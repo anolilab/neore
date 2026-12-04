@@ -7,6 +7,7 @@ import type { ThreadParticipants } from "./types";
 /** Faces a row shows; the rest are a "+n". */
 const FACES_SHOWN = 2;
 
+const UNSAFE_CHARACTERS = /[\\\s\p{Cc}]/u;
 const INLINE_IMAGE = /^data:image\/(?:png|jpe?g|webp|gif);base64,/iu;
 
 /**
@@ -19,7 +20,18 @@ export const isOwnAvatarSource = (source: string): boolean => {
         return true;
     }
 
-    return source.startsWith("/") && !source.startsWith("//");
+    // A backslash, tab, CR or LF can turn "/…" into another host once a browser has normalised it.
+    if (UNSAFE_CHARACTERS.test(source)) {
+        return false;
+    }
+
+    try {
+        const parsed = new URL(source, globalThis.location.origin);
+
+        return parsed.origin === globalThis.location.origin && (parsed.protocol === "http:" || parsed.protocol === "https:");
+    } catch {
+        return false;
+    }
 };
 
 /** The names of the people in a chat, worded for its label and its tooltip. */
@@ -28,6 +40,13 @@ export const useSharedWithLabel = (participants: ThreadParticipants | undefined)
 
     if (participants === undefined) {
         return undefined;
+    }
+
+    // A floor, not a total: the names alone would read as the whole list.
+    if (participants.incomplete === true) {
+        const { count } = participants;
+
+        return t`Shared with ${count}+ people`;
     }
 
     const hidden = participants.count - participants.people.length;
@@ -49,6 +68,7 @@ interface ThreadParticipantsMarkProps {
 
 /** The people a chat is shared with, on its row: the shared icon, up to two faces and a "+n" for the rest. The names are in the title's tooltip. */
 const ThreadParticipantsMark = ({ label, participants }: ThreadParticipantsMarkProps) => {
+    const { i18n } = useLingui();
     const faces = participants.people.slice(0, FACES_SHOWN);
     const rest = participants.count - faces.length;
 
@@ -62,7 +82,11 @@ const ThreadParticipantsMark = ({ label, participants }: ThreadParticipantsMarkP
                         <AvatarFallback name={person.name || person.userId} />
                     </Avatar>
                 ))}
-                {rest > 0 && <AvatarGroupCount className="size-4 text-[9px] tabular-nums">+{rest}</AvatarGroupCount>}
+                {rest > 0 && (
+                    <AvatarGroupCount className="size-4 text-[9px] tabular-nums" dir="ltr">
+                        +{new Intl.NumberFormat(i18n.locale).format(rest)}
+                    </AvatarGroupCount>
+                )}
             </AvatarGroup>
         </span>
     );
