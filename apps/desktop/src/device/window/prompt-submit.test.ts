@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { PromptDrafts } from "./prompt-drafts";
 import { PromptSubmit } from "./prompt-submit";
 import { REFUSED_PROMPT_MESSAGE, RefusedPrompts } from "./refused-prompts";
 
@@ -30,15 +31,22 @@ const setup = () => {
             failures.push(reject);
         });
     });
+    const drafts = new PromptDrafts(textBox);
     const refusals = new RefusedPrompts(
-        textBox,
+        drafts,
         (message) => {
             shown.push(message);
         },
         WINDOW_STARTED,
     );
 
-    return { answers, box, failures, prompt, refusals, sent, shown };
+    /** Opens a session the way the page does: the drafts change first, then the refusals are told. */
+    const open = (sessionId: string | undefined): void => {
+        drafts.select(sessionId);
+        refusals.select(sessionId);
+    };
+
+    return { answers, box, drafts, failures, open, prompt, refusals, sent, shown };
 };
 
 describe("the prompt form's submit", () => {
@@ -156,7 +164,7 @@ describe("a queued prompt that was refused", () => {
     const looked = () => {
         const made = setup();
 
-        made.refusals.select("s1");
+        made.open("s1");
         made.refusals.apply("s1", undefined);
 
         return made;
@@ -219,9 +227,9 @@ describe("a queued prompt that was refused", () => {
     });
 
     it("restores a refusal that came while the session's first snapshot was still being read, on that snapshot", () => {
-        const { box, refusals, shown } = setup();
+        const { box, open, refusals, shown } = setup();
 
-        refusals.select("s1");
+        open("s1");
         // The first read of s1 was started before the prompt was refused and answers after it: its snapshot already holds the refusal.
         refusals.apply("s1", [{ at: AFTER, id: 1, text: "Fix the build." }]);
 
@@ -237,9 +245,9 @@ describe("a queued prompt that was refused", () => {
     });
 
     it("marks only the refusals from before the window started on the first snapshot, and restores a later one in the same snapshot", () => {
-        const { box, refusals, shown } = setup();
+        const { box, open, refusals, shown } = setup();
 
-        refusals.select("s1");
+        open("s1");
         refusals.apply("s1", [
             { at: BEFORE, id: 1, text: "From the earlier run." },
             { at: AFTER, id: 2, text: "Fix the build." },
@@ -250,10 +258,10 @@ describe("a queued prompt that was refused", () => {
     });
 
     it("does not restore a refusal stored before the window started, on the first snapshot or later ones", () => {
-        const { box, refusals, shown } = setup();
+        const { box, open, refusals, shown } = setup();
         const old = [{ at: BEFORE, id: 3, text: "From before the window was reloaded." }];
 
-        refusals.select("s1");
+        open("s1");
         refusals.apply("s1", old);
         refusals.apply("s1", old);
 
@@ -262,14 +270,14 @@ describe("a queued prompt that was refused", () => {
     });
 
     it("keeps a refusal received before the first snapshot of a session that is not open until that session is opened", () => {
-        const { box, refusals, shown } = setup();
+        const { box, open, refusals, shown } = setup();
 
-        refusals.select("s2");
+        open("s2");
         refusals.apply("s1", [{ at: AFTER, id: 1, text: "Fix the build." }]);
 
         expect(box.value).toBe("");
 
-        refusals.select("s1");
+        open("s1");
 
         expect(box.value).toBe("Fix the build.");
         expect(shown).toEqual([REFUSED_PROMPT_MESSAGE]);
@@ -291,40 +299,40 @@ describe("a queued prompt that was refused", () => {
 
     describe("when another session is opened", () => {
         it("does not carry the restored text into the other session's box, and gives it back when its own session is opened again", () => {
-            const { box, refusals, shown } = looked();
+            const { box, open, refusals, shown } = looked();
 
             refusals.apply("s1", [{ at: AFTER, id: 1, text: "Fix the build." }]);
             expect(box.value).toBe("Fix the build.");
 
-            refusals.select("s2");
+            open("s2");
             refusals.apply("s2", undefined);
 
             expect(box.value).toBe("");
 
-            refusals.select("s1");
+            open("s1");
 
             expect(box.value).toBe("Fix the build.");
             expect(shown).toEqual([REFUSED_PROMPT_MESSAGE, REFUSED_PROMPT_MESSAGE]);
         });
 
         it("keeps what was typed after the restored text with it, for its own session", () => {
-            const { box, refusals } = looked();
+            const { box, open, refusals } = looked();
 
             refusals.apply("s1", [{ at: AFTER, id: 1, text: "Fix the build." }]);
             box.value = "Fix the build.\n\nAnd the lint.";
-            refusals.select("s2");
+            open("s2");
 
             expect(box.value).toBe("");
 
-            refusals.select("s1");
+            open("s1");
 
             expect(box.value).toBe("Fix the build.\n\nAnd the lint.");
         });
 
         it("holds a refusal that arrives for a session that is not open until it is opened, and never writes it into the open session's box", () => {
-            const { box, refusals, shown } = looked();
+            const { box, open, refusals, shown } = looked();
 
-            refusals.select("s2");
+            open("s2");
             refusals.apply("s2", undefined);
             // A late snapshot of s1 (its refusal came after the person left it).
             refusals.apply("s1", [{ at: AFTER, id: 1, text: "Fix the build." }]);
@@ -332,33 +340,111 @@ describe("a queued prompt that was refused", () => {
             expect(box.value).toBe("");
             expect(shown).toEqual([]);
 
-            refusals.select("s1");
+            open("s1");
 
             expect(box.value).toBe("Fix the build.");
             expect(shown).toEqual([REFUSED_PROMPT_MESSAGE]);
         });
 
         it("does not bring back a text that was sent, or one that was cleared, when its session is opened again", () => {
-            const { box, refusals, shown } = looked();
+            const { box, open, refusals, shown } = looked();
 
             refusals.apply("s1", [{ at: AFTER, id: 1, text: "Fix the build." }]);
             box.value = "";
-            refusals.select("s2");
-            refusals.select("s1");
+            open("s2");
+            open("s1");
 
             expect(box.value).toBe("");
             expect(shown).toHaveLength(1);
         });
 
-        it("leaves text the person typed in another session alone", () => {
-            const { box, refusals } = looked();
+        // This replaces a test that expected the text typed in s2 to still be in the box once s1 was open: that was the leak.
+        it("keeps text typed in another session in that session, and does not show it in this one", () => {
+            const { box, open } = looked();
 
-            refusals.select("s2");
+            open("s2");
             box.value = "Typed in s2.";
-            refusals.select("s1");
+            open("s1");
+
+            expect(box.value).toBe("");
+
+            open("s2");
 
             expect(box.value).toBe("Typed in s2.");
         });
+
+        it("keeps an edited recovered draft in its own session, not the older refused copy and not another session", () => {
+            const { box, open, refusals, shown } = looked();
+
+            refusals.apply("s1", [{ at: AFTER, id: 1, text: "Fix the build." }]);
+            box.value = "Fix the release build";
+            open("s2");
+
+            expect(box.value).toBe("");
+
+            open("s1");
+
+            expect(box.value).toBe("Fix the release build");
+
+            // Away and back once more: still s1's, and the notice is not repeated over an unchanged draft more than once per return.
+            open("s2");
+            open("s1");
+
+            expect(box.value).toBe("Fix the release build");
+            expect(shown).toEqual([REFUSED_PROMPT_MESSAGE, REFUSED_PROMPT_MESSAGE]);
+        });
+
+        it("restores a parked refusal into its own session only, leaving an independent draft in the open session untouched", () => {
+            const { box, open, refusals } = looked();
+
+            refusals.apply("s1", [{ at: AFTER, id: 1, text: "Fix the build." }]);
+            open("s2");
+            box.value = "Independent draft in s2.";
+            refusals.apply("s1", [{ at: AFTER, id: 1, text: "Fix the build." }, { at: AFTER, id: 2, text: "Run the tests." }]);
+
+            expect(box.value).toBe("Independent draft in s2.");
+
+            open("s1");
+
+            expect(box.value).toBe("Run the tests.\n\nFix the build.");
+
+            open("s2");
+
+            expect(box.value).toBe("Independent draft in s2.");
+        });
+
+        it("restores into the open session's draft while another session's draft waits for its own", () => {
+            const { box, open, refusals } = looked();
+
+            open("s2");
+            refusals.apply("s2", undefined);
+            box.value = "Typed in s2.";
+            refusals.apply("s1", [{ at: AFTER, id: 1, text: "Fix the build." }]);
+            refusals.apply("s2", [{ at: AFTER, id: 1, text: "Run the tests." }]);
+
+            expect(box.value).toBe("Run the tests.\n\nTyped in s2.");
+
+            open("s1");
+
+            expect(box.value).toBe("Fix the build.");
+        });
+    });
+
+    it("hands text typed while no session is open to the first session opened that has no draft", () => {
+        const { box, open } = setup();
+
+        box.value = "Typed first.";
+        open("s1");
+
+        expect(box.value).toBe("Typed first.");
+
+        open("s2");
+
+        expect(box.value).toBe("");
+
+        open("s1");
+
+        expect(box.value).toBe("Typed first.");
     });
 
     it("leaves a prompt that was sent alone: the box is cleared and nothing is shown as refused", async () => {

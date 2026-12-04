@@ -1,9 +1,4 @@
-/** The text box the prompt form sends from: what is typed now, and a way to empty it or to replace it. */
-export interface PromptBox {
-    clear: () => void;
-    read: () => string;
-    write: (text: string) => void;
-}
+import type { PromptBox } from "./prompt-drafts";
 
 /**
  * The prompt form's submit rule. The text stays in the box until the send is answered (a failed send keeps it, so nothing typed is

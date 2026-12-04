@@ -12,6 +12,7 @@ import type { AcpView, ImportSummary, NativeSessionView, PermissionView, Session
 import { HooksPanelModel } from "./hooks-panel";
 import { canImportSessions } from "./import-control";
 import { approveAllIds, barSignature, groupBySession } from "./permission-bar";
+import { PromptDrafts } from "./prompt-drafts";
 import { PromptSubmit } from "./prompt-submit";
 import { RefusedPrompts } from "./refused-prompts";
 
@@ -88,8 +89,11 @@ const promptBox = {
     },
 };
 
-/** A typed prompt that was queued and then refused is shown in the error line and put back in the box (`RefusedPrompts`). */
-const refusedPrompts = new RefusedPrompts(promptBox, showError);
+/** Each session keeps its own draft in the one box: switching sessions never carries text from one into another (`PromptDrafts`). */
+const promptDrafts = new PromptDrafts(promptBox);
+
+/** A typed prompt that was queued and then refused is shown in the error line and put back in its own session's draft (`RefusedPrompts`). */
+const refusedPrompts = new RefusedPrompts(promptDrafts, showError);
 
 const guarded = async (action: () => Promise<void>): Promise<void> => {
     clearError();
@@ -929,6 +933,7 @@ const portsRead = { busy: false, latest: 0, quiet: 0, shown: undefined as string
  */
 const selectSession = (id: string | undefined): void => {
     state.selected = id;
+    promptDrafts.select(id);
     refusedPrompts.select(id);
     portsRead.latest += 1;
     portsRead.quiet = 0;
