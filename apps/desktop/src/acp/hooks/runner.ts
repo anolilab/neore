@@ -191,6 +191,12 @@ export class HookRunner {
 
     private retryTimer: ReturnType<typeof setTimeout> | undefined;
 
+    /**
+     * Events classified while a trigger was waiting for the fork hold or being handed over: not a turn, so not dropped. They join that
+     * trigger's prompt when it is sent, and are fired like any other event when it is refused or given up on.
+     */
+    private deferred = new Map<FileEvent, string[]>();
+
     private stopped = false;
 
     private watcher: { close: () => void } | undefined;
@@ -241,6 +247,8 @@ export class HookRunner {
         // A trigger that is being handed over right now is not in `held` for `release` to find: it finds the new generation when it is judged.
         this.turnGeneration += 1;
         // What was waiting for the fork hold is older than this turn, like what was waiting out its debounce: dropped, as the agent's own writes are.
+        // What arrived while that trigger waited is older than this turn too, and the turn's writes cannot be told from it.
+        this.deferred.clear();
         this.release("a turn started first");
         // What was waiting out its debounce was this turn's own, or older than it: drop it.
         clearTimeout(this.debounce);
@@ -264,6 +272,7 @@ export class HookRunner {
         clearTimeout(this.debounce);
         this.debounce = undefined;
         this.pending.clear();
+        this.deferred.clear();
         this.release("the session ended");
         this.watcher?.close();
         this.watcher = undefined;
@@ -403,8 +412,18 @@ export class HookRunner {
         return file.hooks;
     }
 
+    /** Events are dropped (only remembered as touched): a turn is running or just ended, or the session is over. */
+    private dropping(): boolean {
+        return this.stopped || this.busy || this.manualSending || Date.now() < this.quietUntil;
+    }
+
+    /** A file-event trigger is waiting for the fork hold or being handed over: no other one fires, but events are kept for it. */
+    private holding(): boolean {
+        return this.triggerSending || this.held !== undefined;
+    }
+
     private suppressed(): boolean {
-        return this.stopped || this.busy || this.manualSending || this.triggerSending || this.held !== undefined || Date.now() < this.quietUntil;
+        return this.dropping() || this.holding();
     }
 
     private touch(relative: string): void {
@@ -431,7 +450,7 @@ export class HookRunner {
             return;
         }
 
-        if (this.suppressed()) {
+        if (this.dropping()) {
             this.touch(relative);
 
             return;
@@ -551,7 +570,7 @@ export class HookRunner {
 
         this.pending = new Map();
 
-        if (this.suppressed()) {
+        if (this.dropping()) {
             return;
         }
 
@@ -564,7 +583,20 @@ export class HookRunner {
 
         const events = await this.classify(pending);
 
-        if (events.size === 0) {
+        // Classified now, so `known` stays right; fired when the trigger that is waiting is done with.
+        if (this.holding()) {
+            this.defer(events);
+
+            return;
+        }
+
+        this.defer(events);
+
+        const due = this.deferred;
+
+        this.deferred = new Map();
+
+        if (due.size === 0) {
             return;
         }
 
@@ -580,13 +612,29 @@ export class HookRunner {
                 continue;
             }
 
-            const matches = (events.get(hook.on) ?? []).filter(compileGlob(hook.glob));
+            const matches = (due.get(hook.on) ?? []).filter(compileGlob(hook.glob));
 
             if (matches.length > 0 && this.fire(hook, matches)) {
                 // The prompt starts a turn: the session is no longer idle, and the other hooks wait for the next event.
                 return;
             }
         }
+    }
+
+    private defer(events: Map<FileEvent, string[]>): void {
+        for (const [event, paths] of events) {
+            this.deferred.set(event, [...new Set([...this.deferred.get(event) ?? [], ...paths])]);
+        }
+    }
+
+    /** What was kept for a trigger that is now out of the way is looked at again, as if it had just arrived. */
+    private drainDeferred(): void {
+        if (this.deferred.size === 0 || this.stopped || this.holding()) {
+            return;
+        }
+
+        // eslint-disable-next-line unicorn/prefer-await -- not async here; `runFlush` never rejects
+        this.runFlush().catch(() => {});
     }
 
     private fire(hook: Hook, paths: string[]): boolean {
@@ -643,6 +691,8 @@ export class HookRunner {
             this.options.log?.(`[acp-hooks] the prompt was not sent: ${(error as Error).message}`);
         } finally {
             this.triggerSending = false;
+            // Refused for good (not held again): what arrived meanwhile has nothing left to wait for.
+            this.drainDeferred();
         }
     }
 
@@ -667,7 +717,10 @@ export class HookRunner {
             throw new PromptNotSentError(stale ?? NO_LONGER_APPROVED);
         }
 
-        return promptFor(hook, trigger.paths.filter(compileGlob(hook.glob)));
+        // Saves made while it waited belong in the one prompt that goes now, not in a second one: they stay kept until it is delivered.
+        const paths = [...new Set([...trigger.paths, ...this.deferred.get(trigger.event) ?? []])];
+
+        return promptFor(hook, paths.filter(compileGlob(hook.glob)));
     }
 
     /** Why the trigger must not be sent now, or `undefined` when nothing says so. The hook is the approved file's, read just now (or `undefined`). */
@@ -708,6 +761,8 @@ export class HookRunner {
         }
 
         this.lastFired.set(trigger.hookId, now);
+        // A turn starts now: what else arrived meanwhile is the turn's, like what arrives during it.
+        this.deferred.clear();
     }
 
     /** The fork hold refused the trigger: kept and asked again, unless a turn started (now or since it fired) or the session ended while it was being asked. */
@@ -743,6 +798,7 @@ export class HookRunner {
         clearTimeout(this.retryTimer);
         this.retryTimer = undefined;
         this.forget(trigger, reason);
+        this.drainDeferred();
     }
 
     /** Puts back what the trigger's attempt did to the rate limit: a prompt that was never sent must not count against the hook's interval or the hour's cap. */
