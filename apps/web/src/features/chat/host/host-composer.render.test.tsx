@@ -999,6 +999,28 @@ describe("the coding-agent composer", () => {
         expect((screen.getByLabelText("Message to the coding agent") as HTMLTextAreaElement).disabled).toBe(true);
     });
 
+    it("takes a message in a fork that ended before its agent opened, so the send can open a new session", async () => {
+        mount(session({ canResumeFork: true, status: "ended" }));
+
+        const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+        expect(box.disabled).toBe(false);
+        expect(screen.queryByText("This session has ended. Start a new one from the desktop app.")).toBeNull();
+
+        fireEvent.change(box, { target: { value: "hello" } });
+        fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+        await waitFor(() => expect(harness.calls).toHaveLength(1));
+        expect(harness.calls[0]).toEqual(["send", { requestId: expect.any(String), text: "hello", threadId: "thread-1" }]);
+    });
+
+    it("takes no message in an ended session that is not a fork waiting for its agent", async () => {
+        mount(session({ canResumeFork: false, status: "ended" }));
+
+        expect(await screen.findByText("This session has ended. Start a new one from the desktop app.")).toBeTruthy();
+        expect((screen.getByLabelText("Message to the coding agent") as HTMLTextAreaElement).disabled).toBe(true);
+    });
+
     describe("a computer older than the backend still serves", () => {
         const OUTDATED = "Neore on this computer is out of date, so the agent cannot use it. Update the app there to turn it back on.";
         const mountOn = (devices: unknown) => {

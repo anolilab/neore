@@ -1876,6 +1876,48 @@ describe("a session the desktop closed", () => {
     });
 });
 
+describe("whether the web may resume a fork", () => {
+    const setSession = async (threadId: string, patch: Record<string, unknown>) => {
+        await harness.run(async (ctx: any) => {
+            const session = await ctx.db.acpSessions.findFirst({ where: { threadId } });
+
+            await ctx.db.patch("acpSessions", session._id, patch);
+        });
+    };
+
+    const read = async (threadId: string) => (await as(ownerId).query(getHostSession as never, { threadId } as never)) as Record<string, unknown>;
+
+    it("reports it for an ended fork that still awaits its agent's report", async () => {
+        const device = await pair(ownerId);
+        const threadId = await openSession(device);
+
+        await setSession(threadId, { awaitingForkResult: true, status: "ended" });
+
+        await expect(read(threadId)).resolves.toMatchObject({ canResumeFork: true, status: "ended" });
+    });
+
+    it("does not report it for an ended session that is not a fork", async () => {
+        const device = await pair(ownerId);
+        const threadId = await openSession(device);
+
+        await setSession(threadId, { status: "ended" });
+
+        const view = await read(threadId);
+
+        expect(view).toMatchObject({ status: "ended" });
+        expect(view).not.toHaveProperty("canResumeFork");
+    });
+
+    it("does not report it for a fork still starting, which is not ended", async () => {
+        const device = await pair(ownerId);
+        const threadId = await openSession(device);
+
+        await setSession(threadId, { awaitingForkResult: true, status: "starting" });
+
+        expect(await read(threadId)).not.toHaveProperty("canResumeFork");
+    });
+});
+
 describe("deleting a host thread", () => {
     const hardDelete = async (threadId: string) =>
         await harness.run(async (ctx: any) => await ctx.runMutation(agentThreads.deleteAllForThreadIdAsync, { threadId }));
@@ -2928,6 +2970,31 @@ describe("the fork hold question", () => {
 
             return child;
         })) as string;
+
+    it("lets the web resume a fork whose start failed, but not one whose agent opened", async () => {
+        const device = await pair(ownerId);
+        const source = await openSession(device);
+        const failed = await queueFork(device, source, "fork-s1");
+        const opened = await queueFork(device, source, "fork-s2");
+        const view = async (threadId: string) => (await as(ownerId).query(getHostSession as never, { threadId } as never)) as Record<string, unknown>;
+        const end = async (threadId: string) =>
+            await harness.run(async (ctx: any) => {
+                const session = await ctx.db.acpSessions.findFirst({ where: { threadId } });
+
+                await ctx.db.patch("acpSessions", session._id, { status: "ended" });
+            });
+
+        // The second fork's agent reports that it forked: the real `session_open`, which takes the wait mark off.
+        const reported = await ingest(device, { events: [{ ...SESSION_OPEN, fork: { forked: true } }], sessionId: "fork-s2" });
+
+        expect(reported.status).toBe(200);
+        await end(failed);
+        await end(opened);
+
+        expect(await view(failed)).toMatchObject({ canResumeFork: true, status: "ended" });
+        expect(await view(opened)).toMatchObject({ status: "ended" });
+        expect(await view(opened)).not.toHaveProperty("canResumeFork");
+    });
 
     it("says a chat is held while a fork of it waits for its agent, and not once the fork's agent has reported", async () => {
         const device = await pair(ownerId);
