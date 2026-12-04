@@ -1,4 +1,5 @@
 import type { BranchNode } from "../types";
+import { lastActivityAt } from "./elapsed";
 import { isSnoozed } from "./thread-state-rules";
 
 export interface DerivedSections {
@@ -55,8 +56,6 @@ const sectionOf = (thread: Candidate, now: number): "needsYou" | "rest" | "snooz
     return thread.awaitingInput === undefined ? "rest" : "needsYou";
 };
 
-const activityOf = (thread: BranchNode): number => Math.max(thread.lastReplyAt ?? 0, thread.updatedAt ?? 0, thread.createdAt);
-
 export type ThreadState = "idle" | "needsYou" | "other" | "snoozed" | "working";
 
 /**
@@ -92,7 +91,7 @@ export const partitionDerivedSections = (threads: ReadonlyArray<BranchNode>, now
         sections[sectionOf(thread, now)].push(thread);
     }
 
-    const byActivity = (a: BranchNode, b: BranchNode) => activityOf(b) - activityOf(a);
+    const byActivity = (a: BranchNode, b: BranchNode) => lastActivityAt(b) - lastActivityAt(a);
 
     sections.needsYou.sort(byActivity);
     sections.working.sort(byActivity);

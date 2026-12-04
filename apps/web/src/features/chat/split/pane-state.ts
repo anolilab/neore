@@ -19,6 +19,7 @@ import {
     takeParkedModelState,
     useSplitViewMountedStore,
 } from "./composer-drafts";
+import { focusedThreadIdOf, openThreadIds } from "./split-layout";
 import { useSplitLayoutStore } from "./split-layout-store";
 
 // Counts the moments the live composer changes hands (a pane takes focus, split view is left). A send captures it when it starts.
@@ -57,7 +58,7 @@ export const isOwnerLive = (ownerId: string | undefined): boolean => {
 
     const { layout } = useSplitLayoutStore.getState();
 
-    return layout.panes[layout.focus] === ownerId;
+    return focusedThreadIdOf(layout) === ownerId;
 };
 
 type ComposerContent = Pick<ComposerDraft, "attachedReferences" | "composerAttachments" | "composerDraftFrom" | "composerText">;
@@ -279,8 +280,8 @@ export const leaveSplitView = (focusedThreadId: string | undefined, routeThreadI
  */
 export const watchPaneFocus = (): (() => void) =>
     useSplitLayoutStore.subscribe((state, previous) => {
-        const before = previous.layout.panes[previous.layout.focus];
-        const after = state.layout.panes[state.layout.focus];
+        const before = focusedThreadIdOf(previous.layout);
+        const after = focusedThreadIdOf(state.layout);
 
         if (before !== undefined && before !== after) {
             focusEpoch.count += 1;
@@ -292,12 +293,13 @@ export const watchPaneFocus = (): (() => void) =>
             useModelStore.setState({ comparisonMode: false, selectedModelsForComparison: [] });
         }
 
-        pruneParkedModelStates(state.layout.panes);
+        pruneParkedModelStates(openThreadIds(state.layout));
 
-        // A document whose pane has closed moves to the focused pane, so the panel can show it and its close control is reachable.
+        // A document whose chat has left the layout moves to the focused pane, so the panel can show it and its close control is
+        // reachable. A chat that is only a hidden tab keeps its document: the owner is the chat, not whether a pane shows it.
         const { canvasThreadId } = useChatUIStore.getState();
 
-        if (canvasThreadId !== null && after !== undefined && !state.layout.panes.includes(canvasThreadId)) {
+        if (canvasThreadId !== null && after !== undefined && !openThreadIds(state.layout).includes(canvasThreadId)) {
             useChatUIStore.setState({ canvasThreadId: after });
         }
     });
