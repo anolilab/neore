@@ -6282,7 +6282,7 @@ msgstr "Canadá"
 #: src/features/skills/components/skill-form-dialog.tsx:506
 #: src/features/skills/components/skill-import-dialog.tsx:245
 #: src/features/slides/components/slide-editor-dialog.tsx:114
-#: src/features/tasks/components/draft-task-dialog.tsx:59
+#: src/features/tasks/components/draft-task-dialog.tsx:68
 #: src/features/tasks/components/goal-form-dialog.tsx:164
 #: src/features/tasks/components/task-card.tsx:106
 #: src/features/tasks/components/task-form-dialog.tsx:638
@@ -7446,8 +7446,8 @@ msgstr "Cerrado"
 msgid "Closed — the conversation moved on. Ask again in the chat."
 msgstr "Cerrado: la conversación ha avanzado. Vuelve a preguntar en el chat."
 
-#: src/features/chat/thread/composer-runs-on.tsx:108
-#: src/features/chat/thread/composer-runs-on.tsx:118
+#: src/features/chat/thread/composer-runs-on.tsx:112
+#: src/features/chat/thread/composer-runs-on.tsx:122
 msgid "Cloud"
 msgstr "Nube"
 
@@ -9435,8 +9435,8 @@ msgstr "No se pudo cargar el origen de este recuerdo."
 msgid "Could not load your activity."
 msgstr "No se pudo cargar tu actividad."
 
-#: src/features/chat/thread/composer-runs-on.tsx:90
-#: src/features/chat/thread/composer-runs-on.tsx:122
+#: src/features/chat/thread/composer-runs-on.tsx:94
+#: src/features/chat/thread/composer-runs-on.tsx:126
 msgid "Could not load your computers."
 msgstr "No se pudieron cargar tus ordenadores."
 
@@ -9452,7 +9452,7 @@ msgstr "No se pudieron cargar tus roles."
 msgid "Could not load your saved choices, so Skip and Resume are off until it is read again."
 msgstr "No se pudieron cargar tus opciones guardadas, así que Omitir y Reanudar están desactivados hasta que se lean de nuevo."
 
-#: src/features/tasks/components/draft-task-dialog.tsx:55
+#: src/features/tasks/components/draft-task-dialog.tsx:64
 msgid "Could not load your tasks and goals."
 msgstr "No se pudieron cargar tus tareas y objetivos."
 
@@ -20759,7 +20759,7 @@ msgstr "Cargando..."
 #: src/features/pages/components/public-page-view.tsx:66
 #: src/features/settings/components/chat/bots-settings.tsx:479
 #: src/features/settings/components/personalization/memory-item.tsx:139
-#: src/features/tasks/components/draft-task-dialog.tsx:55
+#: src/features/tasks/components/draft-task-dialog.tsx:64
 #: src/routes/auth/extension.tsx:68
 msgid "Loading…"
 msgstr "Cargando…"
@@ -20997,8 +20997,8 @@ msgstr "Buscando equipos…"
 msgid "Looking for Ollama at {baseUrl}…"
 msgstr "Buscando Ollama en {baseUrl}…"
 
-#: src/features/chat/thread/composer-runs-on.tsx:88
-#: src/features/chat/thread/composer-runs-on.tsx:121
+#: src/features/chat/thread/composer-runs-on.tsx:92
+#: src/features/chat/thread/composer-runs-on.tsx:125
 msgid "Looking for your computers…"
 msgstr "Buscando tus ordenadores…"
 
@@ -23359,7 +23359,7 @@ msgstr "Nuevo prompt"
 msgid "New tag"
 msgstr "Nueva etiqueta"
 
-#: src/features/tasks/components/draft-task-dialog.tsx:54
+#: src/features/tasks/components/draft-task-dialog.tsx:63
 #: src/features/tasks/components/task-form-dialog.tsx:208
 #: src/features/tasks/components/tasks-page.tsx:212
 msgid "New task"
@@ -23966,7 +23966,7 @@ msgstr "No se encontraron páginas. Exporta desde Notion como «Markdown & CSV»
 msgid "No pages yet."
 msgstr "Aún no hay páginas."
 
-#: src/features/chat/thread/composer-runs-on.tsx:80
+#: src/features/chat/thread/composer-runs-on.tsx:84
 msgid "No paired computer is online. Pair one in Settings, Devices."
 msgstr "Ningún ordenador vinculado está en línea. Vincula uno en Ajustes, Dispositivos."
 
@@ -33539,7 +33539,7 @@ msgstr "Inicio"
 
 #. placeholder {0}: offer.agentLabel
 #. placeholder {1}: offer.folderLabel
-#: src/features/chat/thread/composer-runs-on.tsx:165
+#: src/features/chat/thread/composer-runs-on.tsx:170
 #: src/features/devices/components/devices-settings.tsx:180
 msgid "Start {0} in {1}"
 msgstr "Iniciar {0} en {1}"
@@ -33547,7 +33547,7 @@ msgstr "Iniciar {0} en {1}"
 #. placeholder {0}: offer.agentLabel
 #. placeholder {1}: offer.folderLabel
 #. placeholder {2}: target.title
-#: src/features/chat/thread/composer-runs-on.tsx:166
+#: src/features/chat/thread/composer-runs-on.tsx:171
 msgid "Start {0} in {1} for {2}"
 msgstr "Iniciar {0} en {1} para {2}"
 
@@ -34968,7 +34968,7 @@ msgstr "Vistas de tareas"
 msgid "Tasks"
 msgstr "Tareas"
 
-#: src/features/chat/thread/composer-draft-task.tsx:99
+#: src/features/chat/thread/composer-draft-task.tsx:105
 msgid "Tasks cannot be filed in that project, so the task opens without it."
 msgstr "No se pueden crear tareas en ese proyecto, así que la tarea se abre sin él."
 
@@ -35519,7 +35519,7 @@ msgstr "Ese código de acceso no es correcto."
 msgid "That path is a file."
 msgstr "Esa ruta es un archivo."
 
-#: src/features/chat/thread/composer-draft-task.tsx:96
+#: src/features/chat/thread/composer-draft-task.tsx:102
 msgid "That project could not be read, so the task opens without it."
 msgstr "No se pudo leer ese proyecto, así que la tarea se abre sin él."
 
@@ -35594,6 +35594,10 @@ msgstr "El agente confirmó: {0} ahora es {1}."
 #: src/features/chat/host/host-options.tsx:278
 msgid "The agent confirmed. Waiting for {0} to show {1}."
 msgstr "El agente confirmó. Esperando a que {0} muestre {1}."
+
+#: src/features/chat/thread/composer-runs-on.tsx:164
+msgid "The agent could not be started on that computer."
+msgstr "No se pudo iniciar el agente en ese ordenador."
 
 #: src/features/chat/host/host-options.tsx:229
 msgid "the agent did not accept the change"
@@ -36940,7 +36944,7 @@ msgstr "Este ordenador"
 msgid "This computer did not resume its own session, so the conversation was handed over"
 msgstr "Este ordenador no reanudó su propia sesión, así que se transfirió la conversación"
 
-#: src/features/chat/thread/composer-runs-on.tsx:172
+#: src/features/chat/thread/composer-runs-on.tsx:177
 msgid "This computer is limited to projects that are not available to you."
 msgstr "Este ordenador está limitado a proyectos que no están disponibles para ti."
 
@@ -38395,7 +38399,7 @@ msgstr "Prueba a ajustar los términos de búsqueda."
 #: src/features/settings/components/personalization/memory-settings.tsx:314
 #: src/features/settings/components/personalization/memory-settings.tsx:405
 #: src/features/settings/components/personalization/retired-memories.tsx:159
-#: src/features/tasks/components/draft-task-dialog.tsx:61
+#: src/features/tasks/components/draft-task-dialog.tsx:70
 #: src/features/tasks/components/task-form-dialog.tsx:461
 #: src/features/vault/components/site-logins.tsx:480
 #: src/features/vault/components/site-logins.tsx:612
@@ -39073,7 +39077,7 @@ msgstr "Actualizar servidor"
 msgid "Update the desktop app on {name} first."
 msgstr "Primero actualiza la aplicación de escritorio en {name}."
 
-#: src/features/chat/thread/composer-runs-on.tsx:175
+#: src/features/chat/thread/composer-runs-on.tsx:180
 msgid "Update the desktop app on this computer first."
 msgstr "Actualiza primero la aplicación de escritorio en este ordenador."
 
@@ -40951,11 +40955,11 @@ msgstr "Dónde va cada ejecución"
 msgid "Where is the project?"
 msgstr "¿Dónde está el proyecto?"
 
-#: src/features/chat/thread/composer-runs-on.tsx:115
+#: src/features/chat/thread/composer-runs-on.tsx:119
 msgid "Where it runs"
 msgstr "Dónde se ejecuta"
 
-#: src/features/chat/thread/composer-runs-on.tsx:106
+#: src/features/chat/thread/composer-runs-on.tsx:110
 msgid "Where it runs: Cloud"
 msgstr "Dónde se ejecuta: Nube"
 

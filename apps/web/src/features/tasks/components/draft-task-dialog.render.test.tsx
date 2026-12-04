@@ -24,6 +24,7 @@ const state = vi.hoisted(() => {
     return {
         board: undefined as { goals: string[]; tasks: string[] } | undefined,
         isError: false,
+        updatedAt: 0,
         refetch: vi.fn(),
     };
 });
@@ -34,7 +35,7 @@ vi.mock("@tanstack/react-query", () => {
             return { mutateAsync: vi.fn() };
         },
         useQuery: () => {
-            return { data: state.board, isError: state.isError, refetch: state.refetch };
+            return { data: state.board, dataUpdatedAt: state.updatedAt, isError: state.isError, refetch: state.refetch };
         },
         useQueryClient: () => {
             return { invalidateQueries: vi.fn() };
@@ -78,6 +79,7 @@ vi.mock("@neore/ui/components/responsive-dialog", () => {
 beforeEach(() => {
     state.board = undefined;
     state.isError = false;
+    state.updatedAt = Date.now() + 60_000;
     state.refetch.mockReset();
 });
 
@@ -103,5 +105,14 @@ describe("draft task dialog", () => {
         render(<DraftTaskDialog onClose={() => {}} prefill={{}} />);
 
         expect(screen.getByText("form goals:1 tasks:2")).toBeTruthy();
+    });
+
+    it("treats a board cached from an earlier visit as loading until this opening's read completes", () => {
+        state.board = { goals: ["old"], tasks: [] };
+        state.updatedAt = 0;
+        render(<DraftTaskDialog onClose={() => {}} prefill={{}} />);
+
+        expect(screen.getByRole("status").textContent).toBe("Loading…");
+        expect(screen.queryByText(FORM)).toBeNull();
     });
 });

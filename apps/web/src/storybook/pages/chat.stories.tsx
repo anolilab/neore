@@ -655,7 +655,7 @@ export const NewChatRunsOnNoComputer: Story = {
 export const NewChatAddToTask: Story = {
     args: NewChat.args,
     beforeEach: () => () => {
-        useDraftTaskStore.getState().close();
+        useDraftTaskStore.getState().reset();
         useModelStore.getState().setPendingSettings(undefined);
         useChatUIStore.getState().setComposerText("");
     },

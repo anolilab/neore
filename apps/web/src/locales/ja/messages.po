@@ -6282,7 +6282,7 @@ msgstr "カナダ"
 #: src/features/skills/components/skill-form-dialog.tsx:506
 #: src/features/skills/components/skill-import-dialog.tsx:245
 #: src/features/slides/components/slide-editor-dialog.tsx:114
-#: src/features/tasks/components/draft-task-dialog.tsx:59
+#: src/features/tasks/components/draft-task-dialog.tsx:68
 #: src/features/tasks/components/goal-form-dialog.tsx:164
 #: src/features/tasks/components/task-card.tsx:106
 #: src/features/tasks/components/task-form-dialog.tsx:638
@@ -7446,8 +7446,8 @@ msgstr "クローズ"
 msgid "Closed — the conversation moved on. Ask again in the chat."
 msgstr "終了しました。会話は先に進みました。チャットでもう一度質問してください。"
 
-#: src/features/chat/thread/composer-runs-on.tsx:108
-#: src/features/chat/thread/composer-runs-on.tsx:118
+#: src/features/chat/thread/composer-runs-on.tsx:112
+#: src/features/chat/thread/composer-runs-on.tsx:122
 msgid "Cloud"
 msgstr "クラウド"
 
@@ -9435,8 +9435,8 @@ msgstr "このメモリの取得元を読み込めませんでした。"
 msgid "Could not load your activity."
 msgstr "アクティビティを読み込めませんでした。"
 
-#: src/features/chat/thread/composer-runs-on.tsx:90
-#: src/features/chat/thread/composer-runs-on.tsx:122
+#: src/features/chat/thread/composer-runs-on.tsx:94
+#: src/features/chat/thread/composer-runs-on.tsx:126
 msgid "Could not load your computers."
 msgstr "コンピューターを読み込めませんでした。"
 
@@ -9452,7 +9452,7 @@ msgstr "ロールを読み込めませんでした。"
 msgid "Could not load your saved choices, so Skip and Resume are off until it is read again."
 msgstr "保存された選択を読み込めなかったため、再度読み込まれるまでスキップと再開は無効です。"
 
-#: src/features/tasks/components/draft-task-dialog.tsx:55
+#: src/features/tasks/components/draft-task-dialog.tsx:64
 msgid "Could not load your tasks and goals."
 msgstr "タスクと目標を読み込めませんでした。"
 
@@ -20759,7 +20759,7 @@ msgstr "読み込んでいます..."
 #: src/features/pages/components/public-page-view.tsx:66
 #: src/features/settings/components/chat/bots-settings.tsx:479
 #: src/features/settings/components/personalization/memory-item.tsx:139
-#: src/features/tasks/components/draft-task-dialog.tsx:55
+#: src/features/tasks/components/draft-task-dialog.tsx:64
 #: src/routes/auth/extension.tsx:68
 msgid "Loading…"
 msgstr "読み込んでいます…"
@@ -20997,8 +20997,8 @@ msgstr "コンピューターを検索しています…"
 msgid "Looking for Ollama at {baseUrl}…"
 msgstr "{baseUrl} で Ollama を探しています…"
 
-#: src/features/chat/thread/composer-runs-on.tsx:88
-#: src/features/chat/thread/composer-runs-on.tsx:121
+#: src/features/chat/thread/composer-runs-on.tsx:92
+#: src/features/chat/thread/composer-runs-on.tsx:125
 msgid "Looking for your computers…"
 msgstr "コンピューターを探しています…"
 
@@ -23359,7 +23359,7 @@ msgstr "新しいプロンプト"
 msgid "New tag"
 msgstr "新しいタグ"
 
-#: src/features/tasks/components/draft-task-dialog.tsx:54
+#: src/features/tasks/components/draft-task-dialog.tsx:63
 #: src/features/tasks/components/task-form-dialog.tsx:208
 #: src/features/tasks/components/tasks-page.tsx:212
 msgid "New task"
@@ -23966,7 +23966,7 @@ msgstr "ページが見つかりません。Notion から「Markdown & CSV」ま
 msgid "No pages yet."
 msgstr "ページはまだありません。"
 
-#: src/features/chat/thread/composer-runs-on.tsx:80
+#: src/features/chat/thread/composer-runs-on.tsx:84
 msgid "No paired computer is online. Pair one in Settings, Devices."
 msgstr "オンラインのペアリング済みコンピューターがありません。設定のデバイスでペアリングしてください。"
 
@@ -33539,7 +33539,7 @@ msgstr "開始"
 
 #. placeholder {0}: offer.agentLabel
 #. placeholder {1}: offer.folderLabel
-#: src/features/chat/thread/composer-runs-on.tsx:165
+#: src/features/chat/thread/composer-runs-on.tsx:170
 #: src/features/devices/components/devices-settings.tsx:180
 msgid "Start {0} in {1}"
 msgstr "{1} で {0} を開始"
@@ -33547,7 +33547,7 @@ msgstr "{1} で {0} を開始"
 #. placeholder {0}: offer.agentLabel
 #. placeholder {1}: offer.folderLabel
 #. placeholder {2}: target.title
-#: src/features/chat/thread/composer-runs-on.tsx:166
+#: src/features/chat/thread/composer-runs-on.tsx:171
 msgid "Start {0} in {1} for {2}"
 msgstr "{2} のために {1} で {0} を起動"
 
@@ -34968,7 +34968,7 @@ msgstr "タスクの表示"
 msgid "Tasks"
 msgstr "タスク"
 
-#: src/features/chat/thread/composer-draft-task.tsx:99
+#: src/features/chat/thread/composer-draft-task.tsx:105
 msgid "Tasks cannot be filed in that project, so the task opens without it."
 msgstr "そのプロジェクトにはタスクを登録できないため、タスクはプロジェクトなしで開きます。"
 
@@ -35519,7 +35519,7 @@ msgstr "パスコードが正しくありません。"
 msgid "That path is a file."
 msgstr "そのパスはファイルです。"
 
-#: src/features/chat/thread/composer-draft-task.tsx:96
+#: src/features/chat/thread/composer-draft-task.tsx:102
 msgid "That project could not be read, so the task opens without it."
 msgstr "そのプロジェクトを読み込めなかったため、タスクはプロジェクトなしで開きます。"
 
@@ -35594,6 +35594,10 @@ msgstr "エージェントが確認しました: {0} は現在 {1} です。"
 #: src/features/chat/host/host-options.tsx:278
 msgid "The agent confirmed. Waiting for {0} to show {1}."
 msgstr "エージェントが確認しました。{0} に {1} が表示されるのを待っています。"
+
+#: src/features/chat/thread/composer-runs-on.tsx:164
+msgid "The agent could not be started on that computer."
+msgstr "そのコンピューターでエージェントを起動できませんでした。"
 
 #: src/features/chat/host/host-options.tsx:229
 msgid "the agent did not accept the change"
@@ -36940,7 +36944,7 @@ msgstr "このコンピューター"
 msgid "This computer did not resume its own session, so the conversation was handed over"
 msgstr "このコンピュータは自身のセッションを再開しなかったため、会話を引き継ぎました"
 
-#: src/features/chat/thread/composer-runs-on.tsx:172
+#: src/features/chat/thread/composer-runs-on.tsx:177
 msgid "This computer is limited to projects that are not available to you."
 msgstr "このコンピューターは、あなたが利用できないプロジェクトに限定されています。"
 
@@ -38395,7 +38399,7 @@ msgstr "検索キーワードを変えてみてください。"
 #: src/features/settings/components/personalization/memory-settings.tsx:314
 #: src/features/settings/components/personalization/memory-settings.tsx:405
 #: src/features/settings/components/personalization/retired-memories.tsx:159
-#: src/features/tasks/components/draft-task-dialog.tsx:61
+#: src/features/tasks/components/draft-task-dialog.tsx:70
 #: src/features/tasks/components/task-form-dialog.tsx:461
 #: src/features/vault/components/site-logins.tsx:480
 #: src/features/vault/components/site-logins.tsx:612
@@ -39073,7 +39077,7 @@ msgstr "サーバーを更新"
 msgid "Update the desktop app on {name} first."
 msgstr "まず {name} のデスクトップアプリを更新してください。"
 
-#: src/features/chat/thread/composer-runs-on.tsx:175
+#: src/features/chat/thread/composer-runs-on.tsx:180
 msgid "Update the desktop app on this computer first."
 msgstr "先にこのコンピューターのデスクトップアプリを更新してください。"
 
@@ -40951,11 +40955,11 @@ msgstr "各実行の保存先"
 msgid "Where is the project?"
 msgstr "プロジェクトはどこにありますか？"
 
-#: src/features/chat/thread/composer-runs-on.tsx:115
+#: src/features/chat/thread/composer-runs-on.tsx:119
 msgid "Where it runs"
 msgstr "実行場所"
 
-#: src/features/chat/thread/composer-runs-on.tsx:106
+#: src/features/chat/thread/composer-runs-on.tsx:110
 msgid "Where it runs: Cloud"
 msgstr "実行場所：クラウド"
 

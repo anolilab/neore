@@ -29,7 +29,7 @@ const ComposerRunsOn = lazy(() => import("./composer-runs-on"));
 const NewChatContext: FC = () => {
     const { t } = useLingui();
     const { isAnonymous } = useIsAnonymous();
-    const { data: userSettings } = useUserSettings();
+    const { data: userSettings, isError: settingsFailed } = useUserSettings();
     const pendingSettings = useModelStore(selectPendingSettings);
 
     if (isAnonymous) {
@@ -38,7 +38,9 @@ const NewChatContext: FC = () => {
 
     // Until the settings have loaded, the default for new chats is unknown: a host start (always kept) or a project prefilled for
     // what turns out to be a temporary chat waits for it, unless an explicit choice on the composer already decides.
-    const temporaryKnown = pendingSettings?.isTempChat !== undefined || userSettings !== undefined;
+    // A failed read is an answer too: the send path then takes the default (not temporary, `newChatsTemporary === true` is false), so
+    // the chips follow it and the send agrees with what they offered.
+    const temporaryKnown = pendingSettings?.isTempChat !== undefined || userSettings !== undefined || settingsFailed;
     const temporary = newChatTemporaryFields(pendingSettings, userSettings?.newChatsTemporary === true) !== undefined;
     const projectId = pendingSettings?.projectId;
 

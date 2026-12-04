@@ -5,6 +5,7 @@ import { Button } from "@neore/ui/components/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@neore/ui/components/responsive-dialog";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { FC } from "react";
+import { useState } from "react";
 
 import { useCRPC } from "@/lib/lunora/crpc";
 
@@ -23,7 +24,15 @@ const DraftTaskDialog: FC<{ onClose: () => void; prefill: Partial<TaskFormValues
     const queryClient = useQueryClient();
     // One read for the form's choices, not a subscription: the new chat page already holds many, and the board page's own copy is
     // refreshed when the task is saved.
-    const { data: board, isError, refetch } = useQuery(crpc.tasks.functions.getTaskBoard.queryOptions({}, { live: false }));
+    // Read again on open: Lunora keeps a non-live read forever, so an earlier visit's board would fill the choices. The form waits for
+    // THIS opening's read.
+    const [openedAt] = useState(() => Date.now());
+    const {
+        data: board,
+        dataUpdatedAt,
+        isError,
+        refetch,
+    } = useQuery({ ...crpc.tasks.functions.getTaskBoard.queryOptions({}, { live: false }), refetchOnMount: "always", staleTime: 0 });
     const createTask = useMutation(
         crpc.tasks.functions.createTask.mutationOptions({
             onSettled: async () => {
@@ -32,7 +41,7 @@ const DraftTaskDialog: FC<{ onClose: () => void; prefill: Partial<TaskFormValues
         }),
     );
 
-    if (board) {
+    if (board && dataUpdatedAt >= openedAt) {
         return (
             <TaskFormDialog
                 goals={board.goals}

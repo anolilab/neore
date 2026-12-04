@@ -39,11 +39,15 @@ const startHost = async (
     mutateAsync: (input: StartInput) => Promise<{ started: boolean; threadId?: string }>,
     input: StartInput,
     navigate: ReturnType<typeof useNavigate>,
+    refusal: string,
 ): Promise<void> => {
     try {
         const result = await mutateAsync(input);
 
-        if (result.threadId !== undefined) {
+        if (result.threadId === undefined) {
+            // Answered without a chat (a start that was not made): the person is told, not left with a menu that did nothing.
+            toast.error(refusal);
+        } else {
             await navigate({ params: { threadId: result.threadId }, to: "/chat/$threadId" });
         }
     } catch (error) {
@@ -157,6 +161,7 @@ const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> 
                                                         ...(target.id !== undefined && { projectId: target.id as Id<"projects"> }),
                                                     },
                                                     navigate,
+                                                    t`The agent could not be started on that computer.`,
                                                 );
                                             }}
                                         >

@@ -33,6 +33,7 @@ const state = vi.hoisted(() => {
         devicesError: false,
         fetching: false,
         projectGate: undefined as Promise<void> | undefined,
+        settingsError: false,
         settings: { newChatsTemporary: false } as { newChatsTemporary: boolean } | undefined,
         userId: "me" as string | undefined,
         isAnonymous: false,
@@ -128,7 +129,7 @@ vi.mock("@/features/auth/hooks/use-is-anonymous", () => {
 vi.mock("@/features/auth/hooks/use-user-settings", () => {
     return {
         useUserSettings: () => {
-            return { data: state.settings };
+            return { data: state.settings, isError: state.settingsError };
         },
     };
 });
@@ -171,12 +172,13 @@ beforeEach(() => {
     state.isAnonymous = false;
     state.navigate.mockReset();
     state.settings = { newChatsTemporary: false };
+    state.settingsError = false;
     state.dataUpdatedAt = NOW;
     state.devicesError = false;
     state.fetching = false;
     state.projectGate = undefined;
     state.userId = "me";
-    useDraftTaskStore.setState({ prefill: undefined, reading: false, request: undefined });
+    useDraftTaskStore.setState({ prefill: undefined, prefillToken: undefined, reading: false, request: undefined });
     state.project = { _id: "p1", userId: "me" };
     state.repos = [];
     state.reposFail = false;
@@ -568,5 +570,66 @@ describe("new chat context row", () => {
         });
 
         expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    it("shows no toast for a project read that finished after the request was reset", async () => {
+        let release: () => void = () => {};
+
+        state.project = { _id: "p1", userId: "someone-else" };
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` is not in this project's TypeScript lib
+        state.projectGate = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        render(<ComposerContext busy={false} textMode />);
+        fireEvent.click(screen.getByRole("button", { name: "Add to task" }));
+        useDraftTaskStore.getState().reset();
+        await act(async () => {
+            release();
+        });
+
+        expect(state.toastError).not.toHaveBeenCalled();
+        expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    it("shows no toast for a failed project read that finished after the request was reset", async () => {
+        let release: () => void = () => {};
+
+        state.reposFail = true;
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` is not in this project's TypeScript lib
+        state.projectGate = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        render(<ComposerContext busy={false} textMode />);
+        fireEvent.click(screen.getByRole("button", { name: "Add to task" }));
+        useDraftTaskStore.getState().reset();
+        await act(async () => {
+            release();
+        });
+
+        expect(state.toastError).not.toHaveBeenCalled();
+    });
+
+    it("tells the person when a start comes back without a chat", async () => {
+        state.start.mockResolvedValue({ started: false });
+        render(<ComposerContext busy={false} textMode />);
+        await openMenu();
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
+        await flush();
+
+        expect(state.toastError).toHaveBeenCalledWith("The agent could not be started on that computer.");
+        expect(state.navigate).not.toHaveBeenCalled();
+    });
+
+    it("falls back to the send path's default (not temporary) when the settings cannot be read", async () => {
+        state.settings = undefined;
+        state.settingsError = true;
+        render(<ComposerContext busy={false} textMode />);
+
+        const trigger = await screen.findByRole("button", { name: "Where it runs: Cloud" });
+        const chip = screen.getByRole("button", { name: "Add to task" });
+
+        expect((trigger as HTMLButtonElement).disabled).toBe(false);
+        expect((chip as HTMLButtonElement).disabled).toBe(false);
+        expect(chip.getAttribute("aria-busy")).toBe("false");
     });
 });

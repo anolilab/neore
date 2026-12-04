@@ -68,6 +68,7 @@ const DraftTaskHost: FC = () => {
     const queryClient = useQueryClient();
     const request = useDraftTaskStore((state) => state.request);
     const prefill = useDraftTaskStore((state) => state.prefill);
+    const prefillToken = useDraftTaskStore((state) => state.prefillToken);
     const owner = useId();
 
     // The requests belong to this composer: leaving it drops them, a row that only hides does not.
@@ -90,6 +91,11 @@ const DraftTaskHost: FC = () => {
 
             if (request.projectId !== undefined) {
                 const repos = await readProject(queryClient, crpc, request.projectId, request.userId);
+
+                // Reset, left or replaced while the project was read: nothing is said, and nothing opens.
+                if (useDraftTaskStore.getState().token !== request.token) {
+                    return;
+                }
 
                 if (repos === "unreadable") {
                     // The project cannot be read (deleted, access revoked): the task opens without it, and says so.
@@ -116,7 +122,7 @@ const DraftTaskHost: FC = () => {
 
     return (
         <Suspense fallback={null}>
-            <DraftTaskDialog onClose={() => useDraftTaskStore.getState().close()} prefill={prefill} />
+            <DraftTaskDialog onClose={() => useDraftTaskStore.getState().close(prefillToken ?? 0)} prefill={prefill} />
         </Suspense>
     );
 };

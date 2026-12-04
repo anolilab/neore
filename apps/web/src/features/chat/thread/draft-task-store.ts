@@ -16,13 +16,16 @@ interface DraftTaskStore {
     ask: (request: Omit<DraftTaskRequest, "token">) => void;
     /** A composer context mounted: requests belong to it until it unmounts. */
     attach: (owner: string) => void;
-    close: () => void;
+    /** Closes the form `token` opened; a late close from an earlier form leaves a newer one alone. */
+    close: (token: number) => void;
     detach: (owner: string) => void;
     /** Opens the form for `token`, only while that request is still the current one. */
     open: (token: number, prefill: Partial<TaskFormValues>) => void;
     /** The composer context the requests belong to. */
     owner: string | undefined;
     prefill: Partial<TaskFormValues> | undefined;
+    /** The request the open form belongs to. */
+    prefillToken: number | undefined;
     /** The request being read, until its prefill is ready. */
     reading: boolean;
     request: DraftTaskRequest | undefined;
@@ -36,7 +39,7 @@ interface DraftTaskStore {
  * row while the project is read still ends in the open form; leaving the composer or switching account drops it.
  */
 export const useDraftTaskStore = create<DraftTaskStore>()((set, get) => {
-    const cleared = { prefill: undefined, reading: false, request: undefined } as const;
+    const cleared = { prefill: undefined, prefillToken: undefined, reading: false, request: undefined } as const;
 
     return {
         ask: (request) => {
@@ -49,7 +52,11 @@ export const useDraftTaskStore = create<DraftTaskStore>()((set, get) => {
             set({ reading: true, request: { ...request, token }, token });
         },
         attach: (owner) => set({ owner }),
-        close: () => set({ prefill: undefined }),
+        close: (token) => {
+            if (get().prefillToken === token) {
+                set({ prefill: undefined, prefillToken: undefined });
+            }
+        },
         detach: (owner) => {
             if (get().owner === owner) {
                 set({ ...cleared, owner: undefined, token: get().token + 1 });
@@ -57,11 +64,12 @@ export const useDraftTaskStore = create<DraftTaskStore>()((set, get) => {
         },
         open: (token, prefill) => {
             if (get().token === token) {
-                set({ prefill, reading: false, request: undefined });
+                set({ prefill, prefillToken: token, reading: false, request: undefined });
             }
         },
         owner: undefined,
         prefill: undefined,
+        prefillToken: undefined,
         reading: false,
         request: undefined,
         reset: () => set({ ...cleared, token: get().token + 1 }),
