@@ -2309,7 +2309,7 @@ describe("forkHostThread", () => {
             }
         });
 
-        it("shows the error that failed the fork, and releases the click, when taking the new chat back fails too", async () => {
+        it("shows the error that failed the fork, and keeps the click held, when taking the new chat back fails too", async () => {
             const { threadId } = await started();
             const probe = { fail: true, queued: [] as number[], sessions: [] as number[] };
 
@@ -2333,12 +2333,26 @@ describe("forkHostThread", () => {
                 registerModule(registry, "agent_threads", agentThreads);
             }
 
-            // The claim was given back whatever the cleanup did: the same click forks again.
+            // A cleanup that failed leaves the click's claim held: the same click is told the fork is still being made, and makes no second chat.
             probe.fail = false;
 
-            const retry = (await fork(threadId, "cleanup")) as { started: boolean; threadId: string };
-
             try {
+                await expect(fork(threadId, "cleanup")).rejects.toThrow("still being made");
+                expect(await rows("threads", { createdBy: ownerId })).toHaveLength(1);
+                expect(await rows("deviceCalls", { toolName: "acp_start" })).toHaveLength(1);
+                expect(await rows("acpSessions")).toHaveLength(1);
+
+                // Once the claim's lease lapses the click can fork again, and is never handed the leftover as a fork.
+                await run(async (ctx) => {
+                    const { page } = await ctx.db.idempotencyClaims.findMany({ where: { scope: "host-fork" } });
+
+                    for (const held of page) {
+                        await ctx.db.patch("idempotencyClaims", held._id, { expiresAt: 1 });
+                    }
+                });
+
+                const retry = (await fork(threadId, "cleanup")) as { started: boolean; threadId: string };
+
                 expect(retry.started).toBe(true);
             } finally {
                 registerModule(registry, "agent_messages", agentMessages);
