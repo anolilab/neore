@@ -1,3 +1,4 @@
+/* eslint-disable testing-library/no-node-access -- focus placement (document.activeElement) is what the focus tests assert */
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -12,6 +13,9 @@ const harness = vi.hoisted(() => {
         bots: [{ _id: "bot-1", name: "Docs helper" }] as unknown[],
         calls: [] as { args: unknown; name: string }[],
         failWith: undefined as Error | undefined,
+        impersonation: "self" as "impersonating" | "self" | "unknown",
+        /** While set, archiving, bringing back and deleting take the row out of the lists the next read returns. */
+        removesRows: false,
         refuseEnable: undefined as Error | undefined,
         settings: { learnedSkillsEnabled: true, memoryEnabled: true } as { learnedSkillsEnabled?: boolean; memoryEnabled?: boolean } | undefined,
         updates: [] as unknown[],
@@ -35,6 +39,10 @@ vi.mock("@lingui/react/macro", () => {
             };
         },
     };
+});
+
+vi.mock("@/features/admin/hooks/use-is-impersonating", () => {
+    return { useImpersonationState: () => harness.impersonation };
 });
 
 vi.mock("@/features/auth/hooks/use-user-settings", () => {
@@ -74,6 +82,13 @@ vi.mock("@/lib/lunora/crpc", () => {
 
                         if (harness.failWith) {
                             throw harness.failWith;
+                        }
+
+                        if (harness.removesRows && name !== "update") {
+                            const { id } = args as { id: string };
+
+                            harness.active = harness.active.filter((row) => (row as { _id: string })._id !== id);
+                            harness.archived = harness.archived.filter((row) => (row as { _id: string })._id !== id);
                         }
 
                         return null;
@@ -136,6 +151,7 @@ const renderCard = () => {
 };
 
 const SAVING_LOCKS = /Saving locks this procedure/;
+const NOT_LOCKED = /saving changes the text without locking it/;
 const STOPPED = /Capture has stopped here: all 20 procedures/;
 const NEEDS_MEMORY = /This needs memory, which is off/;
 
@@ -164,6 +180,8 @@ describe("LearnedProceduresSettings", () => {
         harness.archived = [];
         harness.calls = [];
         harness.failWith = undefined;
+        harness.impersonation = "self";
+        harness.removesRows = false;
         harness.refuseEnable = undefined;
         harness.settings = { learnedSkillsEnabled: true, memoryEnabled: true };
         harness.updates = [];
@@ -308,5 +326,89 @@ describe("LearnedProceduresSettings", () => {
 
         await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Learned procedures cannot be turned on from an impersonated or grant session"));
         expect(harness.updates).toEqual([{ learnedSkillsEnabled: true }]);
+    });
+
+    it("says an edit does not lock the row while an admin acts as the owner", async () => {
+        harness.active = [procedure("a")];
+        harness.impersonation = "impersonating";
+        renderCard();
+
+        fireEvent.click(within(await rowOf("Procedure a")).getByRole("button", { name: "Edit" }));
+
+        const dialog = await screen.findByRole("dialog");
+
+        expect(within(dialog).getByText(NOT_LOCKED)).toBeTruthy();
+        expect(within(dialog).queryByText(SAVING_LOCKS)).toBeNull();
+    });
+
+    describe("focus after a row leaves its list", () => {
+        const archiveButton = (row: HTMLElement) => within(row).getByRole("button", { name: "Archive" });
+
+        beforeEach(() => {
+            harness.removesRows = true;
+        });
+
+        it("moves to the Archive button of the next row, else the previous one, else the list's heading", async () => {
+            harness.active = [procedure("a"), procedure("b"), procedure("c")];
+            renderCard();
+
+            fireEvent.click(archiveButton(await rowOf("Procedure b")));
+            await waitFor(() => expect(screen.queryByText("Procedure b")).toBeNull());
+
+            expect(document.activeElement).toBe(archiveButton(await rowOf("Procedure c")));
+
+            fireEvent.click(archiveButton(await rowOf("Procedure c")));
+            await waitFor(() => expect(screen.queryByText("Procedure c")).toBeNull());
+
+            expect(document.activeElement).toBe(archiveButton(await rowOf("Procedure a")));
+
+            fireEvent.click(archiveButton(await rowOf("Procedure a")));
+            await waitFor(() => expect(screen.queryByText("Procedure a")).toBeNull());
+
+            expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Saved procedures" }));
+        });
+
+        it("moves to the next row's Delete button after a confirmed delete", async () => {
+            harness.active = [procedure("a"), procedure("b")];
+            renderCard();
+
+            fireEvent.click(within(await rowOf("Procedure a")).getByRole("button", { name: "Delete" }));
+            fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Delete" }));
+            await waitFor(() => expect(screen.queryByText("Procedure a")).toBeNull());
+
+            expect(document.activeElement).toBe(within(await rowOf("Procedure b")).getByRole("button", { name: "Delete" }));
+        });
+
+        it("moves to the next archived row's Bring back button, then to the Archived toggle", async () => {
+            harness.archived = [procedure("x", { status: "archived" }), procedure("y", { status: "archived" })];
+            renderCard();
+
+            const toggle = await screen.findByRole("button", { name: "Archived procedures" });
+
+            fireEvent.click(toggle);
+            fireEvent.click(within(await rowOf("Procedure x")).getByRole("button", { name: "Bring back" }));
+            await waitFor(() => expect(screen.queryByText("Procedure x")).toBeNull());
+
+            expect(document.activeElement).toBe(within(await rowOf("Procedure y")).getByRole("button", { name: "Bring back" }));
+
+            fireEvent.click(within(await rowOf("Procedure y")).getByRole("button", { name: "Bring back" }));
+            await waitFor(() => expect(screen.queryByText("Procedure y")).toBeNull());
+
+            expect(document.activeElement).toBe(toggle);
+        });
+
+        it("leaves focus where it was when the change is refused", async () => {
+            harness.active = [procedure("a"), procedure("b")];
+            harness.failWith = new Error("The archive is full of procedures you edited: delete one before you archive another");
+            renderCard();
+
+            const button = archiveButton(await rowOf("Procedure a"));
+
+            button.focus();
+            fireEvent.click(button);
+            await waitFor(() => expect(toast.error).toHaveBeenCalled());
+
+            expect(document.activeElement).toBe(button);
+        });
     });
 });

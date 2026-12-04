@@ -1,15 +1,8 @@
 import type { ReturnOf } from "@lunora/react";
 import type { api } from "@neore/backend/api";
+import { LEARNED_LIMITS } from "@neore/backend/skills/constants";
 
 export type LearnedProcedure = ReturnOf<typeof api.skills.learned_functions.listLearnedSkills>[number];
-
-/**
- * The caps the backend enforces (`LEARNED_LIMITS` in its skills folder). That module imports server code, so the web app
- * mirrors the few numbers it shows. Keep them equal to `LEARNED_LIMITS` there.
- */
-const LEARNED_ACTIVE_PER_SCOPE = 20;
-
-export const LEARNED_FIELD_LIMITS = { steps: 4000, title: 80, whenToUse: 200 } as const;
 
 /** Where a procedure applies: the user's own, one bot's or one project's. */
 type LearnedScope = { id: string; kind: "bot" | "project" } | { kind: "own" };
@@ -52,7 +45,7 @@ export const groupByScope = (rows: ReadonlyArray<LearnedProcedure>): LearnedGrou
 
     return [...groups.values()]
         .map((group) => {
-            return { ...group, stopped: group.rows.length >= LEARNED_ACTIVE_PER_SCOPE && group.rows.every((row) => row.lockedAt !== undefined) };
+            return { ...group, stopped: group.rows.length >= LEARNED_LIMITS.activePerScope && group.rows.every((row) => row.lockedAt !== undefined) };
         })
         .toSorted((a, b) => ORDER[a.scope.kind] - ORDER[b.scope.kind]);
 };

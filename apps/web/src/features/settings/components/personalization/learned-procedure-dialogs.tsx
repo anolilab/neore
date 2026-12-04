@@ -1,6 +1,7 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
+import { LEARNED_LIMITS } from "@neore/backend/skills/constants";
 import { Button } from "@neore/ui/components/button";
 import { Dialog, DialogClose, DialogDescription, DialogFooter, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "@neore/ui/components/dialog";
 import { Input } from "@neore/ui/components/input";
@@ -8,10 +9,10 @@ import { Textarea } from "@neore/ui/components/textarea";
 import type { FC } from "react";
 import { useId, useState } from "react";
 
+import { useImpersonationState } from "@/features/admin/hooks/use-is-impersonating";
 import { TOUCH_TARGET } from "@/lib/touch-target";
 
 import type { LearnedProcedure } from "./learned-procedures-model";
-import { LEARNED_FIELD_LIMITS } from "./learned-procedures-model";
 
 interface ViewDialogProps {
     onOpenChange: (open: boolean) => void;
@@ -53,6 +54,8 @@ interface EditDialogProps {
 /** The form, mounted afresh each time the dialog opens, so a cancelled edit never leaks into the next one. */
 const EditForm: FC<Omit<EditDialogProps, "open">> = ({ onOpenChange, onSave, procedure }) => {
     const { t } = useLingui();
+    // An admin acting as the owner changes the text without locking it (`updateLearnedSkill`), so the sentence differs.
+    const impersonating = useImpersonationState() === "impersonating";
     const ids = { steps: useId(), title: useId(), whenToUse: useId() };
     const [draft, setDraft] = useState({ steps: procedure.steps, title: procedure.title, whenToUse: procedure.whenToUse });
     const [saving, setSaving] = useState(false);
@@ -74,14 +77,18 @@ const EditForm: FC<Omit<EditDialogProps, "open">> = ({ onOpenChange, onSave, pro
         <>
             <DialogHeader>
                 <DialogTitle>{t`Edit procedure`}</DialogTitle>
-                <DialogDescription>{t`Saving locks this procedure: the assistant won't rewrite it, and it is never archived to make room.`}</DialogDescription>
+                <DialogDescription>
+                    {impersonating
+                        ? t`You are acting as this account, so saving changes the text without locking it: the assistant may still rewrite it or archive it to make room.`
+                        : t`Saving locks this procedure: the assistant won't rewrite it, and it is never archived to make room.`}
+                </DialogDescription>
             </DialogHeader>
             <DialogPanel className="space-y-3">
                 <div className="space-y-1">
                     <label className="text-sm font-medium" htmlFor={ids.title}>{t`Title`}</label>
                     <Input
                         id={ids.title}
-                        maxLength={LEARNED_FIELD_LIMITS.title}
+                        maxLength={LEARNED_LIMITS.title}
                         onChange={(event) => setDraft({ ...draft, title: event.target.value })}
                         value={draft.title}
                     />
@@ -91,7 +98,7 @@ const EditForm: FC<Omit<EditDialogProps, "open">> = ({ onOpenChange, onSave, pro
                     <Textarea
                         className="min-h-16"
                         id={ids.whenToUse}
-                        maxLength={LEARNED_FIELD_LIMITS.whenToUse}
+                        maxLength={LEARNED_LIMITS.whenToUse}
                         onChange={(event) => setDraft({ ...draft, whenToUse: event.target.value })}
                         value={draft.whenToUse}
                     />
@@ -101,7 +108,7 @@ const EditForm: FC<Omit<EditDialogProps, "open">> = ({ onOpenChange, onSave, pro
                     <Textarea
                         className="min-h-40"
                         id={ids.steps}
-                        maxLength={LEARNED_FIELD_LIMITS.steps}
+                        maxLength={LEARNED_LIMITS.steps}
                         onChange={(event) => setDraft({ ...draft, steps: event.target.value })}
                         value={draft.steps}
                     />

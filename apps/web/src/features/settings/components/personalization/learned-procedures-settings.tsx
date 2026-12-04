@@ -17,8 +17,8 @@ import { Button } from "@neore/ui/components/button";
 import { Switch } from "@neore/ui/components/switch";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArchiveIcon, ChevronDownIcon, EyeIcon, LockIcon, PencilIcon, RotateCcwIcon, Trash2Icon } from "lucide-react";
-import type { FC } from "react";
-import { useId, useState } from "react";
+import type { FC, RefObject } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import SettingsCard from "@/components/settings/settings-card";
@@ -39,18 +39,20 @@ const messageOf = (error: unknown, fallback: string): string => (error instanceo
 
 interface RowActions {
     busy: boolean;
-    onArchive: (id: string) => Promise<unknown>;
-    onBringBack: (id: string) => Promise<unknown>;
-    onDelete: (id: string) => Promise<unknown>;
+    /** The three that take a row out of its list resolve true when they did. */
+    onArchive: (id: string) => Promise<boolean>;
+    onBringBack: (id: string) => Promise<boolean>;
+    onDelete: (id: string) => Promise<boolean>;
     onSave: (id: string, fields: { steps: string; title: string; whenToUse: string }) => Promise<boolean>;
 }
 
 interface ProcedureRowProps extends RowActions {
     archived: boolean;
     procedure: LearnedProcedure;
+    rowRef: (node: HTMLLIElement | null) => void;
 }
 
-const ProcedureRow: FC<ProcedureRowProps> = ({ archived, busy, onArchive, onBringBack, onDelete, onSave, procedure }) => {
+const ProcedureRow: FC<ProcedureRowProps> = ({ archived, busy, onArchive, onBringBack, onDelete, onSave, procedure, rowRef }) => {
     const { i18n, t } = useLingui();
     const titleId = useId();
     const [view, setView] = useState(false);
@@ -66,7 +68,7 @@ const ProcedureRow: FC<ProcedureRowProps> = ({ archived, busy, onArchive, onBrin
     } as const;
 
     return (
-        <li className="not-first:border-border/50 space-y-1 py-3 text-sm not-first:border-t">
+        <li className="not-first:border-border/50 space-y-1 py-3 text-sm not-first:border-t" ref={rowRef}>
             <div className="flex flex-wrap items-center gap-1.5">
                 <span className="font-medium" id={titleId}>
                     {procedure.title}
@@ -82,7 +84,7 @@ const ProcedureRow: FC<ProcedureRowProps> = ({ archived, busy, onArchive, onBrin
                         <EyeIcon aria-hidden="true" className="size-3" />
                     </Button>
                     {archived ? (
-                        <Button aria-label={t`Bring back`} onClick={async () => await onBringBack(procedure._id)} {...iconButton}>
+                        <Button aria-label={t`Bring back`} data-action="bring-back" onClick={async () => await onBringBack(procedure._id)} {...iconButton}>
                             <RotateCcwIcon aria-hidden="true" className="size-3" />
                         </Button>
                     ) : (
@@ -90,12 +92,12 @@ const ProcedureRow: FC<ProcedureRowProps> = ({ archived, busy, onArchive, onBrin
                             <Button aria-label={t`Edit`} onClick={() => setEdit(true)} {...iconButton}>
                                 <PencilIcon aria-hidden="true" className="size-3" />
                             </Button>
-                            <Button aria-label={t`Archive`} onClick={async () => await onArchive(procedure._id)} {...iconButton}>
+                            <Button aria-label={t`Archive`} data-action="archive" onClick={async () => await onArchive(procedure._id)} {...iconButton}>
                                 <ArchiveIcon aria-hidden="true" className="size-3" />
                             </Button>
                         </>
                     )}
-                    <Button aria-label={t`Delete`} onClick={() => setConfirmDelete(true)} {...iconButton}>
+                    <Button aria-label={t`Delete`} data-action="delete" onClick={() => setConfirmDelete(true)} {...iconButton}>
                         <Trash2Icon aria-hidden="true" className="size-3" />
                     </Button>
                 </div>
@@ -130,15 +132,83 @@ const ProcedureRow: FC<ProcedureRowProps> = ({ archived, busy, onArchive, onBrin
     );
 };
 
-interface GroupsProps extends RowActions {
+/** The row a focused button belonged to, and the rows beside it, noted before the action runs. */
+interface LeavingRow {
+    action: "archive" | "bring-back" | "delete";
+    id: string;
+    next?: string;
+    previous?: string;
+}
+
+interface FocusAfterLeave {
+    /** The three actions that take a row out of the list, each noting its neighbours first. */
+    actions: Pick<RowActions, "onArchive" | "onBringBack" | "onDelete">;
+    rowRef: (id: string) => (node: HTMLLIElement | null) => void;
+}
+
+/**
+ * A row that archived, came back or was deleted takes the focused button with it. Once it is gone from the list, focus goes
+ * to the same action on the row after it, else the one before it, else `fallback` (the list's heading, or its toggle): never
+ * back to the page's start. It lives above the list, which unmounts with its last row.
+ */
+const useFocusAfterLeave = (groups: LearnedGroup[], rowActions: RowActions, fallback: RefObject<HTMLElement | null>): FocusAfterLeave => {
+    const rows = useRef(new Map<string, HTMLLIElement>());
+    const [leaving, setLeaving] = useState<LeavingRow | null>(null);
+
+    useLayoutEffect(() => {
+        if (leaving === null || groups.some((group) => group.rows.some((procedure) => procedure._id === leaving.id))) {
+            return;
+        }
+
+        const buttonOf = (id: string | undefined) =>
+            id === undefined ? null : (rows.current.get(id)?.querySelector<HTMLElement>(`[data-action="${CSS.escape(leaving.action)}"]`) ?? null);
+
+        (buttonOf(leaving.next) ?? buttonOf(leaving.previous) ?? fallback.current)?.focus();
+        setLeaving(null);
+    }, [fallback, groups, leaving]);
+
+    const leave = (action: LeavingRow["action"], run: (id: string) => Promise<boolean>) => async (id: string) => {
+        const siblings = groups.find((group) => group.rows.some((procedure) => procedure._id === id))?.rows ?? [];
+        const index = siblings.findIndex((procedure) => procedure._id === id);
+
+        setLeaving({ action, id, next: siblings[index + 1]?._id, previous: siblings[index - 1]?._id });
+
+        const done = await run(id);
+
+        // A refused change leaves the row, and the focus, where they were.
+        if (!done) {
+            setLeaving(null);
+        }
+
+        return done;
+    };
+
+    return {
+        actions: {
+            onArchive: leave("archive", rowActions.onArchive),
+            onBringBack: leave("bring-back", rowActions.onBringBack),
+            onDelete: leave("delete", rowActions.onDelete),
+        },
+        rowRef: (id) => (node) => {
+            if (node === null) {
+                rows.current.delete(id);
+            } else {
+                rows.current.set(id, node);
+            }
+        },
+    };
+};
+
+interface GroupsProps extends Omit<RowActions, "onArchive" | "onBringBack" | "onDelete"> {
     archived: boolean;
     botNames: ReadonlyMap<string, string>;
+    focus: FocusAfterLeave;
     groups: LearnedGroup[];
     projectNames: ReadonlyMap<string, string>;
 }
 
 /** The rows by scope, each under its own heading. A name that could not be read gets a neutral label. */
-const ProcedureGroups: FC<GroupsProps> = ({ archived, botNames, groups, projectNames, ...actions }) => {
+const ProcedureGroups: FC<GroupsProps> = ({ archived, botNames, focus, groups, projectNames, ...actions }) => {
     const { t } = useLingui();
     const headingBase = useId();
 
@@ -169,7 +239,14 @@ const ProcedureGroups: FC<GroupsProps> = ({ archived, botNames, groups, projectN
                         )}
                         <ul aria-labelledby={headingId}>
                             {group.rows.map((procedure) => (
-                                <ProcedureRow archived={archived} key={procedure._id} procedure={procedure} {...actions} />
+                                <ProcedureRow
+                                    archived={archived}
+                                    key={procedure._id}
+                                    procedure={procedure}
+                                    rowRef={focus.rowRef(procedure._id)}
+                                    {...actions}
+                                    {...focus.actions}
+                                />
                             ))}
                         </ul>
                     </section>
@@ -214,6 +291,9 @@ const LearnedProceduresSettings: FC = () => {
     const updateSettings = useUpdateUserSettings();
     const regionId = useId();
     const [archivedOpen, setArchivedOpen] = useState(false);
+    // Where focus goes when the last row of a list leaves it: the active list's heading, the archive's own toggle.
+    const activeHeadingRef = useRef<HTMLHeadingElement>(null);
+    const archivedToggleRef = useRef<HTMLButtonElement>(null);
 
     // OPT-IN: absent means off. Capture also needs memory, so with memory off the switch can only be turned off.
     const enabled = userSettings?.learnedSkillsEnabled === true;
@@ -298,7 +378,9 @@ const LearnedProceduresSettings: FC = () => {
 
     const hasRows = (active.data?.length ?? 0) > 0;
     const captureOff = !enabled || !memoryEnabled;
-    const listProps = { ...actions, botNames, projectNames };
+    const activeFocus = useFocusAfterLeave(activeGroups, actions, activeHeadingRef);
+    const archivedFocus = useFocusAfterLeave(archivedGroups, actions, archivedToggleRef);
+    const listProps = { botNames, busy, onSave: actions.onSave, projectNames };
 
     return (
         <SettingsCard
@@ -328,6 +410,9 @@ const LearnedProceduresSettings: FC = () => {
             />
 
             <div className="border-border/50 space-y-3 border-t py-3">
+                <h3 className="sr-only" ref={activeHeadingRef} tabIndex={-1}>
+                    {t`Saved procedures`}
+                </h3>
                 {captureOff && hasRows && (
                     <p className="text-muted-foreground text-xs" role="status">
                         {t`Capture is off; your saved procedures stay.`}
@@ -344,7 +429,7 @@ const LearnedProceduresSettings: FC = () => {
                         // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrollable region takes focus to be scrolled by keyboard
                         tabIndex={0}
                     >
-                        <ProcedureGroups archived={false} groups={activeGroups} {...listProps} />
+                        <ProcedureGroups archived={false} focus={activeFocus} groups={activeGroups} {...listProps} />
                     </div>
                 )}
             </div>
@@ -355,6 +440,7 @@ const LearnedProceduresSettings: FC = () => {
                     aria-expanded={archivedOpen}
                     className={`w-full justify-between ${TOUCH_TARGET}`}
                     onClick={() => setArchivedOpen((previous) => !previous)}
+                    ref={archivedToggleRef}
                     size="sm"
                     variant="ghost"
                 >
@@ -367,7 +453,7 @@ const LearnedProceduresSettings: FC = () => {
                         <LoadState failed={archived.isError} onRetry={async () => await archived.refetch()} pending={archived.isPending} />
                         {archived.isSuccess && archivedGroups.length === 0 && <p className="text-muted-foreground text-xs">{t`No archived procedures.`}</p>}
                         <div className="-mx-2 max-h-96 space-y-3 overflow-y-auto px-2">
-                            <ProcedureGroups archived groups={archivedGroups} {...listProps} />
+                            <ProcedureGroups archived focus={archivedFocus} groups={archivedGroups} {...listProps} />
                         </div>
                     </div>
                 )}
