@@ -85,6 +85,34 @@ export const getThreadPins = authQuery
         return pins;
     });
 
+/**
+ * The caller's pin of one document of the thread, or `null`. `getThreadPins` is capped at the newest 200 pins, so the canvas
+ * toggle asks here instead: a document pinned long ago still reads as pinned and can be unpinned.
+ */
+export const getDocumentPin = authQuery
+    .input({
+        documentId: v.id("documents"),
+        threadId: v.id("threads"),
+        unlockProof: v.optional(v.string().max(MAX_LENGTH.short)),
+    })
+    .output(v.union(v.string(), v.null()))
+    .query(async ({ args: { documentId, threadId, unlockProof }, ctx: context }) => {
+        const { userId } = context.user;
+
+        // The same gate as `getThreadPins`: a revoked grant reads no pin.
+        if ((await threadGateOutcome(context, { level: "read", primary: true, threadId, unlockProof, userId })) !== "ok") {
+            return null;
+        }
+
+        const [pin] = await context.db
+            .query("threadPins")
+            .withIndex("by_user_and_document", (q) => q.eq("userId", userId).eq("documentId", documentId as Id<"documents">))
+            .take(1);
+
+        // A pin of the same document on another chat is not this chat's pin.
+        return pin && pin.threadId === threadId ? pin._id : null;
+    });
+
 const PIN_EXPORT_PAGE = 100;
 
 /**

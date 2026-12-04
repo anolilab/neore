@@ -26879,6 +26879,14 @@ msgstr "Przypnij wspomnienie"
 msgid "Pin message"
 msgstr "Przypnij wiadomość"
 
+#: src/features/chat/pins/document-pin-body.tsx:47
+msgid "Open document"
+msgstr "Otwórz dokument"
+
+#: src/features/chat/pins/document-pin-button.tsx:54
+msgid "Pin this visual or plan"
+msgstr "Przypnij tę wizualizację lub plan"
+
 #: ../../packages/chat-ui/src/threads/thread-item.tsx:81
 #: src/components/command-palette.tsx:712
 #: src/features/chat/thread-list/thread-node.tsx:136
@@ -38896,6 +38904,10 @@ msgstr "Odepnij wspomnienie"
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx:323
 msgid "Unpin this chat?"
 msgstr "Odpiąć ten czat?"
+
+#: src/features/chat/pins/document-pin-button.tsx:54
+msgid "Unpin this visual or plan"
+msgstr "Odepnij tę wizualizację lub plan"
 
 #: ../../packages/chat-ui/src/threads/thread-item.tsx:81
 #: src/components/command-palette.tsx:712
