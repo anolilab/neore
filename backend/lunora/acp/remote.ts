@@ -17,6 +17,7 @@ import { internalMutation, internalQuery } from "../_generated/server";
 import { leafRowOf } from "../agent/agent-switch";
 import { agentSwitchOf } from "../agent/agent-switch-logic";
 import { walkPath } from "../agent/branch-rows";
+import { forkEndByPaging } from "../agent/fork-end-paged";
 import { isTeamMember } from "../auth/lib/team-helpers";
 import { insertThread, insertThreadRelationship, patchThread } from "../agent/table-writes";
 import { stopHostTurn } from "./lib/finish";
@@ -781,10 +782,7 @@ export const forkHostThreadRun = async (
 
     try {
         const settledId = await ctx.runQuery(internal.agent.branches.lastSettledMessageId, { threadId: args.threadId });
-        const forkEnd =
-            settledId === null
-                ? null
-                : await ctx.runQuery(internal.agent.branches.resolveForkEnd, { index: undefined, messageId: settledId, threadId: args.threadId });
+        const forkEnd = settledId === null ? null : await forkEndByPaging(ctx, { messageId: settledId, threadId: args.threadId });
 
         // No settled message to copy up to is an empty chat to fork only when it has no message at all: a chat with messages and no settled one
         // is still replying, or is longer than the scan for its last settled message reaches. Forking it would open a chat with none of its

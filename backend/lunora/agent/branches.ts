@@ -7,17 +7,19 @@ import { authMutation, rateLimit } from "../lib/crpc";
 import { throwBadRequest, throwForbidden, throwThreadNotFound } from "../lib/error-helpers";
 import { regenerateParentOf, syncActiveAgent } from "./agent-switch";
 import { agentSwitchOf } from "./agent-switch-logic";
+import type { ByteMeter } from "./branch-rows";
 import {
     childrenOf,
     contextPathIds,
     descendFrom,
+    FORK_READ_BYTES,
     getThreadRow,
     isPathTooLong,
     loadActivePath,
     parentOf,
+    pathPageBefore,
     pathTooLongError,
     resolveLeafRow,
-    rowsBefore,
     resolveLeafRowBounded,
     walkPath,
 } from "./branch-rows";
@@ -264,21 +266,21 @@ const forkPathStart = async (context: QueryContext, thread: Doc<"threads">): Pro
 /**
  * One page of that path, newest first, from `from`. A thread that never branched is read in storage order, every row, parents ignored: as
  * `loadActivePath` reads it for the readers that cut at the same row (`getForkContextIds`), a retry's explicit parent included. A branched
- * one follows its parent links.
+ * one follows its parent links. `meter` bounds the page by the stored bytes it reads too (`FORK_READ_BYTES`), so a page of rows near
+ * the 2 MB maximum ends early; `next` is then the first row not returned.
  */
 const readForkPathPage = async (
     context: QueryContext,
     thread: Doc<"threads">,
     from: Doc<"messages">,
     pageSize: number,
+    meter: ByteMeter,
 ): Promise<{ next: Doc<"messages"> | null; rows: Doc<"messages">[] }> => {
     if (thread.activeLeafMessageId) {
-        return await walkPath(context, thread._id, from, { limit: pageSize });
+        return await walkPath(context, thread._id, from, { limit: pageSize, meter });
     }
 
-    const earlier = await rowsBefore(context, thread._id, from, pageSize);
-
-    return { next: earlier[pageSize - 1] ?? null, rows: [from, ...earlier.slice(0, pageSize - 1)] };
+    return await pathPageBefore(context, thread._id, from, { limit: pageSize, meter });
 };
 
 /**
@@ -307,7 +309,10 @@ export const forkEndPage = internalQuery
             return { next: null, rows: [] };
         }
 
-        const { next, rows } = await readForkPathPage(ctx, thread, from, Math.max(Math.floor(args.pageSize ?? FORK_END_PAGE), 1));
+        const { next, rows } = await readForkPathPage(ctx, thread, from, Math.max(Math.floor(args.pageSize ?? FORK_END_PAGE), 1), {
+            limit: FORK_READ_BYTES,
+            used: 0,
+        });
 
         return {
             next: next?._id ?? null,
@@ -335,16 +340,19 @@ const forkEndOnActivePath = async (
     const pageSize = Math.max(Math.floor(args.pageSize ?? FORK_END_PAGE), 1);
     let from = await forkPathStart(context, thread);
     const newestFirst: ForkPathRow[] = [];
+    // One transaction reads every page, so one meter counts them all: a path whose rows pass the budget before it ends is as
+    // unanswerable as one past the page ceiling (a typed error), where the platform would otherwise fail the read itself.
+    const meter: ByteMeter = { limit: FORK_READ_BYTES, used: 0 };
     let pages = 0;
 
     while (from !== null) {
-        if (pages >= (args.maxPages ?? FORK_END_MAX_PAGES)) {
+        if (pages >= (args.maxPages ?? FORK_END_MAX_PAGES) || meter.used >= meter.limit) {
             throw pathTooLongError();
         }
 
         pages += 1;
 
-        const { next, rows } = await readForkPathPage(context, thread, from, pageSize);
+        const { next, rows } = await readForkPathPage(context, thread, from, pageSize, meter);
 
         newestFirst.push(...rows.map((row) => toForkPathRow(row)));
         from = next;
