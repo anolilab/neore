@@ -1960,8 +1960,16 @@ describe("a fork-end page of rows near the 2 MB row maximum", () => {
             await deleteStoredLeaf(path);
 
             // About 9 steps fit one read's budget, and the path is 22 rows: a ceiling of 15 is passed only by the steps of several reads.
-            await expect(pagedSlice(15)).rejects.toThrow(TOO_LONG);
-            await expect(pagedSlice(30)).resolves.toMatchObject({ ids: expect.any(Array) });
+            // Past the ceiling across the reads: the typed error, never a result.
+            await expect(pagedSlice(15)).rejects.toMatchObject({ code: "PAYLOAD_TOO_LARGE", message: expect.stringMatching(TOO_LONG) });
+
+            // Within it, the descent still takes several reads (so 15 was passed by their steps together, not by one read), and ends at the
+            // last row left on the path: newest first, every row once.
+            const { descents, ids: sliced } = await pagedSlice(30);
+
+            expect(descents).toBeGreaterThan(1);
+            expect(sliced).toStrictEqual(path.slice(0, -2).toReversed());
+            expect(sliced).toHaveLength(22);
         }, 120_000);
 
         it("takes the typed error, not a read past the budget, where one transaction must find the leaf", async () => {
