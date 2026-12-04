@@ -7,7 +7,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 
 import type { SplitAction, SplitLayout } from "./split-layout";
-import { initialSplitLayout, parseSplitLayout, splitLayoutReducer } from "./split-layout";
+import { activeThreadIds, findTab, initialSplitLayout, openThreadIds, parseSplitLayout, splitLayoutReducer } from "./split-layout";
 
 type SplitLayoutState = {
     dispatch: (action: SplitAction) => void;
@@ -74,8 +74,13 @@ export const useSplitLayoutStore = create<SplitLayoutState>()(
             };
         },
         {
+            // Version 1 stored `panes` as bare thread ids; `parseSplitLayout` reads both shapes. Without `migrate` zustand drops a stored
+            // state whose version differs, and every saved layout would be lost.
             merge: (persisted, current) => {
                 return { ...current, layout: parseSplitLayout((persisted as { layout?: unknown } | undefined)?.layout) };
+            },
+            migrate: (persisted) => {
+                return { layout: parseSplitLayout((persisted as { layout?: unknown } | undefined)?.layout) };
             },
             name: "chat-split-layout",
             onRehydrateStorage: () => (_state, error) => {
@@ -86,7 +91,7 @@ export const useSplitLayoutStore = create<SplitLayoutState>()(
                 return { layout: state.layout };
             },
             skipHydration: true,
-            version: 1,
+            version: 2,
         },
     ),
 );
@@ -161,7 +166,9 @@ export const survivingPaneAfterDelete = async (
     }
 
     const deleted = new Set(deletedIds);
-    const candidates = useSplitLayoutStore.getState().layout.panes.filter((id) => !deleted.has(id));
+    const { layout } = useSplitLayoutStore.getState();
+    // The shown chats come first, then the tabs behind them: a survivor in a pane is the nearer fallback.
+    const candidates = [...new Set([...activeThreadIds(layout), ...openThreadIds(layout)])].filter((id) => !deleted.has(id));
     // Read in parallel: the first candidate, in pane order, that reads wins.
     const reads = await Promise.all(candidates.map((id) => readable(fetchThread, id)));
 
@@ -171,7 +178,7 @@ export const survivingPaneAfterDelete = async (
 /** Whether the address names one of these chats: a delete that has moved the route on must not move it again. */
 export const routeIsOn = (threadIds: ReadonlyArray<string>): boolean => globalThis.location.pathname.split("/").some((part) => threadIds.includes(part));
 
-/** What opening a chat as a pane did: it was already open, it opened, every pane is taken, or a later click has overtaken this one. */
+/** What opening a chat did (`"full"` only for a new pane: a tab is always added, the oldest inactive one making room): it was already open, it opened, every pane is taken, or a later click has overtaken this one. */
 export type PaneOpenResult = "focused" | "full" | "opened" | "superseded";
 
 /** Dispatches one open action once the saved layout is in. */
@@ -183,7 +190,7 @@ const openPane = async (threadId: string, type: "open" | "openBeside", after: st
         return "superseded";
     }
 
-    const wasOpen = useSplitLayoutStore.getState().layout.panes.includes(threadId);
+    const wasOpen = findTab(useSplitLayoutStore.getState().layout, threadId) !== undefined;
 
     useSplitLayoutStore.getState().dispatch(type === "open" ? { threadId, type } : { after, threadId, type });
 
@@ -191,11 +198,11 @@ const openPane = async (threadId: string, type: "open" | "openBeside", after: st
         return "focused";
     }
 
-    return useSplitLayoutStore.getState().layout.panes.includes(threadId) ? "opened" : "full";
+    return findTab(useSplitLayoutStore.getState().layout, threadId) === undefined ? "full" : "opened";
 };
 
 /**
- * Opens a chat as a new pane at the end. `"focused"` when it was already open, `"full"` when every pane is taken (nothing changes).
+ * Opens a chat as a new tab of the focused pane. `"focused"` when it was already open (anywhere: that tab is shown and its pane focused).
  * Loads the saved layout first, so a click before the split view has mounted does not lose the panes saved earlier.
  */
 export const openThreadInSplitView = (threadId: string): Promise<PaneOpenResult> => openPane(threadId, "open", undefined, () => true);
@@ -208,7 +215,7 @@ export const openThreadBesideFocusedPane = (threadId: string, afterThreadId?: st
     openPane(threadId, "openBeside", afterThreadId, isCurrent);
 
 /**
- * Shows a chat in the main view while the split view is on: focuses its pane, or puts it in place of the focused pane, as a route
+ * Shows a chat in the main view while the split view is on: focuses its tab, or adds it as a tab of the focused pane, as a route
  * change does. A route that already names the chat does not change, so the main view needs this to move focus to it.
  */
 export const showThreadInSplitView = async (threadId: string, isCurrent: () => boolean = () => true): Promise<void> => {

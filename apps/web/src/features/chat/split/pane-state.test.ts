@@ -9,7 +9,7 @@ import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 
 import { clearComposerDrafts, peekComposerDraft, peekParkedModelState, saveComposerDraft, saveParkedModelState, setSplitViewMounted } from "./composer-drafts";
 import { leaveSplitView, parkSettingsFor, restoreComposerFor, restoreLiveComposerFor, restoreTextFor, syncFocusedModel, watchPaneFocus } from "./pane-state";
-import { initialSplitLayout, splitLayoutReducer } from "./split-layout";
+import { activeThreadIds, initialSplitLayout, splitLayoutReducer } from "./split-layout";
 import { hydrateSplitLayout, survivingPaneAfterDelete, useSplitLayoutStore } from "./split-layout-store";
 
 const fetchMock = vi.hoisted(() => vi.fn());
@@ -41,15 +41,15 @@ const openPanes = (focus: string, ...ids: string[]): void => {
     let layout = initialSplitLayout();
 
     for (const threadId of ids) {
-        layout = splitLayoutReducer(layout, { threadId, type: "open" });
+        layout = splitLayoutReducer(layout, { threadId, type: "openBeside" });
     }
 
-    layout = splitLayoutReducer(layout, { index: layout.panes.indexOf(focus), type: "focus" });
+    layout = splitLayoutReducer(layout, { index: activeThreadIds(layout).indexOf(focus), type: "focus" });
     useSplitLayoutStore.setState({ layout });
 };
 
 const focus = (threadId: string): void => {
-    useSplitLayoutStore.getState().dispatch({ index: useSplitLayoutStore.getState().layout.panes.indexOf(threadId), type: "focus" });
+    useSplitLayoutStore.getState().dispatch({ index: activeThreadIds(useSplitLayoutStore.getState().layout).indexOf(threadId), type: "focus" });
 };
 
 const upload = (id: string, status: PendingAttachment["status"] = "uploading"): PendingAttachment => {
@@ -376,6 +376,26 @@ describe("comparison mode (#11)", () => {
 
         expect(useModelStore.getState().comparisonMode).toBe(false);
         expect(useModelStore.getState().selectedModelsForComparison).toEqual([]);
+    });
+});
+
+describe("switching tabs inside a pane", () => {
+    it("parks the outgoing tab's draft when the focused pane shows another tab, as a switch of pane does", () => {
+        useSplitLayoutStore.setState({ layout: { focus: 0, panes: [{ active: 0, tabs: [A, B] }], sizes: {} } });
+        useChatUIStore.getState().setComposerText("unsent in A");
+
+        useSplitLayoutStore.getState().dispatch({ pane: 0, tab: 1, type: "activateTab" });
+
+        expect(peekComposerDraft(A)?.composerText).toBe("unsent in A");
+    });
+
+    it("keeps a background tab's parked state when it is not the focused chat", () => {
+        useSplitLayoutStore.setState({ layout: { focus: 0, panes: [{ active: 0, tabs: [A, B, C] }], sizes: {} } });
+        saveComposerDraft(C, { composerText: "parked" });
+
+        useSplitLayoutStore.getState().dispatch({ pane: 0, tab: 1, type: "activateTab" });
+
+        expect(peekComposerDraft(C)?.composerText).toBe("parked");
     });
 });
 

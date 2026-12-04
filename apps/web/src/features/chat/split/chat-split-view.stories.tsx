@@ -19,6 +19,7 @@ import { lunora, lunoraError, lunoraHandlers } from "@/storybook/lunora";
 
 import ChatSplitView from "./chat-split-view";
 import { clearComposerDrafts } from "./composer-drafts";
+import { activeThreadIds, focusedThreadIdOf } from "./split-layout";
 import { useSplitLayoutStore } from "./split-layout-store";
 
 // Page data arrives after the route loads; under a loaded machine that can outlast the 1 s default of `find*`.
@@ -35,10 +36,16 @@ const isWide = (): boolean => globalThis.matchMedia(DESKTOP_QUERY).matches;
  * Seeds the saved layout the split view reads when it mounts, and starts every story with no parked drafts, an empty composer and
  * no side panel open (a document left open by one story would show in the next).
  */
-const seed = (panes: string[], focus = 0): void => {
-    const layout = { focus, panes, sizes: {} };
+const seed = (panes: (string | string[])[], focus = 0, active: number[] = []): void => {
+    const layout = {
+        focus,
+        panes: panes.map((tabs, index) => {
+            return { active: active[index] ?? 0, tabs: Array.isArray(tabs) ? tabs : [tabs] };
+        }),
+        sizes: {},
+    };
 
-    localStorage.setItem("chat-split-layout", JSON.stringify({ state: { layout }, version: 1 }));
+    localStorage.setItem("chat-split-layout", JSON.stringify({ state: { layout }, version: 2 }));
     useSplitLayoutStore.setState({ layout });
     clearComposerDrafts();
     useChatUIStore.getState().clearComposer();
@@ -142,7 +149,7 @@ const WithPanelSlot = (args: ComponentProps<typeof ChatSplitView>) => {
  * lives in `useCanvasPanel`.
  */
 const WithCanvasPanel = (args: ComponentProps<typeof ChatSplitView>) => {
-    const focusedThreadId = useSplitLayoutStore((s) => s.layout.panes[s.layout.focus]);
+    const focusedThreadId = useSplitLayoutStore((s) => focusedThreadIdOf(s.layout));
     // What the page does with a PDF thumbnail: it belongs to the pane it sits in, and that pane takes focus.
     const resolveOpenThreadId = useCallback((opener: HTMLElement | undefined): string | undefined => {
         const paneThreadId = opener?.closest<HTMLElement>("[data-pane-thread-id]")?.dataset.paneThreadId;
@@ -286,11 +293,11 @@ export const PaneReadFails: Story = {
         // Each pane reads on its own, so the second alert can arrive after the first: wait for the count, not one match.
         await waitFor(() => expect(canvas.getAllByText("Could not load this chat's details.")).toHaveLength(isWide() ? 2 : 1), PAGE_WAIT);
         await expect(await canvas.findAllByRole("textbox", { name: "Message" }, PAGE_WAIT)).toHaveLength(1);
-        await expect(useSplitLayoutStore.getState().layout.panes).toEqual([THREAD_IDS.main, THREAD_IDS.pinned]);
+        await expect(activeThreadIds(useSplitLayoutStore.getState().layout)).toEqual([THREAD_IDS.main, THREAD_IDS.pinned]);
     },
 };
 
-/** Three chats are the most there is room for: opening a fourth from the sidebar changes nothing. */
+/** Three panes are the most there is room for: a chat opened beside them as a fourth pane changes nothing. */
 export const CappedAtThreePanes: Story = {
     loaders: [async () => seed([THREAD_IDS.main, THREAD_IDS.pinned, THREAD_IDS.recent], 1)],
     play: async ({ canvas }) => {
@@ -302,15 +309,28 @@ export const CappedAtThreePanes: Story = {
             await expect(await canvas.findByRole("region", { name: "Weekly team update draft" }, PAGE_WAIT)).toBeInTheDocument();
             await expect(await canvas.findByRole("region", { name: "Fix flaky Playwright test" }, PAGE_WAIT)).toBeInTheDocument();
 
-            // What the sidebar's "Open in split view" does; the layout refuses a fourth pane.
-            useSplitLayoutStore.getState().dispatch({ threadId: THREAD_IDS.older, type: "open" });
+            // What opening a chat beside a pane does; the layout refuses a fourth pane.
+            useSplitLayoutStore.getState().dispatch({ threadId: THREAD_IDS.older, type: "openBeside" });
 
-            await expect(useSplitLayoutStore.getState().layout.panes).toEqual([THREAD_IDS.main, THREAD_IDS.pinned, THREAD_IDS.recent]);
+            await expect(activeThreadIds(useSplitLayoutStore.getState().layout)).toEqual([THREAD_IDS.main, THREAD_IDS.pinned, THREAD_IDS.recent]);
             await expect(canvas.queryByRole("region", { name: "Rust lifetimes, explained" })).not.toBeInTheDocument();
             await expect(canvas.getByRole("region", { name: "Weekly team update draft" })).toBeInTheDocument();
             await expect(canvas.getAllByRole("button", { name: "Continue in this chat" })).toHaveLength(2);
             await expect(canvas.getAllByRole("separator", { name: /^Resize chats/ })).toHaveLength(2);
         }
+    },
+};
+
+/** A pane holds several tabs but shows only the active one: the other chats are not mounted, and the pane header names the active chat. */
+export const SeveralTabsInOnePane: Story = {
+    loaders: [async () => seed([[THREAD_IDS.pinned, THREAD_IDS.main, THREAD_IDS.older]], 0, [1])],
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByRole("region", { name: "Plan the Q1 product launch" }, PAGE_WAIT)).toBeInTheDocument();
+        await expect(await canvas.findByRole("textbox", { name: "Message" }, PAGE_WAIT)).toBeInTheDocument();
+        await expect(canvas.queryByRole("region", { name: "Weekly team update draft" })).not.toBeInTheDocument();
+        await expect(canvas.queryByRole("region", { name: "Rust lifetimes, explained" })).not.toBeInTheDocument();
+        await expect(canvas.getAllByRole("region")).toHaveLength(1);
+        await expect(useSplitLayoutStore.getState().layout.panes[0]?.tabs).toHaveLength(3);
     },
 };
 

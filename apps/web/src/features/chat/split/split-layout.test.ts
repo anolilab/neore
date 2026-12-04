@@ -5,9 +5,21 @@ import type { PendingAttachment } from "@/features/chat/core/stores/chat-ui-stor
 
 import { clearComposerDrafts, saveComposerDraft, takeComposerDraftState, useParkedDraftStore } from "./composer-drafts";
 import type { SplitLayout } from "./split-layout";
-import { initialSplitLayout, MAX_PANES, MIN_PANE_PX, parseSplitLayout, splitLayoutReducer } from "./split-layout";
+import { activeThreadIds, findTab, initialSplitLayout, MAX_PANES, MAX_TABS, MIN_PANE_PX, parseSplitLayout, splitLayoutReducer } from "./split-layout";
 
+/** One pane per chat, as the old layout held them. */
 const opened = (...ids: string[]): SplitLayout => {
+    let layout = initialSplitLayout();
+
+    for (const threadId of ids) {
+        layout = splitLayoutReducer(layout, { threadId, type: "openBeside" });
+    }
+
+    return layout;
+};
+
+/** Opens each chat in the focused pane as a tab. */
+const tabbed = (...ids: string[]): SplitLayout => {
     let layout = initialSplitLayout();
 
     for (const threadId of ids) {
@@ -15,6 +27,10 @@ const opened = (...ids: string[]): SplitLayout => {
     }
 
     return layout;
+};
+
+const pane = (...tabs: string[]) => {
+    return { active: 0, tabs };
 };
 
 describe("split layout limits", () => {
@@ -25,55 +41,158 @@ describe("split layout limits", () => {
 });
 
 describe("open", () => {
-    it("adds a pane and focuses it", () => {
-        const layout = opened("a", "b");
-
-        expect(layout.panes).toEqual(["a", "b"]);
-        expect(layout.focus).toBe(1);
+    it("starts the layout with a pane holding the chat", () => {
+        expect(tabbed("a")).toEqual({ focus: 0, panes: [pane("a")], sizes: {} });
     });
 
-    it("focuses the pane of a chat that is already open instead of adding another", () => {
-        const layout = splitLayoutReducer(opened("a", "b"), { threadId: "a", type: "open" });
+    it("adds the chat as a new tab of the focused pane and shows it", () => {
+        const layout = tabbed("a", "b");
 
-        expect(layout.panes).toEqual(["a", "b"]);
+        expect(layout.panes).toEqual([{ active: 1, tabs: ["a", "b"] }]);
         expect(layout.focus).toBe(0);
     });
 
-    it("refuses a fourth pane and returns the same layout", () => {
-        const full = opened("a", "b", "c");
+    it("adds the tab to the focused pane, not another", () => {
+        const layout = splitLayoutReducer({ ...opened("a", "b"), focus: 0 }, { threadId: "c", type: "open" });
 
-        expect(splitLayoutReducer(full, { threadId: "d", type: "open" })).toBe(full);
-        expect(full.panes).toHaveLength(MAX_PANES);
+        expect(layout.panes).toEqual([{ active: 1, tabs: ["a", "c"] }, pane("b")]);
     });
 
-    it("returns the same layout when the chat is already the focused pane", () => {
+    it("focuses the tab of a chat that is already open in another pane, switching that pane's active tab", () => {
+        const layout = splitLayoutReducer({ focus: 1, panes: [{ active: 0, tabs: ["a", "b"] }, pane("c")], sizes: {} }, { threadId: "b", type: "open" });
+
+        expect(layout.panes[0]).toEqual({ active: 1, tabs: ["a", "b"] });
+        expect(layout.focus).toBe(0);
+        expect(findTab(layout, "b")).toEqual({ pane: 0, tab: 1 });
+    });
+
+    it("never adds a chat twice", () => {
+        const layout = splitLayoutReducer(tabbed("a", "b"), { threadId: "a", type: "open" });
+
+        expect(layout.panes).toEqual([{ active: 0, tabs: ["a", "b"] }]);
+    });
+
+    it("returns the same layout when the chat is already the focused pane's active tab", () => {
         const layout = opened("a", "b");
 
         expect(splitLayoutReducer(layout, { threadId: "b", type: "open" })).toBe(layout);
+    });
+
+    it("moves the pane's width to the chat that becomes its active tab", () => {
+        const sized = splitLayoutReducer(opened("a", "b"), { sizes: { a: 40, b: 60 }, type: "resize" });
+        const layout = splitLayoutReducer(sized, { threadId: "c", type: "open" });
+
+        expect(layout.sizes).toEqual({ a: 40, c: 60 });
+    });
+
+    it("drops the oldest inactive tab when the pane is at the cap, and shows the new one", () => {
+        const ids = Array.from({ length: MAX_TABS }, (_, i) => `t${i}`);
+        // t0 is the oldest but active: the oldest inactive tab is t1.
+        const full: SplitLayout = { focus: 0, panes: [{ active: 0, tabs: ids }], sizes: {} };
+        const layout = splitLayoutReducer(full, { threadId: "new", type: "open" });
+
+        expect(layout.panes[0]?.tabs).toHaveLength(MAX_TABS);
+        expect(layout.panes[0]?.tabs).toEqual([...ids.filter((id) => id !== "t1"), "new"]);
+        expect(activeThreadIds(layout)).toEqual(["new"]);
+    });
+
+    it("keeps pane count and tab limits over any run of opens", () => {
+        let layout = opened("p1", "p2", "p3");
+
+        for (let i = 0; i < 40; i += 1) {
+            layout = splitLayoutReducer(layout, { threadId: `x${i}`, type: "open" });
+            layout = splitLayoutReducer(layout, { index: i % 3, type: "focus" });
+        }
+
+        const all = layout.panes.flatMap((p) => p.tabs);
+
+        expect(layout.panes).toHaveLength(MAX_PANES);
+        expect(new Set(all).size).toBe(all.length);
+
+        for (const p of layout.panes) {
+            expect(p.tabs.length).toBeLessThanOrEqual(MAX_TABS);
+            expect(p.active).toBeLessThan(p.tabs.length);
+        }
     });
 });
 
 describe("show", () => {
     it("starts the layout with the chat when there are no panes", () => {
-        expect(splitLayoutReducer(initialSplitLayout(), { threadId: "a", type: "show" })).toEqual({ focus: 0, panes: ["a"], sizes: {} });
+        expect(splitLayoutReducer(initialSplitLayout(), { threadId: "a", type: "show" })).toEqual({ focus: 0, panes: [pane("a")], sizes: {} });
     });
 
     it("focuses an open chat", () => {
         expect(splitLayoutReducer(opened("a", "b"), { threadId: "a", type: "show" }).focus).toBe(0);
     });
 
-    it("replaces the focused pane with a chat that is not open, even when every pane is taken", () => {
+    it("adds a chat that is not open as a tab of the focused pane, even when every pane is taken", () => {
         const layout = splitLayoutReducer({ ...opened("a", "b", "c"), focus: 1 }, { threadId: "d", type: "show" });
 
-        expect(layout.panes).toEqual(["a", "d", "c"]);
+        expect(layout.panes).toEqual([pane("a"), { active: 1, tabs: ["b", "d"] }, pane("c")]);
         expect(layout.focus).toBe(1);
     });
+});
 
-    it("hands the replaced pane's width to the chat that takes its place", () => {
-        const sized = splitLayoutReducer(opened("a", "b"), { sizes: { a: 40, b: 60 }, type: "resize" });
-        const layout = splitLayoutReducer(sized, { threadId: "c", type: "show" });
+describe("activateTab", () => {
+    it("shows the tab and focuses its pane", () => {
+        const layout = splitLayoutReducer(
+            { focus: 1, panes: [{ active: 0, tabs: ["a", "b"] }, pane("c")], sizes: {} },
+            { pane: 0, tab: 1, type: "activateTab" },
+        );
 
-        expect(layout.sizes).toEqual({ a: 40, c: 60 });
+        expect(layout.panes[0]).toEqual({ active: 1, tabs: ["a", "b"] });
+        expect(layout.focus).toBe(0);
+    });
+
+    it("ignores a pane or tab that does not exist", () => {
+        const layout = tabbed("a", "b");
+
+        expect(splitLayoutReducer(layout, { pane: 3, tab: 0, type: "activateTab" })).toBe(layout);
+        expect(splitLayoutReducer(layout, { pane: 0, tab: 2, type: "activateTab" })).toBe(layout);
+        expect(splitLayoutReducer(layout, { pane: 0, tab: -1, type: "activateTab" })).toBe(layout);
+    });
+});
+
+describe("closeTab", () => {
+    const three: SplitLayout = { focus: 0, panes: [{ active: 1, tabs: ["a", "b", "c"] }, pane("d")], sizes: { b: 60, d: 40 } };
+
+    it("closes the active tab and shows its neighbour, moving the pane's width with it", () => {
+        const layout = splitLayoutReducer(three, { pane: 0, tab: 1, type: "closeTab" });
+
+        expect(layout.panes[0]).toEqual({ active: 1, tabs: ["a", "c"] });
+        expect(layout.sizes).toEqual({ c: 60, d: 40 });
+    });
+
+    it("keeps the active chat when a tab before it closes", () => {
+        const layout = splitLayoutReducer(three, { pane: 0, tab: 0, type: "closeTab" });
+
+        expect(layout.panes[0]).toEqual({ active: 0, tabs: ["b", "c"] });
+    });
+
+    it("keeps the active chat when a tab after it closes", () => {
+        const layout = splitLayoutReducer(three, { pane: 0, tab: 2, type: "closeTab" });
+
+        expect(layout.panes[0]).toEqual({ active: 1, tabs: ["a", "b"] });
+        expect(layout.sizes).toBe(three.sizes);
+    });
+
+    it("closes the pane when its last tab closes", () => {
+        const layout = splitLayoutReducer(three, { pane: 1, tab: 0, type: "closeTab" });
+
+        expect(layout.panes).toEqual([three.panes[0]]);
+        expect(layout.sizes).toEqual({ b: 60 });
+    });
+
+    it("keeps the last pane when its last tab closes", () => {
+        const single = tabbed("a");
+
+        expect(splitLayoutReducer(single, { pane: 0, tab: 0, type: "closeTab" })).toBe(single);
+    });
+
+    it("leaves focus on the same pane when a tab of another pane closes", () => {
+        const layout = splitLayoutReducer({ ...three, focus: 1 }, { pane: 0, tab: 0, type: "closeTab" });
+
+        expect(layout.focus).toBe(1);
     });
 });
 
@@ -100,28 +219,28 @@ describe("close", () => {
     it("removes the pane and keeps focus on the same chat when a pane before it closes", () => {
         const layout = splitLayoutReducer(opened("a", "b"), { index: 0, type: "close" });
 
-        expect(layout.panes).toEqual(["b"]);
-        expect(layout.panes[layout.focus]).toBe("b");
+        expect(activeThreadIds(layout)).toEqual(["b"]);
+        expect(activeThreadIds(layout)[layout.focus]).toBe("b");
     });
 
     it("moves focus to the neighbour when the focused pane closes", () => {
         const layout = splitLayoutReducer({ ...opened("a", "b"), focus: 1 }, { index: 1, type: "close" });
 
-        expect(layout.panes).toEqual(["a"]);
-        expect(layout.panes[layout.focus]).toBe("a");
+        expect(activeThreadIds(layout)).toEqual(["a"]);
+        expect(activeThreadIds(layout)[layout.focus]).toBe("a");
     });
 
     it("focuses the new last pane when the last focused pane closes", () => {
         const layout = splitLayoutReducer(opened("a", "b"), { index: 1, type: "close" });
 
-        expect(layout.panes).toEqual(["a"]);
+        expect(activeThreadIds(layout)).toEqual(["a"]);
         expect(layout.focus).toBe(0);
     });
 
     it("keeps the focused chat when another pane closes", () => {
         const layout = splitLayoutReducer({ ...opened("a", "b"), focus: 0 }, { index: 1, type: "close" });
 
-        expect(layout.panes[layout.focus]).toBe("a");
+        expect(activeThreadIds(layout)[layout.focus]).toBe("a");
     });
 
     it("never closes the last pane", () => {
@@ -167,21 +286,51 @@ describe("prune", () => {
     it("drops panes that are not valid and keeps focus on the same chat", () => {
         const layout = splitLayoutReducer({ ...opened("a", "b"), focus: 1 }, { isValid: (id) => id !== "a", type: "prune" });
 
-        expect(layout.panes).toEqual(["b"]);
-        expect(layout.panes[layout.focus]).toBe("b");
+        expect(activeThreadIds(layout)).toEqual(["b"]);
+        expect(activeThreadIds(layout)[layout.focus]).toBe("b");
     });
 
     it("moves focus to the first pane when the focused chat is dropped", () => {
         const layout = splitLayoutReducer({ ...opened("a", "b"), focus: 1 }, { isValid: (id) => id !== "b", type: "prune" });
 
-        expect(layout.panes).toEqual(["a"]);
+        expect(activeThreadIds(layout)).toEqual(["a"]);
         expect(layout.focus).toBe(0);
     });
 
-    it("returns the same layout when every pane is valid", () => {
+    it("returns the same layout when every tab is valid", () => {
         const layout = opened("a", "b");
 
         expect(splitLayoutReducer(layout, { isValid: () => true, type: "prune" })).toBe(layout);
+    });
+
+    it("removes a deleted chat from a tab list, keeping the pane and the active chat", () => {
+        const layout = splitLayoutReducer(
+            { focus: 0, panes: [{ active: 2, tabs: ["a", "b", "c"] }], sizes: { c: 100 } },
+            { isValid: (id) => id !== "a", type: "prune" },
+        );
+
+        expect(layout.panes).toEqual([{ active: 1, tabs: ["b", "c"] }]);
+        expect(layout.sizes).toEqual({ c: 100 });
+    });
+
+    it("shows a neighbour when the active tab is deleted, and hands it the pane's width", () => {
+        const layout = splitLayoutReducer(
+            { focus: 0, panes: [{ active: 1, tabs: ["a", "b", "c"] }], sizes: { b: 100 } },
+            { isValid: (id) => id !== "b", type: "prune" },
+        );
+
+        expect(layout.panes).toEqual([{ active: 1, tabs: ["a", "c"] }]);
+        expect(layout.sizes).toEqual({ c: 100 });
+    });
+
+    it("closes a pane whose tabs are all deleted, keeping focus on its surviving pane", () => {
+        const layout = splitLayoutReducer(
+            { focus: 1, panes: [{ active: 0, tabs: ["a", "b"] }, pane("c")], sizes: {} },
+            { isValid: (id) => id === "c", type: "prune" },
+        );
+
+        expect(layout.panes).toEqual([pane("c")]);
+        expect(layout.focus).toBe(0);
     });
 });
 
@@ -190,14 +339,69 @@ describe("parseSplitLayout", () => {
         expect(parseSplitLayout(null)).toEqual(initialSplitLayout());
         expect(parseSplitLayout("x")).toEqual(initialSplitLayout());
         expect(parseSplitLayout({ panes: "a" })).toEqual(initialSplitLayout());
+        expect(parseSplitLayout({ panes: [{ tabs: "a" }, { tabs: [7, null] }, 3, null, ["a"]] })).toEqual(initialSplitLayout());
     });
 
-    it("keeps at most three unique, well-formed ids and a focus that points at one of them", () => {
+    it("migrates the old shape: each id becomes a pane with one tab", () => {
+        const layout = parseSplitLayout({ focus: 1, panes: ["a", "b"], sizes: { a: 30, b: 70 } });
+
+        expect(layout).toEqual({ focus: 1, panes: [pane("a"), pane("b")], sizes: { a: 30, b: 70 } });
+    });
+
+    it("keeps at most three panes of unique, well-formed ids and a focus that points at one of them", () => {
         const layout = parseSplitLayout({ focus: 9, panes: ["a", "a", "b", 7, "c", "d", "bad id"], sizes: { a: 50, b: -1 } });
 
-        expect(layout.panes).toEqual(["a", "b", "c"]);
+        expect(layout.panes).toEqual([pane("a"), pane("b"), pane("c")]);
         expect(layout.focus).toBe(0);
         expect(layout.sizes).toEqual({ a: 50 });
+    });
+
+    it("reads the current shape", () => {
+        const stored = { focus: 1, panes: [{ active: 1, tabs: ["a", "b"] }, pane("c")], sizes: { b: 40, c: 60 } };
+
+        expect(parseSplitLayout(stored)).toEqual(stored);
+    });
+
+    it("reads a mix of both shapes, element by element", () => {
+        expect(parseSplitLayout({ panes: ["a", { active: 0, tabs: ["b", "c"] }] }).panes).toEqual([pane("a"), pane("b", "c")]);
+    });
+
+    it("drops an id that an earlier pane or tab already holds, across all tabs", () => {
+        const layout = parseSplitLayout({ panes: [{ active: 0, tabs: ["a", "b", "a"] }, { active: 0, tabs: ["b", "c"] }, "a"] });
+
+        expect(layout.panes).toEqual([pane("a", "b"), pane("c")]);
+    });
+
+    it("keeps the focus on the same pane when a pane before it is dropped", () => {
+        const layout = parseSplitLayout({ focus: 2, panes: [{ tabs: [] }, pane("a"), pane("b")] });
+
+        expect(layout.panes).toEqual([pane("a"), pane("b")]);
+        expect(layout.focus).toBe(1);
+    });
+
+    it("caps the tabs of a pane and falls back to the first tab when the active one is cut", () => {
+        const ids = Array.from({ length: MAX_TABS + 4 }, (_, i) => `t${i}`);
+        const layout = parseSplitLayout({ panes: [{ active: MAX_TABS + 2, tabs: ids }] });
+
+        expect(layout.panes[0]?.tabs).toEqual(ids.slice(0, MAX_TABS));
+        expect(layout.panes[0]?.active).toBe(0);
+    });
+
+    it("follows the active chat by identity when invalid ids are dropped before it", () => {
+        const layout = parseSplitLayout({ panes: [{ active: 2, tabs: ["bad id", "a", "b"] }] });
+
+        expect(layout.panes).toEqual([{ active: 1, tabs: ["a", "b"] }]);
+    });
+
+    it("falls back to the first tab for an active index that points at nothing", () => {
+        expect(parseSplitLayout({ panes: [{ active: 9, tabs: ["a", "b"] }] }).panes[0]?.active).toBe(0);
+        expect(parseSplitLayout({ panes: [{ active: "1", tabs: ["a", "b"] }] }).panes[0]?.active).toBe(0);
+    });
+
+    it("keeps only the width of each pane's active chat", () => {
+        const layout = parseSplitLayout({ panes: [{ active: 1, tabs: ["a", "b"] }], sizes: { a: 30, b: 70 } });
+
+        expect(layout.sizes).toEqual({ b: 70 });
     });
 });
 
@@ -274,9 +478,9 @@ describe("composer drafts", () => {
 
 describe("opening a pane keeps the widths already chosen (#6)", () => {
     it("rebalances the open panes' widths to make room, keeping their proportions", () => {
-        const layout: SplitLayout = { focus: 1, panes: ["a", "b"], sizes: { a: 60, b: 40 } };
+        const layout: SplitLayout = { focus: 1, panes: [pane("a"), pane("b")], sizes: { a: 60, b: 40 } };
 
-        const next = splitLayoutReducer(layout, { threadId: "c", type: "open" });
+        const next = splitLayoutReducer(layout, { threadId: "c", type: "openBeside" });
 
         expect(next.sizes.a).toBeCloseTo(40);
         expect(next.sizes.b).toBeCloseTo(26.67, 1);
@@ -285,9 +489,9 @@ describe("opening a pane keeps the widths already chosen (#6)", () => {
     });
 
     it("sets no widths when an open pane has none, so the panes share the space", () => {
-        const layout: SplitLayout = { focus: 0, panes: ["a", "b"], sizes: { a: 60 } };
+        const layout: SplitLayout = { focus: 0, panes: [pane("a"), pane("b")], sizes: { a: 60 } };
 
-        expect(splitLayoutReducer(layout, { threadId: "c", type: "open" }).sizes).toEqual({});
+        expect(splitLayoutReducer(layout, { threadId: "c", type: "openBeside" }).sizes).toEqual({});
     });
 });
 
@@ -295,31 +499,31 @@ describe("openBeside", () => {
     it("adds the chat as the pane right after the focused one, and focuses it", () => {
         const layout = splitLayoutReducer({ ...opened("a", "b"), focus: 0 }, { threadId: "c", type: "openBeside" });
 
-        expect(layout.panes).toEqual(["a", "c", "b"]);
+        expect(activeThreadIds(layout)).toEqual(["a", "c", "b"]);
         expect(layout.focus).toBe(1);
     });
 
     it("starts the layout with the chat when there are no panes", () => {
-        expect(splitLayoutReducer(initialSplitLayout(), { threadId: "a", type: "openBeside" })).toEqual({ focus: 0, panes: ["a"], sizes: {} });
+        expect(splitLayoutReducer(initialSplitLayout(), { threadId: "a", type: "openBeside" })).toEqual({ focus: 0, panes: [pane("a")], sizes: {} });
     });
 
     it("places the chat beside the pane it was opened from, even when another pane is focused", () => {
         const layout = splitLayoutReducer({ ...opened("a", "b"), focus: 1 }, { after: "a", threadId: "c", type: "openBeside" });
 
-        expect(layout.panes).toEqual(["a", "c", "b"]);
+        expect(activeThreadIds(layout)).toEqual(["a", "c", "b"]);
         expect(layout.focus).toBe(1);
     });
 
     it("falls back to the focused pane when the pane it was opened from is not open", () => {
         const layout = splitLayoutReducer({ ...opened("a", "b"), focus: 0 }, { after: "z", threadId: "c", type: "openBeside" });
 
-        expect(layout.panes).toEqual(["a", "c", "b"]);
+        expect(activeThreadIds(layout)).toEqual(["a", "c", "b"]);
     });
 
     it("only focuses a chat that is already open, without moving it", () => {
         const layout = splitLayoutReducer(opened("a", "b"), { threadId: "b", type: "openBeside" });
 
-        expect(layout.panes).toEqual(["a", "b"]);
+        expect(activeThreadIds(layout)).toEqual(["a", "b"]);
         expect(layout.focus).toBe(1);
     });
 
@@ -327,5 +531,11 @@ describe("openBeside", () => {
         const full = opened("a", "b", "c");
 
         expect(splitLayoutReducer(full, { threadId: "d", type: "openBeside" })).toBe(full);
+    });
+
+    it("creates a pane with one tab, and focuses a chat that is a background tab instead of adding it", () => {
+        const layout = splitLayoutReducer({ focus: 0, panes: [{ active: 0, tabs: ["a", "b"] }], sizes: {} }, { threadId: "b", type: "openBeside" });
+
+        expect(layout.panes).toEqual([{ active: 1, tabs: ["a", "b"] }]);
     });
 });

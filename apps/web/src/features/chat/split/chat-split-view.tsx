@@ -23,7 +23,7 @@ import { useIsDesktop } from "./desktop-layout";
 import { COMPOSER_INPUT, focusComposerWhenMounted, useComposerFocusRequest } from "./focus-composer";
 import { leaveSplitView, restoreLiveComposerFor, syncFocusedModel, watchPaneFocus } from "./pane-state";
 import { useFocusFollowsPaneSwitch } from "./pane-switch-focus";
-import { MIN_PANE_PX } from "./split-layout";
+import { activeThreadIds, findTab, focusedThreadIdOf, MIN_PANE_PX, openThreadIds } from "./split-layout";
 import { readSavedLayoutOrEmpty, useSplitLayoutStore } from "./split-layout-store";
 import { useChatHasDraft } from "./use-chat-has-draft";
 
@@ -358,7 +358,8 @@ const ChatSplitView: FC<ChatSplitViewProps> = ({ headerSlot = null, initialMessa
         }
     }, [dispatch, ready, routeThreadId]);
 
-    const focusedThreadId = layout.panes[layout.focus];
+    const focusedThreadId = focusedThreadIdOf(layout);
+    const shownIds = activeThreadIds(layout);
 
     // The old pane's header and composer go away with the switch; focus they held follows to the new pane.
     useFocusFollowsPaneSwitch(containerRef, focusedThreadId);
@@ -383,7 +384,7 @@ const ChatSplitView: FC<ChatSplitViewProps> = ({ headerSlot = null, initialMessa
     useEffect(() => {
         const closed = closedPaneRef.current;
 
-        if (!closed || layout.panes.includes(closed.threadId)) {
+        if (!closed || openThreadIds(layout).includes(closed.threadId)) {
             return undefined;
         }
 
@@ -391,7 +392,7 @@ const ChatSplitView: FC<ChatSplitViewProps> = ({ headerSlot = null, initialMessa
 
         // The pane that took the closed one's place, or the one before it, is its neighbour; otherwise the first.
         const isNeighbour = layout.focus === closed.index || layout.focus === closed.index - 1;
-        const target = isNeighbour ? layout.panes[layout.focus] : layout.panes[0];
+        const target = isNeighbour ? focusedThreadIdOf(layout) : activeThreadIds(layout)[0];
         const frame = requestAnimationFrame(() => {
             const panes = containerRef.current?.querySelectorAll<HTMLElement>("[data-pane-thread-id]") ?? [];
             const pane = [...panes].find((node) => node.dataset.paneThreadId === target) ?? panes[0];
@@ -400,17 +401,17 @@ const ChatSplitView: FC<ChatSplitViewProps> = ({ headerSlot = null, initialMessa
         });
 
         return () => cancelAnimationFrame(frame);
-    }, [layout.focus, layout.panes]);
+    }, [layout]);
 
     if (!ready || layout.panes.length === 0) {
         return <div className="h-full" />;
     }
 
     const closeThread = (threadId: string) => {
-        const index = useSplitLayoutStore.getState().layout.panes.indexOf(threadId);
+        const place = findTab(useSplitLayoutStore.getState().layout, threadId);
 
-        if (index !== -1) {
-            dispatch({ index, type: "close" });
+        if (place !== undefined) {
+            dispatch({ pane: place.pane, tab: place.tab, type: "closeTab" });
         }
     };
     const renderPane = (threadId: string, index: number) => (
@@ -429,14 +430,14 @@ const ChatSplitView: FC<ChatSplitViewProps> = ({ headerSlot = null, initialMessa
             }}
             onFocus={() => dispatch({ index, type: "focus" })}
             onMissing={() => closeThread(threadId)}
-            paneIds={layout.panes}
+            paneIds={shownIds}
             sidebarSlot={sidebarSlot}
             threadId={threadId}
         />
     );
 
     if (!isDesktop) {
-        const focusedPane = layout.panes[layout.focus] as string;
+        const focusedPane = focusedThreadId as string;
 
         return (
             <div className="h-full min-h-0 p-2 pt-0" data-split-view="" ref={containerRef}>
@@ -445,7 +446,7 @@ const ChatSplitView: FC<ChatSplitViewProps> = ({ headerSlot = null, initialMessa
         );
     }
 
-    const hasSizes = layout.panes.every((id) => layout.sizes[id] !== undefined);
+    const hasSizes = shownIds.every((id) => layout.sizes[id] !== undefined);
     const minWidth = layout.panes.length * MIN_PANE_PX + (layout.panes.length - 1) * GAP_PX;
 
     return (
@@ -456,7 +457,7 @@ const ChatSplitView: FC<ChatSplitViewProps> = ({ headerSlot = null, initialMessa
                 onLayoutChanged={(sizes) => dispatch({ sizes, type: "resize" })}
                 style={{ minWidth }}
             >
-                {layout.panes.map((threadId, index) => {
+                {shownIds.map((threadId, index) => {
                     // The divider before this pane sits between the chats at positions `index` and `next` (1-based).
                     const next = index + 1;
 

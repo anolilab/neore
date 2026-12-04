@@ -17,7 +17,7 @@ const openThreePanes = (): void => {
     let layout = initialSplitLayout();
 
     for (const threadId of threads) {
-        layout = splitLayoutReducer(layout, { threadId, type: "open" });
+        layout = splitLayoutReducer(layout, { threadId, type: "openBeside" });
     }
 
     useSplitLayoutStore.setState({ layout });

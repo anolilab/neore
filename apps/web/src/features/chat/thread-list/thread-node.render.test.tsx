@@ -600,7 +600,15 @@ describe("ThreadNode", () => {
             useUIStateStore.setState((state) => {
                 return { preferences: { ...state.preferences, splitViewEnabled: enabled } };
             });
-            useSplitLayoutStore.setState({ layout: { focus, panes, sizes: {} } });
+            useSplitLayoutStore.setState({
+                layout: {
+                    focus,
+                    panes: panes.map((id) => {
+                        return { active: 0, tabs: [id] };
+                    }),
+                    sizes: {},
+                },
+            });
         };
 
         afterEach(() => {

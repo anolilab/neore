@@ -1,6 +1,7 @@
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 
 import { useParkedDraftStore, useSplitViewMountedStore } from "./composer-drafts";
+import { focusedThreadIdOf } from "./split-layout";
 import { useSplitLayoutStore } from "./split-layout-store";
 
 /**
@@ -10,7 +11,7 @@ import { useSplitLayoutStore } from "./split-layout-store";
 export const useChatHasDraft = (threadId: string): boolean => {
     const isParked = useParkedDraftStore((state) => state.threadIds.has(threadId));
     const isMounted = useSplitViewMountedStore((state) => state.mounted);
-    const isFocusedPane = useSplitLayoutStore((state) => state.layout.panes[state.layout.focus] === threadId);
+    const isFocusedPane = useSplitLayoutStore((state) => focusedThreadIdOf(state.layout) === threadId);
     const isFocused = isMounted && isFocusedPane;
     const hasLiveDraft = useChatUIStore(
         (state) => isFocused && (state.composerText !== "" || state.composerAttachments.length > 0 || state.attachedReferences.length > 0),
