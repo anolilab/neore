@@ -333,6 +333,17 @@ describe("the continuation of a run that listed the owner's learned procedures",
         await expect(offered()).resolves.toMatchObject({ listed: [{ _id: id, title: "Release the app" }], scopes: userScope });
     });
 
+    it("offers it to a run started with an API key, asking for each call", async () => {
+        await seed();
+
+        await approve(await pause("outside_agent", { procedureScopes: userScope, toolNames: withProcedure }));
+
+        const { tools } = rebuilt.results[0]!;
+
+        expect(Object.keys(tools)).toContain("procedure_read");
+        expect(tools.procedure_read!.needsApproval).toBe(true);
+    });
+
     it("keeps the tool over an empty list when the owner turned the opt-in off during the pause", async () => {
         await seed({ learnedSkillsEnabled: false, memoryEnabled: true });
 

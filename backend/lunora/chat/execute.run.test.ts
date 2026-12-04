@@ -524,7 +524,7 @@ describe("runStreamingAgent: the owner's learned procedures", () => {
         } as never);
     };
 
-    it("asks for them, which only this run does", async () => {
+    it("asks for them in the interactive run", async () => {
         toolsState.allowTools = true;
 
         await run();

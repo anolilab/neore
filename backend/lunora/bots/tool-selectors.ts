@@ -11,7 +11,7 @@
 /**
  * Built-in tools that are not in the tool list because a run offers them only when it lists something (a project's rule files, the
  * owner's learned procedures): a selection may still name one to exclude it. The names equal `INSTRUCTION_READ_TOOL` and
- * `PROCEDURE_READ_TOOL` (`bots/tool-selectors.test.ts` pins that).
+ * `PROCEDURE_READ_TOOL` (`bots/functions.tool-selection.test.ts` pins that).
  */
 export const CONTEXT_TOOL_NAMES: ReadonlyArray<string> = ["instruction_read", "procedure_read"];
 

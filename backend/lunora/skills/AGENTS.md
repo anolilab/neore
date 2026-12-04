@@ -40,7 +40,8 @@
   (asked for this purpose, memoised with memory's). A group turn, a headless or trigger run, a sub-agent's run and a recovered
   reply list none. The block is in the prompt only while the run's tools hold `procedure_read` (a candidate like `instruction_read`,
   kept by a bot's `allow` list, removed by an `exclude`); a listed procedure taints the run (`untrustedContext`, the `learned-procedures`
-  system-context kind) even when the tool is later removed. A pause records `procedureScopes`; its continuation lists anew there.
+  system-context kind) even when the tool is later removed. A pause records `procedureScopes`; its continuation lists anew there. An opt-in turned off mid-run or during a pause stops
+  `procedure_read` (`off`) but leaves the listed titles in that run's prompt, as memory's block stays.
 - Opt-in: `userSettings.learnedSkillsEnabled`, absent = off, and memory must be on too. Turning it off stops capture
   and keeps the rows. They are erased with the account (`gdpr.ts`) and exported (`collectLearnedSkillsForExport`).
 - **A bot's skill set** (`bots/skill-selection.ts`) is applied by `resolveSkillsForRun`; the rules are in
