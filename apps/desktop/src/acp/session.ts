@@ -92,6 +92,8 @@ export type SendResult = { position: number; status: "queued" } | { status: "sta
 interface QueuedPrompt {
     /** Judges the prompt again right before it runs, once it has waited its turn; throws to refuse it ({@link AgentSession.send}). */
     beforeRun?: () => Promise<void>;
+    /** Called when the queue is dropped (a Stop, or the session failing) while the prompt still waits in it: it never ran, and was not judged. */
+    onDropped?: () => void;
     /** Told which turn the prompt became once it runs, or `undefined` when it was dropped from the queue without running ({@link AgentSession.send}). */
     onTurn?: (turnId: string | undefined) => void;
     prompt: string;
@@ -554,8 +556,15 @@ export class AgentSession {
      * most, and never when `send` throws.
      * `beforeRun` is only for a prompt that has to wait (queued): it is awaited when the prompt's turn comes, and the prompt does not run if it
      * throws (it is logged and `onTurn` hears `undefined`) or if the queue was dropped meanwhile. The session stays busy while it is awaited.
+     * `onDropped` is called instead when the queue is dropped while the prompt still waits in it (a Stop): `beforeRun` never ran for it.
      */
-    public send(prompt: string, turnId?: string, onTurn?: (turnId: string | undefined) => void, beforeRun?: () => Promise<void>): SendResult {
+    public send(
+        prompt: string,
+        turnId?: string,
+        onTurn?: (turnId: string | undefined) => void,
+        beforeRun?: () => Promise<void>,
+        onDropped?: () => void,
+    ): SendResult {
         if (this.status === "ended") {
             throw new Error("this session has ended");
         }
@@ -578,7 +587,7 @@ export class AgentSession {
 
         // Right after a cancelled turn the agent may still flush that turn's output: a prompt waits out the pause.
         if (this.status === "busy" || Date.now() < this.settleUntil) {
-            this.queue.push({ beforeRun, onTurn, prompt, turnId });
+            this.queue.push({ beforeRun, onDropped, onTurn, prompt, turnId });
 
             // Busy is set before the window is told, so a sleep lock that reads the status sees the queued turn at once.
             if (this.status !== "busy") {
@@ -977,6 +986,7 @@ export class AgentSession {
         this.queueDrops += 1;
 
         for (const entry of dropped) {
+            entry.onDropped?.();
             this.dropEntry(entry, reason, error);
         }
     }

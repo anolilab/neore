@@ -998,7 +998,14 @@ export class AcpManager {
                 }
             };
 
-            sent = { recorded: recording.recorded, result: this.require(sessionId).send(text, undefined, recording.onTurn, recheck) };
+            // A Stop drops a prompt that still waits in the queue without judging it: its text goes back to the window the same way.
+            const dropped = (): void => {
+                if (typeof prompt === "string") {
+                    this.keepRefused(sessionId, prompt);
+                }
+            };
+
+            sent = { recorded: recording.recorded, result: this.require(sessionId).send(text, undefined, recording.onTurn, recheck, dropped) };
 
             return sent;
         } finally {
