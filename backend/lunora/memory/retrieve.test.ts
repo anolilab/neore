@@ -13,7 +13,7 @@ import schema from "../schema";
 import { ACTIVE_READ_MAX_ROWS } from "./functions";
 import { retrieveRelevantMemories } from "./retrieve";
 import { CANDIDATE_WINDOW_SIZE, SEARCH_MAX_RESULTS, VECTOR_FETCH_K, VECTOR_TOP_K } from "./retrieve-ranking";
-import { SCOPE_CLAIM } from "./vector-scope";
+import { SCOPE_CLAIM, SCOPE_FILTER_SETTLE_MS } from "./vector-scope";
 
 const { embeddingModelAllowed, embedMany, gateway, registry, searchVectors } = vi.hoisted(() => {
     return { embeddingModelAllowed: vi.fn(), embedMany: vi.fn(), gateway: vi.fn(), registry: new Map<string, unknown>(), searchVectors: vi.fn() };
@@ -537,14 +537,17 @@ describe("reranker", () => {
     });
 });
 
-/** Marks the shard's scope-key walk done, as `vector-scope.ts` does when it finishes (`isMemoryVectorScopeDone`). */
-const markScopeWalkDone = async (): Promise<void> => {
+/**
+ * Marks the shard's scope-key walk done, as `vector-scope.ts` does when it finishes (`done:<ms>`), by default long enough ago
+ * that the filter has settled in. `legacy` writes the plain `done` an earlier deploy left, whose time is the claim's start.
+ */
+const markScopeWalkDone = async ({ finishedAgoMs = SCOPE_FILTER_SETTLE_MS + 1, legacy = false } = {}): Promise<void> => {
     await harness.run(async (ctx: any) => {
         await ctx.db.insert("idempotencyClaims", {
-            claimedAt: Date.now(),
+            claimedAt: Date.now() - finishedAgoMs,
             expiresAt: Date.now() + 86_400_000,
             key: USER,
-            result: "done",
+            result: legacy ? "done" : `done:${String(Date.now() - finishedAgoMs)}`,
             scope: SCOPE_CLAIM,
             userId: USER,
         });
@@ -584,7 +587,44 @@ describe("scope filter in the index", () => {
         expect(lastMetadataFilter()).toBeUndefined();
     });
 
-    it("still drops a hit of another scope that a filtered query returns (the second guard)", async () => {
+    it("sends no filter until the walk has settled for SCOPE_FILTER_SETTLE_MS, and filters from then on", async () => {
+        await seed([{ embeddingId: "emb-trip", memory: "went to the coast in May", type: "activity" }]);
+        await markScopeWalkDone({ finishedAgoMs: SCOPE_FILTER_SETTLE_MS - 60_000 });
+        hits(["emb-trip", 0.9]);
+
+        expect(await retrieve()).toEqual(["went to the coast in May"]);
+        expect(lastMetadataFilter()).toBeUndefined();
+
+        await harness.run(async (ctx: any) => {
+            const claim = await ctx.db.query("idempotencyClaims").first();
+
+            await ctx.db.patch("idempotencyClaims", claim._id, { result: `done:${String(Date.now() - SCOPE_FILTER_SETTLE_MS)}` });
+        });
+
+        expect(await retrieve()).toEqual(["went to the coast in May"]);
+        expect(lastMetadataFilter()).toEqual({ memory_scope: { $in: ["u"] } });
+    });
+
+    it("reads a plain done from when its walk began", async () => {
+        await seed([{ embeddingId: "emb-trip", memory: "went to the coast in May", type: "activity" }]);
+        await markScopeWalkDone({ finishedAgoMs: 60_000, legacy: true });
+        hits(["emb-trip", 0.9]);
+
+        await retrieve();
+
+        expect(lastMetadataFilter()).toBeUndefined();
+
+        await harness.run(async (ctx: any) => {
+            const claim = await ctx.db.query("idempotencyClaims").first();
+
+            await ctx.db.patch("idempotencyClaims", claim._id, { claimedAt: Date.now() - SCOPE_FILTER_SETTLE_MS - 1 });
+        });
+        await retrieve();
+
+        expect(lastMetadataFilter()).toEqual({ memory_scope: { $in: ["u"] } });
+    });
+
+    it("still drops a hit of another scope that a filtered query returns", async () => {
         await seed([{ botId: "bot-b", embeddingId: "emb-b", memory: "bot b fact" }]);
         await markScopeWalkDone();
         hits(["emb-b", 0.95]);
@@ -592,7 +632,7 @@ describe("scope filter in the index", () => {
         expect(await retrieve()).toEqual([]);
     });
 
-    it("sends no filter and logs nothing of it when memory is off", async () => {
+    it("searches no vectors when memory is off, though the walk is done", async () => {
         await harness.run(async (ctx: any) => {
             const settings = await ctx.db.query("userSettings").first();
 
@@ -662,6 +702,30 @@ describe("injection log", () => {
         expect(await injectEvents()).toStrictEqual([
             { abstained: false, cleared: 1, injected: 1, scopeFiltered: true, topCosine: 0.8, vectorFetched: 2, vectorHits: 1, vectorSearch: true },
         ]);
+    });
+
+    it("keeps only the best 30 in-scope hits of a filtered fetch that also holds other scopes' rows (the second guard)", async () => {
+        const own = Array.from({ length: VECTOR_TOP_K }, (_, i) => {
+            return { embeddingId: `emb-own-${String(i)}`, memory: `own fact ${String(i)}` };
+        });
+        const foreign = Array.from({ length: 40 }, (_, i) => {
+            return { botId: "bot-b", embeddingId: `emb-b-${String(i)}`, memory: `bot b fact ${String(i)}` };
+        });
+
+        await seed([...own, ...foreign]);
+        await markScopeWalkDone();
+        hits(
+            ...foreign.map((row, i): [string, number] => [row.embeddingId, 0.99 - i / 1000]),
+            ...own.map((row, i): [string, number] => [row.embeddingId, 0.8 - i / 1000]),
+        );
+
+        // The index returned 70, the cut kept the 30 of the chat's own, so it is full (decisive) and none of bot b's scored.
+        expect(await injectEvents({ searchText: "what facts do I have" })).toMatchObject([
+            { scopeFiltered: true, topCosine: 0.8, vectorFetched: 70, vectorHits: VECTOR_TOP_K },
+        ]);
+        const injected = await retrieve({ searchText: "what facts do I have" });
+
+        expect(injected.every((memory) => memory.startsWith("own fact"))).toBe(true);
     });
 
     it("logs a count-only event when a filtered query returns nothing though the window holds embedded rows", async () => {

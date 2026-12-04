@@ -12,6 +12,7 @@ import { updateMemory } from "./functions";
 import {
     alignVectorScope,
     isMemoryVectorScopeDone,
+    memoryVectorScopeDoneAt,
     parseScopePlace,
     resetScopeAsks,
     SCOPE_ASK_INTERVAL_MS,
@@ -25,6 +26,7 @@ import {
 } from "./vector-scope";
 
 const OWNER = "owner-scope";
+const DONE_WITH_TIME = /^done:\d+$/;
 const OTHER = "someone-else";
 const VECTOR = Array.from({ length: 1024 }, (_, index) => (index === 0 ? 1 : 0));
 
@@ -93,11 +95,11 @@ const stepArgs = (result: string | undefined) => {
     return { chain: chain!, ...(cursor !== undefined && { cursor }) };
 };
 
-/** Runs the steps the sweep and each step would schedule, until the walk records `done`; returns how many ran. */
+/** Runs the steps the sweep and each step would schedule, until the walk records `done:<ms>`; returns how many ran. */
 const drive = async (): Promise<number> => {
     let steps = 0;
 
-    for (let row = await claim(); row?.result !== "done"; row = await claim()) {
+    for (let row = await claim(); !row?.result?.startsWith("done:"); row = await claim()) {
         await run(async (ctx) => await ctx.runMutation(stepMemoryVectorScope, stepArgs(row.result)));
         steps += 1;
         expect(steps).toBeLessThan(20);
@@ -166,7 +168,58 @@ describe("the backfill", () => {
         expect(keys.project).toBe(`p:${ids.project}`);
         expect(await run(async (ctx) => await isMemoryVectorScopeDone(ctx, OWNER))).toBe(true);
 
-        // A finished walk is not started again.
+        // The walk records when it finished, and a finished walk is not started again.
+        const finished = await resultOf();
+
+        expect(finished).toMatch(DONE_WITH_TIME);
+        expect(await run(async (ctx) => await memoryVectorScopeDoneAt(ctx, OWNER))).toBe(Number(finished!.slice("done:".length)));
+
+        await sweep();
+
+        expect(await resultOf()).toBe(finished);
+    });
+
+    it("reads a plain done, written before the finish time was kept, as when its walk began; both forms are done", async () => {
+        const put = async (result: string) =>
+            await run(async (ctx) => {
+                const row = await ctx.db
+                    .query("idempotencyClaims")
+                    .withIndex("by_scope_key", (q: any) => q.eq("scope", SCOPE_CLAIM).eq("key", OWNER))
+                    .first();
+
+                if (row) {
+                    await ctx.db.delete("idempotencyClaims", row._id);
+                }
+
+                await ctx.db.insert("idempotencyClaims", {
+                    claimedAt: 1000,
+                    expiresAt: Number.MAX_SAFE_INTEGER,
+                    key: OWNER,
+                    result,
+                    scope: SCOPE_CLAIM,
+                    userId: OWNER,
+                });
+            });
+        const read = async () =>
+            await run(async (ctx) => {
+                return { at: await memoryVectorScopeDoneAt(ctx, OWNER), done: await isMemoryVectorScopeDone(ctx, OWNER) };
+            });
+
+        await put("done");
+
+        expect(await read()).toStrictEqual({ at: 1000, done: true });
+
+        await put("done:5000");
+
+        expect(await read()).toStrictEqual({ at: 5000, done: true });
+
+        // A running walk's place is no finish time.
+        await put(JSON.stringify({ chain: 1, leaseUntil: 9 }));
+
+        expect(await read()).toStrictEqual({ at: null, done: false });
+
+        // A plain done is not started again by a sweep.
+        await put("done");
         await sweep();
 
         expect(await resultOf()).toBe("done");
