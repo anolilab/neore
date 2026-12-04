@@ -104,6 +104,16 @@ jobs:
                   npm-version: "11"
                   skip-playwright: "true"
 
+            # Formatting and the secret scan run first, so a lint failure below
+            # cannot hide their results.
+            - name: "Check formatting"
+              shell: "bash"
+              run: "pnpm lint:oxfmt"
+
+            - name: "Scan for secrets"
+              shell: "bash"
+              run: "pnpm vis secrets"
+
             # oxlint enforces only what ESLint enforces (`.oxlintrc.json` is generated
             # from ESLint's config by `pnpm lint:oxlint:sync`), so it gates like ESLint
             # does. It runs before the schema baseline check, which writes
@@ -129,14 +139,6 @@ jobs:
               env:
                   NODE_OPTIONS: "--max-old-space-size=4096"
               run: "pnpm --filter @neore/backend run check:schema-baseline"
-
-            - name: "Check formatting"
-              shell: "bash"
-              run: "pnpm lint:oxfmt"
-
-            - name: "Scan for secrets"
-              shell: "bash"
-              run: "pnpm vis secrets"
 
             # `alchemy.run.ts` runs under `tsx`, which strips types unchecked, and
             # belongs to no workspace project, so neither `vis run lint:types` nor
