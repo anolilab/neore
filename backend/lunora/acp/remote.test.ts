@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { checkRateLimit } from "../lib/rate-limiter";
 import { hashPasscode, mintUnlockProof, newPasscodeEpoch } from "../lib/thread-lock";
 import { LEFT_ORGANIZATION_MESSAGE } from "../auth/lib/organization-policy";
+import { purgeExpiredClaims } from "../lib/claim-once";
 import { FORK_RESERVATION_TTL_MS } from "./lib/constants";
 import { HOST_NOT_UNDER_AUTO } from "./lib/organization-cap";
 import { FORK_FALLBACK_MAX_PAGES } from "./lib/fork-fallback";
@@ -59,6 +60,21 @@ vi.mock("../projects/functions", async (importOriginal) => {
     };
 });
 
+// The bounds the fork's scan for the chat's last settled message runs under, when a test narrows them (the real scan otherwise).
+const { scanBounds } = vi.hoisted(() => {
+    return { scanBounds: {} as { maxPages?: number; pageSize?: number } };
+});
+
+vi.mock("../agent/settled-scan-paged", async (importOriginal) => {
+    const original = await importOriginal<typeof import("../agent/settled-scan-paged")>();
+
+    return {
+        ...original,
+        settledMessageIdByPaging: async (...args: Parameters<typeof original.settledMessageIdByPaging>) =>
+            await original.settledMessageIdByPaging(args[0], { ...args[1], ...scanBounds }),
+    };
+});
+
 // The shard each scheduled job is named onto, seen through the real helper (`runAfterOnShard` still schedules it).
 const { runAfterOnShard } = vi.hoisted(() => {
     return { runAfterOnShard: vi.fn() };
@@ -94,6 +110,9 @@ const projectRunner = await import("./lib/project-runner");
 const { signDevicePayload } = await import("../devices/lib/signing");
 const { ACP_CLAIM_LEASE_MS, ACP_CLAIM_WINDOW_MS, DEVICE_CALL_DEADLINE_MS, MAX_OPEN_ACP_CALLS_PER_DEVICE } = await import("../devices/lib/constants");
 const { FORK_CLAIM_TTL_MS, START_GRACE_MS } = await import("./lib/constants");
+
+/** The window the record had before it was kept until its sweep: a clock past it must not lose the record. */
+const FORK_CHILD_RECORD_TTL_MS_OLD = 24 * 60 * 60 * 1000;
 const { parseAcpOffers } = await import("../devices/lib/manifest");
 const { applyHostEvents, recordOpenedRunner } = await import("./ingest");
 const { routeSchedule } = await import("../lib/shard-scheduler");
@@ -3142,6 +3161,103 @@ describe("forkHostThread", () => {
                     expect(await childrenOf(threadId)).toHaveLength(0);
                     expect(await sweep()).toBe(0);
                 });
+
+                it("keeps the record through the claim purge on an idle shard until a later sweep cleans the chat up", async () => {
+                    vi.useFakeTimers({ toFake: ["Date"] });
+
+                    const { threadId } = await started();
+
+                    await say(threadId, [["asked", "success", 0]]);
+
+                    const begun = (await run(
+                        async (ctx) => await ctx.runMutation(remote.beginHostFork, { clientId: "idle", threadId, userId: ownerId } as never),
+                    )) as { threadId: string };
+                    const sweep = async () => (await run(async (ctx) => await ctx.runMutation(remote.sweepAbandonedHostForks as never, {} as never))) as number;
+                    const purge = async () => await run(async (ctx) => await ctx.runMutation(purgeExpiredClaims, {}));
+
+                    // (a) A sweep inside the attempt's claim leaves the record alone.
+                    expect(await sweep()).toBe(0);
+                    expect(await rows("idempotencyClaims", { scope: "host-fork-child" })).toHaveLength(1);
+
+                    // The shard then sits idle past the record's old 24 h window; the purge runs before any sweep finds the lapsed claim.
+                    vi.setSystemTime(Date.now() + FORK_CHILD_RECORD_TTL_MS_OLD + 60 * 60 * 1000);
+                    await purge();
+
+                    expect(await rows("idempotencyClaims", { scope: "host-fork-child" })).toHaveLength(1);
+                    // The attempt's own claim is purged, as any lapsed one is.
+                    expect(await rows("idempotencyClaims", { scope: "host-fork" })).toHaveLength(0);
+
+                    // (b) The later sweep still finds the record and takes the chat back with its link.
+                    expect(await sweep()).toBe(1);
+
+                    const [record] = await rows("idempotencyClaims", { scope: "host-fork-child" });
+
+                    expect(
+                        await harness.action(async (ctx: any) => await remote.reapAbandonedHostFork(ctx, { claimedAt: record!.claimedAt, key: record!.key })),
+                    ).toBe(true);
+                    expect(await rows("threads", { _id: begun.threadId })).toHaveLength(0);
+                    expect(await childrenOf(threadId)).toHaveLength(0);
+                    expect(await rows("idempotencyClaims", { scope: "host-fork-child" })).toHaveLength(0);
+                });
+
+                it("keeps the record through the purge when the cleanup fails, and does not keep that of a finished fork", async () => {
+                    vi.useFakeTimers({ toFake: ["Date"] });
+
+                    const { threadId } = await started();
+
+                    await say(threadId, [["asked", "success", 0]]);
+
+                    const dead = (await run(
+                        async (ctx) => await ctx.runMutation(remote.beginHostFork, { clientId: "dead", threadId, userId: ownerId } as never),
+                    )) as { threadId: string };
+                    const finished = (await run(
+                        async (ctx) => await ctx.runMutation(remote.beginHostFork, { clientId: "done", threadId, userId: ownerId } as never),
+                    )) as { open: Record<string, unknown>; threadId: string };
+
+                    // (c) The open of a finished fork drops its own record in its transaction.
+                    await run(
+                        async (ctx) =>
+                            await ctx.runMutation(remote.openHostFork, {
+                                ...finished.open,
+                                clientId: "done",
+                                forkOfThreadId: threadId,
+                                threadId: finished.threadId,
+                                userId: ownerId,
+                            } as never),
+                    );
+                    const afterOpen = await rows("idempotencyClaims", { scope: "host-fork-child" });
+
+                    expect(afterOpen.map((record) => record.result)).toStrictEqual([dead.threadId]);
+
+                    vi.setSystemTime(Date.now() + FORK_CHILD_RECORD_TTL_MS_OLD + 60 * 60 * 1000);
+                    await run(async (ctx) => await ctx.runMutation(purgeExpiredClaims, {}));
+
+                    const [record] = await rows("idempotencyClaims", { scope: "host-fork-child" });
+
+                    registry.set(
+                        "agent_threads:deleteThreadRelationship",
+                        internalMutation
+                            .input({ threadId: v.id("threads") })
+                            .output(v.null())
+                            .mutation(async () => {
+                                throw new Error("cleanup failed");
+                            }),
+                    );
+
+                    try {
+                        await harness
+                            .action(async (ctx: any) => await remote.reapAbandonedHostFork(ctx, { claimedAt: record!.claimedAt, key: record!.key }))
+                            .catch(() => undefined);
+                    } finally {
+                        registerModule(registry, "agent_threads", agentThreads);
+                    }
+
+                    // A failed cleanup keeps the record for the next sweep, and the finished fork's chat is never touched.
+                    const kept = await rows("idempotencyClaims", { scope: "host-fork-child" });
+
+                    expect(kept.map((entry) => entry.result)).toStrictEqual([dead.threadId]);
+                    expect(await rows("threads", { _id: finished.threadId })).toHaveLength(1);
+                });
             });
 
             it("hands a restored fork whose start lapsed the copied history as its first turn's context, as a fork that did not fork is", async () => {
@@ -4003,12 +4119,12 @@ describe("forkHostThread", () => {
             const [message] = await rows("messages", { threadId });
 
             registry.set(
-                "agent_branches:lastSettledMessageId",
+                "agent_branches:settledPage",
                 internalQuery
-                    .input({ threadId: v.id("threads") })
-                    .output(v.union(v.null(), v.string()))
+                    .input({ fromMessageId: v.optional(v.id("messages")), pageSize: v.optional(v.number()), threadId: v.id("threads") })
+                    .output(v.any())
                     .query(async ({ args }) => {
-                        const settled = await run(async (inner) => await inner.runQuery(agentBranches.lastSettledMessageId, { threadId: args.threadId }));
+                        const settled = await run(async (inner) => await inner.runQuery(agentBranches.settledPage, args));
 
                         // The chat moves to another branch between the settled read and the copy.
                         await run(async (ctx) => {
@@ -4207,26 +4323,17 @@ describe("forkHostThread", () => {
             ["q3", "success", 4],
             ["a3", "success", 5],
         ]);
-        // The real scan with the smallest budget: two pages of two rows end before the path does, so it has no answer.
-        registry.set(
-            "agent_branches:lastSettledMessageId",
-            internalQuery
-                .input({ threadId: v.id("threads") })
-                .output(v.union(v.null(), v.string()))
-                .query(
-                    async ({ args }) =>
-                        await run(
-                            async (inner) => await inner.runQuery(agentBranches.lastSettledMessageId, { maxPages: 1, pageSize: 2, threadId: args.threadId }),
-                        ),
-                ),
-        );
+        // The real scan with the smallest budget: a page of two rows ends before the path does, so it has no answer.
+        scanBounds.maxPages = 1;
+        scanBounds.pageSize = 2;
 
         try {
             await expect(fork(threadId, "long")).rejects.toThrow("too long to fork");
             expect(await rows("acpSessions")).toHaveLength(1);
             expect(await rows("threads", { createdBy: ownerId })).toHaveLength(1);
         } finally {
-            registerModule(registry, "agent_branches", agentBranches);
+            delete scanBounds.maxPages;
+            delete scanBounds.pageSize;
         }
     });
 

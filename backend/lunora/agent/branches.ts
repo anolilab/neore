@@ -24,7 +24,7 @@ import {
     walkPath,
 } from "./branch-rows";
 import type { MessageBranch } from "./branch-tree";
-import { BRANCH_ROOT, forkEnd, groupPathRows, messageRowsOf } from "./branch-tree";
+import { BRANCH_ROOT, forkEnd, messageRowsOf } from "./branch-tree";
 import { endActiveGoals } from "../chat/goals/rows";
 import { addMessagesHandler, getMaxMessage } from "./messages";
 import { deleteVectorRow } from "./table-writes";
@@ -32,7 +32,8 @@ import { requireOwnedThread } from "./thread-read-access";
 import type { VectorTableName } from "./vector/tables";
 import { isLockedWithoutProof } from "./thread-passcode";
 import { type ReplyContent, rewriteReplyText } from "./reply-edit";
-import { extractText, FORK_PATH_SLICE_MAX, isTool } from "./shared";
+import { newSettledScan, scanSettledPage, SETTLED_SCAN_MAX_PAGES, SETTLED_SCAN_PAGE, settledRowOf } from "./settled-scan";
+import { extractText, FORK_PATH_SLICE_MAX } from "./shared";
 import type { Message } from "./validators";
 import { vMessage } from "./validators";
 import { patchRow } from "../lib/patch";
@@ -44,12 +45,6 @@ import { MAX_LENGTH } from "../lib/validators";
  * lists serve. The tree model is `branch-tree.ts`; the walk they all read
  * through is `branch-rows.ts`.
  */
-
-/** The rows `lastSettledMessageId` reads at a time, newest first. */
-const SETTLED_SCAN_PAGE = 200;
-
-/** The most pages one `lastSettledMessageId` call reads (5000 rows): the total work of the scan is bounded, not only each page. */
-const SETTLED_SCAN_MAX_PAGES = 25;
 
 /** The rows `resolveForkEnd` reads at a time, and the most pages it reads (5000 rows, as the settled scan): its work is bounded, not only each page. */
 const FORK_END_PAGE = SETTLED_SCAN_PAGE;
@@ -437,6 +432,8 @@ export const forkPathSlice = internalQuery
  * does unbounded work. `null` then also reads as "nothing settled" to a caller that cannot tell the two apart; one that must (a side
  * chat, which refuses an empty chat and a too-long one differently) passes `refuseTooLong`, and gets the typed `PAYLOAD_TOO_LARGE`
  * instead when the scan (or the descent to the leaf) ran out of its bounds.
+ * It reads every page in ONE transaction with no byte budget: an action that must survive a chat of rows near the 2 MB maximum pages it
+ * with `settledMessageIdByPaging` instead (`settledPage` below, the same scan: `settled-scan.ts`).
  */
 export const lastSettledMessageId = internalQuery
     // `pageSize` and `maxPages` are the scan's bounds; the defaults are the constants above, and a test passes smaller ones.
@@ -464,13 +461,8 @@ export const lastSettledMessageId = internalQuery
             throw error;
         }
 
-        // Newest first, one bounded page at a time: only the ids below are kept between pages, never the rows.
-        // A call is answered by a settled result anywhere on the path: an approved call's result is stored after it, in a message
-        // of its own. A result is never older than its call, so by the time a call is read every result that answers it was read.
-        const answered = new Set<string | undefined>();
-        let settledId: string | null = null;
-        // The oldest displayed message of a page may continue on the next one: held back (newest row first) until the rest arrives.
-        let held: Doc<"messages">[] = [];
+        // Newest first, one bounded page at a time: only the small projection of each row is kept between pages, never the rows.
+        const scan = newSettledScan();
         let from = leaf;
         let pages = 0;
 
@@ -488,64 +480,82 @@ export const lastSettledMessageId = internalQuery
             pages += 1;
 
             const { next, rows } = await walkPath(ctx, args.threadId, from, { limit: args.pageSize ?? SETTLED_SCAN_PAGE });
-            // A row with no message body is not a reply and is read by nothing below: dropped before any scan touches its message.
-            const chunk = [...held, ...rows.filter((row) => row.message !== undefined)].toReversed();
-            const groups = groupPathRows(
-                chunk.map((row) => {
-                    return { _id: row._id as string, order: row.order, role: (row.message as { role?: string } | undefined)?.role, row };
-                }),
+
+            // A row with no message body is not a reply and is read by nothing: dropped before the scan sees it.
+            scanSettledPage(
+                scan,
+                rows.flatMap((row) => settledRowOf(row) ?? []),
+                next !== null,
             );
-
-            held =
-                next === null
-                    ? []
-                    : (groups
-                          .shift()
-                          ?.map((entry) => entry.row)
-                          .toReversed() ?? []);
-
-            for (const group of groups.toReversed()) {
-                const parts = group
-                    .filter((entry) => entry.row.status === "success")
-                    .flatMap((entry) => {
-                        // A row with no message body has no tool parts, so it reads as empty rather than throwing.
-                        const content = (entry.row.message as { content?: unknown } | undefined)?.content;
-
-                        return Array.isArray(content) ? (content as { toolCallId?: string; type?: string }[]) : [];
-                    });
-
-                for (const part of parts) {
-                    if (part.type === "tool-result") {
-                        answered.add(part.toolCallId);
-                    }
-                }
-
-                // A message holding a tool call that never reached a settled result (an interrupted run): a fork ends before it,
-                // whatever finished message follows, so what was found newer than it is dropped and the scan goes on below it.
-                if (parts.some((part) => part.type === "tool-call" && !answered.has(part.toolCallId))) {
-                    settledId = null;
-                    continue;
-                }
-
-                const last = group.at(-1)?.row;
-
-                // A row with no message body is not a prompt or a finished reply, so it is skipped rather than read as one.
-                if (
-                    settledId === null &&
-                    last !== undefined &&
-                    last.status === "success" &&
-                    !last.tool &&
-                    last.message !== undefined &&
-                    !isTool(last.message as Message)
-                ) {
-                    settledId = last._id as string;
-                }
-            }
-
             from = next;
         }
 
-        return settledId;
+        return scan.settledId;
+    });
+
+/**
+ * One page of the same scan, for `settledMessageIdByPaging`: from `fromMessageId` (the path's newest row when absent), `pageSize` rows,
+ * newest first, each as the small projection the scan decides on (`settledRowOf`). A page ends early once the stored bytes it read pass
+ * `FORK_READ_BYTES` (`next` is then the first row not returned, so no row is skipped), so one query never reads more than a transaction may.
+ * `read` counts the rows walked, those with no message body too; `tooLong` says the descent to the leaf ran out of its bounds.
+ */
+export const settledPage = internalQuery
+    .input({ fromMessageId: v.optional(v.id("messages")), pageSize: v.optional(v.number()), threadId: v.id("threads") })
+    .output(
+        v.object({
+            next: v.union(v.null(), v.id("messages")),
+            read: v.number(),
+            rows: v.array(
+                v.object({
+                    _id: v.string(),
+                    calls: v.array(v.string()),
+                    isTool: v.boolean(),
+                    order: v.number(),
+                    results: v.array(v.string()),
+                    role: v.optional(v.string()),
+                    status: v.optional(v.string()),
+                    tool: v.boolean(),
+                }),
+            ),
+            tooLong: v.boolean(),
+        }),
+    )
+    .query(async ({ args, ctx }) => {
+        const empty = { next: null, read: 0, rows: [], tooLong: false };
+        const thread = await ctx.db.get("threads", args.threadId);
+
+        if (!thread) {
+            return empty;
+        }
+
+        let from: Doc<"messages"> | null;
+
+        try {
+            if (args.fromMessageId) {
+                from = await getThreadRow(ctx, args.threadId, args.fromMessageId);
+            } else {
+                from = thread.activeLeafMessageId
+                    ? await resolveLeafRowBounded(ctx, args.threadId, thread.activeLeafMessageId)
+                    : await getMaxMessage(ctx, args.threadId);
+            }
+        } catch (error) {
+            if (isPathTooLong(error)) {
+                return { ...empty, tooLong: true };
+            }
+
+            throw error;
+        }
+
+        if (!from) {
+            return empty;
+        }
+
+        const { next, rows } = await walkPath(ctx, args.threadId, from, {
+            limit: Math.max(Math.floor(args.pageSize ?? SETTLED_SCAN_PAGE), 1),
+            meter: { limit: FORK_READ_BYTES, used: 0 },
+        });
+
+        return { next: next?._id ?? null, read: rows.length, rows: rows.flatMap((row) => settledRowOf(row) ?? []), tooLong: false };
     });
 
 /**
