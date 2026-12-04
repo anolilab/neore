@@ -382,6 +382,7 @@ for a schema table that is neither policed nor listed:
 | `chat_pins_functions.createDocumentPin` | mutation | authMutation + RL | threadPins, threads, documents | thread gate (read, grant read from the primary) + document of that thread | ok — one pin per user and document; the thread gate runs for every caller |
 | `chat_pins_functions.createPin` | mutation | authMutation + RL | threadPins, threads | caller-scoped (ctx.user) | accepted — writes only the caller's own rows |
 | `chat_pins_functions.deletePin` | mutation | authMutation + RL | — | row.userId == caller | ok |
+| `chat_pins_functions.getDocumentPin` | query | authQuery | threads, threadPins | caller-scoped (ctx.user); thread gate (read grant from the primary, lock proof), so a revoked grant reads none; the pin must belong to the asked thread | ok — returns only the caller's own pin id |
 | `chat_pins_functions.getThreadPins` | query | authQuery | threads | caller-scoped (ctx.user); thread gate (read grant from the primary, lock proof) for every thread, so a revoked grant reads none | ok |
 | `chat_pins_functions.updatePinNote` | mutation | authMutation + RL | — | row.userId == caller | ok |
 | `chat_pins_functions.updatePinSelectedText` | mutation | authMutation + RL | — | row.userId == caller | ok |

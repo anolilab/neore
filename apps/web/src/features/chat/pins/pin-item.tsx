@@ -20,6 +20,7 @@ import { trackEvent } from "@/lib/analytics";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
 
+import DocumentPinBody from "./document-pin-body";
 import PinnedImagePreview from "./pinned-image-preview";
 
 // Only the edit dialog needs the editor, and `reactjs-tiptap-editor` brings
@@ -58,6 +59,10 @@ interface PinItemProps {
     pin: {
         _id: string;
         createdAt: number;
+        /** The pinned document of this thread (`kind: "document"`). */
+        documentId?: string;
+        /** The document's kind (`design`, `image`, `text`), which picks its icon. */
+        documentKind?: string;
         imageIndex?: number;
         /** The pinned image's storage path, when it has one (`pinned-image-preview.tsx`). */
         imageKey?: string;
@@ -171,6 +176,8 @@ const PinItem: FC<PinItemProps> = ({ pin }) => {
 
     const isUser = pin.messageRole === "user";
     const { messageId } = pin;
+    // A document pin shows its document, not a message excerpt, so it has no excerpt to edit.
+    const isDocumentPin = pin.kind === "document" && pin.documentId !== undefined;
 
     return (
         <>
@@ -180,14 +187,18 @@ const PinItem: FC<PinItemProps> = ({ pin }) => {
                         <PinnedImagePreview alt={pin.selectedText} imageIndex={pin.imageIndex} imageKey={pin.imageKey} messageId={messageId} />
                     )}
 
-                    {pin.kind !== "image" && !pin.selectedText && (
+                    {isDocumentPin && pin.documentId !== undefined && pin.threadId !== undefined && (
+                        <DocumentPinBody documentId={pin.documentId} documentKind={pin.documentKind} threadId={pin.threadId} title={pin.selectedText ?? ""} />
+                    )}
+
+                    {pin.kind !== "image" && !isDocumentPin && !pin.selectedText && (
                         <div className="text-muted-foreground/60 mb-2 flex items-center gap-1.5 text-xs">
                             <PinIcon className="size-3" />
                             <span className="italic">{t`Full message pinned`}</span>
                         </div>
                     )}
 
-                    {pin.selectedText && (
+                    {pin.selectedText && !isDocumentPin && (
                         <div className="flex flex-1 flex-col items-center gap-2">
                             <div className="w-full overflow-auto">
                                 <motion.div
@@ -262,14 +273,16 @@ const PinItem: FC<PinItemProps> = ({ pin }) => {
                                     <LocateFixedIcon aria-hidden="true" className="size-4" />
                                 </button>
                             )}
-                            <button
-                                className="text-muted-foreground/50 hover:text-muted-foreground rounded p-0.5 transition-colors"
-                                onClick={handleOpenEditDialog}
-                                title={t`Edit excerpt`}
-                                type="button"
-                            >
-                                <PencilIcon className="size-4" />
-                            </button>
+                            {!isDocumentPin && (
+                                <button
+                                    className="text-muted-foreground/50 hover:text-muted-foreground rounded p-0.5 transition-colors"
+                                    onClick={handleOpenEditDialog}
+                                    title={t`Edit excerpt`}
+                                    type="button"
+                                >
+                                    <PencilIcon className="size-4" />
+                                </button>
+                            )}
                             <button
                                 className="text-muted-foreground/50 hover:text-destructive rounded p-0.5 transition-colors"
                                 onClick={handleDelete}

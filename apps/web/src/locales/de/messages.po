@@ -1040,7 +1040,7 @@ msgstr "{days} Tage"
 msgid "{days}d"
 msgstr "{days} T."
 
-#: src/features/chat/pins/pin-item.tsx:54
+#: src/features/chat/pins/pin-item.tsx:55
 #: src/features/settings/components/chat/api-keys-settings.tsx:288
 msgid "{days}d ago"
 msgstr "vor {days} T."
@@ -1237,7 +1237,7 @@ msgstr "{hours} Std. {minutes} Min."
 msgid "{hours}h {minutes}m remaining"
 msgstr "{hours}h {minutes}m verbleibend"
 
-#: src/features/chat/pins/pin-item.tsx:50
+#: src/features/chat/pins/pin-item.tsx:51
 #: src/features/settings/components/chat/api-keys-settings.tsx:284
 msgid "{hours}h ago"
 msgstr "vor {hours} Std."
@@ -1347,7 +1347,7 @@ msgstr "{mins}m {secs}s"
 msgid "{minutes}m"
 msgstr "{minutes} Min."
 
-#: src/features/chat/pins/pin-item.tsx:46
+#: src/features/chat/pins/pin-item.tsx:47
 #: src/features/settings/components/chat/api-keys-settings.tsx:280
 msgid "{minutes}m ago"
 msgstr "vor {minutes} Min."
@@ -1376,7 +1376,7 @@ msgstr "{more, plural, one {# weitere} other {# weitere}}"
 msgid "{moreCount, plural, one {# more item} other {# more items}}"
 msgstr "{moreCount, plural, one {# weiteres Element} other {# weitere Elemente}}"
 
-#: src/features/canvas/canvas-panel.tsx:246
+#: src/features/canvas/canvas-panel.tsx:247
 msgid "{n, plural, one {# unsaved edit} other {# unsaved edits}}"
 msgstr "{n, plural, one {# ungespeicherte Änderung} other {# ungespeicherte Änderungen}}"
 
@@ -2673,7 +2673,7 @@ msgstr "Notiz hinzufügen (optional) …"
 msgid "Add a note..."
 msgstr "Notiz hinzufügen..."
 
-#: src/features/chat/pins/pin-item.tsx:233
+#: src/features/chat/pins/pin-item.tsx:244
 msgid "Add a note…"
 msgstr "Notiz hinzufügen…"
 
@@ -2780,7 +2780,7 @@ msgstr "Endpunkt hinzufügen"
 msgid "Add error handling"
 msgstr "Fehlerbehandlung hinzufügen"
 
-#: src/features/chat/pins/pin-item.tsx:289
+#: src/features/chat/pins/pin-item.tsx:302
 msgid "Add excerpt"
 msgstr "Auszug hinzufügen"
 
@@ -3079,7 +3079,7 @@ msgstr "Fügt keine Tools hinzu."
 msgid "Adds these tools:"
 msgstr "Fügt diese Tools hinzu:"
 
-#: src/features/canvas/canvas-panel.tsx:122
+#: src/features/canvas/canvas-panel.tsx:123
 msgid "Adjust"
 msgstr "Anpassen"
 
@@ -3277,7 +3277,7 @@ msgstr "Afrikaans (Südafrika)"
 msgid "After"
 msgstr "Nachher"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:454
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:465
 msgid "After a long or corrected chat, the assistant keeps the steps as a procedure and offers it later. Your saved procedures stay when you turn this off."
 msgstr "Nach einem langen oder korrigierten Chat speichert der Assistent die Schritte als Vorgehen und schlägt es später vor. Deine gespeicherten Vorgehen bleiben erhalten, wenn du das ausschaltest."
 
@@ -3385,7 +3385,7 @@ msgstr "Agenten erledigen deine Aufgaben selbstständig. Ein Prüfer checkt jede
 msgid "Aggregate scores of both runs"
 msgstr "Gesamtbewertungen beider Durchläufe"
 
-#: src/features/chat/pins/pin-item.tsx:247
+#: src/features/chat/pins/pin-item.tsx:258
 #: src/features/workflow/types/index.ts:384
 msgid "AI"
 msgstr "KI"
@@ -3916,7 +3916,7 @@ msgstr "Amazons neuestes und kleinstes LLM"
 msgid "Amber"
 msgstr "Bernstein"
 
-#: src/features/canvas/canvas-panel.tsx:221
+#: src/features/canvas/canvas-panel.tsx:222
 msgid "Amount"
 msgstr "Stärke"
 
@@ -4318,7 +4318,7 @@ msgstr "Gilt"
 msgid "Applies to"
 msgstr "Gilt für"
 
-#: src/features/canvas/canvas-panel.tsx:120
+#: src/features/canvas/canvas-panel.tsx:121
 #: src/features/chat/prompt-improvement/components/prompt-improvement-panel.tsx:331
 #: src/features/chat/prompt-improvement/components/system-prompt-optimizer-dialog.tsx:433
 #: src/features/prompts/components/prompt-optimize-dialog.tsx:212
@@ -4544,7 +4544,8 @@ msgstr "Archivierte Chats bleiben durchsuchbar. Du kannst sie im Archiv wiederhe
 msgid "Archived for at least"
 msgstr "Archiviert seit mindestens"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:503
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:514
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:524
 msgid "Archived procedures"
 msgstr "Archivierte Vorgehen"
 
@@ -5623,13 +5624,13 @@ msgid "Blog Header"
 msgstr "Blog-Header"
 
 #: src/features/appearance/components/appearance-controls.tsx:158
-#: src/features/canvas/canvas-panel.tsx:222
+#: src/features/canvas/canvas-panel.tsx:223
 #: src/features/chat/tags/thread-tag-color-picker.tsx:16
 #: src/features/workflow/components/nodes/comment-node.tsx:15
 msgid "Blue"
 msgstr "Blau"
 
-#: src/features/canvas/canvas-panel.tsx:137
+#: src/features/canvas/canvas-panel.tsx:138
 msgid "Blue Channel"
 msgstr "Blaukanal"
 
@@ -5722,7 +5723,7 @@ msgstr "Bots, die ihn nutzen dürfen"
 msgid "Bottom"
 msgstr "Unten"
 
-#: src/features/canvas/canvas-panel.tsx:141
+#: src/features/canvas/canvas-panel.tsx:142
 msgid "Box Blur"
 msgstr "Box-Weichzeichner"
 
@@ -5797,7 +5798,7 @@ msgstr "Kurzbeschreibung dieses Projekts"
 msgid "Brief description of this prompt"
 msgstr "Kurzbeschreibung dieses Prompts"
 
-#: src/features/canvas/canvas-panel.tsx:143
+#: src/features/canvas/canvas-panel.tsx:144
 msgid "Brightness"
 msgstr "Helligkeit"
 
@@ -6241,7 +6242,7 @@ msgstr "Kanada"
 #: src/features/auth/components/team/delete-team-dialog.tsx:76
 #: src/features/auth/components/team/leave-team-dialog.tsx:76
 #: src/features/auth/components/team/team-settings-dialog.tsx:209
-#: src/features/canvas/canvas-panel.tsx:121
+#: src/features/canvas/canvas-panel.tsx:122
 #: src/features/chat/components/reference-picker/reference-picker-dialog.tsx:258
 #: src/features/chat/forward/forward-dialog.tsx:169
 #: src/features/chat/forward/forward-selection-bar.tsx:78
@@ -6250,7 +6251,7 @@ msgstr "Kanada"
 #: src/features/chat/host/host-composer.tsx:1046
 #: src/features/chat/lock/thread-lock-dialog.tsx:211
 #: src/features/chat/model-settings/agent-switch-confirm-dialog.tsx:70
-#: src/features/chat/pins/pin-item.tsx:303
+#: src/features/chat/pins/pin-item.tsx:316
 #: src/features/chat/prompt-improvement/components/system-prompt-optimizer-dialog.tsx:408
 #: src/features/chat/prompt-improvement/components/system-prompt-optimizer-dialog.tsx:417
 #: src/features/chat/thread-list/rename-thread-dialog.tsx:178
@@ -6446,11 +6447,11 @@ msgstr "Bildunterschrift"
 msgid "Capture has stopped here: all {count} procedures are ones you edited. Archive or delete one so new ones can be saved."
 msgstr "Das Speichern ist hier gestoppt: Alle {count} Vorgehen hast du selbst bearbeitet. Archiviere oder lösche eines, damit neue gespeichert werden können."
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:474
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:485
 msgid "Capture has stopped: all {activeCount} of your procedures are ones you edited. Archive or delete one so new ones can be saved."
 msgstr "Das Speichern ist gestoppt: Alle {activeCount} deiner Vorgehen hast du selbst bearbeitet. Archiviere oder lösche eines, damit neue gespeichert werden können."
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:469
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:480
 msgid "Capture is off; your saved procedures stay."
 msgstr "Das Speichern ist aus; deine gespeicherten Vorgehen bleiben erhalten."
 
@@ -6640,7 +6641,7 @@ msgstr "Wenn du die URL änderst, musst du den API-Schlüssel erneut eingeben."
 msgid "Channel secret from the Basic settings tab, used to verify X-Line-Signature"
 msgstr "Channel Secret aus dem Tab \"Basic settings\", wird zur Prüfung von X-Line-Signature verwendet"
 
-#: src/features/canvas/canvas-panel.tsx:123
+#: src/features/canvas/canvas-panel.tsx:124
 msgid "Channels"
 msgstr "Kanäle"
 
@@ -7398,7 +7399,7 @@ msgstr "Klonen oder neu erstellen…"
 #: ../../packages/ui/src/components/sheet.tsx:75
 #: src/components/command-palette.tsx:1116
 #: src/features/admin/components/user-sessions-dialog.tsx:159
-#: src/features/canvas/canvas-panel.tsx:839
+#: src/features/canvas/canvas-panel.tsx:843
 #: src/features/canvas/pdf-preview-panel.tsx:105
 #: src/features/chat/thread/composer-text-attachment-editor.tsx:868
 #: src/features/develop/components/thread-pull-requests.tsx:438
@@ -7435,7 +7436,7 @@ msgstr "Suche schließen"
 msgid "Close full screen"
 msgstr "Vollbild schließen"
 
-#: src/features/canvas/canvas-panel.tsx:792
+#: src/features/canvas/canvas-panel.tsx:793
 msgid "Close history"
 msgstr "Verlauf schließen"
 
@@ -7464,6 +7465,7 @@ msgid "Close search"
 msgstr "Suche schließen"
 
 #: src/features/canvas/document-artifact.tsx:47
+#: src/features/chat/pins/document-pin-body.tsx:39
 msgid "Close the document open in another chat to view this one."
 msgstr "Schließe das Dokument, das in einem anderen Chat geöffnet ist, um dieses anzusehen."
 
@@ -7504,7 +7506,7 @@ msgstr "Cloudflare-Workers-AI-Modelle laufen dort, wo Cloudflare gerade Kapazit�
 #: src/features/auth/components/device-code-parts.tsx:46
 #: src/features/auth/components/device-code-parts.tsx:80
 #: src/features/auth/components/device-code-parts.tsx:134
-#: src/features/canvas/canvas-panel.tsx:774
+#: src/features/canvas/canvas-panel.tsx:775
 #: src/features/chat/thread/composer-search-mode.tsx:57
 #: src/features/code/components/code-workspace.tsx:257
 #: src/features/layout/components/workspace-switch.tsx:48
@@ -7571,7 +7573,7 @@ msgstr "Code-Review-Panel"
 msgid "Code Sandbox"
 msgstr "Code-Sandbox"
 
-#: src/features/canvas/canvas-panel.tsx:767
+#: src/features/canvas/canvas-panel.tsx:768
 msgid "Code view"
 msgstr "Code-Ansicht"
 
@@ -7739,7 +7741,7 @@ msgstr "Sammlungen"
 msgid "Colombia"
 msgstr "Kolumbien"
 
-#: src/features/canvas/canvas-panel.tsx:124
+#: src/features/canvas/canvas-panel.tsx:125
 #: src/features/projects/components/project-form-dialog.tsx:299
 msgid "Color"
 msgstr "Farbe"
@@ -7757,7 +7759,7 @@ msgstr "Farbmodus"
 msgid "Color of tag {0}"
 msgstr "Farbe des Tags {0}"
 
-#: src/features/canvas/canvas-panel.tsx:144
+#: src/features/canvas/canvas-panel.tsx:145
 msgid "Colorize"
 msgstr "Einfärben"
 
@@ -8785,7 +8787,7 @@ msgid "Continued quality improvements over 2.5"
 msgstr "Weitere Qualitätsverbesserungen gegenüber 2.5"
 
 #: src/features/appearance/components/appearance-controls.tsx:247
-#: src/features/canvas/canvas-panel.tsx:145
+#: src/features/canvas/canvas-panel.tsx:146
 msgid "Contrast"
 msgstr "Kontrast"
 
@@ -8988,7 +8990,7 @@ msgstr "Als reinen Text kopieren"
 msgid "Copy command: {label}"
 msgstr "Befehl kopieren: {label}"
 
-#: src/features/canvas/canvas-panel.tsx:807
+#: src/features/canvas/canvas-panel.tsx:811
 msgid "Copy content"
 msgstr "Inhalt kopieren"
 
@@ -9393,7 +9395,7 @@ msgstr "Verknüpfen nicht möglich. Versuche es erneut."
 msgid "Could not load API keys. Try again later."
 msgstr "API-Schlüssel konnten nicht geladen werden. Versuche es später erneut."
 
-#: src/features/canvas/canvas-panel.tsx:132
+#: src/features/canvas/canvas-panel.tsx:133
 msgid "Could not load image"
 msgstr "Bild konnte nicht geladen werden"
 
@@ -10479,7 +10481,7 @@ msgstr "Dänisch (Dänemark)"
 msgid "Dark"
 msgstr "Dunkel"
 
-#: src/features/canvas/canvas-panel.tsx:146
+#: src/features/canvas/canvas-panel.tsx:147
 msgid "Darken"
 msgstr "Abdunkeln"
 
@@ -10837,7 +10839,7 @@ msgstr "Lege fest, wie die KI antworten soll. Diese Anweisungen gelten für alle
 msgid "Degraded"
 msgstr "Beeinträchtigt"
 
-#: src/features/canvas/canvas-panel.tsx:223
+#: src/features/canvas/canvas-panel.tsx:224
 msgid "Degrees"
 msgstr "Grad"
 
@@ -11041,7 +11043,7 @@ msgstr "Geöffneten Thread löschen"
 msgid "Delete Organization"
 msgstr "Organisation löschen"
 
-#: src/features/chat/pins/pin-item.tsx:276
+#: src/features/chat/pins/pin-item.tsx:289
 msgid "Delete pin"
 msgstr "Pin löschen"
 
@@ -11307,7 +11309,7 @@ msgstr "Bereitstellungsnamen"
 msgid "Deployments, edge functions, and frontend infra"
 msgstr "Deployments, Edge Functions und Frontend-Infrastruktur"
 
-#: src/features/canvas/canvas-panel.tsx:224
+#: src/features/canvas/canvas-panel.tsx:225
 msgid "Depth"
 msgstr "Tiefe"
 
@@ -11319,7 +11321,7 @@ msgstr "Tiefenkarte"
 msgid "Depth-aware generation"
 msgstr "Tiefenbewusste Generierung"
 
-#: src/features/canvas/canvas-panel.tsx:147
+#: src/features/canvas/canvas-panel.tsx:148
 msgid "Desaturate"
 msgstr "Entsättigen"
 
@@ -11449,11 +11451,12 @@ msgid "Deselect image"
 msgstr "Bild abwählen"
 
 #: ../../packages/chat-ui/src/chat/document-artifact.tsx:41
+#: src/features/chat/pins/document-pin-body.tsx:19
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx:52
 msgid "Design"
 msgstr "Design"
 
-#: src/features/canvas/canvas-panel.tsx:306
+#: src/features/canvas/canvas-panel.tsx:307
 msgid "Design preview unavailable"
 msgstr "Designvorschau nicht verfügbar"
 
@@ -11817,7 +11820,7 @@ msgstr "Gleichmäßig verteilen"
 msgid "Distribute evenly (D)"
 msgstr "Gleichmäßig verteilen (D)"
 
-#: src/features/canvas/canvas-panel.tsx:148
+#: src/features/canvas/canvas-panel.tsx:149
 msgid "Dither"
 msgstr "Dithering"
 
@@ -11841,6 +11844,8 @@ msgstr "Möchtest du weitere Zeilen hinzufügen?"
 #: ../../packages/ui/src/components/file-renderers/docx-preview.tsx:115
 #: ../../packages/ui/src/components/file-renderers/epub-preview.tsx:308
 #: ../../packages/ui/src/components/tiptap-canvas-editor.tsx:184
+#: src/features/chat/pins/document-pin-body.tsx:21
+#: src/features/chat/pins/document-pin-body.tsx:53
 msgid "Document"
 msgstr "Dokument"
 
@@ -11940,8 +11945,8 @@ msgstr "Download"
 #: ../../packages/ui/src/components/media-preview-dialog.tsx:183
 #: ../../packages/ui/src/components/save-file-button.tsx:27
 #: src/features/auth/components/settings/two-factor/backup-codes-dialog.tsx:82
-#: src/features/canvas/canvas-panel.tsx:815
-#: src/features/canvas/canvas-panel.tsx:832
+#: src/features/canvas/canvas-panel.tsx:819
+#: src/features/canvas/canvas-panel.tsx:836
 #: src/features/download/components/download-page.tsx:156
 #: src/features/skills/components/bundle-export-dialog.tsx:227
 #: src/features/workflow/components/nodes/node-expand-modal.tsx:300
@@ -11990,7 +11995,7 @@ msgstr "Lade eine Kopie aller deiner persönlichen Daten im JSON-Format herunter
 msgid "Download a model"
 msgstr "Ein Modell herunterladen"
 
-#: src/features/canvas/canvas-panel.tsx:823
+#: src/features/canvas/canvas-panel.tsx:827
 msgid "Download as CSV"
 msgstr "Als CSV herunterladen"
 
@@ -11998,7 +12003,7 @@ msgstr "Als CSV herunterladen"
 msgid "Download as Markdown"
 msgstr "Als Markdown herunterladen"
 
-#: src/features/canvas/canvas-panel.tsx:827
+#: src/features/canvas/canvas-panel.tsx:831
 msgid "Download as XLSX"
 msgstr "Als XLSX herunterladen"
 
@@ -12051,7 +12056,7 @@ msgstr "Neore für den Desktop herunterladen"
 msgid "Download PDF"
 msgstr "PDF herunterladen"
 
-#: src/features/canvas/canvas-panel.tsx:129
+#: src/features/canvas/canvas-panel.tsx:130
 msgid "Download PNG"
 msgstr "PNG herunterladen"
 
@@ -12419,7 +12424,7 @@ msgstr "Am Edge bereitgestellt"
 msgid "Edge detection"
 msgstr "Kantenerkennung"
 
-#: src/features/canvas/canvas-panel.tsx:149
+#: src/features/canvas/canvas-panel.tsx:150
 msgid "Edge Detection"
 msgstr "Kantenerkennung"
 
@@ -12428,7 +12433,7 @@ msgid "Edge-guided generation"
 msgstr "Kantengeführte Generierung"
 
 #: src/features/admin/components/admin-cleanup-dashboard.tsx:154
-#: src/features/canvas/canvas-panel.tsx:787
+#: src/features/canvas/canvas-panel.tsx:788
 #: src/features/chat/host/host-composer.tsx:1089
 #: src/features/chat/thread-list/group-header.tsx:178
 #: src/features/chat/thread/composer-text-attachment-editor.tsx:799
@@ -12494,8 +12499,8 @@ msgstr "Datensatz bearbeiten"
 msgid "Edit Endpoint"
 msgstr "Endpunkt bearbeiten"
 
-#: src/features/chat/pins/pin-item.tsx:268
-#: src/features/chat/pins/pin-item.tsx:289
+#: src/features/chat/pins/pin-item.tsx:280
+#: src/features/chat/pins/pin-item.tsx:302
 msgid "Edit excerpt"
 msgstr "Auszug bearbeiten"
 
@@ -12659,7 +12664,7 @@ msgstr "Bearbeiten und Remixen vorhandener Bilder mit Anweisungen in natürliche
 msgid "Editing: {editingNodeId}"
 msgstr "Bearbeitet: {editingNodeId}"
 
-#: src/features/canvas/canvas-panel.tsx:125
+#: src/features/canvas/canvas-panel.tsx:126
 msgid "Effects"
 msgstr "Effekte"
 
@@ -12877,7 +12882,7 @@ msgstr "E-Mail, wenn eine Aufgabe abgeschlossen ist"
 msgid "Email:"
 msgstr "E-Mail:"
 
-#: src/features/canvas/canvas-panel.tsx:150
+#: src/features/canvas/canvas-panel.tsx:151
 msgid "Emboss"
 msgstr "Prägen"
 
@@ -13818,7 +13823,7 @@ msgstr "ist vorhanden"
 msgid "Exit {0}"
 msgstr "Beendet mit {0}"
 
-#: src/features/canvas/canvas-panel.tsx:836
+#: src/features/canvas/canvas-panel.tsx:840
 msgid "Exit fullscreen"
 msgstr "Vollbild beenden"
 
@@ -14241,7 +14246,7 @@ msgstr "Vorlage konnte nicht angewendet werden"
 msgid "Failed to apply system prompt"
 msgstr "System-Prompt konnte nicht angewendet werden"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:402
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:413
 msgid "Failed to archive procedure"
 msgstr "Vorgehen konnte nicht archiviert werden"
 
@@ -14267,7 +14272,7 @@ msgstr "Datei konnte nicht angehängt werden"
 msgid "Failed to ban user"
 msgstr "Benutzer konnte nicht gesperrt werden"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:403
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:414
 msgid "Failed to bring back procedure"
 msgstr "Vorgehen konnte nicht zurückgeholt werden"
 
@@ -14397,7 +14402,7 @@ msgstr "Passkey konnte nicht gelöscht werden"
 msgid "Failed to delete preset"
 msgstr "Vorlage konnte nicht gelöscht werden"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:404
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:415
 msgid "Failed to delete procedure"
 msgstr "Vorgehen konnte nicht gelöscht werden"
 
@@ -14511,7 +14516,7 @@ msgstr "Ausgemusterte Erinnerungen konnten nicht gelöscht werden"
 msgid "Failed to export"
 msgstr "Export fehlgeschlagen"
 
-#: src/features/canvas/canvas-panel.tsx:682
+#: src/features/canvas/canvas-panel.tsx:683
 msgid "Failed to export as XLSX."
 msgstr "Export als XLSX fehlgeschlagen."
 
@@ -14554,11 +14559,11 @@ msgstr "Audiogeräte konnten nicht abgerufen werden"
 msgid "Failed to import cases"
 msgstr "Testfälle konnten nicht importiert werden"
 
-#: src/features/canvas/canvas-panel.tsx:665
+#: src/features/canvas/canvas-panel.tsx:666
 msgid "Failed to import the spreadsheet file."
 msgstr "Tabellendatei konnte nicht importiert werden."
 
-#: src/features/canvas/canvas-panel.tsx:131
+#: src/features/canvas/canvas-panel.tsx:132
 msgid "Failed to initialize image editor"
 msgstr "Bildeditor konnte nicht initialisiert werden"
 
@@ -14763,7 +14768,7 @@ msgstr "Messenger-Schlüssel konnte nicht gespeichert werden"
 msgid "Failed to save preset"
 msgstr "Vorlage konnte nicht gespeichert werden"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:409
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:420
 msgid "Failed to save procedure"
 msgstr "Vorgehen konnte nicht gespeichert werden"
 
@@ -14956,7 +14961,7 @@ msgstr "Die Pull-Request-Einstellungen konnten nicht aktualisiert werden"
 msgid "Failed to update reply tools"
 msgstr "Antwort-Tools konnten nicht aktualisiert werden"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:425
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:436
 #: src/features/settings/components/personalization/memory-settings.tsx:328
 #: src/features/settings/components/personalization/schedule-ideas-switch.tsx:41
 msgid "Failed to update setting"
@@ -15703,7 +15708,7 @@ msgstr "Filter:"
 msgid "Filtering"
 msgstr "Filtern"
 
-#: src/features/canvas/canvas-panel.tsx:126
+#: src/features/canvas/canvas-panel.tsx:127
 #: src/features/settings/components/chat/models-settings.tsx:404
 msgid "Filters"
 msgstr "Filter"
@@ -15857,11 +15862,11 @@ msgstr "Flexibel zuschaltbares Reasoning für aufgabenspezifische Optimierung"
 msgid "Flexible Standard and Pro output modes"
 msgstr "Flexible Ausgabemodi Standard und Pro"
 
-#: src/features/canvas/canvas-panel.tsx:184
+#: src/features/canvas/canvas-panel.tsx:185
 msgid "Flip Horizontal"
 msgstr "Horizontal spiegeln"
 
-#: src/features/canvas/canvas-panel.tsx:185
+#: src/features/canvas/canvas-panel.tsx:186
 msgid "Flip Vertical"
 msgstr "Vertikal spiegeln"
 
@@ -16377,7 +16382,7 @@ msgstr "Videoerstellung in Spitzenqualität, die Endframe-Steuerung, Referenzein
 msgid "Frontier-tier quality from BFL"
 msgstr "Qualität der Spitzenklasse von BFL"
 
-#: src/features/canvas/canvas-panel.tsx:186
+#: src/features/canvas/canvas-panel.tsx:187
 msgid "Frosted Glass"
 msgstr "Milchglas"
 
@@ -16401,7 +16406,7 @@ msgstr "Vollzugriff"
 msgid "Full chain-of-thought reasoning visibility"
 msgstr "Volle Sichtbarkeit des Chain-of-Thought-Reasonings"
 
-#: src/features/chat/pins/pin-item.tsx:186
+#: src/features/chat/pins/pin-item.tsx:197
 msgid "Full message pinned"
 msgstr "Vollständige Nachricht angeheftet"
 
@@ -16425,7 +16430,7 @@ msgstr "Hero in voller Breite"
 msgid "Full-width promotional"
 msgstr "Werbung in voller Breite"
 
-#: src/features/canvas/canvas-panel.tsx:836
+#: src/features/canvas/canvas-panel.tsx:840
 msgid "Fullscreen"
 msgstr "Vollbild"
 
@@ -16447,7 +16452,7 @@ msgstr "Galicisch (Spanien)"
 msgid "Gallery item"
 msgstr "Galerie-Element"
 
-#: src/features/canvas/canvas-panel.tsx:187
+#: src/features/canvas/canvas-panel.tsx:188
 msgid "Gamma"
 msgstr "Gamma"
 
@@ -16460,7 +16465,7 @@ msgstr "Gateway"
 msgid "Gateway sections"
 msgstr "Gateway-Bereiche"
 
-#: src/features/canvas/canvas-panel.tsx:189
+#: src/features/canvas/canvas-panel.tsx:190
 msgid "Gaussian Blur"
 msgstr "Gaußscher Weichzeichner"
 
@@ -16891,8 +16896,8 @@ msgid "Go to last item"
 msgstr "Zum letzten Eintrag"
 
 #: src/features/chat/image-gallery/thread-image-gallery.tsx:225
-#: src/features/chat/pins/pin-item.tsx:256
-#: src/features/chat/pins/pin-item.tsx:259
+#: src/features/chat/pins/pin-item.tsx:267
+#: src/features/chat/pins/pin-item.tsx:270
 msgid "Go to message"
 msgstr "Zur Nachricht"
 
@@ -17263,11 +17268,11 @@ msgstr "Grafikdesigner, die außergewöhnlich scharfe, detailreiche Bilder mit p
 msgid "Gray"
 msgstr "Grau"
 
-#: src/features/canvas/canvas-panel.tsx:191
+#: src/features/canvas/canvas-panel.tsx:192
 msgid "Grayscale"
 msgstr "Graustufen"
 
-#: src/features/canvas/canvas-panel.tsx:192
+#: src/features/canvas/canvas-panel.tsx:193
 msgid "Grayscale (Human)"
 msgstr "Graustufen (Mensch)"
 
@@ -17288,13 +17293,13 @@ msgid "Greek (Greece)"
 msgstr "Griechisch (Griechenland)"
 
 #: src/features/appearance/components/appearance-controls.tsx:161
-#: src/features/canvas/canvas-panel.tsx:225
+#: src/features/canvas/canvas-panel.tsx:226
 #: src/features/chat/tags/thread-tag-color-picker.tsx:18
 #: src/features/workflow/components/nodes/comment-node.tsx:16
 msgid "Green"
 msgstr "Grün"
 
-#: src/features/canvas/canvas-panel.tsx:138
+#: src/features/canvas/canvas-panel.tsx:139
 msgid "Green Channel"
 msgstr "Grünkanal"
 
@@ -17878,7 +17883,7 @@ msgstr "Hongkong"
 msgid "Horizontal rule"
 msgstr "Horizontale Linie"
 
-#: src/features/canvas/canvas-panel.tsx:193
+#: src/features/canvas/canvas-panel.tsx:194
 msgid "Horizontal Strips"
 msgstr "Horizontale Streifen"
 
@@ -18005,7 +18010,7 @@ msgstr "https://... (weiß = bearbeiten, schwarz = beibehalten)"
 msgid "https://... or from input"
 msgstr "https://... oder aus der Eingabe"
 
-#: src/features/canvas/canvas-panel.tsx:194
+#: src/features/canvas/canvas-panel.tsx:195
 msgid "Hue Rotate"
 msgstr "Farbton drehen"
 
@@ -18133,6 +18138,7 @@ msgstr "Illustration"
 #: ../../packages/ui/src/components/tiptap-canvas-editor.tsx:354
 #: src/components/model-picker/model-picker.tsx:1261
 #: src/features/chat/image-gallery/thread-image-gallery.tsx:80
+#: src/features/chat/pins/document-pin-body.tsx:20
 #: src/features/chat/sidebar/usage-card.tsx:129
 #: src/features/chat/thread/composer.tsx:138
 #: src/features/marketing/components/landing-footer.tsx:165
@@ -18489,7 +18495,7 @@ msgstr "Workflow importieren"
 msgid "Import workflow (ZIP or JSON)"
 msgstr "Workflow importieren (ZIP oder JSON)"
 
-#: src/features/canvas/canvas-panel.tsx:800
+#: src/features/canvas/canvas-panel.tsx:801
 msgid "Import XLSX"
 msgstr "XLSX importieren"
 
@@ -18983,7 +18989,7 @@ msgstr "Intelligente Szenenkomposition"
 msgid "Intelligent video model that thinks before generating"
 msgstr "Intelligentes Videomodell, das vor dem Generieren nachdenkt"
 
-#: src/features/canvas/canvas-panel.tsx:226
+#: src/features/canvas/canvas-panel.tsx:227
 msgid "Intensity"
 msgstr "Intensität"
 
@@ -19077,7 +19083,7 @@ msgstr "Ungültiges URL-Format"
 msgid "Invalid verification code"
 msgstr "Ungültiger Verifizierungscode"
 
-#: src/features/canvas/canvas-panel.tsx:195
+#: src/features/canvas/canvas-panel.tsx:196
 msgid "Invert"
 msgstr "Invertieren"
 
@@ -19391,7 +19397,7 @@ msgid "Jump to prompt {promptNumber}: {preview}"
 msgstr "Zu Prompt {promptNumber} springen: {preview}"
 
 #: ../../packages/chat-ui/src/chat/browser-panel.tsx:154
-#: src/features/chat/pins/pin-item.tsx:43
+#: src/features/chat/pins/pin-item.tsx:44
 #: src/features/settings/components/chat/api-keys-settings.tsx:277
 msgid "just now"
 msgstr "gerade eben"
@@ -20066,8 +20072,8 @@ msgstr "Gelernt vom Bot des geteilten Chats · {learnedOn}"
 msgid "Learned in chat · {learnedOn}"
 msgstr "Im Chat gelernt · {learnedOn}"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:439
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:481
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:450
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:492
 #: src/features/settings/lib/settings-keywords.ts:115
 msgid "Learned procedures"
 msgstr "Gelernte Vorgehen"
@@ -20076,11 +20082,11 @@ msgstr "Gelernte Vorgehen"
 msgid "Learned procedures could not be loaded."
 msgstr "Gelernte Vorgehen konnten nicht geladen werden."
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:419
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:430
 msgid "Learned procedures disabled"
 msgstr "Gelernte Vorgehen ausgeschaltet"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:419
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:430
 msgid "Learned procedures enabled"
 msgstr "Gelernte Vorgehen eingeschaltet"
 
@@ -20192,7 +20198,7 @@ msgstr "Lass den Agenten auf einem Server arbeiten, den du per SSH erreichst. Da
 msgid "Let the bot use its computer"
 msgstr "Den Bot seinen Computer nutzen lassen"
 
-#: src/features/canvas/canvas-panel.tsx:227
+#: src/features/canvas/canvas-panel.tsx:228
 msgid "Level"
 msgstr "Stufe"
 
@@ -20201,7 +20207,7 @@ msgstr "Stufe"
 msgid "Light"
 msgstr "Hell"
 
-#: src/features/canvas/canvas-panel.tsx:196
+#: src/features/canvas/canvas-panel.tsx:197
 msgid "Lighten"
 msgstr "Aufhellen"
 
@@ -20539,7 +20545,7 @@ msgstr "Wird geladen"
 msgid "Loading API keys…"
 msgstr "API-Schlüssel werden geladen…"
 
-#: src/features/canvas/canvas-panel.tsx:319
+#: src/features/canvas/canvas-panel.tsx:320
 msgid "Loading canvas editor..."
 msgstr "Canvas-Editor wird geladen..."
 
@@ -20570,7 +20576,7 @@ msgstr "Datensätze werden geladen…"
 msgid "Loading devices..."
 msgstr "Geräte werden geladen..."
 
-#: src/features/canvas/canvas-panel.tsx:855
+#: src/features/canvas/canvas-panel.tsx:859
 msgid "Loading document..."
 msgstr "Dokument wird geladen..."
 
@@ -20578,16 +20584,16 @@ msgstr "Dokument wird geladen..."
 msgid "Loading document…"
 msgstr "Dokument wird geladen…"
 
-#: src/features/canvas/canvas-panel.tsx:102
-#: src/features/canvas/canvas-panel.tsx:293
-#: src/features/canvas/canvas-panel.tsx:370
-#: src/features/canvas/canvas-panel.tsx:859
+#: src/features/canvas/canvas-panel.tsx:103
+#: src/features/canvas/canvas-panel.tsx:294
+#: src/features/canvas/canvas-panel.tsx:371
+#: src/features/canvas/canvas-panel.tsx:863
 #: src/features/chat/thread/composer-text-attachment-editor.tsx:916
 msgid "Loading editor..."
 msgstr "Editor wird geladen..."
 
 #: ../../packages/ui/src/components/tiptap-canvas-editor.tsx:291
-#: src/features/canvas/canvas-panel.tsx:133
+#: src/features/canvas/canvas-panel.tsx:134
 #: src/features/pages/components/page-editor.tsx:40
 msgid "Loading editor…"
 msgstr "Editor wird geladen…"
@@ -20613,11 +20619,11 @@ msgstr "Dateien werden geladen…"
 msgid "Loading folders…"
 msgstr "Ordner werden geladen…"
 
-#: src/features/canvas/canvas-panel.tsx:359
+#: src/features/canvas/canvas-panel.tsx:360
 msgid "Loading image editor..."
 msgstr "Bildeditor wird geladen..."
 
-#: src/features/canvas/canvas-panel.tsx:134
+#: src/features/canvas/canvas-panel.tsx:135
 msgid "Loading image editor…"
 msgstr "Bildeditor wird geladen…"
 
@@ -20819,7 +20825,7 @@ msgstr "Deine Skills werden geladen…"
 #: ../../packages/chat-ui/src/threads/thread-list.tsx:178
 #: ../../packages/ui/src/components/elevenlabs/mic-selector.tsx:62
 #: src/components/default-loading.tsx:8
-#: src/features/canvas/canvas-panel.tsx:751
+#: src/features/canvas/canvas-panel.tsx:752
 #: src/features/changelog/components/changelog-panel.tsx:109
 #: src/features/chat/split/chat-split-view.tsx:213
 #: src/features/chat/thread/composer-text-attachment-editor.tsx:874
@@ -23673,7 +23679,7 @@ msgstr "Keine API-Schlüssel gefunden. Erstelle einen, um zu beginnen."
 msgid "No API permissions"
 msgstr "Keine API-Berechtigungen"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:510
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:521
 msgid "No archived procedures."
 msgstr "Keine archivierten Vorgehen."
 
@@ -23940,7 +23946,7 @@ msgstr "Keine Labs sind ausgeblendet."
 msgid "No languages found"
 msgstr "Keine Sprachen gefunden"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:478
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:489
 msgid "No learned procedures yet."
 msgstr "Noch keine gelernten Vorgehen."
 
@@ -24419,7 +24425,7 @@ msgstr "Knotensuche"
 msgid "Node type"
 msgstr "Knotentyp"
 
-#: src/features/canvas/canvas-panel.tsx:197
+#: src/features/canvas/canvas-panel.tsx:198
 msgid "Noise Reduction"
 msgstr "Rauschunterdrückung"
 
@@ -24451,7 +24457,7 @@ msgstr "Normal"
 msgid "Normal Map"
 msgstr "Normal Map"
 
-#: src/features/canvas/canvas-panel.tsx:198
+#: src/features/canvas/canvas-panel.tsx:199
 msgid "Normalize"
 msgstr "Normalisieren"
 
@@ -24800,21 +24806,21 @@ msgid "Offline – reconnecting…"
 msgstr "Offline – Verbindung wird wiederhergestellt…"
 
 #: ../../packages/ui/src/components/file-renderers/hex-viewer.tsx:258
-#: src/features/canvas/canvas-panel.tsx:228
 #: src/features/canvas/canvas-panel.tsx:229
-#: src/features/canvas/canvas-panel.tsx:231
+#: src/features/canvas/canvas-panel.tsx:230
+#: src/features/canvas/canvas-panel.tsx:232
 msgid "Offset"
 msgstr "Versatz"
 
-#: src/features/canvas/canvas-panel.tsx:199
+#: src/features/canvas/canvas-panel.tsx:200
 msgid "Offset Blue"
 msgstr "Versatz Blau"
 
-#: src/features/canvas/canvas-panel.tsx:200
+#: src/features/canvas/canvas-panel.tsx:201
 msgid "Offset Green"
 msgstr "Versatz Grün"
 
-#: src/features/canvas/canvas-panel.tsx:201
+#: src/features/canvas/canvas-panel.tsx:202
 msgid "Offset Red"
 msgstr "Versatz Rot"
 
@@ -24822,7 +24828,7 @@ msgstr "Versatz Rot"
 msgid "Offset: 0x{hoveredOffsetHex} ({hoveredByte}) = 0x{hoveredValueHex} ({hoveredValue})"
 msgstr "Offset: 0x{hoveredOffsetHex} ({hoveredByte}) = 0x{hoveredValueHex} ({hoveredValue})"
 
-#: src/features/canvas/canvas-panel.tsx:202
+#: src/features/canvas/canvas-panel.tsx:203
 msgid "Oil Painting"
 msgstr "Ölgemälde"
 
@@ -25282,6 +25288,10 @@ msgstr "Develop öffnen"
 #: src/features/chat/thread/host-changes.tsx:59
 msgid "Open diff"
 msgstr "Diff öffnen"
+
+#: src/features/chat/pins/document-pin-body.tsx:47
+msgid "Open document"
+msgstr "Dokument öffnen"
 
 #: src/features/layout/components/sidebar-shortcut.tsx:110
 msgid "Open Evals"
@@ -25827,7 +25837,7 @@ msgstr "Geteilte Seite wird geöffnet…"
 msgid "Operating system"
 msgstr "Betriebssystem"
 
-#: src/features/canvas/canvas-panel.tsx:135
+#: src/features/canvas/canvas-panel.tsx:136
 msgid "Operation \"{label}\" failed"
 msgstr "Vorgang \"{label}\" fehlgeschlagen"
 
@@ -26986,6 +26996,10 @@ msgstr "Erinnerung anheften"
 msgid "Pin message"
 msgstr "Nachricht anheften"
 
+#: src/features/chat/pins/document-pin-button.tsx:62
+msgid "Pin this visual or plan"
+msgstr "Dieses Visual oder diesen Plan anheften"
+
 #: ../../packages/chat-ui/src/threads/thread-item.tsx:81
 #: src/components/command-palette.tsx:712
 #: src/features/chat/thread-list/thread-node.tsx:137
@@ -27033,11 +27047,11 @@ msgstr "Pins"
 msgid "Pinterest Pin"
 msgstr "Pinterest-Pin"
 
-#: src/features/canvas/canvas-panel.tsx:234
+#: src/features/canvas/canvas-panel.tsx:235
 msgid "Pixel Size"
 msgstr "Pixelgröße"
 
-#: src/features/canvas/canvas-panel.tsx:203
+#: src/features/canvas/canvas-panel.tsx:204
 msgid "Pixelize"
 msgstr "Verpixeln"
 
@@ -27526,8 +27540,8 @@ msgstr "Vorschau"
 #: ../../packages/ui/src/components/ai-elements/web-preview.tsx:163
 #: ../../packages/ui/src/components/media-preview-dialog.tsx:62
 #: ../../packages/ui/src/components/media-preview-dialog.tsx:139
-#: src/features/canvas/canvas-panel.tsx:782
-#: src/features/canvas/canvas-panel.tsx:787
+#: src/features/canvas/canvas-panel.tsx:783
+#: src/features/canvas/canvas-panel.tsx:788
 #: src/features/chat/thread/composer-text-attachment-editor.tsx:790
 #: src/features/prompts/components/variable-fill-dialog.tsx:174
 #: src/features/settings/components/personalization/memory-import-dialog.tsx:317
@@ -27580,7 +27594,7 @@ msgstr "Vorschau auf Reasoning-Fähigkeiten der nächsten Generation"
 msgid "Preview of next-generation capabilities"
 msgstr "Vorschau auf Fähigkeiten der nächsten Generation"
 
-#: src/features/canvas/canvas-panel.tsx:237
+#: src/features/canvas/canvas-panel.tsx:238
 msgid "Preview: {label}"
 msgstr "Vorschau: {label}"
 
@@ -27670,7 +27684,7 @@ msgstr "Preis: aufsteigend"
 msgid "Pricing"
 msgstr "Preise"
 
-#: src/features/canvas/canvas-panel.tsx:204
+#: src/features/canvas/canvas-panel.tsx:205
 msgid "Primary"
 msgstr "Primär"
 
@@ -27767,23 +27781,23 @@ msgstr "Probleme"
 msgid "Problems on {name}: {count}"
 msgstr "Probleme bei {name}: {count}"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:402
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:413
 msgid "Procedure archived"
 msgstr "Vorgehen archiviert"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:403
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:414
 msgid "Procedure brought back"
 msgstr "Vorgehen zurückgeholt"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:404
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:415
 msgid "Procedure deleted"
 msgstr "Vorgehen gelöscht"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:408
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:419
 msgid "Procedure saved"
 msgstr "Vorgehen gespeichert"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:408
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:419
 msgid "Procedure saved and locked"
 msgstr "Vorgehen gespeichert und gesperrt"
 
@@ -27791,7 +27805,7 @@ msgstr "Vorgehen gespeichert und gesperrt"
 msgid "procedures"
 msgstr "Vorgehen"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:508
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:519
 msgid "Procedures you archived, or that were archived to make room. Bring one back to use it again."
 msgstr "Vorgehen, die du archiviert hast oder die archiviert wurden, um Platz zu schaffen. Hole eines zurück, um es wieder zu nutzen."
 
@@ -28534,7 +28548,7 @@ msgstr "R1-Reasoning, destilliert in ein kompaktes 32B-Modell"
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx:247
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx:249
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx:333
-#: src/features/canvas/canvas-panel.tsx:233
+#: src/features/canvas/canvas-panel.tsx:234
 msgid "Radius"
 msgstr "Radius"
 
@@ -28732,7 +28746,7 @@ msgstr "Lesereihenfolge"
 msgid "Reading…"
 msgstr "Wird gelesen…"
 
-#: src/features/canvas/canvas-panel.tsx:238
+#: src/features/canvas/canvas-panel.tsx:239
 msgid "Ready"
 msgstr "Bereit"
 
@@ -29029,12 +29043,12 @@ msgstr "Recrafts Text-zu-Bild-Modell mit langer Textgenerierung, Vektorgrafiken 
 msgid "Rectangle"
 msgstr "Rechteck"
 
-#: src/features/canvas/canvas-panel.tsx:232
+#: src/features/canvas/canvas-panel.tsx:233
 #: src/features/chat/tags/thread-tag-color-picker.tsx:21
 msgid "Red"
 msgstr "Rot"
 
-#: src/features/canvas/canvas-panel.tsx:140
+#: src/features/canvas/canvas-panel.tsx:141
 msgid "Red Channel"
 msgstr "Rotkanal"
 
@@ -29049,7 +29063,7 @@ msgstr "Weiterleitung zum Thread..."
 #: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:607
 #: ../../packages/ui/src/components/tiptap-canvas-editor.tsx:304
 #: ../../packages/ui/src/components/tiptap-editor.tsx:186
-#: src/features/canvas/canvas-panel.tsx:239
+#: src/features/canvas/canvas-panel.tsx:240
 #: src/features/workflow/components/canvas/keyboard-shortcuts-dialog.tsx:37
 msgid "Redo"
 msgstr "Wiederholen"
@@ -29932,7 +29946,7 @@ msgid "Resend Verification Email"
 msgstr "Verifizierungs-E-Mail erneut senden"
 
 #: ../../packages/ui/src/components/image-editor.tsx:311
-#: src/features/canvas/canvas-panel.tsx:240
+#: src/features/canvas/canvas-panel.tsx:241
 #: src/features/chat/components/cinema-studio/cinema-panel.tsx:88
 #: src/features/settings/components/chat/models-settings.tsx:586
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx:351
@@ -30460,15 +30474,15 @@ msgstr "Rom"
 msgid "Rose"
 msgstr "Rosé"
 
-#: src/features/canvas/canvas-panel.tsx:205
+#: src/features/canvas/canvas-panel.tsx:206
 msgid "Rotate 180°"
 msgstr "180° drehen"
 
-#: src/features/canvas/canvas-panel.tsx:206
+#: src/features/canvas/canvas-panel.tsx:207
 msgid "Rotate 90° CCW"
 msgstr "90° gegen den Uhrzeigersinn drehen"
 
-#: src/features/canvas/canvas-panel.tsx:208
+#: src/features/canvas/canvas-panel.tsx:209
 msgid "Rotate 90° CW"
 msgstr "90° im Uhrzeigersinn drehen"
 
@@ -30808,7 +30822,7 @@ msgstr "Sans"
 msgid "Sans (default)"
 msgstr "Sans (Standard)"
 
-#: src/features/canvas/canvas-panel.tsx:209
+#: src/features/canvas/canvas-panel.tsx:210
 msgid "Saturate"
 msgstr "Sättigen"
 
@@ -30830,7 +30844,7 @@ msgstr "Saudi-Arabien"
 #: src/features/auth/components/team/team-settings-dialog.tsx:218
 #: src/features/chat/goal/pinned-goal.tsx:134
 #: src/features/chat/host/host-composer.tsx:1035
-#: src/features/chat/pins/pin-item.tsx:304
+#: src/features/chat/pins/pin-item.tsx:317
 #: src/features/chat/prompt-improvement/components/system-prompt-optimizer-dialog.tsx:397
 #: src/features/chat/thread-list/rename-thread-dialog.tsx:181
 #: src/features/chat/thread/composer-prompt-queue.tsx:640
@@ -30898,7 +30912,7 @@ msgstr "Änderungen speichern"
 msgid "Save Changes"
 msgstr "Änderungen speichern"
 
-#: src/features/canvas/canvas-panel.tsx:242
+#: src/features/canvas/canvas-panel.tsx:243
 msgid "Save failed"
 msgstr "Speichern fehlgeschlagen"
 
@@ -30906,7 +30920,7 @@ msgstr "Speichern fehlgeschlagen"
 msgid "Save Image"
 msgstr "Bild speichern"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:460
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:471
 msgid "Save learned procedures"
 msgstr "Gelernte Vorgehen speichern"
 
@@ -30954,11 +30968,11 @@ msgstr "Tools speichern"
 msgid "Save Variables"
 msgstr "Variablen speichern"
 
-#: src/features/canvas/canvas-panel.tsx:243
+#: src/features/canvas/canvas-panel.tsx:244
 msgid "Save version"
 msgstr "Version speichern"
 
-#: src/features/canvas/canvas-panel.tsx:241
+#: src/features/canvas/canvas-panel.tsx:242
 msgid "Save version as new"
 msgstr "Version als neu speichern"
 
@@ -30999,7 +31013,7 @@ msgstr "Gespeicherte Erinnerungen"
 msgid "Saved on {hostLabel}."
 msgstr "Auf {hostLabel} gespeichert."
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:465
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:476
 msgid "Saved procedures"
 msgstr "Gespeicherte Vorgehen"
 
@@ -31037,7 +31051,7 @@ msgstr "Deine Antwort wird gespeichert…"
 msgid "Saving..."
 msgstr "Wird gespeichert..."
 
-#: src/features/canvas/canvas-panel.tsx:244
+#: src/features/canvas/canvas-panel.tsx:245
 #: src/features/develop/components/pull-request-edit-action.tsx:174
 #: src/features/settings/components/chat/bot-skills-dialog.tsx:332
 #: src/features/settings/components/chat/bot-skills-dialog.tsx:335
@@ -32011,7 +32025,7 @@ msgstr "{device}: gesendet…"
 msgid "Separate tags with commas."
 msgstr "Trenne Tags mit Kommas."
 
-#: src/features/canvas/canvas-panel.tsx:210
+#: src/features/canvas/canvas-panel.tsx:211
 msgid "Sepia"
 msgstr "Sepia"
 
@@ -32314,7 +32328,7 @@ msgstr "Mit deiner Organisation geteilt"
 msgid "sharp detail"
 msgstr "scharfe Details"
 
-#: src/features/canvas/canvas-panel.tsx:211
+#: src/features/canvas/canvas-panel.tsx:212
 msgid "Sharpen"
 msgstr "Schärfen"
 
@@ -32448,7 +32462,7 @@ msgid "Show Labels"
 msgstr "Beschriftungen anzeigen"
 
 #: ../../packages/ui/src/components/chat-markdown.tsx:83
-#: src/features/chat/pins/pin-item.tsx:214
+#: src/features/chat/pins/pin-item.tsx:225
 #: src/features/skills/components/bundle-import-dialog.tsx:104
 #: src/features/tasks/components/task-suggestions.tsx:265
 msgid "Show less"
@@ -32458,7 +32472,7 @@ msgstr "Weniger anzeigen"
 msgid "Show less of the instructions for \"{title}\""
 msgstr "Weniger von den Anweisungen für „{title}“ anzeigen"
 
-#: src/features/chat/pins/pin-item.tsx:214
+#: src/features/chat/pins/pin-item.tsx:225
 #: src/features/settings/components/personalization/retired-memories.tsx:279
 msgid "Show more"
 msgstr "Mehr anzeigen"
@@ -33184,7 +33198,7 @@ msgstr "Softwareentwicklungsaufgaben, die xAIs spezialisiertes Coding-Modell erf
 msgid "software engineering"
 msgstr "Software-Engineering"
 
-#: src/features/canvas/canvas-panel.tsx:212
+#: src/features/canvas/canvas-panel.tsx:213
 msgid "Solarize"
 msgstr "Solarisieren"
 
@@ -33537,7 +33551,7 @@ msgstr "Spotify"
 msgid "Spreadsheet"
 msgstr "Tabelle"
 
-#: src/features/canvas/canvas-panel.tsx:663
+#: src/features/canvas/canvas-panel.tsx:664
 msgid "Spreadsheet imported successfully."
 msgstr "Tabellenkalkulation erfolgreich importiert."
 
@@ -34156,7 +34170,7 @@ msgstr "Stärke"
 msgid "Strikethrough"
 msgstr "Durchgestrichen"
 
-#: src/features/canvas/canvas-panel.tsx:235
+#: src/features/canvas/canvas-panel.tsx:236
 msgid "Strips"
 msgstr "Streifen"
 
@@ -34728,15 +34742,15 @@ msgstr "Suaheli"
 msgid "Swahili (Kenya)"
 msgstr "Suaheli (Kenia)"
 
-#: src/features/canvas/canvas-panel.tsx:213
+#: src/features/canvas/canvas-panel.tsx:214
 msgid "Swap G↔B"
 msgstr "G↔B tauschen"
 
-#: src/features/canvas/canvas-panel.tsx:214
+#: src/features/canvas/canvas-panel.tsx:215
 msgid "Swap R↔B"
 msgstr "R↔B tauschen"
 
-#: src/features/canvas/canvas-panel.tsx:215
+#: src/features/canvas/canvas-panel.tsx:216
 msgid "Swap R↔G"
 msgstr "R↔G tauschen"
 
@@ -35844,7 +35858,7 @@ msgstr "Der Assistent fragt nach einem Secret"
 msgid "The assistant needs a secret"
 msgstr "Der Assistent braucht ein Secret"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:438
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:449
 msgid "The assistant saves steps it worked out, using only what you typed, and suggests them in later chats. You can view, edit, archive or delete each one."
 msgstr "Der Assistent speichert Schritte, die er erarbeitet hat, und nutzt dafür nur, was du getippt hast. In späteren Chats schlägt er sie vor. Du kannst jedes Vorgehen ansehen, bearbeiten, archivieren oder löschen."
 
@@ -36053,7 +36067,7 @@ msgstr "Der Download konnte nicht vorbereitet werden. Bitte versuche es gleich n
 msgid "The draft is full. Send or remove some comments before adding more."
 msgstr "Der Entwurf ist voll. Sende oder entferne einige Kommentare, bevor du weitere hinzufügst."
 
-#: src/features/canvas/canvas-panel.tsx:130
+#: src/features/canvas/canvas-panel.tsx:131
 msgid "The edited image is too large to save (>1 MB). Try cropping, downscaling, or applying fewer effects."
 msgstr "Das bearbeitete Bild ist zu groß zum Speichern (>1 MB). Versuche, es zuzuschneiden, zu verkleinern oder weniger Effekte anzuwenden."
 
@@ -36253,7 +36267,7 @@ msgstr "Die Symbole konnten nicht geladen werden."
 msgid "The import stopped before it finished."
 msgstr "Der Import wurde beendet, bevor er fertig war."
 
-#: src/features/canvas/canvas-panel.tsx:648
+#: src/features/canvas/canvas-panel.tsx:649
 msgid "The imported file appears to be empty."
 msgstr "Die importierte Datei scheint leer zu sein."
 
@@ -37227,7 +37241,7 @@ msgstr "Dieser Host verwendet {key} in ~/.ssh/config, was Neore nicht unterstüt
 msgid "This image has been flagged for review"
 msgstr "Dieses Bild wurde zur Prüfung markiert"
 
-#: src/features/canvas/canvas-panel.tsx:128
+#: src/features/canvas/canvas-panel.tsx:129
 msgid "This image's host does not allow editing. Re-upload or generate a new image to enable editing."
 msgstr "Der Host dieses Bildes erlaubt keine Bearbeitung. Lade es erneut hoch oder generiere ein neues Bild, um es bearbeiten zu können."
 
@@ -37358,7 +37372,7 @@ msgstr "Dieses Modell ist für dich nicht verfügbar, daher wird die Rolle dem A
 msgid "This model has no reasoning effort"
 msgstr "Dieses Modell hat keinen Reasoning-Aufwand"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:455
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:466
 msgid "This needs memory, which is off."
 msgstr "Dafür müssen die Erinnerungen eingeschaltet sein, sie sind aber aus."
 
@@ -37646,7 +37660,7 @@ msgstr "Dies wird den Prompt \"{0}\" dauerhaft löschen. Diese Aktion kann nicht
 msgid "This will permanently remove these {0} files from your knowledge base, including their indexed content. The original files in your vault will not be affected."
 msgstr "Dadurch werden diese {0} Dateien einschließlich ihres indexierten Inhalts dauerhaft aus deiner Wissensdatenbank entfernt. Die Originaldateien in deinem Tresor sind nicht betroffen."
 
-#: src/features/canvas/canvas-panel.tsx:654
+#: src/features/canvas/canvas-panel.tsx:655
 msgid "This workbook has {sheetCount} sheets — only the first sheet was imported."
 msgstr "Diese Arbeitsmappe hat {sheetCount} Tabellenblätter — nur das erste Tabellenblatt wurde importiert."
 
@@ -37808,7 +37822,7 @@ msgstr "Threads, die an diesem {requestNoun} arbeiten"
 msgid "Three steps to use coding agents on your own machines. Skip any of them and come back later."
 msgstr "Drei Schritte, um Coding-Agenten auf deinen eigenen Computern zu nutzen. Überspringe einen davon und komm später zurück."
 
-#: src/features/canvas/canvas-panel.tsx:216
+#: src/features/canvas/canvas-panel.tsx:217
 #: src/features/settings/components/chat/usage-settings.tsx:497
 msgid "Threshold"
 msgstr "Schwellenwert"
@@ -38292,7 +38306,7 @@ msgid "transform"
 msgstr "transformieren"
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx:290
-#: src/features/canvas/canvas-panel.tsx:127
+#: src/features/canvas/canvas-panel.tsx:128
 #: src/features/workflow/templates/index.ts:331
 msgid "Transform"
 msgstr "Transformieren"
@@ -38886,7 +38900,7 @@ msgstr "Unterstrichen"
 #: ../../packages/ui/src/components/tiptap-canvas-editor.tsx:301
 #: ../../packages/ui/src/components/tiptap-editor.tsx:183
 #: src/components/model-picker/model-picker.tsx:858
-#: src/features/canvas/canvas-panel.tsx:245
+#: src/features/canvas/canvas-panel.tsx:246
 #: src/features/canvas/components/canvas-ai-diff-banner.tsx:51
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx:186
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx:288
@@ -39051,6 +39065,10 @@ msgstr "Erinnerung nicht mehr anheften"
 msgid "Unpin this chat?"
 msgstr "Diesen Chat nicht mehr anheften?"
 
+#: src/features/chat/pins/document-pin-button.tsx:62
+msgid "Unpin this visual or plan"
+msgstr "Dieses Visual oder diesen Plan lösen"
+
 #: ../../packages/chat-ui/src/threads/thread-item.tsx:81
 #: src/components/command-palette.tsx:712
 #: src/features/chat/thread-list/thread-node.tsx:137
@@ -39065,7 +39083,7 @@ msgstr "Veröffentlichung zurückziehen"
 msgid "Unread"
 msgstr "Ungelesen"
 
-#: src/features/canvas/canvas-panel.tsx:753
+#: src/features/canvas/canvas-panel.tsx:754
 msgid "Unsaved changes"
 msgstr "Nicht gespeicherte Änderungen"
 
@@ -40019,7 +40037,7 @@ msgstr "Inhalt von Version {0}"
 msgid "Version {position} of {total}"
 msgstr "Version {position} von {total}"
 
-#: src/features/canvas/canvas-panel.tsx:792
+#: src/features/canvas/canvas-panel.tsx:793
 #: src/features/pages/components/page-version-panel.tsx:80
 #: src/features/pages/components/page-version-panel.tsx:82
 #: src/features/pages/components/page-view.tsx:484
@@ -40052,7 +40070,7 @@ msgstr "Vertikales Promo-Layout"
 msgid "Vertical story"
 msgstr "Vertikale Story"
 
-#: src/features/canvas/canvas-panel.tsx:217
+#: src/features/canvas/canvas-panel.tsx:218
 msgid "Vertical Strips"
 msgstr "Vertikale Streifen"
 
@@ -41474,7 +41492,7 @@ msgid "Yesterday"
 msgstr "Gestern"
 
 #: src/features/chat/forward/forward-selection-bar.tsx:54
-#: src/features/chat/pins/pin-item.tsx:247
+#: src/features/chat/pins/pin-item.tsx:258
 msgid "You"
 msgstr "Du"
 
