@@ -51,6 +51,7 @@ const { registry } = vi.hoisted(() => {
 vi.mock("../_generated/api", async (importOriginal) => registeredApi(await importOriginal(), registry));
 vi.mock("../_generated/internal", async (importOriginal) => registeredApi(await importOriginal(), registry));
 
+const TOO_LONG = /too long/;
 const OWNER = "user-a";
 const OTHER = "user-b";
 
@@ -190,6 +191,59 @@ describe("createSideChat", () => {
 
         expect(await as(OWNER).action(createSideChat as never, { threadId: parentId } as never)).toStrictEqual({ reason: "empty", status: "refused" });
         expect(await sideRelations()).toHaveLength(0);
+    });
+
+    describe("a parent whose history is longer than the scan for its last settled message reads", () => {
+        // The real scan with the smallest budget (two pages of two rows end before a twelve-message path does), through the same arguments.
+        const withSmallScan = async (work: () => Promise<void>): Promise<void> => {
+            registry.set(
+                "agent_branches:lastSettledMessageId",
+                internalQuery
+                    .input({ refuseTooLong: v.optional(v.boolean()), threadId: v.id("threads") })
+                    .output(v.union(v.null(), v.string()))
+                    .query(
+                        async ({ args }) =>
+                            await harness.run(
+                                async (ctx: any) =>
+                                    await ctx.runQuery(lastSettledMessageId, {
+                                        maxPages: 2,
+                                        pageSize: 2,
+                                        refuseTooLong: args.refuseTooLong,
+                                        threadId: args.threadId,
+                                    }),
+                            ),
+                    ),
+            );
+
+            try {
+                await work();
+            } finally {
+                registerModule(registry, "agent_branches", await import("../agent/branches"));
+            }
+        };
+
+        it("answers the typed too-long error, not 'empty', and writes nothing", async () => {
+            const parentId = await parentWith(OWNER);
+
+            await withMessages(
+                parentId,
+                OWNER,
+                Array.from({ length: 12 }, (_, index) => `message ${index}`),
+            );
+
+            await withSmallScan(async () => {
+                await expect(as(OWNER).action(createSideChat as never, { threadId: parentId } as never)).rejects.toThrow(TOO_LONG);
+            });
+            expect(await sideRelations()).toHaveLength(0);
+        });
+
+        it("still refuses a chat with no message at all as empty", async () => {
+            const parentId = await parentWith(OWNER);
+
+            await withSmallScan(async () => {
+                expect(await as(OWNER).action(createSideChat as never, { threadId: parentId } as never)).toStrictEqual({ reason: "empty", status: "refused" });
+            });
+        });
     });
 
     it("refuses a parent of someone else, and writes nothing", async () => {

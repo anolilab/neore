@@ -15,7 +15,7 @@ import { registeredApi, registerModule } from "../../test/registered-api";
 import { findPendingApprovalOnLatestTurn } from "../chat/lib/tool-approval-claim";
 import schema from "../schema";
 import type { BranchTree } from "./branch-tree";
-import { resolveLeafRow, resolveLeafRowBounded, rowAfter, rowsBefore } from "./branch-rows";
+import { FORK_READ_BYTES, resolveLeafRow, resolveLeafRowBounded, ROW_MAX_BYTES, rowAfter, rowsBefore } from "./branch-rows";
 import { BRANCH_ROOT, buildBranchTree, compareBranchRows, continuationOrder, forkEnd, resolveActivePath } from "./branch-tree";
 import { forkEndByPaging } from "./fork-end-paged";
 import { editAssistantReplyHandler, forkPathSlice, getForkContextIds, listActivePathPage, resolveForkEnd, saveEditedSiblingHandler } from "./branches";
@@ -362,6 +362,30 @@ describe("rows that share an order and a stepOrder", () => {
         }
 
         expect(forwards, label(shape)).toStrictEqual(ascending);
+    });
+
+    it("walks rows that tie on order, stepOrder and creation time by their id: newest id first going back, oldest first going forward", async () => {
+        const rows = await seedTied({ branched: false, sameInstant: true });
+        const group = rows.filter((row) => row.order === 0 && row.stepOrder === 1).map((row) => row._id as string);
+
+        expect(group).toHaveLength(5);
+
+        // The index reads the group in id order, so the explicit tie-break must agree with it in both directions.
+        expect(group).toStrictEqual(group.toSorted((a, b) => a.localeCompare(b)));
+
+        const before: any[] = await harness.run(async (ctx: any) => await rowsBefore(ctx, threadId as never, rows[6], 10));
+
+        expect(before.map((row) => row._id)).toStrictEqual([...group.toReversed(), rows[0]._id]);
+
+        const forwards: string[] = [];
+        let after: any = rows[0];
+
+        for (let step = 0; step < group.length; step += 1) {
+            after = await harness.run(async (ctx: any) => await rowAfter(ctx, threadId as never, after));
+            forwards.push(after._id);
+        }
+
+        expect(forwards).toStrictEqual(group);
     });
 
     it.each(cases)(
@@ -1500,4 +1524,150 @@ describe("forking a chat longer than the fork-end page ceiling", () => {
         await expect(fork({ messageId: path[0] })).rejects.toThrow(TOO_LONG);
         await expect(fork({ messageId: path[ROWS - CEILING_ROWS - 100] })).rejects.toThrow(TOO_LONG);
     });
+});
+
+describe("a fork-end page of rows near the 2 MB row maximum", () => {
+    const ROW_TEXT = 1_800_000;
+    // What one transaction may read (32 MiB, `FORK_READ_BYTES`'s other half is the headroom under it).
+    const TRANSACTION_READ_BYTES = 32 * 1024 * 1024;
+    const TURNS = 12;
+
+    const seedBigPath = async (branched: boolean): Promise<string[]> => {
+        threadId = await harness.run(async (ctx: any) => await ctx.db.insert("threads", { status: "active", title: "Big rows", userId: OWNER }));
+
+        const path: string[] = [];
+
+        // One transaction per row: the rows together are past the 32 MiB a transaction may write.
+        for (let turn = 0; turn < TURNS; turn += 1) {
+            for (const [stepOrder, role] of [
+                [0, "user"],
+                [1, "assistant"],
+            ] as const) {
+                const text = `${role} ${turn} `.padEnd(ROW_TEXT, "x");
+
+                path.push(
+                    await harness.run(
+                        async (ctx: any) =>
+                            await ctx.db.insert("messages", {
+                                message: role === "user" ? { content: text, role } : assistantText(text),
+                                order: turn,
+                                status: "success",
+                                stepOrder,
+                                threadId,
+                                tool: false,
+                                userId: OWNER,
+                            }),
+                    ),
+                );
+            }
+        }
+
+        if (branched) {
+            await harness.run(async (ctx: any) => await ctx.db.patch("threads", threadId, { activeLeafMessageId: path.at(-1) }));
+        }
+
+        return path;
+    };
+
+    /** Counts the stored bytes the `messages` statements hand back between two `take()` calls. */
+    const measure = () => {
+        let bytes = 0;
+        const { prepare } = DatabaseSync.prototype;
+        const spy = vi.spyOn(DatabaseSync.prototype, "prepare").mockImplementation(function countingPrepare(this: DatabaseSync, sql: string) {
+            const statement = prepare.call(this, sql);
+
+            if (!sql.includes('FROM "messages"')) {
+                return statement;
+            }
+
+            const { all } = statement;
+
+            statement.all = function countingAll(this: StatementSync, ...parameters: never[]) {
+                const found = (all as (...args: unknown[]) => unknown[]).apply(this, parameters);
+
+                bytes += JSON.stringify(found).length;
+
+                return found;
+            } as unknown as typeof statement.all;
+
+            return statement;
+        });
+
+        return {
+            restore: () => spy.mockRestore(),
+            take: () => {
+                const taken = bytes;
+
+                bytes = 0;
+
+                return taken;
+            },
+        };
+    };
+
+    /** `forkEndByPaging` with one transaction per page, as the platform runs each `runQuery` (the harness would share one across an action). */
+    const pagedFork = async (target: { messageId?: string }) => {
+        const meter = measure();
+        const perQuery: number[] = [];
+
+        try {
+            const result = await forkEndByPaging(
+                {
+                    runQuery: async (reference: any, args: any) => {
+                        meter.take();
+
+                        const answer = await harness.run(async (ctx: any) => await ctx.runQuery(reference, args));
+
+                        perQuery.push(meter.take());
+
+                        return answer;
+                    },
+                } as never,
+                { ...target, threadId: threadId as never },
+            );
+
+            return { perQuery, result };
+        } finally {
+            meter.restore();
+        }
+    };
+
+    it.each([true, false])(
+        "ends each page by the bytes it read, continues from the last row read, and still finds the end (branched: %s)",
+        async (branched) => {
+            const path = await seedBigPath(branched);
+            const newest = path.at(-1) as string;
+
+            const whole = await pagedFork({});
+
+            expect(whole.result).toStrictEqual({ endId: newest, index: path.length - 1 });
+            // Far fewer rows than a page of 200 fits the budget, so the path takes several pages…
+            expect(whole.perQuery.length).toBeGreaterThan(1);
+
+            // …the path is more than one transaction may read, so a page by rows alone could not have read it…
+            expect(whole.perQuery.reduce((sum, bytes) => sum + bytes, 0)).toBeGreaterThan(TRANSACTION_READ_BYTES);
+
+            // …and each page stays under the limit: the budget, the two rows the walk always takes past it, and the page's start row.
+            for (const bytes of whole.perQuery) {
+                expect(bytes).toBeLessThan(TRANSACTION_READ_BYTES);
+                expect(bytes).toBeLessThanOrEqual(FORK_READ_BYTES + 5 * ROW_MAX_BYTES);
+            }
+
+            // The display position is counted from the top over every page: a row skipped at a cut would shift it.
+            const deep = await pagedFork({ messageId: path[3] });
+
+            expect(deep.result).toStrictEqual({ endId: path[3], index: 3 });
+
+            const top = await pagedFork({ messageId: path[0] });
+
+            expect(top.result).toStrictEqual({ endId: path[0], index: 0 });
+        },
+        120_000,
+    );
+
+    it("answers a single-query fork end that cannot fit the budget with the typed error", async () => {
+        await seedBigPath(true);
+
+        await expect(harness.run(async (ctx: any) => await ctx.runQuery(resolveForkEnd, { threadId }))).rejects.toThrow(TOO_LONG);
+    }, 60_000);
 });

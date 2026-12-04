@@ -1,5 +1,8 @@
 import { LunoraError } from "lunorash/server";
 
+import { approxRowBytes } from "../admin/shard-footprint-logic";
+import { MAX_LENGTH } from "../lib/validators";
+
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx as QueryContext } from "../_generated/server";
 import type { BranchTree } from "./branch-tree";
@@ -21,16 +24,42 @@ type Reader = Pick<QueryContext, "db">;
 
 const MAX_BATCH = 100;
 
+/** A Durable Object's SQLite row holds at most 2 MB, so no row this walk reads is larger. */
+export const ROW_MAX_BYTES = MAX_LENGTH.document;
+
+/**
+ * The most stored bytes one fork-end query reads (`forkEndPage`, `resolveForkEnd`): 16 MiB, half of the 32 MiB a transaction may read.
+ * The other half is the headroom for what a bounded read cannot count first: the last batch and the row that ends a page (each at most
+ * {@link ROW_MAX_BYTES}), and the leaf descent the first page starts with. Rows hold up to 2 MB, so 200 of them (a page by rows alone)
+ * can read 400 MB; this is what stops a page early.
+ */
+export const FORK_READ_BYTES = 16 * 1024 * 1024;
+
+/** A running count of the stored bytes read against `limit`; one meter can be shared by the pages of one transaction. */
+export type ByteMeter = { limit: number; used: number };
+
+/** How many rows the next read may take without the worst case (every row at the 2 MB maximum) passing the meter's limit: at least one. */
+const batchWithin = (meter: ByteMeter | undefined, wanted: number): number =>
+    meter === undefined ? wanted : Math.max(Math.min(wanted, Math.floor((meter.limit - meter.used) / ROW_MAX_BYTES)), 1);
+
+const charge = (meter: ByteMeter | undefined, rows: ReadonlyArray<unknown>): void => {
+    if (meter !== undefined) {
+        meter.used += rows.reduce<number>((sum, row) => sum + approxRowBytes(row), 0);
+    }
+};
+
 /*
  * The walk reads through the ORM facade, not the legacy `query().withIndex()`
  * builder. Under row-level security the legacy builder used to drop the SQL
  * LIMIT, so each `.first()` below read the rest of the thread (fixed in
  * `@lunora/server@alpha.145`, anolilab/lunora#822).
  * The orderings are the `by_threadId_order_stepOrder` walk spelled out
- * (`chat/read-cost.test.ts` covers the same trap for the thread list).
+ * (`chat/read-cost.test.ts` covers the same trap for the thread list). `_id` is the last key, named rather than left to the query
+ * layer's default: `beforeInSameOrder` / `afterInSameOrder` compare `_id` the same way, so rows that tie on the other three keys
+ * are walked in the order the predicates assume.
  */
-const STORAGE_ORDER_DESC = [{ order: "desc" }, { stepOrder: "desc" }, { _creationTime: "desc" }] as const;
-const STORAGE_ORDER_ASC = [{ order: "asc" }, { stepOrder: "asc" }, { _creationTime: "asc" }] as const;
+const STORAGE_ORDER_DESC = [{ order: "desc" }, { stepOrder: "desc" }, { _creationTime: "desc" }, { _id: "desc" }] as const;
+const STORAGE_ORDER_ASC = [{ order: "asc" }, { stepOrder: "asc" }, { _creationTime: "asc" }, { _id: "asc" }] as const;
 
 export const loadBranchTree = async (context: Reader, threadId: Id<"threads">): Promise<{ rows: Row[]; tree: BranchTree }> => {
     const rows = await context.db
@@ -84,6 +113,48 @@ export const rowsBefore = async (context: Reader, threadId: Id<"threads">, row: 
     });
 
     return [...sameOrder, ...earlier] as Row[];
+};
+
+/**
+ * A page of the storage-order path (parents ignored), newest first: `from`, then the rows before it, `limit` rows in all, and `next`,
+ * the row the following page starts at (`null` past the top). With a `meter` the page also ends when the stored bytes read pass the
+ * meter's limit, whichever comes first, and `next` is then the first row not returned, so no row is skipped.
+ */
+export const pathPageBefore = async (
+    context: Reader,
+    threadId: Id<"threads">,
+    from: Row,
+    { limit, meter }: { limit: number; meter?: ByteMeter },
+): Promise<{ next: Row | null; rows: Row[] }> => {
+    const rows: Row[] = [from];
+    let cursor = from;
+
+    charge(meter, [from]);
+
+    for (;;) {
+        // The budget is spent: one more row, the one the next page starts at.
+        const spent = meter !== undefined && meter.used >= meter.limit;
+        const batch = await rowsBefore(context, threadId, cursor, spent ? 1 : batchWithin(meter, limit - rows.length + 1));
+
+        charge(meter, batch);
+
+        if (batch.length === 0) {
+            return { next: null, rows };
+        }
+
+        if (spent) {
+            return { next: batch[0] ?? null, rows };
+        }
+
+        const room = limit - rows.length;
+
+        if (batch.length > room) {
+            return { next: batch[room] ?? null, rows: [...rows, ...batch.slice(0, room)] };
+        }
+
+        rows.push(...batch);
+        cursor = batch.at(-1) as Row;
+    }
 };
 
 /** The row right after `row` in storage order; the thread's first row for `null`. */
@@ -269,32 +340,46 @@ export const resolveLeafRowBounded = async (
  * `stopBelowOrder` (orders never rise going up a path). `next` is where a
  * further walk would resume — the parent of the last row returned — or `null`
  * past the top.
+ *
+ * With a `meter` the walk is bounded by the stored bytes it reads as well as by `limit`: a read takes only as many rows as could not
+ * pass the meter's limit even at the 2 MB row maximum, and once the meter is spent the walk ends early with `next` the first row it
+ * did not return, so a further walk from `next` skips nothing.
  */
 export const walkPath = async (
     context: Reader,
     threadId: Id<"threads">,
     from: Row,
-    options: { limit: number; stopAtId?: string; stopBelowOrder?: number },
+    options: { limit: number; meter?: ByteMeter; stopAtId?: string; stopBelowOrder?: number },
 ): Promise<{ next: Row | null; rows: Row[] }> => {
+    const { meter } = options;
     const rows: Row[] = [];
     // Rows before `current` in storage order, newest first: its implicit
     // ancestors, as long as no explicit parent jumps elsewhere.
     let before: Row[] = [];
     let current: Row | null = from;
 
+    charge(meter, [from]);
+
     while (current && rows.length < options.limit && current._id !== options.stopAtId && current.order >= (options.stopBelowOrder ?? -Infinity)) {
+        // Past the budget the walk returns what it has: `current` is already read, and is where the next page starts.
+        if (meter !== undefined && rows.length > 0 && meter.used >= meter.limit) {
+            break;
+        }
+
         rows.push(current);
 
         const explicit = await explicitParentOf(context, threadId, current);
 
         if (explicit !== undefined) {
+            charge(meter, explicit === null ? [] : [explicit]);
             current = explicit;
             before = [];
             continue;
         }
 
         if (before.length === 0) {
-            before = await rowsBefore(context, threadId, current, Math.min(Math.max(options.limit - rows.length, 1), MAX_BATCH));
+            before = await rowsBefore(context, threadId, current, batchWithin(meter, Math.min(Math.max(options.limit - rows.length, 1), MAX_BATCH)));
+            charge(meter, before);
         }
 
         current = before.shift() ?? null;

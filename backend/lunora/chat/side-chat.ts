@@ -242,8 +242,9 @@ export const createSideChat = authAction
         }
 
         // The last SETTLED row of the active path: a reply still in flight or one that failed is never copied, and a parent
-        // with no settled row has nothing to fork.
-        const settledId = await ctx.runQuery(internal.agent.branches.lastSettledMessageId, { threadId });
+        // with no settled row has nothing to fork. A path the scan could not read to its end is not empty: it is answered with the typed
+        // too-long error (`refuseTooLong`), as a fork end deeper than its ceiling is.
+        const settledId = await ctx.runQuery(internal.agent.branches.lastSettledMessageId, { refuseTooLong: true, threadId });
         const forkEnd = settledId === null ? null : await forkEndByPaging(ctx, { messageId: settledId, threadId });
 
         if (forkEnd === null) {
