@@ -3,7 +3,7 @@
  * read have their own states.
  */
 import { fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import DraftTaskDialog from "./draft-task-dialog";
 
@@ -18,6 +18,7 @@ vi.mock("@lingui/react/macro", () => {
     };
 });
 
+const NOW = 1_000_000_000_000;
 const FORM = /form goals/u;
 
 const state = vi.hoisted(() => {
@@ -79,8 +80,14 @@ vi.mock("@neore/ui/components/responsive-dialog", () => {
 beforeEach(() => {
     state.board = undefined;
     state.isError = false;
-    state.updatedAt = Date.now() + 60_000;
+    // The component's opening moment is NOW; a read at NOW is this opening's, one before it is from an earlier visit.
+    vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+    state.updatedAt = NOW;
     state.refetch.mockReset();
+});
+
+afterEach(() => {
+    vi.useRealTimers();
 });
 
 describe("draft task dialog", () => {
@@ -109,7 +116,7 @@ describe("draft task dialog", () => {
 
     it("treats a board cached from an earlier visit as loading until this opening's read completes", () => {
         state.board = { goals: ["old"], tasks: [] };
-        state.updatedAt = 0;
+        state.updatedAt = NOW - 1;
         render(<DraftTaskDialog onClose={() => {}} prefill={{}} />);
 
         expect(screen.getByRole("status").textContent).toBe("Loading…");

@@ -763,4 +763,53 @@ describe("new chat context row", () => {
         view.unmount();
         expect(state.finalFocus?.current).toBe(input);
     });
+
+    it("lets the new account start while the earlier account's start is still in flight", async () => {
+        let finishOld: (value: { started: boolean; threadId: string }) => void = () => {};
+        let finishNew: (value: { started: boolean; threadId: string }) => void = () => {};
+
+        state.start
+            .mockReturnValueOnce(
+                // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` is not in this project's TypeScript lib
+                new Promise((resolve) => {
+                    finishOld = resolve;
+                }),
+            )
+            .mockReturnValueOnce(
+                // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` is not in this project's TypeScript lib
+                new Promise((resolve) => {
+                    finishNew = resolve;
+                }),
+            );
+        render(<ComposerContext busy={false} textMode />);
+        await openMenu();
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
+
+        const trigger = () => screen.getByRole("button", { name: "Where it runs: Cloud" }) as HTMLButtonElement;
+
+        expect(trigger().disabled).toBe(true);
+
+        // The account switches: the earlier start no longer holds the lock.
+        act(() => {
+            useDraftTaskStore.getState().reset();
+        });
+        expect(trigger().disabled).toBe(false);
+
+        await openMenu();
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
+        expect(state.start).toHaveBeenCalledTimes(2);
+
+        // The earlier start settles: it must not release the new account's lock.
+        await act(async () => {
+            finishOld({ started: true, threadId: "old" });
+        });
+        expect(trigger().disabled).toBe(true);
+
+        await act(async () => {
+            finishNew({ started: true, threadId: "new" });
+        });
+        expect(trigger().disabled).toBe(false);
+        expect(state.navigate).toHaveBeenCalledTimes(1);
+        expect(state.navigate).toHaveBeenCalledWith({ params: { threadId: "new" }, to: "/chat/$threadId" });
+    });
 });

@@ -37,11 +37,13 @@ interface StartInput {
 const CLOCK_REFRESH_MS = 15_000;
 
 /**
- * Whether a host start is in flight. Kept outside the component: each pick mints its own client id, so a row that unmounts and
- * mounts again mid-start (the temporary toggle, a send in flight) must still see the start and not make a second thread.
+ * The account epoch a host start is in flight for, if any. Kept outside the component: each pick mints its own client id, so a row
+ * that unmounts and mounts again mid-start (the temporary toggle, a send in flight) must still see the start and not make a second
+ * thread. Tied to the account: after a switch the earlier account's start no longer holds it, and its settling cannot release a
+ * newer account's lock.
  */
-const useHostStartStore = create<{ starting: boolean }>()(() => {
-    return { starting: false };
+const useHostStartStore = create<{ epoch: number | undefined }>()(() => {
+    return { epoch: undefined };
 });
 
 /**
@@ -54,15 +56,15 @@ const startHost = async (
     navigate: ReturnType<typeof useNavigate>,
     refusal: string,
 ): Promise<void> => {
-    if (useHostStartStore.getState().starting) {
-        return;
-    }
-
-    useHostStartStore.setState({ starting: true });
-
     // The account that started it: after a switch (`reset`, from the root) the start finishes on the server, but its outcome is no
     // business of the account now signed in, so it opens nothing and says nothing.
     const { epoch } = useDraftTaskStore.getState();
+
+    if (useHostStartStore.getState().epoch === epoch) {
+        return;
+    }
+
+    useHostStartStore.setState({ epoch });
     const sameAccount = () => useDraftTaskStore.getState().epoch === epoch;
 
     try {
@@ -83,7 +85,10 @@ const startHost = async (
             toast.error((error as Error).message);
         }
     } finally {
-        useHostStartStore.setState({ starting: false });
+        // Only this account's own lock: a newer account's start holds its own.
+        if (useHostStartStore.getState().epoch === epoch) {
+            useHostStartStore.setState({ epoch: undefined });
+        }
     }
 };
 
@@ -115,7 +120,8 @@ const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> 
         return () => clearInterval(timer);
     }, [open]);
     const start = useMutation(crpc.acp.remote.startHostSession.mutationOptions());
-    const starting = useHostStartStore((state) => state.starting);
+    const accountEpoch = useDraftTaskStore((state) => state.epoch);
+    const starting = useHostStartStore((state) => state.epoch) === accountEpoch;
 
     // Only a list THIS opening read is offered: while it is read again, or when that read failed, the cached one (perhaps minutes
     // old, a computer since gone offline) offers nothing to start. Cloud stays.
