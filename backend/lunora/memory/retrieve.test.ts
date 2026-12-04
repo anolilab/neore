@@ -13,6 +13,7 @@ import schema from "../schema";
 import { ACTIVE_READ_MAX_ROWS } from "./functions";
 import { retrieveRelevantMemories } from "./retrieve";
 import { CANDIDATE_WINDOW_SIZE, SEARCH_MAX_RESULTS, VECTOR_FETCH_K, VECTOR_TOP_K } from "./retrieve-ranking";
+import { SCOPE_CLAIM } from "./vector-scope";
 
 const { embeddingModelAllowed, embedMany, gateway, registry, searchVectors } = vi.hoisted(() => {
     return { embeddingModelAllowed: vi.fn(), embedMany: vi.fn(), gateway: vi.fn(), registry: new Map<string, unknown>(), searchVectors: vi.fn() };
@@ -536,6 +537,74 @@ describe("reranker", () => {
     });
 });
 
+/** Marks the shard's scope-key walk done, as `vector-scope.ts` does when it finishes (`isMemoryVectorScopeDone`). */
+const markScopeWalkDone = async (): Promise<void> => {
+    await harness.run(async (ctx: any) => {
+        await ctx.db.insert("idempotencyClaims", {
+            claimedAt: Date.now(),
+            expiresAt: Date.now() + 86_400_000,
+            key: USER,
+            result: "done",
+            scope: SCOPE_CLAIM,
+            userId: USER,
+        });
+    });
+};
+
+/** The `metadataFilter` of the vector query's last call, or `undefined` when it carried none. */
+const lastMetadataFilter = (): unknown => (searchVectors.mock.lastCall?.[2] as { metadataFilter?: unknown }).metadataFilter;
+
+describe("scope filter in the index", () => {
+    it("filters the vector query by the user's own key once the shard's walk is done", async () => {
+        await seed([{ embeddingId: "emb-trip", memory: "went to the coast in May", type: "activity" }]);
+        await markScopeWalkDone();
+        hits(["emb-trip", 0.9]);
+
+        expect(await retrieve()).toEqual(["went to the coast in May"]);
+        expect(searchVectors).toHaveBeenCalledTimes(1);
+        expect(lastMetadataFilter()).toEqual({ memory_scope: { $in: ["u"] } });
+        expect(searchVectors).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.objectContaining({ limit: VECTOR_FETCH_K }));
+    });
+
+    it("passes a bot chat's key and the user's own", async () => {
+        await seed([{ botId: "bot-a", embeddingId: "emb-bot", memory: "bot a fact" }]);
+        await markScopeWalkDone();
+        hits(["emb-bot", 0.9]);
+
+        expect(await retrieve({ botId: "bot-a" })).toEqual(["bot a fact"]);
+        expect(lastMetadataFilter()).toEqual({ memory_scope: { $in: ["b:bot-a", "u"] } });
+    });
+
+    it("sends no filter until the walk is done", async () => {
+        await seed([{ embeddingId: "emb-trip", memory: "went to the coast in May", type: "activity" }]);
+        hits(["emb-trip", 0.9]);
+
+        expect(await retrieve()).toEqual(["went to the coast in May"]);
+        expect(searchVectors).toHaveBeenCalledTimes(1);
+        expect(lastMetadataFilter()).toBeUndefined();
+    });
+
+    it("still drops a hit of another scope that a filtered query returns (the second guard)", async () => {
+        await seed([{ botId: "bot-b", embeddingId: "emb-b", memory: "bot b fact" }]);
+        await markScopeWalkDone();
+        hits(["emb-b", 0.95]);
+
+        expect(await retrieve()).toEqual([]);
+    });
+
+    it("sends no filter and logs nothing of it when memory is off", async () => {
+        await harness.run(async (ctx: any) => {
+            const settings = await ctx.db.query("userSettings").first();
+
+            await ctx.db.patch("userSettings", settings._id, { memoryEnabled: false });
+        });
+        await markScopeWalkDone();
+
+        expect(await retrieve()).toEqual([]);
+        expect(searchVectors).not.toHaveBeenCalled();
+    });
+});
+
 describe("injection log", () => {
     /** The run's `memory.inject` events, from an injection or a search. */
     const injectEvents = async (args: { search?: boolean; searchText?: string } = {}): Promise<unknown[]> => {
@@ -563,7 +632,7 @@ describe("injection log", () => {
         hits(...rows.map((row, i): [string, number] => [row.embeddingId, 0.904 - i / 100]), ["emb-low", 0.3]);
 
         expect(await injectEvents({ searchText: "what rows do I have" })).toStrictEqual([
-            { abstained: false, cleared: 12, injected: 8, topCosine: 0.9, vectorHits: 13, vectorSearch: true },
+            { abstained: false, cleared: 12, injected: 8, scopeFiltered: false, topCosine: 0.9, vectorFetched: 13, vectorHits: 13, vectorSearch: true },
         ]);
     });
 
@@ -571,11 +640,101 @@ describe("injection log", () => {
         await seed([{ embeddingId: "emb-loose", memory: "keeps a garden" }]);
         hits(["emb-loose", 0.4]);
 
-        expect(await injectEvents()).toStrictEqual([{ abstained: true, cleared: 0, injected: 0, topCosine: 0.4, vectorHits: 1, vectorSearch: true }]);
+        expect(await injectEvents()).toStrictEqual([
+            { abstained: true, cleared: 0, injected: 0, scopeFiltered: false, topCosine: 0.4, vectorFetched: 1, vectorHits: 1, vectorSearch: true },
+        ]);
 
         embeddingModelAllowed.mockReturnValue(false);
 
-        expect(await injectEvents()).toStrictEqual([{ abstained: true, cleared: 0, injected: 0, vectorHits: 0, vectorSearch: false }]);
+        expect(await injectEvents()).toStrictEqual([
+            { abstained: true, cleared: 0, injected: 0, scopeFiltered: false, vectorFetched: 0, vectorHits: 0, vectorSearch: false },
+        ]);
+    });
+
+    it("logs whether the scope filter ran, and how many hits the index returned against how many were kept", async () => {
+        await seed([
+            { botId: "bot-b", embeddingId: "emb-b", memory: "bot b fact" },
+            { embeddingId: "emb-own", memory: "keeps a garden" },
+        ]);
+        await markScopeWalkDone();
+        hits(["emb-b", 0.95], ["emb-own", 0.8]);
+
+        expect(await injectEvents()).toStrictEqual([
+            { abstained: false, cleared: 1, injected: 1, scopeFiltered: true, topCosine: 0.8, vectorFetched: 2, vectorHits: 1, vectorSearch: true },
+        ]);
+    });
+
+    it("logs a count-only event when a filtered query returns nothing though the window holds embedded rows", async () => {
+        await seed([{ embeddingId: "emb-own", lastConfirmedAt: 0, memory: "secret garden text" }, { memory: "no vector here" }]);
+        await markScopeWalkDone();
+
+        const events: [string, unknown][] = [];
+
+        await harness.action(async (ctx: any) => {
+            vi.spyOn(ctx.log, "event").mockImplementation((...call: unknown[]) => {
+                events.push([call[0] as string, call[1]]);
+            });
+
+            return await ctx.runAction(retrieveRelevantMemories, { searchText: "what did I do on my trip", userId: USER });
+        });
+
+        expect(events.find(([name]) => name === "memory.scope_filter_empty")).toEqual(["memory.scope_filter_empty", { embeddedInWindow: 1, keys: 1 }]);
+        expect(JSON.stringify(events)).not.toContain("secret garden text");
+    });
+
+    it("logs no empty-filter event for an unfiltered query or a window without embedded rows", async () => {
+        const names = async (): Promise<string[]> => {
+            const logged: string[] = [];
+
+            await harness.action(async (ctx: any) => {
+                vi.spyOn(ctx.log, "event").mockImplementation((...call: unknown[]) => {
+                    logged.push(call[0] as string);
+                });
+
+                return await ctx.runAction(retrieveRelevantMemories, { searchText: "what did I do on my trip", userId: USER });
+            });
+
+            return logged;
+        };
+
+        await seed([{ embeddingId: "emb-own", lastConfirmedAt: 0, memory: "keeps a garden" }]);
+
+        expect(await names()).not.toContain("memory.scope_filter_empty");
+
+        await markScopeWalkDone();
+        await harness.run(async (ctx: any) => {
+            const row = await ctx.db.query("memories").first();
+
+            await ctx.db.delete("memories", row._id);
+            await ctx.db.insert("memories", {
+                lastConfirmedAt: Date.now(),
+                memory: "no vector here",
+                source: "auto",
+                type: "preference",
+                updatedAt: Date.now(),
+                userId: USER,
+            });
+        });
+
+        expect(await names()).not.toContain("memory.scope_filter_empty");
+
+        // A vector written minutes ago may not be searchable yet: no signal either.
+        await harness.run(async (ctx: any) => {
+            const row = await ctx.db.query("memories").first();
+
+            await ctx.db.insert("memories", {
+                embeddingId: "emb-fresh",
+                lastConfirmedAt: Date.now(),
+                memory: "just said so",
+                source: "auto",
+                type: "preference",
+                updatedAt: Date.now(),
+                userId: USER,
+            });
+            await ctx.db.delete("memories", row._id);
+        });
+
+        expect(await names()).not.toContain("memory.scope_filter_empty");
     });
 
     it("logs nothing for a search", async () => {

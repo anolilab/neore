@@ -68,7 +68,7 @@ import { GOAL_CONTINUATION_AGENT } from "../chat/goals/shared";
 import { requestedChatRefusal } from "../chat/lib/private-chat";
 import { claimFence, claimRow, putClaimResult } from "../lib/claim-once";
 import { dropRememberDispatch, takeRememberDispatch } from "./remember-dispatch";
-import { alignVectorScope } from "./vector-scope";
+import { alignVectorScope, isMemoryVectorScopeDone } from "./vector-scope";
 
 /**
  * Whether the user turned memory on. OPT-IN: absent means off. Memory extraction reads every
@@ -2814,6 +2814,20 @@ export const isMemoryEnabled = internalQuery
     .input({ userId: v.string() })
     .output(v.boolean())
     .query(async ({ args: { userId }, ctx }) => readMemoryEnabled(ctx, userId));
+
+/**
+ * The gate of a retrieval, and beside it whether this shard's memory vectors all carry their scope key (the walk is done,
+ * `isMemoryVectorScopeDone`), so the vector query may filter on it: both in the one round trip the gate already makes. The
+ * marker is read only for a user with memory on.
+ */
+export const getMemoryRetrievalGate = internalQuery
+    .input({ userId: v.string() })
+    .output(v.object({ enabled: v.boolean(), scopeDone: v.boolean() }))
+    .query(async ({ args: { userId }, ctx }) => {
+        const enabled = await readMemoryEnabled(ctx, userId);
+
+        return { enabled, scopeDone: enabled && (await isMemoryVectorScopeDone(ctx, userId)) };
+    });
 
 /**
  * Whether a thread is a temporary chat. Temporary chats are meant to leave no
