@@ -32,6 +32,7 @@ import {
     feedbackReadBudget,
     projectDetailsReadBudget,
     repositoriesReadBudget,
+    orgSharesReadBudget,
     threadFollowsReadBudget,
     triggerReadBudget,
 } from "./read-budget";
@@ -869,9 +870,19 @@ export const generateExportFile = internalAction
             async (cursor) => await context.runQuery(internal.chat.follows.functions.collectThreadFollowsForExport, { cursor, userId: args.userId }),
             threadFollowsReadBudget(earlierReadBytes + repositories.readBytes + feedback.readBytes + ownedProjects.readBytes),
         );
+        // The chats the user shared with an organization, as the follows: a page per query, marked as cut past the budget.
+        const orgShares = await collectAllThreadFollows(
+            async (cursor) => {
+                const page = await context.runQuery(internal.agent.gdpr.collectOrgSharesForExport, { cursor, userId: args.userId });
+
+                return { continueCursor: page.continueCursor, follows: page.shares, readBytes: page.readBytes };
+            },
+            orgSharesReadBudget(earlierReadBytes + repositories.readBytes + feedback.readBytes + ownedProjects.readBytes + threadFollows.readBytes),
+        );
+        const followAndShareReadBytes = threadFollows.readBytes + orgShares.readBytes;
         // The projects read for their details count too: a row is read whole, however little of it is exported.
         const triggerReadBytes = triggerReadBudget(
-            earlierReadBytes + repositories.readBytes + feedback.readBytes + ownedProjects.readBytes + threadFollows.readBytes,
+            earlierReadBytes + repositories.readBytes + feedback.readBytes + ownedProjects.readBytes + followAndShareReadBytes,
         );
         // Triggers with their settings and their newest runs, read here within a byte budget (`triggers/gdpr.ts`).
         const triggers = await collectAllTriggers(
@@ -897,7 +908,7 @@ export const generateExportFile = internalAction
                     userId: args.userId,
                 }),
             projectDetailsReadBudget(
-                earlierReadBytes + repositories.readBytes + feedback.readBytes + ownedProjects.readBytes + threadFollows.readBytes + triggers.readBytes,
+                earlierReadBytes + repositories.readBytes + feedback.readBytes + ownedProjects.readBytes + followAndShareReadBytes + triggers.readBytes,
             ),
             PROJECT_CONTEXT_EXPORT_BYTES,
         );
@@ -981,7 +992,7 @@ export const generateExportFile = internalAction
                         repositories.readBytes +
                         feedback.readBytes +
                         ownedProjects.readBytes +
-                        threadFollows.readBytes +
+                        followAndShareReadBytes +
                         triggers.readBytes +
                         ownedWithRules.readBytes,
                 ),
@@ -1010,6 +1021,7 @@ export const generateExportFile = internalAction
             mcpEvents: args.mcpEvents ?? { events: [] },
             memories: args.memories ?? { digests: [], memories: [] },
             notifications: args.notifications ?? { notifications: [], pushSubscriptions: [] },
+            orgShares: { shares: orgShares.section.follows, truncated: orgShares.section.truncated },
             pages: args.pages ?? { comments: [], favorites: [], grants: [], pages: [] },
             profile: args.profile,
             projectRepositories,

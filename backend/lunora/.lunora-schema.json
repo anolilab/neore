@@ -32945,6 +32945,13 @@
           ],
           "unique": false
         },
+        "by_user_and_orgSharedWith": {
+          "fields": [
+            "userId",
+            "orgSharedWith"
+          ],
+          "unique": false
+        },
         "by_user_and_organization": {
           "fields": [
             "userId",

@@ -11,7 +11,7 @@ import { internal } from "../_generated/internal";
 import { internalMutation, type MutationCtx } from "../_generated/server";
 import { enqueueJob } from "../lib/job-queue";
 import { logger } from "../lib/logger";
-import { ROOT_SHARD_KEY } from "../lib/shard-context";
+import { currentUserShard, ROOT_SHARD_KEY } from "../lib/shard-context";
 import { runAfterOnShard } from "../lib/shard-scheduler";
 import { storedPage, storedRows } from "../lib/stored-row";
 import { MAX_LENGTH } from "../lib/validators";
@@ -33,6 +33,56 @@ export const clearOrgShareField = internalMutation
         if ((await readOrgShare(ctx, args.threadId, { primary: true })) === null) {
             await clearOrgSharedField(ctx, args.threadId);
         }
+
+        return null;
+    });
+
+/** Chats one pass of {@link sweepOrgSharedFields} looks at: each costs a read of its share row on the primary. */
+const FIELD_PAGE = 20;
+
+const sweepFieldsPage = async (ctx: MutationCtx, cursor: string | null): Promise<void> => {
+    const userId = currentUserShard();
+
+    if (userId === undefined) {
+        return;
+    }
+
+    const page = await ctx.db
+        .query("threads")
+        .withIndex("by_user_and_orgSharedWith", (q) => q.eq("userId", userId).gt("orgSharedWith", ""))
+        .paginate({ cursor, numItems: FIELD_PAGE });
+
+    for (const thread of page.page) {
+        // The row is read on the primary, so a re-share that landed meanwhile keeps its field.
+        if ((await readOrgShare(ctx, thread._id, { primary: true })) === null) {
+            await clearOrgSharedField(ctx, thread._id);
+        }
+    }
+
+    if (!page.isDone) {
+        await runAfterOnShard(ctx.scheduler, 0, internal.agent.org_share_jobs.sweepOrgSharedFieldsContinue, { cursor: page.continueCursor }, userId);
+    }
+};
+
+/**
+ * Housekeeping sweep (`shardSweeps()`), on the owner's shard: a thread that names a share whose row is gone has its field cleared.
+ * The queued clear (`clearOrgShareField`) can fail after the row was deleted, and the row-based sweep above cannot find the field.
+ */
+export const sweepOrgSharedFields = internalMutation
+    .input({})
+    .output(v.null())
+    .mutation(async ({ ctx }) => {
+        await sweepFieldsPage(ctx, null);
+
+        return null;
+    });
+
+/** The next page of {@link sweepOrgSharedFields}. */
+export const sweepOrgSharedFieldsContinue = internalMutation
+    .input({ cursor: v.string().max(MAX_LENGTH.cursor) })
+    .output(v.null())
+    .mutation(async ({ args, ctx }) => {
+        await sweepFieldsPage(ctx, args.cursor);
 
         return null;
     });
@@ -133,7 +183,15 @@ export const queueOrganizationShareErase = async (organizationId: string): Promi
     }
 };
 
-/** Queues {@link pruneOrganizationShares}. Never throws: the membership change has already happened. */
+/**
+ * Schedules {@link pruneOrganizationShares} with the transaction that deleted the memberships, so a rolled-back deletion
+ * schedules nothing and a committed one cannot lose it.
+ */
+export const schedulePrune = async (ctx: Pick<MutationCtx, "scheduler">, organizationId: string): Promise<void> => {
+    await runAfterOnShard(ctx.scheduler, 0, internal.agent.org_share_jobs.pruneOrganizationShares, { organizationId }, ROOT_SHARD_KEY);
+};
+
+/** Queues {@link pruneOrganizationShares} from outside a transaction (better-auth's route hook). Never throws: the membership change has already happened. */
 export const queueOrganizationSharePrune = async (organizationId: string): Promise<void> => {
     try {
         await enqueueJob(internal.agent.org_share_jobs.pruneOrganizationShares, { organizationId }, { shardKey: ROOT_SHARD_KEY });

@@ -44,6 +44,7 @@ const runExport = async (fillerBytes: number, pages: unknown[][]) => {
                 rows: [],
                 runs: [],
                 sessions: [],
+                shares: [],
                 triggers: [],
             };
         },

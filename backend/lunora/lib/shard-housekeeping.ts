@@ -91,6 +91,8 @@ const shardSweeps = (): ReadonlyArray<Sweep> => [
     // Rate-limit rows charged on this shard, past every limit's window (`lib/rate-limit-sweep.ts`).
     { name: "sweepExpiredRateLimits", ref: internal.lib.rate_limit_sweep.sweepExpiredRateLimits },
     { name: "deleteExpiredTemporaryChats", ref: internal.crons.deleteExpiredTemporaryChats },
+    // A chat that names an organization share whose row is gone (`agent/org-share-jobs.ts`).
+    { name: "sweepOrgSharedFields", ref: internal.agent.org_share_jobs.sweepOrgSharedFields },
     // Per-user setting (`autoArchiveAfterDays`); does nothing for users who left it off.
     { name: "autoArchiveInactiveThreads", ref: internal.agent.auto_archive.autoArchiveInactiveThreads },
     { name: "cleanupExpiredExports", ref: internal.gdpr.request_sweeps.cleanupExpiredExports },

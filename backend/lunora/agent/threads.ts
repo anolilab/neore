@@ -308,7 +308,8 @@ export const updateThread = internalMutation
         // The run-state rules (a pause ending, a pause or failure waking a snooze) live in `patchThread`.
         await patchThread(ctx.db, args.threadId, keptQuestion ? rest : args.patch, { failed: args.failed });
 
-        if (args.patch.statelessMode === true) {
+        // A chat filed under another organization, or stateless, is no longer the one the share was made for.
+        if (args.patch.statelessMode === true || (args.patch.organizationId !== undefined && args.patch.organizationId !== oldThread.organizationId)) {
             await revokeOrgShare(ctx, args.threadId);
         }
 

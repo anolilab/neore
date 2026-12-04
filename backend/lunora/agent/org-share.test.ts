@@ -8,13 +8,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { setThreadOrgShare } from "../chat/sharing";
 import { isDeviceEligibleThread, loadEligibleThread } from "../devices/internal";
+import { pastChatsRefusal } from "../chat/lib/private-chat";
+import { cascadeDeleteUser } from "../auth/hooks";
+import { collectOrgSharesForExport } from "./gdpr";
 import schema from "../schema";
 import { eraseGrantRevisionsForUser } from "./gdpr";
 import { writeOrgShare } from "./org-share";
-import { clearOrgShareField, eraseOrganizationShares, pruneOrganizationShares, sweepOrphanedOrganizationShares } from "./org-share-jobs";
+import { clearOrgShareField, eraseOrganizationShares, pruneOrganizationShares, sweepOrgSharedFields, sweepOrphanedOrganizationShares } from "./org-share-jobs";
 import { insertThread } from "./table-writes";
 import { enableThreadLock } from "./thread-lock";
-import { deleteAllForThreadIdAsync, softDeleteThread, updateThreadSettings } from "./threads";
+import { deleteAllForThreadIdAsync, softDeleteThread, updateThread, updateThreadSettings } from "./threads";
 
 const { sessionFrom } = vi.hoisted(() => {
     return {
@@ -32,6 +35,11 @@ vi.mock("../lib/crpc-auth-helpers", async (importOriginal) => {
     };
 });
 
+// The harness has no shard of its own: the sweep that runs on the owner's shard needs to know whose.
+vi.mock("../lib/shard-context", async (importOriginal) => {
+    return { ...(await importOriginal<typeof import("../lib/shard-context")>()), currentUserShard: () => "org-owner" };
+});
+
 vi.mock("../lib/rate-limiter", async (importOriginal) => {
     return { ...(await importOriginal<typeof import("../lib/rate-limiter")>()), rateLimitGuard: async () => undefined };
 });
@@ -44,6 +52,8 @@ vi.mock("../auth", async (importOriginal) => {
     };
 });
 
+const LOCKED = "A locked chat cannot be shared. Unlock it first.";
+const NOT_LIVE = "A deleted, temporary or stateless chat cannot be shared with an organization.";
 const OWNER = "org-owner";
 const MEMBER = "org-member";
 const ORG = "org-1";
@@ -114,16 +124,16 @@ afterEach(() => {
 
 describe("setThreadOrgShare refusals", () => {
     it.each([
-        ["a locked chat", { lockedAt: 1 }],
-        ["a host-run chat", { runner: "host" }],
-        ["a temporary chat", { isTemporary: true }],
-        ["a deleted chat", { deleted: true }],
-        ["a stateless chat", { statelessMode: true }],
-        ["a chat filed under no organization", { organizationId: undefined }],
-    ])("refuses %s", async (_name, extra) => {
+        ["a locked chat", { lockedAt: 1 }, "BAD_REQUEST", LOCKED],
+        ["a host-run chat", { runner: "host" }, "BAD_REQUEST", "A coding-agent thread runs on your computer and cannot be shared."],
+        ["a temporary chat", { isTemporary: true }, "BAD_REQUEST", NOT_LIVE],
+        ["a deleted chat", { deleted: true }, "BAD_REQUEST", NOT_LIVE],
+        ["a stateless chat", { statelessMode: true }, "BAD_REQUEST", NOT_LIVE],
+        ["a chat filed under no organization", { organizationId: undefined }, "BAD_REQUEST", "Only a chat filed under an organization can be shared with it."],
+    ])("refuses %s", async (_name, extra, code, message) => {
         const threadId = await newThread(extra);
 
-        await expect(share(threadId)).rejects.toBeDefined();
+        await expect(share(threadId)).rejects.toMatchObject({ code, message });
         expect(await sharesOf(threadId)).toHaveLength(0);
         expect(await fieldOf(threadId)).toBeUndefined();
     });
@@ -133,7 +143,7 @@ describe("setThreadOrgShare refusals", () => {
 
         await dropMember(OWNER);
 
-        await expect(share(threadId)).rejects.toBeDefined();
+        await expect(share(threadId)).rejects.toMatchObject({ code: "FORBIDDEN", message: "You are not a member of this chat's organization." });
     });
 
     it("refuses to lock a chat while it is shared, and unsharing allows it", async () => {
@@ -169,7 +179,7 @@ describe("who may share, and what a shared chat may not do", () => {
     it("cannot share a chat, as a member who is not the owner", async () => {
         const threadId = await newThread();
 
-        await expect(share(threadId, true, MEMBER)).rejects.toBeDefined();
+        await expect(share(threadId, true, MEMBER)).rejects.toMatchObject({ code: "NOT_FOUND" });
         expect(await sharesOf(threadId)).toHaveLength(0);
     });
 
@@ -186,15 +196,15 @@ describe("who may share, and what a shared chat may not do", () => {
 
 describe("a share written over a chat that changed meanwhile", () => {
     it.each([
-        ["locked", { lockedAt: 1 }],
-        ["trashed", { deleted: true }],
-        ["temporary", { isTemporary: true }],
-        ["stateless", { statelessMode: true }],
-    ])("is refused when the chat became %s after the caller read it", async (_name, change) => {
+        ["locked", { lockedAt: 1 }, LOCKED],
+        ["trashed", { deleted: true }, NOT_LIVE],
+        ["temporary", { isTemporary: true }, NOT_LIVE],
+        ["stateless", { statelessMode: true }, NOT_LIVE],
+    ])("is refused when the chat became %s after the caller read it", async (_name, change, message) => {
         const threadId = await newThread();
 
         await run(async (ctx) => await ctx.db.patch("threads", threadId, change));
-        await expect(run(async (ctx) => await writeOrgShare(ctx, threadId as never, ORG, Date.now()))).rejects.toBeDefined();
+        await expect(run(async (ctx) => await writeOrgShare(ctx, threadId as never, ORG, Date.now()))).rejects.toMatchObject({ code: "BAD_REQUEST", message });
         expect(await sharesOf(threadId)).toHaveLength(0);
         expect(await fieldOf(threadId)).toBeUndefined();
     });
@@ -297,5 +307,115 @@ describe("erasing an account", () => {
         await run(async (ctx) => await eraseGrantRevisionsForUser(ctx, OWNER));
 
         expect(await sharesOf(threadId)).toHaveLength(0);
+    });
+});
+
+describe("a share that no longer matches its chat", () => {
+    const refile = async (threadId: string, organizationId: string) =>
+        await run(async (ctx) => await ctx.runMutation(updateThread, { patch: { organizationId }, threadId } as never));
+
+    it("ends when the chat is filed under another organization, and stays when the organization is the same", async () => {
+        const threadId = await newThread();
+
+        await share(threadId);
+        await refile(threadId, ORG);
+        expect(await sharesOf(threadId)).toHaveLength(1);
+
+        await refile(threadId, "org-2");
+        expect(await sharesOf(threadId)).toHaveLength(0);
+        expect(await fieldOf(threadId)).toBeUndefined();
+    });
+
+    it("has its field cleared by the shard sweep when a clear failed after the row was deleted", async () => {
+        const stranded = await newThread();
+        const live = await newThread();
+
+        await share(stranded);
+        await share(live);
+        await dropShareRow(stranded);
+
+        await run(async (ctx) => await ctx.runMutation(sweepOrgSharedFields, {}));
+
+        expect(await fieldOf(stranded)).toBeUndefined();
+        expect(await fieldOf(live)).toBe(ORG);
+    });
+});
+
+describe("a half-written share counts as shared", () => {
+    const withoutField = async (threadId: string) =>
+        await run(async (ctx) => {
+            const doc = await ctx.db.get("threads", threadId);
+
+            await ctx.db.replace(
+                "threads",
+                threadId,
+                Object.fromEntries(Object.entries(doc).filter(([key]) => !key.startsWith("_") && key !== "orgSharedWith")),
+            );
+        });
+
+    it("keeps device tools out of a chat whose row remains without its field", async () => {
+        const threadId = await newThread();
+
+        await share(threadId);
+        await withoutField(threadId);
+
+        await expect(run(async (ctx) => await loadEligibleThread(ctx, threadId as never, OWNER))).resolves.toBeNull();
+    });
+
+    it("counts a chat with only the field as shared with others, for the private-chat checks", async () => {
+        const threadId = await newThread({ orgSharedWith: ORG });
+        const thread = await run(async (ctx) => await ctx.db.get("threads", threadId));
+
+        await expect(run(async (ctx) => await pastChatsRefusal(ctx, thread, OWNER, Date.now()))).resolves.toBe("not_private");
+    });
+
+    it("counts a chat with only the row as shared with others, for the private-chat checks", async () => {
+        const threadId = await newThread();
+
+        await share(threadId);
+        await withoutField(threadId);
+
+        const thread = await run(async (ctx) => await ctx.db.get("threads", threadId));
+
+        await expect(run(async (ctx) => await pastChatsRefusal(ctx, thread, OWNER, Date.now()))).resolves.toBe("not_private");
+    });
+});
+
+describe("pruning with the deletion that removes the member", () => {
+    it("is scheduled in the deleting transaction, once per organization", async () => {
+        await run(async (ctx) => {
+            const userId = await ctx.db.insert("user", {
+                createdAt: 0,
+                email: "gone@example.com",
+                emailVerified: false,
+                isAnonymous: false,
+                name: "G",
+                updatedAt: 0,
+            });
+
+            await ctx.db.insert("member", { createdAt: 0, organizationId: "org-prune", role: "member", userId });
+            await ctx.runMutation(cascadeDeleteUser, { userId });
+        });
+
+        const jobs = harness.scheduler.list().filter((job: any) => job.functionPath === "agent_org_share_jobs:pruneOrganizationShares");
+
+        expect(jobs).toHaveLength(1);
+        expect(jobs[0]?.args).toMatchObject({ organizationId: "org-prune" });
+    });
+});
+
+describe("the account export", () => {
+    it("carries the owner's share records as stored", async () => {
+        const threadId = await newThread();
+
+        await share(threadId);
+
+        const stored = (await run(async (ctx) => await ctx.db.threadShares.findFirst({ where: { threadId } }))) as any;
+        const exported = await run(async (ctx) => await ctx.runQuery(collectOrgSharesForExport, { userId: OWNER }));
+
+        expect(exported.shares).toEqual([
+            { organizationId: ORG, orgPermission: "read", orgSharedAt: stored.orgSharedAt, threadId, updatedAt: stored.updatedAt },
+        ]);
+        expect(exported.continueCursor).toBeUndefined();
     });
 });

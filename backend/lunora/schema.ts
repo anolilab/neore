@@ -4294,6 +4294,8 @@ export const schema = defineSchema({
         // Home's "recent threads" and the Daily Brief's "threads touched since".
         .index("by_user_and_updatedAt", ["userId", "updatedAt"])
         .index("by_user_and_organization_and_updatedAt", ["userId", "organizationId", "updatedAt"])
+        // The chats that name an organization share (`agent/org-share-jobs.ts#sweepOrgSharedFields`): the sweep finds a field its row has left.
+        .index("by_user_and_orgSharedWith", ["userId", "orgSharedWith"])
         .searchIndex("title", { field: "title", filterFields: ["userId"] })
         .searchIndex("summary", { field: "summary", filterFields: ["userId"] })
         .triggers((t) => threadSearchTriggers(t))

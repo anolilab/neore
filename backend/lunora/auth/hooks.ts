@@ -25,7 +25,7 @@ import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { internalMutation } from "../_generated/server";
 import { guestHoldsGrantRows } from "../agent/grant-revision";
-import { queueOrganizationSharePrune } from "../agent/org-share-jobs";
+import { schedulePrune } from "../agent/org-share-jobs";
 import { guestHasFollowRows } from "../chat/follows/follow-writes";
 import { guestHasPinRoutes } from "../chat/pins/pin-route-writes";
 import { reclaimPinWriteLeases } from "../lib/account-moves";
@@ -153,7 +153,7 @@ const cascadeDelete = async (ctx: MutationCtx, user: Id<"user">): Promise<void> 
     const organizationIds = new Set(memberships.map((row) => row.organizationId));
 
     for (const organizationId of organizationIds) {
-        await queueOrganizationSharePrune(organizationId);
+        await schedulePrune(ctx, organizationId);
     }
 
     const twoFactorDocument = await ctx.db.twoFactor.findFirst({ where: { userId: args.userId as Id<"user"> } });

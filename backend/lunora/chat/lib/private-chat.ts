@@ -25,7 +25,7 @@ export const pastChatsRefusal = async (
     userId: string,
     now: number,
 ): Promise<"background_run" | "not_private" | undefined> => {
-    if (!thread || !isDeviceEligibleThread(thread, userId, await threadSharedWithOthers(ctx, thread._id, userId, now))) {
+    if (!thread || !isDeviceEligibleThread(thread, userId, await threadSharedWithOthers(ctx, thread, userId, now))) {
         return "not_private";
     }
 
@@ -63,5 +63,5 @@ export const requestedChatRefusal = async (
         return "locked";
     }
 
-    return (await threadSharedWithOthers(ctx, thread._id, userId, now)) ? "shared" : undefined;
+    return (await threadSharedWithOthers(ctx, thread, userId, now)) ? "shared" : undefined;
 };

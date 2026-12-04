@@ -9,7 +9,7 @@
  */
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
-import { queueOrganizationSharePrune } from "../agent/org-share-jobs";
+import { schedulePrune } from "../agent/org-share-jobs";
 import { BATCH, deleteOneByOne, full, type BatchResult } from "../gdpr/batch";
 import { DELETED_USER_MARKER } from "../gdpr/constants";
 
@@ -113,7 +113,7 @@ export const deleteIdentityRows = async (ctx: MutationCtx, rows: IdentityRows): 
     const organizationIds = new Set(rows.members.map((row) => row.organizationId));
 
     for (const organizationId of organizationIds) {
-        await queueOrganizationSharePrune(organizationId);
+        await schedulePrune(ctx, organizationId);
     }
 
     for (const row of rows.memberCredits) {

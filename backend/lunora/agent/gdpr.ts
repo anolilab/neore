@@ -393,6 +393,55 @@ export const eraseGrantRevisionsForUser = async (ctx: MutationCtx, userId: strin
     return { hasMore: held.length >= GRANT_REVISIONS_ERASED || given.length >= GRANT_REVISIONS_ERASED || shares.length >= ORG_SHARES_ERASED };
 };
 
+/** Share rows one {@link collectOrgSharesForExport} page reads (one D1 query). */
+export const ORG_SHARES_EXPORT_PAGE = 100;
+
+/**
+ * One page of the organization shares of the user's own chats (`org-share.ts`), for the account export: which chat is shared with
+ * which organization, since when, and at what level. Never who the organization's members are. From the primary, a page at a time
+ * until `continueCursor` is absent: a lagging replica's short page would end the export early.
+ */
+export const collectOrgSharesForExport = internalQuery
+    .input({ cursor: v.optional(v.string().max(MAX_LENGTH.cursor)), userId: v.string().max(MAX_LENGTH.id) })
+    .output(
+        v.object({
+            continueCursor: v.optional(v.string()),
+            // The whole rows read, not what is exported: the action's read budget counts what was read.
+            readBytes: v.number(),
+            shares: v.array(
+                v.object({
+                    organizationId: v.string(),
+                    orgPermission: v.literal("read"),
+                    orgSharedAt: v.number(),
+                    threadId: v.string(),
+                    updatedAt: v.number(),
+                }),
+            ),
+        }),
+    )
+    .query(async ({ args: { cursor, userId }, ctx }) => {
+        const page = await ctx.db.threadShares.findMany({
+            consistency: "primary",
+            ...(cursor !== undefined && { cursor }),
+            limit: ORG_SHARES_EXPORT_PAGE,
+            where: { ownerId: userId },
+        });
+
+        return {
+            continueCursor: page.isDone ? undefined : (page.continueCursor ?? undefined),
+            readBytes: page.page.reduce((total, row) => total + rowBytes(row), 0),
+            shares: page.page.map((row) => {
+                return {
+                    organizationId: row.organizationId,
+                    orgPermission: row.orgPermission,
+                    orgSharedAt: row.orgSharedAt,
+                    threadId: row.threadId as string,
+                    updatedAt: row.updatedAt,
+                };
+            }),
+        };
+    });
+
 /** Grant revisions one {@link collectGrantRevisionsForExport} page reads (one D1 query). */
 export const GRANT_REVISIONS_EXPORT_PAGE = 500;
 
