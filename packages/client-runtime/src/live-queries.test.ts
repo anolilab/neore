@@ -498,6 +498,25 @@ describe(LiveQueryManager, () => {
         unobserve();
     });
 
+    it("removes the previous user's prompt outline and learned procedures when the token's subject changes, even while observed", () => {
+        fake.setToken(jwt("alice"));
+        const procedures = key("skills_learned_functions:listLearnedSkills", { status: "active" });
+        const outline = key("chat_prompt_outline:getThreadPromptOutline", { threadId: "t1" });
+
+        queryClient.setQueryData(procedures, [{ title: "alice's procedure" }]);
+        queryClient.setQueryData(outline, ["alice's prompt"]);
+        queryClient.setQueryData(key("tasks_functions:getTaskBoard"), ["kept"]);
+        const unobserve = observe(procedures);
+
+        fake.setToken(jwt("bob"));
+
+        expect(queryClient.getQueryData(procedures)).toBeUndefined();
+        expect(queryClient.getQueryData(outline)).toBeUndefined();
+        expect(queryClient.getQueryData(key("tasks_functions:getTaskBoard"))).toStrictEqual(["kept"]);
+
+        unobserve();
+    });
+
     it("keeps the thread reads a page was rendered with when its first token arrives, and drops them on sign-out", async () => {
         const threadKey = key("chat_functions:getThread", { threadId: "t1" });
         const server = new QueryClient();

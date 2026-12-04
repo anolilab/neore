@@ -374,10 +374,13 @@ const LearnedProceduresSettings: FC = () => {
         ]);
     };
 
-    const update = useMutation(crpc.skills.learned_functions.updateLearnedSkill.mutationOptions());
-    const archive = useMutation(crpc.skills.learned_functions.archiveLearnedSkill.mutationOptions());
-    const bringBack = useMutation(crpc.skills.learned_functions.bringBackLearnedSkill.mutationOptions());
-    const remove = useMutation(crpc.skills.learned_functions.deleteLearnedSkill.mutationOptions());
+    // Refused at once while offline (`onlineOnly`), never paused for the reconnect: a paused write would hold the edit dialog on
+    // "Saving…" and the rows busy until the connection came back.
+    const failFast = [{ networkMode: "always", retry: 0 }, { onlineOnly: true }] as const;
+    const update = useMutation(crpc.skills.learned_functions.updateLearnedSkill.mutationOptions(...failFast));
+    const archive = useMutation(crpc.skills.learned_functions.archiveLearnedSkill.mutationOptions(...failFast));
+    const bringBack = useMutation(crpc.skills.learned_functions.bringBackLearnedSkill.mutationOptions(...failFast));
+    const remove = useMutation(crpc.skills.learned_functions.deleteLearnedSkill.mutationOptions(...failFast));
     // Changes still running, each until the lists are read again after it: the rows stay busy across that read too, so a second
     // archive or delete cannot start before the first row has left and taken its focus move with it.
     const [settling, setSettling] = useState(0);
@@ -442,7 +445,9 @@ const LearnedProceduresSettings: FC = () => {
     const captureOff = !enabled || !memoryEnabled;
     const activeFocus = useFocusAfterLeave(activeGroups, actions, activeHeadingRef);
     const archivedFocus = useFocusAfterLeave(archivedGroups, actions, archivedToggleRef);
-    const listProps = { botNames, busy, onSave: actions.onSave, projectNames };
+    // A list whose last read failed still shows its earlier rows, beside the error and its retry: their actions wait for a good
+    // read, so an edit never starts from text the server may already have replaced.
+    const listProps = { botNames, onSave: actions.onSave, projectNames };
 
     return (
         <SettingsCard
@@ -496,7 +501,7 @@ const LearnedProceduresSettings: FC = () => {
                         // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrollable region takes focus to be scrolled by keyboard
                         tabIndex={0}
                     >
-                        <ProcedureGroups archived={false} focus={activeFocus} groups={activeGroups} {...listProps} />
+                        <ProcedureGroups archived={false} focus={activeFocus} groups={activeGroups} {...listProps} busy={busy || active.isError} />
                     </div>
                 )}
             </div>
@@ -528,7 +533,7 @@ const LearnedProceduresSettings: FC = () => {
                                 // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrollable region takes focus to be scrolled by keyboard
                                 tabIndex={0}
                             >
-                                <ProcedureGroups archived focus={archivedFocus} groups={archivedGroups} {...listProps} />
+                                <ProcedureGroups archived focus={archivedFocus} groups={archivedGroups} {...listProps} busy={busy || archived.isError} />
                             </div>
                         )}
                     </div>

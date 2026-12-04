@@ -80,8 +80,11 @@ export const LIVE_ARGS_META_KEY = "lunoraArgs";
 /** `{ shardKey }` from a Lunora query key's shard slot (`["lunora", fn, args, shardKey | null]`), or `{}`. */
 const shardOptionsOfKey = (queryKey: QueryKey): { shardKey?: string } => (typeof queryKey[3] === "string" ? { shardKey: queryKey[3] } : {});
 
-/** The `__lunoraRef` of `chat.prompt_outline.getThreadPromptOutline`, the key's function slot. */
-const PROMPT_OUTLINE_REF = "chat_prompt_outline:getThreadPromptOutline";
+/**
+ * The `__lunoraRef`s (a key's function slot) of reads that hold one account's own text and are removed outright when the
+ * account changes: `chat.prompt_outline.getThreadPromptOutline` and `skills.learned_functions.listLearnedSkills`.
+ */
+const ACCOUNT_TEXT_REFS: ReadonlySet<string> = new Set(["chat_prompt_outline:getThreadPromptOutline", "skills_learned_functions:listLearnedSkills"]);
 
 const isLunoraKey = (queryKey: QueryKey): queryKey is readonly ["lunora", string, unknown, string | null] =>
     queryKey[0] === "lunora" && typeof queryKey[1] === "string";
@@ -204,9 +207,9 @@ export class LiveQueryManager {
             resetShardRegistry();
             // Nor are another user's unlocked chats (`unlock-proofs.ts`).
             forgetAllUnlockProofs();
-            // Nor another user's prompt outline. Remove it rather than invalidate: an invalidated query keeps its old data
-            // while the new account's read runs or fails, and that would show the previous account's prompts.
-            this.queryClient.removeQueries({ predicate: (query) => isLunoraKey(query.queryKey) && query.queryKey[1] === PROMPT_OUTLINE_REF });
+            // Nor another user's prompt outline or learned procedures. Removed rather than invalidated: an invalidated query keeps its
+            // old data while the new account's read runs or fails, and that would show the previous account's text.
+            this.queryClient.removeQueries({ predicate: (query) => isLunoraKey(query.queryKey) && ACCOUNT_TEXT_REFS.has(query.queryKey[1]) });
             // Nor the threads they read. Only a hydrating page's first token, the one the server rendered its threads
             // with, keeps them. Any other token from none may follow a cookie session of another account.
             // A NEW function identity is what makes `setWsTicket` close the open

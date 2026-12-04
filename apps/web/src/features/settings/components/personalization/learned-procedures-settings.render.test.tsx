@@ -18,6 +18,8 @@ const harness = vi.hoisted(() => {
         gate: undefined as Promise<void> | undefined,
         /** While set, a read of the procedure lists waits for it before it answers. */
         readGate: undefined as Promise<void> | undefined,
+        /** While set, a read of the procedure lists fails. */
+        readFails: false,
         /** While set, archiving, bringing back and deleting take the row out of the lists the next read returns. */
         removesRows: false,
         refuseEnable: undefined as Error | undefined,
@@ -136,6 +138,10 @@ vi.mock("@/lib/lunora/crpc", () => {
                                     queryFn: async () => {
                                         await harness.readGate;
 
+                                        if (harness.readFails) {
+                                            throw new Error("The list could not be read");
+                                        }
+
                                         return args.status === "active" ? harness.active : harness.archived;
                                     },
                                     queryKey: ["learned", args],
@@ -188,6 +194,9 @@ const ACCOUNT_STOPPED = /Capture has stopped: all 200 of your procedures/;
 const NEEDS_MEMORY = /This needs memory, which is off/;
 const OWNER_EDITED = /Its owner edited this procedure/;
 
+/** A row action's disabled state: kept focusable while disabled, it says so through `aria-disabled`. */
+const isDisabled = (button: HTMLElement): boolean => (button as HTMLButtonElement).disabled || button.getAttribute("aria-disabled") === "true";
+
 /** The list item whose text holds the title: its own buttons are what the row's actions are found by. */
 const rowOf = async (title: string): Promise<HTMLElement> => {
     await screen.findByText(title);
@@ -215,6 +224,7 @@ describe("LearnedProceduresSettings", () => {
         harness.failWith = undefined;
         harness.gate = undefined;
         harness.readGate = undefined;
+        harness.readFails = false;
         harness.impersonation = "self";
         harness.removesRows = false;
         harness.refuseEnable = undefined;
@@ -323,6 +333,33 @@ describe("LearnedProceduresSettings", () => {
         expect((within(await screen.findByRole("dialog")).getByLabelText("Title") as HTMLInputElement).value).toBe("Renamed");
     });
 
+    it("holds the row actions while the list's last read failed, beside the error and its retry", async () => {
+        harness.active = [procedure("a"), procedure("b")];
+        harness.removesRows = true;
+        renderCard();
+
+        const row = await rowOf("Procedure b");
+
+        harness.readFails = true;
+        fireEvent.click(within(await rowOf("Procedure a")).getByRole("button", { name: "Archive" }));
+        await screen.findByText("Learned procedures could not be loaded.");
+
+        // The rows shown are from before the change: none of them can be edited, archived or deleted until a read succeeds.
+        for (const name of ["Edit", "Archive", "Delete"]) {
+            const button = within(row).getByRole("button", { name });
+
+            expect(isDisabled(button)).toBe(true);
+        }
+
+        harness.readFails = false;
+        fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+        await waitFor(() => expect(screen.queryByText("Procedure a")).toBeNull());
+
+        const edit = within(await rowOf("Procedure b")).getByRole("button", { name: "Edit" });
+
+        expect(isDisabled(edit)).toBe(false);
+    });
+
     it("archives a row, and deletes only after a confirmation", async () => {
         harness.active = [procedure("a")];
         renderCard();
@@ -415,6 +452,9 @@ describe("LearnedProceduresSettings", () => {
         fireEvent.change(within(dialog).getByLabelText("Title"), { target: { value: "Renamed" } });
         fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
         await waitFor(() => expect(harness.calls).toHaveLength(1));
+
+        // The draft is fixed while the save runs: text typed now would be lost when a successful save closes the dialog.
+        expect((within(dialog).getByLabelText("Title") as HTMLInputElement).disabled).toBe(true);
 
         fireEvent.keyDown(within(dialog).getByLabelText("Title"), { key: "Escape" });
         release();

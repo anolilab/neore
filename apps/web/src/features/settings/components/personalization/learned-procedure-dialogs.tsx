@@ -95,6 +95,8 @@ const EditForm: FC<Omit<EditDialogProps, "open"> & { saving: boolean }> = ({ onO
                 <div className="space-y-1">
                     <label className="text-sm font-medium" htmlFor={ids.title}>{t`Title`}</label>
                     <Input
+                        // Fixed while a save runs: text typed meanwhile would be lost when the save closes the dialog.
+                        disabled={saving}
                         id={ids.title}
                         maxLength={LEARNED_LIMITS.title}
                         onChange={(event) => setDraft({ ...draft, title: event.target.value })}
@@ -106,6 +108,8 @@ const EditForm: FC<Omit<EditDialogProps, "open"> & { saving: boolean }> = ({ onO
                     <label className="text-sm font-medium" htmlFor={ids.whenToUse}>{t`When to use`}</label>
                     <Textarea
                         className="min-h-16"
+                        // Fixed while a save runs: text typed meanwhile would be lost when the save closes the dialog.
+                        disabled={saving}
                         id={ids.whenToUse}
                         maxLength={LEARNED_LIMITS.whenToUse}
                         onChange={(event) => setDraft({ ...draft, whenToUse: event.target.value })}
@@ -117,6 +121,8 @@ const EditForm: FC<Omit<EditDialogProps, "open"> & { saving: boolean }> = ({ onO
                     <label className="text-sm font-medium" htmlFor={ids.steps}>{t`Steps`}</label>
                     <Textarea
                         className="min-h-40"
+                        // Fixed while a save runs: text typed meanwhile would be lost when the save closes the dialog.
+                        disabled={saving}
                         id={ids.steps}
                         maxLength={LEARNED_LIMITS.steps}
                         onChange={(event) => setDraft({ ...draft, steps: event.target.value })}
