@@ -48,7 +48,7 @@ function ResizeObserverStub() {
 }
 
 const PANE: SplitPane = { active: 1, tabs: ["a", "b", "c", "d"] };
-const CLOSE_TAB = /^Close tab: /u;
+const CLOSE_TAB = /^Close tab \d+ of \d+: /u;
 const CLOSE_PANE = /^Close pane/u;
 const FLAKY = /Fix the flaky test/u;
 
@@ -102,7 +102,7 @@ describe(PaneTabStrip, () => {
         const given = handlers();
 
         render(<Strip handlers={given} />);
-        await userEvent.setup().click(screen.getByLabelText("Close tab: Plan the launch"));
+        await userEvent.setup().click(screen.getByLabelText("Close tab 1 of 4: Plan the launch"));
 
         expect(given.onCloseTab).toHaveBeenLastCalledWith(0);
 
@@ -198,7 +198,7 @@ describe(PaneTabStrip, () => {
 
         it.each([
             ["Delete", async (user: ReturnType<typeof userEvent.setup>) => user.keyboard("{Delete}")],
-            ["the close button", async (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByLabelText("Close tab: Plan the launch"))],
+            ["the close button", async (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByLabelText("Close tab 1 of 3: Plan the launch"))],
             [
                 "a middle click",
                 async () => fireEvent(screen.getByRole("tab", { name: "Plan the launch" }), new MouseEvent("auxclick", { bubbles: true, button: 1 })),
@@ -296,6 +296,13 @@ describe(PaneTabStrip, () => {
 
         expect(described("One")).toBe("Waiting for your approval");
         expect(described("Two")).toBe("Waiting for your answer");
+    });
+
+    it("gives the close buttons of two tabs with the same title different names", () => {
+        render(<Strip handlers={handlers()} />);
+
+        expect(screen.getByLabelText("Close tab 3 of 4: Weekly update")).toBeTruthy();
+        expect(screen.getByLabelText("Close tab 4 of 4: Weekly update")).toBeTruthy();
     });
 
     it("names every close button, and offers none on the only tab of the only pane", () => {

@@ -2,7 +2,7 @@
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 // eslint-disable-next-line testing-library/no-manual-cleanup -- vitest runs without globals, so nothing else cleans up between tests
-import { cleanup, render, renderHook, waitFor } from "@testing-library/react";
+import { act, cleanup, render, renderHook, waitFor } from "@testing-library/react";
 import type { FC, ReactNode } from "react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -26,6 +26,7 @@ const harness = vi.hoisted(() => {
         auth: { isAuthenticated: true, isLoading: false },
         listed: [] as Record<string, unknown>[],
         loaded: true,
+        fetched: [] as string[],
         queryArgs: [] as unknown[],
         reads: {} as Record<string, unknown>,
         shardFailed: false,
@@ -59,7 +60,14 @@ vi.mock("@/lib/lunora/crpc", () => {
                             queryOptions: (args: { threadId: string }, options?: unknown) => {
                                 harness.queryArgs.push(options);
 
-                                return { queryFn: async () => harness.reads[args.threadId] ?? null, queryKey: ["getThread", args.threadId] };
+                                return {
+                                    queryFn: async () => {
+                                        harness.fetched.push(args.threadId);
+
+                                        return harness.reads[args.threadId] ?? null;
+                                    },
+                                    queryKey: ["getThread", args.threadId],
+                                };
                             },
                         },
                     },
@@ -69,10 +77,10 @@ vi.mock("@/lib/lunora/crpc", () => {
     };
 });
 
-/** Lets a read that would wrongly prune have answered. */
+/** Lets everything already queued run, without a timer. */
 const settle = (): Promise<void> =>
-    new Promise((resolve) => {
-        setTimeout(resolve, 30);
+    act(async () => {
+        await Promise.resolve();
     });
 
 const Wrapper: FC<{ children: ReactNode }> = ({ children }) => {
@@ -91,6 +99,7 @@ describe("tab info", () => {
         harness.loaded = true;
         harness.reads = {};
         harness.shardFailed = false;
+        harness.fetched = [];
     });
 
     afterEach(() => {
@@ -209,6 +218,7 @@ describe("tab info", () => {
         const { rerender } = render(<TabThreadReaders />, { wrapper: Wrapper });
 
         await settle();
+        expect(harness.fetched).toEqual([]);
         expect(useSplitLayoutStore.getState().layout.panes[0]?.tabs).toEqual(["d", "e"]);
 
         harness.auth = { isAuthenticated: true, isLoading: false };
@@ -216,6 +226,7 @@ describe("tab info", () => {
         rerender(<TabThreadReaders />);
 
         await settle();
+        expect(harness.fetched).toEqual([]);
         expect(useSplitLayoutStore.getState().layout.panes[0]?.tabs).toEqual(["d", "e"]);
     });
 
@@ -227,6 +238,8 @@ describe("tab info", () => {
 
         render(<TabThreadReaders />, { wrapper: Wrapper });
 
+        // Both reads have answered null: the only thing left to see is whether either tab was pruned.
+        await waitFor(() => expect(harness.fetched.toSorted((a, b) => a.localeCompare(b))).toEqual(["d", "e"]));
         await settle();
         expect(useSplitLayoutStore.getState().layout.panes[0]?.tabs).toEqual(["d", "e"]);
     });

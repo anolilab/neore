@@ -491,10 +491,10 @@ export const ClosingTabs: Story = {
             return;
         }
 
-        await userEvent.click(await canvas.findByLabelText("Close tab: Plan the Q1 product launch", undefined, PAGE_WAIT));
+        await userEvent.click(await canvas.findByLabelText("Close tab 1 of 2: Plan the Q1 product launch", undefined, PAGE_WAIT));
         await waitFor(() => expect(useSplitLayoutStore.getState().layout.panes[0]).toEqual({ active: 0, tabs: [THREAD_IDS.pinned] }), PAGE_WAIT);
 
-        await userEvent.click(await canvas.findByLabelText("Close tab: Weekly team update draft", undefined, PAGE_WAIT));
+        await userEvent.click(await canvas.findByLabelText("Close tab 1 of 1: Weekly team update draft", undefined, PAGE_WAIT));
         await waitFor(() => expect(activeThreadIds(useSplitLayoutStore.getState().layout)).toEqual([THREAD_IDS.recent]), PAGE_WAIT);
     },
 };

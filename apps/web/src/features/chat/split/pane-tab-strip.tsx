@@ -17,6 +17,8 @@ import { useChatHasDraft } from "./use-chat-has-draft";
 interface TabProps {
     /** False for the only tab of the only pane: closing it would close nothing. */
     canClose: boolean;
+    /** How many tabs the pane has, for the close button's name. */
+    count: number;
     id: string;
     info: TabInfo;
     isActive: boolean;
@@ -25,6 +27,8 @@ interface TabProps {
     onClose: () => void;
     onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
     panelId: string;
+    /** 1-based place of the tab in its pane. */
+    position: number;
     threadId: string;
 }
 
@@ -47,7 +51,7 @@ const revealTab = (strip: HTMLElement | null | undefined, tab: HTMLElement | nul
     /* eslint-enable no-param-reassign */
 };
 
-const Tab: FC<TabProps> = ({ canClose, id, info, isActive, isFocused, onActivate, onClose, onKeyDown, panelId, threadId }) => {
+const Tab: FC<TabProps> = ({ canClose, count, id, info, isActive, isFocused, onActivate, onClose, onKeyDown, panelId, position, threadId }) => {
     const { t } = useLingui();
     const hasDraft = useChatHasDraft(threadId);
     const ref = useRef<HTMLDivElement>(null);
@@ -121,7 +125,8 @@ const Tab: FC<TabProps> = ({ canClose, id, info, isActive, isFocused, onActivate
             {/* Beside the tab button, not inside or over it: a tab may not hold a control. 24px, hidden until hover on a tab that is not active. */}
             {canClose && (
                 <button
-                    aria-label={t`Close tab: ${info.title}`}
+                    // Tabs may share a title: the place tells their buttons apart.
+                    aria-label={t`Close tab ${position} of ${count}: ${info.title}`}
                     className={cn(
                         "hover:bg-accent focus-visible:ring-ring me-1 flex size-6 shrink-0 items-center justify-center rounded-md focus-visible:ring-2 focus-visible:outline-none pointer-coarse:size-8",
                         !isActive && "opacity-0 group-hover/tab:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100",
@@ -218,6 +223,7 @@ const PaneTabStrip: FC<PaneTabStripProps> = ({
                 {pane.tabs.map((threadId, index) => (
                     <Tab
                         canClose={canClosePane || pane.tabs.length > 1}
+                        count={pane.tabs.length}
                         id={`${paneKey}-tab-${threadId}`}
                         info={info[threadId] ?? { title: t`Chat` }}
                         isActive={index === pane.active}
@@ -227,6 +233,7 @@ const PaneTabStrip: FC<PaneTabStripProps> = ({
                         onClose={() => onCloseTab(index)}
                         onKeyDown={onTabKeyDown}
                         panelId={panelId}
+                        position={index + 1}
                         threadId={threadId}
                     />
                 ))}
