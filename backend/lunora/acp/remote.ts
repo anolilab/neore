@@ -1161,7 +1161,18 @@ export const forkHostThreadRun = async (
             .then(() => true)
             .catch(() => false);
 
-        if (!discarded) {
+        // `discardNewThread` can return after only scheduling its remaining deletion pages, and those can fail: the claim, and the record with
+        // it, are given back only once the chat is verifiably gone. A cleanup that cannot be verified counts as incomplete.
+        const gone =
+            discarded &&
+            (await ctx
+                .runQuery(internal.acp.remote.isForkChildGone, {
+                    claimedAt: begun.open.claimedAt,
+                    key: forkChildKey(forkClaimKey(args.userId, args.threadId, args.clientId), begun.open.claimedAt),
+                })
+                .catch(() => false));
+
+        if (!gone) {
             // The record of the attempt stays, so a later fork of this chat or the sweep retries the cleanup; this is the pointer to the chat.
             ctx.log.event("acp.fork_host_thread_cleanup_failed", { leftoverThreadId: newThreadId, sourceThreadId: args.threadId });
 
