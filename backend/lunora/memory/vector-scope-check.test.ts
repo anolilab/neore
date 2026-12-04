@@ -176,12 +176,12 @@ describe("the memory scope check", () => {
         });
         expect(sleep).not.toHaveBeenCalled();
 
-        // Three queries, each filtered on one key and the user's own: a backfilled vector on its own key, then the user's probe
-        // and the other probe, each through its own.
+        // One try, three queries, each filtered on one key and the user's own: the user's probe and the other probe, each through
+        // its own, then one of the user's walked vectors through its own key.
         expect(queries.map((query) => query.filter)).toStrictEqual([
             { memory_scope: { $in: ["u"] }, model_table_userId: `${MODEL}|memories|${OWNER}` },
-            { memory_scope: { $in: ["u"] }, model_table_userId: `${MODEL}|memories|${OWNER}` },
             { memory_scope: { $in: ["b:memory-scope-check"] }, model_table_userId: `${MODEL}|memories|${OWNER}` },
+            { memory_scope: { $in: ["u"] }, model_table_userId: `${MODEL}|memories|${OWNER}` },
         ]);
         expect(queries.every((query) => query.topK === 50)).toBe(true);
 

@@ -89,7 +89,7 @@ describe("POST /admin/memory-vector-scope-check", () => {
         const response = await handler(post(`Bearer ${TOKEN}`, { userId: "user-1" }));
 
         expect(response.status).toBe(200);
-        expect(await response.json()).toStrictEqual(RESULT);
+        expect(await response.json()).toStrictEqual({ ...RESULT, passed: true });
         expect(run).toHaveBeenCalledExactlyOnceWith("user-1");
     });
 
@@ -121,7 +121,7 @@ describe("POST /admin/memory-vector-scope-check", () => {
         expect(response.status).toBe(200);
         expect(resolveUser).toHaveBeenCalledWith({ email: "e2e-test@neore.test" });
         expect(run).toHaveBeenCalledWith("user-1");
-        await expect(response.json()).resolves.toStrictEqual(RESULT);
+        await expect(response.json()).resolves.toStrictEqual({ ...RESULT, passed: true });
     });
 
     it("answers 404 for an address or id no account has, and runs nothing, so a pass is never for nobody", async () => {
@@ -134,6 +134,28 @@ describe("POST /admin/memory-vector-scope-check", () => {
         expect(responses.map((response) => response.status)).toStrictEqual([404, 404]);
         await expect(responses[0]!.json()).resolves.toMatchObject({ code: "USER_NOT_FOUND" });
         expect(run).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["an unfinished walk", { done: false }],
+        ["an incomplete count", { counted: false }],
+        ["a keyless vector", { keyless: 1 }],
+        ["no memory vector", { memoryVectors: 0 }],
+        ["a probe not found", { probeFound: false }],
+        ["a filter the index ignores", { otherScopeExcluded: false }],
+        ["no walked vector found", { backfilledFound: false }],
+        ["no walked vector at all", { backfilledFound: null }],
+        ["a probe left behind", { probeRemoved: false }],
+    ])("answers 422 with passed false for %s, so curl -f fails", async (_label, change) => {
+        const { handler } = handlerWith({
+            run: async () => {
+                return { ...RESULT, ...change };
+            },
+        });
+        const response = await handler(post(`Bearer ${TOKEN}`, { userId: "u1" }));
+
+        expect(response.status).toBe(422);
+        await expect(response.json()).resolves.toMatchObject({ passed: false });
     });
 
     it("answers 409 when the account is being erased", async () => {

@@ -68,6 +68,20 @@ export const parseCheckRequest = (text: string): CheckRequest | undefined => {
     return typeof email === "string" && email.includes("@") && email.length <= MAX_LENGTH.short ? { email } : undefined;
 };
 
+/**
+ * Whether a check that ran is the proof the filter needs: the walk done over every memory, none keyless, at least one memory
+ * vector, the own probe found and the other scope's left out, a walked vector found through its own key, and the probes gone.
+ */
+export const checkPassed = (result: MemoryVectorScopeCheckResult): boolean =>
+    result.done &&
+    result.counted &&
+    result.keyless === 0 &&
+    result.memoryVectors > 0 &&
+    result.probeFound &&
+    result.otherScopeExcluded &&
+    result.backfilledFound === true &&
+    result.probeRemoved;
+
 export const createMemoryVectorScopeCheckHandler =
     (dependencies: MemoryVectorScopeCheckDependencies) =>
     async (request: Request): Promise<Response> => {
@@ -99,9 +113,14 @@ export const createMemoryVectorScopeCheckHandler =
 
             const result = await dependencies.run(userId);
 
-            return result.erasing
-                ? Response.json({ code: "CONFLICT", error: "The account is being erased" }, { headers: NO_STORE, status: 409 })
-                : Response.json(result, { headers: NO_STORE });
+            if (result.erasing) {
+                return Response.json({ code: "CONFLICT", error: "The account is being erased" }, { headers: NO_STORE, status: 409 });
+            }
+
+            const passed = checkPassed(result);
+
+            // 422 for a check that ran and did not pass, so the deploy's `curl -f` fails on it; the body says which part.
+            return Response.json({ ...result, passed }, { headers: NO_STORE, status: passed ? 200 : 422 });
         } catch (error) {
             console.error("[memory/vector-scope-check] The check failed:", error);
 

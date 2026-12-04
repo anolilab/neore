@@ -76,32 +76,6 @@ const vCheckResult = v.object({
 /** The scope of the second probe: a bot id no bot has, so no chat ever reads it. */
 const OTHER_PROBE_SCOPE = "b:memory-scope-check";
 
-/** One of the user's vectors the walk keyed, with its stored vector, for a filtered query on its own key; `null` when none is. */
-export const sampleKeyedVector = internalQuery
-    .input({ userId: v.string() })
-    .output(v.union(v.null(), v.object({ key: v.string(), vector: v.array(v.number()), vectorId: v.string() })))
-    .query(async ({ args, ctx }) => {
-        const page = await ctx.db
-            .query("memories")
-            .withIndex("by_userId_type", (q) => q.eq("userId", args.userId))
-            .take(KEYLESS_PAGE);
-
-        for (const memory of page) {
-            if (!memory.embeddingId || memory.supersededBy) {
-                continue;
-            }
-
-            const row = await readMemoryVectorRow(ctx.db, memory.embeddingId);
-            const key = row?.memory_scope;
-
-            if (row && key && scopeKeyToSet(memory, row) === null) {
-                return { key, vector: row.vector, vectorId: row._id as string };
-            }
-        }
-
-        return null;
-    });
-
 /** The account a check names, by its id or its address; `null` when none has it. The route refuses an unknown one. */
 export const findCheckUser = internalQuery
     .input({ email: v.optional(v.string().max(MAX_LENGTH.short)), userId: v.optional(v.string().max(MAX_LENGTH.id)) })
@@ -140,7 +114,15 @@ export const scopeWalkPlace = internalQuery
 /** One page of the user's memories: how many have a vector the walk would still key or re-key. */
 export const countKeylessMemoryVectors = internalQuery
     .input({ cursor: v.optional(v.string().max(MAX_LENGTH.cursor)), userId: v.string() })
-    .output(v.object({ keyless: v.number(), next: v.union(v.string(), v.null()), vectors: v.number() }))
+    .output(
+        v.object({
+            keyless: v.number(),
+            next: v.union(v.string(), v.null()),
+            // The page's first active memory whose vector carries its right key, for a filtered query on that key.
+            sample: v.union(v.null(), v.object({ key: v.string(), vector: v.array(v.number()), vectorId: v.string() })),
+            vectors: v.number(),
+        }),
+    )
     .query(async ({ args, ctx }) => {
         const page = await ctx.db
             .query("memories")
@@ -148,6 +130,7 @@ export const countKeylessMemoryVectors = internalQuery
             .paginate({ cursor: args.cursor ?? null, numItems: KEYLESS_PAGE });
         let keyless = 0;
         let vectors = 0;
+        let sample: { key: string; vector: number[]; vectorId: string } | null = null;
 
         for (const memory of page.page) {
             if (!memory.embeddingId) {
@@ -156,12 +139,16 @@ export const countKeylessMemoryVectors = internalQuery
 
             vectors += 1;
 
-            if (scopeKeyToSet(memory, await readMemoryVectorRow(ctx.db, memory.embeddingId)) !== null) {
+            const row = await readMemoryVectorRow(ctx.db, memory.embeddingId);
+
+            if (scopeKeyToSet(memory, row) !== null) {
                 keyless += 1;
+            } else if (sample === null && row?.memory_scope && !memory.supersededBy) {
+                sample = { key: row.memory_scope, vector: row.vector, vectorId: row._id as string };
             }
         }
 
-        return { keyless, next: page.isDone ? null : page.continueCursor, vectors };
+        return { keyless, next: page.isDone ? null : page.continueCursor, sample, vectors };
     });
 
 /** Whether the account is being erased: the check refuses then (its walk stands down, and nothing may be written). */
@@ -209,13 +196,17 @@ const runWalk = async (ctx: ActionCtx, userId: string): Promise<boolean> => {
     return last.done;
 };
 
+/** One of the account's walked vectors, with its stored vector and key. */
+type Sample = { key: string; vector: number[]; vectorId: string };
+
 /**
  * Memories of the user whose vector the walk would still change, and those with a vector at all, over at most
  * `KEYLESS_MAX_PAGES` pages: `counted` false when the account holds more, and the check does not pass then.
  */
-const countKeyless = async (ctx: ActionCtx, userId: string): Promise<{ counted: boolean; keyless: number; memoryVectors: number }> => {
+const countKeyless = async (ctx: ActionCtx, userId: string): Promise<{ counted: boolean; keyless: number; memoryVectors: number; sample: Sample | null }> => {
     let keyless = 0;
     let memoryVectors = 0;
+    let sample: Sample | null = null;
     let cursor: string | undefined;
 
     for (let page = 0; page < KEYLESS_MAX_PAGES; page += 1) {
@@ -223,15 +214,16 @@ const countKeyless = async (ctx: ActionCtx, userId: string): Promise<{ counted: 
 
         keyless += result.keyless;
         memoryVectors += result.vectors;
+        sample ??= result.sample;
 
         if (result.next === null) {
-            return { counted: true, keyless, memoryVectors };
+            return { counted: true, keyless, memoryVectors, sample };
         }
 
         cursor = result.next;
     }
 
-    return { counted: false, keyless, memoryVectors };
+    return { counted: false, keyless, memoryVectors, sample };
 };
 
 /** A probe vector: a memory vector alone, with no memory row (retrieval maps a hit to a memory by its `embeddingId`). */
@@ -270,11 +262,17 @@ const filteredIds = async (ctx: ActionCtx, userId: string, vector: number[], sco
 const probe = async (
     ctx: ActionCtx,
     userId: string,
+    sample: Sample | null,
     sleep: (milliseconds: number) => Promise<void>,
-): Promise<{ filteredHits: number; otherScopeExcluded: boolean; probeFound: boolean; probeRemoved: boolean }> => {
+): Promise<{ backfilledFound: boolean | null; filteredHits: number; otherScopeExcluded: boolean; probeFound: boolean; probeRemoved: boolean }> => {
     let ids: string[] = [];
     let probeRemoved = true;
-    let found = { filteredHits: 0, otherScopeExcluded: false, probeFound: false };
+    let found: { backfilledFound: boolean | null; filteredHits: number; otherScopeExcluded: boolean; probeFound: boolean } = {
+        backfilledFound: sample === null ? null : false,
+        filteredHits: 0,
+        otherScopeExcluded: false,
+        probeFound: false,
+    };
 
     try {
         ids = (await ctx.runMutation(internal.agent.vector.insertBatch, {
@@ -296,10 +294,23 @@ const probe = async (
             const ownHits = await filteredIds(ctx, userId, PROBE_VECTOR, PROBE_SCOPE);
             const otherHits = await filteredIds(ctx, userId, PROBE_VECTOR, OTHER_PROBE_SCOPE);
             const otherIndexed = otherHits.includes(other);
+            // A vector the walk patched moments ago may still be on its way to the index: it is asked again with the probes.
+            let backfilledFound: boolean | null = null;
 
-            found = { filteredHits: ownHits.length, otherScopeExcluded: otherIndexed && !ownHits.includes(other), probeFound: ownHits.includes(own) };
+            if (sample !== null) {
+                const sampleHits = found.backfilledFound === true ? [sample.vectorId] : await filteredIds(ctx, userId, sample.vector, sample.key);
 
-            if (found.probeFound && otherIndexed) {
+                backfilledFound = sampleHits.includes(sample.vectorId);
+            }
+
+            found = {
+                backfilledFound,
+                filteredHits: ownHits.length,
+                otherScopeExcluded: otherIndexed && !ownHits.includes(other),
+                probeFound: ownHits.includes(own),
+            };
+
+            if (found.probeFound && otherIndexed && backfilledFound !== false) {
                 break;
             }
         }
@@ -314,19 +325,6 @@ const probe = async (
     }
 
     return { ...found, probeRemoved };
-};
-
-/** Whether one of the user's backfilled vectors comes back through a filter on its own key; `null` when none is keyed. */
-const findBackfilled = async (ctx: ActionCtx, userId: string): Promise<boolean | null> => {
-    const sample = await ctx.runQuery(internal.memory.vector_scope_check.sampleKeyedVector, { userId });
-
-    if (sample === null) {
-        return null;
-    }
-
-    const hits = await filteredIds(ctx, userId, sample.vector, sample.key);
-
-    return hits.includes(sample.vectorId);
 };
 
 /** The whole check, on the user's shard. Exported for the tests; the route reaches it through {@link runMemoryVectorScopeCheck}. */
@@ -352,10 +350,9 @@ export const checkMemoryVectorScope = async (
     }
 
     const done = await runWalk(ctx, userId);
-    const { counted, keyless, memoryVectors } = await countKeyless(ctx, userId);
-    const backfilledFound = await findBackfilled(ctx, userId);
-    const probed = await probe(ctx, userId, options.sleep ?? pause);
-    const result = { backfilledFound, counted, done, erasing: false, keyless, memoryVectors, ...probed };
+    const { counted, keyless, memoryVectors, sample } = await countKeyless(ctx, userId);
+    const probed = await probe(ctx, userId, sample, options.sleep ?? pause);
+    const result = { counted, done, erasing: false, keyless, memoryVectors, ...probed };
 
     ctx.log.event("memory.vector_scope_check", result);
 

@@ -178,7 +178,8 @@ Write`; without them the deploy fails, hence the switch.
          -d '{"email":"<the address of a staging account with memories>"}'
     ```
 
-    **Pass:** `done` and `counted` true, `keyless` 0, `memoryVectors` above 0, `probeFound`, `otherScopeExcluded`,
+    The route answers 200 with `passed: true` only for a pass, and 422 with `passed: false` otherwise, so `curl -f` fails
+    on a failed check; the body says which part failed. **Pass:** `done` and `counted` true, `keyless` 0, `memoryVectors` above 0, `probeFound`, `otherScopeExcluded`,
     `backfilledFound` and `probeRemoved` true. Two probe vectors share one fixed vector (no memory row, so no chat ever sees
     them): one of the account's own scope, one of a bot id no bot has. `probeFound` is the own probe through the own filter;
     `otherScopeExcluded` is the other probe, indexed (it comes back through its own key), left out of the own filter, so a
