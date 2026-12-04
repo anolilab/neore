@@ -9,8 +9,11 @@ export const REFUSED_PROMPT_MESSAGE =
  * Puts the prompts a session refused after they were queued back into the box, and says so. A prompt typed here is cleared from the box
  * when it enters the queue, so a refusal there would otherwise lose it without a word. The refused text goes first and what was typed since
  * stays after it, a blank line apart, so nothing typed is overwritten; a box that already holds the refused text is left as it is. It never
- * sends anything. A refusal is acted on once: the first snapshot of a session only sets the mark (a window that was reloaded, or a session
- * opened later, does not bring an old refusal back), and later snapshots restore what is past the mark.
+ * sends anything. A refusal is acted on once, per session, by a mark. Whether a refusal is old is decided by when it happened against the
+ * window's own life, not by which snapshot shows it: the first snapshot of a session marks only the refusals from before this window
+ * started (a window that was reloaded, or a session opened later, does not bring an earlier run's refusal back). A refusal from after the
+ * window started is one it is waiting for, so it is restored once on whichever snapshot shows it, even a first one that was still being
+ * read when the prompt was refused.
  *
  * The box is one for every session, so each restored text belongs to the session it came from: it is only ever put into the box while that
  * session is the open one ({@link select}). A refusal that arrives for another session waits for it, and a restored text that is still in the
@@ -27,9 +30,11 @@ export class RefusedPrompts {
     /** The refused text last put into the box, and the session it came from; cleared once it has left the box for good. */
     private restored: { sessionId: string; text: string } | undefined;
 
+    /** `startedAt` is when this window began (`Date.now()`, the clock the manager stamps `RefusedPrompt.at` with). */
     public constructor(
         private readonly box: PromptBox,
         private readonly notify: (message: string) => void,
+        private readonly startedAt: number = Date.now(),
     ) {}
 
     /** The open session changed (`undefined`: none). Call it from the one place that changes it, before the new session's snapshot is applied. */
@@ -62,12 +67,14 @@ export class RefusedPrompts {
     }
 
     public apply(sessionId: string, refused: ReadonlyArray<RefusedPrompt> | undefined): void {
-        const latest = Math.max(0, ...(refused ?? []).map((entry) => entry.id));
-        const mark = this.seen.get(sessionId);
+        const entries = refused ?? [];
+        const known = this.seen.get(sessionId);
+        // First snapshot of the session: the mark goes past the refusals that were already stored before this window started, no further.
+        const mark = known ?? Math.max(0, ...entries.filter((entry) => entry.at < this.startedAt).map((entry) => entry.id));
 
-        this.seen.set(sessionId, Math.max(mark ?? 0, latest));
+        this.seen.set(sessionId, Math.max(mark, ...entries.map((entry) => entry.id)));
 
-        const fresh = mark === undefined ? [] : (refused ?? []).filter((entry) => entry.id > mark);
+        const fresh = entries.filter((entry) => entry.id > mark);
 
         if (fresh.length === 0) {
             return;

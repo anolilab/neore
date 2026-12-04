@@ -116,6 +116,8 @@ export interface SessionSnapshot {
 
 /** A typed prompt that was refused after the window had cleared its text: the window shows it and puts the text back. */
 export interface RefusedPrompt {
+    /** When the manager refused it (`Date.now()`): the window tells a refusal from before it started from one it is waiting for by this. */
+    at: number;
     id: number;
     text: string;
 }
