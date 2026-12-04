@@ -389,6 +389,19 @@ describe("switching tabs inside a pane", () => {
         expect(peekComposerDraft(A)?.composerText).toBe("unsent in A");
     });
 
+    it("keeps the document's owner while its chat is only a hidden tab, and moves it once the chat is gone", () => {
+        useSplitLayoutStore.setState({ layout: { focus: 0, panes: [{ active: 0, tabs: [A, B] }], sizes: {} } });
+        useChatUIStore.getState().openCanvas("doc-1", A);
+
+        useSplitLayoutStore.getState().dispatch({ pane: 0, tab: 1, type: "activateTab" });
+
+        expect(useChatUIStore.getState().canvasThreadId).toBe(A);
+
+        useSplitLayoutStore.getState().dispatch({ isValid: (id) => id !== A, type: "prune" });
+
+        expect(useChatUIStore.getState().canvasThreadId).toBe(B);
+    });
+
     it("keeps a background tab's parked state when it is not the focused chat", () => {
         useSplitLayoutStore.setState({ layout: { focus: 0, panes: [{ active: 0, tabs: [A, B, C] }], sizes: {} } });
         saveComposerDraft(C, { composerText: "parked" });

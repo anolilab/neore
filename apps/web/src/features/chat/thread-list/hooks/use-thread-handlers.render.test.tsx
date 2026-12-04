@@ -142,7 +142,7 @@ vi.mock("@/features/chat/core/stores/thread-store-hooks", () => {
 });
 
 vi.mock("@/features/chat/split/split-layout-store", () => {
-    return { routeIsOn: () => true, survivingPaneAfterDelete: async () => undefined };
+    return { forgetDeletedChats: async () => undefined, routeIsOn: () => true, survivingPaneAfterDelete: async () => undefined };
 });
 
 vi.mock("@/lib/toast", () => {

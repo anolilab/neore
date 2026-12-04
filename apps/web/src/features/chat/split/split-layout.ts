@@ -196,8 +196,8 @@ const showChat = (layout: SplitLayout, threadId: string): SplitLayout => {
 
 /**
  * Adds the chat as a new pane (one tab) right after `after`'s pane (or the focused one, when `after` is not open) and focuses it. A chat
- * that is a pane's active tab is only focused; one that is a background tab moves out of its pane into the new one. Refuses past
- * `MAX_PANES`, so a chat opened from a pane sits beside that pane, not at the end of the row.
+ * that is a pane's active tab is only focused; one that is a background tab moves out of its pane into the new one. Past
+ * `MAX_PANES` a new chat is refused, and a background tab is shown in its own pane instead.
  */
 const openBeside = (layout: SplitLayout, threadId: string, after?: string): SplitLayout => {
     const existing = findTab(layout, threadId);
@@ -207,7 +207,8 @@ const openBeside = (layout: SplitLayout, threadId: string, after?: string): Spli
     }
 
     if (layout.panes.length >= MAX_PANES) {
-        return layout;
+        // No room for another pane: a background tab is at least brought into view in its own pane.
+        return existing === undefined ? layout : activateTab(layout, existing.pane, existing.tab);
     }
 
     let base = layout;

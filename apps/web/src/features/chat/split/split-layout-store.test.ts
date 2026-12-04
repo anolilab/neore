@@ -4,6 +4,7 @@ import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 
 import { activeThreadIds } from "./split-layout";
 import {
+    forgetDeletedChats,
     hydrateSplitLayout,
     openThreadBesideFocusedPane,
     openThreadInSplitView,
@@ -212,12 +213,57 @@ describe("openThreadInSplitView (the sidebar's Open in split view)", () => {
         ]);
     });
 
+    it("brings a background tab into view when every pane is taken, and reports focused", async () => {
+        vi.spyOn(useSplitLayoutStore.persist, "hasHydrated").mockReturnValue(true);
+        useSplitLayoutStore.setState({
+            layout: {
+                focus: 1,
+                panes: [
+                    { active: 0, tabs: ["a", "s"] },
+                    { active: 0, tabs: ["b"] },
+                    { active: 0, tabs: ["c"] },
+                ],
+                sizes: {},
+            },
+        });
+
+        await expect(openThreadInSplitView("s")).resolves.toBe("focused");
+        expect(activeThreadIds(useSplitLayoutStore.getState().layout)).toEqual(["s", "b", "c"]);
+    });
+
     it("focuses a chat that is already open", async () => {
         vi.spyOn(useSplitLayoutStore.persist, "hasHydrated").mockReturnValue(true);
         useSplitLayoutStore.setState({ layout: layoutOf(["a", "b", "c"]) });
 
         await expect(openThreadInSplitView("b")).resolves.toBe("focused");
         expect(useSplitLayoutStore.getState().layout.focus).toBe(1);
+    });
+});
+
+describe("forgetDeletedChats", () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it("removes a deleted hidden tab while another chat is active, and keeps the active chat", async () => {
+        vi.spyOn(useSplitLayoutStore.persist, "hasHydrated").mockReturnValue(true);
+        useSplitLayoutStore.setState({
+            layout: {
+                focus: 0,
+                panes: [
+                    { active: 0, tabs: ["a", "h", "k"] },
+                    { active: 0, tabs: ["b"] },
+                ],
+                sizes: {},
+            },
+        });
+
+        await forgetDeletedChats(["h"]);
+
+        expect(useSplitLayoutStore.getState().layout.panes).toEqual([
+            { active: 0, tabs: ["a", "k"] },
+            { active: 0, tabs: ["b"] },
+        ]);
     });
 });
 

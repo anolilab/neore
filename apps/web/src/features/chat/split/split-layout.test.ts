@@ -568,10 +568,19 @@ describe("openBeside", () => {
         expect(layout.panes).toEqual([{ active: 1, tabs: ["x", "a"] }, pane("s")]);
     });
 
-    it("refuses a background tab at the pane cap, leaving it where it is", () => {
-        const full: SplitLayout = { focus: 0, panes: [{ active: 0, tabs: ["a", "s"] }, pane("b"), pane("c")], sizes: {} };
+    it("brings a background tab into view in its own pane when every pane is taken", () => {
+        const full: SplitLayout = { focus: 1, panes: [{ active: 0, tabs: ["a", "s"] }, pane("b"), pane("c")], sizes: {} };
+        const layout = splitLayoutReducer(full, { threadId: "s", type: "openBeside" });
 
-        expect(splitLayoutReducer(full, { threadId: "s", type: "openBeside" })).toBe(full);
+        expect(layout.panes[0]).toEqual({ active: 1, tabs: ["a", "s"] });
+        expect(layout.panes).toHaveLength(MAX_PANES);
+        expect(layout.focus).toBe(0);
+    });
+
+    it("still refuses a chat that is not open when every pane is taken", () => {
+        const full = opened("a", "b", "c");
+
+        expect(splitLayoutReducer(full, { threadId: "z", type: "openBeside" })).toBe(full);
     });
 
     it("only focuses a chat that is a pane's active tab", () => {

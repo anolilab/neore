@@ -11,7 +11,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import { useThreadManager } from "@/features/chat/core/hooks/use-thread-manager";
 import { useCurrentThreadId, useOptimisticActions, useThreadActions } from "@/features/chat/core/stores/thread-store-hooks";
-import { routeIsOn, survivingPaneAfterDelete } from "@/features/chat/split/split-layout-store";
+import { forgetDeletedChats, routeIsOn, survivingPaneAfterDelete } from "@/features/chat/split/split-layout-store";
 import { focusThreadSearchToggle } from "@/features/keyboard/lib/thread-search-target";
 import type { DownloadFormat } from "@/lib/download";
 import { handleDownload } from "@/lib/download";
@@ -403,6 +403,10 @@ const useThreadHandlers = (setLoadingStates: React.Dispatch<React.SetStateAction
 
                     const isDeletingCurrentThread = currentThreadId && threadIds.includes(currentThreadId);
 
+                    if (!isDeletingCurrentThread) {
+                        void forgetDeletedChats(threadIds);
+                    }
+
                     if (isDeletingCurrentThread) {
                         // Once the server has deleted them: the survivor is read, then the route moves only if it still shows a deleted chat.
                         // With the split view on, the other open panes stay: the route moves to one of them instead of `/chat`.
@@ -412,6 +416,8 @@ const useThreadHandlers = (setLoadingStates: React.Dispatch<React.SetStateAction
 
                                 return lunora.query(api.chat.functions.getThread, args, shardOptionsFor(args));
                             });
+
+                            await forgetDeletedChats(threadIds);
 
                             if (!routeIsOn(threadIds)) {
                                 return;
