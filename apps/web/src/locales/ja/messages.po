@@ -51,6 +51,11 @@ msgstr "…他 {0} 件"
 msgid "\"{0}\" has variables that need values."
 msgstr "「{0}」には値の入力が必要な変数があります。"
 
+#. placeholder {0}: procedure.title
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:133
+msgid "“{0}” will be deleted for good."
+msgstr "「{0}」は完全に削除されます。"
+
 #. placeholder {0}: task.title
 #: src/features/tasks/components/tasks-page.tsx:124
 msgid "\"{0}\" will start once its dependencies are done"
@@ -2032,6 +2037,10 @@ msgstr "{requestNoun}のタイトルは {0} 文字以内です。"
 msgid "A background run never stops to wait for you. Questions to you are dropped from it, so it finishes on its own or fails."
 msgstr "バックグラウンドの実行は、あなたの応答を待って止まることはありません。あなたへの質問は実行から除外されるため、自動で完了するか失敗します。"
 
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:260
+msgid "A bot"
+msgstr "ボット"
+
 #: src/features/settings/components/chat/bot-skills-dialog.tsx:132
 msgid "A bot can list at most {MAX_ENABLED_SKILLS} skills here."
 msgstr "ボットがここに追加できるスキルは最大 {MAX_ENABLED_SKILLS} 個です。"
@@ -2238,6 +2247,10 @@ msgstr "パスコードにより、すでにサインインしているブラウ
 msgid "A placeholder or @mention outside quotes is read as null here, so this error may come from it until a run fills it in"
 msgstr "引用符の外のプレースホルダーまたは @メンションはここでは null として扱われるため、実行時に値が入るまでこのエラーが出ることがあります"
 
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:262
+msgid "A project"
+msgstr "プロジェクト"
+
 #: src/features/projects/components/project-repositories.tsx:186
 msgid "A project can list at most {MAX_REPOSITORIES} repositories."
 msgstr "1 つのプロジェクトに登録できるリポジトリは最大 {MAX_REPOSITORIES} 件です。"
@@ -2418,7 +2431,7 @@ msgstr "{0} について（新しいタブで開きます）"
 msgid "about me"
 msgstr "自己紹介"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:224
+#: src/features/settings/components/personalization/personalization-settings.tsx:225
 #: src/features/settings/lib/settings-keywords.ts:105
 #: src/features/settings/lib/settings-keywords.ts:106
 #: src/features/settings/lib/settings-keywords.ts:107
@@ -3264,6 +3277,10 @@ msgstr "アフリカーンス語（南アフリカ）"
 msgid "After"
 msgstr "変更後"
 
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:481
+msgid "After a long or corrected chat, the assistant keeps the steps as a procedure and offers it later. Your saved procedures stay when you turn this off."
+msgstr "長いチャットや修正の多いチャットのあと、アシスタントは手順を保存し、後で提案します。オフにしても保存済みの手順は残ります。"
+
 #: src/features/marketing/use-cases/use-case-data.ts:119
 msgid "After a reply, a fast check decides whether the exchange could hold a fact about you. Most turns, like a thank you, are skipped."
 msgstr "返信のあと、簡易チェックで、そのやり取りにあなたに関する事実が含まれる可能性があるかを判断します。お礼のような大半のターンはスキップされます。"
@@ -3633,7 +3650,7 @@ msgstr "すべての変更を保存しました"
 msgid "All chats"
 msgstr "すべてのチャット"
 
-#: src/features/chat/split/pane-tab-strip.tsx:252
+#: src/features/chat/split/pane-tab-strip.tsx:253
 msgid "All chats in this pane"
 msgstr "このペインのすべてのチャット"
 
@@ -4020,7 +4037,7 @@ msgstr "分析的"
 msgid "Analytical (deep structure)"
 msgstr "分析的（深い構造）"
 
-#: src/features/settings/lib/settings-keywords.ts:135
+#: src/features/settings/lib/settings-keywords.ts:136
 msgid "analytics"
 msgstr "アナリティクス"
 
@@ -4348,8 +4365,8 @@ msgstr "スタイルを適用"
 msgid "Applying..."
 msgstr "適用しています..."
 
-#: src/features/settings/lib/settings-keywords.ts:120
 #: src/features/settings/lib/settings-keywords.ts:121
+#: src/features/settings/lib/settings-keywords.ts:122
 msgid "approval"
 msgstr "承認"
 
@@ -4474,6 +4491,7 @@ msgid "archive"
 msgstr "アーカイブ"
 
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx:377
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:103
 #: src/features/sub-agents/components/worker-list.tsx:175
 msgid "Archive"
 msgstr "アーカイブ"
@@ -4529,6 +4547,11 @@ msgstr "アーカイブしたチャットも検索でき、アーカイブから
 #: src/features/admin/components/admin-shard-footprint-row.tsx:142
 msgid "Archived for at least"
 msgstr "アーカイブ後の経過期間（以上）"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:530
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:540
+msgid "Archived procedures"
+msgstr "アーカイブ済みの手順"
 
 #: src/components/command-palette.tsx:799
 msgid "Archived Threads"
@@ -4669,7 +4692,7 @@ msgstr "Krea の美的クオリティを、オープンソースで手軽に使�
 msgid "Asc"
 msgstr "昇順"
 
-#: src/features/settings/lib/settings-keywords.ts:120
+#: src/features/settings/lib/settings-keywords.ts:121
 msgid "ask"
 msgstr "質問"
 
@@ -4911,7 +4934,7 @@ msgstr "認証"
 msgid "Authentication Required"
 msgstr "認証が必要です"
 
-#: src/features/settings/lib/settings-keywords.ts:120
+#: src/features/settings/lib/settings-keywords.ts:121
 msgid "auto"
 msgstr "自動"
 
@@ -5192,7 +5215,7 @@ msgstr "背景色（任意）"
 msgid "Background Removal"
 msgstr "背景除去"
 
-#: src/features/settings/lib/settings-keywords.ts:132
+#: src/features/settings/lib/settings-keywords.ts:133
 msgid "backup"
 msgstr "バックアップ"
 
@@ -5662,6 +5685,11 @@ msgstr "ボスニア語"
 msgid "Bosnian (Bosnia)"
 msgstr "ボスニア語（ボスニア）"
 
+#. placeholder {0}: botNames.get(scope.id) ?? t`A bot`
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:260
+msgid "Bot · {0}"
+msgstr "ボット · {0}"
+
 #: src/features/settings/components/chat/bots-settings.tsx:250
 msgid "Bot created"
 msgstr "ボットを作成しました"
@@ -5778,6 +5806,7 @@ msgstr "このプロンプトの簡単な説明"
 msgid "Brightness"
 msgstr "明るさ"
 
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:95
 #: src/features/settings/components/personalization/retired-memories.tsx:105
 msgid "Bring back"
 msgstr "元に戻す"
@@ -5911,7 +5940,7 @@ msgid "Budget alert deleted"
 msgstr "予算アラートを削除しました"
 
 #: src/features/settings/components/chat/usage-settings.tsx:414
-#: src/features/settings/lib/settings-keywords.ts:127
+#: src/features/settings/lib/settings-keywords.ts:128
 msgid "Budget Alerts"
 msgstr "予算アラート"
 
@@ -5961,7 +5990,7 @@ msgstr "生成前の組み込み推論"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx:369
 #: src/features/settings/components/chat/tool-permissions-settings.tsx:370
-#: src/features/settings/lib/settings-keywords.ts:120
+#: src/features/settings/lib/settings-keywords.ts:121
 msgid "Built-in tools"
 msgstr "組み込みツール"
 
@@ -6272,6 +6301,8 @@ msgstr "カナダ"
 #: src/features/settings/components/chat/usage-settings.tsx:573
 #: src/features/settings/components/chat/usage-settings.tsx:581
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx:421
+#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:136
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:136
 #: src/features/settings/components/personalization/memory-item.tsx:368
 #: src/features/settings/components/personalization/memory-settings.tsx:118
 #: src/features/settings/components/privacy/chat-import/data-import.tsx:381
@@ -6415,6 +6446,18 @@ msgstr "キャプション"
 #: ../../packages/ui/src/components/canvas-editor/canvas-element-palette.tsx:188
 msgid "Caption text"
 msgstr "キャプションテキスト"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:275
+msgid "Capture has stopped here: all {count} procedures are ones you edited. Archive or delete one so new ones can be saved."
+msgstr "ここでは保存が停止しています。{count} 件の手順すべてをあなたが編集しています。新しい手順を保存できるように、1 件をアーカイブまたは削除してください。"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:501
+msgid "Capture has stopped: all {activeCount} of your procedures are ones you edited. Archive or delete one so new ones can be saved."
+msgstr "保存が停止しています。あなたの {activeCount} 件の手順すべてをあなたが編集しています。新しい手順を保存できるように、1 件をアーカイブまたは削除してください。"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:496
+msgid "Capture is off; your saved procedures stay."
+msgstr "保存はオフです。保存済みの手順は残ります。"
 
 #: src/features/chat/thread/composer-input-area.tsx:279
 msgid "Capture screen"
@@ -6569,6 +6612,7 @@ msgid "Changed"
 msgstr "変更あり"
 
 #: src/features/admin/components/changed-by-admin-mark.tsx:66
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:89
 msgid "Changed by an admin"
 msgstr "管理者が変更しました"
 
@@ -6642,12 +6686,12 @@ msgid "chat"
 msgstr "チャット"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx:29
-#: src/features/chat/split/chat-split-view.tsx:119
-#: src/features/chat/split/pane-tab-strip.tsx:180
-#: src/features/chat/split/pane-tab-strip.tsx:228
-#: src/features/chat/split/pane-tab-strip.tsx:263
-#: src/features/chat/split/split-layout-store.ts:124
-#: src/features/chat/split/tab-info.tsx:56
+#: src/features/chat/split/chat-split-view.tsx:115
+#: src/features/chat/split/pane-tab-strip.tsx:181
+#: src/features/chat/split/pane-tab-strip.tsx:229
+#: src/features/chat/split/pane-tab-strip.tsx:264
+#: src/features/chat/split/split-layout-store.ts:129
+#: src/features/chat/split/tab-info.tsx:64
 #: src/features/chat/thread/composer-search-mode.tsx:49
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx:66
 #: src/features/layout/components/sidebar-shortcut.tsx:81
@@ -6756,7 +6800,7 @@ msgstr "Feishu または Lark のカスタムアプリボットから、ダイ�
 msgid "Chat, create, <0>and build.</0>"
 msgstr "チャットして、創作して、<0>構築しよう。</0>"
 
-#: src/features/settings/lib/settings-keywords.ts:133
+#: src/features/settings/lib/settings-keywords.ts:134
 msgid "chatgpt"
 msgstr "chatgpt"
 
@@ -7143,7 +7187,7 @@ msgstr "循環供給量"
 msgid "city"
 msgstr "都市"
 
-#: src/features/settings/lib/settings-keywords.ts:133
+#: src/features/settings/lib/settings-keywords.ts:134
 msgid "claude"
 msgstr "claude"
 
@@ -7373,6 +7417,7 @@ msgstr "クローンまたは新規作成…"
 #: src/features/settings/components/chat/custom-providers-settings.tsx:433
 #: src/features/settings/components/chat/mcp/server-form.tsx:167
 #: src/features/settings/components/chat/native-providers-settings.tsx:459
+#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:51
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx:172
 #: src/features/workflow/components/nodes/node-expand-modal.tsx:312
 msgid "Close"
@@ -7414,7 +7459,7 @@ msgstr "ノード検索を閉じる"
 msgid "Close pane"
 msgstr "ペインを閉じる"
 
-#: src/features/chat/split/pane-tab-strip.tsx:283
+#: src/features/chat/split/pane-tab-strip.tsx:284
 msgid "Close pane: {title}"
 msgstr "ペインを閉じる: {title}"
 
@@ -7429,7 +7474,7 @@ msgid "Close search"
 msgstr "検索を閉じる"
 
 #. placeholder {0}: info.title
-#: src/features/chat/split/pane-tab-strip.tsx:129
+#: src/features/chat/split/pane-tab-strip.tsx:130
 msgid "Close tab {position} of {count}: {0}"
 msgstr "タブ {position}/{count} を閉じる: {0}"
 
@@ -7456,7 +7501,7 @@ msgstr "クローズ"
 msgid "Closed — the conversation moved on. Ask again in the chat."
 msgstr "終了しました。会話は先に進みました。チャットでもう一度質問してください。"
 
-#: src/features/chat/split/split-layout-store.ts:128
+#: src/features/chat/split/split-layout-store.ts:133
 msgid "Closed the tab \"{title}\" to make room. Open it again from the sidebar."
 msgstr "スペースを空けるためタブ「{title}」を閉じました。サイドバーからもう一度開けます。"
 
@@ -7533,7 +7578,7 @@ msgstr "コードナビゲーション"
 msgid "Code output"
 msgstr "コードの出力"
 
-#: src/features/settings/lib/settings-keywords.ts:117
+#: src/features/settings/lib/settings-keywords.ts:118
 msgid "code review"
 msgstr "コードレビュー"
 
@@ -8567,7 +8612,7 @@ msgid "Connectors talk to each provider's own MCP server over OAuth 2.0. Your to
 msgstr "コネクタは、各プロバイダー独自の MCP サーバーと OAuth 2.0 で通信します。トークンは暗号化して保存され、データを変更できるツールを使う前には AI が確認し、切断するとアクセス権が取り消されます。"
 
 #: src/features/settings/components/privacy/consent-preferences.tsx:17
-#: src/features/settings/lib/settings-keywords.ts:135
+#: src/features/settings/lib/settings-keywords.ts:136
 msgid "Consent Preferences"
 msgstr "同意設定"
 
@@ -8902,7 +8947,7 @@ msgstr "TypeScript に変換"
 msgid "Converting..."
 msgstr "変換しています..."
 
-#: src/features/settings/lib/settings-keywords.ts:135
+#: src/features/settings/lib/settings-keywords.ts:136
 msgid "cookies"
 msgstr "クッキー"
 
@@ -9106,7 +9151,7 @@ msgid "Cost {display}"
 msgstr "コスト {display}"
 
 #: src/features/settings/components/chat/usage-settings.tsx:312
-#: src/features/settings/lib/settings-keywords.ts:125
+#: src/features/settings/lib/settings-keywords.ts:126
 msgid "Cost by Model"
 msgstr "モデル別のコスト"
 
@@ -9413,7 +9458,7 @@ msgstr "この{requestNoun}のスレッドを読み込めませんでした。"
 msgid "Could not load this"
 msgstr "読み込めませんでした"
 
-#: src/features/chat/split/chat-split-view.tsx:198
+#: src/features/chat/split/chat-split-view.tsx:194
 #: src/features/chat/thread/thread.tsx:384
 msgid "Could not load this chat's details."
 msgstr "このチャットの詳細を読み込めませんでした。"
@@ -10199,7 +10244,7 @@ msgstr "通貨換算"
 msgid "Current"
 msgstr "現在"
 
-#: src/features/chat/split/pane-tab-strip.tsx:264
+#: src/features/chat/split/pane-tab-strip.tsx:265
 msgid "Current chat"
 msgstr "現在のチャット"
 
@@ -10282,8 +10327,8 @@ msgstr "カスタム指示"
 msgid "Custom instructions"
 msgstr "カスタム指示"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:317
-#: src/features/settings/components/personalization/personalization-settings.tsx:331
+#: src/features/settings/components/personalization/personalization-settings.tsx:318
+#: src/features/settings/components/personalization/personalization-settings.tsx:332
 #: src/features/settings/lib/settings-keywords.ts:111
 msgid "Custom Instructions"
 msgstr "カスタム指示"
@@ -10421,7 +10466,7 @@ msgid "Daily cost (microdollars)"
 msgstr "1 日あたりのコスト（マイクロドル）"
 
 #: src/features/settings/components/chat/usage-settings.tsx:356
-#: src/features/settings/lib/settings-keywords.ts:126
+#: src/features/settings/lib/settings-keywords.ts:127
 msgid "Daily Cost Trend"
 msgstr "日別コストの推移"
 
@@ -10476,12 +10521,12 @@ msgid "Data & Analysis"
 msgstr "データと分析"
 
 #: src/features/settings/components/privacy/data-access.tsx:21
-#: src/features/settings/lib/settings-keywords.ts:134
+#: src/features/settings/lib/settings-keywords.ts:135
 msgid "Data Access Summary"
 msgstr "データアクセスの概要"
 
 #: src/features/settings/components/privacy/data-export.tsx:99
-#: src/features/settings/lib/settings-keywords.ts:132
+#: src/features/settings/lib/settings-keywords.ts:133
 msgid "Data Export"
 msgstr "データのエクスポート"
 
@@ -10808,7 +10853,7 @@ msgstr "既定の音声"
 msgid "Define default values and descriptions for variables used in your prompt. These help others understand what values to provide."
 msgstr "プロンプトで使う変数の既定値と説明を定義します。他の人がどんな値を入力すればよいか理解しやすくなります。"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:317
+#: src/features/settings/components/personalization/personalization-settings.tsx:318
 msgid "Define how you want the AI to respond. These instructions apply to all conversations."
 msgstr "AI にどのように応答してほしいかを定義します。これらの指示はすべての会話に適用されます。"
 
@@ -10824,7 +10869,7 @@ msgstr "角度"
 msgid "Delayed"
 msgstr "遅延"
 
-#: src/features/settings/lib/settings-keywords.ts:117
+#: src/features/settings/lib/settings-keywords.ts:118
 msgid "delegate"
 msgstr "委任"
 
@@ -10858,6 +10903,8 @@ msgstr "委任された{0}の作業はこのモデルで実行されます。"
 #: src/features/settings/components/chat/bots-settings.tsx:628
 #: src/features/settings/components/chat/system-prompt-preset-settings.tsx:335
 #: src/features/settings/components/chat/trigger-settings.tsx:1094
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:109
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:145
 #: src/features/skills/components/skill-list.tsx:311
 #: src/features/tasks/components/goal-list.tsx:51
 #: src/features/tasks/components/task-card.tsx:113
@@ -11118,6 +11165,10 @@ msgstr "このケースを削除しますか？"
 #: src/features/vault/components/site-logins.tsx:665
 msgid "Delete this login?"
 msgstr "このログインを削除しますか？"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:132
+msgid "Delete this procedure?"
+msgstr "この手順を削除しますか？"
 
 #: ../../packages/chat-ui/src/threads/thread-item.tsx:118
 #: src/components/command-palette.tsx:728
@@ -11908,7 +11959,7 @@ msgstr "ダブルクリックして名前を変更"
 msgid "down"
 msgstr "下"
 
-#: src/features/settings/lib/settings-keywords.ts:132
+#: src/features/settings/lib/settings-keywords.ts:133
 msgid "download"
 msgstr "ダウンロード"
 
@@ -12286,7 +12337,7 @@ msgstr "例：もっと簡潔に、Markdown 出力を必須に、安全ルール
 msgid "e.g., Make it stricter about JSON output, add a code example..."
 msgstr "例：JSON 出力をより厳密に、コード例を追加..."
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:292
+#: src/features/settings/components/personalization/personalization-settings.tsx:293
 msgid "e.g., Product Designer, Software Developer"
 msgstr "例：プロダクトデザイナー、ソフトウェア開発者"
 
@@ -12415,6 +12466,7 @@ msgstr "エッジに沿った生成"
 #: src/features/prompts/components/prompt-list-view.tsx:218
 #: src/features/prompts/components/prompts-sidebar-tab.tsx:730
 #: src/features/prompts/components/prompts-sidebar-tab.tsx:869
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:100
 #: src/features/tasks/components/goal-list.tsx:48
 #: src/features/tasks/components/task-card.tsx:110
 #: src/features/workflow/components/version-history.tsx:67
@@ -12523,6 +12575,10 @@ msgstr "設定に一覧表示されたメモリを編集または削除できま
 #: src/features/settings/components/chat/system-prompt-preset-settings.tsx:291
 msgid "Edit preset"
 msgstr "プリセットを編集"
+
+#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:87
+msgid "Edit procedure"
+msgstr "手順を編集"
 
 #: src/features/projects/components/project-form-dialog.tsx:243
 msgid "Edit Project"
@@ -13241,7 +13297,7 @@ msgstr "現在のパスワードを入力してください"
 msgid "Enter your current password and choose a new one"
 msgstr "現在のパスワードを入力し、新しいパスワードを設定してください"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:336
+#: src/features/settings/components/personalization/personalization-settings.tsx:337
 msgid "Enter your custom instructions..."
 msgstr "カスタム指示を入力..."
 
@@ -13307,7 +13363,7 @@ msgstr "新しいメールアドレスを下に入力してください"
 msgid "Enter your new password below"
 msgstr "新しいパスワードを下に入力してください"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:265
+#: src/features/settings/components/personalization/personalization-settings.tsx:266
 msgid "Enter your nickname"
 msgstr "ニックネームを入力"
 
@@ -13330,7 +13386,7 @@ msgstr "二要素認証を無効にするにはパスワードを入力してく
 msgid "Enter your password to enable two-factor authentication"
 msgstr "二要素認証を有効にするにはパスワードを入力してください"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:287
+#: src/features/settings/components/personalization/personalization-settings.tsx:288
 msgid "Enter your profession"
 msgstr "職業を入力"
 
@@ -13338,7 +13394,7 @@ msgstr "職業を入力"
 msgid "Enter your prompt content here... Use {VARIABLE_PLACEHOLDER} for dynamic content."
 msgstr "プロンプトの内容をここに入力してください... 動的な内容には {VARIABLE_PLACEHOLDER} を使用します。"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:362
+#: src/features/settings/components/personalization/personalization-settings.tsx:363
 msgid "Enter your title instructions..."
 msgstr "タイトルの指示を入力..."
 
@@ -14212,6 +14268,10 @@ msgstr "プリセットを適用できませんでした"
 msgid "Failed to apply system prompt"
 msgstr "システムプロンプトを適用できませんでした"
 
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:427
+msgid "Failed to archive procedure"
+msgstr "手順をアーカイブできませんでした"
+
 #: src/features/sub-agents/components/worker-list.tsx:93
 msgid "Failed to archive the worker"
 msgstr "ワーカーをアーカイブできませんでした"
@@ -14233,6 +14293,10 @@ msgstr "ファイルを添付できませんでした"
 #: src/features/admin/components/ban-user-dialog.tsx:67
 msgid "Failed to ban user"
 msgstr "ユーザーを利用停止にできませんでした"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:428
+msgid "Failed to bring back procedure"
+msgstr "手順を元に戻せませんでした"
 
 #: src/features/settings/components/privacy/data-export.tsx:81
 msgid "Failed to cancel export"
@@ -14359,6 +14423,10 @@ msgstr "パスキーを削除できませんでした"
 #: src/features/settings/components/chat/system-prompt-preset-settings.tsx:125
 msgid "Failed to delete preset"
 msgstr "プリセットを削除できませんでした"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:429
+msgid "Failed to delete procedure"
+msgstr "手順を削除できませんでした"
 
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx:696
 msgid "Failed to delete project"
@@ -14722,6 +14790,10 @@ msgstr "メッセンジャーキーを保存できませんでした"
 msgid "Failed to save preset"
 msgstr "プリセットを保存できませんでした"
 
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:434
+msgid "Failed to save procedure"
+msgstr "手順を保存できませんでした"
+
 #: src/features/prompts/components/prompt-list.tsx:227
 #: src/features/prompts/components/prompts-sidebar-tab.tsx:496
 msgid "Failed to save prompt"
@@ -14740,8 +14812,8 @@ msgstr "評価を保存できませんでした"
 #: src/features/settings/components/chat/chat-action-confirm-settings.tsx:61
 #: src/features/settings/components/chat/chat-lifecycle-settings.tsx:43
 #: src/features/settings/components/chat/chat-lifecycle-settings.tsx:139
-#: src/features/settings/components/personalization/personalization-settings.tsx:117
-#: src/features/settings/components/personalization/personalization-settings.tsx:201
+#: src/features/settings/components/personalization/personalization-settings.tsx:118
+#: src/features/settings/components/personalization/personalization-settings.tsx:202
 msgid "Failed to save settings"
 msgstr "設定を保存できませんでした"
 
@@ -14911,6 +14983,7 @@ msgstr "プルリクエストの設定を更新できませんでした"
 msgid "Failed to update reply tools"
 msgstr "返信ツールを更新できませんでした"
 
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:450
 #: src/features/settings/components/personalization/memory-settings.tsx:328
 #: src/features/settings/components/personalization/schedule-ideas-switch.tsx:41
 msgid "Failed to update setting"
@@ -15852,7 +15925,7 @@ msgstr "焦点距離"
 msgid "Focal Length"
 msgstr "焦点距離"
 
-#: src/features/chat/split/pane-tab-strip.tsx:278
+#: src/features/chat/split/pane-tab-strip.tsx:279
 msgid "Focus chat: {title}"
 msgstr "チャットにフォーカス: {title}"
 
@@ -15926,11 +15999,11 @@ msgstr "会話やメッセージを含む詳細な情報については、デー
 msgid "For each message from you, the chat decides who answers. A routed or mentioned turn has at most three speakers."
 msgstr "あなたのメッセージごとに、チャットが回答者を決めます。ルーティングまたはメンションされたターンの発言者は最大 3 人です。"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:325
+#: src/features/settings/components/personalization/personalization-settings.tsx:326
 msgid "For example: \"Focus on Python best practices\", \"Maintain a professional tone\", or \"Always cite sources for key conclusions\"."
 msgstr "例：「Python のベストプラクティスを重視する」「プロフェッショナルなトーンを保つ」「重要な結論には必ず出典を示す」。"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:350
+#: src/features/settings/components/personalization/personalization-settings.tsx:351
 msgid "For example: \"Keep titles under four words\", \"Write titles in German\", or \"Start with a verb\"."
 msgstr "例：「タイトルは 4 語以内にする」「タイトルはドイツ語で書く」「動詞で始める」。"
 
@@ -16418,8 +16491,8 @@ msgstr "ゲートウェイのセクション"
 msgid "Gaussian Blur"
 msgstr "ガウスぼかし"
 
-#: src/features/settings/lib/settings-keywords.ts:132
-#: src/features/settings/lib/settings-keywords.ts:134
+#: src/features/settings/lib/settings-keywords.ts:133
+#: src/features/settings/lib/settings-keywords.ts:135
 msgid "gdpr"
 msgstr "gdpr"
 
@@ -16427,7 +16500,7 @@ msgstr "gdpr"
 msgid "GDPR Requests:"
 msgstr "GDPR リクエスト："
 
-#: src/features/settings/lib/settings-keywords.ts:133
+#: src/features/settings/lib/settings-keywords.ts:134
 msgid "gemini"
 msgstr "gemini"
 
@@ -17506,7 +17579,7 @@ msgstr "新しいチームに自己紹介するビジネスメールを書くの
 msgid "Help me write a professional email to my manager"
 msgstr "上司宛てのビジネスメールを書くのを手伝って"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:223
+#: src/features/settings/components/personalization/personalization-settings.tsx:224
 msgid "Help the AI understand you better by sharing some information about yourself. This information is used to personalize responses across all tasks."
 msgstr "あなたについての情報を共有して、AI があなたをより理解できるようにしましょう。この情報は、すべてのタスクで応答をパーソナライズするために使われます。"
 
@@ -17908,7 +17981,7 @@ msgstr "一時チャットが自動削除されるまでの保持期間です。
 msgid "How often the agent retries with the verifier's feedback before asking you to review."
 msgstr "レビューを依頼する前に、エージェントが検証役のフィードバックをもとに再試行する回数です。"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:352
+#: src/features/settings/components/personalization/personalization-settings.tsx:353
 #: src/features/settings/lib/settings-keywords.ts:113
 msgid "How should titles be written?"
 msgstr "タイトルはどのように書きますか？"
@@ -17922,11 +17995,11 @@ msgid "How to merge"
 msgstr "マージ方法"
 
 #: src/features/settings/components/chat/trigger-settings.tsx:1056
-#: src/features/settings/lib/settings-keywords.ts:123
+#: src/features/settings/lib/settings-keywords.ts:124
 msgid "How Triggers Work"
 msgstr "トリガーの仕組み"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:327
+#: src/features/settings/components/personalization/personalization-settings.tsx:328
 #: src/features/settings/lib/settings-keywords.ts:110
 msgid "How would you like the AI to respond?"
 msgstr "AI にどのように応答してほしいですか？"
@@ -18364,7 +18437,7 @@ msgid "Import complete!"
 msgstr "インポートが完了しました！"
 
 #: src/features/settings/components/privacy/chat-import/data-import.tsx:333
-#: src/features/settings/lib/settings-keywords.ts:133
+#: src/features/settings/lib/settings-keywords.ts:134
 msgid "Import Conversations"
 msgstr "会話をインポート"
 
@@ -18878,7 +18951,7 @@ msgstr "指示追従型"
 msgid "Instruction files"
 msgstr "指示ファイル"
 
-#: src/features/settings/lib/settings-keywords.ts:118
+#: src/features/settings/lib/settings-keywords.ts:119
 msgid "instructions"
 msgstr "指示"
 
@@ -18971,7 +19044,7 @@ msgstr "中断された返信は停止されます"
 msgid "Intimate, street photography"
 msgstr "親密さ、ストリートフォト"
 
-#: src/features/settings/lib/settings-keywords.ts:115
+#: src/features/settings/lib/settings-keywords.ts:116
 msgid "intro"
 msgstr "はじめに"
 
@@ -19263,6 +19336,10 @@ msgstr "反復"
 #: src/features/marketing/data/models-data.ts:243
 msgid "Iterative video creation where live previews help refine results before committing to final generation"
 msgstr "最終生成の前にライブプレビューで結果を磨き上げる、反復的な動画制作"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:122
+msgid "Its owner edited this procedure, so it can't be edited or deleted while you act as them."
+msgstr "この手順は所有者が編集したため、所有者として操作している間は編集も削除もできません。"
 
 #: src/features/chat/core/utils/language-utilities.ts:369
 msgid "Japan"
@@ -19664,7 +19741,7 @@ msgid "Language & Localization"
 msgstr "言語と地域"
 
 #. placeholder {0}: userSettings.language
-#: src/features/settings/components/personalization/personalization-settings.tsx:247
+#: src/features/settings/components/personalization/personalization-settings.tsx:248
 msgid "Language: {0}"
 msgstr "言語: {0}"
 
@@ -19794,6 +19871,11 @@ msgstr "最終トリガー: {lastTriggeredAt}"
 #: src/features/pages/components/public-page-view.tsx:56
 msgid "Last updated <0>{0}</0>"
 msgstr "最終更新 <0>{0}</0>"
+
+#. placeholder {0}: i18n.date(new Date(procedure.lastUsedAt), { dateStyle: "medium" })
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:125
+msgid "Last used {0}"
+msgstr "最終使用 {0}"
 
 #: src/features/auth/components/settings/api-key/api-key-cell.tsx:54
 msgid "Last used {date}"
@@ -19983,6 +20065,10 @@ msgstr "詳細"
 msgid "Learn more about MCP"
 msgstr "MCP について詳しく見る"
 
+#: src/features/settings/lib/settings-keywords.ts:115
+msgid "learned"
+msgstr "学習"
+
 #. placeholder {0}: memory.botName
 #: src/features/settings/components/personalization/retired-memories.tsx:86
 msgid "Learned by {0}"
@@ -20007,6 +20093,24 @@ msgstr "共有チャットのボットが学習 · {learnedOn}"
 #: src/features/settings/components/personalization/memory-item.tsx:90
 msgid "Learned in chat · {learnedOn}"
 msgstr "チャットで学習 · {learnedOn}"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:466
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:508
+#: src/features/settings/lib/settings-keywords.ts:115
+msgid "Learned procedures"
+msgstr "学習した手順"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:316
+msgid "Learned procedures could not be loaded."
+msgstr "学習した手順を読み込めませんでした。"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:444
+msgid "Learned procedures disabled"
+msgstr "学習した手順をオフにしました"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:444
+msgid "Learned procedures enabled"
+msgstr "学習した手順をオンにしました"
 
 #: src/features/chat/tags/thread-categories.ts:15
 msgid "Learning"
@@ -20075,7 +20179,7 @@ msgstr "左から右（LTR）"
 msgid "Left: this version. Right: the page now."
 msgstr "左：このバージョン。右：現在のページ。"
 
-#: src/features/settings/lib/settings-keywords.ts:136
+#: src/features/settings/lib/settings-keywords.ts:137
 msgid "legal"
 msgstr "法務"
 
@@ -20549,6 +20653,10 @@ msgstr "画像エディターを読み込んでいます…"
 msgid "Loading images"
 msgstr "画像を読み込んでいます"
 
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:309
+msgid "Loading learned procedures…"
+msgstr "学習した手順を読み込み中…"
+
 #: src/features/settings/connectors/messenger/messenger-page.tsx:102
 msgid "Loading messenger connections..."
 msgstr "メッセンジャー接続を読み込んでいます..."
@@ -20741,7 +20849,7 @@ msgstr "スキルを読み込んでいます…"
 #: src/components/default-loading.tsx:8
 #: src/features/canvas/canvas-panel.tsx:752
 #: src/features/changelog/components/changelog-panel.tsx:109
-#: src/features/chat/split/chat-split-view.tsx:204
+#: src/features/chat/split/chat-split-view.tsx:200
 #: src/features/chat/thread/composer-text-attachment-editor.tsx:874
 #: src/features/settings/components/chat/agent-settings.tsx:87
 #: src/features/settings/components/chat/api-keys-settings.tsx:460
@@ -20805,7 +20913,7 @@ msgid "Location updated"
 msgstr "所在地を更新しました"
 
 #. placeholder {0}: userSettings.location
-#: src/features/settings/components/personalization/personalization-settings.tsx:248
+#: src/features/settings/components/personalization/personalization-settings.tsx:249
 msgid "Location: {0}"
 msgstr "場所: {0}"
 
@@ -20830,8 +20938,12 @@ msgstr "今すぐロック"
 msgid "Lock this chat"
 msgstr "このチャットをロック"
 
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:86
+msgid "Locked"
+msgstr "ロック済み"
+
 #: src/features/chat/header/chat-header.tsx:42
-#: src/features/chat/split/tab-info.tsx:53
+#: src/features/chat/split/tab-info.tsx:61
 #: src/features/chat/thread-list/thread-node.tsx:297
 msgid "Locked chat"
 msgstr "ロックされたチャット"
@@ -21511,7 +21623,7 @@ msgstr "MCP サーバー"
 
 #: src/features/settings/components/chat/tool-permissions-settings.tsx:386
 #: src/features/settings/components/chat/tool-permissions-settings.tsx:387
-#: src/features/settings/lib/settings-keywords.ts:121
+#: src/features/settings/lib/settings-keywords.ts:122
 msgid "MCP tools"
 msgstr "MCP ツール"
 
@@ -21915,7 +22027,7 @@ msgid "Messenger Bots"
 msgstr "メッセンジャーボット"
 
 #: src/features/settings/connectors/messenger/messenger-page.tsx:99
-#: src/features/settings/lib/settings-keywords.ts:130
+#: src/features/settings/lib/settings-keywords.ts:131
 msgid "Messenger Integration"
 msgstr "メッセンジャー連携"
 
@@ -21971,7 +22083,7 @@ msgstr "マイクへのアクセスが拒否されました。ブラウザーの
 msgid "Microsoft App ID of your Azure Bot"
 msgstr "Azure Bot の Microsoft App ID"
 
-#: src/features/settings/lib/settings-keywords.ts:133
+#: src/features/settings/lib/settings-keywords.ts:134
 msgid "migrate"
 msgstr "移行"
 
@@ -22255,7 +22367,7 @@ msgstr "モデルフィルター"
 msgid "Model info"
 msgstr "モデル情報"
 
-#: src/features/settings/lib/settings-keywords.ts:117
+#: src/features/settings/lib/settings-keywords.ts:118
 msgid "Model per kind of work"
 msgstr "作業の種類ごとのモデル"
 
@@ -22450,8 +22562,8 @@ msgstr "Workers AI 上で動く Moonshot のマルチモーダル Kimi K2.5"
 msgid "More"
 msgstr "多い"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:299
-#: src/features/settings/components/personalization/personalization-settings.tsx:303
+#: src/features/settings/components/personalization/personalization-settings.tsx:300
+#: src/features/settings/components/personalization/personalization-settings.tsx:304
 #: src/features/settings/lib/settings-keywords.ts:107
 msgid "More About You"
 msgstr "あなたについての詳細"
@@ -22772,7 +22884,7 @@ msgstr "ミュート"
 msgid "Mute thread"
 msgstr "スレッドをミュート"
 
-#: src/features/settings/lib/settings-keywords.ts:132
+#: src/features/settings/lib/settings-keywords.ts:133
 msgid "my data"
 msgstr "自分のデータ"
 
@@ -23252,7 +23364,7 @@ msgstr "新しいチャット"
 msgid "New Chat"
 msgstr "新しいチャット"
 
-#: src/features/chat/split/pane-tab-strip.tsx:245
+#: src/features/chat/split/pane-tab-strip.tsx:246
 msgid "New chat: opens the new-chat view, and the chat becomes a tab once sent"
 msgstr "新しいチャット: 新規チャット画面を開き、送信するとチャットがタブになります"
 
@@ -23548,7 +23660,7 @@ msgid "Nicaragua"
 msgstr "ニカラグア"
 
 #: src/features/settings/components/chat/favorite-models-settings.tsx:56
-#: src/features/settings/components/personalization/personalization-settings.tsx:272
+#: src/features/settings/components/personalization/personalization-settings.tsx:273
 #: src/features/settings/lib/settings-keywords.ts:105
 msgid "Nickname"
 msgstr "ニックネーム"
@@ -23593,6 +23705,10 @@ msgstr "API キーがありません。作成して始めましょう。"
 #: src/features/auth/components/settings/api-key/api-key-cell.tsx:61
 msgid "No API permissions"
 msgstr "API の権限なし"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:537
+msgid "No archived procedures."
+msgstr "アーカイブ済みの手順はありません。"
 
 #: ../../packages/ui/src/components/ai-elements/attachments.tsx:255
 msgid "No attachments"
@@ -23856,6 +23972,10 @@ msgstr "非表示のラボはありません。"
 #: src/features/chat/thread/composer-language-selector.tsx:183
 msgid "No languages found"
 msgstr "言語が見つかりません"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:505
+msgid "No learned procedures yet."
+msgstr "学習した手順はまだありません。"
 
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts:62
 msgid "No lens selected"
@@ -24660,7 +24780,7 @@ msgstr "オブジェクトプロンプト"
 msgid "occupation"
 msgstr "職業"
 
-#: src/features/settings/lib/settings-keywords.ts:120
+#: src/features/settings/lib/settings-keywords.ts:121
 msgid "off"
 msgstr "オフ"
 
@@ -24813,8 +24933,8 @@ msgstr "オンデマンドの Web スクレイピングとデータ抽出レシ�
 msgid "On-premise option"
 msgstr "オンプレミス対応"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:389
-#: src/features/settings/lib/settings-keywords.ts:115
+#: src/features/settings/components/personalization/personalization-settings.tsx:392
+#: src/features/settings/lib/settings-keywords.ts:116
 msgid "Onboarding"
 msgstr "オンボーディング"
 
@@ -24838,7 +24958,7 @@ msgstr "オンボーディングの進捗"
 msgid "Onboarding steps"
 msgstr "オンボーディングの手順"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:385
+#: src/features/settings/components/personalization/personalization-settings.tsx:388
 msgid "Onboarding will restart on your next visit to chat."
 msgstr "次回チャットを開いたときにオンボーディングが再開されます。"
 
@@ -25167,7 +25287,7 @@ msgstr "ページとして開く"
 msgid "Open chat"
 msgstr "チャットを開く"
 
-#: src/features/chat/split/pane-tab-strip.tsx:222
+#: src/features/chat/split/pane-tab-strip.tsx:223
 msgid "Open chats"
 msgstr "開いているチャット"
 
@@ -25774,11 +25894,11 @@ msgstr "最適化のスタイル"
 #: src/features/chat/sidebar/thread-sidebar.tsx:197
 #: src/features/prompts/components/prompt-optimize-dialog.tsx:227
 #: src/features/settings/components/chat/system-prompt-preset-settings.tsx:222
-#: src/features/settings/components/personalization/personalization-settings.tsx:322
+#: src/features/settings/components/personalization/personalization-settings.tsx:323
 msgid "Optimize"
 msgstr "最適化"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:376
+#: src/features/settings/components/personalization/personalization-settings.tsx:377
 msgid "Optimize custom instructions"
 msgstr "カスタム指示を最適化"
 
@@ -26718,8 +26838,8 @@ msgstr "権限モード: {0}"
 msgid "Permission requests from the agent"
 msgstr "エージェントからの権限リクエスト"
 
-#: src/features/settings/lib/settings-keywords.ts:120
 #: src/features/settings/lib/settings-keywords.ts:121
+#: src/features/settings/lib/settings-keywords.ts:122
 msgid "permissions"
 msgstr "権限"
 
@@ -26735,7 +26855,7 @@ msgstr "ペルシア語"
 msgid "Persian (Iran)"
 msgstr "ペルシア語（イラン）"
 
-#: src/features/settings/lib/settings-keywords.ts:118
+#: src/features/settings/lib/settings-keywords.ts:119
 msgid "persona"
 msgstr "ペルソナ"
 
@@ -27639,7 +27759,7 @@ msgid "Privacy & Data"
 msgstr "プライバシーとデータ"
 
 #: src/features/settings/components/privacy/privacy-policy.tsx:16
-#: src/features/settings/lib/settings-keywords.ts:136
+#: src/features/settings/lib/settings-keywords.ts:137
 msgid "Privacy Policy"
 msgstr "プライバシーポリシー"
 
@@ -27691,6 +27811,34 @@ msgstr "問題"
 #: src/features/develop/components/pull-request-fixes.tsx:128
 msgid "Problems on {name}: {count}"
 msgstr "{name} の問題: {count}"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:427
+msgid "Procedure archived"
+msgstr "手順をアーカイブしました"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:428
+msgid "Procedure brought back"
+msgstr "手順を元に戻しました"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:429
+msgid "Procedure deleted"
+msgstr "手順を削除しました"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:433
+msgid "Procedure saved"
+msgstr "手順を保存しました"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:433
+msgid "Procedure saved and locked"
+msgstr "手順を保存してロックしました"
+
+#: src/features/settings/lib/settings-keywords.ts:115
+msgid "procedures"
+msgstr "手順"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:535
+msgid "Procedures you archived, or that were archived to make room. Bring one back to use it again."
+msgstr "あなたがアーカイブした手順、または空きを作るためにアーカイブされた手順です。元に戻すと再び使われます。"
 
 #: src/features/workflow/components/prompt-to-workflow-dialog.tsx:29
 msgid "Process a text file with AI to extract key points, then generate an image based on the summary"
@@ -27760,7 +27908,7 @@ msgstr "リップシンクとフォーリー付き、最大 50 FPS の本番品�
 msgid "Productivity"
 msgstr "生産性"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:294
+#: src/features/settings/components/personalization/personalization-settings.tsx:295
 #: src/features/settings/lib/settings-keywords.ts:106
 msgid "Profession"
 msgstr "職業"
@@ -27838,7 +27986,7 @@ msgstr "プロ品質の編集精度"
 msgid "Professionals who need versatile, high-quality image creation from descriptive text prompts"
 msgstr "説明的なテキストプロンプトから多用途で高品質な画像を作成したいプロフェッショナル"
 
-#: src/features/settings/lib/settings-keywords.ts:134
+#: src/features/settings/lib/settings-keywords.ts:135
 msgid "profile"
 msgstr "プロフィール"
 
@@ -27863,6 +28011,11 @@ msgstr "{toolName} の進捗"
 #: src/features/tasks/components/task-form-dialog.tsx:427
 msgid "Project"
 msgstr "プロジェクト"
+
+#. placeholder {0}: projectNames.get(scope.id) ?? t`A project`
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:262
+msgid "Project · {0}"
+msgstr "プロジェクト · {0}"
 
 #: src/features/chat/thread-list/group-header.tsx:169
 msgid "Project actions"
@@ -27924,7 +28077,7 @@ msgstr "このデバイスが提供されるプロジェクト"
 msgid "Promote to Admin"
 msgstr "管理者に昇格"
 
-#: src/features/settings/lib/settings-keywords.ts:118
+#: src/features/settings/lib/settings-keywords.ts:119
 msgid "prompt"
 msgstr "プロンプト"
 
@@ -29610,11 +29763,11 @@ msgstr "新しいバージョンに置き換えられました"
 msgid "Replaced by a newer, conflicting memory"
 msgstr "矛盾する新しいメモリに置き換えられました"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:387
+#: src/features/settings/components/personalization/personalization-settings.tsx:390
 msgid "Replay Onboarding"
 msgstr "オンボーディングを再生"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:388
+#: src/features/settings/components/personalization/personalization-settings.tsx:391
 msgid "Replay the welcome tour to review the core features of Neore."
 msgstr "ウェルカムツアーを再生して、Neore の主な機能を確認します。"
 
@@ -29889,7 +30042,7 @@ msgstr "ズームをリセット (100%)"
 msgid "Resize {label} column"
 msgstr "{label} 列のサイズを変更"
 
-#: src/features/chat/split/chat-split-view.tsx:545
+#: src/features/chat/split/chat-split-view.tsx:529
 msgid "Resize chats {index} and {next}"
 msgstr "チャット {index} と {next} のサイズを変更"
 
@@ -30328,7 +30481,7 @@ msgstr "ロールを更新しました"
 msgid "Role Updates"
 msgstr "ロールの更新"
 
-#: src/features/settings/lib/settings-keywords.ts:117
+#: src/features/settings/lib/settings-keywords.ts:118
 msgid "roles"
 msgstr "ロール"
 
@@ -30735,6 +30888,7 @@ msgstr "サウジアラビア"
 #: src/features/settings/components/chat/bot-skills-dialog.tsx:332
 #: src/features/settings/components/chat/custom-providers-settings.tsx:633
 #: src/features/settings/components/chat/native-providers-settings.tsx:708
+#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:139
 #: src/features/settings/components/personalization/memory-item.tsx:372
 #: src/features/slides/components/slide-editor-dialog.tsx:118
 #: src/features/workflow/components/canvas/workflow-controls.tsx:401
@@ -30796,6 +30950,10 @@ msgstr "保存に失敗しました"
 #: ../../packages/ui/src/components/image-editor.tsx:359
 msgid "Save Image"
 msgstr "画像を保存"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:487
+msgid "Save learned procedures"
+msgstr "学習した手順を保存"
 
 #: src/features/vault/components/site-logins.tsx:643
 msgid "Save login"
@@ -30886,10 +31044,18 @@ msgstr "保存されたメモリ"
 msgid "Saved on {hostLabel}."
 msgstr "{hostLabel} に保存しました。"
 
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:492
+msgid "Saved procedures"
+msgstr "保存済みの手順"
+
 #. placeholder {0}: chosen.name
 #: src/features/evals/components/save-eval-case-action.tsx:70
 msgid "Saved to \"{0}\""
 msgstr "「{0}」に保存しました"
+
+#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:91
+msgid "Saving locks this procedure: the assistant won't rewrite it, and it is never archived to make room."
+msgstr "保存するとこの手順はロックされます。アシスタントは書き換えず、空きを作るためにアーカイブすることもありません。"
 
 #: src/features/settings/components/chat/bots-settings.tsx:601
 #: src/features/settings/components/chat/bots-settings.tsx:604
@@ -30920,6 +31086,7 @@ msgstr "保存しています..."
 #: src/features/develop/components/pull-request-edit-action.tsx:174
 #: src/features/settings/components/chat/bot-skills-dialog.tsx:332
 #: src/features/settings/components/chat/bot-skills-dialog.tsx:335
+#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:139
 #: src/features/skills/components/skill-builder-dialog.tsx:182
 #: src/features/skills/components/skill-form-dialog.tsx:515
 msgid "Saving…"
@@ -31956,7 +32123,7 @@ msgstr "Server-Sent Events（SSE）"
 msgid "Serverless Postgres database with branching"
 msgstr "ブランチ機能付きのサーバーレス Postgres データベース"
 
-#: src/features/settings/lib/settings-keywords.ts:121
+#: src/features/settings/lib/settings-keywords.ts:122
 msgid "servers"
 msgstr "サーバー"
 
@@ -32053,8 +32220,8 @@ msgid "Settings"
 msgstr "設定"
 
 #: src/features/settings/components/chat/chat-action-confirm-settings.tsx:56
-#: src/features/settings/components/personalization/personalization-settings.tsx:115
-#: src/features/settings/components/personalization/personalization-settings.tsx:197
+#: src/features/settings/components/personalization/personalization-settings.tsx:116
+#: src/features/settings/components/personalization/personalization-settings.tsx:198
 msgid "Settings saved"
 msgstr "設定を保存しました"
 
@@ -32779,6 +32946,10 @@ msgstr "スキル：{skillName}"
 #: src/features/skills/components/skill-import-dialog.tsx:207
 msgid "SKILL.md"
 msgstr "SKILL.md"
+
+#: src/features/settings/lib/settings-keywords.ts:115
+msgid "skills"
+msgstr "スキル"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx:33
 #: src/features/layout/components/sidebar-shortcut.tsx:96
@@ -33846,9 +34017,12 @@ msgid "StepFun's fast and efficient model"
 msgstr "StepFun の高速で効率的なモデル"
 
 #: src/features/settings/lib/settings-keywords.ts:56
+#: src/features/settings/lib/settings-keywords.ts:115
 msgid "steps"
 msgstr "ステップ"
 
+#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:37
+#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:121
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx:174
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx:178
 msgid "Steps"
@@ -34368,7 +34542,7 @@ msgstr "スタイル適用結果"
 msgid "stylized animation"
 msgstr "スタイライズされたアニメーション"
 
-#: src/features/settings/lib/settings-keywords.ts:117
+#: src/features/settings/lib/settings-keywords.ts:118
 msgid "sub-agent"
 msgstr "サブエージェント"
 
@@ -34755,7 +34929,7 @@ msgid "System prompt applied"
 msgstr "システムプロンプトを適用しました"
 
 #: src/features/settings/components/chat/system-prompt-preset-settings.tsx:276
-#: src/features/settings/lib/settings-keywords.ts:118
+#: src/features/settings/lib/settings-keywords.ts:119
 msgid "System Prompt Presets"
 msgstr "システムプロンプトのプリセット"
 
@@ -35105,7 +35279,7 @@ msgstr "望遠"
 msgid "Telephoto, elegant distance"
 msgstr "望遠、エレガントな距離感"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:346
+#: src/features/settings/components/personalization/personalization-settings.tsx:347
 msgid "Tell the AI how to word the titles it gives new conversations. This adds to the default title style."
 msgstr "新しい会話に付けるタイトルの表現方法を AI に伝えます。デフォルトのタイトルスタイルに追加されます。"
 
@@ -35117,7 +35291,7 @@ msgstr "アシスタントに何をすべきかを具体的に伝えてくださ
 msgid "Tell us about an idea or a problem. You can paste or drop screenshots too."
 msgstr "アイデアや問題を教えてください。スクリーンショットを貼り付けたり、ドロップしたりすることもできます。"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:308
+#: src/features/settings/components/personalization/personalization-settings.tsx:309
 msgid "Tell us about yourself..."
 msgstr "あなたについて教えてください..."
 
@@ -35182,7 +35356,7 @@ msgstr "一時モードを有効にしました"
 msgid "Temporary mode enabled ({0})"
 msgstr "一時モードを有効にしました（{0}）"
 
-#: src/features/settings/lib/settings-keywords.ts:136
+#: src/features/settings/lib/settings-keywords.ts:137
 msgid "terms"
 msgstr "利用規約"
 
@@ -35714,6 +35888,10 @@ msgstr "アシスタントがシークレットを求めています"
 #: src/features/chat/thread/request-secret-prompt.tsx:357
 msgid "The assistant needs a secret"
 msgstr "アシスタントにシークレットが必要です"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:465
+msgid "The assistant saves steps it worked out, using only what you typed, and suggests them in later chats. You can view, edit, archive or delete each one."
+msgstr "アシスタントは、あなたが入力した内容だけをもとに、自分で見つけた手順を保存し、今後のチャットで提案します。それぞれ表示、編集、アーカイブ、削除ができます。"
 
 #: src/features/settings/components/chat/bots-settings.tsx:629
 msgid "The bot and its computer are removed. Its chats stay, as plain chats."
@@ -37225,6 +37403,10 @@ msgstr "このモデルは利用できないため、このロールはアシス
 msgid "This model has no reasoning effort"
 msgstr "このモデルには推論の強度がありません"
 
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:482
+msgid "This needs memory, which is off."
+msgstr "メモリが必要ですが、現在オフです。"
+
 #: src/features/chat/guest-links/guest-link-panel.tsx:255
 msgid "This note waits in its own chat. Open that chat to send it."
 msgstr "このメッセージは元のチャットで待機しています。送信するにはそのチャットを開いてください。"
@@ -37627,7 +37809,7 @@ msgstr "スレッドの要約"
 msgid "thread titles"
 msgstr "スレッドのタイトル"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:347
+#: src/features/settings/components/personalization/personalization-settings.tsx:348
 #: src/features/settings/lib/settings-keywords.ts:113
 msgid "Thread Titles"
 msgstr "スレッドのタイトル"
@@ -37733,6 +37915,7 @@ msgstr "タイムゾーンを更新しました"
 #: src/features/chat/thread-list/rename-thread-dialog.tsx:148
 #: src/features/develop/components/pull-request-edit-action.tsx:124
 #: src/features/projects/components/project-form-dialog.tsx:254
+#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:96
 #: src/features/slides/components/slide-editor-dialog.tsx:90
 #: src/features/tasks/components/goal-form-dialog.tsx:88
 #: src/features/tasks/components/task-form-dialog.tsx:221
@@ -38128,7 +38311,7 @@ msgstr "すべてのトークンと費用を追跡。"
 msgid "Track your LLM token usage, cost, and set budget alerts"
 msgstr "LLM のトークン使用量とコストを追跡し、予算アラートを設定します"
 
-#: src/features/settings/lib/settings-keywords.ts:135
+#: src/features/settings/lib/settings-keywords.ts:136
 msgid "tracking"
 msgstr "トラッキング"
 
@@ -38374,6 +38557,7 @@ msgstr "検索キーワードを変えてみてください。"
 #: src/features/projects/components/project-repositories.tsx:291
 #: src/features/projects/components/repo-rule-file-import.tsx:183
 #: src/features/settings/components/chat/default-models-settings.tsx:467
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:318
 #: src/features/settings/components/personalization/memory-file-import.tsx:512
 #: src/features/settings/components/personalization/memory-settings.tsx:237
 #: src/features/settings/components/personalization/memory-settings.tsx:283
@@ -38487,7 +38671,7 @@ msgstr "ファイルをインポートするには、メモリをオンにして
 msgid "Turns these tools off:"
 msgstr "次のツールをオフにします:"
 
-#: src/features/settings/lib/settings-keywords.ts:115
+#: src/features/settings/lib/settings-keywords.ts:116
 msgid "tutorial"
 msgstr "チュートリアル"
 
@@ -38934,7 +39118,7 @@ msgstr "未読"
 msgid "Unsaved changes"
 msgstr "未保存の変更"
 
-#: src/features/chat/split/pane-tab-strip.tsx:121
+#: src/features/chat/split/pane-tab-strip.tsx:122
 msgid "Unsent draft"
 msgstr "未送信の下書き"
 
@@ -39173,7 +39357,7 @@ msgstr "Pro にアップグレード"
 msgid "Upgrade to Pro, monthly"
 msgstr "Pro にアップグレード（月額）"
 
-#: src/features/settings/lib/settings-keywords.ts:133
+#: src/features/settings/lib/settings-keywords.ts:134
 msgid "upload"
 msgstr "アップロード"
 
@@ -40156,6 +40340,10 @@ msgstr "プルリクエストを表示"
 msgid "View Sessions"
 msgstr "セッションを表示"
 
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:91
+msgid "View steps"
+msgstr "手順を表示"
+
 #: src/features/develop/components/files-tab.tsx:264
 msgid "Viewed"
 msgstr "表示済み"
@@ -40464,7 +40652,7 @@ msgstr "アップロードの完了を待っています…"
 msgid "Waiting for you"
 msgstr "あなたの対応を待っています"
 
-#: src/features/chat/split/pane-tab-strip.tsx:112
+#: src/features/chat/split/pane-tab-strip.tsx:113
 #: src/features/chat/thread-list/thread-node.tsx:941
 #: src/features/chat/thread-list/thread-node.tsx:955
 #: src/features/chat/thread/ask-user-prompt.tsx:184
@@ -40476,7 +40664,7 @@ msgstr "あなたの回答を待っています"
 msgid "Waiting for your answer in {0}"
 msgstr "{0} であなたの回答を待っています"
 
-#: src/features/chat/split/pane-tab-strip.tsx:111
+#: src/features/chat/split/pane-tab-strip.tsx:112
 #: src/features/chat/thread-list/thread-node.tsx:940
 #: src/features/chat/thread-list/thread-node.tsx:954
 #: src/features/chat/thread/tool-approval.tsx:93
@@ -40684,7 +40872,7 @@ msgstr "おかえりなさい"
 msgid "Welcome to Neore"
 msgstr "Neore へようこそ"
 
-#: src/features/settings/lib/settings-keywords.ts:115
+#: src/features/settings/lib/settings-keywords.ts:116
 msgid "welcome tour"
 msgstr "ウェルカムツアー"
 
@@ -40781,7 +40969,7 @@ msgstr "エージェントに何を変更してほしいですか？"
 msgid "What should the agent do?"
 msgstr "エージェントに何をさせますか？"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:270
+#: src/features/settings/components/personalization/personalization-settings.tsx:271
 msgid "What should the AI call you?"
 msgstr "AI にどう呼んでほしいですか？"
 
@@ -40827,7 +41015,7 @@ msgstr "監視する対象"
 msgid "What users sent from the app, newest first"
 msgstr "ユーザーがアプリから送信した内容（新しい順）"
 
-#: src/features/settings/lib/settings-keywords.ts:134
+#: src/features/settings/lib/settings-keywords.ts:135
 msgid "what we store"
 msgstr "保存する内容"
 
@@ -40920,6 +41108,15 @@ msgstr "委任のタイミング"
 #: src/features/projects/components/project-rule-files.tsx:307
 msgid "When to read it"
 msgstr "読むタイミング"
+
+#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:108
+msgid "When to use"
+msgstr "使うタイミング"
+
+#. placeholder {0}: procedure.whenToUse
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:119
+msgid "When to use: {0}"
+msgstr "使うタイミング: {0}"
 
 #: src/features/settings/components/chat/sub-agent-open-place-settings.tsx:48
 msgid "Where a sub-agent or side chat opens"
@@ -41348,6 +41545,10 @@ msgstr "ボールトから「{fileName}」を削除しようとしています�
 msgid "You are about to impersonate {userName}. You will see the application as they do and can perform actions on their behalf."
 msgstr "{userName} になりすまそうとしています。そのユーザーと同じようにアプリケーションが表示され、代わりに操作を実行できます。"
 
+#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:90
+msgid "You are acting as this account, so saving changes the text without locking it: the assistant may still rewrite it or archive it to make room."
+msgstr "このアカウントとして操作しているため、保存すると手順はロックされずに内容だけが変わります。アシスタントは空きを作るために、書き換えたりアーカイブしたりすることがあります。"
+
 #: src/features/knowledge/hooks/use-knowledge-import.ts:284
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx:148
 msgid "You are adding documents too quickly. Wait a moment and try again."
@@ -41661,7 +41862,7 @@ msgstr "API キーを作成しました。再表示できないため、今す�
 msgid "Your Azure OpenAI resource: endpoint, API version and deployment names."
 msgstr "Azure OpenAI リソース：エンドポイント、API バージョン、デプロイメント名。"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:297
+#: src/features/settings/components/personalization/personalization-settings.tsx:298
 msgid "Your background, preferences, or location to help the AI understand you better"
 msgstr "AI があなたをより理解できるよう、経歴、好み、所在地などを入力してください"
 
@@ -41890,6 +42091,10 @@ msgstr "選択した期間の、組織のすべてのメンバーを合算した
 msgid "Your overview could not be loaded."
 msgstr "概要を読み込めませんでした。"
 
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:257
+msgid "Your own"
+msgstr "自分用"
+
 #: src/features/settings/components/chat/api-keys-settings.tsx:57
 msgid "Your own Anthropic key. Required to delegate work to Claude Code."
 msgstr "ご自身の Anthropic キー。Claude Code に作業を任せるために必要です。"
@@ -41910,7 +42115,7 @@ msgstr "ご自身の OpenAI キー。OpenAI のモデルに使用され、Codex 
 msgid "Your pages"
 msgstr "自分のページ"
 
-#: src/features/settings/components/personalization/personalization-settings.tsx:232
+#: src/features/settings/components/personalization/personalization-settings.tsx:233
 msgid "Your personalization"
 msgstr "あなたのパーソナライズ"
 

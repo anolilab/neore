@@ -12,16 +12,10 @@ import { REDACTED } from "../lib/secret-redaction";
 import { mentionsHealth } from "../memory/evidence";
 import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
 import { redactMemoryText } from "../memory/redact";
+import { LEARNED_LIMITS } from "./constants";
 
-export const LEARNED_LIMITS = {
-    activePerScope: 20,
-    activePerUser: 200,
-    /** Archived procedures a user keeps; past it the oldest are deleted. */
-    archivedPerUser: 100,
-    steps: 4000,
-    title: 80,
-    whenToUse: 200,
-} as const;
+// The caps live in `constants.ts`, which the web app also imports; this stays the name the backend reads them by.
+export { LEARNED_LIMITS } from "./constants";
 
 export interface LearnedDraft {
     botId?: Id<"bots">;
