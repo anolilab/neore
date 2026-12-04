@@ -86,6 +86,7 @@ const EditForm: FC<Omit<EditDialogProps, "open"> & { saving: boolean }> = ({ onO
                         id={ids.title}
                         maxLength={LEARNED_LIMITS.title}
                         onChange={(event) => setDraft({ ...draft, title: event.target.value })}
+                        required
                         value={draft.title}
                     />
                 </div>
@@ -96,6 +97,7 @@ const EditForm: FC<Omit<EditDialogProps, "open"> & { saving: boolean }> = ({ onO
                         id={ids.whenToUse}
                         maxLength={LEARNED_LIMITS.whenToUse}
                         onChange={(event) => setDraft({ ...draft, whenToUse: event.target.value })}
+                        required
                         value={draft.whenToUse}
                     />
                 </div>
@@ -106,6 +108,7 @@ const EditForm: FC<Omit<EditDialogProps, "open"> & { saving: boolean }> = ({ onO
                         id={ids.steps}
                         maxLength={LEARNED_LIMITS.steps}
                         onChange={(event) => setDraft({ ...draft, steps: event.target.value })}
+                        required
                         value={draft.steps}
                     />
                 </div>

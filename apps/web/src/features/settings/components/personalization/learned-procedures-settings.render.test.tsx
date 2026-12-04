@@ -326,7 +326,7 @@ describe("LearnedProceduresSettings", () => {
 
         expect(notices).toHaveLength(1);
         expect(notices[0]?.textContent).toMatch(ACCOUNT_STOPPED);
-    }, 30_000);
+    });
 
     it("keeps the edit dialog open while a save runs, and keeps the draft when the save is refused", async () => {
         harness.active = [procedure("a")];
