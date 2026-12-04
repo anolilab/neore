@@ -634,6 +634,8 @@ describe("a prompt typed here that waits behind a running turn", () => {
         expect(manager.snapshot(id).turns.map((turn) => turn.user)).toEqual(["slow turn", "second"]);
         // The first answer's reservation is given back when the second one replaces it, and that one when the turn is recorded.
         expect(released).toHaveLength(2);
+        // A prompt that was sent is not reported as refused.
+        expect(manager.snapshot(id)).not.toHaveProperty("refused");
     });
 
     it("is not sent when that second question is refused, reports it, and gives the reservation back", async () => {
@@ -653,6 +655,41 @@ describe("a prompt typed here that waits behind a running turn", () => {
         expect(asked).toEqual([id, id]);
         expect(released).toHaveLength(1);
         expect(scratch.violations()).toEqual([]);
+        // The window cleared the text when it was queued: the refusal is kept for it, with the text, to show and to give back.
+        expect(manager.snapshot(id).refused).toEqual([{ id: expect.any(Number), text: "second" }]);
+    });
+
+    it("keeps each refused prompt for the window, in order, until the session is forgotten", async () => {
+        const id = await start();
+
+        manager.send(id, "slow turn");
+        await expect(manager.sendLocal(id, "second")).resolves.toMatchObject({ status: "queued" });
+        await expect(manager.sendLocal(id, "third")).resolves.toMatchObject({ status: "queued" });
+        answer = "held";
+
+        await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
+        await expect.poll(() => manager.snapshot(id).refused?.length, { timeout: 8000 }).toBe(2);
+
+        const refused = manager.snapshot(id).refused ?? [];
+
+        expect(refused.map((entry) => entry.text)).toEqual(["second", "third"]);
+        expect(refused[1]?.id).toBeGreaterThan(refused[0]?.id ?? Infinity);
+        // Reading it does not use it up: a window that read a stale answer reads it again.
+        expect(manager.snapshot(id).refused).toEqual(refused);
+        expect(manager.snapshot(id).turns.map((turn) => turn.user)).toEqual(["slow turn"]);
+    });
+
+    it("does not keep a refused hook prompt for the window: it is not typed text", async () => {
+        const id = await start();
+
+        manager.send(id, "slow turn");
+        await expect(manager.sendLocal(id, async () => "from a hook")).resolves.toMatchObject({ status: "queued" });
+        answer = "held";
+
+        await expect.poll(() => logged.some((line) => line.includes("a queued prompt was not sent")), { timeout: 8000 }).toBe(true);
+        await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
+
+        expect(manager.snapshot(id)).not.toHaveProperty("refused");
     });
 
     it("is not sent when a Stop comes while that second question is in the air", async () => {
@@ -675,5 +712,7 @@ describe("a prompt typed here that waits behind a running turn", () => {
         expect(manager.snapshot(id).turns.map((turn) => turn.user)).toEqual(["slow turn"]);
         // The lapsed reservation, and the one the late answer made: neither is left to the lease.
         expect(released).toHaveLength(2);
+        // A Stop that outdates the prompt while it is judged is a refusal like the others: its text goes back to the window.
+        expect(manager.snapshot(id).refused?.map((entry) => entry.text)).toEqual(["second"]);
     });
 });

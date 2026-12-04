@@ -1,29 +1,35 @@
 import { describe, expect, it } from "vitest";
 
 import { PromptSubmit } from "./prompt-submit";
+import { REFUSED_PROMPT_MESSAGE, RefusedPrompts } from "./refused-prompts";
 
 const setup = () => {
     const box = { value: "" };
     const sent: string[] = [];
+    const shown: string[] = [];
     const answers: (() => void)[] = [];
     const failures: ((error: Error) => void)[] = [];
-    const prompt = new PromptSubmit(
-        {
-            clear: () => {
-                box.value = "";
-            },
-            read: () => box.value,
+    const textBox = {
+        clear: () => {
+            box.value = "";
         },
-        async (text) => {
-            sent.push(text);
-            await new Promise<void>((resolve, reject) => {
-                answers.push(resolve);
-                failures.push(reject);
-            });
+        read: () => box.value,
+        write: (text: string) => {
+            box.value = text;
         },
-    );
+    };
+    const prompt = new PromptSubmit(textBox, async (text) => {
+        sent.push(text);
+        await new Promise<void>((resolve, reject) => {
+            answers.push(resolve);
+            failures.push(reject);
+        });
+    });
+    const refusals = new RefusedPrompts(textBox, (message) => {
+        shown.push(message);
+    });
 
-    return { answers, box, failures, prompt, sent };
+    return { answers, box, failures, prompt, refusals, sent, shown };
 };
 
 describe("the prompt form's submit", () => {
@@ -133,5 +139,101 @@ describe("the prompt form's submit", () => {
         await prompt.submit();
 
         expect(sent).toEqual([]);
+    });
+});
+
+describe("a queued prompt that was refused", () => {
+    // The window's first look at the session sets the mark; nothing is refused yet.
+    const looked = () => {
+        const made = setup();
+
+        made.refusals.apply("s1", undefined);
+
+        return made;
+    };
+
+    it("shows the refusal and puts the text back in the empty box", () => {
+        const { box, refusals, shown } = looked();
+
+        refusals.apply("s1", [{ id: 1, text: "Fix the build." }]);
+
+        expect(shown).toEqual([REFUSED_PROMPT_MESSAGE]);
+        expect(box.value).toBe("Fix the build.");
+    });
+
+    it("keeps text typed since it was queued, with the refused text before it", () => {
+        const { box, refusals, shown } = looked();
+
+        box.value = "Something else, typed meanwhile.";
+        refusals.apply("s1", [{ id: 1, text: "Fix the build." }]);
+
+        expect(shown).toEqual([REFUSED_PROMPT_MESSAGE]);
+        expect(box.value).toBe("Fix the build.\n\nSomething else, typed meanwhile.");
+    });
+
+    it("does not duplicate text the box already holds", () => {
+        const { box, refusals } = looked();
+
+        box.value = "Fix the build.";
+        refusals.apply("s1", [{ id: 1, text: "Fix the build." }]);
+
+        expect(box.value).toBe("Fix the build.");
+    });
+
+    it("puts each refusal back once, however often the session is read again", () => {
+        const { box, refusals, shown } = looked();
+        const refused = [{ id: 1, text: "Fix the build." }];
+
+        refusals.apply("s1", refused);
+        box.value = "";
+        refusals.apply("s1", refused);
+        refusals.apply("s1", refused);
+
+        expect(box.value).toBe("");
+        expect(shown).toHaveLength(1);
+
+        // A later refusal is new; the first is past the mark.
+        refusals.apply("s1", [...refused, { id: 2, text: "Then run the tests." }]);
+
+        expect(box.value).toBe("Then run the tests.");
+        expect(shown).toHaveLength(2);
+    });
+
+    it("does not bring back a refusal the window met when it first looked at the session", () => {
+        const { box, refusals, shown } = setup();
+
+        refusals.apply("other", [{ id: 7, text: "From before the window was reloaded." }]);
+
+        expect(box.value).toBe("");
+        expect(shown).toEqual([]);
+    });
+
+    it("never sends the text itself; the person sends it again by hand", async () => {
+        const { failures, prompt, refusals, sent } = looked();
+
+        refusals.apply("s1", [{ id: 1, text: "Fix the build." }]);
+
+        expect(sent).toEqual([]);
+
+        const again = prompt.submit();
+
+        expect(sent).toEqual(["Fix the build."]);
+        failures[0]?.(new Error("the send is over"));
+        await expect(again).rejects.toThrow("the send is over");
+    });
+
+    it("leaves a prompt that was sent alone: the box is cleared and nothing is shown as refused", async () => {
+        const { answers, box, prompt, refusals, shown } = looked();
+
+        box.value = "Fix the build.";
+
+        const sending = prompt.submit();
+
+        answers[0]?.();
+        await sending;
+        refusals.apply("s1", undefined);
+
+        expect(box.value).toBe("");
+        expect(shown).toEqual([]);
     });
 });

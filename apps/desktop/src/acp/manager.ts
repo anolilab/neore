@@ -106,6 +106,9 @@ interface Reservation {
 
 const STOPPED_MESSAGE = "the prompt was stopped before it was sent";
 
+/** How many refused typed prompts a session keeps for the window to pick up. */
+const MAX_KEPT_REFUSALS = 5;
+
 /** A prompt that is in the session: what `send` answered, and when its turn is recorded by the backend (the end of its fork reservation). */
 interface HandedOver {
     recorded: Promise<void>;
@@ -195,6 +198,11 @@ export class AcpManager {
 
     /** The tail of each session's prompts typed here that are being handed over, so a later one waits for the one before it (`sendLocal`). It never rejects. */
     private readonly sendChains = new Map<string, Promise<void>>();
+
+    /** Typed prompts refused after they were queued, by session, oldest first; counted by `refusalCount` so the window can tell which it has seen. */
+    private readonly refusals = new Map<string, { id: number; text: string }[]>();
+
+    private refusalCount = 0;
 
     private readonly sessions = new Map<string, AgentSession>();
 
@@ -667,6 +675,7 @@ export class AcpManager {
 
         this.sessions.delete(sessionId);
         this.runners.delete(sessionId);
+        this.refusals.delete(sessionId);
         this.changed();
     }
 
@@ -689,8 +698,12 @@ export class AcpManager {
         await this.requireRunner(sessionId).runManual(hookId, hash);
     }
 
+    /** The session's transcript, with the typed prompts that were refused after they were queued (`refused`, omitted when there are none). */
     public snapshot(sessionId: string): SessionSnapshot {
-        return this.require(sessionId).snapshot();
+        const snapshot = this.require(sessionId).snapshot();
+        const refused = this.refusals.get(sessionId);
+
+        return refused === undefined ? snapshot : { ...snapshot, refused };
     }
 
     public summaries(): SessionSummary[] {
@@ -950,7 +963,7 @@ export class AcpManager {
 
             // A prompt that has to wait behind a running turn is asked about again when its turn comes: the answer above may have lapsed by then
             // (its reservation lasts 30 s on the backend), and a fork could have been queued since.
-            const recheck = async (): Promise<void> => {
+            const judge = async (): Promise<void> => {
                 if (stopped()) {
                     throw new PromptNotSentError(STOPPED_MESSAGE);
                 }
@@ -970,6 +983,21 @@ export class AcpManager {
                 }
             };
 
+            // The window cleared the typed text when the prompt was queued, so a refusal here is also kept for the window to show and to give the text
+            // back (`SessionSnapshot.refused`). A hook's prompt is not typed text: the runner keeps its own trigger. The error goes on unchanged, so
+            // the session drops the prompt, logs it and frees the reservation as before.
+            const recheck = async (): Promise<void> => {
+                try {
+                    await judge();
+                } catch (error) {
+                    if (typeof prompt === "string") {
+                        this.keepRefused(sessionId, prompt);
+                    }
+
+                    throw error;
+                }
+            };
+
             sent = { recorded: recording.recorded, result: this.require(sessionId).send(text, undefined, recording.onTurn, recheck) };
 
             return sent;
@@ -979,6 +1007,13 @@ export class AcpManager {
                 giveBack(reservation.release);
             }
         }
+    }
+
+    /** Keeps a typed prompt that was refused after it was queued, so the window can show it and give its text back. Only the last few are kept. */
+    private keepRefused(sessionId: string, text: string): void {
+        this.refusalCount += 1;
+        this.refusals.set(sessionId, [...(this.refusals.get(sessionId) ?? []), { id: this.refusalCount, text }].slice(-MAX_KEPT_REFUSALS));
+        this.changed();
     }
 
     /** Ends one of the session's reservations once `recorded` settles, or at once when there is none (a prompt that was refused). */
