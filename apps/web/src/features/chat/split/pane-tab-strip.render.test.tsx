@@ -172,6 +172,7 @@ describe(PaneTabStrip, () => {
 
             return (
                 <>
+                    <textarea aria-label="Composer" />
                     {panes.map((pane, paneIndex) => (
                         <PaneTabStrip
                             canClosePane
@@ -210,6 +211,15 @@ describe(PaneTabStrip, () => {
             await close(user);
 
             expect(document.activeElement).toBe(screen.getByRole("tab", { name: FLAKY }));
+        });
+
+        it("leaves focus in the composer when a tab is closed with a middle click from there", async () => {
+            render(<Panes />);
+            screen.getByRole("textbox", { name: "Composer" }).focus();
+            fireEvent(screen.getByRole("tab", { name: "Plan the launch" }), new MouseEvent("auxclick", { bubbles: true, button: 1 }));
+
+            await waitFor(() => expect(screen.queryByRole("tab", { name: "Plan the launch" })).toBeNull());
+            expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Composer" }));
         });
 
         it("moves to the next tab after the active tab of a pane that is not focused is closed (its strip remounts)", async () => {

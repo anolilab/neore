@@ -23,13 +23,17 @@ type SplitLayoutState = {
     /** Whether `busyThreads` has been worked out yet. Until it has, every tab counts as busy: a restored layout must not lose one. */
     isBusyKnown: boolean;
     layout: SplitLayout;
-    /** Each pane's header title, reported by the pane once its chat has loaded. Not saved: a reload reads them again. */
+    /** Replaces `busyThreads`, and says whether they have been worked out. */
     setBusyThreads: (busy: Readonly<Record<string, string>>, isKnown: boolean) => void;
     setTabThread: (threadId: string, thread: TabThread) => void;
     setTitle: (threadId: string, title: string) => void;
     /** What a tab shows of a chat the sidebar does not list, read once for the tab. Not saved. */
     tabThreads: Record<string, TabThread>;
-    /** A pane's title for its chat while the pane is mounted; cleared when it unmounts, so a rename is read from the live sources. */
+
+    /**
+     * Each pane's header title, reported by the pane once its chat has loaded and cleared when it unmounts, so a rename is read from the
+     * live sources. Not saved: a reload reads them again.
+     */
     titles: Record<string, string>;
 };
 
