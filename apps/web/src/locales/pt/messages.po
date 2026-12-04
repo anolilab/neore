@@ -1147,7 +1147,7 @@ msgstr "{full} créditos"
 msgid "{handoff} credits"
 msgstr "{handoff} créditos"
 
-#: src/features/chat/thread-list/thread-participants.tsx:57
+#: src/features/chat/thread-list/thread-participants.tsx:56
 msgid "{hidden} more"
 msgstr "mais {hidden}"
 
@@ -22459,6 +22459,10 @@ msgstr "Mais opções"
 msgid "More pages"
 msgstr "Mais páginas"
 
+#: src/features/chat/thread-list/thread-participants.tsx:54
+msgid "more people"
+msgstr "mais pessoas"
+
 #: src/features/sub-agents/components/sub-agent-approvals.tsx:85
 msgid "More requests are waiting in the sub-agent's thread."
 msgstr "Há mais solicitações aguardando na conversa do subagente."
@@ -32129,16 +32133,18 @@ msgid "Shared threads"
 msgstr "Conversas compartilhadas"
 
 #: src/features/chat/thread-list/thread-participants.tsx:50
-msgid "Shared with {count}+ people"
-msgstr "Compartilhado com {count}+ pessoas"
 
-#: src/features/chat/thread-list/thread-participants.tsx:62
+#: src/features/chat/thread-list/thread-participants.tsx:61
 msgid "Shared with {nameList}"
 msgstr "Compartilhado com {nameList}"
 
 #: src/features/pages/components/pages-sidebar.tsx:263
 msgid "Shared with me"
 msgstr "Compartilhadas comigo"
+
+#: src/features/chat/thread-list/thread-participants.tsx:51
+msgid "Shared with other people"
+msgstr "Compartilhado com outras pessoas"
 
 #: src/features/knowledge/components/collection-picker.tsx:91
 msgid "Shared with your organization"
@@ -33038,7 +33044,7 @@ msgstr "Não foi possível salvar algumas imagens desta execução."
 msgid "Some steps had no pricing data; the total is a minimum."
 msgstr "Algumas etapas não tinham dados de preço; o total é um valor mínimo."
 
-#: src/features/chat/thread-list/thread-participants.tsx:54
+#: src/features/chat/thread-list/thread-participants.tsx:46
 msgid "Someone"
 msgstr "Alguém"
 

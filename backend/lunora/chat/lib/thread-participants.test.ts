@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import schema from "../../schema";
 import { getThreadListData } from "../composite";
-import { MAX_PARTICIPANTS_SHOWN } from "./thread-participants";
+import { GRANT_ROWS_BUDGET, MAX_PARTICIPANT_CHATS, MAX_PARTICIPANTS_SHOWN } from "./thread-participants";
 
 const { sessionFrom } = vi.hoisted(() => {
     return {
@@ -58,8 +58,18 @@ const addThread = (userId: string, title: string): Promise<string> =>
 const grant = (threadId: string, userId: string, ownerId: string, extra: { expiresAt?: number; revision?: number } = {}) =>
     run(async (ctx) => await ctx.db.insert("threadAccess", { grantedAt: 1, grantedBy: ownerId, ownerId, permission: "read", threadId, userId, ...extra }));
 
-const participantsOf = async (userId: string): Promise<any[]> => {
-    const data: any = await harness.withIdentity({ userId } as never).query(getThreadListData as never, {} as never);
+/** Many grants in one call: the stale ones a read must get past are thousands. */
+const grantMany = (rows: { expiresAt?: number; revision?: number; threadId: string; userId: string }[]) =>
+    run(async (ctx) => {
+        for (const row of rows) {
+            await ctx.db.insert("threadAccess", { grantedAt: 1, grantedBy: OWNER, ownerId: OWNER, permission: "read", ...row });
+        }
+    });
+
+const participantsOf = async (userId: string, numberItems?: number): Promise<any[]> => {
+    const data: any = await harness
+        .withIdentity({ userId } as never)
+        .query(getThreadListData as never, (numberItems === undefined ? {} : { paginationOpts: { cursor: null, numItems: numberItems } }) as never);
 
     return data.participants;
 };
@@ -78,7 +88,9 @@ describe("getThreadListData participants", () => {
 
         const participants = await participantsOf(OWNER);
 
-        expect(participants).toEqual([{ count: 1, people: [{ image: "https://img.test/ada.png", name: "ada", userId: ada }], threadId: shared }]);
+        expect(participants).toEqual([
+            { count: 1, coverage: "complete", people: [{ image: "https://img.test/ada.png", name: "ada", userId: ada }], threadId: shared },
+        ]);
         expect(JSON.stringify(participants)).not.toContain("example.test");
     });
 
@@ -161,24 +173,6 @@ describe("getThreadListData participants", () => {
         expect(rows.map((row: any) => row.threadId)).not.toContain(orphan);
     });
 
-    it("finds the faces of the listed chats among more than 500 stale grants on chats that are not listed", async () => {
-        const ada = await addUser("ada");
-        const stale = await addThread(OWNER, "trashed");
-        const shared = await addThread(OWNER, "shared");
-
-        await run(async (ctx) => await ctx.db.patch("threads", stale, { deleted: true }));
-
-        for (let index = 0; index < 520; index += 1) {
-            await grant(stale, `ghost-${String(index)}`, OWNER);
-        }
-
-        await grant(shared, ada, OWNER);
-
-        expect(await participantsOf(OWNER)).toEqual([
-            { count: 1, people: [{ image: "https://img.test/ada.png", name: "ada", userId: ada }], threadId: shared },
-        ]);
-    }, 60_000);
-
     it("lists nobody on a locked chat", async () => {
         const ada = await addUser("ada");
         const locked = await addThread(OWNER, "locked");
@@ -189,27 +183,97 @@ describe("getThreadListData participants", () => {
         expect(await participantsOf(OWNER)).toEqual([]);
     });
 
-    it("follows the cursor past 500 stale grants to the live ones, and counts across listed chats", async () => {
+    it("still shows a chat as shared behind more than 2,000 stale grants, on listed chats and others", async () => {
         const ada = await addUser("ada");
-        const bob = await addUser("bob");
-        const first = await addThread(OWNER, "first");
-        const second = await addThread(OWNER, "second");
+        const stale = await addThread(OWNER, "stale");
+        const trashed = await addThread(OWNER, "trashed");
+        const shared = await addThread(OWNER, "shared");
 
-        for (let index = 0; index < 510; index += 1) {
-            await grant(first, `gone-${String(index)}`, OWNER, { expiresAt: 1 });
-        }
-
-        await grant(first, ada, OWNER);
-        await grant(second, bob, OWNER);
-
-        for (let index = 0; index < 500; index += 1) {
-            await grant(second, `later-${String(index)}`, OWNER, { revision: -1 });
-        }
+        await run(async (ctx) => await ctx.db.patch("threads", trashed, { deleted: true }));
+        await grantMany(
+            Array.from({ length: 1100 }, (_, index) => {
+                return { expiresAt: 1, threadId: stale, userId: `gone-${String(index)}` };
+            }),
+        );
+        await grantMany(
+            Array.from({ length: 1100 }, (_, index) => {
+                return { revision: -2, threadId: stale, userId: `going-${String(index)}` };
+            }),
+        );
+        await grantMany(
+            Array.from({ length: 300 }, (_, index) => {
+                return { threadId: trashed, userId: `ghost-${String(index)}` };
+            }),
+        );
+        await grant(shared, ada, OWNER);
 
         const rows = await participantsOf(OWNER);
-        const byThread = new Map(rows.map((row: any) => [row.threadId, row]));
 
-        expect(byThread.get(first)).toEqual({ count: 1, people: [{ image: "https://img.test/ada.png", name: "ada", userId: ada }], threadId: first });
-        expect(byThread.get(second)).toEqual({ count: 1, people: [{ image: "https://img.test/bob.png", name: "bob", userId: bob }], threadId: second });
+        // The stale chat's grants are all stale, so it is read to the end and is not shared; the live one is found.
+        expect(rows).toEqual([{ count: 1, coverage: "complete", people: [{ image: "https://img.test/ada.png", name: "ada", userId: ada }], threadId: shared }]);
     }, 120_000);
+
+    it("keeps the names of a fully read chat in a busy batch, and marks the chat that ran out of budget", async () => {
+        const ada = await addUser("ada");
+        const [early = "", late = "", after = ""] = [await addThread(OWNER, "x"), await addThread(OWNER, "y"), await addThread(OWNER, "z")].toSorted((a, b) =>
+            a.localeCompare(b),
+        );
+
+        await grant(early, ada, OWNER);
+        // More live grants than the request's row budget, on the middle chat of the same batch.
+        await grantMany(
+            Array.from({ length: GRANT_ROWS_BUDGET + 300 }, (_, index) => {
+                return { threadId: late, userId: `p-${String(index)}` };
+            }),
+        );
+        await grant(after, ada, OWNER);
+
+        const found = await participantsOf(OWNER);
+        const byThread = new Map(found.map((row: any) => [row.threadId, row]));
+
+        expect(byThread.get(early)).toMatchObject({ count: 1, coverage: "complete" });
+        expect(byThread.get(early).people.map((person: any) => person.name)).toEqual(["ada"]);
+        expect(byThread.get(late)).toMatchObject({ coverage: "incomplete" });
+        expect(byThread.get(late).count).toBeGreaterThan(MAX_PARTICIPANTS_SHOWN);
+        expect(byThread.get(late).count).toBeLessThanOrEqual(GRANT_ROWS_BUDGET);
+        expect(byThread.get(after)).toMatchObject({ count: 0, coverage: "unknown", people: [] });
+    }, 120_000);
+
+    it("reads at most a fixed number of chats per request and says so for the rest", async () => {
+        const ada = await addUser("ada");
+        const ids: string[] = [];
+
+        await run(async (ctx) => {
+            for (let index = 0; index < 200; index += 1) {
+                ids.push(
+                    (await ctx.db.insert("threads", {
+                        createdAt: index + 1,
+                        status: "active",
+                        title: `c${String(index)}`,
+                        updatedAt: 1,
+                        userId: OWNER,
+                    })) as string,
+                );
+            }
+        });
+        await grantMany(
+            ids.map((threadId) => {
+                return { threadId, userId: ada };
+            }),
+        );
+
+        const rows = await participantsOf(OWNER, 200);
+        const unknown = rows.filter((row: any) => row.coverage === "unknown");
+
+        expect(rows).toHaveLength(200);
+        expect(rows.filter((row: any) => row.coverage === "complete")).toHaveLength(MAX_PARTICIPANT_CHATS);
+        expect(unknown).toHaveLength(200 - MAX_PARTICIPANT_CHATS);
+        expect(unknown.every((row: any) => row.count === 0 && row.people.length === 0)).toBe(true);
+    }, 120_000);
+
+    it("refuses a page larger than the cap", async () => {
+        await expect(participantsOf(OWNER, 201)).rejects.toThrow();
+        await expect(participantsOf(OWNER, 0)).rejects.toThrow();
+        await expect(participantsOf(OWNER, 200)).resolves.toEqual([]);
+    });
 });

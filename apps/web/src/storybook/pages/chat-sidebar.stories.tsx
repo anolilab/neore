@@ -653,10 +653,11 @@ const SHARED_THREADS = [
     thread({ _id: "0193c1b2-7d1e-7a3c-9f00-000000000045", lastReplyAt: ago(5 * HOUR), title: "Private notes" }),
 ];
 
-const SHARED_PARTICIPANTS = [
-    { count: 1, people: [{ name: "Ada Lovelace", userId: "user-ada" }], threadId: SHARED_IDS.solo },
+const SHARED_PARTICIPANTS: NonNullable<NonNullable<Parameters<typeof chatFixtures>[0]>["participants"]> = [
+    { coverage: "complete", count: 1, people: [{ name: "Ada Lovelace", userId: "user-ada" }], threadId: SHARED_IDS.solo },
     {
         count: 2,
+        coverage: "complete",
         people: [
             { name: "Sam Rivera", userId: "user-sam" },
             { name: "Grace Hopper", userId: "user-grace" },
@@ -665,6 +666,7 @@ const SHARED_PARTICIPANTS = [
     },
     {
         count: 14,
+        coverage: "complete",
         people: [
             { image: "/favicon.ico", name: "Ada Lovelace", userId: "user-ada" },
             { name: "Sam Rivera", userId: "user-sam" },
@@ -672,7 +674,7 @@ const SHARED_PARTICIPANTS = [
         ],
         threadId: SHARED_IDS.crowd,
     },
-    { count: 1, people: [{ name: "Grace Hopper", userId: "user-grace" }], threadId: SHARED_IDS.stale },
+    { coverage: "incomplete", count: 1, people: [{ name: "Grace Hopper", userId: "user-grace" }], threadId: SHARED_IDS.stale },
 ];
 
 export const SharedChats: Story = {
@@ -698,6 +700,8 @@ export const SharedChats: Story = {
         await expect(root.getByRole("img", { name: "Shared with Ada Lovelace, Sam Rivera, Grace Hopper, and 11 more" })).toHaveTextContent("+12");
         // Only the shared chats carry the mark.
         await expect(root.getAllByRole("img", { name: /^Shared with/ })).toHaveLength(4);
+        // Not every grant was read: the known names, and that there are more.
+        await expect(root.getByRole("img", { name: "Shared with Grace Hopper and more people" })).toBeInTheDocument();
         // The names are in the title's tooltip, which hover and keyboard focus reach (the mark itself gives way to the row's actions).
         await userEvent.hover(root.getByRole("link", { name: "Quarterly planning with the team" }));
         await expect(await within(document.body).findByText("Shared with Sam Rivera and Grace Hopper", undefined, PAGE_WAIT)).toBeInTheDocument();

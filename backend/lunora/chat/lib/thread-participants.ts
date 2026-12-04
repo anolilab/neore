@@ -1,15 +1,25 @@
 /**
- * Who else is in each chat of the caller's sidebar page: up to `MAX_PEOPLE` live grantees per chat and the total.
+ * Who else is in each chat of the caller's sidebar page: up to `MAX_PARTICIPANTS_SHOWN` live grantees per chat and how far
+ * the read got.
  *
- * Reads the caller's own grants on the chats the page lists (`threadAccess.by_owner`, `threadId in …`, a few chats per
- * statement, behind `systemDb` because the read policy shows an owner only the grants of chats already admitted). A grant of a chat somebody else owns
- * carries that person as `ownerId`, so it never matches the caller; the chat ids come from the caller's own list rows, so
- * a grant on any other chat is dropped even if its `ownerId` were wrong. Only the name and picture of a grantee leave,
- * never the e-mail address, as in the share dialog for a non-admin.
+ * Reads the caller's own grants on the chats the page lists (`threadAccess`, `ownerId` and `threadId in …`, behind
+ * `systemDb` because the read policy shows an owner only the grants of chats already admitted). Expired grants and ones a
+ * removal is deleting are filtered in the query, so stale rows never use the budget. Only the name and picture of a grantee
+ * leave, never the e-mail address, as in the share dialog for a non-admin.
+ *
+ * One budget per request, however large the page: at most `MAX_PARTICIPANT_CHATS` chats are read, in batches of
+ * `THREADS_PER_READ`, `BATCH_CONCURRENCY` at a time, and at most `GRANT_ROWS_BUDGET` grant rows in all, far below the
+ * transaction's read limit. Every listed chat gets an entry saying what is known (`coverage`), so a chat the budget did not
+ * reach is `unknown`, never silently unshared:
+ * - `complete`: every live grant was read;
+ * - `incomplete`: some were read, more may exist (the known people are still listed);
+ * - `unknown`: none were read.
+ * A batch reads in chat-id order, so when its budget runs out the chats before the last one read are `complete`, that one is
+ * `incomplete` and the chats after it are `unknown`.
+ * A chat with no live grant is left out: it is not shared.
  */
 import type { Doc } from "../../_generated/dataModel";
 import type { QueryCtx } from "../../_generated/server";
-import { isTombstonedGrant } from "../../agent/live-grant";
 import { systemDb } from "../../lib/rls/scope";
 import { storedRows } from "../../lib/stored-row";
 
@@ -19,48 +29,90 @@ const USER_IDS_PER_READ = 50;
 /** People a row shows by face; the rest are counted. */
 export const MAX_PARTICIPANTS_SHOWN = 3;
 
-/** Chats per read of their grants, and the grants one read returns: past them a chat shows a lower count, never someone else's grantees. */
+/** Chats per read of their grants. */
 const THREADS_PER_READ = 25;
-const GRANTS_PER_READ = 500;
-/** Pages followed per batch of chats: past the ceiling the batch's counts are a floor (`incomplete`), never presented as the total. */
-const MAX_PAGES_PER_READ = 4;
+/** Batches read at the same time. */
+const BATCH_CONCURRENCY = 2;
+
+/** Chats read per request; the rest of a larger page is `unknown`. */
+export const MAX_PARTICIPANT_CHATS = 150;
+/** Grants one page of a batch returns, and the rows all batches may read between them. */
+const GRANTS_PER_PAGE = 250;
+
+export const GRANT_ROWS_BUDGET = 2000;
+
+export type ParticipantCoverage = "complete" | "incomplete" | "unknown";
 
 export interface ThreadParticipants {
-    /** Live grantees of the chat, not only those shown. */
+    /** Live grantees read; with `incomplete` it is a floor. */
     count: number;
-    /** Set when the grants were not all read: `count` is then a floor. */
-    incomplete?: true;
+    /** What was read of this chat's grants. */
+    coverage: ParticipantCoverage;
     people: { image?: string; name?: string; userId: string }[];
     threadId: string;
 }
 
-/** One batch of chats' grants, following the cursor up to the ceiling; the chats of a batch that did not finish are marked. */
-const readBatch = async (ctx: Pick<QueryCtx, "db">, ownerId: string, ids: string[], incompleteThreads: Set<string>) => {
-    const rows: unknown[] = [];
+interface BatchRead {
+    /** The cursor reached its end. */
+    done: boolean;
+    grants: Doc<"threadAccess">[];
+}
+
+interface Budget {
+    rows: number;
+}
+
+/** One batch's live grants. `done` is false when the cursor was not followed to its end for want of budget. */
+const readBatch = async (ctx: Pick<QueryCtx, "db">, ownerId: string, ids: string[], now: number, budget: Budget): Promise<BatchRead> => {
+    const grants: Doc<"threadAccess">[] = [];
     let cursor: string | null = null;
 
-    for (let pages = 0; pages < MAX_PAGES_PER_READ; pages += 1) {
+    while (budget.rows > 0) {
+        const limit = Math.min(GRANTS_PER_PAGE, budget.rows);
         const result: { continueCursor: string | null; isDone: boolean; page: unknown[] } = await systemDb(ctx).threadAccess.findMany({
+            // The primary: a replica may still hold a grant a removal deleted, and a list built from it would be cached.
+            consistency: "primary",
             cursor,
-            limit: GRANTS_PER_READ,
-            orderBy: [{ _creationTime: "asc" }],
-            where: { ownerId, threadId: { in: ids as never[] } },
+            limit,
+            orderBy: [{ threadId: "asc" }, { _creationTime: "asc" }],
+            where: {
+                AND: [
+                    { ownerId, threadId: { in: ids as never[] } },
+                    // Not a copy being deleted (its revision is negated), and not past its expiry.
+                    { OR: [{ revision: { isNull: true } }, { revision: { gte: 0 } }] },
+                    { OR: [{ expiresAt: { isNull: true } }, { expiresAt: { gt: now } }] },
+                ],
+            },
         });
 
-        rows.push(...result.page);
+        budget.rows -= result.page.length;
+        grants.push(...storedRows(result.page as Doc<"threadAccess">[]));
 
         if (result.isDone) {
-            return rows;
+            return { done: true, grants };
         }
 
         cursor = result.continueCursor;
     }
 
-    for (const id of ids) {
-        incompleteThreads.add(id);
+    return { done: false, grants };
+};
+
+const batchCoverage = (result: BatchRead | undefined, lastRead: string | undefined, threadId: string): ParticipantCoverage => {
+    if (result === undefined) {
+        return "unknown";
     }
 
-    return rows;
+    if (result.done) {
+        return "complete";
+    }
+
+    // Read in chat-id order: what came before the last chat read is finished, that chat may continue, the rest was not reached.
+    if (lastRead === undefined || threadId > lastRead) {
+        return "unknown";
+    }
+
+    return threadId < lastRead ? "complete" : "incomplete";
 };
 
 export const readThreadParticipants = async (
@@ -69,45 +121,61 @@ export const readThreadParticipants = async (
     threadIds: ReadonlyArray<string>,
     now: number,
 ): Promise<ThreadParticipants[]> => {
-    if (threadIds.length === 0) {
+    const listed = [...new Set(threadIds)];
+
+    if (listed.length === 0) {
         return [];
     }
 
-    const listed = new Set(threadIds);
-    // Only the listed chats' grants, a few chats per statement: stale grants on other chats never crowd these out.
-    const wantedThreads = [...listed];
-    const incompleteThreads = new Set<string>();
-    const reads: Promise<unknown[]>[] = [];
+    const read = listed.slice(0, MAX_PARTICIPANT_CHATS);
+    const unread = listed.slice(MAX_PARTICIPANT_CHATS);
+    const batches: string[][] = [];
 
-    for (let from = 0; from < wantedThreads.length; from += THREADS_PER_READ) {
-        const ids = wantedThreads.slice(from, from + THREADS_PER_READ);
-
-        reads.push(readBatch(ctx, ownerId, ids, incompleteThreads));
+    for (let from = 0; from < read.length; from += THREADS_PER_READ) {
+        batches.push(read.slice(from, from + THREADS_PER_READ));
     }
 
-    const batches = await Promise.all(reads);
-    const page = batches.flat() as Doc<"threadAccess">[];
+    const budget: Budget = { rows: GRANT_ROWS_BUDGET };
+    const results: (BatchRead | undefined)[] = batches.map(() => undefined);
+
+    // A few batches at a time, each in its own lane; a batch that finds the budget gone reads nothing and stays unread.
+    await Promise.all(
+        Array.from({ length: BATCH_CONCURRENCY }, async (_, lane) => {
+            for (let index = lane; index < batches.length; index += BATCH_CONCURRENCY) {
+                results[index] = budget.rows > 0 ? await readBatch(ctx, ownerId, batches[index] ?? [], now, budget) : undefined;
+            }
+        }),
+    );
+
     const granteesByThread = new Map<string, string[]>();
+    const coverage = new Map<string, ParticipantCoverage>(unread.map((threadId) => [threadId, "unknown"]));
 
-    for (const grant of storedRows(page)) {
-        const threadId = grant.threadId as string;
+    batches.forEach((ids, index) => {
+        const result = results[index];
 
-        if (!listed.has(threadId) || isTombstonedGrant(grant) || grant.userId === ownerId || (grant.expiresAt !== undefined && grant.expiresAt <= now)) {
-            continue;
+        const lastRead = result?.grants.at(-1)?.threadId as string | undefined;
+
+        for (const threadId of ids) {
+            coverage.set(threadId, batchCoverage(result, lastRead, threadId));
         }
 
-        const grantees = granteesByThread.get(threadId) ?? [];
+        const batchGrants = result?.grants ?? [];
 
-        if (!grantees.includes(grant.userId)) {
-            grantees.push(grant.userId);
+        for (const grant of batchGrants) {
+            if (grant.userId === ownerId) {
+                continue;
+            }
+
+            const threadId = grant.threadId as string;
+            const grantees = granteesByThread.get(threadId) ?? [];
+
+            if (!grantees.includes(grant.userId)) {
+                grantees.push(grant.userId);
+            }
+
+            granteesByThread.set(threadId, grantees);
         }
-
-        granteesByThread.set(threadId, grantees);
-    }
-
-    if (granteesByThread.size === 0) {
-        return [];
-    }
+    });
 
     // Only the faces shown are read: the rest of a chat's grantees count without a user row.
     const shown = new Set<string>();
@@ -130,15 +198,26 @@ export const readThreadParticipants = async (
     }
 
     const profiles = new Map(users.map((user) => [user._id as string, { image: user.image ?? undefined, name: user.name }]));
+    const entries: ThreadParticipants[] = [];
 
-    return [...granteesByThread].map(([threadId, grantees]) => {
-        return {
+    for (const threadId of listed) {
+        const grantees = granteesByThread.get(threadId) ?? [];
+        const known = coverage.get(threadId) ?? "unknown";
+
+        // Read to the end and nobody in it: the chat is not shared.
+        if (known === "complete" && grantees.length === 0) {
+            continue;
+        }
+
+        entries.push({
             count: grantees.length,
-            ...(incompleteThreads.has(threadId) && { incomplete: true as const }),
+            coverage: known,
             people: grantees.slice(0, MAX_PARTICIPANTS_SHOWN).map((userId) => {
                 return { userId, ...profiles.get(userId) };
             }),
             threadId,
-        };
-    });
+        });
+    }
+
+    return entries;
 };

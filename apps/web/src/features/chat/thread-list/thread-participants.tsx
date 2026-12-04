@@ -42,17 +42,17 @@ export const useSharedWithLabel = (participants: ThreadParticipants | undefined)
         return undefined;
     }
 
-    // A floor, not a total: the names alone would read as the whole list.
-    if (participants.incomplete === true) {
-        const { count } = participants;
-
-        return t`Shared with ${count}+ people`;
-    }
-
     const hidden = participants.count - participants.people.length;
     const names = participants.people.map((person) => person.name || t`Someone`);
 
-    if (hidden > 0) {
+    // Not every grant was read: the names known are not the whole list.
+    if (participants.coverage !== "complete") {
+        if (names.length === 0) {
+            return t`Shared with other people`;
+        }
+
+        names.push(t`more people`);
+    } else if (hidden > 0) {
         names.push(t`${hidden} more`);
     }
 
@@ -70,7 +70,7 @@ interface ThreadParticipantsMarkProps {
 const ThreadParticipantsMark = ({ label, participants }: ThreadParticipantsMarkProps) => {
     const { i18n } = useLingui();
     const faces = participants.people.slice(0, FACES_SHOWN);
-    const rest = participants.count - faces.length;
+    const rest = Math.max(0, participants.count - faces.length);
 
     return (
         <span aria-label={label} className="text-muted-foreground flex shrink-0 items-center gap-1" role="img">

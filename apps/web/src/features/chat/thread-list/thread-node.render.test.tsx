@@ -468,7 +468,7 @@ describe("ThreadNode", () => {
     it("shows the people a chat is shared with: two faces, a +n for the rest, and the names by label", () => {
         const people = [{ name: "Ada Lovelace", userId: "u1" }, { name: "Bob Ross", userId: "u2" }, { userId: "u3" }];
 
-        render(<ThreadNode {...baseProps} node={{ ...baseProps.node, participants: { count: 5, people } }} />);
+        render(<ThreadNode {...baseProps} node={{ ...baseProps.node, participants: { count: 5, coverage: "complete", people } }} />);
 
         const mark = screen.getByRole("img", { name: "Shared with Ada Lovelace, Bob Ross, Someone, and 2 more" });
 
@@ -481,7 +481,7 @@ describe("ThreadNode", () => {
             { image: "data:image/png;base64,AAAA", name: "Bob", userId: "u2" },
         ];
 
-        render(<ThreadNode {...baseProps} node={{ ...baseProps.node, participants: { count: 2, people } }} />);
+        render(<ThreadNode {...baseProps} node={{ ...baseProps.node, participants: { count: 2, coverage: "complete", people } }} />);
 
         // The row draws with a foreign picture URL in its data; which sources may load is decided by `isOwnAvatarSource`.
         expect(screen.getByRole("img", { name: "Shared with Ada and Bob" })).toBeTruthy();
@@ -507,6 +507,7 @@ describe("ThreadNode", () => {
                         ...baseProps.node,
                         participants: {
                             count: 14,
+                            coverage: "complete",
                             people: [
                                 { name: "Ada", userId: "u1" },
                                 { name: "Bob", userId: "u2" },
@@ -522,12 +523,20 @@ describe("ThreadNode", () => {
         }
     });
 
-    it("words a count that is only a floor as such, without the names", () => {
-        render(
-            <ThreadNode {...baseProps} node={{ ...baseProps.node, participants: { count: 40, incomplete: true, people: [{ name: "Ada", userId: "u1" }] } }} />,
+    it("keeps the known names when not every grant was read, and still marks a chat nobody was read for", () => {
+        const { unmount } = render(
+            <ThreadNode
+                {...baseProps}
+                node={{ ...baseProps.node, participants: { count: 1, coverage: "incomplete", people: [{ name: "Ada", userId: "u1" }] } }}
+            />,
         );
 
-        expect(screen.getByRole("img", { name: "Shared with 40+ people" })).toBeTruthy();
+        expect(screen.getByRole("img", { name: "Shared with Ada and more people" })).toBeTruthy();
+        unmount();
+
+        render(<ThreadNode {...baseProps} node={{ ...baseProps.node, participants: { count: 0, coverage: "unknown", people: [] } }} />);
+
+        expect(screen.getByRole("img", { name: "Shared with other people" })).toBeTruthy();
     });
 
     it("shows no people mark on a chat that is not shared", () => {

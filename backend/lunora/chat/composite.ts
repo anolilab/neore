@@ -298,6 +298,9 @@ export const getThreadPaneState = liteAuthQuery
         return { childThreads, goal, relationship, ...(title !== undefined && { title }) };
     });
 
+/** The most chats one `getThreadListData` page may ask for (the web and mobile lists ask for 100); bounds the per-request read work. */
+const MAX_THREAD_LIST_PAGE = 200;
+
 // Type definitions for thread list composite result
 interface ThreadListDataResult {
     /** Who else is in each of the caller's chats that is shared with someone: the first few people and the total. Absent chats are not shared. */
@@ -325,7 +328,9 @@ interface ThreadListDataResult {
  */
 export const getThreadListData = liteAuthQuery
     .input({
-        paginationOpts: v.optional(v.object({ cursor: v.union(v.string().max(MAX_LENGTH.cursor), v.null()), numItems: v.number() })),
+        paginationOpts: v.optional(
+            v.object({ cursor: v.union(v.string().max(MAX_LENGTH.cursor), v.null()), numItems: v.number().int().min(1).max(MAX_THREAD_LIST_PAGE) }),
+        ),
     })
     .query(async ({ args: { paginationOpts }, ctx: context }): Promise<ThreadListDataResult> => {
         const { userId } = context.user;
