@@ -3,7 +3,7 @@
  * draft, and leaves the draft in the composer), and who sees the chips.
  */
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { useModelStore } from "@/features/chat/core/stores/model-store";
@@ -154,6 +154,11 @@ const mac = {
     lastSeenAt: NOW,
     name: "Studio Mac",
 };
+
+// The row loads the computer menu lazily; loading it up front keeps the first test from racing the chunk's import under load.
+beforeAll(async () => {
+    await import("./composer-runs-on");
+});
 
 beforeEach(() => {
     // The menu's positioning needs a constructible observer; the setup's mock is an arrow function.

@@ -33,13 +33,13 @@ interface StartInput {
     projectId?: Id<"projects">;
 }
 
+/** How often an open menu re-reads the clock its online check uses. */
+const CLOCK_REFRESH_MS = 15_000;
+
 /**
  * Whether a host start is in flight. Kept outside the component: each pick mints its own client id, so a row that unmounts and
  * mounts again mid-start (the temporary toggle, a send in flight) must still see the start and not make a second thread.
  */
-/** How often an open menu re-reads the clock its online check uses. */
-const CLOCK_REFRESH_MS = 15_000;
-
 const useHostStartStore = create<{ starting: boolean }>()(() => {
     return { starting: false };
 });
