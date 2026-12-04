@@ -49,3 +49,10 @@ export const groupByScope = (rows: ReadonlyArray<LearnedProcedure>): LearnedGrou
         })
         .toSorted((a, b) => ORDER[a.scope.kind] - ORDER[b.scope.kind]);
 };
+
+/**
+ * Every active procedure is locked and the account holds its cap: capture saves nothing more anywhere, however few each scope
+ * holds, because the least recently used unlocked one of the account is what it would archive, and there is none.
+ */
+export const accountStopped = (rows: ReadonlyArray<LearnedProcedure>): boolean =>
+    rows.length >= LEARNED_LIMITS.activePerUser && rows.every((row) => row.lockedAt !== undefined);

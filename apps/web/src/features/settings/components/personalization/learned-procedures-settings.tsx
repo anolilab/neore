@@ -30,7 +30,7 @@ import { TOUCH_TARGET } from "@/lib/touch-target";
 
 import { EditProcedureDialog, ViewProcedureDialog } from "./learned-procedure-dialogs";
 import type { LearnedGroup, LearnedProcedure } from "./learned-procedures-model";
-import { groupByScope } from "./learned-procedures-model";
+import { accountStopped, groupByScope } from "./learned-procedures-model";
 
 /** Project names read one by one, as the thread list does for projects it has not listed: at most this many per page. */
 const MAX_PROJECT_LOOKUPS = 20;
@@ -194,7 +194,8 @@ const useFocusAfterLeave = (groups: LearnedGroup[], rowActions: RowActions, fall
     }, [fallback, groups, leaving]);
 
     const leave = (action: LeavingRow["action"], run: (id: string) => Promise<boolean>) => async (id: string) => {
-        const siblings = groups.find((group) => group.rows.some((procedure) => procedure._id === id))?.rows ?? [];
+        // Across the list's groups, in the order they render: the last row of one group is followed by the first of the next.
+        const siblings = groups.flatMap((group) => group.rows);
         const index = siblings.findIndex((procedure) => procedure._id === id);
 
         setLeaving({ action, id, next: siblings[index + 1]?._id, previous: siblings[index - 1]?._id });
@@ -327,14 +328,17 @@ const LearnedProceduresSettings: FC = () => {
 
     // The list is bounded by the server (every active and archived row the caps allow, at most 300) and has no cursor.
     // Read by refetches, not a subscription: every procedure a run reads bumps its use counter, which would push up to 300 rows of
-    // steps to each open settings page. It is read again when the person comes back to the page and after each change made here.
+    // steps to each open settings page. It is read again each time the card mounts, when the person comes back to the window, and after
+    // each change made here.
     const active = useQuery({
         ...crpc.skills.learned_functions.listLearnedSkills.queryOptions({ status: "active" }, { live: false }),
+        refetchOnMount: "always",
         refetchOnWindowFocus: "always",
     });
     const archived = useQuery({
         ...crpc.skills.learned_functions.listLearnedSkills.queryOptions({ status: "archived" }, { live: false }),
         enabled: archivedOpen,
+        refetchOnMount: "always",
         refetchOnWindowFocus: "always",
     });
     const activeGroups = groupByScope(active.data ?? []);
@@ -418,7 +422,8 @@ const LearnedProceduresSettings: FC = () => {
             });
     };
 
-    const hasRows = (active.data?.length ?? 0) > 0;
+    const activeCount = active.data?.length ?? 0;
+    const hasRows = activeCount > 0;
     const captureOff = !enabled || !memoryEnabled;
     const activeFocus = useFocusAfterLeave(activeGroups, actions, activeHeadingRef);
     const archivedFocus = useFocusAfterLeave(archivedGroups, actions, archivedToggleRef);
@@ -458,6 +463,11 @@ const LearnedProceduresSettings: FC = () => {
                 {captureOff && hasRows && (
                     <p className="text-muted-foreground text-xs" role="status">
                         {t`Capture is off; your saved procedures stay.`}
+                    </p>
+                )}
+                {accountStopped(active.data ?? []) && (
+                    <p className="text-muted-foreground bg-muted rounded-md p-2 text-xs" role="status">
+                        {t`Capture has stopped: all ${activeCount} of your procedures are ones you edited. Archive or delete one so new ones can be saved.`}
                     </p>
                 )}
                 <LoadState failed={active.isError} onRetry={async () => await active.refetch()} pending={active.isPending} />

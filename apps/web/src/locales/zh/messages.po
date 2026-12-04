@@ -52,7 +52,7 @@ msgid "\"{0}\" has variables that need values."
 msgstr "“{0}” 中有变量需要填写。"
 
 #. placeholder {0}: procedure.title
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:127
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:133
 msgid "“{0}” will be deleted for good."
 msgstr "“{0}”将被永久删除。"
 
@@ -2033,7 +2033,7 @@ msgstr "{requestNoun}标题最多 {0} 个字符。"
 msgid "A background run never stops to wait for you. Questions to you are dropped from it, so it finishes on its own or fails."
 msgstr "后台运行不会停下来等你。它不会向你提问，因此会自行完成或失败。"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:242
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:249
 msgid "A bot"
 msgstr "一个机器人"
 
@@ -2243,7 +2243,7 @@ msgstr "口令可防止任何使用你已登录浏览器的人打开此聊天。
 msgid "A placeholder or @mention outside quotes is read as null here, so this error may come from it until a run fills it in"
 msgstr "引号外的占位符或 @提及 在此处会被读作 null，因此在运行填入之前，此错误可能由它引起"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:244
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:251
 msgid "A project"
 msgstr "一个项目"
 
@@ -3273,7 +3273,7 @@ msgstr "南非荷兰语（南非）"
 msgid "After"
 msgstr "之后"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:434
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:450
 msgid "After a long or corrected chat, the assistant keeps the steps as a procedure and offers it later. Your saved procedures stay when you turn this off."
 msgstr "在较长或经过纠正的对话之后，助手会把步骤保存为流程，并在以后建议使用。关闭此功能后，已保存的流程仍会保留。"
 
@@ -4540,7 +4540,7 @@ msgstr "已归档的对话仍可搜索，你可以从归档中恢复。"
 msgid "Archived for at least"
 msgstr "已归档至少"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:478
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:499
 msgid "Archived procedures"
 msgstr "已归档的流程"
 
@@ -4721,7 +4721,7 @@ msgstr "输入任何问题来开始新对话…"
 msgid "Ask GPT-4, Claude, and Gemini the same question. Run the same prompt across FLUX, Imagen, and Stable Diffusion. Pick the winner — not the default."
 msgstr "向 GPT-4、Claude 和 Gemini 提出同一个问题。在 FLUX、Imagen 和 Stable Diffusion 上运行同一个提示词。选出最优的——而不是默认的。"
 
-#: src/features/chat/thread/composer.tsx:199
+#: src/features/chat/thread/composer.tsx:215
 msgid "Ask me anything..."
 msgstr "问我任何问题..."
 
@@ -5677,7 +5677,7 @@ msgid "Bosnian (Bosnia)"
 msgstr "波斯尼亚语（波斯尼亚）"
 
 #. placeholder {0}: botNames.get(scope.id) ?? t`A bot`
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:242
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:249
 msgid "Bot · {0}"
 msgstr "机器人 · {0}"
 
@@ -6292,8 +6292,8 @@ msgstr "加拿大"
 #: src/features/settings/components/chat/usage-settings.tsx:573
 #: src/features/settings/components/chat/usage-settings.tsx:581
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx:421
-#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:120
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:130
+#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:115
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:136
 #: src/features/settings/components/personalization/memory-item.tsx:368
 #: src/features/settings/components/personalization/memory-settings.tsx:118
 #: src/features/settings/components/privacy/chat-import/data-import.tsx:381
@@ -6438,11 +6438,15 @@ msgstr "说明文字"
 msgid "Caption text"
 msgstr "说明文字"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:257
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:264
 msgid "Capture has stopped here: all {count} procedures are ones you edited. Archive or delete one so new ones can be saved."
 msgstr "此处已停止保存：全部 {count} 个流程都是你编辑过的。请归档或删除一个，以便保存新的流程。"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:449
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:470
+msgid "Capture has stopped: all {activeCount} of your procedures are ones you edited. Archive or delete one so new ones can be saved."
+msgstr "已停止保存：你的全部 {activeCount} 个流程都是你编辑过的。请归档或删除一个，以便保存新的流程。"
+
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:465
 msgid "Capture is off; your saved procedures stay."
 msgstr "保存已关闭；已保存的流程仍会保留。"
 
@@ -10578,7 +10582,7 @@ msgstr "辩论轮数"
 msgid "Debates for {0} rounds."
 msgstr "辩论 {0} 轮。"
 
-#: src/features/chat/thread/composer.tsx:205
+#: src/features/chat/thread/composer.tsx:221
 msgid "Debug an error or review my code..."
 msgstr "调试错误或审查我的代码..."
 
@@ -10871,8 +10875,8 @@ msgstr "委派的{0}工作在此模型上运行。"
 #: src/features/settings/components/chat/bots-settings.tsx:628
 #: src/features/settings/components/chat/system-prompt-preset-settings.tsx:335
 #: src/features/settings/components/chat/trigger-settings.tsx:1094
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:108
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:139
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:109
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:145
 #: src/features/skills/components/skill-list.tsx:311
 #: src/features/tasks/components/goal-list.tsx:51
 #: src/features/tasks/components/task-card.tsx:113
@@ -11134,7 +11138,7 @@ msgstr "删除此用例？"
 msgid "Delete this login?"
 msgstr "删除此登录信息？"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:126
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:132
 msgid "Delete this procedure?"
 msgstr "删除此流程？"
 
@@ -12089,7 +12093,7 @@ msgstr "草稿"
 msgid "Draft a cover letter for a software engineering position"
 msgstr "为软件工程师职位起草一封求职信"
 
-#: src/features/chat/thread/composer.tsx:203
+#: src/features/chat/thread/composer.tsx:219
 msgid "Draft an email, report, or essay..."
 msgstr "起草邮件、报告或文章..."
 
@@ -12541,7 +12545,7 @@ msgstr "编辑或删除设置中列出的记忆。“全部清除”会先要求
 msgid "Edit preset"
 msgstr "编辑预设"
 
-#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:80
+#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:75
 msgid "Edit procedure"
 msgstr "编辑流程"
 
@@ -13980,7 +13984,7 @@ msgstr "过期时间：{expiresAt}"
 msgid "Expiring soon"
 msgstr "即将过期"
 
-#: src/features/chat/thread/composer.tsx:206
+#: src/features/chat/thread/composer.tsx:222
 msgid "Explain a concept in simple terms..."
 msgstr "用简单的话解释一个概念..."
 
@@ -14025,7 +14029,7 @@ msgstr "导出捆绑包"
 msgid "Export cancelled"
 msgstr "导出已取消"
 
-#: src/features/chat/signed-out/signed-out-chat.tsx:285
+#: src/features/chat/signed-out/signed-out-chat.tsx:286
 msgid "Export chat"
 msgstr "导出聊天"
 
@@ -14233,7 +14237,7 @@ msgstr "应用预设失败"
 msgid "Failed to apply system prompt"
 msgstr "应用系统提示词失败"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:388
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:398
 msgid "Failed to archive procedure"
 msgstr "无法归档流程"
 
@@ -14259,7 +14263,7 @@ msgstr "附加文件失败"
 msgid "Failed to ban user"
 msgstr "封禁用户失败"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:389
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:399
 msgid "Failed to bring back procedure"
 msgstr "无法恢复流程"
 
@@ -14389,7 +14393,7 @@ msgstr "删除通行密钥失败"
 msgid "Failed to delete preset"
 msgstr "删除预设失败"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:390
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:400
 msgid "Failed to delete procedure"
 msgstr "无法删除流程"
 
@@ -14755,7 +14759,7 @@ msgstr "保存消息平台密钥失败"
 msgid "Failed to save preset"
 msgstr "保存预设失败"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:391
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:405
 msgid "Failed to save procedure"
 msgstr "无法保存流程"
 
@@ -14948,7 +14952,7 @@ msgstr "无法更新拉取请求设置"
 msgid "Failed to update reply tools"
 msgstr "无法更新回复工具"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:406
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:421
 #: src/features/settings/components/personalization/memory-settings.tsx:328
 #: src/features/settings/components/personalization/schedule-ideas-switch.tsx:41
 msgid "Failed to update setting"
@@ -16556,7 +16560,7 @@ msgstr "根据文本提示词生成图像并放大 4 倍"
 msgid "Generate an image of a cozy reading nook with warm lighting and plants."
 msgstr "生成一张温馨阅读角的图像，带有暖色灯光和绿植。"
 
-#: src/features/chat/thread/composer.tsx:208
+#: src/features/chat/thread/composer.tsx:224
 msgid "Generate an image or video..."
 msgstr "生成图像或视频..."
 
@@ -19301,7 +19305,7 @@ msgstr "迭代"
 msgid "Iterative video creation where live previews help refine results before committing to final generation"
 msgstr "借助实时预览在最终生成前优化结果的迭代式视频创作"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:116
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:122
 msgid "Its owner edited this procedure, so it can't be edited or deleted while you act as them."
 msgstr "此流程已由其所有者编辑，因此在你以其身份操作时无法编辑或删除。"
 
@@ -19837,7 +19841,7 @@ msgid "Last updated <0>{0}</0>"
 msgstr "最后更新于 <0>{0}</0>"
 
 #. placeholder {0}: i18n.date(new Date(procedure.lastUsedAt), { dateStyle: "medium" })
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:119
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:125
 msgid "Last used {0}"
 msgstr "上次使用 {0}"
 
@@ -20058,21 +20062,21 @@ msgstr "由共享聊天的机器人学习 · {learnedOn}"
 msgid "Learned in chat · {learnedOn}"
 msgstr "在聊天中学习 · {learnedOn}"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:419
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:456
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:435
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:477
 #: src/features/settings/lib/settings-keywords.ts:115
 msgid "Learned procedures"
 msgstr "已学习的流程"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:298
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:305
 msgid "Learned procedures could not be loaded."
 msgstr "无法加载已学习的流程。"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:400
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:415
 msgid "Learned procedures disabled"
 msgstr "已关闭已学习的流程"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:400
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:415
 msgid "Learned procedures enabled"
 msgstr "已开启已学习的流程"
 
@@ -20617,7 +20621,7 @@ msgstr "正在加载图像编辑器…"
 msgid "Loading images"
 msgstr "正在加载图片"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:291
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:298
 msgid "Loading learned procedures…"
 msgstr "正在加载已学习的流程…"
 
@@ -20933,7 +20937,7 @@ msgid "Log out"
 msgstr "退出登录"
 
 #: src/features/auth/components/auth/login-modal.tsx:46
-#: src/features/chat/signed-out/signed-out-chat.tsx:275
+#: src/features/chat/signed-out/signed-out-chat.tsx:276
 #: src/features/layout/components/app-sidebar.tsx:62
 #: src/features/layout/components/app-sidebar.tsx:75
 #: src/features/marketing/components/gateway-navbar.tsx:90
@@ -23129,7 +23133,7 @@ msgstr "Neore {0}"
 msgid "Neore agent"
 msgstr "Neore 智能体"
 
-#: src/features/chat/thread/composer.tsx:628
+#: src/features/chat/thread/composer.tsx:204
 msgid "Neore can make mistakes. Check important information."
 msgstr "Neore 可能会出错。请核实重要信息。"
 
@@ -23315,7 +23319,7 @@ msgstr "新聊天"
 #: ../../packages/chat-ui/src/threads/thread-item.tsx:46
 #: ../../packages/chat-ui/src/threads/thread-list.tsx:113
 #: src/features/chat/header/chat-header.tsx:52
-#: src/features/chat/signed-out/signed-out-chat.tsx:296
+#: src/features/chat/signed-out/signed-out-chat.tsx:297
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts:278
 #: src/features/chat/thread-list/rename-thread-dialog.tsx:159
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:167
@@ -23661,7 +23665,7 @@ msgstr "没有 API 密钥。创建一个开始使用吧。"
 msgid "No API permissions"
 msgstr "无 API 权限"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:485
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:506
 msgid "No archived procedures."
 msgstr "没有已归档的流程。"
 
@@ -23928,7 +23932,7 @@ msgstr "没有隐藏的实验室。"
 msgid "No languages found"
 msgstr "未找到语言"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:453
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:474
 msgid "No learned procedures yet."
 msgstr "还没有已学习的流程。"
 
@@ -24303,7 +24307,7 @@ msgstr "此分区中没有对话"
 msgid "No threads were active in that date range."
 msgstr "该日期范围内没有活跃的对话。"
 
-#: src/features/chat/signed-out/signed-out-chat.tsx:263
+#: src/features/chat/signed-out/signed-out-chat.tsx:264
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx:1112
 msgid "No threads yet"
 msgstr "还没有对话"
@@ -27045,7 +27049,7 @@ msgstr "计划"
 msgid "Plan"
 msgstr "计划"
 
-#: src/features/chat/thread/composer.tsx:202
+#: src/features/chat/thread/composer.tsx:218
 msgid "Plan a project or brainstorm ideas..."
 msgstr "规划项目或头脑风暴..."
 
@@ -27755,23 +27759,23 @@ msgstr "问题"
 msgid "Problems on {name}: {count}"
 msgstr "{name} 上的问题：{count}"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:388
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:398
 msgid "Procedure archived"
 msgstr "流程已归档"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:389
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:399
 msgid "Procedure brought back"
 msgstr "流程已恢复"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:390
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:400
 msgid "Procedure deleted"
 msgstr "流程已删除"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:391
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:404
 msgid "Procedure saved"
 msgstr "流程已保存"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:391
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:404
 msgid "Procedure saved and locked"
 msgstr "流程已保存并锁定"
 
@@ -27779,7 +27783,7 @@ msgstr "流程已保存并锁定"
 msgid "procedures"
 msgstr "流程"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:483
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:504
 msgid "Procedures you archived, or that were archived to make room. Bring one back to use it again."
 msgstr "你归档的流程，或为腾出空间而被归档的流程。恢复其中一个即可再次使用。"
 
@@ -27956,7 +27960,7 @@ msgid "Project"
 msgstr "项目"
 
 #. placeholder {0}: projectNames.get(scope.id) ?? t`A project`
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:244
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:251
 msgid "Project · {0}"
 msgstr "项目 · {0}"
 
@@ -29895,7 +29899,7 @@ msgstr "研究"
 msgid "Research a topic"
 msgstr "研究一个主题"
 
-#: src/features/chat/thread/composer.tsx:204
+#: src/features/chat/thread/composer.tsx:220
 msgid "Research a topic in depth..."
 msgstr "深入研究一个主题..."
 
@@ -30831,7 +30835,7 @@ msgstr "沙特阿拉伯"
 #: src/features/settings/components/chat/bot-skills-dialog.tsx:332
 #: src/features/settings/components/chat/custom-providers-settings.tsx:633
 #: src/features/settings/components/chat/native-providers-settings.tsx:708
-#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:123
+#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:118
 #: src/features/settings/components/personalization/memory-item.tsx:372
 #: src/features/slides/components/slide-editor-dialog.tsx:118
 #: src/features/workflow/components/canvas/workflow-controls.tsx:401
@@ -30894,7 +30898,7 @@ msgstr "保存失败"
 msgid "Save Image"
 msgstr "保存图像"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:440
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:456
 msgid "Save learned procedures"
 msgstr "保存已学习的流程"
 
@@ -30987,7 +30991,7 @@ msgstr "已保存的记忆"
 msgid "Saved on {hostLabel}."
 msgstr "已在 {hostLabel} 上保存。"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:445
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:461
 msgid "Saved procedures"
 msgstr "已保存的流程"
 
@@ -30996,7 +31000,7 @@ msgstr "已保存的流程"
 msgid "Saved to \"{0}\""
 msgstr "已保存到“{0}”"
 
-#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:84
+#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:79
 msgid "Saving locks this procedure: the assistant won't rewrite it, and it is never archived to make room."
 msgstr "保存会锁定此流程：助手不会改写它，也不会为腾出空间而将其归档。"
 
@@ -31029,7 +31033,7 @@ msgstr "正在保存..."
 #: src/features/develop/components/pull-request-edit-action.tsx:174
 #: src/features/settings/components/chat/bot-skills-dialog.tsx:332
 #: src/features/settings/components/chat/bot-skills-dialog.tsx:335
-#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:123
+#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:118
 #: src/features/skills/components/skill-builder-dialog.tsx:182
 #: src/features/skills/components/skill-form-dialog.tsx:515
 msgid "Saving…"
@@ -32621,7 +32625,7 @@ msgstr "请登录账号以撰写指南。"
 msgid "Sign in to fork this workflow"
 msgstr "登录以复刻此工作流"
 
-#: src/features/chat/signed-out/signed-out-chat.tsx:264
+#: src/features/chat/signed-out/signed-out-chat.tsx:265
 msgid "Sign in to see your chats."
 msgstr "登录以查看你的对话。"
 
@@ -33957,7 +33961,7 @@ msgid "steps"
 msgstr "步骤"
 
 #: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:35
-#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:108
+#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:103
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx:174
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx:178
 msgid "Steps"
@@ -34620,7 +34624,7 @@ msgstr "总结我今天的笔记"
 msgid "Summarise my notes in three bullets."
 msgstr "用三个要点总结我的笔记。"
 
-#: src/features/chat/thread/composer.tsx:201
+#: src/features/chat/thread/composer.tsx:217
 msgid "Summarize a document or URL..."
 msgstr "总结一篇文档或一个 URL..."
 
@@ -35256,7 +35260,7 @@ msgid "Temporary chat"
 msgstr "临时聊天"
 
 #: src/features/chat/header/temporary-chat-dropdown.tsx:293
-#: src/features/chat/signed-out/signed-out-chat.tsx:290
+#: src/features/chat/signed-out/signed-out-chat.tsx:291
 msgid "Temporary Chat"
 msgstr "临时聊天"
 
@@ -35824,7 +35828,7 @@ msgstr "助手正在请求一个密钥"
 msgid "The assistant needs a secret"
 msgstr "助手需要一个密钥"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:418
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:434
 msgid "The assistant saves steps it worked out, using only what you typed, and suggests them in later chats. You can view, edit, archive or delete each one."
 msgstr "助手只根据你输入的内容，保存自己摸索出的步骤，并在以后的对话中建议使用。你可以查看、编辑、归档或删除每一个。"
 
@@ -37338,7 +37342,7 @@ msgstr "此模型无法为你运行，因此该角色不会提供给助手。请
 msgid "This model has no reasoning effort"
 msgstr "此模型没有推理强度"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:435
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:451
 msgid "This needs memory, which is off."
 msgstr "这需要记忆功能，但它目前已关闭。"
 
@@ -37850,7 +37854,7 @@ msgstr "时区已更新"
 #: src/features/chat/thread-list/rename-thread-dialog.tsx:148
 #: src/features/develop/components/pull-request-edit-action.tsx:124
 #: src/features/projects/components/project-form-dialog.tsx:254
-#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:89
+#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:84
 #: src/features/slides/components/slide-editor-dialog.tsx:90
 #: src/features/tasks/components/goal-form-dialog.tsx:88
 #: src/features/tasks/components/task-form-dialog.tsx:221
@@ -38309,7 +38313,7 @@ msgstr "转换后的图像"
 msgid "Translate"
 msgstr "翻译"
 
-#: src/features/chat/thread/composer.tsx:207
+#: src/features/chat/thread/composer.tsx:223
 msgid "Translate text to another language..."
 msgstr "将文本翻译成其他语言..."
 
@@ -38492,7 +38496,7 @@ msgstr "尝试调整搜索词。"
 #: src/features/projects/components/project-repositories.tsx:291
 #: src/features/projects/components/repo-rule-file-import.tsx:183
 #: src/features/settings/components/chat/default-models-settings.tsx:467
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:300
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:307
 #: src/features/settings/components/personalization/memory-file-import.tsx:512
 #: src/features/settings/components/personalization/memory-settings.tsx:237
 #: src/features/settings/components/personalization/memory-settings.tsx:283
@@ -41035,12 +41039,12 @@ msgstr "何时委派"
 msgid "When to read it"
 msgstr "何时读取"
 
-#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:98
+#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:93
 msgid "When to use"
 msgstr "何时使用"
 
 #. placeholder {0}: procedure.whenToUse
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:113
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:119
 msgid "When to use: {0}"
 msgstr "何时使用：{0}"
 
@@ -41297,7 +41301,7 @@ msgstr "在聊天旁撰写长篇内容"
 msgid "Write long-form content in a side-by-side canvas editor. Go from chat to finished document without switching tools."
 msgstr "在并排的画布编辑器中撰写长篇内容。从聊天到成稿，无需切换工具。"
 
-#: src/features/chat/thread/composer.tsx:200
+#: src/features/chat/thread/composer.tsx:216
 msgid "Write some code for me..."
 msgstr "帮我写点代码..."
 
@@ -41471,7 +41475,7 @@ msgstr "你即将从文件库中删除“{fileName}”。此操作无法撤销�
 msgid "You are about to impersonate {userName}. You will see the application as they do and can perform actions on their behalf."
 msgstr "你即将模拟登录 {userName}。你将看到对方看到的应用界面，并可以代表对方执行操作。"
 
-#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:83
+#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:78
 msgid "You are acting as this account, so saving changes the text without locking it: the assistant may still rewrite it or archive it to make room."
 msgstr "你正在以此账号的身份操作，因此保存只会修改文本而不会锁定流程：助手仍可能改写它，或为腾出空间而将其归档。"
 
@@ -42017,7 +42021,7 @@ msgstr "所选期间内，组织所有成员汇总的项目用量"
 msgid "Your overview could not be loaded."
 msgstr "无法加载你的概览。"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:239
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:246
 msgid "Your own"
 msgstr "你自己的"
 

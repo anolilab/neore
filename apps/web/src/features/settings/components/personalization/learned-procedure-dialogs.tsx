@@ -52,25 +52,20 @@ interface EditDialogProps {
 }
 
 /** The form, mounted afresh each time the dialog opens, so a cancelled edit never leaks into the next one. */
-const EditForm: FC<Omit<EditDialogProps, "open">> = ({ onOpenChange, onSave, procedure }) => {
+const EditForm: FC<Omit<EditDialogProps, "open"> & { saving: boolean }> = ({ onOpenChange, onSave, procedure, saving }) => {
     const { t } = useLingui();
     // An admin acting as the owner changes the text without locking it (`updateLearnedSkill`), so the sentence differs. Unknown counts as
     // acting, so the lock is never promised on a first render.
     const impersonating = useImpersonating();
     const ids = { steps: useId(), title: useId(), whenToUse: useId() };
     const [draft, setDraft] = useState({ steps: procedure.steps, title: procedure.title, whenToUse: procedure.whenToUse });
-    const [saving, setSaving] = useState(false);
     const trimmed = { steps: draft.steps.trim(), title: draft.title.trim(), whenToUse: draft.whenToUse.trim() };
     const complete = trimmed.steps !== "" && trimmed.title !== "" && trimmed.whenToUse !== "";
     const changed = trimmed.steps !== procedure.steps || trimmed.title !== procedure.title || trimmed.whenToUse !== procedure.whenToUse;
 
     const save = async () => {
-        setSaving(true);
-
         if (await onSave(trimmed)) {
             onOpenChange(false);
-        } else {
-            setSaving(false);
         }
     };
 
@@ -127,8 +122,31 @@ const EditForm: FC<Omit<EditDialogProps, "open">> = ({ onOpenChange, onSave, pro
     );
 };
 
-export const EditProcedureDialog: FC<EditDialogProps> = ({ onOpenChange, open, onSave, procedure }) => (
-    <Dialog onOpenChange={onOpenChange} open={open}>
-        <DialogPopup>{open && <EditForm onOpenChange={onOpenChange} onSave={onSave} procedure={procedure} />}</DialogPopup>
-    </Dialog>
-);
+export const EditProcedureDialog: FC<EditDialogProps> = ({ onOpenChange, open, onSave, procedure }) => {
+    const [saving, setSaving] = useState(false);
+
+    const save: EditDialogProps["onSave"] = async (fields) => {
+        setSaving(true);
+
+        try {
+            return await onSave(fields);
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    // While a save runs nothing dismisses the dialog (its close button, Escape, the backdrop): the request can still lock the
+    // procedure, and a refused one keeps its draft open to fix.
+    return (
+        <Dialog
+            onOpenChange={(next) => {
+                if (next || !saving) {
+                    onOpenChange(next);
+                }
+            }}
+            open={open}
+        >
+            <DialogPopup>{open && <EditForm onOpenChange={onOpenChange} onSave={save} procedure={procedure} saving={saving} />}</DialogPopup>
+        </Dialog>
+    );
+};

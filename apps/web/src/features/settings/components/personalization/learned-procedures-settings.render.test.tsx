@@ -158,6 +158,7 @@ const renderCard = () => {
 const SAVING_LOCKS = /Saving locks this procedure/;
 const NOT_LOCKED = /saving changes the text without locking it/;
 const STOPPED = /Capture has stopped here: all 20 procedures/;
+const ACCOUNT_STOPPED = /Capture has stopped: all 200 of your procedures/;
 const NEEDS_MEMORY = /This needs memory, which is off/;
 const OWNER_EDITED = /Its owner edited this procedure/;
 
@@ -312,6 +313,53 @@ describe("LearnedProceduresSettings", () => {
         expect(screen.getAllByRole("status")).toHaveLength(1);
     });
 
+    it("warns that capture stopped across the account when every procedure is locked and the account is at its cap, though no scope is", async () => {
+        // 200 locked procedures over 20 bots, 10 each: no scope is full, the account is.
+        harness.active = Array.from({ length: 200 }, (_, index) =>
+            procedure(`p-${String(index)}`, { botId: `bot-${String(index % 20)}` as never, lockedAt: NOW }),
+        );
+        renderCard();
+
+        await screen.findByText("Procedure p-0");
+
+        const notices = screen.getAllByRole("status");
+
+        expect(notices).toHaveLength(1);
+        expect(notices[0]?.textContent).toMatch(ACCOUNT_STOPPED);
+    }, 30_000);
+
+    it("keeps the edit dialog open while a save runs, and keeps the draft when the save is refused", async () => {
+        harness.active = [procedure("a")];
+        harness.failWith = new Error("That procedure changed meanwhile");
+        let release: () => void = () => {};
+
+        // The project's TypeScript lib has no `Promise.withResolvers` yet.
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        harness.gate = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        renderCard();
+
+        fireEvent.click(within(await rowOf("Procedure a")).getByRole("button", { name: "Edit" }));
+
+        const dialog = await screen.findByRole("dialog");
+
+        fireEvent.change(within(dialog).getByLabelText("Title"), { target: { value: "Renamed" } });
+        fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+        await waitFor(() => expect(harness.calls).toHaveLength(1));
+
+        fireEvent.keyDown(within(dialog).getByLabelText("Title"), { key: "Escape" });
+        release();
+        await waitFor(() => expect(toast.error).toHaveBeenCalledWith("That procedure changed meanwhile"));
+
+        expect(screen.getByRole("dialog")).toBe(dialog);
+        expect((within(dialog).getByLabelText("Title") as HTMLInputElement).value).toBe("Renamed");
+
+        // Once the save has answered, Escape closes it again.
+        fireEvent.keyDown(within(dialog).getByLabelText("Title"), { key: "Escape" });
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    });
+
     it("is disabled with memory off and says capture is off while rows stay", async () => {
         harness.settings = { learnedSkillsEnabled: false, memoryEnabled: false };
         harness.active = [procedure("a")];
@@ -409,6 +457,16 @@ describe("LearnedProceduresSettings", () => {
             await waitFor(() => expect(screen.queryByText("Procedure a")).toBeNull());
 
             expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Saved procedures" }));
+        });
+
+        it("moves on to the first row of the next group when the last row of a group leaves", async () => {
+            harness.active = [procedure("own"), procedure("helper", { botId: "bot-1" as never })];
+            renderCard();
+
+            fireEvent.click(archiveButton(await rowOf("Procedure own")));
+            await waitFor(() => expect(screen.queryByText("Procedure own")).toBeNull());
+
+            expect(document.activeElement).toBe(archiveButton(await rowOf("Procedure helper")));
         });
 
         it("moves to the next row's Delete button after a confirmed delete", async () => {
