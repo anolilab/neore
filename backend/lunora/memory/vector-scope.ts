@@ -61,21 +61,29 @@ const VECTOR_TABLE = "embeddings_1024";
 type ScopeDb = Pick<MutationCtx, "db">["db"];
 
 /**
+ * The key a memory's vector row should carry, or `null` when the walk leaves it as it is: the memory names no key (both a bot
+ * and a project), the row is gone, is not a memory vector of the memory's owner (fail closed), or already carries the key.
+ */
+export const scopeKeyToSet = (memory: Pick<Doc<"memories">, "botId" | "projectId" | "userId">, row: Doc<"embeddings_1024"> | null): string | null => {
+    const key = memoryScopeKey(rowScope(memory));
+
+    return key === null || row === null || row.table !== "memories" || row.userId !== memory.userId || row.memory_scope === key ? null : key;
+};
+
+/** Reads a memory's vector row from the table memory vectors live in. An id of another table reads as no row. */
+export const readMemoryVectorRow = async (db: Pick<ScopeDb, "get">, vectorId: string) => await db.get(VECTOR_TABLE, vectorId as Id<"embeddings_1024">);
+
+/**
  * Sets the memory's scope key on its vector row. Does nothing for a vector row that is gone, is not a memory vector of the
  * memory's owner (fail closed), or already carries the key. Whether it patched.
  */
 export const alignVectorScope = async (db: ScopeDb, memory: Pick<Doc<"memories">, "botId" | "projectId" | "userId">, vectorId: string): Promise<boolean> => {
-    const key = memoryScopeKey(rowScope(memory));
+    // A read that throws is a real fault: it fails the step, which rolls back and resumes from its saved place, so the walk
+    // never marks done past a row it could not read.
+    const row = await readMemoryVectorRow(db, vectorId);
+    const key = scopeKeyToSet(memory, row);
 
-    if (key === null) {
-        return false;
-    }
-
-    // An id of another table reads as no row (`db.get` looks in the named table only). A read that throws is a real fault: it
-    // fails the step, which rolls back and resumes from its saved place, so the walk never marks done past a row it could not read.
-    const row = await db.get(VECTOR_TABLE, vectorId as Id<"embeddings_1024">);
-
-    if (row === null || row.table !== "memories" || row.userId !== memory.userId || row.memory_scope === key) {
+    if (key === null || row === null) {
         return false;
     }
 

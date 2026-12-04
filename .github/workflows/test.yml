@@ -312,14 +312,18 @@ jobs:
               shell: "bash"
               run: "bash .github/scripts/apt-retry.sh pnpm --filter @neore/web exec playwright install-deps chromium"
 
-            # Vite's dependency optimizer cache, per job: each mode and shard restores and saves its own, so a
-            # run skips most of the dependency setup it spent its time on.
+            # Vite's dependency optimizer cache, shared by every leg. The legs' Vitest projects differ only in their
+            # `define` (VITE_STORYBOOK_MODE) and browser settings (viewport, reduced motion). Vite's optimizer applies
+            # only `process.env.NODE_ENV` to dependencies and leaves `define` out of its cache hash, so the pre-bundled
+            # output is the same for every leg. One entry per ref replaces five identical ~48 MB ones (the repository's
+            # Actions cache is capped at 10 GB, and per-leg entries pushed it over). Legs that finish together race to
+            # save the same key; the first save wins and the others only log a warning.
             - name: "Cache the Storybook optimizer"
               uses: "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9" # v6.1.0
               with:
                   path: "apps/web/node_modules/.cache/storybook"
-                  key: "storybook-optimizer-${{ runner.os }}-${{ matrix.mode }}-${{ matrix.shard }}-${{ hashFiles('pnpm-lock.yaml') }}"
-                  restore-keys: "storybook-optimizer-${{ runner.os }}-${{ matrix.mode }}-${{ matrix.shard }}-"
+                  key: "storybook-optimizer-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}"
+                  restore-keys: "storybook-optimizer-${{ runner.os }}-"
 
             # Every story of the web app, packages/ui and packages/chat-ui, in one mode of
             # `apps/web/vitest.storybook.config.ts` (light, dark + violet, phone, right-to-left).
@@ -850,10 +854,6 @@ jobs:
             # else builds that package on this job.
             - name: "Build the shared capability rules"
               run: "pnpm --filter @neore/ai run build"
-            - name: "Generate the Lunora backend code"
-              env:
-                  NODE_OPTIONS: "--max-old-space-size=4096"
-              run: "pnpm --filter @neore/backend run codegen"
 
             - name: "Bundle the main process and preloads"
               run: "pnpm --filter @neore/desktop run build"
@@ -907,10 +907,6 @@ jobs:
             # else builds that package on this job.
             - name: "Build the shared capability rules"
               run: "pnpm --filter @neore/ai run build"
-            - name: "Generate the Lunora backend code"
-              env:
-                  NODE_OPTIONS: "--max-old-space-size=4096"
-              run: "pnpm --filter @neore/backend run codegen"
 
             - name: "Bundle the main process and preloads"
               run: "pnpm --filter @neore/desktop run build"
@@ -967,10 +963,6 @@ jobs:
             # else builds that package on this job.
             - name: "Build the shared capability rules"
               run: "pnpm --filter @neore/ai run build"
-            - name: "Generate the Lunora backend code"
-              env:
-                  NODE_OPTIONS: "--max-old-space-size=4096"
-              run: "pnpm --filter @neore/backend run codegen"
 
             - name: "Bundle the main process and preloads"
               run: "pnpm --filter @neore/desktop run build"
