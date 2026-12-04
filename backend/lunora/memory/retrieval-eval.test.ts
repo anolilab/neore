@@ -703,19 +703,25 @@ describe("memory retrieval eval", { timeout: 20_000 }, () => {
 
     // The floors allow a little slack; this holds each question of the six personas to exactly what it injected before the
     // project rows were added, with and without a vector search.
-    // Filtered and unfiltered alike, so the equality holds on a shard whose keys have not settled too.
-    it("injects, for every question of the first six personas, the same rows in the same order as without the projects' rows", () => {
-        const changed = fixture.queries
+    // Filtered and unfiltered alike, so the equality holds on a shard whose keys have not settled too: one test per path, each
+    // within the suite's time limit.
+    const unchanged = (same: (query: FixtureQuery) => boolean): string[] =>
+        fixture.queries
             .filter((query) => query.persona !== "p7")
-            .filter(
-                (query) =>
-                    JSON.stringify(ranked.get(query.id)!.ids) !== JSON.stringify(run(query, true, true, true, "absent").ids) ||
-                    JSON.stringify(run(query, true, true, true, "scoped", false).ids) !== JSON.stringify(run(query, true, true, true, "absent", false).ids) ||
-                    JSON.stringify(run(query, false).ids) !== JSON.stringify(run(query, false, true, true, "absent").ids),
-            )
+            .filter((query) => !same(query))
             .map((query) => query.id);
+    const sameIds = (a: { ids: string[] }, b: { ids: string[] }): boolean => JSON.stringify(a.ids) === JSON.stringify(b.ids);
 
-        expect(changed).toEqual([]);
+    it("injects, for every question of the first six personas, the same rows in the same order as without the projects' rows (filtered)", () => {
+        expect(unchanged((query) => sameIds(ranked.get(query.id)!, run(query, true, true, true, "absent")))).toEqual([]);
+    });
+
+    it("injects, for every question of the first six personas, the same rows in the same order as without the projects' rows (unfiltered)", () => {
+        expect(unchanged((query) => sameIds(run(query, true, true, true, "scoped", false), run(query, true, true, true, "absent", false)))).toEqual([]);
+    });
+
+    it("injects, for every question of the first six personas, the same rows in the same order as without the projects' rows (no vector search)", () => {
+        expect(unchanged((query) => sameIds(run(query, false), run(query, false, true, true, "absent")))).toEqual([]);
     });
 
     it("would inject a project's rows if scope were ignored: the control that gives the test above its teeth", () => {
