@@ -51,12 +51,16 @@ vi.mock("@/features/auth/hooks/use-user-settings", () => {
     return {
         useUpdateUserSettings: () => {
             return {
-                updateLatest: async (build: () => unknown) => {
-                    harness.updates.push(build());
+                updateExact: async (patch: unknown) => {
+                    harness.updates.push(patch);
 
                     if (harness.refuseEnable) {
                         throw harness.refuseEnable;
                     }
+                },
+                // A patch rebuilt from the cache at its turn: recorded apart, so a switch that sends one is caught.
+                updateLatest: async (build: () => unknown) => {
+                    harness.updates.push({ rebuiltFromCache: build() });
                 },
             };
         },
@@ -372,7 +376,7 @@ describe("LearnedProceduresSettings", () => {
         expect(screen.getByText(NEEDS_MEMORY)).toBeTruthy();
     });
 
-    it("turns capture on, and shows the server's message when that is refused", async () => {
+    it("turns capture on with exactly the value the switch shows, and shows the server's message when that is refused", async () => {
         harness.settings = { learnedSkillsEnabled: false, memoryEnabled: true };
         harness.refuseEnable = new Error("Learned procedures cannot be turned on from an impersonated or grant session");
         renderCard();

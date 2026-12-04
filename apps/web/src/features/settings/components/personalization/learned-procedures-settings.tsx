@@ -407,10 +407,10 @@ const LearnedProceduresSettings: FC = () => {
     };
 
     const toggle = (checked: boolean) => {
+        // A switch sends exactly the value it shows (`updateExact`): rebuilt from the cache at its turn, a quick on then off would
+        // send two `false` writes, report an enable that never happened, and skip the server's refusal of one.
         updateSettings
-            .updateLatest(() => {
-                return { learnedSkillsEnabled: checked };
-            })
+            .updateExact({ learnedSkillsEnabled: checked })
             .then(() => {
                 toast.success(checked ? t`Learned procedures enabled` : t`Learned procedures disabled`);
 
