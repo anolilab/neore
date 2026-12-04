@@ -12,6 +12,7 @@ import type { AcpView, ImportSummary, NativeSessionView, PermissionView, Session
 import { HooksPanelModel } from "./hooks-panel";
 import { canImportSessions } from "./import-control";
 import { approveAllIds, barSignature, groupBySession } from "./permission-bar";
+import { PromptDrafts } from "./prompt-drafts";
 import { PromptSubmit } from "./prompt-submit";
 import { RefusedPrompts } from "./refused-prompts";
 
@@ -79,17 +80,17 @@ const field = (id: string): string => $<HTMLInputElement | HTMLTextAreaElement>(
 
 /** The prompt form's text box, shared by the form's submit and by the refused prompts that are put back into it. */
 const promptBox = {
-    clear: (): void => {
-        $<HTMLTextAreaElement>("acp-prompt").value = "";
-    },
     read: (): string => field("acp-prompt"),
     write: (text: string): void => {
         $<HTMLTextAreaElement>("acp-prompt").value = text;
     },
 };
 
-/** A typed prompt that was queued and then refused is shown in the error line and put back in the box (`RefusedPrompts`). */
-const refusedPrompts = new RefusedPrompts(promptBox, showError);
+/** Each session keeps its own draft in the one box: switching sessions never carries text from one into another (`PromptDrafts`). */
+const promptDrafts = new PromptDrafts(promptBox);
+
+/** A typed prompt that was queued and then refused is shown in the error line and put back in its own session's draft (`RefusedPrompts`). */
+const refusedPrompts = new RefusedPrompts(promptDrafts, showError);
 
 const guarded = async (action: () => Promise<void>): Promise<void> => {
     clearError();
@@ -929,6 +930,7 @@ const portsRead = { busy: false, latest: 0, quiet: 0, shown: undefined as string
  */
 const selectSession = (id: string | undefined): void => {
     state.selected = id;
+    promptDrafts.select(id);
     refusedPrompts.select(id);
     portsRead.latest += 1;
     portsRead.quiet = 0;
@@ -1262,9 +1264,14 @@ export const initAcp = async (): Promise<void> => {
     });
 
     const promptSubmit = new PromptSubmit(
-        promptBox,
-        async (prompt) => {
-            await globalThis.neoreDevice.acpSend(selectedId(), prompt);
+        promptDrafts,
+        async (sessionId, prompt) => {
+            if (sessionId === undefined) {
+                throw new Error("open a session first");
+            }
+
+            await globalThis.neoreDevice.acpSend(sessionId, prompt);
+            refusedPrompts.sent(sessionId);
         },
     );
 
