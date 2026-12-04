@@ -804,8 +804,8 @@ describe("switching split panes", () => {
     beforeEach(() => {
         let layout = initialSplitLayout();
 
-        layout = splitLayoutReducer(layout, { threadId: "thread-a", type: "open" });
-        layout = splitLayoutReducer(layout, { threadId: "thread-b", type: "open" });
+        layout = splitLayoutReducer(layout, { threadId: "thread-a", type: "openBeside" });
+        layout = splitLayoutReducer(layout, { threadId: "thread-b", type: "openBeside" });
         layout = splitLayoutReducer(layout, { index: 0, type: "focus" });
         useSplitLayoutStore.setState({ layout });
         setSplitViewMounted(true);
