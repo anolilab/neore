@@ -31,15 +31,16 @@ const DocumentPinToggle: FC<DocumentPinToggleProps> = ({ documentId, threadId })
 
     const { data: pinId } = useQuery(crpc.chat.pins.functions.getDocumentPin.queryOptions(lookup));
 
-    // The promise keeps the button disabled until the lookup is read again, so a click cannot act on the pin it just changed.
-    const refreshPin = async () => {
-        await queryClient.invalidateQueries({ queryKey: crpc.chat.pins.functions.getDocumentPin.queryKey(lookup) });
+    // The mutation's own answer goes into the lookup, so the button never acts on the pin it just changed. A refetch would not do:
+    // the live query answers it from the subscription's cached value, which is the old one until the server's push arrives.
+    const writePin = (pin: string | null) => {
+        queryClient.setQueryData(crpc.chat.pins.functions.getDocumentPin.queryKey(lookup), pin);
     };
 
     const { mutate: createDocumentPin, isPending: isCreating } = useMutation(
-        crpc.chat.pins.functions.createDocumentPin.mutationOptions({ onSuccess: refreshPin }),
+        crpc.chat.pins.functions.createDocumentPin.mutationOptions({ onSuccess: (createdPinId) => writePin(createdPinId) }),
     );
-    const { mutate: deletePin, isPending: isDeleting } = useMutation(crpc.chat.pins.functions.deletePin.mutationOptions({ onSuccess: refreshPin }));
+    const { mutate: deletePin, isPending: isDeleting } = useMutation(crpc.chat.pins.functions.deletePin.mutationOptions({ onSuccess: () => writePin(null) }));
 
     const isPinned = typeof pinId === "string";
 

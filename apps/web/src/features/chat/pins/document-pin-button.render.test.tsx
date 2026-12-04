@@ -7,14 +7,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import DocumentPinButton from "./document-pin-button";
 
-type MutationOptions = { name: string; onSuccess?: () => Promise<void> };
+type MutationOptions = { name: string; onSuccess?: (result?: string) => void };
 
 const state = vi.hoisted(() => {
     return {
         create: vi.fn(),
-        invalidate: vi.fn(),
+        setQueryData: vi.fn(),
         isPending: false,
-        mutations: {} as Record<string, { onSuccess?: () => Promise<void> } | undefined>,
+        mutations: {} as Record<string, { onSuccess?: (result?: string) => void } | undefined>,
         pinId: null as string | null | undefined,
         remove: vi.fn(),
     };
@@ -43,7 +43,7 @@ vi.mock("@tanstack/react-query", () => {
             return { data: state.pinId };
         },
         useQueryClient: () => {
-            return { invalidateQueries: state.invalidate };
+            return { setQueryData: state.setQueryData };
         },
     };
 });
@@ -56,12 +56,12 @@ vi.mock("@/lib/lunora/crpc", () => {
                     pins: {
                         functions: {
                             createDocumentPin: {
-                                mutationOptions: (options: { onSuccess?: () => Promise<void> }) => {
+                                mutationOptions: (options: { onSuccess?: (result?: string) => void }) => {
                                     return { ...options, name: "createDocumentPin" };
                                 },
                             },
                             deletePin: {
-                                mutationOptions: (options: { onSuccess?: () => Promise<void> }) => {
+                                mutationOptions: (options: { onSuccess?: (result?: string) => void }) => {
                                     return { ...options, name: "deletePin" };
                                 },
                             },
@@ -116,7 +116,7 @@ const renderButton = (props: Partial<{ documentKind: string; isStreaming: boolea
 
 beforeEach(() => {
     state.create.mockClear();
-    state.invalidate.mockClear();
+    state.setQueryData.mockClear();
     state.remove.mockClear();
     state.isPending = false;
     state.mutations = {};
@@ -195,23 +195,31 @@ describe("DocumentPinButton", () => {
         expect(screen.getByRole("button", { name: PIN_LABEL }).hasAttribute("disabled")).toBe(true);
     });
 
-    it.each(["createDocumentPin", "deletePin"])("reads the document's pin again after %s succeeds", async (name) => {
+    it("puts the created pin into the lookup, so the button reads it at once", () => {
         renderButton();
 
-        await state.mutations[name]?.onSuccess?.();
+        state.mutations.createDocumentPin?.onSuccess?.("p-9");
 
-        expect(state.invalidate).toHaveBeenCalledWith({ queryKey: ["getDocumentPin", { documentId: "d-1", threadId: "t-1" }] });
+        expect(state.setQueryData).toHaveBeenCalledWith(["getDocumentPin", { documentId: "d-1", threadId: "t-1" }], "p-9");
     });
 
-    it.each(["createDocumentPin", "deletePin"])("reads the pin of the document %s changed, not the one the canvas moved to meanwhile", async (name) => {
+    it("clears the pin from the lookup once it is deleted", () => {
+        renderButton();
+
+        state.mutations.deletePin?.onSuccess?.();
+
+        expect(state.setQueryData).toHaveBeenCalledWith(["getDocumentPin", { documentId: "d-1", threadId: "t-1" }], null);
+    });
+
+    it.each(["createDocumentPin", "deletePin"])("writes the pin of the document %s changed, not the one the canvas moved to meanwhile", (name) => {
         const { rerender } = renderButton();
         const onSuccess = state.mutations[name]?.onSuccess;
 
         rerender(<DocumentPinButton documentId="d-2" documentKind="design" isStreaming={false} threadId="t-1" />);
-        await onSuccess?.();
+        onSuccess?.("p-9");
 
-        expect(state.invalidate).toHaveBeenCalledTimes(1);
-        expect(state.invalidate).toHaveBeenCalledWith({ queryKey: ["getDocumentPin", { documentId: "d-1", threadId: "t-1" }] });
+        expect(state.setQueryData).toHaveBeenCalledTimes(1);
+        expect(state.setQueryData.mock.calls[0]?.[0]).toEqual(["getDocumentPin", { documentId: "d-1", threadId: "t-1" }]);
     });
 
     it("shows a pinned document in the active style, and an unpinned one in the plain style", () => {
