@@ -40,6 +40,7 @@ const state = vi.hoisted(() => {
         settings: { newChatsTemporary: false } as { newChatsTemporary: boolean } | undefined,
         userId: "me" as string | undefined,
         isAnonymous: false,
+        sessionUnknown: false,
         navigate: vi.fn(),
         project: { _id: "p1", userId: "me" } as { _id: string; userId?: string } | null,
         repos: [] as object[],
@@ -126,7 +127,7 @@ vi.mock("@/features/auth/hooks/use-auth-session", () => {
 vi.mock("@/features/auth/hooks/use-is-anonymous", () => {
     return {
         default: () => {
-            return { isAnonymous: state.isAnonymous };
+            return { isAnonymous: state.isAnonymous, user: state.sessionUnknown ? undefined : { isAnonymous: state.isAnonymous } };
         },
     };
 });
@@ -189,6 +190,7 @@ beforeEach(() => {
     vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
     state.devices = [mac];
     state.isAnonymous = false;
+    state.sessionUnknown = false;
     state.navigate.mockReset();
     state.settings = { newChatsTemporary: false };
     state.settingsError = false;
@@ -228,6 +230,14 @@ describe("new chat context row", () => {
 
     it("leaves the account-only chips out for an anonymous visitor", () => {
         state.isAnonymous = true;
+        render(<ComposerContext busy={false} textMode />);
+
+        expect(screen.queryByRole("button", { name: "Add to task" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Where it runs: Cloud" })).toBeNull();
+    });
+
+    it("leaves the account-only chips out while the session is unknown", () => {
+        state.sessionUnknown = true;
         render(<ComposerContext busy={false} textMode />);
 
         expect(screen.queryByRole("button", { name: "Add to task" })).toBeNull();

@@ -28,11 +28,12 @@ const ComposerRunsOn = lazy(() => import("./composer-runs-on"));
  */
 const NewChatContext: FC = () => {
     const { t } = useLingui();
-    const { isAnonymous } = useIsAnonymous();
+    const { user } = useIsAnonymous();
     const { data: userSettings, isError: settingsFailed } = useUserSettings();
     const pendingSettings = useModelStore(selectPendingSettings);
 
-    if (isAnonymous) {
+    // Both chips need an account: until the session names a signed-in user (still loading, or its read failed), only the hint shows.
+    if (user === undefined || user.isAnonymous === true) {
         return <ComposerProjectHint />;
     }
 
