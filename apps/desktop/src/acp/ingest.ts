@@ -29,7 +29,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import type { ChildEvent } from "./children";
-import type { AgentUsage, ForkHold, ForkHoldReserved, HostEvent, HostSessionInfo, PermissionOutcomeKind, PermissionRequestEvent, PostResult, SessionObserver, SessionStatePatch, ToolReport, TurnSummary } from "./host-events";
+import type { AgentUsage, ForkHold, ForkHoldReserved, ForkRenewal, HostEvent, HostSessionInfo, PermissionOutcomeKind, PermissionRequestEvent, PostResult, SessionObserver, SessionStatePatch, ToolReport, TurnSummary } from "./host-events";
 import { capExit, capPermissionRequest, capPrompt, capRequestId, capSessionInfo, childHostEvents, endReasonOf } from "./host-events";
 import type { ImportIo } from "./import-post";
 import type { MediaOptions } from "./media";
@@ -314,7 +314,11 @@ export class HostPoster implements SessionObserver {
                 const { reservationId } = body;
 
                 return typeof reservationId === "string" && reservationId !== ""
-                    ? { hold: "clear", release: async () => await this.forkRelease(sessionId, deviceId, reservationId) }
+                    ? {
+                          hold: "clear",
+                          release: async () => await this.forkRelease(sessionId, deviceId, reservationId),
+                          renew: async () => await this.forkRenew(sessionId, deviceId, reservationId),
+                      }
                     : "clear";
             }
         } catch {
@@ -642,21 +646,53 @@ export class HostPoster implements SessionObserver {
      */
     private async forkRelease(sessionId: string, deviceId: string, reservationId: string): Promise<void> {
         try {
-            const payload = JSON.stringify({ check: "fork_release", deviceId, issuedAt: this.now(), kind: "turn", reservationId, sessionId, v: 1 });
-
-            const response = await (this.options.fetch ?? fetch)(new URL("fork-hold", this.options.endpoint), {
-                body: JSON.stringify({ payload, signature: this.options.sign(payload) }),
-                headers: { "content-type": "application/json" },
-                method: "POST",
-                redirect: "error",
-                signal: AbortSignal.timeout(FORK_HOLD_TIMEOUT_MS),
-            });
+            const response = await this.forkReservationCall("fork_release", sessionId, deviceId, reservationId);
 
             // The answer is not read: a body left alone keeps its connection until it is collected, and every local prompt that got a clear answer sends one release.
             await response.body?.cancel();
         } catch {
             // Not reachable, not signed: the lease lapses on its own.
         }
+    }
+
+    /**
+     * Asks the backend to extend a reservation while the prompt's turn start is still being retried (`check: "fork_renew"`). Only a 200 that says
+     * `renewed: false` is a refusal, the backend's word that the reservation is gone; any other failure is not a word and is tried again at the next
+     * renewal. Never throws.
+     */
+    private async forkRenew(sessionId: string, deviceId: string, reservationId: string): Promise<ForkRenewal> {
+        try {
+            const response = await this.forkReservationCall("fork_renew", sessionId, deviceId, reservationId);
+
+            if (response.status !== 200) {
+                await response.body?.cancel();
+
+                return "unreachable";
+            }
+
+            const body: unknown = await response.json();
+
+            if (isRecord(body) && typeof body.renewed === "boolean") {
+                return body.renewed ? "renewed" : "refused";
+            }
+        } catch {
+            // Not reachable, not signed, not JSON: no answer.
+        }
+
+        return "unreachable";
+    }
+
+    /** One signed call about a reservation to the fork-hold route (a release or a renewal), with the question's own short deadline. */
+    private async forkReservationCall(check: "fork_release" | "fork_renew", sessionId: string, deviceId: string, reservationId: string): Promise<Response> {
+        const payload = JSON.stringify({ check, deviceId, issuedAt: this.now(), kind: "turn", reservationId, sessionId, v: 1 });
+
+        return await (this.options.fetch ?? fetch)(new URL("fork-hold", this.options.endpoint), {
+            body: JSON.stringify({ payload, signature: this.options.sign(payload) }),
+            headers: { "content-type": "application/json" },
+            method: "POST",
+            redirect: "error",
+            signal: AbortSignal.timeout(FORK_HOLD_TIMEOUT_MS),
+        });
     }
 
     /**

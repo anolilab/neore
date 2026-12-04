@@ -2085,6 +2085,41 @@ describe("asking whether a fork of a session's chat is being copied", () => {
         expect(release?.init?.redirect).toBe("error");
     });
 
+    it("renews a reservation signed, to the same route, and tells a refusal from no answer", async () => {
+        let renewAnswer: () => Response = () => Response.json({ renewed: true });
+        const { fetcher, questions } = asker((question) =>
+            question.check === "fork_renew" ? renewAnswer() : Response.json({ pending: false, reservationId: "res-1" }),
+        );
+        const answer = (await withChat(fetcher).forkHold("s1")) as { renew: () => Promise<string> };
+
+        await expect(answer.renew()).resolves.toBe("renewed");
+
+        const renewal = questions.find((asked) => asked.question.check === "fork_renew");
+
+        expect(renewal).toMatchObject({
+            question: { check: "fork_renew", deviceId: "dev1", kind: "turn", reservationId: "res-1", sessionId: "s1", v: 1 },
+            signature: expect.stringMatching(SIGNED),
+            url: "https://backend.test/hosts/fork-hold",
+        });
+        expect(renewal?.init?.redirect).toBe("error");
+
+        // Only the backend's own word that the reservation is gone is a refusal.
+        renewAnswer = () => Response.json({ renewed: false });
+        await expect(answer.renew()).resolves.toBe("refused");
+
+        // Anything else is no answer: a refusal status, a body that is not the answer, a request that fails.
+        for (const unanswered of [() => Response.json({ error: "rate_limited" }, { status: 429 }), () => Response.json({ renewed: "yes" }), () => new Response("not json")]) {
+            renewAnswer = unanswered;
+            // eslint-disable-next-line no-await-in-loop -- one after another
+            await expect(answer.renew()).resolves.toBe("unreachable");
+        }
+
+        renewAnswer = () => {
+            throw new Error("socket hang up");
+        };
+        await expect(answer.renew()).resolves.toBe("unreachable");
+    });
+
     it("never fails on a release the backend does not answer", async () => {
         let released = false;
         const { fetcher } = asker((question) => {

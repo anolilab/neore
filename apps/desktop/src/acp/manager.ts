@@ -14,8 +14,9 @@ import { ForkHeldError } from "./fork-held";
 import type { HookApprovals } from "./hooks/approvals";
 import type { HookFs } from "./hooks/fs";
 import { nodeHookFs } from "./hooks/fs";
-import { HookRunner } from "./hooks/runner";
+import { FORK_HOLD_DEADLINE_MS, HookRunner } from "./hooks/runner";
 import type { HooksView } from "./hooks/types";
+import type { ForkRenewal } from "./host-events";
 import type { HostSessionInfo, SessionObserver } from "./ingest";
 import { JsonRpcConnection } from "./jsonrpc";
 import type { SleepLock } from "./keep-awake";
@@ -50,11 +51,19 @@ const SPAWN_SETTLE_MS = 200;
 const FORK_PREPARE_DEADLINE_MS = 10_000;
 
 /**
- * How long a prompt typed here keeps its reservation of the chat, from the moment its turn runs, while the backend has not yet recorded the
- * turn's start. A backend that stays out of reach retries without end, so the wait is bounded: the reservation is given back after this, as it
- * lapses on the backend, which only ever holds a fork up for its short lease.
+ * How often a prompt typed here renews its reservation of the chat on the backend while the turn's start is still being posted. The backend's
+ * lease is 30 s (`FORK_RESERVATION_TTL_MS`), so a renewal every 20 s keeps it live with room for one that is slow. A renewal that fails outright is
+ * tried again one interval later, which is past the lease: the backend then answers it as gone and the renewals end, so after that only this
+ * computer's own wait holds the chat.
  */
-const FORK_TURN_POST_DEADLINE_MS = 20_000;
+const FORK_RENEW_INTERVAL_MS = 20_000;
+
+/**
+ * The most a prompt typed here keeps its reservation of the chat, from the moment its turn runs, while the backend has not yet recorded the
+ * turn's start: the same 2 minutes as a held hook trigger (`FORK_HOLD_DEADLINE_MS`), so a computer that stays offline cannot block a fork of the
+ * chat for longer than a held hook is kept. A start post that is still retrying until then is given up on and the reservation given back.
+ */
+const FORK_TURN_POST_DEADLINE_MS = FORK_HOLD_DEADLINE_MS;
 
 /** Builds a hook's prompt, or throws {@link ForkHeldError} when that takes longer than `ms`. A build that finishes later is ignored. */
 const preparedWithin = async (prepare: () => Promise<string>, ms: number): Promise<string> => {
@@ -102,7 +111,51 @@ const giveBack = (release: (() => Promise<void>) | undefined): void => {
 /** The backend's reservation of the chat against a fork for one prompt, if its answer made one: a queued prompt's second answer replaces it. */
 interface Reservation {
     release?: () => Promise<void>;
+    renew?: () => Promise<ForkRenewal>;
+    /** When the answer that made it arrived (the manager's clock): its lease runs from there, so the first renewal is timed from it. */
+    takenAt?: number;
 }
+
+/**
+ * Renews the reservation on the backend after `firstMs` and then every `intervalMs`, until the returned function ends it or the backend refuses a
+ * renewal (the reservation is gone there). A chain of timeouts, never an interval: the next one is armed once the last answer is in, and nothing is
+ * armed after the end. A reservation that cannot be renewed (an older backend's answer) has no chain.
+ */
+const renewWhile = (reservation: Reservation, intervalMs: number, firstMs: number): (() => void) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let live = reservation.renew !== undefined;
+
+    const renewOnce = async (): Promise<void> => {
+        let renewal: ForkRenewal | undefined;
+
+        try {
+            renewal = live ? await reservation.renew?.() : undefined;
+        } catch {
+            // `renew` never throws; one that did is only no answer.
+            renewal = "unreachable";
+        }
+
+        if (live && renewal !== undefined && renewal !== "refused") {
+            arm(intervalMs);
+        }
+    };
+
+    const arm = (waitMs: number): void => {
+        timer = setTimeout(() => {
+            // eslint-disable-next-line unicorn/prefer-await -- a timer callback; `renewOnce` never rejects
+            renewOnce().catch(() => undefined);
+        }, waitMs);
+    };
+
+    if (live) {
+        arm(firstMs);
+    }
+
+    return () => {
+        live = false;
+        clearTimeout(timer);
+    };
+};
 
 const STOPPED_MESSAGE = "the prompt was stopped before it was sent";
 
@@ -122,7 +175,9 @@ export interface ManagerOptions {
     folderIsRemote?: boolean;
     /** How long a hook's prompt may take to build once the backend has answered (default 10 s, well inside the backend's 30 s reservation). */
     forkPrepareMs?: number;
-    /** How long a prompt typed here keeps its reservation of the chat while its turn start is not acknowledged by the backend (default 20 s). */
+    /** How often a prompt typed here renews its reservation while its turn start is not acknowledged by the backend (default 20 s). */
+    forkRenewMs?: number;
+    /** The most a prompt typed here keeps its reservation of the chat while its turn start is not acknowledged by the backend (default 2 minutes). */
     forkTurnPostMs?: number;
     gate?: PermissionGate;
     /** File-event hooks (`hooks/runner.ts`). Without it, a folder's `.neore/hooks.json` is not looked at. */
@@ -924,6 +979,8 @@ export class AcpManager {
 
             if (typeof answer !== "string") {
                 reservation.release = answer.release;
+                reservation.renew = answer.renew;
+                reservation.takenAt = answeredAt;
             } else if (answer !== "clear") {
                 throw new ForkHeldError();
             }
@@ -974,6 +1031,8 @@ export class AcpManager {
                     // The lapsed one is given back and the new one is what `recorded` gives back.
                     giveBack(reservation.release);
                     reservation.release = again.release;
+                    reservation.renew = again.renew;
+                    reservation.takenAt = now();
                 } else if (again !== "clear") {
                     throw new ForkHeldError();
                 }
@@ -1038,9 +1097,10 @@ export class AcpManager {
 
     /**
      * Resolves when the backend has recorded the start of the turn the prompt becomes ({@link SessionObserver.turnStartPosted}), or once the
-     * prompt never becomes one (the queue dropped it), or when `forkTurnPostMs` has passed since its turn ran; the backend's reservation is
-     * given back then, before it resolves. The session's `send` reports the turn through `onTurn` (a prompt that waits in the queue has none
-     * yet). Never rejects.
+     * prompt never becomes one (the queue dropped it), or when `forkTurnPostMs` (2 minutes) has passed since its turn ran; the backend's reservation is
+     * given back then, before it resolves. While the start post is still in the air the reservation is renewed on the backend every `forkRenewMs`,
+     * so it outlives its 30 s lease: a refused renewal (the reservation is gone there) only ends the renewals, the local wait goes on. The session's
+     * `send` reports the turn through `onTurn` (a prompt that waits in the queue has none yet). Never rejects.
      */
     private turnRecording(reservation: Reservation): { onTurn: (turnId: string | undefined) => void; recorded: Promise<void> } {
         let onTurn: (turnId: string | undefined) => void = () => {};
@@ -1048,13 +1108,17 @@ export class AcpManager {
         const ran = new Promise<string | undefined>((resolve) => {
             onTurn = resolve;
         });
+        const now = this.options.now ?? (() => performance.now());
 
         const recorded = (async (): Promise<void> => {
             const turnId = await ran;
             const posted = turnId === undefined ? undefined : this.options.observer?.turnStartPosted?.(turnId);
 
             if (posted !== undefined) {
+                const interval = this.options.forkRenewMs ?? FORK_RENEW_INTERVAL_MS;
                 let timer: ReturnType<typeof setTimeout> | undefined;
+                // The lease runs from the answer, which can be well before the turn did (a hook's prompt is built in between).
+                const stopRenewing = renewWhile(reservation, interval, Math.max(0, interval - (now() - (reservation.takenAt ?? now()))));
 
                 try {
                     await Promise.race([
@@ -1070,6 +1134,7 @@ export class AcpManager {
                         }),
                     ]);
                 } finally {
+                    stopRenewing();
                     clearTimeout(timer);
                 }
             }
