@@ -735,6 +735,13 @@ export const forkEndsPath = internalQuery
     .output(v.union(v.literal("ok"), v.literal("branch"), v.literal("tail")))
     .query(async ({ args, ctx }) => {
         const thread = await ctx.db.get("threads", args.threadId);
+
+        // Before any descent: a chat that moved to another branch since the fork began is answered `branch` (the conflict that tells the person to
+        // fork again), never spent on a descent of the branch the fork is no longer of, which could end in a size error instead.
+        if (thread && (thread.activeLeafMessageId as string | undefined) !== args.sourceLeafId) {
+            return "branch" as const;
+        }
+
         // `leafRowOf` loads the whole message tree when the stored leaf was deleted, which a fork of a long chat of large rows cannot afford: the
         // bounded descent finds the same row and throws the typed too-long error past its step ceiling. A chat that never branched has no stored leaf.
         // Every step of the descent runs in this one query, so they share a byte meter: `FORK_READ_BYTES` (16 MiB, the budget the fork-end walk
@@ -757,10 +764,6 @@ export const forkEndsPath = internalQuery
 
         if (!thread || !leaf) {
             return "tail" as const;
-        }
-
-        if ((thread.activeLeafMessageId as string | undefined) !== args.sourceLeafId) {
-            return "branch" as const;
         }
 
         if (leaf._id === args.endId) {
