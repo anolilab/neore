@@ -47,6 +47,8 @@ const SYSTEM_DB_IMPORTERS = [
     // The owner's suggestion setting (one row, absent = on), read as the cache gate reads it: a shared thread's cached suggestion is shown
     // only while the owner keeps it on. Only the boolean is used; the owner's row is never returned.
     "chat/composite.ts",
+    // The caller's own grants on the chats of their own list page (`by_owner`), for the sidebar's participant faces: a name and picture, never an e-mail.
+    "chat/lib/thread-participants.ts",
     // Decisions only: a lock check drops rows the caller already passed RLS for; the proof check reads a passcode row to verify it.
     "agent/messages.ts",
     "agent/thread-passcode.ts",

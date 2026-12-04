@@ -95,12 +95,11 @@ describe(buildMatchSnippet, () => {
 describe("selectThreadIdsByDate", () => {
     // Local midnight, so the day boundaries match what the date inputs mean.
     const at = (year: number, month: number, day: number, hour = 12) => new Date(year, month - 1, day, hour).getTime();
-    const thread = (threadId: string, lastActive: number, extra: { isPinned?: boolean; updatedAt?: number } = {}) => {
+    const thread = (threadId: string, lastActive: number, extra: { isPinned?: boolean } = {}) => {
         return {
             createdAt: lastActive,
             isPinned: extra.isPinned,
             threadId,
-            updatedAt: extra.updatedAt,
         };
     };
 
@@ -128,15 +127,16 @@ describe("selectThreadIdsByDate", () => {
         expect(selectThreadIdsByDate(threads, { from: "2026-10-10", to: "" })).toEqual(["start"]);
     });
 
-    it("uses updatedAt when the row recorded it, else createdAt", () => {
+    it("uses the latest message activity, as the date groups do, and never updatedAt", () => {
         const threads = [
-            { createdAt: at(2026, 1, 1), threadId: "old-but-active", updatedAt: at(2026, 10, 18) },
-            { createdAt: at(2026, 10, 18), threadId: "new-but-idle", updatedAt: at(2026, 1, 1) },
-            { createdAt: at(2026, 1, 1), threadId: "no-updatedAt" },
+            { createdAt: at(2026, 1, 1), lastReplyAt: at(2026, 10, 18), threadId: "old-but-replied" },
+            { createdAt: at(2026, 1, 1), lastUserMessageAt: at(2026, 10, 19), threadId: "old-but-asked" },
+            { createdAt: at(2026, 10, 18), threadId: "new-but-idle" },
+            { createdAt: at(2026, 1, 1), threadId: "only-organised", updatedAt: at(2026, 10, 20) },
         ];
 
-        expect(selectThreadIdsByDate(threads, { from: "2026-10-01", to: "" })).toEqual(["old-but-active"]);
-        expect(selectThreadIdsByDate(threads, { from: "", to: "2026-03-01" })).toEqual(["new-but-idle", "no-updatedAt"]);
+        expect(selectThreadIdsByDate(threads, { from: "2026-10-01", to: "" })).toEqual(["old-but-replied", "old-but-asked", "new-but-idle"]);
+        expect(selectThreadIdsByDate(threads, { from: "", to: "2026-03-01" })).toEqual(["only-organised"]);
     });
 
     it("skips pinned threads", () => {

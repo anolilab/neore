@@ -1,3 +1,4 @@
+import { lastActivityAt } from "./lib/elapsed";
 import type { BranchNode, GroupType, ThreadGroup } from "./types";
 
 /** Whether `id` is a thread inside a placeholder group, which must not be dragged, reordered or dropped on. */
@@ -82,13 +83,13 @@ const parseLocalDay = (value: string): Date | undefined => {
 };
 
 /**
- * Threads whose last activity (`updatedAt`, else `createdAt`) falls on or between
+ * Threads whose last activity (`lastActivityAt`: the latest reply, user message or creation, as the date groups read it) falls on or between
  * the two calendar days, in local time. An unset bound is open, so `to` alone
  * means "before". With neither bound the result is empty: an empty range must
  * never select the whole list. Pinned threads are skipped; they are picked by hand.
  */
 export const selectThreadIdsByDate = (
-    threads: ReadonlyArray<Pick<BranchNode, "createdAt" | "isPinned" | "threadId" | "updatedAt">>,
+    threads: ReadonlyArray<Pick<BranchNode, "createdAt" | "isPinned" | "lastReplyAt" | "lastUserMessageAt" | "threadId">>,
     range: ThreadDateRange,
 ): string[] => {
     const from = parseLocalDay(range.from);
@@ -107,7 +108,7 @@ export const selectThreadIdsByDate = (
                 return false;
             }
 
-            const lastActive = thread.updatedAt ?? thread.createdAt;
+            const lastActive = lastActivityAt(thread);
 
             return (from === undefined || lastActive >= from.getTime()) && (toExclusive === undefined || lastActive < toExclusive);
         })

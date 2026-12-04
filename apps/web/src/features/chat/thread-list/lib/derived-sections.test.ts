@@ -17,8 +17,8 @@ describe("partitionDerivedSections", () => {
             [
                 node("a", { awaitingInput: "question", lastReplyAt: 10 }),
                 node("b", { awaitingInput: "approval", lastReplyAt: 20 }),
-                node("c", { status: "running", updatedAt: 5 }),
-                node("d", { status: "running", updatedAt: 9 }),
+                node("c", { status: "running", lastUserMessageAt: 5 }),
+                node("d", { status: "running", lastUserMessageAt: 9 }),
                 node("e"),
             ],
             NOW,

@@ -92,6 +92,7 @@ import { vToolRunConfig } from "./lib/tool-run-config";
 import { agentPromptKinds, resumedSystemContext } from "./lib/system-context-kinds";
 import { vAskUserAnswers } from "./tools/ask-user-validators";
 import { INSTRUCTION_READ_TOOL, renderInstructionList } from "../projects/rule-files";
+import { PROCEDURE_READ_TOOL } from "./lib/person-tools";
 import { pauseOnRateLimit } from "./lib/pause-run";
 import { scheduleRepliesUsage } from "./lib/pause-usage";
 import { runStreamingAgentFields } from "./lib/streaming-run-args";
@@ -324,6 +325,8 @@ export const runStreamingAgent = internalAction
                     admittedRun: true,
                     customSystemPrompt,
                     fileIds,
+                    // This interactive run lists the owner's learned procedures; no other caller of `loadRunContext` does.
+                    procedures: true,
                     promptText: prompt,
                     researchDepth: streamingConfig.researchDepth,
                     roleCatalog: true,
@@ -535,6 +538,13 @@ export const runStreamingAgent = internalAction
                 // Awaited only by a run that builds tools under no `off` cap; the failure itself surfaces through `runContextPromise`.
                 projectInstructions.catch(() => undefined);
 
+                // The learned procedures the context lists, with the scopes they were listed in; the failure itself surfaces through `runContextPromise`.
+                const procedureOffer = runContextPromise.then((context) => {
+                    return { listed: context.procedures, scopes: context.procedureScopes };
+                });
+
+                procedureOffer.catch(() => undefined);
+
                 const [toolResult, runContext] = await Promise.all([
                     allowTools
                         ? buildAgentTools(ctx, {
@@ -549,6 +559,8 @@ export const runStreamingAgent = internalAction
                               mcpProgress: toolProgressSink(ctx, streamId, runEpoch),
                               mcpServerNames: streamingConfig.mcpServerNames,
                               model,
+                              // Offered as a candidate like `instruction_read`, to a model that calls tools only.
+                              ...(modelSupportsTools(model) && { procedures: procedureOffer }),
                               // A thread's stored organization wins; the run's own caps a thread that has none.
                               organizationId: organizationId ?? null,
                               ...(origin === "outside_agent" && { origin }),
@@ -583,6 +595,8 @@ export const runStreamingAgent = internalAction
                 const tools = toolRuns.wrap(toolResult.tools, new Set(toolResult.repeatable));
                 const { prefs, researchDepth: effectiveResearchDepth, threadSettings: appThread } = runContext;
                 const contextParts = instructions.length > 0 ? runContext.contextParts : runContext.contextPartsWithoutInstructions;
+                // Likewise only while the run still offers `procedure_read`, so the block never lists what the model cannot read.
+                const proceduresBlock = Object.hasOwn(toolResult.tools, PROCEDURE_READ_TOOL) ? runContext.proceduresBlock : undefined;
 
                 setResearchDepth(ctx, effectiveResearchDepth);
                 setDispatchOrigin(ctx, origin ?? "lead");
@@ -658,7 +672,7 @@ export const runStreamingAgent = internalAction
                 // Memory, knowledge base, project context and the thread's own
                 // instructions — then a note about attached documents.
                 const instructionList = renderInstructionList(instructions);
-                const additionalParts = [...contextParts, ...(instructionList ? [instructionList] : [])];
+                const additionalParts = [...contextParts, ...(instructionList ? [instructionList] : []), ...(proceduresBlock ? [proceduresBlock] : [])];
 
                 if (runContext.roleCatalog && SUB_AGENT_TOOL_NAME in tools) {
                     additionalParts.push(runContext.roleCatalog);
@@ -1056,6 +1070,8 @@ export const runStreamingAgent = internalAction
                             promptMessageId: messageId,
                             // The project the listed `auto` files came from: the continuation reads that one's, not the thread's then.
                             ...(instructions.length > 0 && appThread?.projectId && { projectId: appThread.projectId }),
+                            // The scopes the listed procedures came from: the continuation lists them anew there.
+                            ...(proceduresBlock && { procedureScopes: runContext.procedureScopes }),
                             reasoningEffort: threadReasoningEffort,
                             // The reply is named by its first stream; every continuation inherits it.
                             replyKey: streamId,

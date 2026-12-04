@@ -172,6 +172,8 @@ export const searchVectors = async (
     args: {
         dimension: VectorDimension;
         limit?: number;
+        /** An extra metadata filter, ANDed with the user or thread filter and passed to the index as it is (`{ memory_scope: { $in: ["u"] } }`). */
+        metadataFilter?: Record<string, unknown>;
         model: string;
         searchAllMessagesForUserId?: string;
         table: string;
@@ -184,9 +186,13 @@ export const searchVectors = async (
     // `schema.ts` via `.vectorize(...)`) and searches it through `ctx.vectors`,
     // whose filter is a plain equality object rather than a builder.
     const matches = await context.vectors.query(getVectorIndexName(args.dimension) as Parameters<typeof context.vectors.query>[0], {
-        filter: args.searchAllMessagesForUserId
-            ? { model_table_userId: vectorFilterKey(args.model, args.table, args.searchAllMessagesForUserId) }
-            : { model_table_threadId: vectorFilterKey(args.model, args.table, args.threadId!) },
+        // The user or thread key is spread last, so an extra filter can narrow a search but never widen it past that key.
+        filter: {
+            ...args.metadataFilter,
+            ...(args.searchAllMessagesForUserId
+                ? { model_table_userId: vectorFilterKey(args.model, args.table, args.searchAllMessagesForUserId) }
+                : { model_table_threadId: vectorFilterKey(args.model, args.table, args.threadId!) }),
+        },
         topK: args.limit,
         vector,
     });

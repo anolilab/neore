@@ -143,7 +143,7 @@ msgstr "（已删除的任务）"
 msgid "(did not fit in one read: import it on its own)"
 msgstr "（一次读取放不下：请单独导入）"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:388
+#: src/features/settings/components/chat/bot-tool-selection.tsx:390
 msgid "(disconnected)"
 msgstr "（已断开）"
 
@@ -259,7 +259,7 @@ msgid "{0, plural, one {# active day} other {# active days}}"
 msgstr "{0, plural, other {# 个活跃日}}"
 
 #. placeholder {0}: node.children.length
-#: src/features/chat/thread-list/thread-node.tsx:983
+#: src/features/chat/thread-list/thread-node.tsx:988
 msgid "{0, plural, one {# branch} other {# branches}}"
 msgstr "{0, plural, other {# 个分支}}"
 
@@ -329,7 +329,7 @@ msgid "{0, plural, one {# line} other {# lines}}"
 msgstr "{0, plural, other {# 行}}"
 
 #. placeholder {0}: node.relevantMessages?.length ?? 0
-#: src/features/chat/thread-list/thread-node.tsx:1027
+#: src/features/chat/thread-list/thread-node.tsx:1032
 msgid "{0, plural, one {# match} other {# matches}}"
 msgstr "{0, plural, other {# 个匹配}}"
 
@@ -892,7 +892,7 @@ msgstr "占支出的 {0}%"
 msgid "{0}+ text models, {1}+ image models, and {2}+ video models — from Claude and GPT-5 to Flux and Veo — all included in one plan. Switch between any of them mid-conversation."
 msgstr "{0}+ 个文本模型、{1}+ 个图像模型和 {2}+ 个视频模型——从 Claude、GPT-5 到 Flux、Veo——全部包含在一个套餐中。可在对话中随时切换。"
 
-#: src/features/chat/thread-list/thread-node.tsx:297
+#: src/features/chat/thread-list/thread-node.tsx:298
 msgid "{action}: {displayTitle}"
 msgstr "{action}：{displayTitle}"
 
@@ -1031,7 +1031,7 @@ msgstr "{date}：无回复"
 msgid "{days} days"
 msgstr "{days} 天"
 
-#: src/features/chat/thread-list/thread-node.tsx:385
+#: src/features/chat/thread-list/thread-node.tsx:386
 msgid "{days}d"
 msgstr "{days}天"
 
@@ -1147,6 +1147,10 @@ msgstr "{full} 积分"
 msgid "{handoff} credits"
 msgstr "{handoff} 积分"
 
+#: src/features/chat/thread-list/thread-participants.tsx:52
+msgid "{hidden} more"
+msgstr "另外 {hidden} 人"
+
 #: ../../packages/ui/src/components/file-renderers/delimited-text-preview.tsx:54
 msgid "{hiddenColumns, plural, one {+# more column is not shown.} other {+# more columns are not shown.}}"
 msgstr "{hiddenColumns, plural, other {另有 # 列未显示。}}"
@@ -1216,11 +1220,11 @@ msgstr "规则满足后，{hostLabel} 将以“{0}”方式合并此{requestNoun
 msgid "{hours} hours"
 msgstr "{hours} 小时"
 
-#: src/features/chat/thread-list/thread-node.tsx:390
+#: src/features/chat/thread-list/thread-node.tsx:391
 msgid "{hours}h"
 msgstr "{hours}小时"
 
-#: src/features/chat/thread-list/thread-node.tsx:420
+#: src/features/chat/thread-list/thread-node.tsx:421
 msgid "{hours}h {minutes}m"
 msgstr "{hours} 小时 {minutes} 分钟"
 
@@ -1333,8 +1337,8 @@ msgstr "{mins} 分"
 msgid "{mins}m {secs}s"
 msgstr "{mins} 分 {secs} 秒"
 
-#: src/features/chat/thread-list/thread-node.tsx:395
-#: src/features/chat/thread-list/thread-node.tsx:423
+#: src/features/chat/thread-list/thread-node.tsx:396
+#: src/features/chat/thread-list/thread-node.tsx:424
 msgid "{minutes}m"
 msgstr "{minutes} 分钟"
 
@@ -2032,7 +2036,7 @@ msgstr "后台运行不会停下来等你。它不会向你提问，因此会自
 msgid "A bot can list at most {MAX_ENABLED_SKILLS} skills here."
 msgstr "一个机器人在此最多可列出 {MAX_ENABLED_SKILLS} 个技能。"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:517
+#: src/features/settings/components/chat/bot-tool-selection.tsx:519
 msgid "A built-in tool by its name, a server's tool as server:tool, or a whole server as server:*."
 msgstr "内置工具用其名称，服务器的工具用 server:tool，整个服务器用 server:*。"
 
@@ -2149,7 +2153,7 @@ msgstr "已保存密钥。留空则保持不变。"
 msgid "A key is saved. Leave blank to keep it. Changing the endpoint, region or access key id requires entering it again."
 msgstr "已保存密钥。留空即可保留。更改端点、区域或访问密钥 ID 时需要重新输入。"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:369
+#: src/features/settings/components/chat/bot-tool-selection.tsx:371
 msgid "A listed built-in tool no longer exists. Remove it before saving."
 msgstr "列表中的某个内置工具已不存在。请在保存前将其移除。"
 
@@ -2619,7 +2623,7 @@ msgstr "每月活动"
 
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx:225
 #: src/features/projects/components/project-repositories.tsx:419
-#: src/features/settings/components/chat/bot-tool-selection.tsx:359
+#: src/features/settings/components/chat/bot-tool-selection.tsx:361
 #: src/features/settings/components/chat/mcp/server-catalog.tsx:102
 #: src/features/workflow/components/gallery/publish-dialog.tsx:227
 msgid "Add"
@@ -3763,7 +3767,7 @@ msgstr "所有分片均已测量。"
 msgid "All tasks"
 msgstr "所有任务"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:476
+#: src/features/settings/components/chat/bot-tool-selection.tsx:478
 msgid "All tools"
 msgstr "所有工具"
 
@@ -3835,7 +3839,7 @@ msgstr "允许的提供商"
 msgid "Allowed Regions"
 msgstr "允许的地区"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:519
+#: src/features/settings/components/chat/bot-tool-selection.tsx:521
 msgid "Allowed tools"
 msgstr "允许的工具"
 
@@ -3975,7 +3979,7 @@ msgstr "加载 {routeName} 页面时出错。"
 msgid "An event cannot end before it starts."
 msgstr "活动的结束日期不能早于开始日期。"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:532
+#: src/features/settings/components/chat/bot-tool-selection.tsx:534
 msgid "An excluded server was removed or its address changed. Until you remove it here, the bot gets none of your own servers' tools."
 msgstr "已排除的服务器已被删除或地址已更改。在你从这里移除它之前，机器人不会获得你自己服务器的任何工具。"
 
@@ -4349,7 +4353,7 @@ msgstr "正在应用..."
 msgid "approval"
 msgstr "审批"
 
-#: src/features/chat/thread-list/thread-node.tsx:949
+#: src/features/chat/thread-list/thread-node.tsx:954
 msgid "Approval"
 msgstr "审批"
 
@@ -4504,12 +4508,12 @@ msgstr "归档此对话？"
 #: ../../packages/chat-ui/src/threads/thread-item.tsx:98
 #: src/components/command-palette.tsx:722
 #: src/components/command-palette.tsx:1032
-#: src/features/chat/thread-list/thread-node.tsx:143
+#: src/features/chat/thread-list/thread-node.tsx:144
 msgid "Archive thread"
 msgstr "归档对话"
 
 #: src/components/command-palette.tsx:977
-#: src/features/chat/thread-list/hooks/use-thread-groups.ts:656
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts:667
 #: src/features/chat/thread-list/section-bar.tsx:46
 #: src/features/sub-agents/components/worker-list.tsx:107
 #: src/features/tasks/components/goal-form-dialog.tsx:47
@@ -4560,7 +4564,7 @@ msgid "Are you sure you want to delete this item? This action cannot be undone."
 msgstr "确定要删除此项吗？此操作无法撤销。"
 
 #: src/components/command-palette.tsx:915
-#: src/features/chat/thread-list/thread-node.tsx:1190
+#: src/features/chat/thread-list/thread-node.tsx:1195
 #: src/features/chat/thread/thread-shortcuts-listener.tsx:82
 msgid "Are you sure you want to delete this thread? This action cannot be undone and will permanently remove all messages in this conversation."
 msgstr "确定要删除此对话吗？此操作无法撤销，并将永久删除此对话中的所有消息。"
@@ -4703,7 +4707,7 @@ msgstr "输入任何问题来开始新对话…"
 msgid "Ask GPT-4, Claude, and Gemini the same question. Run the same prompt across FLUX, Imagen, and Stable Diffusion. Pick the winner — not the default."
 msgstr "向 GPT-4、Claude 和 Gemini 提出同一个问题。在 FLUX、Imagen 和 Stable Diffusion 上运行同一个提示词。选出最优的——而不是默认的。"
 
-#: src/features/chat/thread/composer.tsx:199
+#: src/features/chat/thread/composer.tsx:215
 msgid "Ask me anything..."
 msgstr "问我任何问题..."
 
@@ -4913,7 +4917,7 @@ msgstr "自动"
 
 #: src/features/chat/sidebar/thread-context.tsx:63
 #: src/features/chat/sidebar/thread-context.tsx:111
-#: src/features/chat/thread-list/thread-node.tsx:781
+#: src/features/chat/thread-list/thread-node.tsx:782
 #: src/features/chat/thread/composer-image-settings.tsx:28
 #: src/features/chat/thread/composer-image-settings.tsx:52
 #: src/features/chat/thread/composer-image-settings.tsx:206
@@ -6528,7 +6532,7 @@ msgid "Change it in settings"
 msgstr "在设置中更改"
 
 #: src/features/chat/lock/thread-lock-dialog.tsx:150
-#: src/features/chat/thread-list/thread-node.tsx:665
+#: src/features/chat/thread-list/thread-node.tsx:666
 msgid "Change passcode"
 msgstr "更改口令"
 
@@ -6694,12 +6698,12 @@ msgstr "对话导入失败"
 msgid "Chat import finished"
 msgstr "对话导入完成"
 
-#: src/features/chat/thread-list/thread-node.tsx:646
-#: src/features/chat/thread-list/thread-node.tsx:648
+#: src/features/chat/thread-list/thread-node.tsx:647
+#: src/features/chat/thread-list/thread-node.tsx:649
 msgid "Chat lock"
 msgstr "聊天锁定"
 
-#: src/features/chat/thread-list/thread-node.tsx:646
+#: src/features/chat/thread-list/thread-node.tsx:647
 msgid "Chat lock: locked"
 msgstr "聊天锁定：已锁定"
 
@@ -7647,7 +7651,7 @@ msgstr "收起{groupLabel}操作"
 msgid "Collapse {title}"
 msgstr "折叠 {title}"
 
-#: src/features/chat/thread-list/thread-node.tsx:985
+#: src/features/chat/thread-list/thread-node.tsx:990
 msgid "Collapse branches"
 msgstr "收起分支"
 
@@ -8865,8 +8869,8 @@ msgstr "转换为附件以便阅读？"
 msgid "Convert to Full Account"
 msgstr "转换为正式账号"
 
-#: src/features/chat/thread-list/thread-node.tsx:689
-#: src/features/chat/thread-list/thread-node.tsx:694
+#: src/features/chat/thread-list/thread-node.tsx:690
+#: src/features/chat/thread-list/thread-node.tsx:695
 msgid "Convert to permanent"
 msgstr "转为永久对话"
 
@@ -8878,8 +8882,8 @@ msgstr "转换以保存你的数据"
 msgid "Convert to TypeScript"
 msgstr "转换为 TypeScript"
 
-#: src/features/chat/thread-list/thread-node.tsx:689
-#: src/features/chat/thread-list/thread-node.tsx:694
+#: src/features/chat/thread-list/thread-node.tsx:690
+#: src/features/chat/thread-list/thread-node.tsx:695
 msgid "Converting..."
 msgstr "正在转换..."
 
@@ -9863,8 +9867,8 @@ msgid "Create bot"
 msgstr "创建机器人"
 
 #: src/components/command-palette.tsx:706
-#: src/features/chat/thread-list/thread-node.tsx:595
-#: src/features/chat/thread-list/thread-node.tsx:600
+#: src/features/chat/thread-list/thread-node.tsx:596
+#: src/features/chat/thread-list/thread-node.tsx:601
 msgid "Create branch"
 msgstr "创建分支"
 
@@ -10027,8 +10031,8 @@ msgstr "创建一个一次性链接，有效期 7 天。任何已登录的人打
 msgid "Creating bot…"
 msgstr "正在创建机器人…"
 
-#: src/features/chat/thread-list/thread-node.tsx:595
-#: src/features/chat/thread-list/thread-node.tsx:600
+#: src/features/chat/thread-list/thread-node.tsx:596
+#: src/features/chat/thread-list/thread-node.tsx:601
 msgid "Creating branch..."
 msgstr "正在创建分支..."
 
@@ -10225,7 +10229,7 @@ msgstr "当前受限"
 #: src/features/marketing/components/gateway-landing-page.tsx:792
 #: src/features/marketing/components/landing-page.tsx:1014
 #: src/features/prompts/components/prompt-form-dialog.tsx:408
-#: src/features/settings/components/chat/bot-tool-selection.tsx:480
+#: src/features/settings/components/chat/bot-tool-selection.tsx:482
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx:77
 msgid "Custom"
 msgstr "自定义"
@@ -10542,7 +10546,7 @@ msgstr "辩论轮数"
 msgid "Debates for {0} rounds."
 msgstr "辩论 {0} 轮。"
 
-#: src/features/chat/thread/composer.tsx:205
+#: src/features/chat/thread/composer.tsx:221
 msgid "Debug an error or review my code..."
 msgstr "调试错误或审查我的代码..."
 
@@ -11099,13 +11103,13 @@ msgstr "删除此登录信息？"
 #: ../../packages/chat-ui/src/threads/thread-item.tsx:118
 #: src/components/command-palette.tsx:728
 #: src/components/command-palette.tsx:1057
-#: src/features/chat/thread-list/thread-node.tsx:701
-#: src/features/chat/thread-list/thread-node.tsx:707
+#: src/features/chat/thread-list/thread-node.tsx:702
+#: src/features/chat/thread-list/thread-node.tsx:708
 #: src/features/pages/components/page-comments-panel.tsx:190
 msgid "Delete thread"
 msgstr "删除对话"
 
-#: src/features/chat/thread-list/thread-node.tsx:1204
+#: src/features/chat/thread-list/thread-node.tsx:1209
 msgid "Delete Thread"
 msgstr "删除对话"
 
@@ -11146,8 +11150,8 @@ msgstr "删除 /drafts 中的 3 个文件"
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-file.tsx:77
 #: src/components/delete-confirmation-dialog.tsx:68
 #: src/features/admin/components/admin-cleanup-dashboard.tsx:299
-#: src/features/chat/thread-list/thread-node.tsx:701
-#: src/features/chat/thread-list/thread-node.tsx:707
+#: src/features/chat/thread-list/thread-node.tsx:702
+#: src/features/chat/thread-list/thread-node.tsx:708
 msgid "Deleting..."
 msgstr "正在删除..."
 
@@ -12017,8 +12021,8 @@ msgstr "下载文本"
 msgid "Download the Neore desktop app for macOS, Windows and Linux."
 msgstr "下载适用于 macOS、Windows 和 Linux 的 Neore 桌面应用。"
 
-#: src/features/chat/thread-list/thread-node.tsx:677
-#: src/features/chat/thread-list/thread-node.tsx:679
+#: src/features/chat/thread-list/thread-node.tsx:678
+#: src/features/chat/thread-list/thread-node.tsx:680
 msgid "Download thread"
 msgstr "下载对话"
 
@@ -12026,8 +12030,8 @@ msgstr "下载对话"
 msgid "Download Word document"
 msgstr "下载 Word 文档"
 
-#: src/features/chat/thread-list/thread-node.tsx:677
-#: src/features/chat/thread-list/thread-node.tsx:679
+#: src/features/chat/thread-list/thread-node.tsx:678
+#: src/features/chat/thread-list/thread-node.tsx:680
 msgid "Downloading..."
 msgstr "正在下载..."
 
@@ -12036,7 +12040,7 @@ msgid "Downloads open the GitHub releases page. If no installers are listed ther
 msgstr "下载会打开 GitHub 发布页面。如果页面上还没有安装包，说明桌面版尚未发布。"
 
 #: src/features/chat/link-preview/link-preview-card.tsx:117
-#: src/features/chat/thread-list/thread-node.tsx:1007
+#: src/features/chat/thread-list/thread-node.tsx:1012
 #: src/features/develop/components/inbox-list.tsx:119
 #: src/features/develop/components/pull-request-view.tsx:83
 #: src/features/skills/components/skill-builder-review.tsx:136
@@ -12047,7 +12051,7 @@ msgstr "草稿"
 msgid "Draft a cover letter for a software engineering position"
 msgstr "为软件工程师职位起草一封求职信"
 
-#: src/features/chat/thread/composer.tsx:203
+#: src/features/chat/thread/composer.tsx:219
 msgid "Draft an email, report, or essay..."
 msgstr "起草邮件、报告或文章..."
 
@@ -13710,7 +13714,7 @@ msgstr "卓越的图内文字渲染"
 msgid "Exceptionally sharp detail and clarity"
 msgstr "细节极其清晰锐利"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:529
+#: src/features/settings/components/chat/bot-tool-selection.tsx:531
 msgid "Excluded tools"
 msgstr "排除的工具"
 
@@ -13786,7 +13790,7 @@ msgstr "展开 {groupLabel} 操作"
 msgid "Expand {title}"
 msgstr "展开 {title}"
 
-#: src/features/chat/thread-list/thread-node.tsx:985
+#: src/features/chat/thread-list/thread-node.tsx:990
 msgid "Expand branches"
 msgstr "展开分支"
 
@@ -13882,7 +13886,7 @@ msgstr "有效期已更新为 {0}"
 msgid "expired"
 msgstr "已过期"
 
-#: src/features/chat/thread-list/thread-node.tsx:413
+#: src/features/chat/thread-list/thread-node.tsx:414
 #: src/features/devices/components/devices-settings.tsx:456
 #: src/features/settings/connectors/connector-card.tsx:78
 msgid "Expired"
@@ -13912,7 +13916,7 @@ msgstr "过期时间"
 msgid "Expires {date}"
 msgstr "{date} 过期"
 
-#: src/features/chat/thread-list/thread-node.tsx:1019
+#: src/features/chat/thread-list/thread-node.tsx:1024
 msgid "Expires in {remainingTime}"
 msgstr "{remainingTime} 后过期"
 
@@ -13933,7 +13937,7 @@ msgstr "过期时间：{expiresAt}"
 msgid "Expiring soon"
 msgstr "即将过期"
 
-#: src/features/chat/thread/composer.tsx:206
+#: src/features/chat/thread/composer.tsx:222
 msgid "Explain a concept in simple terms..."
 msgstr "用简单的话解释一个概念..."
 
@@ -13978,7 +13982,7 @@ msgstr "导出捆绑包"
 msgid "Export cancelled"
 msgstr "导出已取消"
 
-#: src/features/chat/signed-out/signed-out-chat.tsx:285
+#: src/features/chat/signed-out/signed-out-chat.tsx:286
 msgid "Export chat"
 msgstr "导出聊天"
 
@@ -16500,7 +16504,7 @@ msgstr "根据文本提示词生成图像并放大 4 倍"
 msgid "Generate an image of a cozy reading nook with warm lighting and plants."
 msgstr "生成一张温馨阅读角的图像，带有暖色灯光和绿植。"
 
-#: src/features/chat/thread/composer.tsx:208
+#: src/features/chat/thread/composer.tsx:224
 msgid "Generate an image or video..."
 msgstr "生成图像或视频..."
 
@@ -18024,7 +18028,7 @@ msgid "Identity"
 msgstr "身份"
 
 #: ../../packages/chat-ui/src/chat/auto-continue-status.tsx:53
-#: src/features/chat/thread-list/thread-node.tsx:1008
+#: src/features/chat/thread-list/thread-node.tsx:1013
 #: src/features/sub-agents/components/worker-list.tsx:104
 msgid "Idle"
 msgstr "空闲"
@@ -19684,7 +19688,7 @@ msgstr "最近 24 小时"
 msgid "Last 30 days"
 msgstr "最近 30 天"
 
-#: src/features/chat/thread-list/hooks/use-thread-groups.ts:653
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts:664
 #: src/features/settings/components/chat/usage-settings.tsx:251
 #: src/features/settings/components/chat/usage-settings.tsx:260
 #: src/features/settings/components/chat/usage-settings.tsx:268
@@ -19743,7 +19747,7 @@ msgstr "客户的最后一条消息"
 msgid "Last message: {lastMessageAt}"
 msgstr "最后一条消息：{lastMessageAt}"
 
-#: src/features/chat/thread-list/hooks/use-thread-groups.ts:654
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts:665
 msgid "Last month"
 msgstr "上个月"
 
@@ -20274,7 +20278,7 @@ msgstr "关联拉取请求"
 msgid "Linked by hand"
 msgstr "手动关联"
 
-#: src/features/chat/thread-list/thread-node.tsx:1002
+#: src/features/chat/thread-list/thread-node.tsx:1007
 msgid "Linked pull requests: {linkedPullRequests}"
 msgstr "已关联的拉取请求：{linkedPullRequests}"
 
@@ -20709,7 +20713,7 @@ msgstr "正在加载概览…"
 msgid "Loading your projects…"
 msgstr "正在加载你的项目…"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:488
+#: src/features/settings/components/chat/bot-tool-selection.tsx:490
 msgid "Loading your servers, connectors and computers…"
 msgstr "正在加载你的服务器、连接器和电脑…"
 
@@ -20790,7 +20794,7 @@ msgstr "位置已更新"
 msgid "Location: {0}"
 msgstr "位置：{0}"
 
-#: src/features/chat/thread-list/thread-node.tsx:671
+#: src/features/chat/thread-list/thread-node.tsx:672
 msgid "Lock chat"
 msgstr "锁定聊天"
 
@@ -20803,7 +20807,7 @@ msgstr "锁定分组"
 msgid "Lock node"
 msgstr "锁定节点"
 
-#: src/features/chat/thread-list/thread-node.tsx:659
+#: src/features/chat/thread-list/thread-node.tsx:660
 msgid "Lock now"
 msgstr "立即锁定"
 
@@ -20812,7 +20816,7 @@ msgid "Lock this chat"
 msgstr "锁定此聊天"
 
 #: src/features/chat/header/chat-header.tsx:42
-#: src/features/chat/thread-list/thread-node.tsx:295
+#: src/features/chat/thread-list/thread-node.tsx:296
 msgid "Locked chat"
 msgstr "已锁定的聊天"
 
@@ -20838,7 +20842,7 @@ msgid "Log out"
 msgstr "退出登录"
 
 #: src/features/auth/components/auth/login-modal.tsx:46
-#: src/features/chat/signed-out/signed-out-chat.tsx:275
+#: src/features/chat/signed-out/signed-out-chat.tsx:276
 #: src/features/layout/components/app-sidebar.tsx:62
 #: src/features/layout/components/app-sidebar.tsx:75
 #: src/features/marketing/components/gateway-navbar.tsx:90
@@ -21847,8 +21851,8 @@ msgstr "消息"
 msgid "Messages API (/v1/messages) — Anthropic and services that mirror it."
 msgstr "Messages API（/v1/messages）——Anthropic 及与其兼容的服务。"
 
-#: src/features/chat/thread-list/thread-node.tsx:1036
-#: src/features/chat/thread-list/thread-node.tsx:1048
+#: src/features/chat/thread-list/thread-node.tsx:1041
+#: src/features/chat/thread-list/thread-node.tsx:1053
 msgid "Messages from {sourceName}"
 msgstr "来自 {sourceName} 的消息"
 
@@ -22205,7 +22209,7 @@ msgstr "模型已被屏蔽"
 msgid "Model Breakdown"
 msgstr "模型明细"
 
-#: src/features/chat/thread-list/thread-node.tsx:902
+#: src/features/chat/thread-list/thread-node.tsx:903
 msgid "Model comparison"
 msgstr "模型对比"
 
@@ -22467,6 +22471,10 @@ msgstr "更多选项"
 msgid "More pages"
 msgstr "更多页"
 
+#: src/features/chat/thread-list/thread-participants.tsx:50
+msgid "more people"
+msgstr "更多人"
+
 #: src/features/sub-agents/components/sub-agent-approvals.tsx:85
 msgid "More requests are waiting in the sub-agent's thread."
 msgstr "子代理的对话中还有更多请求在等待。"
@@ -22634,8 +22642,8 @@ msgstr "移到下一个单元格"
 msgid "Move to previous cell"
 msgstr "移到上一个单元格"
 
-#: src/features/chat/thread-list/thread-node.tsx:602
-#: src/features/chat/thread-list/thread-node.tsx:604
+#: src/features/chat/thread-list/thread-node.tsx:603
+#: src/features/chat/thread-list/thread-node.tsx:605
 msgid "Move to project"
 msgstr "移动到项目"
 
@@ -22990,7 +22998,7 @@ msgid "Needs review"
 msgstr "待审核"
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx:496
-#: src/features/chat/thread-list/hooks/use-thread-groups.ts:554
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts:565
 #: src/features/chat/thread-list/section-bar.tsx:47
 #: src/features/home/components/home-page.tsx:168
 msgid "Needs you"
@@ -23034,7 +23042,7 @@ msgstr "Neore {0}"
 msgid "Neore agent"
 msgstr "Neore 智能体"
 
-#: src/features/chat/thread/composer.tsx:628
+#: src/features/chat/thread/composer.tsx:204
 msgid "Neore can make mistakes. Check important information."
 msgstr "Neore 可能会出错。请核实重要信息。"
 
@@ -23175,7 +23183,7 @@ msgstr "永远不涵盖你自行设为“询问”的工具、内置工具、设
 msgid "Never expires"
 msgstr "永不过期"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:527
+#: src/features/settings/components/chat/bot-tool-selection.tsx:529
 msgid "Never given to the bot, even when allowed above."
 msgstr "即使上面已允许，也绝不提供给机器人。"
 
@@ -23220,8 +23228,8 @@ msgstr "新聊天"
 #: ../../packages/chat-ui/src/threads/thread-item.tsx:46
 #: ../../packages/chat-ui/src/threads/thread-list.tsx:113
 #: src/features/chat/header/chat-header.tsx:52
-#: src/features/chat/signed-out/signed-out-chat.tsx:296
-#: src/features/chat/thread-list/hooks/use-thread-groups.ts:278
+#: src/features/chat/signed-out/signed-out-chat.tsx:297
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts:286
 #: src/features/chat/thread-list/rename-thread-dialog.tsx:159
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:167
 #: src/features/settings/lib/settings-keywords.ts:37
@@ -23587,7 +23595,7 @@ msgstr "还没有机器人。"
 msgid "No budget alerts configured."
 msgstr "尚未配置预算提醒。"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:208
+#: src/features/settings/components/chat/bot-tool-selection.tsx:210
 msgid "No built-in tool is named {unknownBuiltIn}."
 msgstr "没有名为 {unknownBuiltIn} 的内置工具。"
 
@@ -24090,7 +24098,7 @@ msgstr "还没有运行记录。开始一次运行来为每个用例评分。"
 msgid "No sent prompts match \"{searched}\"."
 msgstr "没有与\"{searched}\"匹配的已发送提示词。"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:218
+#: src/features/settings/components/chat/bot-tool-selection.tsx:220
 msgid "No server, connector or computer matches {unknownServer}."
 msgstr "没有与 {unknownServer} 匹配的服务器、连接器或电脑。"
 
@@ -24200,7 +24208,7 @@ msgstr "此分区中没有对话"
 msgid "No threads were active in that date range."
 msgstr "该日期范围内没有活跃的对话。"
 
-#: src/features/chat/signed-out/signed-out-chat.tsx:263
+#: src/features/chat/signed-out/signed-out-chat.tsx:264
 #: src/features/chat/thread-list/hierarchical-thread-list.tsx:1112
 msgid "No threads yet"
 msgstr "还没有对话"
@@ -24572,7 +24580,7 @@ msgstr "新颖架构"
 msgid "Novel diffusion-based language model architecture"
 msgstr "新颖的基于扩散的语言模型架构"
 
-#: src/features/chat/thread-list/thread-node.tsx:398
+#: src/features/chat/thread-list/thread-node.tsx:399
 msgid "now"
 msgstr "刚刚"
 
@@ -24729,7 +24737,7 @@ msgstr "旧版第 {text} 行"
 
 #: ../../packages/chat-ui/src/threads/thread-list.tsx:45
 #: src/features/admin/components/feedback-admin-page.tsx:195
-#: src/features/chat/thread-list/hooks/use-thread-groups.ts:655
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts:666
 msgid "Older"
 msgstr "更早"
 
@@ -24949,7 +24957,7 @@ msgstr "只能从 GitHub 仓库导入。"
 msgid "Only in one run"
 msgstr "仅在一次运行中"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:501
+#: src/features/settings/components/chat/bot-tool-selection.tsx:503
 msgid "Only listed tools"
 msgstr "仅列出的工具"
 
@@ -25197,13 +25205,13 @@ msgstr "开放图像生成"
 msgid "Open in full screen"
 msgstr "全屏打开"
 
-#: src/features/chat/thread-list/thread-node.tsx:608
-#: src/features/chat/thread-list/thread-node.tsx:614
+#: src/features/chat/thread-list/thread-node.tsx:609
+#: src/features/chat/thread-list/thread-node.tsx:615
 #: src/features/pages/components/page-window-button.tsx:23
 msgid "Open in new window"
 msgstr "在新窗口中打开"
 
-#: src/features/chat/thread-list/thread-node.tsx:922
+#: src/features/chat/thread-list/thread-node.tsx:923
 #: src/features/chat/thread-list/thread-options-menu.tsx:160
 msgid "Open in split view"
 msgstr "在分屏视图中打开"
@@ -26873,7 +26881,7 @@ msgstr "置顶消息"
 
 #: ../../packages/chat-ui/src/threads/thread-item.tsx:81
 #: src/components/command-palette.tsx:712
-#: src/features/chat/thread-list/thread-node.tsx:135
+#: src/features/chat/thread-list/thread-node.tsx:136
 msgid "Pin thread"
 msgstr "置顶对话"
 
@@ -26894,7 +26902,7 @@ msgstr "粉色"
 msgid "pinned"
 msgstr "已固定"
 
-#: src/features/chat/thread-list/hooks/use-thread-groups.ts:650
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts:661
 msgid "Pinned"
 msgstr "已置顶"
 
@@ -26942,7 +26950,7 @@ msgstr "计划"
 msgid "Plan"
 msgstr "计划"
 
-#: src/features/chat/thread/composer.tsx:202
+#: src/features/chat/thread/composer.tsx:218
 msgid "Plan a project or brainstorm ideas..."
 msgstr "规划项目或头脑风暴..."
 
@@ -27677,8 +27685,8 @@ msgid "Processing voice input"
 msgstr "正在处理语音输入"
 
 #: src/features/chat/header/temporary-chat-dropdown.tsx:211
-#: src/features/chat/thread-list/thread-node.tsx:132
-#: src/features/chat/thread-list/thread-node.tsx:140
+#: src/features/chat/thread-list/thread-node.tsx:133
+#: src/features/chat/thread-list/thread-node.tsx:141
 #: src/features/settings/components/privacy/data-export.tsx:105
 msgid "Processing..."
 msgstr "正在处理..."
@@ -27851,7 +27859,7 @@ msgstr "项目：{0}"
 
 #: src/components/command-palette.tsx:761
 #: src/components/command-palette.tsx:969
-#: src/features/chat/thread-list/hooks/use-thread-groups.ts:610
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts:621
 msgid "Projects"
 msgstr "项目"
 
@@ -28251,7 +28259,7 @@ msgstr "路由引擎分配的查询复杂度等级"
 msgid "Query usage analytics and costs"
 msgstr "查询用量分析和成本"
 
-#: src/features/chat/thread-list/thread-node.tsx:949
+#: src/features/chat/thread-list/thread-node.tsx:954
 msgid "Question"
 msgstr "问题"
 
@@ -29291,7 +29299,7 @@ msgstr "从屏蔽列表中移除 {modelId}"
 msgid "Remove {name}"
 msgstr "移除 {name}"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:390
+#: src/features/settings/components/chat/bot-tool-selection.tsx:392
 msgid "Remove {shown}"
 msgstr "移除 {shown}"
 
@@ -29412,7 +29420,7 @@ msgid "Remove or add objects in an image"
 msgstr "移除或添加图像中的物体"
 
 #: src/features/chat/lock/thread-lock-dialog.tsx:151
-#: src/features/chat/thread-list/thread-node.tsx:666
+#: src/features/chat/thread-list/thread-node.tsx:667
 msgid "Remove passcode"
 msgstr "移除口令"
 
@@ -29486,7 +29494,7 @@ msgstr "已移除"
 msgid "Removed from favorites"
 msgstr "已从收藏中移除"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:245
+#: src/features/settings/components/chat/bot-tool-selection.tsx:247
 msgid "Removed server"
 msgstr "已删除的服务器"
 
@@ -29515,7 +29523,7 @@ msgstr "重命名、锁文件、快照和生成的文件。最后阅读，且只
 msgid "Reopen"
 msgstr "重新打开"
 
-#: src/features/chat/thread-list/thread-node.tsx:862
+#: src/features/chat/thread-list/thread-node.tsx:863
 msgid "Reorder"
 msgstr "重新排序"
 
@@ -29759,7 +29767,7 @@ msgstr "研究"
 msgid "Research a topic"
 msgstr "研究一个主题"
 
-#: src/features/chat/thread/composer.tsx:204
+#: src/features/chat/thread/composer.tsx:220
 msgid "Research a topic in depth..."
 msgstr "深入研究一个主题..."
 
@@ -29890,7 +29898,7 @@ msgstr "资源"
 msgid "Response"
 msgstr "响应"
 
-#: src/features/chat/thread-list/thread-node.tsx:934
+#: src/features/chat/thread-list/thread-node.tsx:936
 msgid "Response failed - try again"
 msgstr "回复失败——请重试"
 
@@ -30042,7 +30050,7 @@ msgstr "重试"
 #: src/features/onboarding/components/setup-checklist.tsx:296
 #: src/features/settings/components/chat/agent-settings.tsx:213
 #: src/features/settings/components/chat/bot-skills-dialog.tsx:309
-#: src/features/settings/components/chat/bot-tool-selection.tsx:495
+#: src/features/settings/components/chat/bot-tool-selection.tsx:497
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx:485
 #: src/features/tasks/components/task-detail-dialog.tsx:108
 #: src/features/tasks/components/task-suggestions.tsx:194
@@ -30566,7 +30574,7 @@ msgstr "运行在 Cloudflare Workers 上——冷启动低于 50ms，全球 300+
 msgid "Runs on the schedule {0}{1}, on {2}."
 msgstr "按计划 {0}{1} 运行，使用 {2}。"
 
-#: src/features/chat/thread-list/thread-node.tsx:992
+#: src/features/chat/thread-list/thread-node.tsx:997
 msgid "Runs on your computer"
 msgstr "在你的电脑上运行"
 
@@ -31183,7 +31191,7 @@ msgid "Search results"
 msgstr "搜索结果"
 
 #. placeholder {0}: sortedThreads.length
-#: src/features/chat/thread-list/hooks/use-thread-groups.ts:464
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts:472
 msgid "Search Results ({0})"
 msgstr "搜索结果（{0}）"
 
@@ -31378,7 +31386,7 @@ msgstr "种子"
 #: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:585
 #: ../../packages/ui/src/components/data-grid/data-grid-column-header.tsx:30
 #: src/features/chat/forward/select-messages-action.tsx:29
-#: src/features/chat/thread-list/thread-node.tsx:877
+#: src/features/chat/thread-list/thread-node.tsx:878
 #: src/features/prompts/components/prompt-list.tsx:589
 #: src/features/workflow/components/canvas/workflow-bottom-toolbar.tsx:220
 msgid "Select"
@@ -32136,9 +32144,14 @@ msgstr "共享技能"
 msgid "Shared threads"
 msgstr "共享对话"
 
+#: src/features/chat/thread-list/thread-participants.tsx:57
+msgid "Shared with {nameList}"
+msgstr "已与 {nameList} 共享"
+
 #: src/features/pages/components/pages-sidebar.tsx:263
 msgid "Shared with me"
 msgstr "与我共享"
+
 
 #: src/features/knowledge/components/collection-picker.tsx:91
 msgid "Shared with your organization"
@@ -32471,7 +32484,7 @@ msgstr "请登录账号以撰写指南。"
 msgid "Sign in to fork this workflow"
 msgstr "登录以复刻此工作流"
 
-#: src/features/chat/signed-out/signed-out-chat.tsx:264
+#: src/features/chat/signed-out/signed-out-chat.tsx:265
 msgid "Sign in to see your chats."
 msgstr "登录以查看你的对话。"
 
@@ -32942,8 +32955,8 @@ msgstr "平滑过渡"
 msgid "Snooze"
 msgstr "暂时搁置"
 
-#: src/features/chat/thread-list/thread-node.tsx:566
-#: src/features/chat/thread-list/thread-node.tsx:1132
+#: src/features/chat/thread-list/thread-node.tsx:567
+#: src/features/chat/thread-list/thread-node.tsx:1137
 msgid "Snooze 1 hour"
 msgstr "暂时搁置 1 小时"
 
@@ -32951,9 +32964,9 @@ msgstr "暂时搁置 1 小时"
 msgid "Snooze chats until the limit resets"
 msgstr "在上限重置前暂时搁置对话"
 
-#: src/features/chat/thread-list/thread-node.tsx:563
-#: src/features/chat/thread-list/thread-node.tsx:1111
-#: src/features/chat/thread-list/thread-node.tsx:1125
+#: src/features/chat/thread-list/thread-node.tsx:564
+#: src/features/chat/thread-list/thread-node.tsx:1116
+#: src/features/chat/thread-list/thread-node.tsx:1130
 msgid "Snooze thread"
 msgstr "暂时搁置对话"
 
@@ -32961,22 +32974,22 @@ msgstr "暂时搁置对话"
 msgid "Snooze until"
 msgstr "暂时搁置至"
 
-#: src/features/chat/thread-list/thread-node.tsx:570
-#: src/features/chat/thread-list/thread-node.tsx:1138
+#: src/features/chat/thread-list/thread-node.tsx:571
+#: src/features/chat/thread-list/thread-node.tsx:1143
 msgid "Snooze until next week"
 msgstr "暂时搁置至下周"
 
-#: src/features/chat/thread-list/thread-node.tsx:569
-#: src/features/chat/thread-list/thread-node.tsx:1134
+#: src/features/chat/thread-list/thread-node.tsx:570
+#: src/features/chat/thread-list/thread-node.tsx:1139
 msgid "Snooze until tomorrow 09:00"
 msgstr "暂时搁置至明天 09:00"
 
-#: src/features/chat/thread-list/thread-node.tsx:571
-#: src/features/chat/thread-list/thread-node.tsx:1139
+#: src/features/chat/thread-list/thread-node.tsx:572
+#: src/features/chat/thread-list/thread-node.tsx:1144
 msgid "Snooze until…"
 msgstr "暂时搁置至…"
 
-#: src/features/chat/thread-list/hooks/use-thread-groups.ts:662
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts:673
 #: src/features/chat/thread-list/section-bar.tsx:48
 msgid "Snoozed"
 msgstr "已暂时搁置"
@@ -33037,6 +33050,10 @@ msgstr "此次运行中的部分图像无法保存。"
 #: src/features/chat/thread/message-cost-badge.tsx:80
 msgid "Some steps had no pricing data; the total is a minimum."
 msgstr "部分步骤缺少价格数据；总额为最低值。"
+
+#: src/features/chat/thread-list/thread-participants.tsx:46
+msgid "Someone"
+msgstr "某人"
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx:435
 #: src/features/chat/browser-live-view/browser-live-view.tsx:1037
@@ -33349,7 +33366,7 @@ msgstr "已停用分屏视图"
 msgid "Split view enabled"
 msgstr "已启用分屏视图"
 
-#: src/features/chat/thread-list/thread-node.tsx:332
+#: src/features/chat/thread-list/thread-node.tsx:333
 msgid "Split view is full. Close a chat first."
 msgstr "分屏视图已满。请先关闭一个聊天。"
 
@@ -33748,7 +33765,7 @@ msgid "Stated by you"
 msgstr "由你陈述"
 
 #: src/features/chat/header/chat-header.tsx:180
-#: src/features/chat/thread-list/hooks/use-thread-groups.ts:651
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts:662
 msgid "Stateless"
 msgstr "无状态"
 
@@ -33964,7 +33981,7 @@ msgstr "Streamable HTTP（推荐）"
 msgid "Streaming"
 msgstr "流式输出中"
 
-#: src/features/chat/thread-list/thread-node.tsx:933
+#: src/features/chat/thread-list/thread-node.tsx:935
 msgid "Streaming..."
 msgstr "流式输出中..."
 
@@ -34463,7 +34480,7 @@ msgstr "总结我今天的笔记"
 msgid "Summarise my notes in three bullets."
 msgstr "用三个要点总结我的笔记。"
 
-#: src/features/chat/thread/composer.tsx:201
+#: src/features/chat/thread/composer.tsx:217
 msgid "Summarize a document or URL..."
 msgstr "总结一篇文档或一个 URL..."
 
@@ -34738,8 +34755,8 @@ msgstr "表格"
 
 #: src/features/chat/tags/thread-tags-menu.tsx:98
 #: src/features/chat/thread-list/thread-list-filter-menu.tsx:137
-#: src/features/chat/thread-list/thread-node.tsx:625
-#: src/features/chat/thread-list/thread-node.tsx:631
+#: src/features/chat/thread-list/thread-node.tsx:626
+#: src/features/chat/thread-list/thread-node.tsx:632
 #: src/features/prompts/components/prompt-form-dialog.tsx:270
 #: src/features/prompts/components/prompt-list-view.tsx:161
 #: src/features/skills/components/skill-builder-diff.tsx:37
@@ -34755,7 +34772,7 @@ msgstr "标签（最多 10 个）"
 msgid "Tags are your own labels for chats. Filter the chat list by them alongside the automatic categories."
 msgstr "标签是你自己给聊天加的标记。你可以结合自动分类，按标签筛选聊天列表。"
 
-#: src/features/chat/thread-list/thread-node.tsx:629
+#: src/features/chat/thread-list/thread-node.tsx:630
 msgid "Tags for {displayTitle}"
 msgstr "{displayTitle} 的标签"
 
@@ -34763,7 +34780,7 @@ msgstr "{displayTitle} 的标签"
 msgid "Tags for {threadTitle}"
 msgstr "{threadTitle} 的标签"
 
-#: src/features/chat/thread-list/thread-node.tsx:620
+#: src/features/chat/thread-list/thread-node.tsx:621
 msgid "Tags unavailable for temporary chats"
 msgstr "临时聊天不可使用标签"
 
@@ -35090,16 +35107,16 @@ msgstr "模板"
 msgid "Templates"
 msgstr "模板"
 
-#: src/features/chat/thread-list/hooks/use-thread-groups.ts:649
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts:660
 msgid "Temporary"
 msgstr "临时"
 
-#: src/features/chat/thread-list/thread-node.tsx:1019
+#: src/features/chat/thread-list/thread-node.tsx:1024
 msgid "Temporary chat"
 msgstr "临时聊天"
 
 #: src/features/chat/header/temporary-chat-dropdown.tsx:293
-#: src/features/chat/signed-out/signed-out-chat.tsx:290
+#: src/features/chat/signed-out/signed-out-chat.tsx:291
 msgid "Temporary Chat"
 msgstr "临时聊天"
 
@@ -35121,7 +35138,7 @@ msgstr "临时聊天保留时长（小时）"
 msgid "Temporary chat settings, {0}"
 msgstr "临时聊天设置，{0}"
 
-#: src/features/chat/thread-list/thread-node.tsx:622
+#: src/features/chat/thread-list/thread-node.tsx:623
 msgid "Temporary chats expire, so they can't be tagged. Convert it to a permanent chat to add tags."
 msgstr "临时聊天会过期，因此无法添加标签。将其转为永久聊天即可添加标签。"
 
@@ -35683,7 +35700,7 @@ msgstr "助手需要一个密钥"
 msgid "The bot and its computer are removed. Its chats stay, as plain chats."
 msgstr "机器人及其电脑将被移除。它的聊天会保留，成为普通聊天。"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:503
+#: src/features/settings/components/chat/bot-tool-selection.tsx:505
 msgid "The bot gets only the tools you allow. With none allowed, it gets no tools."
 msgstr "机器人只获得你允许的工具。未允许任何工具时，它不会获得任何工具。"
 
@@ -35727,11 +35744,11 @@ msgstr "浏览器已离开 {site}。如果你已完成验证，请将其标记�
 msgid "The builder could not answer. Try again."
 msgstr "构建器无法回答，请重试。"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:207
+#: src/features/settings/components/chat/bot-tool-selection.tsx:209
 msgid "The built-in tools are still loading. Try again in a moment."
 msgstr "内置工具仍在加载中。请稍后再试。"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:203
+#: src/features/settings/components/chat/bot-tool-selection.tsx:205
 msgid "The built-in tools could not be loaded. Reload the page to add one."
 msgstr "无法加载内置工具。请重新加载页面后再添加。"
 
@@ -37123,7 +37140,7 @@ msgstr "此链接不完整。请索取完整链接。"
 msgid "This link is not taking messages right now. Try again later."
 msgstr "此链接目前不接收消息。请稍后再试。"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:365
+#: src/features/settings/components/chat/bot-tool-selection.tsx:367
 msgid "This list is full: remove a tool before adding another."
 msgstr "此列表已满：请先移除一个工具，再添加新的。"
 
@@ -37745,7 +37762,7 @@ msgid "To install Neore on iPhone or iPad, tap Share in Safari, then Add to Home
 msgstr "要在 iPhone 或 iPad 上安装 Neore，请在 Safari 中点按“分享”，然后点按“添加到主屏幕”。"
 
 #: ../../packages/chat-ui/src/threads/thread-list.tsx:47
-#: src/features/chat/thread-list/hooks/use-thread-groups.ts:652
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts:663
 #: src/features/pages/components/page-version-panel.tsx:55
 msgid "Today"
 msgstr "今天"
@@ -37889,7 +37906,7 @@ msgstr "文件过大，无法附加：{0}。请缩小文件后重新附加。"
 msgid "Too large to preview · Click to download"
 msgstr "文件过大，无法预览 · 点击下载"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:366
+#: src/features/settings/components/chat/bot-tool-selection.tsx:368
 msgid "Too long to add: the server's address or the tool's name is too long."
 msgstr "过长，无法添加：服务器地址或工具名称过长。"
 
@@ -37974,7 +37991,7 @@ msgstr "工具提供商密钥"
 msgid "Tool results of 64 KB or more, in threads idle at least {0} days"
 msgstr "闲置至少 {0} 天的对话中 64 KB 及以上的工具结果"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:467
+#: src/features/settings/components/chat/bot-tool-selection.tsx:469
 #: src/features/settings/components/chat/bots-settings.tsx:534
 #: src/features/settings/components/chat/custom-providers-settings.tsx:365
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx:134
@@ -38159,7 +38176,7 @@ msgstr "转换后的图像"
 msgid "Translate"
 msgstr "翻译"
 
-#: src/features/chat/thread/composer.tsx:207
+#: src/features/chat/thread/composer.tsx:223
 msgid "Translate text to another language..."
 msgstr "将文本翻译成其他语言..."
 
@@ -38661,7 +38678,7 @@ msgstr "取消归档"
 
 #: src/components/command-palette.tsx:722
 #: src/components/command-palette.tsx:1032
-#: src/features/chat/thread-list/thread-node.tsx:143
+#: src/features/chat/thread-list/thread-node.tsx:144
 msgid "Unarchive thread"
 msgstr "取消归档对话"
 
@@ -38818,7 +38835,7 @@ msgid "Unlink"
 msgstr "取消关联"
 
 #: src/features/chat/lock/locked-chat-gate.tsx:127
-#: src/features/chat/thread-list/thread-node.tsx:662
+#: src/features/chat/thread-list/thread-node.tsx:663
 msgid "Unlock chat"
 msgstr "解锁聊天"
 
@@ -38882,7 +38899,7 @@ msgstr "取消置顶此对话？"
 
 #: ../../packages/chat-ui/src/threads/thread-item.tsx:81
 #: src/components/command-palette.tsx:712
-#: src/features/chat/thread-list/thread-node.tsx:135
+#: src/features/chat/thread-list/thread-node.tsx:136
 msgid "Unpin thread"
 msgstr "取消置顶对话"
 
@@ -38890,7 +38907,7 @@ msgstr "取消置顶对话"
 msgid "Unpublish"
 msgstr "取消发布"
 
-#: src/features/chat/thread-list/thread-node.tsx:957
+#: src/features/chat/thread-list/thread-node.tsx:962
 msgid "Unread"
 msgstr "未读"
 
@@ -38902,8 +38919,8 @@ msgstr "未保存的更改"
 msgid "Unsent draft"
 msgstr "未发送的草稿"
 
-#: src/features/chat/thread-list/thread-node.tsx:573
-#: src/features/chat/thread-list/thread-node.tsx:1141
+#: src/features/chat/thread-list/thread-node.tsx:574
+#: src/features/chat/thread-list/thread-node.tsx:1146
 msgid "Unsnooze"
 msgstr "取消暂时搁置"
 
@@ -40428,8 +40445,8 @@ msgstr "正在等待上传完成…"
 msgid "Waiting for you"
 msgstr "正在等待你"
 
-#: src/features/chat/thread-list/thread-node.tsx:936
-#: src/features/chat/thread-list/thread-node.tsx:943
+#: src/features/chat/thread-list/thread-node.tsx:938
+#: src/features/chat/thread-list/thread-node.tsx:945
 #: src/features/chat/thread/ask-user-prompt.tsx:184
 msgid "Waiting for your answer"
 msgstr "正在等待你的回答"
@@ -40439,8 +40456,8 @@ msgstr "正在等待你的回答"
 msgid "Waiting for your answer in {0}"
 msgstr "正在“{0}”中等待你的回答"
 
-#: src/features/chat/thread-list/thread-node.tsx:935
-#: src/features/chat/thread-list/thread-node.tsx:942
+#: src/features/chat/thread-list/thread-node.tsx:937
+#: src/features/chat/thread-list/thread-node.tsx:944
 #: src/features/chat/thread/tool-approval.tsx:93
 #: src/features/home/components/home-page.tsx:119
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx:20
@@ -40580,7 +40597,7 @@ msgstr "Webhook URL 已复制到剪贴板"
 msgid "WebP (Smaller)"
 msgstr "WebP（更小）"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:346
+#: src/features/settings/components/chat/bot-tool-selection.tsx:348
 msgid "webSearch or server:tool"
 msgstr "webSearch 或 server:tool"
 
@@ -41065,7 +41082,7 @@ msgstr "工作流模板"
 msgid "Workflows"
 msgstr "工作流"
 
-#: src/features/chat/thread-list/hooks/use-thread-groups.ts:555
+#: src/features/chat/thread-list/hooks/use-thread-groups.ts:566
 #: src/features/chat/thread-list/section-bar.tsx:49
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx:64
 #: src/features/sub-agents/components/worker-list.tsx:104
@@ -41136,7 +41153,7 @@ msgstr "在聊天旁撰写长篇内容"
 msgid "Write long-form content in a side-by-side canvas editor. Go from chat to finished document without switching tools."
 msgstr "在并排的画布编辑器中撰写长篇内容。从聊天到成稿，无需切换工具。"
 
-#: src/features/chat/thread/composer.tsx:200
+#: src/features/chat/thread/composer.tsx:216
 msgid "Write some code for me..."
 msgstr "帮我写点代码..."
 
@@ -41939,15 +41956,15 @@ msgstr "无法加载你保存的登录信息。"
 msgid "Your saved MCP servers could not be loaded, so this cannot be saved yet."
 msgstr "无法加载你已保存的 MCP 服务器，因此暂时无法保存。"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:217
+#: src/features/settings/components/chat/bot-tool-selection.tsx:219
 msgid "Your servers, connectors and computers are still loading. Try again in a moment."
 msgstr "你的服务器、连接器和电脑仍在加载中。请稍后再试。"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:493
+#: src/features/settings/components/chat/bot-tool-selection.tsx:495
 msgid "Your servers, connectors and computers could not be loaded."
 msgstr "无法加载你的服务器、连接器和电脑。"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:213
+#: src/features/settings/components/chat/bot-tool-selection.tsx:215
 msgid "Your servers, connectors and computers could not be loaded. Retry above to add one by name."
 msgstr "无法加载你的服务器、连接器和电脑。请在上方重试，以便按名称添加。"
 

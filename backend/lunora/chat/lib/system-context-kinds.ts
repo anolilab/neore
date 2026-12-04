@@ -8,6 +8,8 @@
 export type SystemContextPieces = {
     bot: { instructionsByImpersonator: boolean } | null;
     knowledge: boolean;
+    /** The owner's learned procedures the run listed: text the assistant wrote from earlier chats. */
+    learnedProcedures: boolean;
     memories: boolean;
     personalization: boolean;
     personalizationByImpersonator: boolean;
@@ -34,6 +36,11 @@ export const systemContextKinds = (pieces: SystemContextPieces): string[] => {
 
     if (pieces.knowledge) {
         kinds.push("knowledge");
+    }
+
+    // Never on the saved-login allowlist: the notes were written by the assistant from chats that may have read outside text.
+    if (pieces.learnedProcedures) {
+        kinds.push("learned-procedures");
     }
 
     if (pieces.project) {

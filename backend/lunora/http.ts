@@ -280,6 +280,13 @@ app.post(
     httpAction(lazy(async () => await import("./auth/email-canonical-backfill-http"), "emailCanonicalBackfillHttpAction")),
 );
 
+// Staging proof for the memory scope filter: runs one user's walk, queries through the filter with a probe, removes the probe. 404 in
+// production. Bearer `LUNORA_ADMIN_TOKEN`.
+app.post(
+    "/admin/memory-vector-scope-check",
+    httpAction(lazy(async () => await import("./memory/vector-scope-check-http"), "memoryVectorScopeCheckHttpAction")),
+);
+
 // The e2e suite's invitations. 404 anywhere but a local development stack
 // holding `E2E_SEED_TOKEN` — see `auth/e2e-seed-http.ts`.
 app.post("/e2e/invitations", httpAction(lazy(async () => await import("./auth/e2e-seed-http"), "e2eSeedInvitationHttpAction")));

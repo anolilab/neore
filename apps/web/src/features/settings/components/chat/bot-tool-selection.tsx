@@ -7,6 +7,7 @@ import {
     BOT_TOOL_SELECTOR_MAX_COUNT,
     BOT_TOOL_SELECTOR_MAX_LENGTH,
     connectorServerKey,
+    CONTEXT_TOOL_NAMES,
     deviceServerKey,
     mcpServerKey,
     parseServerSelector,
@@ -76,7 +77,8 @@ export const useToolCatalog = (): ToolCatalog => {
 
     return {
         builtIns: (settings?.builtIn ?? []).flatMap((tool) => (tool.available ? [tool.name] : [])),
-        builtInNames: settings && new Set(settings.builtIn.map((tool) => tool.name)),
+        // Beside the context tools a run offers only when it lists something: the server accepts them in an exclusion, so the form does.
+        builtInNames: settings && new Set([...settings.builtIn.map((tool) => tool.name), ...CONTEXT_TOOL_NAMES]),
         builtInNamesFailed: settings === undefined && settingsFailed,
         servers: [
             ...(preferences?.mcpServers ?? []).map((server) => {

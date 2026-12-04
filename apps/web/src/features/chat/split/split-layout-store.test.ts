@@ -2,10 +2,25 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 
-import { hydrateSplitLayout, openThreadBesideFocusedPane, readSavedLayoutOrEmpty, survivingPaneAfterDelete, useSplitLayoutStore } from "./split-layout-store";
+import { activeThreadIds } from "./split-layout";
+import {
+    forgetDeletedChats,
+    hydrateSplitLayout,
+    openThreadBesideFocusedPane,
+    openThreadInSplitView,
+    readSavedLayoutOrEmpty,
+    survivingPaneAfterDelete,
+    useSplitLayoutStore,
+} from "./split-layout-store";
 
 const layoutOf = (panes: string[]) => {
-    return { focus: 0, panes, sizes: {} };
+    return {
+        focus: 0,
+        panes: panes.map((id) => {
+            return { active: 0, tabs: [id] };
+        }),
+        sizes: {},
+    };
 };
 
 describe("readSavedLayoutOrEmpty", () => {
@@ -26,6 +41,47 @@ describe("readSavedLayoutOrEmpty", () => {
         vi.restoreAllMocks();
         expect(localStorage.getItem("chat-split-layout")).toContain('"a"');
         expect(localStorage.getItem("chat-split-layout")).not.toContain('"b"');
+    });
+});
+
+describe("a layout saved before panes held tabs", () => {
+    afterEach(() => {
+        localStorage.removeItem("chat-split-layout");
+    });
+
+    it("loads as one tab per pane, and saves in the new shape", async () => {
+        vi.resetModules();
+        localStorage.setItem("chat-split-layout", JSON.stringify({ state: { layout: { focus: 1, panes: ["a", "b"], sizes: { a: 40, b: 60 } } }, version: 1 }));
+        const store = await import("./split-layout-store");
+
+        await store.hydrateSplitLayout();
+
+        const { layout } = store.useSplitLayoutStore.getState();
+
+        expect(layout).toEqual({
+            focus: 1,
+            panes: [
+                { active: 0, tabs: ["a"] },
+                { active: 0, tabs: ["b"] },
+            ],
+            sizes: { a: 40, b: 60 },
+        });
+
+        store.useSplitLayoutStore.getState().dispatch({ threadId: "c", type: "open" });
+
+        const saved = JSON.parse(localStorage.getItem("chat-split-layout") as string);
+
+        expect(saved.version).toBe(2);
+        expect(saved.state.layout.panes[1]).toEqual({ active: 1, tabs: ["b", "c"] });
+    });
+
+    it("loads a malformed saved layout as empty instead of throwing", async () => {
+        vi.resetModules();
+        localStorage.setItem("chat-split-layout", JSON.stringify({ state: { layout: { panes: [{ tabs: 5 }, null] } }, version: 1 }));
+        const store = await import("./split-layout-store");
+
+        await expect(store.hydrateSplitLayout()).resolves.toBeUndefined();
+        expect(store.useSplitLayoutStore.getState().layout.panes).toEqual([]);
     });
 });
 
@@ -115,7 +171,99 @@ describe("a click a later one has overtaken", () => {
         const result = await openThreadBesideFocusedPane("b", undefined, () => false);
 
         expect(result).toBe("superseded");
-        expect(useSplitLayoutStore.getState().layout.panes).toEqual(["a"]);
+        expect(activeThreadIds(useSplitLayoutStore.getState().layout)).toEqual(["a"]);
+    });
+});
+
+describe("openThreadInSplitView (the sidebar's Open in split view)", () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it("opens the chat as a second pane, not as a tab of the focused pane", async () => {
+        vi.spyOn(useSplitLayoutStore.persist, "hasHydrated").mockReturnValue(true);
+        useSplitLayoutStore.setState({ layout: layoutOf(["a"]) });
+
+        await expect(openThreadInSplitView("b")).resolves.toBe("opened");
+
+        expect(useSplitLayoutStore.getState().layout.panes).toEqual([
+            { active: 0, tabs: ["a"] },
+            { active: 0, tabs: ["b"] },
+        ]);
+        expect(useSplitLayoutStore.getState().layout.focus).toBe(1);
+    });
+
+    it("refuses a fourth pane with full, changing nothing", async () => {
+        vi.spyOn(useSplitLayoutStore.persist, "hasHydrated").mockReturnValue(true);
+        useSplitLayoutStore.setState({ layout: layoutOf(["a", "b", "c"]) });
+        const before = useSplitLayoutStore.getState().layout;
+
+        await expect(openThreadInSplitView("d")).resolves.toBe("full");
+        expect(useSplitLayoutStore.getState().layout).toBe(before);
+    });
+
+    it("moves a background tab into its own pane instead of swapping it into its pane", async () => {
+        vi.spyOn(useSplitLayoutStore.persist, "hasHydrated").mockReturnValue(true);
+        useSplitLayoutStore.setState({ layout: { focus: 0, panes: [{ active: 0, tabs: ["a", "s"] }], sizes: {} } });
+
+        await expect(openThreadInSplitView("s")).resolves.toBe("opened");
+        expect(useSplitLayoutStore.getState().layout.panes).toEqual([
+            { active: 0, tabs: ["a"] },
+            { active: 0, tabs: ["s"] },
+        ]);
+    });
+
+    it("brings a background tab into view when every pane is taken, and reports focused", async () => {
+        vi.spyOn(useSplitLayoutStore.persist, "hasHydrated").mockReturnValue(true);
+        useSplitLayoutStore.setState({
+            layout: {
+                focus: 1,
+                panes: [
+                    { active: 0, tabs: ["a", "s"] },
+                    { active: 0, tabs: ["b"] },
+                    { active: 0, tabs: ["c"] },
+                ],
+                sizes: {},
+            },
+        });
+
+        await expect(openThreadInSplitView("s")).resolves.toBe("focused");
+        expect(activeThreadIds(useSplitLayoutStore.getState().layout)).toEqual(["s", "b", "c"]);
+    });
+
+    it("focuses a chat that is already open", async () => {
+        vi.spyOn(useSplitLayoutStore.persist, "hasHydrated").mockReturnValue(true);
+        useSplitLayoutStore.setState({ layout: layoutOf(["a", "b", "c"]) });
+
+        await expect(openThreadInSplitView("b")).resolves.toBe("focused");
+        expect(useSplitLayoutStore.getState().layout.focus).toBe(1);
+    });
+});
+
+describe("forgetDeletedChats", () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it("removes a deleted hidden tab while another chat is active, and keeps the active chat", async () => {
+        vi.spyOn(useSplitLayoutStore.persist, "hasHydrated").mockReturnValue(true);
+        useSplitLayoutStore.setState({
+            layout: {
+                focus: 0,
+                panes: [
+                    { active: 0, tabs: ["a", "h", "k"] },
+                    { active: 0, tabs: ["b"] },
+                ],
+                sizes: {},
+            },
+        });
+
+        await forgetDeletedChats(["h"]);
+
+        expect(useSplitLayoutStore.getState().layout.panes).toEqual([
+            { active: 0, tabs: ["a", "k"] },
+            { active: 0, tabs: ["b"] },
+        ]);
     });
 });
 
@@ -162,6 +310,15 @@ describe("survivingPaneAfterDelete", () => {
 
         await expect(survivingPaneAfterDelete(["A"], readable("B"))).resolves.toBe("C");
         await expect(survivingPaneAfterDelete(["A"], readable("B", "C"))).resolves.toBeUndefined();
+    });
+
+    it("falls back on a background tab when no pane's chat survives", async () => {
+        useUIStateStore.setState({ preferences: { ...useUIStateStore.getState().preferences, splitViewEnabled: true } });
+        vi.spyOn(useSplitLayoutStore.persist, "hasHydrated").mockReturnValue(true);
+        useSplitLayoutStore.setState({ layout: { focus: 0, panes: [{ active: 0, tabs: ["A", "B", "C"] }], sizes: {} } });
+
+        await expect(survivingPaneAfterDelete(["A"], readable())).resolves.toBe("B");
+        await expect(survivingPaneAfterDelete(["A"], readable("B"))).resolves.toBe("C");
     });
 
     it("has no survivor when the preference is off", async () => {

@@ -4,7 +4,7 @@
  * first, with the real check (`getMemoryChatRefusal`) over a seeded thread, and drops both once the chat is no longer the
  * owner's alone. The last test runs the SDK's own step loop, so the override is the one the model is sent.
  */
-import { buildMemoryContext } from "@neore/ai/prompts";
+import { buildLearnedProceduresContext, buildMemoryContext } from "@neore/ai/prompts";
 import { lunoraTest } from "@lunora/testing";
 import { generateText, jsonSchema, tool } from "ai";
 import { MockLanguageModelV3 } from "ai/test";
@@ -62,6 +62,10 @@ const ownerChat = async () => {
     return { runQuery, share, threadId };
 };
 
+const PROCEDURES = buildLearnedProceduresContext([{ id: "p1", title: "Release the app", whenToUse: "when asked to ship" }]);
+/** A run with learned procedures and no memories: the procedures block is the only private block in its prompt. */
+const PROCEDURES_SYSTEM = ["You are a helpful assistant.", PROCEDURES, "PROJECT CONTEXT:\nShip the launch notes."].join("\n\n");
+
 type PrepareStep = (step: { instructions?: unknown; stepNumber: number }) => Promise<{ activeTools?: string[]; instructions?: unknown } | undefined>;
 
 const step = (stepNumber: number) => {
@@ -90,6 +94,40 @@ describe(recheckMemoryEachStep, () => {
         // Latched: the next step is refused as well, without another query.
         await expect(prepareStep(step(2))).resolves.toStrictEqual({ activeTools: ["webSearch", "remember"], instructions: WITHOUT_MEMORY });
         expect(runQuery).toHaveBeenCalledTimes(1);
+    });
+
+    it("drops the procedures block and procedure_read after the chat is shared, on a run that holds procedures and no memories", async () => {
+        const { runQuery, share, threadId } = await ownerChat();
+        const args: Record<string, unknown> = {};
+
+        // No memory block and no memory tool: only the procedures block and its tool arm the re-check.
+        recheckMemoryEachStep({ runQuery } as never, args, {
+            system: PROCEDURES_SYSTEM,
+            threadId,
+            toolNames: ["webSearch", "procedure_read"],
+            userId: OWNER,
+        });
+
+        const prepareStep = args.prepareStep as PrepareStep;
+
+        await expect(prepareStep({ instructions: PROCEDURES_SYSTEM, stepNumber: 0 })).resolves.toBeUndefined();
+        await share();
+
+        await expect(prepareStep({ instructions: PROCEDURES_SYSTEM, stepNumber: 1 })).resolves.toStrictEqual({
+            activeTools: ["webSearch"],
+            instructions: WITHOUT_MEMORY,
+        });
+    });
+
+    it("arms on the procedures block alone, and on the tool alone", () => {
+        for (const run of [
+            { system: PROCEDURES_SYSTEM, toolNames: [] as string[] },
+            { system: "No blocks here.", toolNames: ["procedure_read"] },
+        ]) {
+            const args: Record<string, unknown> = {};
+
+            expect(recheckMemoryEachStep({ runQuery: vi.fn() } as never, args, { ...run, threadId: "t", userId: OWNER })).toBeDefined();
+        }
     });
 
     it("leaves every step of a chat that stays the owner's alone as the inner hook made it, at one query per step after the first", async () => {
