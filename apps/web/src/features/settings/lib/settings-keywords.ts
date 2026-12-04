@@ -112,6 +112,7 @@ export const SETTINGS_KEYWORDS: Record<SettingsTab, ReadonlyArray<SettingsKeywor
         },
         { keywords: [msg`thread titles`, msg`naming`, msg`chat titles`], label: msg`How should titles be written?`, section: msg`Thread Titles` },
         { keywords: [msg`remember`, msg`memories`, msg`forget`], label: msg`Memory` },
+        { keywords: [msg`procedures`, msg`steps`, msg`skills`, msg`learned`], label: msg`Learned procedures` },
         { keywords: [msg`welcome tour`, msg`tutorial`, msg`intro`], label: msg`Onboarding` },
     ],
     "chat-sub-agent-roles": [{ keywords: [msg`delegate`, msg`sub-agent`, msg`roles`, msg`code review`], label: msg`Model per kind of work` }],
