@@ -205,7 +205,7 @@ describe("a busy tab dropped at the cap", () => {
 
     it("says which chat left and keeps its parked state when every inactive tab is busy", () => {
         fill();
-        useSplitLayoutStore.setState({ busyThreads: Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`t${i}`, `Chat ${i}`])) });
+        useSplitLayoutStore.setState({ isBusyKnown: true, busyThreads: Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`t${i}`, `Chat ${i}`])) });
 
         useSplitLayoutStore.getState().dispatch({ threadId: "new", type: "show" });
 
@@ -216,7 +216,7 @@ describe("a busy tab dropped at the cap", () => {
 
     it("marks the chat as kept before the layout is published, so the subscribers that prune parked state see it", () => {
         fill();
-        useSplitLayoutStore.setState({ busyThreads: Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`t${i}`, `Chat ${i}`])) });
+        useSplitLayoutStore.setState({ isBusyKnown: true, busyThreads: Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`t${i}`, `Chat ${i}`])) });
         evictedBusyThreads.clear();
 
         let keptWhenPublished: boolean | undefined;
@@ -230,9 +230,20 @@ describe("a busy tab dropped at the cap", () => {
         expect(keptWhenPublished).toBe(true);
     });
 
+    it("treats every tab as busy until the busy state is known, so a restored layout loses none silently", () => {
+        fill();
+        useSplitLayoutStore.setState({ busyThreads: {}, isBusyKnown: false });
+        evictedBusyThreads.clear();
+
+        useSplitLayoutStore.getState().dispatch({ threadId: "new", type: "show" });
+
+        expect(toastInfo).toHaveBeenCalledTimes(1);
+        expect(evictedBusyThreads.has("t0")).toBe(true);
+    });
+
     it("stays quiet when an idle tab made the room", () => {
         fill();
-        useSplitLayoutStore.setState({ busyThreads: { t0: "Chat 0" } });
+        useSplitLayoutStore.setState({ isBusyKnown: true, busyThreads: { t0: "Chat 0" } });
 
         useSplitLayoutStore.getState().dispatch({ threadId: "new", type: "show" });
 

@@ -20,9 +20,11 @@ type SplitLayoutState = {
     /** Forgets the title a pane reported. */
     clearTitle: (threadId: string) => void;
     dispatch: (action: SplitAction) => void;
+    /** Whether `busyThreads` has been worked out yet. Until it has, every tab counts as busy: a restored layout must not lose one. */
+    isBusyKnown: boolean;
     layout: SplitLayout;
     /** Each pane's header title, reported by the pane once its chat has loaded. Not saved: a reload reads them again. */
-    setBusyThreads: (busy: Readonly<Record<string, string>>) => void;
+    setBusyThreads: (busy: Readonly<Record<string, string>>, isKnown: boolean) => void;
     setTabThread: (threadId: string, thread: TabThread) => void;
     setTitle: (threadId: string, title: string) => void;
     /** What a tab shows of a chat the sidebar does not list, read once for the tab. Not saved. */
@@ -75,6 +77,7 @@ export const useSplitLayoutStore = create<SplitLayoutState>()(
         (set, get) => {
             return {
                 busyThreads: {},
+                isBusyKnown: false,
                 clearTitle: (threadId) => {
                     if (get().titles[threadId] === undefined) {
                         return;
@@ -87,7 +90,10 @@ export const useSplitLayoutStore = create<SplitLayoutState>()(
                 dispatch: (action) => {
                     const before = get().layout;
                     const isOpening = action.type === "open" || action.type === "show";
-                    const next = splitLayoutReducer(before, isOpening ? { ...action, isBusy: (id) => get().busyThreads[id] !== undefined } : action);
+                    const next = splitLayoutReducer(
+                        before,
+                        isOpening ? { ...action, isBusy: (id) => !get().isBusyKnown || get().busyThreads[id] !== undefined } : action,
+                    );
 
                     if (next === before) {
                         return;
@@ -98,10 +104,13 @@ export const useSplitLayoutStore = create<SplitLayoutState>()(
                         // layout is published, since the subscribers prune parked state as the layout changes.
                         const after = new Set(openThreadIds(next));
 
-                        for (const id of openThreadIds(before)) {
-                            const title = get().busyThreads[id];
+                        const left = openThreadIds(before).filter((open) => !after.has(open));
 
-                            if (!after.has(id) && title !== undefined) {
+                        for (const id of left) {
+                            const { busyThreads, isBusyKnown, titles } = get();
+                            const title = isBusyKnown ? busyThreads[id] : (titles[id] ?? i18n._(msg`Chat`));
+
+                            if (title !== undefined) {
                                 evictedBusyThreads.add(id);
                                 toast.info(i18n._(msg`Closed the tab "${title}" to make room. Open it again from the sidebar.`));
                             }
@@ -111,12 +120,12 @@ export const useSplitLayoutStore = create<SplitLayoutState>()(
                     set({ layout: next });
                 },
                 layout: initialSplitLayout(),
-                setBusyThreads: (busy) => {
+                setBusyThreads: (busy, isKnown) => {
                     const current = get().busyThreads;
                     const keys = Object.keys(busy);
 
-                    if (keys.length !== Object.keys(current).length || keys.some((id) => current[id] !== busy[id])) {
-                        set({ busyThreads: busy });
+                    if (isKnown !== get().isBusyKnown || keys.length !== Object.keys(current).length || keys.some((id) => current[id] !== busy[id])) {
+                        set({ busyThreads: busy, isBusyKnown: isKnown });
                     }
                 },
                 setTabThread: (threadId, thread) => {

@@ -1,0 +1,85 @@
+// @vitest-environment jsdom
+
+import { QueryClient, QueryClientProvider, skipToken } from "@tanstack/react-query";
+import { renderHook, waitFor } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { useState } from "react";
+import { describe, expect, it, vi } from "vitest";
+
+import { useCRPC } from "@/lib/lunora/crpc";
+
+import { hasShardLookupFailed, isListedThread, useThreadShardState } from "./use-thread-shard";
+
+vi.mock("@/lib/lunora/crpc", () => {
+    return { useCRPC: vi.fn() };
+});
+
+const listKey = ["lunora", "chat_composite:getThreadListData", '{"paginationOpts":{"cursor":null,"numItems":50}}', null];
+
+const cachedList = (data: unknown): QueryClient => {
+    const queryClient = new QueryClient();
+
+    queryClient.setQueryData(listKey, data);
+
+    return queryClient;
+};
+
+describe(isListedThread, () => {
+    it("finds a thread in the cached list's threads", () => {
+        expect(isListedThread(cachedList({ threads: { page: [{ _id: "t1" }] } }), "t1")).toBe(true);
+    });
+
+    it("finds a temporary chat, which the list keeps apart from the threads", () => {
+        expect(isListedThread(cachedList({ temporaryThreads: { page: [{ _id: "temp" }] }, threads: { page: [{ _id: "t1" }] } }), "temp")).toBe(true);
+    });
+
+    it("does not find a thread the list does not hold", () => {
+        expect(isListedThread(cachedList({ threads: { page: [{ _id: "t1" }] } }), "shared")).toBe(false);
+        expect(isListedThread(new QueryClient(), "t1")).toBe(false);
+    });
+});
+
+describe("a failed owner-shard lookup", () => {
+    const failing = (): void => {
+        vi.mocked(useCRPC).mockReturnValue({
+            chat: {
+                sharing: {
+                    resolveThreadShard: {
+                        queryOptions: (args: unknown) =>
+                            args === skipToken
+                                ? { queryFn: skipToken, queryKey: ["resolve", "skipped"] }
+                                : {
+                                      queryFn: async () => {
+                                          throw new Error("offline");
+                                      },
+                                      queryKey: ["resolve", args],
+                                  },
+                    },
+                },
+            },
+        } as never);
+    };
+
+    const Wrapper = ({ children }: { children: ReactNode }) => {
+        const [client] = useState(() => new QueryClient());
+
+        return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+    };
+
+    it("stays failed across re-renders, which skip the query once the shard is settled as own, and for a second reader", async () => {
+        failing();
+
+        const { rerender, result } = renderHook(() => useThreadShardState("lookup-failed-chat"), { wrapper: Wrapper });
+
+        await waitFor(() => expect(result.current.failed).toBe(true));
+        rerender();
+        rerender();
+
+        expect(result.current.failed).toBe(true);
+        expect(hasShardLookupFailed("lookup-failed-chat")).toBe(true);
+
+        const { result: secondResult } = renderHook(() => useThreadShardState("lookup-failed-chat"), { wrapper: Wrapper });
+
+        expect(secondResult.current).toEqual({ failed: true, ready: true });
+    });
+});

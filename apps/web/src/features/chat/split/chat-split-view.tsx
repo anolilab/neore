@@ -10,6 +10,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { ChatProvider, useChatThread } from "@/features/chat/core/context/chat-context";
+import useAllThreadsData from "@/features/chat/core/hooks/use-all-threads-data";
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import ChatSiteHeader, { LockedChatSiteHeader } from "@/features/chat/header/chat-header";
 import { LockedChatGate } from "@/features/chat/lock/locked-chat-gate";
@@ -389,6 +390,8 @@ const ChatSplitView: FC<ChatSplitViewProps> = ({ headerSlot = null, initialMessa
     const parkedDrafts = useParkedDraftStore((state) => state.threadIds);
     const hasLiveDraft = useChatUIStore((state) => state.composerText !== "" || state.composerAttachments.length > 0 || state.attachedReferences.length > 0);
     const setBusyThreads = useSplitLayoutStore((state) => state.setBusyThreads);
+    // Tab status comes from the thread list: until it has answered, nothing is known to be idle.
+    const { isLoaded: isListLoaded } = useAllThreadsData();
     const focusedForBusy = focusedThreadIdOf(layout);
 
     useEffect(() => {
@@ -406,8 +409,8 @@ const ChatSplitView: FC<ChatSplitViewProps> = ({ headerSlot = null, initialMessa
             }
         }
 
-        setBusyThreads(busy);
-    }, [focusedForBusy, hasLiveDraft, parkedDrafts, setBusyThreads, tabInfo]);
+        setBusyThreads(busy, isListLoaded);
+    }, [focusedForBusy, hasLiveDraft, isListLoaded, parkedDrafts, setBusyThreads, tabInfo]);
 
     const focusedThreadId = focusedThreadIdOf(layout);
     const shownIds = activeThreadIds(layout);
