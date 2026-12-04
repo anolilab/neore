@@ -53,7 +53,7 @@ import {
     Users,
 } from "lucide-react";
 import type { FC } from "react";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 
 import DeleteConfirmationDialog from "@/components/delete-confirmation-dialog";
 import { useImpersonating } from "@/features/admin/hooks/use-is-impersonating";
@@ -760,6 +760,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
             </span>
         );
     const sharedWith = useSharedWithLabel(node.participants);
+    const sharedWithId = useId();
     const timeLabel = formatElapsed(describeElapsed(lastActiveAt, clock));
     const isArchived = node.status === "archived";
     const hasTags = node.tags !== undefined && node.tags.length > 0;
@@ -907,6 +908,7 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                                 ) : (
                                     // The title is the row's keyboard target: the row itself holds no role, so the link is what Tab reaches.
                                     <Link
+                                        aria-describedby={sharedWith === undefined ? undefined : sharedWithId}
                                         className={cn(
                                             "focus-visible:ring-ring truncate rounded-sm focus-visible:ring-2 focus-visible:outline-none",
                                             isUnread && "font-medium",
@@ -938,6 +940,13 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
                         {needsYou === "question" && <p className="mt-1 text-xs">{t`Waiting for your answer`}</p>}
                     </TooltipContent>
                 </Tooltip>
+
+                {/* Who a shared chat is with, read with the title link: the people mark sits in the strip that hides while the row is focused. */}
+                {sharedWith !== undefined && (
+                    <span className="sr-only" id={sharedWithId}>
+                        {sharedWith}
+                    </span>
+                )}
 
                 {/* Always mounted, so a thread that starts waiting is announced to a user whose focus is elsewhere. */}
                 <span className="sr-only" role="status">

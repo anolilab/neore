@@ -704,7 +704,10 @@ export const SharedChats: Story = {
         await expect(root.getByRole("img", { name: "Shared with Grace Hopper and more people" })).toBeInTheDocument();
         // The names are in the title's tooltip, which hover and keyboard focus reach (the mark itself gives way to the row's actions).
         await userEvent.hover(root.getByRole("link", { name: "Quarterly planning with the team" }));
-        await expect(await within(document.body).findByText("Shared with Sam Rivera and Grace Hopper", undefined, PAGE_WAIT)).toBeInTheDocument();
+        // The hidden description beside the title and the tooltip both carry it.
+        const carriers = await within(document.body).findAllByText("Shared with Sam Rivera and Grace Hopper", undefined, PAGE_WAIT);
+
+        await expect(carriers.length).toBeGreaterThan(1);
         // The chat created long ago sits in Today for its reply an hour ago.
         await expect(root.queryByText("Older")).not.toBeInTheDocument();
     },

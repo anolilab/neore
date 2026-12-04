@@ -236,10 +236,10 @@ describe("getThreadListData participants", () => {
         expect(byThread.get(late)).toMatchObject({ coverage: "incomplete" });
         expect(byThread.get(late).count).toBeGreaterThan(MAX_PARTICIPANTS_SHOWN);
         expect(byThread.get(late).count).toBeLessThanOrEqual(GRANT_ROWS_BUDGET);
-        expect(byThread.get(after)).toMatchObject({ count: 0, coverage: "unknown", people: [] });
+        expect(byThread.has(after)).toBe(false);
     }, 120_000);
 
-    it("reads at most a fixed number of chats per request and says so for the rest", async () => {
+    it("reads at most a fixed number of chats per request and gives the rest no entry", async () => {
         const ada = await addUser("ada");
         const ids: string[] = [];
 
@@ -263,12 +263,45 @@ describe("getThreadListData participants", () => {
         );
 
         const rows = await participantsOf(OWNER, 200);
-        const unknown = rows.filter((row: any) => row.coverage === "unknown");
+        const listedIds = new Set(rows.map((row: any) => row.threadId));
 
-        expect(rows).toHaveLength(200);
-        expect(rows.filter((row: any) => row.coverage === "complete")).toHaveLength(MAX_PARTICIPANT_CHATS);
-        expect(unknown).toHaveLength(200 - MAX_PARTICIPANT_CHATS);
-        expect(unknown.every((row: any) => row.count === 0 && row.people.length === 0)).toBe(true);
+        // The chats past the cap get no entry: they show as plain rows, never as shared.
+        expect(rows).toHaveLength(MAX_PARTICIPANT_CHATS);
+        expect(rows.every((row: any) => row.coverage === "complete")).toBe(true);
+        expect(listedIds.size).toBe(MAX_PARTICIPANT_CHATS);
+    }, 120_000);
+
+    it("never spends more than the row budget when two batches read at once", async () => {
+        const ids: string[] = [];
+
+        await run(async (ctx) => {
+            for (let index = 0; index < 50; index += 1) {
+                ids.push(
+                    (await ctx.db.insert("threads", {
+                        createdAt: index + 1,
+                        status: "active",
+                        title: `c${String(index)}`,
+                        updatedAt: 1,
+                        userId: OWNER,
+                    })) as string,
+                );
+            }
+        });
+        // 50 chats in two batches, 60 distinct live grants each: 3,000 rows against a budget of 2,000.
+        await grantMany(
+            ids.flatMap((threadId, chat) =>
+                Array.from({ length: 60 }, (_, person) => {
+                    return { threadId, userId: `u-${String(chat)}-${String(person)}` };
+                }),
+            ),
+        );
+
+        const rows = await participantsOf(OWNER, 50);
+        const total = rows.reduce((sum: number, row: any) => sum + row.count, 0);
+
+        expect(total).toBeLessThanOrEqual(GRANT_ROWS_BUDGET);
+        expect(total).toBeGreaterThan(GRANT_ROWS_BUDGET - 250);
+        expect(rows.some((row: any) => row.coverage === "incomplete")).toBe(true);
     }, 120_000);
 
     it("refuses a page larger than the cap", async () => {

@@ -47,10 +47,6 @@ export const useSharedWithLabel = (participants: ThreadParticipants | undefined)
 
     // Not every grant was read: the names known are not the whole list.
     if (participants.coverage !== "complete") {
-        if (names.length === 0) {
-            return t`Shared with other people`;
-        }
-
         names.push(t`more people`);
     } else if (hidden > 0) {
         names.push(t`${hidden} more`);
@@ -71,6 +67,9 @@ const ThreadParticipantsMark = ({ label, participants }: ThreadParticipantsMarkP
     const { i18n } = useLingui();
     const faces = participants.people.slice(0, FACES_SHOWN);
     const rest = Math.max(0, participants.count - faces.length);
+    // Exact only when every grant was read; otherwise a floor, written "+n+".
+    const isFloor = participants.coverage !== "complete";
+    const remainder = `+${rest > 0 ? new Intl.NumberFormat(i18n.locale).format(rest) : ""}${isFloor ? "+" : ""}`.replace("++", "+");
 
     return (
         <span aria-label={label} className="text-muted-foreground flex shrink-0 items-center gap-1" role="img">
@@ -82,9 +81,9 @@ const ThreadParticipantsMark = ({ label, participants }: ThreadParticipantsMarkP
                         <AvatarFallback name={person.name || person.userId} />
                     </Avatar>
                 ))}
-                {rest > 0 && (
+                {(rest > 0 || isFloor) && (
                     <AvatarGroupCount className="size-4 text-[9px] tabular-nums" dir="ltr">
-                        +{new Intl.NumberFormat(i18n.locale).format(rest)}
+                        {remainder}
                     </AvatarGroupCount>
                 )}
             </AvatarGroup>

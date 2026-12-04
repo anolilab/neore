@@ -84,7 +84,11 @@ vi.mock("@tanstack/react-query", () => {
 vi.mock("@tanstack/react-router", () => {
     return {
         // The thread title is a router link (#548); it renders as a plain anchor here.
-        Link: ({ children, to }: { children: unknown; to: string }) => <a href={to}>{children as never}</a>,
+        Link: ({ "aria-describedby": describedBy, children, to }: { "aria-describedby"?: string; children: unknown; to: string }) => (
+            <a aria-describedby={describedBy} href={to}>
+                {children as never}
+            </a>
+        ),
         useLocation: (options?: { select?: (location: { pathname: string }) => unknown }) => {
             const location = { pathname: "/chat" };
 
@@ -523,7 +527,7 @@ describe("ThreadNode", () => {
         }
     });
 
-    it("keeps the known names when not every grant was read, and still marks a chat nobody was read for", () => {
+    it("keeps the known names when not every grant was read, and words the +n as a floor", () => {
         const { unmount } = render(
             <ThreadNode
                 {...baseProps}
@@ -532,11 +536,55 @@ describe("ThreadNode", () => {
         );
 
         expect(screen.getByRole("img", { name: "Shared with Ada and more people" })).toBeTruthy();
+        expect(screen.getByRole("img", { name: "Shared with Ada and more people" }).textContent).toContain("+");
         unmount();
 
-        render(<ThreadNode {...baseProps} node={{ ...baseProps.node, participants: { count: 0, coverage: "unknown", people: [] } }} />);
+        render(
+            <ThreadNode
+                {...baseProps}
+                node={{
+                    ...baseProps.node,
+                    participants: {
+                        count: 9,
+                        coverage: "incomplete",
+                        people: [
+                            { name: "Ada", userId: "u1" },
+                            { name: "Bob", userId: "u2" },
+                        ],
+                    },
+                }}
+            />,
+        );
 
-        expect(screen.getByRole("img", { name: "Shared with other people" })).toBeTruthy();
+        // A floor, not a total: "+7+", where a complete count of 9 would read "+7".
+        expect(screen.getByRole("img", { name: "Shared with Ada, Bob, and more people" }).textContent).toContain("+7+");
+    });
+
+    it("describes the title link with who the chat is shared with, and only on a shared chat", () => {
+        const { unmount } = render(
+            <ThreadNode
+                {...baseProps}
+                node={{
+                    ...baseProps.node,
+                    participants: {
+                        count: 2,
+                        coverage: "complete",
+                        people: [
+                            { name: "Ada", userId: "u1" },
+                            { name: "Bob", userId: "u2" },
+                        ],
+                    },
+                }}
+            />,
+        );
+
+        expect(screen.getByRole("link", { name: "Quarterly plan" }).getAttribute("aria-describedby")).toBeTruthy();
+        expect(screen.getByRole("link", { name: "Quarterly plan", description: "Shared with Ada and Bob" })).toBeTruthy();
+        unmount();
+
+        render(<ThreadNode {...baseProps} />);
+
+        expect(screen.getByRole("link", { name: "Quarterly plan" }).hasAttribute("aria-describedby")).toBe(false);
     });
 
     it("shows no people mark on a chat that is not shared", () => {

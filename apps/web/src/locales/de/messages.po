@@ -1147,7 +1147,7 @@ msgstr "{full} Credits"
 msgid "{handoff} credits"
 msgstr "{handoff} Credits"
 
-#: src/features/chat/thread-list/thread-participants.tsx:56
+#: src/features/chat/thread-list/thread-participants.tsx:52
 msgid "{hidden} more"
 msgstr "{hidden} weitere"
 
@@ -22459,7 +22459,7 @@ msgstr "Weitere Optionen"
 msgid "More pages"
 msgstr "Weitere Seiten"
 
-#: src/features/chat/thread-list/thread-participants.tsx:54
+#: src/features/chat/thread-list/thread-participants.tsx:50
 msgid "more people"
 msgstr "weitere Personen"
 
@@ -32132,9 +32132,7 @@ msgstr "Gemeinsame Skills"
 msgid "Shared threads"
 msgstr "Geteilte Threads"
 
-#: src/features/chat/thread-list/thread-participants.tsx:50
-
-#: src/features/chat/thread-list/thread-participants.tsx:61
+#: src/features/chat/thread-list/thread-participants.tsx:57
 msgid "Shared with {nameList}"
 msgstr "Geteilt mit {nameList}"
 
@@ -32142,9 +32140,6 @@ msgstr "Geteilt mit {nameList}"
 msgid "Shared with me"
 msgstr "Mit mir geteilt"
 
-#: src/features/chat/thread-list/thread-participants.tsx:51
-msgid "Shared with other people"
-msgstr "Mit anderen Personen geteilt"
 
 #: src/features/knowledge/components/collection-picker.tsx:91
 msgid "Shared with your organization"

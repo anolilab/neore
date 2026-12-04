@@ -3,8 +3,8 @@ import type { ThreadTag } from "@/features/chat/tags/thread-tag-logic";
 export interface ThreadParticipants {
     /** Live grantees read; a floor unless `coverage` is "complete". */
     count: number;
-    /** What was read of the chat's grants: all of them, some (more may exist), or none. */
-    coverage: "complete" | "incomplete" | "unknown";
+    /** What was read of the chat's grants: all of them, or some (more may exist). */
+    coverage: "complete" | "incomplete";
     people: { image?: string; name?: string; userId: string }[];
 }
 

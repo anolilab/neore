@@ -1147,7 +1147,7 @@ msgstr "{full} クレジット"
 msgid "{handoff} credits"
 msgstr "{handoff} クレジット"
 
-#: src/features/chat/thread-list/thread-participants.tsx:56
+#: src/features/chat/thread-list/thread-participants.tsx:52
 msgid "{hidden} more"
 msgstr "ほか{hidden}人"
 
@@ -22459,7 +22459,7 @@ msgstr "その他のオプション"
 msgid "More pages"
 msgstr "その他のページ"
 
-#: src/features/chat/thread-list/thread-participants.tsx:54
+#: src/features/chat/thread-list/thread-participants.tsx:50
 msgid "more people"
 msgstr "ほかの人"
 
@@ -32132,9 +32132,7 @@ msgstr "共有スキル"
 msgid "Shared threads"
 msgstr "共有スレッド"
 
-#: src/features/chat/thread-list/thread-participants.tsx:50
-
-#: src/features/chat/thread-list/thread-participants.tsx:61
+#: src/features/chat/thread-list/thread-participants.tsx:57
 msgid "Shared with {nameList}"
 msgstr "{nameList}と共有中"
 
@@ -32142,9 +32140,6 @@ msgstr "{nameList}と共有中"
 msgid "Shared with me"
 msgstr "共有アイテム"
 
-#: src/features/chat/thread-list/thread-participants.tsx:51
-msgid "Shared with other people"
-msgstr "ほかの人と共有中"
 
 #: src/features/knowledge/components/collection-picker.tsx:91
 msgid "Shared with your organization"
