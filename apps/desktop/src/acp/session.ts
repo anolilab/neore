@@ -281,6 +281,9 @@ export class AgentSession {
 
     private readonly queue: QueuedPrompt[] = [];
 
+    /** Counts the times the queue was dropped (a stop, a failure, the end): a prompt submitted before a drop is not one the person means to send after it. */
+    private queueDrops = 0;
+
     /** What each turn's tool calls wrote (`changes.ts`); kept only for a session whose turns are saved. */
     private readonly changes = new WeakMap<Turn, TurnChanges>();
 
@@ -680,6 +683,14 @@ export class AgentSession {
         return this.agentSessionId;
     }
 
+    /**
+     * Identifies the current run of submissions: a stop (which drops the queue) advances it, so a prompt that was submitted at an earlier value and
+     * has not reached {@link send} yet is no longer current (`AcpManager.sendLocal`).
+     */
+    public get submissionEpoch(): number {
+        return this.queueDrops;
+    }
+
     /** The agent this session runs. */
     public get agentKey(): string {
         return this.options.agentKey;
@@ -959,6 +970,7 @@ export class AgentSession {
         const dropped = [...this.queue];
 
         this.queue.length = 0;
+        this.queueDrops += 1;
 
         for (const entry of dropped) {
             entry.onTurn?.(undefined);

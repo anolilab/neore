@@ -580,3 +580,37 @@ describe("a prompt typed on this computer while a fork of its chat is being copi
         });
     });
 });
+
+describe("a prompt typed here that is waiting when the person presses Stop", () => {
+    beforeEach(() => {
+        reserving = true;
+    });
+
+    it("is not sent when the answer comes after the Stop, gives its reservation back, and does not hold back a prompt typed after it", async () => {
+        const id = await start();
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this package's `lib` has no `Promise.withResolvers`
+        const answerLate = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+
+        questionGates = [answerLate];
+
+        const waiting = manager.sendLocal(id, "late");
+        const refused = expect(waiting).rejects.toThrow("stopped before it was sent");
+
+        await questionAsked(1);
+
+        // The prompt is not in the session's queue, so the Stop has nothing to drop there.
+        manager.cancel(id);
+        release?.();
+        await refused;
+
+        expect(manager.snapshot(id).turns).toEqual([]);
+        expect(released).toEqual([{ sessionId: id, status: "idle" }]);
+
+        // A prompt submitted after the Stop is a new submission.
+        await expect(manager.sendLocal(id, "fresh")).resolves.toMatchObject({ status: "started" });
+        await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
+        expect(manager.snapshot(id).turns.map((turn) => turn.user)).toEqual(["fresh"]);
+    });
+});
