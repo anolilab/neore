@@ -99,7 +99,7 @@ const giveBack = (release: (() => Promise<void>) | undefined): void => {
     release?.().catch(() => undefined);
 };
 
-/** The backend's reservation of the chat against a fork for one prompt, if its answer made one. */
+/** The backend's reservation of the chat against a fork for one prompt, if its answer made one: a queued prompt's second answer replaces it. */
 interface Reservation {
     release?: () => Promise<void>;
 }
@@ -896,7 +896,8 @@ export class AcpManager {
         const stopped = (): boolean => this.require(sessionId).submissionEpoch !== submittedAt;
 
         // Set when the backend's clear answer also reserved the chat against a fork: given back once the backend has recorded the prompt's turn
-        // (the prompt is in the agent, but the fork would still copy the chat without it), or at once when the prompt is refused.
+        // (the prompt is in the agent, but the fork would still copy the chat without it), or at once when the prompt is refused. A queued prompt
+        // that is asked about again swaps in the newer reservation.
         const reservation: Reservation = {};
         let sent: HandedOver | undefined;
 
@@ -947,7 +948,29 @@ export class AcpManager {
             // backend, outlasts the hand-over until that post is acknowledged.
             const recording = this.turnRecording(reservation);
 
-            sent = { recorded: recording.recorded, result: this.require(sessionId).send(text, undefined, recording.onTurn) };
+            // A prompt that has to wait behind a running turn is asked about again when its turn comes: the answer above may have lapsed by then
+            // (its reservation lasts 30 s on the backend), and a fork could have been queued since.
+            const recheck = async (): Promise<void> => {
+                if (stopped()) {
+                    throw new PromptNotSentError(STOPPED_MESSAGE);
+                }
+
+                const again = (await this.options.observer?.forkHold?.(sessionId)) ?? "clear";
+
+                if (typeof again !== "string") {
+                    // The lapsed one is given back and the new one is what `recorded` gives back.
+                    giveBack(reservation.release);
+                    reservation.release = again.release;
+                } else if (again !== "clear") {
+                    throw new ForkHeldError();
+                }
+
+                if (stopped()) {
+                    throw new PromptNotSentError(STOPPED_MESSAGE);
+                }
+            };
+
+            sent = { recorded: recording.recorded, result: this.require(sessionId).send(text, undefined, recording.onTurn, recheck) };
 
             return sent;
         } finally {

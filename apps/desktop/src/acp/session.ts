@@ -90,6 +90,8 @@ export type SendResult = { position: number; status: "queued" } | { status: "sta
 
 /** A prompt waiting behind a running turn. `turnId` is set when the backend queued it (`acp_send`). */
 interface QueuedPrompt {
+    /** Judges the prompt again right before it runs, once it has waited its turn; throws to refuse it ({@link AgentSession.send}). */
+    beforeRun?: () => Promise<void>;
     /** Told which turn the prompt became once it runs, or `undefined` when it was dropped from the queue without running ({@link AgentSession.send}). */
     onTurn?: (turnId: string | undefined) => void;
     prompt: string;
@@ -550,8 +552,10 @@ export class AgentSession {
      * `onTurn` is told the id of the turn the prompt becomes, right after the turn's start was handed to the observer (at once when the session
      * is idle, later when the prompt waited in the queue), or `undefined` when the queue dropped it without running it. It is called once at
      * most, and never when `send` throws.
+     * `beforeRun` is only for a prompt that has to wait (queued): it is awaited when the prompt's turn comes, and the prompt does not run if it
+     * throws (it is logged and `onTurn` hears `undefined`) or if the queue was dropped meanwhile. The session stays busy while it is awaited.
      */
-    public send(prompt: string, turnId?: string, onTurn?: (turnId: string | undefined) => void): SendResult {
+    public send(prompt: string, turnId?: string, onTurn?: (turnId: string | undefined) => void, beforeRun?: () => Promise<void>): SendResult {
         if (this.status === "ended") {
             throw new Error("this session has ended");
         }
@@ -574,7 +578,7 @@ export class AgentSession {
 
         // Right after a cancelled turn the agent may still flush that turn's output: a prompt waits out the pause.
         if (this.status === "busy" || Date.now() < this.settleUntil) {
-            this.queue.push({ onTurn, prompt, turnId });
+            this.queue.push({ beforeRun, onTurn, prompt, turnId });
 
             // Busy is set before the window is told, so a sleep lock that reads the status sees the queued turn at once.
             if (this.status !== "busy") {
@@ -973,16 +977,50 @@ export class AgentSession {
         this.queueDrops += 1;
 
         for (const entry of dropped) {
-            entry.onTurn?.(undefined);
-
-            if (entry.turnId === undefined) {
-                continue;
-            }
-
-            const { turnId } = entry;
-
-            this.observe((observer) => observer.turnEnded(this.id, turnId, reason, error));
+            this.dropEntry(entry, reason, error);
         }
+    }
+
+    /** A prompt that will not run: its caller is told, and a backend-queued turn's stream ends. */
+    private dropEntry(entry: QueuedPrompt, reason: StopReason | "failed", error?: string): void {
+        entry.onTurn?.(undefined);
+
+        if (entry.turnId === undefined) {
+            return;
+        }
+
+        const { turnId } = entry;
+
+        this.observe((observer) => observer.turnEnded(this.id, turnId, reason, error));
+    }
+
+    /** What {@link send}'s `beforeRun` decides for the prompt at the head of the queue. The session stays busy meanwhile, so nothing starts ahead of it. */
+    private async runChecked(next: QueuedPrompt & { beforeRun: () => Promise<void> }): Promise<void> {
+        const drops = this.queueDrops;
+        let refusal: unknown;
+
+        try {
+            await next.beforeRun();
+        } catch (error) {
+            refusal = error;
+        }
+
+        // A stop that came while it was judged drops the queue, which no longer holds this prompt: it is dropped here, and the session is freed.
+        const stopped = this.status === "ended" || this.queueDrops !== drops;
+
+        if (refusal !== undefined && !stopped) {
+            this.options.log?.(`[acp] a queued prompt was not sent: ${refusal instanceof Error ? refusal.message : "refused"}`);
+        }
+
+        if (refusal !== undefined || stopped) {
+            this.dropEntry(next, "cancelled");
+            this.startNext();
+
+            return;
+        }
+
+        this.status = "idle";
+        this.run(next.prompt, next.turnId, next.onTurn);
     }
 
     private run(prompt: string, turnId?: string, onTurn?: (turnId: string | undefined) => void): void {
@@ -1101,9 +1139,17 @@ export class AgentSession {
             return;
         }
 
-        this.status = "idle";
-
         const next = this.queue.shift();
+
+        if (next?.beforeRun !== undefined) {
+            // Judged again first (a fork-hold answer that came while the turn ran may have lapsed): still busy until it is.
+            this.options.onChange();
+            this.runChecked({ ...next, beforeRun: next.beforeRun });
+
+            return;
+        }
+
+        this.status = "idle";
 
         if (next === undefined) {
             this.options.onChange();
