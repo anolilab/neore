@@ -25,6 +25,8 @@ export class RefusedPrompts {
     /** Sessions whose draft holds a restored text the person has not been told about since they last had it open. */
     private readonly unannounced = new Set<string>();
 
+    private current: string | undefined;
+
     private readonly seen = new Map<string, number>();
 
     /** `startedAt` is when this window began (`Date.now()`, the clock the manager stamps `RefusedPrompt.at` with). */
@@ -36,6 +38,15 @@ export class RefusedPrompts {
 
     /** The open session changed (`undefined`: none). Call it right after {@link PromptDrafts.select}, before the new session's snapshot is applied. */
     public select(sessionId: string | undefined): void {
+        const left = this.current;
+
+        this.current = sessionId;
+
+        // A draft that was emptied before it was left has nothing to be told about on its return.
+        if (left !== undefined && left !== sessionId && this.drafts.read(left).trim() === "") {
+            this.unannounced.delete(left);
+        }
+
         if (sessionId === undefined || !this.unannounced.delete(sessionId)) {
             return;
         }
@@ -44,6 +55,11 @@ export class RefusedPrompts {
         if (this.drafts.read(sessionId).trim() !== "") {
             this.notify(REFUSED_PROMPT_MESSAGE);
         }
+    }
+
+    /** A prompt was sent from the session: whatever was restored there has been dealt with, so what is typed next is not a refusal. */
+    public sent(sessionId: string): void {
+        this.unannounced.delete(sessionId);
     }
 
     public apply(sessionId: string, refused: ReadonlyArray<RefusedPrompt> | undefined): void {

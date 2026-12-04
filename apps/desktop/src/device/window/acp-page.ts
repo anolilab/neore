@@ -1274,6 +1274,7 @@ export const initAcp = async (): Promise<void> => {
             }
 
             await globalThis.neoreDevice.acpSend(sessionId, prompt);
+            refusedPrompts.sent(sessionId);
         },
     );
 

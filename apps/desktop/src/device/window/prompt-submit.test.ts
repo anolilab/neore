@@ -26,14 +26,6 @@ const setup = () => {
         },
     };
     const drafts = new PromptDrafts(textBox);
-    const prompt = new PromptSubmit(drafts, async (sessionId, text) => {
-        sent.push(text);
-        sentTo.push([sessionId, text]);
-        await new Promise<void>((resolve, reject) => {
-            answers.push(resolve);
-            failures.push(reject);
-        });
-    });
     const refusals = new RefusedPrompts(
         drafts,
         (message) => {
@@ -41,6 +33,19 @@ const setup = () => {
         },
         WINDOW_STARTED,
     );
+    // Like the page's send: the refusals are told once the send is answered.
+    const prompt = new PromptSubmit(drafts, async (sessionId, text) => {
+        sent.push(text);
+        sentTo.push([sessionId, text]);
+        await new Promise<void>((resolve, reject) => {
+            answers.push(resolve);
+            failures.push(reject);
+        });
+
+        if (sessionId !== undefined) {
+            refusals.sent(sessionId);
+        }
+    });
 
     /** Opens a session the way the page does: the drafts change first, then the refusals are told. */
     const open = (sessionId: string | undefined): void => {
@@ -539,6 +544,37 @@ describe("a queued prompt that was refused", () => {
         open("s1");
 
         expect(box.value).toBe("Typed first.");
+    });
+
+    it("does not announce a refusal again for a restored text that was sent, when its session is opened again with something else typed", async () => {
+        const { answers, box, open, prompt, refusals, shown } = looked();
+
+        refusals.apply("s1", [{ at: AFTER, id: 1, text: "Fix the build." }]);
+
+        const sending = prompt.submit();
+
+        answers[0]?.();
+        await sending;
+        box.value = "Something unrelated.";
+        open("s2");
+        open("s1");
+
+        expect(box.value).toBe("Something unrelated.");
+        expect(shown).toEqual([REFUSED_PROMPT_MESSAGE]);
+    });
+
+    it("does not announce a restored text again when its draft was emptied before the session was left", () => {
+        const { box, open, refusals, shown } = looked();
+
+        refusals.apply("s1", [{ at: AFTER, id: 1, text: "Fix the build." }]);
+        box.value = "";
+        open("s2");
+        open("s1");
+        box.value = "Typed later.";
+        open("s2");
+        open("s1");
+
+        expect(shown).toEqual([REFUSED_PROMPT_MESSAGE]);
     });
 
     it("leaves a prompt that was sent alone: the box is cleared and nothing is shown as refused", async () => {
