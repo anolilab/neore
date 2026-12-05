@@ -263,6 +263,13 @@ export class AcpManager {
     /** Typed prompts refused after they were queued, by session, oldest first; counted by `refusalCount` so the window can tell which it has seen. */
     private readonly refusals = new Map<string, RefusedPrompt[]>();
 
+    /**
+     * The pending handoff a prompt typed here has put in front of itself, by session: taken when the prompt is sent and kept once its turn ran, given
+     * back when the prompt is refused or dropped before it did. The backend only learns of it from that prompt's turn start, so an answer asked
+     * before that (the next prompt, or a queued one) still offers the same text: it is not put in front of a second prompt.
+     */
+    private readonly handoffsTaken = new Map<string, string>();
+
     private refusalCount = 0;
 
     private readonly sessions = new Map<string, AgentSession>();
@@ -737,6 +744,7 @@ export class AcpManager {
         this.sessions.delete(sessionId);
         this.runners.delete(sessionId);
         this.refusals.delete(sessionId);
+        this.handoffsTaken.delete(sessionId);
         this.changed();
     }
 
@@ -974,6 +982,9 @@ export class AcpManager {
         // that is asked about again swaps in the newer reservation.
         const reservation: Reservation = {};
         let sent: HandedOver | undefined;
+        // What the clear answer says the chat's agent is still owed (`ForkHoldReserved.pendingHandoff`), and what this prompt took of it.
+        let offered: string | undefined;
+        let handoff: string | undefined;
 
         try {
             if (stopped()) {
@@ -987,6 +998,7 @@ export class AcpManager {
                 reservation.release = answer.release;
                 reservation.renew = answer.renew;
                 reservation.takenAt = answeredAt;
+                offered = answer.pendingHandoff?.text;
             } else if (answer !== "clear") {
                 throw new ForkHeldError();
             }
@@ -1023,6 +1035,22 @@ export class AcpManager {
             // it would copy the chat without this prompt, or find the session idle again if the turn ends first. So the reservation, here and on the
             // backend, outlasts the hand-over until that post is acknowledged.
             const recording = this.turnRecording(reservation);
+
+            // Taken here, with nothing awaited before the send, so two prompts cannot both take it. A prompt that does not run gives it back (`onTurn(undefined)`
+            // from the queue, or the `finally` when `send` throws); the second answer of a queued prompt (`judge`) does not change what this prompt carries.
+            if (offered !== undefined && this.handoffsTaken.get(sessionId) !== offered) {
+                handoff = offered;
+                this.handoffsTaken.set(sessionId, offered);
+            }
+
+            const taken = handoff;
+            const onTurn = (turnId: string | undefined): void => {
+                if (turnId === undefined && taken !== undefined) {
+                    this.giveBackHandoff(sessionId, taken);
+                }
+
+                recording.onTurn(turnId);
+            };
 
             // A prompt that has to wait behind a running turn is asked about again when its turn comes: the answer above may have lapsed by then
             // (its reservation lasts 30 s on the backend), and a fork could have been queued since.
@@ -1070,14 +1098,25 @@ export class AcpManager {
                 }
             };
 
-            sent = { recorded: recording.recorded, result: this.require(sessionId).send(text, undefined, recording.onTurn, recheck, dropped) };
+            sent = { recorded: recording.recorded, result: this.require(sessionId).send(text, undefined, onTurn, recheck, dropped, handoff) };
 
             return sent;
         } finally {
             // A prompt that did not go in gives the reservation back at once. One that did gives it back when `recorded` says so (above).
             if (sent === undefined) {
                 giveBack(reservation.release);
+
+                if (handoff !== undefined) {
+                    this.giveBackHandoff(sessionId, handoff);
+                }
             }
+        }
+    }
+
+    /** The prompt that took `handoff` did not run: the next one may carry it. Nothing is given back that a later answer has since replaced. */
+    private giveBackHandoff(sessionId: string, handoff: string): void {
+        if (this.handoffsTaken.get(sessionId) === handoff) {
+            this.handoffsTaken.delete(sessionId);
         }
     }
 

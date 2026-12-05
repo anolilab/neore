@@ -166,6 +166,7 @@ const pair = async (userId: string): Promise<Paired> => {
 };
 
 interface Body {
+    carriesHandoff?: boolean;
     close?: boolean;
     events: unknown[];
     firstSeq?: number;
@@ -3025,6 +3026,157 @@ describe("the fork hold question", () => {
 
         expect(opened.status).toBe(200);
         expect(await holdQuestion(device)).toMatchObject({ json: { pending: false }, status: 200 });
+    });
+
+    /**
+     * The chat's agent is owed a handoff, as after a fork that fell back to a new chat: a copied message and a divider after it that carries `text`
+     * (`settleForkFallback`), the chat marked as handed over. `marked: false` leaves the mark off, as for a chat that never was.
+     */
+    const oweHandoff = async (threadId: string, text: string, marked = true): Promise<void> => {
+        const { insertAgentSwitchRow } = await import("../agent/table-writes");
+
+        await harness.run(async (ctx: any) => {
+            const copied = await ctx.db.insert("messages", {
+                message: { content: "an earlier question", role: "user" },
+                order: 0,
+                status: "success",
+                stepOrder: 0,
+                threadId,
+                tool: false,
+                userId: ownerId,
+            });
+            const agent = { agentKey: "claude", agentLabel: "Claude Code", folderId: "f1", folderLabel: "neore", hostId: "h1", kind: "host" as const };
+
+            await insertAgentSwitchRow(ctx.db, {
+                order: 1,
+                parentMessageId: copied,
+                part: { from: agent, handoff: text, mode: "portable", startMessageId: "first", to: agent },
+                threadId: threadId as never,
+                userId: ownerId,
+            });
+
+            if (marked) {
+                await ctx.db.patch("threads", threadId, { hasHandoff: true });
+            }
+        });
+    };
+
+    /** The body of the answer to the fork-hold question. */
+    const holdAnswer = async (device: Paired): Promise<Record<string, unknown>> => {
+        const { json } = await holdQuestion(device);
+
+        return json;
+    };
+
+    const userTexts = async (threadId: string): Promise<unknown[]> => {
+        const rows = await messagesOf(threadId);
+
+        return rows.filter((message) => message.message.role === "user").map((message) => message.message.content);
+    };
+
+    const sessionField = async (threadId: string, field: string): Promise<unknown> =>
+        (await harness.run(async (ctx: any) => {
+            const session = await ctx.db.acpSessions.findFirst({ where: { threadId } });
+
+            return session?.[field];
+        })) as unknown;
+
+    /** The post that starts a turn typed on the computer, which says its prompt had the chat's pending handoff in front of it. */
+    const handedOver = async (device: Paired, threadId: string, events: unknown[]) =>
+        await ingest(device, { carriesHandoff: true, events, firstSeq: 0, threadId, turnId: "t1" });
+
+    describe("a chat whose agent is still owed a handoff", () => {
+        it("carries it in the clear answer, with the reservation, and nothing in a chat that is owed none", async () => {
+            const device = await pair(ownerId);
+            const threadId = await openSession(device);
+
+            expect(await holdQuestion(device)).not.toMatchObject({ json: { pendingHandoff: expect.anything() } });
+
+            await oweHandoff(threadId, "Earlier: an earlier question");
+
+            const { json, status } = await holdQuestion(device);
+
+            expect(status).toBe(200);
+            expect(json).toMatchObject({ pending: false, pendingHandoff: { text: "Earlier: an earlier question" }, reservationId: expect.any(String) });
+        });
+
+        it("reads nothing of a chat that was never marked as handed over, and gives none while a fork is pending", async () => {
+            const device = await pair(ownerId);
+            const threadId = await openSession(device);
+
+            await oweHandoff(threadId, "Earlier: an earlier question", false);
+            expect(await holdAnswer(device)).not.toHaveProperty("pendingHandoff");
+
+            await harness.run(async (ctx: any) => await ctx.db.patch("threads", threadId, { hasHandoff: true }));
+            expect(await holdAnswer(device)).toHaveProperty("pendingHandoff");
+
+            await queueFork(device, threadId, "fork-s1");
+            expect(await holdAnswer(device)).toEqual({ pending: true });
+        });
+
+        it("stays pending when the question is not followed by a prompt, or the hold is released", async () => {
+            const device = await pair(ownerId);
+            const threadId = await openSession(device);
+
+            await oweHandoff(threadId, "Earlier: an earlier question");
+
+            const first = await holdQuestion(device);
+
+            await holdQuestion(device, "host-s1", { check: "fork_release", reservationId: first.json.reservationId });
+
+            // A second question while the first reservation is live gets its own reservation, so the desktop always has one to hold the chat with.
+            const second = await holdAnswer(device);
+
+            expect(second).toMatchObject({ pendingHandoff: { text: "Earlier: an earlier question" }, reservationId: expect.any(String) });
+            expect(second.reservationId).not.toBe(first.json.reservationId);
+            expect(await userTexts(threadId)).toEqual(["an earlier question"]);
+        });
+
+        it("is delivered by the turn start that says its prompt carried it: saved as the typed words alone, answered once", async () => {
+            const device = await pair(ownerId);
+            const threadId = await openSession(device);
+
+            await oweHandoff(threadId, "Earlier: an earlier question");
+
+            const posted = await handedOver(device, threadId, [START("typed here"), TEXT("done")]);
+
+            expect(posted.status).toBe(200);
+            expect(await userTexts(threadId)).toEqual(["an earlier question", "typed here"]);
+            expect(await streamField("t1", "carriesHandoff")).toBe(true);
+            expect(await sessionField(threadId, "handoffSentAt")).toEqual(expect.any(Number));
+            expect(await holdAnswer(device)).not.toHaveProperty("pendingHandoff");
+        });
+
+        it("is not delivered twice, nor lost, when the same post arrives again", async () => {
+            const device = await pair(ownerId);
+            const threadId = await openSession(device);
+
+            await oweHandoff(threadId, "Earlier: an earlier question");
+
+            const events = [START("typed here"), TEXT("done")];
+
+            await handedOver(device, threadId, events);
+
+            const sentAt = await sessionField(threadId, "handoffSentAt");
+            const again = await handedOver(device, threadId, events);
+
+            expect(again.status).toBe(200);
+            expect(await userTexts(threadId)).toEqual(["an earlier question", "typed here"]);
+            expect(await sessionField(threadId, "handoffSentAt")).toBe(sentAt);
+            expect(await streamField("t1", "carriesHandoff")).toBe(true);
+            expect(await holdAnswer(device)).not.toHaveProperty("pendingHandoff");
+        });
+
+        it("marks nothing for a turn start that claims a handoff when none is owed", async () => {
+            const device = await pair(ownerId);
+            const threadId = await openSession(device);
+
+            const posted = await handedOver(device, threadId, [START("typed here")]);
+
+            expect(posted.status).toBe(200);
+            expect(await streamField("t1", "carriesHandoff")).toBeUndefined();
+            expect(await sessionField(threadId, "handoffSentAt")).toBeUndefined();
+        });
     });
 
     it("answers only for the asking computer's own chats, and refuses a session row that is another user's", async () => {
