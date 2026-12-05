@@ -28,6 +28,8 @@ import useGuestNoteSend from "@/features/chat/guest-links/use-guest-note-send";
 import useWorker from "@/features/sub-agents/hooks/use-worker";
 import { useCRPC } from "@/lib/lunora/crpc";
 
+import OrganizationShare from "./organization-share";
+
 interface ThreadShareButtonProperties {
     classes?: {
         button?: string;
@@ -269,7 +271,8 @@ const ThreadShareButton: React.FC<ThreadShareButtonProperties> = ({ classes, thr
                         <TabsTrigger value="public">{t`Public`}</TabsTrigger>
                         {showGuests && <TabsTrigger value="guests">{t`Guests`}</TabsTrigger>}
                     </TabsList>
-                    <TabsContent className="px-4 py-2" value="access">
+                    <TabsContent className="flex flex-col gap-3 px-4 py-2" value="access">
+                        {actualThreadId && <OrganizationShare isOwner={threadAccess.isOwner} threadId={actualThreadId} />}
                         {threadAccess.users.length === 0 ? (
                             <p className="text-muted-foreground text-sm">{t`No additional users have access to this thread.`}</p>
                         ) : (

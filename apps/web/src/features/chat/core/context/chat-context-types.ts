@@ -42,12 +42,17 @@ export interface ThreadData extends ThreadOwnerState {
     branchPoint?: number;
     customSystemPrompt?: string;
     enabledFeatures?: string[];
+    isTemporary?: boolean;
     language?: string;
     /** Set while the chat has a passcode. A locked read without its proof is a stub that carries no mode. */
     lockedAt?: number | null;
     mode?: "text" | "image" | "video";
     model: string;
     multiChat?: boolean;
+    /** Set while the chat is shared with its organization; unset otherwise. */
+    orgSharedWith?: string;
+    /** The organization the chat is filed under; absent on a personal chat, and on a locked chat's stub. */
+    organizationId?: string;
     parentThreadId?: string;
     /** How much of a cloud run the owner leaves unasked; unset is "auto". Owner-only, never on a host thread. */
     permissionMode?: "auto" | "full" | "supervised";
