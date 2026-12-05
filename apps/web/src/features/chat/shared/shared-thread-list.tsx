@@ -13,7 +13,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Building2, Mail } from "lucide-react";
 import type { FC, MouseEvent } from "react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { isOwnAvatarSource } from "@/features/chat/thread-list/thread-participants";
@@ -22,6 +22,15 @@ import { useCRPC } from "@/lib/lunora/crpc";
 import type { SharedThreadRow } from "./shared-threads";
 import { isStaleShareRefusal } from "./shared-threads";
 import { invalidateSharedThreads, useSharedThreads } from "./use-shared-threads";
+
+/** The share a refused row was: a re-share as another source or level is not the share that was refused. */
+interface GoneMark {
+    permission: SharedThreadRow["permission"];
+    via: SharedThreadRow["via"];
+}
+
+const isSameShare = (row: SharedThreadRow | undefined, mark: GoneMark | undefined): boolean =>
+    row !== undefined && mark !== undefined && row.permission === mark.permission && row.via === mark.via;
 
 type Probe = "failed" | "gone" | "open";
 
@@ -49,9 +58,19 @@ interface SharedThreadItemProps {
 
 const GoneRow: FC<{ row: SharedThreadRow }> = ({ row }) => {
     const { t } = useLingui();
+    const reference = useRef<HTMLLIElement>(null);
+
+    // The link the person pressed is gone: focus stays on its row, so a keyboard user is not sent back to the top of the page.
+    useEffect(() => {
+        reference.current?.focus();
+    }, []);
 
     return (
-        <li className="text-muted-foreground flex items-center gap-2 rounded-lg px-2 py-1.5 text-[13px]">
+        <li
+            className="text-muted-foreground flex items-center gap-2 rounded-lg px-2 py-1.5 text-[13px] focus-visible:ring-2 focus-visible:outline-none"
+            ref={reference}
+            tabIndex={-1}
+        >
             <span className="truncate">{row.title || t`Shared chat`}</span>
             <span className="shrink-0 text-xs">{t`No longer shared`}</span>
         </li>
@@ -108,9 +127,36 @@ const SharedThreadList: FC = () => {
     const crpc = useCRPC();
     const queryClient = useQueryClient();
     const navigate = useNavigate();
-    const { data: rows, dataUpdatedAt, isError, isPending, refetch } = useSharedThreads({ isVisible: true });
-    // A refused chat, with the read it was refused against: a later read that still lists it (a share made a moment ago) shows it again.
-    const [gone, setGone] = useState<ReadonlyMap<string, number>>(() => new Map());
+    const { data: rows, isError, isPending, refetch } = useSharedThreads({ isVisible: true });
+    // A refused chat, with the share it was refused as. The mark stays through every read that still lists the chat as that share,
+    // and goes once a read no longer lists it, or lists it as another (a re-share).
+    const [gone, setGone] = useState<ReadonlyMap<string, GoneMark>>(() => new Map());
+    // The words a screen reader hears when a row turns into "No longer shared": the toast alone is not read in every browser.
+    const [announcement, setAnnouncement] = useState("");
+
+    if (
+        rows !== undefined &&
+        [...gone].some(
+            ([threadId, mark]) =>
+                !isSameShare(
+                    rows.find((row) => row.threadId === threadId),
+                    mark,
+                ),
+        )
+    ) {
+        setGone(
+            (previous) =>
+                new Map(
+                    [...previous].filter(([threadId, mark]) =>
+                        isSameShare(
+                            rows.find((row) => row.threadId === threadId),
+                            mark,
+                        ),
+                    ),
+                ),
+        );
+    }
+
     const [opening, setOpening] = useState<string | null>(null);
 
     if (isPending) {
@@ -156,6 +202,8 @@ const SharedThreadList: FC = () => {
         }
 
         event.preventDefault();
+        const name = row.title || t`Shared chat`;
+
         setOpening(row.threadId);
         (async () => {
             const probe = await probeOpen(queryClient, crpc, row.threadId);
@@ -165,7 +213,8 @@ const SharedThreadList: FC = () => {
             if (probe === "open") {
                 await navigate({ params: { threadId: row.threadId }, search: {}, to: "/chat/$threadId" });
             } else if (probe === "gone") {
-                setGone((previous) => new Map(previous).set(row.threadId, dataUpdatedAt));
+                setGone((previous) => new Map(previous).set(row.threadId, { permission: row.permission, via: row.via }));
+                setAnnouncement(t`${name}: no longer shared with you.`);
                 toast.error(t`This chat is no longer shared with you.`);
                 await invalidateSharedThreads(queryClient);
             } else {
@@ -175,17 +224,22 @@ const SharedThreadList: FC = () => {
     };
 
     return (
-        <ul aria-label={t`Shared chats`} className={cn("flex flex-col gap-0.5 px-1")}>
-            {rows.map((row) => (
-                <SharedThreadItem
-                    isGone={gone.get(row.threadId) === dataUpdatedAt}
-                    isOpening={opening === row.threadId}
-                    key={row.threadId}
-                    onOpen={handleOpen}
-                    row={row}
-                />
-            ))}
-        </ul>
+        <>
+            <p aria-live="polite" className="sr-only" role="status">
+                {announcement}
+            </p>
+            <ul aria-label={t`Shared chats`} className={cn("flex flex-col gap-0.5 px-1")}>
+                {rows.map((row) => (
+                    <SharedThreadItem
+                        isGone={isSameShare(row, gone.get(row.threadId))}
+                        isOpening={opening === row.threadId}
+                        key={row.threadId}
+                        onOpen={handleOpen}
+                        row={row}
+                    />
+                ))}
+            </ul>
+        </>
     );
 };
 

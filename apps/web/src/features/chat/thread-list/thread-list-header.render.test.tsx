@@ -2,7 +2,7 @@
 
 /** The header holds the organization and team switchers and the Mine / Shared switch; everything else moved to the dock. */
 import { fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 const session = vi.hoisted(() => {
     return { activeOrganization: undefined as { id: string } | undefined, organizations: [] as { id: string }[] };
@@ -44,20 +44,6 @@ vi.mock("@/features/auth/components/team/team-switcher", () => {
 const { default: ThreadListHeader } = await import("./thread-list-header");
 
 describe("ThreadListHeader", () => {
-    beforeEach(() => {
-        // The tab list measures its tabs: the setup's observer mock is an arrow function, which cannot be constructed.
-        vi.stubGlobal(
-            "ResizeObserver",
-            class {
-                disconnect = vi.fn();
-
-                observe = vi.fn();
-
-                unobserve = vi.fn();
-            },
-        );
-    });
-
     it("renders nothing for someone with no organization and no shared chat", () => {
         session.activeOrganization = undefined;
         session.organizations = [];
@@ -89,8 +75,9 @@ describe("ThreadListHeader", () => {
         sharedView.canShow = true;
         render(<ThreadListHeader />);
 
-        expect(screen.getByRole("tab", { name: "Mine" }).getAttribute("aria-selected")).toBe("true");
-        fireEvent.click(screen.getByRole("tab", { name: "Shared" }));
+        expect(screen.getByRole("button", { name: "Mine" }).getAttribute("aria-pressed")).toBe("true");
+        expect(screen.getByRole("button", { name: "Shared" }).getAttribute("aria-pressed")).toBe("false");
+        fireEvent.click(screen.getByRole("button", { name: "Shared" }));
 
         expect(sharedView.setShared).toHaveBeenCalledWith(true);
     });

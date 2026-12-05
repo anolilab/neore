@@ -122,7 +122,26 @@ const renderList = () => {
 const rowTexts = (): (string | null)[] => screen.getAllByRole("listitem").map((item) => item.textContent);
 const ONE_LINK = /One/u;
 
+/** Lets every pending read and render settle on the fake clock, without moving it: no real wait anywhere. */
+const settle = async (ms = 0) => {
+    await act(async () => {
+        await vi.advanceTimersByTimeAsync(ms);
+    });
+};
+
+const mountList = async () => {
+    const view = renderList();
+
+    await settle();
+
+    return view;
+};
+
+/** The click's default was not prevented, so the browser would act on it (a new tab for Ctrl, Cmd or the middle button). */
+const clickLeavesDefault = (link: HTMLElement, init: Record<string, unknown>): boolean => fireEvent.click(link, init);
+
 beforeEach(() => {
+    vi.useFakeTimers();
     vi.setSystemTime(NOW);
     backend.access.mockResolvedValue({});
 });
@@ -147,9 +166,7 @@ describe("SharedThreadList", () => {
                 shared("untitled", { lastActivityAt: NOW - 5 * HOUR }),
             ]),
         );
-        renderList();
-
-        await screen.findByRole("list", { name: "Shared chats" });
+        await mountList();
 
         expect(rowTexts()).toStrictEqual([
             "RecentOwner of recent2 hours agoCan view",
@@ -157,9 +174,6 @@ describe("SharedThreadList", () => {
             "Shared chatOwner of untitled5 hours agoCan view",
             "No activity yetOwner of untimedCan edit",
         ]);
-        expect(screen.queryByText("Both, by organization")).toBeNull();
-        expect(screen.getByText("2 hours ago")).toBeTruthy();
-        expect(screen.getByText("3 hours ago")).toBeTruthy();
     });
 
     it("shows a badge and a source for each permission", async () => {
@@ -171,9 +185,7 @@ describe("SharedThreadList", () => {
             ]),
         );
         backend.organization.mockResolvedValue(done([shared("o", { title: "O" })]));
-        renderList();
-
-        await screen.findByRole("list", { name: "Shared chats" });
+        await mountList();
 
         expect(screen.getAllByText("Can edit")).toHaveLength(2);
         expect(screen.getAllByText("Can view")).toHaveLength(2);
@@ -187,35 +199,24 @@ describe("SharedThreadList", () => {
             .mockResolvedValueOnce({ continueCursor: "c2", isDone: false, page: [invite("one", { title: "One" })] })
             .mockResolvedValueOnce(done([invite("two", { title: "Two" })]));
         backend.organization.mockResolvedValue(done([]));
-        renderList();
-
-        await screen.findByRole("list", { name: "Shared chats" });
+        await mountList();
 
         expect(rowTexts()).toStrictEqual(["OneOwner of oneCan edit", "TwoOwner of twoCan edit"]);
         expect(backend.invites.mock.calls.map(([args]) => args.cursor)).toStrictEqual([null, "c1", "c2"]);
     });
 
     it("reads both lists again every minute while it is on screen", async () => {
-        vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
-        vi.setSystemTime(NOW);
         backend.invites.mockResolvedValue(done([invite("one", { title: "One" })]));
         backend.organization.mockResolvedValue(done([]));
-        renderList();
-        await act(async () => {
-            await vi.advanceTimersByTimeAsync(0);
-        });
+        await mountList();
 
         expect(backend.invites).toHaveBeenCalledTimes(1);
 
-        await act(async () => {
-            await vi.advanceTimersByTimeAsync(59_999);
-        });
+        await settle(59_999);
 
         expect(backend.invites).toHaveBeenCalledTimes(1);
 
-        await act(async () => {
-            await vi.advanceTimersByTimeAsync(1);
-        });
+        await settle(1);
 
         expect(backend.invites).toHaveBeenCalledTimes(2);
         expect(backend.organization).toHaveBeenCalledTimes(2);
@@ -224,77 +225,118 @@ describe("SharedThreadList", () => {
     it("routes the chat to its owner's shard and opens it once the backend admits the caller", async () => {
         backend.invites.mockResolvedValue(done([invite("one", { title: "One" })]));
         backend.organization.mockResolvedValue(done([]));
-        renderList();
+        await mountList();
 
-        fireEvent.click(await screen.findByRole("link", { name: ONE_LINK }));
-        await vi.waitFor(() => expect(calls.open).toHaveBeenCalledTimes(1));
+        fireEvent.click(screen.getByRole("link", { name: ONE_LINK }));
+        await settle();
 
         expect(calls.register).toHaveBeenCalledWith("one", "owner-one");
         expect(calls.register.mock.invocationCallOrder[0]).toBeLessThan(calls.open.mock.invocationCallOrder[0] ?? 0);
-        expect(calls.open).toHaveBeenCalledWith({ params: { threadId: "one" }, search: {}, to: "/chat/$threadId" });
+        expect(calls.open.mock.calls).toStrictEqual([[{ params: { threadId: "one" }, search: {}, to: "/chat/$threadId" }]]);
     });
 
     it("leaves a Ctrl, Cmd or middle click to the browser, as a Mine row's link does, and still routes the chat to its shard", async () => {
         backend.invites.mockResolvedValue(done([invite("one", { title: "One" })]));
         backend.organization.mockResolvedValue(done([]));
-        renderList();
+        await mountList();
 
-        const link = await screen.findByRole("link", { name: ONE_LINK });
+        const link = screen.getByRole("link", { name: ONE_LINK });
 
-        // `fireEvent` answers false when the click's default was prevented.
-        expect(fireEvent.click(link, { ctrlKey: true })).toBe(true);
-        expect(fireEvent.click(link, { metaKey: true })).toBe(true);
-        expect(fireEvent.click(link, { button: 1 })).toBe(true);
+        expect(clickLeavesDefault(link, { ctrlKey: true })).toBe(true);
+        expect(clickLeavesDefault(link, { metaKey: true })).toBe(true);
+        expect(clickLeavesDefault(link, { button: 1 })).toBe(true);
+        await settle();
+
         expect(calls.register).toHaveBeenCalledTimes(3);
         expect(backend.access).not.toHaveBeenCalled();
         expect(calls.open).not.toHaveBeenCalled();
     });
 
-    it("turns a refused row into 'No longer shared' and reads both lists again", async () => {
-        backend.invites.mockResolvedValue(done([invite("one", { title: "One" })]));
-        backend.organization.mockResolvedValue(done([]));
-        backend.access.mockRejectedValue(Object.assign(new Error("Access denied"), { code: "FORBIDDEN" }));
-        renderList();
+    describe("a refused row", () => {
+        const refuse = async (listed: () => void) => {
+            listed();
+            backend.access.mockRejectedValue(Object.assign(new Error("Access denied"), { code: "FORBIDDEN" }));
+            await mountList();
+            fireEvent.click(screen.getByRole("link", { name: ONE_LINK }));
+            await settle();
+        };
 
-        fireEvent.click(await screen.findByRole("link", { name: ONE_LINK }));
+        it("turns into 'No longer shared', takes focus, is announced, and stays so through the refetch that still lists it", async () => {
+            await refuse(() => {
+                backend.invites.mockResolvedValue(done([invite("one", { title: "One" })]));
+                backend.organization.mockResolvedValue(done([]));
+            });
 
-        await screen.findByText("No longer shared");
+            expect(rowTexts()).toStrictEqual(["OneNo longer shared"]);
+            // eslint-disable-next-line testing-library/no-node-access -- focus is the behaviour under test, and no query reads it
+            expect(document.activeElement).toBe(screen.getAllByRole("listitem")[0]);
+            expect(screen.getByRole("status").textContent).toBe("One: no longer shared with you.");
+            expect(calls.toastError).toHaveBeenCalledWith("This chat is no longer shared with you.");
+            expect(calls.open).not.toHaveBeenCalled();
+            // The refetch the refusal started has landed, and it still lists the chat as the same share.
+            expect(backend.invites).toHaveBeenCalledTimes(2);
+            expect(backend.organization).toHaveBeenCalledTimes(2);
+            expect(screen.queryByRole("link", { name: ONE_LINK })).toBeNull();
+        });
 
-        expect(screen.queryByRole("link", { name: ONE_LINK })).toBeNull();
-        expect(calls.open).not.toHaveBeenCalled();
-        expect(calls.toastError).toHaveBeenCalledWith("This chat is no longer shared with you.");
-        await vi.waitFor(() => expect(backend.invites).toHaveBeenCalledTimes(2));
-        expect(backend.organization).toHaveBeenCalledTimes(2);
+        it("drops out once a read no longer lists it, and a later re-share of it opens normally", async () => {
+            await refuse(() => {
+                backend.invites.mockResolvedValueOnce(done([invite("one", { title: "One" })])).mockResolvedValueOnce(done([]));
+                backend.organization.mockResolvedValue(done([]));
+            });
+
+            expect(screen.getByText("Nothing has been shared with you yet.").textContent).toBe("Nothing has been shared with you yet.");
+
+            backend.invites.mockResolvedValue(done([invite("one", { title: "One" })]));
+            await settle(60_000);
+            await settle(10);
+
+            expect(rowTexts()).toStrictEqual(["OneOwner of oneCan edit"]);
+        });
+
+        it("shows a re-share as another level as a live row", async () => {
+            await refuse(() => {
+                backend.invites
+                    .mockResolvedValueOnce(done([invite("one", { title: "One" })]))
+                    .mockResolvedValue(done([invite("one", { permission: "read", title: "One" })]));
+                backend.organization.mockResolvedValue(done([]));
+            });
+
+            expect(rowTexts()).toStrictEqual(["OneOwner of oneCan view"]);
+        });
     });
 
     it("keeps the row on another failure and says the chat could not be opened", async () => {
         backend.invites.mockResolvedValue(done([invite("one", { title: "One" })]));
         backend.organization.mockResolvedValue(done([]));
         backend.access.mockRejectedValue(new Error("network"));
-        renderList();
+        await mountList();
 
-        fireEvent.click(await screen.findByRole("link", { name: ONE_LINK }));
-        await vi.waitFor(() => expect(calls.toastError).toHaveBeenCalledWith("Could not open the chat. Try again."));
+        fireEvent.click(screen.getByRole("link", { name: ONE_LINK }));
+        await settle();
 
-        expect(screen.getByRole("link", { name: ONE_LINK })).toBeTruthy();
-        expect(screen.queryByText("No longer shared")).toBeNull();
+        expect(calls.toastError).toHaveBeenCalledWith("Could not open the chat. Try again.");
+        expect(rowTexts()).toStrictEqual(["OneOwner of oneCan edit"]);
     });
 
-    it("says so when nothing is shared, and offers a retry when a list fails", async () => {
-        backend.invites.mockResolvedValueOnce(done([]));
-        backend.organization.mockResolvedValueOnce(done([]));
-        const { unmount } = renderList();
+    it("says so when nothing is shared", async () => {
+        backend.invites.mockResolvedValue(done([]));
+        backend.organization.mockResolvedValue(done([]));
+        await mountList();
 
-        await screen.findByText("Nothing has been shared with you yet.");
-        unmount();
+        expect(screen.getByText("Nothing has been shared with you yet.").textContent).toBe("Nothing has been shared with you yet.");
+    });
 
+    it("offers a retry when a list fails", async () => {
         backend.invites.mockRejectedValueOnce(new Error("down")).mockResolvedValueOnce(done([invite("one", { title: "One" })]));
         backend.organization.mockResolvedValue(done([]));
-        renderList();
+        await mountList();
 
-        await screen.findByText("Could not load the shared chats.");
+        expect(screen.getByRole("alert").textContent).toBe("Could not load the shared chats.Try again");
+
         fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+        await settle();
 
-        expect(await screen.findByRole("link", { name: ONE_LINK })).toBeTruthy();
+        expect(rowTexts()).toStrictEqual(["OneOwner of oneCan edit"]);
     });
 });

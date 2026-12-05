@@ -54,8 +54,9 @@ export const useSharedThreads = ({ isVisible = false }: { isVisible?: boolean } 
         },
         queryKey: [QUERY_ROOT, userId ?? null, organizationId],
         refetchInterval: isVisible ? SHARED_REFRESH_MS : false,
-        // Only the list on screen keeps itself fresh; the header reads what is cached.
-        refetchOnWindowFocus: isVisible ? "always" : false,
+        // The list on screen reads on every focus; the header's read only when it is a minute old, so a new share shows the switch
+        // without a reload and a focus never loops.
+        refetchOnWindowFocus: isVisible ? "always" : true,
         staleTime: isVisible ? 0 : SHARED_REFRESH_MS,
     });
 };
