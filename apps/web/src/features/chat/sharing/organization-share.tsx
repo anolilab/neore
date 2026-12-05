@@ -1,17 +1,49 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
+import { isRateLimitedError } from "@lunora/react";
 import { Switch } from "@neore/ui/components/switch";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useId } from "react";
+import { useId, useState } from "react";
 import { toast } from "sonner";
 
 import { useAuthOrganizationList } from "@/features/auth/hooks/use-auth-session";
 import { useChatThread } from "@/features/chat/core/context/chat-context-hooks";
 import type { ThreadData } from "@/features/chat/core/context/chat-context-types";
+import { errorCode } from "@/features/chat/guest-links/error-code";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 type BlockReason = "host" | "locked" | "noOrganization" | "stateless" | "temporary";
+
+type FailureReason = "busy" | "gone" | "notMember" | "refused" | "slowDown" | "unknown";
+
+/**
+ * The kind of refusal `setThreadOrgShare` threw, from its stable error code: its message is the backend's English and is never shown.
+ * BAD_REQUEST is the share's own refusals, which the switch already words before a click; a chat that changed meanwhile lands there.
+ */
+const failureOf = (error: unknown): FailureReason => {
+    if (isRateLimitedError(error)) {
+        return "slowDown";
+    }
+
+    switch (errorCode(error)) {
+        case "BAD_REQUEST": {
+            return "refused";
+        }
+        case "CONFLICT": {
+            return "busy";
+        }
+        case "FORBIDDEN": {
+            return "notMember";
+        }
+        case "NOT_FOUND": {
+            return "gone";
+        }
+        default: {
+            return "unknown";
+        }
+    }
+};
 
 /**
  * Why a chat cannot be shared with its organization, as `setThreadOrgShare` refuses it (`chat/sharing.ts`). A locked chat comes first:
@@ -52,6 +84,8 @@ const OrganizationShare = ({ isOwner, threadId }: { isOwner: boolean; threadId: 
     const labelId = useId();
     const { thread } = useChatThread();
     const { data: organizations } = useAuthOrganizationList();
+    // What the last successful change set, until the chat's own read says the same: the read is live but not guaranteed to have arrived.
+    const [confirmed, setConfirmed] = useState<boolean | null>(null);
     const { isPending, mutate, variables } = useMutation(crpc.chat.sharing.setThreadOrgShare.mutationOptions());
 
     if (!thread) {
@@ -66,6 +100,10 @@ const OrganizationShare = ({ isOwner, threadId }: { isOwner: boolean; threadId: 
 
     const isShared = Boolean(thread.orgSharedWith);
 
+    if (confirmed !== null && confirmed === isShared) {
+        setConfirmed(null);
+    }
+
     const organizationName = organizations?.find((organization) => organization.id === thread.organizationId)?.name;
     const reason = orgShareBlockReason(thread);
     const reasons: Record<BlockReason, string> = {
@@ -75,18 +113,29 @@ const OrganizationShare = ({ isOwner, threadId }: { isOwner: boolean; threadId: 
         stateless: t`A stateless chat cannot be shared with your organization.`,
         temporary: t`A temporary chat cannot be shared with your organization.`,
     };
-    const checked = isPending ? variables.share : isShared;
+    const failures: Record<FailureReason, string> = {
+        busy: t`This chat is busy right now. Try again in a moment.`,
+        gone: t`This chat was not found.`,
+        notMember: t`You are not a member of this chat's organization.`,
+        refused: t`This chat cannot be shared with your organization.`,
+        slowDown: t`Too many changes. Try again in a moment.`,
+        unknown: t`Failed to update organization sharing`,
+    };
+    const checked = isPending ? variables.share : (confirmed ?? isShared);
     const blockedBy = checked ? null : reason;
 
     const handleChange = (share: boolean) => {
         mutate(
             { share, threadId: threadId as never },
             {
-                onError: (error) => toast.error(error instanceof Error ? error.message : t`Failed to update organization sharing`),
+                onError: (error) => toast.error(failures[failureOf(error)]),
                 onSuccess: () => {
+                    setConfirmed(share);
                     toast.success(share ? t`Shared with your organization` : t`No longer shared with your organization`);
                     // The Shared list (`features/chat/shared`) keys its reads under this root.
                     void queryClient.invalidateQueries({ queryKey: ["shared-threads"] });
+                    // The chat's own read carries the share marker the switch shows.
+                    void queryClient.invalidateQueries({ queryKey: crpc.chat.functions.getThread.queryKey({ threadId: threadId as never }) });
                 },
             },
         );

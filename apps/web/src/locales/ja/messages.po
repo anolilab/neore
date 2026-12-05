@@ -2081,7 +2081,7 @@ msgstr "お使いのコンピューターで実行されているチャットで
 msgid "A coding agent needs a repository to work on"
 msgstr "コーディングエージェントには作業対象のリポジトリが必要です"
 
-#: src/features/chat/sharing/organization-share.tsx:72
+#: src/features/chat/sharing/organization-share.tsx:110
 msgid "A coding-agent chat runs on your computer and cannot be shared."
 msgstr "コーディングエージェントのチャットはお使いのコンピューターで実行されるため、共有できません。"
 
@@ -2350,7 +2350,7 @@ msgstr "スキルとは、スラッシュコマンドで実行できる再利用
 msgid "A slot that cannot start (still running, waiting for review, blocked) is shown on the task and is not run later."
 msgstr "開始できないスロット（実行中、レビュー待ち、ブロック中）はタスク上に表示され、後から実行されることはありません。"
 
-#: src/features/chat/sharing/organization-share.tsx:75
+#: src/features/chat/sharing/organization-share.tsx:113
 msgid "A stateless chat cannot be shared with your organization."
 msgstr "ステートレスなチャットは組織と共有できません。"
 
@@ -2370,7 +2370,7 @@ msgstr "タスクが停止しています"
 msgid "A template adds its participants to your skills, where you can edit them."
 msgstr "テンプレートは参加者をスキルに追加します。スキルから編集できます。"
 
-#: src/features/chat/sharing/organization-share.tsx:76
+#: src/features/chat/sharing/organization-share.tsx:114
 msgid "A temporary chat cannot be shared with your organization."
 msgstr "一時チャットは組織と共有できません。"
 
@@ -13724,7 +13724,7 @@ msgstr "毎時 {minute}分"
 msgid "Every leading AI model. One conversation."
 msgstr "主要な AI モデルのすべてを、1 つの会話で。"
 
-#: src/features/chat/sharing/organization-share.tsx:102
+#: src/features/chat/sharing/organization-share.tsx:151
 msgid "Every member can read this chat. They cannot change it."
 msgstr "メンバー全員がこのチャットを読めますが、変更はできません。"
 
@@ -15044,7 +15044,7 @@ msgstr "メモリを更新できませんでした"
 msgid "Failed to update model"
 msgstr "モデルを更新できませんでした"
 
-#: src/features/chat/sharing/organization-share.tsx:85
+#: src/features/chat/sharing/organization-share.tsx:122
 msgid "Failed to update organization sharing"
 msgstr "組織との共有を更新できませんでした"
 
@@ -24098,7 +24098,7 @@ msgstr "学習した手順はまだありません。"
 msgid "No lens selected"
 msgstr "レンズが選択されていません"
 
-#: src/features/chat/sharing/organization-share.tsx:87
+#: src/features/chat/sharing/organization-share.tsx:134
 msgid "No longer shared with your organization"
 msgstr "組織との共有を終了しました"
 
@@ -29779,7 +29779,7 @@ msgstr "タグ {tag} を削除"
 msgid "Remove the comment on {0}"
 msgstr "{0} のコメントを削除"
 
-#: src/features/chat/sharing/organization-share.tsx:73
+#: src/features/chat/sharing/organization-share.tsx:111
 msgid "Remove the passcode to share this chat with your organization."
 msgstr "このチャットを組織と共有するには、パスコードを削除してください。"
 
@@ -32441,7 +32441,7 @@ msgstr "スレッドを共有"
 msgid "Share threads, branch discussions, and give your whole team access to every model from one plan."
 msgstr "スレッドを共有し、議論をブランチし、1 つのプランでチーム全員があらゆるモデルにアクセスできます。"
 
-#: src/features/chat/sharing/organization-share.tsx:100
+#: src/features/chat/sharing/organization-share.tsx:149
 msgid "Share with {organizationName}"
 msgstr "{organizationName} と共有"
 
@@ -32449,7 +32449,7 @@ msgstr "{organizationName} と共有"
 msgid "Share with organization"
 msgstr "組織と共有"
 
-#: src/features/chat/sharing/organization-share.tsx:100
+#: src/features/chat/sharing/organization-share.tsx:149
 msgid "Share with your organization"
 msgstr "組織と共有"
 
@@ -32498,7 +32498,7 @@ msgstr "{nameList}と共有中"
 msgid "Shared with me"
 msgstr "共有アイテム"
 
-#: src/features/chat/sharing/organization-share.tsx:87
+#: src/features/chat/sharing/organization-share.tsx:134
 #: src/features/knowledge/components/collection-picker.tsx:91
 msgid "Shared with your organization"
 msgstr "組織と共有済み"
@@ -37206,6 +37206,10 @@ msgstr "このチャットはワーカーのものです。ワーカー自身の
 msgid "This chat cannot be compacted."
 msgstr "このチャットは圧縮できません。"
 
+#: src/features/chat/sharing/organization-share.tsx:120
+msgid "This chat cannot be shared with your organization."
+msgstr "このチャットは組織と共有できません。"
+
 #: src/features/chat/guest-links/guest-link-panel.tsx:138
 msgid "This chat cannot have a guest link."
 msgstr "このチャットにはゲストリンクを作成できません。"
@@ -37226,6 +37230,10 @@ msgstr "このチャットが見つかりませんでした。"
 msgid "This chat has been idle, so the model's cache has expired. Condense the older messages to make the next reply cheaper. Your chat is unchanged."
 msgstr "このチャットはしばらく操作されていないため、モデルのキャッシュが期限切れです。古いメッセージを圧縮すると次の返信が安くなります。チャットは変更されません。"
 
+#: src/features/chat/sharing/organization-share.tsx:117
+msgid "This chat is busy right now. Try again in a moment."
+msgstr "このチャットは現在処理中です。しばらくしてからもう一度お試しください。"
+
 #: src/features/chat/lock/locked-chat-gate.tsx:123
 msgid "This chat is locked"
 msgstr "このチャットはロックされています"
@@ -37238,14 +37246,17 @@ msgstr "このチャットはロックされています。詳細を表示する
 msgid "This chat is locked. Unlock it to send."
 msgstr "このチャットはロックされています。送信するにはロックを解除してください。"
 
-#: src/features/chat/sharing/organization-share.tsx:74
+#: src/features/chat/sharing/organization-share.tsx:112
 msgid "This chat is not filed under an organization."
 msgstr "このチャットはどの組織にも属していません。"
-
 
 #: src/features/chat/compaction/use-compact-thread.ts:51
 msgid "This chat is too long to compact."
 msgstr "このチャットは長すぎて圧縮できません。"
+
+#: src/features/chat/sharing/organization-share.tsx:118
+msgid "This chat was not found."
+msgstr "このチャットが見つかりません。"
 
 #: src/features/chat/host/host-clone.tsx:58
 msgid "This chat's computer cannot clone repositories."
@@ -38341,6 +38352,10 @@ msgstr "JSON として確認するには長すぎます"
 msgid "Too many attempts. Wait a few seconds, then try again."
 msgstr "試行回数が多すぎます。数秒待ってから、もう一度お試しください。"
 
+#: src/features/chat/sharing/organization-share.tsx:121
+msgid "Too many changes. Try again in a moment."
+msgstr "変更が多すぎます。しばらくしてからもう一度お試しください。"
+
 #: src/features/chat/thread/sandbox-files.tsx:290
 msgid "too many files"
 msgstr "ファイルが多すぎます"
@@ -39271,7 +39286,6 @@ msgstr "グループのロックを解除"
 #: src/features/workflow/components/nodes/node-top-toolbar.tsx:531
 msgid "Unlock node"
 msgstr "ノードのロックを解除"
-
 
 #: src/features/chat/lock/thread-lock-dialog.tsx:153
 msgid "Unlock this chat"
@@ -41812,6 +41826,10 @@ msgstr "現在ユーザーになりすましています"
 #: src/features/chat/host/host-send-errors.ts:14
 msgid "You are no longer a member of this chat's organization, so its agent cannot run."
 msgstr "このチャットの組織のメンバーではなくなったため、そのエージェントは実行できません。"
+
+#: src/features/chat/sharing/organization-share.tsx:119
+msgid "You are not a member of this chat's organization."
+msgstr "あなたはこのチャットの組織のメンバーではありません。"
 
 #: src/features/develop/components/watched-repositories.tsx:172
 msgid "You are not watching any repository."

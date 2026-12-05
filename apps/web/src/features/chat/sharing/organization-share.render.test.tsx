@@ -9,11 +9,15 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => {
-    return { thread: undefined as Record<string, unknown> | undefined };
+    return { locale: "en", thread: undefined as Record<string, unknown> | undefined };
 });
 const calls = vi.hoisted(() => {
     return { share: vi.fn(), toastError: vi.fn(), toastSuccess: vi.fn() };
 });
+
+const GERMAN: Record<string, string> = {
+    "This chat is busy right now. Try again in a moment.": "Dieser Chat ist gerade beschäftigt. Versuche es gleich noch einmal.",
+};
 
 vi.mock("sonner", () => {
     return { toast: { error: calls.toastError, success: calls.toastSuccess } };
@@ -21,7 +25,15 @@ vi.mock("sonner", () => {
 vi.mock("@lingui/react/macro", () => {
     return {
         useLingui: () => {
-            return { i18n: { locale: "en" }, t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values) };
+            return {
+                i18n: { locale: state.locale },
+                t: (strings: TemplateStringsArray, ...values: unknown[]) => {
+                    const message = String.raw({ raw: strings }, ...values);
+
+                    // A small German catalog: a message missing from it shows in English, which the test then notices.
+                    return state.locale === "de" ? (GERMAN[message] ?? message) : message;
+                },
+            };
         },
     };
 });
@@ -44,6 +56,7 @@ vi.mock("@/lib/lunora/crpc", () => {
         useCRPC: () => {
             return {
                 chat: {
+                    functions: { getThread: { queryKey: (args: { threadId: string }) => ["getThread", args] } },
                     sharing: {
                         setThreadOrgShare: {
                             mutationOptions: () => {
@@ -88,6 +101,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    state.locale = "en";
     vi.useRealTimers();
     vi.clearAllMocks();
 });
@@ -107,8 +121,52 @@ describe("OrganizationShare", () => {
         expect(invalidate).toHaveBeenCalledWith({ queryKey: ["shared-threads"] });
     });
 
+    it("shows the new value at once, before the chat's own read has caught up, and keeps it until that read agrees", async () => {
+        calls.share.mockResolvedValue({ organizationId: "org-1", shared: true });
+        const { invalidate, rerender } = showSection({ organizationId: "org-1" });
+
+        await clickSwitch(screen.getByRole("switch", { name: "Share with Acme" }));
+
+        expect(screen.getByRole("switch", { name: "Share with Acme" }).getAttribute("aria-checked")).toBe("true");
+        expect(invalidate).toHaveBeenCalledWith({ queryKey: ["getThread", { threadId: "thread-1" }] });
+
+        state.thread = { organizationId: "org-1", orgSharedWith: "marker" };
+        rerender(
+            <QueryClientProvider client={new QueryClient()}>
+                <OrganizationShare isOwner threadId="thread-1" />
+            </QueryClientProvider>,
+        );
+
+        expect(screen.getByRole("switch", { name: "Share with Acme" }).getAttribute("aria-checked")).toBe("true");
+    });
+
+    it.each([
+        ["CONFLICT", "This chat is busy right now. Try again in a moment."],
+        ["FORBIDDEN", "You are not a member of this chat's organization."],
+        ["NOT_FOUND", "This chat was not found."],
+        ["BAD_REQUEST", "This chat cannot be shared with your organization."],
+        ["SOMETHING_ELSE", "Failed to update organization sharing"],
+    ])("words a %s refusal itself, never with the backend's message", async (code, words) => {
+        calls.share.mockRejectedValue(Object.assign(new Error("Backend wording in English"), { code }));
+        showSection({ organizationId: "org-1" });
+
+        await clickSwitch(screen.getByRole("switch", { name: "Share with Acme" }));
+
+        expect(calls.toastError.mock.calls).toStrictEqual([[words]]);
+    });
+
+    it("words a refusal in the person's language", async () => {
+        state.locale = "de";
+        calls.share.mockRejectedValue(Object.assign(new Error("Backend wording in English"), { code: "CONFLICT" }));
+        showSection({ organizationId: "org-1" });
+
+        await clickSwitch(screen.getByRole("switch", { name: "Share with Acme" }));
+
+        expect(calls.toastError.mock.calls).toStrictEqual([["Dieser Chat ist gerade beschäftigt. Versuche es gleich noch einmal."]]);
+    });
+
     it("says why when the backend refuses, and leaves the lists alone", async () => {
-        calls.share.mockRejectedValue(new Error("You are not a member of this chat's organization."));
+        calls.share.mockRejectedValue(Object.assign(new Error("Backend wording in English"), { code: "FORBIDDEN" }));
         const { invalidate } = showSection({ organizationId: "org-1" });
 
         await clickSwitch(screen.getByRole("switch", { name: "Share with Acme" }));
