@@ -1,8 +1,8 @@
 "use client";
 
 import type { QueryClient } from "@tanstack/react-query";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback } from "react";
+import { CancelledError, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useRef } from "react";
 
 import { useAuthActiveOrganization, useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
@@ -17,6 +17,9 @@ const QUERY_ROOT = "shared-threads";
 export const SHARED_REFRESH_MS = 60_000;
 
 const PAGE_SIZE = 50;
+
+/** Whether the session's organization is no longer `organizationId`, the one a read began in. */
+const hasSwitched = (current: { current: string | null }, organizationId: string | null): boolean => current.current !== organizationId;
 
 /** Reads both lists again: after a share is made, changed or revoked, an invite is accepted, or a row turns out to be stale. */
 export const invalidateSharedThreads = async (queryClient: QueryClient): Promise<void> => {
@@ -35,7 +38,16 @@ export const useSharedThreads = ({ isVisible = false }: { isVisible?: boolean } 
     const { data: organization } = useAuthActiveOrganization();
     const userId = session?.user?.id;
     const organizationId = organization?.id ?? null;
+    // The organization the session has now. The server reads the organization from the session, not from the call, so a page asked for
+    // after a switch comes from the new organization: a read that began in another one stops before it keeps such a page.
+    const currentOrganization = useRef(organizationId);
 
+    useEffect(() => {
+        currentOrganization.current = organizationId;
+    }, [organizationId]);
+
+    // The ref is how the read learns of a switch: it is deliberately not part of the key, which already names the organization.
+    // eslint-disable-next-line @tanstack/query/exhaustive-deps
     return useQuery({
         enabled: userId !== undefined,
         queryFn: async (): Promise<SharedRead> => {
@@ -48,9 +60,22 @@ export const useSharedThreads = ({ isVisible = false }: { isVisible?: boolean } 
                 return await queryClient.fetchQuery({ ...options, queryKey: [...options.queryKey, userId], staleTime: 0 });
             };
             const readOrganization = async (cursor: string | null) => {
-                const options = crpc.chat.sharing.listOrganizationSharedThreads.queryOptions({ cursor, limit: PAGE_SIZE });
+                if (hasSwitched(currentOrganization, organizationId)) {
+                    throw new CancelledError();
+                }
 
-                return await queryClient.fetchQuery({ ...options, queryKey: [...options.queryKey, userId, organizationId], staleTime: 0 });
+                const options = crpc.chat.sharing.listOrganizationSharedThreads.queryOptions({ cursor, limit: PAGE_SIZE });
+                const queryKey = [...options.queryKey, userId, organizationId];
+                const page = await queryClient.fetchQuery({ ...options, queryKey, staleTime: 0 });
+
+                // The person switched while this page was on its way: it may be the new organization's. It is not kept under this key.
+                if (hasSwitched(currentOrganization, organizationId)) {
+                    queryClient.removeQueries({ queryKey });
+
+                    throw new CancelledError();
+                }
+
+                return page;
             };
             const none: SharedRead = { incomplete: false, rows: [] };
             const [invites, shared] = await Promise.all([readAllPages(readInvites), organizationId === null ? none : readAllPages(readOrganization)]);

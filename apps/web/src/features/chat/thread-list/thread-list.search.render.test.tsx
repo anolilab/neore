@@ -237,6 +237,17 @@ describe("the sidebar search", () => {
         expect(composerAttach.mock.calls.map(([request]) => request.files)).toStrictEqual([[file]]);
     });
 
+    it("ends a selection made on Mine when the view is Shared from the start, by the saved choice", async () => {
+        act(() => {
+            useThreadListUIStore.getState().enterSelectionMode();
+        });
+        sharedView.isShared = true;
+        renderList();
+        await settle();
+
+        expect(useThreadListUIStore.getState().isSelectionMode).toBe(false);
+    });
+
     it("never gives the list a search without an answer to show: every thread until the first, then the last answer until the next", async () => {
         renderList();
 

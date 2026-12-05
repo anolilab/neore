@@ -13,6 +13,7 @@ import { memo, useRef, useState, useSyncExternalStore } from "react";
 import { useShallow } from "zustand/react/shallow";
 
 import CreateGroupChatButton from "@/features/chat/group/create-group-chat-button";
+import { NEW_THREAD_ATTRIBUTE } from "@/features/chat/shared/focus-handoff";
 import { useSharedView } from "@/features/chat/shared/use-shared-threads";
 import { shortcutToKeys } from "@/features/keyboard/lib/shortcut-sheet";
 import { useKeyboardShortcuts } from "@/features/layout/hooks/use-ui-state";
@@ -171,6 +172,7 @@ const ThreadListDock: FC<ThreadListDockProperties> = memo(({ isSearchLoading = f
                         <TooltipTrigger
                             render={
                                 <Button
+                                    {...{ [NEW_THREAD_ATTRIBUTE]: "" }}
                                     aria-label={t`New Thread`}
                                     className="text-foreground size-[30px] p-0"
                                     onClick={handleNewThread}

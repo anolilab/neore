@@ -60,7 +60,7 @@ const row = (via: "invite" | "organization", threadId = "t") => {
     return { owner: { name: "Owner" }, ownerId: "o", permission: "read", threadId, via };
 };
 const page = (rows: unknown[]) => {
-    return { continueCursor: null, isDone: true, page: rows };
+    return { continueCursor: null as string | null, isDone: true as boolean, page: rows };
 };
 
 const current = { client: new QueryClient() };
@@ -243,5 +243,35 @@ describe("useSharedView", () => {
         await settle();
 
         expect([result.current.read.data?.incomplete, result.current.read.data?.rows.length, result.current.canShow]).toStrictEqual([true, 0, true]);
+    });
+
+    it("keeps nothing of the new organization under the old one's key when the person switches between two pages", async () => {
+        const firstPage = {} as { release: (answer: ReturnType<typeof page>) => void };
+
+        const held = new Promise<ReturnType<typeof page>>((resolve) => {
+            firstPage.release = resolve;
+        });
+
+        backend.invites.mockResolvedValue(page([]));
+        // The server answers for the organization the session has when the call arrives.
+        backend.organization
+            .mockImplementationOnce(async () => await held)
+            .mockImplementation(async () => page([row("organization", `of-${session.organizationId}`)]));
+        const { rerender, result } = mountView();
+
+        await settle();
+        session.organizationId = "org-2";
+        rerender();
+        // The first page is answered after the switch, and it carries a cursor: a second page would be asked for under org-1's key.
+        firstPage.release({ continueCursor: "c1", isDone: false, page: [row("organization", "page-one")] });
+        await settle();
+
+        const keptUnderFirst = current.client
+            .getQueriesData({ queryKey: ["organization"] })
+            .filter(([key, data]) => key.includes("org-1") && data !== undefined);
+
+        expect(keptUnderFirst).toStrictEqual([]);
+        expect(result.current.read.data?.rows.map((shared) => shared.threadId)).toStrictEqual(["of-org-2"]);
+        expect(backend.organization).toHaveBeenCalledTimes(2);
     });
 });

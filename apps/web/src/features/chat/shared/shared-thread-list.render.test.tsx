@@ -16,7 +16,7 @@ const backend = vi.hoisted(() => {
     return { access: vi.fn(), invites: vi.fn(), organization: vi.fn() };
 });
 const router = vi.hoisted(() => {
-    return { href: "/chat/start" };
+    return { handlers: [] as (() => void)[], href: "/chat/start" };
 });
 const session = vi.hoisted(() => {
     return { organizationId: "org-1", userId: "me" };
@@ -42,7 +42,16 @@ vi.mock("@tanstack/react-router", () => {
     return {
         useNavigate: () => calls.open,
         useRouter: () => {
-            return { state: { location: router } };
+            return {
+                state: { location: router },
+                subscribe: (_event: string, handler: () => void) => {
+                    router.handlers.push(handler);
+
+                    return () => {
+                        router.handlers = router.handlers.filter((registered) => registered !== handler);
+                    };
+                },
+            };
         },
         Link: ({
             children,
@@ -119,16 +128,21 @@ const done = (page: unknown[]) => {
     return { continueCursor: null, isDone: true, page };
 };
 
-const holder = { client: new QueryClient() };
+const holder = { client: new QueryClient(), hasSwitch: true };
 const listTree = () => (
     <QueryClientProvider client={holder.client}>
         {/* Stand-ins for what sits around the list in the sidebar: the Mine / Shared switch and a control outside the list. */}
-        <div data-shared-view-switch="">
-            <button aria-pressed="true" type="button">
-                Mine
-            </button>
-        </div>
+        {holder.hasSwitch && (
+            <div data-shared-view-switch="">
+                <button aria-pressed="true" type="button">
+                    Mine
+                </button>
+            </div>
+        )}
         <button type="button">Outside</button>
+        <button data-new-thread="" type="button">
+            New Thread
+        </button>
         <SharedThreadList />
     </QueryClientProvider>
 );
@@ -171,9 +185,11 @@ const deferred = <Answer,>() => {
 
 beforeEach(() => {
     holder.client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    holder.hasSwitch = true;
     session.organizationId = "org-1";
     session.userId = "me";
     router.href = "/chat/start";
+    router.handlers = [];
     useThreadListUIStore.getState().reset();
     vi.useFakeTimers();
     vi.setSystemTime(NOW);
@@ -627,6 +643,24 @@ describe("SharedThreadList", () => {
             expect(screen.queryAllByRole("listitem")).toStrictEqual([]);
             expect(focused()).toBe(screen.getByRole("button", { name: "Mine" }));
         });
+
+        it("hands focus to the New Thread button when no row and no switch remain", async () => {
+            const refetch = deferred<ReturnType<typeof done>>();
+
+            backend.invites.mockResolvedValueOnce(done([invite("one", { title: "One" })])).mockImplementation(async () => await refetch.promise);
+            backend.organization.mockResolvedValue(done([]));
+            // The switch is gone too (the view fell back to Mine): only the dock's button is left to take focus.
+            holder.hasSwitch = false;
+            await mountList();
+            await refuseOne();
+
+            refetch.resolve(done([]));
+            await settle();
+
+            expect(screen.queryAllByRole("listitem")).toStrictEqual([]);
+            // eslint-disable-next-line testing-library/no-node-access -- focus is the behaviour under test, and no query reads it
+            expect(document.activeElement).toBe(screen.getByRole("button", { name: "New Thread" }));
+        });
     });
     it("runs the next account's own access check for the same chat, never joining the first account's pending one", async () => {
         backend.invites.mockResolvedValue(done([invite("one", { title: "One" })]));
@@ -715,6 +749,19 @@ describe("SharedThreadList", () => {
             expect(calls.open).not.toHaveBeenCalled();
         });
 
+        it("does not pull the person to the chat after any navigation, even one back to where they were", async () => {
+            const { access } = await slowOpen();
+
+            for (const handler of router.handlers) {
+                handler();
+            }
+
+            access.resolve({});
+            await settle();
+
+            expect(calls.open).not.toHaveBeenCalled();
+        });
+
         it("does not open the chat once the list is gone", async () => {
             const { access, view } = await slowOpen();
 
@@ -724,6 +771,21 @@ describe("SharedThreadList", () => {
 
             expect(calls.open).not.toHaveBeenCalled();
         });
+    });
+
+    it("says nothing for a refusal whose announcement was waiting when the account changed", async () => {
+        backend.invites.mockResolvedValue(done([invite("one", { title: "One" })]));
+        backend.organization.mockResolvedValue(done([]));
+        backend.access.mockRejectedValue(Object.assign(new Error("Access denied"), { code: "FORBIDDEN" }));
+        const { rerender } = await mountList();
+
+        fireEvent.click(screen.getByRole("link", { name: ONE_LINK }));
+        await settle();
+        session.userId = "someone-else";
+        rerender(listTree());
+        await settle(200);
+
+        expect(screen.getByRole("status").textContent).toBe("");
     });
 
     it("moves no focus for a refusal that arrives while a search hides the row, and none when the row comes back", async () => {

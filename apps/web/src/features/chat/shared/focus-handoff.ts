@@ -4,8 +4,8 @@ export const SHARED_ROW_ATTRIBUTE = "data-shared-thread-id";
 /** Marks the Mine / Shared switch: where focus goes when no shared row is left. */
 export const SHARED_SWITCH_ATTRIBUTE = "data-shared-view-switch";
 
-/** Marks the sidebar's thread list: where focus goes when the view falls back to Mine and there is no switch. */
-export const THREAD_LIST_ROOT_ATTRIBUTE = "data-thread-list-root";
+/** Marks the dock's New Thread button, which the sidebar always renders: the last place focus can go, a control that shows it has focus. */
+export const NEW_THREAD_ATTRIBUTE = "data-new-thread";
 
 const liveRowLink = (threadId: string): HTMLElement | null => {
     for (const row of document.querySelectorAll(`[${CSS.escape(SHARED_ROW_ATTRIBUTE)}]`)) {
@@ -19,7 +19,7 @@ const liveRowLink = (threadId: string): HTMLElement | null => {
 
 /**
  * A refused row that held focus is leaving (a read dropped it, or it is a live row again): focus goes to the row itself if it lives on,
- * else to the nearest remaining shared row, else to the Mine / Shared switch, else to the thread list. Call it from the row's layout
+ * else to the nearest remaining shared row, else to the Mine / Shared switch, else to the dock's New Thread button. Call it from the row's layout
  * cleanup, while the row is still in the page, so its neighbours can be read; the move itself waits for the commit to finish.
  */
 export const handOffFocus = (row: HTMLElement, threadId: string): void => {
@@ -45,7 +45,7 @@ export const handOffFocus = (row: HTMLElement, threadId: string): void => {
         const target =
             nearest.map((id) => liveRowLink(id)).find((link) => link !== null) ??
             document.querySelector<HTMLElement>(`[${CSS.escape(SHARED_SWITCH_ATTRIBUTE)}] [aria-pressed="true"]`) ??
-            document.querySelector<HTMLElement>(`[${CSS.escape(THREAD_LIST_ROOT_ATTRIBUTE)}]`);
+            document.querySelector<HTMLElement>(`[${CSS.escape(NEW_THREAD_ATTRIBUTE)}]`);
 
         target?.focus();
     });

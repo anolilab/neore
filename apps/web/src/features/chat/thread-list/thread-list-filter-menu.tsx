@@ -72,7 +72,8 @@ const ThreadListFilterMenu: FC<ThreadListFilterMenuProperties> = ({ onNewGroupCh
         }),
     );
     const activeTagIds = pruneSelectedTagIds(rawSelectedTagIds, tags);
-    const isFiltered = selectedCategory !== undefined || activeTagIds.length > 0;
+    // The Shared view has no category or tag filters to show or clear; Mine's choices are kept for when the person returns.
+    const isFiltered = !isSharedView && (selectedCategory !== undefined || activeTagIds.length > 0);
 
     return (
         <DropdownMenu>
@@ -84,6 +85,7 @@ const ThreadListFilterMenu: FC<ThreadListFilterMenuProperties> = ({ onNewGroupCh
                                 <Button
                                     aria-label={t`Search filters`}
                                     className="text-muted-foreground hover:text-foreground relative size-[30px] p-0"
+                                    data-filtered={isFiltered ? "" : undefined}
                                     size="sm"
                                     variant="ghost"
                                 >

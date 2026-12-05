@@ -171,16 +171,28 @@ const SharedThreadList: FC = () => {
     // The newest open attempt, and the context it was made in: an older probe, or one from another account, changes nothing.
     const latest = useRef({ attempt: 0, context: contextKey });
 
+    const announceTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+
     // Every change of account or organization ends the open attempts made before it: a probe started in one organization must not act
     // when the person is back in it later (X, then Y, then X again).
     useEffect(() => {
         latest.current.context = contextKey;
         latest.current.attempt += 1;
+        // An announcement still waiting to be said belongs to the context it was made in.
+        clearTimeout(announceTimer.current);
     }, [contextKey]);
 
-    // A probe still out when the list goes away must not open anything afterwards.
-    const announceTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+    // Any navigation ends a pending open: a probe that answers after the person went elsewhere (another row, a Mine row, back) opens
+    // nothing. The location compared at the click is the second line of defence.
+    useEffect(() => {
+        const attempts = latest.current;
 
+        return router.subscribe("onBeforeNavigate", () => {
+            attempts.attempt += 1;
+        });
+    }, [router]);
+
+    // A probe still out when the list goes away must not open anything afterwards.
     useEffect(() => {
         const attempts = latest.current;
 

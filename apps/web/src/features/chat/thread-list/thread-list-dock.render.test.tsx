@@ -244,6 +244,22 @@ describe("ThreadListDock", () => {
             expect(screen.getByRole("menuitem", { name: "New group chat" }).textContent).toBe("New group chat");
         });
 
+        it("shows the active-filter dot on Mine only, and keeps Mine's choices while the Shared view is on", () => {
+            act(() => {
+                useThreadListUIStore.getState().setSelectedCategory("coding");
+            });
+            const { unmount } = render(<ThreadListDock />);
+
+            expect(Object.hasOwn(screen.getByRole("button", { name: "Search filters" }).dataset, "filtered")).toBe(true);
+            unmount();
+
+            sharedView.isShared = true;
+            render(<ThreadListDock />);
+
+            expect(Object.hasOwn(screen.getByRole("button", { name: "Search filters" }).dataset, "filtered")).toBe(false);
+            expect(useThreadListUIStore.getState().selectedCategory).toBe("coding");
+        });
+
         it("switches the search to messages", async () => {
             const user = await openMenu();
 
