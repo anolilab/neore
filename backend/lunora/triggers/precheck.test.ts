@@ -33,6 +33,7 @@ import {
 import type { PrecheckConfig, PrecheckCursor, PrecheckSource, PrecheckState, PrecheckUnreadable } from "./validators";
 
 const URL_A = "https://example.com/invoices";
+const LAYOUT_OR_TIMESTAMPS = /layout|timestamp/iu;
 const PAGE: PrecheckSource = { kind: "page", url: URL_A };
 const THREAD: PrecheckSource = { kind: "thread", threadId: "thread-1" };
 const NOW = 1_000_000;
@@ -60,7 +61,8 @@ interface Harness {
     judged: string[];
     ports: PrecheckPorts;
     reports: { readable: string[]; unreadable: string[] }[];
-    settledSkips: { judged: { key: string; signature: string }[]; startedAt: number }[];
+    settledSkips: { advance: PrecheckCursor[]; judged: { key: string; signature: string }[]; startedAt: number }[];
+    systems: string[];
 }
 
 const harness = (
@@ -79,7 +81,7 @@ const harness = (
         threadFails?: "fixable" | "transient";
     } = {},
 ): Harness => {
-    const made: Harness = { advanced: [], claimed: [], judged: [], ports: undefined as never, reports: [], settledSkips: [] };
+    const made: Harness = { advanced: [], claimed: [], judged: [], ports: undefined as never, reports: [], settledSkips: [], systems: [] };
 
     made.ports = {
         advance: async ({ cursors }) => {
@@ -118,8 +120,9 @@ const harness = (
 
             return options.claim ?? true;
         },
-        judge: async ({ prompt }) => {
+        judge: async ({ prompt, system }) => {
             made.judged.push(prompt);
+            made.systems.push(system);
 
             return options.judge ? options.judge(prompt) : { reason: "x", work: true };
         },
@@ -279,7 +282,7 @@ describe("the model gate", () => {
 
         expect(decision).toEqual({ reason: "Nothing to do: Only the year changed.", run: false });
         expect(run.settledSkips).toEqual([
-            { judged: [{ key: sourceKey(PAGE), signature: await signatureOf("Footer year 2026", "Pay invoices") }], startedAt: NOW },
+            { advance: [], judged: [{ key: sourceKey(PAGE), signature: await signatureOf("Footer year 2026", "Pay invoices") }], startedAt: NOW },
         ]);
     });
 
@@ -929,5 +932,120 @@ describe("the count of unreadable slots", () => {
         expect(standingPrecheckReason({ precheck: { sources: [PAGE] }, precheckUnreadable: at })).toBeUndefined();
         expect(standingPrecheckReason({ precheck: undefined, precheckUnreadable: at })).toBeUndefined();
         expect(standingPrecheckReason({ precheck: { sources: [THREAD] } })).toBeUndefined();
+    });
+});
+
+describe("a skip on a page verdict", () => {
+    const THREAD_ROWS = 200;
+    const WINDOW = 60;
+    const REPLY_AT = 150;
+
+    /** A thread of `THREAD_ROWS` rows with no reply but one, read through a window of `WINDOW` rows past the cursor, as the real scan is. */
+    const windowedThread = (after: { order: number; stepOrder: number } | undefined) => {
+        const from = after === undefined ? THREAD_ROWS - WINDOW : after.order;
+        const to = Math.min(from + WINDOW, THREAD_ROWS - 1);
+
+        return {
+            baseline: { order: to, stepOrder: 0 },
+            ...(after !== undefined && REPLY_AT > from && REPLY_AT <= to && { reply: { id: "late", text: "Please approve" } }),
+        };
+    };
+
+    it("takes the thread cursors past rows with no reply with it, atomically, so a later reply is eventually seen", async () => {
+        const threadKey = sourceKey(THREAD);
+        // A thread already read once, up to row 10; and a page that changes every slot, always judged as nothing to do.
+        let state: PrecheckState = { cursors: [{ at: 1, key: threadKey, lastOrder: 10, lastStepOrder: 0 }] };
+        let seen = -1;
+
+        for (let slot = 0; slot < 6 && seen < 0; slot += 1) {
+            const run = harness({
+                judge: () => {
+                    return { reason: "Nothing.", work: false };
+                },
+                pages: { [URL_A]: `Footer year ${String(2030 + slot)}` },
+            });
+
+            run.ports.check.scanThread = async (_threadId, after) => windowedThread(after);
+            run.ports.claim = async ({ expectedRev, startedAt }) => {
+                const next = claimedState(state, expectedRev, startedAt, NOW + slot);
+
+                state = next ?? state;
+
+                return next !== undefined;
+            };
+            run.ports.settleSkip = async (args) => {
+                run.settledSkips.push(args);
+
+                const next = settledState(state, { ...args, keys: [sourceKey(PAGE), threadKey], now: NOW });
+
+                state = next ?? state;
+
+                return true;
+            };
+
+            const decision = await precheckRun(
+                run.ports,
+                { precheck: { model: true, sources: [PAGE, THREAD] }, precheckState: state },
+                "Pay invoices",
+                NOW + slot,
+            );
+
+            if (decision.run) {
+                seen = slot;
+            } else {
+                // The page verdict was recorded, and the page change was not delivered: its cursor still holds the old hash.
+                expect(run.settledSkips).toHaveLength(1);
+                expect(run.settledSkips[0]?.advance.map((cursor) => cursor.key)).toEqual([threadKey]);
+                expect(state.inFlight).toBeUndefined();
+                expect(state.rev).toBeUndefined();
+            }
+        }
+
+        // The reply sits 140 rows past the cursor: three skipped slots move it there, and the fourth reports it.
+        expect(seen).toBeGreaterThan(0);
+        expect(seen).toBeLessThanOrEqual(4);
+    });
+
+    it("is not a delivered change: the page keeps its old hash and gains only the verdict", () => {
+        const state: PrecheckState = {
+            cursors: [
+                { at: 1, hash: "old", key: "page:a", lastOrder: 1 },
+                { at: 1, key: "thread:t", lastOrder: 10, lastStepOrder: 0 },
+            ],
+            inFlight: { startedAt: 5 },
+        };
+        const next = settledState(state, {
+            advance: [{ at: 9, key: "thread:t", lastOrder: 70, lastStepOrder: 0 }],
+            judged: [{ key: "page:a", signature: "page:new:x" }],
+            keys: ["page:a", "thread:t"],
+            now: 9,
+            startedAt: 5,
+        });
+
+        expect(next).toEqual({
+            cursors: [
+                { at: 1, hash: "old", judged: "page:new:x", key: "page:a", lastOrder: 1 },
+                { at: 9, key: "thread:t", lastOrder: 70, lastStepOrder: 0 },
+            ],
+        });
+    });
+});
+
+describe("what the model gate is told it is judging", () => {
+    it("is the page's current content, which changed since the last look: no comparison, and no kind of change to rule on", async () => {
+        const run = harness({
+            judge: () => {
+                return { reason: "Nothing.", work: false };
+            },
+            pages: { [URL_A]: "Footer year 2026" },
+        });
+
+        await precheckRun(run.ports, routine({ model: true, sources: [PAGE] }, [await pageCursor("Footer year 2025")]), "Pay invoices", NOW);
+
+        expect(run.systems[0]).toContain("current content");
+        expect(run.systems[0]).toContain("changed since it last looked");
+        expect(run.systems[0]).not.toMatch(LAYOUT_OR_TIMESTAMPS);
+        expect(run.judged[0]).toContain("has changed since the last look");
+        expect(run.judged[0]).toContain("Footer year 2026");
     });
 });
