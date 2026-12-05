@@ -42,7 +42,8 @@ import { agentSwitchOf, withoutSwitchIds } from "./agent-switch-logic";
 import { loadBranchTree, parentOf, resolveLeafRow } from "./branch-rows";
 import { BRANCH_ROOT, resolveActivePath, resolveBranchParent } from "./branch-tree";
 import { changeMessageFiles, changeRefcount } from "./files";
-import { resolveThreadReadAccess, withoutPrivateRowFields } from "./thread-read-access";
+import { orgReaderMessageRow } from "./org-reader-projection";
+import { resolveThreadReadAccess } from "./thread-read-access";
 import { isLockedWithoutProof, isUnlockProofValid } from "./thread-passcode";
 import { getStreamingMessagesWithMetadata } from "./streams";
 import { insertVector, searchVectors } from "./vector/index";
@@ -936,7 +937,7 @@ export const listMessagesByThreadId = query
         const shown = (item: Doc<"messages">) => {
             const row = publicMessage(isOwner ? item : withoutSwitchIds(item));
 
-            return access.via === "organization" ? withoutPrivateRowFields(row) : row;
+            return access.via === "organization" ? orgReaderMessageRow(row) : row;
         };
 
         return { ...messages, page: (messages.page as unknown as Doc<"messages">[]).map((item) => shown(item)) };

@@ -1,5 +1,6 @@
 import type { PaginationResult } from "lunorash/server";
 import { signDocsForDisplay } from "../agent/display-media";
+import { orgReaderUiMessage } from "../agent/org-reader-projection";
 import { LunoraError, v } from "lunorash/server";
 import { api } from "../_generated/api";
 
@@ -146,7 +147,8 @@ export const getThreadWithData = liteAuthQuery
         // DB. Same mismatch as the GDPR export projections — not a real
         // incompatibility, but the two shapes are structurally distinct.
         // The first load of a thread: a large tool result the page does not paint is fetched on expand (`getToolOutput`).
-        const uiPage = toUIMessages((await signDocsForDisplay(context, rawMessages.page as never)) as never);
+        const organization = access.kind === "full" && access.via === "organization";
+        const uiPage = toUIMessages((await signDocsForDisplay(context, rawMessages.page as never, organization ? { chatOnly: threadId } : {})) as never);
         const messages: PaginationResult<UIMessage> = {
             ...rawMessages,
             page: access.kind === "full" ? trimToolOutputs(uiPage, threadId, toolResultRowIds(rawMessages.page)) : uiPage,
@@ -184,6 +186,18 @@ export const getThreadWithData = liteAuthQuery
                 permission: "read",
                 suggestions: { suggestions: [] },
                 thread: redactThreadForPublicViewer(threadDocument),
+                usage: { cachedInputTokens: 0, inputTokens: 0, outputTokens: 0, reasoningTokens: 0, totalTokens: 0 },
+            };
+        }
+
+        // An organization reader is sent the content: no author ids, usage, cost or memory counts on the messages, no token totals of the
+        // owner's, and none of the owner's follow-up suggestions (as the public view).
+        if (organization) {
+            return {
+                messages: { ...messages, page: messages.page.map((message) => orgReaderUiMessage(message)) },
+                permission: access.permission,
+                suggestions: { suggestions: [] },
+                thread: threadDocument,
                 usage: { cachedInputTokens: 0, inputTokens: 0, outputTokens: 0, reasoningTokens: 0, totalTokens: 0 },
             };
         }

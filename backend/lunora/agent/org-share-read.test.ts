@@ -110,6 +110,9 @@ const gate = async (threadId: string, userId: string, level: "read" | "write") =
     await run(async (ctx) => await threadGateOutcome(ctx, { level, primary: true, threadId: threadId as never, userId }));
 
 beforeEach(async () => {
+    // A pinned clock, as the revocation tests have: expiry, "joined before the share" and "joined after" never ride on how long a run took.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-06-01T12:00:00Z"));
     process.env.STORAGE_SIGNING_SECRET = "test-storage-signing-secret";
     ({ harness, sqlite } = harnessWithSqlite(schema));
     ORG = (await run(async (ctx) => await ctx.db.insert("organization", { createdAt: 0, name: "Org", slug: "org" }))) as string;
@@ -119,6 +122,7 @@ beforeEach(async () => {
 
 afterEach(() => {
     harness.close();
+    vi.useRealTimers();
 });
 
 describe("who reads an organization-shared chat", () => {
@@ -266,12 +270,13 @@ describe("who reads an organization-shared chat", () => {
 });
 
 describe("what an organization member may not do", () => {
-    it("is refused sending, editing and approving a tool call, while reading passes", async () => {
+    it("is refused sending, editing and approving a tool call, and a gate that does not project what it returns", async () => {
         const threadId = await newThread();
 
         await share(threadId);
 
-        await expect(gate(threadId, MEMBER, "read")).resolves.toBe("ok");
+        // A read-level gate admits an organization reader only where its procedure projects the answer (`org-reader-projection.test.ts`).
+        await expect(gate(threadId, MEMBER, "read")).resolves.toBe("denied");
         await expect(gate(threadId, MEMBER, "write")).resolves.toBe("denied");
 
         const thread = await run(async (ctx) => await ctx.db.get("threads", threadId));

@@ -68,23 +68,28 @@ describe("the organization-share statement of the shard gate", () => {
     });
 
     it("stops admitting a member whose row is deleted, once the negative answer's short cache lapses", async () => {
+        // Its own share row, so the test passes on its own and leaves nothing for another.
+        sqlite.exec(
+            `INSERT INTO "threadShares" (id, _creationTime, organizationId, ownerId, threadId, orgPermission, orgSharedAt, shareId) VALUES ('s-late', 0, 'org-late', 'owner-late', 't-late', 'read', 0, 'share-late')`,
+        );
+
         let now = 1000;
         const lookup = createGrantLookup(d1() as never, () => now);
 
-        await expect(lookup("late", "owner")).resolves.toBe(false);
+        await expect(lookup("late", "owner-late")).resolves.toBe(false);
 
-        sqlite.exec(`INSERT INTO "member" (id, _creationTime, organizationId, userId, role, createdAt) VALUES ('m2', 0, 'org', 'late', 'member', 0)`);
+        sqlite.exec(`INSERT INTO "member" (id, _creationTime, organizationId, userId, role, createdAt) VALUES ('m2', 0, 'org-late', 'late', 'member', 0)`);
 
         // Within the negative TTL the earlier "no" still stands.
         now += GRANT_NEGATIVE_CACHE_TTL_MS - 1;
-        await expect(lookup("late", "owner")).resolves.toBe(false);
+        await expect(lookup("late", "owner-late")).resolves.toBe(false);
 
         now += 2;
-        await expect(lookup("late", "owner")).resolves.toBe(true);
+        await expect(lookup("late", "owner-late")).resolves.toBe(true);
 
         sqlite.exec(`DELETE FROM "member" WHERE userId = 'late'`);
-        sqlite.exec(`DELETE FROM "threadShares" WHERE ownerId = 'owner'`);
+        sqlite.exec(`DELETE FROM "threadShares" WHERE ownerId = 'owner-late'`);
 
-        await expect(createGrantLookup(d1() as never)("late", "owner")).resolves.toBe(false);
+        await expect(createGrantLookup(d1() as never)("late", "owner-late")).resolves.toBe(false);
     });
 });

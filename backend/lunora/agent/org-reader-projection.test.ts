@@ -1,0 +1,473 @@
+/**
+ * What an organization reader is sent (`org-reader-projection.ts`): every procedure that admits `via: "organization"`, called as
+ * one, returns none of the owner's configuration, account, spending or collaborator ids; the same calls as the owner and as a
+ * grantee are unchanged. A procedure that returns a row to an organization reader belongs in this table.
+ */
+import { lunoraTest } from "@lunora/testing";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { signDocsForDisplay } from "./display-media";
+import { getAttachment, findAttachmentByKey, getAttachmentsForChat } from "../vault/functions";
+import { getGroupChat } from "../chat/group/functions";
+import { getThreadWithData } from "../chat/composite";
+import { toStorageRef } from "../lib/storage-ref";
+import { getThread as getChatThread, getThreadMessages, getThreadUIMessages } from "../chat/functions";
+import { getThreadAccess, setThreadOrgShare } from "../chat/sharing";
+import { threadGateOutcome } from "../chat/lib/thread-gate";
+import schema from "../schema";
+import { getDocument, getDocumentsByThread } from "./documents";
+import { getVersion, listVersions } from "./document-history";
+import { listMessagesByThreadId } from "./messages";
+import { list as listStreams } from "./streams";
+import { insertThread } from "./table-writes";
+import { checkThreadAccessBatch, getThread } from "./threads";
+import { requireThreadPermissionInAction } from "./thread-read-access";
+
+const { sessionFrom } = vi.hoisted(() => {
+    return {
+        sessionFrom: async (context: { auth: { userId?: string | null } }) =>
+            context.auth.userId ? { activeOrganization: null, id: context.auth.userId, isAdmin: false, userId: context.auth.userId } : null,
+    };
+});
+
+vi.mock("../lib/crpc-auth-helpers", async (importOriginal) => {
+    return {
+        ...(await importOriginal<typeof import("../lib/crpc-auth-helpers")>()),
+        getSessionUser: sessionFrom,
+        getSessionUserForQuery: sessionFrom,
+        getSessionUserForQueryLite: sessionFrom,
+    };
+});
+
+// The agent is a model client; `getThreadMessages` only asks it to list the thread's messages.
+vi.mock("../chat/lib/thread-helpers", async (importOriginal) => {
+    const { listMessagesByThreadIdHandler } = await import("./messages");
+
+    return {
+        ...(await importOriginal<typeof import("../chat/lib/thread-helpers")>()),
+        getAgentForUser: async () => {
+            return {
+                listMessages: async (ctx: never, args: { paginationOpts: never; threadId: never; unlockProof?: string }) =>
+                    await listMessagesByThreadIdHandler(ctx, {
+                        order: "desc",
+                        paginationOpts: args.paginationOpts,
+                        threadId: args.threadId,
+                        unlockProof: args.unlockProof,
+                    } as never),
+            };
+        },
+    };
+});
+
+vi.mock("../lib/rate-limiter", async (importOriginal) => {
+    return { ...(await importOriginal<typeof import("../lib/rate-limiter")>()), rateLimitGuard: async () => undefined };
+});
+
+vi.mock("../auth", async (importOriginal) => {
+    return {
+        ...(await importOriginal<typeof import("../auth")>()),
+        getAuthUserIdentity: async (context: { auth: { userId?: string | null } }) =>
+            context.auth.userId ? { subject: context.auth.userId, userId: context.auth.userId } : null,
+    };
+});
+
+const OWNER = "proj-owner";
+const MEMBER = "proj-member";
+const GRANTEE = "proj-grantee";
+let ORG = "";
+
+let harness: ReturnType<typeof lunoraTest>;
+
+const as = (userId: string) => harness.withIdentity({ userId } as never);
+const run = <T>(body: (ctx: any) => Promise<T>): Promise<T> => harness.run(body as never);
+
+/** Field names that belong to the owner's configuration, account or spending, or name a collaborator. */
+const ATTACHED_KEY = "vault/attached.png";
+const VAULT_KEY = "vault/elsewhere.png";
+
+const PRIVATE_KEYS = [
+    "botId",
+    "cost",
+    "customSystemPrompt",
+    "enabledFeatures",
+    "folderId",
+    "memoryUsage",
+    "messengerConnectionId",
+    "neoreGateway",
+    "orgShareId",
+    "organizationId",
+    "projectId",
+    "providerOptions",
+    "publicAccessToken",
+    "reasoningEffort",
+    "retrievedMemories",
+    "tags",
+    "teamId",
+    "usage",
+    "userId",
+    "workerPolicy",
+];
+
+const keysDeep = (value: unknown, found = new Set<string>()): Set<string> => {
+    if (Array.isArray(value)) {
+        for (const item of value) {
+            keysDeep(item, found);
+        }
+    } else if (value !== null && typeof value === "object") {
+        for (const [key, inner] of Object.entries(value)) {
+            found.add(key);
+            keysDeep(inner, found);
+        }
+    }
+
+    return found;
+};
+
+interface Ids {
+    attachmentId: string;
+    documentId: string;
+    key: string;
+    threadId: string;
+}
+
+let ids: Ids;
+
+const seed = async (): Promise<Ids> =>
+    await run(async (ctx) => {
+        const threadId = await insertThread(ctx.db, {
+            createdBy: OWNER,
+            customSystemPrompt: "owner prompt",
+            enabledFeatures: ["search"],
+            mode: "text",
+            organizationId: ORG,
+            publicAccessToken: "public-token",
+            reasoningEffort: 3,
+            status: "active",
+            tags: ["owner-tag"],
+            teamId: "team-1",
+            title: "T",
+            updatedAt: Date.now(),
+            userId: OWNER,
+            workerPolicy: { allowedSources: ["user"], hostDispatch: "ask" },
+        } as never);
+        const privateSkill = await ctx.db.insert("skills", {
+            description: "d",
+            instructions: "i",
+            name: "Owner private",
+            slug: "owner-private",
+            source: { type: "editor" },
+            userId: OWNER,
+            visibility: "private",
+        });
+
+        await ctx.db.patch("threads", threadId, { groupChat: { mode: "round-robin", participants: [{ addedAt: 1, skillId: privateSkill }] } });
+        await ctx.db.insert("messages", {
+            message: { content: "hello", role: "user" },
+            order: 0,
+            status: "success",
+            stepOrder: 0,
+            text: "hello",
+            threadId,
+            tool: false,
+            userId: OWNER,
+        });
+        await ctx.db.insert("messages", {
+            message: { content: [{ text: "hi", type: "text" }], role: "assistant" },
+            order: 0,
+            providerMetadata: { neoreGateway: { byok: false, costMicrodollars: 5, pricingAvailable: true }, other: { kept: true } },
+            providerOptions: { openai: { effort: "high" } },
+            retrievedMemories: [{ memoryId: "m1", score: 1 }],
+            status: "success",
+            stepOrder: 1,
+            text: "hi",
+            threadId,
+            tool: false,
+            usage: { completionTokens: 1, promptTokens: 1, totalTokens: 2 },
+            userId: OWNER,
+        });
+        await ctx.db.insert("files", { chatId: threadId, key: ATTACHED_KEY, name: "in-chat", size: 1, type: "image/png", userId: OWNER });
+        await ctx.db.insert("files", { key: VAULT_KEY, name: "elsewhere", size: 1, type: "image/png", userId: OWNER });
+
+        await ctx.db.insert("streamingMessages", {
+            order: 1,
+            providerOptions: { openai: { effort: "high" } },
+            state: { kind: "streaming", lastHeartbeat: Date.now() },
+            stateKind: "streaming",
+            stepOrder: 0,
+            threadId,
+            userId: OWNER,
+        });
+
+        const documentId = await ctx.db.insert("documents", { content: "c", kind: "text", threadId, title: "Doc", userId: OWNER, version: 2 });
+
+        await ctx.db.insert("documentVersions", { content: "old", createdAt: 1, documentId, userId: OWNER, version: 1 });
+
+        const folderId = await ctx.db.insert("folders", { name: "f", userId: OWNER } as never);
+        const key = `vault/${threadId}/a.png`;
+        const attachmentId = await ctx.db.insert("files", {
+            chatId: threadId,
+            folderId,
+            key,
+            name: "a.png",
+            organizationId: ORG,
+            projectId: "p1",
+            size: 1,
+            tags: ["secret"],
+            type: "image/png",
+            userId: OWNER,
+        });
+
+        await ctx.db.insert("threadAccess", {
+            expiresAt: Date.now() + 60_000,
+            grantedAt: 0,
+            grantedBy: OWNER,
+            ownerId: OWNER,
+            permission: "read",
+            threadId,
+            userId: GRANTEE,
+        });
+        await ctx.db.insert("member", { createdAt: 0, organizationId: ORG, role: "member", userId: OWNER });
+        await ctx.db.insert("member", { createdAt: 0, organizationId: ORG, role: "member", userId: MEMBER });
+
+        return { attachmentId, documentId, key, threadId };
+    });
+
+interface Case {
+    /** Keys allowed in an organization reader's answer on top of the private list (the thread's own owner id). */
+    allowed?: string[];
+    call: (userId: string) => Promise<unknown>;
+    granteeKeeps?: boolean;
+    name: string;
+    /** Keys the owner (and a grantee, when `granteeKeeps`) still receive, proving the call returns what it did. */
+    ownerKeeps: string[];
+}
+
+const query = async (function_: unknown, userId: string, args: Record<string, unknown>) => await as(userId).query(function_ as never, args as never);
+
+const buildCases = (): Case[] => [
+    {
+        allowed: ["userId"],
+        call: (u) => query(getThread, u, { threadId: ids.threadId }),
+        name: "agent getThread",
+        ownerKeeps: ["organizationId", "customSystemPrompt"],
+    },
+    {
+        allowed: ["userId"],
+        call: (u) => query(getChatThread, u, { threadId: ids.threadId }),
+        name: "chat getThread",
+        ownerKeeps: ["organizationId", "customSystemPrompt"],
+    },
+    {
+        // `usage` is the chat's token total, zero for an organization reader (below); `userId` the thread's owner.
+        allowed: ["userId", "usage"],
+        call: (u) => query(getThreadWithData, u, { threadId: ids.threadId }),
+        name: "getThreadWithData",
+        ownerKeeps: ["organizationId", "userId"],
+    },
+    { call: (u) => query(getThreadAccess, u, { threadId: ids.threadId }), name: "getThreadAccess", ownerKeeps: ["publicAccessToken"] },
+    {
+        call: (u) => query(getThreadMessages, u, { model: "m", paginationOpts: { cursor: null, numItems: 10 }, threadId: ids.threadId }),
+        granteeKeeps: true,
+        name: "getThreadMessages",
+        ownerKeeps: ["providerOptions", "retrievedMemories", "usage", "userId"],
+    },
+    {
+        call: (u) => query(listMessagesByThreadId, u, { order: "asc", threadId: ids.threadId }),
+        granteeKeeps: true,
+        name: "listMessagesByThreadId",
+        ownerKeeps: ["providerOptions", "retrievedMemories", "usage", "userId"],
+    },
+    {
+        call: (u) => query(getThreadUIMessages, u, { paginationOpts: { cursor: null, numItems: 10 }, threadId: ids.threadId }),
+        granteeKeeps: true,
+        name: "getThreadUIMessages",
+        ownerKeeps: ["userId"],
+    },
+    { call: (u) => query(listStreams, u, { threadId: ids.threadId }), granteeKeeps: true, name: "streams.list", ownerKeeps: ["providerOptions", "userId"] },
+    {
+        call: (u) => query(getDocument, u, { documentId: ids.documentId, threadId: ids.threadId }),
+        granteeKeeps: true,
+        name: "getDocument",
+        ownerKeeps: ["userId"],
+    },
+    { call: (u) => query(getDocumentsByThread, u, { threadId: ids.threadId }), granteeKeeps: true, name: "getDocumentsByThread", ownerKeeps: ["userId"] },
+    {
+        call: (u) => query(listVersions, u, { documentId: ids.documentId, threadId: ids.threadId }),
+        granteeKeeps: true,
+        name: "listVersions",
+        ownerKeeps: ["userId"],
+    },
+    {
+        call: (u) => query(getVersion, u, { documentId: ids.documentId, threadId: ids.threadId, version: 1 }),
+        granteeKeeps: true,
+        name: "getVersion",
+        ownerKeeps: ["userId"],
+    },
+    {
+        call: (u) => query(getAttachmentsForChat, u, { chatId: ids.threadId }),
+        granteeKeeps: true,
+        name: "getAttachmentsForChat",
+        ownerKeeps: ["userId", "organizationId", "tags"],
+    },
+    {
+        call: (u) => query(getAttachment, u, { attachmentId: ids.attachmentId }),
+        granteeKeeps: true,
+        name: "getAttachment",
+        ownerKeeps: ["userId", "organizationId", "tags"],
+    },
+    { call: (u) => query(findAttachmentByKey, u, { key: ids.key }), granteeKeeps: true, name: "findAttachmentByKey", ownerKeeps: ["userId", "organizationId"] },
+];
+
+const cases = buildCases();
+
+beforeEach(async () => {
+    process.env.STORAGE_SIGNING_SECRET = "test-storage-signing-secret";
+    harness = lunoraTest(schema as never);
+    ORG = (await run(async (ctx) => await ctx.db.insert("organization", { createdAt: 0, name: "Org", slug: "org" }))) as string;
+    ids = await seed();
+    await as(OWNER).mutation(setThreadOrgShare as never, { share: true, threadId: ids.threadId } as never);
+});
+
+afterEach(() => {
+    harness.close();
+});
+
+describe("what an organization reader is sent", () => {
+    it.each(cases.map((entry, index) => [entry.name, index] as const))(
+        "%s carries none of the owner's configuration, spending or ids",
+        async (_name, index) => {
+            const entry = cases[index]!;
+            const answer = await entry.call(MEMBER);
+            const keys = keysDeep(answer);
+            const allowed = new Set(entry.allowed);
+            const leaked = PRIVATE_KEYS.filter((key) => keys.has(key) && !allowed.has(key));
+
+            expect(leaked).toEqual([]);
+            // The call returned content, not an empty refusal.
+            expect(answer).toBeTruthy();
+        },
+    );
+
+    it.each(cases.map((entry, index) => [entry.name, index] as const))("%s is unchanged for the owner", async (_name, index) => {
+        const entry = cases[index]!;
+        const keys = keysDeep(await entry.call(OWNER));
+
+        for (const key of entry.ownerKeeps) {
+            expect(keys.has(key)).toBe(true);
+        }
+    });
+
+    it.each(cases.flatMap((entry, index) => (entry.granteeKeeps ? [[entry.name, index] as const] : [])))(
+        "%s is unchanged for a grantee",
+        async (_name, index) => {
+            const entry = cases[index]!;
+            const keys = keysDeep(await entry.call(GRANTEE));
+
+            for (const key of entry.ownerKeeps) {
+                expect(keys.has(key)).toBe(true);
+            }
+        },
+    );
+
+    it("keeps the thread's owner id and renders what the chat view needs", async () => {
+        const thread: any = await query(getChatThread, MEMBER, { threadId: ids.threadId });
+
+        expect(thread).toMatchObject({ _id: ids.threadId, mode: "text", status: "active", title: "T", userId: OWNER });
+    });
+
+    it("keeps the rest of a message's provider metadata", async () => {
+        const [, row]: any[] = pageRows(await query(listMessagesByThreadId, MEMBER, { order: "asc", threadId: ids.threadId }));
+
+        expect(row.providerMetadata).toEqual({ other: { kept: true } });
+        expect(row.text).toBe("hi");
+    });
+
+    it("returns zero usage and no suggestions with the chat", async () => {
+        const data: any = await query(getThreadWithData, MEMBER, { threadId: ids.threadId });
+
+        expect(data.usage).toMatchObject({ totalTokens: 0 });
+        expect(data.suggestions).toEqual({ suggestions: [] });
+        expect(data.permission).toBe("read");
+    });
+
+    it("shows an owner's private skill in a group chat as a placeholder only", async () => {
+        const group: any = await query(getGroupChat, MEMBER, { threadId: ids.threadId });
+        const asOwner: any = await query(getGroupChat, OWNER, { threadId: ids.threadId });
+
+        expect(group.participants).toEqual([{ available: false, description: "", name: "Private skill", skillId: "participant-0", slug: "" }]);
+        expect(asOwner.participants[0]).toMatchObject({ name: "Owner private", slug: "owner-private" });
+    });
+});
+
+describe("an action that runs a model on the chat", () => {
+    // The action's `runQuery`, answered by the registered internal query itself.
+    const asAction = (_userId: string) =>
+        ({ runQuery: async (_reference: unknown, args: unknown) => await run(async (ctx) => await ctx.runQuery(checkThreadAccessBatch, args)) }) as never;
+    const ask = async (userId: string) =>
+        await requireThreadPermissionInAction(asAction(userId), ids.threadId as never, userId, "read", { refuseOrganization: true });
+
+    it("refuses an organization reader, as not found", async () => {
+        await expect(ask(MEMBER)).rejects.toMatchObject({ code: "NOT_FOUND" });
+    });
+
+    it("admits the owner and a grantee", async () => {
+        await expect(ask(OWNER)).resolves.toBe("admin");
+        await expect(ask(GRANTEE)).resolves.toBe("read");
+    });
+});
+
+describe("an organization reader is signed only the chat's own files", () => {
+    // The harness has no object storage, so the signing step (which `getToolOutput`, `getThreadUIMessages` and `getThreadWithData` all
+    // call) is run on its own, over a tool result that names one vault file attached to the chat and one that is only in the vault.
+    const toolRow = () => {
+        return {
+            message: {
+                content: [
+                    {
+                        output: { type: "json", value: { attached: toStorageRef(ATTACHED_KEY), other: toStorageRef(VAULT_KEY) } },
+                        toolCallId: "call-1",
+                        toolName: "t",
+                        type: "tool-result",
+                    },
+                ],
+                role: "tool",
+            },
+            threadId: ids.threadId,
+            userId: OWNER,
+        };
+    };
+    const signed = async (options: { chatOnly?: string }): Promise<any> =>
+        await run(async (ctx) => {
+            const storage = { getSignedUrl: async (key: string) => `https://signed.example/${key}` };
+            const [row] = await signDocsForDisplay({ db: ctx.db, storage } as never, [toolRow() as never], options);
+
+            return (row as any).message.content[0].output.value;
+        });
+
+    it("signs the vault file attached to the chat and not the rest of the owner's vault", async () => {
+        const output = await signed({ chatOnly: ids.threadId });
+
+        expect(output.attached).toBe(`https://signed.example/${ATTACHED_KEY}`);
+        expect(output.other).toBe("");
+    });
+
+    it("signs both for the owner and for a grantee, who are not limited to the chat's files", async () => {
+        const output = await signed({});
+
+        expect(output.attached).toBe(`https://signed.example/${ATTACHED_KEY}`);
+        expect(output.other).toBe(`https://signed.example/${VAULT_KEY}`);
+    });
+});
+
+describe("a gate that does not project refuses an organization reader", () => {
+    it("denies a read-level gate, and admits the owner and a grantee", async () => {
+        const gate = async (userId: string) =>
+            await run(async (ctx) => await threadGateOutcome(ctx, { level: "read", threadId: ids.threadId as never, userId }));
+
+        expect(await gate(MEMBER)).toBe("denied");
+        expect(await gate(OWNER)).toBe("ok");
+        expect(await gate(GRANTEE)).toBe("ok");
+    });
+});
+
+const pageRows = (result: any): any[] => result.page;

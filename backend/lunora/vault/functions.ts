@@ -7,7 +7,8 @@ import { api } from "../_generated/api";
 import { internal } from "../_generated/internal";
 import type { Id } from "../_generated/dataModel";
 import { internalMutation, type MutationCtx as MutationContext, type QueryCtx as QueryContext } from "../_generated/server";
-import { meetsThreadPermission, resolveThreadReadAccess } from "../agent/thread-read-access";
+import { orgReaderAttachment } from "../agent/org-reader-projection";
+import { meetsThreadPermission, resolveThreadReadAccess, type ThreadAccessVia } from "../agent/thread-read-access";
 import { assertOwnOrganizationId } from "../auth/lib/organization-helpers";
 import { authAction, authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { ERROR_CODES, getErrorMessage } from "../lib/error-codes";
@@ -56,19 +57,22 @@ const getWritableChat = async (context: Pick<MutationContext, "db">, chatId: str
  * nothing — the same rule threads follow (`agent/thread-read-access.ts`); a file's
  * `organizationId` records where it was uploaded, not who may see it.
  */
-const hasFileAccess = async (context: Pick<QueryContext, "db">, file: { chatId?: string; userId: string }, userId: string): Promise<boolean> => {
+const fileAccess = async (context: Pick<QueryContext, "db">, file: { chatId?: string; userId: string }, userId: string): Promise<ThreadAccessVia | null> => {
     if (file.userId === userId) {
-        return true;
+        return "owner";
     }
 
     if (!file.chatId) {
-        return false;
+        return null;
     }
 
     const access = await resolveThreadReadAccess(context, file.chatId as Id<"threads">, userId);
 
-    return access?.kind === "full";
+    return access?.kind === "full" ? access.via : null;
 };
+
+const hasFileAccess = async (context: Pick<QueryContext, "db">, file: { chatId?: string; userId: string }, userId: string): Promise<boolean> =>
+    (await fileAccess(context, file, userId)) !== null;
 
 /**
  * Copy an uploaded object's real content type and size onto its row.
@@ -184,7 +188,7 @@ export const saveGeneratedImage = authAction
 
         ctx.log.event("vault.save_generated_image", { hasFileName: args.fileName !== undefined });
 
-        return { ...attachment };
+        return { ...attachment, userId };
     });
 
 export const markNsfwChecking = internalMutation
@@ -343,7 +347,8 @@ const vAttachmentRowFields = {
     type: v.string(),
     updatedAt: v.optional(v.number()),
     url: v.optional(v.string()),
-    userId: v.string(),
+    // The owner. Absent for an organization reader (`agent/org-reader-projection.ts`).
+    userId: v.optional(v.string()),
 };
 
 // The `file*` aliases the vault UI consumes, layered over the raw row.
@@ -367,19 +372,22 @@ export const getAttachment = authQuery
         // Looked up past row-level security and returned only if `hasFileAccess`
         // passes: a chat grantee's file is not visible until its chat is admitted.
         const attachment = await systemDb(ctx).get("files", attachmentId as Id<"files">);
+        const via = attachment ? await fileAccess(ctx, attachment, userId) : null;
 
-        if (!attachment || !(await hasFileAccess(ctx, attachment, userId))) {
+        if (!attachment || via === null) {
             throw new LunoraError("FORBIDDEN", "Not authorized to access this file");
         }
 
         // Map the unified fields to the expected attachment format
-        return {
+        const shown = {
             ...attachment,
             fileName: attachment.name,
             fileSize: attachment.size,
             fileType: attachment.type,
             url: await displayUrlForFile(() => ctx.storage, attachment),
         };
+
+        return via === "organization" ? orgReaderAttachment(shown) : shown;
     });
 
 // Helper query to find a pending/partial attachment by key
@@ -411,7 +419,7 @@ export const findAttachmentByKey = authQuery
                 size: v.number(),
                 type: v.string(),
                 url: v.optional(v.string()),
-                userId: v.string(),
+                userId: v.optional(v.string()),
             }),
         ),
     )
@@ -424,12 +432,14 @@ export const findAttachmentByKey = authQuery
             .withIndex("by_key", (q) => q.eq("key", key))
             .first();
 
-        if (!row || !(await hasFileAccess(ctx, row, userId))) {
+        const via = row ? await fileAccess(ctx, row, userId) : null;
+
+        if (!row || via === null) {
             return null;
         }
 
         // Map the unified fields to the expected attachment format
-        return {
+        const shown = {
             _creationTime: row._creationTime,
             _id: row._id,
             chatId: row.chatId,
@@ -444,6 +454,8 @@ export const findAttachmentByKey = authQuery
             url: await displayUrlForFile(() => ctx.storage, row),
             userId: row.userId,
         };
+
+        return via === "organization" ? orgReaderAttachment(shown) : shown;
     });
 
 /**
@@ -640,12 +652,14 @@ export const getAttachmentsForChat = authQuery
         const displayRows = await withDisplayUrls(() => ctx.storage, attachments);
 
         return displayRows.map((attachment) => {
-            return {
+            const shown = {
                 ...attachment,
                 fileName: attachment.name,
                 fileSize: attachment.size,
                 fileType: attachment.type,
             };
+
+            return access.via === "organization" ? orgReaderAttachment(shown) : shown;
         });
     });
 

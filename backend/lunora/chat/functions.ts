@@ -10,6 +10,7 @@ import { callOnShard } from "../lib/cross-shard";
 import { runAfterWithRetry } from "../lib/shard-scheduler";
 import { isSearchIndexBuilding } from "../lib/search-index";
 import { signDocsForDisplay } from "../agent/display-media";
+import { orgReaderMessageRow, orgReaderUiMessage } from "../agent/org-reader-projection";
 import {
     DEFAULT_FOLLOWUP_SUGGESTIONS_MODEL,
     DEFAULT_PROMPT_IMPROVEMENT_MODEL,
@@ -62,7 +63,6 @@ import {
     requireOwnedThread,
     requireThreadPermissionInAction,
     resolveThreadReadAccess,
-    withoutPrivateRowFields,
     type ThreadPermission,
 } from "../agent/thread-read-access";
 import { insertTemporaryThread, publicThread, threadForViewer } from "../agent/threads";
@@ -73,7 +73,7 @@ import { GOAL_CONTINUATION_AGENT } from "./goals/shared";
 import { readChildThreads } from "./lib/child-threads";
 import { capSearchTerms, matchesQueryTerms, queryTerms } from "./lib/search-terms";
 import { callerRestrictsFull, ownerNewChatMode } from "./lib/new-chat-mode";
-import { lockedAfterCreation, threadGateOutcome, threadRowForList, throwUnlessGranted, type ThreadGateOutcome } from "./lib/thread-gate";
+import { gateOutcomeOf, lockedAfterCreation, threadGateOutcome, threadRowForList, throwUnlessGranted, type ThreadGateOutcome } from "./lib/thread-gate";
 import { type TypedPromptRow, vMessageDoc, vThreadDoc, vThreadDocFields as vThreadDocumentFields } from "../agent/validators";
 import { type DraftFrom, draftFromOfMarks, notTypedMarksOfMessage, statelessPrompt } from "../lib/not-typed-text";
 import { vDraftFrom, vNotTypedMarks } from "../lib/not-typed-text-validator";
@@ -977,11 +977,13 @@ export const getThreadMessages = authQuery
     .query(async ({ args: { model, paginationOpts, threadId, unlockProof }, ctx: context }): Promise<PaginationResult<MessageDoc>> => {
         const { userId } = context.user;
 
-        // Gate first: nothing below may read the thread's messages before it passes.
-        throwUnlessGranted(await threadGateOutcome(context, { level: "read", threadId, unlockProof, userId }), "Access denied to this thread");
+        // Gate first: nothing below may read the thread's messages before it passes. ONE access decision admits the read and decides
+        // what the caller is sent of it, so a grant ending in between cannot admit a read and project it as another kind of reader.
+        const access = await resolveThreadReadAccess(context, threadId, userId, unlockProof);
 
-        const thread = await context.runQuery(internal.agent.threads.getThreadInternal, { threadId: threadId as Id<"threads"> });
+        throwUnlessGranted(gateOutcomeOf(access, "read", true), "Access denied to this thread");
 
+        const thread = access?.kind === "full" ? access.thread : null;
         const threadLanguage = thread?.language;
         const agent = await getAgentForUser(context, userId, model, threadLanguage);
 
@@ -993,18 +995,17 @@ export const getThreadMessages = authQuery
             unlockProof,
         });
 
-        // A divider's computer ids and handoff are the owner's alone (`agentSwitchForWire`).
+        // A divider's computer ids and handoff are the owner's alone (`agentSwitchForWire`). An organization reader is also sent no author
+        // id, provider configuration, usage or cost (`org-reader-projection.ts`).
         if (thread?.userId === userId) {
             return messages;
         }
 
-        // An organization reader is also sent no collaborator identifier and no provider configuration (`withoutPrivateRowFields`).
-        const reader = await resolveThreadReadAccess(context, threadId, userId, unlockProof);
-        const organization = reader?.kind === "full" && reader.via === "organization";
+        const organization = access?.kind === "full" && access.via === "organization";
 
         return {
             ...messages,
-            page: messages.page.map((message) => (organization ? withoutPrivateRowFields(withoutSwitchIds(message)) : withoutSwitchIds(message))),
+            page: messages.page.map((message) => (organization ? orgReaderMessageRow(withoutSwitchIds(message)) : withoutSwitchIds(message))),
         };
     });
 
@@ -1085,7 +1086,8 @@ export const getThreadUIMessages = liteAuthQuery
         // model; `MessageDoc` is the same row with those columns typed by the agent
         // validators. Same runtime value, so re-brand rather than re-validate.
         // Stored media is persisted as references; sign it for display now.
-        const displayDocs = await signDocsForDisplay(context, rawMessages.page as unknown as MessageDoc[]);
+        const organization = access.kind === "full" && access.via === "organization";
+        const displayDocs = await signDocsForDisplay(context, rawMessages.page as unknown as MessageDoc[], organization ? { chatOnly: threadId } : {});
         const branchedMessages = withBranchInfo(toUIMessages(displayDocs), pathPage?.branches);
         // A large tool result the page does not paint is fetched on expand (`getToolOutput`). A redacted view drops tool parts anyway.
         const uiMessages =
@@ -1131,7 +1133,8 @@ export const getThreadUIMessages = liteAuthQuery
 
         return {
             ...rawMessages,
-            page: uiMessages,
+            // An organization reader is sent the content, not its owner's author ids, usage, cost or memory count.
+            page: organization ? uiMessages.map((message) => orgReaderUiMessage(message)) : uiMessages,
         };
     });
 
@@ -1167,7 +1170,8 @@ export const getToolOutput = liteAuthQuery
         }
 
         // Signed the way the page signs its rows, so a storage reference in this output resolves the same way.
-        const [signed] = await signDocsForDisplay(context, [row as unknown as MessageDoc]);
+        // An organization reader is signed only the chat's own files, not whatever else of its owner's the output names.
+        const [signed] = await signDocsForDisplay(context, [row as unknown as MessageDoc], access.via === "organization" ? { chatOnly: threadId } : {});
         const content = (signed?.message as { content?: unknown } | undefined)?.content;
         const result = (content as { output?: unknown; toolCallId?: unknown; type?: unknown }[] | undefined)?.find(
             (part) => part?.type === "tool-result" && part.toolCallId === toolCallId,
@@ -3765,11 +3769,12 @@ const runOptimizer = async (
     // `threadId` arrives from an HTTP body, and continuing a thread loads its recent
     // messages into the prompt — whose rewrite goes back to the caller. So it must
     // be a thread the caller can read (owner or live grantee), else a stranger's
-    // conversation leaks through the "improved prompt".
+    // conversation leaks through the "improved prompt". An organization reader is refused: the share
+    // is to read, and this loads the owner's thread into a model call under the owner's model rules.
     let ownerId: string | undefined;
 
     if (threadId) {
-        await requireThreadPermissionInAction(context, threadId as Id<"threads">, userId, "read");
+        await requireThreadPermissionInAction(context, threadId as Id<"threads">, userId, "read", { refuseOrganization: true });
         const continued = await context.runQuery(internal.agent.threads.getThreadInternal, { threadId: threadId as Id<"threads"> });
 
         ownerId = continued?.userId;
@@ -4794,7 +4799,14 @@ export const getCachedFollowupSuggestions = authQuery
     .query(async ({ args: { lastMessageId, threadId, unlockProof }, ctx: context }) => {
         const { userId } = context.user;
 
-        throwUnlessGranted(await threadGateOutcome(context, { level: "read", threadId, unlockProof, userId }), "Access denied to this thread");
+        const access = await resolveThreadReadAccess(context, threadId, userId, unlockProof);
+
+        throwUnlessGranted(gateOutcomeOf(access, "read", true), "Access denied to this thread");
+
+        // The suggestions are the owner's (their setting, their model's output): an organization reader is shown none.
+        if (access?.kind === "full" && access.via === "organization") {
+            return { suggestions: [] };
+        }
 
         // The owner's setting governs a shared thread: suggestions made while it was on are not shown once it is turned off.
         const thread = await context.runQuery(internal.agent.threads.getThreadInternal, { threadId: threadId as Id<"threads"> });

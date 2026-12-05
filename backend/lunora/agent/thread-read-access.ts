@@ -7,6 +7,7 @@ import { isThreadLocked, throwThreadLocked } from "../lib/thread-lock";
 
 import { isUnlockProofValid } from "./thread-passcode";
 import { findLiveGrant } from "./live-grant";
+import { orgReaderThread } from "./org-reader-projection";
 import { orgShareAdmitsReader } from "./org-share-read";
 
 /**
@@ -50,18 +51,6 @@ const PERMISSION_LEVELS: Record<ThreadPermission, number> = { admin: 3, read: 1,
 
 export const meetsThreadPermission = (granted: ThreadPermission, required: ThreadPermission): boolean =>
     PERMISSION_LEVELS[granted] >= PERMISSION_LEVELS[required];
-
-/**
- * A raw message or stream row as an organization reader is sent it: without the row's `userId` (a collaborator's identifier) and its
- * `providerOptions` (provider configuration). The content, order, status, model and provider names stay, which is all that reading the
- * reply, or following one still in progress, needs. The stored row is untouched.
- */
-export const withoutPrivateRowFields = <T extends { providerOptions?: unknown; userId?: unknown }>(row: T): T => {
-    // eslint-disable-next-line sonarjs/no-unused-vars -- the rest pattern is the point of this line
-    const { providerOptions: _providerOptions, userId: _userId, ...rest } = row;
-
-    return rest as T;
-};
 
 /**
  * - `full` — owner (`admin`), live grantee (the grant's permission) or, read only, an organization member (`via`): the raw row. `expiresAt`: when a
@@ -159,7 +148,8 @@ export const resolveThreadReadAccess = async (
         if (thread.orgSharedWith !== undefined && (await orgShareAdmitsReader(context, thread, userId, { primary: options.primary === true }))) {
             admitThread(context, threadId, "read", userId);
 
-            return { kind: "full", permission: "read", thread, via: "organization" };
+            // The chat's content, not its owner's configuration: every caller gets the projected row (`org-reader-projection.ts`).
+            return { kind: "full", permission: "read", thread: orgReaderThread(thread), via: "organization" };
         }
     }
 
@@ -257,10 +247,12 @@ export const requireThreadPermissionInAction = async (
     threadId: Id<"threads">,
     userId: string,
     level: ThreadPermission,
+    /** An action that runs a model on the thread, or spends its owner's quota, refuses an organization reader: the share is to read. */
+    options: { refuseOrganization?: boolean } = {},
 ): Promise<ThreadPermission> => {
     const access = await context.runQuery(internal.agent.threads.checkThreadAccessBatch, { requiredPermission: level, threadId, userId });
 
-    if (!access.hasAccess) {
+    if (!access.hasAccess || (options.refuseOrganization === true && access.via === "organization")) {
         return throwThreadNotFound();
     }
 
