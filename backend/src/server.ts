@@ -362,7 +362,7 @@ const app = defineApp<Env>()
     .global({ d1: (env) => (isTimingEnabled(env) ? timedD1(env.DB) : env.DB), origin: (env) => requirePublicOrigin(env) })
     // better-auth is built by the builder, over the `.global()` binding: `schema.ts` declares every auth table, so the
     // builder provisions them from it (no better-auth migrator, which kills the isolate with `process.exit`), serves
-    // `/api/auth/*` and the OAuth discovery paths, and gives the admin plane (`/_lunora/admin/auth/*`) its `authAdmin`.
+    // the OAuth discovery paths, and gives the admin plane (`/_lunora/admin/auth/*`) its `authAdmin`.
     // The options module is imported inside `options`, on first use, so it stays out of the startup closure.
     // `canonicalEmail: false`: `POST /admin/backfill-email-canonical` is the only writer of `user.emailCanonical` (it
     // stops while two accounts share a folded address). `invitationEmail: false`: sign-up invitations are not rewritten.
@@ -736,19 +736,29 @@ export default {
         // `.global()` tables are created lazily on first ORM access, and a few raw-SQL tables of ours (`pinWriteLeases`
         // columns, `globalSchemaMarker`) are not the builder's to create. Memoised per isolate and skipped per database
         // once done; see the helper. It runs before the auth instance is resolved.
-        const { d1Executor } = await import("@lunora/auth");
+        const { d1Executor, handleAuthRequest } = await import("@lunora/auth");
 
         const exec = d1Executor(env.DB);
 
         await ensureGlobalTables(exec);
 
-        // `/api/auth/*` is served by the builder, inside `app.fetch` below (`.auth` above), which also provisions the auth
-        // tables from the schema before better-auth touches them. Resolving the instance here hands it to `lunora/auth.ts`.
+        // The builder provisions the auth tables from the schema before better-auth touches them (`.auth` above); resolving
+        // the instance here hands it to `lunora/auth.ts`.
         const auth = await authFor(env);
 
         // The builder's own data steps convert the ISO dates older `@lunora/auth` versions stored once; this re-runs the
         // conversion every 10 minutes per isolate for rows an older deployment still writing could leave. It never rejects.
         await ensureAuthDatesConverted(exec, auth.options);
+
+        // `/api/auth/*` keeps its request path from before `.auth()`: answered here, before the Lunora runtime. The runtime's
+        // CSRF check refuses a cookie-carrying non-GET whose `Origin` is not the Worker's own, and the web app's proxy
+        // forwards the browser's `Origin` and `Cookie` from `SITE_URL` to this backend's other origin (sign-out, 2FA,
+        // passkeys, password change, organization actions). The builder still owns the tables, the instance and `authAdmin`.
+        const authResponse = await handleAuthRequest(auth, request);
+
+        if (authResponse) {
+            return withCors(authResponse, request);
+        }
 
         // Minted here rather than as a procedure: `resolveIdentity` redeems the
         // ticket before any procedure runs, so both halves share one raw table.

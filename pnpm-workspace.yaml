@@ -145,6 +145,7 @@ catalogs:
     # below the `@better-auth/core` override, and move them with it. A plugin neore starts using (mcp, scim,
     # oauth-provider, cimd, sso) is added here and to `backend/package.json`.
     "@better-auth/api-key": 1.7.28
+    "@better-auth/core": 1.7.28
     "@better-auth/passkey": 1.7.28
     better-auth: 1.7.28
     jose: 6.2.18

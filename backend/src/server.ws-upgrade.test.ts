@@ -33,7 +33,7 @@ vi.mock("../lunora/auth.js", () => {
     };
 });
 vi.mock("@lunora/auth", () => {
-    return { d1Executor: () => {} };
+    return { d1Executor: () => {}, handleAuthRequest: async () => undefined };
 });
 vi.mock("../lunora/public-api/identity.js", () => {
     return { isPublicApiPath: () => false, resolveApiKeyIdentity: async () => null };
