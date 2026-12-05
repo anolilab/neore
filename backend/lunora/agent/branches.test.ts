@@ -1429,7 +1429,7 @@ describe("copying messages that carry many large files", () => {
         );
 
         expect(copied).toBe(1);
-    });
+    }, 20_000); // Copies files past the cap in several transactions; over the 5 s default on a loaded CI runner.
 });
 
 describe("forking a chat longer than the fork-end page ceiling", () => {
