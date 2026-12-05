@@ -1944,7 +1944,9 @@ describe("a routine that checks first", () => {
             // The owner swaps the thread for a page: nothing in the routine's sources says the old runs quoted a thread any more.
             await as().mutation(updateTrigger as never, { precheck: { sources: [PAGE] }, triggerId } as never);
 
-            expect((await readTrigger(triggerId)).precheck.sources).toEqual([{ kind: "page", url: PAGE.url }]);
+            const swapped = await readTrigger(triggerId);
+
+            expect(swapped.precheck.sources).toEqual([{ kind: "page", url: PAGE.url }]);
             expect(await exportedRun(triggerId)).toMatchObject({ payload: null, prompt: null });
         });
 
