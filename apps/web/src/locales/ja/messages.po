@@ -264,7 +264,7 @@ msgid "{0, plural, one {# active day} other {# active days}}"
 msgstr "{0, plural, other {アクティブな # 日}}"
 
 #. placeholder {0}: node.children.length
-#: src/features/chat/thread-list/thread-node.tsx:998
+#: src/features/chat/thread-list/thread-node.tsx:1001
 msgid "{0, plural, one {# branch} other {# branches}}"
 msgstr "{0, plural, other {# 件のブランチ}}"
 
@@ -334,7 +334,7 @@ msgid "{0, plural, one {# line} other {# lines}}"
 msgstr "{0, plural, other {# 行}}"
 
 #. placeholder {0}: node.relevantMessages?.length ?? 0
-#: src/features/chat/thread-list/thread-node.tsx:1042
+#: src/features/chat/thread-list/thread-node.tsx:1045
 msgid "{0, plural, one {# match} other {# matches}}"
 msgstr "{0, plural, other {# 件一致}}"
 
@@ -897,7 +897,7 @@ msgstr "支出の{0}%"
 msgid "{0}+ text models, {1}+ image models, and {2}+ video models — from Claude and GPT-5 to Flux and Veo — all included in one plan. Switch between any of them mid-conversation."
 msgstr "{0} 以上のテキストモデル、{1} 以上の画像モデル、{2} 以上の動画モデル。Claude や GPT-5 から Flux、Veo まで、すべて 1 つのプランに含まれています。会話の途中でいつでも切り替えられます。"
 
-#: src/features/chat/thread-list/thread-node.tsx:299
+#: src/features/chat/thread-list/thread-node.tsx:300
 msgid "{action}: {displayTitle}"
 msgstr "{action}: {displayTitle}"
 
@@ -1036,7 +1036,7 @@ msgstr "{date}：返信なし"
 msgid "{days} days"
 msgstr "{days} 日"
 
-#: src/features/chat/thread-list/thread-node.tsx:387
+#: src/features/chat/thread-list/thread-node.tsx:390
 msgid "{days}d"
 msgstr "{days}日"
 
@@ -1225,11 +1225,11 @@ msgstr "ルールが満たされると、{hostLabel} は「{0}」でこの{reque
 msgid "{hours} hours"
 msgstr "{hours} 時間"
 
-#: src/features/chat/thread-list/thread-node.tsx:392
+#: src/features/chat/thread-list/thread-node.tsx:395
 msgid "{hours}h"
 msgstr "{hours}時間"
 
-#: src/features/chat/thread-list/thread-node.tsx:422
+#: src/features/chat/thread-list/thread-node.tsx:425
 msgid "{hours}h {minutes}m"
 msgstr "{hours}時間{minutes}分"
 
@@ -1342,8 +1342,8 @@ msgstr "{mins} 分"
 msgid "{mins}m {secs}s"
 msgstr "{mins} 分 {secs} 秒"
 
-#: src/features/chat/thread-list/thread-node.tsx:397
-#: src/features/chat/thread-list/thread-node.tsx:425
+#: src/features/chat/thread-list/thread-node.tsx:400
+#: src/features/chat/thread-list/thread-node.tsx:428
 msgid "{minutes}m"
 msgstr "{minutes}分"
 
@@ -2077,7 +2077,7 @@ msgstr "チャットの返信が完了しました"
 msgid "A chat that runs on your computer cannot start a side chat."
 msgstr "お使いのコンピューターで実行されているチャットではサイドチャットを開始できません。"
 
-#: src/features/tasks/components/task-form-dialog.tsx:98
+#: src/features/tasks/components/task-form-dialog.tsx:108
 msgid "A coding agent needs a repository to work on"
 msgstr "コーディングエージェントには作業対象のリポジトリが必要です"
 
@@ -2219,7 +2219,7 @@ msgstr "同じリポジトリとブランチで新しい実行を始めると、
 msgid "A new secret is shown once. The old secret stops working at once unless you keep it below, so update the sender right after. The webhook URL stays the same."
 msgstr "新しいシークレットは一度だけ表示されます。以下で保持しない限り、古いシークレットはすぐに使えなくなるため、送信側をすぐに更新してください。Webhook URL は変わりません。"
 
-#: src/features/tasks/components/task-form-dialog.tsx:141
+#: src/features/tasks/components/task-form-dialog.tsx:151
 msgid "A new thread each run"
 msgstr "実行ごとに新しいスレッド"
 
@@ -2314,7 +2314,7 @@ msgstr "ルールファイルの名前は「id:」で始めることはできま
 msgid "A run never writes into a chat that is locked or shared by link. It starts a new chat instead, and the task says why."
 msgstr "実行がロックされたチャットやリンクで共有されたチャットに書き込むことはありません。代わりに新しいチャットを開始し、タスクにその理由が表示されます。"
 
-#: src/features/tasks/components/task-form-dialog.tsx:469
+#: src/features/tasks/components/task-form-dialog.tsx:508
 msgid "A run's thread is filed in this project. Moving the task to another project starts a new thread."
 msgstr "実行のスレッドはこのプロジェクトに保存されます。タスクを別のプロジェクトに移動すると、新しいスレッドが始まります。"
 
@@ -2972,6 +2972,10 @@ msgstr "レビューに追加"
 msgid "Add to starred"
 msgstr "スターを付ける"
 
+#: src/features/chat/thread/composer-add-to-task.tsx:46
+msgid "Add to task"
+msgstr "タスクに追加"
+
 #: src/features/chat/aside/aside-panel.tsx:171
 msgid "Add to thread"
 msgstr "スレッドに追加"
@@ -3321,12 +3325,12 @@ msgstr "ここで接続を有効化すると、Slack アプリの Event Subscrip
 msgid "After outside content"
 msgstr "外部コンテンツ参照後"
 
-#: src/features/chat/host/host-composer.tsx:780
+#: src/features/chat/host/host-composer.tsx:791
 #: src/features/chat/host/host-context-row.tsx:40
 #: src/features/evals/components/dataset-panel.tsx:102
 #: src/features/layout/lib/dashboard-page-names.ts:14
 #: src/features/settings/lib/settings-navigation.ts:111
-#: src/features/tasks/components/task-form-dialog.tsx:354
+#: src/features/tasks/components/task-form-dialog.tsx:390
 msgid "Agent"
 msgstr "エージェント"
 
@@ -3828,7 +3832,7 @@ msgstr "1 時間許可"
 msgid "Allow for today"
 msgstr "今日は許可"
 
-#: src/features/chat/host/host-composer.tsx:173
+#: src/features/chat/host/host-composer.tsx:174
 msgid "Allow once"
 msgstr "一度だけ許可"
 
@@ -3948,7 +3952,7 @@ msgstr "賛成派と懐疑派が2ラウンドにわたって賛否を論じ、�
 msgid "An agent (skill)"
 msgstr "エージェント（スキル）"
 
-#: src/features/tasks/components/task-form-dialog.tsx:207
+#: src/features/tasks/components/task-form-dialog.tsx:222
 msgid "An agent works the task on its own, then a verifier checks the result against your success criteria."
 msgstr "エージェントがタスクを自律的に処理し、その後検証役が結果を成功基準と照らし合わせます。"
 
@@ -4370,7 +4374,7 @@ msgstr "適用しています..."
 msgid "approval"
 msgstr "承認"
 
-#: src/features/chat/thread-list/thread-node.tsx:964
+#: src/features/chat/thread-list/thread-node.tsx:967
 msgid "Approval"
 msgstr "承認"
 
@@ -4526,7 +4530,7 @@ msgstr "このチャットをアーカイブしますか？"
 #: ../../packages/chat-ui/src/threads/thread-item.tsx:98
 #: src/components/command-palette.tsx:722
 #: src/components/command-palette.tsx:1032
-#: src/features/chat/thread-list/thread-node.tsx:145
+#: src/features/chat/thread-list/thread-node.tsx:146
 msgid "Archive thread"
 msgstr "スレッドをアーカイブ"
 
@@ -4587,7 +4591,7 @@ msgid "Are you sure you want to delete this item? This action cannot be undone."
 msgstr "この項目を削除してもよろしいですか？この操作は元に戻せません。"
 
 #: src/components/command-palette.tsx:915
-#: src/features/chat/thread-list/thread-node.tsx:1205
+#: src/features/chat/thread-list/thread-node.tsx:1208
 #: src/features/chat/thread/thread-shortcuts-listener.tsx:82
 msgid "Are you sure you want to delete this thread? This action cannot be undone and will permanently remove all messages in this conversation."
 msgstr "このスレッドを削除してもよろしいですか？この操作は元に戻せず、この会話のすべてのメッセージが完全に削除されます。"
@@ -4767,7 +4771,7 @@ msgid "Aspect Ratio"
 msgstr "アスペクト比"
 
 #: src/features/tasks/components/task-detail-dialog.tsx:223
-#: src/features/tasks/components/task-form-dialog.tsx:272
+#: src/features/tasks/components/task-form-dialog.tsx:302
 msgid "Assigned to"
 msgstr "担当"
 
@@ -4940,7 +4944,7 @@ msgstr "自動"
 
 #: src/features/chat/sidebar/thread-context.tsx:63
 #: src/features/chat/sidebar/thread-context.tsx:111
-#: src/features/chat/thread-list/thread-node.tsx:784
+#: src/features/chat/thread-list/thread-node.tsx:787
 #: src/features/chat/thread/composer-image-settings.tsx:28
 #: src/features/chat/thread/composer-image-settings.tsx:52
 #: src/features/chat/thread/composer-image-settings.tsx:206
@@ -5747,7 +5751,7 @@ msgstr "ブレインストーミング"
 #: ../../packages/chat-ui/src/chat/message-item.tsx:203
 #: src/features/chat/core/hooks/use-thread-manager.ts:148
 #: src/features/chat/core/hooks/use-thread-manager.ts:161
-#: src/features/tasks/components/task-form-dialog.tsx:336
+#: src/features/tasks/components/task-form-dialog.tsx:372
 #: src/features/workflow/types/index.ts:425
 #: src/features/workflow/types/index.ts:429
 msgid "Branch"
@@ -6252,7 +6256,7 @@ msgstr "カナダ"
 #: src/features/chat/forward/forward-selection-bar.tsx:78
 #: src/features/chat/group/create-group-chat-button.tsx:256
 #: src/features/chat/host/diff-comment-form.tsx:81
-#: src/features/chat/host/host-composer.tsx:1046
+#: src/features/chat/host/host-composer.tsx:1057
 #: src/features/chat/lock/thread-lock-dialog.tsx:211
 #: src/features/chat/model-settings/agent-switch-confirm-dialog.tsx:70
 #: src/features/chat/pins/pin-item.tsx:316
@@ -6313,9 +6317,10 @@ msgstr "カナダ"
 #: src/features/skills/components/skill-form-dialog.tsx:506
 #: src/features/skills/components/skill-import-dialog.tsx:245
 #: src/features/slides/components/slide-editor-dialog.tsx:114
+#: src/features/tasks/components/draft-task-dialog.tsx:74
 #: src/features/tasks/components/goal-form-dialog.tsx:164
 #: src/features/tasks/components/task-card.tsx:106
-#: src/features/tasks/components/task-form-dialog.tsx:636
+#: src/features/tasks/components/task-form-dialog.tsx:675
 #: src/features/vault/components/site-logins.tsx:647
 #: src/features/workflow/components/nodes/mask-editor.tsx:286
 #: src/features/workflow/components/nodes/video-trim-dialog.tsx:236
@@ -6575,7 +6580,7 @@ msgid "Change it in settings"
 msgstr "設定で変更"
 
 #: src/features/chat/lock/thread-lock-dialog.tsx:150
-#: src/features/chat/thread-list/thread-node.tsx:667
+#: src/features/chat/thread-list/thread-node.tsx:670
 msgid "Change passcode"
 msgstr "パスコードを変更"
 
@@ -6691,7 +6696,7 @@ msgstr "チャット"
 #: src/features/chat/split/pane-tab-strip.tsx:234
 #: src/features/chat/split/pane-tab-strip.tsx:269
 #: src/features/chat/split/split-layout-store.ts:165
-#: src/features/chat/split/tab-info.tsx:65
+#: src/features/chat/split/tab-info.tsx:66
 #: src/features/chat/thread/composer-search-mode.tsx:49
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx:66
 #: src/features/layout/components/sidebar-shortcut.tsx:81
@@ -6715,7 +6720,7 @@ msgstr "チャット · 画像 · 動画 · 音声 · ドキュメント"
 msgid "Chat actions"
 msgstr "チャットの操作"
 
-#: src/features/tasks/components/task-form-dialog.tsx:134
+#: src/features/tasks/components/task-form-dialog.tsx:144
 msgid "Chat agent"
 msgstr "チャットエージェント"
 
@@ -6747,12 +6752,12 @@ msgstr "チャットのインポートに失敗しました"
 msgid "Chat import finished"
 msgstr "チャットのインポートが完了しました"
 
-#: src/features/chat/thread-list/thread-node.tsx:648
-#: src/features/chat/thread-list/thread-node.tsx:650
+#: src/features/chat/thread-list/thread-node.tsx:651
+#: src/features/chat/thread-list/thread-node.tsx:653
 msgid "Chat lock"
 msgstr "チャットロック"
 
-#: src/features/chat/thread-list/thread-node.tsx:648
+#: src/features/chat/thread-list/thread-node.tsx:651
 msgid "Chat lock: locked"
 msgstr "チャットロック: ロック中"
 
@@ -6928,7 +6933,7 @@ msgstr "画像の安全性を確認しています..."
 msgid "Checking the code…"
 msgstr "コードを確認しています…"
 
-#: src/features/chat/host/host-composer.tsx:1284
+#: src/features/chat/host/host-composer.tsx:1295
 msgid "Checking whether a message sent now interrupts the reply or waits behind it."
 msgstr "今送信するメッセージが返信を中断するか、その後ろで待つかを確認しています。"
 
@@ -7195,7 +7200,7 @@ msgstr "claude"
 msgid "Claude Code"
 msgstr "Claude Code"
 
-#: src/features/tasks/components/task-form-dialog.tsx:135
+#: src/features/tasks/components/task-form-dialog.tsx:145
 msgid "Claude Code (coding agent)"
 msgstr "Claude Code（コーディングエージェント）"
 
@@ -7272,7 +7277,7 @@ msgid "Clear mask"
 msgstr "マスクをクリア"
 
 #: src/features/skills/components/skill-form-dialog.tsx:373
-#: src/features/tasks/components/task-form-dialog.tsx:413
+#: src/features/tasks/components/task-form-dialog.tsx:449
 msgid "Clear model"
 msgstr "モデルをクリア"
 
@@ -7509,6 +7514,11 @@ msgstr "終了しました。会話は先に進みました。チャットでも
 msgid "Closed the tab \"{title}\" to make room."
 msgstr "スペースを空けるためタブ「{title}」を閉じました。"
 
+#: src/features/chat/thread/composer-runs-on.tsx:206
+#: src/features/chat/thread/composer-runs-on.tsx:216
+msgid "Cloud"
+msgstr "クラウド"
+
 #: src/features/settings/components/chat/mcp/popular-servers.ts:107
 msgid "Cloud hosting for web apps, APIs, and databases"
 msgstr "Web アプリ、API、データベース向けのクラウドホスティング"
@@ -7715,7 +7725,7 @@ msgstr "{groupLabel} の操作を折りたたむ"
 msgid "Collapse {title}"
 msgstr "{title} を折りたたむ"
 
-#: src/features/chat/thread-list/thread-node.tsx:1000
+#: src/features/chat/thread-list/thread-node.tsx:1003
 msgid "Collapse branches"
 msgstr "ブランチを折りたたむ"
 
@@ -7836,7 +7846,7 @@ msgstr "コマンドパレット"
 msgid "Commands"
 msgstr "コマンド"
 
-#: src/features/chat/host/host-composer.tsx:1161
+#: src/features/chat/host/host-composer.tsx:1172
 msgid "Commands from {agentLabel}"
 msgstr "{agentLabel} からのコマンド"
 
@@ -8717,7 +8727,8 @@ msgstr "コンテンツスライド"
 
 #: src/features/chat/host/host-context-row.tsx:25
 #: src/features/chat/sidebar/thread-context.tsx:72
-#: src/features/chat/thread/composer-context.tsx:26
+#: src/features/chat/thread/composer-context.tsx:50
+#: src/features/chat/thread/composer-context.tsx:73
 #: src/features/settings/components/personalization/memory-types.ts:26
 msgid "Context"
 msgstr "コンテキスト"
@@ -8766,7 +8777,7 @@ msgstr "コンテキストを考慮した生成"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-paste-dialog.tsx:131
 #: src/features/auth/components/device-code-parts.tsx:189
-#: src/features/chat/host/host-composer.tsx:998
+#: src/features/chat/host/host-composer.tsx:1009
 #: src/features/chat/thread/message-item.tsx:547
 #: src/features/skills/components/skill-builder-dialog.tsx:328
 msgid "Continue"
@@ -8780,11 +8791,11 @@ msgstr "このチャットで続ける"
 msgid "Continue interrupted replies"
 msgstr "中断された返信を続ける"
 
-#: src/features/tasks/components/task-form-dialog.tsx:139
+#: src/features/tasks/components/task-form-dialog.tsx:149
 msgid "Continue the same thread"
 msgstr "同じスレッドで続ける"
 
-#: src/features/chat/host/host-composer.tsx:992
+#: src/features/chat/host/host-composer.tsx:1003
 msgid "Continue where you left off."
 msgstr "前回の続きから再開します。"
 
@@ -8933,8 +8944,8 @@ msgstr "読みやすくするために添付ファイルに変換しますか？
 msgid "Convert to Full Account"
 msgstr "正式なアカウントに変換"
 
-#: src/features/chat/thread-list/thread-node.tsx:691
-#: src/features/chat/thread-list/thread-node.tsx:696
+#: src/features/chat/thread-list/thread-node.tsx:694
+#: src/features/chat/thread-list/thread-node.tsx:699
 msgid "Convert to permanent"
 msgstr "永続化する"
 
@@ -8946,8 +8957,8 @@ msgstr "データを保存するには変換してください"
 msgid "Convert to TypeScript"
 msgstr "TypeScript に変換"
 
-#: src/features/chat/thread-list/thread-node.tsx:691
-#: src/features/chat/thread-list/thread-node.tsx:696
+#: src/features/chat/thread-list/thread-node.tsx:694
+#: src/features/chat/thread-list/thread-node.tsx:699
 msgid "Converting..."
 msgstr "変換しています..."
 
@@ -9164,7 +9175,7 @@ msgid "Cost cap (USD)"
 msgstr "コスト上限（USD）"
 
 #. placeholder {0}: formatReportedCost(usage.cost, i18n.locale)
-#: src/features/chat/host/host-composer.tsx:1143
+#: src/features/chat/host/host-composer.tsx:1154
 msgid "Cost reported by the agent: {0}"
 msgstr "エージェントから報告されたコスト: {0}"
 
@@ -9422,7 +9433,7 @@ msgid "Could not load image"
 msgstr "画像を読み込めませんでした"
 
 #: src/features/projects/components/project-repo-picker.tsx:196
-#: src/features/tasks/components/task-form-dialog.tsx:457
+#: src/features/tasks/components/task-form-dialog.tsx:496
 msgid "Could not load more projects."
 msgstr "これ以上プロジェクトを読み込めませんでした。"
 
@@ -9492,6 +9503,11 @@ msgstr "このメモリの取得元を読み込めませんでした。"
 msgid "Could not load your activity."
 msgstr "アクティビティを読み込めませんでした。"
 
+#: src/features/chat/thread/composer-runs-on.tsx:184
+#: src/features/chat/thread/composer-runs-on.tsx:220
+msgid "Could not load your computers."
+msgstr "コンピューターを読み込めませんでした。"
+
 #: src/features/auth/components/organization/billing-settings-card.tsx:332
 msgid "Could not load your organization's billing details. Try again later."
 msgstr "組織の請求の詳細を読み込めませんでした。後でもう一度お試しください。"
@@ -9503,6 +9519,10 @@ msgstr "ロールを読み込めませんでした。"
 #: src/features/onboarding/components/setup-checklist.tsx:287
 msgid "Could not load your saved choices, so Skip and Resume are off until it is read again."
 msgstr "保存された選択を読み込めなかったため、再度読み込まれるまでスキップと再開は無効です。"
+
+#: src/features/tasks/components/draft-task-dialog.tsx:70
+msgid "Could not load your tasks and goals."
+msgstr "タスクと目標を読み込めませんでした。"
 
 #: src/features/projects/components/project-repo-picker.tsx:181
 msgid "Could not look up this repository's project."
@@ -9693,7 +9713,7 @@ msgstr "変更を送信できませんでした。"
 msgid "Could not send the message."
 msgstr "メッセージを送信できませんでした。"
 
-#: src/features/chat/host/host-composer.tsx:945
+#: src/features/chat/host/host-composer.tsx:956
 msgid "Could not send your answer."
 msgstr "回答を送信できませんでした。"
 
@@ -9739,12 +9759,12 @@ msgstr "試用を開始できませんでした。"
 msgid "Could not stop the conversation"
 msgstr "会話を停止できませんでした"
 
-#: src/features/chat/thread-list/thread-node.tsx:748
+#: src/features/chat/thread-list/thread-node.tsx:751
 #: src/features/chat/thread/rate-limit-pause-notice.tsx:196
 msgid "Could not stop the reply. Please try again."
 msgstr "返信を停止できませんでした。もう一度お試しください。"
 
-#: src/features/chat/host/host-composer.tsx:363
+#: src/features/chat/host/host-composer.tsx:374
 msgid "Could not stop the reply. Your message is queued; send it next when you are ready."
 msgstr "返信を停止できませんでした。メッセージはキューに入っています。準備ができたら次に送信してください。"
 
@@ -9931,8 +9951,8 @@ msgid "Create bot"
 msgstr "ボットを作成"
 
 #: src/components/command-palette.tsx:706
-#: src/features/chat/thread-list/thread-node.tsx:597
-#: src/features/chat/thread-list/thread-node.tsx:602
+#: src/features/chat/thread-list/thread-node.tsx:600
+#: src/features/chat/thread-list/thread-node.tsx:605
 msgid "Create branch"
 msgstr "ブランチを作成"
 
@@ -10026,7 +10046,7 @@ msgstr "スキルを作成"
 msgid "Create Skill"
 msgstr "スキルを作成"
 
-#: src/features/tasks/components/task-form-dialog.tsx:639
+#: src/features/tasks/components/task-form-dialog.tsx:678
 msgid "Create task"
 msgstr "タスクを作成"
 
@@ -10095,8 +10115,8 @@ msgstr "7 日間有効な 1 回限りのリンクを作成します。サイン�
 msgid "Creating bot…"
 msgstr "ボットを作成中…"
 
-#: src/features/chat/thread-list/thread-node.tsx:597
-#: src/features/chat/thread-list/thread-node.tsx:602
+#: src/features/chat/thread-list/thread-node.tsx:600
+#: src/features/chat/thread-list/thread-node.tsx:605
 msgid "Creating branch..."
 msgstr "ブランチを作成しています..."
 
@@ -10204,7 +10224,7 @@ msgstr "クロアチア語（クロアチア）"
 msgid "Cron Expression"
 msgstr "Cron 式"
 
-#: src/features/tasks/components/task-form-dialog.tsx:566
+#: src/features/tasks/components/task-form-dialog.tsx:605
 msgid "Cron expression (UTC)"
 msgstr "Cron 式（UTC）"
 
@@ -10302,7 +10322,7 @@ msgstr "現在制限中"
 msgid "Custom"
 msgstr "カスタム"
 
-#: src/features/tasks/components/task-form-dialog.tsx:125
+#: src/features/tasks/components/task-form-dialog.tsx:135
 msgid "Custom (cron)"
 msgstr "カスタム（cron）"
 
@@ -10619,7 +10639,7 @@ msgid "Debug an error or review my code..."
 msgstr "エラーのデバッグやコードレビューなど..."
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx:553
-#: src/features/chat/host/host-composer.tsx:178
+#: src/features/chat/host/host-composer.tsx:179
 #: src/features/chat/thread/request-secret-prompt.tsx:494
 msgid "Decline"
 msgstr "拒否"
@@ -10733,8 +10753,8 @@ msgstr "デフォルト"
 msgid "Default"
 msgstr "既定"
 
-#: src/features/tasks/components/task-form-dialog.tsx:357
-#: src/features/tasks/components/task-form-dialog.tsx:369
+#: src/features/tasks/components/task-form-dialog.tsx:393
+#: src/features/tasks/components/task-form-dialog.tsx:405
 msgid "Default agent"
 msgstr "既定のエージェント"
 
@@ -10748,7 +10768,7 @@ msgid "Default AI Settings"
 msgstr "既定の AI 設定"
 
 #: src/features/projects/components/project-repositories.tsx:397
-#: src/features/tasks/components/task-form-dialog.tsx:341
+#: src/features/tasks/components/task-form-dialog.tsx:377
 msgid "Default branch"
 msgstr "既定のブランチ"
 
@@ -11177,13 +11197,13 @@ msgstr "この手順を削除しますか？"
 #: ../../packages/chat-ui/src/threads/thread-item.tsx:118
 #: src/components/command-palette.tsx:728
 #: src/components/command-palette.tsx:1057
-#: src/features/chat/thread-list/thread-node.tsx:703
-#: src/features/chat/thread-list/thread-node.tsx:709
+#: src/features/chat/thread-list/thread-node.tsx:706
+#: src/features/chat/thread-list/thread-node.tsx:712
 #: src/features/pages/components/page-comments-panel.tsx:190
 msgid "Delete thread"
 msgstr "スレッドを削除"
 
-#: src/features/chat/thread-list/thread-node.tsx:1219
+#: src/features/chat/thread-list/thread-node.tsx:1222
 msgid "Delete Thread"
 msgstr "スレッドを削除"
 
@@ -11224,8 +11244,8 @@ msgstr "/drafts 内の 3 件のファイルを削除します"
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-file.tsx:77
 #: src/components/delete-confirmation-dialog.tsx:68
 #: src/features/admin/components/admin-cleanup-dashboard.tsx:299
-#: src/features/chat/thread-list/thread-node.tsx:703
-#: src/features/chat/thread-list/thread-node.tsx:709
+#: src/features/chat/thread-list/thread-node.tsx:706
+#: src/features/chat/thread-list/thread-node.tsx:712
 msgid "Deleting..."
 msgstr "削除しています..."
 
@@ -11319,7 +11339,7 @@ msgstr "拒否しています…"
 msgid "Depart:"
 msgstr "出発:"
 
-#: src/features/tasks/components/task-form-dialog.tsx:501
+#: src/features/tasks/components/task-form-dialog.tsx:540
 msgid "Depends on"
 msgstr "依存先"
 
@@ -11902,7 +11922,7 @@ msgstr "等しくない"
 msgid "does not exist"
 msgstr "存在しない"
 
-#: src/features/tasks/components/task-form-dialog.tsx:128
+#: src/features/tasks/components/task-form-dialog.tsx:138
 msgid "Does not repeat"
 msgstr "繰り返さない"
 
@@ -12098,8 +12118,8 @@ msgstr "テキストをダウンロード"
 msgid "Download the Neore desktop app for macOS, Windows and Linux."
 msgstr "macOS、Windows、Linux 向けの Neore デスクトップアプリをダウンロードできます。"
 
-#: src/features/chat/thread-list/thread-node.tsx:679
-#: src/features/chat/thread-list/thread-node.tsx:681
+#: src/features/chat/thread-list/thread-node.tsx:682
+#: src/features/chat/thread-list/thread-node.tsx:684
 msgid "Download thread"
 msgstr "スレッドをダウンロード"
 
@@ -12107,8 +12127,8 @@ msgstr "スレッドをダウンロード"
 msgid "Download Word document"
 msgstr "Wordドキュメントをダウンロード"
 
-#: src/features/chat/thread-list/thread-node.tsx:679
-#: src/features/chat/thread-list/thread-node.tsx:681
+#: src/features/chat/thread-list/thread-node.tsx:682
+#: src/features/chat/thread-list/thread-node.tsx:684
 msgid "Downloading..."
 msgstr "ダウンロードしています..."
 
@@ -12117,7 +12137,7 @@ msgid "Downloads open the GitHub releases page. If no installers are listed ther
 msgstr "ダウンロードは GitHub のリリースページに移動します。そこにインストーラーがまだ表示されていない場合、デスクトップ版はまだ公開されていません。"
 
 #: src/features/chat/link-preview/link-preview-card.tsx:117
-#: src/features/chat/thread-list/thread-node.tsx:1022
+#: src/features/chat/thread-list/thread-node.tsx:1025
 #: src/features/develop/components/inbox-list.tsx:119
 #: src/features/develop/components/pull-request-view.tsx:83
 #: src/features/skills/components/skill-builder-review.tsx:136
@@ -12285,7 +12305,7 @@ msgstr "例：コードレビュアー"
 msgid "e.g. Every Monday, summarise new GitHub issues in my repo and draft replies for the urgent ones"
 msgstr "例：毎週月曜日に、リポジトリの新しい GitHub Issue を要約し、緊急のものへの返信を下書きする"
 
-#: src/features/tasks/components/task-form-dialog.tsx:263
+#: src/features/tasks/components/task-form-dialog.tsx:286
 msgid "e.g. Lists at least five sources, each with a link"
 msgstr "例：少なくとも 5 つの情報源を、それぞれリンク付きで挙げている"
 
@@ -12394,15 +12414,15 @@ msgstr "スケジューラーは毎分、現在のスロットの期限が来た
 msgid "Each participant runs with its own instructions, model and tools, and each speaker's usage is recorded on its own."
 msgstr "各参加者は独自の指示、モデル、ツールで実行され、発言者ごとの利用状況がそれぞれ記録されます。"
 
-#: src/features/tasks/components/task-form-dialog.tsx:145
+#: src/features/tasks/components/task-form-dialog.tsx:155
 msgid "Each run is added to the last run's thread after a divider. The history stays, but the agent is not sent earlier runs."
 msgstr "各実行は区切り線の後に前回の実行のスレッドへ追加されます。履歴は残りますが、以前の実行はエージェントに送信されません。"
 
-#: src/features/tasks/components/task-form-dialog.tsx:144
+#: src/features/tasks/components/task-form-dialog.tsx:154
 msgid "Each run is added to the last run's thread, and the agent sees the earlier runs."
 msgstr "各実行は前回の実行のスレッドに追加され、エージェントは以前の実行を参照できます。"
 
-#: src/features/tasks/components/task-form-dialog.tsx:146
+#: src/features/tasks/components/task-form-dialog.tsx:156
 msgid "Each run starts its own thread."
 msgstr "各実行は独自のスレッドを開始します。"
 
@@ -12460,7 +12480,7 @@ msgstr "エッジに沿った生成"
 
 #: src/features/admin/components/admin-cleanup-dashboard.tsx:154
 #: src/features/canvas/canvas-panel.tsx:788
-#: src/features/chat/host/host-composer.tsx:1089
+#: src/features/chat/host/host-composer.tsx:1100
 #: src/features/chat/thread-list/group-header.tsx:178
 #: src/features/chat/thread/composer-text-attachment-editor.tsx:799
 #: src/features/chat/thread/message-item.tsx:398
@@ -12598,12 +12618,12 @@ msgstr "プロンプトを編集"
 msgid "Edit Provider"
 msgstr "プロバイダーを編集"
 
-#: src/features/chat/host/host-composer.tsx:1013
+#: src/features/chat/host/host-composer.tsx:1024
 msgid "Edit queued message"
 msgstr "キューのメッセージを編集"
 
 #. placeholder {0}: index + 1
-#: src/features/chat/host/host-composer.tsx:1082
+#: src/features/chat/host/host-composer.tsx:1093
 msgid "Edit queued message {0}"
 msgstr "キューのメッセージ {0} を編集"
 
@@ -12632,7 +12652,7 @@ msgstr "画像の特定の領域を編集"
 msgid "Edit specific regions of an image with AI"
 msgstr "AI で画像の特定の領域を編集"
 
-#: src/features/tasks/components/task-form-dialog.tsx:206
+#: src/features/tasks/components/task-form-dialog.tsx:221
 msgid "Edit task"
 msgstr "タスクを編集"
 
@@ -13630,7 +13650,7 @@ msgstr "プロジェクトでロールが設定されていない限り、すべ
 msgid "Every day at {time} UTC"
 msgstr "毎日 {time} UTC"
 
-#: src/features/tasks/components/task-form-dialog.tsx:126
+#: src/features/tasks/components/task-form-dialog.tsx:136
 #: src/features/tasks/hooks/use-schedule-label.ts:19
 msgid "Every day at 09:00 UTC"
 msgstr "毎日 09:00 UTC"
@@ -13639,7 +13659,7 @@ msgstr "毎日 09:00 UTC"
 msgid "Every day at 8 AM"
 msgstr "毎日午前 8 時"
 
-#: src/features/tasks/components/task-form-dialog.tsx:127
+#: src/features/tasks/components/task-form-dialog.tsx:137
 #: src/features/tasks/hooks/use-schedule-label.ts:23
 msgid "Every hour"
 msgstr "毎時"
@@ -13872,7 +13892,7 @@ msgstr "{groupLabel} の操作を展開"
 msgid "Expand {title}"
 msgstr "{title} を展開"
 
-#: src/features/chat/thread-list/thread-node.tsx:1000
+#: src/features/chat/thread-list/thread-node.tsx:1003
 msgid "Expand branches"
 msgstr "ブランチを展開"
 
@@ -13968,7 +13988,7 @@ msgstr "有効期限を {0} に更新しました"
 msgid "expired"
 msgstr "期限切れ"
 
-#: src/features/chat/thread-list/thread-node.tsx:415
+#: src/features/chat/thread-list/thread-node.tsx:418
 #: src/features/devices/components/devices-settings.tsx:456
 #: src/features/settings/connectors/connector-card.tsx:78
 msgid "Expired"
@@ -13998,7 +14018,7 @@ msgstr "有効期限"
 msgid "Expires {date}"
 msgstr "有効期限 {date}"
 
-#: src/features/chat/thread-list/thread-node.tsx:1034
+#: src/features/chat/thread-list/thread-node.tsx:1037
 msgid "Expires in {remainingTime}"
 msgstr "{remainingTime} 後に期限切れ"
 
@@ -14826,7 +14846,7 @@ msgstr "設定を保存できませんでした"
 msgid "Failed to save skill"
 msgstr "スキルを保存できませんでした"
 
-#: src/features/tasks/components/task-form-dialog.tsx:192
+#: src/features/tasks/components/task-form-dialog.tsx:207
 msgid "Failed to save task"
 msgstr "タスクを保存できませんでした"
 
@@ -17000,7 +17020,7 @@ msgstr "{parent} へ上る"
 #: src/features/chat/goal/goal-notes.tsx:70
 #: src/features/chat/goal/goal-notes.tsx:77
 #: src/features/chat/sidebar/thread-context.tsx:99
-#: src/features/tasks/components/task-form-dialog.tsx:380
+#: src/features/tasks/components/task-form-dialog.tsx:416
 msgid "Goal"
 msgstr "目標"
 
@@ -17603,7 +17623,7 @@ msgstr "コーディングエージェントに必要なものです。どの手
 msgid "Here they are: planning, budget and next steps."
 msgstr "計画、予算、今後のステップについては次のとおりです。"
 
-#: src/features/chat/host/host-composer.tsx:1239
+#: src/features/chat/host/host-composer.tsx:1250
 msgid "Hidden characters were removed from your message."
 msgstr "メッセージから非表示の文字を削除しました。"
 
@@ -17985,7 +18005,7 @@ msgstr "仕組み"
 msgid "How long temporary chats are kept before being automatically deleted. Default: 24 hours."
 msgstr "一時チャットが自動削除されるまでの保持期間です。既定：24 時間。"
 
-#: src/features/tasks/components/task-form-dialog.tsx:628
+#: src/features/tasks/components/task-form-dialog.tsx:667
 msgid "How often the agent retries with the verifier's feedback before asking you to review."
 msgstr "レビューを依頼する前に、エージェントが検証役のフィードバックをもとに再試行する回数です。"
 
@@ -18123,7 +18143,7 @@ msgid "Identity"
 msgstr "アイデンティティ"
 
 #: ../../packages/chat-ui/src/chat/auto-continue-status.tsx:53
-#: src/features/chat/thread-list/thread-node.tsx:1023
+#: src/features/chat/thread-list/thread-node.tsx:1026
 #: src/features/sub-agents/components/worker-list.tsx:104
 msgid "Idle"
 msgstr "待機中"
@@ -18667,7 +18687,7 @@ msgid "in {0, plural, one {# file} other {# files}}"
 msgstr "{0, plural, other {# 個のファイル}}内"
 
 #. placeholder {0}: request.folder
-#: src/features/chat/host/host-composer.tsx:164
+#: src/features/chat/host/host-composer.tsx:165
 msgid "In {0}"
 msgstr "{0} 内"
 
@@ -18972,7 +18992,7 @@ msgstr "指示"
 #: src/features/skills/components/skill-builder-review.tsx:169
 #: src/features/skills/components/skill-form-dialog.tsx:274
 #: src/features/tasks/components/task-detail-dialog.tsx:233
-#: src/features/tasks/components/task-form-dialog.tsx:239
+#: src/features/tasks/components/task-form-dialog.tsx:254
 msgid "Instructions"
 msgstr "指示"
 
@@ -18981,7 +19001,7 @@ msgid "Instructions added to this project's chats: always, only when the chat's 
 msgstr "このプロジェクトのチャットに追加される指示です。常に、チャットの添付ファイルが **/*.sql などのパターンに一致するときのみ、またはチャットが必要なときに読むかを選べます。"
 
 #: src/features/skills/components/skill-form-dialog.tsx:69
-#: src/features/tasks/components/task-form-dialog.tsx:89
+#: src/features/tasks/components/task-form-dialog.tsx:99
 msgid "Instructions are required"
 msgstr "指示は必須です"
 
@@ -18993,7 +19013,7 @@ msgstr "指示が長すぎます"
 msgid "Instructions for the AI..."
 msgstr "AI への指示..."
 
-#: src/features/tasks/components/task-form-dialog.tsx:92
+#: src/features/tasks/components/task-form-dialog.tsx:102
 msgid "Instructions must be {INSTRUCTIONS_MAX} characters or less"
 msgstr "指示は {INSTRUCTIONS_MAX} 文字以内で入力してください"
 
@@ -19035,8 +19055,8 @@ msgstr "中断して再開"
 msgid "Interrupt and restart — stops the current reply and sends this"
 msgstr "中断して再開 — 現在の返信を停止して、これを送信します"
 
-#: src/features/chat/host/host-composer.tsx:755
-#: src/features/chat/host/host-composer.tsx:1265
+#: src/features/chat/host/host-composer.tsx:766
+#: src/features/chat/host/host-composer.tsx:1276
 msgid "Interrupt and send"
 msgstr "中断して送信"
 
@@ -20405,7 +20425,7 @@ msgstr "プルリクエストをリンク"
 msgid "Linked by hand"
 msgstr "手動でリンク"
 
-#: src/features/chat/thread-list/thread-node.tsx:1017
+#: src/features/chat/thread-list/thread-node.tsx:1020
 msgid "Linked pull requests: {linkedPullRequests}"
 msgstr "リンクされたプルリクエスト: {linkedPullRequests}"
 
@@ -20675,7 +20695,7 @@ msgstr "モデルを読み込み中…"
 
 #: src/features/projects/components/project-repo-picker.tsx:175
 #: src/features/settings/components/chat/bot-skills-dialog.tsx:319
-#: src/features/tasks/components/task-form-dialog.tsx:452
+#: src/features/tasks/components/task-form-dialog.tsx:491
 msgid "Loading more projects…"
 msgstr "さらにプロジェクトを読み込み中…"
 
@@ -20882,6 +20902,7 @@ msgstr "読み込んでいます..."
 #: src/features/pages/components/public-page-view.tsx:66
 #: src/features/settings/components/chat/bots-settings.tsx:479
 #: src/features/settings/components/personalization/memory-item.tsx:139
+#: src/features/tasks/components/draft-task-dialog.tsx:70
 #: src/routes/auth/extension.tsx:68
 msgid "Loading…"
 msgstr "読み込んでいます…"
@@ -20925,7 +20946,7 @@ msgstr "所在地を更新しました"
 msgid "Location: {0}"
 msgstr "場所: {0}"
 
-#: src/features/chat/thread-list/thread-node.tsx:673
+#: src/features/chat/thread-list/thread-node.tsx:676
 msgid "Lock chat"
 msgstr "チャットをロック"
 
@@ -20938,7 +20959,7 @@ msgstr "グループをロック"
 msgid "Lock node"
 msgstr "ノードをロック"
 
-#: src/features/chat/thread-list/thread-node.tsx:661
+#: src/features/chat/thread-list/thread-node.tsx:664
 msgid "Lock now"
 msgstr "今すぐロック"
 
@@ -20951,8 +20972,8 @@ msgid "Locked"
 msgstr "ロック済み"
 
 #: src/features/chat/header/chat-header.tsx:42
-#: src/features/chat/split/tab-info.tsx:62
-#: src/features/chat/thread-list/thread-node.tsx:297
+#: src/features/chat/split/tab-info.tsx:63
+#: src/features/chat/thread-list/thread-node.tsx:298
 msgid "Locked chat"
 msgstr "ロックされたチャット"
 
@@ -21123,6 +21144,11 @@ msgstr "コンピューターを検索しています…"
 #: src/features/local-models/components/ollama-model-manager.tsx:166
 msgid "Looking for Ollama at {baseUrl}…"
 msgstr "{baseUrl} で Ollama を探しています…"
+
+#: src/features/chat/thread/composer-runs-on.tsx:182
+#: src/features/chat/thread/composer-runs-on.tsx:219
+msgid "Looking for your computers…"
+msgstr "コンピューターを探しています…"
 
 #: src/features/projects/components/repo-rule-file-import.tsx:463
 msgid "Looking..."
@@ -21952,7 +21978,7 @@ msgstr "最大のスレッドのメッセージ行"
 msgid "Message selection"
 msgstr "メッセージの選択"
 
-#: src/features/chat/host/host-composer.tsx:1255
+#: src/features/chat/host/host-composer.tsx:1266
 msgid "Message the agent on your computer"
 msgstr "お使いのコンピュータ上のエージェントにメッセージを送る"
 
@@ -21964,7 +21990,7 @@ msgstr "ワーカーにメッセージを送る"
 msgid "Message the worker..."
 msgstr "ワーカーにメッセージを送る..."
 
-#: src/features/chat/host/host-composer.tsx:1203
+#: src/features/chat/host/host-composer.tsx:1214
 msgid "Message to the coding agent"
 msgstr "コーディングエージェントへのメッセージ"
 
@@ -21987,8 +22013,8 @@ msgstr "メッセージ"
 msgid "Messages API (/v1/messages) — Anthropic and services that mirror it."
 msgstr "Messages API（/v1/messages）— Anthropic および同じ形式のサービス。"
 
-#: src/features/chat/thread-list/thread-node.tsx:1051
-#: src/features/chat/thread-list/thread-node.tsx:1063
+#: src/features/chat/thread-list/thread-node.tsx:1054
+#: src/features/chat/thread-list/thread-node.tsx:1066
 msgid "Messages from {sourceName}"
 msgstr "{sourceName} からのメッセージ"
 
@@ -22319,7 +22345,7 @@ msgstr "モード: {0}"
 #: src/features/settings/components/chat/bots-settings.tsx:429
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx:257
 #: src/features/settings/components/chat/usage-settings.tsx:328
-#: src/features/tasks/components/task-form-dialog.tsx:407
+#: src/features/tasks/components/task-form-dialog.tsx:443
 #: src/features/workflow/components/nodes/ai-node.tsx:34
 #: src/features/workflow/components/nodes/background-removal-node.tsx:63
 #: src/features/workflow/components/nodes/character-ref-node.tsx:144
@@ -22345,7 +22371,7 @@ msgstr "このモデルは既にブロックされています"
 msgid "Model Breakdown"
 msgstr "モデル別内訳"
 
-#: src/features/chat/thread-list/thread-node.tsx:905
+#: src/features/chat/thread-list/thread-node.tsx:908
 msgid "Model comparison"
 msgstr "モデル比較"
 
@@ -22503,7 +22529,7 @@ msgstr "MoE"
 msgid "Mon"
 msgstr "月"
 
-#: src/features/tasks/components/task-form-dialog.tsx:130
+#: src/features/tasks/components/task-form-dialog.tsx:140
 #: src/features/tasks/hooks/use-schedule-label.ts:31
 msgid "Mondays at 09:00 UTC"
 msgstr "毎週月曜日 09:00 UTC"
@@ -22778,8 +22804,8 @@ msgstr "次のセルへ移動"
 msgid "Move to previous cell"
 msgstr "前のセルへ移動"
 
-#: src/features/chat/thread-list/thread-node.tsx:604
-#: src/features/chat/thread-list/thread-node.tsx:606
+#: src/features/chat/thread-list/thread-node.tsx:607
+#: src/features/chat/thread-list/thread-node.tsx:609
 msgid "Move to project"
 msgstr "プロジェクトへ移動"
 
@@ -23190,7 +23216,7 @@ msgstr "Neore はサーバーに接続できません。再接続を試み続け
 msgid "Neore Chat"
 msgstr "Neore Chat"
 
-#: src/routes/__root.tsx:612
+#: src/routes/__root.tsx:616
 msgid "Neore Chat is a modern AI chat application. Chat with the latest AI models, organise your conversations, and stay productive."
 msgstr "Neore Chat はモダンな AI チャットアプリケーションです。最新の AI モデルとチャットし、会話を整理して、生産性を高めましょう。"
 
@@ -23238,7 +23264,7 @@ msgstr "Neore はこのデバイスにインストールされています。"
 msgid "Neore keeps these up to date and tells you when someone asks for your review."
 msgstr "Neore はこれらを最新の状態に保ち、誰かがあなたにレビューを依頼したときにお知らせします。"
 
-#: src/features/chat/host/host-composer.tsx:983
+#: src/features/chat/host/host-composer.tsx:994
 #: src/features/devices/components/devices-settings.tsx:375
 msgid "Neore on this computer is out of date, so the agent cannot use it. Update the app there to turn it back on."
 msgstr "このコンピュータの Neore は古いため、エージェントが使用できません。再び有効にするには、そこでアプリを更新してください。"
@@ -23485,7 +23511,8 @@ msgstr "新しいプロンプト"
 msgid "New tag"
 msgstr "新しいタグ"
 
-#: src/features/tasks/components/task-form-dialog.tsx:206
+#: src/features/tasks/components/draft-task-dialog.tsx:69
+#: src/features/tasks/components/task-form-dialog.tsx:221
 #: src/features/tasks/components/tasks-page.tsx:212
 msgid "New task"
 msgstr "新しいタスク"
@@ -23771,6 +23798,10 @@ msgstr "クリーンアップの実行履歴はまだありません"
 msgid "No code block in the latest reply"
 msgstr "最新の返信にコードブロックがありません"
 
+#: src/features/chat/thread/composer-runs-on.tsx:174
+msgid "No coding agent is approved on your online computers. Approve one in the Neore desktop app."
+msgstr "オンラインのコンピューターで承認済みのコーディングエージェントがありません。Neore デスクトップアプリで承認してください。"
+
 #: src/features/tasks/components/task-detail-dialog.tsx:49
 msgid "No coding agent run yet."
 msgstr "コーディングエージェントの実行はまだありません。"
@@ -23921,8 +23952,8 @@ msgstr "焦点距離が選択されていません"
 msgid "No folders in here."
 msgstr "ここにフォルダーはありません。"
 
-#: src/features/tasks/components/task-form-dialog.tsx:383
-#: src/features/tasks/components/task-form-dialog.tsx:395
+#: src/features/tasks/components/task-form-dialog.tsx:419
+#: src/features/tasks/components/task-form-dialog.tsx:431
 msgid "No goal"
 msgstr "目標なし"
 
@@ -24083,7 +24114,7 @@ msgstr "最適化されたプロンプトを受信できませんでした"
 msgid "No options found."
 msgstr "オプションが見つかりません。"
 
-#: src/features/tasks/components/task-form-dialog.tsx:505
+#: src/features/tasks/components/task-form-dialog.tsx:544
 msgid "No other tasks yet."
 msgstr "他のタスクはまだありません。"
 
@@ -24102,6 +24133,10 @@ msgstr "ページが見つかりません。Notion から「Markdown & CSV」ま
 #: src/features/pages/components/pages-sidebar.tsx:225
 msgid "No pages yet."
 msgstr "ページはまだありません。"
+
+#: src/features/chat/thread/composer-runs-on.tsx:175
+msgid "No paired computer is online. Pair one in Settings, Devices."
+msgstr "オンラインのペアリング済みコンピューターがありません。設定のデバイスでペアリングしてください。"
 
 #: src/features/code/components/code-shell.tsx:63
 msgid "No paired computer yet."
@@ -24147,8 +24182,8 @@ msgstr "進捗なし: {0}"
 
 #: src/features/projects/components/project-repo-picker.tsx:105
 #: src/features/settings/components/chat/usage-project-breakdown.tsx:126
-#: src/features/tasks/components/task-form-dialog.tsx:430
-#: src/features/tasks/components/task-form-dialog.tsx:442
+#: src/features/tasks/components/task-form-dialog.tsx:466
+#: src/features/tasks/components/task-form-dialog.tsx:481
 msgid "No project"
 msgstr "プロジェクトなし"
 
@@ -24483,8 +24518,8 @@ msgstr "なし"
 msgid "None — show the answers only"
 msgstr "なし — 回答のみ表示"
 
-#: src/features/tasks/components/task-form-dialog.tsx:477
-#: src/features/tasks/components/task-form-dialog.tsx:489
+#: src/features/tasks/components/task-form-dialog.tsx:516
+#: src/features/tasks/components/task-form-dialog.tsx:528
 msgid "None (top-level task)"
 msgstr "なし（最上位のタスク）"
 
@@ -24732,7 +24767,7 @@ msgstr "新しいアーキテクチャ"
 msgid "Novel diffusion-based language model architecture"
 msgstr "拡散ベースの新しい言語モデルアーキテクチャ"
 
-#: src/features/chat/thread-list/thread-node.tsx:400
+#: src/features/chat/thread-list/thread-node.tsx:403
 msgid "now"
 msgstr "今"
 
@@ -25283,7 +25318,7 @@ msgstr "{filename} を開く"
 msgid "Open {modelName} in full thread"
 msgstr "{modelName} をスレッド全体で開く"
 
-#: src/features/tasks/components/task-form-dialog.tsx:347
+#: src/features/tasks/components/task-form-dialog.tsx:383
 msgid "Open a pull request with the change (GitHub, needs the GitHub connector)"
 msgstr "変更を含むプルリクエストを作成（GitHub、GitHub コネクタが必要）"
 
@@ -25365,13 +25400,13 @@ msgstr "オープンな画像生成"
 msgid "Open in full screen"
 msgstr "全画面で開く"
 
-#: src/features/chat/thread-list/thread-node.tsx:610
-#: src/features/chat/thread-list/thread-node.tsx:616
+#: src/features/chat/thread-list/thread-node.tsx:613
+#: src/features/chat/thread-list/thread-node.tsx:619
 #: src/features/pages/components/page-window-button.tsx:23
 msgid "Open in new window"
 msgstr "新しいウィンドウで開く"
 
-#: src/features/chat/thread-list/thread-node.tsx:926
+#: src/features/chat/thread-list/thread-node.tsx:929
 #: src/features/chat/thread-list/thread-options-menu.tsx:160
 msgid "Open in split view"
 msgstr "分割ビューで開く"
@@ -25663,7 +25698,7 @@ msgstr "openai"
 msgid "OpenAI"
 msgstr "OpenAI"
 
-#: src/features/tasks/components/task-form-dialog.tsx:136
+#: src/features/tasks/components/task-form-dialog.tsx:146
 msgid "OpenAI Codex (coding agent)"
 msgstr "OpenAI Codex（コーディングエージェント）"
 
@@ -25982,7 +26017,7 @@ msgid "Optional. Criteria the judge grades the answer against."
 msgstr "任意。ジャッジが回答を採点する基準です。"
 
 #: src/features/evals/components/run-dialog.tsx:215
-#: src/features/tasks/components/task-form-dialog.tsx:410
+#: src/features/tasks/components/task-form-dialog.tsx:446
 msgid "Optional. Defaults to the skill's preferred model, then the default model."
 msgstr "任意。既定ではスキルの推奨モデル、次に既定のモデルが使われます。"
 
@@ -26846,7 +26881,7 @@ msgstr "{0} の権限モード"
 msgid "Permission mode: {0}"
 msgstr "権限モード: {0}"
 
-#: src/features/chat/host/host-composer.tsx:958
+#: src/features/chat/host/host-composer.tsx:969
 msgid "Permission requests from the agent"
 msgstr "エージェントからの権限リクエスト"
 
@@ -27045,7 +27080,7 @@ msgstr "このビジュアルまたはプランをピン留め"
 
 #: ../../packages/chat-ui/src/threads/thread-item.tsx:81
 #: src/components/command-palette.tsx:712
-#: src/features/chat/thread-list/thread-node.tsx:137
+#: src/features/chat/thread-list/thread-node.tsx:138
 msgid "Pin thread"
 msgstr "スレッドをピン留め"
 
@@ -27881,8 +27916,8 @@ msgid "Processing voice input"
 msgstr "音声入力を処理しています"
 
 #: src/features/chat/header/temporary-chat-dropdown.tsx:211
-#: src/features/chat/thread-list/thread-node.tsx:134
-#: src/features/chat/thread-list/thread-node.tsx:142
+#: src/features/chat/thread-list/thread-node.tsx:135
+#: src/features/chat/thread-list/thread-node.tsx:143
 #: src/features/settings/components/privacy/data-export.tsx:105
 msgid "Processing..."
 msgstr "処理しています..."
@@ -28019,12 +28054,12 @@ msgid "Progress of {toolName}"
 msgstr "{toolName} の進捗"
 
 #: src/features/chat/sidebar/thread-context.tsx:122
-#: src/features/chat/thread/composer-context.tsx:29
+#: src/features/chat/thread/composer-context.tsx:76
 #: src/features/devices/components/devices-settings.tsx:123
 #: src/features/projects/components/project-repo-picker.tsx:145
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx:439
 #: src/features/settings/components/chat/usage-project-breakdown.tsx:205
-#: src/features/tasks/components/task-form-dialog.tsx:427
+#: src/features/tasks/components/task-form-dialog.tsx:463
 msgid "Project"
 msgstr "プロジェクト"
 
@@ -28460,11 +28495,11 @@ msgstr "ルーティングエンジンが割り当てたクエリの複雑度テ
 msgid "Query usage analytics and costs"
 msgstr "使用状況の分析とコストを照会"
 
-#: src/features/chat/thread-list/thread-node.tsx:964
+#: src/features/chat/thread-list/thread-node.tsx:967
 msgid "Question"
 msgstr "質問"
 
-#: src/features/chat/host/host-composer.tsx:757
+#: src/features/chat/host/host-composer.tsx:768
 msgid "Queue"
 msgstr "キュー"
 
@@ -28486,16 +28521,16 @@ msgstr "メッセージを待機列に追加 — 現在の返信が終わると�
 msgid "Queued"
 msgstr "待機中"
 
-#: src/features/chat/host/host-composer.tsx:398
+#: src/features/chat/host/host-composer.tsx:409
 #: src/features/chat/thread/composer-prompt-queue.tsx:1175
 msgid "Queued messages"
 msgstr "待機中のメッセージ"
 
-#: src/features/chat/host/host-composer.tsx:1133
+#: src/features/chat/host/host-composer.tsx:1144
 msgid "Queued messages go out in order once the reply ends."
 msgstr "キュー内のメッセージは、返信が終わると順番に送信されます。"
 
-#: src/features/chat/host/host-composer.tsx:401
+#: src/features/chat/host/host-composer.tsx:412
 msgid "Queued messages: {queuedTotal}"
 msgstr "待機中のメッセージ: {queuedTotal}"
 
@@ -29432,7 +29467,7 @@ msgstr "サインイン状態を保持"
 
 #: ../../packages/ui/src/components/ai-elements/attachments.tsx:195
 #: ../../packages/ui/src/components/combobox.tsx:304
-#: src/features/chat/host/host-composer.tsx:1107
+#: src/features/chat/host/host-composer.tsx:1118
 #: src/features/chat/sharing/thread-share-button.tsx:303
 #: src/features/chat/sharing/thread-share-button.tsx:375
 #: src/features/chat/thread/composer-input.tsx:356
@@ -29621,7 +29656,7 @@ msgid "Remove or add objects in an image"
 msgstr "画像内のオブジェクトを削除または追加"
 
 #: src/features/chat/lock/thread-lock-dialog.tsx:151
-#: src/features/chat/thread-list/thread-node.tsx:668
+#: src/features/chat/thread-list/thread-node.tsx:671
 msgid "Remove passcode"
 msgstr "パスコードを削除"
 
@@ -29630,7 +29665,7 @@ msgid "Remove provider?"
 msgstr "プロバイダーを削除しますか？"
 
 #. placeholder {0}: index + 1
-#: src/features/chat/host/host-composer.tsx:1093
+#: src/features/chat/host/host-composer.tsx:1104
 msgid "Remove queued message {0}"
 msgstr "キューのメッセージ {0} を削除"
 
@@ -29725,7 +29760,7 @@ msgstr "名前の変更、ロックファイル、スナップショット、生
 msgid "Reopen"
 msgstr "未解決に戻す"
 
-#: src/features/chat/thread-list/thread-node.tsx:865
+#: src/features/chat/thread-list/thread-node.tsx:868
 msgid "Reorder"
 msgstr "並べ替え"
 
@@ -29751,11 +29786,11 @@ msgstr "修正の指示："
 msgid "repair round"
 msgstr "修正ラウンド"
 
-#: src/features/tasks/components/task-form-dialog.tsx:613
+#: src/features/tasks/components/task-form-dialog.tsx:652
 msgid "Repair rounds"
 msgstr "修正ラウンド数"
 
-#: src/features/tasks/components/task-form-dialog.tsx:534
+#: src/features/tasks/components/task-form-dialog.tsx:573
 msgid "Repeat"
 msgstr "繰り返し"
 
@@ -29863,7 +29898,7 @@ msgstr "リポジトリ"
 
 #: src/features/projects/components/project-repositories.tsx:377
 #: src/features/projects/components/repo-rule-file-import.tsx:382
-#: src/features/tasks/components/task-form-dialog.tsx:318
+#: src/features/tasks/components/task-form-dialog.tsx:351
 msgid "Repository"
 msgstr "リポジトリ"
 
@@ -30100,7 +30135,7 @@ msgstr "リソース"
 msgid "Response"
 msgstr "応答"
 
-#: src/features/chat/thread-list/thread-node.tsx:939
+#: src/features/chat/thread-list/thread-node.tsx:942
 msgid "Response failed - try again"
 msgstr "応答に失敗しました - もう一度お試しください"
 
@@ -30242,7 +30277,7 @@ msgstr "検索：ヒット {0} · MRR {1} · 適合率 {2} · 再現率 {3}"
 msgid "retry"
 msgstr "再試行"
 
-#: src/features/chat/host/host-composer.tsx:1122
+#: src/features/chat/host/host-composer.tsx:1133
 #: src/features/chat/thread/chat-error.tsx:64
 #: src/features/chat/thread/request-secret-prompt.tsx:475
 #: src/features/chat/translation/message-translation.tsx:88
@@ -30756,7 +30791,7 @@ msgstr "実行（{0}）"
 msgid "Runs for every message you send here, up to {maxRounds} review rounds each, until you clear it."
 msgstr "ここで送るメッセージごとに実行されます。各メッセージのレビューは最大 {maxRounds} ラウンドで、解除するまで続きます。"
 
-#: src/features/tasks/components/task-form-dialog.tsx:293
+#: src/features/tasks/components/task-form-dialog.tsx:326
 msgid "Runs in a cloud sandbox for up to 20 minutes on your own {keyProvider} API key (Settings → API keys). Private GitHub repositories need the GitHub connector."
 msgstr "ご自身の {keyProvider} API キー（設定 → API キー）を使い、クラウドのサンドボックスで最大 20 分間実行されます。非公開の GitHub リポジトリには GitHub コネクタが必要です。"
 
@@ -30776,7 +30811,7 @@ msgstr "Cloudflare Workers で動作 — コールドスタート 50ms 未満、
 msgid "Runs on the schedule {0}{1}, on {2}."
 msgstr "{2} で、スケジュール {0}{1} に従って実行します。"
 
-#: src/features/chat/thread-list/thread-node.tsx:1007
+#: src/features/chat/thread-list/thread-node.tsx:1010
 msgid "Runs on your computer"
 msgstr "お使いのコンピューターで実行"
 
@@ -30850,7 +30885,7 @@ msgstr "現在と同じ長さ"
 msgid "Same seed = reproducible results"
 msgstr "同じシード = 再現可能な結果"
 
-#: src/features/tasks/components/task-form-dialog.tsx:140
+#: src/features/tasks/components/task-form-dialog.tsx:150
 msgid "Same thread, fresh context each run"
 msgstr "同じスレッド、実行ごとに新しいコンテキスト"
 
@@ -30891,7 +30926,7 @@ msgstr "サウジアラビア"
 #: src/features/auth/components/settings/security/change-password-card.tsx:259
 #: src/features/auth/components/team/team-settings-dialog.tsx:218
 #: src/features/chat/goal/pinned-goal.tsx:134
-#: src/features/chat/host/host-composer.tsx:1035
+#: src/features/chat/host/host-composer.tsx:1046
 #: src/features/chat/pins/pin-item.tsx:317
 #: src/features/chat/prompt-improvement/components/system-prompt-optimizer-dialog.tsx:397
 #: src/features/chat/thread-list/rename-thread-dialog.tsx:181
@@ -30950,7 +30985,7 @@ msgstr "ケースを保存"
 #: src/features/settings/components/chat/system-prompt-preset-settings.tsx:254
 #: src/features/skills/components/skill-form-dialog.tsx:152
 #: src/features/tasks/components/goal-form-dialog.tsx:167
-#: src/features/tasks/components/task-form-dialog.tsx:639
+#: src/features/tasks/components/task-form-dialog.tsx:678
 #: src/features/vault/components/site-logins.tsx:643
 #: src/features/workflow/components/canvas/workflow-controls.tsx:406
 msgid "Save changes"
@@ -31602,7 +31637,7 @@ msgstr "シード"
 #: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:585
 #: ../../packages/ui/src/components/data-grid/data-grid-column-header.tsx:30
 #: src/features/chat/forward/select-messages-action.tsx:29
-#: src/features/chat/thread-list/thread-node.tsx:880
+#: src/features/chat/thread-list/thread-node.tsx:883
 #: src/features/prompts/components/prompt-list.tsx:589
 #: src/features/workflow/components/canvas/workflow-bottom-toolbar.tsx:220
 msgid "Select"
@@ -31867,7 +31902,7 @@ msgid "Semi-realistic visual style"
 msgstr "セミリアルなビジュアルスタイル"
 
 #: src/features/chat/guest-links/guest-link-panel.tsx:430
-#: src/features/chat/host/host-composer.tsx:752
+#: src/features/chat/host/host-composer.tsx:763
 #: src/features/feedback/components/send-feedback-dialog.tsx:389
 #: src/features/sub-agents/components/worker-composer.tsx:160
 msgid "Send"
@@ -31959,17 +31994,17 @@ msgstr "メッセージの送信方法"
 msgid "Send messages to the AI bot via Telegram. Conversations appear as threads in your chat list."
 msgstr "Telegram 経由で AI ボットにメッセージを送信できます。会話はチャット一覧にスレッドとして表示されます。"
 
-#: src/features/chat/host/host-composer.tsx:1064
+#: src/features/chat/host/host-composer.tsx:1075
 #: src/features/chat/thread/composer-prompt-queue.tsx:1207
 msgid "Send next"
 msgstr "次を送信"
 
-#: src/features/chat/host/host-composer.tsx:1077
+#: src/features/chat/host/host-composer.tsx:1088
 msgid "Send now"
 msgstr "今すぐ送信"
 
 #. placeholder {0}: index + 1
-#: src/features/chat/host/host-composer.tsx:1070
+#: src/features/chat/host/host-composer.tsx:1081
 msgid "Send queued message {0} now"
 msgstr "キュー内のメッセージ {0} を今すぐ送信"
 
@@ -32531,7 +32566,7 @@ msgstr "さらにフォルダーを表示"
 
 #: src/features/projects/components/project-repo-picker.tsx:175
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx:461
-#: src/features/tasks/components/task-form-dialog.tsx:465
+#: src/features/tasks/components/task-form-dialog.tsx:504
 msgid "Show more projects"
 msgstr "さらにプロジェクトを表示"
 
@@ -33004,7 +33039,7 @@ msgstr "CLIP レイヤーをスキップ (0 = なし、1〜2 = よりスタイ�
 msgid "Skip questions"
 msgstr "質問をスキップ"
 
-#: src/routes/__root.tsx:509
+#: src/routes/__root.tsx:513
 msgid "Skip to content"
 msgstr "コンテンツへスキップ"
 
@@ -33174,8 +33209,8 @@ msgstr "滑らかなトランジション"
 msgid "Snooze"
 msgstr "スヌーズ"
 
-#: src/features/chat/thread-list/thread-node.tsx:568
-#: src/features/chat/thread-list/thread-node.tsx:1147
+#: src/features/chat/thread-list/thread-node.tsx:571
+#: src/features/chat/thread-list/thread-node.tsx:1150
 msgid "Snooze 1 hour"
 msgstr "1 時間スヌーズ"
 
@@ -33183,9 +33218,9 @@ msgstr "1 時間スヌーズ"
 msgid "Snooze chats until the limit resets"
 msgstr "上限がリセットされるまでチャットをスヌーズ"
 
-#: src/features/chat/thread-list/thread-node.tsx:565
-#: src/features/chat/thread-list/thread-node.tsx:1126
-#: src/features/chat/thread-list/thread-node.tsx:1140
+#: src/features/chat/thread-list/thread-node.tsx:568
+#: src/features/chat/thread-list/thread-node.tsx:1129
+#: src/features/chat/thread-list/thread-node.tsx:1143
 msgid "Snooze thread"
 msgstr "スレッドをスヌーズ"
 
@@ -33193,18 +33228,18 @@ msgstr "スレッドをスヌーズ"
 msgid "Snooze until"
 msgstr "スヌーズ期限"
 
-#: src/features/chat/thread-list/thread-node.tsx:572
-#: src/features/chat/thread-list/thread-node.tsx:1153
+#: src/features/chat/thread-list/thread-node.tsx:575
+#: src/features/chat/thread-list/thread-node.tsx:1156
 msgid "Snooze until next week"
 msgstr "来週までスヌーズ"
 
-#: src/features/chat/thread-list/thread-node.tsx:571
-#: src/features/chat/thread-list/thread-node.tsx:1149
+#: src/features/chat/thread-list/thread-node.tsx:574
+#: src/features/chat/thread-list/thread-node.tsx:1152
 msgid "Snooze until tomorrow 09:00"
 msgstr "明日の 9:00 までスヌーズ"
 
-#: src/features/chat/thread-list/thread-node.tsx:573
-#: src/features/chat/thread-list/thread-node.tsx:1154
+#: src/features/chat/thread-list/thread-node.tsx:576
+#: src/features/chat/thread-list/thread-node.tsx:1157
 msgid "Snooze until…"
 msgstr "スヌーズ期限を指定…"
 
@@ -33585,7 +33620,7 @@ msgstr "分割ビューを無効にしました"
 msgid "Split view enabled"
 msgstr "分割ビューを有効にしました"
 
-#: src/features/chat/thread-list/thread-node.tsx:334
+#: src/features/chat/thread-list/thread-node.tsx:335
 msgid "Split view is full. Close a chat first."
 msgstr "分割ビューがいっぱいです。先にチャットを 1 つ閉じてください。"
 
@@ -33732,9 +33767,17 @@ msgstr "開始"
 
 #. placeholder {0}: offer.agentLabel
 #. placeholder {1}: offer.folderLabel
+#: src/features/chat/thread/composer-runs-on.tsx:284
 #: src/features/devices/components/devices-settings.tsx:180
 msgid "Start {0} in {1}"
 msgstr "{1} で {0} を開始"
+
+#. placeholder {0}: offer.agentLabel
+#. placeholder {1}: offer.folderLabel
+#. placeholder {2}: target.title
+#: src/features/chat/thread/composer-runs-on.tsx:285
+msgid "Start {0} in {1} for {2}"
+msgstr "{2} のために {1} で {0} を起動"
 
 #: ../../packages/chat-ui/src/chat/message-list.tsx:63
 msgid "Start a conversation"
@@ -33931,7 +33974,7 @@ msgstr "インポートを開始しています..."
 msgid "Starting test drive…"
 msgstr "試用を開始しています…"
 
-#: src/features/chat/host/host-composer.tsx:973
+#: src/features/chat/host/host-composer.tsx:984
 msgid "Starting the agent on your computer. A message you send now goes out once it is up."
 msgstr "お使いのコンピュータでエージェントを起動しています。今送信したメッセージは、起動後に送信されます。"
 
@@ -34064,7 +34107,7 @@ msgstr "株式"
 #: ../../packages/chat-ui/src/chat/browser-panel.tsx:231
 #: src/features/chat/goal/goal-notes.tsx:85
 #: src/features/chat/group/group-participant-bar.tsx:234
-#: src/features/chat/host/host-composer.tsx:1269
+#: src/features/chat/host/host-composer.tsx:1280
 #: src/features/chat/thread/rate-limit-pause-notice.tsx:153
 #: src/features/develop/components/watched-repositories.tsx:86
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:364
@@ -34091,8 +34134,8 @@ msgstr "停止してキューをクリア"
 msgid "Stop browser session"
 msgstr "ブラウザセッションを停止"
 
-#: src/features/chat/thread-list/thread-node.tsx:737
-#: src/features/chat/thread-list/thread-node.tsx:759
+#: src/features/chat/thread-list/thread-node.tsx:740
+#: src/features/chat/thread-list/thread-node.tsx:762
 #: src/features/chat/thread/composer-input-area.tsx:420
 #: src/features/chat/thread/composer-input-area.tsx:433
 msgid "Stop generating"
@@ -34203,7 +34246,7 @@ msgstr "Streamable HTTP（推奨）"
 msgid "Streaming"
 msgstr "ストリーミング"
 
-#: src/features/chat/thread-list/thread-node.tsx:938
+#: src/features/chat/thread-list/thread-node.tsx:941
 msgid "Streaming..."
 msgstr "ストリーミング中..."
 
@@ -34609,7 +34652,7 @@ msgstr "月額 $8 で登録すると、すべてのモデルを利用できま�
 msgid "Substantially improved reasoning, vision, and instruction following"
 msgstr "推論、ビジョン、指示追従が大幅に向上"
 
-#: src/features/tasks/components/task-form-dialog.tsx:474
+#: src/features/tasks/components/task-form-dialog.tsx:513
 msgid "Subtask of"
 msgstr "親タスク"
 
@@ -34619,11 +34662,11 @@ msgstr "{parentTitle} のサブタスク"
 
 #: src/features/tasks/components/goal-form-dialog.tsx:121
 #: src/features/tasks/components/task-detail-dialog.tsx:238
-#: src/features/tasks/components/task-form-dialog.tsx:258
+#: src/features/tasks/components/task-form-dialog.tsx:281
 msgid "Success criteria"
 msgstr "成功基準"
 
-#: src/features/tasks/components/task-form-dialog.tsx:83
+#: src/features/tasks/components/task-form-dialog.tsx:93
 msgid "Success criteria must be {CRITERIA_MAX} characters or less"
 msgstr "成功基準は {CRITERIA_MAX} 文字以内で入力してください"
 
@@ -34977,8 +35020,8 @@ msgstr "テーブル"
 
 #: src/features/chat/tags/thread-tags-menu.tsx:98
 #: src/features/chat/thread-list/thread-list-filter-menu.tsx:137
-#: src/features/chat/thread-list/thread-node.tsx:627
-#: src/features/chat/thread-list/thread-node.tsx:633
+#: src/features/chat/thread-list/thread-node.tsx:630
+#: src/features/chat/thread-list/thread-node.tsx:636
 #: src/features/prompts/components/prompt-form-dialog.tsx:270
 #: src/features/prompts/components/prompt-list-view.tsx:161
 #: src/features/skills/components/skill-builder-diff.tsx:37
@@ -34994,7 +35037,7 @@ msgstr "タグ (最大 10 個)"
 msgid "Tags are your own labels for chats. Filter the chat list by them alongside the automatic categories."
 msgstr "タグはチャットに付ける独自のラベルです。自動カテゴリと合わせて、チャット一覧をタグで絞り込めます。"
 
-#: src/features/chat/thread-list/thread-node.tsx:631
+#: src/features/chat/thread-list/thread-node.tsx:634
 msgid "Tags for {displayTitle}"
 msgstr "{displayTitle} のタグ"
 
@@ -35002,7 +35045,7 @@ msgstr "{displayTitle} のタグ"
 msgid "Tags for {threadTitle}"
 msgstr "{threadTitle} のタグ"
 
-#: src/features/chat/thread-list/thread-node.tsx:622
+#: src/features/chat/thread-list/thread-node.tsx:625
 msgid "Tags unavailable for temporary chats"
 msgstr "一時チャットではタグを使用できません"
 
@@ -35155,6 +35198,10 @@ msgstr "タスクの表示"
 #: src/features/tasks/components/tasks-page.tsx:199
 msgid "Tasks"
 msgstr "タスク"
+
+#: src/features/chat/thread/composer-draft-task.tsx:113
+msgid "Tasks cannot be filed in that project, so the task opens without it."
+msgstr "そのプロジェクトにはタスクを登録できないため、タスクはプロジェクトなしで開きます。"
 
 #. placeholder {0}: goalTitleById.get(selectedGoalId) ?? ""
 #: src/features/tasks/components/tasks-page.tsx:260
@@ -35333,7 +35380,7 @@ msgstr "テンプレート"
 msgid "Temporary"
 msgstr "一時"
 
-#: src/features/chat/thread-list/thread-node.tsx:1034
+#: src/features/chat/thread-list/thread-node.tsx:1037
 msgid "Temporary chat"
 msgstr "一時チャット"
 
@@ -35360,7 +35407,7 @@ msgstr "一時チャットの保持期間（時間）"
 msgid "Temporary chat settings, {0}"
 msgstr "一時チャットの設定、{0}"
 
-#: src/features/chat/thread-list/thread-node.tsx:624
+#: src/features/chat/thread-list/thread-node.tsx:627
 msgid "Temporary chats expire, so they can't be tagged. Convert it to a permanent chat to add tags."
 msgstr "一時チャットは期限切れになるため、タグを付けられません。タグを追加するには永続的なチャットに変換してください。"
 
@@ -35597,7 +35644,7 @@ msgstr "ありがとうございます！フィードバックを送信しまし
 msgid "That agent session has ended."
 msgstr "そのエージェントセッションは終了しました。"
 
-#: src/features/chat/host/host-composer.tsx:808
+#: src/features/chat/host/host-composer.tsx:819
 msgid "That command would make the message too long to send."
 msgstr "そのコマンドを実行すると、メッセージが長すぎて送信できなくなります。"
 
@@ -35703,11 +35750,19 @@ msgstr "パスコードが正しくありません。"
 msgid "That path is a file."
 msgstr "そのパスはファイルです。"
 
+#: src/features/chat/thread/composer-draft-task.tsx:126
+msgid "That project could not be read, so the task opens without it."
+msgstr "そのプロジェクトを読み込めなかったため、タスクはプロジェクトなしで開きます。"
+
+#: src/features/chat/thread/composer-draft-task.tsx:120
+msgid "That project's repositories could not be read, so the task opens without a repository."
+msgstr "そのプロジェクトのリポジトリを読み込めなかったため、タスクはリポジトリなしで開きます。"
+
 #: src/features/chat/thread/composer-prompt-search.tsx:220
 msgid "That prompt is no longer available. Pick another."
 msgstr "このプロンプトはもう利用できません。別のものを選んでください。"
 
-#: src/features/chat/host/host-composer.tsx:948
+#: src/features/chat/host/host-composer.tsx:959
 msgid "That request is no longer waiting."
 msgstr "そのリクエストはもう待機していません。"
 
@@ -35774,6 +35829,11 @@ msgstr "エージェントが確認しました: {0} は現在 {1} です。"
 #: src/features/chat/host/host-options.tsx:278
 msgid "The agent confirmed. Waiting for {0} to show {1}."
 msgstr "エージェントが確認しました。{0} に {1} が表示されるのを待っています。"
+
+#: src/features/chat/thread/composer-runs-on.tsx:259
+#: src/features/chat/thread/composer-runs-on.tsx:277
+msgid "The agent could not be started on that computer."
+msgstr "そのコンピューターでエージェントを起動できませんでした。"
 
 #: src/features/chat/host/host-options.tsx:229
 msgid "the agent did not accept the change"
@@ -35986,7 +36046,7 @@ msgstr "変更が大きすぎるため、すべてを表示できません。"
 msgid "the change was refused"
 msgstr "変更は拒否されました"
 
-#: src/features/tasks/components/task-form-dialog.tsx:294
+#: src/features/tasks/components/task-form-dialog.tsx:327
 msgid "The chat agent works the task with its tools, optionally following a skill."
 msgstr "チャットエージェントがツールを使ってタスクを処理します。スキルに従わせることもできます。"
 
@@ -36002,7 +36062,7 @@ msgstr "チャットには、ツール名、提供元のサーバー、および
 msgid "The chat will no longer be pinned. You can pin it again from the list."
 msgstr "チャットのピン留めが解除されます。リストからいつでも再度ピン留めできます。"
 
-#: src/features/chat/host/host-composer.tsx:1120
+#: src/features/chat/host/host-composer.tsx:1131
 msgid "The chat's state could not be read, so queued messages wait."
 msgstr "チャットの状態を読み取れなかったため、キューのメッセージは待機します。"
 
@@ -36335,7 +36395,7 @@ msgstr "前回の削除リクエストは失敗しました。もう一度リク
 msgid "the last time"
 msgstr "でサインインしました"
 
-#: src/features/chat/host/host-composer.tsx:988
+#: src/features/chat/host/host-composer.tsx:999
 msgid "The last turn stopped before it finished."
 msgstr "前回のターンは完了する前に停止しました。"
 
@@ -36572,7 +36632,7 @@ msgstr "プロバイダーのキャッシュ計測値を読み込めませんで
 msgid "The provider cache readings could not be refreshed. The figures below are from {0}."
 msgstr "プロバイダーのキャッシュ計測値を更新できませんでした。以下の数値は {0} 時点のものです。"
 
-#: src/features/chat/host/host-composer.tsx:1128
+#: src/features/chat/host/host-composer.tsx:1139
 msgid "The queue is paused. Send next to go on with the queued messages."
 msgstr "キューは一時停止中です。「次を送信」を押すと、キューのメッセージの送信を続けます。"
 
@@ -36604,7 +36664,7 @@ msgstr "返信はまだ実行中です。返信が完了したら追加してく
 msgid "The reply is still running. Try again when it finishes."
 msgstr "返信はまだ実行中です。完了してからもう一度お試しください。"
 
-#: src/features/chat/host/host-composer.tsx:362
+#: src/features/chat/host/host-composer.tsx:373
 msgid "The reply stopped, but the stop did not reach the computer, so the agent may still be running. Send next once it has stopped."
 msgstr "返信は停止しましたが、停止がコンピューターに届かなかったため、エージェントはまだ動いている可能性があります。停止したら「次を送信」を押してください。"
 
@@ -36717,7 +36777,7 @@ msgstr "タグ「{pendingDeleteName}」は、このタグが付いたすべて�
 msgid "The task and its run history are removed. Tasks that depend on it stop waiting for it."
 msgstr "タスクとその実行履歴が削除されます。このタスクに依存するタスクは待機しなくなります。"
 
-#: src/features/tasks/components/task-form-dialog.tsx:503
+#: src/features/tasks/components/task-form-dialog.tsx:542
 msgid "The task waits until every selected task is done."
 msgstr "選択したすべてのタスクが完了するまで、このタスクは待機します。"
 
@@ -36770,7 +36830,7 @@ msgstr "なりすましはユーザーに通知されません"
 msgid "The verifier did not pass this result after the allowed repair rounds. Approve it as is, reject it, or send it back with a note."
 msgstr "許可された修正ラウンドを経ても、検証役はこの結果を合格にしませんでした。そのまま承認するか、却下するか、メモを付けて差し戻してください。"
 
-#: src/features/tasks/components/task-form-dialog.tsx:267
+#: src/features/tasks/components/task-form-dialog.tsx:290
 msgid "The verifier passes the result only if every criterion is met."
 msgstr "すべての基準を満たした場合のみ、検証役は結果を合格にします。"
 
@@ -36837,6 +36897,10 @@ msgstr "インターネット接続または当社のサーバーに問題があ
 #: src/features/chat/host/diff-comments-draft.tsx:64
 msgid "These comments are too long to send as one message. Remove or shorten some."
 msgstr "これらのコメントは長すぎて、1 つのメッセージとして送信できません。削除するか短くしてください。"
+
+#: src/features/tasks/components/instructions-limit-note.tsx:20
+msgid "These instructions are {length} characters long, longer than the {INSTRUCTIONS_MAX} a task can hold. Shorten them to save the task."
+msgstr "この指示は {length} 文字あり、タスクが保持できる {INSTRUCTIONS_MAX} 文字を超えています。タスクを保存するには短くしてください。"
 
 #: src/features/chat/thread/memory-usage-action.tsx:43
 msgid "These memories were added to the AI's context for this reply because they matched your message."
@@ -37123,6 +37187,10 @@ msgstr "このコンピューター"
 #: src/features/chat/thread/agent-switch-divider.tsx:20
 msgid "This computer did not resume its own session, so the conversation was handed over"
 msgstr "このコンピュータは自身のセッションを再開しなかったため、会話を引き継ぎました"
+
+#: src/features/chat/thread/composer-runs-on.tsx:293
+msgid "This computer is limited to projects that are not available to you."
+msgstr "このコンピューターは、あなたが利用できないプロジェクトに限定されています。"
 
 #: src/features/chat/host/host-options.tsx:219
 msgid "This computer is no longer paired."
@@ -37529,7 +37597,7 @@ msgstr "このリポジトリの URL は長すぎます。"
 msgid "This repository was not found."
 msgstr "このリポジトリが見つかりませんでした。"
 
-#: src/features/chat/host/host-composer.tsx:167
+#: src/features/chat/host/host-composer.tsx:168
 msgid "This request was too long to show whole. You can decline it here; to allow it, answer on your computer."
 msgstr "このリクエストは長すぎて全体を表示できません。ここで拒否できます。許可するには、お使いのコンピュータで回答してください。"
 
@@ -37569,7 +37637,7 @@ msgstr "このサーバーのレジストリエントリでは、以下の値が
 msgid "This session has ended."
 msgstr "このセッションは終了しました。"
 
-#: src/features/chat/host/host-composer.tsx:978
+#: src/features/chat/host/host-composer.tsx:989
 #: src/features/chat/host/host-send-errors.ts:21
 msgid "This session has ended. Start a new one from the desktop app."
 msgstr "このセッションは終了しました。デスクトップアプリで新しいセッションを開始してください。"
@@ -37610,7 +37678,7 @@ msgstr "このサブエージェントの実行は利用できなくなりまし
 msgid "This task has not run yet."
 msgstr "このタスクはまだ実行されていません。"
 
-#: src/features/chat/host/host-composer.tsx:1024
+#: src/features/chat/host/host-composer.tsx:1035
 msgid "This text is only hidden characters, so there is nothing to save."
 msgstr "このテキストは非表示の文字だけなので、保存する内容がありません。"
 
@@ -37935,7 +38003,7 @@ msgstr "タイムゾーンを更新しました"
 #: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:96
 #: src/features/slides/components/slide-editor-dialog.tsx:90
 #: src/features/tasks/components/goal-form-dialog.tsx:88
-#: src/features/tasks/components/task-form-dialog.tsx:221
+#: src/features/tasks/components/task-form-dialog.tsx:236
 msgid "Title"
 msgstr "タイトル"
 
@@ -37944,11 +38012,11 @@ msgid "Title (optional)"
 msgstr "タイトル（任意）"
 
 #: src/features/tasks/components/goal-form-dialog.tsx:43
-#: src/features/tasks/components/task-form-dialog.tsx:101
+#: src/features/tasks/components/task-form-dialog.tsx:111
 msgid "Title is required"
 msgstr "タイトルは必須です"
 
-#: src/features/tasks/components/task-form-dialog.tsx:104
+#: src/features/tasks/components/task-form-dialog.tsx:114
 msgid "Title must be {TITLE_MAX} characters or less"
 msgstr "タイトルは {TITLE_MAX} 文字以内で入力してください"
 
@@ -38581,7 +38649,8 @@ msgstr "検索キーワードを変えてみてください。"
 #: src/features/settings/components/personalization/memory-settings.tsx:314
 #: src/features/settings/components/personalization/memory-settings.tsx:405
 #: src/features/settings/components/personalization/retired-memories.tsx:159
-#: src/features/tasks/components/task-form-dialog.tsx:459
+#: src/features/tasks/components/draft-task-dialog.tsx:76
+#: src/features/tasks/components/task-form-dialog.tsx:498
 #: src/features/vault/components/site-logins.tsx:480
 #: src/features/vault/components/site-logins.tsx:612
 msgid "Try again"
@@ -38894,7 +38963,7 @@ msgstr "アーカイブ解除"
 
 #: src/components/command-palette.tsx:722
 #: src/components/command-palette.tsx:1032
-#: src/features/chat/thread-list/thread-node.tsx:145
+#: src/features/chat/thread-list/thread-node.tsx:146
 msgid "Unarchive thread"
 msgstr "スレッドのアーカイブを解除"
 
@@ -39051,7 +39120,7 @@ msgid "Unlink"
 msgstr "リンク解除"
 
 #: src/features/chat/lock/locked-chat-gate.tsx:127
-#: src/features/chat/thread-list/thread-node.tsx:664
+#: src/features/chat/thread-list/thread-node.tsx:667
 msgid "Unlock chat"
 msgstr "チャットのロックを解除"
 
@@ -39119,7 +39188,7 @@ msgstr "このビジュアルまたはプランのピン留めを外す"
 
 #: ../../packages/chat-ui/src/threads/thread-item.tsx:81
 #: src/components/command-palette.tsx:712
-#: src/features/chat/thread-list/thread-node.tsx:137
+#: src/features/chat/thread-list/thread-node.tsx:138
 msgid "Unpin thread"
 msgstr "スレッドのピン留めを解除"
 
@@ -39127,7 +39196,7 @@ msgstr "スレッドのピン留めを解除"
 msgid "Unpublish"
 msgstr "公開を停止"
 
-#: src/features/chat/thread-list/thread-node.tsx:972
+#: src/features/chat/thread-list/thread-node.tsx:975
 msgid "Unread"
 msgstr "未読"
 
@@ -39139,8 +39208,8 @@ msgstr "未保存の変更"
 msgid "Unsent draft"
 msgstr "未送信の下書き"
 
-#: src/features/chat/thread-list/thread-node.tsx:575
-#: src/features/chat/thread-list/thread-node.tsx:1156
+#: src/features/chat/thread-list/thread-node.tsx:578
+#: src/features/chat/thread-list/thread-node.tsx:1159
 msgid "Unsnooze"
 msgstr "スヌーズを解除"
 
@@ -39257,6 +39326,10 @@ msgstr "サーバーを更新"
 #: src/features/projects/components/computer-rule-file-import.tsx:299
 msgid "Update the desktop app on {name} first."
 msgstr "まず {name} のデスクトップアプリを更新してください。"
+
+#: src/features/chat/thread/composer-runs-on.tsx:300
+msgid "Update the desktop app on this computer first."
+msgstr "先にこのコンピューターのデスクトップアプリを更新してください。"
 
 #: src/features/skills/components/skill-form-dialog.tsx:177
 msgid "Update the instructions and settings for this skill."
@@ -39608,7 +39681,7 @@ msgid "Use all enabled MCP servers"
 msgstr "有効なすべての MCP サーバーを使用"
 
 #: src/features/projects/components/project-repositories.tsx:183
-#: src/features/tasks/components/task-form-dialog.tsx:95
+#: src/features/tasks/components/task-form-dialog.tsx:105
 msgid "Use an https:// git URL or GitHub owner/repo"
 msgstr "https:// の git URL または GitHub の owner/repo を使用してください"
 
@@ -39641,7 +39714,7 @@ msgstr "Neore のユースケース: ルーチン、承認、メッセージン�
 msgid "Use Drawing"
 msgstr "描画を使用"
 
-#: src/features/tasks/components/task-form-dialog.tsx:86
+#: src/features/tasks/components/task-form-dialog.tsx:96
 msgid "Use five cron fields, e.g. \"0 9 * * 1\" for Mondays at 09:00 UTC"
 msgstr "5 つの cron フィールドを使用します。例：「0 9 * * 1」は毎週月曜日 09:00 UTC"
 
@@ -40670,8 +40743,8 @@ msgid "Waiting for you"
 msgstr "あなたの対応を待っています"
 
 #: src/features/chat/split/pane-tab-strip.tsx:113
-#: src/features/chat/thread-list/thread-node.tsx:941
-#: src/features/chat/thread-list/thread-node.tsx:955
+#: src/features/chat/thread-list/thread-node.tsx:944
+#: src/features/chat/thread-list/thread-node.tsx:958
 #: src/features/chat/thread/ask-user-prompt.tsx:184
 msgid "Waiting for your answer"
 msgstr "あなたの回答を待っています"
@@ -40682,8 +40755,8 @@ msgid "Waiting for your answer in {0}"
 msgstr "{0} であなたの回答を待っています"
 
 #: src/features/chat/split/pane-tab-strip.tsx:112
-#: src/features/chat/thread-list/thread-node.tsx:940
-#: src/features/chat/thread-list/thread-node.tsx:954
+#: src/features/chat/thread-list/thread-node.tsx:943
+#: src/features/chat/thread-list/thread-node.tsx:957
 #: src/features/chat/thread/tool-approval.tsx:93
 #: src/features/home/components/home-page.tsx:119
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx:20
@@ -40863,7 +40936,7 @@ msgstr "水"
 msgid "Weekdays at {time} UTC"
 msgstr "平日 {time} UTC"
 
-#: src/features/tasks/components/task-form-dialog.tsx:129
+#: src/features/tasks/components/task-form-dialog.tsx:139
 #: src/features/tasks/hooks/use-schedule-label.ts:27
 msgid "Weekdays at 09:00 UTC"
 msgstr "平日 09:00 UTC"
@@ -40982,7 +41055,7 @@ msgid "What should the agent change?"
 msgstr "エージェントに何を変更してほしいですか？"
 
 #: src/features/skills/components/skill-builder-dialog.tsx:208
-#: src/features/tasks/components/task-form-dialog.tsx:246
+#: src/features/tasks/components/task-form-dialog.tsx:268
 msgid "What should the agent do?"
 msgstr "エージェントに何をさせますか？"
 
@@ -41139,13 +41212,21 @@ msgstr "使うタイミング: {0}"
 msgid "Where a sub-agent or side chat opens"
 msgstr "サブエージェントやサイドチャットを開く場所"
 
-#: src/features/tasks/components/task-form-dialog.tsx:586
+#: src/features/tasks/components/task-form-dialog.tsx:625
 msgid "Where each run goes"
 msgstr "各実行の保存先"
 
 #: src/features/projects/components/add-project-dialog.tsx:518
 msgid "Where is the project?"
 msgstr "プロジェクトはどこにありますか？"
+
+#: src/features/chat/thread/composer-runs-on.tsx:213
+msgid "Where it runs"
+msgstr "実行場所"
+
+#: src/features/chat/thread/composer-runs-on.tsx:204
+msgid "Where it runs: Cloud"
+msgstr "実行場所：クラウド"
 
 #: src/features/develop/components/guide-tab.tsx:167
 msgid "Where the guide is written"
@@ -41596,6 +41677,7 @@ msgstr "リポジトリを監視していません。"
 msgid "You are offline. Neore will reconnect when the network is back."
 msgstr "オフラインです。ネットワークが戻ると Neore が再接続します。"
 
+#: src/features/chat/thread/composer-runs-on.tsx:252
 #: src/features/projects/components/computer-rule-file-import.tsx:292
 msgid "You are offline. Reconnect and try again."
 msgstr "オフラインです。再接続してからもう一度お試しください。"

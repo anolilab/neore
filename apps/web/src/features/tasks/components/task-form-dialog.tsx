@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
 import { Textarea } from "@neore/ui/components/textarea";
 import { useQuery } from "@tanstack/react-query";
+import type { RefObject } from "react";
 import { useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 
@@ -24,6 +25,7 @@ import type { BoardGoal, BoardTask, SchedulePresetKey, TaskAssignee, TaskFormErr
 import {
     CRITERIA_MAX,
     effortAppliesTo,
+    exceedsInstructionsLimit,
     getTaskFormDefaults,
     INSTRUCTIONS_MAX,
     MAX_REPAIR_ROUNDS,
@@ -35,6 +37,7 @@ import {
     toTaskPayload,
     validateTaskForm,
 } from "../lib/task-board";
+import InstructionsLimitNote from "./instructions-limit-note";
 
 const NONE = "__none__";
 
@@ -42,22 +45,29 @@ interface TaskFormDialogProps {
     /** Pre-selects this goal for a new task. */
     defaultGoalId?: Id<"goals"> | null;
     editingTask?: BoardTask | null;
+    /** Where focus returns when the form closes, for a form opened without a trigger of its own. */
+    finalFocus?: RefObject<HTMLElement | null>;
     goals: ReadonlyArray<BoardGoal>;
+    /** Why the prefill left something out (the project, the repository): shown beside the project field while that prefill is in use. */
+    notice?: string;
     onClose: () => void;
     onSubmit: (payload: ReturnType<typeof toTaskPayload>) => Promise<void>;
     open: boolean;
+    /** Values a new task starts with, over the defaults (a task started from a chat draft). */
+    prefill?: Partial<TaskFormValues>;
     tasks: ReadonlyArray<BoardTask>;
 }
 
 type BodyProps = Omit<TaskFormDialogProps, "open">;
 
-const TaskFormDialogBody = ({ defaultGoalId, editingTask, goals, onClose, onSubmit, tasks }: BodyProps) => {
+const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, notice, onClose, onSubmit, prefill, tasks }: BodyProps) => {
     const { t } = useLingui();
     const crpc = useCRPC();
     const baseId = useId();
-    const [values, setValues] = useState<TaskFormValues>(() => getTaskFormDefaults(editingTask, defaultGoalId));
+    const [values, setValues] = useState<TaskFormValues>(() => getTaskFormDefaults(editingTask, defaultGoalId, prefill));
     const [preset, setPreset] = useState<SchedulePresetKey>(() => presetForCron(values.cronExpression));
-    const [submitted, setSubmitted] = useState(false);
+    // A text over the limit (a long chat draft) shows its error on open: it is never cut, and the person sees at once why it cannot be saved.
+    const [submitted, setSubmitted] = useState(() => exceedsInstructionsLimit(prefill?.instructions));
     const [isSubmitting, setIsSubmitting] = useState(false);
 
     const { data: skills = [] } = useQuery(crpc.tasks.functions.listTaskSkillOptions.queryOptions({}));
@@ -148,6 +158,9 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, goals, onClose, onSubm
     const isCodingAgent = values.assignee !== "chat";
     const keyProvider = values.assignee === "codex" ? "OpenAI" : "Anthropic";
 
+    // The note belongs to the prefill: once the person picks another project, it no longer describes what the field shows.
+    const showNotice = notice !== undefined && values.projectId === (prefill?.projectId ?? "");
+
     const fieldError = (key: keyof TaskFormValues) => (submitted ? messageFor(errors[key]) : undefined);
     const ids = {
         assignee: `${baseId}-assignee`,
@@ -162,6 +175,8 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, goals, onClose, onSubm
         goal: `${baseId}-goal`,
         instructions: `${baseId}-instructions`,
         instructionsError: `${baseId}-instructions-error`,
+        instructionsLimit: `${baseId}-instructions-limit`,
+        projectNotice: `${baseId}-project-notice`,
         model: `${baseId}-model`,
         parent: `${baseId}-parent`,
         project: `${baseId}-project`,
@@ -201,7 +216,7 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, goals, onClose, onSubm
     const repoError = fieldError("repoUrl");
 
     return (
-        <DialogContent className="max-w-2xl">
+        <DialogContent className="max-w-2xl" finalFocus={finalFocus}>
             <DialogHeader>
                 <DialogTitle>{editingTask ? t`Edit task` : t`New task`}</DialogTitle>
                 <DialogDescription>{t`An agent works the task on its own, then a verifier checks the result against your success criteria.`}</DialogDescription>
@@ -238,8 +253,15 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, goals, onClose, onSubm
                         <div className="space-y-2">
                             <Label htmlFor={ids.instructions}>{t`Instructions`}</Label>
                             <Textarea
-                                aria-describedby={instructionsError ? ids.instructionsError : undefined}
-                                aria-invalid={!!instructionsError}
+                                aria-describedby={
+                                    [
+                                        instructionsError ? ids.instructionsError : undefined,
+                                        exceedsInstructionsLimit(values.instructions) ? ids.instructionsLimit : undefined,
+                                    ]
+                                        .filter(Boolean)
+                                        .join(" ") || undefined
+                                }
+                                aria-invalid={!!instructionsError || exceedsInstructionsLimit(values.instructions)}
                                 className="min-h-28"
                                 id={ids.instructions}
                                 onChange={(event) => set("instructions", event.target.value)}
@@ -252,6 +274,7 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, goals, onClose, onSubm
                                     {instructionsError}
                                 </p>
                             )}
+                            <InstructionsLimitNote id={ids.instructionsLimit} instructions={values.instructions} />
                         </div>
 
                         <div className="space-y-2">
@@ -268,6 +291,13 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, goals, onClose, onSubm
                             </p>
                         </div>
 
+                        {/* Outside the project block, which is hidden for a coding agent: the reason shows for every assignee while the prefill is in use. */}
+                        {showNotice && (
+                            <p className="text-muted-foreground text-xs" id={ids.projectNotice} role="status">
+                                {notice}
+                            </p>
+                        )}
+
                         <div className="space-y-2">
                             <Label id={ids.assignee}>{t`Assigned to`}</Label>
                             <Select
@@ -277,7 +307,10 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, goals, onClose, onSubm
                                 onValueChange={(value) => set("assignee", (value ?? "chat") as TaskAssignee)}
                                 value={values.assignee}
                             >
-                                <SelectTrigger aria-describedby={ids.assigneeHint} aria-labelledby={ids.assignee}>
+                                <SelectTrigger
+                                    aria-describedby={showNotice ? `${ids.assigneeHint} ${ids.projectNotice}` : ids.assigneeHint}
+                                    aria-labelledby={ids.assignee}
+                                >
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -317,7 +350,10 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, goals, onClose, onSubm
                                 <div className="space-y-2">
                                     <Label htmlFor={ids.repo}>{t`Repository`}</Label>
                                     <Input
-                                        aria-describedby={repoError ? ids.repoError : undefined}
+                                        aria-describedby={
+                                            [repoError ? ids.repoError : undefined, showNotice ? ids.projectNotice : undefined].filter(Boolean).join(" ") ||
+                                            undefined
+                                        }
                                         aria-invalid={!!repoError}
                                         className="font-mono"
                                         id={ids.repo}
@@ -435,7 +471,10 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, goals, onClose, onSubm
                                 onValueChange={(value) => set("projectId", !value || value === NONE ? "" : (String(value) as Id<"projects">))}
                                 value={values.projectId || NONE}
                             >
-                                <SelectTrigger aria-describedby={ids.projectHint} aria-labelledby={ids.project}>
+                                <SelectTrigger
+                                    aria-describedby={showNotice ? `${ids.projectHint} ${ids.projectNotice}` : ids.projectHint}
+                                    aria-labelledby={ids.project}
+                                >
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
