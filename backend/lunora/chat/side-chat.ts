@@ -129,7 +129,7 @@ export const sharedWithOthers = internalQuery
     .query(async ({ args, ctx }) => {
         const thread = await ctx.db.get("threads", args.threadId);
 
-        return thread?.userId !== undefined && (await threadSharedWithOthers(ctx, args.threadId, thread.userId, ctx.now));
+        return thread?.userId !== undefined && (await threadSharedWithOthers(ctx, thread, thread.userId, ctx.now));
     });
 
 /**

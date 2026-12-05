@@ -36,20 +36,21 @@ import { noteShardActivity } from "../lib/shard-housekeeping";
 import { runAfterWithRetry } from "../lib/shard-scheduler";
 import { countOpenCalls, isAcpTool, isDeviceOnline, isDeviceOutdated, isTerminalCallStatus, OPEN_CALL_STATUSES } from "./lib/state";
 import { vDeviceCallStatus, vDeviceManifestTool, vDevicePlatform, vDeviceTaintSource } from "./validators";
-import { threadHasLiveGrant } from "../agent/live-grant";
+import { threadIsShared } from "../agent/live-grant";
 
-type ThreadRow = Pick<Doc<"threads">, "deleted" | "externalThreadId" | "groupChat" | "isPublic" | "userId">;
+type ThreadRow = Pick<Doc<"threads">, "deleted" | "externalThreadId" | "groupChat" | "isPublic" | "orgSharedWith" | "userId">;
 
 /**
  * Whether a thread may reach its owner's devices at all: the run's user owns it
- * and nobody else's text can be in its context — not shared, not public, not a
- * group chat, not a messenger conversation. Pure; pinned by `internal.test.ts`.
+ * and nobody else's text can be in its context — not shared (with a person or
+ * an organization), not public, not a group chat, not a messenger conversation. Pure; pinned by `internal.test.ts`.
  */
 export const isDeviceEligibleThread = (thread: ThreadRow | null, userId: string, hasGrants: boolean): boolean =>
     thread !== null &&
     thread.deleted !== true &&
     thread.userId === userId &&
     thread.isPublic !== true &&
+    thread.orgSharedWith === undefined &&
     thread.groupChat === undefined &&
     thread.externalThreadId === undefined &&
     !hasGrants;
@@ -58,7 +59,7 @@ export const isDeviceEligibleThread = (thread: ThreadRow | null, userId: string,
 export const loadEligibleThread = async (ctx: Pick<QueryCtx, "db">, threadId: Doc<"threads">["_id"], userId: string): Promise<Doc<"threads"> | null> => {
     const thread = await ctx.db.get("threads", threadId);
 
-    return isDeviceEligibleThread(thread, userId, await threadHasLiveGrant(ctx, threadId)) ? thread : null;
+    return isDeviceEligibleThread(thread, userId, thread !== null && (await threadIsShared(ctx, thread))) ? thread : null;
 };
 
 /**

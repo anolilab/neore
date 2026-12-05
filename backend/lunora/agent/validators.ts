@@ -761,6 +761,9 @@ export const vThreadDocFields = {
     // Written only by `agent/messages.ts#updateMessage`, which moves it on every in-place rewrite of a message's content.
     messageContentRevision: v.optional(v.number()),
     order: v.optional(v.number()),
+    // Written only by `chat/sharing.ts#setThreadOrgShare` and the org-share revocation (`agent/org-share.ts`), so not a create or patch field.
+    orgSharedWith: v.optional(v.string()),
+    orgShareId: v.optional(v.string()),
     // Written by `chat/thread-state.ts#setThreadPermissionMode` (the owner, for a cloud thread), by its internal
     // `copyThreadPermissionMode` (a branch of the owner's own thread, or a new chat of the owner's bot taking the bot's mode, after the
     // owner check), and by the ACP handoff's insert

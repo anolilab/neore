@@ -12,9 +12,10 @@ import { internalAction, internalMutation, internalQuery, type MutationCtx as Mu
 import { nullable, paginationOptionsValidator } from "../lib/validators";
 import { stream } from "../lib/streams";
 import { deleteFollowRowsOfThread } from "../chat/follows/functions";
-import { eraseThreadPinsAndRoutesBatch } from "../chat/gdpr";
+import { ERASE_DRAIN_ROWS, eraseThreadPinsAndRoutesBatch } from "../chat/gdpr";
 import { deleteMcpEventsOfThread } from "../public-api/events-log";
 import { deleteMessage } from "./messages";
+import { revokeOrgShare } from "./org-share";
 import { revokeThreadGrants } from "./sharing";
 import { deleteStreamsPageForThreadId } from "./streams";
 import { vPaginationResult } from "./validators";
@@ -231,7 +232,12 @@ async function deletePageForUserId(context: MutationContext, args: DeleteAllArgs
     // The thread's follow rows go first, one batch per call; the pins and routes to it go next, one batch per call too, and the thread
     // goes once none of those are left (`chat/gdpr.ts`: a collaborator's pins are stored on this shard).
     const threadDrained = streamResult.isDone && (await deleteFollowRowsOfThread(context, threadInProgress!));
-    const pinsBatch = threadDrained ? await eraseThreadPinsAndRoutesBatch(context, threadInProgress!) : { hasMore: true };
+    // The chat's organization share ends first, on every call that reaches this point (a no-op with no read once the field is gone), and
+    // the pin routes take what is left of the call's global budget (a delete counts two statements): the two share the Worker's 50.
+    const shareStatements = threadDrained ? await revokeOrgShare(context, threadInProgress!) : 0;
+    const pinsBatch = threadDrained
+        ? await eraseThreadPinsAndRoutesBatch(context, threadInProgress!, { rows: ERASE_DRAIN_ROWS - Math.ceil(shareStatements / 2) })
+        : { hasMore: true };
     // The thread's Events go with it (`public-api/events-log.ts`), one batch per call, as its follow rows and pins do.
     const eventsGone = threadDrained && !pinsBatch.hasMore && (await deleteMcpEventsOfThread(context, args.userId, threadInProgress!));
 
@@ -239,7 +245,8 @@ async function deletePageForUserId(context: MutationContext, args: DeleteAllArgs
         await context.db.delete("threads", threadInProgress);
         // Grants and revisions written after the cascade erased this chat's (an invite accepted in between) go with it.
         // The cascade deleted its invites first; only an acceptance already past its invite check can land after this.
-        await revokeThreadGrants(context, threadInProgress!, { purge: true });
+        // `shareEnded`: this call ended the organization share before the pin routes, and the chat is gone, so it is not read again.
+        await revokeThreadGrants(context, threadInProgress!, { purge: true, shareEnded: true });
         threadInProgress = null;
         messagesCursor = null;
         isStreamsInProgress = false;

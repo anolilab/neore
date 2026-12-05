@@ -18,6 +18,7 @@ describe("sharing API exports", () => {
         removeThreadAccess: api.chat.sharing.removeThreadAccess,
         resolveThreadShard: api.chat.sharing.resolveThreadShard,
         revokeThreadInvite: api.chat.sharing.revokeThreadInvite,
+        setThreadOrgShare: api.chat.sharing.setThreadOrgShare,
         toggleThreadVisibility: api.chat.sharing.toggleThreadVisibility,
     };
 

@@ -32,6 +32,7 @@ import {
     feedbackReadBudget,
     projectDetailsReadBudget,
     repositoriesReadBudget,
+    orgSharesReadBudget,
     threadFollowsReadBudget,
     triggerReadBudget,
 } from "./read-budget";
@@ -177,6 +178,7 @@ const projectThread = (
         | "category"
         | "lastViewedAt"
         | "model"
+        | "orgSharedWith"
         | "snoozeChosenAt"
         | "snoozedUntil"
         | "summary"
@@ -200,6 +202,8 @@ const projectThread = (
         createdAt: thread._creationTime,
         lastViewedAt: thread.lastViewedAt,
         model: thread.model,
+        // The organization the chat is shared with, read-only (`agent/org-share.ts`). Unset for a chat shared with no organization.
+        orgSharedWith: thread.orgSharedWith,
         // When the owner last chose a snooze, or the thread last woke from one.
         snoozeChosenAt: thread.snoozeChosenAt,
         snoozedUntil: thread.snoozedUntil,
@@ -866,9 +870,27 @@ export const generateExportFile = internalAction
             async (cursor) => await context.runQuery(internal.chat.follows.functions.collectThreadFollowsForExport, { cursor, userId: args.userId }),
             threadFollowsReadBudget(earlierReadBytes + repositories.readBytes + feedback.readBytes + ownedProjects.readBytes),
         );
+        // The chats the user shared with an organization, as the follows: a page per query, marked as cut past the budget.
+        const orgSharesBudget = orgSharesReadBudget(
+            earlierReadBytes + repositories.readBytes + feedback.readBytes + ownedProjects.readBytes + threadFollows.readBytes,
+        );
+        let orgSharesRead = 0;
+        const orgShares = await collectAllThreadFollows(async (cursor) => {
+            // Each page is told what is left of the section's budget and stops at it, so one page never reads more than the section may.
+            const page = await context.runQuery(internal.agent.gdpr.collectOrgSharesForExport, {
+                cursor,
+                maxBytes: Math.max(0, orgSharesBudget - orgSharesRead),
+                userId: args.userId,
+            });
+
+            orgSharesRead += page.readBytes;
+
+            return { continueCursor: page.continueCursor, follows: page.shares, readBytes: page.readBytes };
+        }, orgSharesBudget);
+        const followAndShareReadBytes = threadFollows.readBytes + orgShares.readBytes;
         // The projects read for their details count too: a row is read whole, however little of it is exported.
         const triggerReadBytes = triggerReadBudget(
-            earlierReadBytes + repositories.readBytes + feedback.readBytes + ownedProjects.readBytes + threadFollows.readBytes,
+            earlierReadBytes + repositories.readBytes + feedback.readBytes + ownedProjects.readBytes + followAndShareReadBytes,
         );
         // Triggers with their settings and their newest runs, read here within a byte budget (`triggers/gdpr.ts`).
         const triggers = await collectAllTriggers(
@@ -894,7 +916,7 @@ export const generateExportFile = internalAction
                     userId: args.userId,
                 }),
             projectDetailsReadBudget(
-                earlierReadBytes + repositories.readBytes + feedback.readBytes + ownedProjects.readBytes + threadFollows.readBytes + triggers.readBytes,
+                earlierReadBytes + repositories.readBytes + feedback.readBytes + ownedProjects.readBytes + followAndShareReadBytes + triggers.readBytes,
             ),
             PROJECT_CONTEXT_EXPORT_BYTES,
         );
@@ -978,7 +1000,7 @@ export const generateExportFile = internalAction
                         repositories.readBytes +
                         feedback.readBytes +
                         ownedProjects.readBytes +
-                        threadFollows.readBytes +
+                        followAndShareReadBytes +
                         triggers.readBytes +
                         ownedWithRules.readBytes,
                 ),
@@ -1007,6 +1029,7 @@ export const generateExportFile = internalAction
             mcpEvents: args.mcpEvents ?? { events: [] },
             memories: args.memories ?? { digests: [], memories: [] },
             notifications: args.notifications ?? { notifications: [], pushSubscriptions: [] },
+            orgShares: { shares: orgShares.section.follows, truncated: orgShares.section.truncated },
             pages: args.pages ?? { comments: [], favorites: [], grants: [], pages: [] },
             profile: args.profile,
             projectRepositories,
