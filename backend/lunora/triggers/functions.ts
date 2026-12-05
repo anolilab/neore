@@ -1641,12 +1641,14 @@ export const updateExecution = internalMutation
         permanent: v.optional(v.boolean()),
         // The prompt the run was given, for the run log. Written only by the settle that changes the row.
         prompt: v.optional(v.string().max(MAX_LENGTH.long)),
+        // With the prompt: it quoted a thread a routine checks first, which the export leaves out (`collectTriggerRunsForExport`).
+        quotesThread: v.optional(v.boolean()),
         status: v.string(),
         threadId: v.optional(v.string()),
         userFixable: v.optional(v.boolean()),
     })
     .output(v.null())
-    .mutation(async ({ args: { error, executionId, permanent, prompt, status, threadId, userFixable }, ctx }) => {
+    .mutation(async ({ args: { error, executionId, permanent, prompt, quotesThread, status, threadId, userFixable }, ctx }) => {
         const execution = await ctx.db.get("triggerExecutions", executionId);
 
         if (!execution) {
@@ -1662,7 +1664,11 @@ export const updateExecution = internalMutation
                 status,
                 ...(threadId && { threadId }),
                 ...(error && { error }),
-                ...(prompt !== undefined && { prompt, promptExpiresAt: ctx.now + RUN_PROMPT_RETENTION_MS }),
+                ...(prompt !== undefined && {
+                    prompt,
+                    promptExpiresAt: ctx.now + RUN_PROMPT_RETENTION_MS,
+                    ...(quotesThread !== undefined && { quotesThread }),
+                }),
                 completedAt: ctx.now,
             });
 

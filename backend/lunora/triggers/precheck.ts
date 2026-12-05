@@ -57,6 +57,8 @@ const JUDGE_TIMEOUT_MS = 20_000;
 export const NOTHING_NEW_REASON = "Nothing new since the last look";
 /** The run log's reason for a slot whose claim could not be taken even on a second try: it is skipped, never run without the claim. */
 export const CLAIM_FAILED_REASON = "Could not take the check this slot; it will look again at the next one";
+/** The run log's reason for a slot skipped because the routine was edited while its check was under way: the next slot looks under the edited routine. */
+export const EDITED_WHILE_CHECKING_REASON = "The routine was edited while it was being checked; it will look again at the next slot";
 export const ANOTHER_RUN_REASON = "Another run is already reporting these changes";
 /** Slots in a row a thread source must be unreadable, for a reason the owner can fix, before the owner is told: the watcher's own limit. */
 export const PRECHECK_UNREADABLE_SLOTS = TRIGGER_PAUSE_AFTER_FAILURES;
@@ -161,7 +163,11 @@ const lookAtPage = async (
         next: { at: ctx.now, hash, key },
         ...(signature !== undefined && { signature }),
         state: "changed",
-        summary: `The page has changed since the last look: ${source.url}. This is its current content.`,
+        // With no baseline there is nothing it changed from: the run happens all the same, and the agent is told what this is.
+        summary:
+            cursor?.hash === undefined
+                ? `First look at the page ${source.url}. This is its current content.`
+                : `The page has changed since the last look: ${source.url}. This is its current content.`,
     };
 };
 
@@ -465,10 +471,11 @@ export const precheckRun = async (
                 return { claim, input: precheckInput(live, unreadable), parts: precheckParts(live), run: true, unreadable };
             }
 
-            // The routine was edited while the model was judging: the verdict was about the routine as it was, and the claim was let go
-            // with it. This slot is not skipped on it: the agent runs under the routine as it is now, committing nothing.
+            // The routine was edited while the model was judging: the verdict was about the routine as it was, and the claim was let go with it.
+            // The slot cannot run either: the run reads the routine it loaded at its start, which is the one that was edited, and with no claim nothing
+            // would be committed, so the next slot would deliver the same change again. It is skipped, and the next slot looks under the edited routine.
             if (!recorded) {
-                return { input: precheckInput(live, unreadable), parts: precheckParts(live), run: true, unreadable };
+                return { reason: EDITED_WHILE_CHECKING_REASON, run: false };
             }
 
             return { reason: verdict.reason ? `Nothing to do: ${verdict.reason}` : "Nothing new for this routine", run: false };

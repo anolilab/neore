@@ -33955,6 +33955,12 @@
           "optional": true,
           "unique": false
         },
+        "quotesThread": {
+          "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "startedAt": {
           "kind": "number",
           "nullable": false,

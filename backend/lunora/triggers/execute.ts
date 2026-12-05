@@ -314,6 +314,8 @@ export const executeTrigger = internalAction
             );
             // The prompt the run was given, for the run log. Set once the input is built; a run that fails before that logs none.
             let loggedPrompt: string | undefined;
+            // Whether the prompt quoted a thread's text, for the export (`quotesThread`). Unset for a run that checked no thread, which the export judges by the routine.
+            let quotedThread: boolean | undefined;
             let runThreadId: string | undefined;
             let started = false;
 
@@ -427,6 +429,7 @@ export const executeTrigger = internalAction
                     const reviewed = await reviewPrecheckInput(eventCheckContextFor(ctx, userId, Date.now()), precheckParts, precheckUnreadable);
 
                     precheckInput = reviewed.input;
+                    quotedThread = precheckParts.some((part) => part.threadId !== undefined && !reviewed.droppedKeys.includes(part.key));
 
                     if (precheckHold && reviewed.droppedKeys.length > 0) {
                         precheckHold = { ...precheckHold, cursors: precheckHold.cursors.filter((cursor) => !reviewed.droppedKeys.includes(cursor.key)) };
@@ -479,6 +482,7 @@ export const executeTrigger = internalAction
                 await ctx.runMutation(internal.triggers.functions.updateExecution, {
                     executionId,
                     prompt: loggedPrompt,
+                    ...(quotedThread !== undefined && { quotesThread: quotedThread }),
                     status: "completed",
                     threadId,
                 });
@@ -537,6 +541,7 @@ export const executeTrigger = internalAction
                     executionId,
                     ...(userFixable && PERMANENT_RUN_ERRORS.has(error.kind) && { permanent: true }),
                     prompt: loggedPrompt,
+                    ...(quotedThread !== undefined && { quotesThread: quotedThread }),
                     status: "failed",
                     threadId: runThreadId,
                     userFixable,

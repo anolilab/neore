@@ -1912,6 +1912,87 @@ describe("a routine that checks first", () => {
         expect(pageRun).toMatchObject({ payload: "a reply, quoted", prompt: "a reply, quoted", status: "completed" });
     });
 
+    describe("what a run quoted", () => {
+        const insertRun = async (triggerId: string, extra: Record<string, unknown>): Promise<void> => {
+            await harness.run(
+                async (ctx: any) =>
+                    await ctx.db.insert("triggerExecutions", {
+                        payload: "a reply, quoted",
+                        prompt: "a reply, quoted",
+                        startedAt: 5,
+                        status: "completed",
+                        triggerId,
+                        ...extra,
+                    }),
+            );
+        };
+        const exportedRun = async (triggerId: string): Promise<{ payload: string | null; prompt: string | null }> => {
+            const exported = (await harness.run(async (ctx: any) => await ctx.runQuery(collectTriggerRunsForExport, { triggerId, userId: "user-a" }))) as {
+                runs: { payload: string | null; prompt: string | null }[];
+            };
+
+            return exported.runs[0] as { payload: string | null; prompt: string | null };
+        };
+
+        it("is blanked in the export by what that run read, even after the thread source was removed and access was revoked", async () => {
+            const threadId = (await harness.run(
+                async (ctx: any) => await ctx.db.insert("threads", { status: "active", title: "T", userId: "user-a" }),
+            )) as string;
+            const triggerId = await create({ precheck: { sources: [{ kind: "thread", threadId }] } });
+
+            await insertRun(triggerId, { quotesThread: true });
+            // The owner swaps the thread for a page: nothing in the routine's sources says the old runs quoted a thread any more.
+            await as().mutation(updateTrigger as never, { precheck: { sources: [PAGE] }, triggerId } as never);
+
+            expect((await readTrigger(triggerId)).precheck.sources).toEqual([{ kind: "page", url: PAGE.url }]);
+            expect(await exportedRun(triggerId)).toMatchObject({ payload: null, prompt: null });
+        });
+
+        it("is kept in the export for a run that read no thread, even while the routine now checks one", async () => {
+            const threadId = (await harness.run(
+                async (ctx: any) => await ctx.db.insert("threads", { status: "active", title: "T", userId: "user-a" }),
+            )) as string;
+            const triggerId = await create({ precheck: { sources: [{ kind: "thread", threadId }] } });
+
+            await insertRun(triggerId, { quotesThread: false });
+
+            expect(await exportedRun(triggerId)).toMatchObject({ payload: "a reply, quoted", prompt: "a reply, quoted" });
+        });
+
+        it("falls back to what the routine checks now for a run recorded before the run said", async () => {
+            const threadId = (await harness.run(
+                async (ctx: any) => await ctx.db.insert("threads", { status: "active", title: "T", userId: "user-a" }),
+            )) as string;
+            const watching = await create({ precheck: { sources: [{ kind: "thread", threadId }] } });
+            const paging = await create({ name: "Page", precheck: { sources: [PAGE] } });
+
+            await insertRun(watching, {});
+            await insertRun(paging, {});
+
+            expect(await exportedRun(watching)).toMatchObject({ payload: null, prompt: null });
+            expect(await exportedRun(paging)).toMatchObject({ payload: "a reply, quoted", prompt: "a reply, quoted" });
+        });
+
+        it("is recorded when the prompt is saved, and only with a prompt", async () => {
+            const triggerId = await create({ precheck: { sources: [PAGE] } });
+            const make = async (): Promise<string> =>
+                (await harness.run(async (ctx: any) => await ctx.db.insert("triggerExecutions", { startedAt: 5, status: "running", triggerId }))) as string;
+            const first = await make();
+            const second = await make();
+
+            await run(updateExecution, { executionId: first, prompt: "p", quotesThread: true, status: "completed" });
+            await run(updateExecution, { executionId: second, quotesThread: true, status: "failed" });
+
+            const rows = (await harness.run(async (ctx: any) => await ctx.db.query("triggerExecutions").collect())) as {
+                _id: string;
+                quotesThread?: boolean;
+            }[];
+
+            expect(rows.find((row) => row._id === first)?.quotesThread).toBe(true);
+            expect(rows.find((row) => row._id === second)?.quotesThread).toBeUndefined();
+        });
+    });
+
     describe("what the model gate judged", () => {
         const key = sourceKey(PAGE);
         const judgedRoutine = async (): Promise<string> => {

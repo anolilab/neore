@@ -14,6 +14,7 @@ import {
     invalidatedState,
     ANOTHER_RUN_REASON,
     CLAIM_FAILED_REASON,
+    EDITED_WHILE_CHECKING_REASON,
     claimedState,
     isPrechecked,
     normalizePrecheck,
@@ -739,7 +740,7 @@ describe("a verdict that cannot be recorded", () => {
 });
 
 describe("a verdict the routine's edit made stale", () => {
-    it("is not a skip: the slot runs the agent, which no longer holds a claim to release", async () => {
+    it("is a skip with a plain reason, not a run: the slot looks again under the routine as it is edited", async () => {
         const run = harness({
             judge: () => {
                 return { reason: "Nothing.", work: false };
@@ -755,12 +756,10 @@ describe("a verdict the routine's edit made stale", () => {
         );
 
         expect(run.settledSkips).toHaveLength(1);
-        expect(decision.run).toBe(true);
-        expect(decision.run && decision.claim).toBeUndefined();
-        expect(decision.run && decision.input).toContain("Footer year 2026");
+        // The run would use the routine as it read it at its start, which is the one that was edited: it must not run on it.
+        expect(decision).toEqual({ reason: EDITED_WHILE_CHECKING_REASON, run: false });
     });
 });
-
 describe("the purpose the model is given", () => {
     const changedPage = async (purpose: string, options: Parameters<typeof harness>[0] = {}) => {
         const run = harness({
@@ -1300,5 +1299,24 @@ describe("a thread's text at the point of use", () => {
 
         expect(reviewed).toEqual({ droppedKeys: [], input: expect.stringContaining("page text") });
         expect(reviewed.input).not.toContain(UNREADABLE_NOTE);
+    });
+});
+
+describe("what the agent is told about a page", () => {
+    it("says it is a first look when the page has no baseline, and the run still happens", async () => {
+        const run = harness({ pages: { [URL_A]: "Invoice 1" } });
+        const decision = await precheckRun(run.ports, routine({ sources: [PAGE] }), "Pay invoices", NOW);
+
+        expect(decision.run).toBe(true);
+        expect(decision.run && decision.input).toContain(`First look at the page ${URL_A}. This is its current content.`);
+        expect(decision.run && decision.input).not.toContain("has changed");
+    });
+
+    it("says it changed since the last look once it has a baseline", async () => {
+        const run = harness({ pages: { [URL_A]: "Invoice 2" } });
+        const decision = await precheckRun(run.ports, routine({ sources: [PAGE] }, [await pageCursor("Invoice 1")]), "Pay invoices", NOW);
+
+        expect(decision.run && decision.input).toContain(`The page has changed since the last look: ${URL_A}. This is its current content.`);
+        expect(decision.run && decision.input).not.toContain("First look");
     });
 });

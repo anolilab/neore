@@ -9,7 +9,17 @@ import { mappedReferences } from "../../test/registered-api";
 import { LEFT_ORGANIZATION_MESSAGE } from "../auth/lib/organization-policy";
 import { sha256Hex } from "../lib/crypto";
 import { executeTrigger } from "./execute";
-import { advancedState, ANOTHER_RUN_REASON, claimedState, NOTHING_NEW_REASON, settledState, settlementAccepted, sourceKey, UNREADABLE_NOTE } from "./precheck";
+import {
+    advancedState,
+    ANOTHER_RUN_REASON,
+    claimedState,
+    EDITED_WHILE_CHECKING_REASON,
+    NOTHING_NEW_REASON,
+    settledState,
+    settlementAccepted,
+    sourceKey,
+    UNREADABLE_NOTE,
+} from "./precheck";
 import type { QuietSnapshot } from "./quiet";
 import { MAX_PAYLOAD_LENGTH } from "./webhook-template";
 
@@ -836,6 +846,20 @@ describe("a routine that checks first", () => {
             expect(cursors().cursors).toMatchObject([{ key, lastOrder: 5 }]);
         });
 
+        it("records that the run's prompt quoted a thread, so the export can blank it whatever the routine checks later", async () => {
+            await run();
+
+            expect(state.mutations.find((entry) => entry.name === "updateExecution")?.args).toMatchObject({ quotesThread: true });
+        });
+
+        it("records that it did not when the reply was dropped at the point of use", async () => {
+            state.lockOnAdmission = true;
+
+            await run();
+
+            expect(state.mutations.find((entry) => entry.name === "updateExecution")?.args).toMatchObject({ quotesThread: false });
+        });
+
         it("drops the reply when the thread was locked while the run waited for admission, runs with the note, and leaves the cursor so the reply is reported again", async () => {
             state.lockOnAdmission = true;
 
@@ -932,6 +956,29 @@ describe("a routine that checks first", () => {
             expect(names()).not.toContain("createExecution");
             expect(filtered()).toEqual(["Nothing to do: Only a timestamp changed."]);
             expect(cursors().inFlight).toBeUndefined();
+        });
+
+        it("records a slot skipped when the routine is edited while the model judges, runs no agent, and the next slot runs under the edited routine", async () => {
+            // The edit lands between the claim and the verdict, as `updateTrigger` does: the revision moves and the template changes.
+            state.judgeOutput = () => {
+                const current = state.trigger?.precheckState as { cursors: unknown[]; rev?: number };
+
+                state.trigger = { ...state.trigger, inputTemplate: "Edited instructions", precheckState: { ...current, rev: (current.rev ?? 0) + 1 } };
+
+                return { reason: "Nothing.", work: false };
+            };
+
+            await run();
+
+            expect(state.runs).toHaveLength(0);
+            expect(filtered()).toEqual([EDITED_WHILE_CHECKING_REASON]);
+            expect(names()).not.toContain("createExecution");
+
+            state.judgeOutput = { reason: "A new invoice.", work: true };
+            await run();
+
+            expect(state.runs).toHaveLength(1);
+            expect(String(state.runs[0]?.prompt)).toContain("Edited instructions");
         });
 
         it("judges against the instructions the agent gets, the bot's included", async () => {

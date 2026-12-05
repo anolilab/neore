@@ -136,7 +136,9 @@ export const collectTriggerRunsForExport = internalQuery
             .withIndex("by_triggerId_startedAt", (q) => q.eq("triggerId", triggerId))
             .order("desc")
             .paginate({ cursor: cursor ?? null, numItems: EXPORT_RUN_PAGE });
-        // A thread watcher's run quotes the thread, and so does a routine that checks a thread first.
+        // A thread watcher's run quotes the thread, and so does a routine that checks a thread first. That is judged by the run where it says
+        // (`quotesThread`, recorded with its prompt), so a source removed later does not bring the quoted text back; a run recorded before it
+        // said falls back to what the routine watches now.
         const watchesThread = trigger.eventSource?.kind === "thread" || trigger.precheck?.sources.some((source) => source.kind === "thread") === true;
 
         return {
@@ -146,7 +148,8 @@ export const collectTriggerRunsForExport = internalQuery
             runs: page.page.map((run) => {
                 // A thread watcher's run quotes the watched thread in its payload and prompt, and the owner may no longer
                 // have access to that thread: neither is exported, as with a pending run (`withoutPendingPayload`).
-                const payload = watchesThread ? null : (run.payload ?? null);
+                const quotes = run.quotesThread ?? watchesThread;
+                const payload = quotes ? null : (run.payload ?? null);
 
                 return {
                     completedAt: run.completedAt ?? null,
@@ -154,7 +157,7 @@ export const collectTriggerRunsForExport = internalQuery
                     // Cut on a code point, so an emoji at the boundary is kept whole or left out, never halved.
                     payload: payload === null ? null : sliceUnits(payload, MAX_PAYLOAD_LENGTH),
                     payloadTruncated: payload !== null && payload.length > MAX_PAYLOAD_LENGTH,
-                    prompt: watchesThread ? null : (run.prompt ?? null),
+                    prompt: quotes ? null : (run.prompt ?? null),
                     startedAt: run.startedAt,
                     status: run.status,
                     threadId: run.threadId ?? null,

@@ -4487,6 +4487,9 @@ export const schema = defineSchema({
         prompt: v.optional(v.string()),
         // When the saved prompt is cleared (`pruneExpiredRunPrompts`): 28 days after the run settled. Set with the prompt.
         promptExpiresAt: v.optional(v.number()),
+        // Whether the saved prompt quoted text another person wrote in a thread a routine checks first (set with the prompt). The export blanks
+        // such a prompt and its payload by this, whatever the routine checks later; a row without it falls back to the routine as it is now.
+        quotesThread: v.optional(v.boolean()),
         startedAt: v.number(),
         // "filtered": a run that was skipped and ran nothing: a verified delivery whose payload failed the
         // trigger's filters, or a quiet routine's scheduled run with nothing to report. `error` holds the reason.

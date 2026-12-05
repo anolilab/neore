@@ -22,8 +22,9 @@ The reasoning behind the rules in `backend/lunora/triggers/AGENTS.md`. Code: `ba
   included), so neither the same content nor an edited bot is judged against a stale verdict. The purpose is judged in full or not at all: empty, or past
   `MAX_ROUTINE_CHARS`, the agent runs. `updateTrigger` also invalidates (`invalidatedState`) when the system prompt, input, model or
   check changes: it drops every `judged` and moves `rev`, but keeps `inFlight`, so the run underway still holds the change. That run settles
-  against the `rev` it claimed (`settlePrecheck`'s `expectedRev`): on a mismatch it only lets go, writing no verdict and no commit, and `settleSkip` answers `false`: the slot then runs the agent
-  (no claim to release) instead of being recorded as skipped. A routine not yet checked has no state, so the edit creates one at `rev` 1,
+  against the `rev` it claimed (`settlePrecheck`'s `expectedRev`): on a mismatch it only lets go, writing no verdict and no commit, and `settleSkip` answers `false`: the slot is then SKIPPED
+  (`EDITED_WHILE_CHECKING_REASON`, recorded `filtered`), not run: the run would use the routine it loaded at its start (the edited one), and with no claim nothing would
+  be committed, so the next slot would deliver the same change again. The next slot looks under the edited routine. A routine not yet checked has no state, so the edit creates one at `rev` 1,
   and `claimPrecheck` refuses a routine whose check was removed. A verdict that cannot be recorded at all (the settle throws) runs the agent holding its claim. It judges only what it is given IN FULL: a
   page whose escaped text fits the excerpt (a `Look` with a `signature`). Never a thread (only the newest reply is shown), a cut page or a run with
   an unreadable source: a "nothing to do" about part of a change would bury the rest. Everything sent to it (instructions, page addresses, page text) and its reason pass `redactSecrets`; the agent's input and the sources' keys do not.
@@ -74,8 +75,10 @@ The reasoning behind the rules in `backend/lunora/triggers/AGENTS.md`. Code: `ba
 - The unreadable reason is written to `lastError` only when no other error is shown; the notice is sent either way.
 - **A stale computer flag is no conflict**: `assertBotRoutineOptions`' `botComputerUsable` counts the flag only while the bot has its computer on;
   saving a check-first routine drops a flag the bot cannot use, so turning the computer on later gives the routine none. The form agrees.
-- The run export blanks prompts and payloads of a routine with a check-first thread source, as of a thread watcher (`collectTriggerRunsForExport`).
-  A routine whose thread source was later removed keeps its old runs unblanked, as a watcher moved to another thread does: reported, not built for.
+- The run export blanks a run's prompt and payload by what THAT run read: `triggerExecutions.quotesThread`, recorded with the prompt (`updateExecution`), is
+  true when the prompt kept a thread's text after the point-of-use read. A source removed later brings nothing back. A run recorded before it said (and an
+  event watcher's run) falls back to what the routine watches now (`collectTriggerRunsForExport`). The in-app run list hides a prompt by its own rule
+  (the run's thread is locked), not by this.
 - **Reports of readability are ordered by when the slot looked** (`at`; `triggers.precheckSeen` holds each thread source's latest look). Checks can overlap and
   reach `recordPrecheckReadability` out of order: a report at or before the latest look is ignored (so a retry counts once), an older failure cannot
   recreate a streak a newer success ended, and an older success cannot erase a newer failure. A readable look is reported on every slot, with a streak or
