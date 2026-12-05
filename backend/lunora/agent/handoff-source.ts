@@ -83,12 +83,13 @@ export interface HandoffSource {
  * files), so a caller that reads inside a mutation passes `maxPages`: the walk stops after that many pages of rows and says it left earlier ones out.
  * Rows weigh up to 2 MB, so a page count does not bound the bytes: a `meter` does. Its pages end when the stored bytes read pass its limit,
  * the next page starts at the row that ended the last (none skipped), and once it is spent the walk stops and says it left earlier rows out.
+ * `successOnly` leaves out the text of a row that did not finish; the row still counts as a message seen.
  */
 export const collectHandoffSource = async (
     context: Reader,
     threadId: Id<"threads">,
     leaf: Row,
-    options: { maxPages?: number; meter?: ByteMeter; stopAtId?: string } = {},
+    options: { maxPages?: number; meter?: ByteMeter; stopAtId?: string; successOnly?: boolean } = {},
 ): Promise<HandoffSource> => {
     const limit = (HANDOFF_BUDGET_TOKENS + HANDOFF_SUMMARY_INPUT_TOKENS) * CHARACTERS_PER_TOKEN;
     const turns: HandoffTurn[] = [];
@@ -125,7 +126,7 @@ export const collectHandoffSource = async (
 
             sawMessage ||= role === "user" || role === "assistant";
 
-            const turn = turnOfRow(row);
+            const turn = options.successOnly === true && row.status !== "success" ? null : turnOfRow(row);
 
             if (turn) {
                 turns.push(turn);
