@@ -37,9 +37,11 @@
  * ex-member must lose access on their next call whatever any cache holds.
  */
 import type { Doc, Id } from "../_generated/dataModel";
+import { internal } from "../_generated/internal";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { LunoraError } from "lunorash/server";
 import { patchRow } from "../lib/patch";
+import { runAfterOnShard } from "../lib/shard-scheduler";
 import { isThreadLocked } from "../lib/thread-lock";
 import { systemDb } from "../lib/rls/scope";
 import { ensureShareCard, findShareCard } from "./share-card";
@@ -162,12 +164,24 @@ export const revokeOrgShare = async (
  * The card is deleted through the unguarded database when its owner is not the thread's (a merged guest's: the thread on this shard proves
  * the owner, as `ensureShareCard` does). Returns the `.global()` statements planned (a read is 1, a delete 2).
  */
-export const endShareForLock = async (ctx: Pick<MutationCtx, "db" | "now">, threadId: Id<"threads">): Promise<number> => {
-    let statements = await revokeOrgShare(ctx, threadId, { force: true });
+export const endShareForLock = async (ctx: Pick<MutationCtx, "db" | "now" | "scheduler">, threadId: Id<"threads">): Promise<number> => {
+    let rowsRead = 0;
+    let statements = await revokeOrgShare(ctx, threadId, {
+        force: true,
+        onRowsRead: (count) => {
+            rowsRead = count;
+        },
+    });
     const thread = await ctx.db.get("threads", threadId);
 
     if (thread === null) {
         return statements;
+    }
+
+    // The inline pass ends one page of rows; a full page may have left more (a chat re-shared that often), which the drain ends a page at a time,
+    // as after a refile. The lock's own work stays one page.
+    if (rowsRead >= THREAD_ROWS && thread.userId !== undefined) {
+        await runAfterOnShard(ctx.scheduler, 0, internal.agent.org_share_jobs.drainThreadShareRows, { threadId }, thread.userId);
     }
 
     const card = await findShareCard(ctx, threadId);

@@ -654,6 +654,47 @@ describe("listOrganizationSharedThreads", () => {
     });
 });
 
+describe("rows that share a time", () => {
+    /** The list's own order: newest first, then the engine's tie-break, newest created and then highest id. */
+    const byListOrder = (time: string) => (a: any, b: any) => b[time] - a[time] || b._creationTime - a._creationTime || (a._id < b._id ? 1 : -1);
+
+    it("pages grants made at one instant one row at a time without skipping or repeating", async () => {
+        const threads: string[] = [];
+
+        for (let index = 0; index < 7; index += 1) {
+            threads.push(await newThread(OWNER));
+            await grant(threads[index]!, ME, { grantedAt: NOW - SECOND });
+        }
+
+        const grants = await run(async (ctx) => {
+            const { page } = await ctx.db.threadAccess.findMany({ limit: 50, where: { userId: ME } });
+
+            return page;
+        });
+        const expected = grants.toSorted(byListOrder("grantedAt")).map((row: any) => row.threadId);
+        const pages = await allPages(sharedWithMe, ME, 1);
+
+        expect(pages.flatMap((page) => idsOf(page))).toEqual(expected);
+    });
+
+    it("pages shares made at one instant without skipping or repeating", async () => {
+        for (let index = 0; index < 7; index += 1) {
+            await shareWithOrg(await newThread(OWNER));
+        }
+
+        const shares = await run(async (ctx) => {
+            const { page } = await ctx.db.threadShares.findMany({ limit: 50, where: { organizationId: ORG } });
+
+            return page;
+        });
+        const expected = shares.toSorted(byListOrder("orgSharedAt")).map((row: any) => row.threadId);
+        const pages = await allPages(orgShared, ME, 2);
+
+        expect(new Set(shares.map((row: any) => row.orgSharedAt)).size).toBe(1);
+        expect(pages.flatMap((page) => idsOf(page))).toEqual(expected);
+    });
+});
+
 describe("share rows that outlive their field", () => {
     const staleRows = async (threadId: string, count: number) => {
         for (let index = 0; index < count; index += 1) {
@@ -713,6 +754,28 @@ describe("share rows that outlive their field", () => {
         await run(async (ctx) => await ctx.runMutation(drainThreadShareRows, { threadId } as never));
 
         expect(await rowCount(threadId)).toBe(2);
+    });
+
+    it("drains the rest of a locked chat's share rows past the lock's own page, so the organization's list returns nothing for it", async () => {
+        const threadId = await newThread(OWNER, { title: "Board minutes" });
+
+        await staleRows(threadId, 25);
+        await run(
+            async (ctx) => await ctx.db.insert("threadShareCards", { lastActivityAt: NOW, ownerId: OWNER, threadId, title: "Board minutes", updatedAt: NOW }),
+        );
+
+        await as(OWNER).mutation(enableThreadLock as never, { passcode: "passcode-1", threadId } as never);
+
+        expect(await rowCount(threadId)).toBe(15);
+        expect(drainJobs()).toHaveLength(1);
+
+        // Each run ends a page and queues the next while a full page was read: 15 -> 5 -> 0.
+        for (let round = 0; round < 2; round += 1) {
+            await run(async (ctx) => await ctx.runMutation(drainThreadShareRows, { threadId } as never));
+        }
+
+        expect(await rowCount(threadId)).toBe(0);
+        expect(await orgRows()).toEqual([]);
     });
 
     it("keeps the card of a locked chat that a pending invite still references, with its title off, and gives the title back on unlock", async () => {

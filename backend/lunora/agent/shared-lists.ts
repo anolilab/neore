@@ -125,8 +125,9 @@ export const listSharedWithMe = async (
     const result = await ctx.db.threadAccess.findMany({
         cursor,
         limit,
-        // `_id` last: grants made in one millisecond keep one order, so a cursor neither skips nor repeats a row.
-        orderBy: [{ grantedAt: "desc" }, { _id: "asc" }],
+        // Newest grant first. The engine appends `_creationTime` and `id`, both descending, which is the walk of `by_user_and_granted_at` backwards: a total order
+        // for rows that share a time, and no sort. An explicit `id` order of our own would not match the index and force one.
+        orderBy: [{ grantedAt: "desc" }],
         where: {
             AND: [
                 { userId },
@@ -196,8 +197,8 @@ export const listOrganizationShared = async (
     const result = await ctx.db.threadShares.findMany({
         cursor,
         limit,
-        // Newest share first; `_id` last, so shares made in one millisecond keep one order across pages.
-        orderBy: [{ orgSharedAt: "desc" }, { _id: "asc" }],
+        // Newest share first; ties break on the engine's own `_creationTime` and `id` (descending), the backward walk of `by_organization_and_shared_at`.
+        orderBy: [{ orgSharedAt: "desc" }],
         // The caller's own chats are left out in the read, so a page is not spent on them.
         where: { organizationId, ownerId: { ne: userId } },
     });
