@@ -31,8 +31,20 @@ import { collectTriggerRunsForExport, collectTriggersForExport } from "./gdpr";
 import { collectAllTriggers } from "./export-pages";
 import { MAX_ACTIVE_EVENT_WATCHERS } from "./event-sources/types";
 import { compileWebhookPreset } from "./presets";
+import { patchRow } from "../lib/patch";
 import { applyRateLimit } from "../lib/rate-limiter-mutations";
-import { advancePrecheck, claimPrecheck, PRECHECK_MODEL_LIMIT, settlePrecheck } from "./precheck";
+import { eventCheckContextFor } from "./events";
+import type { PrecheckPorts } from "./precheck";
+import {
+    advancePrecheck,
+    claimPrecheck,
+    PRECHECK_MODEL_LIMIT,
+    PRECHECK_UNREADABLE_SLOTS,
+    precheckRun,
+    recordPrecheckReadability,
+    settlePrecheck,
+    UNREADABLE_THREAD_REASON,
+} from "./precheck";
 import { findNextCronTime } from "./schedule";
 import { longestWebhookPrompt, MAX_PAYLOAD_LENGTH, MAX_RENDERED_PROMPT_LENGTH } from "./webhook-template";
 
@@ -53,6 +65,8 @@ beforeAll(async () => {
     registerModule(registry, "triggers_functions", await import("./functions"));
     registerModule(registry, "chat_custom_providers", await import("../chat/custom-providers"));
     registerModule(registry, "bots_functions", await import("../bots/functions"));
+    registerModule(registry, "agent_sharing", await import("../agent/sharing"));
+    registerModule(registry, "triggers_events", await import("./events"));
 });
 
 vi.mock("../lib/crpc-auth-helpers", async (importOriginal) => {
@@ -1840,7 +1854,7 @@ describe("a routine that checks first", () => {
             ["the sources", { precheck: { model: true, sources: [{ ...PAGE, selector: "#list" }] } }],
             ["the model switch", { precheck: { sources: [PAGE] } }],
             ["the model", { model: "another-model" }],
-        ])("is forgotten when %s changes, so the next slot judges again", async (_label, edit) => {
+        ])("is forgotten when %s changes, so the next slot judges again", async (label, edit) => {
             const triggerId = await judgedRoutine();
 
             await as().mutation(updateTrigger as never, { ...edit, triggerId } as never);
@@ -1848,8 +1862,8 @@ describe("a routine that checks first", () => {
             const row = await readTrigger(triggerId);
 
             expect(row.precheckState.cursors.every((cursor: { judged?: string }) => cursor.judged === undefined)).toBe(true);
-            // The cursors stay: only the verdicts go, and the revision moves so a check already underway cannot restore one.
-            expect(row.precheckState.cursors).toHaveLength(1);
+            // The cursors of sources the routine still has stay: only the verdicts go, and the revision moves so a check underway cannot restore one.
+            expect(row.precheckState.cursors).toHaveLength(label === "the sources" ? 0 : 1);
             expect(row.precheckState.rev).toBe(2);
         });
 
@@ -1876,6 +1890,304 @@ describe("a routine that checks first", () => {
 
             expect(row.precheckState.cursors[0].judged).toBe("page:h2");
             expect(row.precheckState.rev).toBe(1);
+        });
+    });
+
+    describe("a thread source that stays unreadable", () => {
+        const insertThread = async (extra: Record<string, unknown> = {}, userId = "user-a"): Promise<string> =>
+            (await harness.run(async (ctx: any) => await ctx.db.insert("threads", { status: "active", title: "Private plans", userId, ...extra }))) as string;
+        // The real scan, as a scheduled check reaches it: the grant lookup, then the owner's access check.
+        const actionContext = {
+            runQuery: async (reference: unknown, args: unknown) => await harness.run(async (ctx: any) => await ctx.runQuery(reference, args)),
+        };
+        const portsFor = (triggerId: string): PrecheckPorts => {
+            return {
+                advance: async () => undefined,
+                chargeModel: async () => true,
+                check: eventCheckContextFor(actionContext as never, "user-a", NOW),
+                claim: async ({ expectedRev, startedAt }) => (await run(claimPrecheck, { expectedRev, startedAt, triggerId })) as boolean,
+                judge: async () => {
+                    return {};
+                },
+                reportReadability: async (args) => {
+                    await run(recordPrecheckReadability, { ...args, triggerId });
+                },
+                settleSkip: async () => true,
+            };
+        };
+        /** One scheduled slot: look at the sources and, when the routine runs, let go of what it holds without committing. */
+        const slot = async (triggerId: string) => {
+            const row = await readTrigger(triggerId);
+            const decision = await precheckRun(portsFor(triggerId), row, "Triage replies", NOW);
+
+            if (decision.run && decision.claim) {
+                await run(settlePrecheck, { expectedRev: decision.claim.rev, keys: decision.claim.keys, startedAt: decision.claim.startedAt, triggerId });
+            }
+
+            return decision;
+        };
+        const notices = async (): Promise<{ body?: string; title: string }[]> =>
+            (await harness.run(async (ctx: any) => await ctx.db.query("notifications").collect())) as { body?: string; title: string }[];
+        const counterOf = async (triggerId: string): Promise<number | undefined> => {
+            const row = await readTrigger(triggerId);
+
+            return row.precheckUnreadable?.find((entry: { key: string }) => entry.key.startsWith("thread:"))?.slots;
+        };
+        const watching = async (threadId: string): Promise<string> => await create({ name: "Triage", precheck: { sources: [{ kind: "thread", threadId }] } });
+        // A chat is locked, or unlocked again, after the routine saved it (the save only sees the grant).
+        const setLocked = async (threadId: string, locked: boolean): Promise<void> => {
+            await harness.run(async (ctx: any) => {
+                const row = await ctx.db.get("threads", threadId);
+
+                await (locked ? ctx.db.patch("threads", threadId, { lockedAt: 1 }) : patchRow(ctx.db, "threads", row, { lockedAt: undefined }));
+            });
+        };
+        const shareWithOwner = async (threadId: string): Promise<string> =>
+            (await harness.run(
+                async (ctx: any) =>
+                    await ctx.db.insert("threadAccess", {
+                        grantedAt: 1,
+                        grantedBy: "user-b",
+                        ownerId: "user-b",
+                        permission: "read",
+                        threadId,
+                        userId: "user-a",
+                    }),
+            )) as string;
+
+        beforeEach(() => {
+            vi.spyOn(console, "warn").mockImplementation(() => undefined);
+        });
+
+        it("notifies the owner once after three slots in a row, for a thread that was deleted", async () => {
+            const threadId = await insertThread();
+            const triggerId = await watching(threadId);
+
+            await harness.run(async (ctx: any) => await ctx.db.delete("threads", threadId));
+
+            for (let count = 1; count < PRECHECK_UNREADABLE_SLOTS; count += 1) {
+                const decision = await slot(triggerId);
+
+                // Never a skip, and never a pause: the routine still runs, told one source could not be read.
+                expect(decision.run).toBe(true);
+                expect(await notices()).toHaveLength(0);
+            }
+
+            await slot(triggerId);
+
+            const sent = await notices();
+            const row = await readTrigger(triggerId);
+
+            expect(sent).toHaveLength(1);
+            expect(sent[0]?.title).toBe("Triage");
+            expect(row.lastError).toBe(UNREADABLE_THREAD_REASON);
+            expect(row.enabled).toBe(false);
+            expect(row.precheck).toBeDefined();
+
+            // Slots four and five add no notice.
+            await slot(triggerId);
+            await slot(triggerId);
+
+            expect(await notices()).toHaveLength(1);
+            expect(await counterOf(triggerId)).toBe(PRECHECK_UNREADABLE_SLOTS);
+        });
+
+        it("counts a thread locked after it was saved as unreadable, through the real scan", async () => {
+            const threadId = await insertThread();
+            const triggerId = await watching(threadId);
+
+            await setLocked(threadId, true);
+
+            for (let count = 0; count < PRECHECK_UNREADABLE_SLOTS; count += 1) {
+                await slot(triggerId);
+            }
+
+            expect(await notices()).toHaveLength(1);
+        });
+
+        it("counts a thread that is no longer shared with the owner as unreadable, through the real scan", async () => {
+            const threadId = await insertThread({}, "user-b");
+            const grantId = await shareWithOwner(threadId);
+            const triggerId = await watching(threadId);
+
+            await harness.run(async (ctx: any) => await ctx.db.delete("threadAccess", grantId));
+
+            for (let count = 0; count < PRECHECK_UNREADABLE_SLOTS; count += 1) {
+                await slot(triggerId);
+            }
+
+            expect(await notices()).toHaveLength(1);
+        });
+
+        it("says nothing about the thread: the notice and the recorded reason carry the routine's name and a plain reason only", async () => {
+            const threadId = await insertThread({ title: "Layoff plans, do not share" });
+            const triggerId = await watching(threadId);
+
+            await harness.run(async (ctx: any) => await ctx.db.delete("threads", threadId));
+
+            for (let count = 0; count < PRECHECK_UNREADABLE_SLOTS; count += 1) {
+                await slot(triggerId);
+            }
+
+            const [notice] = await notices();
+            const row = await readTrigger(triggerId);
+            const text = JSON.stringify([notice, row.lastError]);
+
+            expect(text).not.toContain("Layoff plans");
+            expect(text).not.toContain(threadId);
+        });
+
+        it("starts over after a readable look, and tells the owner again about a second episode", async () => {
+            const threadId = await insertThread();
+            const triggerId = await watching(threadId);
+
+            await setLocked(threadId, true);
+            await slot(triggerId);
+            await slot(triggerId);
+
+            expect(await counterOf(triggerId)).toBe(2);
+
+            // The thread is readable again: the first slot that sees it clears the count, even though nothing is new to report.
+            await setLocked(threadId, false);
+            await slot(triggerId);
+
+            expect(await counterOf(triggerId)).toBeUndefined();
+            expect(await notices()).toHaveLength(0);
+
+            await setLocked(threadId, true);
+
+            for (let count = 0; count < PRECHECK_UNREADABLE_SLOTS; count += 1) {
+                await slot(triggerId);
+            }
+
+            expect(await notices()).toHaveLength(1);
+
+            await setLocked(threadId, false);
+            await slot(triggerId);
+            // The second episode begins later: a notice is told apart from the first by when its episode began.
+            vi.setSystemTime(NOW + 3_600_000);
+            await setLocked(threadId, true);
+
+            for (let count = 0; count < PRECHECK_UNREADABLE_SLOTS; count += 1) {
+                await slot(triggerId);
+            }
+
+            expect(await notices()).toHaveLength(2);
+        });
+
+        it("keeps the recorded reason through a completed run while the thread is unreadable, and clears it once it reads again", async () => {
+            const threadId = await insertThread();
+            const triggerId = await watching(threadId);
+
+            await setLocked(threadId, true);
+
+            for (let count = 0; count < PRECHECK_UNREADABLE_SLOTS; count += 1) {
+                await slot(triggerId);
+            }
+
+            // Every completed run, a manual one included, writes its stats: the standing reason survives them.
+            await record({ lastTriggeredAt: 20, triggerId });
+
+            const standing = await readTrigger(triggerId);
+
+            expect(standing.lastError).toBe(UNREADABLE_THREAD_REASON);
+
+            await setLocked(threadId, false);
+            // A slot that reads it and finds nothing new is a skip, which writes no stats: the reason goes with the count.
+            await slot(triggerId);
+
+            const cleared = await readTrigger(triggerId);
+
+            expect(cleared.lastError).toBeUndefined();
+        });
+
+        it("never clears an error that is something else", async () => {
+            const threadId = await insertThread();
+            const triggerId = await watching(threadId);
+
+            await harness.run(async (ctx: any) => await ctx.db.patch("triggers", triggerId, { lastError: "The model is no longer available" }));
+            await slot(triggerId);
+            await slot(triggerId);
+
+            const row = await readTrigger(triggerId);
+
+            expect(row.lastError).toBe("The model is no longer available");
+        });
+
+        it("starts over when the source is edited: a different thread has no count, and the old reason goes", async () => {
+            const gone = await insertThread();
+            const triggerId = await watching(gone);
+
+            await harness.run(async (ctx: any) => await ctx.db.delete("threads", gone));
+
+            for (let count = 0; count < PRECHECK_UNREADABLE_SLOTS; count += 1) {
+                await slot(triggerId);
+            }
+
+            const before = await readTrigger(triggerId);
+
+            expect(before.lastError).toBe(UNREADABLE_THREAD_REASON);
+
+            const other = await insertThread();
+
+            await as().mutation(updateTrigger as never, { precheck: { sources: [{ kind: "thread", threadId: other }] }, triggerId } as never);
+
+            const row = await readTrigger(triggerId);
+
+            expect(row.precheckUnreadable).toBeUndefined();
+            expect(row.lastError).toBeUndefined();
+        });
+
+        it("is dropped with the check, and with it the reason", async () => {
+            const threadId = await insertThread();
+            const triggerId = await watching(threadId);
+
+            await harness.run(async (ctx: any) => await ctx.db.delete("threads", threadId));
+
+            for (let count = 0; count < PRECHECK_UNREADABLE_SLOTS; count += 1) {
+                await slot(triggerId);
+            }
+
+            await as().mutation(updateTrigger as never, { precheck: null, triggerId } as never);
+
+            const row = await readTrigger(triggerId);
+
+            expect(row.precheckState).toBeUndefined();
+            expect(row.precheckUnreadable).toBeUndefined();
+            expect(row.lastError).toBeUndefined();
+        });
+
+        it("does not touch the revision or the claim, so a run that read the routine earlier still claims", async () => {
+            const threadId = await insertThread();
+            const triggerId = await watching(threadId);
+
+            await harness.run(async (ctx: any) => await ctx.db.delete("threads", threadId));
+            await run(recordPrecheckReadability, { readable: [], triggerId, unreadable: [`thread:${threadId}`] });
+
+            const row = await readTrigger(triggerId);
+
+            // What was seen is kept beside the cursors: they, their revision and the claim are as they were.
+            expect(row.precheckState).toBeUndefined();
+            expect(row.precheckUnreadable).toHaveLength(1);
+            expect(await run(claimPrecheck, { startedAt: NOW, triggerId })).toBe(true);
+        });
+
+        it("counts only the sources the routine still has, whatever the caller names", async () => {
+            const threadId = await insertThread();
+            const triggerId = await watching(threadId);
+
+            await run(recordPrecheckReadability, { readable: [], triggerId, unreadable: ["thread:not-a-source", `page:${PAGE.url}#`] });
+
+            const untouched = await readTrigger(triggerId);
+
+            expect(untouched.precheckUnreadable).toBeUndefined();
+
+            await as().mutation(updateTrigger as never, { precheck: null, triggerId } as never);
+            await run(recordPrecheckReadability, { readable: [], triggerId, unreadable: [`thread:${threadId}`] });
+
+            const removed = await readTrigger(triggerId);
+
+            expect(removed.precheckUnreadable).toBeUndefined();
         });
     });
 

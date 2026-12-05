@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { sha256Hex } from "../lib/crypto";
 import { REDACTED } from "../lib/secret-redaction";
 import { fitsEventExcerpt } from "./event-sources";
+import { EventCheckError } from "./event-sources/check-failure";
 import type { PrecheckPorts } from "./precheck";
 import {
     advancedState,
@@ -17,6 +18,11 @@ import {
     normalizePrecheck,
     NOTHING_NEW_REASON,
     parseNothingToDo,
+    PRECHECK_UNREADABLE_SLOTS,
+    prunedUnreadable,
+    readabilityState,
+    standingPrecheckReason,
+    UNREADABLE_THREAD_REASON,
     PRECHECK_IN_FLIGHT_HORIZON_MS,
     precheckRun,
     samePrecheck,
@@ -24,7 +30,7 @@ import {
     sourceKey,
     UNREADABLE_NOTE,
 } from "./precheck";
-import type { PrecheckConfig, PrecheckCursor, PrecheckSource, PrecheckState } from "./validators";
+import type { PrecheckConfig, PrecheckCursor, PrecheckSource, PrecheckState, PrecheckUnreadable } from "./validators";
 
 const URL_A = "https://example.com/invoices";
 const PAGE: PrecheckSource = { kind: "page", url: URL_A };
@@ -53,6 +59,7 @@ interface Harness {
     claimed: { expectedRev: number | undefined; startedAt: number }[];
     judged: string[];
     ports: PrecheckPorts;
+    reports: { readable: string[]; unreadable: string[] }[];
     settledSkips: { judged: { key: string; signature: string }[]; startedAt: number }[];
 }
 
@@ -69,9 +76,10 @@ const harness = (
         };
         settleAccepted?: boolean;
         settleSkipFails?: boolean;
+        threadFails?: "fixable" | "transient";
     } = {},
 ): Harness => {
-    const made: Harness = { advanced: [], claimed: [], judged: [], ports: undefined as never, settledSkips: [] };
+    const made: Harness = { advanced: [], claimed: [], judged: [], ports: undefined as never, reports: [], settledSkips: [] };
 
     made.ports = {
         advance: async ({ cursors }) => {
@@ -89,7 +97,17 @@ const harness = (
                 return { text: `<main>${page}</main>`, truncated: false };
             },
             now: NOW,
-            scanThread: async () => options.replies ?? {},
+            scanThread: async () => {
+                if (options.threadFails === "fixable") {
+                    throw new EventCheckError("You can no longer read the thread this trigger watches.");
+                }
+
+                if (options.threadFails === "transient") {
+                    throw new Error("shard unavailable");
+                }
+
+                return options.replies ?? {};
+            },
         },
         claim: async (args) => {
             made.claimed.push(args);
@@ -105,6 +123,9 @@ const harness = (
 
             return options.judge ? options.judge(prompt) : { reason: "x", work: true };
         },
+        reportReadability: async (args) => {
+            made.reports.push(args);
+        },
         settleSkip: async (args) => {
             if (options.settleSkipFails) {
                 throw new Error("settle unavailable");
@@ -119,8 +140,8 @@ const harness = (
     return made;
 };
 
-const routine = (precheck: PrecheckConfig | undefined, cursors: PrecheckCursor[] = [], rev?: number) => {
-    return { precheck, precheckState: { cursors, ...(rev !== undefined && { rev }) } };
+const routine = (precheck: PrecheckConfig | undefined, cursors: PrecheckCursor[] = [], rev?: number, precheckUnreadable?: PrecheckUnreadable[]) => {
+    return { precheck, precheckState: { cursors, ...(rev !== undefined && { rev }) }, ...(precheckUnreadable !== undefined && { precheckUnreadable }) };
 };
 
 afterEach(() => {
@@ -783,5 +804,130 @@ describe("a first look at a thread with a reply still being written", () => {
         const decision = await precheckRun(run.ports, routine({ sources: [THREAD] }), "Triage replies", NOW);
 
         expect(decision.run && decision.claim?.cursors).toEqual([{ at: NOW, key: sourceKey(THREAD), lastOrder: 9, lastStepOrder: 0 }]);
+    });
+});
+
+describe("a thread source that cannot be read", () => {
+    const threadKey = sourceKey(THREAD);
+    const known: PrecheckCursor = { at: 1, key: threadKey, lastOrder: 4, lastStepOrder: 0 };
+
+    it("is reported as unreadable when the owner can fix it, and the routine still runs, told one source was not read", async () => {
+        vi.spyOn(console, "warn").mockImplementation(() => undefined);
+
+        const run = harness({ threadFails: "fixable" });
+        const decision = await precheckRun(run.ports, routine({ sources: [THREAD] }, [known]), "Triage replies", NOW);
+
+        expect(run.reports).toEqual([{ readable: [], unreadable: [threadKey] }]);
+        expect(decision.run).toBe(true);
+        expect(decision.run && decision.input).toContain(UNREADABLE_NOTE);
+    });
+
+    it("is not counted when the failure heals on its own", async () => {
+        vi.spyOn(console, "warn").mockImplementation(() => undefined);
+
+        const run = harness({ threadFails: "transient" });
+        const decision = await precheckRun(
+            run.ports,
+            routine({ sources: [THREAD] }, [known], undefined, [{ key: threadKey, since: 5, slots: 2 }]),
+            "Triage replies",
+            NOW,
+        );
+
+        // Neither counted nor reset: an outage says nothing about the thread.
+        expect(run.reports).toEqual([]);
+        expect(decision.run).toBe(true);
+    });
+
+    it("is not reported for a page, which is not the owner's thread to lose", async () => {
+        vi.spyOn(console, "warn").mockImplementation(() => undefined);
+
+        const run = harness({ pages: { [URL_A]: new Error("down") } });
+
+        await precheckRun(run.ports, routine({ sources: [PAGE] }, [await pageCursor("Invoice 1")]), "Pay invoices", NOW);
+
+        expect(run.reports).toEqual([]);
+    });
+
+    it("is reported as readable once it reads again, but only when there was a count to clear", async () => {
+        const counted = harness({ replies: { baseline: { order: 4, stepOrder: 0 } } });
+
+        await precheckRun(counted.ports, routine({ sources: [THREAD] }, [known], undefined, [{ key: threadKey, since: 5, slots: 2 }]), "Triage replies", NOW);
+        expect(counted.reports).toEqual([{ readable: [threadKey], unreadable: [] }]);
+
+        const clean = harness({ replies: { baseline: { order: 4, stepOrder: 0 } } });
+
+        await precheckRun(clean.ports, routine({ sources: [THREAD] }, [known]), "Triage replies", NOW);
+        expect(clean.reports).toEqual([]);
+    });
+
+    it("still reports, and still does not run twice over a failed report", async () => {
+        vi.spyOn(console, "warn").mockImplementation(() => undefined);
+        vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+        const run = harness({ threadFails: "fixable" });
+
+        run.ports.reportReadability = async () => {
+            throw new Error("unavailable");
+        };
+
+        const decision = await precheckRun(run.ports, routine({ sources: [THREAD] }, [known]), "Triage replies", NOW);
+
+        expect(decision.run).toBe(true);
+    });
+});
+
+describe("the count of unreadable slots", () => {
+    const threadKey = sourceKey(THREAD);
+    const key = "thread:t1";
+
+    it("counts up to the limit, and crosses it once", () => {
+        let entries: PrecheckUnreadable[] | undefined;
+        const crossings: boolean[] = [];
+
+        for (let slot = 1; slot <= PRECHECK_UNREADABLE_SLOTS + 2; slot += 1) {
+            const next = readabilityState(entries, { keys: [key], now: slot * 10, readable: [], unreadable: [key] });
+
+            entries = next?.entries ?? entries;
+            crossings.push(next?.crossed ?? false);
+        }
+
+        expect(crossings).toEqual([false, false, true, false, false]);
+        // It began at the first slot, and stops at the limit.
+        expect(entries).toEqual([{ key, since: 10, slots: PRECHECK_UNREADABLE_SLOTS }]);
+    });
+
+    it("is cleared by a readable look, and a changed answer is returned only when something changed", () => {
+        const counted: PrecheckUnreadable[] = [{ key, since: 5, slots: 2 }];
+
+        expect(readabilityState(counted, { keys: [key], now: 60, readable: [key], unreadable: [] })?.entries).toEqual([]);
+        expect(readabilityState([], { keys: [key], now: 60, readable: [key], unreadable: [] })).toBeUndefined();
+        expect(readabilityState(undefined, { keys: [key], now: 60, readable: [key], unreadable: [] })).toBeUndefined();
+    });
+
+    it("leaves out a key that is not one of the routine's thread sources", () => {
+        expect(readabilityState([], { keys: [key], now: 60, readable: [], unreadable: ["thread:other", "page:https://example.com#"] })).toBeUndefined();
+    });
+
+    it("keeps only the counts of the sources a routine still has", () => {
+        const counts: PrecheckUnreadable[] = [
+            { key, since: 5, slots: 2 },
+            { key: "thread:t2", since: 5, slots: 1 },
+        ];
+
+        expect(prunedUnreadable(counts, [key])).toEqual([{ key, since: 5, slots: 2 }]);
+        expect(prunedUnreadable(counts, ["thread:t9"])).toBeUndefined();
+        expect(prunedUnreadable(undefined, [key])).toBeUndefined();
+    });
+
+    it("names the standing reason only while a thread source of the routine is at the limit", () => {
+        const at: PrecheckUnreadable[] = [{ key: threadKey, since: 5, slots: PRECHECK_UNREADABLE_SLOTS }];
+        const below: PrecheckUnreadable[] = [{ key: threadKey, since: 5, slots: PRECHECK_UNREADABLE_SLOTS - 1 }];
+
+        expect(standingPrecheckReason({ precheck: { sources: [THREAD] }, precheckUnreadable: at })).toBe(UNREADABLE_THREAD_REASON);
+        expect(standingPrecheckReason({ precheck: { sources: [THREAD] }, precheckUnreadable: below })).toBeUndefined();
+        // A count of a source the routine no longer has says nothing.
+        expect(standingPrecheckReason({ precheck: { sources: [PAGE] }, precheckUnreadable: at })).toBeUndefined();
+        expect(standingPrecheckReason({ precheck: undefined, precheckUnreadable: at })).toBeUndefined();
+        expect(standingPrecheckReason({ precheck: { sources: [THREAD] } })).toBeUndefined();
     });
 });

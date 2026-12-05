@@ -53,7 +53,7 @@ import type { RunOutcome } from "./failure-streak";
 import { armEventTrigger, assertThreadWatchable, assertWatcherCapacity } from "./events";
 import { normalizeEventSource, sameEventSource, watchesSomethingElse } from "./event-sources";
 import { PRECHECK_MAX_SOURCES } from "./event-sources/types";
-import { invalidatedState, normalizePrecheck, samePrecheck, sourceKey } from "./precheck";
+import { invalidatedState, normalizePrecheck, prunedUnreadable, samePrecheck, sourceKey, standingPrecheckReason, UNREADABLE_THREAD_REASON } from "./precheck";
 import type { EventSourceConfig, PrecheckConfig, WebhookSignatureScheme } from "./validators";
 import { vEventSource, vPrecheck, vWebhookSignatureScheme } from "./validators";
 
@@ -819,6 +819,19 @@ export const updateTrigger = authMutation
             (patch.inputTemplate !== undefined && (patch.inputTemplate || undefined) !== (trigger.inputTemplate || undefined)) ||
             (precheck !== undefined && !samePrecheck(precheck, trigger.precheck));
 
+        // A routine that checks first and has not been checked yet has no state: the edit makes one, so a run that read it before is refused.
+        // The cursors of sources the routine no longer has go with it.
+        const nextKeys = precheck?.sources.map((source) => sourceKey(source));
+        const editedState =
+            routineChanged && args.precheck !== null && (trigger.precheck !== undefined || precheck !== undefined)
+                ? invalidatedState(trigger.precheckState, nextKeys)
+                : undefined;
+        // So do the counts of unreadable thread sources, and the reason they stood for: an edit that drops the source, or the check, ends it.
+        const editedUnreadable = nextKeys === undefined ? trigger.precheckUnreadable : prunedUnreadable(trigger.precheckUnreadable, nextKeys);
+        const standingAfter =
+            args.precheck === null ? undefined : standingPrecheckReason({ precheck: precheck ?? trigger.precheck, precheckUnreadable: editedUnreadable });
+        const reasonGone = trigger.lastError === UNREADABLE_THREAD_REASON && standingAfter === undefined && args.precheck !== undefined;
+
         // `patchRow` removes a field set to `undefined`, which a plain patch cannot do.
         await patchRow(context.db, "triggers", trigger, {
             ...withoutUndefined(patch),
@@ -839,11 +852,11 @@ export const updateTrigger = authMutation
             ...(args.filters !== undefined && { filters }),
             // `null` removes the option and the cursors with it; a new set of sources keeps the cursors of the ones that stay (keyed by source).
             ...(args.precheck !== undefined && precheckColumns(precheck)),
-            ...(args.precheck === null && { precheckState: undefined }),
-            // A routine that checks first and has not been checked yet has no state: the edit makes one, so a run that read it before is refused.
-            ...(routineChanged &&
-                args.precheck !== null &&
-                (trigger.precheck !== undefined || precheck !== undefined) && { precheckState: invalidatedState(trigger.precheckState) }),
+            ...(args.precheck === null && { precheckState: undefined, precheckUnreadable: undefined }),
+            ...(args.precheck !== undefined && args.precheck !== null && { precheckUnreadable: editedUnreadable }),
+            ...(editedState && { precheckState: editedState }),
+            // The reason a thread source was unreadable goes when the source does (or the check does); a different error is never touched.
+            ...(reasonGone && { lastError: undefined }),
             ...((args.botId !== undefined || args.botComputer !== undefined || cannotHaveFlags) && { botComputer: nextComputer === true ? true : undefined }),
             ...((args.botId !== undefined || args.quietWhenEmpty !== undefined || cannotHaveFlags) && {
                 quietWhenEmpty: nextQuiet === true ? true : undefined,
@@ -1171,7 +1184,9 @@ export const updateTriggerStats = internalMutation
         const advancesWindow = lastTriggeredAt !== undefined && lastTriggeredAt > (trigger.lastTriggeredAt ?? -Infinity);
 
         await patchRow(ctx.db, "triggers", trigger, {
-            lastError: error,
+            // A success clears the last failure, but not the standing reason a thread source of a check-first routine is unreadable
+            // (`recordPrecheckReadability`): the routine still runs without it, so every completed run, a manual one included, would wipe it.
+            lastError: error ?? standingPrecheckReason(trigger),
             triggerCount: (trigger.triggerCount ?? 0) + 1,
             updatedAt: ctx.now,
             ...withoutUndefined({ lastTriggeredAt: advancesWindow ? lastTriggeredAt : undefined, nextTriggerAt }),

@@ -70,5 +70,13 @@
   marker the count reads by index (`by_userId_checksFirst_enabled`); `precheckColumns` writes it with `precheck`, always together.
 - `updateTrigger` asks `assertThreadWatchable` only for thread sources the routine did not already check: the form sends the stored option
   back with every save, and a deleted or unshared thread must not fail an unrelated edit.
+- **The save-time thread check can only see the grant.** A mutation cannot reach the sharer's shard (`callOnShard` is for actions), so it cannot
+  see that a shared thread was locked, deleted or unshared since; the scheduled scan (`latestThreadReply`, on the owner's shard) is the authority.
+  The backstop is `recordPrecheckReadability`: a thread source unreadable for a reason the owner can fix (`isOwnerFixableCheckFailure`; an outage
+  neither counts nor clears) for `PRECHECK_UNREADABLE_SLOTS` slots in a row sets the trigger's `lastError` to a plain reason and sends ONE
+  notice per episode (routine name only, never thread text; dedupe on the episode's start). The count lives per source in the cursor
+  (`unreadable`, `unreadableSince`), is cleared by a readable look, and goes with the source or the check (`invalidatedState` prunes by key).
+  It never pauses the routine, and the routine still runs with the note. `updateTriggerStats` keeps the reason on a completed run
+  (`standingPrecheckReason`); the recording mutation and an edit clear it, and only when it is this reason.
 - Page reading and source normalisation are the event sources' own (`readPage`, `normalizePageTarget`, `normalizeThreadId`).
 - What was seen reaches the run only as `<event-data>` (`buildEventPayload`); the model's reason goes into the run log only.
