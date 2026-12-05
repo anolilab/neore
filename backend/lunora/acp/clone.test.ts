@@ -269,6 +269,46 @@ describe("cloneRepository", () => {
     });
 });
 
+describe("a clone that runs longer than the claim lease", () => {
+    const LEASE_PLUS = 31_000;
+
+    it("stays claimed when the lease check runs, so the computer's answer at the end of git is taken", async () => {
+        const { device, threadId } = await readySession();
+        const { callId } = (await clone(threadId)) as { callId: string };
+
+        await as(ownerId).mutation(devices.claimDeviceCall as never, { callId, deviceId: device.deviceId } as never);
+        await run(async (ctx) => await ctx.db.patch("deviceCalls", callId, { claimedAt: Date.now() - LEASE_PLUS }));
+        await run(async (ctx) => await ctx.runMutation(calls.checkAcpCall, { callId }));
+
+        const [open] = await cloneCalls();
+
+        expect(open).toMatchObject({ status: "claimed" });
+        await expect(cloneStatus(threadId, callId)).resolves.toEqual({ state: "running" });
+
+        const payload = JSON.stringify({ callId, deviceId: device.deviceId, kind: "result", status: "completed", v: 1 });
+        const completed = await as(ownerId).mutation(
+            devices.completeDeviceCall as never,
+            { callId, deviceId: device.deviceId, payload, signature: await signDevicePayload(device.secret, "result", payload) } as never,
+        );
+
+        expect(completed).toEqual({ accepted: true });
+        await expect(cloneStatus(threadId, callId)).resolves.toEqual({ state: "done" });
+    });
+
+    it("ends at its deadline when nobody answers", async () => {
+        const { device, threadId } = await readySession();
+        const { callId } = (await clone(threadId)) as { callId: string };
+
+        await as(ownerId).mutation(devices.claimDeviceCall as never, { callId, deviceId: device.deviceId } as never);
+        await run(async (ctx) => await ctx.db.patch("deviceCalls", callId, { claimedAt: Date.now() - LEASE_PLUS, deadline: Date.now() - 1 }));
+        await run(async (ctx) => await ctx.runMutation(calls.checkAcpCall, { callId }));
+
+        const [ended] = await cloneCalls();
+
+        expect(ended).toMatchObject({ status: "expired" });
+    });
+});
+
 describe("getHostClone", () => {
     it("reads running while the call is open and done once the computer completed it", async () => {
         const { device, threadId } = await readySession();
@@ -296,6 +336,13 @@ describe("getHostClone", () => {
 
         expect(git).toEqual({ reason: "Git could not clone that repository.", state: "failed" });
         expect(other).toEqual({ reason: "The computer could not clone that repository.", state: "failed" });
+    });
+
+    it("shows the phrase for a clone the app restarted in, which says the folder may be there", async () => {
+        await expect(failedWith("refused: the app restarted before the clone finished, so the folder may or may not be there")).resolves.toEqual({
+            reason: "The app restarted before the clone finished, so the folder may or may not be there.",
+            state: "failed",
+        });
     });
 
     it("reads a call nobody answered as failed with a generic phrase", async () => {

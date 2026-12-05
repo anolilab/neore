@@ -40,8 +40,13 @@ export const checkAcpCall = internalMutation
         // The lease lapsed: whoever claimed it never finished (the page or the desktop died in between). The call
         // goes back to the queue; `claimedAt` stays, which is what tells a claim that this is a second look and
         // not subject to the window. The deadline check below the next claim is the one that ends it for good.
+        // A clone is the exception: the computer answers when git ends, not within a second or two of the claim, and a
+        // call sent back to the queue meanwhile would refuse that answer. It stays claimed and ends at its deadline.
         if (call.status === "claimed" && call.claimedAt !== undefined && now - call.claimedAt >= ACP_CLAIM_LEASE_MS) {
-            await patchDeviceCall(ctx, call._id, { status: "pending" });
+            if (call.toolName !== "acp_clone") {
+                await patchDeviceCall(ctx, call._id, { status: "pending" });
+            }
+
             await ctx.scheduler.runAfter(Math.max(0, call.deadline - now) + CHECK_SLACK_MS, internal.acp.calls.checkAcpCall, { callId: call._id });
         }
 
