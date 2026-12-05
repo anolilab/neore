@@ -32,6 +32,7 @@ import { cliDeviceAuth } from "./auth/cli-device-auth";
 import { guestConversion } from "./auth/guest-conversion";
 import { impersonationCredentialGuard } from "./auth/impersonation-credential-guard";
 import { deletedOrganizationOf, queueOrganizationBillingCancel } from "./billing/gdpr";
+import { queueOrganizationShareErase, queueOrganizationSharePrune } from "./agent/org-share-jobs";
 import { queueOrganizationPolicyErase } from "./auth/organization-policy-erase";
 import { queueOrganizationRepoErase } from "./projects/gdpr";
 import { organizationOfMemberChange, queueSeatSync } from "./billing/seats";
@@ -757,8 +758,10 @@ export const buildAuth = (env: AuthEnv): ReturnType<typeof createAuth> => {
                     await queueOrganizationBillingCancel(deletedOrganizationId, true);
                     await queueOrganizationPolicyErase(deletedOrganizationId);
                     await queueOrganizationRepoErase(deletedOrganizationId);
+                    await queueOrganizationShareErase(deletedOrganizationId);
                 } else if (organizationId) {
                     await queueSeatSync(organizationId);
+                    await queueOrganizationSharePrune(organizationId);
                 }
             }),
         },

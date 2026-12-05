@@ -266,7 +266,11 @@ export const erasePinsNamingDocuments = async (ctx: MutationCtx, documents: Read
  * global table), so the owner's hard delete removes them. One batch of each per call, so no call grows with the thread: the caller
  * repeats it while `hasMore` (the thread's delete chain, `agent/threads.ts`, reschedules itself).
  */
-export const eraseThreadPinsAndRoutesBatch = async (ctx: MutationCtx, threadId: Id<"threads">): Promise<BatchResult> => {
+export const eraseThreadPinsAndRoutesBatch = async (
+    ctx: MutationCtx,
+    threadId: Id<"threads">,
+    { rows = ERASE_DRAIN_ROWS }: { rows?: number } = {},
+): Promise<BatchResult> => {
     const pins = await ctx.db
         .query("threadPins")
         .withIndex("by_thread", (q) => q.eq("threadId", threadId))
@@ -276,16 +280,22 @@ export const eraseThreadPinsAndRoutesBatch = async (ctx: MutationCtx, threadId: 
         await ctx.db.delete("threadPins", pin._id);
     }
 
+    // `rows` is the part of this call's global budget the caller has not already spent (the first page of a purge ends the chat's
+    // organization share first): none left means no global read at all, and the next call drains the rest.
+    if (rows <= 0) {
+        return { hasMore: true };
+    }
+
     // The routes and the owed restores are global statements, so they share the erasure drain's budget (`ERASE_DRAIN_ROWS`, one call's
     // reads and writes stay under the Worker's 50-statement limit). The owed restores take what the routes leave.
-    const { page } = await ctx.db.sharedPinRoutes.findMany({ consistency: "primary", limit: ERASE_DRAIN_ROWS, where: { threadId } });
+    const { page } = await ctx.db.sharedPinRoutes.findMany({ consistency: "primary", limit: rows, where: { threadId } });
 
     for (const route of page) {
         await ctx.db.delete("sharedPinRoutes", route._id);
     }
 
     // An owed restore names the thread, and so it goes with the thread: there is no route left for it to write.
-    const left = ERASE_DRAIN_ROWS - page.length;
+    const left = rows - page.length;
     let owedFull = false;
 
     if (left > 0) {
@@ -299,5 +309,5 @@ export const eraseThreadPinsAndRoutesBatch = async (ctx: MutationCtx, threadId: 
     }
 
     // A full routes page means the budget went to routes and more may remain; the owed restores are read only if the budget was not spent.
-    return { hasMore: pins.length >= BATCH || page.length === ERASE_DRAIN_ROWS || owedFull };
+    return { hasMore: pins.length >= BATCH || page.length === rows || owedFull };
 };

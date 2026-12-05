@@ -3969,7 +3969,6 @@ export const schema = defineSchema({
                 thread: r.one("threads", { field: "threadId" }),
             };
         }),
-
     /**
      * A guest link for one thread (`chat/guest-links.ts`): what a person without access can use to LEAVE a
      * message for the owner. It grants no read of the thread. Only the SHA-256 of the link token is stored
@@ -4219,6 +4218,11 @@ export const schema = defineSchema({
         multiChat: v.optional(v.boolean()),
         order: v.optional(v.number()),
         organizationId: v.optional(v.string()),
+        // The organization this chat is shared with, read-only (`agent/org-share.ts`). Set with its `threadShares` row; either
+        // one alone grants nothing. Written only by `chat/sharing.ts#setThreadOrgShare` and the revocation jobs.
+        orgSharedWith: v.optional(v.string()),
+        // The marker of the share that set `orgSharedWith`, fresh with every share write and kept in the row (`threadShares.shareId`): a queued clear removes the field only if it still carries the marker it was told to remove, so a share written meanwhile survives it.
+        orgShareId: v.optional(v.string()),
         parentThreadIds: v.optional(v.array(v.string())),
         // How much of a cloud run the owner leaves unasked (`chat/lib/thread-permission-mode.ts`). Unset = "auto", today's
         // behaviour. Never set on a host thread, whose approvals keep their own rules.
@@ -4292,6 +4296,8 @@ export const schema = defineSchema({
         // Home's "recent threads" and the Daily Brief's "threads touched since".
         .index("by_user_and_updatedAt", ["userId", "updatedAt"])
         .index("by_user_and_organization_and_updatedAt", ["userId", "organizationId", "updatedAt"])
+        // The chats that name an organization share (`agent/org-share-jobs.ts#sweepOrgSharedFields`): the sweep finds a field its row has left.
+        .index("by_user_and_orgSharedWith", ["userId", "orgSharedWith"])
         .searchIndex("title", { field: "title", filterFields: ["userId"] })
         .searchIndex("summary", { field: "summary", filterFields: ["userId"] })
         .triggers((t) => threadSearchTriggers(t))
@@ -4307,6 +4313,33 @@ export const schema = defineSchema({
                 relationships: r.many("threadRelationships", { field: "threadId" }),
             };
         }),
+
+    /**
+     * The record of a chat shared with its organization (`agent/org-share.ts`, which holds the state table): one IMMUTABLE row per
+     * share, inserted once and never updated; a re-share inserts a new row under a new `shareId`. This change only RECORDS shares and
+     * ends them: nothing reads through a row yet. Admission, the follow-up, will let organization members read a chat only when the
+     * thread's field carries the same `shareId` and the owner and the reader are still members. Erased with the chat, the
+     * organization and either account.
+     */
+    threadShares: defineTable({
+        organizationId: v.string(),
+        orgPermission: v.literal("read"),
+        orgSharedAt: v.number(),
+        /** The thread's owner: the shard the chat lives on, and what the follow-up's shard routing will key on. */
+        ownerId: v.string(),
+        /** Unique per share (`<ms>.<uuid>`, its time first); the thread's `orgShareId` carries the same value while the share holds. */
+        shareId: v.string(),
+        threadId: v.id("threads"),
+    })
+        // `.global()`: read across users, and by the shard gate in raw SQL.
+        .global()
+        // Not unique: an earlier share's row may linger beside the current one until it is deleted.
+        .index("by_thread", ["threadId"])
+        .index("by_share", ["shareId"], { unique: true })
+        .index("by_owner", ["ownerId"])
+        .index("by_organization", ["organizationId"])
+        // The shard gate's join: an owner's shares in an organization the caller belongs to.
+        .index("by_owner_and_organization", ["ownerId", "organizationId"]),
 
     // User-defined thread labels. Sharded with `threads` because deleting a tag
     // strips its id from the owner's threads in the same mutation.

@@ -293,6 +293,12 @@ export const PERIODIC_JOBS: ReadonlyArray<CronJob & PeriodicJob> = [
         ref: internal.auth.organization_policy_erase.sweepOrphanedOrganizationPolicies,
         schedule: { hourUTC: 4, kind: "daily", minuteUTC: 15 },
     },
+    // Organization shares of a chat whose organization is gone or whose owner left, for a removal the queue never delivered (`agent/org-share-jobs.ts`).
+    {
+        name: "sweepOrphanedOrganizationShares",
+        ref: internal.agent.org_share_jobs.sweepOrphanedOrganizationShares,
+        schedule: { hourUTC: 4, kind: "daily", minuteUTC: 20 },
+    },
     // Repository rows of a deleted organization's ownerless projects, for a removal the queue never delivered (`projects/gdpr.ts`).
     {
         name: "sweepOrphanedOrganizationRepositories",

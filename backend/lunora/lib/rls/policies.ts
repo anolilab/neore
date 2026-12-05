@@ -424,6 +424,17 @@ const RULES: Record<string, TableRules> = {
         },
         update: (scope, row) => ownsRow(scope, row) || threadLevelAtLeast(scope, row._id, "write"),
     },
+    // A chat shared with an organization (`agent/org-share.ts`): its owner, the organization's members and anyone admitted to
+    // the thread read it; only the owner writes, and the revocation jobs are internal. Which chat a member may OPEN is the
+    // procedure's decision (`resolveThreadReadAccess` checks membership again), never this row's.
+    threadShares: {
+        delete: (scope, row) => ownsRow(scope, row, "ownerId"),
+        insert: (scope, row) => ownsRow(scope, row, "ownerId"),
+        read: (scope, userId) => {
+            return { OR: [{ ownerId: userId }, { organizationId: { in: scope.organizations } }, { threadId: { in: scope.threads.full } }] };
+        },
+        update: (scope, row) => ownsRow(scope, row, "ownerId"),
+    },
     // ── Auth ──
     // The owner of a `user` row is its `_id` (the `userId` column is unused).
     // Names and e-mails of collaborators are read across users (share lists,

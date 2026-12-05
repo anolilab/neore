@@ -31884,6 +31884,85 @@
       },
       "shardMode": "shardBy:userId"
     },
+    "threadShares": {
+      "commitOrdered": false,
+      "fields": {
+        "orgPermission": {
+          "kind": "literal",
+          "nullable": false,
+          "optional": false,
+          "unique": false,
+          "literal": "\"read\""
+        },
+        "orgSharedAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "organizationId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "ownerId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "shareId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "threadId": {
+          "kind": "id",
+          "nullable": false,
+          "optional": false,
+          "unique": false,
+          "ref": "threads"
+        }
+      },
+      "indexes": {
+        "by_organization": {
+          "fields": [
+            "organizationId"
+          ],
+          "unique": false
+        },
+        "by_owner": {
+          "fields": [
+            "ownerId"
+          ],
+          "unique": false
+        },
+        "by_owner_and_organization": {
+          "fields": [
+            "ownerId",
+            "organizationId"
+          ],
+          "unique": false
+        },
+        "by_share": {
+          "fields": [
+            "shareId"
+          ],
+          "unique": true
+        },
+        "by_thread": {
+          "fields": [
+            "threadId"
+          ],
+          "unique": false
+        }
+      },
+      "memory": false,
+      "relations": {},
+      "shardMode": "global:d1"
+    },
     "threadTags": {
       "commitOrdered": false,
       "fields": {
@@ -32474,6 +32553,18 @@
           "optional": true,
           "unique": false
         },
+        "orgShareId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "orgSharedWith": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "organizationId": {
           "kind": "string",
           "nullable": false,
@@ -32857,6 +32948,13 @@
           "fields": [
             "userId",
             "order"
+          ],
+          "unique": false
+        },
+        "by_user_and_orgSharedWith": {
+          "fields": [
+            "userId",
+            "orgSharedWith"
           ],
           "unique": false
         },
