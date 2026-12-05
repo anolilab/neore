@@ -5,6 +5,8 @@ import { create } from "zustand";
 import { COMPOSER_INPUT } from "@/features/chat/split/focus-composer";
 import type { TaskFormValues } from "@/features/tasks/lib/task-board";
 
+import type { AccountIdentity } from "./account-identity";
+
 /** The composer whose row and host these are: a request belongs to the composer that issued it, so split panes never share one. */
 export const DraftTaskOwnerContext = createContext<string | undefined>(undefined);
 
@@ -15,6 +17,8 @@ export interface DraftTaskFocus {
 }
 
 export interface DraftTaskRequest {
+    /** Who pressed the chip. */
+    account: AccountIdentity;
     /** The composer's text when the chip was pressed. */
     draft: string;
     /** The composer (see {@link DraftTaskOwnerContext}) that issued the request. */
@@ -43,8 +47,8 @@ const composerInputNear = (element: HTMLElement | null): HTMLElement | null => {
 
 /** What one composer has going: the request being read and the form it opened. */
 export interface DraftTaskEntry {
-    /** The account epoch when the request was made: a form of an earlier account must not send its task. */
-    epoch?: number;
+    /** Who made the request (captured at `ask`): a form of an earlier account must not send its task. */
+    account?: AccountIdentity;
     /** Where focus returns on close: this composer's own, so another pane's click cannot move it. Dropped with the entry. */
     focus?: DraftTaskFocus;
     /** Why the prefill left something out, shown in the form beside the project field. */
@@ -112,6 +116,7 @@ export const useDraftTaskStore = create<DraftTaskStore>()((set, get) => {
             set({ token });
             put(request.owner, {
                 ...entry,
+                account: request.account,
                 focus: { button: request.trigger, input: composerInputNear(request.trigger) },
                 reading: true,
                 request: { ...request, token },
@@ -123,7 +128,7 @@ export const useDraftTaskStore = create<DraftTaskStore>()((set, get) => {
 
             if (entry?.prefillToken === token) {
                 put(owner, {
-                    ...(entry.epoch !== undefined && { epoch: entry.epoch }),
+                    ...(entry.account && { account: entry.account }),
                     ...(entry.focus && { focus: entry.focus }),
                     reading: entry.reading,
                     token: entry.token,
@@ -143,6 +148,7 @@ export const useDraftTaskStore = create<DraftTaskStore>()((set, get) => {
 
             if (entry?.token === token) {
                 put(owner, {
+                    ...(entry.account && { account: entry.account }),
                     ...(entry.focus && { focus: entry.focus }),
                     ...(note !== undefined && { note }),
                     prefill,

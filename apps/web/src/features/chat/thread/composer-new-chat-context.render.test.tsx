@@ -153,6 +153,9 @@ vi.mock("@/features/chat/core/context/chat-context", () => {
         },
     };
 });
+vi.mock("@/lib/auth/current-user", () => {
+    return { currentUserId: () => state.userId };
+});
 vi.mock("@/features/auth/hooks/use-auth-session", () => {
     return {
         useAuthSession: () => {
@@ -1258,5 +1261,83 @@ describe("new chat context row", () => {
         expect(screen.queryByRole("menu")).toBeNull();
         expect(state.lastQuery?.enabled).toBe(false);
         expect(JSON.stringify(state.lastQuery?.queryKey)).not.toBe(before);
+    });
+
+    it("drops a host start's outcome when the user changed after the row unmounted, without the switch action", async () => {
+        let finish: (value: { started: boolean; threadId: string }) => void = () => {};
+
+        state.start.mockReturnValue(
+            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` is not in this project's TypeScript lib
+            new Promise((resolve) => {
+                finish = resolve;
+            }),
+        );
+
+        const view = render(<ComposerContext busy={false} textMode />);
+
+        await openMenu();
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
+        view.unmount();
+
+        // The session user changes while nothing of the row is mounted, and the epoch never moves.
+        state.userId = "someone-else";
+        await act(async () => {
+            finish({ started: true, threadId: "t9" });
+        });
+
+        expect(state.navigate).not.toHaveBeenCalled();
+        expect(state.toastError).not.toHaveBeenCalled();
+        expect(peekWorkerDraft("t9")).toBeUndefined();
+    });
+
+    it("releases the start lock for a new account when the user changes, and the old start cannot clear the new lock", async () => {
+        let finishOld: (value: { started: boolean; threadId: string }) => void = () => {};
+        let finishNew: (value: { started: boolean; threadId: string }) => void = () => {};
+
+        state.start
+            .mockReturnValueOnce(
+                // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` is not in this project's TypeScript lib
+                new Promise((resolve) => {
+                    finishOld = resolve;
+                }),
+            )
+            .mockReturnValueOnce(
+                // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` is not in this project's TypeScript lib
+                new Promise((resolve) => {
+                    finishNew = resolve;
+                }),
+            );
+
+        const view = render(<ComposerContext busy={false} textMode />);
+
+        await openMenu();
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
+
+        const trigger = () => screen.getByRole("button", { name: "Where it runs: Cloud" }) as HTMLButtonElement;
+
+        expect(trigger().disabled).toBe(true);
+
+        // Another user signs in (no switch action): the lock of the first account does not hold the second.
+        state.userId = "someone-else";
+        view.rerender(<ComposerContext busy={false} textMode />);
+        expect(trigger().disabled).toBe(false);
+
+        await openMenu();
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
+        expect(state.start).toHaveBeenCalledTimes(2);
+
+        // The first account's start settles: it must not release the new account's lock, and opens nothing.
+        await act(async () => {
+            finishOld({ started: true, threadId: "old" });
+        });
+        expect(trigger().disabled).toBe(true);
+        expect(state.navigate).not.toHaveBeenCalled();
+
+        await act(async () => {
+            finishNew({ started: true, threadId: "new" });
+        });
+        expect(trigger().disabled).toBe(false);
+        expect(state.navigate).toHaveBeenCalledTimes(1);
+        expect(state.navigate).toHaveBeenCalledWith({ params: { threadId: "new" }, to: "/chat/$threadId" });
     });
 });

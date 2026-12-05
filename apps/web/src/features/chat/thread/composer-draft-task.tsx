@@ -11,6 +11,7 @@ import type { TaskFormValues } from "@/features/tasks/lib/task-board";
 import { TITLE_MAX } from "@/features/tasks/lib/task-board";
 import { useCRPC } from "@/lib/lunora/crpc";
 
+import { currentAccount, sameAccount } from "./account-identity";
 import { draftTaskReturnFocusFor, useDraftTaskStore } from "./draft-task-store";
 
 const DraftTaskDialog = lazy(() => import("@/features/tasks/components/draft-task-dialog"));
@@ -151,7 +152,7 @@ const DraftTaskHost: FC<{ owner: string }> = ({ owner }) => {
     return (
         <Suspense fallback={null}>
             <DraftTaskDialog
-                accountUnchanged={() => useDraftTaskStore.getState().epoch === entry?.epoch}
+                accountUnchanged={() => sameAccount(entry?.account, currentAccount())}
                 finalFocus={returnFocus}
                 notice={entry?.note}
                 onClose={() => useDraftTaskStore.getState().close(owner, entry?.prefillToken ?? 0)}

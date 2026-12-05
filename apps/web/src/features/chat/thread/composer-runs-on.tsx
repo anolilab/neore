@@ -15,7 +15,7 @@ import { onlineManager, useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { ChevronDownIcon, CloudIcon, MonitorIcon } from "lucide-react";
 import type { FC } from "react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import { create } from "zustand";
 
@@ -25,6 +25,8 @@ import { saveWorkerDraft } from "@/features/chat/split/composer-drafts";
 import { isDeviceOnline } from "@/features/devices/lib/device-relay";
 import { useCRPC } from "@/lib/lunora/crpc";
 
+import type { AccountIdentity } from "./account-identity";
+import { currentAccount, sameAccount } from "./account-identity";
 import { CONTEXT_CHIP_CLASS } from "./composer-context-chip";
 import { useDraftTaskStore } from "./draft-task-store";
 
@@ -40,13 +42,13 @@ interface StartInput {
 const CLOCK_REFRESH_MS = 15_000;
 
 /**
- * The account epoch a host start is in flight for, if any. Kept outside the component: each pick mints its own client id, so a row
+ * The account a host start is in flight for, if any. Kept outside the component: each pick mints its own client id, so a row
  * that unmounts and mounts again mid-start (the temporary toggle, a send in flight) must still see the start and not make a second
  * thread. Tied to the account: after a switch the earlier account's start no longer holds it, and its settling cannot release a
  * newer account's lock.
  */
-const useHostStartStore = create<{ epoch: number | undefined }>()(() => {
-    return { epoch: undefined };
+const useHostStartStore = create<{ account: AccountIdentity | undefined }>()(() => {
+    return { account: undefined };
 });
 
 /**
@@ -80,23 +82,23 @@ const startHost = async (
     navigate: ReturnType<typeof useNavigate>,
     refusal: string,
     copied: string | undefined,
-    account: { current: () => string; picked: string },
 ): Promise<void> => {
-    // The account that started it: after a switch (`reset`, from the root) the start finishes on the server, but its outcome is no
-    // business of the account now signed in, so it opens nothing and says nothing.
-    const { epoch } = useDraftTaskStore.getState();
+    // The account that started it, captured now: after a switch, or any change of the signed-in user, the start finishes on the server,
+    // but its outcome is no business of the account now signed in, so it opens nothing and says nothing. The lock belongs to that
+    // account: another account is not held by it, and releasing clears only the lock this start took.
+    const account = currentAccount();
 
-    if (useHostStartStore.getState().epoch === epoch) {
+    if (sameAccount(useHostStartStore.getState().account, account)) {
         return;
     }
 
-    useHostStartStore.setState({ epoch });
-    const sameAccount = () => useDraftTaskStore.getState().epoch === epoch && account.current() === account.picked;
+    useHostStartStore.setState({ account });
+    const stillSame = () => sameAccount(account, currentAccount());
 
     try {
         const result = await mutateAsync(input);
 
-        if (!sameAccount()) {
+        if (!stillSame()) {
             return;
         }
 
@@ -107,13 +109,13 @@ const startHost = async (
             await openHostChat(result.threadId, navigate, copied);
         }
     } catch (error) {
-        if (sameAccount()) {
+        if (stillSame()) {
             toast.error((error as Error).message);
         }
     } finally {
         // Only this account's own lock: a newer account's start holds its own.
-        if (useHostStartStore.getState().epoch === epoch) {
-            useHostStartStore.setState({ epoch: undefined });
+        if (useHostStartStore.getState().account === account) {
+            useHostStartStore.setState({ account: undefined });
         }
     }
 };
@@ -140,14 +142,6 @@ const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> 
     // another tab, an expired session and a new sign-in): the epoch counts the switches, the user id catches the rest.
     const userId = useAuthSession().data?.user?.id ?? "";
     const accountEpoch = `${epoch}:${userId}`;
-    // The user as of now, read when a start settles: a different one is another account's outcome.
-    const userRef = useRef(userId);
-
-    const userNow = () => userRef.current;
-
-    useEffect(() => {
-        userRef.current = userId;
-    }, [userId]);
     const [openEpoch, setOpenEpoch] = useState<string | undefined>(undefined);
     const open = openEpoch === accountEpoch;
     const listDevices = crpc.devices.functions.listDevices.queryOptions({}, { live: false });
@@ -175,7 +169,8 @@ const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> 
     // Online only, and never held: a mutation that pauses (the connection drops after the click, or the shard is not yet connected)
     // would run on the reconnect, perhaps after an account switch, and spend the new account's start slots.
     const start = useMutation(crpc.acp.remote.startHostSession.mutationOptions({ networkMode: "always", retry: 0 }, { onlineOnly: true }));
-    const starting = useHostStartStore((state) => state.epoch) === epoch;
+    const lock = useHostStartStore((state) => state.account);
+    const starting = lock !== undefined && lock.epoch === epoch && lock.userId === userId;
 
     // Only a list THIS opening read is offered (its key is its own): until it arrives, or while a failed read is tried again, the menu
     // is loading and offers nothing to start. Cloud stays. A background poll of a list already read does not blank the menu.
@@ -292,7 +287,6 @@ const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> 
                                                     navigate,
                                                     t`The agent could not be started on that computer.`,
                                                     typed.trim() === "" ? undefined : typed,
-                                                    { current: userNow, picked: userId },
                                                 );
                                             }}
                                         >

@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { useDraftTaskStore } from "./draft-task-store";
 
 const ask = (owner: string, draft = owner) => {
-    useDraftTaskStore.getState().ask({ draft, owner, projectId: undefined, trigger: null, userId: "me" });
+    useDraftTaskStore.getState().ask({ draft, account: { epoch: 0, userId: "me" }, owner, projectId: undefined, trigger: null, userId: "me" });
 
     return useDraftTaskStore.getState().entries[owner]?.token ?? 0;
 };

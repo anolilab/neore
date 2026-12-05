@@ -8,6 +8,7 @@ import { use } from "react";
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 
+import { currentAccount } from "./account-identity";
 import { CONTEXT_CHIP_CLASS } from "./composer-context-chip";
 import { DraftTaskOwnerContext, useDraftTaskStore } from "./draft-task-store";
 
@@ -33,7 +34,7 @@ const ComposerAddToTask: FC<{ projectId: string | undefined; ready: boolean }> =
             onClick={(event) => {
                 if (userId !== undefined && owner !== undefined) {
                     // Read now, not by subscription: the row does not re-render on every key.
-                    ask({ draft: useChatUIStore.getState().composerText, owner, projectId, trigger: event.currentTarget, userId });
+                    ask({ account: currentAccount(), draft: useChatUIStore.getState().composerText, owner, projectId, trigger: event.currentTarget, userId });
                 }
             }}
             type="button"

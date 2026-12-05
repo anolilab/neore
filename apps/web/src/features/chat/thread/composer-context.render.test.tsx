@@ -81,6 +81,10 @@ vi.mock("@/features/auth/hooks/use-user-settings", () => {
     };
 });
 
+vi.mock("@/lib/auth/current-user", () => {
+    return { currentUserId: () => "me" };
+});
+
 vi.mock("./composer-draft-task", () => {
     return { default: () => null };
 });
