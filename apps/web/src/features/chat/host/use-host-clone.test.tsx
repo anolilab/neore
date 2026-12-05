@@ -313,6 +313,32 @@ describe("use host clone", () => {
         expect(mountClone("thread-1", "session-1").result.current.state).toEqual({ kind: "idle" });
     });
 
+    it("shows how a clone ended when the person left while it ran and comes back after, with the same query cache", async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        backend.statuses = [{ state: "running" }, { state: "done" }];
+
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const shared = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+
+        try {
+            const { result, unmount } = renderHook(() => useHostClone("thread-1", "session-1"), { wrapper: shared });
+
+            act(() => result.current.start("https://github.com/a/b"));
+            await waitFor(() => expect(result.current.state.kind).toBe("running"));
+            unmount();
+
+            const { result: back } = renderHook(() => useHostClone("thread-1", "session-1"), { wrapper: shared });
+
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(CLONE_POLL_MS * 2);
+            });
+
+            await waitFor(() => expect(back.current.state).toEqual({ directory: "neore", kind: "done" }));
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it("does not show a remembered clone for another session or chat, or one that is old", async () => {
         backend.statuses = [{ state: "done" }];
 
