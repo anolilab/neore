@@ -67,36 +67,35 @@ export const sharedFixtures = ({
     organization?: typeof ORGANIZATION_SHARED;
     refused?: boolean;
 } = {}): LunoraFixture[] => {
-    const reads = { invited: 0, organization: 0 };
+    // Set when the chat's access check is refused: from then on the lists are held. Reads before that (a list of an earlier story still
+    // mounted, a second observer) answer as usual, so which read is "the first" never decides anything.
+    const state = { isRefused: false };
 
     onStoryReset(() => {
-        reads.invited = 0;
-        reads.organization = 0;
+        state.isRefused = false;
     });
 
-    // A read that never answers: the list on screen stays the one that was read first.
+    // A read that never answers: the list on screen stays the one that was read before the refusal.
     const held = async <Result>(): Promise<Result> => await new Promise<Result>(() => {});
+    // A held read is not in flight for `lunoraIdle`: it never answers, and the idle wait must not wait on it.
+    const holdsAfterRefusal = (): boolean => state.isRefused;
+    const refusal = lunoraError(api.chat.sharing.getThreadAccess, "FORBIDDEN", "Access denied", 403);
 
     return [
+        { ...lunora(api.chat.sharing.listThreadsSharedWithMe, async () => (state.isRefused ? await held() : page(invited))), pending: holdsAfterRefusal },
         {
-            ...lunora(api.chat.sharing.listThreadsSharedWithMe, async () => {
-                reads.invited += 1;
-
-                return refused && reads.invited > 1 ? await held() : page(invited);
-            }),
-            // A held read is not in flight for `lunoraIdle`: it never answers, and the idle wait must not wait on it.
-            pending: () => refused && reads.invited >= 1,
-        },
-        {
-            ...lunora(api.chat.sharing.listOrganizationSharedThreads, async () => {
-                reads.organization += 1;
-
-                return refused && reads.organization > 1 ? await held() : page(organization);
-            }),
-            pending: () => refused && reads.organization >= 1,
+            ...lunora(api.chat.sharing.listOrganizationSharedThreads, async () => (state.isRefused ? await held() : page(organization))),
+            pending: holdsAfterRefusal,
         },
         refused
-            ? lunoraError(api.chat.sharing.getThreadAccess, "FORBIDDEN", "Access denied", 403)
+            ? {
+                  ...refusal,
+                  answer: async (args: unknown) => {
+                      state.isRefused = true;
+
+                      return await refusal.answer(args);
+                  },
+              }
             : lunora(api.chat.sharing.getThreadAccess, { isOwner: false, isPublic: false, permission: "read", users: [] }),
     ];
 };
