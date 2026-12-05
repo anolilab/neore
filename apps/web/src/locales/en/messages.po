@@ -263,7 +263,7 @@ msgid "{0, plural, one {# active day} other {# active days}}"
 msgstr "{0, plural, one {# active day} other {# active days}}"
 
 #. placeholder {0}: node.children.length
-#: src/features/chat/thread-list/thread-node.tsx:998
+#: src/features/chat/thread-list/thread-node.tsx:1001
 msgid "{0, plural, one {# branch} other {# branches}}"
 msgstr "{0, plural, one {# branch} other {# branches}}"
 
@@ -333,7 +333,7 @@ msgid "{0, plural, one {# line} other {# lines}}"
 msgstr "{0, plural, one {# line} other {# lines}}"
 
 #. placeholder {0}: node.relevantMessages?.length ?? 0
-#: src/features/chat/thread-list/thread-node.tsx:1042
+#: src/features/chat/thread-list/thread-node.tsx:1045
 msgid "{0, plural, one {# match} other {# matches}}"
 msgstr "{0, plural, one {# match} other {# matches}}"
 
@@ -896,7 +896,7 @@ msgstr "{0}% of spend"
 msgid "{0}+ text models, {1}+ image models, and {2}+ video models — from Claude and GPT-5 to Flux and Veo — all included in one plan. Switch between any of them mid-conversation."
 msgstr "{0}+ text models, {1}+ image models, and {2}+ video models — from Claude and GPT-5 to Flux and Veo — all included in one plan. Switch between any of them mid-conversation."
 
-#: src/features/chat/thread-list/thread-node.tsx:299
+#: src/features/chat/thread-list/thread-node.tsx:300
 msgid "{action}: {displayTitle}"
 msgstr "{action}: {displayTitle}"
 
@@ -1035,7 +1035,7 @@ msgstr "{date}: no replies"
 msgid "{days} days"
 msgstr "{days} days"
 
-#: src/features/chat/thread-list/thread-node.tsx:387
+#: src/features/chat/thread-list/thread-node.tsx:390
 msgid "{days}d"
 msgstr "{days}d"
 
@@ -1224,11 +1224,11 @@ msgstr "{hostLabel} will merge this {requestNoun} with “{0}” once its rules 
 msgid "{hours} hours"
 msgstr "{hours} hours"
 
-#: src/features/chat/thread-list/thread-node.tsx:392
+#: src/features/chat/thread-list/thread-node.tsx:395
 msgid "{hours}h"
 msgstr "{hours}h"
 
-#: src/features/chat/thread-list/thread-node.tsx:422
+#: src/features/chat/thread-list/thread-node.tsx:425
 msgid "{hours}h {minutes}m"
 msgstr "{hours}h {minutes}m"
 
@@ -1341,8 +1341,8 @@ msgstr "{mins}m"
 msgid "{mins}m {secs}s"
 msgstr "{mins}m {secs}s"
 
-#: src/features/chat/thread-list/thread-node.tsx:397
-#: src/features/chat/thread-list/thread-node.tsx:425
+#: src/features/chat/thread-list/thread-node.tsx:400
+#: src/features/chat/thread-list/thread-node.tsx:428
 msgid "{minutes}m"
 msgstr "{minutes}m"
 
@@ -2313,7 +2313,7 @@ msgstr "A rule file's name may not start with \"id:\". Rename \"{name}\"."
 msgid "A run never writes into a chat that is locked or shared by link. It starts a new chat instead, and the task says why."
 msgstr "A run never writes into a chat that is locked or shared by link. It starts a new chat instead, and the task says why."
 
-#: src/features/tasks/components/task-form-dialog.tsx:495
+#: src/features/tasks/components/task-form-dialog.tsx:508
 msgid "A run's thread is filed in this project. Moving the task to another project starts a new thread."
 msgstr "A run's thread is filed in this project. Moving the task to another project starts a new thread."
 
@@ -2971,7 +2971,7 @@ msgstr "Add to review"
 msgid "Add to starred"
 msgstr "Add to starred"
 
-#: src/features/chat/thread/composer-add-to-task.tsx:48
+#: src/features/chat/thread/composer-add-to-task.tsx:46
 msgid "Add to task"
 msgstr "Add to task"
 
@@ -3329,7 +3329,7 @@ msgstr "After outside content"
 #: src/features/evals/components/dataset-panel.tsx:102
 #: src/features/layout/lib/dashboard-page-names.ts:14
 #: src/features/settings/lib/settings-navigation.ts:111
-#: src/features/tasks/components/task-form-dialog.tsx:377
+#: src/features/tasks/components/task-form-dialog.tsx:390
 msgid "Agent"
 msgstr "Agent"
 
@@ -4373,7 +4373,7 @@ msgstr "Applying..."
 msgid "approval"
 msgstr "approval"
 
-#: src/features/chat/thread-list/thread-node.tsx:964
+#: src/features/chat/thread-list/thread-node.tsx:967
 msgid "Approval"
 msgstr "Approval"
 
@@ -4529,7 +4529,7 @@ msgstr "Archive this chat?"
 #: ../../packages/chat-ui/src/threads/thread-item.tsx:98
 #: src/components/command-palette.tsx:722
 #: src/components/command-palette.tsx:1032
-#: src/features/chat/thread-list/thread-node.tsx:145
+#: src/features/chat/thread-list/thread-node.tsx:146
 msgid "Archive thread"
 msgstr "Archive thread"
 
@@ -4590,7 +4590,7 @@ msgid "Are you sure you want to delete this item? This action cannot be undone."
 msgstr "Are you sure you want to delete this item? This action cannot be undone."
 
 #: src/components/command-palette.tsx:915
-#: src/features/chat/thread-list/thread-node.tsx:1205
+#: src/features/chat/thread-list/thread-node.tsx:1208
 #: src/features/chat/thread/thread-shortcuts-listener.tsx:82
 msgid "Are you sure you want to delete this thread? This action cannot be undone and will permanently remove all messages in this conversation."
 msgstr "Are you sure you want to delete this thread? This action cannot be undone and will permanently remove all messages in this conversation."
@@ -4770,7 +4770,7 @@ msgid "Aspect Ratio"
 msgstr "Aspect Ratio"
 
 #: src/features/tasks/components/task-detail-dialog.tsx:223
-#: src/features/tasks/components/task-form-dialog.tsx:295
+#: src/features/tasks/components/task-form-dialog.tsx:302
 msgid "Assigned to"
 msgstr "Assigned to"
 
@@ -4943,7 +4943,7 @@ msgstr "auto"
 
 #: src/features/chat/sidebar/thread-context.tsx:63
 #: src/features/chat/sidebar/thread-context.tsx:111
-#: src/features/chat/thread-list/thread-node.tsx:784
+#: src/features/chat/thread-list/thread-node.tsx:787
 #: src/features/chat/thread/composer-image-settings.tsx:28
 #: src/features/chat/thread/composer-image-settings.tsx:52
 #: src/features/chat/thread/composer-image-settings.tsx:206
@@ -5750,7 +5750,7 @@ msgstr "Brainstorming"
 #: ../../packages/chat-ui/src/chat/message-item.tsx:203
 #: src/features/chat/core/hooks/use-thread-manager.ts:148
 #: src/features/chat/core/hooks/use-thread-manager.ts:161
-#: src/features/tasks/components/task-form-dialog.tsx:359
+#: src/features/tasks/components/task-form-dialog.tsx:372
 #: src/features/workflow/types/index.ts:425
 #: src/features/workflow/types/index.ts:429
 msgid "Branch"
@@ -6319,7 +6319,7 @@ msgstr "Canada"
 #: src/features/tasks/components/draft-task-dialog.tsx:74
 #: src/features/tasks/components/goal-form-dialog.tsx:164
 #: src/features/tasks/components/task-card.tsx:106
-#: src/features/tasks/components/task-form-dialog.tsx:667
+#: src/features/tasks/components/task-form-dialog.tsx:675
 #: src/features/vault/components/site-logins.tsx:647
 #: src/features/workflow/components/nodes/mask-editor.tsx:286
 #: src/features/workflow/components/nodes/video-trim-dialog.tsx:236
@@ -6579,7 +6579,7 @@ msgid "Change it in settings"
 msgstr "Change it in settings"
 
 #: src/features/chat/lock/thread-lock-dialog.tsx:150
-#: src/features/chat/thread-list/thread-node.tsx:667
+#: src/features/chat/thread-list/thread-node.tsx:670
 msgid "Change passcode"
 msgstr "Change passcode"
 
@@ -6695,7 +6695,7 @@ msgstr "chat"
 #: src/features/chat/split/pane-tab-strip.tsx:234
 #: src/features/chat/split/pane-tab-strip.tsx:269
 #: src/features/chat/split/split-layout-store.ts:165
-#: src/features/chat/split/tab-info.tsx:65
+#: src/features/chat/split/tab-info.tsx:66
 #: src/features/chat/thread/composer-search-mode.tsx:49
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx:66
 #: src/features/layout/components/sidebar-shortcut.tsx:81
@@ -6751,12 +6751,12 @@ msgstr "Chat import failed"
 msgid "Chat import finished"
 msgstr "Chat import finished"
 
-#: src/features/chat/thread-list/thread-node.tsx:648
-#: src/features/chat/thread-list/thread-node.tsx:650
+#: src/features/chat/thread-list/thread-node.tsx:651
+#: src/features/chat/thread-list/thread-node.tsx:653
 msgid "Chat lock"
 msgstr "Chat lock"
 
-#: src/features/chat/thread-list/thread-node.tsx:648
+#: src/features/chat/thread-list/thread-node.tsx:651
 msgid "Chat lock: locked"
 msgstr "Chat lock: locked"
 
@@ -7276,7 +7276,7 @@ msgid "Clear mask"
 msgstr "Clear mask"
 
 #: src/features/skills/components/skill-form-dialog.tsx:373
-#: src/features/tasks/components/task-form-dialog.tsx:436
+#: src/features/tasks/components/task-form-dialog.tsx:449
 msgid "Clear model"
 msgstr "Clear model"
 
@@ -7505,11 +7505,6 @@ msgstr "Closed"
 msgid "Closed — the conversation moved on. Ask again in the chat."
 msgstr "Closed — the conversation moved on. Ask again in the chat."
 
-#: src/features/chat/thread/composer-runs-on.tsx:204
-#: src/features/chat/thread/composer-runs-on.tsx:214
-msgid "Cloud"
-msgstr "Cloud"
-
 #: src/features/chat/split/split-layout-store.ts:174
 msgid "Closed the tab \"{title}\" to make room."
 msgstr "Closed the tab \"{title}\" to make room."
@@ -7517,6 +7512,11 @@ msgstr "Closed the tab \"{title}\" to make room."
 #: src/features/chat/split/split-layout-store.ts:133
 #~ msgid "Closed the tab \"{title}\" to make room. Open it again from the sidebar."
 #~ msgstr "Closed the tab \"{title}\" to make room. Open it again from the sidebar."
+
+#: src/features/chat/thread/composer-runs-on.tsx:206
+#: src/features/chat/thread/composer-runs-on.tsx:216
+msgid "Cloud"
+msgstr "Cloud"
 
 #: src/features/settings/components/chat/mcp/popular-servers.ts:107
 msgid "Cloud hosting for web apps, APIs, and databases"
@@ -7724,7 +7724,7 @@ msgstr "Collapse {groupLabel} operations"
 msgid "Collapse {title}"
 msgstr "Collapse {title}"
 
-#: src/features/chat/thread-list/thread-node.tsx:1000
+#: src/features/chat/thread-list/thread-node.tsx:1003
 msgid "Collapse branches"
 msgstr "Collapse branches"
 
@@ -8943,8 +8943,8 @@ msgstr "Convert to attachment for better readability?"
 msgid "Convert to Full Account"
 msgstr "Convert to Full Account"
 
-#: src/features/chat/thread-list/thread-node.tsx:691
-#: src/features/chat/thread-list/thread-node.tsx:696
+#: src/features/chat/thread-list/thread-node.tsx:694
+#: src/features/chat/thread-list/thread-node.tsx:699
 msgid "Convert to permanent"
 msgstr "Convert to permanent"
 
@@ -8956,8 +8956,8 @@ msgstr "Convert to save your data"
 msgid "Convert to TypeScript"
 msgstr "Convert to TypeScript"
 
-#: src/features/chat/thread-list/thread-node.tsx:691
-#: src/features/chat/thread-list/thread-node.tsx:696
+#: src/features/chat/thread-list/thread-node.tsx:694
+#: src/features/chat/thread-list/thread-node.tsx:699
 msgid "Converting..."
 msgstr "Converting..."
 
@@ -9432,7 +9432,7 @@ msgid "Could not load image"
 msgstr "Could not load image"
 
 #: src/features/projects/components/project-repo-picker.tsx:196
-#: src/features/tasks/components/task-form-dialog.tsx:483
+#: src/features/tasks/components/task-form-dialog.tsx:496
 msgid "Could not load more projects."
 msgstr "Could not load more projects."
 
@@ -9502,8 +9502,8 @@ msgstr "Could not load where this memory came from."
 msgid "Could not load your activity."
 msgstr "Could not load your activity."
 
-#: src/features/chat/thread/composer-runs-on.tsx:182
-#: src/features/chat/thread/composer-runs-on.tsx:218
+#: src/features/chat/thread/composer-runs-on.tsx:184
+#: src/features/chat/thread/composer-runs-on.tsx:220
 msgid "Could not load your computers."
 msgstr "Could not load your computers."
 
@@ -9758,7 +9758,7 @@ msgstr "Could not start the test drive."
 msgid "Could not stop the conversation"
 msgstr "Could not stop the conversation"
 
-#: src/features/chat/thread-list/thread-node.tsx:748
+#: src/features/chat/thread-list/thread-node.tsx:751
 #: src/features/chat/thread/rate-limit-pause-notice.tsx:196
 msgid "Could not stop the reply. Please try again."
 msgstr "Could not stop the reply. Please try again."
@@ -9950,8 +9950,8 @@ msgid "Create bot"
 msgstr "Create bot"
 
 #: src/components/command-palette.tsx:706
-#: src/features/chat/thread-list/thread-node.tsx:597
-#: src/features/chat/thread-list/thread-node.tsx:602
+#: src/features/chat/thread-list/thread-node.tsx:600
+#: src/features/chat/thread-list/thread-node.tsx:605
 msgid "Create branch"
 msgstr "Create branch"
 
@@ -10045,7 +10045,7 @@ msgstr "Create skill"
 msgid "Create Skill"
 msgstr "Create Skill"
 
-#: src/features/tasks/components/task-form-dialog.tsx:670
+#: src/features/tasks/components/task-form-dialog.tsx:678
 msgid "Create task"
 msgstr "Create task"
 
@@ -10114,8 +10114,8 @@ msgstr "Creates a single-use link, valid for 7 days. Whoever opens it signed in 
 msgid "Creating bot…"
 msgstr "Creating bot…"
 
-#: src/features/chat/thread-list/thread-node.tsx:597
-#: src/features/chat/thread-list/thread-node.tsx:602
+#: src/features/chat/thread-list/thread-node.tsx:600
+#: src/features/chat/thread-list/thread-node.tsx:605
 msgid "Creating branch..."
 msgstr "Creating branch..."
 
@@ -10223,7 +10223,7 @@ msgstr "Croatian (Croatia)"
 msgid "Cron Expression"
 msgstr "Cron Expression"
 
-#: src/features/tasks/components/task-form-dialog.tsx:597
+#: src/features/tasks/components/task-form-dialog.tsx:605
 msgid "Cron expression (UTC)"
 msgstr "Cron expression (UTC)"
 
@@ -10752,8 +10752,8 @@ msgstr "default"
 msgid "Default"
 msgstr "Default"
 
-#: src/features/tasks/components/task-form-dialog.tsx:380
-#: src/features/tasks/components/task-form-dialog.tsx:392
+#: src/features/tasks/components/task-form-dialog.tsx:393
+#: src/features/tasks/components/task-form-dialog.tsx:405
 msgid "Default agent"
 msgstr "Default agent"
 
@@ -10767,7 +10767,7 @@ msgid "Default AI Settings"
 msgstr "Default AI Settings"
 
 #: src/features/projects/components/project-repositories.tsx:397
-#: src/features/tasks/components/task-form-dialog.tsx:364
+#: src/features/tasks/components/task-form-dialog.tsx:377
 msgid "Default branch"
 msgstr "Default branch"
 
@@ -11196,13 +11196,13 @@ msgstr "Delete this procedure?"
 #: ../../packages/chat-ui/src/threads/thread-item.tsx:118
 #: src/components/command-palette.tsx:728
 #: src/components/command-palette.tsx:1057
-#: src/features/chat/thread-list/thread-node.tsx:703
-#: src/features/chat/thread-list/thread-node.tsx:709
+#: src/features/chat/thread-list/thread-node.tsx:706
+#: src/features/chat/thread-list/thread-node.tsx:712
 #: src/features/pages/components/page-comments-panel.tsx:190
 msgid "Delete thread"
 msgstr "Delete thread"
 
-#: src/features/chat/thread-list/thread-node.tsx:1219
+#: src/features/chat/thread-list/thread-node.tsx:1222
 msgid "Delete Thread"
 msgstr "Delete Thread"
 
@@ -11243,8 +11243,8 @@ msgstr "Deletes 3 files in /drafts"
 #: ../../packages/ui/src/components/data-grid/data-grid-cell-file.tsx:77
 #: src/components/delete-confirmation-dialog.tsx:68
 #: src/features/admin/components/admin-cleanup-dashboard.tsx:299
-#: src/features/chat/thread-list/thread-node.tsx:703
-#: src/features/chat/thread-list/thread-node.tsx:709
+#: src/features/chat/thread-list/thread-node.tsx:706
+#: src/features/chat/thread-list/thread-node.tsx:712
 msgid "Deleting..."
 msgstr "Deleting..."
 
@@ -11338,7 +11338,7 @@ msgstr "Denying…"
 msgid "Depart:"
 msgstr "Depart:"
 
-#: src/features/tasks/components/task-form-dialog.tsx:532
+#: src/features/tasks/components/task-form-dialog.tsx:540
 msgid "Depends on"
 msgstr "Depends on"
 
@@ -12117,8 +12117,8 @@ msgstr "Download Text"
 msgid "Download the Neore desktop app for macOS, Windows and Linux."
 msgstr "Download the Neore desktop app for macOS, Windows and Linux."
 
-#: src/features/chat/thread-list/thread-node.tsx:679
-#: src/features/chat/thread-list/thread-node.tsx:681
+#: src/features/chat/thread-list/thread-node.tsx:682
+#: src/features/chat/thread-list/thread-node.tsx:684
 msgid "Download thread"
 msgstr "Download thread"
 
@@ -12126,8 +12126,8 @@ msgstr "Download thread"
 msgid "Download Word document"
 msgstr "Download Word document"
 
-#: src/features/chat/thread-list/thread-node.tsx:679
-#: src/features/chat/thread-list/thread-node.tsx:681
+#: src/features/chat/thread-list/thread-node.tsx:682
+#: src/features/chat/thread-list/thread-node.tsx:684
 msgid "Downloading..."
 msgstr "Downloading..."
 
@@ -12136,7 +12136,7 @@ msgid "Downloads open the GitHub releases page. If no installers are listed ther
 msgstr "Downloads open the GitHub releases page. If no installers are listed there yet, the desktop release has not been published."
 
 #: src/features/chat/link-preview/link-preview-card.tsx:117
-#: src/features/chat/thread-list/thread-node.tsx:1022
+#: src/features/chat/thread-list/thread-node.tsx:1025
 #: src/features/develop/components/inbox-list.tsx:119
 #: src/features/develop/components/pull-request-view.tsx:83
 #: src/features/skills/components/skill-builder-review.tsx:136
@@ -13891,7 +13891,7 @@ msgstr "Expand {groupLabel} operations"
 msgid "Expand {title}"
 msgstr "Expand {title}"
 
-#: src/features/chat/thread-list/thread-node.tsx:1000
+#: src/features/chat/thread-list/thread-node.tsx:1003
 msgid "Expand branches"
 msgstr "Expand branches"
 
@@ -13987,7 +13987,7 @@ msgstr "Expiration updated to {0}"
 msgid "expired"
 msgstr "expired"
 
-#: src/features/chat/thread-list/thread-node.tsx:415
+#: src/features/chat/thread-list/thread-node.tsx:418
 #: src/features/devices/components/devices-settings.tsx:456
 #: src/features/settings/connectors/connector-card.tsx:78
 msgid "Expired"
@@ -14017,7 +14017,7 @@ msgstr "Expires"
 msgid "Expires {date}"
 msgstr "Expires {date}"
 
-#: src/features/chat/thread-list/thread-node.tsx:1034
+#: src/features/chat/thread-list/thread-node.tsx:1037
 msgid "Expires in {remainingTime}"
 msgstr "Expires in {remainingTime}"
 
@@ -17015,7 +17015,7 @@ msgstr "Go up to {parent}"
 #: src/features/chat/goal/goal-notes.tsx:70
 #: src/features/chat/goal/goal-notes.tsx:77
 #: src/features/chat/sidebar/thread-context.tsx:99
-#: src/features/tasks/components/task-form-dialog.tsx:403
+#: src/features/tasks/components/task-form-dialog.tsx:416
 msgid "Goal"
 msgstr "Goal"
 
@@ -18000,7 +18000,7 @@ msgstr "How it works"
 msgid "How long temporary chats are kept before being automatically deleted. Default: 24 hours."
 msgstr "How long temporary chats are kept before being automatically deleted. Default: 24 hours."
 
-#: src/features/tasks/components/task-form-dialog.tsx:659
+#: src/features/tasks/components/task-form-dialog.tsx:667
 msgid "How often the agent retries with the verifier's feedback before asking you to review."
 msgstr "How often the agent retries with the verifier's feedback before asking you to review."
 
@@ -18138,7 +18138,7 @@ msgid "Identity"
 msgstr "Identity"
 
 #: ../../packages/chat-ui/src/chat/auto-continue-status.tsx:53
-#: src/features/chat/thread-list/thread-node.tsx:1023
+#: src/features/chat/thread-list/thread-node.tsx:1026
 #: src/features/sub-agents/components/worker-list.tsx:104
 msgid "Idle"
 msgstr "Idle"
@@ -20420,7 +20420,7 @@ msgstr "Link pull requests"
 msgid "Linked by hand"
 msgstr "Linked by hand"
 
-#: src/features/chat/thread-list/thread-node.tsx:1017
+#: src/features/chat/thread-list/thread-node.tsx:1020
 msgid "Linked pull requests: {linkedPullRequests}"
 msgstr "Linked pull requests: {linkedPullRequests}"
 
@@ -20690,7 +20690,7 @@ msgstr "Loading models…"
 
 #: src/features/projects/components/project-repo-picker.tsx:175
 #: src/features/settings/components/chat/bot-skills-dialog.tsx:319
-#: src/features/tasks/components/task-form-dialog.tsx:478
+#: src/features/tasks/components/task-form-dialog.tsx:491
 msgid "Loading more projects…"
 msgstr "Loading more projects…"
 
@@ -20941,7 +20941,7 @@ msgstr "Location updated"
 msgid "Location: {0}"
 msgstr "Location: {0}"
 
-#: src/features/chat/thread-list/thread-node.tsx:673
+#: src/features/chat/thread-list/thread-node.tsx:676
 msgid "Lock chat"
 msgstr "Lock chat"
 
@@ -20954,7 +20954,7 @@ msgstr "Lock group"
 msgid "Lock node"
 msgstr "Lock node"
 
-#: src/features/chat/thread-list/thread-node.tsx:661
+#: src/features/chat/thread-list/thread-node.tsx:664
 msgid "Lock now"
 msgstr "Lock now"
 
@@ -20967,8 +20967,8 @@ msgid "Locked"
 msgstr "Locked"
 
 #: src/features/chat/header/chat-header.tsx:42
-#: src/features/chat/split/tab-info.tsx:62
-#: src/features/chat/thread-list/thread-node.tsx:297
+#: src/features/chat/split/tab-info.tsx:63
+#: src/features/chat/thread-list/thread-node.tsx:298
 msgid "Locked chat"
 msgstr "Locked chat"
 
@@ -21140,8 +21140,8 @@ msgstr "Looking for machines…"
 msgid "Looking for Ollama at {baseUrl}…"
 msgstr "Looking for Ollama at {baseUrl}…"
 
-#: src/features/chat/thread/composer-runs-on.tsx:180
-#: src/features/chat/thread/composer-runs-on.tsx:217
+#: src/features/chat/thread/composer-runs-on.tsx:182
+#: src/features/chat/thread/composer-runs-on.tsx:219
 msgid "Looking for your computers…"
 msgstr "Looking for your computers…"
 
@@ -22008,8 +22008,8 @@ msgstr "Messages"
 msgid "Messages API (/v1/messages) — Anthropic and services that mirror it."
 msgstr "Messages API (/v1/messages) — Anthropic and services that mirror it."
 
-#: src/features/chat/thread-list/thread-node.tsx:1051
-#: src/features/chat/thread-list/thread-node.tsx:1063
+#: src/features/chat/thread-list/thread-node.tsx:1054
+#: src/features/chat/thread-list/thread-node.tsx:1066
 msgid "Messages from {sourceName}"
 msgstr "Messages from {sourceName}"
 
@@ -22340,7 +22340,7 @@ msgstr "Mode: {0}"
 #: src/features/settings/components/chat/bots-settings.tsx:429
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx:257
 #: src/features/settings/components/chat/usage-settings.tsx:328
-#: src/features/tasks/components/task-form-dialog.tsx:430
+#: src/features/tasks/components/task-form-dialog.tsx:443
 #: src/features/workflow/components/nodes/ai-node.tsx:34
 #: src/features/workflow/components/nodes/background-removal-node.tsx:63
 #: src/features/workflow/components/nodes/character-ref-node.tsx:144
@@ -22366,7 +22366,7 @@ msgstr "Model already blocked"
 msgid "Model Breakdown"
 msgstr "Model Breakdown"
 
-#: src/features/chat/thread-list/thread-node.tsx:905
+#: src/features/chat/thread-list/thread-node.tsx:908
 msgid "Model comparison"
 msgstr "Model comparison"
 
@@ -22799,8 +22799,8 @@ msgstr "Move to next cell"
 msgid "Move to previous cell"
 msgstr "Move to previous cell"
 
-#: src/features/chat/thread-list/thread-node.tsx:604
-#: src/features/chat/thread-list/thread-node.tsx:606
+#: src/features/chat/thread-list/thread-node.tsx:607
+#: src/features/chat/thread-list/thread-node.tsx:609
 msgid "Move to project"
 msgstr "Move to project"
 
@@ -23789,7 +23789,7 @@ msgstr "No cleanup runs yet"
 msgid "No code block in the latest reply"
 msgstr "No code block in the latest reply"
 
-#: src/features/chat/thread/composer-runs-on.tsx:172
+#: src/features/chat/thread/composer-runs-on.tsx:174
 msgid "No coding agent is approved on your online computers. Approve one in the Neore desktop app."
 msgstr "No coding agent is approved on your online computers. Approve one in the Neore desktop app."
 
@@ -23943,8 +23943,8 @@ msgstr "No focal length selected"
 msgid "No folders in here."
 msgstr "No folders in here."
 
-#: src/features/tasks/components/task-form-dialog.tsx:406
-#: src/features/tasks/components/task-form-dialog.tsx:418
+#: src/features/tasks/components/task-form-dialog.tsx:419
+#: src/features/tasks/components/task-form-dialog.tsx:431
 msgid "No goal"
 msgstr "No goal"
 
@@ -24105,7 +24105,7 @@ msgstr "No optimized prompt received"
 msgid "No options found."
 msgstr "No options found."
 
-#: src/features/tasks/components/task-form-dialog.tsx:536
+#: src/features/tasks/components/task-form-dialog.tsx:544
 msgid "No other tasks yet."
 msgstr "No other tasks yet."
 
@@ -24125,7 +24125,7 @@ msgstr "No pages found. Export from Notion as \"Markdown & CSV\" or \"HTML\"."
 msgid "No pages yet."
 msgstr "No pages yet."
 
-#: src/features/chat/thread/composer-runs-on.tsx:173
+#: src/features/chat/thread/composer-runs-on.tsx:175
 msgid "No paired computer is online. Pair one in Settings, Devices."
 msgstr "No paired computer is online. Pair one in Settings, Devices."
 
@@ -24173,8 +24173,8 @@ msgstr "No progress: {0}"
 
 #: src/features/projects/components/project-repo-picker.tsx:105
 #: src/features/settings/components/chat/usage-project-breakdown.tsx:126
-#: src/features/tasks/components/task-form-dialog.tsx:453
-#: src/features/tasks/components/task-form-dialog.tsx:468
+#: src/features/tasks/components/task-form-dialog.tsx:466
+#: src/features/tasks/components/task-form-dialog.tsx:481
 msgid "No project"
 msgstr "No project"
 
@@ -24509,8 +24509,8 @@ msgstr "None"
 msgid "None — show the answers only"
 msgstr "None — show the answers only"
 
-#: src/features/tasks/components/task-form-dialog.tsx:508
-#: src/features/tasks/components/task-form-dialog.tsx:520
+#: src/features/tasks/components/task-form-dialog.tsx:516
+#: src/features/tasks/components/task-form-dialog.tsx:528
 msgid "None (top-level task)"
 msgstr "None (top-level task)"
 
@@ -24758,7 +24758,7 @@ msgstr "novel architecture"
 msgid "Novel diffusion-based language model architecture"
 msgstr "Novel diffusion-based language model architecture"
 
-#: src/features/chat/thread-list/thread-node.tsx:400
+#: src/features/chat/thread-list/thread-node.tsx:403
 msgid "now"
 msgstr "now"
 
@@ -25309,7 +25309,7 @@ msgstr "Open {filename}"
 msgid "Open {modelName} in full thread"
 msgstr "Open {modelName} in full thread"
 
-#: src/features/tasks/components/task-form-dialog.tsx:370
+#: src/features/tasks/components/task-form-dialog.tsx:383
 msgid "Open a pull request with the change (GitHub, needs the GitHub connector)"
 msgstr "Open a pull request with the change (GitHub, needs the GitHub connector)"
 
@@ -25391,13 +25391,13 @@ msgstr "Open image generation"
 msgid "Open in full screen"
 msgstr "Open in full screen"
 
-#: src/features/chat/thread-list/thread-node.tsx:610
-#: src/features/chat/thread-list/thread-node.tsx:616
+#: src/features/chat/thread-list/thread-node.tsx:613
+#: src/features/chat/thread-list/thread-node.tsx:619
 #: src/features/pages/components/page-window-button.tsx:23
 msgid "Open in new window"
 msgstr "Open in new window"
 
-#: src/features/chat/thread-list/thread-node.tsx:926
+#: src/features/chat/thread-list/thread-node.tsx:929
 #: src/features/chat/thread-list/thread-options-menu.tsx:160
 msgid "Open in split view"
 msgstr "Open in split view"
@@ -26008,7 +26008,7 @@ msgid "Optional. Criteria the judge grades the answer against."
 msgstr "Optional. Criteria the judge grades the answer against."
 
 #: src/features/evals/components/run-dialog.tsx:215
-#: src/features/tasks/components/task-form-dialog.tsx:433
+#: src/features/tasks/components/task-form-dialog.tsx:446
 msgid "Optional. Defaults to the skill's preferred model, then the default model."
 msgstr "Optional. Defaults to the skill's preferred model, then the default model."
 
@@ -27071,7 +27071,7 @@ msgstr "Pin this visual or plan"
 
 #: ../../packages/chat-ui/src/threads/thread-item.tsx:81
 #: src/components/command-palette.tsx:712
-#: src/features/chat/thread-list/thread-node.tsx:137
+#: src/features/chat/thread-list/thread-node.tsx:138
 msgid "Pin thread"
 msgstr "Pin thread"
 
@@ -27903,8 +27903,8 @@ msgid "Processing voice input"
 msgstr "Processing voice input"
 
 #: src/features/chat/header/temporary-chat-dropdown.tsx:211
-#: src/features/chat/thread-list/thread-node.tsx:134
-#: src/features/chat/thread-list/thread-node.tsx:142
+#: src/features/chat/thread-list/thread-node.tsx:135
+#: src/features/chat/thread-list/thread-node.tsx:143
 #: src/features/settings/components/privacy/data-export.tsx:105
 msgid "Processing..."
 msgstr "Processing..."
@@ -28046,7 +28046,7 @@ msgstr "Progress of {toolName}"
 #: src/features/projects/components/project-repo-picker.tsx:145
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx:439
 #: src/features/settings/components/chat/usage-project-breakdown.tsx:205
-#: src/features/tasks/components/task-form-dialog.tsx:450
+#: src/features/tasks/components/task-form-dialog.tsx:463
 msgid "Project"
 msgstr "Project"
 
@@ -28482,7 +28482,7 @@ msgstr "Query complexity tiers assigned by the routing engine"
 msgid "Query usage analytics and costs"
 msgstr "Query usage analytics and costs"
 
-#: src/features/chat/thread-list/thread-node.tsx:964
+#: src/features/chat/thread-list/thread-node.tsx:967
 msgid "Question"
 msgstr "Question"
 
@@ -29643,7 +29643,7 @@ msgid "Remove or add objects in an image"
 msgstr "Remove or add objects in an image"
 
 #: src/features/chat/lock/thread-lock-dialog.tsx:151
-#: src/features/chat/thread-list/thread-node.tsx:668
+#: src/features/chat/thread-list/thread-node.tsx:671
 msgid "Remove passcode"
 msgstr "Remove passcode"
 
@@ -29747,7 +29747,7 @@ msgstr "Renames, lockfiles, snapshots and generated files. Read last, and only a
 msgid "Reopen"
 msgstr "Reopen"
 
-#: src/features/chat/thread-list/thread-node.tsx:865
+#: src/features/chat/thread-list/thread-node.tsx:868
 msgid "Reorder"
 msgstr "Reorder"
 
@@ -29773,11 +29773,11 @@ msgstr "Repair instructions:"
 msgid "repair round"
 msgstr "repair round"
 
-#: src/features/tasks/components/task-form-dialog.tsx:644
+#: src/features/tasks/components/task-form-dialog.tsx:652
 msgid "Repair rounds"
 msgstr "Repair rounds"
 
-#: src/features/tasks/components/task-form-dialog.tsx:565
+#: src/features/tasks/components/task-form-dialog.tsx:573
 msgid "Repeat"
 msgstr "Repeat"
 
@@ -29885,7 +29885,7 @@ msgstr "Repositories"
 
 #: src/features/projects/components/project-repositories.tsx:377
 #: src/features/projects/components/repo-rule-file-import.tsx:382
-#: src/features/tasks/components/task-form-dialog.tsx:341
+#: src/features/tasks/components/task-form-dialog.tsx:351
 msgid "Repository"
 msgstr "Repository"
 
@@ -30122,7 +30122,7 @@ msgstr "Resources"
 msgid "Response"
 msgstr "Response"
 
-#: src/features/chat/thread-list/thread-node.tsx:939
+#: src/features/chat/thread-list/thread-node.tsx:942
 msgid "Response failed - try again"
 msgstr "Response failed - try again"
 
@@ -30778,7 +30778,7 @@ msgstr "Runs ({0})"
 msgid "Runs for every message you send here, up to {maxRounds} review rounds each, until you clear it."
 msgstr "Runs for every message you send here, up to {maxRounds} review rounds each, until you clear it."
 
-#: src/features/tasks/components/task-form-dialog.tsx:316
+#: src/features/tasks/components/task-form-dialog.tsx:326
 msgid "Runs in a cloud sandbox for up to 20 minutes on your own {keyProvider} API key (Settings → API keys). Private GitHub repositories need the GitHub connector."
 msgstr "Runs in a cloud sandbox for up to 20 minutes on your own {keyProvider} API key (Settings → API keys). Private GitHub repositories need the GitHub connector."
 
@@ -30798,7 +30798,7 @@ msgstr "Runs on Cloudflare Workers — sub-50ms cold starts, 300+ edge locations
 msgid "Runs on the schedule {0}{1}, on {2}."
 msgstr "Runs on the schedule {0}{1}, on {2}."
 
-#: src/features/chat/thread-list/thread-node.tsx:1007
+#: src/features/chat/thread-list/thread-node.tsx:1010
 msgid "Runs on your computer"
 msgstr "Runs on your computer"
 
@@ -30972,7 +30972,7 @@ msgstr "Save case"
 #: src/features/settings/components/chat/system-prompt-preset-settings.tsx:254
 #: src/features/skills/components/skill-form-dialog.tsx:152
 #: src/features/tasks/components/goal-form-dialog.tsx:167
-#: src/features/tasks/components/task-form-dialog.tsx:670
+#: src/features/tasks/components/task-form-dialog.tsx:678
 #: src/features/vault/components/site-logins.tsx:643
 #: src/features/workflow/components/canvas/workflow-controls.tsx:406
 msgid "Save changes"
@@ -31624,7 +31624,7 @@ msgstr "Seed"
 #: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:585
 #: ../../packages/ui/src/components/data-grid/data-grid-column-header.tsx:30
 #: src/features/chat/forward/select-messages-action.tsx:29
-#: src/features/chat/thread-list/thread-node.tsx:880
+#: src/features/chat/thread-list/thread-node.tsx:883
 #: src/features/prompts/components/prompt-list.tsx:589
 #: src/features/workflow/components/canvas/workflow-bottom-toolbar.tsx:220
 msgid "Select"
@@ -32553,7 +32553,7 @@ msgstr "Show more folders"
 
 #: src/features/projects/components/project-repo-picker.tsx:175
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx:461
-#: src/features/tasks/components/task-form-dialog.tsx:491
+#: src/features/tasks/components/task-form-dialog.tsx:504
 msgid "Show more projects"
 msgstr "Show more projects"
 
@@ -33196,8 +33196,8 @@ msgstr "Smooth transitions"
 msgid "Snooze"
 msgstr "Snooze"
 
-#: src/features/chat/thread-list/thread-node.tsx:568
-#: src/features/chat/thread-list/thread-node.tsx:1147
+#: src/features/chat/thread-list/thread-node.tsx:571
+#: src/features/chat/thread-list/thread-node.tsx:1150
 msgid "Snooze 1 hour"
 msgstr "Snooze 1 hour"
 
@@ -33205,9 +33205,9 @@ msgstr "Snooze 1 hour"
 msgid "Snooze chats until the limit resets"
 msgstr "Snooze chats until the limit resets"
 
-#: src/features/chat/thread-list/thread-node.tsx:565
-#: src/features/chat/thread-list/thread-node.tsx:1126
-#: src/features/chat/thread-list/thread-node.tsx:1140
+#: src/features/chat/thread-list/thread-node.tsx:568
+#: src/features/chat/thread-list/thread-node.tsx:1129
+#: src/features/chat/thread-list/thread-node.tsx:1143
 msgid "Snooze thread"
 msgstr "Snooze thread"
 
@@ -33215,18 +33215,18 @@ msgstr "Snooze thread"
 msgid "Snooze until"
 msgstr "Snooze until"
 
-#: src/features/chat/thread-list/thread-node.tsx:572
-#: src/features/chat/thread-list/thread-node.tsx:1153
+#: src/features/chat/thread-list/thread-node.tsx:575
+#: src/features/chat/thread-list/thread-node.tsx:1156
 msgid "Snooze until next week"
 msgstr "Snooze until next week"
 
-#: src/features/chat/thread-list/thread-node.tsx:571
-#: src/features/chat/thread-list/thread-node.tsx:1149
+#: src/features/chat/thread-list/thread-node.tsx:574
+#: src/features/chat/thread-list/thread-node.tsx:1152
 msgid "Snooze until tomorrow 09:00"
 msgstr "Snooze until tomorrow 09:00"
 
-#: src/features/chat/thread-list/thread-node.tsx:573
-#: src/features/chat/thread-list/thread-node.tsx:1154
+#: src/features/chat/thread-list/thread-node.tsx:576
+#: src/features/chat/thread-list/thread-node.tsx:1157
 msgid "Snooze until…"
 msgstr "Snooze until…"
 
@@ -33607,7 +33607,7 @@ msgstr "Split view disabled"
 msgid "Split view enabled"
 msgstr "Split view enabled"
 
-#: src/features/chat/thread-list/thread-node.tsx:334
+#: src/features/chat/thread-list/thread-node.tsx:335
 msgid "Split view is full. Close a chat first."
 msgstr "Split view is full. Close a chat first."
 
@@ -33754,7 +33754,7 @@ msgstr "Start"
 
 #. placeholder {0}: offer.agentLabel
 #. placeholder {1}: offer.folderLabel
-#: src/features/chat/thread/composer-runs-on.tsx:273
+#: src/features/chat/thread/composer-runs-on.tsx:276
 #: src/features/devices/components/devices-settings.tsx:180
 msgid "Start {0} in {1}"
 msgstr "Start {0} in {1}"
@@ -33762,7 +33762,7 @@ msgstr "Start {0} in {1}"
 #. placeholder {0}: offer.agentLabel
 #. placeholder {1}: offer.folderLabel
 #. placeholder {2}: target.title
-#: src/features/chat/thread/composer-runs-on.tsx:274
+#: src/features/chat/thread/composer-runs-on.tsx:277
 msgid "Start {0} in {1} for {2}"
 msgstr "Start {0} in {1} for {2}"
 
@@ -34121,8 +34121,8 @@ msgstr "Stop and clear the queue"
 msgid "Stop browser session"
 msgstr "Stop browser session"
 
-#: src/features/chat/thread-list/thread-node.tsx:737
-#: src/features/chat/thread-list/thread-node.tsx:759
+#: src/features/chat/thread-list/thread-node.tsx:740
+#: src/features/chat/thread-list/thread-node.tsx:762
 #: src/features/chat/thread/composer-input-area.tsx:420
 #: src/features/chat/thread/composer-input-area.tsx:433
 msgid "Stop generating"
@@ -34233,7 +34233,7 @@ msgstr "Streamable HTTP (Recommended)"
 msgid "Streaming"
 msgstr "Streaming"
 
-#: src/features/chat/thread-list/thread-node.tsx:938
+#: src/features/chat/thread-list/thread-node.tsx:941
 msgid "Streaming..."
 msgstr "Streaming..."
 
@@ -34639,7 +34639,7 @@ msgstr "Subscribe for $8/mo to unlock all models."
 msgid "Substantially improved reasoning, vision, and instruction following"
 msgstr "Substantially improved reasoning, vision, and instruction following"
 
-#: src/features/tasks/components/task-form-dialog.tsx:505
+#: src/features/tasks/components/task-form-dialog.tsx:513
 msgid "Subtask of"
 msgstr "Subtask of"
 
@@ -35007,8 +35007,8 @@ msgstr "Table"
 
 #: src/features/chat/tags/thread-tags-menu.tsx:98
 #: src/features/chat/thread-list/thread-list-filter-menu.tsx:137
-#: src/features/chat/thread-list/thread-node.tsx:627
-#: src/features/chat/thread-list/thread-node.tsx:633
+#: src/features/chat/thread-list/thread-node.tsx:630
+#: src/features/chat/thread-list/thread-node.tsx:636
 #: src/features/prompts/components/prompt-form-dialog.tsx:270
 #: src/features/prompts/components/prompt-list-view.tsx:161
 #: src/features/skills/components/skill-builder-diff.tsx:37
@@ -35024,7 +35024,7 @@ msgstr "Tags (up to 10)"
 msgid "Tags are your own labels for chats. Filter the chat list by them alongside the automatic categories."
 msgstr "Tags are your own labels for chats. Filter the chat list by them alongside the automatic categories."
 
-#: src/features/chat/thread-list/thread-node.tsx:631
+#: src/features/chat/thread-list/thread-node.tsx:634
 msgid "Tags for {displayTitle}"
 msgstr "Tags for {displayTitle}"
 
@@ -35032,7 +35032,7 @@ msgstr "Tags for {displayTitle}"
 msgid "Tags for {threadTitle}"
 msgstr "Tags for {threadTitle}"
 
-#: src/features/chat/thread-list/thread-node.tsx:622
+#: src/features/chat/thread-list/thread-node.tsx:625
 msgid "Tags unavailable for temporary chats"
 msgstr "Tags unavailable for temporary chats"
 
@@ -35186,7 +35186,7 @@ msgstr "Task views"
 msgid "Tasks"
 msgstr "Tasks"
 
-#: src/features/chat/thread/composer-draft-task.tsx:111
+#: src/features/chat/thread/composer-draft-task.tsx:113
 msgid "Tasks cannot be filed in that project, so the task opens without it."
 msgstr "Tasks cannot be filed in that project, so the task opens without it."
 
@@ -35367,7 +35367,7 @@ msgstr "Templates"
 msgid "Temporary"
 msgstr "Temporary"
 
-#: src/features/chat/thread-list/thread-node.tsx:1034
+#: src/features/chat/thread-list/thread-node.tsx:1037
 msgid "Temporary chat"
 msgstr "Temporary chat"
 
@@ -35394,7 +35394,7 @@ msgstr "Temporary Chat Retention (hours)"
 msgid "Temporary chat settings, {0}"
 msgstr "Temporary chat settings, {0}"
 
-#: src/features/chat/thread-list/thread-node.tsx:624
+#: src/features/chat/thread-list/thread-node.tsx:627
 msgid "Temporary chats expire, so they can't be tagged. Convert it to a permanent chat to add tags."
 msgstr "Temporary chats expire, so they can't be tagged. Convert it to a permanent chat to add tags."
 
@@ -35737,11 +35737,11 @@ msgstr "That passcode is not right."
 msgid "That path is a file."
 msgstr "That path is a file."
 
-#: src/features/chat/thread/composer-draft-task.tsx:124
+#: src/features/chat/thread/composer-draft-task.tsx:126
 msgid "That project could not be read, so the task opens without it."
 msgstr "That project could not be read, so the task opens without it."
 
-#: src/features/chat/thread/composer-draft-task.tsx:118
+#: src/features/chat/thread/composer-draft-task.tsx:120
 msgid "That project's repositories could not be read, so the task opens without a repository."
 msgstr "That project's repositories could not be read, so the task opens without a repository."
 
@@ -35817,8 +35817,8 @@ msgstr "The agent confirmed: {0} is now {1}."
 msgid "The agent confirmed. Waiting for {0} to show {1}."
 msgstr "The agent confirmed. Waiting for {0} to show {1}."
 
-#: src/features/chat/thread/composer-runs-on.tsx:248
-#: src/features/chat/thread/composer-runs-on.tsx:266
+#: src/features/chat/thread/composer-runs-on.tsx:251
+#: src/features/chat/thread/composer-runs-on.tsx:269
 msgid "The agent could not be started on that computer."
 msgstr "The agent could not be started on that computer."
 
@@ -36033,7 +36033,7 @@ msgstr "The change is too large to show in full."
 msgid "the change was refused"
 msgstr "the change was refused"
 
-#: src/features/tasks/components/task-form-dialog.tsx:317
+#: src/features/tasks/components/task-form-dialog.tsx:327
 msgid "The chat agent works the task with its tools, optionally following a skill."
 msgstr "The chat agent works the task with its tools, optionally following a skill."
 
@@ -36764,7 +36764,7 @@ msgstr "The tag \"{pendingDeleteName}\" will be removed from every chat that has
 msgid "The task and its run history are removed. Tasks that depend on it stop waiting for it."
 msgstr "The task and its run history are removed. Tasks that depend on it stop waiting for it."
 
-#: src/features/tasks/components/task-form-dialog.tsx:534
+#: src/features/tasks/components/task-form-dialog.tsx:542
 msgid "The task waits until every selected task is done."
 msgstr "The task waits until every selected task is done."
 
@@ -36885,7 +36885,7 @@ msgstr "There's a problem with your internet connection or our servers."
 msgid "These comments are too long to send as one message. Remove or shorten some."
 msgstr "These comments are too long to send as one message. Remove or shorten some."
 
-#: src/features/tasks/components/instructions-limit-note.tsx:19
+#: src/features/tasks/components/instructions-limit-note.tsx:20
 msgid "These instructions are {length} characters long, longer than the {INSTRUCTIONS_MAX} a task can hold. Shorten them to save the task."
 msgstr "These instructions are {length} characters long, longer than the {INSTRUCTIONS_MAX} a task can hold. Shorten them to save the task."
 
@@ -37175,7 +37175,7 @@ msgstr "This computer"
 msgid "This computer did not resume its own session, so the conversation was handed over"
 msgstr "This computer did not resume its own session, so the conversation was handed over"
 
-#: src/features/chat/thread/composer-runs-on.tsx:280
+#: src/features/chat/thread/composer-runs-on.tsx:285
 msgid "This computer is limited to projects that are not available to you."
 msgstr "This computer is limited to projects that are not available to you."
 
@@ -38637,7 +38637,7 @@ msgstr "Try adjusting your search terms."
 #: src/features/settings/components/personalization/memory-settings.tsx:405
 #: src/features/settings/components/personalization/retired-memories.tsx:159
 #: src/features/tasks/components/draft-task-dialog.tsx:76
-#: src/features/tasks/components/task-form-dialog.tsx:485
+#: src/features/tasks/components/task-form-dialog.tsx:498
 #: src/features/vault/components/site-logins.tsx:480
 #: src/features/vault/components/site-logins.tsx:612
 msgid "Try again"
@@ -38950,7 +38950,7 @@ msgstr "unarchive"
 
 #: src/components/command-palette.tsx:722
 #: src/components/command-palette.tsx:1032
-#: src/features/chat/thread-list/thread-node.tsx:145
+#: src/features/chat/thread-list/thread-node.tsx:146
 msgid "Unarchive thread"
 msgstr "Unarchive thread"
 
@@ -39107,7 +39107,7 @@ msgid "Unlink"
 msgstr "Unlink"
 
 #: src/features/chat/lock/locked-chat-gate.tsx:127
-#: src/features/chat/thread-list/thread-node.tsx:664
+#: src/features/chat/thread-list/thread-node.tsx:667
 msgid "Unlock chat"
 msgstr "Unlock chat"
 
@@ -39175,7 +39175,7 @@ msgstr "Unpin this visual or plan"
 
 #: ../../packages/chat-ui/src/threads/thread-item.tsx:81
 #: src/components/command-palette.tsx:712
-#: src/features/chat/thread-list/thread-node.tsx:137
+#: src/features/chat/thread-list/thread-node.tsx:138
 msgid "Unpin thread"
 msgstr "Unpin thread"
 
@@ -39183,7 +39183,7 @@ msgstr "Unpin thread"
 msgid "Unpublish"
 msgstr "Unpublish"
 
-#: src/features/chat/thread-list/thread-node.tsx:972
+#: src/features/chat/thread-list/thread-node.tsx:975
 msgid "Unread"
 msgstr "Unread"
 
@@ -39195,8 +39195,8 @@ msgstr "Unsaved changes"
 msgid "Unsent draft"
 msgstr "Unsent draft"
 
-#: src/features/chat/thread-list/thread-node.tsx:575
-#: src/features/chat/thread-list/thread-node.tsx:1156
+#: src/features/chat/thread-list/thread-node.tsx:578
+#: src/features/chat/thread-list/thread-node.tsx:1159
 msgid "Unsnooze"
 msgstr "Unsnooze"
 
@@ -39314,7 +39314,7 @@ msgstr "Update Server"
 msgid "Update the desktop app on {name} first."
 msgstr "Update the desktop app on {name} first."
 
-#: src/features/chat/thread/composer-runs-on.tsx:283
+#: src/features/chat/thread/composer-runs-on.tsx:291
 msgid "Update the desktop app on this computer first."
 msgstr "Update the desktop app on this computer first."
 
@@ -40730,8 +40730,8 @@ msgid "Waiting for you"
 msgstr "Waiting for you"
 
 #: src/features/chat/split/pane-tab-strip.tsx:113
-#: src/features/chat/thread-list/thread-node.tsx:941
-#: src/features/chat/thread-list/thread-node.tsx:955
+#: src/features/chat/thread-list/thread-node.tsx:944
+#: src/features/chat/thread-list/thread-node.tsx:958
 #: src/features/chat/thread/ask-user-prompt.tsx:184
 msgid "Waiting for your answer"
 msgstr "Waiting for your answer"
@@ -40742,8 +40742,8 @@ msgid "Waiting for your answer in {0}"
 msgstr "Waiting for your answer in {0}"
 
 #: src/features/chat/split/pane-tab-strip.tsx:112
-#: src/features/chat/thread-list/thread-node.tsx:940
-#: src/features/chat/thread-list/thread-node.tsx:954
+#: src/features/chat/thread-list/thread-node.tsx:943
+#: src/features/chat/thread-list/thread-node.tsx:957
 #: src/features/chat/thread/tool-approval.tsx:93
 #: src/features/home/components/home-page.tsx:119
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx:20
@@ -41199,7 +41199,7 @@ msgstr "When to use: {0}"
 msgid "Where a sub-agent or side chat opens"
 msgstr "Where a sub-agent or side chat opens"
 
-#: src/features/tasks/components/task-form-dialog.tsx:617
+#: src/features/tasks/components/task-form-dialog.tsx:625
 msgid "Where each run goes"
 msgstr "Where each run goes"
 
@@ -41207,11 +41207,11 @@ msgstr "Where each run goes"
 msgid "Where is the project?"
 msgstr "Where is the project?"
 
-#: src/features/chat/thread/composer-runs-on.tsx:211
+#: src/features/chat/thread/composer-runs-on.tsx:213
 msgid "Where it runs"
 msgstr "Where it runs"
 
-#: src/features/chat/thread/composer-runs-on.tsx:202
+#: src/features/chat/thread/composer-runs-on.tsx:204
 msgid "Where it runs: Cloud"
 msgstr "Where it runs: Cloud"
 

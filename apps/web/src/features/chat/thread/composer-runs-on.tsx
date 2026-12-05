@@ -242,6 +242,7 @@ const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> 
                                 {(device.acpOffers ?? []).flatMap((offer) =>
                                     targets.map((target) => (
                                         <DropdownMenuItem
+                                            aria-describedby={device.updateRequired === true ? `${composer}-update-${device._id}` : undefined}
                                             disabled={device.updateRequired === true || starting}
                                             key={`${offer.agentKey}:${offer.folderId}:${target.id ?? ""}`}
                                             onClick={() => {
@@ -278,11 +279,17 @@ const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> 
                                         </DropdownMenuItem>
                                     )),
                                 )}
+                                {/* A computer with nothing to start: the reason is an inert, aria-disabled item (the menu item has no focusable-when-disabled mode), so arrow keys reach it and it is read out. */}
                                 {scoped && projects.length === 0 && (
-                                    <p className="text-muted-foreground px-2 pb-1 text-xs">{t`This computer is limited to projects that are not available to you.`}</p>
+                                    <DropdownMenuItem aria-disabled="true" className="opacity-50" closeOnClick={false}>
+                                        <span className="text-muted-foreground whitespace-normal">{t`This computer is limited to projects that are not available to you.`}</span>
+                                    </DropdownMenuItem>
                                 )}
+                                {/* The disabled agent items name this notice as their description. */}
                                 {device.updateRequired === true && (
-                                    <p className="text-muted-foreground px-2 pb-1 text-xs">{t`Update the desktop app on this computer first.`}</p>
+                                    <p className="text-muted-foreground px-2 pb-1 text-xs" id={`${composer}-update-${device._id}`}>
+                                        {t`Update the desktop app on this computer first.`}
+                                    </p>
                                 )}
                             </DropdownMenuGroup>
                         );

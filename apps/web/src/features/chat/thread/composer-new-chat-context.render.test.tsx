@@ -46,6 +46,8 @@ const state = vi.hoisted(() => {
         project: { _id: "p1", userId: "me" } as { _id: string; userId?: string } | null,
         repos: [] as object[],
         queryKeys: [] as string[],
+        /** The device-list reads that were started (an enabled query), by the last part of their key. */
+        reads: new Set<string>(),
         lastQuery: undefined as { enabled?: boolean; queryKey?: unknown[]; refetchInterval?: unknown } | undefined,
         reposFail: false,
         reposAccessLost: false,
@@ -62,6 +64,10 @@ vi.mock("@tanstack/react-query", () => {
             return { isPending: false, mutateAsync: state.start };
         },
         useQuery: (options: unknown) => {
+            if ((options as { enabled?: boolean }).enabled) {
+                state.reads.add(JSON.stringify((options as { queryKey?: unknown[] }).queryKey?.at(-1)));
+            }
+
             state.queryKeys.push(JSON.stringify((options as { queryKey?: unknown[] }).queryKey?.at(-1)));
             state.lastQuery = options as { enabled?: boolean; queryKey?: unknown[]; refetchInterval?: unknown };
 
@@ -229,6 +235,7 @@ beforeEach(() => {
 
     state.lastQuery = undefined;
     state.queryKeys = [];
+    state.reads = new Set();
     state.toastError.mockReset();
     state.start.mockReset();
     useModelStore.setState({ pendingSettings: { projectId: "p1" } as never });
@@ -1095,7 +1102,7 @@ describe("new chat context row", () => {
         expect(state.focusBy.get("from A")?.current).toBeNull();
     });
 
-    it("reads the device list under a key of its own for each mounted composer", () => {
+    it("starts a separate device read, under its own key, for each composer whose menu opens", async () => {
         render(
             <>
                 <ComposerContext busy={false} textMode />
@@ -1103,10 +1110,47 @@ describe("new chat context row", () => {
             </>,
         );
 
-        const composers = new Set(
-            state.queryKeys.map((key) => (JSON.parse(key) as { composer?: string }).composer).filter((composer) => composer !== undefined),
-        );
+        const triggers = await screen.findAllByRole("button", { name: "Where it runs: Cloud" });
 
-        expect(composers.size).toBe(2);
+        // Nothing is read while both menus are closed.
+        expect(state.reads.size).toBe(0);
+
+        fireEvent.click(triggers[0] as HTMLElement);
+        await screen.findByRole("menu");
+        expect(state.reads.size).toBe(1);
+
+        fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+        fireEvent.click(triggers[1] as HTMLElement);
+        await screen.findByRole("menu");
+
+        // Both openings are "opening 1" of the same account: only the composer id tells their reads apart.
+        const reads = [...state.reads].map((key) => JSON.parse(key) as { composer: string; opening: number });
+
+        expect(reads).toHaveLength(2);
+        expect(new Set(reads.map((read) => read.composer)).size).toBe(2);
+        expect(reads.every((read) => read.opening === 1)).toBe(true);
+    });
+
+    it("describes a disabled agent item by the notice that says why the computer needs an update", async () => {
+        state.devices = [{ ...mac, updateRequired: true }];
+        render(<ComposerContext busy={false} textMode />);
+        await openMenu();
+
+        const item = await screen.findByRole("menuitem", { name: "Start Claude Code in neore" });
+        const notice = screen.getByText("Update the desktop app on this computer first.");
+
+        expect(item.getAttribute("aria-disabled")).toBe("true");
+        expect(item.getAttribute("aria-describedby")).toBe(notice.id);
+        expect(notice.id).not.toBe("");
+    });
+
+    it("lists why a computer limited to unavailable projects offers nothing as a disabled menu item", async () => {
+        state.devices = [{ ...mac, projectIds: [], scopeProjects: [] }];
+        render(<ComposerContext busy={false} textMode />);
+        await openMenu();
+
+        const reason = await screen.findByRole("menuitem", { name: "This computer is limited to projects that are not available to you." });
+
+        expect(reason.getAttribute("aria-disabled")).toBe("true");
     });
 });
