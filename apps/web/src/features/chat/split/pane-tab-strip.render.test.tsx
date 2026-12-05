@@ -169,6 +169,16 @@ describe(PaneTabStrip, () => {
         expect(given.onCloseTab).toHaveBeenCalledWith(3);
     });
 
+    it("leaves a chord to its own handler: Ctrl or Alt with an arrow does not move focus", async () => {
+        const user = userEvent.setup();
+
+        render(<Strip handlers={handlers()} />);
+        screen.getByRole("tab", { name: FLAKY }).focus();
+        await user.keyboard("{Control>}{Alt>}{ArrowRight}{/Alt}{/Control}");
+
+        expect(document.activeElement).toBe(screen.getByRole("tab", { name: FLAKY }));
+    });
+
     it("lists every tab in the overflow menu and activates the one picked", async () => {
         const given = handlers();
         const user = userEvent.setup();
