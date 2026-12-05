@@ -27,13 +27,15 @@ interface HostCloneProps {
     ended: boolean;
     /** The folder the thread's agent works in, as the context row names it. */
     folderLabel: string;
+    /** The session the clone belongs to: a result remembered for another session of the chat is not shown here. */
+    sessionId: string;
     threadId: string;
 }
 
-const HostClone: FC<HostCloneProps> = ({ ended, folderLabel, threadId }) => {
+const HostClone: FC<HostCloneProps> = ({ ended, folderLabel, sessionId, threadId }) => {
     const { t } = useLingui();
     const messages = useHostSendErrorMessages();
-    const { reset, start, state } = useHostClone(threadId);
+    const { reset, start, state } = useHostClone(threadId, sessionId);
     const [open, setOpen] = useState(false);
     const [address, setAddress] = useState("");
     const ids = useId();
