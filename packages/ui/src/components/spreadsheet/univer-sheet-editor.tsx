@@ -47,6 +47,19 @@ interface UniverSheetEditorProps {
 
 const AUTOSAVE_DEBOUNCE_MS = 1500;
 
+type UniverAPI = ReturnType<typeof createUniver>["univerAPI"];
+
+/** The sheet as it is now, or null when there is none or it cannot be read, so a timer or an unmount can go on. */
+const readCsv = (univerAPI: UniverAPI): string | null => {
+    try {
+        const workbook = univerAPI.getActiveWorkbook();
+
+        return workbook ? univerWorkbookToCsv(workbook.save() as unknown as UniverWorkbookData) : null;
+    } catch {
+        return null;
+    }
+};
+
 export const UniverSheetEditor = ({
     autoSaveDebounceMs = AUTOSAVE_DEBOUNCE_MS,
     className,
@@ -59,6 +72,9 @@ export const UniverSheetEditor = ({
     const univerAPIRef = useRef<ReturnType<typeof createUniver>["univerAPI"] | null>(null);
     const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const contentRef = useRef(content);
+    // The sheet as last saved (or loaded), and whether a command ran since: an unmount saves only a sheet that really changed.
+    const savedCsvRef = useRef(content);
+    const unsavedEditRef = useRef(false);
     const onContentChangeRef = useRef(onContentChange);
 
     // Keep the ref in sync after commit, never during render. Declared before the
@@ -102,6 +118,7 @@ export const UniverSheetEditor = ({
         const workbookData = csvToUniverWorkbook(contentRef.current, title);
 
         univerAPI.createWorkbook(workbookData);
+        savedCsvRef.current = readCsv(univerAPI) ?? contentRef.current;
 
         // Subscribe to cell changes for auto-save
         if (onContentChangeRef.current) {
@@ -114,16 +131,23 @@ export const UniverSheetEditor = ({
                     clearTimeout(debounceRef.current);
                 }
 
+                unsavedEditRef.current = true;
                 debounceRef.current = setTimeout(() => {
-                    const workbook = univerAPI.getActiveWorkbook();
+                    const csv = readCsv(univerAPI);
 
-                    if (!workbook) {
+                    // A sheet that cannot be read keeps its edit pending, for the save on unmount to try again.
+                    if (csv === null) {
                         return;
                     }
 
-                    const snapshot = workbook.save() as unknown as UniverWorkbookData;
-                    const csv = univerWorkbookToCsv(snapshot);
+                    unsavedEditRef.current = false;
 
+                    // A command that left the sheet as it was (a selection, say) is not a new version.
+                    if (csv === savedCsvRef.current) {
+                        return;
+                    }
+
+                    savedCsvRef.current = csv;
                     onContentChangeRef.current?.(csv);
                 }, autoSaveDebounceMs);
             });
@@ -131,6 +155,17 @@ export const UniverSheetEditor = ({
             return () => {
                 if (debounceRef.current) {
                     clearTimeout(debounceRef.current);
+                }
+
+                // An edit still waiting for the debounce is saved now, not dropped (another document opened, say). The callback is
+                // the one of this document, as the editor is replaced, not re-pointed.
+                const csv = unsavedEditRef.current ? readCsv(univerAPI) : null;
+
+                unsavedEditRef.current = false;
+
+                if (csv !== null && csv !== savedCsvRef.current) {
+                    savedCsvRef.current = csv;
+                    onContentChangeRef.current?.(csv);
                 }
 
                 subscription?.dispose();
