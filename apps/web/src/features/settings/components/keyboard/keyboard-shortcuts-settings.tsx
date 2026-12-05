@@ -16,6 +16,7 @@ import * as z from "zod";
 import SettingsCard from "@/components/settings/settings-card";
 import SettingsRow from "@/components/settings/settings-row";
 import { findEffortConflicts } from "@/features/keyboard/lib/recorded-shortcut-converter";
+import { shortcutIdentity } from "@/features/keyboard/lib/shortcut-identity";
 import { SHORTCUT_ENTRIES, TAB_SHORTCUT_CHORDS } from "@/features/keyboard/lib/shortcut-sheet";
 import { useKeyboardShortcuts } from "@/features/layout/hooks/use-ui-state";
 import type { KeyboardShortcuts } from "@/features/layout/stores/ui-state-store";
@@ -29,14 +30,6 @@ const shortcutValueSchema = z.string().refine(isValidShortcut, { error: "Not a v
 // Exactly the shortcuts this page edits. The store holds more (navigation, audio) that stay fixed.
 // Strict, so a key added to the form without a schema entry fails instead of being saved unchecked.
 // Two actions on one chord would both fire, so a chord may be bound once; modifier spelling and order do not matter.
-const shortcutIdentity = (value: string): string => {
-    const parts = value.toLowerCase().split("+");
-    const key = parts.pop() ?? "";
-    // "control" is the literal Control key and "ctrl" the platform modifier: both are Control wherever the chord can clash with it.
-    const modifiers = new Set(parts.map((modifier) => ({ cmd: "meta", control: "ctrl" })[modifier] ?? modifier));
-
-    return [...[...modifiers].toSorted((a, b) => a.localeCompare(b)), key].join("+");
-};
 
 // The thread actions also run on a chord a fixed binding already answers to (audio recording, list navigation), so both would fire.
 // Only these two are checked: other defaults share a chord with a fixed binding (Escape) by design.

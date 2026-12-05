@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 // eslint-disable-next-line testing-library/no-manual-cleanup -- vitest runs without globals, so nothing else cleans up between tests
-import { cleanup, renderHook } from "@testing-library/react";
+import { cleanup, renderHook, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { defaultKeyboardShortcuts, useUIStateStore } from "@/features/layout/stores/ui-state-store";
@@ -9,8 +9,12 @@ import { defaultKeyboardShortcuts, useUIStateStore } from "@/features/layout/sto
 import { useSplitLayoutStore } from "./split-layout-store";
 import { useTabShortcuts } from "./use-tab-shortcuts";
 
+const platform = vi.hoisted(() => {
+    return { modifier: "ctrl" };
+});
+
 vi.mock("@neore/ui/utils/keyboard-shortcuts", async (importOriginal) => {
-    return { ...(await importOriginal<typeof import("@neore/ui/utils/keyboard-shortcuts")>()), getPlatformModifierForEvents: () => "ctrl" };
+    return { ...(await importOriginal<typeof import("@neore/ui/utils/keyboard-shortcuts")>()), getPlatformModifierForEvents: () => platform.modifier };
 });
 
 const press = (code: string, key: string): void => {
@@ -24,6 +28,7 @@ describe(useTabShortcuts, () => {
 
     afterEach(() => {
         useUIStateStore.setState({ keyboardShortcuts: defaultKeyboardShortcuts });
+        platform.modifier = "ctrl";
         cleanup();
         document.body.replaceChildren();
     });
@@ -89,6 +94,49 @@ describe(useTabShortcuts, () => {
         press("KeyW", "w");
 
         expect(handlers.closeTab).toHaveBeenCalledTimes(1);
+    });
+
+    it("yields to a saved binding on PageDown, stored in lowercase", () => {
+        const handlers = mount();
+
+        useUIStateStore.setState({ keyboardShortcuts: { ...defaultKeyboardShortcuts, nextItem: "ctrl+alt+pagedown" } });
+        press("PageDown", "PageDown");
+
+        expect(handlers.runTabAction).not.toHaveBeenCalled();
+    });
+
+    it("yields to a saved Control and Option letter on a Mac, where Option rewrites the key", () => {
+        platform.modifier = "cmd";
+
+        const handlers = mount();
+
+        useUIStateStore.setState({ keyboardShortcuts: { ...defaultKeyboardShortcuts, archiveThread: "control+alt+w" } });
+        press("KeyW", "∑");
+
+        expect(handlers.closeTab).not.toHaveBeenCalled();
+    });
+
+    it("acts on the pane whose strip the key was pressed in, and moves the layout's focus there", () => {
+        useSplitLayoutStore.setState({
+            layout: {
+                focus: 0,
+                panes: [
+                    { active: 0, tabs: ["a", "b"] },
+                    { active: 0, tabs: ["d", "e", "f"] },
+                ],
+                sizes: {},
+            },
+        });
+        document.body.innerHTML = '<section data-pane-thread-id="d"><div data-pane-strip=""><button role="tab">D</button></div></section>';
+
+        const handlers = mount();
+
+        screen
+            .getByRole("tab", { name: "D" })
+            .dispatchEvent(new KeyboardEvent("keydown", { altKey: true, bubbles: true, code: "Digit3", ctrlKey: true, key: "3" }));
+
+        expect(handlers.runTabAction).toHaveBeenCalledWith({ pane: 1, tab: 2, type: "activateTab" });
+        expect(useSplitLayoutStore.getState().layout.focus).toBe(1);
     });
 
     it("steps to the next tab with Ctrl+Alt+PageDown, and does not take over focus from outside the strip", () => {

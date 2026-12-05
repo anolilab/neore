@@ -1,10 +1,13 @@
-import { getPlatformModifierForEvents, matchesShortcut } from "@neore/ui/utils/keyboard-shortcuts";
+import { getPlatformModifierForEvents } from "@neore/ui/utils/keyboard-shortcuts";
 import { useEffect } from "react";
 
+import { shortcutIdentity } from "@/features/keyboard/lib/shortcut-identity";
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 
 import type { SplitAction } from "./split-layout";
+import { findTab } from "./split-layout";
 import { useSplitLayoutStore } from "./split-layout-store";
+import type { TabShortcut } from "./tab-shortcuts";
 import { isTabShortcutBlocked, primeKeyboardLayout, tabShortcutFor } from "./tab-shortcuts";
 import { isFocusInStrip } from "./tab-strip-focus";
 
@@ -18,14 +21,32 @@ interface TabShortcutHandlers {
     runTabAction: (action: SplitAction) => void;
 }
 
+/** The chord a tab shortcut stands for, spelled as a binding is. */
+const chordOf = (shortcut: TabShortcut): string => {
+    if (shortcut.type === "close") {
+        return "ctrl+alt+w";
+    }
+
+    if (shortcut.type === "step") {
+        return shortcut.delta > 0 ? "ctrl+alt+pagedown" : "ctrl+alt+pageup";
+    }
+
+    return `ctrl+alt+${shortcut.number}`;
+};
+
 /**
- * Whether the keystroke is one of the person's own bindings (Settings > Keyboard). The shortcut manager listens on the same document, so
- * which of the two runs first depends on who registered first: a saved binding is looked up here instead, and always wins.
+ * Whether the chord is one of the person's own bindings (Settings > Keyboard). The shortcut manager listens on the same document, so
+ * which of the two runs first depends on who registered first: a saved binding is looked up here instead, and always wins. The chord
+ * is compared as the chord (what `tabShortcutFor` made of the keystroke), not as the event's `key`, which Option rewrites on a Mac and
+ * which names PageDown in capitals; bindings are compared by their identity, as the settings compare them.
  */
-const matchesSavedBinding = (event: KeyboardEvent): boolean =>
-    Object.values(useUIStateStore.getState().keyboardShortcuts).some(
-        (binding) => typeof binding === "string" && binding !== "" && matchesShortcut(event, binding),
+const isSavedBinding = (shortcut: TabShortcut): boolean => {
+    const chord = shortcutIdentity(chordOf(shortcut));
+
+    return Object.values(useUIStateStore.getState().keyboardShortcuts).some(
+        (binding) => typeof binding === "string" && binding !== "" && shortcutIdentity(binding) === chord,
     );
+};
 
 /**
  * The tab keys of the focused pane (`tab-shortcuts.ts`). A shortcut pressed with focus in the strip keeps focus on a tab: the pane
@@ -38,14 +59,23 @@ export const useTabShortcuts = ({ cancel, closeTab, rememberTab, runTabAction }:
         const isMac = getPlatformModifierForEvents() === "cmd";
         const onKeyDown = (event: KeyboardEvent) => {
             const shortcut = tabShortcutFor(event, isMac);
-            const { layout: current } = useSplitLayoutStore.getState();
-            const pane = current.panes[current.focus];
+            const { dispatch, layout: current } = useSplitLayoutStore.getState();
+            // A key pressed in a pane's tab strip acts on that pane, even when the person tabbed into it and the layout's focus is elsewhere.
+            const stripOf = event.target instanceof Element ? event.target.closest("[data-pane-strip]") : null;
+            const stripThreadId = stripOf?.closest<HTMLElement>("[data-pane-thread-id]")?.dataset.paneThreadId;
+            const paneIndex = (stripThreadId ? findTab(current, stripThreadId)?.pane : undefined) ?? current.focus;
+            const pane = current.panes[paneIndex];
 
-            if (shortcut === undefined || pane === undefined || isTabShortcutBlocked(event) || matchesSavedBinding(event)) {
+            if (shortcut === undefined || pane === undefined || isTabShortcutBlocked(event) || isSavedBinding(shortcut)) {
                 return;
             }
 
             event.preventDefault();
+
+            // The pane the keys went to is the focused one from here on: the layout and the person's attention agree.
+            if (paneIndex !== current.focus) {
+                dispatch({ index: paneIndex, type: "focus" });
+            }
 
             const count = pane.tabs.length;
             let tab = pane.active;
@@ -57,7 +87,7 @@ export const useTabShortcuts = ({ cancel, closeTab, rememberTab, runTabAction }:
             }
 
             if (shortcut.type === "close") {
-                closeTab(current.focus, pane.active);
+                closeTab(paneIndex, pane.active);
 
                 return;
             }
@@ -68,11 +98,13 @@ export const useTabShortcuts = ({ cancel, closeTab, rememberTab, runTabAction }:
                 rememberTab(activated);
             }
 
-            runTabAction({ pane: current.focus, tab, type: "activateTab" });
+            const afterFocus = useSplitLayoutStore.getState().layout;
+
+            runTabAction({ pane: paneIndex, tab, type: "activateTab" });
 
             // Jumping to the tab that is already active, or stepping in a one-tab pane, changes nothing: the focus remembered above would
             // otherwise stay pending and move onto the tab at some later, unrelated layout change.
-            if (useSplitLayoutStore.getState().layout === current) {
+            if (useSplitLayoutStore.getState().layout === afterFocus) {
                 cancel();
             }
         };
