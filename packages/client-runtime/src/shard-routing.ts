@@ -45,6 +45,9 @@ export const registerStreamOfThread = (streamId: string, threadId: string): void
 /** Record how `threadId` routes: `ownerId` for a thread shared with the caller, `null` for their own. */
 export const noteThreadShard = (threadId: string, ownerId: string | null): void => {
     resolvedThreads.add(threadId);
+    // A confirmed answer (the owner's shard, or confirmed own) supersedes an earlier failed lookup. A caller that settles on its own shard
+    // because the lookup failed notes the failure again afterwards.
+    failedThreadLookups.delete(threadId);
 
     if (ownerId) {
         registerThreadShard(threadId, ownerId);
@@ -60,6 +63,24 @@ export const notePageShard = (pageId: string, ownerId: string | null): void => {
     }
 };
 
+const failedThreadLookups = new Set<string>();
+
+let registryGeneration = 0;
+
+/** Counts the registry resets (one per account change): an answer that arrives after one belongs to the account that is gone. */
+export const shardRegistryGeneration = (): number => registryGeneration;
+
+/**
+ * Record that the owner-shard lookup of `threadId` failed. The thread settles as "own shard" meanwhile, so its reads may go to the wrong
+ * shard: a caller that would act on a not-found must check `hasThreadShardLookupFailed` first. Forgotten with the registry.
+ */
+export const noteThreadShardLookupFailed = (threadId: string): void => {
+    failedThreadLookups.add(threadId);
+};
+
+/** Whether the owner-shard lookup of `threadId` failed since the registry was last reset. */
+export const hasThreadShardLookupFailed = (threadId: string): boolean => failedThreadLookups.has(threadId);
+
 /** Whether calls about `threadId` already know their shard. */
 export const isThreadShardKnown = (threadId: string): boolean => resolvedThreads.has(threadId) || threadOwners.has(threadId);
 
@@ -73,6 +94,8 @@ export const resetShardRegistry = (): void => {
     streamOwners.clear();
     resolvedThreads.clear();
     resolvedPages.clear();
+    failedThreadLookups.clear();
+    registryGeneration += 1;
 };
 
 /**
