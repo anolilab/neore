@@ -618,7 +618,11 @@ export const completeDeviceCall = authMutation
 
         const call = await ctx.db.deviceCalls.findFirst({ where: { _id: args.callId, deviceId: device._id, userId } });
 
-        if (call?.status !== "claimed" || (call.claimId !== undefined && args.claimId !== call.claimId)) {
+        // A clone answers when git ends, long after the 30 s lease: the window that claimed it may still give its result while the call
+        // waits in the queue, until another window claims it (which names a new `claimId`).
+        const lapsedClone = call?.toolName === "acp_clone" && call.status === "pending" && call.claimedAt !== undefined;
+
+        if (!call || (call.status !== "claimed" && !lapsedClone) || (call.claimId !== undefined && args.claimId !== call.claimId)) {
             return { accepted: false };
         }
 

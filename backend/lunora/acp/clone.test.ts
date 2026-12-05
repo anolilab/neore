@@ -272,35 +272,61 @@ describe("cloneRepository", () => {
 describe("a clone that runs longer than the claim lease", () => {
     const LEASE_PLUS = 31_000;
 
-    it("stays claimed when the lease check runs, so the computer's answer at the end of git is taken", async () => {
+    const claimed = async (claimId: string) => {
         const { device, threadId } = await readySession();
         const { callId } = (await clone(threadId)) as { callId: string };
 
-        await as(ownerId).mutation(devices.claimDeviceCall as never, { callId, deviceId: device.deviceId } as never);
+        await as(ownerId).mutation(devices.claimDeviceCall as never, { callId, claimId, deviceId: device.deviceId } as never);
         await run(async (ctx) => await ctx.db.patch("deviceCalls", callId, { claimedAt: Date.now() - LEASE_PLUS }));
         await run(async (ctx) => await ctx.runMutation(calls.checkAcpCall, { callId }));
 
-        const [open] = await cloneCalls();
+        return { callId, device, threadId };
+    };
 
-        expect(open).toMatchObject({ status: "claimed" });
-        await expect(cloneStatus(threadId, callId)).resolves.toEqual({ state: "running" });
-
+    const complete = async (device: Device, callId: string, claimId: string) => {
         const payload = JSON.stringify({ callId, deviceId: device.deviceId, kind: "result", status: "completed", v: 1 });
-        const completed = await as(ownerId).mutation(
-            devices.completeDeviceCall as never,
-            { callId, deviceId: device.deviceId, payload, signature: await signDevicePayload(device.secret, "result", payload) } as never,
-        );
 
-        expect(completed).toEqual({ accepted: true });
+        return await as(ownerId).mutation(
+            devices.completeDeviceCall as never,
+            { callId, claimId, deviceId: device.deviceId, payload, signature: await signDevicePayload(device.secret, "result", payload) } as never,
+        );
+    };
+
+    it("goes back to the queue, yet still takes the answer of the window that claimed it", async () => {
+        const { callId, device, threadId } = await claimed("window-1");
+        const [queued] = await cloneCalls();
+
+        expect(queued).toMatchObject({ status: "pending" });
+        await expect(cloneStatus(threadId, callId)).resolves.toEqual({ state: "running" });
+        await expect(complete(device, callId, "window-1")).resolves.toEqual({ accepted: true });
         await expect(cloneStatus(threadId, callId)).resolves.toEqual({ state: "done" });
     });
 
-    it("ends at its deadline when nobody answers", async () => {
-        const { device, threadId } = await readySession();
-        const { callId } = (await clone(threadId)) as { callId: string };
+    it("refuses the first window's answer once another window has claimed it", async () => {
+        const { callId, device, threadId } = await claimed("window-1");
 
-        await as(ownerId).mutation(devices.claimDeviceCall as never, { callId, deviceId: device.deviceId } as never);
-        await run(async (ctx) => await ctx.db.patch("deviceCalls", callId, { claimedAt: Date.now() - LEASE_PLUS, deadline: Date.now() - 1 }));
+        await as(ownerId).mutation(devices.claimDeviceCall as never, { callId, claimId: "window-2", deviceId: device.deviceId } as never);
+
+        await expect(complete(device, callId, "window-1")).resolves.toEqual({ accepted: false });
+        await expect(complete(device, callId, "window-2")).resolves.toEqual({ accepted: true });
+        await expect(cloneStatus(threadId, callId)).resolves.toEqual({ state: "done" });
+    });
+
+    it("blocks a second clone on the computer while the lapsed one is still waiting to be answered", async () => {
+        const { callId, device } = await claimed("window-1");
+        const other = await run(
+            async (ctx) =>
+                await ctx.runMutation(applyHostEvents, { deviceId: device.deviceId, events: [{ ...OFFER, kind: "session_open" }], sessionId: "host-s2" }),
+        );
+
+        await run(async (ctx) => await ctx.db.patch("deviceCalls", callId, { createdAt: Date.now() - 120_000 }));
+        await expect(clone(other.threadId as string)).resolves.toMatchObject({ reason: "busy", sent: false });
+    });
+
+    it("ends at its deadline when nobody answers", async () => {
+        const { callId } = await claimed("window-1");
+
+        await run(async (ctx) => await ctx.db.patch("deviceCalls", callId, { deadline: Date.now() - 1 }));
         await run(async (ctx) => await ctx.runMutation(calls.checkAcpCall, { callId }));
 
         const [ended] = await cloneCalls();
