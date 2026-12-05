@@ -10,7 +10,7 @@ import cn from "@neore/ui/utils/cn";
 import formatTimeAgo from "@neore/ui/utils/relative-time";
 import type { QueryClient } from "@tanstack/react-query";
 import { useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { Building2, Mail } from "lucide-react";
 import type { FC, MouseEvent } from "react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -151,6 +151,7 @@ const SharedThreadList: FC = () => {
     const crpc = useCRPC();
     const queryClient = useQueryClient();
     const navigate = useNavigate();
+    const router = useRouter();
     const { data: read, isError, isPending, refetch } = useSharedThreads({ isVisible: true });
     const rows = read?.rows;
     const { data: session } = useAuthSession();
@@ -162,9 +163,22 @@ const SharedThreadList: FC = () => {
     // The newest open attempt, and the context it was made in: an older probe, or one from another account, changes nothing.
     const latest = useRef({ attempt: 0, context: contextKey });
 
+    // Every change of account or organization ends the open attempts made before it: a probe started in one organization must not act
+    // when the person is back in it later (X, then Y, then X again).
     useEffect(() => {
         latest.current.context = contextKey;
+        latest.current.attempt += 1;
     }, [contextKey]);
+
+    // A probe still out when the list goes away must not open anything afterwards.
+    useEffect(() => {
+        const attempts = latest.current;
+
+        return () => {
+            attempts.attempt += 1;
+        };
+    }, []);
+
     // A refused chat, with the share it was refused as. The mark stays through every read that still lists the chat as that share,
     // and goes once a read no longer lists it, or lists it as another (a re-share).
     const [gone, setGone] = useState<ReadonlyMap<string, GoneMark>>(() => new Map());
@@ -198,6 +212,12 @@ const SharedThreadList: FC = () => {
     // The chat whose refusal just happened, until its row has taken focus.
     const [focusThreadId, setFocusThreadId] = useState<string | null>(null);
     const handleFocused = useCallback(() => setFocusThreadId(null), []);
+
+    // The dock's search, applied here: it narrows the shared rows by title (or the fallback title) and owner, not the Mine list.
+    const wanted = searchQuery.trim().toLocaleLowerCase();
+    const allRows = rows ?? [];
+    const visibleRows =
+        wanted === "" ? allRows : allRows.filter((row) => `${row.title || t`Shared chat`}\n${row.owner.name}`.toLocaleLowerCase().includes(wanted));
 
     if (seenContext !== contextKey) {
         setSeenContext(contextKey);
@@ -240,10 +260,6 @@ const SharedThreadList: FC = () => {
         return <p className="text-muted-foreground px-3 py-4 text-center text-sm">{t`Nothing has been shared with you yet.`}</p>;
     }
 
-    // The dock's search, applied here: it narrows the shared rows by title (or the fallback title) and owner, not the Mine list.
-    const wanted = searchQuery.trim().toLocaleLowerCase();
-    const visibleRows = wanted === "" ? rows : rows.filter((row) => `${row.title || t`Shared chat`}\n${row.owner.name}`.toLocaleLowerCase().includes(wanted));
-
     const handleOpen = (row: SharedThreadRow, event: MouseEvent) => {
         // The chat lives on its owner's shard: every call about it goes there from here on.
         registerThreadShard(row.threadId, row.ownerId);
@@ -260,6 +276,9 @@ const SharedThreadList: FC = () => {
         latest.current.attempt += 1;
         const { attempt } = latest.current;
         const { context } = latest.current;
+        // Where the person was when they pressed: if they have gone elsewhere by the time the check answers (another row, a Mine row,
+        // the back button), this chat does not pull them away from it.
+        const startedAt = router.state.location.href;
 
         setOpening(row.threadId);
         (async () => {
@@ -273,9 +292,14 @@ const SharedThreadList: FC = () => {
             setOpening(null);
 
             if (probe === "open") {
+                if (router.state.location.href !== startedAt) {
+                    return;
+                }
+
                 await navigate({ params: { threadId: row.threadId }, search: {}, to: "/chat/$threadId" });
             } else if (probe === "gone") {
                 setGone((previous) => new Map(previous).set(row.threadId, { permission: row.permission, via: row.via }));
+                // A row a search has hidden meanwhile has nothing to focus: the request is dropped at the next render (below).
                 setFocusThreadId(row.threadId);
                 setAnnouncement(t`${name}: no longer shared with you.`);
                 toast.error(t`This chat is no longer shared with you.`);
@@ -285,6 +309,11 @@ const SharedThreadList: FC = () => {
             }
         })();
     };
+
+    // A focus request for a row the search has hidden is dropped, so it cannot land when the row comes back.
+    if (focusThreadId !== null && visibleRows.every((row) => row.threadId !== focusThreadId)) {
+        setFocusThreadId(null);
+    }
 
     return (
         <>

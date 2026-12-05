@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor } from "storybook/test";
 
+import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import { sharedFixtures } from "@/storybook/fixtures/shared";
 import { userFixtures } from "@/storybook/fixtures/user";
 import { lunoraHandlers } from "@/storybook/lunora";
@@ -16,6 +17,10 @@ const meta = {
             </div>
         ),
     ],
+    // The saved side is in this browser (`neore-ui-state`): every run starts on Mine, whatever an earlier run chose.
+    beforeEach: () => {
+        useUIStateStore.getState().setUserPreferences({ sharedViewUsers: undefined });
+    },
     parameters: { msw: { handlers: { lunora: lunoraHandlers(...userFixtures(), ...sharedFixtures()) } }, persona: "org-member" },
     title: "Chat/Mine and Shared switch",
 } satisfies Meta<typeof SharedViewSwitch>;

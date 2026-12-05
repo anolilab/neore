@@ -8,6 +8,9 @@ import { useThreadListUIStore } from "../thread-list/stores/thread-list-ui-store
 import { SHARED_SWITCH_ATTRIBUTE } from "./focus-handoff";
 import { useSharedView } from "./use-shared-threads";
 
+/** Full width halves, and 44 px tall on a touch screen (the product's `any-pointer-coarse` rule); a mouse keeps the compact height. */
+const TOUCH_TARGET = "flex-1 any-pointer-coarse:min-h-11";
+
 /** The Mine and Shared switch under the organization and team switchers: the person's own chats, or those other people shared with them. */
 const SharedViewSwitch: FC = () => {
     const { t } = useLingui();
@@ -40,10 +43,10 @@ const SharedViewSwitch: FC = () => {
             value={[isShared ? "shared" : "mine"]}
             variant="outline"
         >
-            <ToggleGroupItem className="flex-1" value="mine">
+            <ToggleGroupItem className={TOUCH_TARGET} value="mine">
                 {t`Mine`}
             </ToggleGroupItem>
-            <ToggleGroupItem className="flex-1" value="shared">
+            <ToggleGroupItem className={TOUCH_TARGET} value="shared">
                 {t`Shared`}
             </ToggleGroupItem>
         </ToggleGroup>

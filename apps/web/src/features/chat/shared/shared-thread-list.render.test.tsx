@@ -15,6 +15,9 @@ const HOUR = 60 * 60 * 1000;
 const backend = vi.hoisted(() => {
     return { access: vi.fn(), invites: vi.fn(), organization: vi.fn() };
 });
+const router = vi.hoisted(() => {
+    return { href: "/chat/start" };
+});
 const session = vi.hoisted(() => {
     return { organizationId: "org-1", userId: "me" };
 });
@@ -38,6 +41,9 @@ vi.mock("@neore/client-runtime", () => {
 vi.mock("@tanstack/react-router", () => {
     return {
         useNavigate: () => calls.open,
+        useRouter: () => {
+            return { state: { location: router } };
+        },
         Link: ({
             children,
             params,
@@ -167,6 +173,7 @@ beforeEach(() => {
     holder.client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     session.organizationId = "org-1";
     session.userId = "me";
+    router.href = "/chat/start";
     useThreadListUIStore.getState().reset();
     vi.useFakeTimers();
     vi.setSystemTime(NOW);
@@ -578,5 +585,98 @@ describe("SharedThreadList", () => {
             expect(screen.queryAllByRole("listitem")).toStrictEqual([]);
             expect(focused()).toBe(screen.getByRole("button", { name: "Mine" }));
         });
+    });
+    it("drops a probe started in an organization once the person has been to another and back", async () => {
+        backend.invites.mockResolvedValue(done([invite("one", { title: "One" })]));
+        backend.organization.mockResolvedValue(done([]));
+        const access = deferred<unknown>();
+
+        backend.access.mockImplementation(async () => await access.promise);
+        const { rerender } = await mountList();
+
+        fireEvent.click(screen.getByRole("link", { name: ONE_LINK }));
+        await settle();
+        session.organizationId = "org-2";
+        rerender(listTree());
+        await settle();
+        session.organizationId = "org-1";
+        rerender(listTree());
+        await settle();
+        access.resolve({});
+        await settle();
+
+        expect(calls.open).not.toHaveBeenCalled();
+    });
+
+    describe("a probe that answers late", () => {
+        const slowOpen = async () => {
+            const access = deferred<unknown>();
+
+            backend.invites.mockResolvedValue(done([invite("one", { title: "One" })]));
+            backend.organization.mockResolvedValue(done([]));
+            backend.access.mockImplementation(async () => await access.promise);
+            const view = await mountList();
+
+            fireEvent.click(screen.getByRole("link", { name: ONE_LINK }));
+            await settle();
+
+            return { access, view };
+        };
+
+        it("opens the chat when the person is still where they pressed", async () => {
+            const { access } = await slowOpen();
+
+            access.resolve({});
+            await settle();
+
+            expect(calls.open.mock.calls).toStrictEqual([[{ params: { threadId: "one" }, search: {}, to: "/chat/$threadId" }]]);
+        });
+
+        it("does not pull the person to the chat when they have gone to another one meanwhile", async () => {
+            const { access } = await slowOpen();
+
+            router.href = "/chat/another";
+            access.resolve({});
+            await settle();
+
+            expect(calls.open).not.toHaveBeenCalled();
+        });
+
+        it("does not open the chat once the list is gone", async () => {
+            const { access, view } = await slowOpen();
+
+            view.unmount();
+            access.resolve({});
+            await settle();
+
+            expect(calls.open).not.toHaveBeenCalled();
+        });
+    });
+
+    it("moves no focus for a refusal that arrives while a search hides the row, and none when the row comes back", async () => {
+        backend.invites.mockResolvedValue(done([invite("one", { title: "One" })]));
+        backend.organization.mockResolvedValue(done([]));
+        const access = deferred<unknown>();
+
+        backend.access.mockImplementation(async () => await access.promise);
+        await mountList();
+
+        fireEvent.click(screen.getByRole("link", { name: ONE_LINK }));
+        await settle();
+        screen.getByRole("button", { name: "Outside" }).focus();
+        act(() => {
+            useThreadListUIStore.getState().setSearchQuery("no match at all");
+        });
+        await settle();
+        access.reject(Object.assign(new Error("Access denied"), { code: "FORBIDDEN" }));
+        await settle();
+        act(() => {
+            useThreadListUIStore.getState().setSearchQuery("");
+        });
+        await settle();
+
+        expect(rowTexts()).toStrictEqual(["OneNo longer shared"]);
+        // eslint-disable-next-line testing-library/no-node-access -- focus is the behaviour under test, and no query reads it
+        expect(document.activeElement).toBe(screen.getByRole("button", { name: "Outside" }));
     });
 });

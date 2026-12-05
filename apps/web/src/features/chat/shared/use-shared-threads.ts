@@ -77,7 +77,7 @@ export const useSharedView = () => {
     // means nothing to switch to, so the list is Mine and an empty Shared view is never the default.
     // A read that failed with nothing in hand keeps Shared reachable, so its error panel and "Try again" can be; only a read that succeeded
     // with two empty lists sends the view back to Mine.
-    const canShow = isLoading || (isError && read === undefined) || (read?.rows.length ?? 0) > 0;
+    const canShow = isLoading || (isError && read === undefined) || (read?.rows.length ?? 0) > 0 || read?.incomplete === true;
 
     const setShared = useCallback(
         (isShared: boolean) => {

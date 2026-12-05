@@ -228,4 +228,20 @@ describe("useSharedView", () => {
 
         expect([result.current.read.isError, result.current.canShow, result.current.isShared]).toStrictEqual([true, true, true]);
     });
+
+    it("keeps Shared reachable when the read was cut off before it found a row", async () => {
+        let next = 0;
+
+        backend.invites.mockImplementation(async () => {
+            next += 1;
+
+            return { continueCursor: `c${next}`, isDone: false, page: [] };
+        });
+        backend.organization.mockResolvedValue(page([]));
+        const { result } = mountView();
+
+        await settle();
+
+        expect([result.current.read.data?.incomplete, result.current.read.data?.rows.length, result.current.canShow]).toStrictEqual([true, 0, true]);
+    });
 });

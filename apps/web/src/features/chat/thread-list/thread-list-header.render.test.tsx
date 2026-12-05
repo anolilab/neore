@@ -83,6 +83,17 @@ describe("ThreadListHeader", () => {
         expect(sharedView.setShared).toHaveBeenCalledWith(true);
     });
 
+    it("makes both sides at least 44 px tall for a touch screen, and keeps the compact height for a mouse", () => {
+        session.activeOrganization = undefined;
+        session.organizations = [];
+        sharedView.canShow = true;
+        render(<ThreadListHeader />);
+
+        for (const name of ["Mine", "Shared"]) {
+            expect(screen.getByRole("button", { name }).className).toContain("any-pointer-coarse:min-h-11");
+        }
+    });
+
     it("leaves selection mode when the side changes, so no hidden row stays selected for a bulk action", () => {
         session.activeOrganization = undefined;
         session.organizations = [];

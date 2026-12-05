@@ -48,6 +48,7 @@ vi.mock("@/features/chat/tags/use-thread-tags", () => {
     return { useThreadTags: () => [] };
 });
 
+const SECTIONS_GROUP = /^Thread sections/u;
 const KEYBOARD_SHORTCUTS_NAME = /Keyboard shortcuts/u;
 
 const { default: ThreadListDock } = await import("./thread-list-dock");
@@ -159,6 +160,18 @@ describe("ThreadListDock", () => {
         expect(navigate).toHaveBeenCalledWith({ search: {}, to: "/chat" });
     });
 
+    it("shows the thread sections on the Mine side only", () => {
+        render(<ThreadListDock />);
+
+        expect(screen.getByRole("group", { name: SECTIONS_GROUP }).getAttribute("role")).toBe("group");
+
+        cleanup();
+        sharedView.isShared = true;
+        render(<ThreadListDock />);
+
+        expect(screen.queryByRole("group", { name: SECTIONS_GROUP })).toBeNull();
+    });
+
     describe("its filter menu", () => {
         const openMenu = async () => {
             const user = userEvent.setup();
@@ -186,6 +199,19 @@ describe("ThreadListDock", () => {
             await openMenu();
 
             expect(screen.queryByRole("menuitem", { name: "Select multiple threads" })).toBeNull();
+            expect(screen.getByRole("menuitem", { name: "New group chat" }).textContent).toBe("New group chat");
+        });
+
+        it("offers only what acts on the Shared view: no search type, category or tag filters", async () => {
+            sharedView.isShared = true;
+            await openMenu();
+
+            for (const name of ["Search in", "Threads", "Messages"]) {
+                expect(screen.queryByText(name)).toBeNull();
+            }
+
+            expect(screen.queryByRole("menuitem", { name: "Category" })).toBeNull();
+            expect(screen.queryByRole("menuitem", { name: "Tags" })).toBeNull();
             expect(screen.getByRole("menuitem", { name: "New group chat" }).textContent).toBe("New group chat");
         });
 

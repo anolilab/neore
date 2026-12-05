@@ -78,16 +78,23 @@ export const sharedFixtures = ({
     const held = async <Result>(): Promise<Result> => await new Promise<Result>(() => {});
 
     return [
-        lunora(api.chat.sharing.listThreadsSharedWithMe, async () => {
-            reads.invited += 1;
+        {
+            ...lunora(api.chat.sharing.listThreadsSharedWithMe, async () => {
+                reads.invited += 1;
 
-            return refused && reads.invited > 1 ? await held() : page(invited);
-        }),
-        lunora(api.chat.sharing.listOrganizationSharedThreads, async () => {
-            reads.organization += 1;
+                return refused && reads.invited > 1 ? await held() : page(invited);
+            }),
+            // A held read is not in flight for `lunoraIdle`: it never answers, and the idle wait must not wait on it.
+            pending: () => refused && reads.invited >= 1,
+        },
+        {
+            ...lunora(api.chat.sharing.listOrganizationSharedThreads, async () => {
+                reads.organization += 1;
 
-            return refused && reads.organization > 1 ? await held() : page(organization);
-        }),
+                return refused && reads.organization > 1 ? await held() : page(organization);
+            }),
+            pending: () => refused && reads.organization >= 1,
+        },
         refused
             ? lunoraError(api.chat.sharing.getThreadAccess, "FORBIDDEN", "Access denied", 403)
             : lunora(api.chat.sharing.getThreadAccess, { isOwner: false, isPublic: false, permission: "read", users: [] }),

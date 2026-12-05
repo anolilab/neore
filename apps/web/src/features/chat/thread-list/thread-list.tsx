@@ -268,14 +268,11 @@ const ThreadList: FC = () => {
 
     return (
         <DateBoundariesProvider>
-            {isSharedView && (
-                <div className="text-foreground px-2">
-                    <SharedThreadList />
-                </div>
-            )}
             <ThreadListDropZone>
                 <div {...{ [THREAD_LIST_ROOT_ATTRIBUTE]: "" }} className="text-foreground flex flex-col items-stretch gap-1.5 px-3 outline-none" tabIndex={-1}>
-                    {!isSharedView && (
+                    {isSharedView ? (
+                        <SharedThreadList />
+                    ) : (
                         <HierarchicalThreadList
                             collapsedGroups={collapsedGroups}
                             collapsedProjects={collapsedProjects}
