@@ -179,6 +179,10 @@ describe("what git is run with", () => {
 });
 
 describe(runGit, () => {
+    it("says so when git was cut off by the time limit", async () => {
+        await expect(runGit(["-c", "alias.wait=!sleep 30", "wait"], process.env, 200)).rejects.toThrow("git did not finish the clone in time");
+    });
+
     it("rejects with a fixed phrase that quotes none of git's own output", async () => {
         await expect(runGit(["-C", "/elsewhere/no-such-folder", "status"], process.env, 30_000)).rejects.toThrow(FIXED_PHRASE);
     });

@@ -84,6 +84,12 @@ export const runGit: RunGit = async (args, env, timeoutMs) =>
                 return;
             }
 
+            if ((error as { killed?: boolean }).killed === true) {
+                reject(new Error("git did not finish the clone in time"));
+
+                return;
+            }
+
             // Git's own lines can quote a local path, and the signed answer is stored by the backend: the reason stays on this computer.
             reject(new Error("git could not clone the repository"));
         });
