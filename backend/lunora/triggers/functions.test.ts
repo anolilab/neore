@@ -1671,6 +1671,28 @@ describe("a routine that checks first", () => {
             expect(renamed.botComputer).toBeUndefined();
         });
 
+        it("stores no computer flag when the form submits one for a bot without a computer, and removing the check does not turn the computer on", async () => {
+            const botId = await insertBot(false);
+            const triggerId = await insertTrigger({ botComputer: true, botId });
+
+            // The form sends the bot and the flag with every save, even when the computer switch is hidden.
+            await as().mutation(updateTrigger as never, { botComputer: true, botId, precheck: { sources: [PAGE] }, triggerId } as never);
+
+            const saved = await readTrigger(triggerId);
+
+            expect(saved.precheck).toBeDefined();
+            expect(saved.botComputer).toBeUndefined();
+
+            // The bot gets its computer, and the owner removes the check: nothing gave the routine a computer in between.
+            await harness.run(async (ctx: any) => await ctx.db.patch("bots", botId, { computerEnabled: true }));
+            await as().mutation(updateTrigger as never, { botComputer: false, botId, precheck: null, triggerId } as never);
+
+            const removed = await readTrigger(triggerId);
+
+            expect(removed.precheck).toBeUndefined();
+            expect(removed.botComputer).toBeUndefined();
+        });
+
         it("leaves a stale computer flag alone on a routine that does not check first", async () => {
             const botId = await insertBot(false);
             const triggerId = await insertTrigger({ botComputer: true, botId });

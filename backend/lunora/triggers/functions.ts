@@ -871,12 +871,15 @@ export const updateTrigger = authMutation
             ...(args.precheck === null && { precheckUnreadable: undefined }),
             // Clearing the check keeps the revision and moves it: a re-add then starts past every claim taken before the clear.
             ...(args.precheck === null && trigger.precheck !== undefined && { precheckState: invalidatedState(trigger.precheckState, []) }),
-            ...(staleComputer && { botComputer: undefined }),
             ...(args.precheck !== undefined && args.precheck !== null && { precheckUnreadable: editedUnreadable }),
             ...(editedState && { precheckState: editedState }),
             // The reason a thread source was unreadable goes when the source does (or the check does); a different error is never touched.
             ...(reasonGone && { lastError: undefined }),
-            ...((args.botId !== undefined || args.botComputer !== undefined || cannotHaveFlags) && { botComputer: nextComputer === true ? true : undefined }),
+            // One writer of the flag: a flag the bot cannot use on a routine that checks first is dropped whatever the request carried (the form sends the
+            // bot and the flag with every save), so nothing later restores it, and removing the check or turning the computer on does not give one.
+            ...((args.botId !== undefined || args.botComputer !== undefined || cannotHaveFlags || staleComputer) && {
+                botComputer: nextComputer === true && !staleComputer ? true : undefined,
+            }),
             ...((args.botId !== undefined || args.quietWhenEmpty !== undefined || cannotHaveFlags) && {
                 quietWhenEmpty: nextQuiet === true ? true : undefined,
             }),
