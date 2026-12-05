@@ -8,7 +8,8 @@ import { exceedsInstructionsLimit, INSTRUCTIONS_MAX } from "../lib/task-board";
 /** Says by how much the instructions are over a task's limit, with the counts. Nothing while they fit. */
 const InstructionsLimitNote: FC<{ id?: string; instructions: string }> = ({ id, instructions }) => {
     const { t } = useLingui();
-    const { length } = instructions;
+    // The trimmed length: what `exceedsInstructionsLimit` and the form's validation compare with the limit.
+    const { length } = instructions.trim();
 
     if (!exceedsInstructionsLimit(instructions)) {
         return null;

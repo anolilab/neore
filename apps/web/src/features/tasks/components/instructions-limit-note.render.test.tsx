@@ -45,6 +45,16 @@ describe("instructions limit", () => {
         expect(draft).toHaveLength(INSTRUCTIONS_MAX + 5);
     });
 
+    it("counts the trimmed text, so trailing blank lines do not inflate the length to cut", () => {
+        render(<InstructionsLimitNote instructions={`${"a".repeat(INSTRUCTIONS_MAX + 5)}\n\n\n\n`} />);
+
+        expect(
+            screen.getByText(
+                `These instructions are ${INSTRUCTIONS_MAX + 5} characters long, longer than the ${INSTRUCTIONS_MAX} a task can hold. Shorten them to save the task.`,
+            ),
+        ).toBeTruthy();
+    });
+
     it("tells the form to show its error on open only for a text over the limit", () => {
         expect(exceedsInstructionsLimit(undefined)).toBe(false);
         expect(exceedsInstructionsLimit("a".repeat(INSTRUCTIONS_MAX))).toBe(false);
