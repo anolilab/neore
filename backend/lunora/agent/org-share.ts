@@ -90,36 +90,48 @@ export const clearOrgSharedField = async (
  * read), then the field. A chat whose field is unset has nothing to end, so on the paths every chat takes (trash, delete, temporary,
  * stateless) this returns after the thread read it needs anyway, with no read of the `.global()` table; any orphan row it leaves is
  * the sweep's. `force` is for the owner's explicit unshare, which removes whatever rows it finds.
+ *
+ * Returns the `.global()` statements it planned, counted as the repo counts them (a read is one, a delete is two): a caller that
+ * also drains global rows in the same invocation (the first page of a purge) takes the rest of its 50-statement budget from this.
  */
-export const revokeOrgShare = async (ctx: Pick<MutationCtx, "db">, threadId: Id<"threads">, { force = false }: { force?: boolean } = {}): Promise<void> => {
-    if (!force) {
-        const thread = await ctx.db.get("threads", threadId);
+export const revokeOrgShare = async (ctx: Pick<MutationCtx, "db">, threadId: Id<"threads">, { force = false }: { force?: boolean } = {}): Promise<number> => {
+    const thread = await ctx.db.get("threads", threadId);
 
-        // A thread already deleted (the last page of a purge) has no field to read: its rows are looked up and removed as a backstop.
-        if (thread !== null && thread.orgSharedWith === undefined) {
-            return;
-        }
+    // A thread already deleted (the last page of a purge) has no field to read: its rows are looked up and removed as a backstop.
+    if (!force && thread !== null && thread.orgSharedWith === undefined) {
+        return 0;
     }
 
-    // The current share's row first, found by its marker: a chat re-shared many times may hold more rows than one page of the chat's rows.
-    const thread = await ctx.db.get("threads", threadId);
-    const current = thread?.orgShareId;
+    let statements = 0;
+    const deleted = new Set<string>();
 
-    if (current !== undefined) {
-        const { page } = await systemDb(ctx).threadShares.findMany({ consistency: "primary", limit: 2, where: { shareId: current } });
+    // The current share's row first, found by its marker: a chat re-shared many times may hold more rows than one page of the chat's rows.
+    if (thread?.orgShareId !== undefined) {
+        const { page } = await systemDb(ctx).threadShares.findMany({ consistency: "primary", limit: 2, where: { shareId: thread.orgShareId } });
+
+        statements += 1;
 
         for (const row of storedRows(page)) {
             await ctx.db.delete("threadShares", row._id);
+            deleted.add(row._id);
+            statements += 2;
         }
     }
 
     const rows = await rowsOfThread(ctx, threadId);
 
-    for (const row of rows) {
+    statements += 1;
+
+    const remaining = rows.filter((candidate) => !deleted.has(candidate._id));
+
+    for (const row of remaining) {
         await ctx.db.delete("threadShares", row._id);
+        statements += 2;
     }
 
     await clearOrgSharedField(ctx, threadId);
+
+    return statements;
 };
 
 /**

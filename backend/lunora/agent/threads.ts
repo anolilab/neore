@@ -7,7 +7,7 @@ import { internalAction, internalMutation, internalQuery, type MutationCtx as Mu
 import { query } from "../lib/crpc";
 import { getAuthUserIdentity } from "../auth";
 import { deleteHumanChecksOfThread } from "../browser/gdpr";
-import { eraseThreadPinsAndRoutesBatch } from "../chat/gdpr";
+import { ERASE_DRAIN_ROWS, eraseThreadPinsAndRoutesBatch } from "../chat/gdpr";
 import { deleteFollowRowsOfThread } from "../chat/follows/functions";
 import { dropQueuedSteersForThread } from "../chat/lib/steer-cleanup";
 import { revokeGuestLinksForThread, withdrawGuestLinksForThread } from "../chat/lib/guest-link-store";
@@ -465,6 +465,11 @@ export const _deletePageForThreadId = internalMutation
     .output(v.from(v.object(deleteThreadReturns)))
     .mutation(async ({ args, ctx }) => await deletePageForThreadIdHandler(ctx, args));
 
+/** What a purge page spent of the invocation's global budget before the caller's own global work: the organization share's revoke. */
+interface PageUsage {
+    shareStatements: number;
+}
+
 export const deleteAllForThreadIdAsync = internalMutation
     .input(deleteThreadArgs)
     .output(v.object({ isDone: v.boolean() }))
@@ -474,8 +479,10 @@ export const deleteAllForThreadIdAsync = internalMutation
             isDone: args.messagesDone ?? false,
         };
 
+        const usage: PageUsage = { shareStatements: 0 };
+
         if (!args.messagesDone) {
-            messagesResult = await deletePageForThreadIdHandler(ctx, args);
+            messagesResult = await deletePageForThreadIdHandler(ctx, args, usage);
         }
 
         let streamResult = {
@@ -498,7 +505,9 @@ export const deleteAllForThreadIdAsync = internalMutation
         let pinsDone = args.pinsDone ?? false;
 
         if (messagesAndStreamsDone && !pinsDone) {
-            const { hasMore } = await eraseThreadPinsAndRoutesBatch(ctx, args.threadId);
+            // The first page ended the chat's organization share first; the pin routes take the rest of this call's global budget (a
+            // delete counts two statements, so the rows the share spent come off the drain's), and later calls drain what is left.
+            const { hasMore } = await eraseThreadPinsAndRoutesBatch(ctx, args.threadId, { rows: ERASE_DRAIN_ROWS - Math.ceil(usage.shareStatements / 2) });
 
             pinsDone = !hasMore;
         }
@@ -541,7 +550,7 @@ export const deleteAllForThreadIdAsync = internalMutation
         return { isDone };
     });
 
-async function deletePageForThreadIdHandler(context: MutationContext, args: DeleteThreadArgs): Promise<DeleteThreadReturns> {
+async function deletePageForThreadIdHandler(context: MutationContext, args: DeleteThreadArgs, usage?: PageUsage): Promise<DeleteThreadReturns> {
     // A coding agent's live turn and session end before the first page of messages goes: the ingest keeps taking
     // posts into the thread until the session is ended, and a paged delete leaves it standing for several calls.
     if (args.cursor === undefined) {
@@ -575,7 +584,11 @@ async function deletePageForThreadIdHandler(context: MutationContext, args: Dele
 
         // Nobody reads a chat being deleted for good: its organization share ends on the first page, not the last, so a long or failed
         // purge never leaves it shared. The final page ends it again (`revokeThreadGrants`), which is a no-op by then.
-        await revokeOrgShare(context, args.threadId);
+        const spent = await revokeOrgShare(context, args.threadId);
+
+        if (usage !== undefined) {
+            usage.shareStatements = spent;
+        }
     }
 
     const messages = await context.db
