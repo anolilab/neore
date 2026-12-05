@@ -709,6 +709,25 @@ describe("erasing an account", () => {
         expect(jobs[0]?.args).toMatchObject({ organizationId: "org-prune" });
     });
 
+    it("exports only the shares that hold: a re-share's earlier row, waiting for the sweep, is read and counted but not exported", async () => {
+        const threadId = await newThread();
+        const orphaned = await newThread();
+
+        await share(threadId);
+        await share(threadId);
+        await insertRow(orphaned, markerAged("orphan", 1000));
+
+        const marker = await markerOf(threadId);
+        const rows = await sharesOf(threadId);
+        const currentRow = rows.find((row: any) => row.shareId === marker);
+        const exported = await run(async (ctx) => await ctx.runQuery(collectOrgSharesForExport, { userId: OWNER }));
+
+        expect(rows).toHaveLength(2);
+        expect(exported.shares).toEqual([{ organizationId: ORG, orgPermission: "read", orgSharedAt: currentRow.orgSharedAt, threadId }]);
+        // Three rows were read (two of the re-shared chat, one orphan): the budget counts all three, not the one exported.
+        expect(exported.readBytes).toBeGreaterThan(JSON.stringify(currentRow).length * 2);
+    });
+
     it("exports the owner's share records as stored", async () => {
         const threadId = await newThread();
 

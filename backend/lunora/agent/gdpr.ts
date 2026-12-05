@@ -431,10 +431,23 @@ export const collectOrgSharesForExport = internalQuery
             where: { ownerId: userId },
         });
 
+        // Only the shares that hold: a row whose marker is its thread's current one and names the organization the thread names. An
+        // earlier share's row, still waiting for the sweep (`org-share.ts`), is not the owner's share any more. The threads are on this shard.
+        const current: typeof page.page = [];
+
+        for (const row of page.page) {
+            const thread = await ctx.db.get("threads", row.threadId);
+
+            if (thread?.orgShareId === row.shareId && thread.orgSharedWith === row.organizationId) {
+                current.push(row);
+            }
+        }
+
         return {
             continueCursor: page.isDone ? undefined : (page.continueCursor ?? undefined),
+            // Every row READ counts against the budget, exported or not.
             readBytes: page.page.reduce((total, row) => total + rowBytes(row), 0),
-            shares: page.page.map((row) => {
+            shares: current.map((row) => {
                 return {
                     organizationId: row.organizationId,
                     orgPermission: row.orgPermission,

@@ -208,8 +208,9 @@ export const resolveThreadShard = authQuery
 /**
  * Shares a chat with every member of its organization, read-only, or stops (`agent/org-share.ts`). The owner only, never an
  * admin grantee: the share exposes the chat to people the owner never named. Sharing writes the thread's field (a fresh marker)
- * and inserts one immutable row carrying it, in this one mutation, and deletes the rows of earlier shares; unsharing deletes the
- * rows, then clears the field, and removes whatever it finds. Membership does the rest at each read.
+ * and inserts one immutable row carrying it, in this one mutation. The rows of earlier shares are left: they carry another marker,
+ * grant nothing, and the row sweep deletes them once they are old. Unsharing deletes every row of the chat at once, then clears
+ * the field. Membership does the rest at each read.
  */
 export const setThreadOrgShare = authMutation
     .use(rateLimit("sharing/update"))
