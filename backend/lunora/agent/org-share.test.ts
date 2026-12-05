@@ -16,7 +16,7 @@ import { collectOrgSharesForExport } from "./gdpr";
 import schema from "../schema";
 import { measureDb } from "../../test/db-cost";
 import { eraseGrantRevisionsForUser } from "./gdpr";
-import { writeOrgShare } from "./org-share";
+import { SHARE_GRACE_MS, writeOrgShare } from "./org-share";
 import {
     clearOrgShareField,
     finishOrgShare,
@@ -340,6 +340,18 @@ describe("what ends an organization share", () => {
         expect(thread.orgShareId).toBe(row.shareId);
     });
 
+    it("leaves a field-only share younger than the grace alone, and clears an older one", async () => {
+        const now = Date.now();
+        const young = await newThread({ orgSharedWith: ORG, orgShareId: `${String(now)}.young` });
+        const old = await newThread({ orgSharedWith: ORG, orgShareId: `${String(now - SHARE_GRACE_MS - 60_000)}.old` });
+
+        await run(async (ctx) => await ctx.runMutation(sweepOrgSharedFields, {}));
+
+        // The young one still waits for its row step; the sweep must not undo what `setThreadOrgShare` reported as shared.
+        expect(await fieldOf(young)).toBe(ORG);
+        expect(await fieldOf(old)).toBeUndefined();
+    });
+
     it("clears the field when the marker is the one the deleted row carried", async () => {
         const threadId = await newThread();
 
@@ -465,6 +477,8 @@ describe("a share that no longer matches its chat", () => {
         await share(stranded);
         await share(live);
         await dropShareRow(stranded);
+        // Long enough ago that its row step cannot still be pending.
+        await run(async (ctx) => await ctx.db.patch("threads", stranded, { orgShareId: `${String(Date.now() - SHARE_GRACE_MS - 60_000)}.stranded` }));
 
         await run(async (ctx) => await ctx.runMutation(sweepOrgSharedFields, {}));
 

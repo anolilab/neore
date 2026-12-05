@@ -15,7 +15,7 @@ import { currentUserShard, ROOT_SHARD_KEY } from "../lib/shard-context";
 import { runAfterOnShard } from "../lib/shard-scheduler";
 import { storedPage, storedRows } from "../lib/stored-row";
 import { MAX_LENGTH } from "../lib/validators";
-import { clearOrgSharedField, finishOrgShare as finishOrgShareRow } from "./org-share";
+import { clearOrgSharedField, finishOrgShare as finishOrgShareRow, SHARE_GRACE_MS, shareMarkerAge } from "./org-share";
 
 const shareLogger = logger.scope("org-share");
 
@@ -38,7 +38,8 @@ const SWEEP_PAGE = 10;
 /**
  * Clears `orgSharedWith` on the owner's shard, but only while the thread still carries `shareId`, the marker of the share whose
  * row was deleted: a share written since has a fresh one, and this is then a no-op (compare and clear, in the owner's own
- * transaction, so it is atomic with the field read). Runs on the owner's shard.
+ * transaction, so it is atomic with the field read). A share still waiting for its row carries a marker of its own, which a clear
+ * queued for the revoked row never matches, so this cannot undo a brand-new share. Runs on the owner's shard.
  */
 export const clearOrgShareField = internalMutation
     .input({ shareId: v.optional(v.string()), threadId: v.id("threads") })
@@ -80,7 +81,8 @@ const sweepFieldsPage = async (ctx: MutationCtx, cursor: string | null): Promise
         const { page: rows } = await ctx.db.threadShares.findMany({ consistency: "primary", limit: ids.length, where: { threadId: { in: ids } } });
         const shared = new Set(storedRows(rows).map((row) => row.threadId as string));
 
-        const stranded = page.page.filter((candidate) => !shared.has(candidate._id));
+        // Only a field older than the grace: a share just written is field-only until its row step has run (`SHARE_GRACE_MS`).
+        const stranded = page.page.filter((candidate) => !shared.has(candidate._id) && shareMarkerAge(candidate.orgShareId, ctx.now) > SHARE_GRACE_MS);
 
         // Each clear names the marker the page read: a share written since carries another, and is left alone.
         for (const thread of stranded) {

@@ -75,6 +75,30 @@ export const revokeOrgShare = async (ctx: Pick<MutationCtx, "db">, threadId: Id<
 };
 
 /**
+ * The retries of {@link finishOrgShare}: after the first attempt, waits of 1, 2, 4 and 8 seconds, so the whole window is about 15
+ * seconds plus the time the scheduler takes to deliver each attempt.
+ */
+export const FINISH_RETRY = { backoff: "exponential", baseMs: 1000, maxAttempts: 5, maxMs: 60_000 } as const;
+
+/**
+ * How old a field-only share must be before the field sweep may call its field stranded. Between the field's commit and
+ * `finishOrgShare` a share is legitimately field-only, retries included (about 15 seconds, {@link FINISH_RETRY}); ten minutes is
+ * forty times that, so a share still waiting for its row is never cleared, and a field that really lost its row waits at most
+ * ten minutes more for the sweep that finds it.
+ */
+export const SHARE_GRACE_MS = 10 * 60 * 1000;
+
+/** A fresh share marker, carrying the time of the share (`<ms>.<uuid>`): the field has no timestamp of its own. */
+export const newShareMarker = (now: number): string => `${String(now)}.${crypto.randomUUID()}`;
+
+/** How long ago a share marker was made; infinite for one that carries no time, which is older than any grace. */
+export const shareMarkerAge = (marker: string | undefined, now: number): number => {
+    const at = Number(marker?.split(".", 1)[0]);
+
+    return Number.isFinite(at) ? now - at : Infinity;
+};
+
+/**
  * Shares the chat with `organizationId`: writes the field and its fresh marker on the owner's shard, and schedules the row
  * ({@link finishOrgShare}) with the same transaction. The row is therefore written only once the field has COMMITTED: a
  * transaction that fails after this call rolls the field back and schedules nothing, so no row is left without its field; a job
@@ -84,7 +108,7 @@ export const revokeOrgShare = async (ctx: Pick<MutationCtx, "db">, threadId: Id<
  * The thread is read AGAIN here, on the owner's shard and in the transaction that writes: a lock, a trash, a temporary or a
  * stateless setting that landed after the caller read its copy is refused, so a share is never written over one.
  */
-export const writeOrgShare = async (ctx: Pick<MutationCtx, "db" | "scheduler">, threadId: Id<"threads">, organizationId: string): Promise<void> => {
+export const writeOrgShare = async (ctx: Pick<MutationCtx, "db" | "now" | "scheduler">, threadId: Id<"threads">, organizationId: string): Promise<void> => {
     const thread = await ctx.db.get("threads", threadId);
 
     if (!thread?.userId || thread.deleted === true || thread.deletingAt !== undefined || thread.isTemporary === true || thread.statelessMode === true) {
@@ -102,13 +126,10 @@ export const writeOrgShare = async (ctx: Pick<MutationCtx, "db" | "scheduler">, 
     }
 
     // A fresh marker with every write, in the field and (later) in the row: a clear queued for an earlier share finds another and does nothing.
-    const shareId = crypto.randomUUID();
+    const shareId = newShareMarker(ctx.now);
 
     await patchRow(ctx.db, "threads", thread, { orgSharedWith: organizationId, orgShareId: shareId });
-    await runAfterOnShard(ctx.scheduler, 0, internal.agent.org_share_jobs.finishOrgShare, { organizationId, shareId, threadId }, thread.userId, {
-        backoff: "exponential",
-        maxAttempts: 5,
-    });
+    await runAfterOnShard(ctx.scheduler, 0, internal.agent.org_share_jobs.finishOrgShare, { organizationId, shareId, threadId }, thread.userId, FINISH_RETRY);
 };
 
 /**
