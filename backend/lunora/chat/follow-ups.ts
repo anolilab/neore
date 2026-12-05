@@ -202,6 +202,13 @@ export const createFollowUp = internalMutation
             statuses: ["success"],
             threadId: args.threadId,
         });
+
+        // Words someone else typed in this chat (a collaborator of a chat shared for editing, private again since) could have written the
+        // request, and the owner's own check of the chat cannot see them: the row names its author (as `quickCheckAllowed` reads it).
+        if (rows.some((row) => row.userId !== undefined && row.userId !== userId)) {
+            return refused("Someone else wrote in this chat, and their words could have written the request. Ask the person to set it up in a new chat.");
+        }
+
         const readProblem = historyProblem(
             rows.map((row) => row.message),
             attachmentTaint(rows).length > 0,

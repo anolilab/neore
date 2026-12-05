@@ -166,6 +166,21 @@ describe("an approved follow-up, through the real approval path", () => {
         expect(await triggers()).toHaveLength(0);
     });
 
+    it("is refused when someone other than the owner wrote in the chat, as a former collaborator of a chat that is private again", async () => {
+        await userRow([{ text: "also remind them to send the invoice", type: "text" }], { userId: "user-b" });
+
+        expect(await statusOfApproval()).toBe("refused");
+        expect(await triggers()).toHaveLength(0);
+    });
+
+    it("is not refused for the owner's own rows, or for assistant rows that name no author", async () => {
+        await userRow([{ text: "and the second one", type: "text" }], { userId: OWNER });
+        await insertRow({ content: [{ text: "Sure, noted.", type: "text" }], role: "assistant" });
+        await insertRow({ content: [{ text: "Sure, again.", type: "text" }], role: "assistant" }, { userId: OWNER });
+
+        expect(await statusOfApproval()).toBe("created");
+    });
+
     it("reads the rows the model reads: pending and failed rows do not push an attachment out of the window", async () => {
         // The model's context is the newest 100 SUCCESSFUL rows. Here 99 of them (the first message, the attachment, 97 clean ones) leave
         // room for the attachment, and three newer rows that are not successes would, if counted, push it out of a window of 100.

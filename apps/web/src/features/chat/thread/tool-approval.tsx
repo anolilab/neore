@@ -18,6 +18,7 @@
 import { Plural, useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import type { FollowUpInput } from "@neore/backend/follow-up-input";
+import { FOLLOW_UP_MIN_AHEAD_MS, parseFollowUpInstant } from "@neore/backend/follow-up-time";
 import type { ToolPart } from "@neore/chat-ui/types";
 import { resolveDeviceToolName } from "@neore/chat-ui/utils/device-tool-name";
 import { resolveMcpToolName } from "@neore/chat-ui/utils/mcp-tool-name";
@@ -226,6 +227,10 @@ const FollowUpApproval: FC<FollowUpApprovalProps> = ({ approvalId, followUp, inp
     // The card shows the first run after NOW, which is when the approval creates it, so the time it is read at moves on while the card waits.
     const [now, setNow] = useState(() => Date.now());
     const nextRun = followUp.kind === "task" ? nextFiring(followUp.cron ?? "", now) : null;
+    const reminderAt = followUp.kind === "reminder" ? parseFollowUpInstant(followUp.when ?? "") : undefined;
+    // The creating write refuses a reminder under its minimum lead (`followUpProblem`, the same constant), so one that has got that close
+    // is not offered for approval.
+    const tooClose = reminderAt !== undefined && reminderAt < now + FOLLOW_UP_MIN_AHEAD_MS;
 
     useEffect(() => {
         const refresh = () => setNow(Date.now());
@@ -234,9 +239,10 @@ const FollowUpApproval: FC<FollowUpApprovalProps> = ({ approvalId, followUp, inp
                 refresh();
             }
         };
-        // Just after the shown run passes, and at least every ten minutes; a tab in the background may hold the timer back, which the
-        // visibility event and the check on Approve cover.
-        const delay = nextRun === null ? REFRESH_MAX_MS : Math.min(Math.max(nextRun - now + 1000, 1000), REFRESH_MAX_MS);
+        // Just after the shown run passes, or just after the reminder gets too close, and at least every ten minutes; a tab in the
+        // background may hold the timer back, which the visibility event and the check on Approve cover.
+        const changesAt = nextRun ?? (reminderAt !== undefined && !tooClose ? reminderAt - FOLLOW_UP_MIN_AHEAD_MS : null);
+        const delay = changesAt === null ? REFRESH_MAX_MS : Math.min(Math.max(changesAt - now + 1000, 1000), REFRESH_MAX_MS);
         const timer = setTimeout(refresh, delay);
 
         document.addEventListener("visibilitychange", onVisibility);
@@ -245,12 +251,16 @@ const FollowUpApproval: FC<FollowUpApprovalProps> = ({ approvalId, followUp, inp
             clearTimeout(timer);
             document.removeEventListener("visibilitychange", onVisibility);
         };
-    }, [now, nextRun]);
+    }, [now, nextRun, reminderAt, tooClose]);
 
-    // An approval creates from the time it is sent: a shown run that has passed since is refreshed first, and the person looks again.
+    // An approval creates from the time it is sent: a shown run that has passed, or a reminder that has got too close, since the card
+    // was last read is refreshed first, and the person looks again.
     const approveIfCurrent = (): boolean => {
-        if (nextRun !== null && nextRun <= Date.now()) {
-            setNow(Date.now());
+        const current = Date.now();
+        const stale = nextRun === null ? reminderAt !== undefined && reminderAt < current + FOLLOW_UP_MIN_AHEAD_MS : nextRun <= current;
+
+        if (stale) {
+            setNow(current);
 
             return false;
         }
@@ -258,12 +268,12 @@ const FollowUpApproval: FC<FollowUpApprovalProps> = ({ approvalId, followUp, inp
         return true;
     };
     // A schedule or a time the card cannot work out is one the person cannot be shown, so it cannot be approved here.
-    const unreadable = followUp.kind === "task" ? nextRun === null : Number.isNaN(Date.parse(followUp.when ?? ""));
+    const unreadable = followUp.kind === "task" ? nextRun === null : reminderAt === undefined;
 
     return (
         <ToolApprovalCard
             approvalId={approvalId}
-            approveBlocked={!isSuccess || unreadable}
+            approveBlocked={!isSuccess || unreadable || tooClose}
             beforeApprove={approveIfCurrent}
             canAllowForAPeriod={false}
             details={
@@ -272,6 +282,7 @@ const FollowUpApproval: FC<FollowUpApprovalProps> = ({ approvalId, followUp, inp
                     isOwner={isOwner}
                     nextRun={nextRun}
                     timeZone={isSuccess ? usableTimeZone(settings?.timezone) : null}
+                    tooClose={tooClose}
                     unreadable={unreadable}
                 />
             }

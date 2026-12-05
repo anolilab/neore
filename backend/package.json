@@ -42,6 +42,7 @@
         "./document-limits": "./lunora/lib/document-limits.ts",
         "./feedback-limits": "./lunora/feedback/limits.ts",
         "./follow-up-input": "./lunora/chat/lib/follow-up-input.ts",
+        "./follow-up-time": "./lunora/chat/lib/follow-up-time.ts",
         "./guest-text": "./lunora/lib/guest-text.ts",
         "./not-typed-text": "./lunora/lib/not-typed-text.ts",
         "./request-bearer": "./lunora/lib/request-bearer.ts",

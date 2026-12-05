@@ -4,6 +4,7 @@
  * The approval card of a `scheduleFollowUp` call shows the exact schedule in the person's own time zone and the exact prompt
  * that will be stored, offers Approve and Deny once and nothing broader, and shows a non-owner no prompt at all.
  */
+import { FOLLOW_UP_MIN_AHEAD_MS } from "@neore/backend/follow-up-time";
 import type { ToolPart } from "@neore/chat-ui/types";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -107,6 +108,7 @@ const UNREADABLE_SCHEDULE = /could not be worked out/;
 const FIRST_RUN_DEC_2 = /Next run for you: Wednesday, December 2, 2026 at 6:00:00 PM/;
 const NEXT_RUN_DEC_3 = /Next run for you: Thursday, December 3, 2026 at 6:00:00 PM/;
 const NEXT_RUN_DEC_4 = /Next run for you: Friday, December 4, 2026 at 6:00:00 PM/;
+const TOO_CLOSE = /too close to set up now/;
 const LOADING_ZONE = /Loading your time zone/;
 
 const PROMPT = "Chase the invoice with Acme.\nMention order 4411 and keep it short.";
@@ -114,6 +116,8 @@ const REMINDER = { instructions: PROMPT, kind: "reminder", title: "Invoice", whe
 const TASK = { cron: "0 8 * * 1", instructions: "Summarise last week's notes", kind: "task", title: "Weekly notes" };
 
 beforeEach(() => {
+    // Every test runs on one clock: the fixed `when` of the fixtures must stay in the future whatever day the suite runs.
+    vi.useFakeTimers({ now: Date.UTC(2026, 11, 2, 12, 0), toFake: ["Date"] });
     viewer.id = "owner";
     settings.data = { timezone: "Asia/Tokyo" };
     settings.loaded = true;
@@ -247,6 +251,64 @@ describe("the follow-up approval card", () => {
             expect(screen.getByText(NEXT_RUN_DEC_3)).toBeTruthy();
 
             fireEvent.click(screen.getByRole("button", { name: APPROVE_BUTTON }));
+
+            expect(mutate).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    describe("a reminder card left open as its time draws close", () => {
+        const NOW = Date.UTC(2026, 11, 2, 12, 0);
+        const reminderAt = (offsetMs: number) => {
+            return { ...REMINDER, when: new Date(NOW + offsetMs).toISOString() };
+        };
+        const approveButton = () => screen.getByRole("button", { name: APPROVE_BUTTON }) as HTMLButtonElement;
+
+        it("holds the backend's own minimum: exactly that far ahead is approvable, a millisecond closer is not", () => {
+            const { unmount } = render(<ToolApproval part={part(reminderAt(FOLLOW_UP_MIN_AHEAD_MS))} />);
+
+            expect(approveButton().disabled).toBe(false);
+            expect(screen.queryByText(TOO_CLOSE)).toBeNull();
+            unmount();
+
+            render(<ToolApproval part={part(reminderAt(FOLLOW_UP_MIN_AHEAD_MS - 1))} />);
+
+            expect(approveButton().disabled).toBe(true);
+            expect(screen.getByText(TOO_CLOSE)).toBeTruthy();
+        });
+
+        it("disables Approve, with the reason, once the time left is under the minimum, with Deny still available", () => {
+            vi.useFakeTimers({ now: NOW });
+            render(<ToolApproval part={part(reminderAt(5 * 60_000))} />);
+
+            expect(approveButton().disabled).toBe(false);
+
+            // The timer is set for the moment the reminder gets too close, so no click or visit is needed to see it.
+            act(() => {
+                vi.advanceTimersByTime(4 * 60_000 + 5000);
+            });
+
+            expect(approveButton().disabled).toBe(true);
+            expect(screen.getByText(TOO_CLOSE)).toBeTruthy();
+            expect((screen.getByRole("button", { name: DENY_BUTTON }) as HTMLButtonElement).disabled).toBe(false);
+        });
+
+        it("refreshes when the tab becomes visible, and holds back an Approve pressed after the time got too close", () => {
+            vi.useFakeTimers({ now: NOW });
+            render(<ToolApproval part={part(reminderAt(5 * 60_000))} />);
+
+            // The clock moved on with every timer held back; the button still looks enabled when it is pressed.
+            vi.setSystemTime(NOW + 4 * 60_000 + 30_000);
+            fireEvent.click(approveButton());
+
+            expect(mutate).not.toHaveBeenCalled();
+            expect(approveButton().disabled).toBe(true);
+            expect(screen.getByText(TOO_CLOSE)).toBeTruthy();
+        });
+
+        it("still approves a reminder that is far enough away", () => {
+            render(<ToolApproval part={part(reminderAt(10 * 60_000))} />);
+
+            fireEvent.click(approveButton());
 
             expect(mutate).toHaveBeenCalledTimes(1);
         });

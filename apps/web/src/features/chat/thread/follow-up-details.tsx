@@ -39,11 +39,13 @@ interface FollowUpDetailsProps {
     nextRun: number | null;
     /** The person's zone once their settings have loaded; `null` while they have not, when no time is shown in a guessed zone. */
     timeZone: string | null;
+    /** A reminder's time is under the minimum lead the creating write accepts: Approve is withheld, and the card says why. */
+    tooClose: boolean;
     /** The schedule or time could not be worked out: Approve is withheld, and the card says why. */
     unreadable: boolean;
 }
 
-const FollowUpDetails: FC<FollowUpDetailsProps> = ({ followUp, isOwner, nextRun, timeZone, unreadable }) => {
+const FollowUpDetails: FC<FollowUpDetailsProps> = ({ followUp, isOwner, nextRun, timeZone, tooClose, unreadable }) => {
     const { i18n, t } = useLingui();
     const scheduleLabel = useScheduleLabel();
 
@@ -65,6 +67,11 @@ const FollowUpDetails: FC<FollowUpDetailsProps> = ({ followUp, isOwner, nextRun,
 
     return (
         <>
+            {tooClose && (
+                <p className="text-destructive mt-2 text-sm" role="alert">
+                    {t`This reminder's time is too close to set up now. Deny it and ask for a new time.`}
+                </p>
+            )}
             {unreadable && (
                 <p className="text-destructive mt-2 text-sm" role="alert">
                     {t`This schedule's next run could not be worked out, so it cannot be approved here. Deny it and ask for a different schedule.`}

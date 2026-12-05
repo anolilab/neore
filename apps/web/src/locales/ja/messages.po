@@ -344,7 +344,7 @@ msgid "{0, plural, one {# member} other {# members}}"
 msgstr "{0, plural, other {# 人のメンバー}}"
 
 #. placeholder {0}: forgotten.length
-#: src/features/chat/thread/tool-approval.tsx:317
+#: src/features/chat/thread/tool-approval.tsx:328
 msgid "{0, plural, one {# memory is waiting for the chat owner to confirm.} other {# memories are waiting for the chat owner to confirm.}}"
 msgstr "{0, plural, other {#件のメモリがチャットの所有者の確認を待っています。}}"
 
@@ -2134,7 +2134,7 @@ msgstr "所有者だけが読めるファイル（キーチェーンは利用で
 msgid "A file read when needed needs a line saying when to read it."
 msgstr "必要なときに読むファイルには、いつ読むかを示す 1 行が必要です。"
 
-#: src/features/chat/thread/follow-up-details.tsx:51
+#: src/features/chat/thread/follow-up-details.tsx:53
 msgid "A follow-up is waiting for the chat owner to approve."
 msgstr ""
 
@@ -3836,11 +3836,11 @@ msgstr "すべてのユースケース"
 msgid "All Users"
 msgstr "すべてのユーザー"
 
-#: src/features/chat/thread/tool-approval.tsx:346
+#: src/features/chat/thread/tool-approval.tsx:357
 msgid "Allow \"{tool}\" from {server}?"
 msgstr "{server} の「{tool}」を許可しますか？"
 
-#: src/features/chat/thread/tool-approval.tsx:346
+#: src/features/chat/thread/tool-approval.tsx:357
 msgid "Allow \"{tool}\"?"
 msgstr "「{tool}」を許可しますか？"
 
@@ -3856,11 +3856,11 @@ msgstr "下書きサーバーの「delete_files」を許可しますか？"
 #~ msgid "Allow {tool} for today"
 #~ msgstr "{tool} を今日は許可"
 
-#: src/features/chat/thread/tool-approval.tsx:168
+#: src/features/chat/thread/tool-approval.tsx:169
 msgid "Allow for 1 hour"
 msgstr "1 時間許可"
 
-#: src/features/chat/thread/tool-approval.tsx:174
+#: src/features/chat/thread/tool-approval.tsx:175
 msgid "Allow for today"
 msgstr "今日は許可"
 
@@ -3927,12 +3927,12 @@ msgstr "他の閲覧者"
 msgid "Always"
 msgstr "常に"
 
-#: src/features/chat/thread/tool-approval.tsx:161
+#: src/features/chat/thread/tool-approval.tsx:162
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx:35
 msgid "Always allow"
 msgstr "常に許可"
 
-#: src/features/chat/thread/tool-approval.tsx:159
+#: src/features/chat/thread/tool-approval.tsx:160
 msgid "Always allow {tool}"
 msgstr "{tool} を常に許可"
 
@@ -4423,14 +4423,14 @@ msgid "Approvals in Neore: a tool you set to Ask stops before it runs, and you d
 msgstr "Neore の承認: 「確認」に設定したツールは、実行前に停止します。表示された正確な入力内容を確認して、あなたが判断します。"
 
 #: src/features/auth/components/device-approval.tsx:242
-#: src/features/chat/thread/tool-approval.tsx:152
+#: src/features/chat/thread/tool-approval.tsx:153
 #: src/features/develop/components/review-panel.tsx:64
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx:32
 #: src/features/tasks/components/task-detail-dialog.tsx:104
 msgid "Approve"
 msgstr "承認"
 
-#: src/features/chat/thread/tool-approval.tsx:150
+#: src/features/chat/thread/tool-approval.tsx:151
 msgid "Approve {tool} once"
 msgstr "{tool} を今回のみ承認"
 
@@ -4458,7 +4458,7 @@ msgstr "{name} のデスクトップアプリでリクエストを承認して�
 msgid "Approved"
 msgstr "承認済み"
 
-#: src/features/chat/thread/tool-approval.tsx:113
+#: src/features/chat/thread/tool-approval.tsx:114
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx:23
 msgid "Approved — running tool"
 msgstr "承認済み — ツールを実行中"
@@ -9808,7 +9808,7 @@ msgid "Could not send your answer."
 msgstr "回答を送信できませんでした。"
 
 #: src/features/chat/thread/ask-user-prompt.tsx:115
-#: src/features/chat/thread/tool-approval.tsx:102
+#: src/features/chat/thread/tool-approval.tsx:103
 msgid "Could not send your answer. Please try again."
 msgstr "回答を送信できませんでした。もう一度お試しください。"
 
@@ -11385,7 +11385,7 @@ msgstr "最大限の AI 性能と洗練された推論が最も重要となる�
 msgid "Denied"
 msgstr "拒否"
 
-#: src/features/chat/thread/tool-approval.tsx:111
+#: src/features/chat/thread/tool-approval.tsx:112
 msgid "Denied — continuing without it"
 msgstr "拒否されました — ツールなしで続行します"
 
@@ -11406,12 +11406,12 @@ msgid "Density updated"
 msgstr "密度を更新しました"
 
 #: src/features/auth/components/device-approval.tsx:233
-#: src/features/chat/thread/tool-approval.tsx:156
+#: src/features/chat/thread/tool-approval.tsx:157
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx:34
 msgid "Deny"
 msgstr "拒否"
 
-#: src/features/chat/thread/tool-approval.tsx:154
+#: src/features/chat/thread/tool-approval.tsx:155
 msgid "Deny {tool}"
 msgstr "{tool} を拒否"
 
@@ -13846,7 +13846,7 @@ msgstr "Neore について知っておくべきことのすべて。"
 msgid "Exact match"
 msgstr "完全一致"
 
-#: src/features/chat/thread/follow-up-details.tsx:100
+#: src/features/chat/thread/follow-up-details.tsx:107
 msgid "Exactly what it will be told to do, with nobody present"
 msgstr ""
 
@@ -16175,7 +16175,7 @@ msgstr "フォレスト"
 msgid "forget"
 msgstr "忘れる"
 
-#: src/features/chat/thread/tool-approval.tsx:325
+#: src/features/chat/thread/tool-approval.tsx:336
 msgid "Forget these memories?"
 msgstr "これらのメモリを忘れますか？"
 
@@ -20997,8 +20997,8 @@ msgstr "サーバー、コネクタ、コンピュータを読み込んでいま
 msgid "Loading your skills…"
 msgstr "スキルを読み込んでいます…"
 
-#: src/features/chat/thread/follow-up-details.tsx:59
-#: src/features/chat/thread/follow-up-details.tsx:92
+#: src/features/chat/thread/follow-up-details.tsx:61
+#: src/features/chat/thread/follow-up-details.tsx:99
 msgid "Loading your time zone…"
 msgstr ""
 
@@ -21924,7 +21924,7 @@ msgstr "メモリ"
 msgid "Memories the AI stopped using, and why. Bring one back to use it again."
 msgstr "AI が使わなくなったメモリとその理由です。元に戻すと再び使われます。"
 
-#: src/features/chat/thread/tool-approval.tsx:310
+#: src/features/chat/thread/tool-approval.tsx:321
 msgid "Memories to forget"
 msgstr "忘れるメモリ"
 
@@ -23095,7 +23095,7 @@ msgstr "名前"
 #: src/features/auth/components/auth/forms/sign-up-form.tsx:478
 #: src/features/auth/components/settings/account/update-name-card.tsx:23
 #: src/features/auth/components/settings/api-key/create-api-key-dialog.tsx:125
-#: src/features/chat/thread/follow-up-details.tsx:75
+#: src/features/chat/thread/follow-up-details.tsx:82
 #: src/features/devices/components/devices-settings.tsx:553
 #: src/features/evals/components/dataset-form-dialog.tsx:81
 #: src/features/knowledge/components/collection-dialog.tsx:57
@@ -23769,7 +23769,7 @@ msgstr "次の質問"
 #~ msgid "Next run for you: {0}"
 #~ msgstr ""
 
-#: src/features/chat/thread/follow-up-details.tsx:92
+#: src/features/chat/thread/follow-up-details.tsx:99
 msgid "Next run for you: {nextRunText}"
 msgstr ""
 
@@ -29632,7 +29632,7 @@ msgstr "記憶"
 msgid "Remember me"
 msgstr "サインイン状態を保持"
 
-#: src/features/chat/thread/follow-up-details.tsx:79
+#: src/features/chat/thread/follow-up-details.tsx:86
 msgid "Reminder, once, at"
 msgstr ""
 
@@ -31352,7 +31352,7 @@ msgstr "シーンの説明"
 msgid "Schedule"
 msgstr "スケジュール"
 
-#: src/features/chat/thread/follow-up-details.tsx:89
+#: src/features/chat/thread/follow-up-details.tsx:96
 msgid "Schedule (UTC): {cron}"
 msgstr ""
 
@@ -32466,7 +32466,7 @@ msgstr "自分のコンピューターにコーディングエージェントを
 msgid "Set up coding agents on your own machines. Skip any step and come back later."
 msgstr "自分のマシンにコーディングエージェントを設定します。どの手順もスキップして、あとで戻れます。"
 
-#: src/features/chat/thread/tool-approval.tsx:278
+#: src/features/chat/thread/tool-approval.tsx:289
 msgid "Set up this follow-up?"
 msgstr ""
 
@@ -32857,7 +32857,7 @@ msgstr "タイムスタンプを表示"
 msgid "Show up to {rowLimit} rows ({byteCount} bytes)"
 msgstr "最大 {rowLimit} 行を表示 ({byteCount} バイト)"
 
-#: src/features/chat/thread/tool-approval.tsx:143
+#: src/features/chat/thread/tool-approval.tsx:144
 msgid "Show what it will send"
 msgstr "送信内容を表示"
 
@@ -35435,7 +35435,7 @@ msgstr "タスクを却下しました"
 msgid "Task views"
 msgstr "タスクの表示"
 
-#: src/features/chat/thread/follow-up-details.tsx:79
+#: src/features/chat/thread/follow-up-details.tsx:86
 msgid "Task, repeating"
 msgstr ""
 
@@ -37880,6 +37880,10 @@ msgstr "このプロンプトで設定される内容："
 msgid "This pull request already has as many threads linked as it can keep."
 msgstr "このプルリクエストには、保持できる上限までスレッドがリンクされています。"
 
+#: src/features/chat/thread/follow-up-details.tsx:72
+msgid "This reminder's time is too close to set up now. Deny it and ask for a new time."
+msgstr ""
+
 #: src/features/local-models/components/ollama-model-manager.tsx:337
 msgid "This removes the model files from your computer. You can pull it again later."
 msgstr "コンピューターからモデルファイルを削除します。後で再度取得できます。"
@@ -37916,7 +37920,7 @@ msgstr "このレビューは長すぎて保持できません。保持できる
 msgid "This run is no longer available."
 msgstr "この実行は利用できなくなりました。"
 
-#: src/features/chat/thread/follow-up-details.tsx:70
+#: src/features/chat/thread/follow-up-details.tsx:77
 msgid "This schedule's next run could not be worked out, so it cannot be approved here. Deny it and ask for a different schedule."
 msgstr ""
 
@@ -41045,7 +41049,7 @@ msgstr "オーナーを待っています"
 msgid "Waiting for the owner to answer"
 msgstr "オーナーの回答を待っています"
 
-#: src/features/chat/thread/tool-approval.tsx:108
+#: src/features/chat/thread/tool-approval.tsx:109
 msgid "Waiting for the owner to approve"
 msgstr "オーナーの承認を待っています"
 
@@ -41073,7 +41077,7 @@ msgstr "{0} であなたの回答を待っています"
 #: src/features/chat/split/pane-tab-strip.tsx:112
 #: src/features/chat/thread-list/thread-node.tsx:943
 #: src/features/chat/thread-list/thread-node.tsx:957
-#: src/features/chat/thread/tool-approval.tsx:108
+#: src/features/chat/thread/tool-approval.tsx:109
 #: src/features/home/components/home-page.tsx:119
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx:20
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx:60
@@ -42650,7 +42654,7 @@ msgstr "自分のタグ"
 msgid "Your Team plans will be cancelled"
 msgstr "Team プランは解約されます"
 
-#: src/features/chat/thread/follow-up-details.tsx:84
+#: src/features/chat/thread/follow-up-details.tsx:91
 msgid "Your time zone: {timeZone}"
 msgstr ""
 
