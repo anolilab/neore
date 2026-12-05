@@ -353,18 +353,6 @@ describe("what ends an organization share", () => {
         expect(row.shareId).toBe(thread.orgShareId);
     });
 
-    it("leaves a field-only share younger than the grace alone, and clears an older one", async () => {
-        const now = Date.now();
-        const young = await newThread({ orgSharedWith: ORG, orgShareId: `${String(now)}.young` });
-        const old = await newThread({ orgSharedWith: ORG, orgShareId: `${String(now - SHARE_GRACE_MS - 60_000)}.old` });
-
-        await run(async (ctx) => await ctx.runMutation(sweepOrgSharedFields, {}));
-
-        // The young one still waits for its row step; the sweep must not undo what `setThreadOrgShare` reported as shared.
-        expect(await fieldOf(young)).toBe(ORG);
-        expect(await fieldOf(old)).toBeUndefined();
-    });
-
     it("clears the field when the marker is the one the deleted row carried", async () => {
         const threadId = await newThread();
 
@@ -496,20 +484,69 @@ describe("a share that no longer matches its chat", () => {
         expect(await fieldOf(threadId)).toBeUndefined();
     });
 
-    it("has its field cleared by the shard sweep when a clear failed after the row was deleted", async () => {
+    const sweepJobs = () => harness.scheduler.list().filter((job: any) => job.functionPath === "agent_org_share_jobs:finishOrgShare");
+    const agedMarker = (label: string) => `${String(Date.now() - SHARE_GRACE_MS - 60_000)}.${label}`;
+
+    it("ends a share whose clear failed after its row was deleted once the owner has left: the sweep re-runs the row step, which revalidates", async () => {
         const stranded = await newThread();
         const live = await newThread();
 
         await share(stranded);
         await share(live);
         await dropShareRow(stranded);
-        // Long enough ago that its row step cannot still be pending.
-        await run(async (ctx) => await ctx.db.patch("threads", stranded, { orgShareId: `${String(Date.now() - SHARE_GRACE_MS - 60_000)}.stranded` }));
+        const marker = agedMarker("stranded");
+
+        await run(async (ctx) => await ctx.db.patch("threads", stranded, { orgShareId: marker }));
+        await dropMember(OWNER);
 
         await run(async (ctx) => await ctx.runMutation(sweepOrgSharedFields, {}));
 
+        const jobs = sweepJobs().filter((job: any) => job.args.shareId === marker);
+
+        expect(jobs).toHaveLength(1);
+        await run(async (ctx) => await ctx.runMutation(finishOrgShare, jobs[0]?.args as never));
+
         expect(await fieldOf(stranded)).toBeUndefined();
-        expect(await fieldOf(live)).toBe(ORG);
+    });
+
+    it("completes a re-share whose row step ran out of retries: the old row beside the new marker is rewritten under it", async () => {
+        const threadId = await newThread();
+
+        await share(threadId);
+
+        const [oldRow] = await sharesOf(threadId);
+
+        // The owner shared again and its row step never ran: the old row still carries the old marker beside the new one.
+        await as(OWNER).mutation(setThreadOrgShare as never, { share: true, threadId } as never);
+
+        const marker = agedMarker("reshare");
+
+        await run(async (ctx) => await ctx.db.patch("threads", threadId, { orgShareId: marker }));
+        await run(async (ctx) => await ctx.runMutation(sweepOrgSharedFields, {}));
+
+        const repair = sweepJobs().filter((job: any) => job.args.shareId === marker);
+
+        expect(repair).toHaveLength(1);
+        await run(async (ctx) => await ctx.runMutation(finishOrgShare, repair[0]?.args as never));
+
+        const [row] = await sharesOf(threadId);
+
+        expect(await fieldOf(threadId)).toBe(ORG);
+        expect(row.shareId).toBe(marker);
+        expect(row.revision).toBe(oldRow.revision + 1);
+    });
+
+    it("leaves a field-only share younger than the grace alone, and repairs an older one", async () => {
+        const young = await newThread({ orgSharedWith: ORG, orgShareId: `${String(Date.now())}.young` });
+        const old = await newThread({ orgSharedWith: ORG, orgShareId: agedMarker("old") });
+
+        await run(async (ctx) => await ctx.runMutation(sweepOrgSharedFields, {}));
+
+        // The young one still waits for its row step; the sweep must not touch what `setThreadOrgShare` reported as shared.
+        expect(sweepJobs().filter((job: any) => job.args.threadId === young)).toHaveLength(0);
+        expect(sweepJobs().filter((job: any) => job.args.threadId === old)).toHaveLength(1);
+        expect(await fieldOf(young)).toBe(ORG);
+        expect(await fieldOf(old)).toBe(ORG);
     });
 });
 

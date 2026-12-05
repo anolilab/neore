@@ -146,6 +146,20 @@ export const writeOrgShare = async (ctx: Pick<MutationCtx, "db" | "now" | "sched
 };
 
 /**
+ * Ends the share carrying `shareId`: its row (only a row with this marker, in one conditional statement), then the field, and the
+ * field only while it still carries this marker. A newer share's row and field are never touched.
+ */
+const dropShare = async (ctx: Pick<MutationCtx, "db">, threadId: Id<"threads">, shareId: string): Promise<void> => {
+    const written = await readOrgShare(ctx, threadId, { primary: true });
+
+    if (written?.shareId === shareId) {
+        await deleteShareRowIfSame(ctx, written);
+    }
+
+    await clearOrgSharedField(ctx, threadId, { ifShareId: shareId });
+};
+
+/**
  * The second half of sharing, run after the field committed (`writeOrgShare`): the row, carrying the field's marker. It writes
  * nothing unless the thread still carries that very marker and organization: an unshare, a refile or a newer share in between
  * has taken the field, and a row for it would outlive it. An earlier row (a re-share) is rewritten in place, its thread key being unique.
@@ -157,7 +171,23 @@ export const finishOrgShare = async (
 ): Promise<boolean> => {
     const thread = await ctx.db.get("threads", threadId);
 
-    if (!thread?.userId || thread.orgShareId !== shareId || thread.orgSharedWith !== organizationId || thread.organizationId !== organizationId) {
+    if (!thread?.userId || thread.orgShareId !== shareId || thread.orgSharedWith !== organizationId) {
+        return false;
+    }
+
+    // The chat must still be one the share was allowed for (the refusals `setThreadOrgShare` makes): the sweep re-runs this step for a
+    // share whose row never came, long after it was made, and the chat may have changed state since.
+    if (
+        thread.organizationId !== organizationId ||
+        thread.deleted === true ||
+        thread.deletingAt !== undefined ||
+        thread.isTemporary === true ||
+        thread.statelessMode === true ||
+        thread.runner === "host" ||
+        isThreadLocked(thread)
+    ) {
+        await dropShare(ctx, threadId, shareId);
+
         return false;
     }
 
@@ -193,15 +223,7 @@ export const finishOrgShare = async (
         (await organizationExists(ctx, organizationId));
 
     if (!holds) {
-        const written = await readOrgShare(ctx, threadId, { primary: true });
-
-        if (written?.shareId === shareId) {
-            await deleteShareRowIfSame(ctx, written);
-        }
-
-        // The row first, then the field, and the field only while it still carries this share's marker: a chat whose owner left or
-        // whose organization went reads as unshared at once, and a newer share's field is never touched.
-        await clearOrgSharedField(ctx, threadId, { ifShareId: shareId });
+        await dropShare(ctx, threadId, shareId);
 
         return false;
     }

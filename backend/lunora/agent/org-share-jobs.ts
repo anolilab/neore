@@ -15,7 +15,7 @@ import { currentUserShard, ROOT_SHARD_KEY } from "../lib/shard-context";
 import { runAfterOnShard } from "../lib/shard-scheduler";
 import { storedPage, storedRows } from "../lib/stored-row";
 import { MAX_LENGTH } from "../lib/validators";
-import { clearOrgSharedField, deleteShareRowIfSame, finishOrgShare as finishOrgShareRow, SHARE_GRACE_MS, shareMarkerAge } from "./org-share";
+import { clearOrgSharedField, deleteShareRowIfSame, FINISH_RETRY, finishOrgShare as finishOrgShareRow, SHARE_GRACE_MS, shareMarkerAge } from "./org-share";
 
 const shareLogger = logger.scope("org-share");
 
@@ -78,17 +78,37 @@ const sweepFieldsPage = async (ctx: MutationCtx, cursor: string | null): Promise
         .paginate({ cursor, numItems: FIELD_PAGE });
 
     if (page.page.length > 0) {
-        // One read of the page's rows, on the primary, so a re-share that landed meanwhile keeps its field.
+        // One read of the page's rows, on the primary. A thread is settled only when its row carries the marker its field carries: a
+        // re-share whose row step ran out of retries leaves the OLD row beside the NEW marker, and counts as missing like no row at all.
         const ids = page.page.map((thread) => thread._id);
         const { page: rows } = await ctx.db.threadShares.findMany({ consistency: "primary", limit: ids.length, where: { threadId: { in: ids } } });
-        const shared = new Set(storedRows(rows).map((row) => row.threadId as string));
+        const rowMarkers = new Map(storedRows(rows).map((row) => [row.threadId as string, row.shareId]));
 
         // Only a field older than the grace: a share just written is field-only until its row step has run (`SHARE_GRACE_MS`).
-        const stranded = page.page.filter((candidate) => !shared.has(candidate._id) && shareMarkerAge(candidate.orgShareId, ctx.now) > SHARE_GRACE_MS);
+        const unsettled = page.page.filter(
+            (candidate) => rowMarkers.get(candidate._id) !== candidate.orgShareId && shareMarkerAge(candidate.orgShareId, ctx.now) > SHARE_GRACE_MS,
+        );
 
-        // Each clear names the marker the page read: a share written since carries another, and is left alone.
-        for (const thread of stranded) {
-            await clearOrgSharedField(ctx, thread._id, { ifShareId: thread.orgShareId });
+        // Repair by running the row step again for the field's current marker, in a job of its own (each costs several statements): it
+        // revalidates the owner, the organization and the chat, then writes or rewrites the row, or ends the share if it no longer
+        // holds. The owner asked for this share, so it is completed, not cleared; and the step is idempotent, so a thread seen
+        // again by the next sweep before it ran is harmless.
+        for (const thread of unsettled) {
+            // A field with no marker cannot be completed (nothing says which share it was): it only ever came from a failed write.
+            if (thread.orgShareId === undefined) {
+                await clearOrgSharedField(ctx, thread._id, { ifShareId: undefined });
+
+                continue;
+            }
+
+            await runAfterOnShard(
+                ctx.scheduler,
+                0,
+                internal.agent.org_share_jobs.finishOrgShare,
+                { organizationId: thread.orgSharedWith as string, shareId: thread.orgShareId as string, threadId: thread._id },
+                userId,
+                FINISH_RETRY,
+            );
         }
     }
 
