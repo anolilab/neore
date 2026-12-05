@@ -1808,8 +1808,8 @@ msgstr "20 $/mies. zastępuje ChatGPT + Midjourney + Runway i więcej. Zacznij z
 msgid "1 {from} in other currencies"
 msgstr "1 {from} w innych walutach"
 
-#: src/features/chat/sharing/thread-share-button.tsx:90
-#: src/features/chat/sharing/thread-share-button.tsx:337
+#: src/features/chat/sharing/thread-share-button.tsx:92
+#: src/features/chat/sharing/thread-share-button.tsx:340
 msgid "1 Day"
 msgstr "1 dzień"
 
@@ -1991,8 +1991,8 @@ msgstr "Zakres 52-tygodniowy"
 msgid "7 days"
 msgstr "7 dni"
 
-#: src/features/chat/sharing/thread-share-button.tsx:90
-#: src/features/chat/sharing/thread-share-button.tsx:338
+#: src/features/chat/sharing/thread-share-button.tsx:92
+#: src/features/chat/sharing/thread-share-button.tsx:341
 msgid "7 Days"
 msgstr "7 dni"
 
@@ -2081,6 +2081,10 @@ msgstr "Czat uruchomiony na Twoim komputerze nie może rozpocząć czatu boczneg
 msgid "A coding agent needs a repository to work on"
 msgstr "Agent kodujący potrzebuje repozytorium do pracy"
 
+#: src/features/chat/sharing/organization-share.tsx:139
+msgid "A coding-agent chat runs on your computer and cannot be shared."
+msgstr "Czat agenta kodującego działa na Twoim komputerze i nie można go udostępnić."
+
 #: src/routes/(public)/thread/$token.tsx:30
 msgid "A conversation shared from Neore Chat."
 msgstr "Rozmowa udostępniona z Neore Chat."
@@ -2096,6 +2100,10 @@ msgstr "Podczas podszywania się pod użytkownika nie można zlecić ani pobrać
 #: src/features/evals/components/dataset-form-dialog.tsx:67
 msgid "A dataset is a set of test cases you run against an agent, a model or your knowledge base."
 msgstr "Zbiór danych to zestaw przypadków testowych, które uruchamiasz na agencie, modelu lub swojej bazie wiedzy."
+
+#: src/features/chat/sharing/organization-share.tsx:138
+msgid "A deleted chat cannot be shared with your organization."
+msgstr "Usuniętego czatu nie można udostępnić Twojej organizacji."
 
 #. placeholder {0}: i18n.number(MAX_BODY)
 #: src/features/develop/components/pull-request-edit-action.tsx:160
@@ -2346,6 +2354,10 @@ msgstr "Umiejętność to zestaw instrukcji wielokrotnego użytku, który urucha
 msgid "A slot that cannot start (still running, waiting for review, blocked) is shown on the task and is not run later."
 msgstr "Slot, którego nie można uruchomić (nadal działa, czeka na przegląd, jest zablokowany), jest pokazany przy zadaniu i nie jest uruchamiany później."
 
+#: src/features/chat/sharing/organization-share.tsx:142
+msgid "A stateless chat cannot be shared with your organization."
+msgstr "Czatu bez stanu nie można udostępnić Twojej organizacji."
+
 #: src/features/develop/components/guide-view.tsx:130
 msgid "A suggestion only. Add the label on {hostLabel} yourself if you agree."
 msgstr "Tylko sugestia. Jeśli się zgadzasz, dodaj etykietę w {hostLabel} samodzielnie."
@@ -2361,6 +2373,10 @@ msgstr "Zadanie utknęło"
 #: src/features/chat/group/create-group-chat-button.tsx:173
 msgid "A template adds its participants to your skills, where you can edit them."
 msgstr "Szablon dodaje swoich uczestników do Twoich umiejętności, gdzie możesz ich edytować."
+
+#: src/features/chat/sharing/organization-share.tsx:143
+msgid "A temporary chat cannot be shared with your organization."
+msgstr "Czatu tymczasowego nie można udostępnić Twojej organizacji."
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx:57
 msgid "A thread gets a reply"
@@ -2484,7 +2500,7 @@ msgstr "Zaakceptuj zaproszenie"
 msgid "Accept or reject invitations to join organizations"
 msgstr "Akceptuj lub odrzucaj zaproszenia do organizacji"
 
-#: src/features/chat/sharing/thread-share-button.tsx:267
+#: src/features/chat/sharing/thread-share-button.tsx:269
 #: src/features/pages/components/page-share-dialog.tsx:129
 msgid "Access"
 msgstr "Dostęp"
@@ -3105,9 +3121,9 @@ msgstr "Dostosuj"
 #: src/features/auth/components/team/team-member-cell.tsx:148
 #: src/features/auth/components/team/team-member-cell.tsx:163
 #: src/features/auth/components/team/team-switcher.tsx:152
-#: src/features/chat/sharing/thread-share-button.tsx:89
-#: src/features/chat/sharing/thread-share-button.tsx:220
-#: src/features/chat/sharing/thread-share-button.tsx:326
+#: src/features/chat/sharing/thread-share-button.tsx:91
+#: src/features/chat/sharing/thread-share-button.tsx:222
+#: src/features/chat/sharing/thread-share-button.tsx:329
 #: src/features/layout/components/sidebar-shortcut.tsx:269
 #: src/features/layout/lib/dashboard-page-names.ts:12
 #: src/routes/admin/route.tsx:57
@@ -4233,7 +4249,7 @@ msgstr "Każdy, kto ma link dla gości, może zostawić Ci tu wiadomość. Nic z
 msgid "Anyone with the link can read this page. Comments are never shown. Turning it off revokes the link."
 msgstr "Każdy, kto ma link, może czytać tę stronę. Komentarze nigdy nie są pokazywane. Wyłączenie udostępniania unieważnia link."
 
-#: src/features/chat/sharing/thread-share-button.tsx:387
+#: src/features/chat/sharing/thread-share-button.tsx:390
 msgid "Anyone with the link can view this thread"
 msgstr "Każdy, kto ma link, może wyświetlić ten wątek"
 
@@ -4617,7 +4633,7 @@ msgstr "Czy na pewno chcesz opuścić tę organizację?"
 msgid "Are you sure you want to make {userName} an admin? They will have full access to admin features."
 msgstr "Czy na pewno chcesz nadać użytkownikowi {userName} uprawnienia administratora? Uzyska pełny dostęp do funkcji administracyjnych."
 
-#: src/features/chat/sharing/thread-share-button.tsx:424
+#: src/features/chat/sharing/thread-share-button.tsx:427
 msgid "Are you sure you want to remove {userToRemoveName} from this thread?"
 msgstr "Czy na pewno chcesz usunąć użytkownika {userToRemoveName} z tego wątku?"
 
@@ -7409,13 +7425,13 @@ msgstr "schowek"
 msgid "clock"
 msgstr "zegar"
 
-#: src/features/chat/host/host-clone.tsx:162
+#: src/features/chat/host/host-clone.tsx:167
 msgid "Clone"
 msgstr "Sklonuj"
 
-#: src/features/chat/host/host-clone.tsx:124
-#: src/features/chat/host/host-clone.tsx:128
-#: src/features/chat/host/host-clone.tsx:131
+#: src/features/chat/host/host-clone.tsx:129
+#: src/features/chat/host/host-clone.tsx:133
+#: src/features/chat/host/host-clone.tsx:136
 msgid "Clone a repository"
 msgstr "Sklonuj repozytorium"
 
@@ -7454,7 +7470,7 @@ msgstr "Twój komputer klonuje repozytorium. To może potrwać minutę."
 #: src/features/admin/components/user-sessions-dialog.tsx:159
 #: src/features/canvas/canvas-panel.tsx:846
 #: src/features/canvas/pdf-preview-panel.tsx:105
-#: src/features/chat/host/host-clone.tsx:176
+#: src/features/chat/host/host-clone.tsx:181
 #: src/features/chat/thread/composer-text-attachment-editor.tsx:868
 #: src/features/develop/components/thread-pull-requests.tsx:438
 #: src/features/evals/components/save-eval-case-action.tsx:95
@@ -9037,7 +9053,7 @@ msgstr "Skopiowano!"
 #: src/features/auth/components/settings/api-key/mcp-config-snippet.tsx:30
 #: src/features/auth/components/settings/two-factor/backup-codes-dialog.tsx:100
 #: src/features/chat/guest-links/guest-link-panel.tsx:365
-#: src/features/chat/sharing/thread-share-button.tsx:402
+#: src/features/chat/sharing/thread-share-button.tsx:405
 #: src/features/chat/thread/message-item.tsx:358
 #: src/features/chat/thread/text-selection-menu.tsx:525
 #: src/features/settings/components/chat/trigger-settings.tsx:773
@@ -9368,11 +9384,11 @@ msgstr "Nie udało się potwierdzić zmiany automatycznego scalania. Sprawdź w 
 msgid "Could not connect to the server."
 msgstr "Nie udało się połączyć z serwerem."
 
-#: src/features/chat/sharing/thread-share-button.tsx:132
+#: src/features/chat/sharing/thread-share-button.tsx:134
 msgid "Could not copy automatically. Invite link: {inviteLink}"
 msgstr "Nie udało się skopiować automatycznie. Link zaproszenia: {inviteLink}"
 
-#: src/features/chat/sharing/thread-share-button.tsx:198
+#: src/features/chat/sharing/thread-share-button.tsx:200
 msgid "Could not copy automatically. Public link: {publicLink}"
 msgstr "Nie udało się skopiować automatycznie. Link publiczny: {publicLink}"
 
@@ -10028,7 +10044,7 @@ msgstr "Twórz obrazy i wideo"
 msgid "Create images with FLUX, Imagen, and Stable Diffusion. Generate videos with Runway, Luma, and Kling. Compare outputs across providers — pick the best result, not the only result."
 msgstr "Twórz obrazy z FLUX, Imagen i Stable Diffusion. Generuj filmy z Runway, Luma i Kling. Porównuj wyniki różnych dostawców — wybierz najlepszy wynik, a nie jedyny."
 
-#: src/features/chat/sharing/thread-share-button.tsx:350
+#: src/features/chat/sharing/thread-share-button.tsx:353
 msgid "Create Invite"
 msgstr "Utwórz zaproszenie"
 
@@ -10352,8 +10368,8 @@ msgid "Currently restricted"
 msgstr "Obecnie ograniczeni"
 
 #: src/features/canvas/components/design-preset-selector.tsx:87
-#: src/features/chat/sharing/thread-share-button.tsx:90
-#: src/features/chat/sharing/thread-share-button.tsx:339
+#: src/features/chat/sharing/thread-share-button.tsx:92
+#: src/features/chat/sharing/thread-share-button.tsx:342
 #: src/features/marketing/components/gateway-landing-page.tsx:792
 #: src/features/marketing/components/landing-page.tsx:1014
 #: src/features/prompts/components/prompt-form-dialog.tsx:408
@@ -12914,7 +12930,7 @@ msgstr "E-mail"
 
 #: src/features/auth/components/settings/security/change-email-card.tsx:145
 #: src/features/auth/components/settings/security/change-email-card.tsx:154
-#: src/features/chat/sharing/thread-share-button.tsx:314
+#: src/features/chat/sharing/thread-share-button.tsx:317
 msgid "Email Address"
 msgstr "Adres e-mail"
 
@@ -13268,7 +13284,7 @@ msgid "Enter default value..."
 msgstr "Wpisz wartość domyślną..."
 
 #: src/features/auth/components/organization/invite-member-dialog.tsx:121
-#: src/features/chat/sharing/thread-share-button.tsx:315
+#: src/features/chat/sharing/thread-share-button.tsx:318
 msgid "Enter email address"
 msgstr "Wpisz adres e-mail"
 
@@ -13712,6 +13728,10 @@ msgstr "Co godzinę, w {minute}. minucie"
 msgid "Every leading AI model. One conversation."
 msgstr "Każdy czołowy model AI. Jedna rozmowa."
 
+#: src/features/chat/sharing/organization-share.tsx:160
+msgid "Every member can read this chat. They cannot change it."
+msgstr "Wszyscy członkowie mogą czytać ten czat, ale nie mogą go zmieniać."
+
 #: src/features/marketing/components/gateway-footer.tsx:65
 msgid "Every Model"
 msgstr "Każdy model"
@@ -14015,7 +14035,7 @@ msgstr "eksperymentalny"
 msgid "Experimental reasoning with DeepSeek's latest thinking capabilities"
 msgstr "Eksperymentalne wnioskowanie z najnowszymi możliwościami myślenia DeepSeek"
 
-#: src/features/chat/sharing/thread-share-button.tsx:331
+#: src/features/chat/sharing/thread-share-button.tsx:334
 msgid "Expiration"
 msgstr "Wygaśnięcie"
 
@@ -14067,7 +14087,7 @@ msgstr "Wygasa za {remainingTime}"
 msgid "Expires on {0}"
 msgstr "Wygasa {0}"
 
-#: src/features/chat/sharing/thread-share-button.tsx:363
+#: src/features/chat/sharing/thread-share-button.tsx:366
 msgid "Expires:"
 msgstr "Wygasa:"
 
@@ -14428,7 +14448,7 @@ msgstr "Nie udało się utworzyć gałęzi"
 msgid "Failed to create budget alert"
 msgstr "Nie udało się utworzyć alertu budżetowego"
 
-#: src/features/chat/sharing/thread-share-button.tsx:137
+#: src/features/chat/sharing/thread-share-button.tsx:139
 msgid "Failed to create invite"
 msgstr "Nie udało się utworzyć zaproszenia"
 
@@ -14766,7 +14786,7 @@ msgstr "Nie udało się usunąć dostawcy"
 msgid "Failed to remove skill"
 msgstr "Nie udało się usunąć umiejętności"
 
-#: src/features/chat/sharing/thread-share-button.tsx:163
+#: src/features/chat/sharing/thread-share-button.tsx:165
 msgid "Failed to remove user access"
 msgstr "Nie udało się usunąć dostępu użytkownika"
 
@@ -14798,7 +14818,7 @@ msgstr "Nie udało się przywrócić tej wersji."
 msgid "Failed to restore version"
 msgstr "Nie udało się przywrócić wersji"
 
-#: src/features/chat/sharing/thread-share-button.tsx:147
+#: src/features/chat/sharing/thread-share-button.tsx:149
 msgid "Failed to revoke invite"
 msgstr "Nie udało się unieważnić zaproszenia"
 
@@ -15028,6 +15048,10 @@ msgstr "Nie udało się zaktualizować wspomnienia"
 msgid "Failed to update model"
 msgstr "Nie udało się zaktualizować modelu"
 
+#: src/features/chat/sharing/organization-share.tsx:100
+msgid "Failed to update organization sharing"
+msgstr "Nie udało się zmienić udostępniania organizacji"
+
 #: src/features/settings/components/chat/system-prompt-preset-settings.tsx:111
 msgid "Failed to update preset"
 msgstr "Nie udało się zaktualizować ustawienia wstępnego"
@@ -15074,7 +15098,7 @@ msgstr "Nie udało się zaktualizować szybkiej kontroli"
 msgid "Failed to update the trusted servers"
 msgstr "Nie udało się zaktualizować zaufanych serwerów"
 
-#: src/features/chat/sharing/thread-share-button.tsx:180
+#: src/features/chat/sharing/thread-share-button.tsx:182
 msgid "Failed to update thread visibility"
 msgstr "Nie udało się zaktualizować widoczności wątku"
 
@@ -17501,7 +17525,7 @@ msgstr "Wiadomości od gości"
 msgid "Guest messages from an earlier link are still waiting."
 msgstr "Wiadomości od gości z wcześniejszego linku nadal czekają."
 
-#: src/features/chat/sharing/thread-share-button.tsx:270
+#: src/features/chat/sharing/thread-share-button.tsx:272
 msgid "Guests"
 msgstr "Goście"
 
@@ -18014,7 +18038,7 @@ msgstr "skrót klawiszowy"
 msgid "Hour"
 msgstr "Godzina"
 
-#: src/features/chat/sharing/thread-share-button.tsx:345
+#: src/features/chat/sharing/thread-share-button.tsx:348
 msgid "Hours"
 msgstr "Godziny"
 
@@ -19239,7 +19263,7 @@ msgstr "Błąd zaproszenia"
 msgid "Invite link"
 msgstr "Link z zaproszeniem"
 
-#: src/features/chat/sharing/thread-share-button.tsx:130
+#: src/features/chat/sharing/thread-share-button.tsx:132
 msgid "Invite link copied to clipboard!"
 msgstr "Skopiowano link z zaproszeniem do schowka!"
 
@@ -19256,7 +19280,7 @@ msgstr "Zapraszaj nowych członków i zmieniaj role obecnych"
 msgid "Invite new members. They join once they accept the invitation."
 msgstr "Zaproś nowych członków. Dołączą po zaakceptowaniu zaproszenia."
 
-#: src/features/chat/sharing/thread-share-button.tsx:145
+#: src/features/chat/sharing/thread-share-button.tsx:147
 msgid "Invite revoked"
 msgstr "Unieważniono zaproszenie"
 
@@ -19269,7 +19293,7 @@ msgstr "Zaprasza: {0}"
 msgid "Invited to join"
 msgstr "Zaproszenie do dołączenia"
 
-#: src/features/chat/sharing/thread-share-button.tsx:268
+#: src/features/chat/sharing/thread-share-button.tsx:270
 msgid "Invites"
 msgstr "Zaproszenia"
 
@@ -23775,7 +23799,7 @@ msgstr "Brak dostępu do tego repozytorium."
 msgid "No active session found. Please sign in again."
 msgstr "Nie znaleziono aktywnej sesji. Zaloguj się ponownie."
 
-#: src/features/chat/sharing/thread-share-button.tsx:274
+#: src/features/chat/sharing/thread-share-button.tsx:277
 msgid "No additional users have access to this thread."
 msgstr "Żaden dodatkowy użytkownik nie ma dostępu do tego wątku."
 
@@ -24077,6 +24101,10 @@ msgstr "Brak jeszcze wyuczonych procedur."
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts:62
 msgid "No lens selected"
 msgstr "Nie wybrano obiektywu"
+
+#: src/features/chat/sharing/organization-share.tsx:110
+msgid "No longer shared with your organization"
+msgstr "Już nie udostępniony Twojej organizacji"
 
 #: src/features/projects/components/project-rule-files.tsx:560
 msgid "No Markdown files were found to import."
@@ -26857,7 +26885,7 @@ msgstr "Oczekuje"
 msgid "Pending Invitations"
 msgstr "Oczekujące zaproszenia"
 
-#: src/features/chat/sharing/thread-share-button.tsx:355
+#: src/features/chat/sharing/thread-share-button.tsx:358
 msgid "Pending Invites"
 msgstr "Oczekujące zaproszenia"
 
@@ -26915,7 +26943,7 @@ msgstr "Trwale usuń tę organizację i wszystkie jej dane"
 msgid "Permanently delete your account and all associated data"
 msgstr "Trwale usuń swoje konto i wszystkie powiązane dane"
 
-#: src/features/chat/sharing/thread-share-button.tsx:318
+#: src/features/chat/sharing/thread-share-button.tsx:321
 msgid "Permission Level"
 msgstr "Poziom uprawnień"
 
@@ -27250,7 +27278,7 @@ msgstr "Potwierdź hasło"
 msgid "Please enter a backup code to access your account"
 msgstr "Wpisz kod zapasowy, aby uzyskać dostęp do konta"
 
-#: src/features/chat/sharing/thread-share-button.tsx:109
+#: src/features/chat/sharing/thread-share-button.tsx:111
 msgid "Please enter an email address"
 msgstr "Wpisz adres e-mail"
 
@@ -28406,14 +28434,14 @@ msgstr "Dostawcy"
 msgid "Pseudo numerical diffusion"
 msgstr "Pseudo-numeryczna dyfuzja"
 
-#: src/features/chat/sharing/thread-share-button.tsx:269
+#: src/features/chat/sharing/thread-share-button.tsx:271
 #: src/features/skills/components/skill-form-dialog.tsx:481
 #: src/features/skills/components/skill-item.tsx:125
 msgid "Public"
 msgstr "Publiczne"
 
-#: src/features/chat/sharing/thread-share-button.tsx:386
-#: src/features/chat/sharing/thread-share-button.tsx:390
+#: src/features/chat/sharing/thread-share-button.tsx:389
+#: src/features/chat/sharing/thread-share-button.tsx:393
 msgid "Public Access"
 msgstr "Dostęp publiczny"
 
@@ -28426,11 +28454,11 @@ msgstr "Klucz publiczny z Discord Developer Portal do weryfikacji podpisów"
 msgid "Public link"
 msgstr "Link publiczny"
 
-#: src/features/chat/sharing/thread-share-button.tsx:398
+#: src/features/chat/sharing/thread-share-button.tsx:401
 msgid "Public Link"
 msgstr "Link publiczny"
 
-#: src/features/chat/sharing/thread-share-button.tsx:196
+#: src/features/chat/sharing/thread-share-button.tsx:198
 msgid "Public link copied to clipboard!"
 msgstr "Publiczny link skopiowany do schowka!"
 
@@ -28819,9 +28847,9 @@ msgstr "Uruchomić ponownie {0}?"
 msgid "Read"
 msgstr "Odczyt"
 
-#: src/features/chat/sharing/thread-share-button.tsx:89
-#: src/features/chat/sharing/thread-share-button.tsx:226
-#: src/features/chat/sharing/thread-share-button.tsx:325
+#: src/features/chat/sharing/thread-share-button.tsx:91
+#: src/features/chat/sharing/thread-share-button.tsx:228
+#: src/features/chat/sharing/thread-share-button.tsx:328
 msgid "Read & Write"
 msgstr "Odczyt i zapis"
 
@@ -28841,9 +28869,9 @@ msgstr "Odczytuj na głos każdą odpowiedź asystenta po jej zakończeniu, gło
 msgid "Read only"
 msgstr "Tylko odczyt"
 
-#: src/features/chat/sharing/thread-share-button.tsx:89
-#: src/features/chat/sharing/thread-share-button.tsx:223
-#: src/features/chat/sharing/thread-share-button.tsx:324
+#: src/features/chat/sharing/thread-share-button.tsx:91
+#: src/features/chat/sharing/thread-share-button.tsx:225
+#: src/features/chat/sharing/thread-share-button.tsx:327
 msgid "Read Only"
 msgstr "Tylko odczyt"
 
@@ -29523,8 +29551,8 @@ msgstr "Zapamiętaj mnie"
 #: ../../packages/ui/src/components/ai-elements/attachments.tsx:195
 #: ../../packages/ui/src/components/combobox.tsx:304
 #: src/features/chat/host/host-composer.tsx:1122
-#: src/features/chat/sharing/thread-share-button.tsx:303
-#: src/features/chat/sharing/thread-share-button.tsx:375
+#: src/features/chat/sharing/thread-share-button.tsx:306
+#: src/features/chat/sharing/thread-share-button.tsx:378
 #: src/features/chat/thread/composer-input.tsx:356
 #: src/features/chat/thread/composer-input.tsx:368
 #: src/features/chat/thread/composer-input.tsx:422
@@ -29755,6 +29783,10 @@ msgstr "Usuń tag {tag}"
 msgid "Remove the comment on {0}"
 msgstr "Usuń komentarz do {0}"
 
+#: src/features/chat/sharing/organization-share.tsx:140
+msgid "Remove the passcode to share this chat with your organization."
+msgstr "Usuń kod dostępu, aby udostępnić ten czat swojej organizacji."
+
 #: src/features/develop/components/watched-repositories.tsx:52
 msgid "Remove the webhook"
 msgstr "Usuń webhook"
@@ -29763,7 +29795,7 @@ msgstr "Usuń webhook"
 msgid "Remove These Files"
 msgstr "Usuń te pliki"
 
-#: src/features/chat/sharing/thread-share-button.tsx:440
+#: src/features/chat/sharing/thread-share-button.tsx:443
 msgid "Remove User"
 msgstr "Usuń użytkownika"
 
@@ -29957,7 +29989,7 @@ msgstr "Repozytoria"
 msgid "Repository"
 msgstr "Repozytorium"
 
-#: src/features/chat/host/host-clone.tsx:138
+#: src/features/chat/host/host-clone.tsx:143
 msgid "Repository address"
 msgstr "Adres repozytorium"
 
@@ -32403,9 +32435,9 @@ msgstr "Udział w wydatkach"
 msgid "Share page"
 msgstr "Udostępnij stronę"
 
-#: src/features/chat/sharing/thread-share-button.tsx:210
-#: src/features/chat/sharing/thread-share-button.tsx:259
-#: src/features/chat/sharing/thread-share-button.tsx:264
+#: src/features/chat/sharing/thread-share-button.tsx:212
+#: src/features/chat/sharing/thread-share-button.tsx:261
+#: src/features/chat/sharing/thread-share-button.tsx:266
 msgid "Share Thread"
 msgstr "Udostępnij wątek"
 
@@ -32413,9 +32445,17 @@ msgstr "Udostępnij wątek"
 msgid "Share threads, branch discussions, and give your whole team access to every model from one plan."
 msgstr "Udostępniaj wątki, rozgałęziaj dyskusje i daj całemu zespołowi dostęp do każdego modelu w ramach jednego planu."
 
+#: src/features/chat/sharing/organization-share.tsx:158
+msgid "Share with {organizationName}"
+msgstr "Udostępnij organizacji {organizationName}"
+
 #: src/features/knowledge/components/collection-dialog.tsx:80
 msgid "Share with organization"
 msgstr "Udostępnij organizacji"
+
+#: src/features/chat/sharing/organization-share.tsx:158
+msgid "Share with your organization"
+msgstr "Udostępnij swojej organizacji"
 
 #: src/features/workflow/components/gallery/publish-dialog.tsx:169
 msgid "Share your workflow with the community. Others can browse, view, and fork it."
@@ -32462,6 +32502,7 @@ msgstr "Udostępniono: {nameList}"
 msgid "Shared with me"
 msgstr "Udostępnione mi"
 
+#: src/features/chat/sharing/organization-share.tsx:110
 #: src/features/knowledge/components/collection-picker.tsx:91
 msgid "Shared with your organization"
 msgstr "Udostępniona twojej organizacji"
@@ -37169,6 +37210,10 @@ msgstr "Ten czat należy do workera. Wysyłaj do niego wiadomości z jego własn
 msgid "This chat cannot be compacted."
 msgstr "Tego czatu nie można skompresować."
 
+#: src/features/chat/sharing/organization-share.tsx:98
+msgid "This chat cannot be shared with your organization."
+msgstr "Tego czatu nie można udostępnić Twojej organizacji."
+
 #: src/features/chat/guest-links/guest-link-panel.tsx:138
 msgid "This chat cannot have a guest link."
 msgstr "Ten czat nie może mieć linku dla gości."
@@ -37189,6 +37234,10 @@ msgstr "Nie znaleziono tego czatu."
 msgid "This chat has been idle, so the model's cache has expired. Condense the older messages to make the next reply cheaper. Your chat is unchanged."
 msgstr "Ten czat był bezczynny, więc pamięć podręczna modelu wygasła. Skróć starsze wiadomości, aby następna odpowiedź była tańsza. Czat pozostaje bez zmian."
 
+#: src/features/chat/sharing/organization-share.tsx:95
+msgid "This chat is busy right now. Try again in a moment."
+msgstr "Ten czat jest teraz zajęty. Spróbuj za chwilę."
+
 #: src/features/chat/lock/locked-chat-gate.tsx:123
 msgid "This chat is locked"
 msgstr "Ten czat jest zablokowany"
@@ -37201,9 +37250,17 @@ msgstr "Ten czat jest zablokowany. Odblokuj go, aby zobaczyć szczegóły."
 msgid "This chat is locked. Unlock it to send."
 msgstr "Ten czat jest zablokowany. Odblokuj go, aby wysłać."
 
+#: src/features/chat/sharing/organization-share.tsx:141
+msgid "This chat is not filed under an organization."
+msgstr "Ten czat nie należy do żadnej organizacji."
+
 #: src/features/chat/compaction/use-compact-thread.ts:51
 msgid "This chat is too long to compact."
 msgstr "Ten czat jest zbyt długi, aby go skompresować."
+
+#: src/features/chat/sharing/organization-share.tsx:96
+msgid "This chat was not found."
+msgstr "Nie znaleziono tego czatu."
 
 #: src/features/chat/host/host-clone.tsx:58
 msgid "This chat's computer cannot clone repositories."
@@ -37937,11 +37994,11 @@ msgstr "Wątek jest teraz stały"
 msgid "Thread list"
 msgstr "Lista wątków"
 
-#: src/features/chat/sharing/thread-share-button.tsx:178
+#: src/features/chat/sharing/thread-share-button.tsx:180
 msgid "Thread made private"
 msgstr "Wątek jest teraz prywatny"
 
-#: src/features/chat/sharing/thread-share-button.tsx:178
+#: src/features/chat/sharing/thread-share-button.tsx:180
 msgid "Thread made public"
 msgstr "Wątek jest teraz publiczny"
 
@@ -38298,6 +38355,10 @@ msgstr "Za długi, aby sprawdzić jako JSON"
 #: src/features/auth/components/device-approval.tsx:171
 msgid "Too many attempts. Wait a few seconds, then try again."
 msgstr "Zbyt wiele prób. Poczekaj kilka sekund i spróbuj ponownie."
+
+#: src/features/chat/sharing/organization-share.tsx:99
+msgid "Too many changes. Try again in a moment."
+msgstr "Zbyt wiele zmian. Spróbuj za chwilę."
 
 #: src/features/chat/thread/sandbox-files.tsx:290
 msgid "too many files"
@@ -39777,7 +39838,7 @@ msgstr "Użyj AI, aby zoptymalizować prompt i uzyskać lepsze wyniki. Opcjonaln
 msgid "Use all enabled MCP servers"
 msgstr "Używaj wszystkich włączonych serwerów MCP"
 
-#: src/features/chat/host/host-clone.tsx:156
+#: src/features/chat/host/host-clone.tsx:161
 msgid "Use an https address on {hosts}, like https://github.com/owner/name."
 msgstr "Użyj adresu https na {hosts}, na przykład https://github.com/owner/name."
 
@@ -39893,7 +39954,7 @@ msgstr "Użyto {0}"
 msgid "Used for buttons, highlights and focus rings. Every option keeps text readable in light and dark mode."
 msgstr "Używany dla przycisków, wyróżnień i obramowań fokusu. Każda opcja zachowuje czytelność tekstu w trybie jasnym i ciemnym."
 
-#: src/features/chat/sharing/thread-share-button.tsx:296
+#: src/features/chat/sharing/thread-share-button.tsx:299
 msgid "user"
 msgstr "użytkownik"
 
@@ -39911,7 +39972,7 @@ msgstr "użytkownik"
 msgid "User"
 msgstr "Użytkownik"
 
-#: src/features/chat/sharing/thread-share-button.tsx:161
+#: src/features/chat/sharing/thread-share-button.tsx:163
 msgid "User access removed"
 msgstr "Usunięto dostęp użytkownika"
 
@@ -41770,6 +41831,10 @@ msgstr "Obecnie podszywasz się pod użytkownika"
 msgid "You are no longer a member of this chat's organization, so its agent cannot run."
 msgstr "Nie jesteś już członkiem organizacji tego czatu, więc jego agent nie może działać."
 
+#: src/features/chat/sharing/organization-share.tsx:97
+msgid "You are not a member of this chat's organization."
+msgstr "Nie jesteś członkiem organizacji tego czatu."
+
 #: src/features/develop/components/watched-repositories.tsx:172
 msgid "You are not watching any repository."
 msgstr "Nie obserwujesz żadnego repozytorium."
@@ -42122,7 +42187,7 @@ msgstr "Twoje komentarze zostały napisane do wcześniejszej wersji tej zmiany. 
 msgid "your computer"
 msgstr "Twój komputer"
 
-#: src/features/chat/host/host-clone.tsx:133
+#: src/features/chat/host/host-clone.tsx:138
 msgid "Your computer clones it as a new folder inside {folderLabel}, where the agent can work. A private repository needs git on that computer to be signed in already."
 msgstr "Twój komputer sklonuje je jako nowy folder w {folderLabel}, gdzie agent może pracować. Prywatne repozytorium wymaga, aby git na tym komputerze był już zalogowany."
 
