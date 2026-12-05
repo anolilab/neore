@@ -207,7 +207,14 @@ beforeEach(() => {
     state.fetching = false;
     state.projectGate = undefined;
     state.userId = "me";
-    useDraftTaskStore.setState({ prefill: undefined, prefillToken: undefined, reading: false, request: undefined });
+    useDraftTaskStore.setState({
+        prefill: undefined,
+        prefillOwner: undefined,
+        prefillToken: undefined,
+        reading: false,
+        readingOwner: undefined,
+        request: undefined,
+    });
     state.project = { _id: "p1", userId: "me" };
     state.repos = [];
     state.reposFail = false;
@@ -883,8 +890,8 @@ describe("new chat context row", () => {
         expect(state.toastError).toHaveBeenCalledWith("The agent could not be started on that computer.");
     });
 
-    it("carries a plain-text draft into the host chat and clears the new-chat draft once it has opened", async () => {
-        useChatUIStore.setState({ composerAttachments: [], composerText: "Fix the flaky test" });
+    it("seeds the host chat with a copy of the text captured at the pick, and leaves the new-chat draft untouched", async () => {
+        useChatUIStore.setState({ composerAttachments: [{ id: "a1" } as never], composerText: "Fix the flaky test" });
         state.start.mockResolvedValue({ started: true, threadId: "t9" });
         render(<ComposerContext busy={false} textMode />);
         await openMenu();
@@ -892,10 +899,59 @@ describe("new chat context row", () => {
         await flush();
 
         expect(peekWorkerDraft("t9")).toBe("Fix the flaky test");
-        expect(useChatUIStore.getState().composerText).toBe("");
+        // A copy: the new-chat draft, its attachments included, stays exactly as it was.
+        expect(useChatUIStore.getState().composerText).toBe("Fix the flaky test");
+        expect(useChatUIStore.getState().composerAttachments).toHaveLength(1);
+        useChatUIStore.setState({ composerAttachments: [] });
     });
 
-    it("keeps the draft where it is when the start is refused", async () => {
+    it("does not let text typed after the pick leak into the copy", async () => {
+        let finish: (value: { started: boolean; threadId: string }) => void = () => {};
+
+        useChatUIStore.setState({ composerText: "first words" });
+        state.start.mockReturnValue(
+            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` is not in this project's TypeScript lib
+            new Promise((resolve) => {
+                finish = resolve;
+            }),
+        );
+        render(<ComposerContext busy={false} textMode />);
+        await openMenu();
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
+        useChatUIStore.setState({ composerText: "first words and later ones" });
+        await act(async () => {
+            finish({ started: true, threadId: "t9" });
+        });
+
+        expect(peekWorkerDraft("t9")).toBe("first words");
+        expect(useChatUIStore.getState().composerText).toBe("first words and later ones");
+    });
+
+    it("seeds nothing when the account switches during the start", async () => {
+        let finish: (value: { started: boolean; threadId: string }) => void = () => {};
+
+        useChatUIStore.setState({ composerText: "my draft" });
+        state.start.mockReturnValue(
+            // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` is not in this project's TypeScript lib
+            new Promise((resolve) => {
+                finish = resolve;
+            }),
+        );
+        render(<ComposerContext busy={false} textMode />);
+        await openMenu();
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
+        act(() => {
+            useDraftTaskStore.getState().reset();
+        });
+        await act(async () => {
+            finish({ started: true, threadId: "t9" });
+        });
+
+        expect(peekWorkerDraft("t9")).toBeUndefined();
+        expect(useChatUIStore.getState().composerText).toBe("my draft");
+    });
+
+    it("keeps the draft and seeds nothing when the start is refused", async () => {
         useChatUIStore.setState({ composerText: "Fix the flaky test" });
         state.start.mockRejectedValue(new Error("That computer is not online."));
         render(<ComposerContext busy={false} textMode />);
@@ -907,7 +963,7 @@ describe("new chat context row", () => {
         expect(peekWorkerDraft("t9")).toBeUndefined();
     });
 
-    it("takes the hand-over back and keeps the draft when the host chat cannot be opened", async () => {
+    it("takes the copy back when the host chat cannot be opened", async () => {
         useChatUIStore.setState({ composerText: "Fix the flaky test" });
         state.start.mockResolvedValue({ started: true, threadId: "t8" });
         state.navigate.mockRejectedValueOnce(new Error("navigation failed"));
@@ -920,17 +976,21 @@ describe("new chat context row", () => {
         expect(useChatUIStore.getState().composerText).toBe("Fix the flaky test");
     });
 
-    it("leaves a draft with attachments where it is, and copies nothing, so it is never in two places", async () => {
-        useChatUIStore.setState({ composerAttachments: [{ id: "a1" } as never], composerText: "Look at this" });
-        state.start.mockResolvedValue({ started: true, threadId: "t7" });
-        render(<ComposerContext busy={false} textMode />);
-        await openMenu();
-        fireEvent.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
-        await flush();
+    it("opens one task form, in the pane that asked, when two panes are mounted", async () => {
+        useChatUIStore.setState({ composerText: "Fix it" });
+        render(
+            <>
+                <ComposerContext busy={false} textMode />
+                <ComposerContext busy={false} textMode />
+            </>,
+        );
 
-        expect(peekWorkerDraft("t7")).toBeUndefined();
-        expect(useChatUIStore.getState().composerText).toBe("Look at this");
-        useChatUIStore.setState({ composerAttachments: [] });
+        const chips = screen.getAllByRole("button", { name: "Add to task" });
+
+        fireEvent.click(chips[0] as HTMLElement);
+        await screen.findByRole("dialog");
+
+        expect(screen.getAllByRole("dialog")).toHaveLength(1);
     });
 
     it("opens the task without the project when the repository read says access was lost after the project was confirmed", async () => {

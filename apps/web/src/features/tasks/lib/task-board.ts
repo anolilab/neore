@@ -25,8 +25,8 @@ export const TITLE_MAX = 200;
 
 export const INSTRUCTIONS_MAX = 20_000;
 
-/** Whether instructions are longer than a task can hold: the composer's draft can be (its limit is higher), and is never cut to fit. */
-export const exceedsInstructionsLimit = (instructions: string | undefined): boolean => (instructions?.length ?? 0) > INSTRUCTIONS_MAX;
+/** Whether instructions are longer than a task can hold, measured as the form's validation does (trimmed): the composer's draft can be (its limit is higher), and is never cut to fit. */
+export const exceedsInstructionsLimit = (instructions: string | undefined): boolean => (instructions?.trim().length ?? 0) > INSTRUCTIONS_MAX;
 
 export const CRITERIA_MAX = 5000;
 

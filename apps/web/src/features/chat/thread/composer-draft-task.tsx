@@ -5,7 +5,7 @@ import { getErrorCode, isForbiddenError, isUnauthorizedError } from "@lunora/rea
 import type { Id } from "@neore/backend/dataModel";
 import { useQueryClient } from "@tanstack/react-query";
 import type { FC } from "react";
-import { lazy, Suspense, useEffect, useId } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { toast } from "sonner";
 
 import type { TaskFormValues } from "@/features/tasks/lib/task-board";
@@ -74,21 +74,17 @@ const readProject = async (
  * Mounted by the composer's context wrapper, which stays mounted while the row is hidden (another mode, a send in flight): reads
  * the request's project, opens the prefilled task form, and tells the person when the project was left out.
  */
-const DraftTaskHost: FC = () => {
+const DraftTaskHost: FC<{ owner: string }> = ({ owner }) => {
     const { t } = useLingui();
     const crpc = useCRPC();
     const queryClient = useQueryClient();
-    const request = useDraftTaskStore((state) => state.request);
-    const prefill = useDraftTaskStore((state) => state.prefill);
+    // Only this composer's request and form: the same store serves every pane.
+    const request = useDraftTaskStore((state) => (state.request?.owner === owner ? state.request : undefined));
+    const prefill = useDraftTaskStore((state) => (state.prefillOwner === owner ? state.prefill : undefined));
     const prefillToken = useDraftTaskStore((state) => state.prefillToken);
-    const owner = useId();
 
-    // The requests belong to this composer: leaving it drops them, a row that only hides does not.
-    useEffect(() => {
-        useDraftTaskStore.getState().attach(owner);
-
-        return () => useDraftTaskStore.getState().detach(owner);
-    }, [owner]);
+    // Leaving the composer drops what it issued or shows, a row that only hides does not.
+    useEffect(() => () => useDraftTaskStore.getState().detach(owner), [owner]);
 
     useEffect(() => {
         if (request === undefined) {
@@ -140,11 +136,11 @@ const DraftTaskHost: FC = () => {
                 }
             }
 
-            useDraftTaskStore.getState().open(request.token, { instructions: request.draft, title: titleOf(request.draft), ...project });
+            useDraftTaskStore.getState().open(request.token, owner, { instructions: request.draft, title: titleOf(request.draft), ...project });
         };
 
         void run();
-    }, [crpc, queryClient, request, t]);
+    }, [crpc, owner, queryClient, request, t]);
 
     if (prefill === undefined) {
         return null;

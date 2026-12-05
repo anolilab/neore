@@ -20,6 +20,12 @@ vi.mock("@lingui/react/macro", () => {
 });
 
 describe("instructions limit", () => {
+    it("says nothing for instructions that fit once trailing whitespace is trimmed", () => {
+        const { container } = render(<InstructionsLimitNote instructions={`${"a".repeat(INSTRUCTIONS_MAX)}    `} />);
+
+        expect(container.textContent).toBe("");
+    });
+
     it("says nothing while the instructions fit", () => {
         const { container } = render(<InstructionsLimitNote instructions={"a".repeat(INSTRUCTIONS_MAX)} />);
 
@@ -43,5 +49,7 @@ describe("instructions limit", () => {
         expect(exceedsInstructionsLimit(undefined)).toBe(false);
         expect(exceedsInstructionsLimit("a".repeat(INSTRUCTIONS_MAX))).toBe(false);
         expect(exceedsInstructionsLimit("a".repeat(INSTRUCTIONS_MAX + 1))).toBe(true);
+        // Validation trims: a draft that fits once its trailing whitespace is gone is not over the limit.
+        expect(exceedsInstructionsLimit(`${"a".repeat(INSTRUCTIONS_MAX)}   \n`)).toBe(false);
     });
 });

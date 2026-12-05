@@ -5,7 +5,7 @@ import type { Id } from "@neore/backend/dataModel";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { FolderKanban } from "lucide-react";
 import type { FC, ReactNode } from "react";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useId } from "react";
 
 import useIsAnonymous from "@/features/auth/hooks/use-is-anonymous";
 import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
@@ -19,6 +19,7 @@ import ComposerAddToTask from "./composer-add-to-task";
 import ComposerChip from "./composer-chip";
 import DraftTaskHost from "./composer-draft-task";
 import ComposerProjectHint from "./composer-project-hint";
+import { DraftTaskOwnerContext } from "./draft-task-store";
 
 const ComposerRunsOn = lazy(() => import("./composer-runs-on"));
 
@@ -88,6 +89,8 @@ const ThreadProjectChip: FC<{ projectId: Id<"projects"> }> = ({ projectId }) => 
 const ComposerContext: FC<{ busy: boolean; textMode: boolean }> = ({ busy, textMode }) => {
     const crpc = useCRPC();
     const { isNewThread, thread, threadId } = useChatThread();
+    // This composer's id: its task requests and form are its own, so split panes never open the same form twice.
+    const owner = useId();
     // The chat's own read, the query the chat context runs (no second request). The context falls back to the route's copy of
     // the chat when that read answers nothing; a chat deleted, or no longer shared, while open has no project to show.
     const { data: liveThread } = useQuery(
@@ -104,10 +107,10 @@ const ComposerContext: FC<{ busy: boolean; textMode: boolean }> = ({ busy, textM
     }
 
     return (
-        <>
-            <DraftTaskHost />
+        <DraftTaskOwnerContext value={owner}>
+            <DraftTaskHost owner={owner} />
             {row}
-        </>
+        </DraftTaskOwnerContext>
     );
 };
 

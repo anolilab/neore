@@ -49,17 +49,15 @@ const useHostStartStore = create<{ epoch: number | undefined }>()(() => {
 });
 
 /**
- * Opens the new host chat, carrying the new-chat draft into its composer when the draft is plain text (the host composer has no
- * attachments or references to hold): the text is handed over by the new thread's id before it opens, and the new-chat draft is
- * cleared only once the host chat has opened and the text is still what was carried. A draft with attachments or references, or one
- * edited meanwhile, stays where it is and is not copied, so it is never in two places. A failed open takes the hand-over back.
+ * Opens the new host chat with a COPY of the new-chat draft's text in its composer. `copied` was captured when the computer was
+ * picked, before any await, so it is that text and nothing typed since; it is handed over by the new thread's id before the chat
+ * opens, and a failed open takes it back. The new-chat composer is never touched (its text, attachments and references stay): a
+ * copy cannot erase a draft, mix up chats, lose what was added during the start, or lose text on a reload, which the stored draft
+ * of the new chat still covers.
  */
-const openHostChat = async (threadId: string, navigate: ReturnType<typeof useNavigate>): Promise<void> => {
-    const { composerAttachments, attachedReferences, composerText } = useChatUIStore.getState();
-    const carried = composerText.trim() !== "" && composerAttachments.length === 0 && attachedReferences.length === 0 ? composerText : undefined;
-
-    if (carried !== undefined) {
-        saveWorkerDraft(threadId, carried);
+const openHostChat = async (threadId: string, navigate: ReturnType<typeof useNavigate>, copied: string | undefined): Promise<void> => {
+    if (copied !== undefined) {
+        saveWorkerDraft(threadId, copied);
     }
 
     try {
@@ -68,10 +66,6 @@ const openHostChat = async (threadId: string, navigate: ReturnType<typeof useNav
         saveWorkerDraft(threadId, "");
 
         throw error;
-    }
-
-    if (carried !== undefined && useChatUIStore.getState().composerText === carried) {
-        useChatUIStore.getState().clearComposer();
     }
 };
 
@@ -84,6 +78,7 @@ const startHost = async (
     input: StartInput,
     navigate: ReturnType<typeof useNavigate>,
     refusal: string,
+    copied: string | undefined,
 ): Promise<void> => {
     // The account that started it: after a switch (`reset`, from the root) the start finishes on the server, but its outcome is no
     // business of the account now signed in, so it opens nothing and says nothing.
@@ -107,7 +102,7 @@ const startHost = async (
             // Answered without a chat (a start that was not made): the person is told, not left with a menu that did nothing.
             toast.error(refusal);
         } else {
-            await openHostChat(result.threadId, navigate);
+            await openHostChat(result.threadId, navigate, copied);
         }
     } catch (error) {
         if (sameAccount()) {
@@ -123,7 +118,7 @@ const startHost = async (
 
 /**
  * Where the new chat runs: Cloud (checked, the default) or an agent on a paired computer. Picking an agent starts a host chat
- * there through `startHostSession` and opens it, with a plain-text draft carried into the host chat's composer (see `openHostChat`). Only online computers that offer an
+ * there through `startHostSession` and opens it, with a copy of the new-chat draft's text in the host chat's composer (see `openHostChat`; the new-chat draft stays). Only online computers that offer an
  * approved agent are listed, and one limited to some projects offers those projects instead.
  */
 const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> = ({ disabled = false, projectId }) => {
@@ -255,6 +250,9 @@ const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> 
                                                     return;
                                                 }
 
+                                                // Captured now, before any await: what the copy is made of, whatever is typed later.
+                                                const typed = useChatUIStore.getState().composerText;
+
                                                 void startHost(
                                                     start.mutateAsync,
                                                     {
@@ -266,6 +264,7 @@ const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> 
                                                     },
                                                     navigate,
                                                     t`The agent could not be started on that computer.`,
+                                                    typed.trim() === "" ? undefined : typed,
                                                 );
                                             }}
                                         >

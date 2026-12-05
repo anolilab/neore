@@ -3,12 +3,13 @@
 import { useLingui } from "@lingui/react/macro";
 import { ListTodoIcon, Loader2Icon } from "lucide-react";
 import type { FC } from "react";
+import { use } from "react";
 
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 
 import { CONTEXT_CHIP_CLASS } from "./composer-context-chip";
-import { draftTaskTrigger, useDraftTaskStore } from "./draft-task-store";
+import { DraftTaskOwnerContext, draftTaskTrigger, useDraftTaskStore } from "./draft-task-store";
 
 /**
  * Starts a task from the draft: asks for the task form with the draft as its instructions and the chosen project, with that
@@ -19,9 +20,10 @@ import { draftTaskTrigger, useDraftTaskStore } from "./draft-task-store";
 const ComposerAddToTask: FC<{ projectId: string | undefined; ready: boolean }> = ({ projectId, ready }) => {
     const { t } = useLingui();
     const userId = useAuthSession().data?.user?.id;
+    const owner = use(DraftTaskOwnerContext);
     const reading = useDraftTaskStore((state) => state.reading);
     const ask = useDraftTaskStore((state) => state.ask);
-    const unavailable = !ready || userId === undefined;
+    const unavailable = !ready || userId === undefined || owner === undefined;
 
     return (
         <button
@@ -31,9 +33,9 @@ const ComposerAddToTask: FC<{ projectId: string | undefined; ready: boolean }> =
             onClick={(event) => {
                 draftTaskTrigger.element = event.currentTarget;
 
-                if (userId !== undefined) {
+                if (userId !== undefined && owner !== undefined) {
                     // Read now, not by subscription: the row does not re-render on every key.
-                    ask({ draft: useChatUIStore.getState().composerText, projectId, userId });
+                    ask({ draft: useChatUIStore.getState().composerText, owner, projectId, userId });
                 }
             }}
             type="button"
