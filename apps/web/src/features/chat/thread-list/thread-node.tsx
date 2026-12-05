@@ -61,6 +61,7 @@ import { DEFAULT_PAGINATION_OPTS } from "@/features/chat/core/constants/query-op
 import { usePromptQueueStore } from "@/features/chat/core/stores/prompt-queue-store";
 import type { ThreadLockMode } from "@/features/chat/lock/thread-lock-dialog";
 import { ThreadLockDialog } from "@/features/chat/lock/thread-lock-dialog";
+import { opensWithNavigation } from "@/features/chat/split/open-route";
 import { openThreadIds } from "@/features/chat/split/split-layout";
 import type { PaneOpenResult } from "@/features/chat/split/split-layout-store";
 import { openThreadInSplitView, useSplitLayoutStore } from "@/features/chat/split/split-layout-store";
@@ -337,7 +338,9 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
             }
 
             // Read at the click, not subscribed to: only this handler needs to know whether a chat is open.
-            if (result === undefined || !CHAT_THREAD_PATH_RE.test(router.state.location.pathname)) {
+            const routed = CHAT_THREAD_PATH_RE.exec(router.state.location.pathname)?.[1];
+
+            if (opensWithNavigation(result, routed, node.threadId)) {
                 await router.navigate({ params: { threadId: node.threadId }, search: {}, to: "/chat/$threadId" });
             }
         };

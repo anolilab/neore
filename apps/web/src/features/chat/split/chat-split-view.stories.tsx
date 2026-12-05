@@ -581,8 +581,14 @@ export const DraftKeptAcrossFocus: Story = {
         });
 
         await step("focus the other pane", async () => {
-            // Whatever began animating while the panes loaded (a collapsed reasoning block's chevron) must have ended: only an animation the
-            // focus move itself starts counts.
+            // A reasoning block closes itself a moment after it is shown, and its chevron turns as it does. That is not the focus move: wait
+            // for the block to have closed and its turn to have ended, so only an animation the focus move itself starts counts.
+            const triggers = await canvas.findAllByRole("button", { name: /^Thought for/ }, PAGE_WAIT);
+
+            for (const trigger of triggers) {
+                await waitFor(() => expect(trigger).toHaveAttribute("aria-expanded", "false"), STATE_WAIT);
+            }
+
             await waitFor(() => expect(paneAnimations()).toEqual([]), PAGE_WAIT);
             await userEvent.click(await canvas.findByRole("button", { name: "Focus chat: Plan the Q1 product launch" }));
             await expect(paneAnimations()).toEqual([]);

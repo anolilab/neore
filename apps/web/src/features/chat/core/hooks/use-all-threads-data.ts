@@ -28,6 +28,8 @@ const useAllThreadsData = (enabled: boolean = true) => {
         /** The list has answered at least once: before that, an empty list means nothing. */
         isLoaded: data !== undefined,
         lunora: data?.threads.page ?? [],
+        /** The temporary chats' own page: the sidebar lists them too. */
+        temporary: data?.temporaryThreads?.page ?? [],
     };
 };
 

@@ -52,8 +52,8 @@ export const useTabInfo = (): Record<string, TabInfo> => {
     const ids = useSplitLayoutStore(useShallow((state) => openThreadIds(state.layout)));
     const shown = useSplitLayoutStore(useShallow((state) => ids.map((id) => state.titles[id])));
     const read = useSplitLayoutStore(useShallow((state) => ids.map((id) => state.tabThreads[id])));
-    const { lunora } = useAllThreadsData();
-    const rows = new Map(lunora.map((row) => [String(row._id), row as ThreadFields]));
+    const { lunora, temporary } = useAllThreadsData();
+    const rows = new Map([...lunora, ...temporary].map((row) => [String(row._id), row as ThreadFields]));
     const threads = ids.map((id, i) => rows.get(id) ?? read[i]);
     // The live sources first: the sidebar's row, then the chat's own read. What a pane once reported is the last resort, since a rename
     // made elsewhere never reaches a pane that is no longer mounted.
@@ -199,13 +199,13 @@ export const TabThreadReaders: FC<{ routeThreadId?: string }> = ({ routeThreadId
     const ids = useSplitLayoutStore(useShallow((state) => openThreadIds(state.layout)));
     const shown = useSplitLayoutStore(useShallow((state) => activeThreadIds(state.layout)));
     const { isAuthenticated, isLoading } = useLunoraAuth();
-    const { isLoaded, lunora } = useAllThreadsData();
+    const { isLoaded, lunora, temporary } = useAllThreadsData();
 
     if (!isAuthenticated || isLoading || !isLoaded) {
         return null;
     }
 
-    const skipped = new Set([...lunora.map((row) => String(row._id)), ...shown, ...(routeThreadId === undefined ? [] : [routeThreadId])]);
+    const skipped = new Set([...[...lunora, ...temporary].map((row) => String(row._id)), ...shown, ...(routeThreadId === undefined ? [] : [routeThreadId])]);
 
     return ids.filter((id) => !skipped.has(id)).map((id) => <TabThreadReader key={id} threadId={id} />);
 };

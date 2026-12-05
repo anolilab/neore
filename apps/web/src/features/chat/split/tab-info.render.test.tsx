@@ -26,6 +26,7 @@ const harness = vi.hoisted(() => {
         chatThread: { thread: undefined as unknown, threadId: "b" },
         auth: { isAuthenticated: true, isLoading: false },
         listed: [] as Record<string, unknown>[],
+        temporary: [] as Record<string, unknown>[],
         loaded: true,
         client: undefined as QueryClient | undefined,
         failReads: false,
@@ -48,7 +49,7 @@ vi.mock("@/features/chat/core/context/chat-context", () => {
 vi.mock("@/features/chat/core/hooks/use-all-threads-data", () => {
     return {
         default: () => {
-            return { hasMore: false, isLoaded: harness.loaded, lunora: harness.listed };
+            return { hasMore: false, isLoaded: harness.loaded, lunora: harness.listed, temporary: harness.temporary };
         },
     };
 });
@@ -128,6 +129,7 @@ describe("tab info", () => {
         harness.failReads = false;
         harness.retried = 0;
         harness.client = undefined;
+        harness.temporary = [];
         harness.sharedChat = false;
         // What a successful retry of the owner lookup does: the shard is registered, and the chat is found there.
         harness.retry = async () => {
@@ -358,6 +360,25 @@ describe("tab info", () => {
                 title: "Renamed while open, then done",
             }),
         );
+    });
+
+    it("treats a temporary chat as listed: its title and status come from the sidebar, and it is not read", async () => {
+        harness.temporary = [{ _id: "temp", status: "active", title: "A temporary chat" }];
+        open("shown", "temp");
+
+        const { result } = renderHook(() => useTabInfo(), {
+            wrapper: ({ children }) => (
+                <Wrapper>
+                    <TabThreadReaders />
+                    {children}
+                </Wrapper>
+            ),
+        });
+
+        await settle();
+
+        expect(result.current.temp).toMatchObject({ isListed: true, title: "A temporary chat" });
+        expect(harness.fetched).toEqual([]);
     });
 
     it("counts a chat as busy unless the thread list knows it is idle", () => {
