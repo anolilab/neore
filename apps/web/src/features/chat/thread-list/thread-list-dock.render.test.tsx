@@ -7,6 +7,9 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const navigate = vi.hoisted(() => vi.fn());
+const sharedView = vi.hoisted(() => {
+    return { isShared: false };
+});
 
 vi.mock("@lingui/react/macro", () => {
     const t = (strings: TemplateStringsArray | string, ...values: unknown[]) =>
@@ -36,10 +39,16 @@ vi.mock("@/features/chat/tags/thread-categories", () => {
     return { THREAD_CATEGORY_LABELS: { coding: "Coding" } };
 });
 
+// Which side the sidebar is on: the Shared view has nothing to select.
+vi.mock("@/features/chat/shared/use-shared-threads", () => {
+    return { useSharedView: () => sharedView };
+});
+
 vi.mock("@/features/chat/tags/use-thread-tags", () => {
     return { useThreadTags: () => [] };
 });
 
+const SECTIONS_GROUP = /^Thread sections/u;
 const KEYBOARD_SHORTCUTS_NAME = /Keyboard shortcuts/u;
 
 const { default: ThreadListDock } = await import("./thread-list-dock");
@@ -50,6 +59,7 @@ const WINDOWS_SEARCH_CHORD = /Ctrl\W*Shift\W*F/u;
 
 describe("ThreadListDock", () => {
     beforeEach(() => {
+        sharedView.isShared = false;
         localStorage.clear();
         useThreadListUIStore.getState().reset();
         // An open menu positions itself with a ResizeObserver, which it constructs.
@@ -108,6 +118,35 @@ describe("ThreadListDock", () => {
         expect(screen.queryByRole("button", { name: "Search threads" })).toBeNull();
     });
 
+    it("names the search for what the Shared view searches, whatever the Mine search type was left on", () => {
+        sharedView.isShared = true;
+        act(() => {
+            useThreadListUIStore.getState().setSearchType("messages");
+        });
+        render(<ThreadListDock />);
+
+        expect(screen.queryByRole("button", { name: "Search messages" })).toBeNull();
+
+        fireEvent.click(screen.getByRole("button", { name: "Search shared chats" }));
+
+        expect(screen.getByRole("textbox", { name: "Search shared chats by title or owner" }).getAttribute("placeholder")).toBe("Search shared chats...");
+    });
+
+    it("gives the Mine message search back when the person returns to Mine", () => {
+        sharedView.isShared = true;
+        act(() => {
+            useThreadListUIStore.getState().setSearchType("messages");
+        });
+        render(<ThreadListDock />);
+        cleanup();
+
+        sharedView.isShared = false;
+        render(<ThreadListDock />);
+
+        expect(screen.getByRole("button", { name: "Search messages" }).getAttribute("aria-label")).toBe("Search messages");
+        expect(useThreadListUIStore.getState().searchType).toBe("messages");
+    });
+
     it("keeps the search toggle hook on the field's button, and opens the input in its place", () => {
         render(<ThreadListDock />);
 
@@ -150,6 +189,18 @@ describe("ThreadListDock", () => {
         expect(navigate).toHaveBeenCalledWith({ search: {}, to: "/chat" });
     });
 
+    it("shows the thread sections on the Mine side only", () => {
+        render(<ThreadListDock />);
+
+        expect(screen.getByRole("group", { name: SECTIONS_GROUP }).getAttribute("role")).toBe("group");
+
+        cleanup();
+        sharedView.isShared = true;
+        render(<ThreadListDock />);
+
+        expect(screen.queryByRole("group", { name: SECTIONS_GROUP })).toBeNull();
+    });
+
     describe("its filter menu", () => {
         const openMenu = async () => {
             const user = userEvent.setup();
@@ -170,6 +221,43 @@ describe("ThreadListDock", () => {
             for (const name of ["Category", "Tags", "New group chat", "Select multiple threads", "Keyboard shortcuts"]) {
                 expect(screen.getByRole("menuitem", { name: new RegExp(name, "u") })).toBeTruthy();
             }
+        });
+
+        it("offers no bulk selection in the Shared view, whose rows cannot be selected", async () => {
+            sharedView.isShared = true;
+            await openMenu();
+
+            expect(screen.queryByRole("menuitem", { name: "Select multiple threads" })).toBeNull();
+            expect(screen.getByRole("menuitem", { name: "New group chat" }).textContent).toBe("New group chat");
+        });
+
+        it("offers only what acts on the Shared view: no search type, category or tag filters", async () => {
+            sharedView.isShared = true;
+            await openMenu();
+
+            for (const name of ["Search in", "Threads", "Messages"]) {
+                expect(screen.queryByText(name)).toBeNull();
+            }
+
+            expect(screen.queryByRole("menuitem", { name: "Category" })).toBeNull();
+            expect(screen.queryByRole("menuitem", { name: "Tags" })).toBeNull();
+            expect(screen.getByRole("menuitem", { name: "New group chat" }).textContent).toBe("New group chat");
+        });
+
+        it("shows the active-filter dot on Mine only, and keeps Mine's choices while the Shared view is on", () => {
+            act(() => {
+                useThreadListUIStore.getState().setSelectedCategory("coding");
+            });
+            const { unmount } = render(<ThreadListDock />);
+
+            expect(Object.hasOwn(screen.getByRole("button", { name: "Search filters" }).dataset, "filtered")).toBe(true);
+            unmount();
+
+            sharedView.isShared = true;
+            render(<ThreadListDock />);
+
+            expect(Object.hasOwn(screen.getByRole("button", { name: "Search filters" }).dataset, "filtered")).toBe(false);
+            expect(useThreadListUIStore.getState().selectedCategory).toBe("coding");
         });
 
         it("switches the search to messages", async () => {

@@ -121,6 +121,8 @@ export type ApiPath = PathsOf<ApiTypes, "">;
  * - A project's repositories live in a `.global()` table, whose patches and
  *   deletes re-run no subscription and whose writes never reach another shard's:
  *   the readers refetch instead (`project-repositories.tsx`, the run picker).
+ * - The two "Shared" lists read `.global()` grants and share rows written from other people's shards, so a live subscription would
+ *   never hear of a change; the list refetches on focus, every minute and after a share mutation (`features/chat/shared`).
  *
  * Typed against the generated paths, so a renamed or removed procedure fails
  * the typecheck here instead of silently going live again.
@@ -136,6 +138,8 @@ const NEVER_LIVE: ReadonlySet<string> = new Set<ApiPath>([
     "chat_compaction:getCompactionStatus",
     "chat_functions:searchMessages",
     "chat_functions:searchThreads",
+    "chat_sharing:listOrganizationSharedThreads",
+    "chat_sharing:listThreadsSharedWithMe",
     "connectors_user_connectors:listConnectorCatalog",
     "evals_functions:compareRuns",
     // `.global()` rows written from the senders' shards never reach the admin's subscription: refetch instead.
