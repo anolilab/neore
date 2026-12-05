@@ -32,6 +32,7 @@ import type { HostPairingOptions } from "./auth/cli-device-auth";
 import { cliDeviceAuth } from "./auth/cli-device-auth";
 import { guestConversion } from "./auth/guest-conversion";
 import { impersonationCredentialGuard } from "./auth/impersonation-credential-guard";
+import { allowGuestDelete, refuseUserDelete } from "./auth/user-delete-guard";
 import { deletedOrganizationOf, queueOrganizationBillingCancel } from "./billing/gdpr";
 import { queueOrganizationShareErase, queueOrganizationSharePrune } from "./agent/org-share-jobs";
 import { queueOrganizationPolicyErase } from "./auth/organization-policy-erase";
@@ -316,6 +317,11 @@ export const buildAuthOptions = (hooks: AuthOptionHooks = {}): BetterAuthOptions
             cookiePrefix: "neore",
         },
         baseURL: SITE_URL,
+        // Every better-auth route that deletes a user except the guest cleanup after a conversion, shut before anything runs
+        // (`auth/user-delete-guard.ts`). `/delete-anonymous-user` would end the guest's sessions and then meet the refusal (a
+        // half-delete and a 500); `/admin/remove-user` would use up a converting guest's one-use allowance. Not
+        // `disableDeleteAnonymousUser`: the plugin's cleanup of a converted guest reads that flag too.
+        disabledPaths: ["/delete-anonymous-user", "/admin/remove-user"],
         // Database adapter is set by the defineAuth runtime
         emailAndPassword: {
             enabled: true,
@@ -389,16 +395,20 @@ export const buildAuthOptions = (hooks: AuthOptionHooks = {}): BetterAuthOptions
             anonymous({
                 // Converting creates a NEW user, and the guest's rows live on the
                 // guest's shard: move them to the new user's (`lib/account-merge.ts`).
-                ...(hooks.onGuestConverted && {
-                    onLinkAccount: async ({ anonymousUser, newUser }) => {
-                        try {
-                            await hooks.onGuestConverted?.(String(anonymousUser.user.id), String(newUser.user.id));
-                        } catch (error) {
-                            // The account itself is created; losing the guest's history must not fail the sign-up.
-                            authLogger.error(`[auth] queueing the move of guest ${String(anonymousUser.user.id)} failed:`, error);
-                        }
-                    },
-                }),
+                // The plugin deletes the guest right after this returns: the one better-auth user delete we let through
+                // (`auth/user-delete-guard.ts`). The allowance is granted AFTER the hand-over, so its clock covers only the gap to
+                // that delete, however long the hand-over takes. A failed hand-over is swallowed here as before, and the delete
+                // still follows, so the allowance is granted then too and nothing is left over from before the await.
+                onLinkAccount: async ({ anonymousUser, newUser }) => {
+                    try {
+                        await hooks.onGuestConverted?.(String(anonymousUser.user.id), String(newUser.user.id));
+                    } catch (error) {
+                        // The account itself is created; losing the guest's history must not fail the sign-up.
+                        authLogger.error(`[auth] queueing the move of guest ${String(anonymousUser.user.id)} failed:`, error);
+                    }
+
+                    allowGuestDelete(anonymousUser, newUser);
+                },
             }),
             // `GET /sign-in-methods`, the verified-email rule for OAuth first
             // sign-in and the guest refusal under the invite gate, and no passkeys for guests.
@@ -741,6 +751,8 @@ export const buildAuthConfig = (env: AuthEnv): Omit<BetterAuthOptions, "database
                         return { data: { ...user, role: isAdmin && user.emailVerified ? "admin" : callerRole } };
                     },
                 },
+                // better-auth's own delete leaves the account's data behind; only a converted guest passes.
+                delete: { before: async (user) => await refuseUserDelete(user) },
                 update: {
                     after: async (user) => {
                         const userId = String(user.id);
@@ -815,9 +827,9 @@ export const getAuth = (): ReturnType<typeof createAuth> => {
 /**
  * Cascade-delete a user's app-owned rows.
  *
- * better-auth has no `user.delete` databaseHook, so this cannot be wired the way
- * the create/update hooks are — it is called explicitly from the account-deletion
- * flow (`gdpr/`).
+ * Not a `user.delete` databaseHook: that hook runs before better-auth's delete and
+ * REFUSES it (`auth/user-delete-guard.ts`), so this is called explicitly from the
+ * account-deletion flow (`gdpr/`), which removes the `user` row through Lunora.
  */
 export const deleteUserCascade = async (env: AuthEnv, userId: string): Promise<void> => {
     await createShardClient(routedShardNamespace(env.SHARD, env), { shardKey: userId }).call(internal.auth.hooks.cascadeDeleteUser, {

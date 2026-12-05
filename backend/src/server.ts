@@ -37,6 +37,7 @@ import {
     wsTicketUnavailableResponse,
 } from "../lunora/lib/ws-ticket.js";
 import { runInShard } from "../lunora/lib/shard-context.js";
+import { withoutAdminRemoveUser } from "../lunora/auth/user-delete-guard.js";
 import { shardScopedSchedulerNamespace } from "../lunora/lib/shard-scheduler.js";
 import { withoutStage } from "./queue-stage.js";
 import { createGrantLookup, createShardAuthorizer, isShardRoutedRequest, withCallerShard } from "./shard-routing.js";
@@ -439,8 +440,10 @@ const app = defineApp<Env>()
     .httpRouter(httpApp)
     // Shard half of error reporting: `ctx.log.error` lines (`posthog-sink.ts`).
     .observability((env) => posthogErrorSink(env))
-    .extend((env) => {
+    .extend((env, derived) => {
         return {
+            // `removeUser` on the admin plane deletes the better-auth user and skips the account deletion: refused.
+            ...(derived.authAdmin && { authAdmin: withoutAdminRemoveUser(derived.authAdmin) }),
             /**
              * Who the caller is, for every RPC.
              *
