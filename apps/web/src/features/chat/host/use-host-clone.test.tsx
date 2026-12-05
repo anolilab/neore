@@ -8,6 +8,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import useHostClone, { CLONE_POLL_MS, CLONE_WAIT_MS } from "./use-host-clone";
 
+const notify = vi.hoisted(() => vi.fn());
+
 const backend = vi.hoisted(() => {
     return {
         hangs: false,
@@ -66,11 +68,24 @@ vi.mock("@/lib/lunora/crpc", async () => {
     };
 });
 
+vi.mock("@lingui/react/macro", () => {
+    return {
+        useLingui: () => {
+            return { t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values) };
+        },
+    };
+});
+
+vi.mock("@/lib/native/bridge", () => {
+    return { notifyNative: notify };
+});
+
 const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{children}</QueryClientProvider>
 );
 
 beforeEach(() => {
+    notify.mockClear();
     backend.hangs = false;
     backend.readFails = false;
     backend.reads = 0;
@@ -203,6 +218,7 @@ describe("use host clone", () => {
     it.each([
         [{ code: "FORBIDDEN" }, { kind: "refused", reason: "locked" }],
         [{ data: { code: "FORBIDDEN" } }, { kind: "refused", reason: "locked" }],
+        [{ code: "TOO_MANY_REQUESTS" }, { kind: "refused", reason: "rate_limited" }],
         [{ code: "NOT_FOUND" }, { kind: "refused" }],
         [{ code: "BAD_REQUEST" }, { kind: "refused" }],
     ])("reports a refusal the backend raised (%j) as one, not as a lost connection", async (error, expected) => {
@@ -243,6 +259,32 @@ describe("use host clone", () => {
         });
 
         expect(backend.reads).toBe(reads);
+        vi.useRealTimers();
+    });
+
+    it.each([
+        ["done", "Clone finished"],
+        ["failed", "Clone did not finish"],
+    ] as const)("tells the desktop shell once when a clone it watched run is %s", async (outcome, title) => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        backend.statuses = [{ state: "running" }, { state: outcome }];
+
+        const { result } = renderHook(() => useHostClone("thread-1"), { wrapper });
+
+        act(() => result.current.start("https://github.com/a/b"));
+
+        await waitFor(() => expect(result.current.state.kind).toBe("running"));
+
+        expect(notify).not.toHaveBeenCalled();
+
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(CLONE_POLL_MS * 2);
+        });
+
+        await waitFor(() => expect(result.current.state.kind).toBe(outcome));
+
+        expect(notify).toHaveBeenCalledTimes(1);
+        expect(notify).toHaveBeenCalledWith({ title });
         vi.useRealTimers();
     });
 

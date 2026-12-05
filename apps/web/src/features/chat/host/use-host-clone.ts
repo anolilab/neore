@@ -1,13 +1,15 @@
 "use client";
 
+import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useCRPC } from "@/lib/lunora/crpc";
+import { notifyNative } from "@/lib/native/bridge";
 
 /** Why the backend refused to send the clone (`acp.remote.cloneRepository`). */
-export type CloneRefusal = "busy" | "ended" | "invalid" | "locked" | "offline" | "outdated" | "unpaired";
+export type CloneRefusal = "busy" | "ended" | "invalid" | "locked" | "offline" | "outdated" | "rate_limited" | "unpaired";
 
 /** How often a running clone is asked about. */
 export const CLONE_POLL_MS = 2000;
@@ -50,6 +52,10 @@ const refusalOf = (error: unknown): { reason?: CloneRefusal } | undefined => {
         return { reason: "locked" };
     }
 
+    if (codes.includes("TOO_MANY_REQUESTS")) {
+        return { reason: "rate_limited" };
+    }
+
     return codes.some((candidate) => candidate === "BAD_REQUEST" || candidate === "NOT_FOUND") ? {} : undefined;
 };
 
@@ -59,6 +65,7 @@ const refusalOf = (error: unknown): { reason?: CloneRefusal } | undefined => {
  */
 const useHostClone = (threadId: string): { reset: () => void; start: (repo: string) => void; state: HostCloneState } => {
     const crpc = useCRPC();
+    const { t } = useLingui();
     // Offline, the default network mode would pause the call before the Lunora client sees it, and the client is what queues a write.
     const send = useMutation({ ...crpc.acp.remote.cloneRepository.mutationOptions(), networkMode: "always" });
     const [started, setStarted] = useState<Started | undefined>(undefined);
@@ -161,6 +168,29 @@ const useHostClone = (threadId: string): { reset: () => void; start: (repo: stri
             state = { callId: started.callId, kind: "running" };
         }
     }
+
+    // The desktop shell tells the person when a clone they watched run has ended, once per call; it drops the notice while its window is
+    // focused, and the web build has no shell.
+    const announceable = useRef<string | undefined>(undefined);
+    const callId = started?.callId;
+    const { kind } = state;
+
+    useEffect(() => {
+        if (callId === undefined) {
+            return;
+        }
+
+        if (kind === "running") {
+            announceable.current = callId;
+
+            return;
+        }
+
+        if (announceable.current === callId && ["done", "failed", "unknown"].includes(kind)) {
+            announceable.current = undefined;
+            void notifyNative({ title: kind === "done" ? t`Clone finished` : t`Clone did not finish` });
+        }
+    }, [callId, kind, t]);
 
     return { reset, start, state };
 };

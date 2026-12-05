@@ -6941,7 +6941,7 @@ msgstr "画像の安全性を確認しています..."
 msgid "Checking the code…"
 msgstr "コードを確認しています…"
 
-#: src/features/chat/host/host-composer.tsx:1306
+#: src/features/chat/host/host-composer.tsx:1308
 msgid "Checking whether a message sent now interrupts the reply or waits behind it."
 msgstr "今送信するメッセージが返信を中断するか、その後ろで待つかを確認しています。"
 
@@ -7409,30 +7409,38 @@ msgstr "クリップボード"
 msgid "clock"
 msgstr "時計"
 
-#: src/features/chat/host/host-clone.tsx:161
+#: src/features/chat/host/host-clone.tsx:162
 msgid "Clone"
 msgstr "クローン"
 
-#: src/features/chat/host/host-clone.tsx:123
-#: src/features/chat/host/host-clone.tsx:127
-#: src/features/chat/host/host-clone.tsx:130
+#: src/features/chat/host/host-clone.tsx:124
+#: src/features/chat/host/host-clone.tsx:128
+#: src/features/chat/host/host-clone.tsx:131
 msgid "Clone a repository"
 msgstr "リポジトリをクローン"
+
+#: src/features/chat/host/use-host-clone.ts:191
+msgid "Clone did not finish"
+msgstr "クローンは完了しませんでした"
+
+#: src/features/chat/host/use-host-clone.ts:191
+msgid "Clone finished"
+msgstr "クローンが完了しました"
 
 #: src/features/projects/components/add-project-dialog.tsx:683
 msgid "Clone or create new…"
 msgstr "クローンまたは新規作成…"
 
-#: src/features/chat/host/host-clone.tsx:65
+#: src/features/chat/host/host-clone.tsx:66
 msgid "Cloned into {folderLabel}."
 msgstr "{folderLabel} にクローンしました。"
 
 #. placeholder {0}: state.directory
-#: src/features/chat/host/host-clone.tsx:65
+#: src/features/chat/host/host-clone.tsx:66
 msgid "Cloned into {folderLabel}/{0}."
 msgstr "{folderLabel}/{0} にクローンしました。"
 
-#: src/features/chat/host/host-clone.tsx:80
+#: src/features/chat/host/host-clone.tsx:81
 msgid "Cloning on your computer. This can take a minute."
 msgstr "お使いのコンピュータでクローン中です。1 分ほどかかることがあります。"
 
@@ -7446,7 +7454,7 @@ msgstr "お使いのコンピュータでクローン中です。1 分ほどか�
 #: src/features/admin/components/user-sessions-dialog.tsx:159
 #: src/features/canvas/canvas-panel.tsx:846
 #: src/features/canvas/pdf-preview-panel.tsx:105
-#: src/features/chat/host/host-clone.tsx:175
+#: src/features/chat/host/host-clone.tsx:176
 #: src/features/chat/thread/composer-text-attachment-editor.tsx:868
 #: src/features/develop/components/thread-pull-requests.tsx:438
 #: src/features/evals/components/save-eval-case-action.tsx:95
@@ -23775,7 +23783,7 @@ msgstr "このスレッドにアクセスできる他のユーザーはいませ
 msgid "No answer came for the change to {changeName}. Check the agent before changing it again."
 msgstr "{changeName} の変更に対する回答がありませんでした。再度変更する前にエージェントを確認してください。"
 
-#: src/features/chat/host/host-clone.tsx:84
+#: src/features/chat/host/host-clone.tsx:85
 msgid "No answer came for the clone. Check the folder on your computer before trying again."
 msgstr "クローンの応答がありませんでした。もう一度試す前に、お使いのコンピュータのフォルダーを確認してください。"
 
@@ -29949,7 +29957,7 @@ msgstr "リポジトリ"
 msgid "Repository"
 msgstr "リポジトリ"
 
-#: src/features/chat/host/host-clone.tsx:137
+#: src/features/chat/host/host-clone.tsx:138
 msgid "Repository address"
 msgstr "リポジトリのアドレス"
 
@@ -36130,16 +36138,16 @@ msgstr "チャットのピン留めが解除されます。リストからいつ
 msgid "The chat's state could not be read, so queued messages wait."
 msgstr "チャットの状態を読み取れなかったため、キューのメッセージは待機します。"
 
-#: src/features/chat/host/host-clone.tsx:75
+#: src/features/chat/host/host-clone.tsx:76
 msgid "The clone could not be started."
 msgstr "クローンを開始できませんでした。"
 
 #. placeholder {0}: state.reason
-#: src/features/chat/host/host-clone.tsx:71
+#: src/features/chat/host/host-clone.tsx:72
 msgid "The clone did not finish: {0}"
 msgstr "クローンが完了しませんでした: {0}"
 
-#: src/features/chat/host/host-clone.tsx:71
+#: src/features/chat/host/host-clone.tsx:72
 msgid "The clone did not finish."
 msgstr "クローンが完了しませんでした。"
 
@@ -37197,7 +37205,7 @@ msgstr "このチャットはロックされています。送信するにはロ
 msgid "This chat is too long to compact."
 msgstr "このチャットは長すぎて圧縮できません。"
 
-#: src/features/chat/host/host-clone.tsx:57
+#: src/features/chat/host/host-clone.tsx:58
 msgid "This chat's computer cannot clone repositories."
 msgstr "このチャットのコンピュータはリポジトリをクローンできません。"
 
@@ -39769,7 +39777,7 @@ msgstr "AI でプロンプトを最適化して、より良い結果を得まし
 msgid "Use all enabled MCP servers"
 msgstr "有効なすべての MCP サーバーを使用"
 
-#: src/features/chat/host/host-clone.tsx:155
+#: src/features/chat/host/host-clone.tsx:156
 msgid "Use an https address on {hosts}, like https://github.com/owner/name."
 msgstr "{hosts} の https アドレスを使ってください。例: https://github.com/owner/name"
 
@@ -42114,7 +42122,7 @@ msgstr "コメントは、この変更の以前のバージョンに対して書
 msgid "your computer"
 msgstr "このコンピューター"
 
-#: src/features/chat/host/host-clone.tsx:132
+#: src/features/chat/host/host-clone.tsx:133
 msgid "Your computer clones it as a new folder inside {folderLabel}, where the agent can work. A private repository needs git on that computer to be signed in already."
 msgstr "お使いのコンピュータが {folderLabel} の中に新しいフォルダーとしてクローンし、エージェントがそこで作業できます。プライベートリポジトリは、そのコンピュータの git がすでにサインインしている必要があります。"
 

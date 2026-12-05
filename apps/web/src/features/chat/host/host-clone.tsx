@@ -54,6 +54,7 @@ const HostClone: FC<HostCloneProps> = ({ ended, folderLabel, threadId }) => {
         locked: t`A locked chat cannot clone a repository.`,
         offline: messages.offline,
         outdated: messages.outdated,
+        rate_limited: messages.rate_limited,
         unpaired: t`This chat's computer cannot clone repositories.`,
     };
 
@@ -118,7 +119,12 @@ const HostClone: FC<HostCloneProps> = ({ ended, folderLabel, threadId }) => {
         >
             <PopoverTrigger
                 render={
-                    <Button className="text-muted-foreground h-[22px] gap-1.5 rounded-full px-2 text-xs" size="sm" type="button" variant="ghost">
+                    <Button
+                        className="text-muted-foreground h-[22px] gap-1.5 rounded-full px-2 text-xs any-pointer-coarse:min-h-11"
+                        size="sm"
+                        type="button"
+                        variant="ghost"
+                    >
                         <GitBranchPlus aria-hidden="true" className="size-3 shrink-0" />
                         {t`Clone a repository`}
                     </Button>
@@ -156,7 +162,7 @@ const HostClone: FC<HostCloneProps> = ({ ended, folderLabel, threadId }) => {
                             </p>
                         )}
                     </div>
-                    <Button disabled={!supported || busy} type="submit">
+                    <Button className="any-pointer-coarse:min-h-11" disabled={!supported || busy} type="submit">
                         {busy && <Loader2 aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />}
                         {t`Clone`}
                     </Button>
@@ -171,7 +177,7 @@ const HostClone: FC<HostCloneProps> = ({ ended, folderLabel, threadId }) => {
                     </p>
                     {/* Only the mobile drawer renders it; the popover closes on a click outside or Escape. */}
                     <PopoverClose asChild>
-                        <Button type="button" variant="ghost">
+                        <Button className="any-pointer-coarse:min-h-11" type="button" variant="ghost">
                             {t`Close`}
                         </Button>
                     </PopoverClose>

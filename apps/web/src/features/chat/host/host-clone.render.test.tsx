@@ -124,8 +124,10 @@ describe("clone a repository", () => {
         ["busy", "One clone at a time"],
         ["ended", "This session has ended"],
         ["invalid", "not a supported repository address"],
+        ["locked", "A locked chat cannot clone a repository"],
         ["offline", "Your computer is offline"],
         ["outdated", "out of date"],
+        ["rate_limited", "sending too fast"],
         ["unpaired", "cannot clone repositories"],
     ] as const)("says what a %s refusal means", async (reason, sentence) => {
         hook.state = { kind: "refused", reason };
@@ -166,15 +168,6 @@ describe("clone a repository", () => {
         expect(screen.queryByLabelText("Repository address")).toBeNull();
         // eslint-disable-next-line testing-library/no-node-access -- focus is a property of the document, which no query reads
         expect(document.activeElement).toBe(screen.getByRole("button", { name: "Clone a repository" }));
-    });
-
-    it("says a locked chat cannot clone", async () => {
-        hook.state = { kind: "refused", reason: "locked" };
-        render(<HostClone ended={false} folderLabel="neore" threadId="thread-1" />);
-
-        await open();
-
-        expect(screen.getByRole("status").textContent).toContain("A locked chat cannot clone a repository.");
     });
 
     it("keeps a result that came in while it was shut, and clears it only once it was closed after being seen", async () => {
