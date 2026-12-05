@@ -30,9 +30,11 @@ import {
     keywordLookupTerms,
     keywordSignalsFor,
     MAX_AUTO_INJECT,
+    memoryScopeKey,
     rankMemories,
     RERANK_CANDIDATES,
     rerankMemories,
+    scopesOf,
     SEARCH_MAX_RESULTS,
     SEARCH_MIN_KEYWORD_RELEVANCE,
     SEARCH_MIN_RELEVANCE,
@@ -40,6 +42,7 @@ import {
     topKeywordHits,
     topScopedHits,
     VECTOR_FETCH_K,
+    VECTOR_SYNC_WINDOW_MS,
     vectorCutIsFull,
     withSearchHits,
 } from "./retrieve-ranking";
@@ -160,17 +163,18 @@ export const retrieveRelevantMemories = internalAction
         ),
     )
     .action(async ({ args, ctx }) => {
-        // 1. Gate check. Beside it, the once-per-shard scope-key backfill is started for an idle shard (throttled, never
-        // rejects; awaited, since an action ctx has no `waitUntil`): the first search of a throttle window waits for the slower
-        // of the two, a round trip to the user's shard when the action runs elsewhere.
-        const [memoryEnabled] = await Promise.all([
-            ctx.runQuery(internal.memory.functions.isMemoryEnabled, {
+        // 1. Gate check, which also says whether the vector query may filter on the scope key (this shard's walk finished a day
+        // ago or more, `SCOPE_FILTER_SETTLE_MS`). Beside it, the once-per-shard scope-key backfill is started for an idle shard (throttled,
+        // never rejects; awaited, since an action ctx has no `waitUntil`): the first search of a throttle window waits for the
+        // slower of the two, a round trip to the user's shard when the action runs elsewhere.
+        const [gate] = await Promise.all([
+            ctx.runQuery(internal.memory.functions.getMemoryRetrievalGate, {
                 userId: args.userId,
             }),
             startMemoryVectorScope(ctx, args.userId),
         ]);
 
-        if (!memoryEnabled) {
+        if (!gate.enabled) {
             return [];
         }
 
@@ -229,6 +233,9 @@ export const retrieveRelevantMemories = internalAction
         let vectorSearched = false;
         // Whether the search answered and its hits resolved, whatever it found: what the injection log reports.
         let vectorRan = false;
+        // Whether the vector query filtered `memory_scope` inside the index, and how many hits it returned (in or out of scope).
+        let scopeFiltered = false;
+        let vectorFetched = 0;
         // The user's rules allow Workers AI, which serves the reranker as it does the embedding model: the rerank route
         // checks no rules of its own, so without this a memory would reach a provider the user excluded.
         let workersAiAllowed = false;
@@ -264,19 +271,41 @@ export const retrieveRelevantMemories = internalAction
 
                     validateVectorDimension(dimension);
 
+                    // Once the walk has settled the index cuts to the chat's scopes before its top-K, so other scopes' rows cannot
+                    // crowd the chat's own out of the fetch. Until then, the unfiltered query and `topScopedHits` below.
+                    const scopeKeys = gate.scopeFilter ? scopesOf(scope).flatMap((pair) => memoryScopeKey(pair) ?? []) : [];
+
+                    scopeFiltered = scopeKeys.length > 0;
+
                     const vectorResults = await searchVectors(ctx, queryVector, {
                         dimension: dimension as VectorDimension,
                         limit: VECTOR_FETCH_K,
+                        ...(scopeFiltered && { metadataFilter: { memory_scope: { $in: scopeKeys } } }),
                         model: MEMORY_EMBEDDING_MODEL_NAME,
                         searchAllMessagesForUserId: args.userId,
                         table: "memories",
                     });
 
+                    vectorFetched = vectorResults.length;
+
+                    // A filtered query with no hit, though the window holds rows whose vector is old enough to be searchable: the
+                    // keys may be missing or wrong. Counts only.
+                    if (scopeFiltered && vectorResults.length === 0) {
+                        const embeddedInWindow = windowMemories.filter(
+                            (row) => Boolean(row.embeddingId) && now - row.lastConfirmedAt > VECTOR_SYNC_WINDOW_MS,
+                        ).length;
+
+                        if (embeddedInWindow > 0) {
+                            ctx.log.event("memory.scope_filter_empty", { embeddedInWindow, keys: scopeKeys.length });
+                        }
+                    }
+
                     if (vectorResults.length > 0) {
                         // Bulk-lookup memory records for the vector hits
                         const embeddingIds = vectorResults.map((r) => r._id as string);
-                        // Every scope of the user comes back (the index holds other bots' rows too, and cannot filter
-                        // on them), so more hits than `VECTOR_TOP_K` were asked for and the best in scope are kept.
+                        // Unfiltered, every scope of the user comes back (the index holds other bots' rows too), so more hits
+                        // than `VECTOR_TOP_K` were asked for and the best in scope are kept: still done on a filtered query, as
+                        // the second guard against a key that is wrong.
                         // An expired or superseded fact is already left out.
                         const matched = (await ctx.runQuery(internal.memory.functions.getMemoriesByEmbeddingIds, {
                             activeOn: now,
@@ -366,7 +395,14 @@ export const retrieveRelevantMemories = internalAction
 
         ctx.log.event(
             "memory.inject",
-            injectionStatsOf({ cleared: ranked.length, injected: injected.length, vectorScores: vectorScoreMap, vectorSearch: vectorRan }),
+            injectionStatsOf({
+                cleared: ranked.length,
+                injected: injected.length,
+                scopeFiltered,
+                vectorFetched,
+                vectorScores: vectorScoreMap,
+                vectorSearch: vectorRan,
+            }),
         );
 
         return injected;
