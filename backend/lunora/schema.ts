@@ -3747,6 +3747,8 @@ export const schema = defineSchema({
         .shardBy("userId")
         .index("by_user_and_status", ["userId", "status"])
         .index("by_user_and_goal", ["userId", "goalId"])
+        // A person's recurring tasks, bounded by `MAX_RECURRING_TASKS_PER_USER` (`chat/follow-ups.ts` counts the agent's).
+        .index("by_user_and_recurring", ["userId", "recurring"])
         .index("by_recurring_and_nextRunAt", ["recurring", "nextRunAt"])
         .index("by_status_and_updatedAt", ["status", "updatedAt"])
         .index("by_status_and_stuckCheckAt", ["status", "stuckCheckAt"]),

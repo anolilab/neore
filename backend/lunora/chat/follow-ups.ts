@@ -81,12 +81,12 @@ const COUNT_CEILING = 100;
 
 /**
  * The agent-created automations still in force: recurring tasks, and reminders that are switched on (a fired one switches itself off).
- * Two bounded indexed reads, never every row the person owns: the shard's recurring tasks, and the person's switched-on event triggers.
+ * Two bounded indexed reads, never every row the person owns, both scoped to the person: their recurring tasks and their switched-on event triggers.
  */
 const countActiveAgentAutomations = async (ctx: MutationCtx, userId: string): Promise<number> => {
     const tasks = await ctx.db
         .query("tasks")
-        .withIndex("by_recurring_and_nextRunAt", (q) => q.eq("recurring", true))
+        .withIndex("by_user_and_recurring", (q) => q.eq("userId", userId).eq("recurring", true))
         .take(COUNT_CEILING);
     const triggers = await ctx.db
         .query("triggers")
@@ -97,9 +97,7 @@ const countActiveAgentAutomations = async (ctx: MutationCtx, userId: string): Pr
         return MAX_AGENT_AUTOMATIONS;
     }
 
-    return (
-        tasks.filter((task) => task.userId === userId && task.createdBy === "agent").length + triggers.filter((trigger) => trigger.createdBy === "agent").length
-    );
+    return tasks.filter((task) => task.createdBy === "agent").length + triggers.filter((trigger) => trigger.createdBy === "agent").length;
 };
 
 const vFollowUpResult = v.object({

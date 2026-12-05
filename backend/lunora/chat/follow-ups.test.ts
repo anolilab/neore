@@ -615,6 +615,40 @@ describe("the cap on agent-created follow-ups is counted with bounded reads", ()
         expect(eleventh.reason).toContain(String(MAX_AGENT_AUTOMATIONS));
     });
 
+    const seedRecurringTasks = async (userId: string, count: number): Promise<void> => {
+        await harness.run(async (ctx: any) => {
+            for (let index = 0; index < count; index += 1) {
+                await ctx.db.insert("tasks", {
+                    attemptCount: 0,
+                    createdAt: 1,
+                    cronExpression: "0 9 * * 1",
+                    dependsOn: [],
+                    instructions: "x",
+                    maxRepairRounds: 1,
+                    nextRunAt: NOW + DAY_MS,
+                    recurring: true,
+                    status: "todo",
+                    title: `Task ${String(index)}`,
+                    updatedAt: 1,
+                    userId,
+                });
+            }
+        });
+    };
+
+    it("is not moved by other people's recurring tasks: the read is scoped to the person, so their ceiling is never someone else's", async () => {
+        await seedSettings(A, true);
+        await seedSettings(B, true);
+
+        const threadId = await seedThread(A);
+
+        // Where several people share a database (the harness, a shard that is not one person's) another's rows must not count or crowd.
+        await seedRecurringTasks(B, 150);
+
+        expect(await statusOf(A, threadId, { cron: "0 8 * * 1", kind: "task", when: undefined })).toBe("created");
+        expect(await statusOf(A, threadId, { when: reminderIn(3) })).toBe("created");
+    });
+
     it("treats a count that reaches its read ceiling as at the cap, and says no more than that", async () => {
         await seedSettings(A, true);
 
