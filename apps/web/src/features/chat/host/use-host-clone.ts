@@ -55,21 +55,23 @@ const useHostClone = (threadId: string): { reset: () => void; start: (repo: stri
         ...crpc.acp.remote.getHostClone.queryOptions(started === undefined ? skipToken : { callId: started.callId, threadId: threadId as Id<"threads"> }, {
             live: false,
         }),
-        refetchInterval: (query) => (query.state.data?.state === "running" ? CLONE_POLL_MS : false),
+        // Stops once the page has given up on the call, so a clone it no longer tracks is not asked about every two seconds.
+        refetchInterval: (query) => (query.state.data?.state === "running" && timedOut !== started?.callId ? CLONE_POLL_MS : false),
     });
 
     const startedCallId = started?.callId;
-    const running = startedCallId !== undefined && status?.state === "running";
+    // The wait starts when the call is queued, not when a read first answers: a first read that never returns must still end.
+    const waiting = startedCallId !== undefined && (status === undefined || status.state === "running");
 
     useEffect(() => {
-        if (!running) {
+        if (!waiting) {
             return undefined;
         }
 
         const timer = setTimeout(setTimedOut, CLONE_WAIT_MS, startedCallId);
 
         return () => clearTimeout(timer);
-    }, [running, startedCallId]);
+    }, [waiting, startedCallId]);
 
     const clear = () => {
         setStarted(undefined);
@@ -125,7 +127,8 @@ const useHostClone = (threadId: string): { reset: () => void; start: (repo: stri
             state = started.directory === undefined ? { kind: "done" } : { directory: started.directory, kind: "done" };
         } else if (status?.state === "failed") {
             state = status.reason === undefined ? { kind: "failed" } : { kind: "failed", reason: status.reason };
-        } else if (status?.state === "unknown" || timedOut === started.callId || (statusFailed && status === undefined)) {
+        } else if (statusFailed || status?.state === "unknown" || timedOut === started.callId) {
+            // A failed read is lost contact even when an earlier read said running: the query keeps that older answer.
             state = { kind: "unknown" };
         } else {
             // Until the first read answers, the clone is running as far as this page can tell.

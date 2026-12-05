@@ -1295,8 +1295,9 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             {sessionConfirmed && session !== undefined && session !== null && (
                 <div className="flex flex-wrap items-center gap-1.5">
                     <HostContextRow agentLabel={session.agentLabel} deviceName={deviceName} folderLabel={session.folderLabel} />
-                    {/* Clones into the folder this session was given; with the session over, there is nothing to clone into. */}
-                    <HostClone ended={blocked} folderLabel={session.folderLabel} threadId={threadId} />
+                    {/* Clones into the folder this session was given, so a result belongs to that session (the key). A session that ended has
+                        nothing to clone into, even a fork the next message would reopen: the backend refuses every ended session. */}
+                    <HostClone ended={status === "ended"} folderLabel={session.folderLabel} key={session._id} threadId={threadId} />
                 </div>
             )}
             {waitsForSetting && (

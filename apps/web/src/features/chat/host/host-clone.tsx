@@ -11,7 +11,7 @@ import { useLingui } from "@lingui/react/macro";
 import { CLONE_HOSTS, parseCloneRepo } from "@neore/backend/acp/clone-repo";
 import { Button } from "@neore/ui/components/button";
 import { Input } from "@neore/ui/components/input";
-import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from "@neore/ui/components/responsive-popover";
+import { Popover, PopoverClose, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from "@neore/ui/components/responsive-popover";
 import { AlertTriangle, Check, GitBranchPlus, Loader2 } from "lucide-react";
 import type { FC, FormEvent } from "react";
 import { useId, useState } from "react";
@@ -107,8 +107,9 @@ const HostClone: FC<HostCloneProps> = ({ ended, folderLabel, threadId }) => {
             onOpenChange={(next) => {
                 setOpen(next);
 
-                // A finished or failed result is stale once the person comes back; a running clone keeps its row.
-                if (next && !busy) {
+                // A result is cleared when the person closes it after seeing it. One that came in while the popover was shut is still
+                // there on the next open; a running clone keeps its row.
+                if (!next && !busy) {
                     reset();
                 }
             }}
@@ -167,6 +168,12 @@ const HostClone: FC<HostCloneProps> = ({ ended, folderLabel, threadId }) => {
                             </>
                         )}
                     </p>
+                    {/* Only the mobile drawer renders it; the popover closes on a click outside or Escape. */}
+                    <PopoverClose asChild>
+                        <Button type="button" variant="ghost">
+                            {t`Close`}
+                        </Button>
+                    </PopoverClose>
                 </form>
             </PopoverContent>
         </Popover>

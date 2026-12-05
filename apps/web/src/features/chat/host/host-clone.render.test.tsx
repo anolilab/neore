@@ -168,6 +168,29 @@ describe("clone a repository", () => {
         expect(document.activeElement).toBe(screen.getByRole("button", { name: "Clone a repository" }));
     });
 
+    it("keeps a result that came in while it was shut, and clears it only once it was closed after being seen", async () => {
+        hook.state = { callId: "call-1", kind: "running" };
+
+        const { rerender } = render(<HostClone ended={false} folderLabel="neore" threadId="thread-1" />);
+        const user = await open();
+
+        await user.keyboard("{Escape}");
+
+        // Closed while running: the row is kept, not cleared.
+        expect(hook.reset).not.toHaveBeenCalled();
+
+        hook.state = { directory: "neore", kind: "done" };
+        rerender(<HostClone ended={false} folderLabel="neore" threadId="thread-1" />);
+        await open();
+
+        expect(hook.reset).not.toHaveBeenCalled();
+        expect(screen.getByRole("status").textContent).toContain("Cloned into neore/neore.");
+
+        await user.keyboard("{Escape}");
+
+        expect(hook.reset).toHaveBeenCalledTimes(1);
+    });
+
     it("is not offered once the session has ended", () => {
         render(<HostClone ended folderLabel="neore" threadId="thread-1" />);
 

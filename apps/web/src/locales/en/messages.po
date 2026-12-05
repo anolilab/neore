@@ -6936,7 +6936,7 @@ msgstr "Checking image safety..."
 msgid "Checking the code…"
 msgstr "Checking the code…"
 
-#: src/features/chat/host/host-composer.tsx:1304
+#: src/features/chat/host/host-composer.tsx:1305
 msgid "Checking whether a message sent now interrupts the reply or waits behind it."
 msgstr "Checking whether a message sent now interrupts the reply or waits behind it."
 
@@ -7404,13 +7404,13 @@ msgstr "clipboard"
 msgid "clock"
 msgstr "clock"
 
-#: src/features/chat/host/host-clone.tsx:159
+#: src/features/chat/host/host-clone.tsx:160
 msgid "Clone"
 msgstr "Clone"
 
-#: src/features/chat/host/host-clone.tsx:121
-#: src/features/chat/host/host-clone.tsx:125
-#: src/features/chat/host/host-clone.tsx:128
+#: src/features/chat/host/host-clone.tsx:122
+#: src/features/chat/host/host-clone.tsx:126
+#: src/features/chat/host/host-clone.tsx:129
 msgid "Clone a repository"
 msgstr "Clone a repository"
 
@@ -7441,6 +7441,7 @@ msgstr "Cloning on your computer. This can take a minute."
 #: src/features/admin/components/user-sessions-dialog.tsx:159
 #: src/features/canvas/canvas-panel.tsx:846
 #: src/features/canvas/pdf-preview-panel.tsx:105
+#: src/features/chat/host/host-clone.tsx:174
 #: src/features/chat/thread/composer-text-attachment-editor.tsx:868
 #: src/features/develop/components/thread-pull-requests.tsx:438
 #: src/features/evals/components/save-eval-case-action.tsx:95
@@ -29947,7 +29948,7 @@ msgstr "Repositories"
 msgid "Repository"
 msgstr "Repository"
 
-#: src/features/chat/host/host-clone.tsx:135
+#: src/features/chat/host/host-clone.tsx:136
 msgid "Repository address"
 msgstr "Repository address"
 
@@ -39767,7 +39768,7 @@ msgstr "Use AI to optimize your prompt for better results. Optionally provide sp
 msgid "Use all enabled MCP servers"
 msgstr "Use all enabled MCP servers"
 
-#: src/features/chat/host/host-clone.tsx:153
+#: src/features/chat/host/host-clone.tsx:154
 msgid "Use an https address on {hosts}, like https://github.com/owner/name."
 msgstr "Use an https address on {hosts}, like https://github.com/owner/name."
 
@@ -42112,7 +42113,7 @@ msgstr "Your comments were written on an earlier version of this change. They ar
 msgid "your computer"
 msgstr "your computer"
 
-#: src/features/chat/host/host-clone.tsx:130
+#: src/features/chat/host/host-clone.tsx:131
 msgid "Your computer clones it as a new folder inside {folderLabel}, where the agent can work. A private repository needs git on that computer to be signed in already."
 msgstr "Your computer clones it as a new folder inside {folderLabel}, where the agent can work. A private repository needs git on that computer to be signed in already."
 

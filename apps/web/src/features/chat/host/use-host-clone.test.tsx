@@ -6,10 +6,11 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import useHostClone, { CLONE_POLL_MS } from "./use-host-clone";
+import useHostClone, { CLONE_POLL_MS, CLONE_WAIT_MS } from "./use-host-clone";
 
 const backend = vi.hoisted(() => {
     return {
+        hangs: false,
         readFails: false,
         reads: 0,
         sent: [] as unknown[],
@@ -45,6 +46,10 @@ vi.mock("@/lib/lunora/crpc", async () => {
                                           queryFn: async () => {
                                               backend.reads += 1;
 
+                                              if (backend.hangs) {
+                                                  return new Promise<never>(() => {});
+                                              }
+
                                               if (backend.readFails) {
                                                   throw new Error("network");
                                               }
@@ -66,6 +71,7 @@ const wrapper = ({ children }: { children: ReactNode }) => (
 );
 
 beforeEach(() => {
+    backend.hangs = false;
     backend.readFails = false;
     backend.reads = 0;
     backend.sent = [];
@@ -148,6 +154,70 @@ describe("use host clone", () => {
         act(() => result.current.start("https://github.com/a/b"));
 
         await waitFor(() => expect(result.current.state).toEqual({ kind: "unknown" }));
+    });
+
+    it("says it has no answer when a read fails after one said running", async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        backend.statuses = [{ state: "running" }];
+
+        const { result } = renderHook(() => useHostClone("thread-1"), { wrapper });
+
+        act(() => result.current.start("https://github.com/a/b"));
+
+        await waitFor(() => expect(result.current.state.kind).toBe("running"));
+
+        backend.readFails = true;
+
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(CLONE_POLL_MS * 2);
+        });
+
+        await waitFor(() => expect(result.current.state).toEqual({ kind: "unknown" }));
+        vi.useRealTimers();
+    });
+
+    it("gives up after the wait and stops asking, even when the first read never answers", async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        backend.statuses = [{ state: "running" }];
+
+        const { result } = renderHook(() => useHostClone("thread-1"), { wrapper });
+
+        act(() => result.current.start("https://github.com/a/b"));
+
+        await waitFor(() => expect(result.current.state.kind).toBe("running"));
+
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(CLONE_WAIT_MS + CLONE_POLL_MS);
+        });
+
+        await waitFor(() => expect(result.current.state).toEqual({ kind: "unknown" }));
+
+        const { reads } = backend;
+
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(CLONE_POLL_MS * 5);
+        });
+
+        expect(backend.reads).toBe(reads);
+        vi.useRealTimers();
+    });
+
+    it("gives up after the wait when the first read never returns", async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        backend.hangs = true;
+
+        const { result } = renderHook(() => useHostClone("thread-1"), { wrapper });
+
+        act(() => result.current.start("https://github.com/a/b"));
+
+        await waitFor(() => expect(result.current.state.kind).toBe("running"));
+
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(CLONE_WAIT_MS + 1000);
+        });
+
+        await waitFor(() => expect(result.current.state).toEqual({ kind: "unknown" }));
+        vi.useRealTimers();
     });
 
     it("reports a request that never reached the backend, and clears on reset", async () => {

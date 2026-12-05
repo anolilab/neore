@@ -6937,7 +6937,7 @@ msgstr "正在检查图片安全性..."
 msgid "Checking the code…"
 msgstr "正在检查代码…"
 
-#: src/features/chat/host/host-composer.tsx:1304
+#: src/features/chat/host/host-composer.tsx:1305
 msgid "Checking whether a message sent now interrupts the reply or waits behind it."
 msgstr "正在确认现在发送的消息是中断回复，还是排在其后等待。"
 
@@ -7405,13 +7405,13 @@ msgstr "剪贴板"
 msgid "clock"
 msgstr "时钟"
 
-#: src/features/chat/host/host-clone.tsx:159
+#: src/features/chat/host/host-clone.tsx:160
 msgid "Clone"
 msgstr "克隆"
 
-#: src/features/chat/host/host-clone.tsx:121
-#: src/features/chat/host/host-clone.tsx:125
-#: src/features/chat/host/host-clone.tsx:128
+#: src/features/chat/host/host-clone.tsx:122
+#: src/features/chat/host/host-clone.tsx:126
+#: src/features/chat/host/host-clone.tsx:129
 msgid "Clone a repository"
 msgstr "克隆代码仓库"
 
@@ -7442,6 +7442,7 @@ msgstr "你的电脑正在克隆，可能需要一分钟。"
 #: src/features/admin/components/user-sessions-dialog.tsx:159
 #: src/features/canvas/canvas-panel.tsx:846
 #: src/features/canvas/pdf-preview-panel.tsx:105
+#: src/features/chat/host/host-clone.tsx:174
 #: src/features/chat/thread/composer-text-attachment-editor.tsx:868
 #: src/features/develop/components/thread-pull-requests.tsx:438
 #: src/features/evals/components/save-eval-case-action.tsx:95
@@ -29944,7 +29945,7 @@ msgstr "仓库"
 msgid "Repository"
 msgstr "代码仓库"
 
-#: src/features/chat/host/host-clone.tsx:135
+#: src/features/chat/host/host-clone.tsx:136
 msgid "Repository address"
 msgstr "代码仓库地址"
 
@@ -39764,7 +39765,7 @@ msgstr "使用 AI 优化你的提示词以获得更好的结果。你也可以�
 msgid "Use all enabled MCP servers"
 msgstr "使用所有已启用的 MCP 服务器"
 
-#: src/features/chat/host/host-clone.tsx:153
+#: src/features/chat/host/host-clone.tsx:154
 msgid "Use an https address on {hosts}, like https://github.com/owner/name."
 msgstr "请使用 {hosts} 上的 https 地址，例如 https://github.com/owner/name。"
 
@@ -42109,7 +42110,7 @@ msgstr "你的评论是针对此变更的较早版本撰写的。它们会发布
 msgid "your computer"
 msgstr "你的电脑"
 
-#: src/features/chat/host/host-clone.tsx:130
+#: src/features/chat/host/host-clone.tsx:131
 msgid "Your computer clones it as a new folder inside {folderLabel}, where the agent can work. A private repository needs git on that computer to be signed in already."
 msgstr "你的电脑会将其克隆为 {folderLabel} 内的新文件夹，智能体可在其中工作。私有代码仓库要求该电脑上的 git 已登录。"
 

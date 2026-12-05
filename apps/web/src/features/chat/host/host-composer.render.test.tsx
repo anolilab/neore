@@ -3167,6 +3167,14 @@ describe("clone a repository, in the coding-agent composer", () => {
         expect(screen.queryByRole("button", CLONE_BUTTON)).toBeNull();
     });
 
+    it("is not offered in an ended fork the next message would reopen: the backend refuses every ended session", async () => {
+        mount(session({ agentLabel: "Example agent", canResumeFork: true, folderLabel: "~/Projects/neore", status: "ended" }));
+
+        await screen.findByRole("group", { name: "Context" });
+
+        expect(screen.queryByRole("button", CLONE_BUTTON)).toBeNull();
+    });
+
     it("is not offered before the session has been read", async () => {
         mount({});
 
