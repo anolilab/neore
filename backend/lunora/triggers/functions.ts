@@ -306,6 +306,11 @@ const webhookSetup = (
  */
 export const assertBotRoutineOptions = (routine: {
     botComputer: boolean;
+    /**
+     * The routine's bot has its computer on, so the flag can do something. A flag the bot can no longer use is not a conflict with check first:
+     * the owner cannot see or turn off the switch of a computer the bot does not have. Defaults to `botComputer`.
+     */
+    botComputerUsable?: boolean;
     botId: string | undefined;
     /** The routine checks sources first (`triggers/precheck.ts`). */
     precheck?: boolean;
@@ -331,7 +336,7 @@ export const assertBotRoutineOptions = (routine: {
         );
     }
 
-    if (routine.botComputer && routine.precheck === true) {
+    if ((routine.botComputerUsable ?? routine.botComputer) && routine.precheck === true) {
         throw new LunoraError(
             "BAD_REQUEST",
             "A routine that checks first cannot use the bot's computer: text from a page or a shared thread must never drive a shell. Turn one of them off.",
@@ -553,6 +558,7 @@ export const createTrigger = authMutation
 
         assertBotRoutineOptions({
             botComputer: args.botComputer === true,
+            botComputerUsable: args.botComputer === true && createBot?.computerEnabled === true,
             botId: args.botId,
             precheck: args.precheck !== undefined,
             quietWhenEmpty: args.quietWhenEmpty === true,
@@ -569,7 +575,8 @@ export const createTrigger = authMutation
         assertWebhookTemplateFits(triggerType, inputTemplate);
 
         const inserted = await context.db.insert("triggers", {
-            botComputer: args.botComputer === true ? true : undefined,
+            // A routine that checks first never keeps the flag: if the bot can use its computer the two are refused above, and if it cannot the flag is stale.
+            botComputer: args.botComputer === true && precheck === undefined ? true : undefined,
             botId: args.botId as Id<"bots"> | undefined,
             createdAt: now,
             cronExpression: args.cronExpression,
@@ -792,9 +799,18 @@ export const updateTrigger = authMutation
 
         // `null` turns the check off; an edit that leaves it out keeps what is stored.
         const nextPrecheck = args.precheck === null ? undefined : (args.precheck ?? trigger.precheck);
+        // Whether the flag can do anything: it is a conflict with check first only while the bot has its computer on. Read the bot only when it matters.
+        const botForComputer =
+            nextPrecheck !== undefined && nextComputer === true && nextBotId
+                ? (newBot ?? (await context.runQuery(internal.bots.functions.getBotForRun, { botId: nextBotId, userId })))
+                : null;
+        const computerUsable = nextComputer === true && (nextPrecheck === undefined || botForComputer?.computerEnabled === true);
+        // A routine that checks first keeps no flag the bot cannot use: turning the computer back on later must not give the routine one.
+        const staleComputer = nextPrecheck !== undefined && nextComputer === true && !computerUsable;
 
         assertBotRoutineOptions({
             botComputer: nextComputer === true,
+            botComputerUsable: computerUsable,
             botId: nextBotId,
             precheck: nextPrecheck !== undefined,
             quietWhenEmpty: nextQuiet === true,
@@ -852,7 +868,10 @@ export const updateTrigger = authMutation
             ...(args.filters !== undefined && { filters }),
             // `null` removes the option and the cursors with it; a new set of sources keeps the cursors of the ones that stay (keyed by source).
             ...(args.precheck !== undefined && precheckColumns(precheck)),
-            ...(args.precheck === null && { precheckState: undefined, precheckUnreadable: undefined }),
+            ...(args.precheck === null && { precheckUnreadable: undefined }),
+            // Clearing the check keeps the revision and moves it: a re-add then starts past every claim taken before the clear.
+            ...(args.precheck === null && trigger.precheck !== undefined && { precheckState: invalidatedState(trigger.precheckState, []) }),
+            ...(staleComputer && { botComputer: undefined }),
             ...(args.precheck !== undefined && args.precheck !== null && { precheckUnreadable: editedUnreadable }),
             ...(editedState && { precheckState: editedState }),
             // The reason a thread source was unreadable goes when the source does (or the check does); a different error is never touched.

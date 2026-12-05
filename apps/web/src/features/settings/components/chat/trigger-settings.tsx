@@ -167,9 +167,12 @@ const EMPTY_FORM: TriggerFormData = {
     webhook: EMPTY_WEBHOOK,
 };
 
-/** What the routine uses that it cannot also use with check first; the computer is named first. */
-const precheckConflict = (form: TriggerFormData): "computer" | "quiet" | undefined => {
-    if (form.botComputer) {
+/**
+ * What the routine uses that it cannot also use with check first; the computer is named first. A computer flag the bot can no longer use is not
+ * one: its switch is hidden, so the owner could not turn it off (the server agrees, and drops the flag when the check is saved).
+ */
+const precheckConflict = (form: TriggerFormData, botHasComputer: boolean): "computer" | "quiet" | undefined => {
+    if (form.botComputer && botHasComputer) {
         return "computer";
     }
 
@@ -355,7 +358,10 @@ const TriggerForm: FC<TriggerFormProps> = ({ formData, inline = false, isPending
                         />
                     </SettingsRow>
                     <PrecheckFields
-                        conflict={precheckConflict(formData)}
+                        conflict={precheckConflict(
+                            formData,
+                            bots.some((bot) => bot._id === formData.botId && bot.computerEnabled),
+                        )}
                         onChange={(precheck) => onChange({ ...formData, precheck })}
                         precheck={formData.precheck}
                     />

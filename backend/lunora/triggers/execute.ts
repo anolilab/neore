@@ -23,8 +23,9 @@ import { filterTextOf } from "./filters";
 import { eventInputMessage } from "./event-sources";
 import { chainSourceKey } from "../sub-agents/logic";
 import type { PrecheckCursor } from "./validators";
-import type { PrecheckDecision } from "./precheck";
-import { isPrechecked, precheckPortsFor, precheckRun } from "./precheck";
+import { eventCheckContextFor } from "./events";
+import type { PrecheckDecision, PrecheckPart } from "./precheck";
+import { isPrechecked, precheckPortsFor, precheckRun, reviewPrecheckInput } from "./precheck";
 import { canBeQuiet, isQuietRunSkipped, TRIGGER_THREAD_TAG } from "./quiet";
 import { MAX_PAYLOAD_LENGTH, randomFrameId, renderWebhookPrompt, sliceUnits } from "./webhook-template";
 
@@ -237,6 +238,8 @@ export const executeTrigger = internalAction
         // recorded like a quiet one: no thread, no notification, no charge. A check that fails runs the routine as it always did.
         // A manual "Run now" is never checked. The run takes the cursors here and settles them when it ends.
         let precheckInput: string | undefined;
+        let precheckParts: PrecheckPart[] | undefined;
+        let precheckUnreadable = false;
 
         if (isPrechecked(trigger, manual === true)) {
             const now = Date.now();
@@ -260,6 +263,8 @@ export const executeTrigger = internalAction
 
             precheckHold = decision.claim;
             precheckInput = decision.input;
+            precheckParts = decision.parts;
+            precheckUnreadable = decision.unreadable === true;
         }
 
         // Whether the run completed, which is what lets it commit the cursors it holds.
@@ -392,7 +397,12 @@ export const executeTrigger = internalAction
 
                 if (triggerType === "schedule") {
                     // A cron run passes its template as the payload, so the same text arrives either way; a manual test run may pass its own input.
-                    inputMessage = sanitizedPayload || trigger.inputTemplate || "You have been triggered on schedule. Please perform your configured task.";
+                    // The template as it is NOW for a run the clock started (the check judged it as it is now, and the cursor commits for what the agent
+                    // processed): the payload queued with it is the template as it was then. A manual test run may pass its own input.
+                    inputMessage =
+                        (manual === true ? sanitizedPayload : undefined) ||
+                        trigger.inputTemplate ||
+                        "You have been triggered on schedule. Please perform your configured task.";
                 } else if (triggerType === "event") {
                     // The watcher's own text saying what fired (`buildEventPayload`), then the owner's instruction.
                     inputMessage = eventInputMessage(sanitizedPayload, trigger.inputTemplate);
@@ -411,6 +421,18 @@ export const executeTrigger = internalAction
                 }
 
                 // What the routine's check saw, as data, ahead of its own instruction.
+                // What the check saw is told to the run only after the owner's access to each thread is read again, now: the run waited for admission
+                // and made its thread since the check read it. A thread's text that can no longer be read is left out, and its cursor is not committed.
+                if (precheckParts) {
+                    const reviewed = await reviewPrecheckInput(eventCheckContextFor(ctx, userId, Date.now()), precheckParts, precheckUnreadable);
+
+                    precheckInput = reviewed.input;
+
+                    if (precheckHold && reviewed.droppedKeys.length > 0) {
+                        precheckHold = { ...precheckHold, cursors: precheckHold.cursors.filter((cursor) => !reviewed.droppedKeys.includes(cursor.key)) };
+                    }
+                }
+
                 if (precheckInput) {
                     inputMessage = [precheckInput, inputMessage].join("\n\n");
                 }

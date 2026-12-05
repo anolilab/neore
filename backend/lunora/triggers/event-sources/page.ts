@@ -15,10 +15,14 @@ export const PAGE_EXCERPT_CHARS = 2000;
 
 /**
  * The visible text of the page at `url` (or of the part `selector` names) and its hash. A selector the watcher cannot read,
- * or one that matches nothing on the page, is the owner's to fix: an `EventCheckError`.
+ * or one that matches nothing on the page, is the owner's to fix: an `EventCheckError`. `truncated`: the page was cut at the fetch cap.
  */
-export const readPage = async (ctx: EventCheckContext, url: string, selector: string | undefined): Promise<{ hash: string; text: string }> => {
-    const { text: html } = await ctx.fetchPage(url);
+export const readPage = async (
+    ctx: EventCheckContext,
+    url: string,
+    selector: string | undefined,
+): Promise<{ hash: string; text: string; truncated: boolean }> => {
+    const { text: html, truncated } = await ctx.fetchPage(url);
     const parsed = selector ? parsePageSelector(selector) : undefined;
 
     if (selector && !parsed) {
@@ -31,7 +35,7 @@ export const readPage = async (ctx: EventCheckContext, url: string, selector: st
         throw new EventCheckError(`Nothing on the page matches "${selector}".`);
     }
 
-    return { hash: await sha256Hex(text), text };
+    return { hash: await sha256Hex(text), text, truncated };
 };
 
 export const pageSource: EventSource<{ contains?: string; kind: "page"; selector?: string; url: string }> = {

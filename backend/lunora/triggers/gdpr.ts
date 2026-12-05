@@ -136,7 +136,8 @@ export const collectTriggerRunsForExport = internalQuery
             .withIndex("by_triggerId_startedAt", (q) => q.eq("triggerId", triggerId))
             .order("desc")
             .paginate({ cursor: cursor ?? null, numItems: EXPORT_RUN_PAGE });
-        const watchesThread = trigger.eventSource?.kind === "thread";
+        // A thread watcher's run quotes the thread, and so does a routine that checks a thread first.
+        const watchesThread = trigger.eventSource?.kind === "thread" || trigger.precheck?.sources.some((source) => source.kind === "thread") === true;
 
         return {
             cursor: page.isDone ? null : page.continueCursor,

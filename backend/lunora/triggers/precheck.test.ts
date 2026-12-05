@@ -22,6 +22,7 @@ import {
     PRECHECK_UNREADABLE_SLOTS,
     prunedUnreadable,
     readabilityState,
+    reviewPrecheckInput,
     standingPrecheckReason,
     UNREADABLE_THREAD_REASON,
     PRECHECK_IN_FLIGHT_HORIZON_MS,
@@ -82,6 +83,8 @@ const harness = (
         settleAccepted?: boolean;
         settleSkipFails?: boolean;
         threadFails?: "fixable" | "transient";
+        /** Addresses of pages the fetch cut at its cap. */
+        truncated?: string[];
     } = {},
 ): Harness => {
     const made: Harness = { advanced: [], claimed: [], judged: [], ports: undefined as never, reports: [], settledSkips: [], systems: [] };
@@ -99,7 +102,7 @@ const harness = (
                     throw page ?? new Error("down");
                 }
 
-                return { text: `<main>${page}</main>`, truncated: false };
+                return { text: `<main>${page}</main>`, truncated: options.truncated?.includes(url) ?? false };
             },
             now: NOW,
             scanThread: async () => {
@@ -1007,7 +1010,7 @@ describe("a skip on a page verdict", () => {
     it("takes the thread cursors past rows with no reply with it, atomically, so a later reply is eventually seen", async () => {
         const threadKey = sourceKey(THREAD);
         // A thread already read once, up to row 10; and a page that changes every slot, always judged as nothing to do.
-        let state: PrecheckState = { cursors: [{ at: 1, key: threadKey, lastOrder: 10, lastStepOrder: 0 }] };
+        let state: PrecheckState = { cursors: [await pageCursor("Footer year 2029"), { at: 1, key: threadKey, lastOrder: 10, lastStepOrder: 0 }] };
         let seen = -1;
 
         for (let slot = 0; slot < 6 && seen < 0; slot += 1) {
@@ -1045,6 +1048,8 @@ describe("a skip on a page verdict", () => {
 
             if (decision.run) {
                 seen = slot;
+                // It is the reply that was reported, not just any run.
+                expect(decision.input).toContain("Please approve");
             } else {
                 // The page verdict was recorded, and the page change was not delivered: its cursor still holds the old hash.
                 expect(run.settledSkips).toHaveLength(1);
@@ -1100,5 +1105,169 @@ describe("what the model gate is told it is judging", () => {
         expect(run.systems[0]).not.toMatch(LAYOUT_OR_TIMESTAMPS);
         expect(run.judged[0]).toContain("has changed since the last look");
         expect(run.judged[0]).toContain("Footer year 2026");
+    });
+});
+
+describe("a page that has no baseline, or was cut, is not left to the model", () => {
+    it("runs on its first look even with the model gate on, and judges only once it has a baseline", async () => {
+        const first = harness({
+            judge: () => {
+                return { reason: "Nothing.", work: false };
+            },
+            pages: { [URL_A]: "Footer year 2026" },
+        });
+        const decision = await precheckRun(first.ports, routine({ model: true, sources: [PAGE] }), "Pay invoices", NOW);
+
+        expect(decision.run).toBe(true);
+        expect(first.judged).toHaveLength(0);
+        expect(first.settledSkips).toHaveLength(0);
+
+        const later = harness({
+            judge: () => {
+                return { reason: "Nothing.", work: false };
+            },
+            pages: { [URL_A]: "Footer year 2026" },
+        });
+
+        await precheckRun(later.ports, routine({ model: true, sources: [PAGE] }, [await pageCursor("Footer year 2025")]), "Pay invoices", NOW);
+
+        expect(later.judged).toHaveLength(1);
+    });
+
+    it("runs the agent for a page cut at the fetch cap, whose visible prefix fits the excerpt, instead of asking the model about part of it", async () => {
+        const run = harness({
+            judge: () => {
+                return { reason: "Nothing.", work: false };
+            },
+            pages: { [URL_A]: "Footer year 2026" },
+            truncated: [URL_A],
+        });
+        const decision = await precheckRun(run.ports, routine({ model: true, sources: [PAGE] }, [await pageCursor("Footer year 2025")]), "Pay invoices", NOW);
+
+        expect(decision.run).toBe(true);
+        expect(run.judged).toHaveLength(0);
+        expect(run.settledSkips).toHaveLength(0);
+    });
+});
+
+describe("a source key", () => {
+    it("tells an address ending in # with a selector from the address with a #-selector", () => {
+        const left: PrecheckSource = { kind: "page", selector: "main", url: "https://example.com/invoices#" };
+        const right: PrecheckSource = { kind: "page", selector: "#main", url: "https://example.com/invoices" };
+
+        expect(sourceKey(left)).not.toBe(sourceKey(right));
+        // Both are valid sources of one routine, not a duplicate.
+        expect(() => normalizePrecheck({ sources: [left, right] }, "schedule")).not.toThrow();
+        expect(sourceKey({ kind: "page", url: URL_A })).not.toBe(sourceKey({ kind: "page", selector: "#list", url: URL_A }));
+    });
+});
+
+describe("a thread cursor never moves backward", () => {
+    const key = "thread:t";
+    const stored = { at: 9, key, lastOrder: 100, lastStepOrder: 2 };
+    const state = (): PrecheckState => {
+        return { cursors: [stored, { at: 1, hash: "h", key: "page:a" }] };
+    };
+
+    it("ignores a late advance that is behind what another run committed, in order and in step", () => {
+        const behind = advancedState(state(), {
+            cursors: [{ at: 5, key, lastOrder: 60, lastStepOrder: 0 }],
+            expectedRev: undefined,
+            keys: [key, "page:a"],
+            now: NOW,
+        });
+        const sameOrderBehind = advancedState(state(), {
+            cursors: [{ at: 5, key, lastOrder: 100, lastStepOrder: 1 }],
+            expectedRev: undefined,
+            keys: [key, "page:a"],
+            now: NOW,
+        });
+        const ahead = advancedState(state(), {
+            cursors: [{ at: 5, key, lastOrder: 100, lastStepOrder: 3 }],
+            expectedRev: undefined,
+            keys: [key, "page:a"],
+            now: NOW,
+        });
+
+        expect(behind?.cursors.find((cursor) => cursor.key === key)).toMatchObject({ lastOrder: 100, lastStepOrder: 2 });
+        expect(sameOrderBehind?.cursors.find((cursor) => cursor.key === key)).toMatchObject({ lastOrder: 100, lastStepOrder: 2 });
+        expect(ahead?.cursors.find((cursor) => cursor.key === key)).toMatchObject({ lastOrder: 100, lastStepOrder: 3 });
+    });
+
+    it("keeps the position in a skip's advance and in a run's commit alike, while a page cursor is replaced whole", () => {
+        const held: PrecheckState = { ...state(), inFlight: { startedAt: 7 } };
+        const skipped = settledState(held, { advance: [{ at: 5, key, lastOrder: 40, lastStepOrder: 0 }], keys: [key, "page:a"], now: NOW, startedAt: 7 });
+        const committed = settledState(held, {
+            commit: [
+                { at: 5, key, lastOrder: 40, lastStepOrder: 0 },
+                { at: 5, hash: "new", key: "page:a" },
+            ],
+            keys: [key, "page:a"],
+            now: NOW,
+            startedAt: 7,
+        });
+
+        expect(skipped?.cursors.find((cursor) => cursor.key === key)).toMatchObject({ lastOrder: 100, lastStepOrder: 2 });
+        expect(committed?.cursors.find((cursor) => cursor.key === key)).toMatchObject({ lastOrder: 100, lastStepOrder: 2 });
+        expect(committed?.cursors.find((cursor) => cursor.key === "page:a")).toMatchObject({ hash: "new" });
+    });
+
+    it("takes a first position for a cursor that has none", () => {
+        const bare: PrecheckState = { cursors: [{ at: 1, key }], inFlight: { startedAt: 7 } };
+        const next = settledState(bare, { commit: [{ at: 5, key, lastOrder: 3, lastStepOrder: 0 }], keys: [key], now: NOW, startedAt: 7 });
+
+        expect(next?.cursors[0]).toMatchObject({ lastOrder: 3 });
+    });
+});
+
+describe("a thread's text at the point of use", () => {
+    const check = (answers: Record<string, "ok" | "locked" | "fails">) => {
+        return {
+            fetchPage: async () => {
+                return { text: "", truncated: false };
+            },
+            now: NOW,
+            scanThread: async (threadId: string) => {
+                if (answers[threadId] === "locked") {
+                    throw new EventCheckError("You can no longer read the thread this trigger watches.");
+                }
+
+                if (answers[threadId] === "fails") {
+                    throw new Error("shard unavailable");
+                }
+
+                return {};
+            },
+        };
+    };
+    const parts = [
+        { key: "thread:a", text: "reply from a", threadId: "a" },
+        { key: "thread:b", text: "reply from b", threadId: "b" },
+        { key: "page:p", text: "page text" },
+    ];
+
+    it("is kept for a thread that is still readable, and dropped for one that is not, with the note once", async () => {
+        const reviewed = await reviewPrecheckInput(check({ a: "ok", b: "locked" }), parts, false);
+
+        expect(reviewed.droppedKeys).toEqual(["thread:b"]);
+        expect(reviewed.input).toContain("reply from a");
+        expect(reviewed.input).not.toContain("reply from b");
+        expect(reviewed.input).toContain("page text");
+        expect(reviewed.input?.split(UNREADABLE_NOTE)).toHaveLength(2);
+    });
+
+    it("is dropped when the re-read fails for any reason: privacy first", async () => {
+        const reviewed = await reviewPrecheckInput(check({ a: "fails", b: "fails" }), parts, true);
+
+        expect(reviewed.droppedKeys).toEqual(["thread:a", "thread:b"]);
+        expect(reviewed.input).not.toContain("reply from");
+        expect(reviewed.input?.split(UNREADABLE_NOTE)).toHaveLength(2);
+    });
+
+    it("reads nothing again when there is no thread text, and adds no note when nothing was dropped", async () => {
+        const reviewed = await reviewPrecheckInput(check({}), [{ key: "page:p", text: "page text" }], false);
+
+        expect(reviewed).toEqual({ droppedKeys: [], input: expect.stringContaining("page text") });
+        expect(reviewed.input).not.toContain(UNREADABLE_NOTE);
     });
 });

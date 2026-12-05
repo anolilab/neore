@@ -93,9 +93,13 @@ export const normalizePrecheck = (config: PrecheckConfig, type: Doc<"triggers">[
     return { ...(config.model === true && { model: true }), sources };
 };
 
-/** What names a source's cursor: another page, selector or thread is another source, with a cursor of its own. */
+/**
+ * What names a source's cursor: another page, selector or thread is another source, with a cursor of its own. The address and the selector are
+ * encoded, so none of them can carry the separator: an address ending in `#` with the selector `main` is not the address with the selector `#main`.
+ * Keys of an earlier scheme match nothing: such a cursor is dropped at the next settle and the page is looked at afresh, which runs once.
+ */
 export const sourceKey = (source: PrecheckSource): string =>
-    source.kind === "page" ? `page:${source.url}#${source.selector ?? ""}` : `thread:${source.threadId}`;
+    source.kind === "page" ? `page:${encodeURIComponent(source.url)}#${encodeURIComponent(source.selector ?? "")}` : `thread:${source.threadId}`;
 
 /** Whether this run is checked first: a scheduled run of a routine that asked for it. A manual "Run now" is never checked. */
 export const isPrechecked = (trigger: Pick<Doc<"triggers">, "precheck" | "type">, manual: boolean): boolean =>
@@ -119,6 +123,8 @@ type Look =
           signature?: string;
           state: "changed";
           summary: string;
+          /** Set for a thread's reply, which another person wrote: it is asked about again at the point of use (`reviewPrecheckInput`). */
+          threadId?: string;
       }
     | {
           /** The owner can cure it (a thread nobody can read any more, a selector that matches nothing); an outage heals on its own. */
@@ -138,10 +144,12 @@ const lookAtPage = async (
     purpose: string,
 ): Promise<Look> => {
     const key = sourceKey(source);
-    const { hash, text } = await readPage(ctx, source.url, source.selector);
-    // Only a page shown in full can be judged: a cut page could hide the change in the part the model never saw.
+    const { hash, text, truncated } = await readPage(ctx, source.url, source.selector);
+    // Only a page shown in full can be judged: a cut page (the excerpt, or the fetch cap) could hide the change in the part the model never saw.
+    // And only against a baseline: a first look runs the agent, whatever the model might say.
     // The verdict is about this page AND this purpose (the instructions the agent gets, bot's included): either changing is a new question.
-    const signature = text.length <= PAGE_EXCERPT_CHARS && fitsEventExcerpt(text) ? `page:${hash}:${purpose}` : undefined;
+    const judgeable = !truncated && cursor?.hash !== undefined && text.length <= PAGE_EXCERPT_CHARS && fitsEventExcerpt(text);
+    const signature = judgeable ? `page:${hash}:${purpose}` : undefined;
 
     if (cursor?.hash === hash || (signature !== undefined && cursor?.judged === signature)) {
         return { key, state: "unchanged" };
@@ -190,7 +198,7 @@ const lookAtThread = async (ctx: EventCheckContext, source: Extract<PrecheckSour
     }
 
     // Only the newest reply is shown, however many landed, so a thread has no `signature`: the gate never judges it.
-    return { excerpt: scan.reply.text, key, next, state: "changed", summary: `A reply landed in thread ${source.threadId}.` };
+    return { excerpt: scan.reply.text, key, next, state: "changed", summary: `A reply landed in thread ${source.threadId}.`, threadId: source.threadId };
 };
 
 /** Looks at every source against its cursor. A source that throws is not readable; the others are still looked at. */
@@ -319,8 +327,19 @@ export type PrecheckDecision =
           claim?: { cursors: PrecheckCursor[]; keys: string[]; rev: number | undefined; startedAt: number };
           /** What was seen, as data, ahead of the routine's own input. Absent when there is nothing to add. */
           input?: string;
+          /** The same, piece by piece, so a thread's text can be read again at the point of use (`reviewPrecheckInput`). */
+          parts?: PrecheckPart[];
           run: true;
+          /** A source could not be read at the check. */
+          unreadable?: boolean;
       };
+
+/** One thing the check saw, as the run is told it. `threadId` is set for a thread's reply, which another person wrote. */
+export interface PrecheckPart {
+    key: string;
+    text: string;
+    threadId?: string;
+}
 
 /**
  * Takes the claim, trying once more when it throws. `undefined` when it throws both times (a persistent failure); otherwise whether it was taken.
@@ -448,20 +467,20 @@ export const precheckRun = async (
                 // lets it go like any other (`settlePrecheckHold`).
                 console.error("[Triggers] Could not record a routine's model verdict, running the agent:", error);
 
-                return { claim, input: precheckInput(live, unreadable), run: true };
+                return { claim, input: precheckInput(live, unreadable), parts: precheckParts(live), run: true, unreadable };
             }
 
             // The routine was edited while the model was judging: the verdict was about the routine as it was, and the claim was let go
             // with it. This slot is not skipped on it: the agent runs under the routine as it is now, committing nothing.
             if (!recorded) {
-                return { input: precheckInput(live, unreadable), run: true };
+                return { input: precheckInput(live, unreadable), parts: precheckParts(live), run: true, unreadable };
             }
 
             return { reason: verdict.reason ? `Nothing to do: ${verdict.reason}` : "Nothing new for this routine", run: false };
         }
     }
 
-    return { claim, input: precheckInput(live, unreadable), run: true };
+    return { claim, input: precheckInput(live, unreadable), parts: precheckParts(live), run: true, unreadable };
 };
 
 /** `{ reason }` when the model found nothing to do; `undefined` for every other outcome, so the agent runs. */
@@ -487,6 +506,41 @@ const precheckInput = (live: ReadonlyArray<ChangedLook>, unreadable: boolean): s
     return parts.length > 0 ? parts.join("\n\n") : undefined;
 };
 
+/** Each change as the run is told it, with the thread it quotes if any. */
+const precheckParts = (live: ReadonlyArray<ChangedLook>): PrecheckPart[] =>
+    live.map((look) => {
+        return { key: look.key, text: buildEventPayload(look.summary, look.excerpt), ...(look.threadId !== undefined && { threadId: look.threadId }) };
+    });
+
+/** Whether the owner can still read a thread, asked the way the scheduled scan asks. Anything that goes wrong counts as no: privacy first. */
+const stillReadable = async (check: EventCheckContext, threadId: string): Promise<boolean> => {
+    try {
+        await check.scanThread(threadId, undefined);
+
+        return true;
+    } catch {
+        return false;
+    }
+};
+
+/**
+ * What the run is told, with the owner's access to each thread read again NOW, at the point of use: the check read it, then the run waited
+ * for admission and made its thread, and a thread locked, deleted or unshared in between must not reach a new destination. A thread's text that
+ * can no longer be read is left out and the run is told a source could not be read; its key is returned, because the run did not read it and must
+ * not commit its cursor, so that reply is reported again. Pages are not asked again.
+ */
+export const reviewPrecheckInput = async (
+    check: EventCheckContext,
+    parts: ReadonlyArray<PrecheckPart>,
+    unreadable: boolean,
+): Promise<{ droppedKeys: string[]; input: string | undefined }> => {
+    const readable = await Promise.all(parts.map(async (part) => part.threadId === undefined || (await stillReadable(check, part.threadId))));
+    const droppedKeys = parts.flatMap((part, index) => (readable[index] ? [] : [part.key]));
+    const texts = [...parts.flatMap((part, index) => (readable[index] ? [part.text] : [])), ...(unreadable || droppedKeys.length > 0 ? [UNREADABLE_NOTE] : [])];
+
+    return { droppedKeys, input: texts.length > 0 ? texts.join("\n\n") : undefined };
+};
+
 // ============================================================================
 // The cursors' state (pure, so a test reads the rules)
 // ============================================================================
@@ -504,6 +558,12 @@ export const claimedState = (state: PrecheckState | undefined, expectedRev: numb
     return { cursors: state?.cursors ?? [], inFlight: { startedAt }, ...(state?.rev !== undefined && { rev: state.rev }) };
 };
 
+/** Whether `incoming` is a position behind `stored` on the same thread: a thread cursor never moves backward. Page cursors have no position. */
+const isBehind = (incoming: PrecheckCursor, stored: PrecheckCursor | undefined): boolean =>
+    incoming.lastOrder !== undefined &&
+    stored?.lastOrder !== undefined &&
+    (incoming.lastOrder < stored.lastOrder || (incoming.lastOrder === stored.lastOrder && (incoming.lastStepOrder ?? -1) < (stored.lastStepOrder ?? -1)));
+
 /**
  * The state after a skipped check moves thread cursors past rows with no reply, or `undefined` when it may not: another run holds
  * the cursors, or one committed since this check read them. The revision is left alone: nothing was delivered.
@@ -518,8 +578,12 @@ export const advancedState = (
 
     const byKey = new Map(state.cursors.filter((cursor) => args.keys.includes(cursor.key)).map((cursor) => [cursor.key, cursor]));
 
+    // A late advance (another run may have claimed, read further and committed in the gap, or this one was replaced after the horizon)
+    // is ignored when it is behind what is stored: moving back would report replies again.
     for (const cursor of args.cursors) {
-        byKey.set(cursor.key, { ...byKey.get(cursor.key), ...cursor });
+        if (!isBehind(cursor, byKey.get(cursor.key))) {
+            byKey.set(cursor.key, { ...byKey.get(cursor.key), ...cursor });
+        }
     }
 
     return { cursors: [...byKey.values()], ...(state.rev !== undefined && { rev: state.rev }) };
@@ -568,7 +632,10 @@ export const settledState = (
 
     // A delivered change replaces its cursor whole: what was judged about the older content no longer applies.
     for (const cursor of delivered) {
-        byKey.set(cursor.key, cursor);
+        // A thread's position only moves forward: a run that looked before an advance must not write its older one over it.
+        if (!isBehind(cursor, byKey.get(cursor.key))) {
+            byKey.set(cursor.key, cursor);
+        }
     }
 
     for (const { key, signature } of judged) {
@@ -578,7 +645,9 @@ export const settledState = (
     const advanced = args.advance ?? [];
 
     for (const cursor of advanced) {
-        byKey.set(cursor.key, { ...byKey.get(cursor.key), ...cursor });
+        if (!isBehind(cursor, byKey.get(cursor.key))) {
+            byKey.set(cursor.key, { ...byKey.get(cursor.key), ...cursor });
+        }
     }
 
     const committed = (args.commit?.length ?? 0) > 0;
@@ -806,7 +875,8 @@ export const recordPrecheckReadability = internalMutation
 
         await patchRow(ctx.db, "triggers", trigger, {
             precheckUnreadable: entries,
-            ...(next.crossed && standing !== undefined && { lastError: standing }),
+            // An error that is already shown stays (a failed run's, until a run completes): the owner is told by the notice below either way.
+            ...(next.crossed && standing !== undefined && trigger.lastError === undefined && { lastError: standing }),
             ...(clears && { lastError: undefined }),
         });
 
