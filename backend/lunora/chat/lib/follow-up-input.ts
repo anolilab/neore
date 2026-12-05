@@ -9,8 +9,7 @@
 import { stripHiddenText } from "@neore/ai/utils";
 
 import { containsSecret } from "../../lib/secret-redaction";
-import { TASK_INSTRUCTIONS_MAX, TASK_SCHEDULE_MAX, TASK_TITLE_MAX } from "../../tasks/logic";
-import { findNextCronTime, isHourlyOrSlowerCronExpression, isValidCronExpression } from "../../triggers/schedule";
+import { agentScheduleProblem, TASK_INSTRUCTIONS_MAX, TASK_TITLE_MAX } from "../../tasks/logic";
 
 export const SCHEDULE_FOLLOW_UP_TOOL_NAME = "scheduleFollowUp";
 
@@ -107,13 +106,6 @@ export const followUpProblem = (input: FollowUpInput, now: number): string | und
 
     const cron = input.cron.trim();
 
-    if (cron !== input.cron || cron.length > TASK_SCHEDULE_MAX || !isValidCronExpression(cron)) {
-        return "`cron` must be a 5-field cron expression in UTC, such as 0 9 * * 1";
-    }
-
-    if (!isHourlyOrSlowerCronExpression(cron) || findNextCronTime(cron, now) === undefined) {
-        return "`cron` must fire at one fixed minute, at most once an hour, and on a day that exists";
-    }
-
-    return undefined;
+    // Stored as given: the card shows the schedule as the call named it, so one that trimming would change is refused.
+    return cron === input.cron ? agentScheduleProblem(cron, now) : "The schedule must not start or end with whitespace";
 };

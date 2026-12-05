@@ -12,6 +12,7 @@ import { MODEL_LOOKUP } from "@neore/ai/models";
 import type { Infer } from "lunorash/server";
 import { v } from "lunorash/server";
 
+import type { Doc } from "../_generated/dataModel";
 import { internalMutation, internalQuery } from "../_generated/server";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { claimOnce } from "../lib/claim-once";
@@ -19,7 +20,7 @@ import { loadTaskAccount, taskAccessProblem } from "../tasks/account";
 import { loadUserTasks } from "../tasks/internal";
 import { insertTask } from "../tasks/functions";
 import { isTaskModelAllowed } from "../tasks/logic";
-import { insertTrigger, switchOnNewEventTrigger } from "../triggers/functions";
+import { insertTrigger } from "../triggers/functions";
 import { followUpProblem, MAX_AGENT_AUTOMATIONS, parseFollowUpInstant } from "./lib/follow-up-input";
 import { requestedChatRefusal } from "./lib/private-chat";
 
@@ -38,6 +39,21 @@ const readFollowUpsEnabled = async (ctx: Pick<QueryCtx, "db">, userId: string): 
     return settings?.followUpsEnabled === true;
 };
 
+const CHAT_REFUSAL = "A follow-up can be set only in a chat that is the person's alone.";
+
+/**
+ * Why `thread` cannot hold a follow-up of its owner, or `undefined`: not the owner's alone (shared, public, locked, temporary, a group
+ * or messenger chat, or one an agent runs in), or a coding agent's chat on a paired computer. One rule for the offer and for the write,
+ * so a chat switched to a computer between the two is refused.
+ */
+const followUpRefusal = async (ctx: Pick<QueryCtx, "db">, thread: Doc<"threads"> | null, userId: string, now: number): Promise<string | undefined> => {
+    if (thread === null || thread.runner === "host" || (await requestedChatRefusal(ctx, thread, userId, now)) !== undefined) {
+        return CHAT_REFUSAL;
+    }
+
+    return undefined;
+};
+
 /**
  * Whether a run in this chat is offered the tool: the setting is on and the chat is the owner's alone (not shared, public, locked,
  * temporary, a group or messenger chat, or one an agent runs in). Read at the start of an interactive run; a failed read offers nothing.
@@ -53,7 +69,7 @@ export const followUpOffered = internalQuery
 
         const thread = await ctx.db.get("threads", threadId);
 
-        return thread !== null && thread.runner !== "host" && (await requestedChatRefusal(ctx, thread, userId, ctx.now)) === undefined;
+        return (await followUpRefusal(ctx, thread, userId, ctx.now)) === undefined;
     });
 
 /** The agent-created automations still in force: recurring tasks, and reminders that are switched on (a fired one switches itself off). */
@@ -78,7 +94,7 @@ const vFollowUpResult = v.object({
     triggerId: v.optional(v.string()),
 });
 
-type FollowUpResult = Infer<typeof vFollowUpResult>;
+export type FollowUpResult = Infer<typeof vFollowUpResult>;
 
 const refused = (reason: string): FollowUpResult => {
     return { reason, status: "refused" };
@@ -95,7 +111,8 @@ export const createFollowUp = internalMutation
         kind: v.union(v.literal("reminder"), v.literal("task")),
         threadId: v.id("threads"),
         title: v.string(),
-        toolCallId: v.string().max(256),
+        // A call id names one call: an empty one would be shared by every call, so none is taken.
+        toolCallId: v.string().min(1).max(256),
         userId: v.string(),
         when: v.optional(v.string()),
     })
@@ -116,8 +133,10 @@ export const createFollowUp = internalMutation
 
         const thread = await ctx.db.get("threads", args.threadId);
 
-        if (!thread || (await requestedChatRefusal(ctx, thread, userId, now)) !== undefined) {
-            return refused("A follow-up can be set only in a chat that is the person's alone.");
+        const chatProblem = await followUpRefusal(ctx, thread, userId, now);
+
+        if (thread === null || chatProblem !== undefined) {
+            return refused(chatProblem ?? CHAT_REFUSAL);
         }
 
         const input = { cron: args.cron, instructions: args.instructions, kind: args.kind, title: args.title, when: args.when };
@@ -132,7 +151,7 @@ export const createFollowUp = internalMutation
         }
 
         // After every refusal, in the transaction that inserts: a redelivery finds the claim and creates nothing more.
-        if (!(await claimOnce(ctx, FOLLOW_UP_CLAIM_SCOPE, `${userId}:${args.toolCallId}`, FOLLOW_UP_CLAIM_TTL_MS, userId))) {
+        if (!(await claimOnce(ctx, FOLLOW_UP_CLAIM_SCOPE, `${userId}:${args.threadId}:${args.toolCallId}`, FOLLOW_UP_CLAIM_TTL_MS, userId))) {
             return { status: "already_handled" };
         }
 
@@ -155,15 +174,12 @@ export const createFollowUp = internalMutation
         const at = parseFollowUpInstant(args.when ?? "") ?? 0;
         // The chat's own model when automations may run it, else the platform default.
         const model = thread.model !== undefined && isTaskModelAllowed(thread.model, (id) => MODEL_LOOKUP.get(id)) ? thread.model : DEFAULT_CHAT_MODEL;
-        const { triggerId } = await insertTrigger(ctx, identity, {
-            eventSource: { at, kind: "time" },
-            inputTemplate: args.instructions,
-            model,
-            name: args.title,
-            type: "event",
-        });
+        const { triggerId } = await insertTrigger(
+            ctx,
+            { ...identity, armed: true },
+            { eventSource: { at, kind: "time" }, inputTemplate: args.instructions, model, name: args.title, type: "event" },
+        );
 
-        await switchOnNewEventTrigger(ctx, triggerId, userId, now);
         ctx.log.event("chat.follow_up_created", { kind: "reminder" });
 
         return { at, status: "created", triggerId: triggerId as string };
