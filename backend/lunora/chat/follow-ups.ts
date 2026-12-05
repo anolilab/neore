@@ -15,6 +15,8 @@ import { v } from "lunorash/server";
 import type { Doc } from "../_generated/dataModel";
 import { internalMutation, internalQuery } from "../_generated/server";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { threadHandoffTaint, threadSummaryTaint } from "../agent/thread-summary-taint";
+import { mergeTaint } from "../devices/lib/taint";
 import { claimOnce } from "../lib/claim-once";
 import { loadTaskAccount, taskAccessProblem } from "../tasks/account";
 import { loadUserTasks } from "../tasks/internal";
@@ -137,6 +139,14 @@ export const createFollowUp = internalMutation
 
         if (thread === null || chatProblem !== undefined) {
             return refused(chatProblem ?? CHAT_REFUSAL);
+        }
+
+        // The model's notes of the older turns, and a takeover from a coding agent, were shaped by rows and attachments that are no longer
+        // among the messages the tool saw. Read here, when the call is created, so a summary written while the card waited counts too.
+        if (mergeTaint(await threadSummaryTaint(ctx, args.threadId), await threadHandoffTaint(ctx, args.threadId)).length > 0) {
+            return refused(
+                "Earlier parts of this chat were summarised from attached text or content from a page, document or earlier chat. Ask the person to set it up in a new chat.",
+            );
         }
 
         const input = { cron: args.cron, instructions: args.instructions, kind: args.kind, title: args.title, when: args.when };
