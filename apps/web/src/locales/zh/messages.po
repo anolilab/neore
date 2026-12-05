@@ -1481,6 +1481,10 @@ msgstr "{name}，{pages, plural, other {# 页}}"
 msgid "{name}, preview unavailable"
 msgstr "{name}，无法预览"
 
+#: src/features/chat/shared/shared-thread-list.tsx:317
+msgid "{name}: no longer shared with you."
+msgstr "{name}：已不再与你共享。"
+
 #: ../../packages/chat-ui/src/chat/tool-group.tsx:29
 msgid "{namesText}, +{more} more"
 msgstr "{namesText}，另有 {more} 项"
@@ -1808,8 +1812,8 @@ msgstr "$20/月，替代 ChatGPT + Midjourney + Runway 等。免费开始——�
 msgid "1 {from} in other currencies"
 msgstr "1 {from} 兑换其他货币"
 
-#: src/features/chat/sharing/thread-share-button.tsx:92
-#: src/features/chat/sharing/thread-share-button.tsx:340
+#: src/features/chat/sharing/thread-share-button.tsx:94
+#: src/features/chat/sharing/thread-share-button.tsx:346
 msgid "1 Day"
 msgstr "1 天"
 
@@ -1991,8 +1995,8 @@ msgstr "52 周区间"
 msgid "7 days"
 msgstr "7 天"
 
-#: src/features/chat/sharing/thread-share-button.tsx:92
-#: src/features/chat/sharing/thread-share-button.tsx:341
+#: src/features/chat/sharing/thread-share-button.tsx:94
+#: src/features/chat/sharing/thread-share-button.tsx:347
 msgid "7 Days"
 msgstr "7 天"
 
@@ -2081,7 +2085,7 @@ msgstr "在你的电脑上运行的聊天无法开启侧边聊天。"
 msgid "A coding agent needs a repository to work on"
 msgstr "编程智能体需要一个代码仓库来工作"
 
-#: src/features/chat/sharing/organization-share.tsx:139
+#: src/features/chat/sharing/organization-share.tsx:137
 msgid "A coding-agent chat runs on your computer and cannot be shared."
 msgstr "编码代理聊天在你的电脑上运行，无法共享。"
 
@@ -2101,7 +2105,7 @@ msgstr "模拟用户期间无法请求或下载数据导出。"
 msgid "A dataset is a set of test cases you run against an agent, a model or your knowledge base."
 msgstr "数据集是一组测试用例，你可以用它来测试智能体、模型或你的知识库。"
 
-#: src/features/chat/sharing/organization-share.tsx:138
+#: src/features/chat/sharing/organization-share.tsx:136
 msgid "A deleted chat cannot be shared with your organization."
 msgstr "已删除的聊天无法与你的组织共享。"
 
@@ -2354,7 +2358,7 @@ msgstr "技能是一组可复用的指令，可以通过斜杠命令运行。"
 msgid "A slot that cannot start (still running, waiting for review, blocked) is shown on the task and is not run later."
 msgstr "无法开始的时段（仍在运行、等待审阅或被阻止）会显示在任务上，之后不会再补运行。"
 
-#: src/features/chat/sharing/organization-share.tsx:142
+#: src/features/chat/sharing/organization-share.tsx:140
 msgid "A stateless chat cannot be shared with your organization."
 msgstr "无状态聊天无法与你的组织共享。"
 
@@ -2374,7 +2378,7 @@ msgstr "任务卡住了"
 msgid "A template adds its participants to your skills, where you can edit them."
 msgstr "模板会将其参与者添加到你的技能中，你可以在那里编辑它们。"
 
-#: src/features/chat/sharing/organization-share.tsx:143
+#: src/features/chat/sharing/organization-share.tsx:141
 msgid "A temporary chat cannot be shared with your organization."
 msgstr "临时聊天无法与你的组织共享。"
 
@@ -2492,7 +2496,7 @@ msgstr "接受“{title}”"
 msgid "Accept Invitation"
 msgstr "接受邀请"
 
-#: src/routes/(public)/invite/$inviteToken.tsx:60
+#: src/routes/(public)/invite/$inviteToken.tsx:64
 msgid "Accept Invite"
 msgstr "接受邀请"
 
@@ -2500,7 +2504,7 @@ msgstr "接受邀请"
 msgid "Accept or reject invitations to join organizations"
 msgstr "接受或拒绝加入组织的邀请"
 
-#: src/features/chat/sharing/thread-share-button.tsx:269
+#: src/features/chat/sharing/thread-share-button.tsx:275
 #: src/features/pages/components/page-share-dialog.tsx:129
 msgid "Access"
 msgstr "访问权限"
@@ -2874,8 +2878,8 @@ msgid "Add picked frame as image node"
 msgstr "将选取的帧添加为图片节点"
 
 #: src/features/chat/signed-out/signed-out-chat.tsx:147
-#: src/features/chat/thread-list/thread-list-dock.tsx:144
-#: src/features/chat/thread-list/thread-list-dock.tsx:154
+#: src/features/chat/thread-list/thread-list-dock.tsx:158
+#: src/features/chat/thread-list/thread-list-dock.tsx:168
 #: src/features/projects/components/add-project-dialog.tsx:695
 msgid "Add project"
 msgstr "添加项目"
@@ -3121,9 +3125,9 @@ msgstr "调整"
 #: src/features/auth/components/team/team-member-cell.tsx:148
 #: src/features/auth/components/team/team-member-cell.tsx:163
 #: src/features/auth/components/team/team-switcher.tsx:152
-#: src/features/chat/sharing/thread-share-button.tsx:91
-#: src/features/chat/sharing/thread-share-button.tsx:222
-#: src/features/chat/sharing/thread-share-button.tsx:329
+#: src/features/chat/sharing/thread-share-button.tsx:93
+#: src/features/chat/sharing/thread-share-button.tsx:228
+#: src/features/chat/sharing/thread-share-button.tsx:335
 #: src/features/layout/components/sidebar-shortcut.tsx:269
 #: src/features/layout/lib/dashboard-page-names.ts:12
 #: src/routes/admin/route.tsx:57
@@ -3624,7 +3628,7 @@ msgstr "垂直对齐（V）"
 #: ../../packages/chat-ui/src/model-picker/model-picker.tsx:793
 #: src/components/model-picker/model-picker.tsx:1235
 #: src/components/model-picker/model-picker.tsx:1313
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:120
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:128
 #: src/features/marketing/components/tutorials-page.tsx:130
 #: src/features/settings/components/chat/models-settings.tsx:419
 #: src/features/settings/components/chat/models-settings.tsx:440
@@ -4249,7 +4253,7 @@ msgstr "任何拥有访客链接的人都可以在这里给你留言。在你发
 msgid "Anyone with the link can read this page. Comments are never shown. Turning it off revokes the link."
 msgstr "任何拥有链接的人都可以阅读此页面。评论永远不会显示。关闭后链接将失效。"
 
-#: src/features/chat/sharing/thread-share-button.tsx:390
+#: src/features/chat/sharing/thread-share-button.tsx:396
 msgid "Anyone with the link can view this thread"
 msgstr "任何拥有链接的人都可以查看此对话"
 
@@ -4633,7 +4637,7 @@ msgstr "确定要离开此组织吗？"
 msgid "Are you sure you want to make {userName} an admin? They will have full access to admin features."
 msgstr "确定要将 {userName} 设为管理员吗？对方将拥有管理功能的完全访问权限。"
 
-#: src/features/chat/sharing/thread-share-button.tsx:427
+#: src/features/chat/sharing/thread-share-button.tsx:433
 msgid "Are you sure you want to remove {userToRemoveName} from this thread?"
 msgstr "确定要将 {userToRemoveName} 从此对话中移除吗？"
 
@@ -6216,6 +6220,7 @@ msgstr "相机类型"
 msgid "Can comment"
 msgstr "可评论"
 
+#: src/features/chat/shared/shared-thread-list.tsx:137
 #: src/features/pages/components/page-share-dialog.tsx:48
 msgid "Can edit"
 msgstr "可编辑"
@@ -6240,6 +6245,7 @@ msgstr "可管理团队设置和成员"
 msgid "Can use team resources"
 msgstr "可使用团队资源"
 
+#: src/features/chat/shared/shared-thread-list.tsx:137
 #: src/features/pages/components/page-share-dialog.tsx:48
 msgid "Can view"
 msgstr "可查看"
@@ -6540,7 +6546,7 @@ msgstr "追上"
 msgid "Catch up {pullRequest} with {base}"
 msgstr "让 {pullRequest} 追上 {base}"
 
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:112
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:120
 #: src/features/skills/components/skill-builder-diff.tsx:27
 #: src/features/skills/components/skill-form-dialog.tsx:317
 #: src/features/skills/components/skill-marketplace.tsx:160
@@ -6865,6 +6871,10 @@ msgstr "聊天会看到名称和这一行，并在适用时读取该文件。"
 #: src/features/settings/components/chat/native-providers-settings.tsx:721
 msgid "Chats that use its models will stop working until you pick another model."
 msgstr "使用其模型的聊天将无法工作，直到你选择其他模型。"
+
+#: src/features/chat/shared/shared-view-switch.tsx:40
+msgid "Chats to show"
+msgstr "要显示的聊天"
 
 #. placeholder {0}: percentFormat.format(percent / 100)
 #: src/features/settings/components/account/account-settings.tsx:408
@@ -7310,7 +7320,7 @@ msgid "Clear pinned goal"
 msgstr "清除置顶目标"
 
 #: ../../packages/ui/src/components/spreadsheet/csv-table.tsx:177
-#: src/features/chat/thread-list/search-bar.tsx:58
+#: src/features/chat/thread-list/search-bar.tsx:67
 #: src/features/prompts/components/prompts-sidebar-tab.tsx:567
 #: src/features/vault/components/empty-states.tsx:21
 msgid "Clear search"
@@ -7330,7 +7340,7 @@ msgstr "清除选择"
 msgid "Clear Selection"
 msgstr "清除选择"
 
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:167
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:175
 msgid "Clear tag filter"
 msgstr "清除标签筛选"
 
@@ -7534,7 +7544,7 @@ msgstr "关闭提示词优化"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx:237
 #: ../../packages/ui/src/components/data-grid/data-grid-search.tsx:210
-#: src/features/chat/thread-list/search-bar.tsx:30
+#: src/features/chat/thread-list/search-bar.tsx:39
 msgid "Close search"
 msgstr "关闭搜索"
 
@@ -9053,7 +9063,7 @@ msgstr "已复制！"
 #: src/features/auth/components/settings/api-key/mcp-config-snippet.tsx:30
 #: src/features/auth/components/settings/two-factor/backup-codes-dialog.tsx:100
 #: src/features/chat/guest-links/guest-link-panel.tsx:365
-#: src/features/chat/sharing/thread-share-button.tsx:405
+#: src/features/chat/sharing/thread-share-button.tsx:411
 #: src/features/chat/thread/message-item.tsx:358
 #: src/features/chat/thread/text-selection-menu.tsx:525
 #: src/features/settings/components/chat/trigger-settings.tsx:773
@@ -9384,11 +9394,11 @@ msgstr "无法确认自动合并的更改。请先在 {hostLabel} 上确认，�
 msgid "Could not connect to the server."
 msgstr "无法连接到服务器。"
 
-#: src/features/chat/sharing/thread-share-button.tsx:134
+#: src/features/chat/sharing/thread-share-button.tsx:138
 msgid "Could not copy automatically. Invite link: {inviteLink}"
 msgstr "无法自动复制。邀请链接：{inviteLink}"
 
-#: src/features/chat/sharing/thread-share-button.tsx:200
+#: src/features/chat/sharing/thread-share-button.tsx:206
 msgid "Could not copy automatically. Public link: {publicLink}"
 msgstr "无法自动复制。公开链接：{publicLink}"
 
@@ -9513,6 +9523,10 @@ msgstr "无法加载记忆。"
 msgid "Could not load the project breakdown."
 msgstr "无法加载按项目的明细。"
 
+#: src/features/chat/shared/shared-thread-list.tsx:251
+msgid "Could not load the shared chats."
+msgstr "无法加载共享的聊天。"
+
 #: src/features/settings/components/chat/usage-skill-breakdown.tsx:75
 msgid "Could not load the skill breakdown."
 msgstr "无法加载技能明细。"
@@ -9595,6 +9609,10 @@ msgstr "无法为此{requestNoun}打开对话。请重试。"
 #: src/features/pages/components/open-as-page-button.tsx:28
 msgid "Could not open as a page"
 msgstr "无法作为页面打开"
+
+#: src/features/chat/shared/shared-thread-list.tsx:325
+msgid "Could not open the chat. Try again."
+msgstr "无法打开该聊天，请重试。"
 
 #: src/features/coding-agents/components/coding-agent-run-view.tsx:167
 msgid "Could not open the pull request."
@@ -10044,7 +10062,7 @@ msgstr "创建图像和视频"
 msgid "Create images with FLUX, Imagen, and Stable Diffusion. Generate videos with Runway, Luma, and Kling. Compare outputs across providers — pick the best result, not the only result."
 msgstr "使用 FLUX、Imagen 和 Stable Diffusion 生成图像，使用 Runway、Luma 和 Kling 生成视频。跨提供商对比输出——选择最佳结果，而不是唯一结果。"
 
-#: src/features/chat/sharing/thread-share-button.tsx:353
+#: src/features/chat/sharing/thread-share-button.tsx:359
 msgid "Create Invite"
 msgstr "创建邀请"
 
@@ -10368,8 +10386,8 @@ msgid "Currently restricted"
 msgstr "当前受限"
 
 #: src/features/canvas/components/design-preset-selector.tsx:87
-#: src/features/chat/sharing/thread-share-button.tsx:92
-#: src/features/chat/sharing/thread-share-button.tsx:342
+#: src/features/chat/sharing/thread-share-button.tsx:94
+#: src/features/chat/sharing/thread-share-button.tsx:348
 #: src/features/marketing/components/gateway-landing-page.tsx:792
 #: src/features/marketing/components/landing-page.tsx:1014
 #: src/features/prompts/components/prompt-form-dialog.tsx:408
@@ -12930,7 +12948,7 @@ msgstr "邮箱"
 
 #: src/features/auth/components/settings/security/change-email-card.tsx:145
 #: src/features/auth/components/settings/security/change-email-card.tsx:154
-#: src/features/chat/sharing/thread-share-button.tsx:317
+#: src/features/chat/sharing/thread-share-button.tsx:323
 msgid "Email Address"
 msgstr "邮箱地址"
 
@@ -13284,7 +13302,7 @@ msgid "Enter default value..."
 msgstr "输入默认值..."
 
 #: src/features/auth/components/organization/invite-member-dialog.tsx:121
-#: src/features/chat/sharing/thread-share-button.tsx:318
+#: src/features/chat/sharing/thread-share-button.tsx:324
 msgid "Enter email address"
 msgstr "输入邮箱地址"
 
@@ -13728,7 +13746,7 @@ msgstr "每小时，第 {minute} 分钟"
 msgid "Every leading AI model. One conversation."
 msgstr "所有领先 AI 模型，一场对话。"
 
-#: src/features/chat/sharing/organization-share.tsx:160
+#: src/features/chat/sharing/organization-share.tsx:157
 msgid "Every member can read this chat. They cannot change it."
 msgstr "所有成员都可以阅读此聊天，但不能修改。"
 
@@ -14035,7 +14053,7 @@ msgstr "实验性"
 msgid "Experimental reasoning with DeepSeek's latest thinking capabilities"
 msgstr "使用 DeepSeek 最新思考能力的实验性推理"
 
-#: src/features/chat/sharing/thread-share-button.tsx:334
+#: src/features/chat/sharing/thread-share-button.tsx:340
 msgid "Expiration"
 msgstr "有效期"
 
@@ -14087,7 +14105,7 @@ msgstr "{remainingTime} 后过期"
 msgid "Expires on {0}"
 msgstr "于 {0} 过期"
 
-#: src/features/chat/sharing/thread-share-button.tsx:366
+#: src/features/chat/sharing/thread-share-button.tsx:372
 msgid "Expires:"
 msgstr "过期时间："
 
@@ -14335,7 +14353,7 @@ msgstr "失败"
 msgid "Failed on {device}"
 msgstr "在 {device} 上失败"
 
-#: src/routes/(public)/invite/$inviteToken.tsx:36
+#: src/routes/(public)/invite/$inviteToken.tsx:40
 msgid "Failed to accept invite"
 msgstr "接受邀请失败"
 
@@ -14448,7 +14466,7 @@ msgstr "创建分支失败"
 msgid "Failed to create budget alert"
 msgstr "创建预算提醒失败"
 
-#: src/features/chat/sharing/thread-share-button.tsx:139
+#: src/features/chat/sharing/thread-share-button.tsx:143
 msgid "Failed to create invite"
 msgstr "创建邀请失败"
 
@@ -14786,7 +14804,7 @@ msgstr "无法移除提供商"
 msgid "Failed to remove skill"
 msgstr "移除技能失败"
 
-#: src/features/chat/sharing/thread-share-button.tsx:165
+#: src/features/chat/sharing/thread-share-button.tsx:171
 msgid "Failed to remove user access"
 msgstr "移除用户访问权限失败"
 
@@ -14818,7 +14836,7 @@ msgstr "恢复此版本失败。"
 msgid "Failed to restore version"
 msgstr "恢复版本失败"
 
-#: src/features/chat/sharing/thread-share-button.tsx:149
+#: src/features/chat/sharing/thread-share-button.tsx:154
 msgid "Failed to revoke invite"
 msgstr "撤销邀请失败"
 
@@ -15048,7 +15066,7 @@ msgstr "更新记忆失败"
 msgid "Failed to update model"
 msgstr "更新模型失败"
 
-#: src/features/chat/sharing/organization-share.tsx:100
+#: src/features/chat/sharing/organization-share.tsx:98
 msgid "Failed to update organization sharing"
 msgstr "无法更新与组织的共享"
 
@@ -15098,7 +15116,7 @@ msgstr "更新快速检查失败"
 msgid "Failed to update the trusted servers"
 msgstr "更新受信任服务器失败"
 
-#: src/features/chat/sharing/thread-share-button.tsx:182
+#: src/features/chat/sharing/thread-share-button.tsx:188
 msgid "Failed to update thread visibility"
 msgstr "更新对话可见性失败"
 
@@ -16995,7 +17013,7 @@ msgid "Go to chat"
 msgstr "前往聊天"
 
 #: src/components/command-palette.tsx:647
-#: src/routes/(public)/invite/$inviteToken.tsx:70
+#: src/routes/(public)/invite/$inviteToken.tsx:74
 msgid "Go to Chat"
 msgstr "前往聊天"
 
@@ -17525,7 +17543,7 @@ msgstr "访客消息"
 msgid "Guest messages from an earlier link are still waiting."
 msgstr "仍有来自之前链接的访客消息在等待。"
 
-#: src/features/chat/sharing/thread-share-button.tsx:272
+#: src/features/chat/sharing/thread-share-button.tsx:278
 msgid "Guests"
 msgstr "访客"
 
@@ -18038,7 +18056,7 @@ msgstr "热键"
 msgid "Hour"
 msgstr "小时"
 
-#: src/features/chat/sharing/thread-share-button.tsx:348
+#: src/features/chat/sharing/thread-share-button.tsx:354
 msgid "Hours"
 msgstr "小时"
 
@@ -19247,7 +19265,7 @@ msgstr "等待回复的邀请"
 msgid "Invite a new member to join your organization"
 msgstr "邀请新成员加入你的组织"
 
-#: src/routes/(public)/invite/$inviteToken.tsx:48
+#: src/routes/(public)/invite/$inviteToken.tsx:52
 msgid "Invite Accepted!"
 msgstr "已接受邀请！"
 
@@ -19255,7 +19273,7 @@ msgstr "已接受邀请！"
 msgid "Invite by link"
 msgstr "通过链接邀请"
 
-#: src/routes/(public)/invite/$inviteToken.tsx:49
+#: src/routes/(public)/invite/$inviteToken.tsx:53
 msgid "Invite Error"
 msgstr "邀请出错"
 
@@ -19263,7 +19281,7 @@ msgstr "邀请出错"
 msgid "Invite link"
 msgstr "邀请链接"
 
-#: src/features/chat/sharing/thread-share-button.tsx:132
+#: src/features/chat/sharing/thread-share-button.tsx:136
 msgid "Invite link copied to clipboard!"
 msgstr "邀请链接已复制到剪贴板！"
 
@@ -19280,7 +19298,7 @@ msgstr "邀请新成员并更新现有成员的角色"
 msgid "Invite new members. They join once they accept the invitation."
 msgstr "邀请新成员。他们接受邀请后即可加入。"
 
-#: src/features/chat/sharing/thread-share-button.tsx:147
+#: src/features/chat/sharing/thread-share-button.tsx:152
 msgid "Invite revoked"
 msgstr "邀请已撤销"
 
@@ -19293,7 +19311,7 @@ msgstr "由 {0} 邀请"
 msgid "Invited to join"
 msgstr "受邀加入"
 
-#: src/features/chat/sharing/thread-share-button.tsx:270
+#: src/features/chat/sharing/thread-share-button.tsx:276
 msgid "Invites"
 msgstr "邀请"
 
@@ -19620,7 +19638,7 @@ msgstr "密钥文件（可选，绝对路径）"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx:333
 #: src/components/command-palette.tsx:671
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:191
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:203
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx:141
 #: src/features/layout/components/sidebar-shortcut.tsx:320
 #: src/features/workflow/components/canvas/workflow-controls.tsx:374
@@ -20853,6 +20871,10 @@ msgstr "正在加载运行记录…"
 msgid "Loading servers…"
 msgstr "正在加载服务器…"
 
+#: src/features/chat/shared/shared-thread-list.tsx:239
+msgid "Loading shared chats"
+msgstr "正在加载共享的聊天"
+
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx:93
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx:98
 msgid "Loading skill details…"
@@ -21472,7 +21494,7 @@ msgid "Manage tags"
 msgstr "管理标签"
 
 #: src/features/chat/tags/thread-tags-menu.tsx:66
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:176
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:184
 msgid "Manage tags…"
 msgstr "管理标签…"
 
@@ -22079,7 +22101,7 @@ msgstr "输入消息..."
 
 #: src/components/command-palette.tsx:818
 #: src/features/chat/sharing/shared-thread-page.tsx:151
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:108
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:112
 msgid "Messages"
 msgstr "消息"
 
@@ -22199,6 +22221,7 @@ msgstr "迁移"
 msgid "Min"
 msgstr "Min"
 
+#: src/features/chat/shared/shared-view-switch.tsx:47
 #: src/features/develop/components/inbox-list.tsx:51
 #: src/features/settings/components/chat/usage-project-breakdown.tsx:176
 msgid "Mine"
@@ -23526,7 +23549,7 @@ msgstr "新建目标"
 #: src/features/chat/group/create-group-chat-button.tsx:130
 #: src/features/chat/group/create-group-chat-button.tsx:135
 #: src/features/chat/group/create-group-chat-button.tsx:145
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:183
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:193
 msgid "New group chat"
 msgstr "新建群聊"
 
@@ -23617,8 +23640,8 @@ msgid "New thread"
 msgstr "新建对话"
 
 #: src/features/chat/signed-out/signed-out-chat.tsx:150
-#: src/features/chat/thread-list/thread-list-dock.tsx:160
-#: src/features/chat/thread-list/thread-list-dock.tsx:171
+#: src/features/chat/thread-list/thread-list-dock.tsx:174
+#: src/features/chat/thread-list/thread-list-dock.tsx:185
 msgid "New Thread"
 msgstr "新建对话"
 
@@ -23799,7 +23822,7 @@ msgstr "无权访问此仓库。"
 msgid "No active session found. Please sign in again."
 msgstr "未找到活跃会话。请重新登录。"
 
-#: src/features/chat/sharing/thread-share-button.tsx:277
+#: src/features/chat/sharing/thread-share-button.tsx:283
 msgid "No additional users have access to this thread."
 msgstr "没有其他用户可以访问此对话。"
 
@@ -24102,6 +24125,10 @@ msgstr "还没有已学习的流程。"
 msgid "No lens selected"
 msgstr "未选择镜头"
 
+#: src/features/chat/shared/shared-thread-list.tsx:101
+msgid "No longer shared"
+msgstr "已不再共享"
+
 #: src/features/chat/sharing/organization-share.tsx:110
 msgid "No longer shared with your organization"
 msgstr "已不再与你的组织共享"
@@ -24375,6 +24402,10 @@ msgstr "没有与 {unknownServer} 匹配的服务器、连接器或电脑。"
 msgid "No sessions found"
 msgstr "未找到会话"
 
+#: src/features/chat/shared/shared-thread-list.tsx:341
+msgid "No shared chats match your search."
+msgstr "没有符合搜索条件的共享聊天。"
+
 #: ../../packages/ui/src/components/spreadsheet/xlsx-renderer.tsx:347
 msgid "No sheets found in spreadsheet"
 msgstr "电子表格中未找到工作表"
@@ -24429,7 +24460,7 @@ msgstr "没有星标模型"
 #~ msgstr "暂无摘要。点击“生成”来创建一个。"
 
 #: src/features/chat/tags/thread-tags-menu.tsx:42
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:143
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:151
 msgid "No tags yet"
 msgstr "还没有标签"
 
@@ -24678,6 +24709,11 @@ msgstr "指南未涵盖"
 msgid "Not delivered to the lead"
 msgstr "未送达主导者"
 
+#: src/features/chat/shared/shared-thread-list.tsx:269
+#: src/features/chat/shared/shared-thread-list.tsx:340
+msgid "Not every shared chat is listed."
+msgstr "并未列出所有共享聊天。"
+
 #: src/features/develop/components/failure-notice.tsx:21
 msgid "Not found"
 msgstr "未找到"
@@ -24769,6 +24805,10 @@ msgstr "注意：模块按对话而非按消息应用。仅启用你需要的模
 #: src/features/chat/thread/composer-tiptap/file-mention-popup.tsx:478
 msgid "Nothing found"
 msgstr "未找到结果"
+
+#: src/features/chat/shared/shared-thread-list.tsx:269
+msgid "Nothing has been shared with you yet."
+msgstr "还没有人与你共享内容。"
 
 #: src/features/devices/components/devices-settings.tsx:449
 msgid "Nothing has run on a device yet."
@@ -26885,7 +26925,7 @@ msgstr "待处理"
 msgid "Pending Invitations"
 msgstr "待处理的邀请"
 
-#: src/features/chat/sharing/thread-share-button.tsx:358
+#: src/features/chat/sharing/thread-share-button.tsx:364
 msgid "Pending Invites"
 msgstr "待处理的邀请"
 
@@ -26943,7 +26983,7 @@ msgstr "永久删除此组织及其所有数据"
 msgid "Permanently delete your account and all associated data"
 msgstr "永久删除你的账号及所有相关数据"
 
-#: src/features/chat/sharing/thread-share-button.tsx:321
+#: src/features/chat/sharing/thread-share-button.tsx:327
 msgid "Permission Level"
 msgstr "权限级别"
 
@@ -27278,7 +27318,7 @@ msgstr "请确认你的密码"
 msgid "Please enter a backup code to access your account"
 msgstr "请输入备用码以访问你的账号"
 
-#: src/features/chat/sharing/thread-share-button.tsx:111
+#: src/features/chat/sharing/thread-share-button.tsx:113
 msgid "Please enter an email address"
 msgstr "请输入电子邮件地址"
 
@@ -28434,14 +28474,14 @@ msgstr "提供商"
 msgid "Pseudo numerical diffusion"
 msgstr "伪数值扩散"
 
-#: src/features/chat/sharing/thread-share-button.tsx:271
+#: src/features/chat/sharing/thread-share-button.tsx:277
 #: src/features/skills/components/skill-form-dialog.tsx:481
 #: src/features/skills/components/skill-item.tsx:125
 msgid "Public"
 msgstr "公开"
 
-#: src/features/chat/sharing/thread-share-button.tsx:389
-#: src/features/chat/sharing/thread-share-button.tsx:393
+#: src/features/chat/sharing/thread-share-button.tsx:395
+#: src/features/chat/sharing/thread-share-button.tsx:399
 msgid "Public Access"
 msgstr "公开访问"
 
@@ -28454,11 +28494,11 @@ msgstr "来自 Discord Developer Portal 的公钥，用于签名验证"
 msgid "Public link"
 msgstr "公开链接"
 
-#: src/features/chat/sharing/thread-share-button.tsx:401
+#: src/features/chat/sharing/thread-share-button.tsx:407
 msgid "Public Link"
 msgstr "公开链接"
 
-#: src/features/chat/sharing/thread-share-button.tsx:198
+#: src/features/chat/sharing/thread-share-button.tsx:204
 msgid "Public link copied to clipboard!"
 msgstr "公开链接已复制到剪贴板！"
 
@@ -28847,9 +28887,9 @@ msgstr "重新运行 {0}？"
 msgid "Read"
 msgstr "读取"
 
-#: src/features/chat/sharing/thread-share-button.tsx:91
-#: src/features/chat/sharing/thread-share-button.tsx:228
-#: src/features/chat/sharing/thread-share-button.tsx:328
+#: src/features/chat/sharing/thread-share-button.tsx:93
+#: src/features/chat/sharing/thread-share-button.tsx:234
+#: src/features/chat/sharing/thread-share-button.tsx:334
 msgid "Read & Write"
 msgstr "读写"
 
@@ -28869,9 +28909,9 @@ msgstr "每条助手回复完成后，使用浏览器的声音朗读出来。"
 msgid "Read only"
 msgstr "只读"
 
-#: src/features/chat/sharing/thread-share-button.tsx:91
-#: src/features/chat/sharing/thread-share-button.tsx:225
-#: src/features/chat/sharing/thread-share-button.tsx:327
+#: src/features/chat/sharing/thread-share-button.tsx:93
+#: src/features/chat/sharing/thread-share-button.tsx:231
+#: src/features/chat/sharing/thread-share-button.tsx:333
 msgid "Read Only"
 msgstr "只读"
 
@@ -29221,7 +29261,7 @@ msgstr "红色通道"
 msgid "Reddit"
 msgstr "Reddit"
 
-#: src/routes/(public)/invite/$inviteToken.tsx:65
+#: src/routes/(public)/invite/$inviteToken.tsx:69
 msgid "Redirecting to the thread..."
 msgstr "正在跳转到对话..."
 
@@ -29551,8 +29591,8 @@ msgstr "记住我"
 #: ../../packages/ui/src/components/ai-elements/attachments.tsx:195
 #: ../../packages/ui/src/components/combobox.tsx:304
 #: src/features/chat/host/host-composer.tsx:1122
-#: src/features/chat/sharing/thread-share-button.tsx:306
-#: src/features/chat/sharing/thread-share-button.tsx:378
+#: src/features/chat/sharing/thread-share-button.tsx:312
+#: src/features/chat/sharing/thread-share-button.tsx:384
 #: src/features/chat/thread/composer-input.tsx:356
 #: src/features/chat/thread/composer-input.tsx:368
 #: src/features/chat/thread/composer-input.tsx:422
@@ -29783,7 +29823,7 @@ msgstr "移除标签 {tag}"
 msgid "Remove the comment on {0}"
 msgstr "移除对 {0} 的评论"
 
-#: src/features/chat/sharing/organization-share.tsx:140
+#: src/features/chat/sharing/organization-share.tsx:138
 msgid "Remove the passcode to share this chat with your organization."
 msgstr "移除口令后才能与你的组织共享此聊天。"
 
@@ -29795,7 +29835,7 @@ msgstr "移除 webhook"
 msgid "Remove These Files"
 msgstr "移除这些文件"
 
-#: src/features/chat/sharing/thread-share-button.tsx:443
+#: src/features/chat/sharing/thread-share-button.tsx:449
 msgid "Remove User"
 msgstr "移除用户"
 
@@ -31358,7 +31398,7 @@ msgstr "搜索"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx:241
 #: src/features/chat/signed-out/signed-out-chat.tsx:141
-#: src/features/chat/thread-list/thread-list-dock.tsx:118
+#: src/features/chat/thread-list/thread-list-dock.tsx:132
 #: src/features/chat/thread/thread-welcome-suggestions.tsx:149
 msgid "Search"
 msgstr "搜索"
@@ -31419,8 +31459,8 @@ msgid "Search files and chats..."
 msgstr "搜索文件和聊天..."
 
 #: src/features/chat/signed-out/signed-out-chat.tsx:144
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:82
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:94
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:85
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:97
 msgid "Search filters"
 msgstr "搜索筛选"
 
@@ -31436,7 +31476,7 @@ msgstr "搜索太空探索的最新消息"
 msgid "Search GitHub repositories and code"
 msgstr "搜索 GitHub 仓库和代码"
 
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:98
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:102
 msgid "Search in"
 msgstr "搜索范围"
 
@@ -31448,19 +31488,19 @@ msgstr "搜索语言..."
 msgid "Search MCP servers"
 msgstr "搜索 MCP 服务器"
 
-#: src/features/chat/thread-list/search-bar.tsx:41
+#: src/features/chat/thread-list/search-bar.tsx:22
 msgid "Search message content"
 msgstr "搜索消息内容"
 
-#: src/features/chat/thread-list/search-bar.tsx:47
+#: src/features/chat/thread-list/search-bar.tsx:23
 msgid "Search message content..."
 msgstr "搜索消息内容..."
 
-#: src/features/chat/thread-list/thread-list-dock.tsx:68
+#: src/features/chat/thread-list/thread-list-dock.tsx:72
 msgid "Search messages"
 msgstr "搜索消息"
 
-#: src/features/chat/thread-list/thread-list-dock.tsx:72
+#: src/features/chat/thread-list/thread-list-dock.tsx:84
 msgid "Search messages ({focusSearchShortcut})"
 msgstr "搜索消息（{focusSearchShortcut}）"
 
@@ -31559,6 +31599,22 @@ msgstr "搜索设置"
 msgid "Search settings..."
 msgstr "搜索设置..."
 
+#: src/features/chat/thread-list/thread-list-dock.tsx:75
+msgid "Search shared chats"
+msgstr "搜索共享聊天"
+
+#: src/features/chat/thread-list/thread-list-dock.tsx:82
+msgid "Search shared chats ({focusSearchShortcut})"
+msgstr "搜索共享聊天 ({focusSearchShortcut})"
+
+#: src/features/chat/thread-list/search-bar.tsx:26
+msgid "Search shared chats by title or owner"
+msgstr "按标题或所有者搜索共享聊天"
+
+#: src/features/chat/thread-list/search-bar.tsx:27
+msgid "Search shared chats..."
+msgstr "搜索共享聊天..."
+
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx:341
 msgid "Search shortcuts..."
 msgstr "搜索快捷键..."
@@ -31588,21 +31644,21 @@ msgstr "搜索市场"
 msgid "Search the open thread's messages and highlight the matches. Leave it unbound to keep the browser's find ({0})"
 msgstr "搜索已打开对话中的消息并高亮匹配项。保持未绑定则使用浏览器自带的查找（{0}）"
 
-#: src/features/chat/thread-list/search-bar.tsx:41
+#: src/features/chat/thread-list/search-bar.tsx:22
 msgid "Search thread titles and summaries"
 msgstr "搜索对话标题和摘要"
 
-#: src/features/chat/thread-list/search-bar.tsx:47
+#: src/features/chat/thread-list/search-bar.tsx:23
 msgid "Search thread titles..."
 msgstr "搜索对话标题..."
 
 #: src/features/chat/signed-out/signed-out-chat.tsx:134
-#: src/features/chat/thread-list/thread-list-dock.tsx:68
+#: src/features/chat/thread-list/thread-list-dock.tsx:72
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx:83
 msgid "Search threads"
 msgstr "搜索对话"
 
-#: src/features/chat/thread-list/thread-list-dock.tsx:72
+#: src/features/chat/thread-list/thread-list-dock.tsx:84
 msgid "Search threads ({focusSearchShortcut})"
 msgstr "搜索对话（{focusSearchShortcut}）"
 
@@ -31874,7 +31930,7 @@ msgstr "选择模型（可选）"
 msgid "Select model..."
 msgstr "选择模型..."
 
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:187
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:198
 msgid "Select multiple threads"
 msgstr "选择多个对话"
 
@@ -32435,9 +32491,9 @@ msgstr "支出占比"
 msgid "Share page"
 msgstr "分享页面"
 
-#: src/features/chat/sharing/thread-share-button.tsx:212
-#: src/features/chat/sharing/thread-share-button.tsx:261
-#: src/features/chat/sharing/thread-share-button.tsx:266
+#: src/features/chat/sharing/thread-share-button.tsx:218
+#: src/features/chat/sharing/thread-share-button.tsx:267
+#: src/features/chat/sharing/thread-share-button.tsx:272
 msgid "Share Thread"
 msgstr "分享对话"
 
@@ -32445,7 +32501,7 @@ msgstr "分享对话"
 msgid "Share threads, branch discussions, and give your whole team access to every model from one plan."
 msgstr "分享对话、分支讨论，并通过一份套餐让整个团队使用所有模型。"
 
-#: src/features/chat/sharing/organization-share.tsx:158
+#: src/features/chat/sharing/organization-share.tsx:155
 msgid "Share with {organizationName}"
 msgstr "与 {organizationName} 共享"
 
@@ -32453,7 +32509,7 @@ msgstr "与 {organizationName} 共享"
 msgid "Share with organization"
 msgstr "与组织共享"
 
-#: src/features/chat/sharing/organization-share.tsx:158
+#: src/features/chat/sharing/organization-share.tsx:155
 msgid "Share with your organization"
 msgstr "与你的组织共享"
 
@@ -32464,6 +32520,21 @@ msgstr "与社区分享你的工作流。其他人可以浏览、查看并复刻
 #: src/features/chat/header/kb-attachment-button.tsx:223
 msgid "shared"
 msgstr "已共享"
+
+#: src/features/chat/shared/shared-view-switch.tsx:50
+msgid "Shared"
+msgstr "共享"
+
+#: src/features/chat/shared/shared-thread-list.tsx:100
+#: src/features/chat/shared/shared-thread-list.tsx:108
+#: src/features/chat/shared/shared-thread-list.tsx:226
+#: src/features/chat/shared/shared-thread-list.tsx:285
+msgid "Shared chat"
+msgstr "共享聊天"
+
+#: src/features/chat/shared/shared-thread-list.tsx:342
+msgid "Shared chats"
+msgstr "共享的聊天"
 
 #: src/features/chat/sharing/shared-thread-page.tsx:128
 #: src/routes/(public)/thread/$token.tsx:44
@@ -32502,6 +32573,11 @@ msgstr "已与 {nameList} 共享"
 msgid "Shared with me"
 msgstr "与我共享"
 
+#: src/features/chat/shared/shared-thread-list.tsx:110
+msgid "Shared with you"
+msgstr "与你共享"
+
+#: src/features/chat/shared/shared-thread-list.tsx:110
 #: src/features/chat/sharing/organization-share.tsx:110
 #: src/features/knowledge/components/collection-picker.tsx:91
 msgid "Shared with your organization"
@@ -35120,7 +35196,7 @@ msgid "Table"
 msgstr "表格"
 
 #: src/features/chat/tags/thread-tags-menu.tsx:98
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:137
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:145
 #: src/features/chat/thread-list/thread-node.tsx:630
 #: src/features/chat/thread-list/thread-node.tsx:636
 #: src/features/prompts/components/prompt-form-dialog.tsx:270
@@ -37210,7 +37286,7 @@ msgstr "此聊天属于某个工作进程。请在它自己的消息框中向它
 msgid "This chat cannot be compacted."
 msgstr "此聊天无法压缩。"
 
-#: src/features/chat/sharing/organization-share.tsx:98
+#: src/features/chat/sharing/organization-share.tsx:96
 msgid "This chat cannot be shared with your organization."
 msgstr "此聊天无法与你的组织共享。"
 
@@ -37234,7 +37310,7 @@ msgstr "找不到此聊天。"
 msgid "This chat has been idle, so the model's cache has expired. Condense the older messages to make the next reply cheaper. Your chat is unchanged."
 msgstr "此聊天已闲置，模型缓存已过期。精简较早的消息可使下一次回复更便宜。聊天内容未改动。"
 
-#: src/features/chat/sharing/organization-share.tsx:95
+#: src/features/chat/sharing/organization-share.tsx:93
 msgid "This chat is busy right now. Try again in a moment."
 msgstr "此聊天当前正忙，请稍后重试。"
 
@@ -37250,7 +37326,11 @@ msgstr "此聊天已锁定。解锁后可查看详情。"
 msgid "This chat is locked. Unlock it to send."
 msgstr "此聊天已锁定。请解锁后再发送。"
 
-#: src/features/chat/sharing/organization-share.tsx:141
+#: src/features/chat/shared/shared-thread-list.tsx:322
+msgid "This chat is no longer shared with you."
+msgstr "此聊天已不再与你共享。"
+
+#: src/features/chat/sharing/organization-share.tsx:139
 msgid "This chat is not filed under an organization."
 msgstr "此聊天不属于任何组织。"
 
@@ -37258,7 +37338,7 @@ msgstr "此聊天不属于任何组织。"
 msgid "This chat is too long to compact."
 msgstr "此聊天过长，无法压缩。"
 
-#: src/features/chat/sharing/organization-share.tsx:96
+#: src/features/chat/sharing/organization-share.tsx:94
 msgid "This chat was not found."
 msgstr "未找到此聊天。"
 
@@ -37981,7 +38061,7 @@ msgstr "对话已删除。"
 msgid "Thread details"
 msgstr "对话详情"
 
-#: src/routes/(public)/invite/$inviteToken.tsx:45
+#: src/routes/(public)/invite/$inviteToken.tsx:49
 msgid "Thread Invite"
 msgstr "对话邀请"
 
@@ -37994,11 +38074,11 @@ msgstr "对话已设为永久"
 msgid "Thread list"
 msgstr "对话列表"
 
-#: src/features/chat/sharing/thread-share-button.tsx:180
+#: src/features/chat/sharing/thread-share-button.tsx:186
 msgid "Thread made private"
 msgstr "对话已设为私密"
 
-#: src/features/chat/sharing/thread-share-button.tsx:180
+#: src/features/chat/sharing/thread-share-button.tsx:186
 msgid "Thread made public"
 msgstr "对话已设为公开"
 
@@ -38076,7 +38156,7 @@ msgstr "对话将在 {0} 后自动删除"
 #: src/features/admin/components/admin-shard-footprint-row.tsx:143
 #: src/features/admin/components/admin-shard-footprint-row.tsx:166
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx:35
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:107
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:111
 msgid "Threads"
 msgstr "对话"
 
@@ -38356,7 +38436,7 @@ msgstr "内容过长，无法按 JSON 检查"
 msgid "Too many attempts. Wait a few seconds, then try again."
 msgstr "尝试次数过多。请稍等几秒后重试。"
 
-#: src/features/chat/sharing/organization-share.tsx:99
+#: src/features/chat/sharing/organization-share.tsx:97
 msgid "Too many changes. Try again in a moment."
 msgstr "更改过于频繁，请稍后重试。"
 
@@ -38790,6 +38870,7 @@ msgstr "尝试调整搜索词。"
 #: src/features/chat/browser-live-view/browser-live-view.tsx:1108
 #: src/features/chat/browser-live-view/browser-live-view.tsx:1275
 #: src/features/chat/guest-links/guest-page.tsx:269
+#: src/features/chat/shared/shared-thread-list.tsx:259
 #: src/features/connection/components/offline-screen.tsx:64
 #: src/features/develop/components/files-tab.tsx:403
 #: src/features/develop/components/thread-pull-requests.tsx:357
@@ -39954,7 +40035,7 @@ msgstr "使用了 {0}"
 msgid "Used for buttons, highlights and focus rings. Every option keeps text readable in light and dark mode."
 msgstr "用于按钮、高亮和焦点环。每个选项在浅色和深色模式下都能保持文字清晰可读。"
 
-#: src/features/chat/sharing/thread-share-button.tsx:299
+#: src/features/chat/sharing/thread-share-button.tsx:305
 msgid "user"
 msgstr "用户"
 
@@ -39972,7 +40053,7 @@ msgstr "用户"
 msgid "User"
 msgstr "用户"
 
-#: src/features/chat/sharing/thread-share-button.tsx:163
+#: src/features/chat/sharing/thread-share-button.tsx:169
 msgid "User access removed"
 msgstr "已移除用户访问权限"
 
@@ -41831,7 +41912,7 @@ msgstr "你当前正在模拟登录某个用户"
 msgid "You are no longer a member of this chat's organization, so its agent cannot run."
 msgstr "你已不再是此聊天所属组织的成员，因此其智能体无法运行。"
 
-#: src/features/chat/sharing/organization-share.tsx:97
+#: src/features/chat/sharing/organization-share.tsx:95
 msgid "You are not a member of this chat's organization."
 msgstr "你不是此聊天所属组织的成员。"
 
@@ -42046,7 +42127,7 @@ msgstr "你已离线，请检查网络连接。"
 msgid "You're using a guest account."
 msgstr "你正在使用访客账号。"
 
-#: src/routes/(public)/invite/$inviteToken.tsx:52
+#: src/routes/(public)/invite/$inviteToken.tsx:56
 msgid "You've been invited to join a thread. Click the button below to accept."
 msgstr "你已受邀加入一个对话。点击下方按钮接受。"
 
@@ -42071,7 +42152,7 @@ msgstr "你已达到消息上限。请注册以继续。"
 msgid "You've reached the rate limit. Please try again in {minutes, plural, one {# minute} other {# minutes}}."
 msgstr "你已达到速率限制。请在 {minutes, plural, other {# 分钟}}后重试。"
 
-#: src/routes/(public)/invite/$inviteToken.tsx:53
+#: src/routes/(public)/invite/$inviteToken.tsx:57
 msgid "You've successfully joined the thread. Redirecting..."
 msgstr "你已成功加入对话，正在跳转..."
 

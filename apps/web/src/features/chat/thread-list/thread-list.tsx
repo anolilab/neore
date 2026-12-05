@@ -7,6 +7,9 @@ import { useShallow } from "zustand/react/shallow";
 
 import { useAuthActiveOrganization } from "@/features/auth/hooks/use-auth-session";
 import { THREAD_LIST_PAGINATION_OPTS } from "@/features/chat/core/constants/query-options";
+import { THREAD_LIST_ROOT_ATTRIBUTE } from "@/features/chat/shared/focus-handoff";
+import SharedThreadList from "@/features/chat/shared/shared-thread-list";
+import { useSharedView } from "@/features/chat/shared/use-shared-threads";
 import ManageThreadTagsDialog from "@/features/chat/tags/manage-thread-tags-dialog";
 import useDebouncedValue from "@/hooks/use-debounced-value";
 import { useHasOpened } from "@/hooks/use-has-opened";
@@ -48,6 +51,7 @@ const ThreadList: FC = () => {
     const { isAuthenticated, isLoading: isAuthLoading } = useLunoraAuth();
     const { data: activeOrganization } = useAuthActiveOrganization();
     const organizationId = activeOrganization?.id ?? null;
+    const { isShared: isSharedView } = useSharedView();
     const isAuthReady = isAuthenticated && !isAuthLoading;
     const [expandedThreads, setExpandedThreads] = useState<Set<string>>(() => new Set());
     const { collapsedGroups, collapsedProjects, setCollapsedGroups, setCollapsedProjects } = usePersistedCollapseState();
@@ -112,9 +116,10 @@ const ThreadList: FC = () => {
     // A cleared box clears at once, and its pending query with it: the full list must not wait for the pause.
     const askedQuery = useDebouncedValue(typedQuery, SEARCH_DEBOUNCE_MS, isClearedQuery);
 
+    // The Shared view filters its own rows by the same text (`shared-thread-list.tsx`): the Mine searches stay off while it is on.
     const threadSearch = useQuery(
         crpc.chat.functions.searchThreads.queryOptions(
-            askedQuery !== "" && searchType === "threads"
+            askedQuery !== "" && searchType === "threads" && !isSharedView
                 ? {
                       organizationId,
                       paginationOpts: THREAD_LIST_PAGINATION_OPTS,
@@ -126,7 +131,7 @@ const ThreadList: FC = () => {
 
     const messageSearch = useQuery(
         crpc.chat.functions.searchMessages.queryOptions(
-            askedQuery !== "" && searchType === "messages"
+            askedQuery !== "" && searchType === "messages" && !isSharedView
                 ? {
                       paginationOpts: THREAD_LIST_PAGINATION_OPTS,
                       searchQuery: askedQuery,
@@ -264,33 +269,37 @@ const ThreadList: FC = () => {
     return (
         <DateBoundariesProvider>
             <ThreadListDropZone>
-                <div className="text-foreground flex flex-col items-stretch gap-1.5 px-3">
-                    <HierarchicalThreadList
-                        collapsedGroups={collapsedGroups}
-                        collapsedProjects={collapsedProjects}
-                        currentThreadId={currentThreadId}
-                        expandedThreads={expandedThreads}
-                        isSearchError={isSearchError}
-                        isSearchLoading={isSearchLoading}
-                        isSelectionMode={isSelectionMode}
-                        lastSelectedIndex={lastSelectedIndex}
-                        loadingStates={loadingStates}
-                        messageSearchResults={messageSearchResults}
-                        onExitSelectionMode={exitSelectionMode}
-                        searchQuery={shownQuery}
-                        searchType={searchType}
-                        selectedCategory={selectedCategory}
-                        selectedThreadIds={selectedThreadIds}
-                        setLastSelectedIndex={setLastSelectedIndex}
-                        setLoadingStates={setLoadingStates}
-                        setSelectedThreadIds={setSelectedThreadIds}
-                        setShowKeyboardHelp={setShowKeyboardHelp}
-                        showKeyboardHelp={showKeyboardHelp}
-                        threadRelationships={threadRelationships ?? []}
-                        threadSearchResults={threadSearchResults}
-                        toggleExpanded={toggleExpanded}
-                        toggleGroupCollapsed={toggleGroupCollapsed}
-                    />
+                <div {...{ [THREAD_LIST_ROOT_ATTRIBUTE]: "" }} className="text-foreground flex flex-col items-stretch gap-1.5 px-3 outline-none" tabIndex={-1}>
+                    {isSharedView ? (
+                        <SharedThreadList />
+                    ) : (
+                        <HierarchicalThreadList
+                            collapsedGroups={collapsedGroups}
+                            collapsedProjects={collapsedProjects}
+                            currentThreadId={currentThreadId}
+                            expandedThreads={expandedThreads}
+                            isSearchError={isSearchError}
+                            isSearchLoading={isSearchLoading}
+                            isSelectionMode={isSelectionMode}
+                            lastSelectedIndex={lastSelectedIndex}
+                            loadingStates={loadingStates}
+                            messageSearchResults={messageSearchResults}
+                            onExitSelectionMode={exitSelectionMode}
+                            searchQuery={shownQuery}
+                            searchType={searchType}
+                            selectedCategory={selectedCategory}
+                            selectedThreadIds={selectedThreadIds}
+                            setLastSelectedIndex={setLastSelectedIndex}
+                            setLoadingStates={setLoadingStates}
+                            setSelectedThreadIds={setSelectedThreadIds}
+                            setShowKeyboardHelp={setShowKeyboardHelp}
+                            showKeyboardHelp={showKeyboardHelp}
+                            threadRelationships={threadRelationships ?? []}
+                            threadSearchResults={threadSearchResults}
+                            toggleExpanded={toggleExpanded}
+                            toggleGroupCollapsed={toggleGroupCollapsed}
+                        />
+                    )}
                     {hasOpenedAddProject && (
                         <Suspense fallback={null}>
                             <AddProjectDialog onClose={closeAddProjectDialog} onCreateNew={openCreateProjectDialog} open={showAddProjectDialog} />

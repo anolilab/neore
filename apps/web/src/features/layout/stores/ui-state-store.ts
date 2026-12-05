@@ -93,6 +93,8 @@ export type UserPreferences = {
     lastChatId?: string;
     onboardingCompleted: boolean;
     sendBehavior: "enter" | "shiftEnter" | "modEnter" | "button";
+    /** The accounts (by user id) whose thread list is on "Shared" (`features/chat/shared`): this browser only. Unset is "Mine". */
+    sharedViewUsers?: Record<string, true>;
     showTimestamps: boolean;
     soundEffects: boolean;
     /** Opt-in, this browser only: open several chats side by side (`features/chat/split`). */

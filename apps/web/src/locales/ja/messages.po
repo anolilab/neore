@@ -1481,6 +1481,10 @@ msgstr "{name}、{pages, plural, other {# ページ}}"
 msgid "{name}, preview unavailable"
 msgstr "{name}、プレビューは利用できません"
 
+#: src/features/chat/shared/shared-thread-list.tsx:317
+msgid "{name}: no longer shared with you."
+msgstr "{name}: あなたとの共有が終了しました。"
+
 #: ../../packages/chat-ui/src/chat/tool-group.tsx:29
 msgid "{namesText}, +{more} more"
 msgstr "{namesText}、他 {more} 件"
@@ -1808,8 +1812,8 @@ msgstr "月額 $20 で ChatGPT、Midjourney、Runway などを置き換え。無
 msgid "1 {from} in other currencies"
 msgstr "1 {from} の他通貨での価格"
 
-#: src/features/chat/sharing/thread-share-button.tsx:92
-#: src/features/chat/sharing/thread-share-button.tsx:340
+#: src/features/chat/sharing/thread-share-button.tsx:94
+#: src/features/chat/sharing/thread-share-button.tsx:346
 msgid "1 Day"
 msgstr "1 日"
 
@@ -1991,8 +1995,8 @@ msgstr "52 週レンジ"
 msgid "7 days"
 msgstr "7 日"
 
-#: src/features/chat/sharing/thread-share-button.tsx:92
-#: src/features/chat/sharing/thread-share-button.tsx:341
+#: src/features/chat/sharing/thread-share-button.tsx:94
+#: src/features/chat/sharing/thread-share-button.tsx:347
 msgid "7 Days"
 msgstr "7 日"
 
@@ -2081,7 +2085,7 @@ msgstr "お使いのコンピューターで実行されているチャットで
 msgid "A coding agent needs a repository to work on"
 msgstr "コーディングエージェントには作業対象のリポジトリが必要です"
 
-#: src/features/chat/sharing/organization-share.tsx:139
+#: src/features/chat/sharing/organization-share.tsx:137
 msgid "A coding-agent chat runs on your computer and cannot be shared."
 msgstr "コーディングエージェントのチャットはお使いのコンピューターで実行されるため、共有できません。"
 
@@ -2101,7 +2105,7 @@ msgstr "なりすまし中はデータのエクスポートをリクエストま
 msgid "A dataset is a set of test cases you run against an agent, a model or your knowledge base."
 msgstr "データセットとは、エージェント、モデル、またはナレッジベースに対して実行するテストケースの集まりです。"
 
-#: src/features/chat/sharing/organization-share.tsx:138
+#: src/features/chat/sharing/organization-share.tsx:136
 msgid "A deleted chat cannot be shared with your organization."
 msgstr "削除されたチャットは組織と共有できません。"
 
@@ -2354,7 +2358,7 @@ msgstr "スキルとは、スラッシュコマンドで実行できる再利用
 msgid "A slot that cannot start (still running, waiting for review, blocked) is shown on the task and is not run later."
 msgstr "開始できないスロット（実行中、レビュー待ち、ブロック中）はタスク上に表示され、後から実行されることはありません。"
 
-#: src/features/chat/sharing/organization-share.tsx:142
+#: src/features/chat/sharing/organization-share.tsx:140
 msgid "A stateless chat cannot be shared with your organization."
 msgstr "ステートレスなチャットは組織と共有できません。"
 
@@ -2374,7 +2378,7 @@ msgstr "タスクが停止しています"
 msgid "A template adds its participants to your skills, where you can edit them."
 msgstr "テンプレートは参加者をスキルに追加します。スキルから編集できます。"
 
-#: src/features/chat/sharing/organization-share.tsx:143
+#: src/features/chat/sharing/organization-share.tsx:141
 msgid "A temporary chat cannot be shared with your organization."
 msgstr "一時チャットは組織と共有できません。"
 
@@ -2492,7 +2496,7 @@ msgstr "「{title}」を承諾"
 msgid "Accept Invitation"
 msgstr "招待を承諾"
 
-#: src/routes/(public)/invite/$inviteToken.tsx:60
+#: src/routes/(public)/invite/$inviteToken.tsx:64
 msgid "Accept Invite"
 msgstr "招待を承諾"
 
@@ -2500,7 +2504,7 @@ msgstr "招待を承諾"
 msgid "Accept or reject invitations to join organizations"
 msgstr "組織への招待を承諾または拒否します"
 
-#: src/features/chat/sharing/thread-share-button.tsx:269
+#: src/features/chat/sharing/thread-share-button.tsx:275
 #: src/features/pages/components/page-share-dialog.tsx:129
 msgid "Access"
 msgstr "アクセス"
@@ -2874,8 +2878,8 @@ msgid "Add picked frame as image node"
 msgstr "選択したフレームを画像ノードとして追加"
 
 #: src/features/chat/signed-out/signed-out-chat.tsx:147
-#: src/features/chat/thread-list/thread-list-dock.tsx:144
-#: src/features/chat/thread-list/thread-list-dock.tsx:154
+#: src/features/chat/thread-list/thread-list-dock.tsx:158
+#: src/features/chat/thread-list/thread-list-dock.tsx:168
 #: src/features/projects/components/add-project-dialog.tsx:695
 msgid "Add project"
 msgstr "プロジェクトを追加"
@@ -3121,9 +3125,9 @@ msgstr "調整"
 #: src/features/auth/components/team/team-member-cell.tsx:148
 #: src/features/auth/components/team/team-member-cell.tsx:163
 #: src/features/auth/components/team/team-switcher.tsx:152
-#: src/features/chat/sharing/thread-share-button.tsx:91
-#: src/features/chat/sharing/thread-share-button.tsx:222
-#: src/features/chat/sharing/thread-share-button.tsx:329
+#: src/features/chat/sharing/thread-share-button.tsx:93
+#: src/features/chat/sharing/thread-share-button.tsx:228
+#: src/features/chat/sharing/thread-share-button.tsx:335
 #: src/features/layout/components/sidebar-shortcut.tsx:269
 #: src/features/layout/lib/dashboard-page-names.ts:12
 #: src/routes/admin/route.tsx:57
@@ -3624,7 +3628,7 @@ msgstr "垂直方向に整列（V）"
 #: ../../packages/chat-ui/src/model-picker/model-picker.tsx:793
 #: src/components/model-picker/model-picker.tsx:1235
 #: src/components/model-picker/model-picker.tsx:1313
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:120
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:128
 #: src/features/marketing/components/tutorials-page.tsx:130
 #: src/features/settings/components/chat/models-settings.tsx:419
 #: src/features/settings/components/chat/models-settings.tsx:440
@@ -4249,7 +4253,7 @@ msgstr "ゲストリンクを持っている人は、ここにメッセージを
 msgid "Anyone with the link can read this page. Comments are never shown. Turning it off revokes the link."
 msgstr "リンクを知っている人は誰でもこのページを閲覧できます。コメントは表示されません。オフにするとリンクは無効になります。"
 
-#: src/features/chat/sharing/thread-share-button.tsx:390
+#: src/features/chat/sharing/thread-share-button.tsx:396
 msgid "Anyone with the link can view this thread"
 msgstr "リンクを知っている人は誰でもこのスレッドを閲覧できます"
 
@@ -4633,7 +4637,7 @@ msgstr "この組織から退出してもよろしいですか？"
 msgid "Are you sure you want to make {userName} an admin? They will have full access to admin features."
 msgstr "{userName} を管理者にしてもよろしいですか？管理機能へのフルアクセス権が付与されます。"
 
-#: src/features/chat/sharing/thread-share-button.tsx:427
+#: src/features/chat/sharing/thread-share-button.tsx:433
 msgid "Are you sure you want to remove {userToRemoveName} from this thread?"
 msgstr "{userToRemoveName} をこのスレッドから削除してもよろしいですか？"
 
@@ -6216,6 +6220,7 @@ msgstr "カメラの種類"
 msgid "Can comment"
 msgstr "コメント可"
 
+#: src/features/chat/shared/shared-thread-list.tsx:137
 #: src/features/pages/components/page-share-dialog.tsx:48
 msgid "Can edit"
 msgstr "編集可"
@@ -6240,6 +6245,7 @@ msgstr "チームの設定とメンバーを管理できます"
 msgid "Can use team resources"
 msgstr "チームのリソースを利用できます"
 
+#: src/features/chat/shared/shared-thread-list.tsx:137
 #: src/features/pages/components/page-share-dialog.tsx:48
 msgid "Can view"
 msgstr "閲覧可"
@@ -6540,7 +6546,7 @@ msgstr "追いつく"
 msgid "Catch up {pullRequest} with {base}"
 msgstr "{pullRequest} を {base} に追いつかせる"
 
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:112
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:120
 #: src/features/skills/components/skill-builder-diff.tsx:27
 #: src/features/skills/components/skill-form-dialog.tsx:317
 #: src/features/skills/components/skill-marketplace.tsx:160
@@ -6865,6 +6871,10 @@ msgstr "チャットには名前とこの行が表示され、該当するとき
 #: src/features/settings/components/chat/native-providers-settings.tsx:721
 msgid "Chats that use its models will stop working until you pick another model."
 msgstr "このプロバイダーのモデルを使うチャットは、別のモデルを選ぶまで動作しなくなります。"
+
+#: src/features/chat/shared/shared-view-switch.tsx:40
+msgid "Chats to show"
+msgstr "表示するチャット"
 
 #. placeholder {0}: percentFormat.format(percent / 100)
 #: src/features/settings/components/account/account-settings.tsx:408
@@ -7310,7 +7320,7 @@ msgid "Clear pinned goal"
 msgstr "ピン留めした目標をクリア"
 
 #: ../../packages/ui/src/components/spreadsheet/csv-table.tsx:177
-#: src/features/chat/thread-list/search-bar.tsx:58
+#: src/features/chat/thread-list/search-bar.tsx:67
 #: src/features/prompts/components/prompts-sidebar-tab.tsx:567
 #: src/features/vault/components/empty-states.tsx:21
 msgid "Clear search"
@@ -7330,7 +7340,7 @@ msgstr "選択を解除"
 msgid "Clear Selection"
 msgstr "選択を解除"
 
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:167
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:175
 msgid "Clear tag filter"
 msgstr "タグフィルターをクリア"
 
@@ -7534,7 +7544,7 @@ msgstr "プロンプト改善を閉じる"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx:237
 #: ../../packages/ui/src/components/data-grid/data-grid-search.tsx:210
-#: src/features/chat/thread-list/search-bar.tsx:30
+#: src/features/chat/thread-list/search-bar.tsx:39
 msgid "Close search"
 msgstr "検索を閉じる"
 
@@ -9053,7 +9063,7 @@ msgstr "コピーしました！"
 #: src/features/auth/components/settings/api-key/mcp-config-snippet.tsx:30
 #: src/features/auth/components/settings/two-factor/backup-codes-dialog.tsx:100
 #: src/features/chat/guest-links/guest-link-panel.tsx:365
-#: src/features/chat/sharing/thread-share-button.tsx:405
+#: src/features/chat/sharing/thread-share-button.tsx:411
 #: src/features/chat/thread/message-item.tsx:358
 #: src/features/chat/thread/text-selection-menu.tsx:525
 #: src/features/settings/components/chat/trigger-settings.tsx:773
@@ -9384,11 +9394,11 @@ msgstr "自動マージの変更を確認できませんでした。もう一度
 msgid "Could not connect to the server."
 msgstr "サーバーに接続できませんでした。"
 
-#: src/features/chat/sharing/thread-share-button.tsx:134
+#: src/features/chat/sharing/thread-share-button.tsx:138
 msgid "Could not copy automatically. Invite link: {inviteLink}"
 msgstr "自動コピーできませんでした。招待リンク：{inviteLink}"
 
-#: src/features/chat/sharing/thread-share-button.tsx:200
+#: src/features/chat/sharing/thread-share-button.tsx:206
 msgid "Could not copy automatically. Public link: {publicLink}"
 msgstr "自動コピーできませんでした。公開リンク：{publicLink}"
 
@@ -9513,6 +9523,10 @@ msgstr "メモリを読み込めませんでした。"
 msgid "Could not load the project breakdown."
 msgstr "プロジェクト別の内訳を読み込めませんでした。"
 
+#: src/features/chat/shared/shared-thread-list.tsx:251
+msgid "Could not load the shared chats."
+msgstr "共有チャットを読み込めませんでした。"
+
 #: src/features/settings/components/chat/usage-skill-breakdown.tsx:75
 msgid "Could not load the skill breakdown."
 msgstr "スキル別の内訳を読み込めませんでした。"
@@ -9595,6 +9609,10 @@ msgstr "この{requestNoun}のスレッドを開けませんでした。もう�
 #: src/features/pages/components/open-as-page-button.tsx:28
 msgid "Could not open as a page"
 msgstr "ページとして開けませんでした"
+
+#: src/features/chat/shared/shared-thread-list.tsx:325
+msgid "Could not open the chat. Try again."
+msgstr "チャットを開けませんでした。もう一度お試しください。"
 
 #: src/features/coding-agents/components/coding-agent-run-view.tsx:167
 msgid "Could not open the pull request."
@@ -10044,7 +10062,7 @@ msgstr "画像と動画を作成"
 msgid "Create images with FLUX, Imagen, and Stable Diffusion. Generate videos with Runway, Luma, and Kling. Compare outputs across providers — pick the best result, not the only result."
 msgstr "FLUX、Imagen、Stable Diffusion で画像を作成し、Runway、Luma、Kling で動画を生成。プロバイダー間で出力を比較して、唯一の結果ではなく最高の結果を選びましょう。"
 
-#: src/features/chat/sharing/thread-share-button.tsx:353
+#: src/features/chat/sharing/thread-share-button.tsx:359
 msgid "Create Invite"
 msgstr "招待を作成"
 
@@ -10368,8 +10386,8 @@ msgid "Currently restricted"
 msgstr "現在制限中"
 
 #: src/features/canvas/components/design-preset-selector.tsx:87
-#: src/features/chat/sharing/thread-share-button.tsx:92
-#: src/features/chat/sharing/thread-share-button.tsx:342
+#: src/features/chat/sharing/thread-share-button.tsx:94
+#: src/features/chat/sharing/thread-share-button.tsx:348
 #: src/features/marketing/components/gateway-landing-page.tsx:792
 #: src/features/marketing/components/landing-page.tsx:1014
 #: src/features/prompts/components/prompt-form-dialog.tsx:408
@@ -12930,7 +12948,7 @@ msgstr "メール"
 
 #: src/features/auth/components/settings/security/change-email-card.tsx:145
 #: src/features/auth/components/settings/security/change-email-card.tsx:154
-#: src/features/chat/sharing/thread-share-button.tsx:317
+#: src/features/chat/sharing/thread-share-button.tsx:323
 msgid "Email Address"
 msgstr "メールアドレス"
 
@@ -13284,7 +13302,7 @@ msgid "Enter default value..."
 msgstr "既定値を入力..."
 
 #: src/features/auth/components/organization/invite-member-dialog.tsx:121
-#: src/features/chat/sharing/thread-share-button.tsx:318
+#: src/features/chat/sharing/thread-share-button.tsx:324
 msgid "Enter email address"
 msgstr "メールアドレスを入力"
 
@@ -13728,7 +13746,7 @@ msgstr "毎時 {minute}分"
 msgid "Every leading AI model. One conversation."
 msgstr "主要な AI モデルのすべてを、1 つの会話で。"
 
-#: src/features/chat/sharing/organization-share.tsx:160
+#: src/features/chat/sharing/organization-share.tsx:157
 msgid "Every member can read this chat. They cannot change it."
 msgstr "メンバー全員がこのチャットを読めますが、変更はできません。"
 
@@ -14035,7 +14053,7 @@ msgstr "実験的"
 msgid "Experimental reasoning with DeepSeek's latest thinking capabilities"
 msgstr "DeepSeek の最新の思考機能による実験的な推論"
 
-#: src/features/chat/sharing/thread-share-button.tsx:334
+#: src/features/chat/sharing/thread-share-button.tsx:340
 msgid "Expiration"
 msgstr "有効期限"
 
@@ -14087,7 +14105,7 @@ msgstr "{remainingTime} 後に期限切れ"
 msgid "Expires on {0}"
 msgstr "{0} に期限切れ"
 
-#: src/features/chat/sharing/thread-share-button.tsx:366
+#: src/features/chat/sharing/thread-share-button.tsx:372
 msgid "Expires:"
 msgstr "有効期限："
 
@@ -14335,7 +14353,7 @@ msgstr "失敗"
 msgid "Failed on {device}"
 msgstr "{device} で失敗しました"
 
-#: src/routes/(public)/invite/$inviteToken.tsx:36
+#: src/routes/(public)/invite/$inviteToken.tsx:40
 msgid "Failed to accept invite"
 msgstr "招待を承諾できませんでした"
 
@@ -14448,7 +14466,7 @@ msgstr "ブランチを作成できませんでした"
 msgid "Failed to create budget alert"
 msgstr "予算アラートを作成できませんでした"
 
-#: src/features/chat/sharing/thread-share-button.tsx:139
+#: src/features/chat/sharing/thread-share-button.tsx:143
 msgid "Failed to create invite"
 msgstr "招待を作成できませんでした"
 
@@ -14786,7 +14804,7 @@ msgstr "プロバイダーを削除できませんでした"
 msgid "Failed to remove skill"
 msgstr "スキルを削除できませんでした"
 
-#: src/features/chat/sharing/thread-share-button.tsx:165
+#: src/features/chat/sharing/thread-share-button.tsx:171
 msgid "Failed to remove user access"
 msgstr "ユーザーのアクセス権を削除できませんでした"
 
@@ -14818,7 +14836,7 @@ msgstr "このバージョンを復元できませんでした。"
 msgid "Failed to restore version"
 msgstr "バージョンを復元できませんでした"
 
-#: src/features/chat/sharing/thread-share-button.tsx:149
+#: src/features/chat/sharing/thread-share-button.tsx:154
 msgid "Failed to revoke invite"
 msgstr "招待を取り消せませんでした"
 
@@ -15048,7 +15066,7 @@ msgstr "メモリを更新できませんでした"
 msgid "Failed to update model"
 msgstr "モデルを更新できませんでした"
 
-#: src/features/chat/sharing/organization-share.tsx:100
+#: src/features/chat/sharing/organization-share.tsx:98
 msgid "Failed to update organization sharing"
 msgstr "組織との共有を更新できませんでした"
 
@@ -15098,7 +15116,7 @@ msgstr "クイックチェックの更新に失敗しました"
 msgid "Failed to update the trusted servers"
 msgstr "信頼するサーバーの更新に失敗しました"
 
-#: src/features/chat/sharing/thread-share-button.tsx:182
+#: src/features/chat/sharing/thread-share-button.tsx:188
 msgid "Failed to update thread visibility"
 msgstr "スレッドの公開範囲を更新できませんでした"
 
@@ -16995,7 +17013,7 @@ msgid "Go to chat"
 msgstr "チャットへ移動"
 
 #: src/components/command-palette.tsx:647
-#: src/routes/(public)/invite/$inviteToken.tsx:70
+#: src/routes/(public)/invite/$inviteToken.tsx:74
 msgid "Go to Chat"
 msgstr "チャットへ移動"
 
@@ -17525,7 +17543,7 @@ msgstr "ゲストのメッセージ"
 msgid "Guest messages from an earlier link are still waiting."
 msgstr "以前のリンクからのゲストのメッセージがまだ保留中です。"
 
-#: src/features/chat/sharing/thread-share-button.tsx:272
+#: src/features/chat/sharing/thread-share-button.tsx:278
 msgid "Guests"
 msgstr "ゲスト"
 
@@ -18038,7 +18056,7 @@ msgstr "ホットキー"
 msgid "Hour"
 msgstr "時間"
 
-#: src/features/chat/sharing/thread-share-button.tsx:348
+#: src/features/chat/sharing/thread-share-button.tsx:354
 msgid "Hours"
 msgstr "時間"
 
@@ -19247,7 +19265,7 @@ msgstr "返答待ちの招待"
 msgid "Invite a new member to join your organization"
 msgstr "新しいメンバーを組織に招待します"
 
-#: src/routes/(public)/invite/$inviteToken.tsx:48
+#: src/routes/(public)/invite/$inviteToken.tsx:52
 msgid "Invite Accepted!"
 msgstr "招待を承諾しました！"
 
@@ -19255,7 +19273,7 @@ msgstr "招待を承諾しました！"
 msgid "Invite by link"
 msgstr "リンクで招待"
 
-#: src/routes/(public)/invite/$inviteToken.tsx:49
+#: src/routes/(public)/invite/$inviteToken.tsx:53
 msgid "Invite Error"
 msgstr "招待エラー"
 
@@ -19263,7 +19281,7 @@ msgstr "招待エラー"
 msgid "Invite link"
 msgstr "招待リンク"
 
-#: src/features/chat/sharing/thread-share-button.tsx:132
+#: src/features/chat/sharing/thread-share-button.tsx:136
 msgid "Invite link copied to clipboard!"
 msgstr "招待リンクをクリップボードにコピーしました！"
 
@@ -19280,7 +19298,7 @@ msgstr "新しいメンバーを招待し、既存メンバーのロールを更
 msgid "Invite new members. They join once they accept the invitation."
 msgstr "新しいメンバーを招待します。招待を承諾すると参加します。"
 
-#: src/features/chat/sharing/thread-share-button.tsx:147
+#: src/features/chat/sharing/thread-share-button.tsx:152
 msgid "Invite revoked"
 msgstr "招待を取り消しました"
 
@@ -19293,7 +19311,7 @@ msgstr "{0} さんからの招待"
 msgid "Invited to join"
 msgstr "招待先："
 
-#: src/features/chat/sharing/thread-share-button.tsx:270
+#: src/features/chat/sharing/thread-share-button.tsx:276
 msgid "Invites"
 msgstr "招待"
 
@@ -19620,7 +19638,7 @@ msgstr "キーファイル（任意、絶対パス）"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx:333
 #: src/components/command-palette.tsx:671
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:191
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:203
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx:141
 #: src/features/layout/components/sidebar-shortcut.tsx:320
 #: src/features/workflow/components/canvas/workflow-controls.tsx:374
@@ -20853,6 +20871,10 @@ msgstr "実行一覧を読み込んでいます…"
 msgid "Loading servers…"
 msgstr "サーバーを読み込んでいます…"
 
+#: src/features/chat/shared/shared-thread-list.tsx:239
+msgid "Loading shared chats"
+msgstr "共有チャットを読み込み中"
+
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx:93
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx:98
 msgid "Loading skill details…"
@@ -21472,7 +21494,7 @@ msgid "Manage tags"
 msgstr "タグを管理"
 
 #: src/features/chat/tags/thread-tags-menu.tsx:66
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:176
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:184
 msgid "Manage tags…"
 msgstr "タグを管理…"
 
@@ -22079,7 +22101,7 @@ msgstr "メッセージ..."
 
 #: src/components/command-palette.tsx:818
 #: src/features/chat/sharing/shared-thread-page.tsx:151
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:108
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:112
 msgid "Messages"
 msgstr "メッセージ"
 
@@ -22199,6 +22221,7 @@ msgstr "移行"
 msgid "Min"
 msgstr "Min"
 
+#: src/features/chat/shared/shared-view-switch.tsx:47
 #: src/features/develop/components/inbox-list.tsx:51
 #: src/features/settings/components/chat/usage-project-breakdown.tsx:176
 msgid "Mine"
@@ -23526,7 +23549,7 @@ msgstr "新しい目標"
 #: src/features/chat/group/create-group-chat-button.tsx:130
 #: src/features/chat/group/create-group-chat-button.tsx:135
 #: src/features/chat/group/create-group-chat-button.tsx:145
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:183
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:193
 msgid "New group chat"
 msgstr "新しいグループチャット"
 
@@ -23617,8 +23640,8 @@ msgid "New thread"
 msgstr "新しいスレッド"
 
 #: src/features/chat/signed-out/signed-out-chat.tsx:150
-#: src/features/chat/thread-list/thread-list-dock.tsx:160
-#: src/features/chat/thread-list/thread-list-dock.tsx:171
+#: src/features/chat/thread-list/thread-list-dock.tsx:174
+#: src/features/chat/thread-list/thread-list-dock.tsx:185
 msgid "New Thread"
 msgstr "新しいスレッド"
 
@@ -23799,7 +23822,7 @@ msgstr "このリポジトリへのアクセス権がありません。"
 msgid "No active session found. Please sign in again."
 msgstr "アクティブなセッションが見つかりません。もう一度サインインしてください。"
 
-#: src/features/chat/sharing/thread-share-button.tsx:277
+#: src/features/chat/sharing/thread-share-button.tsx:283
 msgid "No additional users have access to this thread."
 msgstr "このスレッドにアクセスできる他のユーザーはいません。"
 
@@ -24102,6 +24125,10 @@ msgstr "学習した手順はまだありません。"
 msgid "No lens selected"
 msgstr "レンズが選択されていません"
 
+#: src/features/chat/shared/shared-thread-list.tsx:101
+msgid "No longer shared"
+msgstr "共有は終了しました"
+
 #: src/features/chat/sharing/organization-share.tsx:110
 msgid "No longer shared with your organization"
 msgstr "組織との共有を終了しました"
@@ -24375,6 +24402,10 @@ msgstr "{unknownServer} に一致するサーバー、コネクタ、コンピ�
 msgid "No sessions found"
 msgstr "セッションが見つかりません"
 
+#: src/features/chat/shared/shared-thread-list.tsx:341
+msgid "No shared chats match your search."
+msgstr "検索に一致する共有チャットはありません。"
+
 #: ../../packages/ui/src/components/spreadsheet/xlsx-renderer.tsx:347
 msgid "No sheets found in spreadsheet"
 msgstr "スプレッドシートにシートが見つかりません"
@@ -24429,7 +24460,7 @@ msgstr "スター付きのモデルはありません"
 #~ msgstr "要約はありません。「生成」をクリックして作成してください。"
 
 #: src/features/chat/tags/thread-tags-menu.tsx:42
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:143
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:151
 msgid "No tags yet"
 msgstr "タグはまだありません"
 
@@ -24678,6 +24709,11 @@ msgstr "ガイドの対象外"
 msgid "Not delivered to the lead"
 msgstr "リードに配信されませんでした"
 
+#: src/features/chat/shared/shared-thread-list.tsx:269
+#: src/features/chat/shared/shared-thread-list.tsx:340
+msgid "Not every shared chat is listed."
+msgstr "すべての共有チャットが表示されているわけではありません。"
+
 #: src/features/develop/components/failure-notice.tsx:21
 msgid "Not found"
 msgstr "見つかりません"
@@ -24769,6 +24805,10 @@ msgstr "注: モジュールはメッセージ単位ではなく会話単位で�
 #: src/features/chat/thread/composer-tiptap/file-mention-popup.tsx:478
 msgid "Nothing found"
 msgstr "見つかりません"
+
+#: src/features/chat/shared/shared-thread-list.tsx:269
+msgid "Nothing has been shared with you yet."
+msgstr "まだ共有されているものはありません。"
 
 #: src/features/devices/components/devices-settings.tsx:449
 msgid "Nothing has run on a device yet."
@@ -26885,7 +26925,7 @@ msgstr "保留中"
 msgid "Pending Invitations"
 msgstr "保留中の招待"
 
-#: src/features/chat/sharing/thread-share-button.tsx:358
+#: src/features/chat/sharing/thread-share-button.tsx:364
 msgid "Pending Invites"
 msgstr "保留中の招待"
 
@@ -26943,7 +26983,7 @@ msgstr "この組織とそのすべてのデータを完全に削除します"
 msgid "Permanently delete your account and all associated data"
 msgstr "アカウントと関連するすべてのデータを完全に削除します"
 
-#: src/features/chat/sharing/thread-share-button.tsx:321
+#: src/features/chat/sharing/thread-share-button.tsx:327
 msgid "Permission Level"
 msgstr "権限レベル"
 
@@ -27278,7 +27318,7 @@ msgstr "パスワードを確認してください"
 msgid "Please enter a backup code to access your account"
 msgstr "アカウントにアクセスするにはバックアップコードを入力してください"
 
-#: src/features/chat/sharing/thread-share-button.tsx:111
+#: src/features/chat/sharing/thread-share-button.tsx:113
 msgid "Please enter an email address"
 msgstr "メールアドレスを入力してください"
 
@@ -28434,14 +28474,14 @@ msgstr "プロバイダー"
 msgid "Pseudo numerical diffusion"
 msgstr "Pseudo numerical diffusion"
 
-#: src/features/chat/sharing/thread-share-button.tsx:271
+#: src/features/chat/sharing/thread-share-button.tsx:277
 #: src/features/skills/components/skill-form-dialog.tsx:481
 #: src/features/skills/components/skill-item.tsx:125
 msgid "Public"
 msgstr "公開"
 
-#: src/features/chat/sharing/thread-share-button.tsx:389
-#: src/features/chat/sharing/thread-share-button.tsx:393
+#: src/features/chat/sharing/thread-share-button.tsx:395
+#: src/features/chat/sharing/thread-share-button.tsx:399
 msgid "Public Access"
 msgstr "公開アクセス"
 
@@ -28454,11 +28494,11 @@ msgstr "署名検証用の Discord Developer Portal の公開鍵"
 msgid "Public link"
 msgstr "公開リンク"
 
-#: src/features/chat/sharing/thread-share-button.tsx:401
+#: src/features/chat/sharing/thread-share-button.tsx:407
 msgid "Public Link"
 msgstr "公開リンク"
 
-#: src/features/chat/sharing/thread-share-button.tsx:198
+#: src/features/chat/sharing/thread-share-button.tsx:204
 msgid "Public link copied to clipboard!"
 msgstr "公開リンクをクリップボードにコピーしました！"
 
@@ -28847,9 +28887,9 @@ msgstr "{0} を再実行しますか？"
 msgid "Read"
 msgstr "読み取り"
 
-#: src/features/chat/sharing/thread-share-button.tsx:91
-#: src/features/chat/sharing/thread-share-button.tsx:228
-#: src/features/chat/sharing/thread-share-button.tsx:328
+#: src/features/chat/sharing/thread-share-button.tsx:93
+#: src/features/chat/sharing/thread-share-button.tsx:234
+#: src/features/chat/sharing/thread-share-button.tsx:334
 msgid "Read & Write"
 msgstr "読み取りと書き込み"
 
@@ -28869,9 +28909,9 @@ msgstr "アシスタントの返信が完了するたびに、ブラウザーの
 msgid "Read only"
 msgstr "読み取り専用"
 
-#: src/features/chat/sharing/thread-share-button.tsx:91
-#: src/features/chat/sharing/thread-share-button.tsx:225
-#: src/features/chat/sharing/thread-share-button.tsx:327
+#: src/features/chat/sharing/thread-share-button.tsx:93
+#: src/features/chat/sharing/thread-share-button.tsx:231
+#: src/features/chat/sharing/thread-share-button.tsx:333
 msgid "Read Only"
 msgstr "読み取り専用"
 
@@ -29221,7 +29261,7 @@ msgstr "赤チャンネル"
 msgid "Reddit"
 msgstr "Reddit"
 
-#: src/routes/(public)/invite/$inviteToken.tsx:65
+#: src/routes/(public)/invite/$inviteToken.tsx:69
 msgid "Redirecting to the thread..."
 msgstr "スレッドにリダイレクトしています..."
 
@@ -29551,8 +29591,8 @@ msgstr "サインイン状態を保持"
 #: ../../packages/ui/src/components/ai-elements/attachments.tsx:195
 #: ../../packages/ui/src/components/combobox.tsx:304
 #: src/features/chat/host/host-composer.tsx:1122
-#: src/features/chat/sharing/thread-share-button.tsx:306
-#: src/features/chat/sharing/thread-share-button.tsx:378
+#: src/features/chat/sharing/thread-share-button.tsx:312
+#: src/features/chat/sharing/thread-share-button.tsx:384
 #: src/features/chat/thread/composer-input.tsx:356
 #: src/features/chat/thread/composer-input.tsx:368
 #: src/features/chat/thread/composer-input.tsx:422
@@ -29783,7 +29823,7 @@ msgstr "タグ {tag} を削除"
 msgid "Remove the comment on {0}"
 msgstr "{0} のコメントを削除"
 
-#: src/features/chat/sharing/organization-share.tsx:140
+#: src/features/chat/sharing/organization-share.tsx:138
 msgid "Remove the passcode to share this chat with your organization."
 msgstr "このチャットを組織と共有するには、パスコードを削除してください。"
 
@@ -29795,7 +29835,7 @@ msgstr "Webhook を削除"
 msgid "Remove These Files"
 msgstr "これらのファイルを削除"
 
-#: src/features/chat/sharing/thread-share-button.tsx:443
+#: src/features/chat/sharing/thread-share-button.tsx:449
 msgid "Remove User"
 msgstr "ユーザーを削除"
 
@@ -31358,7 +31398,7 @@ msgstr "検索"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx:241
 #: src/features/chat/signed-out/signed-out-chat.tsx:141
-#: src/features/chat/thread-list/thread-list-dock.tsx:118
+#: src/features/chat/thread-list/thread-list-dock.tsx:132
 #: src/features/chat/thread/thread-welcome-suggestions.tsx:149
 msgid "Search"
 msgstr "検索"
@@ -31419,8 +31459,8 @@ msgid "Search files and chats..."
 msgstr "ファイルとチャットを検索..."
 
 #: src/features/chat/signed-out/signed-out-chat.tsx:144
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:82
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:94
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:85
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:97
 msgid "Search filters"
 msgstr "検索フィルター"
 
@@ -31436,7 +31476,7 @@ msgstr "宇宙探査に関する最新ニュースを検索する"
 msgid "Search GitHub repositories and code"
 msgstr "GitHub のリポジトリとコードを検索"
 
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:98
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:102
 msgid "Search in"
 msgstr "検索対象"
 
@@ -31448,19 +31488,19 @@ msgstr "言語を検索..."
 msgid "Search MCP servers"
 msgstr "MCP サーバーを検索"
 
-#: src/features/chat/thread-list/search-bar.tsx:41
+#: src/features/chat/thread-list/search-bar.tsx:22
 msgid "Search message content"
 msgstr "メッセージの内容を検索"
 
-#: src/features/chat/thread-list/search-bar.tsx:47
+#: src/features/chat/thread-list/search-bar.tsx:23
 msgid "Search message content..."
 msgstr "メッセージの内容を検索..."
 
-#: src/features/chat/thread-list/thread-list-dock.tsx:68
+#: src/features/chat/thread-list/thread-list-dock.tsx:72
 msgid "Search messages"
 msgstr "メッセージを検索"
 
-#: src/features/chat/thread-list/thread-list-dock.tsx:72
+#: src/features/chat/thread-list/thread-list-dock.tsx:84
 msgid "Search messages ({focusSearchShortcut})"
 msgstr "メッセージを検索（{focusSearchShortcut}）"
 
@@ -31559,6 +31599,22 @@ msgstr "設定を検索"
 msgid "Search settings..."
 msgstr "設定を検索..."
 
+#: src/features/chat/thread-list/thread-list-dock.tsx:75
+msgid "Search shared chats"
+msgstr "共有チャットを検索"
+
+#: src/features/chat/thread-list/thread-list-dock.tsx:82
+msgid "Search shared chats ({focusSearchShortcut})"
+msgstr "共有チャットを検索 ({focusSearchShortcut})"
+
+#: src/features/chat/thread-list/search-bar.tsx:26
+msgid "Search shared chats by title or owner"
+msgstr "タイトルまたは所有者で共有チャットを検索"
+
+#: src/features/chat/thread-list/search-bar.tsx:27
+msgid "Search shared chats..."
+msgstr "共有チャットを検索..."
+
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx:341
 msgid "Search shortcuts..."
 msgstr "ショートカットを検索..."
@@ -31588,21 +31644,21 @@ msgstr "マーケットプレイスを検索"
 msgid "Search the open thread's messages and highlight the matches. Leave it unbound to keep the browser's find ({0})"
 msgstr "開いているスレッドのメッセージを検索して、一致する箇所をハイライトします。ブラウザの検索（{0}）を使い続けるには、割り当てないままにしてください"
 
-#: src/features/chat/thread-list/search-bar.tsx:41
+#: src/features/chat/thread-list/search-bar.tsx:22
 msgid "Search thread titles and summaries"
 msgstr "スレッドのタイトルと要約を検索"
 
-#: src/features/chat/thread-list/search-bar.tsx:47
+#: src/features/chat/thread-list/search-bar.tsx:23
 msgid "Search thread titles..."
 msgstr "スレッドのタイトルを検索..."
 
 #: src/features/chat/signed-out/signed-out-chat.tsx:134
-#: src/features/chat/thread-list/thread-list-dock.tsx:68
+#: src/features/chat/thread-list/thread-list-dock.tsx:72
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx:83
 msgid "Search threads"
 msgstr "スレッドを検索"
 
-#: src/features/chat/thread-list/thread-list-dock.tsx:72
+#: src/features/chat/thread-list/thread-list-dock.tsx:84
 msgid "Search threads ({focusSearchShortcut})"
 msgstr "スレッドを検索（{focusSearchShortcut}）"
 
@@ -31874,7 +31930,7 @@ msgstr "モデルを選択 (任意)"
 msgid "Select model..."
 msgstr "モデルを選択..."
 
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:187
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:198
 msgid "Select multiple threads"
 msgstr "複数のスレッドを選択"
 
@@ -32435,9 +32491,9 @@ msgstr "支出の割合"
 msgid "Share page"
 msgstr "ページを共有"
 
-#: src/features/chat/sharing/thread-share-button.tsx:212
-#: src/features/chat/sharing/thread-share-button.tsx:261
-#: src/features/chat/sharing/thread-share-button.tsx:266
+#: src/features/chat/sharing/thread-share-button.tsx:218
+#: src/features/chat/sharing/thread-share-button.tsx:267
+#: src/features/chat/sharing/thread-share-button.tsx:272
 msgid "Share Thread"
 msgstr "スレッドを共有"
 
@@ -32445,7 +32501,7 @@ msgstr "スレッドを共有"
 msgid "Share threads, branch discussions, and give your whole team access to every model from one plan."
 msgstr "スレッドを共有し、議論をブランチし、1 つのプランでチーム全員があらゆるモデルにアクセスできます。"
 
-#: src/features/chat/sharing/organization-share.tsx:158
+#: src/features/chat/sharing/organization-share.tsx:155
 msgid "Share with {organizationName}"
 msgstr "{organizationName} と共有"
 
@@ -32453,7 +32509,7 @@ msgstr "{organizationName} と共有"
 msgid "Share with organization"
 msgstr "組織と共有"
 
-#: src/features/chat/sharing/organization-share.tsx:158
+#: src/features/chat/sharing/organization-share.tsx:155
 msgid "Share with your organization"
 msgstr "組織と共有"
 
@@ -32464,6 +32520,21 @@ msgstr "ワークフローをコミュニティと共有しましょう。他の
 #: src/features/chat/header/kb-attachment-button.tsx:223
 msgid "shared"
 msgstr "共有"
+
+#: src/features/chat/shared/shared-view-switch.tsx:50
+msgid "Shared"
+msgstr "共有"
+
+#: src/features/chat/shared/shared-thread-list.tsx:100
+#: src/features/chat/shared/shared-thread-list.tsx:108
+#: src/features/chat/shared/shared-thread-list.tsx:226
+#: src/features/chat/shared/shared-thread-list.tsx:285
+msgid "Shared chat"
+msgstr "共有チャット"
+
+#: src/features/chat/shared/shared-thread-list.tsx:342
+msgid "Shared chats"
+msgstr "共有チャット"
 
 #: src/features/chat/sharing/shared-thread-page.tsx:128
 #: src/routes/(public)/thread/$token.tsx:44
@@ -32502,6 +32573,11 @@ msgstr "{nameList}と共有中"
 msgid "Shared with me"
 msgstr "共有アイテム"
 
+#: src/features/chat/shared/shared-thread-list.tsx:110
+msgid "Shared with you"
+msgstr "あなたと共有"
+
+#: src/features/chat/shared/shared-thread-list.tsx:110
 #: src/features/chat/sharing/organization-share.tsx:110
 #: src/features/knowledge/components/collection-picker.tsx:91
 msgid "Shared with your organization"
@@ -35120,7 +35196,7 @@ msgid "Table"
 msgstr "テーブル"
 
 #: src/features/chat/tags/thread-tags-menu.tsx:98
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:137
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:145
 #: src/features/chat/thread-list/thread-node.tsx:630
 #: src/features/chat/thread-list/thread-node.tsx:636
 #: src/features/prompts/components/prompt-form-dialog.tsx:270
@@ -37210,7 +37286,7 @@ msgstr "このチャットはワーカーのものです。ワーカー自身の
 msgid "This chat cannot be compacted."
 msgstr "このチャットは圧縮できません。"
 
-#: src/features/chat/sharing/organization-share.tsx:98
+#: src/features/chat/sharing/organization-share.tsx:96
 msgid "This chat cannot be shared with your organization."
 msgstr "このチャットは組織と共有できません。"
 
@@ -37234,7 +37310,7 @@ msgstr "このチャットが見つかりませんでした。"
 msgid "This chat has been idle, so the model's cache has expired. Condense the older messages to make the next reply cheaper. Your chat is unchanged."
 msgstr "このチャットはしばらく操作されていないため、モデルのキャッシュが期限切れです。古いメッセージを圧縮すると次の返信が安くなります。チャットは変更されません。"
 
-#: src/features/chat/sharing/organization-share.tsx:95
+#: src/features/chat/sharing/organization-share.tsx:93
 msgid "This chat is busy right now. Try again in a moment."
 msgstr "このチャットは現在処理中です。しばらくしてからもう一度お試しください。"
 
@@ -37250,7 +37326,11 @@ msgstr "このチャットはロックされています。詳細を表示する
 msgid "This chat is locked. Unlock it to send."
 msgstr "このチャットはロックされています。送信するにはロックを解除してください。"
 
-#: src/features/chat/sharing/organization-share.tsx:141
+#: src/features/chat/shared/shared-thread-list.tsx:322
+msgid "This chat is no longer shared with you."
+msgstr "このチャットはあなたとの共有が終了しました。"
+
+#: src/features/chat/sharing/organization-share.tsx:139
 msgid "This chat is not filed under an organization."
 msgstr "このチャットはどの組織にも属していません。"
 
@@ -37258,7 +37338,7 @@ msgstr "このチャットはどの組織にも属していません。"
 msgid "This chat is too long to compact."
 msgstr "このチャットは長すぎて圧縮できません。"
 
-#: src/features/chat/sharing/organization-share.tsx:96
+#: src/features/chat/sharing/organization-share.tsx:94
 msgid "This chat was not found."
 msgstr "このチャットが見つかりません。"
 
@@ -37981,7 +38061,7 @@ msgstr "スレッドを削除しました。"
 msgid "Thread details"
 msgstr "スレッドの詳細"
 
-#: src/routes/(public)/invite/$inviteToken.tsx:45
+#: src/routes/(public)/invite/$inviteToken.tsx:49
 msgid "Thread Invite"
 msgstr "スレッドへの招待"
 
@@ -37994,11 +38074,11 @@ msgstr "スレッドを永続化しました"
 msgid "Thread list"
 msgstr "スレッドリスト"
 
-#: src/features/chat/sharing/thread-share-button.tsx:180
+#: src/features/chat/sharing/thread-share-button.tsx:186
 msgid "Thread made private"
 msgstr "スレッドを非公開にしました"
 
-#: src/features/chat/sharing/thread-share-button.tsx:180
+#: src/features/chat/sharing/thread-share-button.tsx:186
 msgid "Thread made public"
 msgstr "スレッドを公開しました"
 
@@ -38076,7 +38156,7 @@ msgstr "スレッドは {0} 後に自動削除されます"
 #: src/features/admin/components/admin-shard-footprint-row.tsx:143
 #: src/features/admin/components/admin-shard-footprint-row.tsx:166
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx:35
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:107
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:111
 msgid "Threads"
 msgstr "スレッド"
 
@@ -38356,7 +38436,7 @@ msgstr "JSON として確認するには長すぎます"
 msgid "Too many attempts. Wait a few seconds, then try again."
 msgstr "試行回数が多すぎます。数秒待ってから、もう一度お試しください。"
 
-#: src/features/chat/sharing/organization-share.tsx:99
+#: src/features/chat/sharing/organization-share.tsx:97
 msgid "Too many changes. Try again in a moment."
 msgstr "変更が多すぎます。しばらくしてからもう一度お試しください。"
 
@@ -38790,6 +38870,7 @@ msgstr "検索キーワードを変えてみてください。"
 #: src/features/chat/browser-live-view/browser-live-view.tsx:1108
 #: src/features/chat/browser-live-view/browser-live-view.tsx:1275
 #: src/features/chat/guest-links/guest-page.tsx:269
+#: src/features/chat/shared/shared-thread-list.tsx:259
 #: src/features/connection/components/offline-screen.tsx:64
 #: src/features/develop/components/files-tab.tsx:403
 #: src/features/develop/components/thread-pull-requests.tsx:357
@@ -39954,7 +40035,7 @@ msgstr "{0} を使用しました"
 msgid "Used for buttons, highlights and focus rings. Every option keeps text readable in light and dark mode."
 msgstr "ボタン、ハイライト、フォーカスリングに使用されます。どのオプションもライトモードとダークモードでテキストの読みやすさを保ちます。"
 
-#: src/features/chat/sharing/thread-share-button.tsx:299
+#: src/features/chat/sharing/thread-share-button.tsx:305
 msgid "user"
 msgstr "ユーザー"
 
@@ -39972,7 +40053,7 @@ msgstr "ユーザー"
 msgid "User"
 msgstr "ユーザー"
 
-#: src/features/chat/sharing/thread-share-button.tsx:163
+#: src/features/chat/sharing/thread-share-button.tsx:169
 msgid "User access removed"
 msgstr "ユーザーのアクセスを削除しました"
 
@@ -41831,7 +41912,7 @@ msgstr "現在ユーザーになりすましています"
 msgid "You are no longer a member of this chat's organization, so its agent cannot run."
 msgstr "このチャットの組織のメンバーではなくなったため、そのエージェントは実行できません。"
 
-#: src/features/chat/sharing/organization-share.tsx:97
+#: src/features/chat/sharing/organization-share.tsx:95
 msgid "You are not a member of this chat's organization."
 msgstr "あなたはこのチャットの組織のメンバーではありません。"
 
@@ -42046,7 +42127,7 @@ msgstr "オフラインです。接続を確認してください。"
 msgid "You're using a guest account."
 msgstr "ゲストアカウントを使用しています。"
 
-#: src/routes/(public)/invite/$inviteToken.tsx:52
+#: src/routes/(public)/invite/$inviteToken.tsx:56
 msgid "You've been invited to join a thread. Click the button below to accept."
 msgstr "スレッドへの参加に招待されました。下のボタンをクリックして承諾してください。"
 
@@ -42071,7 +42152,7 @@ msgstr "メッセージの上限に達しました。続行するにはサイン
 msgid "You've reached the rate limit. Please try again in {minutes, plural, one {# minute} other {# minutes}}."
 msgstr "レート制限に達しました。{minutes, plural, other {# 分}}後にもう一度お試しください。"
 
-#: src/routes/(public)/invite/$inviteToken.tsx:53
+#: src/routes/(public)/invite/$inviteToken.tsx:57
 msgid "You've successfully joined the thread. Redirecting..."
 msgstr "スレッドに参加しました。リダイレクトしています..."
 

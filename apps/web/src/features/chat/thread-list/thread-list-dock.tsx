@@ -13,6 +13,7 @@ import { memo, useRef, useState, useSyncExternalStore } from "react";
 import { useShallow } from "zustand/react/shallow";
 
 import CreateGroupChatButton from "@/features/chat/group/create-group-chat-button";
+import { useSharedView } from "@/features/chat/shared/use-shared-threads";
 import { shortcutToKeys } from "@/features/keyboard/lib/shortcut-sheet";
 import { useKeyboardShortcuts } from "@/features/layout/hooks/use-ui-state";
 
@@ -50,6 +51,8 @@ const ThreadListDock: FC<ThreadListDockProperties> = memo(({ isSearchLoading = f
     // An unbound shortcut is "": the tooltip then names the action alone.
     const newThreadShortcut = shortcutToKeys(keyboardShortcuts.newChat, isMac).join(isMac ? "" : "+");
     const [isGroupChatOpen, setIsGroupChatOpen] = useState(false);
+    // The section bar filters the Mine list; the Shared view has no sections.
+    const { isShared: isSharedView } = useSharedView();
 
     const { openAddProjectDialog, searchQuery, searchType, setSearchQuery, showSearch, toggleShowSearch } = useThreadListUIStore(
         useShallow((state) => {
@@ -64,12 +67,22 @@ const ThreadListDock: FC<ThreadListDockProperties> = memo(({ isSearchLoading = f
         }),
     );
 
-    const isMessageSearch = searchType === "messages";
-    const closedSearchLabel = isMessageSearch ? t`Search messages` : t`Search threads`;
+    // The Shared view searches its own rows (titles and owners), whatever search type the Mine list was left on.
+    const isMessageSearch = searchType === "messages" && !isSharedView;
+    let closedSearchLabel = isMessageSearch ? t`Search messages` : t`Search threads`;
+
+    if (isSharedView) {
+        closedSearchLabel = t`Search shared chats`;
+    }
+
     let closedSearchTooltip = closedSearchLabel;
 
     if (focusSearchShortcut) {
-        closedSearchTooltip = isMessageSearch ? t`Search messages (${focusSearchShortcut})` : t`Search threads (${focusSearchShortcut})`;
+        if (isSharedView) {
+            closedSearchTooltip = t`Search shared chats (${focusSearchShortcut})`;
+        } else {
+            closedSearchTooltip = isMessageSearch ? t`Search messages (${focusSearchShortcut})` : t`Search threads (${focusSearchShortcut})`;
+        }
     }
 
     const handleNewThread = () => {
@@ -78,12 +91,13 @@ const ThreadListDock: FC<ThreadListDockProperties> = memo(({ isSearchLoading = f
 
     return (
         <div className="flex w-full flex-col gap-2">
-            <SectionBar />
+            {!isSharedView && <SectionBar />}
             <TooltipProvider>
                 <div className="surface-raised flex items-center gap-0.5 rounded-[14px] p-1" ref={searchRowRef}>
                     {showSearch ? (
                         <SearchBar
                             isSearchLoading={isSearchLoading}
+                            isShared={isSharedView}
                             onClose={() => {
                                 // A closed search filters nothing: the query goes too, or the section bar stays hidden behind it.
                                 setSearchQuery("");

@@ -3,7 +3,7 @@
 /** The sidebar search: one server query per typing pause, and the last answer stays on screen until the next one arrives. */
 import { QueryClient, QueryClientProvider, skipToken } from "@tanstack/react-query";
 // eslint-disable-next-line testing-library/no-manual-cleanup -- vitest runs without globals, so nothing else cleans up between tests
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useThreadListUIStore } from "./stores/thread-list-ui-store";
@@ -13,6 +13,13 @@ const listRenders = vi.hoisted(() => [] as { searchQuery: string; threadSearchRe
 
 /** The thread searches the server was asked, each with the answer the test hands back. */
 const searches = vi.hoisted(() => [] as { query: string; respond: (titles: string[]) => void }[]);
+
+const composerAttach = vi.hoisted(() => vi.fn());
+
+/** Which side of the sidebar is on: the Shared view filters its own rows and asks the server for nothing. */
+const sharedView = vi.hoisted(() => {
+    return { isShared: false };
+});
 
 vi.mock("@lingui/react/macro", () => {
     return {
@@ -103,6 +110,19 @@ vi.mock("@/lib/lunora/crpc", () => {
     };
 });
 
+vi.mock("@/features/chat/shared/use-shared-threads", () => {
+    return { useSharedView: () => sharedView };
+});
+
+vi.mock("@/features/chat/shared/shared-thread-list", () => {
+    return { default: () => <ul aria-label="Shared stand-in" /> };
+});
+
+// The drop zone hands dropped files to the new-chat composer: the test only needs to see that it does.
+vi.mock("@/features/chat/core/utils/composer-submit", () => {
+    return { discardComposerAttachNotFor: () => 0, requestComposerAttach: composerAttach, withdrawComposerAttach: vi.fn() };
+});
+
 vi.mock("./hooks/use-thread-list-cache", () => {
     return { useThreadListPlaceholder: () => undefined };
 });
@@ -147,6 +167,7 @@ beforeEach(() => {
     vi.useFakeTimers();
     listRenders.length = 0;
     searches.length = 0;
+    sharedView.isShared = false;
     useThreadListUIStore.getState().reset();
 });
 
@@ -184,6 +205,36 @@ describe("the sidebar search", () => {
         await settle();
 
         expect(searches.map((search) => search.query)).toStrictEqual(["hello"]);
+    });
+
+    it("asks the server for nothing while the Shared view is on, for a thread search or a message search", async () => {
+        sharedView.isShared = true;
+        renderList();
+
+        typeQuickly("hello");
+        await settle();
+        act(() => {
+            useThreadListUIStore.getState().setSearchType("messages");
+        });
+        await settle();
+
+        expect(searches).toStrictEqual([]);
+    });
+
+    it("keeps the Shared view inside the file drop zone, so a drop over it starts a new chat with the files", async () => {
+        sharedView.isShared = true;
+        renderList();
+        await settle();
+
+        const file = new File(["a"], "report.txt", { type: "text/plain" });
+        const stand = screen.getByRole("list", { name: "Shared stand-in" });
+
+        expect(within(screen.getByTestId("thread-list-drop-zone")).getByRole("list", { name: "Shared stand-in" })).toBe(stand);
+
+        fireEvent.drop(stand, { dataTransfer: { files: [file], items: [{ getAsFile: () => file, kind: "file", type: file.type }], types: ["Files"] } });
+        await settle();
+
+        expect(composerAttach.mock.calls.map(([request]) => request.files)).toStrictEqual([[file]]);
     });
 
     it("never gives the list a search without an answer to show: every thread until the first, then the last answer until the next", async () => {
