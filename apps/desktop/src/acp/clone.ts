@@ -114,10 +114,11 @@ export const cloneRepo = async (
     env: NodeJS.ProcessEnv = process.env,
     now: () => number = Date.now,
 ): Promise<void> => {
-    const timeoutMs = Math.min(CLONE_TIMEOUT_MS, request.expiresAt - now() - SIGN_MARGIN_MS);
+    const timeLeft = (): number => Math.min(CLONE_TIMEOUT_MS, request.expiresAt - now() - SIGN_MARGIN_MS);
+    const tooLate = new Error("the request was too close to its end to clone in time");
 
-    if (timeoutMs <= 0) {
-        throw new Error("the request was too close to its end to clone in time");
+    if (timeLeft() <= 0) {
+        throw tooLate;
     }
 
     const root = await sharedFolderRoot(request.folderPath);
@@ -137,12 +138,12 @@ export const cloneRepo = async (
 
     const made = await lstat(destination);
 
-    // Setup took time of its own: git gets what the call has left now.
-    const left = Math.min(CLONE_TIMEOUT_MS, request.expiresAt - now() - SIGN_MARGIN_MS);
-
     try {
+        // Setup took time of its own: git gets what the call has left now.
+        const left = timeLeft();
+
         if (left <= 0) {
-            throw new Error("the request was too close to its end to clone in time");
+            throw tooLate;
         }
 
         await run(gitArguments(request.url, destination), gitEnvironment(env), left);
