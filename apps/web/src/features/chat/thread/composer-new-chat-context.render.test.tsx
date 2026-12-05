@@ -45,6 +45,7 @@ const state = vi.hoisted(() => {
         navigate: vi.fn(),
         project: { _id: "p1", userId: "me" } as { _id: string; userId?: string } | null,
         repos: [] as object[],
+        queryKeys: [] as string[],
         lastQuery: undefined as { enabled?: boolean; queryKey?: unknown[]; refetchInterval?: unknown } | undefined,
         reposFail: false,
         reposAccessLost: false,
@@ -61,6 +62,7 @@ vi.mock("@tanstack/react-query", () => {
             return { isPending: false, mutateAsync: state.start };
         },
         useQuery: (options: unknown) => {
+            state.queryKeys.push(JSON.stringify((options as { queryKey?: unknown[] }).queryKey?.at(-1)));
             state.lastQuery = options as { enabled?: boolean; queryKey?: unknown[]; refetchInterval?: unknown };
 
             return { data: state.devices, isError: state.devicesError, isFetching: state.fetching };
@@ -160,7 +162,7 @@ vi.mock("@/features/tasks/components/draft-task-dialog", () => {
         }: {
             finalFocus?: { current: HTMLElement | null };
             notice?: string;
-            prefill: { instructions: string; projectId?: string; repoUrl?: string };
+            prefill: { branch?: string; instructions: string; projectId?: string; repoUrl?: string };
         }) => {
             state.finalFocus = finalFocus;
             state.focusBy.set(prefill.instructions, finalFocus);
@@ -170,6 +172,7 @@ vi.mock("@/features/tasks/components/draft-task-dialog", () => {
                     <p>{`instructions:${prefill.instructions}`}</p>
                     <p>{`project:${prefill.projectId}`}</p>
                     <p>{`repo:${prefill.repoUrl}`}</p>
+                    <p>{`branch:${prefill.branch}`}</p>
                     <p>{`notice:${notice}`}</p>
                 </div>
             );
@@ -225,6 +228,7 @@ beforeEach(() => {
     }
 
     state.lastQuery = undefined;
+    state.queryKeys = [];
     state.toastError.mockReset();
     state.start.mockReset();
     useModelStore.setState({ pendingSettings: { projectId: "p1" } as never });
@@ -404,6 +408,7 @@ describe("new chat context row", () => {
 
         expect(dialog.textContent).toContain("project:undefined");
         expect(dialog.textContent).toContain("repo:undefined");
+        expect(dialog.textContent).toContain("branch:undefined");
     });
 
     it("opens the task without the project, and says so, when its repositories cannot be read", async () => {
@@ -442,6 +447,7 @@ describe("new chat context row", () => {
 
         expect(dialog.textContent).toContain("project:undefined");
         expect(dialog.textContent).toContain("repo:undefined");
+        expect(dialog.textContent).toContain("branch:undefined");
         expect(dialog.textContent).toContain("notice:Tasks cannot be filed in that project");
     });
 
@@ -456,11 +462,14 @@ describe("new chat context row", () => {
         expect(dialog.textContent).toContain("project:p1");
     });
 
-    it("holds the host start and the task chip back until the new-chat default is known", () => {
+    it("holds the host start and the task chip back until the new-chat default is known", async () => {
         state.settings = undefined;
         useModelStore.setState({ pendingSettings: { projectId: "p1" } as never });
         render(<ComposerContext busy={false} textMode />);
 
+        const trigger = await screen.findByRole("button", { name: "Where it runs: Cloud" });
+
+        expect((trigger as HTMLButtonElement).disabled).toBe(true);
         expect((screen.getByRole("button", { name: "Add to task" }) as HTMLButtonElement).disabled).toBe(true);
     });
 
@@ -472,15 +481,6 @@ describe("new chat context row", () => {
         const trigger = await screen.findByRole("button", { name: "Where it runs: Cloud" });
 
         expect((trigger as HTMLButtonElement).disabled).toBe(false);
-    });
-
-    it("disables the computer menu while the settings load", async () => {
-        state.settings = undefined;
-        render(<ComposerContext busy={false} textMode />);
-
-        const trigger = await screen.findByRole("button", { name: "Where it runs: Cloud" });
-
-        expect((trigger as HTMLButtonElement).disabled).toBe(true);
     });
 
     it("keeps Add to task unavailable until the signed-in user is known", () => {
@@ -1093,5 +1093,20 @@ describe("new chat context row", () => {
         // Neither A's button nor A's input is mounted: nothing, rather than a guess at B's.
         view.rerender(panes(false, true));
         expect(state.focusBy.get("from A")?.current).toBeNull();
+    });
+
+    it("reads the device list under a key of its own for each mounted composer", () => {
+        render(
+            <>
+                <ComposerContext busy={false} textMode />
+                <ComposerContext busy={false} textMode />
+            </>,
+        );
+
+        const composers = new Set(
+            state.queryKeys.map((key) => (JSON.parse(key) as { composer?: string }).composer).filter((composer) => composer !== undefined),
+        );
+
+        expect(composers.size).toBe(2);
     });
 });

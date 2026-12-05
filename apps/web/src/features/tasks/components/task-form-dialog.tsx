@@ -261,7 +261,7 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
                                         .filter(Boolean)
                                         .join(" ") || undefined
                                 }
-                                aria-invalid={!!instructionsError}
+                                aria-invalid={!!instructionsError || exceedsInstructionsLimit(values.instructions)}
                                 className="min-h-28"
                                 id={ids.instructions}
                                 onChange={(event) => set("instructions", event.target.value)}

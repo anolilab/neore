@@ -2,7 +2,7 @@
  * The task form opened from a chat draft: an over-limit draft is described to a screen reader through the field, and the reason the
  * prefill left the project out shows beside the project field while that prefill is in use.
  */
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { INSTRUCTIONS_MAX } from "../lib/task-board";
@@ -148,5 +148,16 @@ describe("task form from a draft", () => {
 
         expect(note.getAttribute("role")).toBe("status");
         expect((repo.getAttribute("aria-describedby") ?? "").split(" ")).toContain(note.id);
+    });
+
+    it("marks the instructions invalid as soon as text over the limit is entered, before any submit", async () => {
+        mount({ instructions: "fits", title: "t" });
+
+        const field = await screen.findByLabelText("Instructions");
+
+        expect(field.getAttribute("aria-invalid")).toBe("false");
+        fireEvent.change(field, { target: { value: "a".repeat(INSTRUCTIONS_MAX + 1) } });
+        expect(field.getAttribute("aria-invalid")).toBe("true");
+        expect(screen.getByText(LIMIT_NOTE)).toBeTruthy();
     });
 });

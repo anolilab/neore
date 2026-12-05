@@ -15,7 +15,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { ChevronDownIcon, CloudIcon, MonitorIcon } from "lucide-react";
 import type { FC } from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import { create } from "zustand";
 
@@ -130,6 +130,8 @@ const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> 
     // Counts the openings: each one reads the list under a key of its own, so a read an earlier opening started can never be taken for
     // this one's, and the menu offers only what THIS opening asked for.
     const [opening, setOpening] = useState(0);
+    // This mounted composer: two panes opening for the first time are both "opening 1", and must not share one read.
+    const composer = useId();
     // The menu is open for the account epoch it was opened in: an account switch closes it, and its devices are read again.
     const accountEpoch = useDraftTaskStore((state) => state.epoch);
     const [openEpoch, setOpenEpoch] = useState<number | undefined>(undefined);
@@ -146,7 +148,7 @@ const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> 
         ...listDevices,
         enabled: open,
         gcTime: 0,
-        queryKey: [...listDevices.queryKey, { accountEpoch, opening }],
+        queryKey: [...listDevices.queryKey, { accountEpoch, composer, opening }],
         refetchInterval: open ? CLOCK_REFRESH_MS : false,
         staleTime: 0,
     });
