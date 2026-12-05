@@ -25,9 +25,9 @@ import { useFocusFollowsPaneSwitch } from "./pane-switch-focus";
 import PaneTabStrip from "./pane-tab-strip";
 import type { SplitAction, SplitPane } from "./split-layout";
 import { activeThreadIds, findTab, focusedThreadIdOf, MIN_PANE_PX } from "./split-layout";
-import { readSavedLayoutOrEmpty, tabRoute, useSplitLayoutStore } from "./split-layout-store";
+import { readSavedLayoutOrEmpty, useSplitLayoutStore } from "./split-layout-store";
 import { ActiveTabSync, LockedTabSync, TabInfoSync, TabThreadReaders } from "./tab-info";
-import { focusSurvivingPane, isFocusInStrip, useFocusAfterTabClose } from "./tab-strip-focus";
+import { focusSurvivingPane, isFocusInStrip, useFocusAfterTabClose, useRegisterTabRoute } from "./tab-strip-focus";
 
 /** The space between two panes: the resize handle itself, so there is no line between them. */
 const GAP_PX = 8;
@@ -351,15 +351,14 @@ const ChatSplitView: FC<ChatSplitViewProps> = ({ headerSlot = null, initialMessa
     const { cancel: cancelFocusAfterClose, remember: rememberFocusAfterClose, rememberTab: rememberTabFocus } = useFocusAfterTabClose(layout);
 
     // The toast that offers a closed tab back moves the address the way a tab pick does.
-    useEffect(() => {
-        tabRoute.navigate = (threadId) => {
+    const routeToChat = useCallback(
+        (threadId: string) => {
             void navigate({ params: { threadId }, search: {}, to: "/chat/$threadId" });
-        };
+        },
+        [navigate],
+    );
 
-        return () => {
-            tabRoute.navigate = undefined;
-        };
-    }, [navigate]);
+    useRegisterTabRoute(routeToChat);
 
     // The navigation last asked for and not yet settled. A second action before the first commits compares against it, not against the
     // route that has not moved yet, so going from A to B and straight back to A ends on A.

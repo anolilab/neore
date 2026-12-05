@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from "react";
 
 import type { SplitLayout } from "./split-layout";
+import { tabRoute } from "./split-layout-store";
 
 /**
  * Where focus goes after a tab is closed: the tab that took its place (the next, or the previous when it was the last). It lives with
@@ -50,4 +51,14 @@ export const useFocusAfterTabClose = (
     }, []);
 
     return { cancel, remember, rememberTab };
+};
+
+/**
+ * Lets the closed-tab toast move the address to a chat (`tabRoute`). Not undone on unmount: the router outlives the view, and a toast
+ * that is still up after the person left the split view must still land on the chat it brings back.
+ */
+export const useRegisterTabRoute = (navigate: (threadId: string) => void): void => {
+    useEffect(() => {
+        tabRoute.navigate = navigate;
+    }, [navigate]);
 };

@@ -65,6 +65,21 @@ const withoutTab = (pane: SplitPane, tab: number): SplitPane => {
     return { active: Math.min(pane.active, tabs.length - 1), tabs };
 };
 
+/** A ResizeObserver that keeps its callbacks, so a test can say the strip was resized. */
+class CapturingObserver {
+    static readonly callbacks: (() => void)[] = [];
+
+    disconnect = vi.fn();
+
+    observe = vi.fn();
+
+    unobserve = vi.fn();
+
+    constructor(callback: () => void) {
+        CapturingObserver.callbacks.push(callback);
+    }
+}
+
 describe(PaneTabStrip, () => {
     beforeEach(() => {
         vi.stubGlobal("ResizeObserver", ResizeObserverStub);
@@ -268,6 +283,32 @@ describe(PaneTabStrip, () => {
         });
     });
 
+    it("keeps the keyboard-focused tab in view on resize, not the selected one", () => {
+        vi.stubGlobal("ResizeObserver", CapturingObserver);
+        render(<Strip handlers={handlers()} />);
+
+        const strip = screen.getByRole("tablist").parentElement as HTMLElement;
+        const focusedTab = screen.getByRole("tab", { name: "Plan the launch" });
+        const selected = screen.getByRole("tab", { selected: true }).parentElement as HTMLElement;
+        let scrollLeft = 0;
+
+        Object.defineProperty(strip, "scrollLeft", {
+            configurable: true,
+            get: () => scrollLeft,
+            set: (value: number) => {
+                scrollLeft = value;
+            },
+        });
+        strip.getBoundingClientRect = () => ({ left: 100, right: 200 }) as DOMRect;
+        selected.getBoundingClientRect = () => ({ left: 400, right: 520 }) as DOMRect;
+        (focusedTab.parentElement as HTMLElement).getBoundingClientRect = () => ({ left: 20, right: 140 }) as DOMRect;
+        focusedTab.focus();
+        CapturingObserver.callbacks.at(-1)?.();
+
+        // The focused tab sticks out on the left by 80: that is what is scrolled to, not the selected one on the right.
+        expect(scrollLeft).toBe(-80);
+    });
+
     it("focuses the surviving pane's active tab after a pane's last tab is closed from the strip, its focus button otherwise", () => {
         render(
             <>
@@ -292,21 +333,6 @@ describe(PaneTabStrip, () => {
     });
 
     it("brings the selected tab back into view when the strip is resized", () => {
-        const observers: (() => void)[] = [];
-
-        // A constructor that keeps the callback, so the test can say the strip was resized.
-        class CapturingObserver {
-            disconnect = vi.fn();
-
-            observe = vi.fn();
-
-            unobserve = vi.fn();
-
-            constructor(callback: () => void) {
-                observers.push(callback);
-            }
-        }
-
         vi.stubGlobal("ResizeObserver", CapturingObserver);
         render(<Strip handlers={handlers()} />);
 
@@ -323,7 +349,7 @@ describe(PaneTabStrip, () => {
         });
         strip.getBoundingClientRect = () => ({ left: 0, right: 100 }) as DOMRect;
         selected.getBoundingClientRect = () => ({ left: 130, right: 250 }) as DOMRect;
-        observers.at(-1)?.();
+        CapturingObserver.callbacks.at(-1)?.();
 
         expect(scrollLeft).toBe(150);
     });

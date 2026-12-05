@@ -188,7 +188,12 @@ const PaneTabStrip: FC<PaneTabStripProps> = ({
             return undefined;
         }
 
-        const observer = new ResizeObserver(() => revealTab(strip, strip.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.parentElement));
+        const observer = new ResizeObserver(() => {
+            // Keyboard focus on another tab keeps that tab in view; otherwise the selected one stays in view.
+            const focused = strip.contains(document.activeElement) ? document.activeElement?.closest<HTMLElement>('[role="tab"]') : null;
+
+            revealTab(strip, (focused ?? strip.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]'))?.parentElement);
+        });
 
         observer.observe(strip);
 

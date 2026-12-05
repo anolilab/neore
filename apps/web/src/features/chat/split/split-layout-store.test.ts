@@ -1,3 +1,6 @@
+// @vitest-environment jsdom
+
+import { renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
@@ -16,8 +19,10 @@ import {
     tabRoute,
     useSplitLayoutStore,
 } from "./split-layout-store";
+import { useRegisterTabRoute } from "./tab-strip-focus";
 
 const toastInfo = vi.hoisted(() => vi.fn());
+const toastDismiss = vi.hoisted(() => vi.fn());
 
 vi.mock("@lingui/core/macro", () => {
     return { msg: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values) };
@@ -28,7 +33,7 @@ vi.mock("@lingui/core", () => {
 });
 
 vi.mock("sonner", () => {
-    return { toast: { info: toastInfo } };
+    return { toast: { dismiss: toastDismiss, info: toastInfo } };
 });
 
 const layoutOf = (panes: string[]) => {
@@ -295,6 +300,39 @@ describe("a busy tab dropped at the cap", () => {
         options.action.onClick();
 
         expect(useSplitLayoutStore.getState().layout.panes[0]?.tabs).toContain("t0");
+        expect(navigate).toHaveBeenCalledWith("t0");
+        tabRoute.navigate = undefined;
+    });
+
+    it("takes the toast down on an account clear, and its Reopen does nothing for the next account", () => {
+        fill();
+        useSplitLayoutStore.setState({ busyThreads: Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`t${i}`, `Chat ${i}`])), isBusyKnown: true });
+
+        useSplitLayoutStore.getState().dispatch({ threadId: "new", type: "show" });
+
+        const options = toastInfo.mock.calls[0]?.[1] as { action: { onClick: () => void }; id: string };
+
+        expect(options.id).toBe("tab-evicted-t0");
+
+        clearDraftsForSessionSwitch("after", "user-1");
+        expect(toastDismiss).toHaveBeenCalledWith("tab-evicted-t0");
+
+        useSplitLayoutStore.setState({ layout: { focus: 0, panes: [{ active: 0, tabs: ["next-account"] }], sizes: {} } });
+        options.action.onClick();
+
+        expect(useSplitLayoutStore.getState().layout.panes[0]?.tabs).toEqual(["next-account"]);
+    });
+
+    it("keeps Reopen landing on the chat after the split view that registered the route has gone", () => {
+        fill();
+        useSplitLayoutStore.setState({ busyThreads: Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`t${i}`, `Chat ${i}`])), isBusyKnown: true });
+        const navigate = vi.fn();
+        const { unmount } = renderHook(() => useRegisterTabRoute(navigate));
+
+        unmount();
+        useSplitLayoutStore.getState().dispatch({ threadId: "new", type: "show" });
+        (toastInfo.mock.calls[0]?.[1] as { action: { onClick: () => void } }).action.onClick();
+
         expect(navigate).toHaveBeenCalledWith("t0");
         tabRoute.navigate = undefined;
     });

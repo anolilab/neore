@@ -48,8 +48,17 @@ type SplitLayoutState = {
 /** Chats a full tab strip had to close while they were busy: their parked state stays until the chat is opened or forgotten. */
 export const evictedBusyThreads = new Set<string>();
 
-/** Set by the mounted view: moves the address to a chat. The toast that offers a closed tab back uses it, as a tab pick does. */
+/**
+ * Set by a view that has mounted: moves the address to a chat. The toast that offers a closed tab back uses it, as a tab pick does. It
+ * outlives the view (the router it navigates with does), so Reopen lands on the chat after the person has left the split view too.
+ */
 export const tabRoute: { navigate?: (threadId: string) => void } = {};
+
+/** Counts the account clears: a toast from before one must not act on the account that follows. */
+const account = { epoch: 0 };
+
+/** The eviction toasts on screen, so an account clear can take them down. */
+const evictionToasts = new Set<string>();
 
 /**
  * Whether the saved layout has been read in this page. Until it has, the store holds an empty layout, and a write would replace the
@@ -97,6 +106,13 @@ export const useSplitLayoutStore = create<SplitLayoutState>()(
                 busyThreads: {},
                 isBusyKnown: false,
                 clearAccountData: () => {
+                    account.epoch += 1;
+
+                    for (const toastId of evictionToasts) {
+                        toast.dismiss(toastId);
+                    }
+
+                    evictionToasts.clear();
                     set({ busyThreads: {}, isBusyKnown: false, tabInfo: {}, tabThreads: {}, titles: {} });
                 },
                 clearTitle: (threadId) => {
@@ -134,14 +150,24 @@ export const useSplitLayoutStore = create<SplitLayoutState>()(
                             if (title !== undefined) {
                                 evictedBusyThreads.add(id);
                                 // The chat may be one the sidebar does not list (shared, or past its first page): the toast brings it back itself.
+                                const { epoch } = account;
+                                const toastId = `tab-evicted-${id}`;
+
+                                evictionToasts.add(toastId);
                                 toast.info(i18n._(msg`Closed the tab "${title}" to make room.`), {
                                     action: {
                                         label: i18n._(msg`Reopen`),
                                         onClick: () => {
+                                            // A toast from before an account switch or sign-out must not change the next account's layout.
+                                            if (epoch !== account.epoch) {
+                                                return;
+                                            }
+
                                             get().dispatch({ threadId: id, type: "show" });
                                             tabRoute.navigate?.(id);
                                         },
                                     },
+                                    id: toastId,
                                 });
                             }
                         }
