@@ -25,7 +25,7 @@ afterEach(async () => {
 });
 
 const request = (overrides: Partial<{ directory: string; url: string }> = {}) => {
-    return { directory: "neore", expiresAt: Date.now() + 5 * 60_000, folderPath: shared, stagingRoot: path.join(staging, "clones"), url: "https://github.com/anolilab/neore.git", ...overrides };
+    return { approvedFolders: [], directory: "neore", expiresAt: Date.now() + 5 * 60_000, folderPath: shared, stagingRoot: path.join(staging, "clones"), url: "https://github.com/anolilab/neore.git", ...overrides };
 };
 
 describe(cloneRepo, () => {
@@ -117,9 +117,24 @@ describe(cloneRepo, () => {
             ran = true;
         };
 
-        await expect(cloneRepo({ ...request(), stagingRoot: path.join(shared, "app-data", "clones") }, run, {})).rejects.toThrow("inside the shared folder");
+        await expect(cloneRepo({ ...request(), stagingRoot: path.join(shared, "app-data", "clones") }, run, {})).rejects.toThrow("inside a shared folder");
         expect(ran).toBe(false);
         expect(await readdir(shared)).toEqual(["app-data"]);
+    });
+
+    it("refuses when the app's data folder is inside another folder the person shared", async () => {
+        const other = await mkdtemp(path.join(tmpdir(), "neore-other-share-"));
+        let ran = false;
+        const run: RunGit = async () => {
+            ran = true;
+        };
+
+        try {
+            await expect(cloneRepo({ ...request(), approvedFolders: [other], stagingRoot: path.join(other, "app-data") }, run, {})).rejects.toThrow("inside a shared folder");
+            expect(ran).toBe(false);
+        } finally {
+            await rm(other, { force: true, recursive: true });
+        }
     });
 
     it("removes staging folders a clone left behind when the app ended, and keeps a recent one", async () => {

@@ -23,6 +23,8 @@ export const CLONE_TIMEOUT_MS = 4 * 60_000;
 export const SIGN_MARGIN_MS = 15_000;
 
 export interface CloneRequest {
+    /** Every folder the person has shared with any agent: the staging folder is outside all of them, not only the one cloned into. */
+    approvedFolders: ReadonlyArray<string>;
     /** The new folder's name, already checked by the core. */
     directory: string;
     /** When the signed call expires, in epoch milliseconds: the clone ends before it, or it is not started. */
@@ -153,7 +155,7 @@ const quietly = async (step: () => Promise<void>): Promise<void> => {
 const OTHER_VOLUME = "the app's data folder is on another volume than the shared folder, so the clone cannot be moved in";
 const FOLDER_CHANGED = "the shared folder changed while the clone ran";
 const STAGING_FAILED = "the clone's staging folder could not be made on this computer";
-const STAGING_SHARED = "the app's data folder is inside the shared folder, so the clone cannot be made safely";
+const STAGING_SHARED = "the app's data folder is inside a shared folder, so the clone cannot be made safely";
 /** The reasons a move may be refused with as they are; any other failure of it is signed as a fixed phrase, never its own text. */
 const MOVE_REFUSALS: ReadonlySet<string> = new Set([FOLDER_CHANGED, OTHER_VOLUME]);
 
@@ -175,6 +177,13 @@ const publish = async (from: string, to: string): Promise<void> => {
     }
 };
 
+/** Whether `child` is `folder` itself or somewhere under it. */
+const isInside = (folder: string, child: string): boolean => {
+    const relative = path.relative(folder, child);
+
+    return relative === "" || !(relative.startsWith("..") || path.isAbsolute(relative));
+};
+
 /** Makes the folder the clone is made in, under the app's own data and outside the shared folder; a fixed phrase when it cannot be. */
 const prepareStaging = async (request: CloneRequest, root: string, now: number): Promise<string> => {
     try {
@@ -183,10 +192,20 @@ const prepareStaging = async (request: CloneRequest, root: string, now: number):
         throw new Error(STAGING_FAILED);
     }
 
-    // The app's data folder shared with an agent would put the staging folder where that agent can change it.
-    const relative = path.relative(root, await realpath(request.stagingRoot));
+    // The app's data folder shared with any agent would put the staging folder where that agent can change it.
+    const stagingReal = await realpath(request.stagingRoot);
+    // A share that is not there any more cannot hold the staging folder: its own path stands in for it.
+    const shares = await Promise.all(
+        [root, ...request.approvedFolders].map(async (folder) => {
+            try {
+                return await realpath(folder);
+            } catch {
+                return folder;
+            }
+        }),
+    );
 
-    if (relative === "" || !(relative.startsWith("..") || path.isAbsolute(relative))) {
+    if (shares.some((share) => isInside(share, stagingReal))) {
         throw new Error(STAGING_SHARED);
     }
 

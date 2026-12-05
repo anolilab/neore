@@ -519,6 +519,7 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
                 // The call stays open until the clone ends (the receipt says it was cut off until then): the folder it made is the answer.
                 return (async () => {
                     await cloneRepo({
+                        approvedFolders: (JSON.parse(core.acpView()) as AcpView).consents.map((consent) => consent.folderPath),
                         directory: command.directory,
                         expiresAt: call.expiresAt,
                         folderPath: command.folderPath,
