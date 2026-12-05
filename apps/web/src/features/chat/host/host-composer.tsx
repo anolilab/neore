@@ -1299,7 +1299,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
                         nothing to clone into, even a fork the next message would reopen: the backend refuses every ended session. A chat
                         opened with its passcode (a proof is held) is locked, and a clone from a locked chat is refused whatever the proof. */}
                     {unlockProof === undefined ? (
-                        <HostClone ended={status === "ended"} folderLabel={session.folderLabel} key={session._id} threadId={threadId} />
+                        <HostClone ended={status === "ended"} folderLabel={session.folderLabel} key={session._id} sessionId={session._id} threadId={threadId} />
                     ) : (
                         <span className="text-muted-foreground text-xs">{t`Cloning is off while this chat is unlocked with its passcode.`}</span>
                     )}
