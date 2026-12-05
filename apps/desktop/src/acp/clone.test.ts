@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { chmod, mkdir, mkdtemp, readdir, realpath, rename, rm, symlink, utimes, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, realpath, rename, rm, stat, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { RunGit } from "./clone";
 import { CLONE_TIMEOUT_MS, cloneRepo, gitArguments, gitEnvironment, runGit } from "./clone";
 
+const STAGING_PHRASE = /^the clone's staging folder could not be made on this computer$/u;
 const FIXED_PHRASE = /^git could not clone the repository$/u;
 
 let shared = "";
@@ -62,10 +63,19 @@ describe(cloneRepo, () => {
         }
     });
 
-    it.skipIf(process.platform === "win32" || !existsSync("/dev/shm"))("refuses to copy when the staging folder is on another volume", async () => {
+    it.skipIf(process.platform === "win32" || !existsSync("/dev/shm"))("refuses to copy when the staging folder is on another volume", async ({ skip }) => {
         // /dev/shm is a mount of its own on Linux, so a rename out of it fails with EXDEV where /tmp is another mount.
         // eslint-disable-next-line sonarjs/publicly-writable-directories -- a folder of its own is made in it with a random name
         const other = await mkdtemp("/dev/shm/neore-staging-");
+
+        // With TMPDIR on /dev/shm both folders are on one volume and the rename succeeds: nothing to refuse.
+        const [onOther, onShared] = await Promise.all([stat(other), stat(shared)]);
+
+        if (onOther.dev === onShared.dev) {
+            await rm(other, { force: true, recursive: true });
+            skip();
+        }
+
         const run: RunGit = async (args) => {
             await mkdir(args.at(-1) as string);
             await writeFile(path.join(args.at(-1) as string, "README.md"), "x");
@@ -124,6 +134,21 @@ describe(cloneRepo, () => {
         await cloneRepo(request(), async (args) => await mkdir(args.at(-1) as string), {});
 
         expect(await readdir(path.join(staging, "clones"))).toEqual(["clone-new"]);
+    });
+
+    it("refuses with a fixed phrase when the staging folder cannot be made", async () => {
+        const blocker = path.join(staging, "blocker");
+
+        await writeFile(blocker, "a file where the staging folder should go");
+
+        let ran = false;
+        const run: RunGit = async () => {
+            ran = true;
+        };
+
+        await expect(cloneRepo({ ...request(), stagingRoot: path.join(blocker, "clones") }, run, {})).rejects.toThrow(STAGING_PHRASE);
+        expect(ran).toBe(false);
+        expect(await readdir(shared)).toEqual([]);
     });
 
     it("never moves onto a folder that has files in it", async () => {

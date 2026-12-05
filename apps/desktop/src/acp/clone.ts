@@ -152,6 +152,7 @@ const quietly = async (step: () => Promise<void>): Promise<void> => {
 
 const OTHER_VOLUME = "the app's data folder is on another volume than the shared folder, so the clone cannot be moved in";
 const FOLDER_CHANGED = "the shared folder changed while the clone ran";
+const STAGING_FAILED = "the clone's staging folder could not be made on this computer";
 const STAGING_SHARED = "the app's data folder is inside the shared folder, so the clone cannot be made safely";
 /** The reasons a move may be refused with as they are; any other failure of it is signed as a fixed phrase, never its own text. */
 const MOVE_REFUSALS: ReadonlySet<string> = new Set([FOLDER_CHANGED, OTHER_VOLUME]);
@@ -171,6 +172,30 @@ const publish = async (from: string, to: string): Promise<void> => {
         await rename(from, to);
     } catch (error) {
         throw (error as NodeJS.ErrnoException).code === "EXDEV" ? new Error(OTHER_VOLUME) : error;
+    }
+};
+
+/** Makes the folder the clone is made in, under the app's own data and outside the shared folder; a fixed phrase when it cannot be. */
+const prepareStaging = async (request: CloneRequest, root: string, now: number): Promise<string> => {
+    try {
+        await mkdir(request.stagingRoot, { recursive: true });
+    } catch {
+        throw new Error(STAGING_FAILED);
+    }
+
+    // The app's data folder shared with an agent would put the staging folder where that agent can change it.
+    const relative = path.relative(root, await realpath(request.stagingRoot));
+
+    if (relative === "" || !(relative.startsWith("..") || path.isAbsolute(relative))) {
+        throw new Error(STAGING_SHARED);
+    }
+
+    await quietly(async () => await sweepStaging(request.stagingRoot, now));
+
+    try {
+        return await mkdtemp(path.join(request.stagingRoot, "clone-"));
+    } catch {
+        throw new Error(STAGING_FAILED);
     }
 };
 
@@ -206,17 +231,7 @@ export const cloneRepo = async (
     let staging = "";
 
     try {
-        await mkdir(request.stagingRoot, { recursive: true });
-
-        // The app's data folder shared with an agent would put the staging folder where that agent can change it.
-        const relative = path.relative(root, await realpath(request.stagingRoot));
-
-        if (relative === "" || !(relative.startsWith("..") || path.isAbsolute(relative))) {
-            throw new Error(STAGING_SHARED);
-        }
-
-        await quietly(async () => await sweepStaging(request.stagingRoot, now()));
-        staging = await mkdtemp(path.join(request.stagingRoot, "clone-"));
+        staging = await prepareStaging(request, root, now());
 
         // Setup took time of its own: git gets what the call has left now.
         const left = timeLeft();
