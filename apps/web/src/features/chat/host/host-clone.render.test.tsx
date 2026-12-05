@@ -9,6 +9,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import HostClone from "./host-clone";
 import type { HostCloneState } from "./use-host-clone";
 
+const prefill = vi.hoisted(() => vi.fn());
+
 const hook = vi.hoisted(() => {
     return {
         reset: vi.fn(),
@@ -23,6 +25,10 @@ vi.mock("@lingui/react/macro", () => {
             return { t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values) };
         },
     };
+});
+
+vi.mock("@/features/chat/thread/composer-prefill", () => {
+    return { prefillComposer: prefill };
 });
 
 vi.mock("./use-host-clone", () => {
@@ -43,6 +49,7 @@ const open = async () => {
 beforeEach(() => {
     hook.reset.mockClear();
     hook.start.mockClear();
+    prefill.mockClear();
     hook.state = { kind: "idle" };
     // The popover is a drawer below the mobile breakpoint; these tests use the desktop one.
     vi.stubGlobal("matchMedia", (query: string) => {
@@ -118,6 +125,28 @@ describe("clone a repository", () => {
         await open();
 
         expect(screen.getByRole("status").textContent).toContain("Cloned into ~/Projects/neore.");
+    });
+
+    it("offers to point the agent at the new folder: it fills the box for the thread, sends nothing, and closes", async () => {
+        hook.state = { directory: "neore", kind: "done" };
+        render(<HostClone ended={false} folderLabel="~/Projects" threadId="thread-1" />);
+
+        const user = await open();
+
+        await user.click(screen.getByRole("button", { name: "Ask the agent to work in it" }));
+
+        expect(prefill).toHaveBeenCalledWith("thread-1", "Work in the neore folder I just cloned.");
+        expect(hook.reset).toHaveBeenCalledTimes(1);
+        expect(screen.queryByLabelText("Repository address")).toBeNull();
+    });
+
+    it("offers nothing to point the agent at when the clone is not done or names no folder", async () => {
+        hook.state = { kind: "done" };
+        render(<HostClone ended={false} folderLabel="~/Projects" threadId="thread-1" />);
+
+        await open();
+
+        expect(screen.queryByRole("button", { name: "Ask the agent to work in it" })).toBeNull();
     });
 
     it.each([
