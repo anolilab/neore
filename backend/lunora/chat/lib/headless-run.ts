@@ -354,7 +354,7 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
             : options.model;
     const { allowTools, customProvider } = await resolveRunModel(ctx, model, userId);
     const [prefs, userProviderKeys] = await Promise.all([
-        ctx.runQuery(internal.auth.functions.getUserPreferencesQuery, { userId }),
+        ctx.runQuery(internal.auth.functions.getUserPreferencesQuery, { ...(options.organizationId && { organizationId: options.organizationId }), userId }),
         loadUserProviderKeys(ctx, userId),
     ]);
     const readMemory = options.memory && prefs.memoryEnabled;
@@ -453,7 +453,7 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
         // A new thread is the user's alone; a continued one is checked as a chat's run is (`memoryAllowedInChat`).
         const memoryContext =
             readMemory && prompt && (existingThreadId === undefined || (await memoryAllowedInChat(ctx, existingThreadId, userId)))
-                ? await retrieveMemoryContext(ctx, userId, prompt, options.botId, prefs.timezone)
+                ? await retrieveMemoryContext(ctx, userId, prompt, options.botId, prefs.timezone, options.organizationId)
                 : undefined;
         // A run that lists none takes the project text chosen without the list's cost, when that differs.
         const runSystem = (instructions.length === 0 && options.projectInstructions?.systemWithoutInstructions) || options.system;
@@ -692,6 +692,7 @@ export const runHeadlessAgent = async (ctx: ActionCtx, rawOptions: HeadlessRunOp
                     assistantResponse: answer.slice(0, 4000),
                     ...(options.botId && { botId: options.botId }),
                     messageAt: promptAt,
+                    ...(options.organizationId && { organizationId: options.organizationId }),
                     threadId: threadId as Id<"threads">,
                     // The timezone the run read, UTC when none is set: a change before the job runs does not move its dates.
                     timeZone: resolveTimeZone(prefs.timezone),

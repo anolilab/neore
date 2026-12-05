@@ -82,6 +82,7 @@ import { factDatesOf, hasFactDates, isExpired, normalizeFactDates, sameFactDates
 import { lastConfirmedOf } from "./taxonomy";
 import { MAX_LENGTH } from "../lib/validators";
 import { rowScope, sameScope } from "./retrieve-ranking";
+import { PERSONAL_SPACE, readRunSetting } from "../auth/lib/run-settings";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -141,7 +142,9 @@ export const noteMemoryActivity = internalMutation
         const settings = await loadUserSettings(ctx, userId);
 
         // OPT-IN: absent is off (see `isMemoryEnabled`).
-        if (!(settings?.memoryEnabled ?? false)) {
+        const memoryEnabled = (await readRunSetting(ctx, PERSONAL_SPACE, "memoryEnabled", settings?.memoryEnabled)) === true;
+
+        if (!memoryEnabled) {
             return null;
         }
 
@@ -192,7 +195,7 @@ export const claimReflectionRun = internalMutation
         const eligibility = checkReflectionEligibility({
             lastActiveAt: state?.lastActiveAt,
             lastRunLocalDay: state?.lastRunLocalDay ?? undefined,
-            memoryEnabled: settings?.memoryEnabled ?? false,
+            memoryEnabled: (await readRunSetting(ctx, PERSONAL_SPACE, "memoryEnabled", settings?.memoryEnabled)) === true,
             now,
             timeZone,
         });

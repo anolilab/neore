@@ -40,6 +40,7 @@ import { internalMutation, internalQuery } from "../_generated/server";
 import type { AuthMutationCtx } from "../lib/crpc";
 import { callerSessionNotOwn } from "../auth/lib/caller-session";
 import { saveAiUserPreferences } from "../auth/lib/preference-writes";
+import { policyOrganizationOf, readRunSetting } from "../auth/lib/run-settings";
 import { patchThread } from "../agent/table-writes";
 import { isDeviceEligibleThread } from "../devices/internal";
 import { getConnectorMcpServers, withMcpServerGrants } from "../connectors/lib/grant-runtime";
@@ -131,27 +132,30 @@ const quickCheckAllowed = async (
     threadId: Id<"threads">,
     userId: string,
     call?: { permissionKey: string; trustId: string | undefined },
+    /** The organization the run started in, for a thread with no organization of its own (`policyOrganizationOf`). */
+    startedIn?: string | null,
 ): Promise<boolean> => {
     const prefs = await ctx.db
         .query("aiUserPreferences")
         .withIndex("by_userId", (q) => q.eq("userId", userId))
         .unique();
 
-    if (prefs?.autoApproveLowRisk !== true) {
+    const thread = await ctx.db.get("threads", threadId);
+
+    // The opt-in as the thread's organization sets it: a lock overrides the person's own value, a default fills one they never chose.
+    if ((await readRunSetting(ctx, policyOrganizationOf(thread, startedIn), "autoApproveLowRisk", prefs?.autoApproveLowRisk)) !== true) {
         return false;
     }
 
     // A mode the user set for this tool themselves is theirs to answer, also when they set it while the run was going.
-    if (call !== undefined && prefs.toolPermissions?.[call.permissionKey] !== undefined) {
+    if (call !== undefined && prefs?.toolPermissions?.[call.permissionKey] !== undefined) {
         return false;
     }
 
     // Trust is the user's to take back, also while the run is going; a call that names no server is not trusted.
-    if (call !== undefined && (call.trustId === undefined || !liveTrustedServers(prefs.lowRiskTrustedServers, prefs.mcpServers).includes(call.trustId))) {
+    if (call !== undefined && (call.trustId === undefined || !liveTrustedServers(prefs?.lowRiskTrustedServers, prefs?.mcpServers).includes(call.trustId))) {
         return false;
     }
-
-    const thread = await ctx.db.get("threads", threadId);
 
     if (!isDeviceEligibleThread(thread, userId, thread !== null && (await threadIsShared(ctx, thread)))) {
         return false;
@@ -192,6 +196,7 @@ const quickCheckAllowed = async (
  */
 export const getLowRiskApprovalContext = internalQuery
     .input({
+        organizationId: v.optional(v.string().max(MAX_LENGTH.id)),
         permissionKey: v.optional(v.string().max(MAX_KEY_LENGTH)),
         threadId: v.id("threads"),
         // Which trusted server the call belongs to (`low-risk-trust.ts`); required with a `permissionKey`, or the call is refused.
@@ -200,8 +205,8 @@ export const getLowRiskApprovalContext = internalQuery
     })
     .output(v.boolean())
     .query(
-        async ({ args: { permissionKey, threadId, trustId, userId }, ctx }) =>
-            await quickCheckAllowed(ctx, threadId, userId, permissionKey === undefined ? undefined : { permissionKey, trustId }),
+        async ({ args: { organizationId, permissionKey, threadId, trustId, userId }, ctx }) =>
+            await quickCheckAllowed(ctx, threadId, userId, permissionKey === undefined ? undefined : { permissionKey, trustId }, organizationId),
     );
 
 const modeFor = (thread: Doc<"threads"> | null, userId: string): ThreadPermissionMode | null => {
@@ -415,10 +420,10 @@ export const getLowRiskTrustedServers = internalQuery
  * run already under way. `false` (nothing spent) when either no longer holds, or the budget is spent.
  */
 export const consumeLowRiskCheck = internalMutation
-    .input({ threadId: v.id("threads"), userId: v.string() })
+    .input({ organizationId: v.optional(v.string().max(MAX_LENGTH.id)), threadId: v.id("threads"), userId: v.string() })
     .output(v.boolean())
-    .mutation(async ({ args: { threadId, userId }, ctx }) => {
-        if (!(await quickCheckAllowed(ctx, threadId, userId))) {
+    .mutation(async ({ args: { organizationId, threadId, userId }, ctx }) => {
+        if (!(await quickCheckAllowed(ctx, threadId, userId, undefined, organizationId))) {
             return false;
         }
 

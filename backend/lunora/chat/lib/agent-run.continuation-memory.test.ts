@@ -180,6 +180,14 @@ describe("a tool-approval continuation", () => {
         });
     });
 
+    it("hands the run's organization to the extraction it schedules, and none for a personal run", async () => {
+        const inOrganization = await resume({ ...BASE_CONFIG, memory: CARRIED, organizationId: "org-1" }, [reply]);
+        const personal = await resume({ ...BASE_CONFIG, memory: CARRIED }, [reply]);
+
+        expect(inOrganization.jobs(internal.memory.extract.extractMemories)[0]).toMatchObject({ organizationId: "org-1" });
+        expect(personal.jobs(internal.memory.extract.extractMemories)[0]).not.toHaveProperty("organizationId");
+    });
+
     it("extracts the exchange once in all: the prompt and the earlier steer at the pause, the later steer after it", async () => {
         const runAfter = vi.fn(async () => "job");
 
@@ -200,6 +208,24 @@ describe("a tool-approval continuation", () => {
         expect(jobs0(quiet)).toHaveLength(0);
         expect(jobs0(await resume(BASE_CONFIG, [reply]))).toHaveLength(0);
         expect(jobs0(await resume({ ...BASE_CONFIG, memory: CARRIED }, [reply], false))).toHaveLength(0);
+    });
+
+    it("reads the settings it gates on under the organization the run is in, and under none for a personal run", async () => {
+        const preferenceQueries = ({ ctx }: { ctx: Record<string, unknown> }) => {
+            const calls = (ctx["runQuery"] as ReturnType<typeof vi.fn>).mock.calls as [unknown, unknown][];
+            const reads = calls.filter(([ref]) => ref === internal.auth.functions.getUserPreferencesQuery);
+
+            return reads.map(([, args]) => args);
+        };
+
+        // The read before the run only wants the backup models, which no policy manages; the one after the reply gates on memory and summaries.
+        expect(preferenceQueries(await resume({ ...BASE_CONFIG, memory: CARRIED, organizationId: "org-1" }, [reply]))).toContainEqual({
+            organizationId: "org-1",
+            userId: "owner-1",
+        });
+        expect(preferenceQueries(await resume({ ...BASE_CONFIG, memory: CARRIED }, [reply])).every((args) => !("organizationId" in (args as object)))).toBe(
+            true,
+        );
     });
 
     it("still returns its pause when the bookkeeping after the reply fails, so a run that waits again is not failed", async () => {

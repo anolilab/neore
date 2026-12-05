@@ -288,8 +288,10 @@ const search = async (ctx: ActionCtx, requested: RequestedSource, query: string)
             dispatchExpiresAt: begun.expiresAt,
             limit: FORGET_MAX_CANDIDATES,
             orderByRelevance: true,
+            ...(requested.organizationId && { organizationId: requested.organizationId }),
             search: true,
             searchText: query,
+            threadId: requested.threadId,
             userId: requested.userId,
         });
     } finally {
@@ -411,6 +413,7 @@ export const forgetFor = async (ctx: ActionCtx, args: ForgetArgs): Promise<Forge
 export const forgetMemories = internalAction
     .input({
         memories: v.optional(v.array(vCandidate)),
+        organizationId: v.optional(v.string()),
         promptMessageId: v.string(),
         query: v.optional(v.string()),
         replyKey: v.optional(v.string()),

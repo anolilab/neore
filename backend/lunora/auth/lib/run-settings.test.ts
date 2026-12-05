@@ -1,0 +1,307 @@
+/**
+ * The organization policy on a run's reads of managed settings, against the real schema: what a lock does to a value the
+ * person stored before it was set, what a default fills, which way an unreadable policy fails, the one space every reader
+ * resolves (a stamped thread, an unstamped thread under an organization session, a personal run) and the per-user jobs.
+ */
+import { lunoraTest } from "@lunora/testing";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { getUserPreferencesQuery } from "../functions";
+import { summariesOptedIn } from "../../agent/thread-summaries";
+import { getLowRiskApprovalContext } from "../../chat/tool-permissions";
+import { isMemoryEnabled, readMemoryEnabled } from "../../memory/functions";
+import { isCaptureAllowed } from "../../skills/learned-capture";
+import { readRunProcedure } from "../../skills/learned-run";
+import { compareStrings } from "../../lib/collections";
+import schema from "../../schema";
+import { NO_RUN_POLICY, PERSONAL_SPACE, readRunPolicy, readRunSetting, runSetting, SAFE_VALUE } from "./run-settings";
+import { MANAGED_SETTINGS } from "./organization-policy";
+import type { ManagedSettingKey } from "./organization-policy";
+
+const logged = vi.hoisted(() => {
+    return { errors: [] as unknown[][] };
+});
+
+vi.mock("../../lib/logger", async (importOriginal) => {
+    const original = await importOriginal<typeof import("../../lib/logger")>();
+
+    return {
+        ...original,
+        logger: {
+            ...original.logger,
+            scope: () => {
+                return {
+                    debug: () => undefined,
+                    error: (...args: unknown[]) => {
+                        logged.errors.push(args);
+                    },
+                    info: () => undefined,
+                    warn: () => undefined,
+                };
+            },
+        },
+    };
+});
+
+const USER = "run-user";
+const ORG = "org-1";
+
+let harness: ReturnType<typeof lunoraTest>;
+
+const run = async <T>(body: (ctx: any) => Promise<T>): Promise<T> => (await harness.run(body as never)) as T;
+
+const policy = (settings: Record<string, { locked: boolean; value: boolean }>): string => JSON.stringify({ schemaVersion: 1, settings });
+
+const setPolicy = async (document: string, organizationId = ORG): Promise<void> => {
+    await run(async (ctx) => {
+        await ctx.db.insert("organizationPolicies", { document, organizationId, revision: 1, schemaVersion: 1, updatedAt: 1 });
+    });
+};
+
+const setUserSettings = async (fields: Record<string, unknown>): Promise<void> => {
+    await run(async (ctx) => {
+        await ctx.db.insert("userSettings", { userId: USER, ...fields });
+    });
+};
+
+const preferences = async (organizationId?: string) =>
+    await run(async (ctx) => await ctx.runQuery(getUserPreferencesQuery, { ...(organizationId && { organizationId }), userId: USER }));
+
+beforeEach(() => {
+    harness = lunoraTest(schema as never);
+    logged.errors = [];
+});
+
+describe("runSetting", () => {
+    it("has a safe value for every managed setting", () => {
+        expect(Object.keys(SAFE_VALUE).toSorted(compareStrings)).toEqual(Object.keys(MANAGED_SETTINGS).toSorted(compareStrings));
+    });
+
+    it.each(Object.keys(MANAGED_SETTINGS) as ManagedSettingKey[])("reads %s as its safe value when it is a known lock and the policy cannot be read", (key) => {
+        expect(runSetting(key, true, { kind: "unreadable", locked: new Set([key]) })).toBe(SAFE_VALUE[key]);
+        expect(runSetting(key, undefined, { kind: "unreadable", locked: new Set([key]) })).toBe(SAFE_VALUE[key]);
+    });
+
+    it("keeps the person's value, and applies no default, for a setting with no known lock", () => {
+        expect(runSetting("memoryEnabled", true, { kind: "unreadable", locked: new Set(["threadSummariesEnabled"]) })).toBe(true);
+        expect(runSetting("memoryEnabled", undefined, { kind: "unreadable", locked: new Set() })).toBeUndefined();
+        expect(runSetting("memoryEnabled", true, NO_RUN_POLICY)).toBe(true);
+    });
+});
+
+describe("readRunPolicy", () => {
+    const policyRow = (read: () => Promise<unknown>) => ({ db: { organizationPolicies: { findFirst: read } } }) as never;
+
+    it("reads nothing for a run with no organization, and the policy from the primary otherwise", async () => {
+        const findFirst = vi.fn(async () => null);
+
+        expect(await readRunPolicy(policyRow(findFirst), null)).toBe(NO_RUN_POLICY);
+        expect(await readRunPolicy(policyRow(findFirst), undefined)).toBe(NO_RUN_POLICY);
+        expect(findFirst).not.toHaveBeenCalled();
+
+        await readRunPolicy(policyRow(findFirst), ORG);
+
+        expect(findFirst).toHaveBeenCalledWith({ consistency: "primary", where: { organizationId: ORG } });
+    });
+
+    it("keeps the locks a document the strict parser refuses still states, and knows none when it states none", async () => {
+        const read = async (document: string) =>
+            await readRunPolicy(
+                policyRow(async () => {
+                    return { document };
+                }),
+                ORG,
+            );
+
+        expect(
+            await read('{"schemaVersion":2,"settings":{"memoryEnabled":{"locked":true,"value":true},"threadSummariesEnabled":{"locked":false,"value":true}}}'),
+        ).toEqual({ kind: "unreadable", locked: new Set(["memoryEnabled"]) });
+
+        for (const document of ["{ not json", '{"schemaVersion":2}', '{"settings":[]}', "null"]) {
+            expect(await read(document)).toEqual({ kind: "unreadable", locked: new Set() });
+        }
+    });
+
+    it("knows no lock when the read fails", async () => {
+        const failing = policyRow(async () => {
+            throw new Error("d1 down");
+        });
+
+        expect(await readRunPolicy(failing, ORG)).toEqual({ kind: "unreadable", locked: new Set() });
+    });
+});
+
+describe("getUserPreferencesQuery with the run's organization", () => {
+    it("lets a lock override a value stored before the policy was set, and only in the organization's space", async () => {
+        await setUserSettings({ memoryEnabled: true, resumeInterruptedRuns: true, threadSummariesEnabled: true });
+        await setPolicy(
+            policy({
+                memoryEnabled: { locked: true, value: false },
+                resumeInterruptedRuns: { locked: true, value: false },
+                threadSummariesEnabled: { locked: true, value: false },
+            }),
+        );
+
+        expect(await preferences(ORG)).toMatchObject({ memoryEnabled: false, resumeInterruptedRuns: false, threadSummariesEnabled: false });
+        expect(await preferences()).toMatchObject({ memoryEnabled: true, resumeInterruptedRuns: true, threadSummariesEnabled: true });
+        // A policy of another organization never reaches this run.
+        expect(await preferences("org-other")).toMatchObject({ memoryEnabled: true });
+    });
+
+    it("applies a default only where nothing is stored, and a lock over what the person never chose", async () => {
+        await setUserSettings({ memoryEnabled: false });
+        await setPolicy(
+            policy({
+                memoryEnabled: { locked: false, value: true },
+                resumeInterruptedRuns: { locked: false, value: false },
+                threadSummariesEnabled: { locked: true, value: true },
+            }),
+        );
+
+        expect(await preferences(ORG)).toMatchObject({ memoryEnabled: false, resumeInterruptedRuns: false, threadSummariesEnabled: true });
+
+        const personal = await preferences();
+
+        expect(personal).toMatchObject({ memoryEnabled: false, threadSummariesEnabled: false });
+        // Absent still reads as on (the key is left out), as it did before the policy existed.
+        expect(personal.resumeInterruptedRuns).toBeUndefined();
+    });
+
+    it("fails only the locks it can still read closed, and applies no default, when the policy no longer parses", async () => {
+        await setUserSettings({ memoryEnabled: true, threadSummariesEnabled: true });
+        await setPolicy(
+            '{"schemaVersion":2,"settings":{"memoryEnabled":{"locked":true,"value":true},"threadSummariesEnabled":{"locked":false,"value":false}}}',
+        );
+
+        // The lock: its safe value, though the person stored true. The default: not applied, the person's value stands.
+        expect(await preferences(ORG)).toMatchObject({ memoryEnabled: false, threadSummariesEnabled: true });
+        expect(logged.errors).not.toHaveLength(0);
+    });
+
+    it("keeps every stored value when nothing of the policy can be read", async () => {
+        await setUserSettings({ memoryEnabled: true, threadSummariesEnabled: true });
+        await setPolicy("{ not json");
+
+        const read = await preferences(ORG);
+
+        expect(read).toMatchObject({ memoryEnabled: true, threadSummariesEnabled: true });
+        expect(read.resumeInterruptedRuns).toBeUndefined();
+    });
+});
+
+/**
+ * The readers that look a thread up themselves (the quick check, idle summaries, the memory gate). Each one reads a managed
+ * setting `key`, seeded as `stored` by `seed`, for a thread and the organization the run started in.
+ */
+const READERS = [
+    {
+        key: "autoApproveLowRisk",
+        read: async (threadId: unknown, organizationId?: string) =>
+            await run(async (ctx) => await ctx.runQuery(getLowRiskApprovalContext, { ...(organizationId && { organizationId }), threadId, userId: USER })),
+        seed: async (stored: boolean) => {
+            await run(async (ctx) => {
+                await ctx.db.insert("aiUserPreferences", { autoApproveLowRisk: stored, userId: USER });
+            });
+        },
+    },
+    {
+        key: "threadSummariesEnabled",
+        read: async (threadId: unknown, organizationId?: string) =>
+            await run(async (ctx) => await summariesOptedIn(ctx, await ctx.db.get("threads", threadId), organizationId)),
+        seed: async (stored: boolean) => await setUserSettings({ threadSummariesEnabled: stored }),
+    },
+    {
+        key: "memoryEnabled",
+        read: async (threadId: unknown, organizationId?: string) =>
+            await run(async (ctx) => await ctx.runQuery(isMemoryEnabled, { ...(organizationId && { organizationId }), threadId, userId: USER })),
+        seed: async (stored: boolean) => await setUserSettings({ memoryEnabled: stored }),
+    },
+];
+
+describe.each(READERS)("the one space the $key reader resolves", ({ key, read, seed }) => {
+    const threadIn = async (organizationId?: string): Promise<unknown> =>
+        await run(async (ctx) => await ctx.db.insert("threads", { title: "t", userId: USER, ...(organizationId && { organizationId }) }));
+
+    it("holds a lock over a stored value for a stamped thread, and for an unstamped one under an organization session", async () => {
+        await seed(true);
+        await setPolicy(policy({ [key]: { locked: true, value: false } }));
+
+        expect(await read(await threadIn(ORG))).toBe(false);
+        expect(await read(await threadIn(), ORG)).toBe(false);
+        // The thread's own organization comes first: a session in another organization does not move it.
+        expect(await read(await threadIn(ORG), "org-other")).toBe(false);
+        // A personal run, with no organization anywhere, reads no policy.
+        expect(await read(await threadIn())).toBe(true);
+    });
+
+    it("applies a default to what nothing stored, in the same spaces", async () => {
+        await setPolicy(policy({ [key]: { locked: false, value: true } }));
+
+        expect(await read(await threadIn(ORG))).toBe(true);
+        expect(await read(await threadIn(), ORG)).toBe(true);
+        expect(await read(await threadIn())).toBe(false);
+    });
+
+    it("fails a lock it can still read closed and keeps the stored value when it can read none", async () => {
+        await seed(true);
+        await setPolicy(`{"schemaVersion":2,"settings":{"${key}":{"locked":true,"value":true}}}`, ORG);
+        await setPolicy("{ not json", "org-junk");
+
+        expect(await read(await threadIn(ORG))).toBe(false);
+        expect(await read(await threadIn("org-junk"))).toBe(true);
+    });
+});
+
+describe("the learned procedures, which need memory on", () => {
+    const threadIn = async (organizationId?: string): Promise<unknown> =>
+        await run(async (ctx) => await ctx.db.insert("threads", { title: "t", userId: USER, ...(organizationId && { organizationId }) }));
+    const capture = async (threadId: unknown, organizationId?: string): Promise<boolean> =>
+        await run(async (ctx) => await ctx.runQuery(isCaptureAllowed, { now: Date.now(), ...(organizationId && { organizationId }), threadId, userId: USER }));
+    const readProcedure = async (threadId: unknown, organizationId?: string): Promise<boolean> =>
+        await run(async (ctx) => {
+            const procedureId = await ctx.db.insert("learnedSkills", {
+                createdAt: 1,
+                lastUsedAt: 1,
+                source: { at: 1, threadId },
+                status: "active",
+                steps: "steps",
+                title: "title",
+                updatedAt: 1,
+                useCount: 0,
+                userId: USER,
+                version: 1,
+                whenToUse: "when",
+            });
+            const read = await ctx.runQuery(readRunProcedure, {
+                ...(organizationId && { organizationId }),
+                procedureId,
+                scopes: [{ botId: null, projectId: null }],
+                threadId,
+                userId: USER,
+            });
+
+            return read.ok;
+        });
+
+    it.each([
+        ["a capture", capture],
+        ["a read of the steps", readProcedure],
+    ])("holds a memory lock for %s in a stamped thread and in an unstamped one under an organization session", async (_name, read) => {
+        await setUserSettings({ learnedSkillsEnabled: true, memoryEnabled: true });
+        await setPolicy(policy({ memoryEnabled: { locked: true, value: false } }));
+
+        expect(await read(await threadIn(ORG))).toBe(false);
+        expect(await read(await threadIn(), ORG)).toBe(false);
+        expect(await read(await threadIn())).toBe(true);
+    });
+});
+
+describe("the per-user jobs", () => {
+    it("run in no organization's space: a lock of an organization the person belongs to does not reach them", async () => {
+        await setUserSettings({ dailyBriefEnabled: true, memoryEnabled: true });
+        await setPolicy(policy({ dailyBriefEnabled: { locked: true, value: false }, memoryEnabled: { locked: true, value: false } }));
+
+        expect(await run(async (ctx) => await readRunSetting(ctx, PERSONAL_SPACE, "dailyBriefEnabled", true))).toBe(true);
+        expect(await run(async (ctx) => await readMemoryEnabled(ctx, USER))).toBe(true);
+    });
+});

@@ -30,6 +30,7 @@ import { getCurrentUserInternal } from "./lib/helper";
 import { resolveActiveMembership } from "./lib/organization-helpers";
 import { readUserRunPlan, resolveUserPlan } from "./lib/plan";
 import roleGuard from "./lib/role-guard";
+import { readRunPolicy, runSetting } from "./lib/run-settings";
 import { runAfterOnShard } from "../lib/shard-scheduler";
 import { patchRow, withoutUndefined } from "../lib/patch";
 import { MAX_LENGTH } from "../lib/validators";
@@ -1255,8 +1256,13 @@ export const initializeUserSettings = authMutation
         return null;
     });
 
+/**
+ * The person's settings for a run. `organizationId` is the space the run is in (`policyOrganizationOf`): the organization's
+ * policy then lands on `memoryEnabled`, `resumeInterruptedRuns` and `threadSummariesEnabled` (`readRunPolicy`), merged on the
+ * stored value BEFORE the defaults below collapse it. Omit it for a personal run, which reads no policy.
+ */
 export const getUserPreferencesQuery = internalQuery
-    .input({ userId: v.string() })
+    .input({ organizationId: v.optional(v.string().max(MAX_LENGTH.id)), userId: v.string() })
     .output(
         v.object({
             aboutMe: v.optional(v.string()),
@@ -1279,12 +1285,16 @@ export const getUserPreferencesQuery = internalQuery
             timezone: v.optional(v.string()),
         }),
     )
-    .query(async ({ args: { userId }, ctx: context }) => {
+    .query(async ({ args: { organizationId, userId }, ctx: context }) => {
+        // Started beside the settings read, so it adds no wait; it never rejects, so a failed settings read below cannot hide it.
+        const policyRead = readRunPolicy(context, organizationId);
+
         try {
             const userSettings = await context.db
                 .query("userSettings")
                 .withIndex("by_userId", (q) => q.eq("userId", userId))
                 .unique();
+            const policy = await policyRead;
 
             return {
                 aboutMe: userSettings?.aboutMe ?? undefined,
@@ -1295,14 +1305,14 @@ export const getUserPreferencesQuery = internalQuery
                 language: userSettings?.language ?? undefined,
                 learnedSkillsEnabled: userSettings?.learnedSkillsEnabled === true, // Opt-in; see skills/learned.ts
                 location: userSettings?.location ?? undefined,
-                memoryEnabled: userSettings?.memoryEnabled ?? false, // Opt-in; see memory/functions.ts#isMemoryEnabled
+                memoryEnabled: runSetting("memoryEnabled", userSettings?.memoryEnabled, policy) ?? false, // Opt-in; see memory/functions.ts#isMemoryEnabled
                 nickname: userSettings?.nickname ?? undefined,
                 personalizationByImpersonator: userSettings?.personalizationByImpersonator === true,
                 profession: userSettings?.profession ?? undefined,
                 resumeAfterUsageLimit: userSettings?.resumeAfterUsageLimit ?? undefined,
-                resumeInterruptedRuns: userSettings?.resumeInterruptedRuns ?? undefined,
+                resumeInterruptedRuns: runSetting("resumeInterruptedRuns", userSettings?.resumeInterruptedRuns, policy) ?? undefined,
                 snoozeUntilUsageLimitReset: userSettings?.snoozeUntilUsageLimitReset ?? undefined,
-                threadSummariesEnabled: userSettings?.threadSummariesEnabled === true, // Opt-in; see agent/thread-summaries.ts
+                threadSummariesEnabled: runSetting("threadSummariesEnabled", userSettings?.threadSummariesEnabled, policy) === true, // Opt-in; see agent/thread-summaries.ts
                 threadTitleInstructions: userSettings?.threadTitleInstructions ?? undefined,
                 timezone: userSettings?.timezone ?? undefined,
             };
