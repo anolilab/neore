@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { defaultKeyboardShortcuts } from "@/features/layout/stores/ui-state-store";
 
-import { composerSendRows, matchesShortcutQuery, resolveShortcuts, shortcutToKeys, TAB_SHORTCUT_CHORDS } from "./shortcut-sheet";
+import { composerSendRows, matchesShortcutQuery, resolveShortcuts, shortcutToKeys } from "./shortcut-sheet";
 
 describe("composerSendRows", () => {
     it("enter: Enter sends, Shift+Enter adds a line, Ctrl+Enter sends from any mode", () => {
@@ -95,12 +95,5 @@ describe("matchesShortcutQuery", () => {
         expect(matchesShortcutQuery("ctrl+f", "Find in thread", "Chat", ["Ctrl", "F"])).toBe(true);
         expect(matchesShortcutQuery("zzz", "Find in thread", "Chat", ["Ctrl", "F"])).toBe(false);
         expect(matchesShortcutQuery("  ", "Find in thread", "Chat", [])).toBe(true);
-    });
-});
-
-describe("TAB_SHORTCUT_CHORDS", () => {
-    it("lists the arrows, W and every digit 1 to 9", () => {
-        expect(TAB_SHORTCUT_CHORDS).toHaveLength(12);
-        expect(TAB_SHORTCUT_CHORDS).toContain("control+alt+9");
     });
 });

@@ -8,8 +8,8 @@ export type ShortcutEntry = { action: keyof KeyboardShortcuts; group: ShortcutGr
 
 /** Every chord of the split view's tab keys (`features/chat/split/tab-shortcuts.ts`): the sheet shows 1 to 9 as one row, a binding must avoid each. */
 export const TAB_SHORTCUT_CHORDS: ReadonlyArray<string> = [
-    "control+alt+arrowright",
-    "control+alt+arrowleft",
+    "control+alt+pagedown",
+    "control+alt+pageup",
     "control+alt+w",
     ...Array.from({ length: 9 }, (_, i) => `control+alt+${i + 1}`),
 ];
@@ -37,8 +37,8 @@ export const SHORTCUT_ENTRIES: ReadonlyArray<ShortcutEntry> = [
     { action: "archiveThread", group: "chat", id: "archiveThread" },
     { action: "deleteThread", group: "chat", id: "deleteThread" },
     // Fixed (`features/chat/split/tab-shortcuts.ts`): the literal Control key with Alt, which no browser takes for its own tabs.
-    { fixed: "control+alt+arrowright", group: "chat", id: "nextTab" },
-    { fixed: "control+alt+arrowleft", group: "chat", id: "previousTab" },
+    { fixed: "control+alt+pagedown", group: "chat", id: "nextTab" },
+    { fixed: "control+alt+pageup", group: "chat", id: "previousTab" },
     { fixed: "control+alt+w", group: "chat", id: "closeTab" },
     { fixed: "control+alt+1", group: "chat", id: "goToTab" },
     { action: "audioRecord", group: "composer", id: "audioRecord" },

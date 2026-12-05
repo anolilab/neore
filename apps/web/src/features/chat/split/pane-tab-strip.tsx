@@ -202,6 +202,11 @@ const PaneTabStrip: FC<PaneTabStripProps> = ({
 
     // Arrow keys move focus between tabs (activating one would mount its chat), Delete closes the focused one.
     const onTabKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+        // A chord (the tab shortcuts, a browser's or the system's) is not this strip's key: leave it to its own handler.
+        if (event.ctrlKey || event.altKey || event.metaKey) {
+            return;
+        }
+
         const tabs = [...(listRef.current?.querySelectorAll<HTMLElement>('[role="tab"]') ?? [])];
         const at = tabs.indexOf(event.currentTarget);
         const isRtl = getComputedStyle(event.currentTarget).direction === "rtl";

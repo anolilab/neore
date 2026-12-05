@@ -2,8 +2,9 @@ const DIGIT = /^Digit([1-9])$/;
 
 /**
  * Keys for the tabs of the focused pane. A browser keeps Ctrl+Tab, Ctrl+W, Ctrl+1 to 9 and (on Windows and Linux) Alt+1 to 9 for its
- * own tabs, and a page never sees them, so the chords here are Ctrl+Alt+Arrow, Ctrl+Alt+W and Ctrl+Alt+1 to 9 with the literal
- * Control key (not Command on a Mac), which no browser takes. They are matched on `code`, since Option changes `key` on a Mac.
+ * own tabs, and a page never sees them, so the chords here are Ctrl+Alt+PageDown and PageUp (next and previous), Ctrl+Alt+W and
+ * Ctrl+Alt+1 to 9 with the literal Control key (not Command on a Mac), which no browser takes. The arrows are not used: GNOME takes
+ * Ctrl+Alt+Left and Right to switch workspace. They are matched on `code`, since Option changes `key` on a Mac.
  */
 export type TabShortcut = { delta: -1 | 1; type: "step" } | { number: number; type: "jump" } | { type: "close" };
 
@@ -22,8 +23,8 @@ export const tabShortcutFor = (event: ShortcutEvent, isMac = false): TabShortcut
     // which a layout that types something else on AltGr+7 does not give.
     const isKey = (expected: string): boolean => isMac || typesItsOwnKey(event, expected);
 
-    if ((event.code === "ArrowRight" || event.code === "ArrowLeft") && isKey(event.code)) {
-        return { delta: event.code === "ArrowRight" ? 1 : -1, type: "step" };
+    if ((event.code === "PageDown" || event.code === "PageUp") && isKey(event.code)) {
+        return { delta: event.code === "PageDown" ? 1 : -1, type: "step" };
     }
 
     // A held key repeats its keydown: a repeat is never a second close.
@@ -37,7 +38,9 @@ export const tabShortcutFor = (event: ShortcutEvent, isMac = false): TabShortcut
 };
 
 /** A modal layer that takes the keyboard: the settings, the command palette, a confirmation. */
-const MODAL_LAYER = '[role="dialog"]:not([aria-modal="false"]), [role="alertdialog"], dialog[open]:modal';
+// A popup that is closed but kept mounted (Base UI keeps it in the page, `data-closed`) takes nothing: only an open one does, a menu too.
+const MODAL_LAYER =
+    '[role="dialog"]:not([aria-modal="false"]):not([data-closed]), [role="alertdialog"]:not([data-closed]), [role="menu"]:not([data-closed]), dialog[open]:modal';
 
 const EDITABLE = 'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"]';
 

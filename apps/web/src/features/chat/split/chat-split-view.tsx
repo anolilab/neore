@@ -4,7 +4,6 @@ import { useLingui } from "@lingui/react/macro";
 import { isLunoraId } from "@neore/client-runtime";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@neore/ui/components/resizable";
 import cn from "@neore/ui/utils/cn";
-import { getPlatformModifierForEvents } from "@neore/ui/utils/keyboard-shortcuts";
 import { useNavigate } from "@tanstack/react-router";
 import type { FC } from "react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
@@ -28,8 +27,8 @@ import type { SplitAction, SplitPane } from "./split-layout";
 import { activeThreadIds, findTab, focusedThreadIdOf, MIN_PANE_PX } from "./split-layout";
 import { readSavedLayoutOrEmpty, useSplitLayoutStore } from "./split-layout-store";
 import { ActiveTabSync, LockedTabSync, TabInfoSync, TabThreadReaders } from "./tab-info";
-import { isTabShortcutBlocked, tabShortcutFor } from "./tab-shortcuts";
 import { createPendingRoute, focusSurvivingPane, isFocusInStrip, useFocusAfterTabClose, useRegisterTabRoute } from "./tab-strip-focus";
+import { useTabShortcuts } from "./use-tab-shortcuts";
 
 /** The space between two panes: the resize handle itself, so there is no line between them. */
 const GAP_PX = 8;
@@ -396,39 +395,7 @@ const ChatSplitView: FC<ChatSplitViewProps> = ({ headerSlot = null, initialMessa
     );
 
     // The tab keys act on the focused pane (`tab-shortcuts.ts`).
-    useEffect(() => {
-        const isMac = getPlatformModifierForEvents() === "cmd";
-        const onKeyDown = (event: KeyboardEvent) => {
-            const shortcut = tabShortcutFor(event, isMac);
-            const { layout: current } = useSplitLayoutStore.getState();
-            const pane = current.panes[current.focus];
-
-            if (shortcut === undefined || pane === undefined || isTabShortcutBlocked(event)) {
-                return;
-            }
-
-            event.preventDefault();
-
-            const count = pane.tabs.length;
-            let tab = pane.active;
-
-            if (shortcut.type === "step") {
-                tab = (pane.active + shortcut.delta + count) % count;
-            } else if (shortcut.type === "jump") {
-                tab = (shortcut.number === 9 ? count : shortcut.number) - 1;
-            }
-
-            if (shortcut.type === "close") {
-                runTabAction({ pane: current.focus, tab: pane.active, type: "closeTab" });
-            } else {
-                runTabAction({ pane: current.focus, tab, type: "activateTab" });
-            }
-        };
-
-        document.addEventListener("keydown", onKeyDown);
-
-        return () => document.removeEventListener("keydown", onKeyDown);
-    }, [runTabAction]);
+    useTabShortcuts({ rememberClose: rememberFocusAfterClose, rememberTab: rememberTabFocus, runTabAction });
 
     const focusedThreadId = focusedThreadIdOf(layout);
     const shownIds = activeThreadIds(layout);
