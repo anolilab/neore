@@ -7,6 +7,8 @@
  * a NEW marker and inserts a NEW row; an earlier marker's row grants nothing from then on and is swept once old (an unshare
  * deletes it at once). So a row can only be deleted by its own
  * `shareId`, which no newer share shares, and no delete has to be conditional.
+ * (The one write a row ever gets is an account merge moving `ownerId` to the surviving account: `shareId` and `orgSharedAt` stay as they were,
+ * so the marker still matches the thread afterwards.)
  *
  * `setThreadOrgShare` writes the field (a new marker) and inserts the row in ONE mutation. The row is `.global()` (D1), so if the
  * shard transaction fails after the insert the row stays; it names a marker no thread will ever hold, grants nothing, and the
@@ -155,7 +157,7 @@ export const shareMarkerAge = (marker: string | undefined, now: number): number 
  * Shares the chat with `organizationId`: a fresh marker in the thread's field, and a new row carrying it, in this one mutation.
  * Rows of earlier markers are NOT deleted here: the row is `.global()` (D1) and does not roll back with the shard, so deleting the
  * old one inside a mutation whose commit then fails would leave the old marker in the field with its row gone. An earlier row
- * matches no marker and grants nothing; the row sweep deletes it once it is old, and an unshare deletes every row. See the state table.
+ * matches no marker and grants nothing; the row sweep deletes it once it is old, and an unshare deletes the current row and up to a page of the others at once (the rest wait for the sweep). See the state table.
  *
  * The thread is read AGAIN here, on the owner's shard and in the transaction that writes: a lock, a trash, a temporary or a
  * stateless setting that landed after the caller read its copy is refused, so a share is never written over one.

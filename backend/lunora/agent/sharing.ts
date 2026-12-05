@@ -527,10 +527,14 @@ export const dropThreadPurgeMark = internalMutation
 export const revokeThreadGrants = async (
     ctx: Pick<MutationCtx, "db" | "scheduler">,
     threadId: Id<"threads">,
-    options: { purge?: boolean } = {},
+    options: { purge?: boolean; shareEnded?: boolean } = {},
 ): Promise<void> => {
-    // The organization share is one row: ended here, in the delete's own transaction, never left to a job (`org-share.ts`).
-    await revokeOrgShare(ctx, threadId);
+    // The organization share is ended here, in the delete's own transaction, never left to a job (`org-share.ts`). `shareEnded`: the
+    // caller has ended it already in this purge and nothing can share the chat again, so these statements are not spent twice.
+    if (options.shareEnded !== true) {
+        await revokeOrgShare(ctx, threadId);
+    }
+
     await ctx.scheduler.runAfter(0, internal.agent.sharing.revokeThreadGrantsJob, { ...(options.purge === true && { purge: true }), threadId });
 };
 

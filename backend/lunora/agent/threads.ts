@@ -534,7 +534,9 @@ export const deleteAllForThreadIdAsync = internalMutation
 
             await deleteThreadSummaries(ctx, args.threadId);
             // A chat deleted for good without passing the trash keeps no grant either, nor any grant's revision.
-            await revokeThreadGrants(ctx, args.threadId, { purge: true });
+            // The purge's first page ended the organization share (and set `deletingAt`, which sharing refuses), so the grants'
+            // revoke does not end it again: that would spend global statements this page has already planned for the pin routes.
+            await revokeThreadGrants(ctx, args.threadId, { purge: true, shareEnded: true });
         } else {
             await ctx.scheduler.runAfter(0, internal.agent.threads.deleteAllForThreadIdAsync, {
                 cursor: messagesResult.cursor,

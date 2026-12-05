@@ -14,7 +14,7 @@ import { setThreadOrgShare } from "../chat/sharing";
 import { isDeviceEligibleThread, loadEligibleThread } from "../devices/internal";
 import { measureDb } from "../../test/db-cost";
 import schema from "../schema";
-import { collectOrgSharesForExport, eraseGrantRevisionsForUser } from "./gdpr";
+import { collectOrgSharesForExport, eraseGrantRevisionsForUser, ORG_SHARES_EXPORT_THREAD_BYTES } from "./gdpr";
 import { SHARE_GRACE_MS, writeOrgShare } from "./org-share";
 import {
     ERASE_PAGE,
@@ -252,14 +252,17 @@ describe("setThreadOrgShare", () => {
         expect(await fieldOf(threadId)).toBeUndefined();
     });
 
-    it("keeps device tools out of a shared chat, by the field alone", async () => {
+    it("keeps device tools out of a chat whose field is set, with no row: the field alone decides", async () => {
         const threadId = await newThread();
+        const fieldOnly = await newThread({ orgSharedWith: ORG });
         const thread = await threadOf(threadId);
 
+        // The control: a chat that was never shared is eligible.
         expect(isDeviceEligibleThread(thread, OWNER, false)).toBe(true);
+        await expect(run(async (ctx) => await loadEligibleThread(ctx, threadId as never, OWNER))).resolves.not.toBeNull();
 
-        await share(threadId);
-        await expect(run(async (ctx) => await loadEligibleThread(ctx, threadId as never, OWNER))).resolves.toBeNull();
+        expect(await sharesOf(fieldOnly)).toHaveLength(0);
+        await expect(run(async (ctx) => await loadEligibleThread(ctx, fieldOnly as never, OWNER))).resolves.toBeNull();
     });
 
     it("counts a chat with only the field as shared with others, for the private-chat checks", async () => {
@@ -516,6 +519,36 @@ describe("hard-deleting a chat that is shared and pinned", () => {
     });
 });
 
+describe("a purge that finishes in its first call", () => {
+    it("plans the share's revoke once, so the whole call stays within 50 global statements", async () => {
+        const threadId = await newThread();
+
+        await share(threadId);
+
+        // A share row beyond what one revoke reads, and a few pin routes: no messages or streams, so the first call is also the last.
+        for (let index = 0; index < 11; index += 1) {
+            await insertRow(threadId, markerAged(`earlier-${String(index)}`, 1000), NOW);
+        }
+
+        await run(async (ctx) => {
+            for (let index = 0; index < 3; index += 1) {
+                await ctx.db.insert("sharedPinRoutes", { createdAt: index, ownerId: OWNER, threadId, userId: `collaborator-${String(index)}` });
+            }
+        });
+
+        const before = await sharesOf(threadId);
+        const rowsBefore = before.length;
+        const { cost, result } = await measureDb(async () => await run(async (ctx) => await ctx.runMutation(deleteAllForThreadIdAsync, { threadId })));
+        const after = await sharesOf(threadId);
+        const rowsAfter = after.length;
+
+        expect(result).toEqual({ isDone: true });
+        expect(await threadOf(threadId)).toBeNull();
+        // A delete counts two statements: the measured ones, plus one more per global row it removed (the rest wait for the row sweep).
+        expect(cost.global + (rowsBefore - rowsAfter) + 3).toBeLessThanOrEqual(50);
+    });
+});
+
 describe("the organization jobs", () => {
     it("erasing an organization deletes its rows; the fields stay, grant nothing, and the field sweep clears them once old", async () => {
         const threadId = await newThread();
@@ -646,6 +679,11 @@ describe("the organization jobs", () => {
 
             return made;
         });
+        // The order the sweep will read the page in, taken the same way it takes it.
+        const firstPage = await run(async (ctx) => await ctx.db.threadShares.findMany({ consistency: "primary", limit: SWEEP_PAGE, where: {} }));
+        const pageOrder = firstPage.page.map((row: any) => row._id);
+        const everyRow = await run(async (ctx) => await ctx.db.threadShares.findMany({ consistency: "primary", where: {} }));
+        const beyondPage = everyRow.page.map((row: any) => row._id).filter((id: string) => !pageOrder.includes(id));
         const { prepare } = DatabaseSync.prototype;
         let lookups = 0;
         const spy = vi.spyOn(DatabaseSync.prototype, "prepare").mockImplementation(function failSecondLookup(this: DatabaseSync, sql: string) {
@@ -667,9 +705,13 @@ describe("the organization jobs", () => {
         }
 
         const perThread = await Promise.all(threads.map(async (threadId) => await sharesOf(threadId)));
+        // The page is the first SWEEP_PAGE rows in the order the sweep read them, and its second organization is the one whose member
+        // lookup failed: that row and the rows past the page survive; every other row of the page is deleted.
+        const survivorsOf = perThread.flatMap((rows) => rows.map((row: any) => row._id));
 
-        // A page of owners who are not members: all deleted but the one whose lookup failed; the two past the page are untouched.
-        expect(perThread.flat()).toHaveLength(3);
+        expect(survivorsOf.toSorted((left: string, right: string) => left.localeCompare(right))).toEqual(
+            [pageOrder[1], ...beyondPage].toSorted((left: string, right: string) => left.localeCompare(right)),
+        );
         expect(harness.scheduler.list().filter((job: any) => job.functionPath === "agent_org_share_jobs:sweepOrphanedOrganizationShares")).toHaveLength(1);
     });
 });
@@ -753,6 +795,34 @@ describe("the sweeps on the owner's shard only end things, and only what is old"
     });
 });
 
+describe("the owner's sweeps while an account merge runs", () => {
+    it.each(["merging", "importing"] as const)("leave the shard's rows and fields alone while a %s marker is live, and act once it is gone", async (kind) => {
+        // A merge copies threads to the target and clears them from the source before it re-points the rows' owner: for that while a
+        // row has no thread yet, or a field no row, and a sweep would end a share that is only moving.
+        const noThread = await newThread();
+        const noRow = await newThread({ orgSharedWith: ORG, orgShareId: markerAged("moving", AGED) });
+
+        await insertRow(noThread, markerAged("mid-merge", AGED), NOW - AGED);
+        await run(async (ctx) => await ctx.db.delete("threads", noThread));
+
+        const marker = await run(async (ctx) => await ctx.db.insert("accountMoves", { createdAt: NOW, kind, userId: OWNER }));
+
+        await run(async (ctx) => await ctx.runMutation(sweepOrgShareRows, {}));
+        await run(async (ctx) => await ctx.runMutation(sweepOrgSharedFields, {}));
+
+        expect(await sharesOf(noThread)).toHaveLength(1);
+        expect(await fieldOf(noRow)).toBe(ORG);
+
+        // The merge finishes (its marker goes); the rows are the target's now, matching or not, and the sweeps judge them again.
+        await run(async (ctx) => await ctx.db.delete("accountMoves", marker));
+        await run(async (ctx) => await ctx.runMutation(sweepOrgShareRows, {}));
+        await run(async (ctx) => await ctx.runMutation(sweepOrgSharedFields, {}));
+
+        expect(await sharesOf(noThread)).toHaveLength(0);
+        expect(await fieldOf(noRow)).toBeUndefined();
+    });
+});
+
 describe("erasing an account", () => {
     it("deletes the share rows of the owner's chats", async () => {
         const threadId = await newThread();
@@ -789,6 +859,8 @@ describe("erasing an account", () => {
         const orphaned = await newThread();
 
         await share(threadId);
+        // The clock moves on between the two shares, so their rows are told apart by time too.
+        vi.setSystemTime(NOW + 60_000);
         await share(threadId);
         await insertRow(orphaned, markerAged("orphan", 1000));
 
@@ -798,6 +870,7 @@ describe("erasing an account", () => {
         const exported = await run(async (ctx) => await ctx.runQuery(collectOrgSharesForExport, { userId: OWNER }));
 
         expect(rows).toHaveLength(2);
+        expect(currentRow.orgSharedAt).toBe(NOW + 60_000);
         expect(exported.shares).toEqual([{ organizationId: ORG, orgPermission: "read", orgSharedAt: currentRow.orgSharedAt, threadId }]);
         // Exactly what the query read, measured as it measures it: the three share rows of the owner, and each row's thread document
         // (the re-shared chat's twice, the orphan's once), kept or not.
@@ -811,6 +884,33 @@ describe("erasing an account", () => {
 
         expect(read.owned).toHaveLength(3);
         expect(exported.readBytes).toBe([...read.owned, ...read.threads].reduce((total: number, value: unknown) => total + bytes(value), 0));
+    });
+
+    it("stops a call at the thread byte cap and resumes after the last share it handled, losing none", async () => {
+        // Three chats whose documents are large (a summary has no size limit): two of them pass the cap, so the first call ends after the
+        // second and the third is reached by the cursor it returns.
+        const big = "x".repeat(Math.ceil(ORG_SHARES_EXPORT_THREAD_BYTES / 2) + 1000);
+        const threads: string[] = [];
+
+        for (let index = 0; index < 3; index += 1) {
+            const threadId = await newThread({ summary: big });
+
+            await share(threadId);
+            threads.push(threadId);
+        }
+
+        const first = await run(async (ctx) => await ctx.runQuery(collectOrgSharesForExport, { userId: OWNER }));
+
+        expect(first.shares).toHaveLength(2);
+        expect(first.continueCursor).toEqual(expect.any(String));
+
+        const second = await run(async (ctx) => await ctx.runQuery(collectOrgSharesForExport, { cursor: first.continueCursor, userId: OWNER }));
+
+        expect(second.shares).toHaveLength(1);
+        expect(second.continueCursor).toBeUndefined();
+        expect(
+            [...first.shares, ...second.shares].map((share_) => share_.threadId).toSorted((left: string, right: string) => left.localeCompare(right)),
+        ).toEqual(threads.toSorted((left: string, right: string) => left.localeCompare(right)));
     });
 
     it("exports the owner's share records as stored", async () => {
@@ -888,7 +988,7 @@ describe("a full page of a share job stays within a Worker invocation's 50 D1 st
 
         const fields = await measureDb(async () => await run(async (ctx) => await ctx.runMutation(sweepOrgSharedFields, {})));
 
-        expect(fields.cost.global).toBeLessThanOrEqual(2);
+        expect(fields.cost.global).toBeLessThanOrEqual(4);
 
         await run(async (ctx) => {
             for (let index = 0; index < ROW_PAGE; index += 1) {

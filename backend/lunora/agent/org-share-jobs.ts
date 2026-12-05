@@ -20,6 +20,8 @@ import { logger } from "../lib/logger";
 import { currentUserShard, ROOT_SHARD_KEY } from "../lib/shard-context";
 import { runAfterOnShard } from "../lib/shard-scheduler";
 import { storedPage, storedRows } from "../lib/stored-row";
+import { MERGE_MARKER_MAX_AGE_MS } from "../lib/account-moves";
+import { mergedGuestTarget } from "../lib/shard-routes";
 import { MAX_LENGTH } from "../lib/validators";
 import { clearOrgSharedField, membersAmong, SHARE_GRACE_MS, shareMarkerAge } from "./org-share";
 
@@ -34,14 +36,28 @@ const shareLogger = logger.scope("org-share");
  * - prune:  1 page read + 1 membership read + PRUNE_PAGE deletes = 2 + 2 * 10 = 22
  * - sweep:  1 page read + 1 organization read + at most SWEEP_PAGE membership reads (one per organization in the page, each `IN`
  *           its owners) + at most SWEEP_PAGE deletes             = 2 + 7 + 2 * 7 = 23
- * - fields: 1 read of the page's rows by marker; the clears are shard-local = 1
- * - rows:   1 page read of the owner's rows + at most ROW_PAGE deletes     = 1 + 2 * 10 = 21
+ * - fields: 2 merge checks + 1 read of the page's rows by marker; the clears are shard-local = 3
+ * - rows:   2 merge checks + 1 page read of the owner's rows + at most ROW_PAGE deletes     = 3 + 2 * 10 = 23
  */
 export const ERASE_PAGE = 10;
 export const PRUNE_PAGE = 10;
 export const SWEEP_PAGE = 7;
 export const FIELD_PAGE = 20;
 export const ROW_PAGE = 10;
+
+/**
+ * Whether an account merge is running for the user: as the source (a guest whose merge has started, the mark `setThreadOrgShare`
+ * also refuses on) or as the target (the merge's `importing` marker). It is read once per sweep page. A merge copies threads to the
+ * target and clears them from the source before its global phase re-points the rows' owner, so for that while a sweep would find a
+ * live row with no thread, or a field with no row, and end a share that is only moving. The sweeps wait for the merge to finish. A
+ * guest joins no organization and so holds no share; this keeps the sweeps from depending on that.
+ */
+const mergeRunning = async (ctx: MutationCtx, userId: string): Promise<boolean> => {
+    const { page } = await ctx.db.accountMoves.findMany({ consistency: "primary", where: { userId } });
+    const marked = page.some((row) => (row.kind === "merging" || row.kind === "importing") && row.createdAt > ctx.now - MERGE_MARKER_MAX_AGE_MS);
+
+    return marked || (await mergedGuestTarget(ctx, userId)) !== null;
+};
 
 /**
  * One page of the owner's chats that name a share, on the owner's shard: a field whose marker has no row, and is older than the
@@ -52,7 +68,7 @@ export const ROW_PAGE = 10;
 const sweepFieldsPage = async (ctx: MutationCtx, cursor: string | null): Promise<void> => {
     const userId = currentUserShard();
 
-    if (userId === undefined) {
+    if (userId === undefined || (await mergeRunning(ctx, userId))) {
         return;
     }
 
@@ -112,7 +128,7 @@ export const sweepOrgSharedFieldsContinue = internalMutation
 const sweepRowsPage = async (ctx: MutationCtx, cursor: string | null): Promise<void> => {
     const userId = currentUserShard();
 
-    if (userId === undefined) {
+    if (userId === undefined || (await mergeRunning(ctx, userId))) {
         return;
     }
 

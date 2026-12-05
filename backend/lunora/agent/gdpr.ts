@@ -398,17 +398,21 @@ export const eraseGrantRevisionsForUser = async (ctx: MutationCtx, userId: strin
     return { hasMore: held.length >= GRANT_REVISIONS_ERASED || given.length >= GRANT_REVISIONS_ERASED || shares.length >= ORG_SHARES_ERASED };
 };
 
-/**
- * Share rows one {@link collectOrgSharesForExport} page reads (one D1 query), and so the threads it then reads, one by one, on the
- * owner's shard: a thread document is far larger than a share row (title, summary, tags), so the page is small to keep the whole page's
- * reads well inside one transaction's read limit.
- */
+/** Share rows one {@link collectOrgSharesForExport} call reads (one D1 query), at most. */
 export const ORG_SHARES_EXPORT_PAGE = 25;
+
+/**
+ * Thread document bytes after which one {@link collectOrgSharesForExport} call stops reading threads. A thread document has no size
+ * limit of its own (title, summary, tags), so the row count cannot bound a call's reads; this does, a good way under one
+ * transaction's read limit. The call returns a cursor just after the last share it finished, and the next call carries on from there.
+ */
+export const ORG_SHARES_EXPORT_THREAD_BYTES = 4 * 1024 * 1024;
 
 /**
  * One page of the organization shares of the user's own chats (`org-share.ts`), for the account export: which chat is shared with
  * which organization, since when, and at what level. Never who the organization's members are. From the primary, a page at a time
- * until `continueCursor` is absent: a lagging replica's short page would end the export early.
+ * until `continueCursor` is absent: a lagging replica's short page would end the export early. The cursor is the id of the last share
+ * handled, and shares are read in id order, so a call that stopped on its byte cap loses none.
  */
 export const collectOrgSharesForExport = internalQuery
     .input({ cursor: v.optional(v.string().max(MAX_LENGTH.cursor)), userId: v.string().max(MAX_LENGTH.id) })
@@ -430,31 +434,41 @@ export const collectOrgSharesForExport = internalQuery
     .query(async ({ args: { cursor, userId }, ctx }) => {
         const page = await ctx.db.threadShares.findMany({
             consistency: "primary",
-            ...(cursor !== undefined && { cursor }),
             limit: ORG_SHARES_EXPORT_PAGE,
-            where: { ownerId: userId },
+            orderBy: [{ _id: "asc" }],
+            where: { ownerId: userId, ...(cursor !== undefined && { _id: { gt: cursor as Id<"threadShares"> } }) },
         });
 
         // Only the shares that hold: a row whose marker is its thread's current one and names the organization the thread names. An
         // earlier share's row, still waiting for the sweep (`org-share.ts`), is not the owner's share any more. The threads are on this shard.
         const current: typeof page.page = [];
         let threadBytes = 0;
+        let handled = 0;
 
         for (const row of page.page) {
             const thread = await ctx.db.get("threads", row.threadId);
 
             // The whole document is read, so it counts, kept or not.
             threadBytes += rowBytes(thread);
+            handled += 1;
 
             if (thread?.orgShareId === row.shareId && thread.orgSharedWith === row.organizationId) {
                 current.push(row);
             }
+
+            // Past the cap this call stops, with at least one share done; the next call resumes after the last one handled.
+            if (threadBytes >= ORG_SHARES_EXPORT_THREAD_BYTES) {
+                break;
+            }
         }
 
+        const last = page.page[handled - 1];
+        const more = handled < page.page.length || !page.isDone;
+
         return {
-            continueCursor: page.isDone ? undefined : (page.continueCursor ?? undefined),
-            // Every row and every thread READ counts against the action's budget (the caller adds this page's total), exported or not.
-            readBytes: page.page.reduce((total, row) => total + rowBytes(row), 0) + threadBytes,
+            continueCursor: more && last !== undefined ? (last._id as string) : undefined,
+            // Every row handled and every thread READ counts against the action's budget (the caller adds this page's total), exported or not.
+            readBytes: page.page.slice(0, handled).reduce((total, row) => total + rowBytes(row), 0) + threadBytes,
             shares: current.map((row) => {
                 return {
                     organizationId: row.organizationId,

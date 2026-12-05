@@ -4315,16 +4315,17 @@ export const schema = defineSchema({
         }),
 
     /**
-     * A chat shared with every member of its organization, read-only (`agent/org-share.ts`, which holds the state table): one
-     * IMMUTABLE row per share, inserted once and never updated; a re-share inserts a new row under a new `shareId`. It is an
-     * explicit grant: membership alone grants nothing, and a row grants nothing unless the thread's field carries the same
-     * `shareId`. Membership is checked at each read. Erased with the chat, the organization and either account.
+     * The record of a chat shared with its organization (`agent/org-share.ts`, which holds the state table): one IMMUTABLE row per
+     * share, inserted once and never updated; a re-share inserts a new row under a new `shareId`. This change only RECORDS shares and
+     * ends them: nothing reads through a row yet. Admission, the follow-up, will let organization members read a chat only when the
+     * thread's field carries the same `shareId` and the owner and the reader are still members. Erased with the chat, the
+     * organization and either account.
      */
     threadShares: defineTable({
         organizationId: v.string(),
         orgPermission: v.literal("read"),
         orgSharedAt: v.number(),
-        /** The thread's owner: the shard it lives on, and the key `authorizeShard` admits an organization member to. */
+        /** The thread's owner: the shard the chat lives on, and what the follow-up's shard routing will key on. */
         ownerId: v.string(),
         /** Unique per share (`<ms>.<uuid>`, its time first); the thread's `orgShareId` carries the same value while the share holds. */
         shareId: v.string(),
