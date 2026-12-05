@@ -5,8 +5,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { sha256Hex } from "../lib/crypto";
+import { REDACTED } from "../lib/secret-redaction";
+import { fitsEventExcerpt } from "./event-sources";
 import type { PrecheckPorts } from "./precheck";
 import {
+    advancedState,
     ANOTHER_RUN_REASON,
     claimedState,
     isPrechecked,
@@ -37,6 +40,7 @@ const pageCursor = async (text: string, source: PrecheckSource = PAGE): Promise<
 };
 
 interface Harness {
+    advanced: PrecheckCursor[][];
     claimed: { expectedRev: number | undefined; startedAt: number }[];
     judged: string[];
     ports: PrecheckPorts;
@@ -52,9 +56,12 @@ const harness = (
         replies?: { baseline?: { order: number; stepOrder: number }; reply?: { id: string; text: string } };
     } = {},
 ): Harness => {
-    const made: Harness = { claimed: [], judged: [], ports: undefined as never, settledSkips: [] };
+    const made: Harness = { advanced: [], claimed: [], judged: [], ports: undefined as never, settledSkips: [] };
 
     made.ports = {
+        advance: async ({ cursors }) => {
+            made.advanced.push(cursors);
+        },
         chargeModel: async () => options.charge ?? true,
         check: {
             fetchPage: async (url) => {
@@ -329,6 +336,108 @@ describe("the model gate", () => {
         expect(run.judged[0]).toContain("<routine>\nPay invoices\n</routine>");
         expect(run.judged[0]?.split("</event-data>")).toHaveLength(2);
         expect(run.judged[0]?.split("<routine>")).toHaveLength(2);
+    });
+});
+
+describe("the model gate and what it is given", () => {
+    const longPage = `${"A long page. ".repeat(300)}The invoice total changed at the very end.`;
+
+    it("never judges a page cut at the excerpt: what it was not shown could be the change", async () => {
+        const run = harness({
+            judge: () => {
+                return { reason: "Looks the same.", work: false };
+            },
+            pages: { [URL_A]: longPage },
+        });
+        const decision = await precheckRun(run.ports, routine({ model: true, sources: [PAGE] }, [await pageCursor("A long page.")]), "Pay invoices", NOW);
+
+        expect(decision.run).toBe(true);
+        expect(run.judged).toHaveLength(0);
+        expect(run.settledSkips).toHaveLength(0);
+    });
+
+    it("counts a text as whole only when escaping it does not cut it", () => {
+        expect(fitsEventExcerpt("a".repeat(2000))).toBe(true);
+        expect(fitsEventExcerpt("a".repeat(2001))).toBe(false);
+        // Every `<` becomes `&lt;` before the excerpt is cut.
+        expect(fitsEventExcerpt("<".repeat(500))).toBe(true);
+        expect(fitsEventExcerpt("<".repeat(501))).toBe(false);
+    });
+
+    it("never judges a thread reply: only the newest reply is shown, however many landed", async () => {
+        const run = harness({
+            judge: () => {
+                return { reason: "Chatter.", work: false };
+            },
+            replies: { baseline: { order: 9, stepOrder: 0 }, reply: { id: "m-9", text: "ok thanks" } },
+        });
+        const cursor: PrecheckCursor = { at: 1, key: sourceKey(THREAD), lastOrder: 4, lastStepOrder: 0 };
+        const decision = await precheckRun(run.ports, routine({ model: true, sources: [THREAD] }, [cursor]), "Triage replies", NOW);
+
+        expect(decision.run).toBe(true);
+        expect(run.judged).toHaveLength(0);
+    });
+
+    it("leaves anything that looks like a secret out of what the model is given", async () => {
+        const run = harness({
+            judge: () => {
+                return { reason: "Nothing.", work: false };
+            },
+            pages: { [URL_A]: "Invoice 2 and the key sk-proj-abcdefghijklmnopqrstuvwxyz0123456789ABCD" },
+        });
+
+        await precheckRun(run.ports, routine({ model: true, sources: [PAGE] }, [await pageCursor("Invoice 1")]), "Pay invoices", NOW);
+
+        expect(run.judged).toHaveLength(1);
+        expect(run.judged[0]).not.toContain("abcdefghijklmnopqrstuvwxyz0123456789ABCD");
+        expect(run.judged[0]).toContain(REDACTED);
+    });
+
+    it("leaves a secret the model repeats out of the reason that is stored", () => {
+        const reason = parseNothingToDo({ reason: "Only token sk-proj-abcdefghijklmnopqrstuvwxyz0123456789ABCD changed", work: false })?.reason;
+
+        expect(reason).toBeDefined();
+        expect(reason).not.toContain("abcdefghijklmnopqrstuvwxyz0123456789ABCD");
+    });
+});
+
+describe("a thread cursor behind rows that held no reply", () => {
+    const cursor: PrecheckCursor = { at: 1, key: sourceKey(THREAD), lastOrder: 4, lastStepOrder: 0 };
+
+    it("moves past them when the check skips, so a long run of them cannot hide a later reply behind the scan cap", async () => {
+        const run = harness({ replies: { baseline: { order: 64, stepOrder: 2 } } });
+        const decision = await precheckRun(run.ports, routine({ sources: [THREAD] }, [cursor], 2), "Triage replies", NOW);
+
+        expect(decision).toEqual({ reason: NOTHING_NEW_REASON, run: false });
+        expect(run.advanced).toEqual([[{ at: NOW, key: sourceKey(THREAD), lastOrder: 64, lastStepOrder: 2 }]]);
+        expect(run.claimed).toHaveLength(0);
+    });
+
+    it("is left alone when the scan moved nowhere", async () => {
+        const run = harness({ replies: { baseline: { order: 4, stepOrder: 0 } } });
+
+        await precheckRun(run.ports, routine({ sources: [THREAD] }, [cursor]), "Triage replies", NOW);
+
+        expect(run.advanced).toHaveLength(0);
+    });
+
+    it("is taken along by a run that is given a change in another source", async () => {
+        const run = harness({ pages: { [URL_A]: "Invoice 2" }, replies: { baseline: { order: 64, stepOrder: 2 } } });
+        const decision = await precheckRun(run.ports, routine({ sources: [PAGE, THREAD] }, [await pageCursor("Invoice 1"), cursor]), "Triage", NOW);
+
+        expect(decision.run && decision.claim?.cursors.map((entry) => entry.key)).toEqual([sourceKey(PAGE), sourceKey(THREAD)]);
+    });
+
+    it("is not moved while another run holds the cursors, or after one committed", () => {
+        const moved = { at: NOW, key: "k", lastOrder: 9, lastStepOrder: 0 };
+        const idle: PrecheckState = { cursors: [{ at: 1, key: "k", lastOrder: 4, lastStepOrder: 0 }], rev: 2 };
+        const args = { cursors: [moved], expectedRev: 2, keys: ["k"], now: NOW };
+
+        expect(advancedState(idle, args)?.cursors).toEqual([moved]);
+        expect(advancedState(idle, args)?.rev).toBe(2);
+        expect(advancedState({ ...idle, inFlight: { startedAt: NOW - 1 } }, args)).toBeUndefined();
+        expect(advancedState(idle, { ...args, expectedRev: 1 })).toBeUndefined();
+        expect(advancedState(undefined, args)).toBeUndefined();
     });
 });
 

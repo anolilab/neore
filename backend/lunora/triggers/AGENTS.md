@@ -48,5 +48,9 @@
   source's cursor stays. No cursor is a first look and runs. A selector that matches nothing is unreadable too.
 - **Model gate** (`precheck.model`): one `getUtilityModel` call, no tools, no retry, a deadline, daily cap `triggers/precheck-model`
   (free to the person). Only a clean `work: false` skips; a cap, no allowed model, a throw or malformed output runs the agent. A skip
-  stores the content signature (`judged`) so the same content is not judged every slot. Never judged: a first look at a thread, or a run with an unreadable source.
+  stores the content signature (`judged`) so the same content is not judged every slot. It judges only what it is given IN FULL: a
+  page whose escaped text fits the excerpt (`Look.complete`). Never a thread (only the newest reply is shown), a cut page or a run with
+  an unreadable source: a "nothing to do" about part of a change would bury the rest. Text sent to it and its reason pass `redactSecrets`.
+- A thread scan reads the oldest 60 rows past its cursor, so a skip moves the cursor past rows that held no reply (`advancePrecheck`,
+  refused while a run holds the cursors); a skipped page needs no move.
 - What was seen reaches the run only as `<event-data>` (`buildEventPayload`); the model's reason goes into the run log only.

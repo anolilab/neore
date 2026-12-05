@@ -31,8 +31,9 @@ import { internalMutation } from "../_generated/server";
 import { isSafeUrl } from "../chat/tools/utilities";
 import { sha256Hex } from "../lib/crypto";
 import { patchRow } from "../lib/patch";
+import { redactSecrets } from "../lib/secret-redaction";
 import { createRatelimit } from "../lib/rate-limiter";
-import { buildEventPayload } from "./event-sources";
+import { buildEventPayload, fitsEventExcerpt } from "./event-sources";
 import { PAGE_EXCERPT_CHARS } from "./event-sources/page";
 import { pageComparableText, parsePageSelector } from "./event-sources/page-extract";
 import type { EventCheckContext } from "./event-sources/types";
@@ -119,10 +120,14 @@ export const isPrechecked = (trigger: Pick<Doc<"triggers">, "precheck" | "type">
 
 /** What one source showed this time. */
 export interface Look {
+    /** A thread scanned past rows that held no reply: the cursor a run, or a skip, may move to so the scan never stalls behind them. */
+    advance?: PrecheckCursor;
     /** The content is the one the model gate already found nothing to do for. */
     alreadyJudged: boolean;
     /** It differs from the cursor, or there is no cursor yet. */
     changed: boolean;
+    /** `excerpt` is the whole of what was compared. Only then can the model gate judge it: a cut page, or a thread's newest reply, is not the change. */
+    complete: boolean;
     excerpt?: string;
     key: string;
     /** The cursor a run that was given this change commits. Only on a readable source. */
@@ -150,6 +155,7 @@ const lookAtPage = async (ctx: EventCheckContext, source: Extract<PrecheckSource
     return {
         alreadyJudged: cursor?.judged === signature,
         changed: cursor?.hash !== hash,
+        complete: text.length <= PAGE_EXCERPT_CHARS && fitsEventExcerpt(text),
         excerpt: text.slice(0, PAGE_EXCERPT_CHARS),
         key,
         next: { at: ctx.now, hash, key },
@@ -173,12 +179,18 @@ const lookAtThread = async (ctx: EventCheckContext, source: Extract<PrecheckSour
 
     // No cursor: this is the first look, which has no reply to show. The routine runs once and takes the thread as it is now.
     if (after === undefined) {
-        return { alreadyJudged: false, changed: true, key, next, readable: true, summary: `First look at thread ${source.threadId}.` };
+        return { alreadyJudged: false, changed: true, complete: false, key, next, readable: true, summary: `First look at thread ${source.threadId}.` };
     }
 
+    // Rows that held no reply (the owner's own, tool rows) are read past, so a long run of them cannot hide a later reply behind the scan cap.
+    const moved = next.lastOrder !== cursor?.lastOrder || next.lastStepOrder !== cursor?.lastStepOrder;
+
     return {
+        ...(scan.reply === undefined && moved && { advance: next }),
         alreadyJudged: scan.reply !== undefined && cursor?.judged === `reply:${scan.reply.id}`,
         changed: scan.reply !== undefined,
+        // Only the newest reply is shown, however many landed: the gate never judges a thread.
+        complete: false,
         ...(scan.reply && { excerpt: scan.reply.text, signature: `reply:${scan.reply.id}` }),
         key,
         next,
@@ -200,7 +212,7 @@ export const lookAtSources = async (ctx: EventCheckContext, sources: ReadonlyArr
                 // The error can quote the page or the thread: log its kind only.
                 console.warn(`[Triggers] A source of a routine's check could not be read (${error instanceof Error ? error.name : "unknown"}).`);
 
-                return { alreadyJudged: false, changed: false, key, readable: false, summary: "" };
+                return { alreadyJudged: false, changed: false, complete: false, key, readable: false, summary: "" };
             }
         }),
     );
@@ -231,7 +243,7 @@ export const parseNothingToDo = (output: unknown): { reason: string } | undefine
     }
 
     // The reason is the model's text about untrusted content: plain text, no markup, bounded. It goes in the run log only.
-    const reason = parsed.data.reason
+    const reason = redactSecrets(parsed.data.reason)
         .replaceAll(/[<>\s]+/gu, " ")
         .trim()
         .slice(0, MAX_REASON_LENGTH);
@@ -242,7 +254,8 @@ export const parseNothingToDo = (output: unknown): { reason: string } | undefine
 const judgePrompt = (routine: string, looks: ReadonlyArray<Look>): string =>
     [
         `<routine>\n${routine.replaceAll("<", "&lt;").slice(0, MAX_ROUTINE_CHARS)}\n</routine>`,
-        ...looks.map((look) => buildEventPayload(look.summary, look.excerpt)),
+        // The text goes to a model the owner did not pick for it: anything that looks like a secret is left out.
+        ...looks.map((look) => buildEventPayload(look.summary, look.excerpt === undefined ? undefined : redactSecrets(look.excerpt))),
     ].join("\n\n");
 
 /**
@@ -279,6 +292,8 @@ export const makeModelJudge =
 
 /** The outside world one run's check needs, so a test supplies it. */
 export interface PrecheckPorts {
+    /** Moves cursors of threads past rows that held no reply, when the check skips. Best effort: a refusal changes nothing. */
+    advance: (args: { cursors: PrecheckCursor[]; expectedRev: number | undefined }) => Promise<void>;
     /** Charges the model gate's daily cap. `false`: the cap is reached. */
     chargeModel: () => Promise<boolean>;
     check: EventCheckContext;
@@ -322,7 +337,15 @@ export const precheckRun = async (
     const live = looks.filter((look) => isLive(look));
     const unreadable = looks.some((look) => !look.readable);
 
+    const advances = looks.flatMap((look) => (look.advance ? [look.advance] : []));
+
     if (live.length === 0 && !unreadable) {
+        if (advances.length > 0) {
+            await ports.advance({ cursors: advances, expectedRev: trigger.precheckState?.rev }).catch((error: unknown) => {
+                console.error("[Triggers] Could not move a routine's thread cursor past rows without a reply:", error);
+            });
+        }
+
         return { reason: NOTHING_NEW_REASON, run: false };
     }
 
@@ -342,10 +365,16 @@ export const precheckRun = async (
         return { reason: ANOTHER_RUN_REASON, run: false };
     }
 
-    const claim = { cursors: live.flatMap((look) => (look.next ? [look.next] : [])), keys: config.sources.map((source) => sourceKey(source)), startedAt };
+    // A run that was given the changes also takes the cursors of threads that held no reply: it read past those rows.
+    const claim = {
+        cursors: [...live.flatMap((look) => (look.next ? [look.next] : [])), ...advances],
+        keys: config.sources.map((source) => sourceKey(source)),
+        startedAt,
+    };
 
-    // The gate judges a change it can read in full: not a source it could not read, and not a first look at a thread, which has no text.
-    if (config.model === true && !unreadable && live.length > 0 && live.every((look) => look.excerpt !== undefined && look.signature !== undefined)) {
+    // The gate judges only a change it was given in full (`complete`): a page cut at the excerpt, or a thread, is not judged, because
+    // a "nothing to do" about the part it saw would also bury what it did not. Nor a source that could not be read.
+    if (config.model === true && !unreadable && live.length > 0 && live.every((look) => look.complete && look.signature !== undefined)) {
         const verdict = await judgeChanges(ports, live, routine);
 
         if (verdict) {
@@ -399,6 +428,27 @@ export const claimedState = (state: PrecheckState | undefined, expectedRev: numb
     }
 
     return { cursors: state?.cursors ?? [], inFlight: { startedAt }, ...(state?.rev !== undefined && { rev: state.rev }) };
+};
+
+/**
+ * The state after a skipped check moves thread cursors past rows with no reply, or `undefined` when it may not: another run holds
+ * the cursors, or one committed since this check read them. The revision is left alone: nothing was delivered.
+ */
+export const advancedState = (
+    state: PrecheckState | undefined,
+    args: { cursors: ReadonlyArray<PrecheckCursor>; expectedRev: number | undefined; keys: ReadonlyArray<string>; now: number },
+): PrecheckState | undefined => {
+    if (!state || (state.rev ?? 0) !== (args.expectedRev ?? 0) || (state.inFlight && args.now - state.inFlight.startedAt < PRECHECK_IN_FLIGHT_HORIZON_MS)) {
+        return undefined;
+    }
+
+    const byKey = new Map(state.cursors.filter((cursor) => args.keys.includes(cursor.key)).map((cursor) => [cursor.key, cursor]));
+
+    for (const cursor of args.cursors) {
+        byKey.set(cursor.key, { ...byKey.get(cursor.key), ...cursor });
+    }
+
+    return { cursors: [...byKey.values()], ...(state.rev !== undefined && { rev: state.rev }) };
 };
 
 /**
@@ -490,6 +540,21 @@ export const settlePrecheck = internalMutation
         const next = settledState(trigger.precheckState, { commit, judged, keys, now: ctx.now, startedAt });
 
         if (next) {
+            await patchRow(ctx.db, "triggers", trigger, { precheckState: next });
+        }
+
+        return null;
+    });
+
+/** Moves thread cursors past rows that held no reply, for a check that skipped. Nothing moves while another run holds the cursors. */
+export const advancePrecheck = internalMutation
+    .input({ cursors: v.array(vPrecheckCursor), expectedRev: v.optional(v.number()), keys: v.array(v.string()), triggerId: v.id("triggers") })
+    .output(v.null())
+    .mutation(async ({ args: { cursors, expectedRev, keys, triggerId }, ctx }) => {
+        const trigger = await ctx.db.get("triggers", triggerId);
+        const next = trigger && advancedState(trigger.precheckState, { cursors, expectedRev, keys, now: ctx.now });
+
+        if (trigger && next) {
             await patchRow(ctx.db, "triggers", trigger, { precheckState: next });
         }
 

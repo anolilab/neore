@@ -244,6 +244,14 @@ export const executeTrigger = internalAction
             const now = Date.now();
             const decision = await precheckRun(
                 {
+                    advance: async ({ cursors, expectedRev }) => {
+                        await ctx.runMutation(internal.triggers.precheck.advancePrecheck, {
+                            cursors,
+                            expectedRev,
+                            keys: (trigger.precheck?.sources ?? []).map((source) => sourceKey(source)),
+                            triggerId,
+                        });
+                    },
                     chargeModel: async () => await ctx.runMutation(internal.triggers.precheck.chargePrecheckModel, { userId }),
                     check: eventCheckContextFor(ctx, userId, now),
                     claim: async ({ expectedRev, startedAt }) =>
