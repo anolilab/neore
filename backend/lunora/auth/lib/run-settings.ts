@@ -113,6 +113,15 @@ export const runSetting = (key: ManagedSettingKey, stored: boolean | undefined, 
     return policy.locked.has(key) ? SAFE_VALUE[key] : stored;
 };
 
+/** `readRunSetting` in the space of a thread (`policyOrganizationOf`): the thread's organization, else the one the run started in. */
+export const readThreadSetting = async (
+    context: Pick<QueryCtx, "db">,
+    threadId: Doc<"threads">["_id"],
+    startedIn: string | null | undefined,
+    key: ManagedSettingKey,
+    stored: boolean | undefined,
+): Promise<boolean | undefined> => await readRunSetting(context, policyOrganizationOf(await context.db.get("threads", threadId), startedIn), key, stored);
+
 /** `runSetting` for a caller with a database and an organization: reads the policy only when there is an organization. */
 export const readRunSetting = async (
     context: Pick<QueryCtx, "db">,
