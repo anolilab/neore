@@ -27,7 +27,8 @@ import type { SplitAction, SplitPane } from "./split-layout";
 import { activeThreadIds, findTab, focusedThreadIdOf, MIN_PANE_PX } from "./split-layout";
 import { readSavedLayoutOrEmpty, useSplitLayoutStore } from "./split-layout-store";
 import { ActiveTabSync, LockedTabSync, TabInfoSync, TabThreadReaders } from "./tab-info";
-import { createPendingRoute, focusSurvivingPane, isFocusInStrip, useFocusAfterTabClose, useRegisterTabRoute } from "./tab-strip-focus";
+import { createPendingRoute, usePaneCloseFocus, useRegisterTabRoute } from "./tab-strip-focus";
+import { useTabShortcuts } from "./use-tab-shortcuts";
 
 /** The space between two panes: the resize handle itself, so there is no line between them. */
 const GAP_PX = 8;
@@ -268,7 +269,6 @@ const ChatSplitView: FC<ChatSplitViewProps> = ({ headerSlot = null, initialMessa
     const lastRouteThreadId = useRef(routeThreadId);
     const containerRef = useRef<HTMLDivElement>(null);
     // The chat of a pane the person just closed: focus then moves to a surviving pane instead of being lost with the button.
-    const closedPaneRef = useRef<{ focusTab?: boolean; index: number; threadId: string } | null>(null);
 
     // Read by the unmount cleanup, which must not close over a render's values.
     const focusedRef = useRef<string | undefined>(undefined);
@@ -348,8 +348,6 @@ const ChatSplitView: FC<ChatSplitViewProps> = ({ headerSlot = null, initialMessa
         }
     }, [dispatch, ready, routeThreadId]);
 
-    const { cancel: cancelFocusAfterClose, remember: rememberFocusAfterClose, rememberTab: rememberTabFocus } = useFocusAfterTabClose(layout);
-
     // The toast that offers a closed tab back moves the address the way a tab pick does.
     const routeToChat = useCallback(
         (threadId: string) => {
@@ -393,10 +391,18 @@ const ChatSplitView: FC<ChatSplitViewProps> = ({ headerSlot = null, initialMessa
         [dispatch, navigate, pendingRoute],
     );
 
+    // The tab keys act on the focused pane (`tab-shortcuts.ts`).
+    const {
+        cancel: cancelFocusAfterClose,
+        closedPaneRef,
+        closeTabAt,
+        rememberTab: rememberTabFocus,
+    } = usePaneCloseFocus({ containerRef, layout, runTabAction });
+
+    useTabShortcuts({ cancel: cancelFocusAfterClose, closeTab: closeTabAt, rememberTab: rememberTabFocus, runTabAction });
+
     const focusedThreadId = focusedThreadIdOf(layout);
     const shownIds = activeThreadIds(layout);
-    // A stable key of the shown chats: a resize makes a new `layout`, and must not re-run the focus move after a close.
-    const shownKey = shownIds.join(",");
 
     // The old pane's header and composer go away with the switch; focus they held follows to the new pane.
     useFocusFollowsPaneSwitch(containerRef, focusedThreadId);
@@ -417,29 +423,6 @@ const ChatSplitView: FC<ChatSplitViewProps> = ({ headerSlot = null, initialMessa
         previousFocusedRef.current = focusedThreadId;
         restoreLiveComposerFor(focusedThreadId);
     }, [focusedThreadId, ready]);
-
-    useEffect(() => {
-        const closed = closedPaneRef.current;
-
-        if (!closed || shownKey.split(",").includes(closed.threadId)) {
-            return undefined;
-        }
-
-        closedPaneRef.current = null;
-
-        // The pane that took the closed one's place, or the one before it, is its neighbour; otherwise the first.
-        const isNeighbour = layout.focus === closed.index || layout.focus === closed.index - 1;
-        const shown = shownKey.split(",");
-        const target = isNeighbour ? shown[layout.focus] : shown[0];
-        const frame = requestAnimationFrame(() => {
-            const panes = containerRef.current?.querySelectorAll<HTMLElement>("[data-pane-thread-id]") ?? [];
-            const pane = [...panes].find((node) => node.dataset.paneThreadId === target) ?? panes[0];
-
-            focusSurvivingPane(pane, closed.focusTab === true);
-        });
-
-        return () => cancelAnimationFrame(frame);
-    }, [layout.focus, shownKey]);
 
     if (!ready || layout.panes.length === 0) {
         return <div className="h-full" />;
@@ -483,23 +466,7 @@ const ChatSplitView: FC<ChatSplitViewProps> = ({ headerSlot = null, initialMessa
                 closedPaneRef.current = { index, threadId };
                 runTabAction({ index, type: "close" });
             }}
-            onCloseTab={(tab) => {
-                // The last tab closes its pane, and focus then moves to a surviving pane as it does for the pane's own close.
-                if (layout.panes[index]?.tabs.length === 1 && layout.panes.length > 1) {
-                    // Focus goes to the surviving pane's active tab when the close was made from the strip.
-                    closedPaneRef.current = { focusTab: isFocusInStrip(), index, threadId };
-                }
-
-                // Focus follows to the neighbouring tab, in this pane or any other (an unfocused pane's tab is closed the same way).
-                const before = useSplitLayoutStore.getState().layout;
-
-                rememberFocusAfterClose(before, index, tab);
-                runTabAction({ pane: index, tab, type: "closeTab" });
-
-                if (useSplitLayoutStore.getState().layout === before) {
-                    cancelFocusAfterClose();
-                }
-            }}
+            onCloseTab={(tab) => closeTabAt(index, tab)}
             onFocus={() => dispatch({ index, type: "focus" })}
             onMissing={() => closeThread(threadId)}
             onNewChat={() => {
