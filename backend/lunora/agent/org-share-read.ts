@@ -16,6 +16,9 @@ const OWNER_ROWS = 50;
 /** Member rows read per owner when a list asks about many owners at once: duplicates are rare, so a few each; a full page is refused. */
 const ROWS_PER_LISTED_OWNER = 4;
 
+/** Owners of a full page read on their own, at most: the list's statement plan has room for this many more reads. */
+const FALLBACK_LOOKUPS = 10;
+
 /** A member row's join time in epoch ms: better-auth's older rows hold ISO strings (`lib/better-auth-dates.ts`); one no clock reads is never old enough. */
 const joinedAtMs = (createdAt: number | string): number => {
     const at = typeof createdAt === "number" ? createdAt : Date.parse(createdAt);
@@ -29,7 +32,7 @@ const joinedAtMs = (createdAt: number | string): number => {
  * on rejoining, with a new `createdAt`, which is how a share made before the owner left is told from one made since.
  *
  * The owners come from ONE read by `in`, so a list costs the same statements for one owner or fifty. A full page proves nothing about the
- * latest row of any owner in it (a newer one may be the row left out): every owner it names is then given a join time no share is older than.
+ * latest row of any owner in it (a newer one may be the row left out): up to {@link FALLBACK_LOOKUPS} owners are then read one by one, the rest fail closed.
  */
 export const memberships = async (
     ctx: Reader,
@@ -47,10 +50,38 @@ export const memberships = async (
     if (owners.length > 0) {
         const limit = Math.max(OWNER_ROWS, owners.length * ROWS_PER_LISTED_OWNER);
         const { page } = await systemDb(ctx).member.findMany({ ...consistency, limit, where: { organizationId, userId: { in: owners } } });
-        const full = page.length >= limit;
+        const rows = storedRows(page);
 
-        for (const member of storedRows(page)) {
-            ownerJoinedAt.set(member.userId, full ? Infinity : Math.max(ownerJoinedAt.get(member.userId) ?? -Infinity, joinedAtMs(member.createdAt)));
+        for (const member of rows) {
+            ownerJoinedAt.set(member.userId, Math.max(ownerJoinedAt.get(member.userId) ?? -Infinity, joinedAtMs(member.createdAt)));
+        }
+
+        // A full page may have left out any owner's newest row (duplicate rows crowd it), so no owner's time in it is trusted. Each owner is
+        // then read on their own, those with duplicates or no row first, up to a bound; one whose own read is also full, and every owner past
+        // the bound, is given a join time no share is older than (not listed): fail closed.
+        if (page.length >= limit) {
+            const counts = new Map<string, number>();
+
+            for (const member of rows) {
+                counts.set(member.userId, (counts.get(member.userId) ?? 0) + 1);
+            }
+
+            const priority = [...owners].toSorted((a, b) => Math.abs((counts.get(b) ?? 0) - 1) - Math.abs((counts.get(a) ?? 0) - 1));
+
+            ownerJoinedAt.clear();
+
+            for (const [index, owner] of priority.entries()) {
+                if (index >= FALLBACK_LOOKUPS) {
+                    ownerJoinedAt.set(owner, Infinity);
+                    continue;
+                }
+
+                const { page: own } = await systemDb(ctx).member.findMany({ ...consistency, limit: OWNER_ROWS, where: { organizationId, userId: owner } });
+
+                if (own.length > 0) {
+                    ownerJoinedAt.set(owner, own.length >= OWNER_ROWS ? Infinity : Math.max(...storedRows(own).map((member) => joinedAtMs(member.createdAt))));
+                }
+            }
         }
     }
 

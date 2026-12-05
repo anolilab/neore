@@ -237,7 +237,7 @@ export const listThreadsSharedWithMe = authQuery
             await listSharedWithMe(context, context.user.userId, {
                 cursor: cursor ?? null,
                 limit: clampLimit(limit, 50, SHARED_WITH_ME_MAX),
-                now: Date.now(),
+                now: context.now,
             }),
     );
 

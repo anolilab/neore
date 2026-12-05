@@ -23,7 +23,7 @@ import { storedPage, storedRows } from "../lib/stored-row";
 import { MERGE_MARKER_MAX_AGE_MS } from "../lib/account-moves";
 import { mergedGuestTarget } from "../lib/shard-routes";
 import { MAX_LENGTH } from "../lib/validators";
-import { clearOrgSharedField, membersAmong, SHARE_GRACE_MS, shareMarkerAge } from "./org-share";
+import { clearOrgSharedField, membersAmong, rowsOfThread, SHARE_GRACE_MS, shareMarkerAge } from "./org-share";
 
 const shareLogger = logger.scope("org-share");
 
@@ -44,6 +44,8 @@ export const PRUNE_PAGE = 10;
 export const SWEEP_PAGE = 7;
 export const FIELD_PAGE = 20;
 export const ROW_PAGE = 10;
+/** Rows one drain of a refiled chat's share rows reads and deletes: 1 read + 2 * 10 deletes = 21. */
+export const DRAIN_PAGE = 10;
 
 /**
  * Whether an account merge is running for the user: as the source (a guest whose merge has started, the mark `setThreadOrgShare`
@@ -319,3 +321,28 @@ export const queueOrganizationSharePrune = async (organizationId: string): Promi
         shareLogger.error("Queueing the pruning of an organization's shares failed", { error, organizationId });
     }
 };
+
+/**
+ * The rest of a refiled chat's share rows, after the refile's own inline pass (`revokeOrgShare` reads a page): a chat re-shared many
+ * times has more rows than one page, and each is a row of the organization the chat left. Deletes this chat's rows that its current marker
+ * does not name, a page at a time, and schedules itself while a full page was read. Runs on the owner's shard; safe to run twice.
+ */
+export const drainThreadShareRows = internalMutation
+    .input({ threadId: v.id("threads") })
+    .output(v.null())
+    .mutation(async ({ args, ctx }) => {
+        const userId = currentUserShard();
+        const thread = await ctx.db.get("threads", args.threadId);
+        const found = await rowsOfThread(ctx, args.threadId);
+        const rows = found.filter((row) => row.shareId !== thread?.orgShareId);
+
+        for (const row of rows) {
+            await ctx.db.delete("threadShares", row._id);
+        }
+
+        if (userId !== undefined && rows.length > 0 && found.length >= DRAIN_PAGE) {
+            await runAfterOnShard(ctx.scheduler, 0, internal.agent.org_share_jobs.drainThreadShareRows, { threadId: args.threadId }, userId);
+        }
+
+        return null;
+    });

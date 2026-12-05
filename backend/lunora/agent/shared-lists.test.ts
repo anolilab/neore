@@ -14,6 +14,9 @@ import { measureDb } from "../../test/db-cost";
 import { listOrganizationSharedThreads, listThreadsSharedWithMe, setThreadOrgShare } from "../chat/sharing";
 import schema from "../schema";
 import { ensureShareCard } from "./share-card";
+import { drainThreadShareRows } from "./org-share-jobs";
+import { syncShareCard } from "./share-card-jobs";
+import { createThreadInvite as createInvite } from "./sharing";
 import { enableThreadLock } from "./thread-lock";
 import { updateThread } from "./threads";
 import { insertThread } from "./table-writes";
@@ -305,21 +308,26 @@ describe("listThreadsSharedWithMe", () => {
             threads.push(await newThread(OWNER));
         }
 
-        // Every grant is made in the same millisecond: only the tie-break keeps the order stable across pages.
-        for (const threadId of threads) {
-            await grant(threadId, ME);
+        // Each grant has its own time (the newest first), so the order does not depend on how ids sort; the chat given twice has its second
+        // grant right behind the first, inside the first page of 100.
+        for (const [index, threadId] of threads.entries()) {
+            await grant(threadId, ME, { grantedAt: NOW - (index + 1) * 10 });
         }
 
-        await grant(threads[0]!, ME);
+        await grant(threads[0]!, ME, { grantedAt: NOW - 15 });
 
         const pages = await allPages(sharedWithMe, ME, 40);
-        const listed = pages.flatMap((page) => idsOf(page));
+        // The order is the list's own: newest grant first. Each page is the next 40 grants, one row per chat.
+        const grants = await run(async (ctx) => {
+            const { page } = await ctx.db.threadAccess.findMany({ limit: 500, where: { userId: ME } });
 
-        expect(pages.length).toBeGreaterThan(2);
-        expect(Math.max(...pages.map((page) => page.page.length))).toBeLessThanOrEqual(40);
-        // Every chat is reached; the one with two grant rows may come on two pages (a row is kept once per page), which is why the web keys by chat.
-        expect([...new Set(listed)].toSorted(byText)).toEqual(threads.toSorted(byText));
-        expect(listed.length - new Set(listed).size).toBeLessThanOrEqual(1);
+            return page.toSorted((a: any, b: any) => b.grantedAt - a.grantedAt);
+        });
+        const expected = [grants.slice(0, 40), grants.slice(40, 80), grants.slice(80)].map((slice: any[]) => [...new Set(slice.map((row) => row.threadId))]);
+
+        expect(grants).toHaveLength(106);
+        expect(pages.map((page) => idsOf(page))).toEqual(expected);
+        expect(pages.map((page) => page.isDone)).toEqual([false, false, true]);
 
         const clamped = await sharedWithMe(ME, { limit: 500 });
 
@@ -482,17 +490,24 @@ describe("listOrganizationSharedThreads", () => {
             threads.push(await newThread(OWNER));
         }
 
-        // All shared in the same millisecond.
-        for (const threadId of threads) {
+        // Each share at its own (pinned) second, so the order does not depend on how ids sort.
+        for (const [index, threadId] of threads.entries()) {
+            vi.setSystemTime(NOW + index * SECOND);
             await shareWithOrg(threadId);
         }
 
         const pages = await allPages(orgShared, ME, 20);
-        const listed = pages.flatMap((page) => idsOf(page));
+        const shares = await run(async (ctx) => {
+            const { page } = await ctx.db.threadShares.findMany({ limit: 500, where: { organizationId: ORG } });
 
-        expect(pages).toHaveLength(3);
-        expect(listed.toSorted(byText)).toEqual(threads.toSorted(byText));
-        expect(new Set(listed).size).toBe(55);
+            return page.toSorted((a: any, b: any) => b.orgSharedAt - a.orgSharedAt);
+        });
+
+        expect(shares).toHaveLength(55);
+        expect(pages.map((page) => idsOf(page))).toEqual(
+            [shares.slice(0, 20), shares.slice(20, 40), shares.slice(40)].map((slice: any[]) => slice.map((row) => row.threadId)),
+        );
+        expect(pages.map((page) => page.isDone)).toEqual([false, false, true]);
         expect(await orgRows(ME, { limit: 500 })).toHaveLength(50);
     });
 
@@ -608,21 +623,21 @@ describe("listOrganizationSharedThreads", () => {
         await shareWithOrg(ended, OWNER, false);
 
         const rows = await orgRows();
-        const listed = new Set(rows.map((row) => row.threadId));
-
-        expect(listed.has(ended)).toBe(false);
-        expect(listed.has(live)).toBe(true);
+        const refused: string[] = [];
 
         for (const row of rows) {
             const access = await opens(row.threadId, ME);
 
             if (access === null) {
-                // A stale row: refused on open, and it shows the owner and the chat's card only, never the permission of an open.
-                expect([stale, refiled]).toContain(row.threadId);
+                refused.push(row.threadId);
             } else {
                 expect(access).toMatchObject({ kind: "full", permission: "read", via: "organization" });
             }
         }
+
+        // Exactly the chats that were never shared on the shard, or filed elsewhere since, are listed and refused; an ended share is not listed.
+        expect(rows.map((row) => row.threadId).toSorted(byText)).toEqual([live, refiled, stale].toSorted(byText));
+        expect(refused.toSorted(byText)).toEqual([refiled, stale].toSorted(byText));
     });
 
     it("shows no title for a chat that is locked, since its card holds none", async () => {
@@ -636,5 +651,118 @@ describe("listOrganizationSharedThreads", () => {
         expect(answer.page).toHaveLength(1);
         expect(Object.keys(answer.page[0]).toSorted(byText)).toEqual(["lastActivityAt", "owner", "ownerId", "permission", "threadId", "via"]);
         expect(JSON.stringify(answer)).not.toContain("Secret plans");
+    });
+});
+
+describe("share rows that outlive their field", () => {
+    const staleRows = async (threadId: string, count: number) => {
+        for (let index = 0; index < count; index += 1) {
+            await orphanShare(threadId, OWNER, NOW - (index + 1) * SECOND);
+        }
+    };
+    const rowCount = async (threadId: string): Promise<number> =>
+        await run(async (ctx) => {
+            const { page } = await ctx.db.threadShares.findMany({ limit: 100, where: { threadId } });
+
+            return page.length;
+        });
+    const refile = async (threadId: string) =>
+        await run(async (ctx) => await ctx.runMutation(updateThread, { patch: { organizationId: OTHER_ORG }, threadId } as never));
+
+    it("drains the rest of a refiled chat's twelve historical share rows, and the old organization's list never shows its title once it has", async () => {
+        const threadId = await newThread(OWNER, { title: "Quarterly numbers" });
+
+        await staleRows(threadId, 12);
+        await run(
+            async (ctx) =>
+                await ctx.db.insert("threadShareCards", { lastActivityAt: NOW, ownerId: OWNER, threadId, title: "Quarterly numbers", updatedAt: NOW }),
+        );
+
+        await refile(threadId);
+
+        // The inline pass ends one page of rows; two are left, and the continuation (queued by the refile) ends them.
+        expect(await rowCount(threadId)).toBe(2);
+        await run(async (ctx) => await ctx.runMutation(drainThreadShareRows, { threadId } as never));
+        expect(await rowCount(threadId)).toBe(0);
+        expect(await orgRows()).toEqual([]);
+    });
+
+    it("keeps the card of a locked chat that a pending invite still references, with its title off, and gives the title back on unlock", async () => {
+        const threadId = await newThread(OWNER, { title: "Offsite plan" });
+
+        await run(
+            async (ctx) =>
+                await ctx.runMutation(createInvite, {
+                    expiresAt: NOW + 60 * SECOND,
+                    invitedBy: OWNER,
+                    invitedEmail: "invitee@example.com",
+                    inviteToken: "token-1",
+                    ownerId: OWNER,
+                    permission: "read",
+                    threadId,
+                } as never),
+        );
+
+        const card = async () => await run(async (ctx) => await ctx.db.threadShareCards.findFirst({ where: { threadId } }));
+        const titleOfCard = async () => {
+            const found = await card();
+
+            return found?.title;
+        };
+
+        expect(await titleOfCard()).toBe("Offsite plan");
+
+        await as(OWNER).mutation(enableThreadLock as never, { passcode: "passcode-1", threadId } as never);
+
+        const locked = await card();
+
+        expect(locked).not.toBeNull();
+        expect(locked.title).toBeUndefined();
+        const thread = await run(async (ctx) => await ctx.db.get("threads", threadId));
+
+        expect(thread.shareCard).toBeDefined();
+
+        // Unlocked again (the passcode flow clears the field), the card's own sync brings the title back.
+        await run(async (ctx) => await ctx.db.patch("threads", threadId, { lockedAt: null }));
+        await run(async (ctx) => await ctx.runMutation(syncShareCard, { threadId } as never));
+        expect(await titleOfCard()).toBe("Offsite plan");
+    });
+
+    it("locks a chat whose card still names the merged guest that made it, through the owner's own authority", async () => {
+        const threadId = await newThread(OWNER, { title: "Moved over" });
+
+        await orphanShare(threadId);
+        await run(
+            async (ctx) => await ctx.db.insert("threadShareCards", { lastActivityAt: NOW, ownerId: STRANGER, threadId, title: "Moved over", updatedAt: NOW }),
+        );
+
+        await as(OWNER).mutation(enableThreadLock as never, { passcode: "passcode-1", threadId } as never);
+
+        expect(await run(async (ctx) => await ctx.db.threadShareCards.findFirst({ where: { threadId } }))).toBeNull();
+        expect(await rowCount(threadId)).toBe(0);
+    });
+});
+
+describe("duplicate member rows crowd the owners' read", () => {
+    it("still lists the chats of owners whose own rows are few, and not the chat of an owner whose rows alone fill a page", async () => {
+        const crowded = await addUser("Crowded");
+        const crowdedThread = await newThread(crowded);
+        const fine = await newThread(OWNER);
+        const alsoFine = await newThread(OWNER_TWO);
+
+        await addMember(crowded);
+        await orphanShare(crowdedThread, crowded);
+        await orphanShare(fine, OWNER);
+        await orphanShare(alsoFine, OWNER_TWO);
+
+        // More duplicate rows than one page of the combined read holds, so the page is full and any owner's rows may be missing from it.
+        for (let index = 0; index < 60; index += 1) {
+            await addMember(crowded, ORG, 0);
+        }
+
+        const rows = await orgRows();
+        const listed = rows.map((row) => row.threadId);
+
+        expect(listed.toSorted(byText)).toEqual([alsoFine, fine].toSorted(byText));
     });
 });

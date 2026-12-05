@@ -324,6 +324,11 @@ export const updateThread = internalMutation
             // A refile ends the share rows by `threadId` whatever the field says: a share whose shard commit failed left a row the
             // field never named, which would otherwise stay listed for the old organization until the sweep.
             await revokeOrgShare(ctx, args.threadId, { force: refiled });
+
+            if (refiled && oldThread.userId !== undefined) {
+                // The inline pass ends one page of rows; a chat re-shared more often than that has rows left, which this drains.
+                await runAfterOnShard(ctx.scheduler, 0, internal.agent.org_share_jobs.drainThreadShareRows, { threadId: args.threadId }, oldThread.userId);
+            }
         }
 
         const newThread = (await ctx.db.get("threads", args.threadId))!;

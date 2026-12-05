@@ -141,26 +141,49 @@ export const revokeOrgShare = async (ctx: Pick<MutationCtx, "db">, threadId: Id<
 
 /**
  * Ends every trace of an organization share the chat's own field no longer vouches for, where the chat stops being shareable (the
- * lock): the share rows by `threadId` whatever the field says, and the card. A share whose shard commit failed leaves a row and a
+ * lock): the share rows by `threadId` whatever the field says, and the card's title. A share whose shard commit failed leaves a row and a
  * titled card in D1 with no field and no card gate (`writeOrgShare` inserts both before the commit), and `revokeOrgShare`'s early
  * return (no field, nothing to end) would leave them until the sweep: the list of the organization would show the row, with the title,
- * of a chat that is now locked. Only for a path that has already refused or ended every other share (a lock is refused over a grant,
- * a pending invite is not a read), so the card has no other reference. Returns the `.global()` statements planned (a read is 1, a delete 2).
+ * of a chat that is now locked. A lock is refused over a grant, so only a pending invite can still reference the card: it then KEEPS
+ * the card with its title off and the gate set, and the card's own trigger brings the title back on unlock; with no reference the card goes.
+ * The card is deleted through the unguarded database when its owner is not the thread's (a merged guest's: the thread on this shard proves
+ * the owner, as `ensureShareCard` does). Returns the `.global()` statements planned (a read is 1, a delete 2).
  */
-export const endShareForLock = async (ctx: Pick<MutationCtx, "db">, threadId: Id<"threads">): Promise<number> => {
+export const endShareForLock = async (ctx: Pick<MutationCtx, "db" | "now">, threadId: Id<"threads">): Promise<number> => {
     let statements = await revokeOrgShare(ctx, threadId, { force: true });
+    const thread = await ctx.db.get("threads", threadId);
+
+    if (thread === null) {
+        return statements;
+    }
+
     const card = await findShareCard(ctx, threadId);
 
     statements += 1;
 
-    if (card !== null) {
-        await ctx.db.delete("threadShareCards", card._id);
-        statements += 2;
+    if (card === null) {
+        return statements;
     }
 
-    const thread = await ctx.db.get("threads", threadId);
+    const pending = await systemDb(ctx).threadInvites.findFirst({
+        consistency: "primary",
+        where: { expiresAt: { gte: ctx.now }, status: "pending", threadId },
+    });
 
-    if (thread?.shareCard !== undefined) {
+    statements += 1;
+
+    if (pending !== null) {
+        // The thread is locked by now, so the card is made from it without a title; the gate lets the unlock's sync restore it.
+        await ensureShareCard(ctx, thread);
+        statements += 2;
+
+        return statements;
+    }
+
+    await (card.ownerId === thread.userId ? ctx.db : systemDb(ctx)).delete("threadShareCards", card._id);
+    statements += 2;
+
+    if (thread.shareCard !== undefined) {
         await patchRow(ctx.db, "threads", thread, { shareCard: undefined });
     }
 
