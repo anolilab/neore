@@ -10,6 +10,8 @@ import { getUserPreferencesQuery } from "../functions";
 import { summariesOptedIn } from "../../agent/thread-summaries";
 import { getLowRiskApprovalContext } from "../../chat/tool-permissions";
 import { isMemoryEnabled, readMemoryEnabled } from "../../memory/functions";
+import { isCaptureAllowed } from "../../skills/learned-capture";
+import { readRunProcedure } from "../../skills/learned-run";
 import { compareStrings } from "../../lib/collections";
 import schema from "../../schema";
 import { NO_RUN_POLICY, PERSONAL_SPACE, readRunPolicy, readRunSetting, runSetting, SAFE_VALUE } from "./run-settings";
@@ -247,6 +249,50 @@ describe.each(READERS)("the one space the $key reader resolves", ({ key, read, s
 
         expect(await read(await threadIn(ORG))).toBe(false);
         expect(await read(await threadIn("org-junk"))).toBe(true);
+    });
+});
+
+describe("the learned procedures, which need memory on", () => {
+    const threadIn = async (organizationId?: string): Promise<unknown> =>
+        await run(async (ctx) => await ctx.db.insert("threads", { title: "t", userId: USER, ...(organizationId && { organizationId }) }));
+    const capture = async (threadId: unknown, organizationId?: string): Promise<boolean> =>
+        await run(async (ctx) => await ctx.runQuery(isCaptureAllowed, { now: Date.now(), ...(organizationId && { organizationId }), threadId, userId: USER }));
+    const readProcedure = async (threadId: unknown, organizationId?: string): Promise<boolean> =>
+        await run(async (ctx) => {
+            const procedureId = await ctx.db.insert("learnedSkills", {
+                createdAt: 1,
+                lastUsedAt: 1,
+                source: { at: 1, threadId },
+                status: "active",
+                steps: "steps",
+                title: "title",
+                updatedAt: 1,
+                useCount: 0,
+                userId: USER,
+                version: 1,
+                whenToUse: "when",
+            });
+            const read = await ctx.runQuery(readRunProcedure, {
+                ...(organizationId && { organizationId }),
+                procedureId,
+                scopes: [{ botId: null, projectId: null }],
+                threadId,
+                userId: USER,
+            });
+
+            return read.ok;
+        });
+
+    it.each([
+        ["a capture", capture],
+        ["a read of the steps", readProcedure],
+    ])("holds a memory lock for %s in a stamped thread and in an unstamped one under an organization session", async (_name, read) => {
+        await setUserSettings({ learnedSkillsEnabled: true, memoryEnabled: true });
+        await setPolicy(policy({ memoryEnabled: { locked: true, value: false } }));
+
+        expect(await read(await threadIn(ORG))).toBe(false);
+        expect(await read(await threadIn(), ORG)).toBe(false);
+        expect(await read(await threadIn())).toBe(true);
     });
 });
 

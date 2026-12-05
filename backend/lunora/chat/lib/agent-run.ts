@@ -895,8 +895,16 @@ const readProjectInstructions = async (ctx: ActionCtx, projectId: string | undef
  * The learned procedures a paused run offered `procedure_read` over, listed anew in the scopes it recorded with the same checks as
  * a fresh run. Any refusal or failed read lists none, so the tool is still built but finds nothing.
  */
-const readResumeProcedures = async (ctx: ActionCtx, scopes: ReadonlyArray<ScopePair>, threadId: string, userId: string): Promise<ProcedureOffer> => {
-    const prefs = await ctx.runQuery(internal.auth.functions.getUserPreferencesQuery, { userId }).catch(() => undefined);
+const readResumeProcedures = async (
+    ctx: ActionCtx,
+    scopes: ReadonlyArray<ScopePair>,
+    threadId: string,
+    userId: string,
+    organizationId: string | null,
+): Promise<ProcedureOffer> => {
+    const prefs = await ctx
+        .runQuery(internal.auth.functions.getUserPreferencesQuery, { ...(organizationId && { organizationId }), userId })
+        .catch(() => undefined);
     const rows = prefs ? await listProcedureRows(ctx, { allowed: async () => await memoryAllowedInChat(ctx, threadId, userId), prefs, scopes, userId }) : [];
 
     return {
@@ -1154,6 +1162,7 @@ const scheduleAfterRun = async (ctx: Pick<ActionCtx, "scheduler">, args: Paramet
         scheduled.push(
             ctx.scheduler.runAfter(0, internal.skills.learned_capture.captureLearnedProcedure, {
                 ...capture,
+                ...(args.organizationId && { organizationId: args.organizationId }),
                 ...(capture.botId !== undefined && { botId: capture.botId as Id<"bots"> }),
                 ...(capture.projectId !== undefined && { projectId: capture.projectId as Id<"projects"> }),
                 promptMessageId: capture.promptMessageId as Id<"messages">,
@@ -1728,7 +1737,7 @@ export const resumeApprovedRun = async (
     // Likewise for `procedure_read`: offered again over the learned procedures listed anew in the scopes the paused run recorded.
     const resumeProcedures =
         config.toolNames.includes(PROCEDURE_READ_TOOL) && config.procedureScopes
-            ? readResumeProcedures(ctx, config.procedureScopes, threadId, userId)
+            ? readResumeProcedures(ctx, config.procedureScopes, threadId, userId, runOrganizationId)
             : undefined;
 
     const [toolResult, userProviderKeys, preferences, instructions] = await Promise.all([
