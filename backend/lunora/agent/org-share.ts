@@ -74,10 +74,21 @@ export const clearOrgSharedField = async (
 };
 
 /**
- * Ends a chat's organization share, in the order that fails closed: the row first, then the field. Safe to run on a chat that
- * is not shared, or half shared. Inline in the writes that make a chat nobody else's (trash, delete for good).
+ * Ends a chat's organization share, in the order that fails closed: the row first, then the field. Under the invariant (a row exists
+ * only while the field is set) a chat whose field is unset has nothing to end, so on the paths every chat takes (trash, delete,
+ * temporary, stateless) it returns after the thread read it needs anyway, with no read of the `.global()` row. `force` is for the
+ * owner's explicit unshare, which repairs a share whatever state it finds.
  */
-export const revokeOrgShare = async (ctx: Pick<MutationCtx, "db">, threadId: Id<"threads">): Promise<void> => {
+export const revokeOrgShare = async (ctx: Pick<MutationCtx, "db">, threadId: Id<"threads">, { force = false }: { force?: boolean } = {}): Promise<void> => {
+    if (!force) {
+        const thread = await ctx.db.get("threads", threadId);
+
+        // A thread already deleted (the last page of a purge) has no field to read: its rows are looked up and removed as a backstop.
+        if (thread !== null && thread.orgSharedWith === undefined) {
+            return;
+        }
+    }
+
     const rows = await sharesOf(ctx, threadId);
 
     for (const row of rows) {

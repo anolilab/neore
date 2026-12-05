@@ -15,7 +15,7 @@ import { currentUserShard, ROOT_SHARD_KEY } from "../lib/shard-context";
 import { runAfterOnShard } from "../lib/shard-scheduler";
 import { storedPage, storedRows } from "../lib/stored-row";
 import { MAX_LENGTH } from "../lib/validators";
-import { clearOrgSharedField, deleteShareRowIfSame, FINISH_RETRY, finishOrgShare as finishOrgShareRow, SHARE_GRACE_MS, shareMarkerAge } from "./org-share";
+import { clearOrgSharedField, deleteShareRowIfSame, finishOrgShare as finishOrgShareRow, SHARE_GRACE_MS, shareMarkerAge } from "./org-share";
 
 const shareLogger = logger.scope("org-share");
 
@@ -29,7 +29,8 @@ const shareLogger = logger.scope("org-share");
  * - sweep:  1 page read + 1 organization read (`IN`) + at most SWEEP_PAGE membership reads (one per organization in the page,
  *           each `IN` its owners, so the answer is exact) + at most SWEEP_PAGE conditional deletes, 2 statements each
  *           = 2 + 7 + 2 * 7 = 23
- * - fields: 1 share read (`IN` the page's threads), the clears being shard-local                    = 1
+ * - fields: 1 share read (`IN` the page's threads) + at most FIELD_PAGE conditional row deletes, 2 statements each, the
+ *           clears being shard-local = 1 + 2 * 10 = 21
  *
  * Each stays under 25 with room for the races that re-read.
  */
@@ -62,8 +63,8 @@ export const finishOrgShare = internalMutation
         return null;
     });
 
-/** Chats one pass of {@link sweepOrgSharedFields} looks at: their share rows are read in one statement. */
-export const FIELD_PAGE = 20;
+/** Chats one pass of {@link sweepOrgSharedFields} looks at: their share rows are read in one statement (see the arithmetic above). */
+export const FIELD_PAGE = 10;
 
 const sweepFieldsPage = async (ctx: MutationCtx, cursor: string | null): Promise<void> => {
     const userId = currentUserShard();
@@ -78,37 +79,29 @@ const sweepFieldsPage = async (ctx: MutationCtx, cursor: string | null): Promise
         .paginate({ cursor, numItems: FIELD_PAGE });
 
     if (page.page.length > 0) {
-        // One read of the page's rows, on the primary. A thread is settled only when its row carries the marker its field carries: a
-        // re-share whose row step ran out of retries leaves the OLD row beside the NEW marker, and counts as missing like no row at all.
+        // One read of the page's rows, on the primary. A thread is settled only when its row carries the marker its field carries.
         const ids = page.page.map((thread) => thread._id);
         const { page: rows } = await ctx.db.threadShares.findMany({ consistency: "primary", limit: ids.length, where: { threadId: { in: ids } } });
-        const rowMarkers = new Map(storedRows(rows).map((row) => [row.threadId as string, row.shareId]));
+        const rowOf = new Map(storedRows(rows).map((row) => [row.threadId as string, row]));
 
         // Only a field older than the grace: a share just written is field-only until its row step has run (`SHARE_GRACE_MS`).
         const unsettled = page.page.filter(
-            (candidate) => rowMarkers.get(candidate._id) !== candidate.orgShareId && shareMarkerAge(candidate.orgShareId, ctx.now) > SHARE_GRACE_MS,
+            (candidate) => rowOf.get(candidate._id)?.shareId !== candidate.orgShareId && shareMarkerAge(candidate.orgShareId, ctx.now) > SHARE_GRACE_MS,
         );
 
-        // Repair by running the row step again for the field's current marker, in a job of its own (each costs several statements): it
-        // revalidates the owner, the organization and the chat, then writes or rewrites the row, or ends the share if it no longer
-        // holds. The owner asked for this share, so it is completed, not cleared; and the step is idempotent, so a thread seen
-        // again by the next sweep before it ran is harmless.
+        // The sweep FAILS CLOSED: it ends what it cannot prove settled, and never writes or rewrites a row. An aged field without its
+        // row is indistinguishable from a share the owner REVOKED whose field clear failed, so completing it would share a chat again
+        // that its owner un-shared. Only `setThreadOrgShare` and its row step (with their own retries) create rows; a share whose
+        // row step ran out of retries ends here unshared, and the owner can share again. Row first, then field, each conditional on
+        // the marker it carries, so a newer share's row and field are never touched.
         for (const thread of unsettled) {
-            // A field with no marker cannot be completed (nothing says which share it was): it only ever came from a failed write.
-            if (thread.orgShareId === undefined) {
-                await clearOrgSharedField(ctx, thread._id, { ifShareId: undefined });
+            const row = rowOf.get(thread._id);
 
-                continue;
+            if (row !== undefined) {
+                await deleteShareRowIfSame(ctx, row);
             }
 
-            await runAfterOnShard(
-                ctx.scheduler,
-                0,
-                internal.agent.org_share_jobs.finishOrgShare,
-                { organizationId: thread.orgSharedWith as string, shareId: thread.orgShareId as string, threadId: thread._id },
-                userId,
-                FINISH_RETRY,
-            );
+            await clearOrgSharedField(ctx, thread._id, { ifShareId: thread.orgShareId });
         }
     }
 

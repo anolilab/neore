@@ -487,66 +487,69 @@ describe("a share that no longer matches its chat", () => {
     const sweepJobs = () => harness.scheduler.list().filter((job: any) => job.functionPath === "agent_org_share_jobs:finishOrgShare");
     const agedMarker = (label: string) => `${String(Date.now() - SHARE_GRACE_MS - 60_000)}.${label}`;
 
-    it("ends a share whose clear failed after its row was deleted once the owner has left: the sweep re-runs the row step, which revalidates", async () => {
-        const stranded = await newThread();
+    it("never shares again a chat whose owner revoked it when the field clear failed: an aged field with no row is cleared", async () => {
+        const revoked = await newThread();
         const live = await newThread();
 
-        await share(stranded);
+        await share(revoked);
         await share(live);
-        await dropShareRow(stranded);
-        const marker = agedMarker("stranded");
+        // The revoke deleted the row, and its field clear failed: the field is left, aged, with no row, the owner still a member.
+        const marker = agedMarker("revoked");
 
-        await run(async (ctx) => await ctx.db.patch("threads", stranded, { orgShareId: marker }));
-        await dropMember(OWNER);
+        await dropShareRow(revoked);
+        await run(async (ctx) => await ctx.db.patch("threads", revoked, { orgShareId: marker }));
 
         await run(async (ctx) => await ctx.runMutation(sweepOrgSharedFields, {}));
 
-        const jobs = sweepJobs().filter((job: any) => job.args.shareId === marker);
-
-        expect(jobs).toHaveLength(1);
-        await run(async (ctx) => await ctx.runMutation(finishOrgShare, jobs[0]?.args as never));
-
-        expect(await fieldOf(stranded)).toBeUndefined();
+        expect(sweepJobs().filter((job: any) => job.args.shareId === marker)).toHaveLength(0);
+        expect(await sharesOf(revoked)).toHaveLength(0);
+        expect(await fieldOf(revoked)).toBeUndefined();
+        expect(await fieldOf(live)).toBe(ORG);
     });
 
-    it("completes a re-share whose row step ran out of retries: the old row beside the new marker is rewritten under it", async () => {
+    it("ends unshared a re-share whose row step ran out of retries, and removes the old row with its stale marker", async () => {
         const threadId = await newThread();
 
         await share(threadId);
 
-        const [oldRow] = await sharesOf(threadId);
-
         // The owner shared again and its row step never ran: the old row still carries the old marker beside the new one.
-        await as(OWNER).mutation(setThreadOrgShare as never, { share: true, threadId } as never);
-
         const marker = agedMarker("reshare");
 
+        await as(OWNER).mutation(setThreadOrgShare as never, { share: true, threadId } as never);
         await run(async (ctx) => await ctx.db.patch("threads", threadId, { orgShareId: marker }));
+
         await run(async (ctx) => await ctx.runMutation(sweepOrgSharedFields, {}));
 
-        const repair = sweepJobs().filter((job: any) => job.args.shareId === marker);
-
-        expect(repair).toHaveLength(1);
-        await run(async (ctx) => await ctx.runMutation(finishOrgShare, repair[0]?.args as never));
-
-        const [row] = await sharesOf(threadId);
-
-        expect(await fieldOf(threadId)).toBe(ORG);
-        expect(row.shareId).toBe(marker);
-        expect(row.revision).toBe(oldRow.revision + 1);
+        expect(await sharesOf(threadId)).toHaveLength(0);
+        expect(await fieldOf(threadId)).toBeUndefined();
+        // The sweep writes no row and schedules none: only `setThreadOrgShare` and its step create rows.
+        expect(sweepJobs().filter((job: any) => job.args.shareId === marker)).toHaveLength(0);
     });
 
-    it("leaves a field-only share younger than the grace alone, and repairs an older one", async () => {
+    it("keeps the stale-marker row of a young re-share, and removes it once the marker is aged", async () => {
+        const threadId = await newThread();
+
+        await share(threadId);
+        await as(OWNER).mutation(setThreadOrgShare as never, { share: true, threadId } as never);
+
+        await run(async (ctx) => await ctx.runMutation(sweepOrgSharedFields, {}));
+        expect(await sharesOf(threadId)).toHaveLength(1);
+        expect(await fieldOf(threadId)).toBe(ORG);
+
+        await run(async (ctx) => await ctx.db.patch("threads", threadId, { orgShareId: agedMarker("aged") }));
+        await run(async (ctx) => await ctx.runMutation(sweepOrgSharedFields, {}));
+        expect(await sharesOf(threadId)).toHaveLength(0);
+    });
+
+    it("leaves a field-only share younger than the grace alone, and clears an older one", async () => {
         const young = await newThread({ orgSharedWith: ORG, orgShareId: `${String(Date.now())}.young` });
         const old = await newThread({ orgSharedWith: ORG, orgShareId: agedMarker("old") });
 
         await run(async (ctx) => await ctx.runMutation(sweepOrgSharedFields, {}));
 
         // The young one still waits for its row step; the sweep must not touch what `setThreadOrgShare` reported as shared.
-        expect(sweepJobs().filter((job: any) => job.args.threadId === young)).toHaveLength(0);
-        expect(sweepJobs().filter((job: any) => job.args.threadId === old)).toHaveLength(1);
         expect(await fieldOf(young)).toBe(ORG);
-        expect(await fieldOf(old)).toBe(ORG);
+        expect(await fieldOf(old)).toBeUndefined();
     });
 });
 
@@ -638,6 +641,22 @@ describe("Making a shared chat temporary keeps it shared", () => {
             expect(await sharesOf(threadId)).toHaveLength(0);
             expect(await fieldOf(threadId)).toBeUndefined();
         }
+    });
+});
+
+describe("a chat that was never shared pays no share lookup", () => {
+    it("on being made temporary, or moved to the trash", async () => {
+        const temporary = await newThread();
+        const trashed = await newThread();
+
+        const made = await measureDb(
+            async () => await run(async (ctx) => await insertTemporaryThread(ctx, { expiresAt: Date.now() + 3_600_000, threadId: temporary as never })),
+        );
+        const gone = await measureDb(async () => await run(async (ctx) => await ctx.runMutation(softDeleteThread, { threadId: trashed })));
+
+        // No field, so no row can exist (the invariant): the `.global()` table is never read.
+        expect(made.cost.byTable["threadShares"] ?? 0).toBe(0);
+        expect(gone.cost.byTable["threadShares"] ?? 0).toBe(0);
     });
 });
 
@@ -870,14 +889,35 @@ describe("a full page of a share job stays within a Worker invocation's 50 D1 st
         expect(await countShares("org-erase")).toBe(0);
     });
 
-    it("holds for a full page of the field sweep: one statement for its rows", async () => {
-        for (let index = 0; index < FIELD_PAGE; index += 1) {
-            await newThread({ orgSharedWith: ORG });
-        }
+    it("holds for a full page of the field sweep, each field with a stale row to delete", async () => {
+        await run(async (ctx) => {
+            for (let index = 0; index < FIELD_PAGE; index += 1) {
+                const threadId = await insertThread(ctx.db, {
+                    createdBy: OWNER,
+                    organizationId: ORG,
+                    orgSharedWith: ORG,
+                    orgShareId: `${String(Date.now() - SHARE_GRACE_MS - 60_000)}.f${String(index)}`,
+                    status: "active",
+                    title: "T",
+                    userId: OWNER,
+                });
+
+                await ctx.db.insert("threadShares", {
+                    organizationId: ORG,
+                    orgPermission: "read",
+                    orgSharedAt: 0,
+                    ownerId: OWNER,
+                    revision: 1,
+                    shareId: "stale",
+                    threadId,
+                    updatedAt: 0,
+                });
+            }
+        });
 
         const { cost } = await measureDb(async () => await run(async (ctx) => await ctx.runMutation(sweepOrgSharedFields, {})));
 
-        expect(cost.global).toBeLessThanOrEqual(2);
+        expect(cost.global).toBeLessThanOrEqual(BUDGET);
     });
 });
 

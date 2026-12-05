@@ -221,7 +221,7 @@ export const setThreadOrgShare = authMutation
         const thread = await requireOwnedThreadIgnoringLock(context, threadId, userId);
 
         if (!share) {
-            await revokeOrgShare(context, threadId);
+            await revokeOrgShare(context, threadId, { force: true });
             context.log.event("chat.set_thread_org_share", { shared: false });
 
             return { organizationId: null, shared: false };
