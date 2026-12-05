@@ -13,7 +13,7 @@ import { getAuthUserIdentity } from "../auth";
 import { deleteFollowRowsOfThread } from "../chat/follows/functions";
 import { pick } from "../lib/collections";
 import { admittedThreadDb } from "./admitted-thread-db";
-import { resolveThreadReadAccess } from "./thread-read-access";
+import { resolveThreadReadAccess, withoutPrivateRowFields } from "./thread-read-access";
 import { patchThread } from "./table-writes";
 import { isLockedWithoutProof } from "./thread-passcode";
 import { MAX_LENGTH } from "../lib/validators";
@@ -180,7 +180,10 @@ export const list = query
             return [];
         }
 
-        return listHandler(ctx, args);
+        const messages = await listHandler(ctx, args);
+
+        // An organization reader follows a reply in progress, not who asked for it or how the model was configured.
+        return access.via === "organization" ? messages.map((message) => withoutPrivateRowFields(message)) : messages;
     });
 
 /**

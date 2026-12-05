@@ -175,12 +175,12 @@ for a schema table that is neither policed nor listed:
 | `agent_documents.getDocumentByMessage` | query | query | — | identity (self-resolved); row.userId == caller | ok |
 | `agent_documents.getDocumentsByThread` | query | query | threads | identity (self-resolved); thread read grant (owner or member; lock proof) | ok |
 | `agent_documents.updateDocument` | mutation | authMutation | documentVersions, documents, threads | identity (self-resolved); row.userId == caller, and the document's own thread's write grant from the primary (owner or the author's grant); the thread id routes the call only | accepted — author with the write grant; no rate limit, `v.any()` commit/contentJson (low) |
-| `agent_messages.listMessagesByThreadId` | query | query | — | thread access (owner/grant, or an organization share (read only)); identity (self-resolved) | ok |
+| `agent_messages.listMessagesByThreadId` | query | query | — | thread access (owner/grant, or an organization share (read only: rows without `userId` or `providerOptions`)); identity (self-resolved) | ok |
 | `agent_projects.getProject` | query | query | projects | identity (self-resolved); row.userId == caller | **fixed** (low) — owner-only; public projects are served by the gallery projection |
 | `agent_projects.listPinnedProjects` | query | query | projects | identity; org membership | **fixed** (high) — org branch requires membership |
 | `agent_projects.listProjects` | query | query | — | identity; org membership | **fixed** (high) — org branch requires membership — any org's projects (context, share tokens) were listable |
 | `agent_projects.listThreadsByProject` | query | query | projects | identity (self-resolved); row.userId == caller | ok |
-| `agent_streams.list` | query | query | threads | thread access (owner/grant, or an organization share (read only)) | **fixed** (medium) — `isPublic` no longer grants raw stream rows |
+| `agent_streams.list` | query | query | threads | thread access (owner/grant, or an organization share (read only: rows without `userId` or `providerOptions`)) | **fixed** (medium) — `isPublic` no longer grants raw stream rows |
 | `agent_streams.listDeltas` | query | query | streamingMessages, threads | thread access (owner/grant, or an organization share (read only)) | **fixed** (medium) — `isPublic` no longer grants raw deltas |
 | `agent_thread_lock.changeThreadPasscode` | mutation | authMutation | threadPasscodes, threads | refused while impersonating; owner only (`requireOwnedThreadIgnoringLock`); identity (self-resolved); rate limit `threadLock/unlock`; current passcode verified, failures counted on the row | ok — a wrong passcode is a result, so the failure count commits |
 | `agent_thread_lock.enableThreadLock` | mutation | authMutation | threadPasscodes, threads, threadAccess | refused while impersonating (a lock withdraws the guest link and held notes); owner only; refuses a shared (a person or an organization) or public chat; rate limit `threadLock/unlock` | ok — the passcode is hashed (PBKDF2-SHA256, 600k, per-row salt) and never stored |
@@ -331,7 +331,7 @@ for a schema table that is neither policed nor listed:
 | `chat_functions.getStreamingThreadIds` | query | authQuery | — | caller-scoped (ctx.user) | ok |
 | `chat_functions.getTemporaryThreads` | query | authQuery | — | caller-scoped (ctx.user) | ok |
 | `chat_functions.getThread` | query | optionalAuthQuery | threads | thread access (owner/grant, or an organization share (read only)) | ok |
-| `chat_functions.getThreadMessages` | query | authQuery | threads | thread access (owner/grant, or an organization share (read only)) | ok |
+| `chat_functions.getThreadMessages` | query | authQuery | threads | thread access (owner/grant, or an organization share (read only: rows without `userId` or `providerOptions`)) | ok |
 | `chat_functions.getThreadOrders` | query | authQuery | — | caller-scoped (ctx.user) | ok |
 | `chat_functions.getThreads` | query | authQuery | — | caller-scoped (ctx.user) | ok |
 | `chat_functions.getThreadTemporaryStatus` | query | liteAuthQuery | threads | row.userId == caller | ok |

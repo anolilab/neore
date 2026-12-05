@@ -52,6 +52,18 @@ export const meetsThreadPermission = (granted: ThreadPermission, required: Threa
     PERMISSION_LEVELS[granted] >= PERMISSION_LEVELS[required];
 
 /**
+ * A raw message or stream row as an organization reader is sent it: without the row's `userId` (a collaborator's identifier) and its
+ * `providerOptions` (provider configuration). The content, order, status, model and provider names stay, which is all that reading the
+ * reply, or following one still in progress, needs. The stored row is untouched.
+ */
+export const withoutPrivateRowFields = <T extends { providerOptions?: unknown; userId?: unknown }>(row: T): T => {
+    // eslint-disable-next-line sonarjs/no-unused-vars -- the rest pattern is the point of this line
+    const { providerOptions: _providerOptions, userId: _userId, ...rest } = row;
+
+    return rest as T;
+};
+
+/**
  * - `full` — owner (`admin`), live grantee (the grant's permission) or, read only, an organization member (`via`): the raw row. `expiresAt`: when a
  *   grantee's grant ends, for a live read that must stop showing the thread then (a cached live query is not
  *   re-run when only the clock moves). `revision`: a grantee's grant revision as this read saw it

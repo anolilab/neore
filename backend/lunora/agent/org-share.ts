@@ -57,11 +57,13 @@ const THREAD_ROWS = 10;
 export const rowsOfThread = async (
     ctx: Reader,
     threadId: Id<"threads">,
-    { primary = true }: { primary?: boolean } = {},
+    { newestFirst = false, primary = true }: { newestFirst?: boolean; primary?: boolean } = {},
 ): Promise<StoredRow<Doc<"threadShares">>[]> => {
     const { page } = await systemDb(ctx).threadShares.findMany({
         ...(primary && { consistency: "primary" as const }),
         limit: THREAD_ROWS,
+        // The newest first, for a reader that must find the CURRENT share among older rows (another organization's included).
+        ...(newestFirst && { orderBy: [{ orgSharedAt: "desc" as const }] }),
         where: { threadId },
     });
 

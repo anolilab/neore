@@ -27,6 +27,7 @@ import { listMessagesByThreadId } from "./messages";
 import { grantOwnerForThread } from "./sharing";
 import { insertThread } from "./table-writes";
 import { getThread, softDeleteThread } from "./threads";
+import { list as listStreams } from "./streams";
 import { resolveThreadReadAccess } from "./thread-read-access";
 
 const { sessionFrom } = vi.hoisted(() => {
@@ -159,7 +160,10 @@ describe("who reads an organization-shared chat", () => {
         await share(threadId);
 
         await expect(as(MEMBER).query(getThreadAccess as never, { threadId } as never)).resolves.toMatchObject({ isOwner: false, permission: "read" });
-        await expect(as(OUTSIDER).query(getThreadAccess as never, { threadId } as never)).rejects.toBeDefined();
+        await expect(as(OUTSIDER).query(getThreadAccess as never, { threadId } as never)).rejects.toMatchObject({
+            code: "FORBIDDEN",
+            message: "Access denied",
+        });
     });
 
     it("grants nothing to a member of an organization whose chat was never shared", async () => {
@@ -483,6 +487,116 @@ describe("an owner who left and rejoined", () => {
         await run(async (ctx) => await ctx.db.insert("member", { createdAt: Date.now() + 5000, organizationId: ORG, role: "member", userId: OWNER }));
 
         expect(await read(threadId, MEMBER)).toBeNull();
+    });
+});
+
+describe("owner membership rows, and rows of other organizations, that crowd a page", () => {
+    it("refuses an owner whose rejoin has the very time of the share: an owner is a member before they can share", async () => {
+        const threadId = await newThread();
+
+        await share(threadId);
+
+        const [row] = await run(async (ctx) => await pageOf(ctx.db.threadShares.findMany({ where: { threadId } })));
+
+        await dropMember(OWNER);
+        await run(async (ctx) => await ctx.db.insert("member", { createdAt: row.orgSharedAt, organizationId: ORG, role: "member", userId: OWNER }));
+
+        expect(await read(threadId, MEMBER)).toBeNull();
+    });
+
+    it("still admits a member when the owner has many duplicate member rows that would have filled a shared page", async () => {
+        const threadId = await newThread();
+
+        await share(threadId);
+
+        for (let index = 0; index < 12; index += 1) {
+            await addMember(OWNER);
+        }
+
+        expect(await read(threadId, MEMBER)).not.toBeNull();
+    });
+
+    it("routes a member to the current share however many older rows of another organization the chat has", async () => {
+        const threadId = await newThread();
+
+        // Twelve earlier rows of another organization, older than the share that follows, and more than one page of the chat's rows.
+        await run(async (ctx) => {
+            for (let index = 0; index < 12; index += 1) {
+                await ctx.db.insert("threadShares", {
+                    organizationId: "another-organization",
+                    orgPermission: "read",
+                    orgSharedAt: index,
+                    ownerId: OWNER,
+                    shareId: `old-${String(index)}`,
+                    threadId,
+                });
+            }
+        });
+        await share(threadId);
+
+        await expect(as(MEMBER).query(resolveThreadShard as never, { threadId } as never)).resolves.toBe(OWNER);
+    });
+});
+
+describe("an organization reader is not sent a collaborator's id or the provider configuration", () => {
+    const providerOptions = { openai: { reasoningEffort: "high" } };
+
+    const seed = async (threadId: string) =>
+        await run(async (ctx) => {
+            await ctx.db.insert("messages", {
+                order: 0,
+                providerOptions,
+                status: "success",
+                stepOrder: 0,
+                text: "hello",
+                threadId,
+                tool: false,
+                userId: OWNER,
+            });
+            await ctx.db.insert("streamingMessages", {
+                model: "m",
+                order: 1,
+                provider: "p",
+                providerOptions,
+                state: { kind: "streaming", lastHeartbeat: Date.now() },
+                stateKind: "streaming",
+                stepOrder: 0,
+                threadId,
+                userId: OWNER,
+            });
+        });
+
+    it("keeps both out of the stream list and the message page, and keeps what follows a reply", async () => {
+        const threadId = await newThread();
+
+        await seed(threadId);
+        await share(threadId);
+
+        const streams: any[] = await as(MEMBER).query(listStreams as never, { threadId } as never);
+
+        expect(streams).toHaveLength(1);
+        expect(streams[0]).toMatchObject({ model: "m", order: 1, provider: "p", status: "streaming" });
+        expect(streams[0]).not.toHaveProperty("userId");
+        expect(streams[0]).not.toHaveProperty("providerOptions");
+
+        const [row] = await pageOf(messages(threadId, MEMBER));
+
+        expect(row).toMatchObject({ text: "hello" });
+        expect(row).not.toHaveProperty("userId");
+        expect(row).not.toHaveProperty("providerOptions");
+    });
+
+    it("leaves the owner's own reads whole", async () => {
+        const threadId = await newThread();
+
+        await seed(threadId);
+        await share(threadId);
+
+        const [stream]: any[] = await as(OWNER).query(listStreams as never, { threadId } as never);
+        const [row] = await pageOf(messages(threadId, OWNER));
+
+        expect(stream).toMatchObject({ providerOptions, userId: OWNER });
+        expect(row).toMatchObject({ providerOptions, userId: OWNER });
     });
 });
 

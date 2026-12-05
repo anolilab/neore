@@ -10,6 +10,9 @@ import { isOrgMember, rowsOfThread } from "./org-share";
 
 type Reader = Pick<QueryCtx, "db">;
 
+/** Member rows of the owner one admission reads: a handful at most (a rejoin makes a new row); a full page is refused. */
+const OWNER_ROWS = 50;
+
 /** A member row's join time in epoch ms: better-auth's older rows hold ISO strings (`lib/better-auth-dates.ts`); one no clock reads is never old enough. */
 const joinedAtMs = (createdAt: number | string): number => {
     const at = typeof createdAt === "number" ? createdAt : Date.parse(createdAt);
@@ -29,15 +32,20 @@ export const membership = async (
     ownerId: string,
     { primary = false }: { primary?: boolean } = {},
 ): Promise<{ callerIsMember: boolean; ownerJoinedAt: number | undefined }> => {
-    const { page } = await systemDb(ctx).member.findMany({
-        ...(primary && { consistency: "primary" as const }),
-        limit: 8,
-        where: { organizationId, userId: { in: [callerId, ownerId] } },
-    });
-    const rows = storedRows(page);
-    const ownerRows = rows.filter((member) => member.userId === ownerId).map((member) => joinedAtMs(member.createdAt));
+    const consistency = primary ? { consistency: "primary" as const } : {};
+    // The caller by their own key, and the owner's rows by theirs, so duplicate rows of one cannot push the other out of a shared page.
+    const caller = await systemDb(ctx).member.findFirst({ ...consistency, where: { organizationId, userId: callerId } });
+    const { page } = await systemDb(ctx).member.findMany({ ...consistency, limit: OWNER_ROWS, where: { organizationId, userId: ownerId } });
+    const ownerRows = storedRows(page).map((member) => joinedAtMs(member.createdAt));
 
-    return { callerIsMember: rows.some((member) => member.userId === callerId), ownerJoinedAt: ownerRows.length === 0 ? undefined : Math.max(...ownerRows) };
+    // A full page of the owner's rows proves nothing about the latest of them: refused, not guessed.
+    let ownerJoinedAt: number | undefined;
+
+    if (ownerRows.length > 0) {
+        ownerJoinedAt = page.length >= OWNER_ROWS ? Infinity : Math.max(...ownerRows);
+    }
+
+    return { callerIsMember: caller !== null, ownerJoinedAt };
 };
 
 /**
@@ -45,9 +53,10 @@ export const membership = async (
  * the owner themself, whose own shard is the default). Routing only: reading the chat still goes through the access decision.
  */
 export const orgShareOwnerFor = async (ctx: Reader, threadId: Id<"threads">, userId: string): Promise<string | null> => {
-    // Any row of the chat will do for routing, orphans included: a row that is not the chat's current share routes a member to a
+    // Newest first, so the current share is in the page however many older rows (an earlier organization's) the chat has. Any row
+    // will do for routing, orphans included: a row that is not the chat's current share routes a member to a
     // shard that then refuses them, since admission needs the marker to match.
-    const rows = await rowsOfThread(ctx, threadId, { primary: false });
+    const rows = await rowsOfThread(ctx, threadId, { newestFirst: true, primary: false });
 
     for (const share of rows) {
         if (share.ownerId !== userId && (await isOrgMember(ctx, share.organizationId, userId))) {
@@ -103,9 +112,9 @@ export const orgShareAdmitsReader = async (
         return false;
     }
 
-    // Both must be members now, and the OWNER must have been one since before the share: an owner who left and was added again before
+    // Both must be members now, and the OWNER must have been one since BEFORE the share (strictly: the owner is a member before they can share, so an equal time can only be a rejoin): an owner who left and was added again before
     // the prune ran (a queue delivers in seconds, a lost enqueue waits for the daily sweep) must not revive the shares they made earlier.
     const { callerIsMember, ownerJoinedAt } = await membership(ctx, organizationId, callerId, thread.userId, options);
 
-    return callerIsMember && ownerJoinedAt !== undefined && ownerJoinedAt <= share.orgSharedAt;
+    return callerIsMember && ownerJoinedAt !== undefined && ownerJoinedAt < share.orgSharedAt;
 };

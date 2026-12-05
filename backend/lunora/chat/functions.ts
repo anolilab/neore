@@ -62,6 +62,7 @@ import {
     requireOwnedThread,
     requireThreadPermissionInAction,
     resolveThreadReadAccess,
+    withoutPrivateRowFields,
     type ThreadPermission,
 } from "../agent/thread-read-access";
 import { insertTemporaryThread, publicThread, threadForViewer } from "../agent/threads";
@@ -993,7 +994,18 @@ export const getThreadMessages = authQuery
         });
 
         // A divider's computer ids and handoff are the owner's alone (`agentSwitchForWire`).
-        return thread?.userId === userId ? messages : { ...messages, page: messages.page.map((message) => withoutSwitchIds(message)) };
+        if (thread?.userId === userId) {
+            return messages;
+        }
+
+        // An organization reader is also sent no collaborator identifier and no provider configuration (`withoutPrivateRowFields`).
+        const reader = await resolveThreadReadAccess(context, threadId, userId, unlockProof);
+        const organization = reader?.kind === "full" && reader.via === "organization";
+
+        return {
+            ...messages,
+            page: messages.page.map((message) => (organization ? withoutPrivateRowFields(withoutSwitchIds(message)) : withoutSwitchIds(message))),
+        };
     });
 
 /**
