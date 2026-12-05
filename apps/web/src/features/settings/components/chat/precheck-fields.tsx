@@ -248,7 +248,7 @@ const PrecheckFields: FC<PrecheckFieldsProps> = ({ onChange, precheck }) => {
                     )}
                     <SettingsRow
                         control={<Switch checked={precheck.model} id={modelId} onCheckedChange={(model: boolean) => onChange({ ...precheck, model })} />}
-                        description={t`When something changed, one short call to a background model can find that there is nothing for this routine to do. It is free and counted in a daily limit; past it, the routine simply runs. Your model filter rules apply.`}
+                        description={t`When a page changed, one short call to a background model can find that there is nothing for this routine to do. It only judges a page it can be shown in full; a long page or a thread always runs the routine. It is free and counted in a daily limit; past it, the routine simply runs. Your model filter rules apply.`}
                         htmlFor={modelId}
                         title={t`Let a model decide too`}
                     />

@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mappedReferences } from "../../test/registered-api";
 import { LEFT_ORGANIZATION_MESSAGE } from "../auth/lib/organization-policy";
 import { executeTrigger } from "./execute";
-import { ANOTHER_RUN_REASON, claimedState, NOTHING_NEW_REASON, settledState, UNREADABLE_NOTE } from "./precheck";
+import { advancedState, ANOTHER_RUN_REASON, claimedState, NOTHING_NEW_REASON, settledState, UNREADABLE_NOTE } from "./precheck";
 import type { QuietSnapshot } from "./quiet";
 
 // A reference is read as its dispatch key (`<module>:<function>`), which the fake ctx below switches on.
@@ -136,6 +136,17 @@ const ctx = () =>
             if (name === "settlePrecheck") {
                 const settle = args as { commit?: never[]; judged?: never[]; keys: string[]; startedAt: number };
                 const next = settledState(state.trigger?.precheckState as never, { ...settle, now: Date.now() });
+
+                if (next) {
+                    state.trigger = { ...state.trigger, precheckState: next };
+                }
+
+                return null;
+            }
+
+            if (name === "advancePrecheck") {
+                const advance = args as { cursors: never[]; expectedRev: number | undefined; keys: string[] };
+                const next = advancedState(state.trigger?.precheckState as never, { ...advance, now: Date.now() });
 
                 if (next) {
                     state.trigger = { ...state.trigger, precheckState: next };

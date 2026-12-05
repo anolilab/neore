@@ -45,7 +45,7 @@ A schedule can look at up to three pages or threads before each run and skip the
 - A skipped run creates no chat, sends no notification and costs nothing. It appears in the trigger's history as skipped, with the reason.
 - What changed is given to the run as data, ahead of your input. The routine remembers where it last looked, and moves that point only when a run that was given the change completes. A run that fails reads the same change again next time.
 - A source that cannot be read never counts as nothing new: the routine runs, and is told that one source could not be read.
-- **Let a model decide too** adds one short call to a background model when something changed, which can answer that there is nothing for the routine to do. It is free and counted in a daily limit; past the limit, or if the model fails or gives an unclear answer, the routine runs. Your model filter rules apply.
+- **Let a model decide too** adds one short call to a background model when a page changed, which can answer that there is nothing for the routine to do. It judges only a page it can be shown in full (a long page, or a thread, always runs the routine) and never sees anything that looks like a secret. It is free and counted in a daily limit; past the limit, or if the model fails or gives an unclear answer, the routine runs. Your model filter rules apply.
 - To be woken the moment a single page or thread changes, use an [event trigger](#event) instead. Check first is for a routine that runs on a schedule and reads these sources as part of its work.
 
 A manual "Run now" is never checked.

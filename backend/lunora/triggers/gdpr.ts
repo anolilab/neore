@@ -97,6 +97,8 @@ export const collectTriggersForExport = internalQuery
                     model: trigger.model,
                     name: trigger.name,
                     nextTriggerAt: trigger.nextTriggerAt ?? null,
+                    // What the routine checks first is the owner's own setting; where it last looked (`precheckState`) is system bookkeeping and stays out.
+                    precheck: trigger.precheck ?? null,
                     quietWhenEmpty: trigger.quietWhenEmpty ?? null,
                     searchMode: trigger.searchMode ?? null,
                     systemPrompt: trigger.systemPrompt,
