@@ -11,6 +11,7 @@ describe("sharing API exports", () => {
     const expectedFunctions = {
         acceptThreadInvite: api.chat.sharing.acceptThreadInvite,
         createThreadInvite: api.chat.sharing.createThreadInvite,
+        getMyThreadAccess: api.chat.sharing.getMyThreadAccess,
         getPublicThread: api.chat.sharing.getPublicThread,
         getThreadAccess: api.chat.sharing.getThreadAccess,
         getThreadInvites: api.chat.sharing.getThreadInvites,

@@ -13,7 +13,7 @@ const NOW = Date.UTC(2026, 11, 5, 12, 0, 0);
 const HOUR = 60 * 60 * 1000;
 
 const backend = vi.hoisted(() => {
-    return { access: vi.fn(), invites: vi.fn(), organization: vi.fn() };
+    return { access: vi.fn(), fullAccess: vi.fn(), invites: vi.fn(), organization: vi.fn() };
 });
 const router = vi.hoisted(() => {
     return { handlers: [] as (() => void)[], href: "/chat/start" };
@@ -98,11 +98,20 @@ vi.mock("@/lib/lunora/crpc", () => {
             return {
                 chat: {
                     sharing: {
-                        getThreadAccess: {
+                        getMyThreadAccess: {
                             queryOptions: (args: { threadId: string }) => {
                                 return {
                                     queryFn: async () => await backend.access(args),
                                     queryKey: ["access", args.threadId],
+                                };
+                            },
+                        },
+                        // The access list is the share dialog's; opening a row must never load it.
+                        getThreadAccess: {
+                            queryOptions: (args: { threadId: string }) => {
+                                return {
+                                    queryFn: async () => await backend.fullAccess(args),
+                                    queryKey: ["full-access", args.threadId],
                                 };
                             },
                         },
@@ -206,6 +215,7 @@ afterEach(() => {
     backend.invites.mockReset();
     backend.organization.mockReset();
     backend.access.mockReset();
+    backend.fullAccess.mockReset();
 });
 
 describe("SharedThreadList", () => {
@@ -284,6 +294,8 @@ describe("SharedThreadList", () => {
         fireEvent.click(screen.getByRole("link", { name: ONE_LINK }));
         await settle();
 
+        expect(backend.access).toHaveBeenCalledWith({ threadId: "one" });
+        expect(backend.fullAccess).not.toHaveBeenCalled();
         expect(calls.register).toHaveBeenCalledWith("one", "owner-one");
         expect(calls.register.mock.invocationCallOrder[0]).toBeLessThan(calls.open.mock.invocationCallOrder[0] ?? 0);
         expect(calls.open.mock.calls).toStrictEqual([[{ params: { threadId: "one" }, search: {}, to: "/chat/$threadId" }]]);
