@@ -82,7 +82,7 @@ const settle = async (ms = 0) => {
 beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(NOW);
-    current.client = new QueryClient();
+    current.client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     session.organizationId = "org-1";
     session.userId = "me";
 });
@@ -216,5 +216,16 @@ describe("useSharedView", () => {
 
         expect(result.current.read.data?.rows.map((shared) => shared.threadId)).toStrictEqual(["second-account"]);
         expect(backend.invites).toHaveBeenCalledTimes(2);
+    });
+
+    it("keeps Shared reachable when a read failed with nothing in hand, so its error panel can be reached", async () => {
+        useUIStateStore.getState().setUserPreferences({ sharedViewUsers: { me: true } });
+        backend.invites.mockRejectedValue(new Error("down"));
+        backend.organization.mockResolvedValue(page([]));
+        const { result } = mountView();
+
+        await settle();
+
+        expect([result.current.read.isError, result.current.canShow, result.current.isShared]).toStrictEqual([true, true, true]);
     });
 });

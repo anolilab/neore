@@ -29,7 +29,7 @@ export interface SharedRead {
     rows: SharedThreadRow[];
 }
 
-/** Every row of a paged list: follows `continueCursor` until `isDone`, a missing or repeated cursor, or the page cap. A page can be short. */
+/** Every row of a paged list: follows `continueCursor` until `isDone`, a missing or repeated cursor, or the page cap. A page can be short; a list that stops before `isDone` is `incomplete`. */
 export const readAllPages = async (readPage: (cursor: string | null) => Promise<SharedThreadPage>): Promise<SharedRead> => {
     const rows: SharedThreadRow[] = [];
     const seen = new Set<string | null>();
@@ -43,8 +43,13 @@ export const readAllPages = async (readPage: (cursor: string | null) => Promise<
 
         rows.push(...answer.page);
 
-        if (answer.isDone || answer.continueCursor === null || seen.has(answer.continueCursor)) {
+        if (answer.isDone) {
             return { incomplete: false, rows };
+        }
+
+        // Not done, but no new place to read from: the list was cut off, not finished.
+        if (answer.continueCursor === null || seen.has(answer.continueCursor)) {
+            return { incomplete: true, rows };
         }
 
         cursor = answer.continueCursor;

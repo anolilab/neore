@@ -5,6 +5,7 @@ import { ToggleGroup, ToggleGroupItem } from "@neore/ui/components/toggle-group"
 import type { FC } from "react";
 
 import { useThreadListUIStore } from "../thread-list/stores/thread-list-ui-store";
+import { SHARED_SWITCH_ATTRIBUTE } from "./focus-handoff";
 import { useSharedView } from "./use-shared-threads";
 
 /** The Mine and Shared switch under the organization and team switchers: the person's own chats, or those other people shared with them. */
@@ -31,7 +32,14 @@ const SharedViewSwitch: FC = () => {
     };
 
     return (
-        <ToggleGroup aria-label={t`Chats to show`} className="w-full" onValueChange={handleChange} value={[isShared ? "shared" : "mine"]} variant="outline">
+        <ToggleGroup
+            {...{ [SHARED_SWITCH_ATTRIBUTE]: "" }}
+            aria-label={t`Chats to show`}
+            className="w-full"
+            onValueChange={handleChange}
+            value={[isShared ? "shared" : "mine"]}
+            variant="outline"
+        >
             <ToggleGroupItem className="flex-1" value="mine">
                 {t`Mine`}
             </ToggleGroupItem>

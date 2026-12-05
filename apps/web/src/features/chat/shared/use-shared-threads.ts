@@ -69,13 +69,15 @@ export const useSharedThreads = ({ isVisible = false }: { isVisible?: boolean } 
 /** What the sidebar shows: whether the Mine / Shared switch is offered, and which side the account last chose (saved per account, in this browser). */
 export const useSharedView = () => {
     const { data: session } = useAuthSession();
-    const { data: read, isLoading } = useSharedThreads();
+    const { data: read, isError, isLoading } = useSharedThreads();
     const userId = session?.user?.id;
     const chosen = useUIStateStore((state) => userId !== undefined && state.preferences.sharedViewUsers?.[userId] === true);
     const setUserPreferences = useUIStateStore((state) => state.setUserPreferences);
     // While the lists load the switch shows, and the saved choice is kept; once they have loaded, no row (a grant or an organization share)
     // means nothing to switch to, so the list is Mine and an empty Shared view is never the default.
-    const canShow = isLoading || (read?.rows.length ?? 0) > 0;
+    // A read that failed with nothing in hand keeps Shared reachable, so its error panel and "Try again" can be; only a read that succeeded
+    // with two empty lists sends the view back to Mine.
+    const canShow = isLoading || (isError && read === undefined) || (read?.rows.length ?? 0) > 0;
 
     const setShared = useCallback(
         (isShared: boolean) => {

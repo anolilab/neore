@@ -13,7 +13,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Building2, Mail } from "lucide-react";
 import type { FC, MouseEvent } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { useAuthActiveOrganization, useAuthSession } from "@/features/auth/hooks/use-auth-session";
@@ -21,6 +21,7 @@ import { useThreadListUIStore } from "@/features/chat/thread-list/stores/thread-
 import { isOwnAvatarSource } from "@/features/chat/thread-list/thread-participants";
 import { useCRPC } from "@/lib/lunora/crpc";
 
+import { handOffFocus, SHARED_ROW_ATTRIBUTE } from "./focus-handoff";
 import type { SharedThreadRow } from "./shared-threads";
 import { isStaleShareRefusal } from "./shared-threads";
 import { invalidateSharedThreads, useSharedThreads } from "./use-shared-threads";
@@ -54,18 +55,38 @@ const probeOpen = async (queryClient: QueryClient, crpc: ReturnType<typeof useCR
 interface SharedThreadItemProps {
     isGone: boolean;
     isOpening: boolean;
+    onFocused: () => void;
     onOpen: (row: SharedThreadRow, event: MouseEvent) => void;
     row: SharedThreadRow;
+    shouldFocus: boolean;
 }
 
-const GoneRow: FC<{ row: SharedThreadRow }> = ({ row }) => {
+const GoneRow: FC<{ onFocused: () => void; row: SharedThreadRow; shouldFocus: boolean }> = ({ onFocused, row, shouldFocus }) => {
     const { t } = useLingui();
     const reference = useRef<HTMLLIElement>(null);
+    const { threadId } = row;
 
-    // The link the person pressed is gone: focus stays on its row, so a keyboard user is not sent back to the top of the page.
+    // The link the person pressed is gone: focus stays on its row, so a keyboard user is not sent back to the top of the page. Only
+    // the refusal that just happened takes focus: a row that mounts again (a search, a refetch) leaves it where it is.
     useEffect(() => {
+        if (!shouldFocus) {
+            return;
+        }
+
         reference.current?.focus();
-    }, []);
+        onFocused();
+    }, [onFocused, shouldFocus]);
+
+    // A refetch can drop the row while it holds focus: focus then goes to the nearest remaining row (`focus-handoff.ts`).
+    useLayoutEffect(() => {
+        const element = reference.current;
+
+        return () => {
+            if (element !== null) {
+                handOffFocus(element, threadId);
+            }
+        };
+    }, [threadId]);
 
     return (
         <li
@@ -79,7 +100,7 @@ const GoneRow: FC<{ row: SharedThreadRow }> = ({ row }) => {
     );
 };
 
-const LiveRow: FC<Omit<SharedThreadItemProps, "isGone">> = ({ isOpening, onOpen, row }) => {
+const LiveRow: FC<Omit<SharedThreadItemProps, "isGone" | "onFocused" | "shouldFocus">> = ({ isOpening, onOpen, row }) => {
     const { i18n, t } = useLingui();
     const title = row.title || t`Shared chat`;
     const canEdit = row.permission !== "read";
@@ -87,7 +108,7 @@ const LiveRow: FC<Omit<SharedThreadItemProps, "isGone">> = ({ isOpening, onOpen,
     const SourceIcon = row.via === "organization" ? Building2 : Mail;
 
     return (
-        <li>
+        <li {...{ [SHARED_ROW_ATTRIBUTE]: row.threadId }}>
             <Link
                 aria-busy={isOpening}
                 className="hover:bg-surface-row-hover focus-visible:ring-ring flex items-center gap-2 rounded-lg px-2 py-1.5 focus-visible:ring-2 focus-visible:outline-none"
@@ -117,7 +138,8 @@ const LiveRow: FC<Omit<SharedThreadItemProps, "isGone">> = ({ isOpening, onOpen,
     );
 };
 
-const SharedThreadItem: FC<SharedThreadItemProps> = ({ isGone, ...props }) => (isGone ? <GoneRow row={props.row} /> : <LiveRow {...props} />);
+const SharedThreadItem: FC<SharedThreadItemProps> = ({ isGone, onFocused, shouldFocus, ...props }) =>
+    isGone ? <GoneRow onFocused={onFocused} row={props.row} shouldFocus={shouldFocus} /> : <LiveRow {...props} />;
 
 /**
  * The "Shared" side of the thread list: the chats other people invited the caller to and those shared with their organization, in one
@@ -173,12 +195,16 @@ const SharedThreadList: FC = () => {
     }
 
     const [opening, setOpening] = useState<string | null>(null);
+    // The chat whose refusal just happened, until its row has taken focus.
+    const [focusThreadId, setFocusThreadId] = useState<string | null>(null);
+    const handleFocused = useCallback(() => setFocusThreadId(null), []);
 
     if (seenContext !== contextKey) {
         setSeenContext(contextKey);
         setGone(new Map());
         setAnnouncement("");
         setOpening(null);
+        setFocusThreadId(null);
     }
 
     if (isPending) {
@@ -250,6 +276,7 @@ const SharedThreadList: FC = () => {
                 await navigate({ params: { threadId: row.threadId }, search: {}, to: "/chat/$threadId" });
             } else if (probe === "gone") {
                 setGone((previous) => new Map(previous).set(row.threadId, { permission: row.permission, via: row.via }));
+                setFocusThreadId(row.threadId);
                 setAnnouncement(t`${name}: no longer shared with you.`);
                 toast.error(t`This chat is no longer shared with you.`);
                 await invalidateSharedThreads(queryClient);
@@ -272,8 +299,10 @@ const SharedThreadList: FC = () => {
                         isGone={isSameShare(row, gone.get(row.threadId))}
                         isOpening={opening === row.threadId}
                         key={row.threadId}
+                        onFocused={handleFocused}
                         onOpen={handleOpen}
                         row={row}
+                        shouldFocus={focusThreadId === row.threadId}
                     />
                 ))}
             </ul>

@@ -116,6 +116,13 @@ const done = (page: unknown[]) => {
 const holder = { client: new QueryClient() };
 const listTree = () => (
     <QueryClientProvider client={holder.client}>
+        {/* Stand-ins for what sits around the list in the sidebar: the Mine / Shared switch and a control outside the list. */}
+        <div data-shared-view-switch="">
+            <button aria-pressed="true" type="button">
+                Mine
+            </button>
+        </div>
+        <button type="button">Outside</button>
         <SharedThreadList />
     </QueryClientProvider>
 );
@@ -503,5 +510,73 @@ describe("SharedThreadList", () => {
         expect(backend.invites).toHaveBeenCalledTimes(2);
         expect(screen.queryByRole("alert")).toBeNull();
         expect(rowTexts()).toStrictEqual(["OneOwner of oneCan edit"]);
+    });
+    describe("focus after a refusal", () => {
+        const refuseOne = async () => {
+            backend.access.mockRejectedValueOnce(Object.assign(new Error("Access denied"), { code: "FORBIDDEN" }));
+            fireEvent.click(screen.getByRole("link", { name: ONE_LINK }));
+            await settle();
+        };
+        // eslint-disable-next-line testing-library/no-node-access -- focus is the behaviour under test, and no query reads it
+        const focused = () => document.activeElement;
+
+        it("takes focus only for the refusal that just happened: a row that mounts again leaves focus alone", async () => {
+            backend.invites.mockResolvedValue(done([invite("one", { title: "One" })]));
+            backend.organization.mockResolvedValue(done([]));
+            await mountList();
+            await refuseOne();
+
+            expect(focused()).toBe(screen.getAllByRole("listitem")[0]);
+
+            screen.getByRole("button", { name: "Outside" }).focus();
+            act(() => {
+                useThreadListUIStore.getState().setSearchQuery("no match at all");
+            });
+            await settle();
+            act(() => {
+                useThreadListUIStore.getState().setSearchQuery("");
+            });
+            await settle();
+
+            expect(rowTexts()).toStrictEqual(["OneNo longer shared"]);
+            expect(focused()).toBe(screen.getByRole("button", { name: "Outside" }));
+        });
+
+        it("hands focus to the nearest remaining row when a read drops the refused row", async () => {
+            const refetch = deferred<ReturnType<typeof done>>();
+
+            backend.invites
+                .mockResolvedValueOnce(
+                    done([invite("one", { lastActivityAt: NOW - HOUR, title: "One" }), invite("two", { lastActivityAt: NOW - 2 * HOUR, title: "Two" })]),
+                )
+                .mockImplementation(async () => await refetch.promise);
+            backend.organization.mockResolvedValue(done([]));
+            await mountList();
+            await refuseOne();
+
+            // The refused row holds focus while the read that will drop it is still on its way.
+            expect(focused()).toBe(screen.getAllByRole("listitem")[0]);
+
+            refetch.resolve(done([invite("two", { lastActivityAt: NOW - 2 * HOUR, title: "Two" })]));
+            await settle();
+
+            expect(rowTexts()).toStrictEqual(["TwoOwner of two2 hours agoCan edit"]);
+            expect(focused()).toBe(screen.getByRole("link", { name: TWO_LINK }));
+        });
+
+        it("hands focus to the Mine / Shared switch when the refused row was the only one", async () => {
+            const refetch = deferred<ReturnType<typeof done>>();
+
+            backend.invites.mockResolvedValueOnce(done([invite("one", { title: "One" })])).mockImplementation(async () => await refetch.promise);
+            backend.organization.mockResolvedValue(done([]));
+            await mountList();
+            await refuseOne();
+
+            refetch.resolve(done([]));
+            await settle();
+
+            expect(screen.queryAllByRole("listitem")).toStrictEqual([]);
+            expect(focused()).toBe(screen.getByRole("button", { name: "Mine" }));
+        });
     });
 });

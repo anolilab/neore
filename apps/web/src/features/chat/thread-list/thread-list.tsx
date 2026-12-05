@@ -7,6 +7,7 @@ import { useShallow } from "zustand/react/shallow";
 
 import { useAuthActiveOrganization } from "@/features/auth/hooks/use-auth-session";
 import { THREAD_LIST_PAGINATION_OPTS } from "@/features/chat/core/constants/query-options";
+import { THREAD_LIST_ROOT_ATTRIBUTE } from "@/features/chat/shared/focus-handoff";
 import SharedThreadList from "@/features/chat/shared/shared-thread-list";
 import { useSharedView } from "@/features/chat/shared/use-shared-threads";
 import ManageThreadTagsDialog from "@/features/chat/tags/manage-thread-tags-dialog";
@@ -273,7 +274,7 @@ const ThreadList: FC = () => {
                 </div>
             )}
             <ThreadListDropZone>
-                <div className="text-foreground flex flex-col items-stretch gap-1.5 px-3">
+                <div {...{ [THREAD_LIST_ROOT_ATTRIBUTE]: "" }} className="text-foreground flex flex-col items-stretch gap-1.5 px-3 outline-none" tabIndex={-1}>
                     {!isSharedView && (
                         <HierarchicalThreadList
                             collapsedGroups={collapsedGroups}
