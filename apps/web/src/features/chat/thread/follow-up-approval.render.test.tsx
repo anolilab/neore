@@ -101,6 +101,9 @@ const SCHEDULE_NOTE = /Schedule \(UTC\): 0 8 \* \* 1/;
 const NEXT_RUN_IN_TOKYO = /Next run for you: Monday, December 7, 2026 at 5:00:00 PM/;
 const NEXT_RUN_IN_BERLIN = /Next run for you: Tuesday, December 8, 2026 at 12:00:00 AM/;
 const NEXT_RUN_IN_LOS_ANGELES = /Next run for you: Sunday, December 6, 2026 at 5:00:00 PM/;
+const NEXT_RUN_FOR_WEEKDAY_LIST = /Next run for you: Monday, December 7, 2026 at 6:00:00 PM/;
+const NEXT_RUN_FOR_STEP = /Next run for you: Thursday, December 3, 2026 at 3:00:00 AM/;
+const UNREADABLE_SCHEDULE = /could not be worked out/;
 const LOADING_ZONE = /Loading your time zone/;
 
 const PROMPT = "Chase the invoice with Acme.\nMention order 4411 and keep it short.";
@@ -154,6 +157,38 @@ describe("the follow-up approval card", () => {
         render(<ToolApproval part={part({ ...TASK, cron: "0 1 * * 1" })} />);
 
         expect(screen.getByText(NEXT_RUN_IN_LOS_ANGELES)).toBeTruthy();
+    });
+
+    it("shows the next run of a list of weekdays and of a step, and keeps Approve enabled", () => {
+        vi.useFakeTimers({ now: Date.UTC(2026, 11, 2, 12, 0), toFake: ["Date"] });
+
+        const { unmount } = render(<ToolApproval part={part({ ...TASK, cron: "0 9 * * 1,3" })} />);
+
+        // Monday 09:00 UTC is Monday 18:00 in Tokyo.
+        expect(screen.getByText(NEXT_RUN_FOR_WEEKDAY_LIST)).toBeTruthy();
+        expect((screen.getByRole("button", { name: APPROVE_BUTTON }) as HTMLButtonElement).disabled).toBe(false);
+        unmount();
+
+        render(<ToolApproval part={part({ ...TASK, cron: "0 */6 * * *" })} />);
+
+        // The next six-hourly run is 18:00 UTC, which is 03:00 the next day in Tokyo.
+        expect(screen.getByText(NEXT_RUN_FOR_STEP)).toBeTruthy();
+        expect((screen.getByRole("button", { name: APPROVE_BUTTON }) as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it("withholds Approve for a schedule whose next run cannot be worked out, and says so, with Deny still available", () => {
+        render(<ToolApproval part={part({ ...TASK, cron: "0 0 30 2 *" })} />);
+
+        expect(screen.getByText(UNREADABLE_SCHEDULE)).toBeTruthy();
+        expect((screen.getByRole("button", { name: APPROVE_BUTTON }) as HTMLButtonElement).disabled).toBe(true);
+        expect((screen.getByRole("button", { name: DENY_BUTTON }) as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it("withholds Approve for a reminder whose time cannot be read", () => {
+        render(<ToolApproval part={part({ ...REMINDER, when: "soon" })} />);
+
+        expect(screen.getByText(UNREADABLE_SCHEDULE)).toBeTruthy();
+        expect((screen.getByRole("button", { name: APPROVE_BUTTON }) as HTMLButtonElement).disabled).toBe(true);
     });
 
     it("keeps Approve disabled, and shows no guessed zone, while the settings that hold the person's zone load", () => {

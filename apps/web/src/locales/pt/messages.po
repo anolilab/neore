@@ -344,7 +344,7 @@ msgid "{0, plural, one {# member} other {# members}}"
 msgstr "{0, plural, one {# membro} other {# membros}}"
 
 #. placeholder {0}: forgotten.length
-#: src/features/chat/thread/tool-approval.tsx:262
+#: src/features/chat/thread/tool-approval.tsx:275
 msgid "{0, plural, one {# memory is waiting for the chat owner to confirm.} other {# memories are waiting for the chat owner to confirm.}}"
 msgstr "{0, plural, one {# memória aguarda a confirmação do proprietário do chat.} other {# memórias aguardam a confirmação do proprietário do chat.}}"
 
@@ -2134,7 +2134,7 @@ msgstr "Um arquivo que só o dono pode ler (nenhum chaveiro disponível)"
 msgid "A file read when needed needs a line saying when to read it."
 msgstr "Um arquivo lido quando necessário precisa de uma linha dizendo quando lê-lo."
 
-#: src/features/chat/thread/follow-up-details.tsx:50
+#: src/features/chat/thread/follow-up-details.tsx:51
 msgid "A follow-up is waiting for the chat owner to approve."
 msgstr ""
 
@@ -3836,11 +3836,11 @@ msgstr "Todos os casos de uso"
 msgid "All Users"
 msgstr "Todos os usuários"
 
-#: src/features/chat/thread/tool-approval.tsx:291
+#: src/features/chat/thread/tool-approval.tsx:304
 msgid "Allow \"{tool}\" from {server}?"
 msgstr "Permitir \"{tool}\" de {server}?"
 
-#: src/features/chat/thread/tool-approval.tsx:291
+#: src/features/chat/thread/tool-approval.tsx:304
 msgid "Allow \"{tool}\"?"
 msgstr "Permitir \"{tool}\"?"
 
@@ -13846,7 +13846,7 @@ msgstr "Tudo o que você precisa saber sobre o Neore."
 msgid "Exact match"
 msgstr "Correspondência exata"
 
-#: src/features/chat/thread/follow-up-details.tsx:92
+#: src/features/chat/thread/follow-up-details.tsx:100
 msgid "Exactly what it will be told to do, with nobody present"
 msgstr ""
 
@@ -16175,7 +16175,7 @@ msgstr "Floresta"
 msgid "forget"
 msgstr "esquecer"
 
-#: src/features/chat/thread/tool-approval.tsx:270
+#: src/features/chat/thread/tool-approval.tsx:283
 msgid "Forget these memories?"
 msgstr "Esquecer estas memórias?"
 
@@ -20993,8 +20993,8 @@ msgstr "Carregando seus servidores, conectores e computadores…"
 msgid "Loading your skills…"
 msgstr "Carregando suas habilidades…"
 
-#: src/features/chat/thread/follow-up-details.tsx:58
-#: src/features/chat/thread/follow-up-details.tsx:85
+#: src/features/chat/thread/follow-up-details.tsx:59
+#: src/features/chat/thread/follow-up-details.tsx:92
 msgid "Loading your time zone…"
 msgstr ""
 
@@ -21920,7 +21920,7 @@ msgstr "Memórias"
 msgid "Memories the AI stopped using, and why. Bring one back to use it again."
 msgstr "Memórias que a IA deixou de usar, e por quê. Recupere uma para que volte a ser usada."
 
-#: src/features/chat/thread/tool-approval.tsx:255
+#: src/features/chat/thread/tool-approval.tsx:268
 msgid "Memories to forget"
 msgstr "Memórias a esquecer"
 
@@ -23091,7 +23091,7 @@ msgstr "nome"
 #: src/features/auth/components/auth/forms/sign-up-form.tsx:478
 #: src/features/auth/components/settings/account/update-name-card.tsx:23
 #: src/features/auth/components/settings/api-key/create-api-key-dialog.tsx:125
-#: src/features/chat/thread/follow-up-details.tsx:69
+#: src/features/chat/thread/follow-up-details.tsx:75
 #: src/features/devices/components/devices-settings.tsx:553
 #: src/features/evals/components/dataset-form-dialog.tsx:81
 #: src/features/knowledge/components/collection-dialog.tsx:57
@@ -23765,7 +23765,7 @@ msgstr "próxima pergunta"
 #~ msgid "Next run for you: {0}"
 #~ msgstr ""
 
-#: src/features/chat/thread/follow-up-details.tsx:85
+#: src/features/chat/thread/follow-up-details.tsx:92
 msgid "Next run for you: {nextRunText}"
 msgstr ""
 
@@ -29628,7 +29628,7 @@ msgstr "lembrar"
 msgid "Remember me"
 msgstr "Lembrar de mim"
 
-#: src/features/chat/thread/follow-up-details.tsx:73
+#: src/features/chat/thread/follow-up-details.tsx:79
 msgid "Reminder, once, at"
 msgstr ""
 
@@ -31348,7 +31348,7 @@ msgstr "Descrição da cena"
 msgid "Schedule"
 msgstr "Agendamento"
 
-#: src/features/chat/thread/follow-up-details.tsx:83
+#: src/features/chat/thread/follow-up-details.tsx:89
 msgid "Schedule (UTC): {cron}"
 msgstr ""
 
@@ -32462,7 +32462,7 @@ msgstr "Configure agentes de programação nos seus computadores."
 msgid "Set up coding agents on your own machines. Skip any step and come back later."
 msgstr "Configure agentes de programação nas suas próprias máquinas. Pule qualquer etapa e volte depois."
 
-#: src/features/chat/thread/tool-approval.tsx:223
+#: src/features/chat/thread/tool-approval.tsx:236
 msgid "Set up this follow-up?"
 msgstr ""
 
@@ -35431,7 +35431,7 @@ msgstr "Tarefa rejeitada"
 msgid "Task views"
 msgstr "Visualizações de tarefas"
 
-#: src/features/chat/thread/follow-up-details.tsx:73
+#: src/features/chat/thread/follow-up-details.tsx:79
 msgid "Task, repeating"
 msgstr ""
 
@@ -37911,6 +37911,10 @@ msgstr "Esta revisão é longa demais para ser mantida: ela comporta no máximo 
 #: src/features/coding-agents/components/coding-agent-tool-view.tsx:43
 msgid "This run is no longer available."
 msgstr "Esta execução não está mais disponível."
+
+#: src/features/chat/thread/follow-up-details.tsx:70
+msgid "This schedule's next run could not be worked out, so it cannot be approved here. Deny it and ask for a different schedule."
+msgstr ""
 
 #: src/features/settings/components/privacy/chat-import/data-import.tsx:237
 msgid "This selection is too large to import at once. Import fewer files at a time."
@@ -42642,7 +42646,7 @@ msgstr "Suas tags"
 msgid "Your Team plans will be cancelled"
 msgstr "Seus planos Team serão cancelados"
 
-#: src/features/chat/thread/follow-up-details.tsx:78
+#: src/features/chat/thread/follow-up-details.tsx:84
 msgid "Your time zone: {timeZone}"
 msgstr ""
 

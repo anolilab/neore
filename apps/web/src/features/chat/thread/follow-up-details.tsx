@@ -9,11 +9,10 @@
 import { useLingui } from "@lingui/react/macro";
 import type { FollowUpInput } from "@neore/backend/follow-up-input";
 import type { FC } from "react";
-import { useState } from "react";
 
 import { useScheduleLabel } from "@/features/tasks/hooks/use-schedule-label";
 
-import { formatMoment, nextFiring } from "./follow-up-schedule";
+import { formatMoment } from "./follow-up-schedule";
 
 /** The saved call's input as a follow-up, or `null` when it is not one (a card never guesses). */
 export const readFollowUpInput = (input: unknown): FollowUpInput | null => {
@@ -36,15 +35,17 @@ interface FollowUpDetailsProps {
     followUp: FollowUpInput;
     /** Anyone but the owner sees that a follow-up waits, never its prompt. */
     isOwner: boolean;
+    /** The next run of a recurring task, from the schedule's own code; `null` for a reminder, or a schedule that cannot be computed. */
+    nextRun: number | null;
     /** The person's zone once their settings have loaded; `null` while they have not, when no time is shown in a guessed zone. */
     timeZone: string | null;
+    /** The schedule or time could not be worked out: Approve is withheld, and the card says why. */
+    unreadable: boolean;
 }
 
-const FollowUpDetails: FC<FollowUpDetailsProps> = ({ followUp, isOwner, timeZone }) => {
+const FollowUpDetails: FC<FollowUpDetailsProps> = ({ followUp, isOwner, nextRun, timeZone, unreadable }) => {
     const { i18n, t } = useLingui();
     const scheduleLabel = useScheduleLabel();
-    // Read once, when the card first shows: the next run is the first after this.
-    const [shownAt] = useState(() => Date.now());
 
     if (!isOwner) {
         return <p className="text-muted-foreground mt-2 text-sm">{t`A follow-up is waiting for the chat owner to approve.`}</p>;
@@ -60,46 +61,54 @@ const FollowUpDetails: FC<FollowUpDetailsProps> = ({ followUp, isOwner, timeZone
         reminderMoment = formatMoment(at, i18n.locale, timeZone);
     }
 
-    const nextRun = followUp.kind === "task" ? nextFiring(cron, shownAt) : null;
     const nextRunText = nextRun !== null && timeZone !== null ? formatMoment(nextRun, i18n.locale, timeZone) : "";
 
     return (
-        <dl className="mt-2 space-y-2 text-sm">
-            <div>
-                <dt className="text-muted-foreground text-xs">{t`Name`}</dt>
-                <dd className="font-medium">{followUp.title}</dd>
-            </div>
-            <div>
-                <dt className="text-muted-foreground text-xs">{followUp.kind === "reminder" ? t`Reminder, once, at` : t`Task, repeating`}</dt>
-                <dd>
-                    {followUp.kind === "reminder" ? (
-                        <>
-                            <span>{reminderMoment}</span>
-                            {timeZone !== null && <span className="text-muted-foreground block text-xs">{t`Your time zone: ${timeZone}`}</span>}
-                        </>
-                    ) : (
-                        <>
-                            <span>{scheduleLabel(cron)}</span>
-                            <span className="text-muted-foreground block text-xs">{t`Schedule (UTC): ${cron}`}</span>
-                            {nextRun !== null && (
-                                <span className="block text-xs">{timeZone === null ? t`Loading your time zone…` : t`Next run for you: ${nextRunText}`}</span>
-                            )}
-                        </>
-                    )}
-                </dd>
-            </div>
-            <div>
-                <dt className="text-muted-foreground text-xs">{t`Exactly what it will be told to do, with nobody present`}</dt>
-                <dd>
-                    <pre
-                        className="surface-well mt-1 max-h-64 overflow-auto rounded-lg p-2 font-mono text-xs whitespace-pre-wrap"
-                        data-testid="follow-up-prompt"
-                    >
-                        {followUp.instructions}
-                    </pre>
-                </dd>
-            </div>
-        </dl>
+        <>
+            {unreadable && (
+                <p className="text-destructive mt-2 text-sm" role="alert">
+                    {t`This schedule's next run could not be worked out, so it cannot be approved here. Deny it and ask for a different schedule.`}
+                </p>
+            )}
+            <dl className="mt-2 space-y-2 text-sm">
+                <div>
+                    <dt className="text-muted-foreground text-xs">{t`Name`}</dt>
+                    <dd className="font-medium">{followUp.title}</dd>
+                </div>
+                <div>
+                    <dt className="text-muted-foreground text-xs">{followUp.kind === "reminder" ? t`Reminder, once, at` : t`Task, repeating`}</dt>
+                    <dd>
+                        {followUp.kind === "reminder" ? (
+                            <>
+                                <span>{reminderMoment}</span>
+                                {timeZone !== null && <span className="text-muted-foreground block text-xs">{t`Your time zone: ${timeZone}`}</span>}
+                            </>
+                        ) : (
+                            <>
+                                <span>{scheduleLabel(cron)}</span>
+                                <span className="text-muted-foreground block text-xs">{t`Schedule (UTC): ${cron}`}</span>
+                                {nextRun !== null && (
+                                    <span className="block text-xs">
+                                        {timeZone === null ? t`Loading your time zone…` : t`Next run for you: ${nextRunText}`}
+                                    </span>
+                                )}
+                            </>
+                        )}
+                    </dd>
+                </div>
+                <div>
+                    <dt className="text-muted-foreground text-xs">{t`Exactly what it will be told to do, with nobody present`}</dt>
+                    <dd>
+                        <pre
+                            className="surface-well mt-1 max-h-64 overflow-auto rounded-lg p-2 font-mono text-xs whitespace-pre-wrap"
+                            data-testid="follow-up-prompt"
+                        >
+                            {followUp.instructions}
+                        </pre>
+                    </dd>
+                </div>
+            </dl>
+        </>
     );
 };
 

@@ -34,7 +34,7 @@ import { useCRPC } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
 
 import FollowUpDetails, { readFollowUpInput } from "./follow-up-details";
-import { usableTimeZone } from "./follow-up-schedule";
+import { nextFiring, usableTimeZone } from "./follow-up-schedule";
 
 type Decision = "always" | "approve" | "deny" | "hour" | "today";
 
@@ -213,13 +213,26 @@ interface FollowUpApprovalProps {
 const FollowUpApproval: FC<FollowUpApprovalProps> = ({ approvalId, followUp, input, isOwner, threadId, tool }) => {
     const { t } = useLingui();
     const { data: settings, isSuccess } = useUserSettings();
+    // Read once, when the card first shows: the next run is the first after this.
+    const [shownAt] = useState(() => Date.now());
+    const nextRun = followUp.kind === "task" ? nextFiring(followUp.cron ?? "", shownAt) : null;
+    // A schedule or a time the card cannot work out is one the person cannot be shown, so it cannot be approved here.
+    const unreadable = followUp.kind === "task" ? nextRun === null : Number.isNaN(Date.parse(followUp.when ?? ""));
 
     return (
         <ToolApprovalCard
             approvalId={approvalId}
-            approveBlocked={!isSuccess}
+            approveBlocked={!isSuccess || unreadable}
             canAllowForAPeriod={false}
-            details={<FollowUpDetails followUp={followUp} isOwner={isOwner} timeZone={isSuccess ? usableTimeZone(settings?.timezone) : null} />}
+            details={
+                <FollowUpDetails
+                    followUp={followUp}
+                    isOwner={isOwner}
+                    nextRun={nextRun}
+                    timeZone={isSuccess ? usableTimeZone(settings?.timezone) : null}
+                    unreadable={unreadable}
+                />
+            }
             heading={t`Set up this follow-up?`}
             input={input}
             isOwner={isOwner}

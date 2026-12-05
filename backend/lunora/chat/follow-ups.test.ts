@@ -10,8 +10,22 @@ import schema from "../schema";
 import { createFollowUp, followUpOffered } from "./follow-ups";
 import { MAX_AGENT_AUTOMATIONS } from "./lib/follow-up-input";
 
-const { users } = vi.hoisted(() => {
-    return { users: new Map<string, { isAnonymous?: boolean }>() };
+const { routeWrites, users } = vi.hoisted(() => {
+    return { routeWrites: [] as string[], users: new Map<string, { isAnonymous?: boolean }>() };
+});
+
+// The route of a trigger is a write to the GLOBAL table, which no shard transaction can take back: what is written is recorded here.
+vi.mock("../lib/shard-routes", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("../lib/shard-routes")>();
+
+    return {
+        ...actual,
+        setShardRoute: async (...args: Parameters<typeof actual.setShardRoute>) => {
+            routeWrites.push(`${args[1]}:${args[2]}`);
+
+            return await actual.setShardRoute(...args);
+        },
+    };
 });
 
 vi.mock("../auth/lib/better-auth-queries", async (importOriginal) => {
@@ -84,6 +98,7 @@ beforeEach(() => {
     users.set(A, {});
     users.set(B, {});
     calls = 0;
+    routeWrites.length = 0;
 });
 
 describe("createFollowUp", () => {
@@ -192,6 +207,94 @@ describe("createFollowUp", () => {
         expect(await create(A, threadId, { cron: "0 8 * * 1" })).toMatchObject({ status: "refused" });
         expect(await rowsOf("triggers", A)).toHaveLength(0);
         expect(await rowsOf("tasks", A)).toHaveLength(0);
+    });
+
+    it("writes no route for a reminder the watcher capacity refuses: nothing fallible follows the global write", async () => {
+        await seedSettings(A, true);
+
+        const threadId = await seedThread(A);
+
+        // Ten switched-on watchers is the most a person may have (`MAX_ACTIVE_EVENT_WATCHERS`).
+        await harness.run(async (ctx: any) => {
+            for (let index = 0; index < 10; index += 1) {
+                await ctx.db.insert("triggers", {
+                    createdAt: 1,
+                    enabled: true,
+                    eventSource: { at: Date.now() + DAY_MS, kind: "time" },
+                    model: "m",
+                    name: `Watcher ${String(index)}`,
+                    triggerCount: 0,
+                    type: "event",
+                    updatedAt: 1,
+                    userId: A,
+                });
+            }
+        });
+
+        await expect(create(A, threadId)).rejects.toThrow();
+        expect(routeWrites).toStrictEqual([]);
+        expect(await rowsOf("triggers", A)).toHaveLength(10);
+    });
+
+    it("writes the route once, after the reminder is armed, for a reminder that is created", async () => {
+        await seedSettings(A, true);
+
+        const threadId = await seedThread(A);
+        const result = await create(A, threadId);
+
+        expect(result.status).toBe("created");
+        expect(routeWrites).toStrictEqual([`trigger:${result.triggerId as string}`]);
+    });
+
+    it("leaves no claim behind when the insert fails after it, so a redelivery creates (the claim and the insert share one shard transaction)", async () => {
+        await seedSettings(A, true);
+
+        const threadId = await seedThread(A);
+
+        // A person's own recurring tasks at the cap make `insertTask` throw, after the claim was taken.
+        const taskIds: string[] = await harness.run(async (ctx: any) => {
+            const ids: string[] = [];
+
+            for (let index = 0; index < 20; index += 1) {
+                ids.push(
+                    await ctx.db.insert("tasks", {
+                        attemptCount: 0,
+                        createdAt: 1,
+                        cronExpression: "0 9 * * 1",
+                        dependsOn: [],
+                        instructions: "x",
+                        maxRepairRounds: 1,
+                        nextRunAt: Date.now() + DAY_MS,
+                        recurring: true,
+                        status: "todo",
+                        title: `Task ${String(index)}`,
+                        updatedAt: 1,
+                        userId: A,
+                    }),
+                );
+            }
+
+            return ids;
+        });
+        const claims = async (): Promise<unknown[]> =>
+            await harness.run(async (ctx: any) => {
+                const rows: { scope: string }[] = await ctx.db.query("idempotencyClaims").collect();
+
+                return rows.filter((row) => row.scope === "agent-follow-up");
+            });
+        const task = { cron: "0 8 * * 1", kind: "task", toolCallId: "call-rollback", when: undefined };
+
+        await expect(create(A, threadId, task)).rejects.toThrow();
+        expect(await claims()).toHaveLength(0);
+
+        // The approval is redelivered once the person has room: it creates, and a third delivery finds the claim.
+        await harness.run(async (ctx: any) => {
+            await ctx.db.delete("tasks", taskIds[0]);
+        });
+
+        expect(await statusOf(A, threadId, task)).toBe("created");
+        expect(await statusOf(A, threadId, task)).toBe("already_handled");
+        expect(await claims()).toHaveLength(1);
     });
 
     it("refuses the 11th active agent-created automation with the cap reason, and counts a fired reminder (switched off) as free", async () => {
