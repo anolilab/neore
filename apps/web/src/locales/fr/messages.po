@@ -2081,7 +2081,7 @@ msgstr "Une conversation qui s'exécute sur votre ordinateur ne peut pas démarr
 msgid "A coding agent needs a repository to work on"
 msgstr "Un agent de code a besoin d’un dépôt sur lequel travailler"
 
-#: src/features/chat/sharing/organization-share.tsx:139
+#: src/features/chat/sharing/organization-share.tsx:137
 msgid "A coding-agent chat runs on your computer and cannot be shared."
 msgstr "Une discussion d'agent de code s'exécute sur votre ordinateur et ne peut pas être partagée."
 
@@ -2101,7 +2101,7 @@ msgstr "Impossible de demander ou de télécharger un export des données pendan
 msgid "A dataset is a set of test cases you run against an agent, a model or your knowledge base."
 msgstr "Un jeu de données est un ensemble de cas de test que vous exécutez sur un agent, un modèle ou votre base de connaissances."
 
-#: src/features/chat/sharing/organization-share.tsx:138
+#: src/features/chat/sharing/organization-share.tsx:136
 msgid "A deleted chat cannot be shared with your organization."
 msgstr "Une discussion supprimée ne peut pas être partagée avec votre organisation."
 
@@ -2174,7 +2174,7 @@ msgstr "Une clé est enregistrée. Laissez vide pour la conserver. Si vous modif
 msgid "A listed built-in tool no longer exists. Remove it before saving."
 msgstr "Un outil intégré de la liste n’existe plus. Retirez-le avant d’enregistrer."
 
-#: src/features/chat/host/host-clone.tsx:54
+#: src/features/chat/host/host-clone.tsx:58
 msgid "A locked chat cannot clone a repository."
 msgstr "Une conversation verrouillée ne peut pas cloner de dépôt."
 
@@ -2354,7 +2354,7 @@ msgstr "Une compétence est un ensemble d’instructions réutilisable que vous 
 msgid "A slot that cannot start (still running, waiting for review, blocked) is shown on the task and is not run later."
 msgstr "Un créneau qui ne peut pas démarrer (encore en cours, en attente de relecture, bloqué) est affiché sur la tâche et n’est pas exécuté plus tard."
 
-#: src/features/chat/sharing/organization-share.tsx:142
+#: src/features/chat/sharing/organization-share.tsx:140
 msgid "A stateless chat cannot be shared with your organization."
 msgstr "Une discussion sans état ne peut pas être partagée avec votre organisation."
 
@@ -2374,7 +2374,7 @@ msgstr "Une tâche est bloquée"
 msgid "A template adds its participants to your skills, where you can edit them."
 msgstr "Un modèle ajoute ses participants à vos compétences, où vous pouvez les modifier."
 
-#: src/features/chat/sharing/organization-share.tsx:143
+#: src/features/chat/sharing/organization-share.tsx:141
 msgid "A temporary chat cannot be shared with your organization."
 msgstr "Une discussion temporaire ne peut pas être partagée avec votre organisation."
 
@@ -4766,6 +4766,10 @@ msgstr "Demandez-moi n’importe quoi..."
 msgid "Ask something without interrupting the reply. The question and the answer stay here unless you add them to the thread."
 msgstr "Posez une question sans interrompre la réponse. La question et la réponse restent ici, sauf si vous les ajoutez au fil."
 
+#: src/features/chat/host/host-clone.tsx:194
+msgid "Ask the agent to work in it"
+msgstr "Demander à l'agent d'y travailler"
+
 #: src/features/settings/components/personalization/memory-import-dialog.tsx:188
 msgid "Ask your other assistant to list what it remembers, paste its answer, and choose which facts to keep. The pasted text is only read as a list of facts."
 msgstr "Demandez à votre autre assistant de lister ce qu’il retient, collez sa réponse et choisissez les faits à conserver. Le texte collé n’est lu que comme une liste de faits."
@@ -6957,7 +6961,7 @@ msgstr "Vérification de la sécurité de l’image..."
 msgid "Checking the code…"
 msgstr "Vérification du code…"
 
-#: src/features/chat/host/host-composer.tsx:1308
+#: src/features/chat/host/host-composer.tsx:1310
 msgid "Checking whether a message sent now interrupts the reply or waits behind it."
 msgstr "Vérification en cours : un message envoyé maintenant interrompt-il la réponse ou attend-il derrière elle ?"
 
@@ -7425,21 +7429,21 @@ msgstr "presse-papiers"
 msgid "clock"
 msgstr "horloge"
 
-#: src/features/chat/host/host-clone.tsx:167
+#: src/features/chat/host/host-clone.tsx:171
 msgid "Clone"
 msgstr "Cloner"
 
-#: src/features/chat/host/host-clone.tsx:129
 #: src/features/chat/host/host-clone.tsx:133
-#: src/features/chat/host/host-clone.tsx:136
+#: src/features/chat/host/host-clone.tsx:137
+#: src/features/chat/host/host-clone.tsx:140
 msgid "Clone a repository"
 msgstr "Cloner un dépôt"
 
-#: src/features/chat/host/use-host-clone.ts:191
+#: src/features/chat/host/use-host-clone.ts:196
 msgid "Clone did not finish"
 msgstr "Le clonage n'a pas abouti"
 
-#: src/features/chat/host/use-host-clone.ts:191
+#: src/features/chat/host/use-host-clone.ts:196
 msgid "Clone finished"
 msgstr "Clonage terminé"
 
@@ -7447,16 +7451,20 @@ msgstr "Clonage terminé"
 msgid "Clone or create new…"
 msgstr "Cloner ou créer…"
 
-#: src/features/chat/host/host-clone.tsx:66
+#: src/features/chat/host/host-clone.tsx:70
 msgid "Cloned into {folderLabel}."
 msgstr "Cloné dans {folderLabel}."
 
 #. placeholder {0}: state.directory
-#: src/features/chat/host/host-clone.tsx:66
+#: src/features/chat/host/host-clone.tsx:70
 msgid "Cloned into {folderLabel}/{0}."
 msgstr "Cloné dans {folderLabel}/{0}."
 
-#: src/features/chat/host/host-clone.tsx:81
+#: src/features/chat/host/host-composer.tsx:1304
+msgid "Cloning is off while this chat is unlocked with its passcode."
+msgstr "Le clonage est désactivé tant que ce chat est déverrouillé avec son code d'accès."
+
+#: src/features/chat/host/host-clone.tsx:85
 msgid "Cloning on your computer. This can take a minute."
 msgstr "Votre ordinateur clone le dépôt. Cela peut prendre une minute."
 
@@ -7470,7 +7478,7 @@ msgstr "Votre ordinateur clone le dépôt. Cela peut prendre une minute."
 #: src/features/admin/components/user-sessions-dialog.tsx:159
 #: src/features/canvas/canvas-panel.tsx:846
 #: src/features/canvas/pdf-preview-panel.tsx:105
-#: src/features/chat/host/host-clone.tsx:181
+#: src/features/chat/host/host-clone.tsx:200
 #: src/features/chat/thread/composer-text-attachment-editor.tsx:868
 #: src/features/develop/components/thread-pull-requests.tsx:438
 #: src/features/evals/components/save-eval-case-action.tsx:95
@@ -13728,7 +13736,7 @@ msgstr "Toutes les heures, à la minute {minute}"
 msgid "Every leading AI model. One conversation."
 msgstr "Tous les grands modèles d’IA. Une seule conversation."
 
-#: src/features/chat/sharing/organization-share.tsx:160
+#: src/features/chat/sharing/organization-share.tsx:157
 msgid "Every member can read this chat. They cannot change it."
 msgstr "Tous les membres peuvent lire cette discussion, mais pas la modifier."
 
@@ -15048,7 +15056,7 @@ msgstr "Impossible de mettre à jour le souvenir"
 msgid "Failed to update model"
 msgstr "Impossible de mettre à jour le modèle"
 
-#: src/features/chat/sharing/organization-share.tsx:100
+#: src/features/chat/sharing/organization-share.tsx:98
 msgid "Failed to update organization sharing"
 msgstr "Impossible de modifier le partage avec l'organisation"
 
@@ -23807,7 +23815,7 @@ msgstr "Aucun autre utilisateur n’a accès à cette conversation."
 msgid "No answer came for the change to {changeName}. Check the agent before changing it again."
 msgstr "Aucune réponse pour la modification de {changeName}. Vérifiez l’agent avant de la modifier à nouveau."
 
-#: src/features/chat/host/host-clone.tsx:85
+#: src/features/chat/host/host-clone.tsx:89
 msgid "No answer came for the clone. Check the folder on your computer before trying again."
 msgstr "Aucune réponse n'est arrivée pour le clonage. Vérifiez le dossier sur votre ordinateur avant de réessayer."
 
@@ -29783,7 +29791,7 @@ msgstr "Retirer le tag {tag}"
 msgid "Remove the comment on {0}"
 msgstr "Supprimer le commentaire sur {0}"
 
-#: src/features/chat/sharing/organization-share.tsx:140
+#: src/features/chat/sharing/organization-share.tsx:138
 msgid "Remove the passcode to share this chat with your organization."
 msgstr "Retirez le code d'accès pour partager cette discussion avec votre organisation."
 
@@ -29989,7 +29997,7 @@ msgstr "Dépôts"
 msgid "Repository"
 msgstr "Dépôt"
 
-#: src/features/chat/host/host-clone.tsx:143
+#: src/features/chat/host/host-clone.tsx:147
 msgid "Repository address"
 msgstr "Adresse du dépôt"
 
@@ -32445,7 +32453,7 @@ msgstr "Partager la conversation"
 msgid "Share threads, branch discussions, and give your whole team access to every model from one plan."
 msgstr "Partagez des conversations, créez des branches de discussion et donnez à toute votre équipe l’accès à tous les modèles avec un seul forfait."
 
-#: src/features/chat/sharing/organization-share.tsx:158
+#: src/features/chat/sharing/organization-share.tsx:155
 msgid "Share with {organizationName}"
 msgstr "Partager avec {organizationName}"
 
@@ -32453,7 +32461,7 @@ msgstr "Partager avec {organizationName}"
 msgid "Share with organization"
 msgstr "Partager avec l’organisation"
 
-#: src/features/chat/sharing/organization-share.tsx:158
+#: src/features/chat/sharing/organization-share.tsx:155
 msgid "Share with your organization"
 msgstr "Partager avec votre organisation"
 
@@ -35802,7 +35810,7 @@ msgstr "Ce lien invité a expiré."
 msgid "That is not a repository address."
 msgstr "Ce n’est pas une adresse de dépôt."
 
-#: src/features/chat/host/host-clone.tsx:53
+#: src/features/chat/host/host-clone.tsx:57
 msgid "That is not a supported repository address."
 msgstr "Cette adresse de dépôt n'est pas prise en charge."
 
@@ -36179,16 +36187,16 @@ msgstr "Le chat ne sera plus épinglé. Vous pouvez le réépingler depuis la li
 msgid "The chat's state could not be read, so queued messages wait."
 msgstr "L'état du chat n'a pas pu être lu : les messages en file attendent."
 
-#: src/features/chat/host/host-clone.tsx:76
+#: src/features/chat/host/host-clone.tsx:80
 msgid "The clone could not be started."
 msgstr "Le clonage n'a pas pu démarrer."
 
 #. placeholder {0}: state.reason
-#: src/features/chat/host/host-clone.tsx:72
+#: src/features/chat/host/host-clone.tsx:76
 msgid "The clone did not finish: {0}"
 msgstr "Le clonage ne s'est pas terminé : {0}"
 
-#: src/features/chat/host/host-clone.tsx:72
+#: src/features/chat/host/host-clone.tsx:76
 msgid "The clone did not finish."
 msgstr "Le clonage ne s'est pas terminé."
 
@@ -37210,7 +37218,7 @@ msgstr "Ce chat appartient à un worker. Envoyez-lui des messages depuis sa prop
 msgid "This chat cannot be compacted."
 msgstr "Ce chat ne peut pas être compacté."
 
-#: src/features/chat/sharing/organization-share.tsx:98
+#: src/features/chat/sharing/organization-share.tsx:96
 msgid "This chat cannot be shared with your organization."
 msgstr "Cette discussion ne peut pas être partagée avec votre organisation."
 
@@ -37234,7 +37242,7 @@ msgstr "Ce chat est introuvable."
 msgid "This chat has been idle, so the model's cache has expired. Condense the older messages to make the next reply cheaper. Your chat is unchanged."
 msgstr "Ce chat est resté inactif, le cache du modèle a donc expiré. Condensez les anciens messages pour rendre la prochaine réponse moins coûteuse. Votre chat est inchangé."
 
-#: src/features/chat/sharing/organization-share.tsx:95
+#: src/features/chat/sharing/organization-share.tsx:93
 msgid "This chat is busy right now. Try again in a moment."
 msgstr "Cette discussion est occupée pour le moment. Réessayez dans un instant."
 
@@ -37250,7 +37258,7 @@ msgstr "Cette conversation est verrouillée. Déverrouillez-la pour voir ses dé
 msgid "This chat is locked. Unlock it to send."
 msgstr "Ce chat est verrouillé. Déverrouillez-le pour envoyer."
 
-#: src/features/chat/sharing/organization-share.tsx:141
+#: src/features/chat/sharing/organization-share.tsx:139
 msgid "This chat is not filed under an organization."
 msgstr "Cette discussion n'est rattachée à aucune organisation."
 
@@ -37258,11 +37266,11 @@ msgstr "Cette discussion n'est rattachée à aucune organisation."
 msgid "This chat is too long to compact."
 msgstr "Ce chat est trop long pour être compacté."
 
-#: src/features/chat/sharing/organization-share.tsx:96
+#: src/features/chat/sharing/organization-share.tsx:94
 msgid "This chat was not found."
 msgstr "Cette discussion est introuvable."
 
-#: src/features/chat/host/host-clone.tsx:58
+#: src/features/chat/host/host-clone.tsx:62
 msgid "This chat's computer cannot clone repositories."
 msgstr "L'ordinateur de cette conversation ne peut pas cloner de dépôts."
 
@@ -38356,7 +38364,7 @@ msgstr "Trop long pour être vérifié comme JSON"
 msgid "Too many attempts. Wait a few seconds, then try again."
 msgstr "Trop de tentatives. Patientez quelques secondes, puis réessayez."
 
-#: src/features/chat/sharing/organization-share.tsx:99
+#: src/features/chat/sharing/organization-share.tsx:97
 msgid "Too many changes. Try again in a moment."
 msgstr "Trop de modifications. Réessayez dans un instant."
 
@@ -39838,7 +39846,7 @@ msgstr "Utilisez l’IA pour optimiser votre prompt et obtenir de meilleurs rés
 msgid "Use all enabled MCP servers"
 msgstr "Utiliser tous les serveurs MCP activés"
 
-#: src/features/chat/host/host-clone.tsx:161
+#: src/features/chat/host/host-clone.tsx:165
 msgid "Use an https address on {hosts}, like https://github.com/owner/name."
 msgstr "Utilisez une adresse https sur {hosts}, par exemple https://github.com/owner/name."
 
@@ -41514,6 +41522,11 @@ msgstr "Documentation développeur Wix, assistance au code Velo et gestion de si
 msgid "work"
 msgstr "travail"
 
+#. placeholder {0}: state.directory
+#: src/features/chat/host/host-clone.tsx:187
+msgid "Work in the {0} folder I just cloned."
+msgstr "Travaille dans le dossier {0} que je viens de cloner."
+
 #: src/features/settings/components/chat/mcp/popular-servers.ts:131
 msgid "Work management and team collaboration"
 msgstr "Gestion du travail et collaboration d’équipe"
@@ -41831,7 +41844,7 @@ msgstr "Vous usurpez actuellement l’identité d’un utilisateur"
 msgid "You are no longer a member of this chat's organization, so its agent cannot run."
 msgstr "Vous n’êtes plus membre de l’organisation de cette conversation, donc son agent ne peut pas s’exécuter."
 
-#: src/features/chat/sharing/organization-share.tsx:97
+#: src/features/chat/sharing/organization-share.tsx:95
 msgid "You are not a member of this chat's organization."
 msgstr "Vous n'êtes pas membre de l'organisation de cette discussion."
 
@@ -42187,11 +42200,11 @@ msgstr "Vos commentaires ont été rédigés sur une version antérieure de cett
 msgid "your computer"
 msgstr "votre ordinateur"
 
-#: src/features/chat/host/host-clone.tsx:138
+#: src/features/chat/host/host-clone.tsx:142
 msgid "Your computer clones it as a new folder inside {folderLabel}, where the agent can work. A private repository needs git on that computer to be signed in already."
 msgstr "Votre ordinateur le clone dans un nouveau dossier à l'intérieur de {folderLabel}, où l'agent peut travailler. Pour un dépôt privé, git doit déjà être connecté sur cet ordinateur."
 
-#: src/features/chat/host/host-clone.tsx:51
+#: src/features/chat/host/host-clone.tsx:55
 msgid "Your computer is already cloning a repository. One clone at a time: try again when it is done."
 msgstr "Votre ordinateur clone déjà un dépôt. Un seul clonage à la fois : réessayez quand il sera terminé."
 

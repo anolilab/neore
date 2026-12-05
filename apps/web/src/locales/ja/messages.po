@@ -2081,7 +2081,7 @@ msgstr "お使いのコンピューターで実行されているチャットで
 msgid "A coding agent needs a repository to work on"
 msgstr "コーディングエージェントには作業対象のリポジトリが必要です"
 
-#: src/features/chat/sharing/organization-share.tsx:139
+#: src/features/chat/sharing/organization-share.tsx:137
 msgid "A coding-agent chat runs on your computer and cannot be shared."
 msgstr "コーディングエージェントのチャットはお使いのコンピューターで実行されるため、共有できません。"
 
@@ -2101,7 +2101,7 @@ msgstr "なりすまし中はデータのエクスポートをリクエストま
 msgid "A dataset is a set of test cases you run against an agent, a model or your knowledge base."
 msgstr "データセットとは、エージェント、モデル、またはナレッジベースに対して実行するテストケースの集まりです。"
 
-#: src/features/chat/sharing/organization-share.tsx:138
+#: src/features/chat/sharing/organization-share.tsx:136
 msgid "A deleted chat cannot be shared with your organization."
 msgstr "削除されたチャットは組織と共有できません。"
 
@@ -2174,7 +2174,7 @@ msgstr "キーは保存済みです。そのままにするには空欄のまま
 msgid "A listed built-in tool no longer exists. Remove it before saving."
 msgstr "一覧の組み込みツールの一つはもう存在しません。保存する前に削除してください。"
 
-#: src/features/chat/host/host-clone.tsx:54
+#: src/features/chat/host/host-clone.tsx:58
 msgid "A locked chat cannot clone a repository."
 msgstr "ロックされたチャットではリポジトリをクローンできません。"
 
@@ -2354,7 +2354,7 @@ msgstr "スキルとは、スラッシュコマンドで実行できる再利用
 msgid "A slot that cannot start (still running, waiting for review, blocked) is shown on the task and is not run later."
 msgstr "開始できないスロット（実行中、レビュー待ち、ブロック中）はタスク上に表示され、後から実行されることはありません。"
 
-#: src/features/chat/sharing/organization-share.tsx:142
+#: src/features/chat/sharing/organization-share.tsx:140
 msgid "A stateless chat cannot be shared with your organization."
 msgstr "ステートレスなチャットは組織と共有できません。"
 
@@ -2374,7 +2374,7 @@ msgstr "タスクが停止しています"
 msgid "A template adds its participants to your skills, where you can edit them."
 msgstr "テンプレートは参加者をスキルに追加します。スキルから編集できます。"
 
-#: src/features/chat/sharing/organization-share.tsx:143
+#: src/features/chat/sharing/organization-share.tsx:141
 msgid "A temporary chat cannot be shared with your organization."
 msgstr "一時チャットは組織と共有できません。"
 
@@ -4766,6 +4766,10 @@ msgstr "何でも聞いてください..."
 msgid "Ask something without interrupting the reply. The question and the answer stay here unless you add them to the thread."
 msgstr "返信を中断せずに質問できます。質問と回答は、スレッドに追加しない限りここに残ります。"
 
+#: src/features/chat/host/host-clone.tsx:194
+msgid "Ask the agent to work in it"
+msgstr "エージェントにそこで作業してもらう"
+
 #: src/features/settings/components/personalization/memory-import-dialog.tsx:188
 msgid "Ask your other assistant to list what it remembers, paste its answer, and choose which facts to keep. The pasted text is only read as a list of facts."
 msgstr "別のアシスタントに覚えていることの一覧を出してもらい、その回答を貼り付けて、残す事実を選んでください。貼り付けたテキストは事実のリストとしてのみ読み取られます。"
@@ -6957,7 +6961,7 @@ msgstr "画像の安全性を確認しています..."
 msgid "Checking the code…"
 msgstr "コードを確認しています…"
 
-#: src/features/chat/host/host-composer.tsx:1308
+#: src/features/chat/host/host-composer.tsx:1310
 msgid "Checking whether a message sent now interrupts the reply or waits behind it."
 msgstr "今送信するメッセージが返信を中断するか、その後ろで待つかを確認しています。"
 
@@ -7425,21 +7429,21 @@ msgstr "クリップボード"
 msgid "clock"
 msgstr "時計"
 
-#: src/features/chat/host/host-clone.tsx:167
+#: src/features/chat/host/host-clone.tsx:171
 msgid "Clone"
 msgstr "クローン"
 
-#: src/features/chat/host/host-clone.tsx:129
 #: src/features/chat/host/host-clone.tsx:133
-#: src/features/chat/host/host-clone.tsx:136
+#: src/features/chat/host/host-clone.tsx:137
+#: src/features/chat/host/host-clone.tsx:140
 msgid "Clone a repository"
 msgstr "リポジトリをクローン"
 
-#: src/features/chat/host/use-host-clone.ts:191
+#: src/features/chat/host/use-host-clone.ts:196
 msgid "Clone did not finish"
 msgstr "クローンは完了しませんでした"
 
-#: src/features/chat/host/use-host-clone.ts:191
+#: src/features/chat/host/use-host-clone.ts:196
 msgid "Clone finished"
 msgstr "クローンが完了しました"
 
@@ -7447,16 +7451,20 @@ msgstr "クローンが完了しました"
 msgid "Clone or create new…"
 msgstr "クローンまたは新規作成…"
 
-#: src/features/chat/host/host-clone.tsx:66
+#: src/features/chat/host/host-clone.tsx:70
 msgid "Cloned into {folderLabel}."
 msgstr "{folderLabel} にクローンしました。"
 
 #. placeholder {0}: state.directory
-#: src/features/chat/host/host-clone.tsx:66
+#: src/features/chat/host/host-clone.tsx:70
 msgid "Cloned into {folderLabel}/{0}."
 msgstr "{folderLabel}/{0} にクローンしました。"
 
-#: src/features/chat/host/host-clone.tsx:81
+#: src/features/chat/host/host-composer.tsx:1304
+msgid "Cloning is off while this chat is unlocked with its passcode."
+msgstr "このチャットがパスコードで解除されている間は、クローンできません。"
+
+#: src/features/chat/host/host-clone.tsx:85
 msgid "Cloning on your computer. This can take a minute."
 msgstr "お使いのコンピュータでクローン中です。1 分ほどかかることがあります。"
 
@@ -7470,7 +7478,7 @@ msgstr "お使いのコンピュータでクローン中です。1 分ほどか�
 #: src/features/admin/components/user-sessions-dialog.tsx:159
 #: src/features/canvas/canvas-panel.tsx:846
 #: src/features/canvas/pdf-preview-panel.tsx:105
-#: src/features/chat/host/host-clone.tsx:181
+#: src/features/chat/host/host-clone.tsx:200
 #: src/features/chat/thread/composer-text-attachment-editor.tsx:868
 #: src/features/develop/components/thread-pull-requests.tsx:438
 #: src/features/evals/components/save-eval-case-action.tsx:95
@@ -13728,7 +13736,7 @@ msgstr "毎時 {minute}分"
 msgid "Every leading AI model. One conversation."
 msgstr "主要な AI モデルのすべてを、1 つの会話で。"
 
-#: src/features/chat/sharing/organization-share.tsx:160
+#: src/features/chat/sharing/organization-share.tsx:157
 msgid "Every member can read this chat. They cannot change it."
 msgstr "メンバー全員がこのチャットを読めますが、変更はできません。"
 
@@ -15048,7 +15056,7 @@ msgstr "メモリを更新できませんでした"
 msgid "Failed to update model"
 msgstr "モデルを更新できませんでした"
 
-#: src/features/chat/sharing/organization-share.tsx:100
+#: src/features/chat/sharing/organization-share.tsx:98
 msgid "Failed to update organization sharing"
 msgstr "組織との共有を更新できませんでした"
 
@@ -23807,7 +23815,7 @@ msgstr "このスレッドにアクセスできる他のユーザーはいませ
 msgid "No answer came for the change to {changeName}. Check the agent before changing it again."
 msgstr "{changeName} の変更に対する回答がありませんでした。再度変更する前にエージェントを確認してください。"
 
-#: src/features/chat/host/host-clone.tsx:85
+#: src/features/chat/host/host-clone.tsx:89
 msgid "No answer came for the clone. Check the folder on your computer before trying again."
 msgstr "クローンの応答がありませんでした。もう一度試す前に、お使いのコンピュータのフォルダーを確認してください。"
 
@@ -29783,7 +29791,7 @@ msgstr "タグ {tag} を削除"
 msgid "Remove the comment on {0}"
 msgstr "{0} のコメントを削除"
 
-#: src/features/chat/sharing/organization-share.tsx:140
+#: src/features/chat/sharing/organization-share.tsx:138
 msgid "Remove the passcode to share this chat with your organization."
 msgstr "このチャットを組織と共有するには、パスコードを削除してください。"
 
@@ -29989,7 +29997,7 @@ msgstr "リポジトリ"
 msgid "Repository"
 msgstr "リポジトリ"
 
-#: src/features/chat/host/host-clone.tsx:143
+#: src/features/chat/host/host-clone.tsx:147
 msgid "Repository address"
 msgstr "リポジトリのアドレス"
 
@@ -32445,7 +32453,7 @@ msgstr "スレッドを共有"
 msgid "Share threads, branch discussions, and give your whole team access to every model from one plan."
 msgstr "スレッドを共有し、議論をブランチし、1 つのプランでチーム全員があらゆるモデルにアクセスできます。"
 
-#: src/features/chat/sharing/organization-share.tsx:158
+#: src/features/chat/sharing/organization-share.tsx:155
 msgid "Share with {organizationName}"
 msgstr "{organizationName} と共有"
 
@@ -32453,7 +32461,7 @@ msgstr "{organizationName} と共有"
 msgid "Share with organization"
 msgstr "組織と共有"
 
-#: src/features/chat/sharing/organization-share.tsx:158
+#: src/features/chat/sharing/organization-share.tsx:155
 msgid "Share with your organization"
 msgstr "組織と共有"
 
@@ -35802,7 +35810,7 @@ msgstr "そのゲストリンクは終了しています。"
 msgid "That is not a repository address."
 msgstr "リポジトリのアドレスではありません。"
 
-#: src/features/chat/host/host-clone.tsx:53
+#: src/features/chat/host/host-clone.tsx:57
 msgid "That is not a supported repository address."
 msgstr "サポートされていないリポジトリのアドレスです。"
 
@@ -36179,16 +36187,16 @@ msgstr "チャットのピン留めが解除されます。リストからいつ
 msgid "The chat's state could not be read, so queued messages wait."
 msgstr "チャットの状態を読み取れなかったため、キューのメッセージは待機します。"
 
-#: src/features/chat/host/host-clone.tsx:76
+#: src/features/chat/host/host-clone.tsx:80
 msgid "The clone could not be started."
 msgstr "クローンを開始できませんでした。"
 
 #. placeholder {0}: state.reason
-#: src/features/chat/host/host-clone.tsx:72
+#: src/features/chat/host/host-clone.tsx:76
 msgid "The clone did not finish: {0}"
 msgstr "クローンが完了しませんでした: {0}"
 
-#: src/features/chat/host/host-clone.tsx:72
+#: src/features/chat/host/host-clone.tsx:76
 msgid "The clone did not finish."
 msgstr "クローンが完了しませんでした。"
 
@@ -37210,7 +37218,7 @@ msgstr "このチャットはワーカーのものです。ワーカー自身の
 msgid "This chat cannot be compacted."
 msgstr "このチャットは圧縮できません。"
 
-#: src/features/chat/sharing/organization-share.tsx:98
+#: src/features/chat/sharing/organization-share.tsx:96
 msgid "This chat cannot be shared with your organization."
 msgstr "このチャットは組織と共有できません。"
 
@@ -37234,7 +37242,7 @@ msgstr "このチャットが見つかりませんでした。"
 msgid "This chat has been idle, so the model's cache has expired. Condense the older messages to make the next reply cheaper. Your chat is unchanged."
 msgstr "このチャットはしばらく操作されていないため、モデルのキャッシュが期限切れです。古いメッセージを圧縮すると次の返信が安くなります。チャットは変更されません。"
 
-#: src/features/chat/sharing/organization-share.tsx:95
+#: src/features/chat/sharing/organization-share.tsx:93
 msgid "This chat is busy right now. Try again in a moment."
 msgstr "このチャットは現在処理中です。しばらくしてからもう一度お試しください。"
 
@@ -37250,7 +37258,7 @@ msgstr "このチャットはロックされています。詳細を表示する
 msgid "This chat is locked. Unlock it to send."
 msgstr "このチャットはロックされています。送信するにはロックを解除してください。"
 
-#: src/features/chat/sharing/organization-share.tsx:141
+#: src/features/chat/sharing/organization-share.tsx:139
 msgid "This chat is not filed under an organization."
 msgstr "このチャットはどの組織にも属していません。"
 
@@ -37258,11 +37266,11 @@ msgstr "このチャットはどの組織にも属していません。"
 msgid "This chat is too long to compact."
 msgstr "このチャットは長すぎて圧縮できません。"
 
-#: src/features/chat/sharing/organization-share.tsx:96
+#: src/features/chat/sharing/organization-share.tsx:94
 msgid "This chat was not found."
 msgstr "このチャットが見つかりません。"
 
-#: src/features/chat/host/host-clone.tsx:58
+#: src/features/chat/host/host-clone.tsx:62
 msgid "This chat's computer cannot clone repositories."
 msgstr "このチャットのコンピュータはリポジトリをクローンできません。"
 
@@ -38356,7 +38364,7 @@ msgstr "JSON として確認するには長すぎます"
 msgid "Too many attempts. Wait a few seconds, then try again."
 msgstr "試行回数が多すぎます。数秒待ってから、もう一度お試しください。"
 
-#: src/features/chat/sharing/organization-share.tsx:99
+#: src/features/chat/sharing/organization-share.tsx:97
 msgid "Too many changes. Try again in a moment."
 msgstr "変更が多すぎます。しばらくしてからもう一度お試しください。"
 
@@ -39838,7 +39846,7 @@ msgstr "AI でプロンプトを最適化して、より良い結果を得まし
 msgid "Use all enabled MCP servers"
 msgstr "有効なすべての MCP サーバーを使用"
 
-#: src/features/chat/host/host-clone.tsx:161
+#: src/features/chat/host/host-clone.tsx:165
 msgid "Use an https address on {hosts}, like https://github.com/owner/name."
 msgstr "{hosts} の https アドレスを使ってください。例: https://github.com/owner/name"
 
@@ -41514,6 +41522,11 @@ msgstr "Wix 開発者ドキュメント、Velo コードのサポート、サイ
 msgid "work"
 msgstr "仕事"
 
+#. placeholder {0}: state.directory
+#: src/features/chat/host/host-clone.tsx:187
+msgid "Work in the {0} folder I just cloned."
+msgstr "今クローンした {0} フォルダで作業してください。"
+
 #: src/features/settings/components/chat/mcp/popular-servers.ts:131
 msgid "Work management and team collaboration"
 msgstr "ワーク管理とチームコラボレーション"
@@ -41831,7 +41844,7 @@ msgstr "現在ユーザーになりすましています"
 msgid "You are no longer a member of this chat's organization, so its agent cannot run."
 msgstr "このチャットの組織のメンバーではなくなったため、そのエージェントは実行できません。"
 
-#: src/features/chat/sharing/organization-share.tsx:97
+#: src/features/chat/sharing/organization-share.tsx:95
 msgid "You are not a member of this chat's organization."
 msgstr "あなたはこのチャットの組織のメンバーではありません。"
 
@@ -42187,11 +42200,11 @@ msgstr "コメントは、この変更の以前のバージョンに対して書
 msgid "your computer"
 msgstr "このコンピューター"
 
-#: src/features/chat/host/host-clone.tsx:138
+#: src/features/chat/host/host-clone.tsx:142
 msgid "Your computer clones it as a new folder inside {folderLabel}, where the agent can work. A private repository needs git on that computer to be signed in already."
 msgstr "お使いのコンピュータが {folderLabel} の中に新しいフォルダーとしてクローンし、エージェントがそこで作業できます。プライベートリポジトリは、そのコンピュータの git がすでにサインインしている必要があります。"
 
-#: src/features/chat/host/host-clone.tsx:51
+#: src/features/chat/host/host-clone.tsx:55
 msgid "Your computer is already cloning a repository. One clone at a time: try again when it is done."
 msgstr "お使いのコンピュータはすでにリポジトリをクローン中です。クローンは一度に 1 つだけです。完了してからもう一度お試しください。"
 

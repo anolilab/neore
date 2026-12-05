@@ -3185,9 +3185,18 @@ describe("clone a repository, in the coding-agent composer", () => {
             await screen.findByRole("group", { name: "Context" });
 
             expect(screen.queryByRole("button", CLONE_BUTTON)).toBeNull();
+            expect(screen.getByText("Cloning is off while this chat is unlocked with its passcode.")).toBeTruthy();
         } finally {
             forgetAllUnlockProofs();
         }
+    });
+
+    it("says nothing about a locked chat when the chat is not opened with its passcode", async () => {
+        mount(session({ agentLabel: "Example agent", folderLabel: "~/Projects/neore" }));
+
+        await screen.findByRole("button", CLONE_BUTTON);
+
+        expect(screen.queryByText("Cloning is off while this chat is unlocked with its passcode.")).toBeNull();
     });
 
     it("is not offered before the session has been read", async () => {
