@@ -14,7 +14,8 @@
  *    `databaseHooks.user.delete.before` hook ({@link refuseUserDelete}).
  */
 import { APIError } from "better-auth/api";
-import { LunoraError } from "lunorash/server";
+// The runtime's own class: its admin plane re-throws only that one (anything else becomes a generic 500 "operation failed").
+import { LunoraError } from "lunorash/runtime";
 
 export const USER_DELETE_REFUSED = "USER_DELETE_USE_ACCOUNT_DELETION";
 
@@ -64,6 +65,10 @@ export const withoutAdminRemoveUser = <TAdmin extends object>(authAdmin: TAdmin)
     ({
         ...authAdmin,
         removeUser: async () => {
-            throw new LunoraError("FORBIDDEN", `${REFUSAL} (${USER_DELETE_REFUSED})`);
+            throw new LunoraError(REFUSAL, {
+                code: USER_DELETE_REFUSED,
+                status: 403,
+                why: "A better-auth user delete leaves the account's data, billing and files behind.",
+            });
         },
     }) as TAdmin;

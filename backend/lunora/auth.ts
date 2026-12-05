@@ -317,10 +317,11 @@ export const buildAuthOptions = (hooks: AuthOptionHooks = {}): BetterAuthOptions
             cookiePrefix: "neore",
         },
         baseURL: SITE_URL,
-        // The anonymous plugin's `/delete-anonymous-user` ends a guest's sessions and then deletes it, which the user delete guard refuses
-        // (`auth/user-delete-guard.ts`): shut the route rather than half-delete and answer 500. Not `disableDeleteAnonymousUser`: the plugin's
-        // cleanup of a converted guest reads that flag too.
-        disabledPaths: ["/delete-anonymous-user"],
+        // Every better-auth route that deletes a user except the guest cleanup after a conversion, shut before anything runs
+        // (`auth/user-delete-guard.ts`). `/delete-anonymous-user` would end the guest's sessions and then meet the refusal (a
+        // half-delete and a 500); `/admin/remove-user` would use up a converting guest's one-use allowance. Not
+        // `disableDeleteAnonymousUser`: the plugin's cleanup of a converted guest reads that flag too.
+        disabledPaths: ["/delete-anonymous-user", "/admin/remove-user"],
         // Database adapter is set by the defineAuth runtime
         emailAndPassword: {
             enabled: true,
@@ -394,17 +395,19 @@ export const buildAuthOptions = (hooks: AuthOptionHooks = {}): BetterAuthOptions
             anonymous({
                 // Converting creates a NEW user, and the guest's rows live on the
                 // guest's shard: move them to the new user's (`lib/account-merge.ts`).
-                // The plugin deletes the guest right after this: the one better-auth user delete we let through
-                // (`auth/user-delete-guard.ts`). Allowed whether or not a hand-over is wired, and before it can fail.
+                // The plugin deletes the guest right after this returns: the one better-auth user delete we let through
+                // (`auth/user-delete-guard.ts`). The allowance is granted AFTER the hand-over, so its clock covers only the gap to
+                // that delete, however long the hand-over takes. A failed hand-over is swallowed here as before, and the delete
+                // still follows, so the allowance is granted then too and nothing is left over from before the await.
                 onLinkAccount: async ({ anonymousUser, newUser }) => {
-                    allowGuestDelete(anonymousUser, newUser);
-
                     try {
                         await hooks.onGuestConverted?.(String(anonymousUser.user.id), String(newUser.user.id));
                     } catch (error) {
                         // The account itself is created; losing the guest's history must not fail the sign-up.
                         authLogger.error(`[auth] queueing the move of guest ${String(anonymousUser.user.id)} failed:`, error);
                     }
+
+                    allowGuestDelete(anonymousUser, newUser);
                 },
             }),
             // `GET /sign-in-methods`, the verified-email rule for OAuth first

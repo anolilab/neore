@@ -83,8 +83,8 @@ describe("user delete guard", { timeout: 30_000 }, () => {
         expect(db.session).toHaveLength(1);
     });
 
-    it("refuses an admin's /admin/remove-user and keeps the target intact", async () => {
-        expect.assertions(5);
+    it("answers 404 to an admin's /admin/remove-user and keeps the target intact", async () => {
+        expect.assertions(4);
 
         const { auth, db } = await createTestAuth();
         const target = await signUp(auth, "target@example.com");
@@ -94,15 +94,15 @@ describe("user delete guard", { timeout: 30_000 }, () => {
 
         const response = await auth.handler(post("/admin/remove-user", { userId: target.userId }, admin.cookie));
 
-        expect(response.status).toBe(403);
-        expect(((await response.json()) as { code?: string }).code).toBe(USER_DELETE_REFUSED);
+        // Disabled outright (`disabledPaths`): refused before the handler, so not even the hook runs.
+        expect(response.status).toBe(404);
         expect(db.user!.some((row) => row.id === target.userId)).toBe(true);
         expect(db.account!.some((row) => row.userId === target.userId)).toBe(true);
         expect(db.session!.some((row) => row.userId === target.userId)).toBe(true);
     });
 
     it("refuses the admin plane's removeUser before it deletes anything, and keeps the other actions", async () => {
-        expect.assertions(6);
+        expect.assertions(7);
 
         const { auth, db } = await createTestAuth();
         const { userId } = await signUp(auth);
@@ -111,7 +111,11 @@ describe("user delete guard", { timeout: 30_000 }, () => {
 
         const plane = withoutAdminRemoveUser(createAuthAdmin(auth as never));
 
-        await expect(plane.removeUser!({ userId })).rejects.toMatchObject({ code: "FORBIDDEN", message: expect.stringContaining(USER_DELETE_REFUSED) });
+        const refusal = (await plane.removeUser!({ userId }).catch((error: unknown) => error)) as { toResponse: () => Response };
+        const response = refusal.toResponse();
+
+        expect(response.status).toBe(403);
+        await expect(response.json()).resolves.toMatchObject({ error: { code: USER_DELETE_REFUSED, message: expect.stringContaining("account deletion") } });
         expect(db.user).toHaveLength(1);
         expect(db.account).toHaveLength(1);
         expect(db.session).toHaveLength(1);
@@ -151,6 +155,70 @@ describe("user delete guard", { timeout: 30_000 }, () => {
         expect(db.user!.some((row) => row.id === guestId)).toBe(true);
         expect(db.session!.some((row) => row.userId === guestId)).toBe(true);
         expect(db.user).toHaveLength(1);
+    });
+
+    it("answers 404 to /admin/remove-user for a converting guest, and the conversion still deletes it once", async () => {
+        expect.assertions(5);
+
+        const { auth, db } = await createTestAuth();
+        const admin = await signUp(auth, "boss@example.com");
+
+        db.user!.find((row) => row.id === admin.userId)!.role = "admin";
+
+        const guest = await auth.handler(post("/sign-in/anonymous", {}));
+        const guestId = ((await guest.json()) as { user: { id: string } }).user.id;
+        const removal = await auth.handler(post("/admin/remove-user", { userId: guestId }, admin.cookie));
+
+        expect(removal.status).toBe(404);
+        expect(db.user!.some((row) => row.id === guestId)).toBe(true);
+
+        await auth.handler(post("/sign-up/email", { email: "member@example.com", name: "Member", password: PASSWORD }, cookieOf(guest)));
+
+        expect(db.user!.some((row) => row.id === guestId)).toBe(false);
+        expect(db.user!.some((row) => row.email === "member@example.com")).toBe(true);
+        expect(db.user!.some((row) => row.id === admin.userId)).toBe(true);
+    });
+
+    it("starts the allowance's clock after a slow hand-over, not before it", async () => {
+        expect.assertions(3);
+
+        const { buildAuthOptions } = await import("../auth");
+        const { refuseUserDelete } = await import("./user-delete-guard");
+        let handOvers = 0;
+        const db: Record<string, Record<string, unknown>[]> = {};
+        const auth = betterAuth({
+            ...buildAuthOptions({
+                // Outlasts the allowance's whole life: a clock started before this would be spent when the plugin deletes the guest.
+                onGuestConverted: async () => {
+                    handOvers += 1;
+                    vi.setSystemTime(Date.now() + 120_000);
+                },
+            }),
+            baseURL: SITE,
+            database: memoryAdapter(db),
+            databaseHooks: { user: { delete: { before: async (user) => await refuseUserDelete(user) } } },
+            secret: "s".repeat(48),
+        });
+        const { tables } = await auth.$context;
+
+        for (const table of Object.values(tables)) {
+            db[table.modelName] ??= [];
+        }
+
+        vi.useFakeTimers({ toFake: ["Date"] });
+
+        try {
+            const guest = await auth.handler(post("/sign-in/anonymous", {}));
+            const guestId = ((await guest.json()) as { user: { id: string } }).user.id;
+
+            await auth.handler(post("/sign-up/email", { email: "member@example.com", name: "Member", password: PASSWORD }, cookieOf(guest)));
+
+            expect(handOvers).toBeGreaterThan(0);
+            expect(db.user!.some((row) => row.id === guestId)).toBe(false);
+            expect(db.user!.some((row) => row.email === "member@example.com")).toBe(true);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it("refuses a user nobody converted, even right after another guest's conversion", async () => {
