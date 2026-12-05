@@ -725,14 +725,24 @@ export const openHostFork = internalMutation
         return null;
     });
 
+/** A reply that stopped without finishing (stored `failed`; an interrupted one too): an assistant row with no tool call, no tool row. */
+const failedReplyOf = (row: Doc<"messages">): boolean => {
+    const { content, role } = (row.message ?? {}) as { content?: unknown; role?: string };
+    const hasToolPart = Array.isArray(content) && content.some((part: { type?: string }) => part.type === "tool-call" || part.type === "tool-result");
+
+    return row.status === "failed" && row.tool !== true && role === "assistant" && !hasToolPart;
+};
+
 /**
  * Whether the copy's last message (`endId`) is the newest message of the chat's active path, ignoring agent-switch dividers: anything after
  * it (a reply still being written, an unanswered tool call) is in the agent's session and not in the copy. `branch` when the chat is no
  * longer on the leaf the fork began on (`sourceLeafId`), so the copy and the open check read one branch. The walk stops at the copy's end.
+ * `{ failedEndId }` when the only message after it is a reply that failed or was interrupted (`failedReplyOf`): the copy then ends at that
+ * reply, so a fork can start from the last reply the person sees.
  */
 export const forkEndsPath = internalQuery
     .input({ endId: v.id("messages"), sourceLeafId: v.optional(v.string()), threadId: v.id("threads") })
-    .output(v.union(v.literal("ok"), v.literal("branch"), v.literal("tail")))
+    .output(v.union(v.literal("ok"), v.literal("branch"), v.literal("tail"), v.object({ failedEndId: v.id("messages") })))
     .query(async ({ args, ctx }) => {
         const thread = await ctx.db.get("threads", args.threadId);
 
@@ -779,11 +789,25 @@ export const forkEndsPath = internalQuery
             throw pathTooLongError();
         }
 
-        if (rows.some((row) => row.message !== undefined && !agentSwitchOf(row))) {
+        if (next?._id !== args.endId) {
             return "tail" as const;
         }
 
-        return next?._id === args.endId ? ("ok" as const) : ("tail" as const);
+        const body = rows.filter((row) => row.message !== undefined && !agentSwitchOf(row));
+
+        if (body.length === 0) {
+            return "ok" as const;
+        }
+
+        // The one thing allowed after the copy's end: the chat's newest message, a lone reply that failed or was interrupted (nothing is
+        // streaming). A pending reply, one with a tool call, or anything after it still makes the fork wait.
+        const failed = body.length === 1 ? body[0] : undefined;
+
+        if (failed && failed._id === leaf._id && failedReplyOf(failed)) {
+            return { failedEndId: failed._id };
+        }
+
+        return "tail" as const;
     });
 
 /**
@@ -800,7 +824,7 @@ export const hostForkOpened = internalQuery
         return session !== null;
     });
 
-/** What the last settled message says now (`forkReplyStamp`), read before the copy so the open can tell an edit made meanwhile. */
+/** What the copy's last message says now (`forkReplyStamp`), read before the copy so the open can tell an edit made meanwhile. */
 export const forkReplyStampOf = internalQuery
     .input({ messageId: v.id("messages"), threadId: v.id("threads") })
     .output(v.union(v.null(), v.string()))
@@ -1043,7 +1067,8 @@ export const sweepAbandonedHostForks = internalMutation
 /**
  * The fork's whole run, given the functions it calls (so a test can drive it without a deployment): the start in one transaction
  * (`beginHostFork`), then the source chat's settled history copied into the new chat as a side chat's is (`cloneThread`, up to the source's
- * last SETTLED message, so a reply still in flight is not copied, and refused for a trashed source). A copy that fails takes the new chat back,
+ * last SETTLED message, so a reply still in flight is not copied, and refused for a trashed source), plus a newest reply that failed or was
+ * interrupted, copied last with its status unchanged. A copy that fails takes the new chat back,
  * as a side chat does, so no empty chat is left for a person who never asked for one.
  */
 export const forkHostThreadRun = async (
@@ -1093,7 +1118,11 @@ export const forkHostThreadRun = async (
         }
 
         // The copy ends where the agent's session does: a message after it (a reply being written, a tool call with no result) is in the
-        // session and not in the copied chat, so the fork waits for it.
+        // session and not in the copied chat, so the fork waits for it. The one exception is a newest reply that failed or was interrupted,
+        // which the copy takes as its last message, keeping its status (`copyEndAnyStatus`).
+        let copyEndId: Id<"messages"> | null = forkEnd?.endId ?? null;
+        let copyEndAnyStatus = false;
+
         if (forkEnd !== null) {
             const ends = await ctx.runQuery(internal.acp.remote.forkEndsPath, {
                 endId: forkEnd.endId,
@@ -1105,9 +1134,12 @@ export const forkHostThreadRun = async (
                 throw new LunoraError("CONFLICT", "This chat switched branch while it was being forked. Fork it again.");
             }
 
-            if (ends === "tail") {
-                // No reply was streaming when the fork began: what follows the copy's end is a reply that stopped without finishing, or one that began
-                // since. Waiting does not end the first, so the person is told to send another message.
+            if (typeof ends === "object") {
+                copyEndId = ends.failedEndId;
+                copyEndAnyStatus = true;
+            } else if (ends === "tail") {
+                // No reply was streaming when the fork began: what follows the copy's end is a reply that began since, or one that stopped after
+                // a tool call with no result. Waiting does not end the second, so the person is told to send another message.
                 throw new LunoraError(
                     "BAD_REQUEST",
                     "This chat cannot be forked yet: its last reply did not finish, or is still being written. Send another message once it is done, then fork.",
@@ -1117,20 +1149,21 @@ export const forkHostThreadRun = async (
 
         // Before the copy: an edit of this reply from here to the open is what the open refuses (`openHostFork`).
         const copiedEndStamp =
-            forkEnd === null ? null : await ctx.runQuery(internal.acp.remote.forkReplyStampOf, { messageId: forkEnd.endId, threadId: args.threadId });
+            copyEndId === null ? null : await ctx.runQuery(internal.acp.remote.forkReplyStampOf, { messageId: copyEndId, threadId: args.threadId });
 
-        if (forkEnd !== null) {
+        if (copyEndId !== null) {
             await ctx.runAction(internal.agent.messages.cloneThread, {
                 // One copy batch reads each source row and writes a copy of it in one mutation, against the 32 MiB read and write limits
                 // of a transaction. A row holds at most 2 MB (a Durable Object's SQLite row, `MAX_LENGTH.document`), so the default 100 rows
                 // could read 200 MB; 10 rows keep even a worst case of full rows at 20 MB. Ordinary rows are a few KB, so it only costs rounds. The files a batch links are bounded separately (`FORK_COPY_MAX_FILE_REFS`): `cloneThread` cuts a batch between messages.
                 batchSize: 10,
+                copyEndAnyStatus,
                 copyUserIdForVectorSearch: true,
                 refuseTrashedSource: true,
                 sourceThreadId: args.threadId,
                 statuses: ["success"],
                 targetThreadId: newThreadId,
-                upToAndIncludingMessageId: forkEnd.endId,
+                upToAndIncludingMessageId: copyEndId,
             });
         }
 
@@ -1149,7 +1182,7 @@ export const forkHostThreadRun = async (
         await ctx.runMutation(internal.acp.remote.openHostFork, {
             ...begun.open,
             clientId: args.clientId,
-            ...(forkEnd !== null && copiedEndStamp !== null && { copiedEndId: forkEnd.endId, copiedEndStamp }),
+            ...(copyEndId !== null && copiedEndStamp !== null && { copiedEndId: copyEndId, copiedEndStamp }),
             forkOfThreadId: args.threadId,
             threadId: newThreadId,
             userId: args.userId,

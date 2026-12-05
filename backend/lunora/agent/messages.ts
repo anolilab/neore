@@ -700,6 +700,8 @@ export const patchMessageTiming = internalMutation
 
 export const cloneMessageBatch = internalMutation
     .input({
+        // Copy the row `upToAndIncludingMessageId` names although it failed or was interrupted (the one reply a fork may end at that did not finish).
+        copyEndAnyStatus: v.optional(v.boolean()),
         copyUserIdForVectorSearch: v.optional(v.boolean()),
         excludeToolMessages: v.optional(v.boolean()),
         insertAtOrder: v.optional(v.number()),
@@ -761,7 +763,12 @@ export const cloneMessageBatch = internalMutation
         // (status, tool) stream and pages that merge by offset (`lib/streams.ts`), which ends at 1,024 rows with `isDone` true and no error.
         // Without them the list is one index read with a real cursor, and a page the filters empty still lets the copy go on to the next.
         const statuses: ReadonlyArray<string> = args.statuses ?? messageStatuses;
-        const keptByFilters = (row: Doc<"messages">): boolean => statuses.includes(row.status) && (args.excludeToolMessages !== true || !row.tool);
+        // `copyEndAnyStatus`: the row `upToAndIncludingMessageId` names is copied when it failed or was interrupted (a fork that ends at
+        // such a reply; a reply still being written is never copied), and no other row is: `statuses` is not widened, so an older failed row is left out.
+        const isForcedEnd = (row: Doc<"messages">): boolean =>
+            args.copyEndAnyStatus === true && row.status === "failed" && row._id === args.upToAndIncludingMessageId;
+        const keptByFilters = (row: Doc<"messages">): boolean =>
+            (statuses.includes(row.status) || isForcedEnd(row)) && (args.excludeToolMessages !== true || !row.tool);
 
         if (args.pathMessageIds === undefined) {
             const listed = await listMessagesByThreadIdHandler(ctx, {
@@ -921,6 +928,7 @@ export const cloneMessageBatch = internalMutation
 export const cloneThread = internalAction
     .input({
         batchSize: v.optional(v.number()),
+        copyEndAnyStatus: v.optional(v.boolean()),
         copyUserIdForVectorSearch: v.optional(v.boolean()),
         excludeToolMessages: v.optional(v.boolean()),
         insertAtOrder: v.optional(v.number()),

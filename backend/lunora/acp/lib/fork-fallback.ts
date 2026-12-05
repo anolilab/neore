@@ -30,7 +30,7 @@ export const FORK_FALLBACK_READ_BYTES = 8 * 1024 * 1024;
  *
  * - a `portable` divider after the copied history, the marker a person sees where the agent started fresh and was handed the conversation;
  * - the summary as its handoff, which the session's first turn carries in front of the prompt (`pending-handoff.ts`). It is built from the
- *   chat's own rows, which are the copied SETTLED messages and nothing else (never host text), as the newest whole turns that fit
+ *   chat's own rows, which are the copied SETTLED messages and nothing else (never host text; a failed or interrupted last reply that the copy keeps is no turn of it), as the newest whole turns that fit
  *   {@link FORK_HANDOFF_MAX_BYTES}, with a line saying how many earlier ones are left out.
  *
  * The chat is marked as handed over (`hasHandoff`), as any chat that takes over from another agent is. A chat in the trash is marked too: a restore brings back a session that is as fresh as the report said, and without the
@@ -59,6 +59,7 @@ const markForkFellBack = async (ctx: MutationCtx, session: Doc<"acpSessions">): 
     const source = await collectHandoffSource(ctx, thread._id, leaf, {
         maxPages: FORK_FALLBACK_MAX_PAGES,
         meter: { limit: FORK_FALLBACK_READ_BYTES, used: 0 },
+        successOnly: true,
     });
 
     // No text to summarise is no history only when there is no message either: a copied history of images and files alone still left the

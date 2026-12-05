@@ -1130,16 +1130,143 @@ describe("forkHostThread", () => {
         expect(await rows("threads", { createdBy: ownerId })).toHaveLength(1);
     });
 
-    it("tells the person to send another message when the last reply stopped without finishing, not to wait for it", async () => {
-        const { threadId } = await started();
+    describe("a newest reply that did not finish", () => {
+        // The fork's last message, read raw.
+        const lastOf = async (forkId: string) => {
+            const copies = await rows("messages", { threadId: forkId });
 
-        // The reply was cut short: nothing is streaming, so waiting never ends it. The agent's session holds it and the copy does not.
-        await say(threadId, [
-            ["asked", "success", 0],
-            ["half an answer", "failed", 1],
-        ]);
-        await expect(fork(threadId)).rejects.toThrow("last reply did not finish");
-        expect(await rows("deviceCalls", { toolName: "acp_start" })).toHaveLength(1);
+            return copies.toSorted((a, b) => (b.order as number) - (a.order as number)).at(0);
+        };
+
+        it("copies a failed newest reply as the fork's last message, still failed", async () => {
+            const { threadId } = await started();
+
+            // An older failed reply, mid-history, is left out as before: only the chat's newest reply may be copied failed.
+            await say(threadId, [
+                ["asked", "success", 0],
+                ["older failed answer", "failed", 1],
+                ["asked again", "success", 2],
+                ["half an answer", "failed", 3],
+            ]);
+
+            const [failed] = await rows("messages", { order: 3, threadId });
+            const result = (await fork(threadId)) as { started: boolean; threadId: string };
+
+            expect(result.started).toBe(true);
+            expect(await textOf(result.threadId)).toEqual(["asked", "asked again", "half an answer"]);
+            expect(await lastOf(result.threadId)).toMatchObject({ copiedFromMessageId: failed!._id, status: "failed" });
+            expect(await rows("messages", { status: "failed", threadId: result.threadId })).toHaveLength(1);
+            // The source is as it was.
+            expect(await rows("messages", { status: "failed", threadId })).toHaveLength(2);
+        });
+
+        it("copies an interrupted newest reply as the fork's last message, with the error it was saved with", async () => {
+            const { threadId } = await started();
+
+            await say(threadId, [["asked", "success", 0]]);
+            await run(async (ctx) => {
+                await ctx.db.insert("messages", {
+                    error: "The turn was interrupted when the app restarted. Anything the agent started in the background was stopped with it.",
+                    message: { content: [{ text: "partial", type: "text" }], role: "assistant" },
+                    order: 1,
+                    status: "failed",
+                    stepOrder: 0,
+                    threadId,
+                    tool: false,
+                    userId: ownerId,
+                });
+            });
+
+            const [interrupted] = await rows("messages", { order: 1, threadId });
+            const result = (await fork(threadId)) as { started: boolean; threadId: string };
+
+            expect(result.started).toBe(true);
+            expect(await lastOf(result.threadId)).toMatchObject({
+                copiedFromMessageId: interrupted!._id,
+                error: interrupted!.error,
+                status: "failed",
+            });
+        });
+
+        it("copies a failed newest reply of a branched chat along the displayed path", async () => {
+            const { threadId } = await started();
+
+            await run(async (ctx) => {
+                const add = async (content: string, role: string, order: number, status: string, extra: Row = {}) =>
+                    await ctx.db.insert("messages", {
+                        message: { content, role },
+                        order,
+                        status,
+                        stepOrder: 0,
+                        threadId,
+                        tool: false,
+                        userId: ownerId,
+                        ...extra,
+                    });
+                const question = await add("question", "user", 0, "success");
+                const answer = await add("answer", "assistant", 1, "success");
+                const followUp = await add("follow up", "user", 2, "success", { parentMessageId: answer });
+                const failedReply = await add("cut short", "assistant", 3, "failed", { parentMessageId: followUp });
+
+                await add("abandoned", "assistant", 1, "success", { parentMessageId: question });
+                await ctx.db.patch("threads", threadId, { activeLeafMessageId: failedReply });
+            });
+
+            const result = (await fork(threadId)) as { started: boolean; threadId: string };
+
+            expect(await textOf(result.threadId)).toEqual(["question", "answer", "follow up", "cut short"]);
+            expect(await lastOf(result.threadId)).toMatchObject({ status: "failed" });
+        });
+
+        it("refuses a failed newest reply that holds a tool call, and a reply being written after a later question", async () => {
+            const { threadId } = await started();
+
+            await say(threadId, [["asked", "success", 0]]);
+            await run(async (ctx) => {
+                await ctx.db.insert("messages", {
+                    message: { content: [{ input: {}, toolCallId: "c1", toolName: "x", type: "tool-call" }], role: "assistant" },
+                    order: 1,
+                    status: "failed",
+                    stepOrder: 0,
+                    threadId,
+                    tool: false,
+                    userId: ownerId,
+                });
+            });
+            await expect(fork(threadId)).rejects.toThrow("last reply did not finish");
+
+            // The failed reply is then mid-history and left out as before; a reply being written after the next question is still refused.
+            await say(threadId, [
+                ["asked once more", "success", 2],
+                ["being written", "pending", 3],
+            ]);
+            await expect(fork(threadId, "fork-2")).rejects.toThrow("cannot be forked yet");
+        });
+
+        it("still leaves out a reply that is being written, whatever came before it", async () => {
+            const { threadId } = await started();
+
+            await say(threadId, [
+                ["asked", "success", 0],
+                ["half an answer", "pending", 1],
+            ]);
+            await expect(fork(threadId)).rejects.toThrow("cannot be forked yet");
+            expect(await rows("deviceCalls", { toolName: "acp_start" })).toHaveLength(1);
+        });
+
+        it("forks a finished newest reply as before", async () => {
+            const { threadId } = await started();
+
+            await say(threadId, [
+                ["asked", "success", 0],
+                ["answered", "success", 1],
+            ]);
+
+            const result = (await fork(threadId)) as { started: boolean; threadId: string };
+
+            expect(await textOf(result.threadId)).toEqual(["asked", "answered"]);
+            expect(await rows("messages", { status: "failed", threadId: result.threadId })).toHaveLength(0);
+        });
     });
 
     it("refuses a trashed source, and starts nothing", async () => {
@@ -1780,6 +1907,27 @@ describe("forkHostThread", () => {
             expect(handoff).toContain("first question");
             expect(handoff).toContain("first answer");
             expect(await fieldOf(result.threadId, "hasHandoff")).toBe(true);
+        });
+
+        it("leaves a copied failed last reply out of the summary it carries, as it is no turn of the conversation", async () => {
+            const { device, threadId } = await started();
+
+            await say(threadId, [
+                ["first question", "success", 0],
+                ["first answer", "success", 1],
+                ["second question", "success", 2],
+                ["cut short reply", "failed", 3],
+            ]);
+
+            const result = (await fork(threadId)) as { threadId: string };
+
+            await open(device, result.threadId, { forked: false, reason: "fork_unsupported" });
+
+            const handoff = await handoffOf(result.threadId);
+
+            expect(handoff).toContain("second question");
+            expect(handoff).not.toContain("cut short reply");
+            expect(await textOf(result.threadId)).toContain("cut short reply");
         });
 
         it("reads a bounded part of a chat of images and files, and still marks the fork with a note that earlier turns are not included", async () => {
