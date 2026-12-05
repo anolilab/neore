@@ -24,7 +24,16 @@ import { mergedStream, stream } from "../lib/streams";
 // Not through the `./client` barrel: it re-exports this module, so importing
 // it here is a cycle, and whichever side loads first sees the other's
 // validators as `undefined` at `.output(v.from(...))`.
-import { DEFAULT_MESSAGE_RANGE, DEFAULT_RECENT_MESSAGES, extractText, isTool, sorted, typedTextColumn } from "./shared";
+import {
+    DEFAULT_MESSAGE_RANGE,
+    DEFAULT_RECENT_MESSAGES,
+    extractText,
+    FORK_COPY_MAX_FILE_REFS,
+    FORK_PATH_SLICE_MAX,
+    isTool,
+    sorted,
+    typedTextColumn,
+} from "./shared";
 import {
     type Message,
     type MessageDoc,
@@ -39,8 +48,8 @@ import {
     vPaginationResult,
 } from "./validators";
 import { agentSwitchOf, withoutSwitchIds } from "./agent-switch-logic";
-import { loadBranchTree, parentOf, resolveLeafRow } from "./branch-rows";
-import { BRANCH_ROOT, resolveActivePath, resolveBranchParent } from "./branch-tree";
+import { candidatesOnActivePath, parentOf, resolveLeafRow } from "./branch-rows";
+import { BRANCH_ROOT, resolveBranchParent } from "./branch-tree";
 import { changeMessageFiles, changeRefcount } from "./files";
 import { resolveThreadReadAccess } from "./thread-read-access";
 import { isLockedWithoutProof, isUnlockProofValid } from "./thread-passcode";
@@ -58,7 +67,7 @@ import { ownedChatFileIdsIn } from "../lib/storage-ownership";
  */
 export const publicMessage = (message: Doc<"messages">): MessageDoc => {
     // eslint-disable-next-line sonarjs/no-unused-vars -- the rest pattern is the point of this line
-    const { typedText: _typedText, ...visible } = message;
+    const { copiedFromMessageId: _copiedFrom, typedText: _typedText, ...visible } = message;
 
     // Optional fields are never null at runtime (only undefined),
     // but the column builders generate null|T types in TypeScript.
@@ -649,6 +658,17 @@ export const updateMessage = internalMutation
 
         await patchRow(ctx.db, "messages", message, patch);
 
+        // A rewrite of what a message says moves the thread's revision in the same transaction, so a fork that copies the history in several
+        // batches (`openHostFork`) can tell that an EARLIER copied message changed, which the epoch of a reply edit and the digest of the last
+        // message cannot.
+        if (args.patch.message !== undefined || args.patch.status !== undefined || args.patch.error !== undefined || args.patch.fileIds !== undefined) {
+            const thread = await ctx.db.get("threads", message.threadId);
+
+            if (thread) {
+                await ctx.db.patch("threads", thread._id, { messageContentRevision: (thread.messageContentRevision ?? 0) + 1 });
+            }
+        }
+
         return publicMessage((await ctx.db.get("messages", args.messageId))!);
     });
 
@@ -683,7 +703,13 @@ export const cloneMessageBatch = internalMutation
         copyUserIdForVectorSearch: v.optional(v.boolean()),
         excludeToolMessages: v.optional(v.boolean()),
         insertAtOrder: v.optional(v.number()),
+        // The most file references this transaction links (`FORK_COPY_MAX_FILE_REFS`). Past it the batch copies its leading messages and
+        // returns the page rows it left as `remainingIds`, which the caller copies as a `pathMessageIds` batch. Unset: the whole page.
+        maxFileRefs: v.optional(v.number()),
         paginationOpts: paginationOptionsValidator,
+        // One batch of a branched source's displayed path (`forkPathSlice`, newest first): the batch copies exactly these rows, and
+        // `paginationOpts` is not read. Set by `cloneThread`, which resolves the path once for the whole copy.
+        pathMessageIds: v.optional(v.array(v.id("messages"))),
         // Set by a caller that must not copy from a trashed chat (`createSideChat`), checked in every batch.
         refuseTrashedSource: v.optional(v.boolean()),
         sourceThreadId: v.id("threads"),
@@ -695,7 +721,14 @@ export const cloneMessageBatch = internalMutation
     // Without an `.output()` the generated reference returns `unknown`, so the
     // `copyMessages` loop below had to annotate the result by hand and then failed
     // to assign it. Declared, so the caller gets the type from the api.
-    .output(v.object({ continueCursor: v.union(v.string(), v.null()), isDone: v.boolean(), numCopied: v.number() }))
+    .output(
+        v.object({
+            continueCursor: v.union(v.string(), v.null()),
+            isDone: v.boolean(),
+            numCopied: v.number(),
+            remainingIds: v.optional(v.array(v.id("messages"))),
+        }),
+    )
     .mutation(async ({ args, ctx }) => {
         // A fork copies content, so a locked source needs its proof. The fork is a
         // NEW thread and gets no lock of its own.
@@ -711,111 +744,177 @@ export const cloneMessageBatch = internalMutation
         }
 
         const orderOffset = args.insertAtOrder ?? 0;
-        const result = await listMessagesByThreadIdHandler(ctx, {
-            excludeToolMessages: args.excludeToolMessages,
-            order: "desc",
-            paginationOpts: args.paginationOpts,
-            statuses: args.statuses,
-            threadId: args.sourceThreadId,
-            unlockProof: args.unlockProof,
-            upToAndIncludingMessageId: args.upToAndIncludingMessageId,
-        });
-
-        // A branched source forks as the path its owner is looking at, written
-        // as a straight line: the copy's explicit parents would name source ids.
-        const sourceThread = await ctx.db.get("threads", args.sourceThreadId);
-        let activePath: Set<string> | undefined;
-
-        if (sourceThread?.activeLeafMessageId) {
-            const { tree } = await loadBranchTree(ctx, args.sourceThreadId);
-
-            activePath = new Set(resolveActivePath(tree, sourceThread.activeLeafMessageId));
-        }
-
         // The list cuts by `order` alone — a whole turn. A fork names its last
         // row exactly (`resolveForkEnd`), so a fork at a prompt leaves its reply.
         const lastToCopy = args.upToAndIncludingMessageId ? await ctx.db.get("messages", args.upToAndIncludingMessageId) : null;
+
+        assert(!lastToCopy || lastToCopy.threadId === args.sourceThreadId, "upToAndIncludingMessageId must be a message in the thread");
+
+        // A branched source forks as the path its owner is looking at, written
+        // as a straight line: the copy's explicit parents would name source ids.
+        // `cloneThread` resolves that path once and hands each batch its own slice of it (`pathMessageIds`): the batch reads those rows
+        // and no others, so a thread full of inactive branches costs a batch what its slice does.
+        let result: { continueCursor: null | string; isDone: boolean; page: Doc<"messages">[] };
+        let activePath: Set<string> | undefined;
+
+        // The two filters are applied below, NOT passed to the list: a list with a status or tool subset merges one bounded read per
+        // (status, tool) stream and pages that merge by offset (`lib/streams.ts`), which ends at 1,024 rows with `isDone` true and no error.
+        // Without them the list is one index read with a real cursor, and a page the filters empty still lets the copy go on to the next.
+        const statuses: ReadonlyArray<string> = args.statuses ?? messageStatuses;
+        const keptByFilters = (row: Doc<"messages">): boolean => statuses.includes(row.status) && (args.excludeToolMessages !== true || !row.tool);
+
+        if (args.pathMessageIds === undefined) {
+            const listed = await listMessagesByThreadIdHandler(ctx, {
+                order: "desc",
+                paginationOpts: args.paginationOpts,
+                threadId: args.sourceThreadId,
+                unlockProof: args.unlockProof,
+                upToAndIncludingMessageId: args.upToAndIncludingMessageId,
+            });
+
+            result = { ...listed, page: listed.page.filter((row) => keptByFilters(row)) };
+
+            const sourceThread = await ctx.db.get("threads", args.sourceThreadId);
+
+            // A caller that copies a branched thread by cursor, with no slice: only this page's rows are placed on the path (a walk from
+            // the leaf down to the page's oldest row), never the whole thread's.
+            if (sourceThread?.activeLeafMessageId) {
+                activePath = await candidatesOnActivePath(ctx, args.sourceThreadId, sourceThread.activeLeafMessageId, result.page);
+            }
+        } else {
+            assert(args.pathMessageIds.length <= FORK_PATH_SLICE_MAX, "A copy batch takes at most FORK_PATH_SLICE_MAX rows");
+
+            const found = await Promise.all(args.pathMessageIds.map(async (id) => await ctx.db.get("messages", id)));
+            const page = found
+                .filter((row): row is Doc<"messages"> => row !== null && row.threadId === args.sourceThreadId)
+                .filter((row) => keptByFilters(row) && (!lastToCopy || row.order <= lastToCopy.order))
+                .toSorted((a, b) => b.order - a.order || b.stepOrder - a.stepOrder);
+
+            result = { continueCursor: null, isDone: true, page };
+        }
+
         const firstMessage = result.page[0];
         const lastMessage = result.page.at(-1);
 
-        const existing =
-            !firstMessage || !lastMessage
-                ? []
-                : await mergedStream<Doc<"messages">>(
-                      [true, false].flatMap((tool) =>
-                          messageStatuses.map((status) =>
-                              stream(ctx.db)
-                                  .query<Doc<"messages">>("messages")
-                                  .withIndex("threadId_status_tool_order_stepOrder", (q) =>
-                                      q
-                                          .eq("threadId", args.targetThreadId)
-                                          .eq("status", status)
-                                          .eq("tool", tool)
-                                          .gte("order", firstMessage.order)
-                                          .lte("order", lastMessage.order),
-                                  ),
-                          ),
-                      ),
-                      ["order", "stepOrder"],
-                  ).collect();
+        // The copies this batch's rows already have in the target, read by the SOURCE row they name. A row's place is no identity: imported
+        // consecutive replies can share one (order, stepOrder), and a batch cut by `maxFileRefs` or split into slices would take the
+        // second one's turn for the first one's copy.
+        const copiedFrom = new Set<string>();
+
+        if (firstMessage && lastMessage) {
+            const orders = result.page.map((m) => orderOffset + m.order);
+            const [lowest, highest] = [Math.min(...orders), Math.max(...orders)];
+            const existing = await mergedStream<Doc<"messages">>(
+                [true, false].flatMap((tool) =>
+                    messageStatuses.map((status) =>
+                        stream(ctx.db)
+                            .query<Doc<"messages">>("messages")
+                            .withIndex("threadId_status_tool_order_stepOrder", (q) =>
+                                q.eq("threadId", args.targetThreadId).eq("status", status).eq("tool", tool).gte("order", lowest).lte("order", highest),
+                            ),
+                    ),
+                ),
+                ["order", "stepOrder"],
+            ).collect();
+
+            for (const row of existing) {
+                if (row.copiedFromMessageId !== undefined) {
+                    copiedFrom.add(row.copiedFromMessageId);
+                }
+            }
+        }
 
         // Each file's count is read, then written back one higher: two copied messages sharing a file would both read the
         // same count and lose an increment, so the file links of a batch are taken one after another.
         let fileLinks: Promise<void> = Promise.resolve();
 
+        const inScope = result.page
+            .filter((m) => !activePath || activePath.has(m._id))
+            .filter((m) => !lastToCopy || m.order < lastToCopy.order || m.stepOrder <= lastToCopy.stepOrder);
+        const candidates = inScope.filter((m) => !copiedFrom.has(m._id));
+
+        // A caller that bounds the file rows of a transaction (`cloneThread`) gets the leading messages whose files fit, and the ids of
+        // the page rows left over to hand back. The first message is always taken, so a message with more files than the cap still copies.
+        let take = candidates.length;
+
+        if (args.maxFileRefs !== undefined) {
+            let fileRefs = 0;
+
+            for (const [at, m] of candidates.entries()) {
+                fileRefs += new Set(m.fileIds).size;
+
+                if (at > 0 && fileRefs > args.maxFileRefs) {
+                    take = at;
+                    break;
+                }
+            }
+        }
+
+        const last = candidates[take - 1];
+        const remaining = take < candidates.length && last ? result.page.slice(result.page.indexOf(last) + 1) : [];
+
         await Promise.all(
-            result.page
-                .filter((m) => !activePath || activePath.has(m._id))
-                .filter((m) => !lastToCopy || m.order < lastToCopy.order || m.stepOrder <= lastToCopy.stepOrder)
-                .filter((m) => existing.every((existingMessage) => !(existingMessage.order === m.order && existingMessage.stepOrder === m.stepOrder)))
-                .map(async (m) => {
-                    if (m.fileIds) {
-                        const { fileIds } = m;
+            candidates.slice(0, take).map(async (m) => {
+                if (m.fileIds) {
+                    const { fileIds } = m;
 
-                        fileLinks = fileLinks.then(async () => await changeMessageFiles(ctx, args.targetThreadId, [], fileIds));
-                        await fileLinks;
-                    }
+                    fileLinks = fileLinks.then(async () => await changeMessageFiles(ctx, args.targetThreadId, [], fileIds));
+                    await fileLinks;
+                }
 
-                    let embeddingId: VectorTableId | undefined;
+                let embeddingId: VectorTableId | undefined;
 
-                    if (m.embeddingId) {
-                        const found = await findVectorRow(ctx.db, m.embeddingId);
-                        const vector = found?.row as
-                            | {
-                                  model: string;
-                                  table: string;
-                                  userId?: string;
-                                  vector: number[];
-                              }
-                            | undefined;
+                if (m.embeddingId) {
+                    const found = await findVectorRow(ctx.db, m.embeddingId);
+                    const vector = found?.row as
+                        | {
+                              model: string;
+                              table: string;
+                              userId?: string;
+                              vector: number[];
+                          }
+                        | undefined;
 
-                        assert(vector, `Vector ${m.embeddingId} not found`);
-                        const dimension = vector.vector.length;
+                    assert(vector, `Vector ${m.embeddingId} not found`);
+                    const dimension = vector.vector.length;
 
-                        validateVectorDimension(dimension);
-                        embeddingId = await insertVector(ctx, dimension, {
-                            model: vector.model,
-                            table: vector.table,
-                            threadId: args.targetThreadId,
-                            userId: args.copyUserIdForVectorSearch ? vector.userId : undefined,
-                            vector: vector.vector,
-                        });
-                    }
-
-                    await ctx.db.insert("messages", {
-                        ...omit(m as unknown as Doc<"messages">, ["_id", "_creationTime", "threadId", "order", "embeddingId", "parentMessageId"]),
-                        createdAt: m.createdAt ?? m._creationTime,
-                        embeddingId,
-                        order: orderOffset + m.order,
+                    validateVectorDimension(dimension);
+                    embeddingId = await insertVector(ctx, dimension, {
+                        model: vector.model,
+                        table: vector.table,
                         threadId: args.targetThreadId,
+                        userId: args.copyUserIdForVectorSearch ? vector.userId : undefined,
+                        vector: vector.vector,
                     });
-                }),
+                }
+
+                await ctx.db.insert("messages", {
+                    ...omit(m as unknown as Doc<"messages">, [
+                        "_id",
+                        "_creationTime",
+                        "threadId",
+                        "order",
+                        "embeddingId",
+                        "parentMessageId",
+                        "copiedFromMessageId",
+                    ]),
+                    copiedFromMessageId: m._id,
+                    createdAt: m.createdAt ?? m._creationTime,
+                    embeddingId,
+                    order: orderOffset + m.order,
+                    threadId: args.targetThreadId,
+                });
+            }),
         );
+
+        // A row skipped because its copy is already there was copied by an earlier batch: it is consumed, but never counted again.
+        const alreadyCopied = inScope.filter((m) => copiedFrom.has(m._id) && !remaining.includes(m)).length;
 
         return {
             continueCursor: result.continueCursor,
             isDone: result.isDone,
-            numCopied: result.page.length,
+            numCopied: result.page.length - remaining.length - alreadyCopied,
+            ...(remaining.length > 0 && { remainingIds: remaining.map((m) => m._id) }),
         };
     });
 
@@ -835,17 +934,98 @@ export const cloneThread = internalAction
     })
     .output(v.number())
     .action(async ({ args, ctx }) => {
+        const { batchSize, limit, ...batchArgs } = args;
+        const size = Math.min(Math.max(Math.floor(batchSize ?? DEFAULT_RECENT_MESSAGES), 1), FORK_PATH_SLICE_MAX);
+
+        // Copies rows by id, as slices of a path. A batch whose files pass the per-transaction cap copies what fits and names the rest,
+        // which go round again: every round copies at least one message, so the loop ends.
+        const copyByIds = async (rowIds: Id<"messages">[]): Promise<number> => {
+            let copied = 0;
+
+            for (let at = 0; at < rowIds.length; at += FORK_PATH_SLICE_MAX) {
+                let pending = rowIds.slice(at, at + FORK_PATH_SLICE_MAX);
+
+                while (pending.length > 0) {
+                    const result: { numCopied: number; remainingIds?: Id<"messages">[] } = await ctx.runMutation(internal.agent.messages.cloneMessageBatch, {
+                        ...batchArgs,
+                        maxFileRefs: FORK_COPY_MAX_FILE_REFS,
+                        paginationOpts: { cursor: null, numItems: pending.length },
+                        pathMessageIds: pending,
+                    });
+
+                    copied += result.numCopied;
+                    pending = result.remainingIds ?? [];
+                }
+            }
+
+            return copied;
+        };
+
+        // A branched source is copied along its displayed path, which is resolved ONCE here (a page of ids at a time) and then handed to
+        // the batches in slices, so no batch reads the thread's inactive branches to find out which rows it copies.
+        type SlicePage = { branched: boolean; descending?: number; ids: Id<"messages">[]; next: Id<"messages"> | null };
+        let first: SlicePage = await ctx.runQuery(internal.agent.branches.forkPathSlice, {
+            limit: size,
+            threadId: args.sourceThreadId,
+            upToAndIncludingMessageId: args.upToAndIncludingMessageId,
+        });
+
+        // The descent to the displayed leaf is read a byte budget at a time too: a page that ran out of it holds no ids and names the row
+        // it stopped at (`next`) and the steps taken, which the following page continues from. The step ceiling counts across them.
+        while (first.descending !== undefined && first.next !== null) {
+            first = await ctx.runQuery(internal.agent.branches.forkPathSlice, {
+                descentSteps: first.descending,
+                fromMessageId: first.next,
+                limit: size,
+                threadId: args.sourceThreadId,
+                upToAndIncludingMessageId: args.upToAndIncludingMessageId,
+            });
+        }
+
+        if (first.branched) {
+            const pathIds: Id<"messages">[] = [...first.ids];
+            let { next } = first;
+
+            while (next !== null) {
+                const page: { ids: Id<"messages">[]; next: Id<"messages"> | null } = await ctx.runQuery(internal.agent.branches.forkPathSlice, {
+                    fromMessageId: next,
+                    limit: size,
+                    threadId: args.sourceThreadId,
+                    upToAndIncludingMessageId: args.upToAndIncludingMessageId,
+                });
+
+                pathIds.push(...page.ids);
+                next = page.next;
+            }
+
+            let copied = 0;
+
+            let at = 0;
+
+            while (at < pathIds.length && copied < (limit ?? Infinity)) {
+                // Trimmed to what the limit still allows, so the count never passes it (the unbranched path below keeps to it too). The
+                // next slice starts after the ids handed over, not after a full window: a batch can copy fewer rows than it was given.
+                const slice = pathIds.slice(at, at + Math.min(size, (limit ?? Infinity) - copied));
+
+                copied += await copyByIds(slice);
+                at += slice.length;
+            }
+
+            return copied;
+        }
+
         let cursor: string | null = null;
         let copiedSoFar = 0;
 
-        while (copiedSoFar < (args.limit ?? Infinity)) {
-            const numberToCopy = Math.min(args.batchSize ?? DEFAULT_RECENT_MESSAGES, args.limit ?? Infinity - copiedSoFar);
+        while (copiedSoFar < (limit ?? Infinity)) {
+            const numberToCopy = Math.min(batchSize ?? DEFAULT_RECENT_MESSAGES, limit ?? Infinity - copiedSoFar);
             // Annotated because `cursor` below is fed from `result.continueCursor`,
             // which makes the inference circular ("implicitly has type 'any'").
-            const result: { continueCursor: null | string; isDone: boolean; numCopied: number } = await ctx.runMutation(
+            const result: { continueCursor: null | string; isDone: boolean; numCopied: number; remainingIds?: Id<"messages">[] } = await ctx.runMutation(
                 internal.agent.messages.cloneMessageBatch,
                 {
-                    ...args,
+                    ...batchArgs,
+                    maxFileRefs: FORK_COPY_MAX_FILE_REFS,
                     paginationOpts: {
                         cursor,
                         numItems: numberToCopy,
@@ -854,6 +1034,11 @@ export const cloneThread = internalAction
             );
 
             copiedSoFar += result.numCopied;
+
+            if (result.remainingIds) {
+                copiedSoFar += await copyByIds(result.remainingIds);
+            }
+
             cursor = result.continueCursor;
 
             if (result.isDone) {

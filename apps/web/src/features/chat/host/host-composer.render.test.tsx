@@ -143,6 +143,14 @@ vi.mock("@/lib/lunora/crpc", async () => {
 
     return {
         useCRPC: () => node([]),
+        // The fork is an action; the composer tests do not run it.
+        useLunoraActionOptions: () => {
+            return {
+                mutationFn: async () => {
+                    return { started: true };
+                },
+            };
+        },
         useLunoraAuth: () => {
             return { isAuthenticated: true };
         },
@@ -1003,6 +1011,28 @@ describe("the coding-agent composer", () => {
         expect((screen.getByLabelText("Message to the coding agent") as HTMLTextAreaElement).disabled).toBe(true);
     });
 
+    it("takes a message in a fork that ended before its agent opened, so the send can open a new session", async () => {
+        mount(session({ canResumeFork: true, status: "ended" }));
+
+        const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+        expect(box.disabled).toBe(false);
+        expect(screen.queryByText("This session has ended. Start a new one from the desktop app.")).toBeNull();
+
+        fireEvent.change(box, { target: { value: "hello" } });
+        fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+        await waitFor(() => expect(harness.calls).toHaveLength(1));
+        expect(harness.calls[0]).toEqual(["send", { requestId: expect.any(String), text: "hello", threadId: "thread-1" }]);
+    });
+
+    it("takes no message in an ended session that is not a fork waiting for its agent", async () => {
+        mount(session({ canResumeFork: false, status: "ended" }));
+
+        expect(await screen.findByText("This session has ended. Start a new one from the desktop app.")).toBeTruthy();
+        expect((screen.getByLabelText("Message to the coding agent") as HTMLTextAreaElement).disabled).toBe(true);
+    });
+
     describe("a computer older than the backend still serves", () => {
         const OUTDATED = "Neore on this computer is out of date, so the agent cannot use it. Update the app there to turn it back on.";
         const mountOn = (devices: unknown) => {
@@ -1027,6 +1057,29 @@ describe("the coding-agent composer", () => {
             await waitFor(() => expect(harness.client?.isFetching()).toBe(0));
             expect(screen.queryByText(OUTDATED)).toBeNull();
         });
+    });
+
+    it("offers Fork here only when the agent said it forks sessions", async () => {
+        const forks = { groups: { sessions: { fork: { degradation: "none", supported: true } } }, reportedAt: 1, version: 1 };
+
+        mount(session({ capabilities: forks }));
+
+        expect(await screen.findByRole("button", { name: "Fork here" })).toBeTruthy();
+    });
+
+    it("turns Fork here off while the agent is starting", async () => {
+        const forks = { groups: { sessions: { fork: { degradation: "none", supported: true } } }, reportedAt: 1, version: 1 };
+
+        mount(session({ capabilities: forks, status: "starting" }));
+
+        expect((await screen.findByRole("button", { name: "Fork here" })) as HTMLButtonElement).toHaveProperty("disabled", true);
+    });
+
+    it("offers no fork to an agent that did not say it forks sessions", async () => {
+        mount(session({ capabilities: { groups: {}, reportedAt: 0, version: 1 } }));
+
+        expect(await screen.findByLabelText("Message to the coding agent")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Fork here" })).toBeNull();
     });
 
     describe("the context row under the message box", () => {

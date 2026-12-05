@@ -87,16 +87,20 @@ export const SaveFails: Story = {
         },
     },
     play: async ({ canvas }) => {
-        const toggle = await canvas.findByRole("switch", { name: /zero data retention/i });
+        const zdr = async () => await canvas.findByRole("switch", { name: /zero data retention/i });
 
+        // The edit builds on the loaded preferences: wait for them, and for the page to settle, so no refetch still in
+        // flight replaces the switch under the click. A click on a node that is gone never sends the save, and the wait
+        // for its answer below then runs out the whole test timeout.
         await lunoraAnswered(api.auth.functions.getAIUserPreferences);
-        await userEvent.click(toggle);
+        await lunoraIdle();
+        await userEvent.click(await zdr());
         // The toast shows once the save is answered, which a loaded runner can take longer than `findByText` waits for.
         await lunoraAnswered(api.auth.functions.updateAIUserPreferences);
-        // The save was refused, so the failure toast shows, and the switch ends where it started.
+        // The save was refused, so the failure toast shows, and the switch on the page now ends where it started.
         await expect(await screen.findByText("Failed to update filter rules")).toBeInTheDocument();
         await waitFor(async () => {
-            await expect(toggle).not.toBeChecked();
+            await expect(await zdr()).not.toBeChecked();
         });
     },
 };

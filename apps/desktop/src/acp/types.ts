@@ -104,8 +104,22 @@ export interface SessionSnapshot {
     folder: string;
     id: string;
     queued: string[];
+
+    /**
+     * Typed prompts that were queued and then refused before they ran (a fork of the chat, a Stop), oldest first, each with an increasing `id`.
+     * Set by the manager's `snapshot` only, and omitted when there are none.
+     */
+    refused?: RefusedPrompt[];
     status: SessionStatus;
     turns: TurnState[];
+}
+
+/** A typed prompt that was refused after the window had cleared its text: the window shows it and puts the text back. */
+export interface RefusedPrompt {
+    /** When the manager refused it (`Date.now()`): the window tells a refusal from before it started from one it is waiting for by this. */
+    at: number;
+    id: number;
+    text: string;
 }
 
 /** What the session list shows; the transcript is read per session. */

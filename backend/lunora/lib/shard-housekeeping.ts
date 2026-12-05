@@ -129,6 +129,8 @@ const shardSweeps = (): ReadonlyArray<Sweep> => [
     { name: "sweepRetiredMemoryVectors", ref: internal.memory.retired_vectors.sweepRetiredMemoryVectors },
     // Memory vectors written before they carried `memory_scope` get it, once per shard (`memory/vector-scope.ts`).
     { name: "sweepMemoryVectorScope", ref: internal.memory.vector_scope.sweepMemoryVectorScope },
+    // A fork of a coding agent's chat whose action stopped between its halves leaves a chat with no session: taken back once its claim lapsed (`acp/remote.ts`).
+    { name: "sweepAbandonedHostForks", ref: internal.acp.remote.sweepAbandonedHostForks },
     // A guest merge whose queued job ran out of redeliveries is queued again from its saved progress (`lib/account-merge.ts`).
     { name: "resumeStalledGuestMerges", ref: internal.lib.account_merge.resumeStalledGuestMerges },
 ];

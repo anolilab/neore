@@ -95,3 +95,27 @@ export const HOST_UPLOAD_SIGNATURE_HEADER = "neore-device-signature";
 
 /** Media events one post may carry: a reply refers to a handful of files, and each is uploaded before the post. */
 export const MAX_MEDIA_PER_TURN = 8;
+
+/**
+ * A fork's claim: the copy takes seconds, so a fork the action never finished (it was cut off between its two halves) frees its key soon,
+ * not after a day. Past it `openHostFork` refuses, so a chat made by the first half and never given a session will not get one.
+ */
+export const FORK_CLAIM_TTL_MS = 10 * 60 * 1000;
+
+/**
+ * The `expiresAt` of the record that names a deferred fork's new chat (`host-fork-child`, one per attempt): it never lapses, so the claim
+ * purge (`purgeExpiredClaims`, which takes only rows with `expiresAt` below now) never selects it and every read still sees it. The record is
+ * the only pointer to a chat made by an attempt whose action stopped between the two halves, and the shard's housekeeping may not visit a
+ * dormant shard for longer than any fixed window, so no time may decide when it goes, not even a long one. It is dropped when the fork opens
+ * (`openHostFork`), when its chat is taken back and found gone, and when the cleanup finds the chat finished or deleted; a cleanup that
+ * fails keeps it. With the account's erasure (the record is tagged with the owner) it is the only other way out.
+ */
+export const FORK_CHILD_RECORD_EXPIRES_AT = Number.MAX_SAFE_INTEGER;
+
+/**
+ * How long a "clear" answer to a prompt typed on the computer keeps its source chat from being forked (`acp/lib/fork-reservation.ts`). The
+ * desktop releases it as soon as the prompt is in the agent, which takes well under a second, so this is only the bound on a computer that
+ * died between the answer and the release. 30 s is the computer's own claim lease on an `acp_*` call (`ACP_CLAIM_LEASE_MS`): longer than any
+ * live hand-off (the question's own deadline is a few seconds), short enough that a dead computer holds up a fork for no more than half a minute.
+ */
+export const FORK_RESERVATION_TTL_MS = 30_000;

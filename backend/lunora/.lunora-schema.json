@@ -469,6 +469,12 @@
           "optional": true,
           "unique": false
         },
+        "awaitingForkResult": {
+          "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "capabilities": {
           "kind": "object",
           "nullable": false,
@@ -3081,6 +3087,19 @@
           "optional": false,
           "unique": false
         },
+        "forkFallbackAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "forkSourceThreadId": {
+          "kind": "id",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "ref": "threads"
+        },
         "handoffSentAt": {
           "kind": "number",
           "nullable": false,
@@ -3314,6 +3333,12 @@
           "fields": [
             "deviceId",
             "hostSessionId"
+          ],
+          "unique": false
+        },
+        "by_forkSourceThreadId": {
+          "fields": [
+            "forkSourceThreadId"
           ],
           "unique": false
         },
@@ -12846,6 +12871,12 @@
       "commitOrdered": false,
       "fields": {
         "agentName": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "copiedFromMessageId": {
           "kind": "string",
           "nullable": false,
           "optional": true,
@@ -32518,6 +32549,12 @@
         },
         "mergeOwedScan": {
           "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "messageContentRevision": {
+          "kind": "number",
           "nullable": false,
           "optional": true,
           "unique": false

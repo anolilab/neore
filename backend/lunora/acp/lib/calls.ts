@@ -22,7 +22,9 @@ import { isForwardHostState, updateHostStream } from "../../chat/streaming/persi
 import { isAcpTool, OPEN_CALL_PAGE, OPEN_CALL_STATUSES } from "../../devices/lib/state";
 import { START_GRACE_MS } from "./constants";
 import { finishHostTurn } from "./finish";
+import { dropBranchLinks } from "./fork-fallback";
 import { markReattachFailed } from "./reattach";
+import { endSessionRow } from "./sessions";
 
 type Call = Doc<"deviceCalls">;
 
@@ -67,7 +69,13 @@ export const endStartingSession = async (ctx: MutationCtx, deviceId: Id<"devices
         return;
     }
 
-    await ctx.db.patch("acpSessions", session._id, { status: "ended", updatedAt: now });
+    await endSessionRow(ctx, session, now);
+
+    // A fork whose agent never opened holds none of the source's conversation, so its chat is not a branch of it, as one whose agent
+    // reported it did not fork (`settleForkFallback`). Only here, not in `endSessionRow`: a deleted fork keeps its link for a restore.
+    if (session.awaitingForkResult === true) {
+        await dropBranchLinks(ctx, session.threadId);
+    }
 
     // A session that was to load its saved one never did: the divider that asked is no longer a resumed session.
     if (session.nativeSessionId !== undefined) {

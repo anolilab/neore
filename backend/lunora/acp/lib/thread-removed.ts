@@ -1,11 +1,13 @@
 import type { Doc } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { endHostStream } from "../../chat/streaming/persistent/host";
+import { patchRow } from "../../lib/patch";
 import { isWorkerThread } from "../../sub-agents/worker-thread";
 import { LIVE_STREAM_BATCH, sendHostCancel, settleWorkerRun } from "./finish";
 import { isHostRunThread } from "./host-thread";
-import { sessionOfThread } from "./sessions";
-import { withdrawPermissionAnswers, withdrawSend } from "./withdraw";
+import { endSessionRow, sessionOfThread } from "./sessions";
+import { forkStartLapsed, startWasTaken } from "./undecided-fork";
+import { withdrawPermissionAnswers, withdrawSend, withdrawUnclaimedStart } from "./withdraw";
 
 /**
  * A host thread was deleted (soft or hard): its live turn and its session go with it. Without this the turn stays
@@ -61,7 +63,13 @@ export const endHostThread = async (ctx: MutationCtx, thread: Pick<Doc<"threads"
     const session = await sessionOfThread(ctx, thread._id);
 
     if (session && session.status !== "ended") {
-        await ctx.db.patch("acpSessions", session._id, { status: "ended", updatedAt: now });
+        await endSessionRow(ctx, session, now);
+
+        // A fork's start the computer has not taken is taken back with its chat. Only a fork's: a chat deleted and restored comes back
+        // `offline` and may still be waiting on its first start.
+        if (session.awaitingForkResult === true && session.status === "starting") {
+            await withdrawUnclaimedStart(ctx, session, now);
+        }
     }
 };
 
@@ -80,8 +88,28 @@ export const restoreHostThread = async (ctx: MutationCtx, thread: Pick<Doc<"thre
 
     const session = await sessionOfThread(ctx, thread._id);
 
+    // A fork the agent never opened stays ended when the delete came before the computer took its `acp_start`: that start is withdrawn or
+    // lapses, and a session brought back as `offline` would wait on a start that can no longer open it. A start the computer already took
+    // (`claimed`, or done) can still be answered by the agent's `session_open`, so that session comes back like any other, unless the restore
+    // is itself past the start's lapse (`forkStartLapsed`): the agent cannot open any more, so the session stays ended rather than wait for it.
+    if (session?.awaitingForkResult === true && (!(await startWasTaken(ctx, session)) || (await forkStartLapsed(ctx, session, now)))) {
+        return;
+    }
+
     // A revoked device is deleted, and its sessions stay ended: nothing is left to post.
     if (session?.status === "ended" && (await ctx.db.devices.findFirst({ where: { _id: session.deviceId } }))) {
-        await ctx.db.patch("acpSessions", session._id, { status: "offline", updatedAt: now });
+        // A fork that still waits on its agent's report keeps holding its source: the delete left the mark in place while the claimed start was
+        // live (`endSessionRow`), so the restore only has to leave it. A row deleted before that rule (mark already cleared) gets it back from
+        // the branch link, the parent of which is the source; `hasUndecidedFork` lets go once the start lapses.
+        const link =
+            session.awaitingForkResult === true && session.forkSourceThreadId === undefined
+                ? await ctx.db.threadRelationships.findFirst({ where: { branchType: "branch", threadId: thread._id } })
+                : null;
+
+        await patchRow(ctx.db, "acpSessions", session, {
+            status: "offline",
+            updatedAt: now,
+            ...(link && { forkSourceThreadId: link.parentThreadId }),
+        });
     }
 };

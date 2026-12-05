@@ -90,6 +90,12 @@ export type SendResult = { position: number; status: "queued" } | { status: "sta
 
 /** A prompt waiting behind a running turn. `turnId` is set when the backend queued it (`acp_send`). */
 interface QueuedPrompt {
+    /** Judges the prompt again right before it runs, once it has waited its turn; throws to refuse it ({@link AgentSession.send}). */
+    beforeRun?: () => Promise<void>;
+    /** Called when the queue is dropped (a Stop, or the session failing) while the prompt still waits in it: it never ran, and was not judged. */
+    onDropped?: () => void;
+    /** Told which turn the prompt became once it runs, or `undefined` when it was dropped from the queue without running ({@link AgentSession.send}). */
+    onTurn?: (turnId: string | undefined) => void;
     prompt: string;
     turnId?: string;
 }
@@ -167,6 +173,13 @@ export interface SessionOptions {
      * and the backend is told why (`fork` on the session it hears opened). The source session is never written to.
      */
     forkSessionId?: string;
+
+    /**
+     * Whether the agent session being forked is taking a turn on this computer right now (a prompt typed here, or a hook's, that the backend
+     * has not heard of when it checked the source). Forking it would carry a turn into the new session that the copied chat does not show,
+     * so no fork is asked for and the session opens fresh, handed the copied history.
+     */
+    forkSourceBusy?: (sourceSessionId: string) => boolean;
     gate: PermissionGate;
     /** What the backend shows for this session (labels only). With `observer`, opening the session makes its thread. */
     hostInfo?: HostSessionInfo;
@@ -271,6 +284,9 @@ export class AgentSession {
     private stopping: Promise<void> = Promise.resolve();
 
     private readonly queue: QueuedPrompt[] = [];
+
+    /** Counts the times the queue was dropped (a stop, a failure, the end): a prompt submitted before a drop is not one the person means to send after it. */
+    private queueDrops = 0;
 
     /** What each turn's tool calls wrote (`changes.ts`); kept only for a session whose turns are saved. */
     private readonly changes = new WeakMap<Turn, TurnChanges>();
@@ -533,8 +549,22 @@ export class AgentSession {
         this.reportOptions();
     }
 
-    /** `turnId` is the id the backend gave the turn (`acp_send`): the turn keeps it, and the backend hears it was received. */
-    public send(prompt: string, turnId?: string): SendResult {
+    /**
+     * `turnId` is the id the backend gave the turn (`acp_send`): the turn keeps it, and the backend hears it was received.
+     * `onTurn` is told the id of the turn the prompt becomes, right after the turn's start was handed to the observer (at once when the session
+     * is idle, later when the prompt waited in the queue), or `undefined` when the queue dropped it without running it. It is called once at
+     * most, and never when `send` throws.
+     * `beforeRun` is only for a prompt that has to wait (queued): it is awaited when the prompt's turn comes, and the prompt does not run if it
+     * throws (it is logged and `onTurn` hears `undefined`) or if the queue was dropped meanwhile. The session stays busy while it is awaited.
+     * `onDropped` is called instead when the queue is dropped while the prompt still waits in it (a Stop): `beforeRun` never ran for it.
+     */
+    public send(
+        prompt: string,
+        turnId?: string,
+        onTurn?: (turnId: string | undefined) => void,
+        beforeRun?: () => Promise<void>,
+        onDropped?: () => void,
+    ): SendResult {
         if (this.status === "ended") {
             throw new Error("this session has ended");
         }
@@ -557,7 +587,7 @@ export class AgentSession {
 
         // Right after a cancelled turn the agent may still flush that turn's output: a prompt waits out the pause.
         if (this.status === "busy" || Date.now() < this.settleUntil) {
-            this.queue.push({ prompt, turnId });
+            this.queue.push({ beforeRun, onDropped, onTurn, prompt, turnId });
 
             // Busy is set before the window is told, so a sleep lock that reads the status sees the queued turn at once.
             if (this.status !== "busy") {
@@ -570,7 +600,7 @@ export class AgentSession {
             return { position: this.queue.length, status: "queued" };
         }
 
-        this.run(prompt, turnId);
+        this.run(prompt, turnId, onTurn);
 
         return { status: "started" };
     }
@@ -659,6 +689,24 @@ export class AgentSession {
     /** The agent's pid on this computer while the session is live; undefined for a server's agent or an ended session. */
     public get agentPid(): number | undefined {
         return this.status === "ended" ? undefined : this.options.process.pid;
+    }
+
+    /** The agent's own id of the session; empty until it has opened. */
+    public get nativeSessionId(): string {
+        return this.agentSessionId;
+    }
+
+    /**
+     * Identifies the current run of submissions: a stop (which drops the queue) advances it, so a prompt that was submitted at an earlier value and
+     * has not reached {@link send} yet is no longer current (`AcpManager.sendLocal`).
+     */
+    public get submissionEpoch(): number {
+        return this.queueDrops;
+    }
+
+    /** The agent this session runs. */
+    public get agentKey(): string {
+        return this.options.agentKey;
     }
 
     /** The thread a session the backend started runs in; `undefined` for one started on this computer. */
@@ -855,8 +903,11 @@ export class AgentSession {
     private async forkAgentSession(source: string): Promise<string> {
         const { folder, startupTimeoutMs } = this.options;
 
-        // No `session/fork` frame goes to an agent that did not say it forks them.
-        if (isAvailable(capabilityOf(this.report, "sessions.fork"))) {
+        // No `session/fork` frame goes to an agent that did not say it forks them, nor while the source is in the middle of a turn: that turn
+        // would be in the fork's agent session and not in the chat copied for it, which the backend could not have seen when it began the fork.
+        if (this.options.forkSourceBusy?.(source) === true) {
+            this.fork = { forked: false, reason: "fork_failed" };
+        } else if (isAvailable(capabilityOf(this.report, "sessions.fork"))) {
             try {
                 const forked = await forkSession(this.connection, source, folder);
 
@@ -932,19 +983,57 @@ export class AgentSession {
         const dropped = [...this.queue];
 
         this.queue.length = 0;
+        this.queueDrops += 1;
 
         for (const entry of dropped) {
-            if (entry.turnId === undefined) {
-                continue;
-            }
-
-            const { turnId } = entry;
-
-            this.observe((observer) => observer.turnEnded(this.id, turnId, reason, error));
+            entry.onDropped?.();
+            this.dropEntry(entry, reason, error);
         }
     }
 
-    private run(prompt: string, turnId?: string): void {
+    /** A prompt that will not run: its caller is told, and a backend-queued turn's stream ends. */
+    private dropEntry(entry: QueuedPrompt, reason: StopReason | "failed", error?: string): void {
+        entry.onTurn?.(undefined);
+
+        if (entry.turnId === undefined) {
+            return;
+        }
+
+        const { turnId } = entry;
+
+        this.observe((observer) => observer.turnEnded(this.id, turnId, reason, error));
+    }
+
+    /** What {@link send}'s `beforeRun` decides for the prompt at the head of the queue. The session stays busy meanwhile, so nothing starts ahead of it. */
+    private async runChecked(next: QueuedPrompt & { beforeRun: () => Promise<void> }): Promise<void> {
+        const drops = this.queueDrops;
+        let refusal: unknown;
+
+        try {
+            await next.beforeRun();
+        } catch (error) {
+            refusal = error;
+        }
+
+        // A stop that came while it was judged drops the queue, which no longer holds this prompt: it is dropped here, and the session is freed.
+        const stopped = this.status === "ended" || this.queueDrops !== drops;
+
+        if (refusal !== undefined && !stopped) {
+            this.options.log?.(`[acp] a queued prompt was not sent: ${refusal instanceof Error ? refusal.message : "refused"}`);
+        }
+
+        if (refusal !== undefined || stopped) {
+            this.dropEntry(next, "cancelled");
+            this.startNext();
+
+            return;
+        }
+
+        this.status = "idle";
+        this.run(next.prompt, next.turnId, next.onTurn);
+    }
+
+    private run(prompt: string, turnId?: string, onTurn?: (turnId: string | undefined) => void): void {
         const turn = new Turn(prompt, this.options.process.scrub, turnId);
 
         if (this.options.observer !== undefined && this.options.folderIsRemote !== true) {
@@ -957,6 +1046,7 @@ export class AgentSession {
         this.cancelRequested = false;
         this.options.lifecycle?.turnStarted();
         this.observe((observer) => observer.turnStarted(this.id, turn.id, this.options.process.scrub(prompt)));
+        onTurn?.(turn.id);
         this.options.onChange();
         this.prompt(turn);
     }
@@ -1059,14 +1149,22 @@ export class AgentSession {
             return;
         }
 
-        this.status = "idle";
-
         const next = this.queue.shift();
+
+        if (next?.beforeRun !== undefined) {
+            // Judged again first (a fork-hold answer that came while the turn ran may have lapsed): still busy until it is.
+            this.options.onChange();
+            this.runChecked({ ...next, beforeRun: next.beforeRun });
+
+            return;
+        }
+
+        this.status = "idle";
 
         if (next === undefined) {
             this.options.onChange();
         } else {
-            this.run(next.prompt, next.turnId);
+            this.run(next.prompt, next.turnId, next.onTurn);
         }
     }
 

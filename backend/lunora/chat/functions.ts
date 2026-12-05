@@ -4,6 +4,7 @@ import { rowsAfterContextReset } from "../agent/context-reset";
 import { type AgentRef, vAgentRef } from "../agent/agent-switch-validators";
 import { withoutSwitchIds } from "../agent/agent-switch-logic";
 import { MAX_ATTACHED_FILES } from "../agent/file-attach-claim";
+import { forkEndByPaging } from "../agent/fork-end-paged";
 import { FOLLOWUP_DISPATCH_TTL_MS, FOLLOWUP_PATH_LIMIT, followupModelRows, replyAnchorRow, withDeadline } from "../agent/followup-suggestions";
 import { withoutSearchVectors } from "../agent/thread-search-plan";
 import { callOnShard } from "../lib/cross-shard";
@@ -3999,11 +4000,12 @@ export const branchThread = authAction
 
         // Resolved along the ACTIVE path: a branched thread also stores
         // off-path siblings, which a raw row index would count.
-        const forkEnd = await context.runQuery(internal.agent.branches.resolveForkEnd, {
-            index: messageId === undefined ? branchPoint : undefined,
-            messageId,
-            threadId: threadId as Id<"threads">,
-        });
+        // A message id, or none (the whole path), is paged from the action: a chat of any length forks at its newest message or
+        // as a whole. Only the legacy display index is resolved in one bounded query.
+        const forkEnd =
+            messageId === undefined && branchPoint !== undefined
+                ? await context.runQuery(internal.agent.branches.resolveForkEnd, { index: branchPoint, messageId, threadId: threadId as Id<"threads"> })
+                : await forkEndByPaging(context, { messageId, threadId: threadId as Id<"threads"> });
 
         // Validate branch point before creating thread
         if ((messageId !== undefined || branchPoint !== undefined) && !forkEnd) {

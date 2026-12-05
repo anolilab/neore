@@ -1,6 +1,8 @@
 import type { Id } from "../../_generated/dataModel";
 import type { MutationCtx } from "../../_generated/server";
 import { endLiveHostTurns } from "./finish";
+import { dropBranchLinks } from "./fork-fallback";
+import { endSessionRow } from "./sessions";
 
 const SESSION_BATCH = 200;
 
@@ -17,7 +19,13 @@ export const endHostSessionsOfDevice = async (ctx: MutationCtx, deviceId: Id<"de
 
         for (const session of sessions) {
             if (session.status !== "ended") {
-                await ctx.db.patch("acpSessions", session._id, { status: "ended", updatedAt: now });
+                await endSessionRow(ctx, session, now);
+
+                // A fork whose agent never reported is not a branch of its source, as when its start lapses (`calls.ts#endStartingSession`): the
+                // computer is gone, so the agent will never hold the source's conversation.
+                if (session.awaitingForkResult === true) {
+                    await dropBranchLinks(ctx, session.threadId);
+                }
             }
 
             await endLiveHostTurns(ctx, session.threadId, { reason: "revoked" }, now);

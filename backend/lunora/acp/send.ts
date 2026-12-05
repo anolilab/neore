@@ -34,7 +34,11 @@ import { isHostRunThread } from "./lib/host-thread";
 import { hostOrganizationOf, hostOrganizationRefusalCode } from "./lib/organization-cap";
 import { awaitingReattach, pendingHandoffOf } from "./lib/pending-handoff";
 import { queueHostTurn } from "./lib/send-turn";
-import { sessionOfThread } from "./lib/sessions";
+import { resumableFork, sessionOfThread } from "./lib/sessions";
+import { forkStartLapsed, hasUndecidedFork } from "./lib/undecided-fork";
+import { FORK_CLAIM_TTL_MS } from "./lib/constants";
+import { settleForkFallback } from "./lib/fork-fallback";
+import { reopenFailedFork } from "./lib/fork-reopen";
 
 /** How many of a thread's latest streams a retry looks through for its own; a turn is one stream, and a day holds few. */
 const DUPLICATE_SCAN_STREAMS = 50;
@@ -50,6 +54,7 @@ const vSendResult = v.union(
     v.object({
         outcome: v.union(
             v.literal("busy"),
+            v.literal("fork_pending"),
             v.literal("left_organization"),
             v.literal("locked"),
             v.literal("not_allowed"),
@@ -91,7 +96,7 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
     const { now } = ctx;
     const key = `${userId}:${requestId}`;
     const threadId = ctx.db.normalizeId("threads", args.threadId);
-    const thread = threadId ? await ctx.db.threads.findFirst({ where: { _id: threadId } }) : null;
+    let thread = threadId ? await ctx.db.threads.findFirst({ where: { _id: threadId } }) : null;
 
     // A host thread is the owner's alone: anyone else's, a cloud thread and a missing one read the same.
     if (!threadId || !thread || thread.userId !== userId || thread.deleted === true || !isHostRunThread(thread)) {
@@ -131,10 +136,53 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
         return { outcome: refused };
     }
 
-    const session = await sessionOfThread(ctx, threadId);
+    let session = await sessionOfThread(ctx, threadId);
 
-    if (!session || session.status === "ended") {
+    // A fork of this chat is waiting for its agent to say whether it forked its session: a turn sent here now would be in the source's
+    // session before the fork is decided, and the fork would hold it while its chat does not show it.
+    if (await hasUndecidedFork(ctx, threadId)) {
+        return { outcome: "fork_pending" as const };
+    }
+
+    // A fork's chat exists before its session does (the history is copied in first): a prompt now would land among the copied rows. Only
+    // while the fork can still be finished: `openHostFork` refuses once its claim lapsed, so a chat its action never gave a session to
+    // (cut off between the two halves) answers as one with no session instead of waiting for good.
+    if (
+        !session &&
+        now - thread._creationTime < FORK_CLAIM_TTL_MS &&
+        (await ctx.db.threadRelationships.findFirst({ where: { branchType: "branch", threadId } })) !== null
+    ) {
+        return { outcome: "session_starting" as const };
+    }
+
+    // A fork whose start failed before its agent opened ended still waiting on the agent's report: the chat holds none of the copied
+    // history in any session, so this message opens a fresh one that carries it (`reopenFailedFork`). That waits for the turn guards
+    // below, so a send answered `turn_running` or `rate_limited` queues no start and settles nothing.
+    // A fork whose computer was removed is not resumable and is refused below as ended.
+    const reopens = await resumableFork(ctx, session);
+
+    if (!session || (session.status === "ended" && !reopens)) {
         return { outcome: "session_ended" as const };
+    }
+
+    // A fork's agent has not said yet whether it forked: if it did not, a summary of the copied history goes with the first prompt, and a
+    // prompt taken before that report would be saved ahead of the divider that marks it (`acp/lib/fork-fallback.ts`).
+    // A restored fork (`offline`) keeps the wait, but only while its start can still be answered: once that lapsed the agent will not open.
+    if (!reopens && session.awaitingForkResult === true) {
+        if (session.status === "starting" || !(await forkStartLapsed(ctx, session, now))) {
+            return { outcome: "session_starting" as const };
+        }
+
+        // The start lapsed with no report: the agent never opened, so it holds none of the copied history, as one that did not fork. It is
+        // settled as that (the divider, the handoff and the taint the first turn carries), and both rows are read again since the turn is
+        // built from what the settlement wrote.
+        await settleForkFallback(ctx, session, now);
+        session = await sessionOfThread(ctx, threadId);
+        thread = await ctx.db.threads.findFirst({ where: { _id: threadId } });
+
+        if (!session || !thread) {
+            return { outcome: "session_ended" as const };
+        }
     }
 
     // The agent was asked to load its own saved session and has not said whether it did. If it fails, the conversation
@@ -152,6 +200,24 @@ export const sendToHostFor = async (ctx: MutationCtx, args: SendToHostInput): Pr
 
     if (!limited.ok) {
         return { outcome: "rate_limited" as const };
+    }
+
+    // Every start refusal is judged here, with no write before it; the guards above already held, so a refused reopen costs only the send's
+    // rate-limit slot, as a refused `queueHostTurn` does.
+    if (reopens) {
+        const reopened = await reopenFailedFork(ctx, { requestId, session, thread }, now);
+
+        if ("outcome" in reopened) {
+            return { outcome: reopened.outcome };
+        }
+
+        // Both rows are read again: the turn is built from the divider, handoff and taint the settlement wrote.
+        session = reopened.session;
+        thread = await ctx.db.threads.findFirst({ where: { _id: threadId } });
+
+        if (!session || !thread) {
+            return { outcome: "session_ended" as const };
+        }
     }
 
     // The first prompt after a switch carries what the agent is taking over (harness-switch.md, S3); the saved
@@ -192,6 +258,7 @@ const json = (body: unknown, status: number): Response => Response.json(body, { 
 
 const STATUS: Record<string, number> = {
     busy: 429,
+    fork_pending: 409,
     left_organization: 403,
     locked: 403,
     not_allowed: 403,

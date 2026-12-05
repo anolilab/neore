@@ -45,20 +45,20 @@
   the one place `addMessagesHandler` decides a new row's explicit parent), the
   DB walk in `branch-rows.ts`, procedures and the path page in `branches.ts`.
   A row's parent is `parentMessageId`
-  when set, else the PREVIOUS row by `(order, stepOrder)`, so pre-branching
+  when set, else the PREVIOUS row by `(order, stepOrder, _creationTime, _id)` (an import can share the first two; every page read is a cursor on all four), so pre-branching
   threads read as one line with no backfill. `threads.activeLeafMessageId`
   unset = never branched = every read stays on the old linear fast path; once
   set, message lists, agent context (`fetchRecentAndSearchMessages`) and forks
   (`cloneMessageBatch`) follow only the active path. Reads WALK it
   (storage-order range reads plus the `by_threadId_parentMessageId` index),
-  costing about the page size; only a fork or a deleted leaf loads the whole
-  tree (`buildBranchTree` — which must keep the walk's parent rule; the walk is
-  what `branch-rows.test.ts` pins). A fork (`branchThread`) takes the clicked
+  costing about the page size; only a deleted leaf loads the whole tree for the
+  other readers (`buildBranchTree` — which must keep the walk's parent rule; the walk is
+  what `branch-rows.test.ts` pins). A fork never does: the leaf descent (`descendLeafMetered`) goes down from a stored leaf, or finds a gone one from the top, in at most `LEAF_DESCENT_MAX_STEPS` bounded steps (never every sibling reply) and is charged to the same `FORK_READ_BYTES` meter as the walk: one that spends it returns `resume` (the page queries answer `descending` with the steps taken, and the caller sends it back as `descentSteps`; the ceiling counts across reads), a single-query caller takes the typed error. `resolveForkEnd` reads 25 pages of 200 within `FORK_READ_BYTES` (16 MiB of stored rows a transaction; a page ends early at the budget and the next starts at its `next`, so no row is skipped; rows reach 2 MB), past either a typed `PAYLOAD_TOO_LARGE`. The actions that fork (`branchThread`, side chats) find the end with `forkEndByPaging` (`fork-end-paged.ts`, one `forkEndPage` query a page): the display position counts from the TOP, so it walks the whole path, and only the search for the target is capped, so a long chat forks at its newest message or whole. `cloneThread` pages a branched source's path once (`forkPathSlice`) and hands each batch its slice (`pathMessageIds`). a batch is cut between messages at `FORK_COPY_MAX_FILE_REFS` file rows (`maxFileRefs`; the rest comes back as `remainingIds`). A fork (`branchThread`) takes the clicked
   message's id and resolves it along the active path (`resolveForkEnd`), never
   a raw row index, which would count off-path siblings; with neither id nor
   index it forks the whole active path (the thread-level "Create branch"). The stored
   `threadRelationships.branchPoint` is a DISPLAY index on that path; readers
-  cut through `getForkContextIds`, the same helper. That relies on
+  cut through `getForkContextIds` (the same `forkEnd` rule). That relies on
   `addMessagesHandler` advancing the stored leaf when a row lands directly
   under it — a writer that bypasses it (messenger's direct insert) leaves the
   leaf stale, which is still correct but costs a longer descent. Sibling replies to one prompt SHARE its `order` — so anything that
@@ -88,9 +88,7 @@
   threshold is `PROMPT_CACHE_COLD_START_TOKENS` (`@neore/ai/models`), shared with the gateway's
   downgrade policy.
 
-- **Grant revisions** (`agent/grant-revision.ts`) — each grant write advances a per-thread-and-grantee count
-  (`threadAccessRevisions`) that outlives the row; non-owner answers carry it, web cards drop older ones. A guest merge
-  marks, folds, unmarks; a write racing the purge takes itself back; a stamped row grants nothing (`live-grant.ts`).
+- **Grant revisions** (`agent/grant-revision.ts`) — each grant write advances a per-thread-and-grantee count (`threadAccessRevisions`) that outlives the row; non-owner answers carry it, web cards drop older ones. A guest merge marks, folds, unmarks; a write racing the purge takes itself back; a stamped row grants nothing (`live-grant.ts`).
 - **Typed words column** (`messages.typedText`) — `text` stays as sent; `typedText` is only what the person typed
   (`typedTextColumn`), indexed by `typed_text_search`. Every writer of a user row's `text` sets it beside it
   (`addMessagesHandler`, `updateMessage`, `table-writes.ts`); server-only, stripped by `publicMessage`. Text the app writes

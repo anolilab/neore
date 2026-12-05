@@ -199,11 +199,22 @@ export const schema = defineSchema({
         agentStateAt: v.optional(v.number()),
         // The desktop's sequence number of the newest report applied to `agentState`. Unset until a report carries one.
         agentStateSeq: v.optional(v.number()),
+        // A session opened as a fork waits for the agent's first `session_open` (which says whether it forked): no turn is taken until it
+        // arrives, so the fallback summary of a fork that did not fork lands before the first prompt. Cleared by that open.
+        awaitingForkResult: v.optional(v.boolean()),
         capabilities: v.optional(vCapabilityReport),
         createdAt: v.number(),
         deviceId: v.id("devices"),
         folderId: v.string(),
         folderLabel: v.string(),
+        // When a failed fork's fallback (divider, summary, link taken back) was handled: a report sent again later adds nothing.
+        forkFallbackAt: v.optional(v.number()),
+        // The chat this session is a fork of, while its agent has yet to say whether it forked: the source's turns wait on it, and
+        // `by_forkSourceThreadId` finds those forks without reading every fork the chat ever had (`acp/lib/undecided-fork.ts`).
+        // Removed when the fork is decided or its session ends; unlike `awaitingForkResult`, which stays to keep a restored chat from waiting.
+        // The one exception: a fork trashed after its computer claimed its `acp_start` keeps the mark until that start lapses (`endSessionRow`,
+        // `forkStartStillLive`), because the computer can still fork the source session.
+        forkSourceThreadId: v.optional(v.id("threads")),
         // When a prompt sent from the app carried the handoff this session was opened for (`acp/lib/send-turn.ts`). A prompt typed
         // in the computer's own window is a turn too but carries none, so a turn alone does not show the agent got it. Unset: not yet.
         handoffSentAt: v.optional(v.number()),
@@ -226,6 +237,8 @@ export const schema = defineSchema({
     })
         .shardBy("userId")
         .index("by_threadId", ["threadId"])
+        // The forks of a chat that are still waiting for their agent's report: only those rows carry the field.
+        .index("by_forkSourceThreadId", ["forkSourceThreadId"])
         .index("by_userId_status", ["userId", "status"])
         // Also serves "every session of a device" (a revoke reads the prefix).
         .index("by_deviceId_hostSessionId", ["deviceId", "hostSessionId"])
@@ -2026,6 +2039,10 @@ export const schema = defineSchema({
 
     messages: defineTable({
         agentName: v.optional(v.string()),
+        // On a row made by a fork (`agent/messages.ts#cloneMessageBatch`): the id of the source row it copies. A batch skips a source row
+        // whose id is already here, so a copy resumed or split across mutations never doubles or drops a row, even when imported replies
+        // share one (order, stepOrder). Server-only; unset on every other row.
+        copiedFromMessageId: v.optional(v.string()),
         // Display time in ms (an imported message keeps its source time). Never an ordering
         // key: rows are ordered by (order, stepOrder). Unset on rows from before this column.
         createdAt: v.optional(v.number()),
@@ -4212,6 +4229,9 @@ export const schema = defineSchema({
         // Where the sweep's scan for an owed merge stands in this chat's links, saved between sweeps for a chat too large to scan in
         // one mutation. Empty: the scan starts from the first link. Any new owed merge empties it, so a scan cannot pass that link.
         mergeOwedScan: v.optional(v.string()),
+        // Moves each time a message's content is rewritten in place (`agent/messages.ts#updateMessage`): a fork that copies the history in
+        // several batches refuses to open when it moved meanwhile (`acp/remote.ts#openHostFork`). Unset = never rewritten.
+        messageContentRevision: v.optional(v.number()),
         messengerConnectionId: v.optional(v.id("messengerConnections")),
         mode: v.optional(v.string()),
         model: v.optional(v.string()),

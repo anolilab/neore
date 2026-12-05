@@ -7,31 +7,53 @@
  * names an option the agent itself offered, and both are checked again by Rust (`device-core/src/acp_call.rs`).
  */
 import type { Infer } from "lunorash/server";
+import { capabilityOf, isAvailable } from "@neore/ai/capabilities";
 import { LunoraError, v } from "lunorash/server";
 
 import type { Doc, Id } from "../_generated/dataModel";
-import type { MutationCtx, QueryCtx } from "../_generated/server";
-import { insertThread } from "../agent/table-writes";
+import { internal } from "../_generated/internal";
+import type { ActionCtx, MutationCtx, QueryCtx } from "../_generated/server";
+import { internalAction, internalMutation, internalQuery } from "../_generated/server";
+import { agentSwitchOf } from "../agent/agent-switch-logic";
+import { approxRowBytes } from "../admin/shard-footprint-logic";
+import type { ByteMeter } from "../agent/branch-rows";
+import { FORK_READ_BYTES, pathTooLongError, resolveLeafRowBounded, walkPath } from "../agent/branch-rows";
+import { forkEndByPaging } from "../agent/fork-end-paged";
+import { settledMessageIdByPaging } from "../agent/settled-scan-paged";
+import { isTeamMember } from "../auth/lib/team-helpers";
+import { insertThread, insertThreadRelationship, patchThread } from "../agent/table-writes";
 import { stopHostTurn } from "./lib/finish";
-import { claimFence, claimRow, recordClaimResult } from "../lib/claim-once";
-import { authMutation, authQuery, rateLimit } from "../lib/crpc";
+import { claimFence, claimRow, prefixEnd, recordClaimResult, releaseClaim } from "../lib/claim-once";
+import { getMaxMessage } from "../agent/messages";
+import { discardNewThread } from "../chat/side-chat";
+import { runAfterOnShard } from "../lib/shard-scheduler";
+import { authAction, authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { MAX_LENGTH } from "../lib/validators";
 import { createAcpCall } from "../devices/lib/acp-call";
 import { isDeviceInScope } from "../devices/lib/scope";
-import { ACP_CLAIM_WINDOW_MS } from "../devices/lib/constants";
+import { ACP_CLAIM_WINDOW_MS, MAX_DEVICES_PER_USER } from "../devices/lib/constants";
 import { countOpenCalls, isDeviceOnline, isDeviceOutdated } from "../devices/lib/state";
+import { FORK_CHILD_RECORD_EXPIRES_AT, FORK_CLAIM_TTL_MS } from "./lib/constants";
+import { FORK_RESERVED_MESSAGE, hasForkReservation } from "./lib/fork-reservation";
 import { withdrawSend } from "./lib/withdraw";
+import { isThreadLocked } from "../lib/thread-lock";
 import { isHostRunThread } from "./lib/host-thread";
+import { forkReplyStamp } from "./lib/fork-reply-stamp";
 import { hostOrganizationRefusal } from "./lib/organization-cap";
+import { nativeIdFits } from "./lib/reattach";
 import { sessionOfThread } from "./lib/sessions";
 import { projectRunnerOf, runnerStillOffered } from "./lib/project-runner";
 import { HOST_START_OUT_OF_SCOPE, offerOf, startFailureMessage, webSessionId } from "./lib/start";
 import { openHostSession } from "./lib/start-session";
+import type { DeviceTaintSource } from "../devices/lib/taint";
+import { vDeviceTaintSource } from "../devices/validators";
 import { readableProject, writableProject } from "../projects/functions";
 import { fitsIdBytes, vPendingPermission } from "./validators";
 
 /** A double tap, or a retry after a lost answer, within this is the same start. */
 const START_CLAIM_TTL_MS = 24 * 60 * 60 * 1000;
+/** The rows {@link forkEndsPath} walks back from the chat's newest message to the copy's last one. */
+const FORK_TAIL_ROWS = 500;
 
 type Pending = Infer<typeof vPendingPermission>;
 
@@ -103,13 +125,25 @@ const waitingRequests = async (ctx: Pick<QueryCtx, "db">, stream: Doc<"persisten
 
 export interface StartHostSessionInput {
     agentKey: string;
+    /** The organization that only caps an unfiled chat (`threads.capOrganizationId`): checked as the organization is, but the thread stays unfiled. Ignored when the thread is filed under one. */
+    capOrganizationId?: string;
     clientId: string;
+    /** Make the thread and take the claim, but queue no session: the caller does that once it has copied the history in (`forkHostThreadRun`). */
+    deferOpen?: boolean;
     deviceId: Id<"devices">;
     folderId: string;
+    /** The chat this start forks (with `forkSessionId`): its claim and session id are its own, not an ordinary start's. */
+    forkOfThreadId?: string;
+    /** The agent's own session id to fork into the new thread's session (`forkHostThread`); no client names it. */
+    forkSessionId?: string;
     /** The caller's verified active organization (`ctx.user.activeOrganization`), unset in the personal space. */
     organizationId?: string;
     /** The project the thread is filed under; the start then remembers its runner there (`lib/project-runner.ts`). */
     projectId?: Id<"projects">;
+    /** What the session the new one forks was handed over (`acpSessions.taintedBy`): carried, so a fork never has less warning than its source. */
+    taintedBy?: ReadonlyArray<DeviceTaintSource>;
+    /** The team a forked chat belongs to (`threads.teamId`), carried from its source as a switch and a side chat do; no client names it. */
+    teamId?: string;
 }
 
 /**
@@ -135,7 +169,11 @@ const answerRetry = async (
 };
 
 /** The body of {@link startHostSession}, callable from another mutation that starts an agent for its own purpose. */
-export const startHostSessionFor = async (ctx: MutationCtx, userId: string, args: StartHostSessionInput): Promise<{ started: boolean; threadId?: string }> => {
+export const startHostSessionFor = async (
+    ctx: MutationCtx,
+    userId: string,
+    args: StartHostSessionInput,
+): Promise<{ claimedAt?: number; started: boolean; threadId?: string }> => {
     // From the primary: the device's pairing and project scope decide the start, and a replica can still show them as they were.
     const device = await ctx.db.devices.findFirst({ consistency: "primary", where: { _id: args.deviceId, userId } });
     const offer = offerOf(device, args.agentKey, args.folderId);
@@ -145,14 +183,20 @@ export const startHostSessionFor = async (ctx: MutationCtx, userId: string, args
     }
 
     // The session id comes from the client id, so a retry finds the first try's session whatever it became since.
-    const hostSessionId = await webSessionId(userId, args.clientId, { kind: "start" });
-    const startKey = `${userId}:${args.clientId}`;
+    // A fork has a claim and a session id of its own, keyed by the chat it forks, so one operation never replays the other.
+    const claimScope = args.forkOfThreadId === undefined ? "host-start" : "host-fork";
+    const hostSessionId = await webSessionId(
+        userId,
+        args.clientId,
+        args.forkOfThreadId === undefined ? { kind: "start" } : { kind: "fork", threadId: args.forkOfThreadId },
+    );
+    const startKey = args.forkOfThreadId === undefined ? `${userId}:${args.clientId}` : `${userId}:${args.forkOfThreadId}:${args.clientId}`;
     // Checked before the claim: a project the caller may not file into refuses the start and gives nothing up. From the primary:
     // the project's organization decides whose cap holds the start, and a replica can still show the one it just moved out of.
     const project = args.projectId ? await writableProject(ctx, args.projectId, userId, { primary: true }) : null;
     // The first try's claim, read once: a retry is judged by what this one read recorded, so a claim lapsing between two reads
     // cannot make the same start look like another.
-    const firstTry = await claimRow(ctx, "host-start", startKey);
+    const firstTry = await claimRow(ctx, claimScope, startKey);
     // A computer limited to some projects starts threads only in those, the rule a switch and its tools follow (`devices/lib/scope.ts`):
     // a thread with no project is in none of them.
     let refusal: LunoraError | null = null;
@@ -187,22 +231,24 @@ export const startHostSessionFor = async (ctx: MutationCtx, userId: string, args
     }
 
     // No live claim was read above, and none can be taken in between: this transaction is the only writer of it.
-    const claimedAt = await claimFence(ctx, "host-start", startKey, { ttlMs: START_CLAIM_TTL_MS, userId });
+    const claimedAt = await claimFence(ctx, claimScope, startKey, { ttlMs: args.deferOpen === true ? FORK_CLAIM_TTL_MS : START_CLAIM_TTL_MS, userId });
 
     if (claimedAt === null) {
         throw new LunoraError("CONFLICT", "That start is already being made.");
     }
 
     // The project this start is for is kept on its claim, so a retry is judged by it and not by where the thread is filed now.
-    await recordClaimResult(ctx, "host-start", startKey, claimedAt, project?._id ?? "");
+    await recordClaimResult(ctx, claimScope, startKey, claimedAt, project?._id ?? "");
 
     // A project of an organization files its thread under that organization, whatever space the start came from, so the
     // organization's cap holds the thread. Otherwise the thread is filed under the caller's organization: a project moved
     // out of one keeps `organizationId: ""`, which is no organization.
     const organizationId = project?.organizationId || args.organizationId;
+    // A chat that is not filed under an organization keeps only the cap of the one it was capped by, so it stays out of that organization's list.
+    const capOrganizationId = organizationId ? undefined : args.capOrganizationId;
 
     // After the claim, so a retry of a start that went through still finds its session. Throwing gives the claim back.
-    const refused = await hostOrganizationRefusal(ctx, organizationId, userId);
+    const refused = await hostOrganizationRefusal(ctx, organizationId || capOrganizationId, userId);
 
     if (refused) {
         throw new LunoraError("FORBIDDEN", refused);
@@ -215,6 +261,8 @@ export const startHostSessionFor = async (ctx: MutationCtx, userId: string, args
         model: offer.agentKey,
         ...(project && { projectId: project._id }),
         ...(organizationId && { organizationId }),
+        ...(capOrganizationId && { capOrganizationId }),
+        ...(args.teamId && { teamId: args.teamId }),
         runner: "host",
         status: "active",
         tags: ["chat", "host"],
@@ -223,7 +271,25 @@ export const startHostSessionFor = async (ctx: MutationCtx, userId: string, args
         userId,
     });
 
-    const call = await openHostSession(ctx, { device, hostSessionId, offer, threadId, userId }, ctx.now);
+    // A fork opens its session later: the history is copied into the new chat first, so an early turn finds the copied prompts in place.
+    // The claim's own time comes back with it: only the attempt that took the claim may give it back (`releaseHostForkClaim`).
+    if (args.deferOpen === true) {
+        return { claimedAt, started: true, threadId: threadId as string };
+    }
+
+    const call = await openHostSession(
+        ctx,
+        {
+            device,
+            ...(args.forkSessionId !== undefined && { forkSessionId: args.forkSessionId }),
+            hostSessionId,
+            offer,
+            ...(args.taintedBy !== undefined && { taintedBy: args.taintedBy }),
+            threadId,
+            userId,
+        },
+        ctx.now,
+    );
 
     if ("error" in call) {
         // Throwing rolls the thread and the session back with the claim.
@@ -256,6 +322,910 @@ export const startHostSession = authMutation
 
         return result;
     });
+
+/** The claim key of a fork: the caller, the chat forked and the click. */
+const forkClaimKey = (userId: string, threadId: string, clientId: string): string => `${userId}:${threadId}:${clientId}`;
+
+/** What a begun fork answers: the new chat, the marks its copied history carries, and what opening its session needs (absent for a retry). */
+const vBegunFork = v.object({
+    hasContextReset: v.optional(v.boolean()),
+    hasHandoff: v.optional(v.boolean()),
+    open: v.optional(
+        v.object({
+            agentKey: v.string(),
+            /** When the claim of this attempt was taken: the fork's session is queued, and the claim given back, only while it still is the key's claim. */
+            claimedAt: v.number(),
+            deviceId: v.id("devices"),
+            folderId: v.string(),
+            forkSessionId: v.string(),
+            /**
+             * The source chat's content revision when the fork began (`threads.messageContentRevision`, moved by every in-place rewrite of any message): the
+             * session is queued only while it is unchanged, so no EARLIER copied message was rewritten between two copy batches.
+             */
+            sourceContentRevision: v.number(),
+            /**
+             * The source chat's edit count when the fork began (`threads.summaryEpoch`, moved by every in-place edit of a reply, whichever one on the
+             * path): the session is queued only while it is unchanged, so no copied reply was edited after the agent's session took its own copy.
+             */
+            sourceEditEpoch: v.number(),
+            /** The branch the source chat was on when the fork began (its active leaf, unset for a chat that never branched): the session is queued only while it still is. */
+            sourceLeafId: v.optional(v.string()),
+            /** The newest message of the source chat when the fork began: the session is queued only while it still is, so the agent's session holds nothing the copy does not. */
+            sourceNewestMessageId: v.optional(v.string()),
+            /** The source chat's session the fork was made from: the one it must still be when the fork's session is queued. */
+            sourceSessionId: v.id("acpSessions"),
+            taintedBy: v.optional(v.array(vDeviceTaintSource)),
+        }),
+    ),
+    /** Whether the source chat has any message at all: with no settled one to copy up to, that tells a long or still-replying chat from an empty one. */
+    sourceHasMessages: v.optional(v.boolean()),
+    started: v.boolean(),
+    threadId: v.optional(v.string()),
+});
+
+/** The scope of the record that names the new chat of a fork attempt (key: the attempt's claim key and `claimedAt`, `result`: the chat's id). */
+const FORK_CHILD_SCOPE = "host-fork-child";
+
+/** The record key of one attempt: a retry of the same click (same claim key) never replaces the record of an earlier attempt that left a chat behind. */
+const forkChildKey = (claimKey: string, claimedAt: number): string => `${claimKey}:${claimedAt}`;
+
+/** The claim key an attempt's record key was made from. */
+const claimKeyOf = (recordKey: string, claimedAt: number): string => recordKey.slice(0, recordKey.length - `:${claimedAt}`.length);
+
+/** Names `childId` as the new chat of the attempt that took the claim `claimedAt`. */
+const recordForkChild = async (ctx: MutationCtx, claimKey: string, claimedAt: number, childId: string, userId: string): Promise<void> => {
+    await ctx.db.insert("idempotencyClaims", {
+        claimedAt,
+        expiresAt: FORK_CHILD_RECORD_EXPIRES_AT,
+        key: forkChildKey(claimKey, claimedAt),
+        result: childId,
+        scope: FORK_CHILD_SCOPE,
+        userId,
+    });
+};
+
+const FORK_CHANGED_MESSAGE = "This chat changed while it was being forked. Fork it again once its reply has finished.";
+
+export const beginHostFork = internalMutation
+    .input({ clientId: v.string().max(MAX_LENGTH.id), threadId: v.id("threads"), userId: v.string() })
+    .output(vBegunFork)
+    .mutation(async ({ args, ctx }) => {
+        const { userId } = args;
+        const thread = await ctx.db.threads.findFirst({ consistency: "primary", where: { _id: args.threadId, userId } });
+
+        // A retry is answered from the fork's own record, before the source is judged at all: a response lost on its way back is retried
+        // after the source was deleted or locked, and what the first try made is still the answer. The key holds the caller's own id, the
+        // click's id and the source's id, so another user's chat names no fork here. The source's newest session may also have switched
+        // agent or computer since. The fork's session row is written last, once the copied history and its marks are in place
+        // (`openHostFork`), so a row is a finished fork and nothing else is.
+        const hostSessionId = await webSessionId(userId, args.clientId, { kind: "fork", threadId: String(args.threadId) });
+        const { page: devices } = await ctx.db.devices.findMany({ limit: MAX_DEVICES_PER_USER, where: { userId } });
+
+        for (const device of devices) {
+            // From the primary, as the claim below is: a replica can lag the transaction that opened the fork, and a retry would then
+            // read the click as not yet forked.
+            const first = await ctx.db.acpSessions.findFirst({ consistency: "primary", where: { deviceId: device._id, hostSessionId } });
+
+            if (first) {
+                const made = await ctx.db.threads.findFirst({ consistency: "primary", where: { _id: first.threadId, userId } });
+
+                // The chat the fork made is gone: its id would open a deleted chat, so this click is not that fork any more.
+                if (!made || made.deleted === true || made.deletingAt !== undefined) {
+                    throw new LunoraError("NOT_FOUND", "That fork was removed. Fork again.");
+                }
+
+                // A fork whose start lapsed before its agent opened (the session ended still waiting on its fork report) is a fork all the same:
+                // the next message sent to its chat opens a fresh session in it (`reopenFailedFork`), so a retry of the click finds it as any other.
+                return { started: false, threadId: first.threadId as string };
+            }
+        }
+
+        // A chat that is not the caller's answers as one that does not exist.
+        if (!thread || thread.deleted === true || !isHostRunThread(thread)) {
+            throw new LunoraError("NOT_FOUND", "Chat not found");
+        }
+
+        if (isThreadLocked(thread)) {
+            throw new LunoraError("FORBIDDEN", "Unlock this chat to fork it.");
+        }
+
+        // The key is held and there is no session yet: the first try is between its halves (the copy), or was cut off and its claim has not lapsed.
+        // Said as a refusal to try again, never as an answer with no chat; checked before anything that can change between tries.
+        if ((await claimRow(ctx, "host-fork", forkClaimKey(userId, String(thread._id), args.clientId))) !== null) {
+            throw new LunoraError("CONFLICT", "This fork is still being made. Try again in a moment.");
+        }
+
+        const session = await sessionOfThread(ctx, thread._id);
+        const nativeId = session?.nativeSessionId;
+
+        if (!session || session.userId !== userId || nativeId === undefined || !nativeIdFits(nativeId)) {
+            throw new LunoraError("BAD_REQUEST", "This chat has no saved agent session to fork yet. Send a message first.");
+        }
+
+        if (!isAvailable(capabilityOf(session.capabilities, "sessions.fork"))) {
+            throw new LunoraError("BAD_REQUEST", "This agent cannot fork a session.");
+        }
+
+        // A reply still being written is in the agent's session and not in the copy (which stops at the last settled message): forking now
+        // would hand the new chat a session that has seen more than its chat shows.
+        if ((await liveHostStream(ctx, thread._id)) !== null) {
+            throw new LunoraError("CONFLICT", "This chat is still replying. Fork it once the reply has finished.");
+        }
+
+        // A prompt typed on the computer was answered "no fork pending" and has not reached the agent yet: forking now would copy a session
+        // that is about to take a turn the copy lacks. Checked again where the fork's session is queued (`openHostFork`), which decides.
+        if (await hasForkReservation(ctx, thread._id)) {
+            throw new LunoraError("CONFLICT", FORK_RESERVED_MESSAGE);
+        }
+
+        // A team's chat forks into that team, so the owner must still be on it: one who left keeps the chat but starts no team-tagged copy.
+        if (thread.teamId && !(await isTeamMember(ctx, thread.teamId, userId))) {
+            throw new LunoraError("FORBIDDEN", "You are no longer a member of this chat's team.");
+        }
+
+        // The new chat is the source chat's own, not the caller's active space: filed under the organization it is in, or only capped by the
+        // one that caps it (an unfiled chat stays unfiled), so that organization's membership and host-agent cap are checked as for any start
+        // there (`startHostSessionFor`), and a chat of a space the caller has left, or whose cap no longer allows an agent on a computer, is
+        // refused rather than forked into another.
+        const { capOrganizationId, organizationId } = thread;
+        const result = await startHostSessionFor(ctx, userId, {
+            agentKey: session.agentKey,
+            clientId: args.clientId,
+            // Keyed by the source chat too (and a claim of their own): the id is the caller's per click, and one reused for another chat, or
+            // for an ordinary start, is another operation, not a replay.
+            deferOpen: true,
+            deviceId: session.deviceId,
+            folderId: session.folderId,
+            forkOfThreadId: String(thread._id),
+            forkSessionId: nativeId,
+            ...(organizationId && { organizationId }),
+            ...(!organizationId && capOrganizationId && { capOrganizationId }),
+            ...(thread.projectId && { projectId: thread.projectId }),
+            // A team's chat forks into the same team, as a side chat and a switch keep the parent's.
+            ...(thread.teamId && { teamId: thread.teamId }),
+            // Whatever the source session was handed over stays warned about: the fork carries the whole of its context.
+            ...(session.taintedBy !== undefined && session.taintedBy.length > 0 && { taintedBy: session.taintedBy }),
+        });
+
+        // Once, by the start that made the thread: a retry of it finds the link already there.
+        if (result.started && result.threadId !== undefined) {
+            // The chat is named on a record of this attempt before anything can stop the action: if it stops before the session is queued, the
+            // claim lapses and the chat has no owner left, which a later fork of this chat or the sweep finds from here (`reapAbandonedHostFork`).
+            if (result.claimedAt !== undefined) {
+                await recordForkChild(ctx, forkClaimKey(userId, String(thread._id), args.clientId), result.claimedAt, result.threadId, userId);
+            }
+
+            await insertThreadRelationship(ctx.db, {
+                branchType: "branch",
+                createdAt: ctx.now,
+                parentThreadId: thread._id,
+                threadId: result.threadId as Id<"threads">,
+                userId,
+            });
+
+            // The source's worker-dispatch policy (allowed sources and hourly cap) governs the fork's worker requests too, as a side chat's
+            // parent's does (`chat/side-chat.ts#copyWorkerPolicy`); it is not a thread-creation field, so it is set here.
+            if (thread.workerPolicy) {
+                await patchThread(ctx.db, result.threadId as Id<"threads">, { workerPolicy: thread.workerPolicy });
+            }
+        }
+
+        const newest = await getMaxMessage(ctx, thread._id);
+
+        // What the copied history carries with it (`/clear`, a handed-over conversation), marked on the new chat after the copy as a side chat does.
+        return {
+            started: result.started,
+            ...(result.threadId !== undefined && { threadId: result.threadId }),
+            ...(thread.hasContextReset === true && { hasContextReset: true }),
+            ...(thread.hasHandoff === true && { hasHandoff: true }),
+            ...(newest !== null && newest !== undefined && { sourceHasMessages: true }),
+            ...(result.started &&
+                result.claimedAt !== undefined && {
+                    open: {
+                        agentKey: session.agentKey,
+                        claimedAt: result.claimedAt,
+                        deviceId: session.deviceId,
+                        folderId: session.folderId,
+                        forkSessionId: nativeId,
+                        sourceContentRevision: thread.messageContentRevision ?? 0,
+                        sourceEditEpoch: thread.summaryEpoch ?? 0,
+                        ...(thread.activeLeafMessageId !== undefined && { sourceLeafId: thread.activeLeafMessageId as string }),
+                        ...(newest !== null && newest !== undefined && { sourceNewestMessageId: newest._id as string }),
+                        sourceSessionId: session._id,
+                        ...(session.taintedBy !== undefined && session.taintedBy.length > 0 && { taintedBy: session.taintedBy }),
+                    },
+                }),
+        };
+    });
+
+/**
+ * The second half of a fork: queues the new chat's session, once its history is in place. The computer and the (agent, folder) pair are
+ * checked again, as for any start, and a session that cannot be queued throws so the caller takes the new chat back.
+ */
+export const openHostFork = internalMutation
+    .input({
+        agentKey: v.string(),
+        claimedAt: v.number(),
+        clientId: v.string().max(MAX_LENGTH.id),
+        /** The last settled message the copy ended at and what it said when the copy began (`forkReplyStamp`): an edit in place since is a different reply. */
+        copiedEndId: v.optional(v.id("messages")),
+        copiedEndStamp: v.optional(v.string()),
+        deviceId: v.id("devices"),
+        folderId: v.string(),
+        forkOfThreadId: v.id("threads"),
+        forkSessionId: v.string(),
+        sourceContentRevision: v.number(),
+        sourceEditEpoch: v.number(),
+        sourceLeafId: v.optional(v.string()),
+        sourceNewestMessageId: v.optional(v.string()),
+        sourceSessionId: v.id("acpSessions"),
+        taintedBy: v.optional(v.array(vDeviceTaintSource)),
+        threadId: v.id("threads"),
+        userId: v.string(),
+    })
+    .output(v.null())
+    .mutation(async ({ args, ctx }) => {
+        const { userId } = args;
+        const thread = await ctx.db.threads.findFirst({ consistency: "primary", where: { _id: args.threadId, userId } });
+        const device = await ctx.db.devices.findFirst({ consistency: "primary", where: { _id: args.deviceId, userId } });
+        const offer = offerOf(device, args.agentKey, args.folderId);
+
+        // A chat being deleted had its session ended by the deletion: it is not given a new one.
+        if (!thread || thread.deleted === true || thread.deletingAt !== undefined || !isHostRunThread(thread) || !device?.encryptedSecret || !offer) {
+            throw new LunoraError("BAD_REQUEST", "That agent is not approved for that folder on this computer. Approve it in the desktop app first.");
+        }
+
+        // The new chat is visible while its history is copied, so it can be locked meanwhile: a locked chat starts no agent, as `sendToHost` refuses one.
+        if (isThreadLocked(thread)) {
+            throw new LunoraError("FORBIDDEN", "Unlock this chat to start an agent in it.");
+        }
+
+        // The history was copied since the fork began, and the source, the caller's membership and the project may have changed meanwhile:
+        // everything a start refuses on is read again here, before anything is queued (the caller takes the new chat back on a refusal).
+        // A source that was locked or trashed after the copy is no source any more, whether or not there was anything to copy.
+        const source = await ctx.db.threads.findFirst({ consistency: "primary", where: { _id: args.forkOfThreadId, userId } });
+
+        if (!source || source.deleted === true || source.deletingAt !== undefined) {
+            throw new LunoraError("NOT_FOUND", "Chat not found");
+        }
+
+        if (isThreadLocked(source)) {
+            throw new LunoraError("FORBIDDEN", "Unlock this chat to fork it.");
+        }
+
+        // The agent session this fork continues must still be the source chat's own: a switch of agent (or a new session) while the history was
+        // copied would leave the new chat holding messages the session it continues has never seen.
+        const current = await sessionOfThread(ctx, source._id);
+
+        // The same agent, on the same computer and folder, still able to fork: a switch back and forth, or a report that it no longer forks,
+        // leaves a session that is not the one the fork was made from.
+        if (
+            current?._id !== args.sourceSessionId ||
+            current.nativeSessionId !== args.forkSessionId ||
+            current.agentKey !== args.agentKey ||
+            current.deviceId !== args.deviceId ||
+            current.folderId !== args.folderId ||
+            !isAvailable(capabilityOf(current.capabilities, "sessions.fork"))
+        ) {
+            throw new LunoraError("CONFLICT", "This chat's agent changed while it was being forked. Fork it again.");
+        }
+
+        // The agent forks its session when the computer takes the start, later than the copy: a turn that began or was written since the fork
+        // began is in that session and not in the copied chat, so the fork is refused rather than made with a history that disagrees.
+        // A switch to another branch of the source during the copy leaves the agent's session on one branch and the copied chat on the other.
+        if ((source.activeLeafMessageId as string | undefined) !== args.sourceLeafId) {
+            throw new LunoraError("CONFLICT", "This chat switched branch while it was being forked. Fork it again.");
+        }
+
+        const newestNow = await getMaxMessage(ctx, source._id);
+
+        if ((await liveHostStream(ctx, source._id)) !== null || (newestNow?._id as string | undefined) !== args.sourceNewestMessageId) {
+            throw new LunoraError("CONFLICT", FORK_CHANGED_MESSAGE);
+        }
+
+        // A reply edited in place keeps its id, so the checks above cannot see it: the agent's session holds the reply as it was, and the copy
+        // may show the edited one (or the other way round). Any reply of the path moves the edit count (`editAssistantReply`); the digest of the
+        // last settled message backs it for a writer that edits a row without moving it (`updateMessage`).
+        if ((source.summaryEpoch ?? 0) !== args.sourceEditEpoch) {
+            throw new LunoraError("CONFLICT", FORK_CHANGED_MESSAGE);
+        }
+
+        // Any message rewritten in place since the fork began, the earlier ones of a copy made in several batches included.
+        if ((source.messageContentRevision ?? 0) !== args.sourceContentRevision) {
+            throw new LunoraError("CONFLICT", FORK_CHANGED_MESSAGE);
+        }
+
+        if (args.copiedEndId !== undefined && (await forkReplyStamp(ctx, source._id, args.copiedEndId)) !== args.copiedEndStamp) {
+            throw new LunoraError("CONFLICT", FORK_CHANGED_MESSAGE);
+        }
+
+        // The same transaction that queues the fork's session: a reservation taken since the fork began (`checkForkHold`) is seen here, and one
+        // taken after this commits finds the fork pending instead.
+        if (await hasForkReservation(ctx, source._id)) {
+            throw new LunoraError("CONFLICT", FORK_RESERVED_MESSAGE);
+        }
+
+        // Only the attempt that took the claim queues the session: one that ran past its claim's lapse, or whose key a retry took since, is not
+        // the fork of this click any more.
+        const heldClaim = await claimRow(ctx, "host-fork", forkClaimKey(userId, String(args.forkOfThreadId), args.clientId));
+
+        if (heldClaim?.claimedAt !== args.claimedAt) {
+            throw new LunoraError("CONFLICT", "This fork took too long and was given up. Fork it again.");
+        }
+
+        // The session row written below makes the chat a finished fork: the record that marks it as one to take back goes in the same transaction.
+        await releaseClaim(
+            ctx,
+            FORK_CHILD_SCOPE,
+            forkChildKey(forkClaimKey(userId, String(args.forkOfThreadId), args.clientId), args.claimedAt),
+            args.claimedAt,
+        );
+
+        // The new chat was filed under the source's project when the fork began: a source moved to another project meanwhile would otherwise be
+        // forked under the old project's writability and computer scope.
+        if ((source.projectId ?? "") !== (thread.projectId ?? "")) {
+            throw new LunoraError("CONFLICT", "This chat was moved to another project while it was being forked. Fork it again.");
+        }
+
+        // The owner may have left the team while the history was copied, or the source may have moved to another team: either way the new chat
+        // is not a team chat the owner can still file.
+        if ((source.teamId ?? "") !== (thread.teamId ?? "")) {
+            throw new LunoraError("CONFLICT", "This chat was moved to another team while it was being forked. Fork it again.");
+        }
+
+        if (source.teamId && !(await isTeamMember(ctx, source.teamId, userId))) {
+            throw new LunoraError("FORBIDDEN", "You are no longer a member of this chat's team.");
+        }
+
+        const refused = await hostOrganizationRefusal(ctx, thread.organizationId || thread.capOrganizationId, userId);
+
+        if (refused) {
+            throw new LunoraError("FORBIDDEN", refused);
+        }
+
+        const project = thread.projectId ? await writableProject(ctx, thread.projectId, userId, { primary: true }) : null;
+
+        if (thread.projectId && !project) {
+            throw new LunoraError("FORBIDDEN", "Project not found or access denied");
+        }
+
+        // The organization the new chat is filed under is the one a start would file it under now (`startHostSessionFor`: the project's, else the
+        // source's own or the one that caps it): a source moved to another space, or a project moved out of its organization, is another fork.
+        const filedUnder = project?.organizationId || source.organizationId || "";
+
+        if (filedUnder !== (thread.organizationId || "") || (filedUnder ? "" : source.capOrganizationId || "") !== (thread.capOrganizationId || "")) {
+            throw new LunoraError("CONFLICT", "This chat was moved to another space while it was being forked. Fork it again.");
+        }
+
+        if (!isDeviceInScope(device, project?._id)) {
+            throw new LunoraError("BAD_REQUEST", "That computer is not allowed in this project. Change which projects it may be used in, in its settings.", {
+                data: { code: HOST_START_OUT_OF_SCOPE },
+            });
+        }
+
+        const call = await openHostSession(
+            ctx,
+            {
+                device,
+                forkOfThreadId: args.forkOfThreadId,
+                forkSessionId: args.forkSessionId,
+                hostSessionId: await webSessionId(userId, args.clientId, { kind: "fork", threadId: String(args.forkOfThreadId) }),
+                offer,
+                ...(args.taintedBy !== undefined && { taintedBy: args.taintedBy }),
+                threadId: thread._id,
+                userId,
+            },
+            ctx.now,
+        );
+
+        if ("error" in call) {
+            throw new LunoraError("BAD_REQUEST", startFailureMessage(call.error));
+        }
+
+        return null;
+    });
+
+/**
+ * Whether the copy's last message (`endId`) is the newest message of the chat's active path, ignoring agent-switch dividers: anything after
+ * it (a reply still being written, an unanswered tool call) is in the agent's session and not in the copy. `branch` when the chat is no
+ * longer on the leaf the fork began on (`sourceLeafId`), so the copy and the open check read one branch. The walk stops at the copy's end.
+ */
+export const forkEndsPath = internalQuery
+    .input({ endId: v.id("messages"), sourceLeafId: v.optional(v.string()), threadId: v.id("threads") })
+    .output(v.union(v.literal("ok"), v.literal("branch"), v.literal("tail")))
+    .query(async ({ args, ctx }) => {
+        const thread = await ctx.db.get("threads", args.threadId);
+
+        // Before any descent: a chat that moved to another branch since the fork began is answered `branch` (the conflict that tells the person to
+        // fork again), never spent on a descent of the branch the fork is no longer of, which could end in a size error instead.
+        if (thread && (thread.activeLeafMessageId as string | undefined) !== args.sourceLeafId) {
+            return "branch" as const;
+        }
+
+        // `leafRowOf` loads the whole message tree when the stored leaf was deleted, which a fork of a long chat of large rows cannot afford: the
+        // bounded descent finds the same row and throws the typed too-long error past its step ceiling. A chat that never branched has no stored leaf.
+        // Every step of the descent runs in this one query, so they share a byte meter: `FORK_READ_BYTES` (16 MiB, the budget the fork-end walk
+        // keeps). The budget is checked between steps, so the descent reads at most that plus its last step (about six rows of up to 2 MB, 12 MB),
+        // about 28 MiB, under the 32 MiB a transaction may read. The tail walk below keeps charging the same meter, so the whole query stays
+        // within that one budget however large the rows after the copy's end are.
+        const meter: ByteMeter = { limit: FORK_READ_BYTES, used: 0 };
+        let leaf: Doc<"messages"> | null = null;
+
+        if (thread) {
+            leaf = thread.activeLeafMessageId
+                ? await resolveLeafRowBounded(ctx, thread._id, thread.activeLeafMessageId, undefined, meter)
+                : await getMaxMessage(ctx, thread._id);
+
+            // The walk below charges the leaf as its first row, and the descent already charged it: counted once (as `pathStartOf` does).
+            if (leaf && thread.activeLeafMessageId) {
+                meter.used -= approxRowBytes(leaf);
+            }
+        }
+
+        if (!thread || !leaf) {
+            return "tail" as const;
+        }
+
+        if (leaf._id === args.endId) {
+            return "ok" as const;
+        }
+
+        // Metered: a tail of large rows (failed replies, say) ends the walk at the budget instead of being read whole.
+        const { next, rows } = await walkPath(ctx, args.threadId, leaf, { limit: FORK_TAIL_ROWS, meter, stopAtId: args.endId });
+
+        // The budget ran out before the copy's end was reached: where the tail stops is not known within it, which is a chat too long to
+        // fork, whatever the rows read so far hold.
+        if (next !== null && next._id !== args.endId && rows.length < FORK_TAIL_ROWS && meter.used >= meter.limit) {
+            throw pathTooLongError();
+        }
+
+        if (rows.some((row) => row.message !== undefined && !agentSwitchOf(row))) {
+            return "tail" as const;
+        }
+
+        return next?._id === args.endId ? ("ok" as const) : ("tail" as const);
+    });
+
+/**
+ * Whether {@link openHostFork} committed for this new chat. Its session row and the `acp_start` it queued are written in one transaction, so
+ * the session row, read from the primary, is the proof of both: a found row never answers "not committed". For the caller that did not get
+ * the open's answer and must decide whether the chat is a finished fork or one to take back.
+ */
+export const hostForkOpened = internalQuery
+    .input({ threadId: v.id("threads"), userId: v.string() })
+    .output(v.boolean())
+    .query(async ({ args, ctx }) => {
+        const session = await ctx.db.acpSessions.findFirst({ consistency: "primary", where: { threadId: args.threadId, userId: args.userId } });
+
+        return session !== null;
+    });
+
+/** What the last settled message says now (`forkReplyStamp`), read before the copy so the open can tell an edit made meanwhile. */
+export const forkReplyStampOf = internalQuery
+    .input({ messageId: v.id("messages"), threadId: v.id("threads") })
+    .output(v.union(v.null(), v.string()))
+    .query(async ({ args, ctx }) => await forkReplyStamp(ctx, args.threadId, args.messageId));
+
+/** Gives back the claim of a fork whose new chat was taken back, so the same click can fork again (a claim otherwise holds its key for a day). */
+export const releaseHostForkClaim = internalMutation
+    .input({ claimedAt: v.number(), clientId: v.string().max(MAX_LENGTH.id), forkOfThreadId: v.id("threads"), userId: v.string() })
+    .output(v.null())
+    .mutation(async ({ args, ctx }) => {
+        // Only the claim this attempt took: a late failure must not clear the claim of a retry that took the key after this one lapsed.
+        const key = forkClaimKey(args.userId, args.forkOfThreadId, args.clientId);
+
+        await releaseClaim(ctx, "host-fork", key, args.claimedAt);
+        // The chat of this attempt was taken back by the caller: nothing is left for the cleanup to find.
+        await releaseClaim(ctx, FORK_CHILD_SCOPE, forkChildKey(key, args.claimedAt), args.claimedAt);
+
+        return null;
+    });
+
+/** Records a retry or one sweep pass looks at; the rest wait for the next. */
+const FORK_CHILD_BATCH = 20;
+
+/** The fork attempts of this chat on record whose chat may need taking back: their keys, for {@link reapAbandonedHostFork} to judge. */
+export const listForkChildren = internalQuery
+    .input({ threadId: v.id("threads"), userId: v.string() })
+    .output(v.array(v.object({ claimedAt: v.number(), key: v.string() })))
+    .query(async ({ args, ctx }) => {
+        const prefix = `${args.userId}:${String(args.threadId)}:`;
+        const records = await ctx.db
+            .query("idempotencyClaims")
+            .withIndex("by_scope_key", (q) => q.eq("scope", FORK_CHILD_SCOPE).gte("key", prefix).lt("key", prefixEnd(prefix)))
+            .take(FORK_CHILD_BATCH);
+
+        return records.map((row) => {
+            return { claimedAt: row.claimedAt, key: row.key };
+        });
+    });
+
+/**
+ * Judges the record of one fork attempt: the chat to take back, or `null` when there is none to take back. A chat is taken back only when
+ * the attempt's claim has lapsed (a live one is an action still at work, or a retry's), the chat still exists and has no session of its
+ * own, read from the primary: `openHostFork` writes the session in the transaction that gives the click its fork, and it refuses once the
+ * claim lapsed, so a chat with no session after the lapse never gets one. A chat that has one is a finished fork whose answer was lost, and is
+ * kept; a record of a chat that is gone (its branch link apart) or deleted is dropped.
+ */
+export const judgeForkChild = internalMutation
+    .input({ claimedAt: v.number(), key: v.string().max(MAX_LENGTH.cursor) })
+    .output(v.union(v.null(), v.id("threads")))
+    .mutation(async ({ args, ctx }) => await judgeForkChildRecord(ctx, args.key, args.claimedAt));
+
+const judgeForkChildRecord = async (ctx: MutationCtx, key: string, claimedAt: number): Promise<Id<"threads"> | null> => {
+    const record = await claimRow(ctx, FORK_CHILD_SCOPE, key);
+
+    // A record that is gone or was replaced by a later attempt (`claimedAt`) is not this one's to judge.
+    if (record?.claimedAt !== claimedAt || record.result === undefined || record.userId === undefined) {
+        return null;
+    }
+
+    // The attempt's own claim is still held: its action may be copying. A claim a retry took since is another attempt's, and this one is dead.
+    const attemptClaim = await claimRow(ctx, "host-fork", claimKeyOf(key, claimedAt));
+
+    if (attemptClaim?.claimedAt === claimedAt) {
+        return null;
+    }
+
+    const childId = ctx.db.normalizeId("threads", record.result);
+    const child = childId === null ? null : await ctx.db.threads.findFirst({ consistency: "primary", where: { _id: childId, userId: record.userId } });
+
+    // A chat that is gone may have left its branch link (a cleanup that removed the chat but not the link): the link is still taken back.
+    if (childId !== null && child === null && (await ctx.db.threadRelationships.findFirst({ where: { threadId: childId } })) !== null) {
+        return childId;
+    }
+
+    // A chat whose delete began (`deletingAt`, stamped by its first page) and whose rest never ran is what a discard that only scheduled its
+    // later pages leaves when they fail: it is taken back again (the pages start over and are safe to repeat), not dropped as gone. A trashed
+    // one (`deleted`) is the person's own and is dropped.
+    if (!child || child.deleted === true || !isHostRunThread(child)) {
+        await releaseClaim(ctx, FORK_CHILD_SCOPE, key, claimedAt);
+
+        return null;
+    }
+
+    // A session of the chat's own: the fork was finished, its answer is what was lost. The chat stays.
+    if ((await ctx.db.acpSessions.findFirst({ consistency: "primary", where: { threadId: child._id, userId: record.userId } })) !== null) {
+        await releaseClaim(ctx, FORK_CHILD_SCOPE, key, claimedAt);
+
+        return null;
+    }
+
+    return child._id;
+};
+
+/**
+ * Whether the chat a fork attempt's record names is verifiably gone: no thread row (read from the primary, whoever its state) and no branch
+ * link left. `discardNewThread` can return after it only scheduled further deletion pages, so the record may be forgotten only on this
+ * answer. A record that is not this attempt's any more, or names no chat, has nothing left to keep: `true`.
+ */
+export const isForkChildGone = internalQuery
+    .input({ claimedAt: v.number(), key: v.string().max(MAX_LENGTH.cursor) })
+    .output(v.boolean())
+    .query(async ({ args, ctx }) => {
+        const record = await claimRow(ctx, FORK_CHILD_SCOPE, args.key);
+
+        if (record?.claimedAt !== args.claimedAt || record.result === undefined) {
+            return true;
+        }
+
+        const childId = ctx.db.normalizeId("threads", record.result);
+
+        if (childId === null || record.userId === undefined) {
+            return true;
+        }
+
+        return (
+            (await ctx.db.threads.findFirst({ consistency: "primary", where: { _id: childId, userId: record.userId } })) === null &&
+            (await ctx.db.threadRelationships.findFirst({ where: { threadId: childId } })) === null
+        );
+    });
+
+/** Drops the record of a fork attempt whose chat was taken back, only while it still is that attempt's. */
+export const forgetForkChild = internalMutation
+    .input({ claimedAt: v.number(), key: v.string().max(MAX_LENGTH.cursor) })
+    .output(v.null())
+    .mutation(async ({ args, ctx }) => {
+        await releaseClaim(ctx, FORK_CHILD_SCOPE, args.key, args.claimedAt);
+
+        return null;
+    });
+
+/**
+ * Takes back the new chat of one fork attempt whose action stopped between the two halves (after `beginHostFork` committed the chat and its
+ * branch link, before `openHostFork` queued its session): ends nothing it did not make, since the chat has no session, and deletes the chat
+ * with its link as a failed copy does (`discardNewThread`). Returns whether a chat was taken back; a failed cleanup keeps the record, so
+ * the sweep tries again. `discardNewThread` may return after only scheduling further deletion pages (and those can fail), so the record
+ * is forgotten only once the chat is verifiably gone ({@link isForkChildGone}); until then it stays and the next sweep or fork of the
+ * chat judges it again. Returns `false` while the chat is still there.
+ */
+export const reapAbandonedHostFork = async (ctx: Pick<ActionCtx, "runMutation" | "runQuery">, record: { claimedAt: number; key: string }): Promise<boolean> => {
+    const childId = await ctx.runMutation(internal.acp.remote.judgeForkChild, record);
+
+    if (childId === null) {
+        return false;
+    }
+
+    await discardNewThread(ctx, childId);
+
+    if (!(await ctx.runQuery(internal.acp.remote.isForkChildGone, record))) {
+        return false;
+    }
+
+    await ctx.runMutation(internal.acp.remote.forgetForkChild, record);
+
+    return true;
+};
+
+/** {@link reapAbandonedHostFork} as a job, for the sweep. */
+export const reapAbandonedHostForkJob = internalAction
+    .input({ claimedAt: v.number(), key: v.string().max(MAX_LENGTH.cursor) })
+    .output(v.boolean())
+    .action(async ({ args, ctx }) => await reapAbandonedHostFork(ctx, args));
+
+/**
+ * The claim scope of where {@link sweepAbandonedHostForks} reads on from: one row (key `cursor`), its `result` the key of the last record
+ * a pass looked at. Dropped once a pass reaches the end of the records, so the next one starts again from the first; tagged with that
+ * record's user, so the account's erasure takes it.
+ */
+const FORK_SWEEP_SCOPE = "host-fork-sweep";
+
+const FORK_SWEEP_KEY = "cursor";
+
+/** A cursor not moved for this long is ignored (the purge then takes it), and the walk starts from the first record: harmless, only a restart. */
+const FORK_SWEEP_CURSOR_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * Housekeeping sweep (`shardSweeps()`): schedules the cleanup of the new chat of each fork attempt whose claim lapsed with no session (see
+ * {@link judgeForkChild}), for a person who never forks that chat again. The jobs judge the record again; this only finds the records.
+ * A pass looks at {@link FORK_CHILD_BATCH} records, on from the key the last one stopped at ({@link FORK_SWEEP_SCOPE}), and a record whose
+ * attempt still holds its claim is passed over, not waited on, so live attempts never hide the lapsed ones behind them. The pass that
+ * reaches the last record drops the cursor, so the next starts from the first and a record that lapses later is still reached.
+ */
+export const sweepAbandonedHostForks = internalMutation
+    .input({})
+    .output(v.number())
+    .mutation(async ({ ctx }) => {
+        const { now } = ctx;
+        const cursor = await ctx.db
+            .query("idempotencyClaims")
+            .withIndex("by_scope_key", (q) => q.eq("scope", FORK_SWEEP_SCOPE).eq("key", FORK_SWEEP_KEY))
+            .first();
+        const after = cursor !== null && cursor.expiresAt > now ? cursor.result : undefined;
+        // One more than a pass looks at: whether it exists says that records are left past this pass's.
+        const found = await ctx.db
+            .query("idempotencyClaims")
+            .withIndex("by_scope_key", (q) => (after === undefined ? q.eq("scope", FORK_CHILD_SCOPE) : q.eq("scope", FORK_CHILD_SCOPE).gt("key", after)))
+            .take(FORK_CHILD_BATCH + 1);
+        const records = found.slice(0, FORK_CHILD_BATCH);
+        let scheduled = 0;
+
+        for (const record of records) {
+            // A record whose attempt still holds its claim is at work; the job would find the same, so it is not scheduled.
+            const attemptClaim = record.userId === undefined ? null : await claimRow(ctx, "host-fork", claimKeyOf(record.key, record.claimedAt));
+
+            if (record.userId === undefined || attemptClaim?.claimedAt === record.claimedAt) {
+                continue;
+            }
+
+            await runAfterOnShard(
+                ctx.scheduler,
+                0,
+                internal.acp.remote.reapAbandonedHostForkJob,
+                { claimedAt: record.claimedAt, key: record.key },
+                record.userId,
+            );
+            scheduled += 1;
+        }
+
+        const last = records.at(-1);
+        const tag = records.findLast((record) => record.userId !== undefined)?.userId ?? cursor?.userId;
+
+        if (found.length <= FORK_CHILD_BATCH || last === undefined || tag === undefined) {
+            // The end of the records (or no user to tag a cursor with): the next pass starts from the first.
+            if (cursor !== null) {
+                await ctx.db.delete("idempotencyClaims", cursor._id);
+            }
+
+            return scheduled;
+        }
+
+        const fields = { claimedAt: now, expiresAt: now + FORK_SWEEP_CURSOR_TTL_MS, result: last.key, userId: tag };
+
+        // Patched in place, an expired one included, so the key never holds two rows.
+        await (cursor === null
+            ? ctx.db.insert("idempotencyClaims", { ...fields, key: FORK_SWEEP_KEY, scope: FORK_SWEEP_SCOPE })
+            : ctx.db.patch("idempotencyClaims", cursor._id, fields));
+
+        return scheduled;
+    });
+
+/**
+ * The fork's whole run, given the functions it calls (so a test can drive it without a deployment): the start in one transaction
+ * (`beginHostFork`), then the source chat's settled history copied into the new chat as a side chat's is (`cloneThread`, up to the source's
+ * last SETTLED message, so a reply still in flight is not copied, and refused for a trashed source). A copy that fails takes the new chat back,
+ * as a side chat does, so no empty chat is left for a person who never asked for one.
+ */
+export const forkHostThreadRun = async (
+    ctx: Pick<ActionCtx, "log" | "runAction" | "runMutation" | "runQuery">,
+    args: { clientId: string; threadId: Id<"threads">; userId: string },
+): Promise<{ started: boolean; threadId?: string }> => {
+    // An earlier attempt on this chat whose action stopped between its halves left a new chat with no session and no owner: it is taken
+    // back before another attempt begins. Best effort, so a cleanup that fails never blocks the fork; the record stays for the sweep.
+    try {
+        const records = await ctx.runQuery(internal.acp.remote.listForkChildren, { threadId: args.threadId, userId: args.userId });
+
+        for (const record of records) {
+            await reapAbandonedHostFork(ctx, record);
+        }
+    } catch {
+        ctx.log.event("acp.fork_host_thread_cleanup_failed", { sourceThreadId: args.threadId });
+    }
+
+    const begun = await ctx.runMutation(internal.acp.remote.beginHostFork, args);
+
+    // A retry of a fork that went through: its history was copied and its session queued by the first try. An answer that is neither a
+    // finished fork nor a new one names no chat to open, and is never handed back as a success.
+    if (begun.threadId === undefined) {
+        throw new LunoraError("CONFLICT", "This fork is still being made. Try again in a moment.");
+    }
+
+    if (!begun.started || begun.open === undefined) {
+        // Logged on every way a fork succeeds, a replay included.
+        ctx.log.event("acp.fork_host_thread", { started: begun.started });
+
+        return { started: begun.started, threadId: begun.threadId };
+    }
+
+    const newThreadId = begun.threadId as Id<"threads">;
+    // Set once the open is under way: an error from it may come after it committed (a lost answer), which no earlier step can.
+    let opening = false;
+
+    try {
+        const settledId = await settledMessageIdByPaging(ctx, { threadId: args.threadId });
+        const forkEnd = settledId === null ? null : await forkEndByPaging(ctx, { messageId: settledId, threadId: args.threadId });
+
+        // No settled message to copy up to is an empty chat to fork only when it has no message at all: a chat with messages and no settled one
+        // is still replying, or is longer than the scan for its last settled message reaches. Forking it would open a chat with none of its
+        // history, so it is refused (nothing is queued, and the new chat is taken back).
+        if (forkEnd === null && begun.sourceHasMessages === true) {
+            throw new LunoraError("BAD_REQUEST", "This chat cannot be forked yet: wait for its reply to finish, or it is too long to fork.");
+        }
+
+        // The copy ends where the agent's session does: a message after it (a reply being written, a tool call with no result) is in the
+        // session and not in the copied chat, so the fork waits for it.
+        if (forkEnd !== null) {
+            const ends = await ctx.runQuery(internal.acp.remote.forkEndsPath, {
+                endId: forkEnd.endId,
+                sourceLeafId: begun.open.sourceLeafId,
+                threadId: args.threadId,
+            });
+
+            if (ends === "branch") {
+                throw new LunoraError("CONFLICT", "This chat switched branch while it was being forked. Fork it again.");
+            }
+
+            if (ends === "tail") {
+                // No reply was streaming when the fork began: what follows the copy's end is a reply that stopped without finishing, or one that began
+                // since. Waiting does not end the first, so the person is told to send another message.
+                throw new LunoraError(
+                    "BAD_REQUEST",
+                    "This chat cannot be forked yet: its last reply did not finish, or is still being written. Send another message once it is done, then fork.",
+                );
+            }
+        }
+
+        // Before the copy: an edit of this reply from here to the open is what the open refuses (`openHostFork`).
+        const copiedEndStamp =
+            forkEnd === null ? null : await ctx.runQuery(internal.acp.remote.forkReplyStampOf, { messageId: forkEnd.endId, threadId: args.threadId });
+
+        if (forkEnd !== null) {
+            await ctx.runAction(internal.agent.messages.cloneThread, {
+                // One copy batch reads each source row and writes a copy of it in one mutation, against the 32 MiB read and write limits
+                // of a transaction. A row holds at most 2 MB (a Durable Object's SQLite row, `MAX_LENGTH.document`), so the default 100 rows
+                // could read 200 MB; 10 rows keep even a worst case of full rows at 20 MB. Ordinary rows are a few KB, so it only costs rounds. The files a batch links are bounded separately (`FORK_COPY_MAX_FILE_REFS`): `cloneThread` cuts a batch between messages.
+                batchSize: 10,
+                copyUserIdForVectorSearch: true,
+                refuseTrashedSource: true,
+                sourceThreadId: args.threadId,
+                statuses: ["success"],
+                targetThreadId: newThreadId,
+                upToAndIncludingMessageId: forkEnd.endId,
+            });
+        }
+
+        // The copy carries a context reset (`/clear`) and a handed-over conversation: the new chat is cut at the one and stays marked as the other.
+        if (begun.hasContextReset === true) {
+            await ctx.runMutation(internal.chat.context_reset.markForkedContextReset, { threadId: newThreadId });
+        }
+
+        if (begun.hasHandoff === true) {
+            await ctx.runMutation(internal.chat.context_reset.markForkedHandoff, { threadId: newThreadId });
+        }
+
+        // Last: the agent's session is queued only once the chat holds its history, so a turn that starts at once cannot meet the copy
+        // half done (and a copy that failed above queued nothing).
+        opening = true;
+        await ctx.runMutation(internal.acp.remote.openHostFork, {
+            ...begun.open,
+            clientId: args.clientId,
+            ...(forkEnd !== null && copiedEndStamp !== null && { copiedEndId: forkEnd.endId, copiedEndStamp }),
+            forkOfThreadId: args.threadId,
+            threadId: newThreadId,
+            userId: args.userId,
+        });
+    } catch (error) {
+        // An error from the open does not say it did not commit: the answer may have been lost after it did. Stored state decides: a committed
+        // open is a finished fork, which a retry of this click is handed, so its chat is kept and the click is not given back. When that
+        // cannot be read either, nothing is taken back (the chat is not deleted on a guess) and the click's claim lapses on its own.
+        if (opening) {
+            const opened = await ctx.runQuery(internal.acp.remote.hostForkOpened, { threadId: newThreadId, userId: args.userId }).catch(() => undefined);
+
+            if (opened !== false) {
+                if (opened === true) {
+                    ctx.log.event("acp.fork_host_thread", { started: true });
+
+                    return { started: true, threadId: begun.threadId };
+                }
+
+                throw error;
+            }
+        }
+
+        // A failed discard never replaces the error that caused it. But it can leave part of the copy (messages, file references, the
+        // chat, its branch link) behind, committed by separate mutations, so the click's claim is NOT given back then: it stays held for its
+        // lease (`FORK_CLAIM_TTL_MS`), so no second fork starts for this click meanwhile (a retry is told the fork is still being made), and
+        // the leftover chat has no session row, so a retry after the lease is never handed it as a fork (`beginHostFork`). Logged, metadata only.
+        const discarded = await discardNewThread(ctx, newThreadId)
+            .then(() => true)
+            .catch(() => false);
+
+        // `discardNewThread` can return after only scheduling its remaining deletion pages, and those can fail: the claim, and the record with
+        // it, are given back only once the chat is verifiably gone. A cleanup that cannot be verified counts as incomplete.
+        const gone =
+            discarded &&
+            (await ctx
+                .runQuery(internal.acp.remote.isForkChildGone, {
+                    claimedAt: begun.open.claimedAt,
+                    key: forkChildKey(forkClaimKey(args.userId, args.threadId, args.clientId), begun.open.claimedAt),
+                })
+                .catch(() => false));
+
+        if (!gone) {
+            // The record of the attempt stays, so a later fork of this chat or the sweep retries the cleanup; this is the pointer to the chat.
+            ctx.log.event("acp.fork_host_thread_cleanup_failed", { leftoverThreadId: newThreadId, sourceThreadId: args.threadId });
+
+            throw error;
+        }
+
+        await ctx
+            .runMutation(internal.acp.remote.releaseHostForkClaim, {
+                claimedAt: begun.open.claimedAt,
+                clientId: args.clientId,
+                forkOfThreadId: args.threadId,
+                userId: args.userId,
+            })
+            .catch(() => undefined);
+
+        throw error;
+    }
+
+    ctx.log.event("acp.fork_host_thread", { started: true });
+
+    return { started: true, threadId: begun.threadId };
+};
+
+/**
+ * Forks a coding agent's chat: a new chat on the same computer, folder and agent whose session continues the agent's own session of
+ * this one (`forkSessionId`, read here from the caller's own session row, never from the client). The source chat is left as it is
+ * and the two share the folder. Owner only, and only an agent that said it forks sessions: one that did not would open an empty
+ * session that only looks like a fork. A double tap forks once (`clientId`, as a start's).
+ */
+export const forkHostThread = authAction
+    .use(rateLimit("hosts/start"))
+    .input({ clientId: v.string().max(MAX_LENGTH.id), threadId: v.id("threads") })
+    .output(v.object({ started: v.boolean(), threadId: v.optional(v.string()) }))
+    .action(async ({ args, ctx }) => await forkHostThreadRun(ctx, { ...args, userId: ctx.user.userId }));
 
 /**
  * The computer and agent a new thread in `projectId` starts on by default for the caller: the runner its last host

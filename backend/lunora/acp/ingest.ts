@@ -46,8 +46,9 @@ import { isHostRunThread } from "./lib/host-thread";
 import { applyImportTurns, isImportEvent, openImport } from "./lib/import";
 import { rememberOpenedRunner } from "./lib/project-runner";
 import { reapExpiredHostStreams } from "./lib/reap";
+import { dropBranchLinks, settleForkFallback } from "./lib/fork-fallback";
 import { markReattachFailed, nativeIdFits, reattachFailureOf } from "./lib/reattach";
-import { sessionOfThread, touchSession } from "./lib/sessions";
+import { endSessionRow, sessionOfThread, touchSession } from "./lib/sessions";
 import { recordFirstSignedUse } from "../devices/lib/state";
 import { verifyDeviceRequest } from "./lib/verify-device";
 import type { vAgentUsage } from "./validators";
@@ -99,6 +100,33 @@ const openSession = async (ctx: MutationCtx, device: Doc<"devices">, hostSession
     const existing = await ctx.db.acpSessions.findFirst({ where: { deviceId: device._id, hostSessionId } });
 
     if (existing) {
+        // A session started as a fork that the agent did not fork (`fork_unsupported`, `fork_failed`) opened fresh: it holds none of the
+        // source chat's conversation, so the chat is not a branch of it, and the link made when the fork was queued is taken back. Whatever
+        // the session's state now (the chat may have been deleted, which ends it, and restored since). Once: the row records that it was
+        // handled, so a report sent again after a prompt adds no second divider and attaches no second summary.
+        // Only for the thread's current session: a delete and restore can leave an earlier session's report pending while a switch has
+        // opened the next one, and its divider and summary would then land in the thread of an agent that never lacked the history.
+        // A session still waiting on its fork result that opens with no verdict at all was opened by a computer that does not fork (an older
+        // desktop sends none, and one that forks always does): its agent is as fresh as after a failed fork, so it is handled the same way.
+        const notForked = open.fork === undefined ? existing.awaitingForkResult === true : open.fork.forked === false;
+        const currentSession = notForked && existing.forkFallbackAt === undefined ? await sessionOfThread(ctx, existing.threadId) : null;
+        const handleFallback = currentSession?._id === existing._id;
+
+        // The agent has answered, whichever way (an older desktop sends no fork report), and a fallback is handled in this same transaction:
+        // turns are taken again, and a report sent twice finds the mark.
+        if (handleFallback) {
+            await settleForkFallback(ctx, existing, now);
+        } else if (existing.awaitingForkResult === true) {
+            await patchRow(ctx.db, "acpSessions", existing, { awaitingForkResult: undefined, forkSourceThreadId: undefined });
+
+            // A fork that did not fork, reported after a newer session became the chat's current one (a message reopened it, or an agent
+            // switch): the chat is not a branch of the source whichever session is current, so the link goes as it does for the current one.
+            // Not the fallback's divider and handoff: those belong to the session the chat now runs on.
+            if (notForked) {
+                await dropBranchLinks(ctx, existing.threadId);
+            }
+        }
+
         // A thread deleted in the app ends its session: the desktop learns it is over instead of posting into it.
         const thread = await ctx.db.get("threads", existing.threadId as Id<"threads">);
 
@@ -293,7 +321,13 @@ const closeSession = async (ctx: MutationCtx, device: Doc<"devices">, hostSessio
     }
 
     // Ended first: a worker run that finishes with its turn starts the next queued message, and must find the session gone.
-    await ctx.db.patch("acpSessions", session._id, { status: "ended", updatedAt: now });
+    await endSessionRow(ctx, session, now);
+
+    // A fork closed before its agent opened never held the source's conversation: the chat is not a branch of it, as a fork that did not fork.
+    if (session.awaitingForkResult === true) {
+        await dropBranchLinks(ctx, session.threadId);
+    }
+
     await endLiveHostTurns(ctx, session.threadId, { reason: "interrupted" }, now);
 
     return { ended: true, next: 0, outcome: "applied", threadId: session.threadId as string };

@@ -73,7 +73,7 @@ const streaming = await import("../chat/streaming/index");
 const library = await import("../chat/streaming/persistent/library");
 const steering = await import("../chat/steering");
 const { signDevicePayload } = await import("../devices/lib/signing");
-const { floodAllowed, hostIngestHttpAction, readCappedBody, resetFloodGuard, resetOwnerCache } = await import("./http");
+const { floodAllowed, hostForkHoldHttpAction, hostIngestHttpAction, readCappedBody, resetFloodGuard, resetOwnerCache } = await import("./http");
 const { applyHostEvents, reapHostStreams } = await import("./ingest");
 const { createHostStream } = await import("../chat/streaming/persistent/host");
 const { deleteSessionsOfThread, getHostSession, getThreadCapabilities, listHostSessions } = await import("./functions");
@@ -81,13 +81,15 @@ const { collectAcpSessionsForExport } = await import("./gdpr");
 const agentThreads = await import("../agent/threads");
 const composite = await import("../chat/composite");
 const { measureDb } = await import("../../test/db-cost");
-const { HOST_STREAM_IDLE_MS, HOST_TURN_MAX_MS, INGEST_FLOOD_LIMIT_PER_MINUTE, MAX_IMPORT_TURNS } = await import("./lib/constants");
+const { FORK_RESERVATION_TTL_MS, HOST_STREAM_IDLE_MS, HOST_TURN_MAX_MS, INGEST_FLOOD_LIMIT_PER_MINUTE, MAX_IMPORT_TURNS } = await import("./lib/constants");
+const { hasForkReservation } = await import("./lib/fork-reservation");
 const { streamLogger } = await import("../lib/logger");
 const { MAX_OPEN_ACP_CALLS_PER_DEVICE, MAX_OPEN_ACP_CANCELS_PER_DEVICE } = await import("../devices/lib/constants");
 
 registerModule(registry, "lib_shard_routes", await import("../lib/shard-routes"));
 registerModule(registry, "lib_shard_housekeeping", await import("../lib/shard-housekeeping"));
 registerModule(registry, "acp_ingest", await import("./ingest"));
+registerModule(registry, "acp_fork_hold", await import("./fork-hold"));
 registerModule(registry, "acp_upload", await import("./upload"));
 registerModule(registry, "lib_action_cache", await import("../lib/action-cache"));
 registerModule(registry, "agent_sharing", await import("../agent/sharing"));
@@ -189,6 +191,15 @@ const ingest = async (device: Paired, body: Body, overrides: { secret?: string }
 };
 
 const SESSION_OPEN = { agentKey: "claude", agentLabel: "Claude Code", folderId: "f1", folderLabel: "neore", kind: "session_open" };
+
+/** The computer offers the pair its sessions run on, as a paired one does after its local approval: a fork can be resumed only while it does. */
+const offerSessionPair = async (device: Paired) => {
+    await harness.run(async (ctx: any) => {
+        await ctx.db.patch("devices", device.deviceId, {
+            acpOffers: [{ agentKey: "claude", agentLabel: "Claude Code", folderId: "f1", folderLabel: "neore" }],
+        });
+    });
+};
 
 const openSession = async (device: Paired) => {
     const result = await ingest(device, { events: [SESSION_OPEN] });
@@ -1874,6 +1885,50 @@ describe("a session the desktop closed", () => {
     });
 });
 
+describe("whether the web may resume a fork", () => {
+    const setSession = async (threadId: string, patch: Record<string, unknown>) => {
+        await harness.run(async (ctx: any) => {
+            const session = await ctx.db.acpSessions.findFirst({ where: { threadId } });
+
+            await ctx.db.patch("acpSessions", session._id, patch);
+        });
+    };
+
+    const read = async (threadId: string) => (await as(ownerId).query(getHostSession as never, { threadId } as never)) as Record<string, unknown>;
+
+    it("reports it for an ended fork that still awaits its agent's report", async () => {
+        const device = await pair(ownerId);
+
+        await offerSessionPair(device);
+        const threadId = await openSession(device);
+
+        await setSession(threadId, { awaitingForkResult: true, status: "ended" });
+
+        await expect(read(threadId)).resolves.toMatchObject({ canResumeFork: true, status: "ended" });
+    });
+
+    it("does not report it for an ended session that is not a fork", async () => {
+        const device = await pair(ownerId);
+        const threadId = await openSession(device);
+
+        await setSession(threadId, { status: "ended" });
+
+        const view = await read(threadId);
+
+        expect(view).toMatchObject({ status: "ended" });
+        expect(view).not.toHaveProperty("canResumeFork");
+    });
+
+    it("does not report it for a fork still starting, which is not ended", async () => {
+        const device = await pair(ownerId);
+        const threadId = await openSession(device);
+
+        await setSession(threadId, { awaitingForkResult: true, status: "starting" });
+
+        expect(await read(threadId)).not.toHaveProperty("canResumeFork");
+    });
+});
+
 describe("deleting a host thread", () => {
     const hardDelete = async (threadId: string) =>
         await harness.run(async (ctx: any) => await ctx.runMutation(agentThreads.deleteAllForThreadIdAsync, { threadId }));
@@ -2886,5 +2941,264 @@ describe("what the agent reports about its options", () => {
 
             expect(refused.status).toBe(400);
         }
+    });
+});
+
+describe("the fork hold question", () => {
+    const forkHoldRequest = (body: unknown): Request =>
+        new Request("https://example.test/hosts/fork-hold", { body: typeof body === "string" ? body : JSON.stringify(body), method: "POST" });
+
+    const HOLD_CHECK = { check: "fork_hold" };
+
+    /** What a computer sends before it hands its agent a prompt typed in its own window: signed like a turn post, naming its own session. */
+    const holdQuestion = async (device: Paired, sessionId = "host-s1", fields: Record<string, unknown> | undefined = HOLD_CHECK, secret = device.secret) => {
+        const payload = JSON.stringify({ deviceId: device.deviceId, issuedAt: Date.now(), kind: "turn", sessionId, v: 1, ...fields });
+        const response = await hostForkHoldHttpAction(httpContext(), forkHoldRequest({ payload, signature: await signDevicePayload(secret, "turn", payload) }));
+
+        return { json: (await response.json()) as Record<string, unknown>, status: response.status };
+    };
+
+    /** A fork of `sourceThreadId`, queued but not yet decided: its chat and its `starting` session carry the marks `forkChat` leaves. */
+    const queueFork = async (device: Paired, sourceThreadId: string, hostSessionId: string): Promise<string> =>
+        (await harness.run(async (ctx: any) => {
+            const child = await ctx.db.insert("threads", { runner: "host", status: "active", title: "fork", userId: device.userId } as never);
+
+            await ctx.db.insert("acpSessions", {
+                agentKey: "claude",
+                agentLabel: "Claude Code",
+                awaitingForkResult: true,
+                createdAt: Date.now(),
+                deviceId: device.deviceId,
+                folderId: "f1",
+                folderLabel: "neore",
+                forkSourceThreadId: sourceThreadId,
+                hostSessionId,
+                status: "starting",
+                threadId: child,
+                updatedAt: Date.now(),
+                userId: device.userId,
+            } as never);
+
+            return child;
+        })) as string;
+
+    it("lets the web resume a fork whose start failed, but not one whose agent opened", async () => {
+        const device = await pair(ownerId);
+
+        await offerSessionPair(device);
+
+        const source = await openSession(device);
+        const failed = await queueFork(device, source, "fork-s1");
+        const opened = await queueFork(device, source, "fork-s2");
+        const view = async (threadId: string) => (await as(ownerId).query(getHostSession as never, { threadId } as never)) as Record<string, unknown>;
+        const end = async (threadId: string) =>
+            await harness.run(async (ctx: any) => {
+                const session = await ctx.db.acpSessions.findFirst({ where: { threadId } });
+
+                await ctx.db.patch("acpSessions", session._id, { status: "ended" });
+            });
+
+        // The second fork's agent reports that it forked: the real `session_open`, which takes the wait mark off.
+        const reported = await ingest(device, { events: [{ ...SESSION_OPEN, fork: { forked: true } }], sessionId: "fork-s2" });
+
+        expect(reported.status).toBe(200);
+        await end(failed);
+        await end(opened);
+
+        expect(await view(failed)).toMatchObject({ canResumeFork: true, status: "ended" });
+        expect(await view(opened)).toMatchObject({ status: "ended" });
+        expect(await view(opened)).not.toHaveProperty("canResumeFork");
+    });
+
+    it("says a chat is held while a fork of it waits for its agent, and not once the fork's agent has reported", async () => {
+        const device = await pair(ownerId);
+        const source = await openSession(device);
+
+        expect(await holdQuestion(device)).toMatchObject({ json: { pending: false }, status: 200 });
+
+        await queueFork(device, source, "fork-s1");
+
+        expect(await holdQuestion(device)).toMatchObject({ json: { pending: true }, status: 200 });
+
+        // The fork's own agent reports that it forked: the real `session_open`, not an edit of the row.
+        const opened = await ingest(device, { events: [{ ...SESSION_OPEN, fork: { forked: true } }], sessionId: "fork-s1" });
+
+        expect(opened.status).toBe(200);
+        expect(await holdQuestion(device)).toMatchObject({ json: { pending: false }, status: 200 });
+    });
+
+    it("answers only for the asking computer's own chats, and refuses a session row that is another user's", async () => {
+        const device = await pair(ownerId);
+        const source = await openSession(device);
+        const stranger = await pair(await insertUser());
+        const strangerSource = await openSession(stranger);
+
+        await queueFork(stranger, strangerSource, "fork-s1");
+
+        // The stranger's own computer is told its chat is held; the owner's computer, naming the same session id, is asked about its own chat.
+        expect(await holdQuestion(stranger)).toMatchObject({ json: { pending: true }, status: 200 });
+        expect(await holdQuestion(device)).toMatchObject({ json: { pending: false }, status: 200 });
+
+        // A session row this computer's id holds for a chat that is not its owner's (never written by the ingest) is refused, not answered.
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("acpSessions", {
+                agentKey: "claude",
+                agentLabel: "Claude Code",
+                createdAt: Date.now(),
+                deviceId: device.deviceId,
+                folderId: "f1",
+                folderLabel: "neore",
+                hostSessionId: "not-mine",
+                status: "idle",
+                threadId: strangerSource,
+                updatedAt: Date.now(),
+                userId: stranger.userId,
+            } as never);
+        });
+
+        expect(source).not.toBe(strangerSource);
+        expect(await holdQuestion(device, "not-mine")).toMatchObject({ json: { error: "refused" }, status: 403 });
+    });
+
+    /** Whether the chat of the computer's session is held against a fork: the same read the fork start makes (`hasForkReservation`). */
+    /** The reservation id a clear answer carries. */
+    const reservationOf = async (device: Paired): Promise<string> => {
+        const { json } = await holdQuestion(device);
+
+        return json.reservationId as string;
+    };
+
+    const reserved = async (threadId: string): Promise<boolean> =>
+        (await harness.run(async (ctx: any) => await hasForkReservation(ctx, threadId as never))) as boolean;
+
+    it("reserves the chat on a clear answer, gives the id back, and reserves nothing while a fork waits", async () => {
+        const device = await pair(ownerId);
+        const source = await openSession(device);
+
+        const clear = await holdQuestion(device);
+
+        expect(clear).toMatchObject({ json: { pending: false }, status: 200 });
+        expect(typeof clear.json.reservationId).toBe("string");
+        expect(await reserved(source)).toBe(true);
+
+        // A second question holds the chat on its own: the first one's release leaves it held.
+        const second = await holdQuestion(device);
+
+        expect(second.json.reservationId).not.toBe(clear.json.reservationId);
+
+        await queueFork(device, source, "fork-s1");
+
+        const held = await holdQuestion(device);
+
+        expect(held).toMatchObject({ json: { pending: true }, status: 200 });
+        expect(held.json).not.toHaveProperty("reservationId");
+    });
+
+    it("releases a reservation when its computer says so, and only that one", async () => {
+        const device = await pair(ownerId);
+        const source = await openSession(device);
+        const first = await reservationOf(device);
+        const second = await reservationOf(device);
+        const release = async (reservationId: unknown, from = device) => await holdQuestion(from, "host-s1", { check: "fork_release", reservationId });
+
+        expect(await release(first)).toMatchObject({ json: { released: true }, status: 200 });
+        expect(await reserved(source)).toBe(true);
+
+        // Releasing a gone reservation again, or an id nobody took, changes nothing and is not an error.
+        expect(await release(first)).toMatchObject({ json: { released: true }, status: 200 });
+        expect(await release("nobody-took-this")).toMatchObject({ json: { released: true }, status: 200 });
+        expect(await reserved(source)).toBe(true);
+
+        expect(await release(second)).toMatchObject({ json: { released: true }, status: 200 });
+        expect(await reserved(source)).toBe(false);
+
+        // A release names its reservation; one without it, or too long, is malformed.
+        expect(await release(undefined)).toMatchObject({ status: 400 });
+        expect(await release("x".repeat(1000))).toMatchObject({ status: 400 });
+    });
+
+    it("extends a live reservation's lease when its computer renews it, and refuses to bring back one that was released or lapsed", async () => {
+        const device = await pair(ownerId);
+        const source = await openSession(device);
+        const renew = async (id: unknown, from = device) => await holdQuestion(from, "host-s1", { check: "fork_renew", reservationId: id });
+
+        // One that was released, or one nobody took, is not brought back.
+        const released = await reservationOf(device);
+
+        await holdQuestion(device, "host-s1", { check: "fork_release", reservationId: released });
+        expect(await renew(released)).toMatchObject({ json: { renewed: false }, status: 200 });
+        expect(await renew("nobody-took-this")).toMatchObject({ json: { renewed: false }, status: 200 });
+        expect(await reserved(source)).toBe(false);
+
+        // A renewal names its reservation; one without it, or too long, is malformed.
+        expect(await renew(undefined)).toMatchObject({ status: 400 });
+        expect(await renew("x".repeat(1000))).toMatchObject({ status: 400 });
+
+        const reservationId = await reservationOf(device);
+
+        vi.useFakeTimers({ toFake: ["Date"] });
+
+        try {
+            // Renewed 20 s in, the reservation is still live 40 s in, which the original 30 s lease would not be.
+            vi.setSystemTime(Date.now() + FORK_RESERVATION_TTL_MS - 10_000);
+            expect(await renew(reservationId)).toMatchObject({ json: { renewed: true }, status: 200 });
+            vi.setSystemTime(Date.now() + FORK_RESERVATION_TTL_MS - 10_000);
+            expect(await reserved(source)).toBe(true);
+
+            // A renewal of a reservation that has lapsed does not bring it back.
+            vi.setSystemTime(Date.now() + FORK_RESERVATION_TTL_MS + 1000);
+            expect(await reserved(source)).toBe(false);
+            expect(await renew(reservationId)).toMatchObject({ json: { renewed: false }, status: 200 });
+            expect(await reserved(source)).toBe(false);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it("renews only a reservation of the computer's own, and only with its signature", async () => {
+        const device = await pair(ownerId);
+        const source = await openSession(device);
+        const stranger = await pair(await insertUser());
+        const reservationId = await reservationOf(device);
+
+        // Another computer naming the same session id resolves no such session on its device: nothing is renewed.
+        expect(await holdQuestion(stranger, "host-s1", { check: "fork_renew", reservationId })).toMatchObject({ json: { renewed: false }, status: 200 });
+
+        // A bad signature is refused before anything is read.
+        expect(await holdQuestion(device, "host-s1", { check: "fork_renew", reservationId }, "00".repeat(32))).toMatchObject({ status: 401 });
+        expect(await reserved(source)).toBe(true);
+    });
+
+    it("lets a lapsed reservation go on its own, and never lets another computer release one", async () => {
+        const device = await pair(ownerId);
+        const source = await openSession(device);
+        const stranger = await pair(await insertUser());
+        const reservationId = await reservationOf(device);
+
+        // The stranger's computer names the same session id: it is resolved from ITS device, which has no such session.
+        expect(await holdQuestion(stranger, "host-s1", { check: "fork_release", reservationId })).toMatchObject({ json: { released: false }, status: 200 });
+        expect(await reserved(source)).toBe(true);
+
+        vi.useFakeTimers({ toFake: ["Date"] });
+
+        try {
+            vi.setSystemTime(Date.now() + FORK_RESERVATION_TTL_MS + 1000);
+            expect(await reserved(source)).toBe(false);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it("refuses a question that is not signed by the computer, or is not a hold question", async () => {
+        const device = await pair(ownerId);
+
+        await openSession(device);
+
+        const badSignature = await holdQuestion(device, "host-s1", HOLD_CHECK, "00".repeat(32));
+        const notAHoldQuestion = await holdQuestion(device, "host-s1", {});
+        const noSession = await holdQuestion(device, "");
+        const notJson = await hostForkHoldHttpAction(httpContext(), forkHoldRequest("not json"));
+
+        expect([badSignature.status, notAHoldQuestion.status, noSession.status, notJson.status]).toEqual([401, 400, 400, 401]);
     });
 });

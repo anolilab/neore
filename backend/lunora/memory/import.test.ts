@@ -812,7 +812,8 @@ describe("importing another assistant's memory", () => {
         });
 
         expect(await save([{ memory: "The user ran a marathon in Porto", type: "context" }])).toStrictEqual({ added: 0, alreadyKnown: 1, updated: 0 });
-    });
+        // Inserts 6,000 rows one by one: about 1 s on a developer machine, but over the 5 s default on a loaded CI runner.
+    }, 20_000);
 
     it("finds a repeat of the user's newest memory whatever its type", async () => {
         expect.assertions(1);

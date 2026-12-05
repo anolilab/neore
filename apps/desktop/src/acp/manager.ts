@@ -10,11 +10,13 @@ import { setTimeout as delay } from "node:timers/promises";
 import type { CapabilityReport } from "@neore/ai/capabilities";
 
 import { reportFromHandshake } from "./capabilities";
+import { ForkHeldError } from "./fork-held";
 import type { HookApprovals } from "./hooks/approvals";
 import type { HookFs } from "./hooks/fs";
 import { nodeHookFs } from "./hooks/fs";
-import { HookRunner } from "./hooks/runner";
+import { FORK_HOLD_DEADLINE_MS, HookRunner } from "./hooks/runner";
 import type { HooksView } from "./hooks/types";
+import type { ForkRenewal } from "./host-events";
 import type { HostSessionInfo, SessionObserver } from "./ingest";
 import { JsonRpcConnection } from "./jsonrpc";
 import type { SleepLock } from "./keep-awake";
@@ -25,13 +27,14 @@ import { PortsService } from "./ports/ports";
 import { realPortsSystem } from "./ports/system";
 import type { AgentProcess, Spawner } from "./process";
 import { acpSupported } from "./process";
+import { PromptNotSentError } from "./prompt-not-sent";
 import type { Handshake } from "./protocol";
 import { initialize } from "./protocol";
 import type { SendResult } from "./session";
 import { AgentSession } from "./session";
 import { AgentSignedOutError } from "./signed-out";
 import type { TerminalHost } from "./terminals";
-import type { AcpUpdate, AcpView, ProbeResult, SessionSnapshot, SessionStatus, SessionSummary, SpawnPlan } from "./types";
+import type { AcpUpdate, AcpView, ProbeResult, RefusedPrompt, SessionSnapshot, SessionStatus, SessionSummary, SpawnPlan } from "./types";
 
 /** The window is told about changes at most this often; streamed text would otherwise re-render per chunk. */
 const CHANGE_INTERVAL_MS = 50;
@@ -39,6 +42,56 @@ const MAX_SESSIONS = 8;
 
 /** How long a failed handshake waits for the agent process to settle before its stderr is read. */
 const SPAWN_SETTLE_MS = 200;
+
+/**
+ * How long a hook's prompt may take to be built (its file read again) after a clear answer. The answer's reservation of the chat lapses on the
+ * backend after 30 s (`FORK_RESERVATION_TTL_MS`); a build that outlasts this gives the reservation back and refuses the prompt, so the
+ * hand-over never happens after the lease ran out and a fork was queued.
+ */
+const FORK_PREPARE_DEADLINE_MS = 10_000;
+
+/**
+ * How often a prompt typed here renews its reservation of the chat on the backend while the turn's start is still being posted. The backend's
+ * lease is 30 s (`FORK_RESERVATION_TTL_MS`), so a renewal every 20 s keeps it live with room for one that is slow. A renewal the backend could not be
+ * reached for is tried again after `FORK_RENEW_RETRY_MS`, inside the lease; the backend answers a renewal of a reservation already gone as refused,
+ * and the renewals end, so after that only this computer's own wait holds the chat.
+ */
+const FORK_RENEW_INTERVAL_MS = 20_000;
+
+/**
+ * How soon a renewal that could not reach the backend is tried again. The lease is still live for the 10 s after a renewal at 20 s, so a 4 s
+ * retry gives two more tries before it lapses at 30 s; one a full interval later would land past the lease, after it had already gone.
+ */
+const FORK_RENEW_RETRY_MS = 4000;
+
+/**
+ * The most a prompt typed here keeps its reservation of the chat, from the moment its turn runs, while the backend has not yet recorded the
+ * turn's start: the same 2 minutes as a held hook trigger (`FORK_HOLD_DEADLINE_MS`), so a computer that stays offline cannot block a fork of the
+ * chat for longer than a held hook is kept. A start post that is still retrying until then is given up on and the reservation given back.
+ */
+const FORK_TURN_POST_DEADLINE_MS = FORK_HOLD_DEADLINE_MS;
+
+/** Builds a hook's prompt, or throws {@link ForkHeldError} when that takes longer than `ms`. A build that finishes later is ignored. */
+const preparedWithin = async (prepare: () => Promise<string>, ms: number): Promise<string> => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const building = prepare();
+
+    try {
+        return await Promise.race([
+            building,
+            new Promise<never>((_resolve, reject) => {
+                timer = setTimeout(() => {
+                    reject(new ForkHeldError());
+                }, ms);
+            }),
+        ]);
+    } finally {
+        clearTimeout(timer);
+        // The build may still fail after it lost the race: nobody is left to hear it.
+        // eslint-disable-next-line unicorn/prefer-await -- the race is over; this only keeps a late rejection from being unhandled
+        building.catch(() => undefined);
+    }
+};
 
 const requireSupported = (): void => {
     if (!acpSupported) {
@@ -55,18 +108,92 @@ const removeQuietly = async (folder: string): Promise<void> => {
     }
 };
 
+/** Gives the backend's reservation back. Not awaited: the person is not kept waiting on it, and a release that fails only leaves the lease to lapse. */
+const giveBack = (release: (() => Promise<void>) | undefined): void => {
+    // eslint-disable-next-line unicorn/prefer-await -- not awaited on purpose (see above)
+    release?.().catch(() => undefined);
+};
+
+/** The backend's reservation of the chat against a fork for one prompt, if its answer made one: a queued prompt's second answer replaces it. */
+interface Reservation {
+    release?: () => Promise<void>;
+    renew?: () => Promise<ForkRenewal>;
+    /** When the answer that made it arrived (the manager's clock): its lease runs from there, so the first renewal is timed from it. */
+    takenAt?: number;
+}
+
+/**
+ * Renews the reservation on the backend after `firstMs` and then every `intervalMs`, until the returned function ends it or the backend refuses a
+ * renewal (the reservation is gone there). A chain of timeouts, never an interval: the next one is armed once the last answer is in, and nothing is
+ * armed after the end. A reservation that cannot be renewed (an older backend's answer) has no chain.
+ */
+const renewWhile = (reservation: Reservation, intervalMs: number, firstMs: number): (() => void) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let live = reservation.renew !== undefined;
+
+    const renewOnce = async (): Promise<void> => {
+        let renewal: ForkRenewal | undefined;
+
+        try {
+            renewal = live ? await reservation.renew?.() : undefined;
+        } catch {
+            // `renew` never throws; one that did is only no answer.
+            renewal = "unreachable";
+        }
+
+        if (live && renewal !== undefined && renewal !== "refused") {
+            arm(renewal === "unreachable" ? Math.min(FORK_RENEW_RETRY_MS, intervalMs) : intervalMs);
+        }
+    };
+
+    const arm = (waitMs: number): void => {
+        timer = setTimeout(() => {
+            // eslint-disable-next-line unicorn/prefer-await -- a timer callback; `renewOnce` never rejects
+            renewOnce().catch(() => undefined);
+        }, waitMs);
+    };
+
+    if (live) {
+        arm(firstMs);
+    }
+
+    return () => {
+        live = false;
+        clearTimeout(timer);
+    };
+};
+
+const STOPPED_MESSAGE = "the prompt was stopped before it was sent";
+
+/** How many refused typed prompts a session keeps for the window to pick up. */
+const MAX_KEPT_REFUSALS = 5;
+
+/** A prompt that is in the session: what `send` answered, and when its turn is recorded by the backend (the end of its fork reservation). */
+interface HandedOver {
+    recorded: Promise<void>;
+    result: SendResult;
+}
+
 export interface ManagerOptions {
     appVersion: string;
     cancelGraceMs?: number;
     /** The agents run on another machine (a server): their folder is not one of this computer's, so none of its files are read for them. */
     folderIsRemote?: boolean;
+    /** How long a hook's prompt may take to build once the backend has answered (default 10 s, well inside the backend's 30 s reservation). */
+    forkPrepareMs?: number;
+    /** How often a prompt typed here renews its reservation while its turn start is not acknowledged by the backend (default 20 s). */
+    forkRenewMs?: number;
+    /** The most a prompt typed here keeps its reservation of the chat while its turn start is not acknowledged by the backend (default 2 minutes). */
+    forkTurnPostMs?: number;
     gate?: PermissionGate;
     /** File-event hooks (`hooks/runner.ts`). Without it, a folder's `.neore/hooks.json` is not looked at. */
-    hooks?: { approvals: HookApprovals; fs?: HookFs };
+    hooks?: { approvals: HookApprovals; forkRetryMs?: number; fs?: HookFs };
     /** The label of the folder the user approved for this agent (never its path), for the backend's thread. Undefined: keep the session on this computer. */
     hostInfo?: (agentKey: string, folder: string) => Pick<HostSessionInfo, "folderId" | "folderLabel"> | undefined;
     /** Where sessions say what they measured (child buffering). */
     log?: (message: string) => void;
+    /** A monotonic clock in milliseconds, for the build deadline above (default `performance.now`); a test injects its own. */
+    now?: () => number;
     /** Saves what the sessions do on the backend (`ingest.ts`). Without it, sessions stay on this computer. */
     observer?: SessionObserver;
     /** Told that the window should read the sessions again. */
@@ -88,6 +215,9 @@ const savedSessionFields = (remote: { forkSessionId?: string; nativeSessionId?: 
         ...(remote.nativeSessionId !== undefined && { resumeSessionId: remote.nativeSessionId }),
     };
 };
+
+/** What the person is told when a prompt typed here is refused for a chat whose fork is still being copied (or that could not be checked). */
+export { FORK_HELD_MESSAGE } from "./fork-held";
 
 export class AcpManager {
     private changeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -123,6 +253,17 @@ export class AcpManager {
 
     /** What each agent reported at its last handshake, by key. Forgotten when the agent's command may have changed. */
     private readonly reports = new Map<string, CapabilityReport>();
+
+    /** Sessions with a prompt typed on this computer that is not yet recorded as a turn by the backend, with how many (the window and a hook can overlap). */
+    private readonly sendReservations = new Map<string, number>();
+
+    /** The tail of each session's prompts typed here that are being handed over, so a later one waits for the one before it (`sendLocal`). It never rejects. */
+    private readonly sendChains = new Map<string, Promise<void>>();
+
+    /** Typed prompts refused after they were queued, by session, oldest first; counted by `refusalCount` so the window can tell which it has seen. */
+    private readonly refusals = new Map<string, RefusedPrompt[]>();
+
+    private refusalCount = 0;
 
     private readonly sessions = new Map<string, AgentSession>();
 
@@ -293,6 +434,7 @@ export class AcpManager {
                         cancelGraceMs: this.options.cancelGraceMs,
                         folder: plan.cwd,
                         folderIsRemote: this.options.folderIsRemote,
+                        forkSourceBusy: (source) => this.sourceTakingTurn(agentKey, source),
                         gate: this.options.gate ?? declineGate,
                         lifecycle:
                             hooks === undefined
@@ -322,12 +464,15 @@ export class AcpManager {
                         agentKey,
                         approvals: hooks.approvals,
                         folder: plan.cwd,
+                        forkRetryMs: hooks.forkRetryMs,
                         fs: hooks.fs ?? nodeHookFs,
                         isIdle: () => created.summary().status === "idle",
                         log: this.options.log,
                         onChange: () => this.changed(),
-                        send: (prompt) => {
-                            created.send(prompt);
+                        // A hook's prompt is typed here too: held back while a fork of the chat is being copied. The runner hands over how to build the
+                        // prompt, not the prompt: it is built (the hooks file read and checked again) only once the backend has answered.
+                        send: async (prepare) => {
+                            await this.sendLocal(created.id, prepare, { onlyIfIdle: true });
                         },
                     });
                     this.runners.set(created.id, runner);
@@ -368,6 +513,59 @@ export class AcpManager {
 
     public send(sessionId: string, prompt: string, turnId?: string): SendResult {
         return this.require(sessionId).send(prompt, turnId);
+    }
+
+    /**
+     * A prompt typed on this computer (the local window, a hook): it asks the backend whether a fork of the session's chat is still being
+     * copied, and refuses while one is, or when that cannot be told. A turn taken now would be in the source's agent session before the fork
+     * is decided, and the fork would miss it. A prompt the backend already accepted (`acp_send`, held for an opening session) goes through
+     * {@link send}, never here: refusing it would leave its turn on "Sending".
+     */
+    public async sendLocal(sessionId: string, prompt: string | (() => Promise<string>), options: { onlyIfIdle?: boolean } = {}): Promise<SendResult> {
+        // A Stop drops what the session has queued, but not a prompt that is still waiting here for its answer: it is current only while the session's
+        // submission epoch is still this one (see `handOver`).
+        const submittedAt = this.require(sessionId).submissionEpoch;
+
+        // The session is reserved as taking a turn from the submission until the backend has recorded the turn's start (or the prompt is refused),
+        // also while it waits for an earlier prompt's hand-over: a fork that starts from this session meanwhile would otherwise see it idle, or
+        // busy only until a short turn is over, and copy the chat without this prompt. {@link sourceTakingTurn} reads the reservation.
+        this.sendReservations.set(sessionId, (this.sendReservations.get(sessionId) ?? 0) + 1);
+
+        // One hand-over per session at a time, in the order the prompts were submitted: the backend's answers may come back in another order, and a
+        // later prompt must not reach the agent before an earlier one. An earlier prompt that failed does not hold the later ones back.
+        const previous = this.sendChains.get(sessionId) ?? Promise.resolve();
+        const turn = (async (): Promise<HandedOver> => {
+            await previous;
+
+            return await this.handOver(sessionId, prompt, options, submittedAt);
+        })();
+        const tail = (async (): Promise<void> => {
+            try {
+                await turn;
+            } catch {
+                // Its caller hears about it; the next prompt only waits for it to be over.
+            }
+        })();
+
+        this.sendChains.set(sessionId, tail);
+
+        // Set once the prompt is in the session: its reservation then ends with `recorded`, not with the call.
+        let recorded: Promise<void> | undefined;
+
+        try {
+            const handedOver = await turn;
+
+            ({ recorded } = handedOver);
+
+            return handedOver.result;
+        } finally {
+            if (this.sendChains.get(sessionId) === tail) {
+                this.sendChains.delete(sessionId);
+            }
+
+            // Not awaited: the person is not kept waiting on the backend. `recorded` never rejects and is bounded.
+            this.unreserveWhen(sessionId, recorded);
+        }
     }
 
     public cancel(sessionId: string): void {
@@ -538,6 +736,7 @@ export class AcpManager {
 
         this.sessions.delete(sessionId);
         this.runners.delete(sessionId);
+        this.refusals.delete(sessionId);
         this.changed();
     }
 
@@ -560,8 +759,12 @@ export class AcpManager {
         await this.requireRunner(sessionId).runManual(hookId, hash);
     }
 
+    /** The session's transcript, with the typed prompts that were refused after they were queued (`refused`, omitted when there are none). */
     public snapshot(sessionId: string): SessionSnapshot {
-        return this.require(sessionId).snapshot();
+        const snapshot = this.require(sessionId).snapshot();
+        const refused = this.refusals.get(sessionId);
+
+        return refused === undefined ? snapshot : { ...snapshot, refused };
     }
 
     public summaries(): SessionSummary[] {
@@ -603,6 +806,30 @@ export class AcpManager {
     public retire(): void {
         this.refuse();
         this.killAll();
+    }
+
+    /**
+     * Whether a live session of this agent holds the agent's own session `source` and is taking a turn (or has one queued, or a prompt typed on
+     * this computer has not been recorded as a turn by the backend yet, from the fork-hold question until the turn's start is posted:
+     * {@link sendLocal}). A session still opening has no agent session id yet (empty),
+     * which matches nothing.
+     */
+    private sourceTakingTurn(agentKey: string, source: string): boolean {
+        if (source === "") {
+            return false;
+        }
+
+        for (const session of this.sessions.values()) {
+            if (
+                session.agentKey === agentKey
+                && session.nativeSessionId === source
+                && (session.summary().status === "busy" || this.sendReservations.has(session.id))
+            ) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private refuseHeld(agentKey: string): void {
@@ -727,6 +954,201 @@ export class AcpManager {
         for (const [key, state] of next) {
             this.approvalState.set(key, state);
         }
+    }
+
+    /**
+     * One prompt of {@link sendLocal}, once the ones before it for the session have been handed over or refused. `submittedAt` is the session's
+     * submission epoch when the prompt was submitted: a Stop advances it, and a prompt that was waiting for its answer then is refused instead of sent.
+     */
+    private async handOver(
+        sessionId: string,
+        prompt: string | (() => Promise<string>),
+        options: { onlyIfIdle?: boolean },
+        submittedAt: number,
+    ): Promise<HandedOver> {
+        const now = this.options.now ?? (() => performance.now());
+        const stopped = (): boolean => this.require(sessionId).submissionEpoch !== submittedAt;
+
+        // Set when the backend's clear answer also reserved the chat against a fork: given back once the backend has recorded the prompt's turn
+        // (the prompt is in the agent, but the fork would still copy the chat without it), or at once when the prompt is refused. A queued prompt
+        // that is asked about again swaps in the newer reservation.
+        const reservation: Reservation = {};
+        let sent: HandedOver | undefined;
+
+        try {
+            if (stopped()) {
+                throw new PromptNotSentError(STOPPED_MESSAGE);
+            }
+
+            const answer = (await this.options.observer?.forkHold?.(sessionId)) ?? "clear";
+            const answeredAt = now();
+
+            if (typeof answer !== "string") {
+                reservation.release = answer.release;
+                reservation.renew = answer.renew;
+                reservation.takenAt = answeredAt;
+            } else if (answer !== "clear") {
+                throw new ForkHeldError();
+            }
+
+            // A hook's prompt is judged again now that the question is answered (it reads its file here), and still before anything is sent.
+            // The reservation lapses on the backend, so a build that stalls (a hooks file that does not read) is cut off before it can: the
+            // prompt is refused as held, and the finally gives the reservation back. The runner keeps its trigger and builds it again.
+            let text: string;
+
+            if (typeof prompt === "string") {
+                text = prompt;
+            } else {
+                const deadline = this.options.forkPrepareMs ?? FORK_PREPARE_DEADLINE_MS;
+
+                text = await preparedWithin(prompt, deadline);
+
+                // The timer above is only the early bound: a build that finished after the deadline can win the race against an overdue timer callback.
+                if (now() - answeredAt > deadline) {
+                    throw new ForkHeldError();
+                }
+            }
+
+            // A hook fires only on an idle session, and the question took a moment: a turn that started meanwhile must not have the hook's prompt queued behind it.
+            if (options.onlyIfIdle === true && this.statusOf(sessionId) !== "idle") {
+                throw new PromptNotSentError("the agent became busy while the hook's prompt waited; it was not sent");
+            }
+
+            // A Stop that came while the answer (or a hook's build) was in the air has dropped the session's queue, but not this prompt: it is not current any more.
+            if (stopped()) {
+                throw new PromptNotSentError(STOPPED_MESSAGE);
+            }
+
+            // `AgentSession.send` does not wait for the turn start to reach the backend: that post goes out a moment later, and a fork queued before
+            // it would copy the chat without this prompt, or find the session idle again if the turn ends first. So the reservation, here and on the
+            // backend, outlasts the hand-over until that post is acknowledged.
+            const recording = this.turnRecording(reservation);
+
+            // A prompt that has to wait behind a running turn is asked about again when its turn comes: the answer above may have lapsed by then
+            // (its reservation lasts 30 s on the backend), and a fork could have been queued since.
+            const judge = async (): Promise<void> => {
+                if (stopped()) {
+                    throw new PromptNotSentError(STOPPED_MESSAGE);
+                }
+
+                const again = (await this.options.observer?.forkHold?.(sessionId)) ?? "clear";
+
+                if (typeof again !== "string") {
+                    // The lapsed one is given back and the new one is what `recorded` gives back.
+                    giveBack(reservation.release);
+                    reservation.release = again.release;
+                    reservation.renew = again.renew;
+                    reservation.takenAt = now();
+                } else if (again !== "clear") {
+                    throw new ForkHeldError();
+                }
+
+                if (stopped()) {
+                    throw new PromptNotSentError(STOPPED_MESSAGE);
+                }
+            };
+
+            // The window cleared the typed text when the prompt was queued, so a refusal here is also kept for the window to show and to give the text
+            // back (`SessionSnapshot.refused`). A hook's prompt is not typed text: the runner keeps its own trigger. The error goes on unchanged, so
+            // the session drops the prompt, logs it and frees the reservation as before.
+            const recheck = async (): Promise<void> => {
+                try {
+                    await judge();
+                } catch (error) {
+                    if (typeof prompt === "string") {
+                        this.keepRefused(sessionId, prompt);
+                    }
+
+                    throw error;
+                }
+            };
+
+            // A Stop drops a prompt that still waits in the queue without judging it: its text goes back to the window the same way.
+            const dropped = (): void => {
+                if (typeof prompt === "string") {
+                    this.keepRefused(sessionId, prompt);
+                }
+            };
+
+            sent = { recorded: recording.recorded, result: this.require(sessionId).send(text, undefined, recording.onTurn, recheck, dropped) };
+
+            return sent;
+        } finally {
+            // A prompt that did not go in gives the reservation back at once. One that did gives it back when `recorded` says so (above).
+            if (sent === undefined) {
+                giveBack(reservation.release);
+            }
+        }
+    }
+
+    /** Keeps a typed prompt that was refused after it was queued, so the window can show it and give its text back. Only the last few are kept. */
+    private keepRefused(sessionId: string, text: string): void {
+        this.refusalCount += 1;
+        this.refusals.set(sessionId, [...(this.refusals.get(sessionId) ?? []), { at: Date.now(), id: this.refusalCount, text }].slice(-MAX_KEPT_REFUSALS));
+        this.changed();
+    }
+
+    /** Ends one of the session's reservations once `recorded` settles, or at once when there is none (a prompt that was refused). */
+    private async unreserveWhen(sessionId: string, recorded: Promise<void> | undefined): Promise<void> {
+        await recorded;
+
+        const left = (this.sendReservations.get(sessionId) ?? 1) - 1;
+
+        if (left > 0) {
+            this.sendReservations.set(sessionId, left);
+        } else {
+            this.sendReservations.delete(sessionId);
+        }
+    }
+
+    /**
+     * Resolves when the backend has recorded the start of the turn the prompt becomes ({@link SessionObserver.turnStartPosted}), or once the
+     * prompt never becomes one (the queue dropped it), or when `forkTurnPostMs` (2 minutes) has passed since its turn ran; the backend's reservation is
+     * given back then, before it resolves. While the start post is still in the air the reservation is renewed on the backend every `forkRenewMs`,
+     * so it outlives its 30 s lease: a refused renewal (the reservation is gone there) only ends the renewals, the local wait goes on. The session's
+     * `send` reports the turn through `onTurn` (a prompt that waits in the queue has none yet). Never rejects.
+     */
+    private turnRecording(reservation: Reservation): { onTurn: (turnId: string | undefined) => void; recorded: Promise<void> } {
+        let onTurn: (turnId: string | undefined) => void = () => {};
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- this package's `lib` has no `Promise.withResolvers`
+        const ran = new Promise<string | undefined>((resolve) => {
+            onTurn = resolve;
+        });
+        const now = this.options.now ?? (() => performance.now());
+
+        const recorded = (async (): Promise<void> => {
+            const turnId = await ran;
+            const posted = turnId === undefined ? undefined : this.options.observer?.turnStartPosted?.(turnId);
+
+            if (posted !== undefined) {
+                const interval = this.options.forkRenewMs ?? FORK_RENEW_INTERVAL_MS;
+                let timer: ReturnType<typeof setTimeout> | undefined;
+                // The lease runs from the answer, which can be well before the turn did (a hook's prompt is built in between).
+                const stopRenewing = renewWhile(reservation, interval, Math.max(0, interval - (now() - (reservation.takenAt ?? now()))));
+
+                try {
+                    await Promise.race([
+                        (async (): Promise<void> => {
+                            try {
+                                await posted;
+                            } catch {
+                                // A failed record is not a reason to hold the chat: the wait ends as it does at the deadline.
+                            }
+                        })(),
+                        new Promise<void>((resolve) => {
+                            timer = setTimeout(resolve, this.options.forkTurnPostMs ?? FORK_TURN_POST_DEADLINE_MS);
+                        }),
+                    ]);
+                } finally {
+                    stopRenewing();
+                    clearTimeout(timer);
+                }
+            }
+
+            giveBack(reservation.release);
+        })();
+
+        return { onTurn, recorded };
     }
 
     private require(sessionId: string): AgentSession {

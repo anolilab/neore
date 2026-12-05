@@ -630,9 +630,9 @@ export const vMessageDoc = v.object(vMessageDocFields);
 /**
  * Message columns no client reads: `publicMessage` (`agent/messages.ts`) leaves them out of every message read and stream, so
  * `vMessageDocFields` does not declare them. `typedText` is the prompt search's index column (`schema.ts`); the search
- * reads it through {@link vTypedPromptRow} only.
+ * reads it through {@link vTypedPromptRow} only. `copiedFromMessageId` is the fork copy's link to its source row (`cloneMessageBatch`).
  */
-export const SERVER_ONLY_MESSAGE_COLUMNS = ["typedText"] as const;
+export const SERVER_ONLY_MESSAGE_COLUMNS = ["copiedFromMessageId", "typedText"] as const;
 
 /**
  * A row of the typed-words index as the composer's prompt search reads it (`agent/messages.ts#typedTextSearch`,
@@ -758,6 +758,8 @@ export const vThreadDocFields = {
     // Written only by `source-control/pr-thread-links.ts` (set when a merge owes an archive, cleared once it settles); never a client field.
     mergeOwed: v.optional(v.boolean()),
     mergeOwedScan: v.optional(v.string()),
+    // Written only by `agent/messages.ts#updateMessage`, which moves it on every in-place rewrite of a message's content.
+    messageContentRevision: v.optional(v.number()),
     order: v.optional(v.number()),
     // Written only by `chat/sharing.ts#setThreadOrgShare` and the org-share revocation (`agent/org-share.ts`), so not a create or patch field.
     orgSharedWith: v.optional(v.string()),

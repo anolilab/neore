@@ -2122,6 +2122,10 @@ msgstr "Un archivo que solo su propietario puede leer (no hay llavero disponible
 msgid "A file read when needed needs a line saying when to read it."
 msgstr "Un archivo que se lee cuando hace falta necesita una línea que diga cuándo leerlo."
 
+#: src/features/chat/host/host-send-errors.ts:13
+msgid "A fork of this chat is still opening. Try again in a moment."
+msgstr "Una bifurcación de este chat aún se está abriendo. Inténtalo de nuevo en un momento."
+
 #: src/features/skills/components/skill-import-dialog.tsx:203
 msgid "A GitHub link to a skill folder or its SKILL.md, a skills.sh link, or an npx skills add command. Only the SKILL.md is imported; scripts and other files in the skill are not."
 msgstr "Un enlace de GitHub a una carpeta de skill o a su SKILL.md, un enlace de skills.sh o un comando npx skills add. Solo se importa el SKILL.md; los scripts y otros archivos de la skill no."
@@ -16092,6 +16096,14 @@ msgstr "¿Olvidaste tu contraseña?"
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx:188
 msgid "Fork"
 msgstr "Bifurcar"
+
+#: src/features/chat/host/host-fork.tsx:92
+msgid "Fork here"
+msgstr "Bifurcar aquí"
+
+#: src/features/chat/host/host-fork.tsx:101
+msgid "Fork this chat?"
+msgstr "¿Bifurcar este chat?"
 
 #. placeholder {0}: skill.name
 #: src/features/skills/components/skill-item.tsx:148
@@ -35778,6 +35790,14 @@ msgstr "Esa sugerencia ya no se puede añadir."
 msgid "That suggestion is gone."
 msgstr "Esa sugerencia ya no existe."
 
+#: src/features/chat/host/host-fork.tsx:65
+msgid "The chat was forked."
+msgstr "El chat se bifurcó."
+
+#: src/features/chat/host/host-fork.tsx:96
+msgid "The fork continues from this conversation in a new chat on the same computer and folder. Both chats work in that folder, so they can change the same files, and a git worktree there is shared too."
+msgstr "La bifurcación continúa esta conversación en un chat nuevo en el mismo equipo y la misma carpeta. Ambos chats trabajan en esa carpeta, así que pueden modificar los mismos archivos, y un worktree de git que haya allí también se comparte."
+
 #: src/features/develop/components/guide-tab.tsx:64
 msgid "The {requestNoun} changed while the guide was being written. Write it again."
 msgstr "El {requestNoun} cambió mientras se escribía la guía. Vuelve a escribirla."
@@ -35863,6 +35883,10 @@ msgstr "El agente terminó sin entregar una guía. Vuelve a escribirla."
 #: src/features/chat/browser-live-view/browser-live-view.tsx:1095
 msgid "The agent is finishing a browser action, which can take over a minute. Try again shortly."
 msgstr "El agente está terminando una acción en el navegador, que puede durar más de un minuto. Vuelve a intentarlo en breve."
+
+#: src/features/chat/host/host-fork.tsx:126
+msgid "The agent is starting. You can fork once it is up."
+msgstr "El agente se está iniciando. Podrás bifurcar cuando esté listo."
 
 #: src/features/chat/host/host-send-errors.ts:22
 msgid "The agent is still opening its session. Try again in a moment."
@@ -36998,6 +37022,10 @@ msgstr "Pensando..."
 #: src/features/skills/components/skill-builder-dialog.tsx:182
 msgid "Thinking…"
 msgstr "Pensando…"
+
+#: src/features/chat/host/host-fork.tsx:52
+msgid "This fork is still being made. Try again in a moment."
+msgstr "Esta bifurcación aún se está creando. Inténtalo de nuevo en un momento."
 
 #: src/features/develop/components/merge-panel.tsx:81
 msgid "This {requestNoun} is still a draft."

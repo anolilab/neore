@@ -16,8 +16,11 @@ import { v } from "lunorash/server";
 
 import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
+import type { ActionCtx } from "../_generated/server";
 import { internalMutation, internalQuery } from "../_generated/server";
+import { forkEndByPaging } from "../agent/fork-end-paged";
 import { threadSharedWithOthers } from "../agent/live-grant";
+import { settledMessageIdByPaging } from "../agent/settled-scan-paged";
 import { isTeamMember } from "../auth/lib/team-helpers";
 import { publicThread } from "../agent/threads";
 import { insertThread, patchThread } from "../agent/table-writes";
@@ -164,6 +167,47 @@ export const refusedOutcome = (log: { event: (name: string, fields: { reason: st
     return { reason, status: "refused" as const };
 };
 
+/**
+ * Removes a thread this action just made, with its link: a failed or refused copy leaves neither behind. The paged delete removes the thread
+ * row last and schedules its own later pages, so it would leave the partial child readable meanwhile; the pages run here, one after another,
+ * until the row is gone, then the usual delete clears what is left (streams, pins, routes).
+ */
+export const discardNewThread = async (ctx: Pick<ActionCtx, "runMutation">, threadId: Id<"threads">): Promise<void> => {
+    const dropLink = async (): Promise<void> => {
+        await ctx.runMutation(internal.agent.threads.deleteThreadRelationship, { threadId });
+    };
+    // A failed link removal must not leave the child behind: the rest is removed first, and the failure is reported after it.
+    const linkFailure = await dropLink()
+        .then(() => undefined)
+        .catch((error: unknown) => {
+            return { error };
+        });
+
+    let cursor: string | undefined;
+
+    for (let page = 0; page < MAX_DISCARD_PAGES; page += 1) {
+        const result = await ctx.runMutation(internal.agent.threads._deletePageForThreadId, { cursor, threadId });
+
+        if (result.isDone) {
+            break;
+        }
+
+        cursor = result.cursor ?? undefined;
+    }
+
+    await ctx.runMutation(internal.agent.threads.deleteAllForThreadIdAsync, { threadId });
+
+    // The child is gone, and a link that outlived it would list a chat that does not exist: it is taken once more, now that nothing else
+    // is left to fail first. Only a link that still cannot be removed is reported.
+    if (linkFailure !== undefined) {
+        try {
+            await dropLink();
+        } catch {
+            throw linkFailure.error;
+        }
+    }
+};
+
 export const createSideChat = authAction
     .use(rateLimit("chat/create"))
     .input({ threadId: v.string().max(MAX_LENGTH.id) })
@@ -199,10 +243,11 @@ export const createSideChat = authAction
         }
 
         // The last SETTLED row of the active path: a reply still in flight or one that failed is never copied, and a parent
-        // with no settled row has nothing to fork.
-        const settledId = await ctx.runQuery(internal.agent.branches.lastSettledMessageId, { threadId });
-        const forkEnd =
-            settledId === null ? null : await ctx.runQuery(internal.agent.branches.resolveForkEnd, { index: undefined, messageId: settledId, threadId });
+        // with no settled row has nothing to fork. A path the scan could not read to its end is not empty: it is answered with the typed
+        // too-long error (`refuseTooLong`), as a fork end deeper than its ceiling is. The scan is paged by rows and by stored bytes
+        // (`settledMessageIdByPaging`), so no one query reads more than a transaction may, whatever the size of the parent's rows.
+        const settledId = await settledMessageIdByPaging(ctx, { refuseTooLong: true, threadId });
+        const forkEnd = settledId === null ? null : await forkEndByPaging(ctx, { messageId: settledId, threadId });
 
         if (forkEnd === null) {
             return refuse("empty");
@@ -240,26 +285,7 @@ export const createSideChat = authAction
         const newThreadId = created._id as Id<"threads">;
 
         // The child is removed with its link, so a failed or refused copy leaves neither behind.
-        const discard = async (): Promise<void> => {
-            await ctx.runMutation(internal.agent.threads.deleteThreadRelationship, { threadId: newThreadId });
-
-            // The paged delete removes the thread row last and schedules its own later pages, so it would leave the partial
-            // child readable meanwhile. Run the pages here, one after another, until the row is gone, then the usual delete
-            // clears what is left (streams, pins, routes).
-            let cursor: string | undefined;
-
-            for (let page = 0; page < MAX_DISCARD_PAGES; page += 1) {
-                const result = await ctx.runMutation(internal.agent.threads._deletePageForThreadId, { cursor, threadId: newThreadId });
-
-                if (result.isDone) {
-                    break;
-                }
-
-                cursor = result.cursor ?? undefined;
-            }
-
-            await ctx.runMutation(internal.agent.threads.deleteAllForThreadIdAsync, { threadId: newThreadId });
-        };
+        const discard = async (): Promise<void> => await discardNewThread(ctx, newThreadId);
 
         try {
             // The child keeps the parent's bot, so its runs keep the same persona. Its permission mode is copied after the re-read below.
@@ -308,7 +334,9 @@ export const createSideChat = authAction
                 return refuse("shared_or_temporary");
             }
 
-            if ((await ctx.runQuery(internal.agent.branches.lastSettledMessageId, { threadId: newThreadId })) === null) {
+            // With `refuseTooLong` a scan that stopped at its ceiling throws the typed too-long error (the catch below takes the copy back),
+            // so a `null` here means only that the copy holds no settled message.
+            if ((await settledMessageIdByPaging(ctx, { refuseTooLong: true, threadId: newThreadId })) === null) {
                 await discard();
 
                 return refuse("empty");

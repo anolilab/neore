@@ -29,7 +29,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import type { ChildEvent } from "./children";
-import type { AgentUsage, HostEvent, HostSessionInfo, PermissionOutcomeKind, PermissionRequestEvent, PostResult, SessionObserver, SessionStatePatch, ToolReport, TurnSummary } from "./host-events";
+import type { AgentUsage, ForkHold, ForkHoldReserved, ForkRenewal, HostEvent, HostSessionInfo, PermissionOutcomeKind, PermissionRequestEvent, PostResult, SessionObserver, SessionStatePatch, ToolReport, TurnSummary } from "./host-events";
 import { capExit, capPermissionRequest, capPrompt, capRequestId, capSessionInfo, childHostEvents, endReasonOf } from "./host-events";
 import type { ImportIo } from "./import-post";
 import type { MediaOptions } from "./media";
@@ -45,6 +45,8 @@ export type { HostEvent, HostSessionInfo, PermissionOutcomeKind, PermissionReque
 export { KEEPALIVE_MS, POST_INTERVAL_MS } from "./turn-channel";
 
 const REQUEST_TIMEOUT_MS = 20_000;
+/** The fork-hold question has a person waiting on it: shorter than a post, which has the whole backoff to fall back on. */
+const FORK_HOLD_TIMEOUT_MS = 5000;
 /** The most of a turn's text kept for its references; a reply is capped at the same length on the backend. */
 const MAX_TURN_TEXT_CHARS = 256_000;
 const REFUSED_STATUSES = new Set([400, 403, 413]);
@@ -265,6 +267,67 @@ export class HostPoster implements SessionObserver {
 
     // ─── From the sessions ──────────────────────────────────────────────────
 
+    /**
+     * Asks the backend whether a fork of this session's chat is still being copied (`POST /hosts/fork-hold`), before a prompt typed on this
+     * computer reaches the agent: a turn taken now would be in the source's agent session before the fork is decided, and the fork would miss
+     * it. Signed like a turn post and answered with one boolean. A session that is not on this computer, or stays local (not paired), has
+     * nothing to fork, so it is `clear`; a session whose open is not answered yet is asked about too. Anything but a 200 that says `pending: false` (a refusal, a timeout, a redirect, a body that is
+     * not the answer) is not an answer, and the prompt is held back. Its own request, not {@link request}: a 401 here must not count towards
+     * the revoked-device streak, and a person is waiting, so the deadline is short.
+     */
+    public async forkHold(sessionId: string): Promise<ForkHold | ForkHoldReserved> {
+        const deviceId = this.options.deviceId();
+        const link = this.sessions.get(sessionId);
+
+        // The question names the session, not a thread: the backend resolves the chat from the device and session, and answers "not pending" for a
+        // session it does not know. A session whose open has not been answered here may still have a chat there (the answer can be lost after the
+        // backend committed it), so only a session that is not on this computer, or stays local, is clear without asking.
+        if (deviceId === undefined || link === undefined || link.threadId === null) {
+            return "clear";
+        }
+
+        try {
+            const payload = JSON.stringify({ check: "fork_hold", deviceId, issuedAt: this.now(), kind: "turn", sessionId, v: 1 });
+            const response = await (this.options.fetch ?? fetch)(new URL("fork-hold", this.options.endpoint), {
+                body: JSON.stringify({ payload, signature: this.options.sign(payload) }),
+                headers: { "content-type": "application/json" },
+                method: "POST",
+                // The signed body goes to the configured endpoint only: a redirect would resend it elsewhere.
+                redirect: "error",
+                signal: AbortSignal.timeout(FORK_HOLD_TIMEOUT_MS),
+            });
+            let body: unknown = null;
+
+            if (response.status === 200) {
+                body = await response.json();
+            } else {
+                // Not an answer, and its body is not read: a body left alone keeps its connection until it is collected.
+                await response.body?.cancel();
+            }
+
+            if (isRecord(body) && typeof body.pending === "boolean") {
+                if (body.pending) {
+                    return "held";
+                }
+
+                // A clear answer is a snapshot: the backend also holds the chat against a fork until the prompt is handed over and released.
+                const { reservationId } = body;
+
+                return typeof reservationId === "string" && reservationId !== ""
+                    ? {
+                          hold: "clear",
+                          release: async () => await this.forkRelease(sessionId, deviceId, reservationId),
+                          renew: async () => await this.forkRenew(sessionId, deviceId, reservationId),
+                      }
+                    : "clear";
+            }
+        } catch {
+            // Not reachable, not signed, not JSON: not an answer.
+        }
+
+        return "unreachable";
+    }
+
     public sessionOpened(sessionId: string, info: HostSessionInfo, threadId?: string): void {
         this.infos.set(sessionId, info);
 
@@ -384,6 +447,11 @@ export class HostPoster implements SessionObserver {
         this.channels.set(turnId, channel);
         channel.enqueue({ kind: "turn_start", text: capPrompt(user) });
         this.persist();
+    }
+
+    /** Resolves once the backend recorded this turn's start, or when it never will be (no channel: not posted, or the turn is over). */
+    public async turnStartPosted(turnId: string): Promise<void> {
+        await this.channels.get(turnId)?.whenStartPosted();
     }
 
     public text(_sessionId: string, turnId: string, delta: string): void {
@@ -570,6 +638,62 @@ export class HostPoster implements SessionObserver {
     }
 
     // ─── Posting ────────────────────────────────────────────────────────────
+
+    /**
+     * Gives back the reservation a clear {@link forkHold} made, once the backend has recorded the prompt's turn start (`turnStartPosted`) or
+     * the prompt was refused. Never throws: a release that fails (no answer, a refusal, a restart) leaves the reservation to lapse on the
+     * backend, which only holds a fork up for its short lease.
+     */
+    private async forkRelease(sessionId: string, deviceId: string, reservationId: string): Promise<void> {
+        try {
+            const response = await this.forkReservationCall("fork_release", sessionId, deviceId, reservationId);
+
+            // The answer is not read: a body left alone keeps its connection until it is collected, and every local prompt that got a clear answer sends one release.
+            await response.body?.cancel();
+        } catch {
+            // Not reachable, not signed: the lease lapses on its own.
+        }
+    }
+
+    /**
+     * Asks the backend to extend a reservation while the prompt's turn start is still being retried (`check: "fork_renew"`). Only a 200 that says
+     * `renewed: false` is a refusal, the backend's word that the reservation is gone; any other failure is not a word and is tried again at the next
+     * renewal. Never throws.
+     */
+    private async forkRenew(sessionId: string, deviceId: string, reservationId: string): Promise<ForkRenewal> {
+        try {
+            const response = await this.forkReservationCall("fork_renew", sessionId, deviceId, reservationId);
+
+            if (response.status !== 200) {
+                await response.body?.cancel();
+
+                return "unreachable";
+            }
+
+            const body: unknown = await response.json();
+
+            if (isRecord(body) && typeof body.renewed === "boolean") {
+                return body.renewed ? "renewed" : "refused";
+            }
+        } catch {
+            // Not reachable, not signed, not JSON: no answer.
+        }
+
+        return "unreachable";
+    }
+
+    /** One signed call about a reservation to the fork-hold route (a release or a renewal), with the question's own short deadline. */
+    private async forkReservationCall(check: "fork_release" | "fork_renew", sessionId: string, deviceId: string, reservationId: string): Promise<Response> {
+        const payload = JSON.stringify({ check, deviceId, issuedAt: this.now(), kind: "turn", reservationId, sessionId, v: 1 });
+
+        return await (this.options.fetch ?? fetch)(new URL("fork-hold", this.options.endpoint), {
+            body: JSON.stringify({ payload, signature: this.options.sign(payload) }),
+            headers: { "content-type": "application/json" },
+            method: "POST",
+            redirect: "error",
+            signal: AbortSignal.timeout(FORK_HOLD_TIMEOUT_MS),
+        });
+    }
 
     /**
      * Reads and uploads the files the reply refers to, queues their events and only then the end of the turn: the

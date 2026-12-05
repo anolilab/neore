@@ -14,6 +14,7 @@ import { vCapabilityReport } from "../lib/capability-report";
 import { MAX_LENGTH } from "../lib/validators";
 import { newestHostStream } from "./lib/host-streams";
 import { isHostRunThread } from "./lib/host-thread";
+import { resumableFork } from "./lib/sessions";
 import { vAcpAgentState, vAcpOptionResult, vAcpSessionStatus, vHostEndReason } from "./validators";
 
 const MAX_LISTED_SESSIONS = 50;
@@ -41,6 +42,9 @@ const vHostSessionDetail = v.object({
     agentKey: v.string(),
     agentLabel: v.string(),
     agentState: v.optional(vAcpAgentState),
+    // True for a fork that ended before its agent opened: a message sent now opens a fresh session in the same chat, so the
+    // composer takes one although the session has ended. Absent otherwise.
+    canResumeFork: v.optional(v.boolean()),
     capabilities: v.optional(vCapabilityReport),
     createdAt: v.number(),
     deviceId: v.string(),
@@ -142,6 +146,7 @@ export const getHostSession = authQuery
         return {
             ...toView(row),
             ...(row.agentState !== undefined && { agentState: row.agentState }),
+            ...((await resumableFork(ctx, row)) && { canResumeFork: true }),
             ...(last?.hostEndReason !== undefined && { lastEndReason: last.hostEndReason }),
             ...(ended && { lastEndStreamId: String(ended._id) }),
             ...(ended?.hostEndReason !== undefined && { lastEndedReason: ended.hostEndReason }),

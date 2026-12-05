@@ -151,10 +151,37 @@ export interface HostSessionInfo {
     reattach?: { loaded: boolean; reason?: "load_failed" | "load_unsupported" };
 }
 
+/**
+ * What the backend answers before a prompt typed on this computer reaches an agent: `held` while a fork of the session's chat is still
+ * being copied, `clear` when none is (or there is no backend chat to fork), `unreachable` when it could not be asked. Only `clear` sends.
+ */
+export type ForkHold = "clear" | "held" | "unreachable";
+
+/**
+ * A `clear` answer that reserved the session's chat against a fork (the backend's `reservationId`): the prompt may go, and `release` gives the
+ * reservation back once it has been handed to the agent or refused. It never throws and the backend lets a lapsed one go on its own, so a call
+ * that is lost only holds a fork up until its lease ends.
+ */
+export interface ForkHoldReserved {
+    hold: "clear";
+    release: () => Promise<void>;
+
+    /**
+     * Extends the reservation's lease while the prompt's turn start is still being posted. `refused` is the backend's word that it is no longer live
+     * (released, lapsed), which ends the renewals; `unreachable` is no word, and the next tick tries again. Never throws. Absent: nothing to extend.
+     */
+    renew?: () => Promise<ForkRenewal>;
+}
+
+/** What the backend answered to a renewal of a reservation ({@link ForkHoldReserved.renew}). */
+export type ForkRenewal = "refused" | "renewed" | "unreachable";
+
 /** What an `AgentSession` tells whoever persists its turns. Every method returns at once and never throws. */
 export interface SessionObserver {
     /** One of the agent's own children said or did something (`children.ts`): `spawnId` is the tool call that started it. */
     child?: (sessionId: string, turnId: string, spawnId: string, event: ChildEvent) => void;
+    /** Asks whether a prompt typed on this computer may go to the session now (`HostPoster.forkHold`). Absent: nothing to ask, so it may. */
+    forkHold?: (sessionId: string) => Promise<ForkHold | ForkHoldReserved>;
     permissionRequested: (sessionId: string, turnId: string, request: PermissionRequestEvent) => void;
     permissionResolved: (sessionId: string, turnId: string, requestId: string, outcome: PermissionOutcomeKind) => void;
     /** The agent's plan for the turn changed; `entries` is the whole list, already scrubbed and cut (`plan.ts`). */
@@ -172,6 +199,13 @@ export interface SessionObserver {
     /** A prompt the backend queued (`acp_send`) is in this computer's hands, running or waiting its turn: the turn is `received`. */
     turnReceived?: (sessionId: string, turnId: string, user: string) => void;
     turnStarted: (sessionId: string, turnId: string, user: string) => void;
+
+    /**
+     * Resolves once the backend has recorded the start of this turn (the post that carries `turn_start` was acknowledged), or once that post
+     * will not be made or was given up on (a refused post, a turn already over, a session that is not posted). Never rejects. A prompt typed on
+     * this computer keeps its fork reservation until then (`AcpManager.sendLocal`). Absent: nothing is posted, so there is nothing to wait for.
+     */
+    turnStartPosted?: (turnId: string) => Promise<void>;
 }
 
 // The backend's limits on what one event may carry (`backend/lunora/acp/validators.ts`). A post with one field past

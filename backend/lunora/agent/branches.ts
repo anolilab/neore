@@ -3,13 +3,29 @@ import { v } from "lunorash/server";
 
 import type { Doc, Id } from "../_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx as MutationContext, type QueryCtx as QueryContext } from "../_generated/server";
+import { approxRowBytes } from "../admin/shard-footprint-logic";
 import { authMutation, rateLimit } from "../lib/crpc";
 import { throwBadRequest, throwForbidden, throwThreadNotFound } from "../lib/error-helpers";
 import { regenerateParentOf, syncActiveAgent } from "./agent-switch";
 import { agentSwitchOf } from "./agent-switch-logic";
-import { childrenOf, contextPathIds, descendFrom, getThreadRow, loadActivePath, parentOf, resolveLeafRow, walkPath } from "./branch-rows";
+import type { ByteMeter } from "./branch-rows";
+import {
+    childrenOf,
+    contextPathIds,
+    descendFrom,
+    descendLeafMetered,
+    FORK_READ_BYTES,
+    getThreadRow,
+    isPathTooLong,
+    loadActivePath,
+    parentOf,
+    pathPageBefore,
+    pathTooLongError,
+    resolveLeafRow,
+    walkPath,
+} from "./branch-rows";
 import type { MessageBranch } from "./branch-tree";
-import { BRANCH_ROOT, forkEnd, groupPathRows, messageRowsOf } from "./branch-tree";
+import { BRANCH_ROOT, forkEnd, messageRowsOf } from "./branch-tree";
 import { endActiveGoals } from "../chat/goals/rows";
 import { addMessagesHandler, getMaxMessage } from "./messages";
 import { deleteVectorRow } from "./table-writes";
@@ -17,7 +33,8 @@ import { requireOwnedThread } from "./thread-read-access";
 import type { VectorTableName } from "./vector/tables";
 import { isLockedWithoutProof } from "./thread-passcode";
 import { type ReplyContent, rewriteReplyText } from "./reply-edit";
-import { extractText, isTool } from "./shared";
+import { newSettledScan, scanSettledPage, SETTLED_SCAN_MAX_PAGES, SETTLED_SCAN_PAGE, settledRowOf } from "./settled-scan";
+import { extractText, FORK_PATH_SLICE_MAX } from "./shared";
 import type { Message } from "./validators";
 import { vMessage } from "./validators";
 import { patchRow } from "../lib/patch";
@@ -30,11 +47,9 @@ import { MAX_LENGTH } from "../lib/validators";
  * through is `branch-rows.ts`.
  */
 
-/** The rows `lastSettledMessageId` reads at a time, newest first. */
-const SETTLED_SCAN_PAGE = 200;
-
-/** The most pages one `lastSettledMessageId` call reads (5000 rows): the total work of the scan is bounded, not only each page. */
-const SETTLED_SCAN_MAX_PAGES = 25;
+/** The rows `resolveForkEnd` reads at a time, and the most pages it reads (5000 rows, as the settled scan): its work is bounded, not only each page. */
+const FORK_END_PAGE = SETTLED_SCAN_PAGE;
+const FORK_END_MAX_PAGES = SETTLED_SCAN_MAX_PAGES;
 
 const BRANCH_CURSOR_PREFIX = "branch:";
 
@@ -234,34 +249,282 @@ const loadForkPath = async (
     return { index: end.index, rows: path.slice(0, path.findIndex((row) => row._id === end.endId) + 1) };
 };
 
+type ForkPathRow = { _id: string; order: number; role?: string };
+
+const toForkPathRow = (row: Doc<"messages">): ForkPathRow => {
+    return { _id: row._id as string, order: row.order, role: (row.message as { role?: string } | undefined)?.role };
+};
+
+/**
+ * Where a read of the path a fork follows starts, newest row first: `start`, or `resume` when the leaf descent spent the byte `meter`
+ * before it ended (see `descendLeafMetered`): the row to continue from and the steps taken, which the caller hands back to the next read.
+ *
+ * A `fromMessageId` alone is the row a page starts at. With `descentSteps` it is the row a descent that ran out of its budget stopped at.
+ * Neither names the path's newest row: the leaf of a branched thread, descended in bounded steps from its stored leaf (a stored leaf that
+ * is gone, from the top), else its last row in storage order. The descent is charged to `meter`, the start row it reads included.
+ */
+const pathStartOf = async (
+    context: QueryContext,
+    thread: Doc<"threads">,
+    args: { descentSteps?: number; fromMessageId?: string },
+    meter: ByteMeter,
+    maxSteps?: number,
+): Promise<{ resume: Doc<"messages">; steps: number } | { start: Doc<"messages"> | null }> => {
+    if (args.fromMessageId !== undefined && args.descentSteps === undefined) {
+        return { start: await getThreadRow(context, thread._id, args.fromMessageId) };
+    }
+
+    const storedLeafId = args.fromMessageId ?? thread.activeLeafMessageId;
+
+    if (!storedLeafId) {
+        return { start: await getMaxMessage(context, thread._id) };
+    }
+
+    const from = await getThreadRow(context, thread._id, storedLeafId);
+
+    meter.used += from ? approxRowBytes(from) : 0;
+
+    const found = await descendLeafMetered(context, thread._id, from, { maxSteps, meter, steps: args.descentSteps });
+
+    if ("resume" in found) {
+        return found;
+    }
+
+    // The walk from the leaf charges it as its first row: taken off here, so a row is counted once and a chat that fits the budget
+    // read by the walk alone still fits it.
+    meter.used -= found.leaf ? approxRowBytes(found.leaf) : 0;
+
+    return { start: found.leaf };
+};
+
+/**
+ * One page of that path, newest first, from `from`. A thread that never branched is read in storage order, every row, parents ignored: as
+ * `loadActivePath` reads it for the readers that cut at the same row (`getForkContextIds`), a retry's explicit parent included. A branched
+ * one follows its parent links. `meter` bounds the page by the stored bytes it reads too (`FORK_READ_BYTES`), so a page of rows near
+ * the 2 MB maximum ends early; `next` is then the first row not returned.
+ */
+const readForkPathPage = async (
+    context: QueryContext,
+    thread: Doc<"threads">,
+    from: Doc<"messages">,
+    pageSize: number,
+    meter: ByteMeter,
+): Promise<{ next: Doc<"messages"> | null; rows: Doc<"messages">[] }> => {
+    if (thread.activeLeafMessageId) {
+        return await walkPath(context, thread._id, from, { limit: pageSize, meter });
+    }
+
+    return await pathPageBefore(context, thread._id, from, { limit: pageSize, meter });
+};
+
+/**
+ * One page of the path a fork ends on, newest first, as the three fields `forkEnd` reads: from `fromMessageId` (the path's newest row when
+ * absent), `pageSize` rows. `next` is where the following page starts, `null` past the top. Its caller pages it (`forkEndByPaging`), so one
+ * query never reads more than a page however long the chat is.
+ *
+ * The first page finds the path's newest row (the leaf descent), charged to the same byte budget as the rows. A descent that spends it
+ * before it ends returns no rows and `descending`, the steps taken, with `next` the row it stopped at; the caller sends both back
+ * (`descentSteps`, `fromMessageId`) for the next page, which continues the descent.
+ */
+export const forkEndPage = internalQuery
+    .input({
+        descentSteps: v.optional(v.number()),
+        fromMessageId: v.optional(v.id("messages")),
+        pageSize: v.optional(v.number()),
+        threadId: v.id("threads"),
+    })
+    .output(
+        v.object({
+            descending: v.optional(v.number()),
+            next: v.union(v.null(), v.id("messages")),
+            rows: v.array(v.object({ _id: v.id("messages"), order: v.number(), role: v.optional(v.string()) })),
+        }),
+    )
+    .query(async ({ args, ctx }) => {
+        const thread = await ctx.db.get("threads", args.threadId);
+
+        if (!thread) {
+            return { next: null, rows: [] };
+        }
+
+        const meter: ByteMeter = { limit: FORK_READ_BYTES, used: 0 };
+        const started = await pathStartOf(ctx, thread, args, meter);
+
+        if ("resume" in started) {
+            return { descending: started.steps, next: started.resume._id, rows: [] };
+        }
+
+        const from = started.start;
+
+        if (!from) {
+            return { next: null, rows: [] };
+        }
+
+        // The descent alone spent the budget: the leaf is where the next page starts, so this one reads no rows past it.
+        if (meter.used >= meter.limit) {
+            return { next: from._id, rows: [] };
+        }
+
+        const { next, rows } = await readForkPathPage(ctx, thread, from, Math.max(Math.floor(args.pageSize ?? FORK_END_PAGE), 1), meter);
+
+        return {
+            next: next?._id ?? null,
+            rows: rows.map((row) => {
+                return { ...toForkPathRow(row), _id: row._id };
+            }),
+        };
+    });
+
+/**
+ * Where a fork ends, read a bounded number of rows at a time: the path newest first, `pageSize` rows a page and at most `maxPages`
+ * pages, keeping only the three fields `forkEnd` reads between pages. A path past that ceiling throws `pathTooLongError` — never a
+ * `null`, which reads as "the target is not on the path". The display position is counted from the top, so the walk goes there.
+ */
+const forkEndOnActivePath = async (
+    context: QueryContext,
+    args: { index?: number; maxPages?: number; messageId?: string; pageSize?: number; threadId: Id<"threads"> },
+): Promise<{ endId: Id<"messages">; index: number } | null> => {
+    const thread = await context.db.get("threads", args.threadId);
+
+    if (!thread) {
+        return null;
+    }
+
+    const pageSize = Math.max(Math.floor(args.pageSize ?? FORK_END_PAGE), 1);
+    // One transaction reads every page, so one meter counts them all: a path whose rows pass the budget before it ends is as
+    // unanswerable as one past the page ceiling (a typed error), where the platform would otherwise fail the read itself. The leaf
+    // descent is counted too: one that spends the budget before it ends cannot be resumed here either.
+    const meter: ByteMeter = { limit: FORK_READ_BYTES, used: 0 };
+    const started = await pathStartOf(context, thread, {}, meter);
+
+    if ("resume" in started) {
+        throw pathTooLongError();
+    }
+
+    let from = started.start;
+    const newestFirst: ForkPathRow[] = [];
+    let pages = 0;
+
+    while (from !== null) {
+        if (pages >= (args.maxPages ?? FORK_END_MAX_PAGES) || meter.used >= meter.limit) {
+            throw pathTooLongError();
+        }
+
+        pages += 1;
+
+        const { next, rows } = await readForkPathPage(context, thread, from, pageSize, meter);
+
+        newestFirst.push(...rows.map((row) => toForkPathRow(row)));
+        from = next;
+    }
+
+    let target: { index: number } | { messageId: string } | undefined;
+
+    if (args.messageId !== undefined) {
+        target = { messageId: args.messageId };
+    } else if (args.index !== undefined) {
+        target = { index: args.index };
+    }
+
+    const end = forkEnd(newestFirst.toReversed(), target);
+
+    return end ? { endId: end.endId as Id<"messages">, index: end.index } : null;
+};
+
 /**
  * Where a fork ends (`branchThread`): the last row it copies, and the display
  * position to record as `branchPoint`. `null` when the target is not on the
- * path or the thread is empty.
+ * path or the thread is empty. Reads at most `FORK_END_PAGE * FORK_END_MAX_PAGES` rows.
  */
 export const resolveForkEnd = internalQuery
-    .input(vForkTarget)
+    // `pageSize` and `maxPages` are the read's bounds; the defaults are the constants above, and a test passes smaller ones.
+    .input({ ...vForkTarget, maxPages: v.optional(v.number()), pageSize: v.optional(v.number()) })
     .output(v.union(v.null(), v.object({ endId: v.id("messages"), index: v.number() })))
-    .query(async ({ args, ctx }) => {
-        const { index, rows } = await loadForkPath(ctx, args);
-        const last = rows.at(-1);
+    .query(async ({ args, ctx }) => await forkEndOnActivePath(ctx, args));
 
-        return last ? { endId: last._id, index } : null;
+/**
+ * One page of the displayed path a branched thread is copied along, newest first: from `fromMessageId` (the path's end, the displayed
+ * leaf, when absent) up through its parents, at most `limit` rows. `next` is where the following page starts (`null` past the top), and
+ * `branched` says whether the thread has a displayed path at all (an unbranched one is copied by cursor instead). The copy resolves the
+ * path once by paging this, so a batch reads only its own rows and never the whole thread with its inactive branches. Rows after
+ * `upToAndIncludingMessageId` (past where the copy ends) are walked but not returned.
+ *
+ * The first page also finds the displayed leaf, within the same byte budget as the walk (`FORK_READ_BYTES`). A descent that spends it
+ * before it ends returns no ids and `descending`, the steps taken, with `next` the row it stopped at; the caller sends both back
+ * (`descentSteps`, `fromMessageId`) to continue it. A walk that spends it ends the page early, with `next` the first row not returned.
+ */
+export const forkPathSlice = internalQuery
+    .input({
+        descentSteps: v.optional(v.number()),
+        fromMessageId: v.optional(v.id("messages")),
+        limit: v.number(),
+        // The most steps a thread whose stored leaf is gone is walked from the top (`descendLeafMetered`); a test passes a small one.
+        maxLeafSteps: v.optional(v.number()),
+        threadId: v.id("threads"),
+        upToAndIncludingMessageId: v.optional(v.id("messages")),
+    })
+    .output(
+        v.object({
+            branched: v.boolean(),
+            descending: v.optional(v.number()),
+            ids: v.array(v.id("messages")),
+            next: v.union(v.null(), v.id("messages")),
+        }),
+    )
+    .query(async ({ args, ctx }) => {
+        const thread = await ctx.db.get("threads", args.threadId);
+        const branched = args.fromMessageId !== undefined || Boolean(thread?.activeLeafMessageId);
+        const meter: ByteMeter = { limit: FORK_READ_BYTES, used: 0 };
+        let start: Doc<"messages"> | null = null;
+
+        if (thread && branched) {
+            // A stored leaf that is gone is found by a bounded walk from the top, never by loading the thread with its inactive branches.
+            const started = await pathStartOf(ctx, thread, args, meter, args.maxLeafSteps);
+
+            if ("resume" in started) {
+                return { branched, descending: started.steps, ids: [], next: started.resume._id };
+            }
+
+            start = started.start;
+        }
+
+        if (!start) {
+            return { branched, ids: [], next: null };
+        }
+
+        // The descent alone spent the budget: the leaf is where the next page starts, so this one walks no rows past it.
+        if (meter.used >= meter.limit) {
+            return { branched, ids: [], next: start._id };
+        }
+
+        const end = args.upToAndIncludingMessageId ? await getThreadRow(ctx, args.threadId, args.upToAndIncludingMessageId) : null;
+        const { next, rows } = await walkPath(ctx, args.threadId, start, { limit: Math.min(Math.max(Math.floor(args.limit), 1), FORK_PATH_SLICE_MAX), meter });
+
+        return {
+            branched,
+            ids: rows.filter((row) => !end || row.order <= end.order).map((row) => row._id),
+            next: next?._id ?? null,
+        };
     });
 
 /**
  * The last finished reply on the thread's active path, or `null` when there is none: where a fork that must not carry a
- * reply in flight or one that failed ends (`createSideChat`). The unit is the displayed message (`groupPathRows`),
+ * reply in flight or one that failed ends. No caller uses it now: the side chat and the host fork page the same scan
+ * (`settledMessageIdByPaging`); it stays as the single-query form of that scan, and `settledPage` is its paged one. The unit is the displayed message (`groupPathRows`),
  * because a fork at a row keeps the whole message it belongs to. A message is finished when its last row succeeded and
  * is a user message or an assistant message with no tool call; a tool result, or an assistant row that still holds a
  * tool call, means the reply is mid-way, so the fork ends at the message before it. A message earlier on the path whose
  * tool call never got a settled result (an interrupted run) is never copied either: the fork ends before it.
  * The scan reads at most `SETTLED_SCAN_MAX_PAGES` pages: a path longer than that gives `null` (no fork end), so one call never
- * does unbounded work.
+ * does unbounded work. `null` then also reads as "nothing settled" to a caller that cannot tell the two apart; one that must (a side
+ * chat, which refuses an empty chat and a too-long one differently) passes `refuseTooLong`, and gets the typed `PAYLOAD_TOO_LARGE`
+ * instead when the scan (or the descent to the leaf) ran out of its bounds.
+ * It reads every page in ONE transaction with no byte budget: an action that must survive a chat of rows near the 2 MB maximum pages it
+ * with `settledMessageIdByPaging` instead (`settledPage` below, the same scan: `settled-scan.ts`).
  */
 export const lastSettledMessageId = internalQuery
     // `pageSize` and `maxPages` are the scan's bounds; the defaults are the constants above, and a test passes smaller ones.
-    .input({ maxPages: v.optional(v.number()), pageSize: v.optional(v.number()), threadId: v.id("threads") })
+    .input({ maxPages: v.optional(v.number()), pageSize: v.optional(v.number()), refuseTooLong: v.optional(v.boolean()), threadId: v.id("threads") })
     .output(v.union(v.null(), v.string()))
     .query(async ({ args, ctx }) => {
         const thread = await ctx.db.get("threads", args.threadId);
@@ -270,17 +533,28 @@ export const lastSettledMessageId = internalQuery
             return null;
         }
 
-        const leaf = thread.activeLeafMessageId
-            ? await resolveLeafRow(ctx, args.threadId, thread.activeLeafMessageId)
-            : await getMaxMessage(ctx, args.threadId);
+        let leaf: Doc<"messages"> | null;
 
-        // Newest first, one bounded page at a time: only the ids below are kept between pages, never the rows.
-        // A call is answered by a settled result anywhere on the path: an approved call's result is stored after it, in a message
-        // of its own. A result is never older than its call, so by the time a call is read every result that answers it was read.
-        const answered = new Set<string | undefined>();
-        let settledId: string | null = null;
-        // The oldest displayed message of a page may continue on the next one: held back (newest row first) until the rest arrives.
-        let held: Doc<"messages">[] = [];
+        try {
+            const started = await pathStartOf(ctx, thread, {}, { limit: FORK_READ_BYTES, used: 0 });
+
+            // A descent that spends the read budget cannot be continued in this one transaction: too long, as past the step ceiling.
+            if ("resume" in started) {
+                throw pathTooLongError();
+            }
+
+            leaf = started.start;
+        } catch (error) {
+            // A path too long to find the leaf of is as unknown as one too long to scan: no fork end.
+            if (isPathTooLong(error) && args.refuseTooLong !== true) {
+                return null;
+            }
+
+            throw error;
+        }
+
+        // Newest first, one bounded page at a time: only the small projection of each row is kept between pages, never the rows.
+        const scan = newSettledScan();
         let from = leaf;
         let pages = 0;
 
@@ -288,70 +562,105 @@ export const lastSettledMessageId = internalQuery
             // The whole path is read, because an older unanswered call cuts the fork below a newer settled reply. When the budget runs
             // out first the answer is unknown, and no fork end is better than one that might carry an unfinished call: `null`.
             if (pages >= (args.maxPages ?? SETTLED_SCAN_MAX_PAGES)) {
+                if (args.refuseTooLong === true) {
+                    throw pathTooLongError();
+                }
+
                 return null;
             }
 
             pages += 1;
 
             const { next, rows } = await walkPath(ctx, args.threadId, from, { limit: args.pageSize ?? SETTLED_SCAN_PAGE });
-            // A row with no message body is not a reply and is read by nothing below: dropped before any scan touches its message.
-            const chunk = [...held, ...rows.filter((row) => row.message !== undefined)].toReversed();
-            const groups = groupPathRows(
-                chunk.map((row) => {
-                    return { _id: row._id as string, order: row.order, role: (row.message as { role?: string } | undefined)?.role, row };
-                }),
+
+            // A row with no message body is not a reply and is read by nothing: dropped before the scan sees it.
+            scanSettledPage(
+                scan,
+                rows.flatMap((row) => settledRowOf(row) ?? []),
+                next !== null,
             );
-
-            held =
-                next === null
-                    ? []
-                    : (groups
-                          .shift()
-                          ?.map((entry) => entry.row)
-                          .toReversed() ?? []);
-
-            for (const group of groups.toReversed()) {
-                const parts = group
-                    .filter((entry) => entry.row.status === "success")
-                    .flatMap((entry) => {
-                        // A row with no message body has no tool parts, so it reads as empty rather than throwing.
-                        const content = (entry.row.message as { content?: unknown } | undefined)?.content;
-
-                        return Array.isArray(content) ? (content as { toolCallId?: string; type?: string }[]) : [];
-                    });
-
-                for (const part of parts) {
-                    if (part.type === "tool-result") {
-                        answered.add(part.toolCallId);
-                    }
-                }
-
-                // A message holding a tool call that never reached a settled result (an interrupted run): a fork ends before it,
-                // whatever finished message follows, so what was found newer than it is dropped and the scan goes on below it.
-                if (parts.some((part) => part.type === "tool-call" && !answered.has(part.toolCallId))) {
-                    settledId = null;
-                    continue;
-                }
-
-                const last = group.at(-1)?.row;
-
-                // A row with no message body is not a prompt or a finished reply, so it is skipped rather than read as one.
-                if (
-                    settledId === null &&
-                    last !== undefined &&
-                    last.status === "success" &&
-                    !last.tool &&
-                    last.message !== undefined &&
-                    !isTool(last.message as Message)
-                ) {
-                    settledId = last._id as string;
-                }
-            }
-
             from = next;
         }
 
-        return settledId;
+        return scan.settledId;
+    });
+
+/**
+ * One page of the same scan, for `settledMessageIdByPaging`: from `fromMessageId` (the path's newest row when absent), `pageSize` rows,
+ * newest first, each as the small projection the scan decides on (`settledRowOf`). A page ends early once the stored bytes it read pass
+ * `FORK_READ_BYTES` (`next` is then the first row not returned, so no row is skipped), so one query never reads more than a transaction may.
+ * `read` counts the rows walked, those with no message body too; `tooLong` says the descent to the leaf ran out of its bounds.
+ */
+export const settledPage = internalQuery
+    .input({
+        descentSteps: v.optional(v.number()),
+        fromMessageId: v.optional(v.id("messages")),
+        pageSize: v.optional(v.number()),
+        threadId: v.id("threads"),
+    })
+    .output(
+        v.object({
+            descending: v.optional(v.number()),
+            next: v.union(v.null(), v.id("messages")),
+            read: v.number(),
+            rows: v.array(
+                v.object({
+                    _id: v.string(),
+                    calls: v.array(v.string()),
+                    isTool: v.boolean(),
+                    order: v.number(),
+                    results: v.array(v.string()),
+                    role: v.optional(v.string()),
+                    status: v.optional(v.string()),
+                    tool: v.boolean(),
+                }),
+            ),
+            tooLong: v.boolean(),
+        }),
+    )
+    .query(async ({ args, ctx }) => {
+        const empty = { next: null, read: 0, rows: [], tooLong: false };
+        const thread = await ctx.db.get("threads", args.threadId);
+
+        if (!thread) {
+            return empty;
+        }
+
+        const meter: ByteMeter = { limit: FORK_READ_BYTES, used: 0 };
+        let started: Awaited<ReturnType<typeof pathStartOf>>;
+
+        try {
+            started = await pathStartOf(ctx, thread, args, meter);
+        } catch (error) {
+            if (isPathTooLong(error)) {
+                return { ...empty, tooLong: true };
+            }
+
+            throw error;
+        }
+
+        // The descent spent the budget before it ended: the next page continues it from where it stopped.
+        if ("resume" in started) {
+            return { ...empty, descending: started.steps, next: started.resume._id };
+        }
+
+        const from = started.start;
+
+        if (!from) {
+            return empty;
+        }
+
+        // The descent alone spent the budget: the leaf is where the next page starts, so this one reads no rows past it.
+        if (meter.used >= meter.limit) {
+            return { ...empty, next: from._id };
+        }
+
+        const { next, rows } = await walkPath(ctx, args.threadId, from, {
+            limit: Math.max(Math.floor(args.pageSize ?? SETTLED_SCAN_PAGE), 1),
+            meter,
+        });
+
+        return { next: next?._id ?? null, read: rows.length, rows: rows.flatMap((row) => settledRowOf(row) ?? []), tooLong: false };
     });
 
 /**
