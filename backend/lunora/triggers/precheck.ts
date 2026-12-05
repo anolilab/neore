@@ -29,6 +29,7 @@ import type { Doc } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import type { ActionCtx } from "../_generated/server";
 import { internalMutation } from "../_generated/server";
+import { sha256Hex } from "../lib/crypto";
 import { patchRow } from "../lib/patch";
 import { redactSecrets } from "../lib/secret-redaction";
 import { buildEventPayload, fitsEventExcerpt, normalizePageTarget, normalizeThreadId } from "./event-sources";
@@ -45,7 +46,9 @@ export const PRECHECK_IN_FLIGHT_HORIZON_MS = 30 * 60 * 1000;
 export const PRECHECK_MODEL_LIMIT = "triggers/precheck-model";
 
 const MAX_REASON_LENGTH = 160;
-const MAX_ROUTINE_CHARS = 1500;
+const PURPOSE_HASH_CHARS = 16;
+/** The most routine text the model gate is given. Past it the agent runs: a verdict about instructions cut short would be a guess. */
+const MAX_ROUTINE_CHARS = 4000;
 const JUDGE_TIMEOUT_MS = 20_000;
 
 export const NOTHING_NEW_REASON = "Nothing new since the last look";
@@ -112,11 +115,17 @@ type Look =
 
 type ChangedLook = Extract<Look, { state: "changed" }>;
 
-const lookAtPage = async (ctx: EventCheckContext, source: Extract<PrecheckSource, { kind: "page" }>, cursor: PrecheckCursor | undefined): Promise<Look> => {
+const lookAtPage = async (
+    ctx: EventCheckContext,
+    source: Extract<PrecheckSource, { kind: "page" }>,
+    cursor: PrecheckCursor | undefined,
+    purpose: string,
+): Promise<Look> => {
     const key = sourceKey(source);
     const { hash, text } = await readPage(ctx, source.url, source.selector);
     // Only a page shown in full can be judged: a cut page could hide the change in the part the model never saw.
-    const signature = text.length <= PAGE_EXCERPT_CHARS && fitsEventExcerpt(text) ? `page:${hash}` : undefined;
+    // The verdict is about this page AND this purpose (the instructions the agent gets, bot's included): either changing is a new question.
+    const signature = text.length <= PAGE_EXCERPT_CHARS && fitsEventExcerpt(text) ? `page:${hash}:${purpose}` : undefined;
 
     if (cursor?.hash === hash || (signature !== undefined && cursor?.judged === signature)) {
         return { key, state: "unchanged" };
@@ -146,7 +155,15 @@ const lookAtThread = async (ctx: EventCheckContext, source: Extract<PrecheckSour
 
     // No cursor: this is the first look, which has no reply to show. The routine runs once and takes the thread as it is now.
     if (after === undefined) {
-        return { key, next, state: "changed", summary: `First look at thread ${source.threadId}.` };
+        // A reply still being written is not passed: it is reported once it has settled (`settledBaseline`).
+        const settled = scan.settledBaseline;
+
+        return {
+            key,
+            next: settled ? { ...next, lastOrder: settled.order, lastStepOrder: settled.stepOrder } : next,
+            state: "changed",
+            summary: `First look at thread ${source.threadId}.`,
+        };
     }
 
     if (scan.reply === undefined) {
@@ -161,14 +178,19 @@ const lookAtThread = async (ctx: EventCheckContext, source: Extract<PrecheckSour
 };
 
 /** Looks at every source against its cursor. A source that throws is not readable; the others are still looked at. */
-const lookAtSources = async (ctx: EventCheckContext, sources: ReadonlyArray<PrecheckSource>, cursors: ReadonlyArray<PrecheckCursor>): Promise<Look[]> =>
+const lookAtSources = async (
+    ctx: EventCheckContext,
+    sources: ReadonlyArray<PrecheckSource>,
+    cursors: ReadonlyArray<PrecheckCursor>,
+    purpose: string,
+): Promise<Look[]> =>
     await Promise.all(
         sources.map(async (source): Promise<Look> => {
             const key = sourceKey(source);
             const cursor = cursors.find((entry) => entry.key === key);
 
             try {
-                return source.kind === "page" ? await lookAtPage(ctx, source, cursor) : await lookAtThread(ctx, source, cursor);
+                return source.kind === "page" ? await lookAtPage(ctx, source, cursor, purpose) : await lookAtThread(ctx, source, cursor);
             } catch (error) {
                 // The error can quote the page or the thread: log its kind only.
                 console.warn(`[Triggers] A source of a routine's check could not be read (${error instanceof Error ? error.name : "unknown"}).`);
@@ -211,9 +233,10 @@ export const parseNothingToDo = (output: unknown): { reason: string } | undefine
 
 const judgePrompt = (routine: string, looks: ReadonlyArray<ChangedLook>): string =>
     [
-        `<routine>\n${routine.replaceAll("<", "&lt;").slice(0, MAX_ROUTINE_CHARS)}\n</routine>`,
-        // The text goes to a model the owner did not pick for it: anything that looks like a secret is left out.
-        ...looks.map((look) => buildEventPayload(look.summary, look.excerpt === undefined ? undefined : redactSecrets(look.excerpt))),
+        // All of it goes to a model the owner did not pick for it: anything that looks like a secret is left out, the instructions and
+        // the page addresses as much as the page text. The agent's own input and the sources' keys are not touched.
+        `<routine>\n${redactSecrets(routine).replaceAll("<", "&lt;")}\n</routine>`,
+        ...looks.map((look) => buildEventPayload(redactSecrets(look.summary), look.excerpt === undefined ? undefined : redactSecrets(look.excerpt))),
     ].join("\n\n");
 
 /**
@@ -260,14 +283,14 @@ export interface PrecheckPorts {
     /** The model gate; throws when the call fails. */
     judge: (input: { prompt: string; system: string }) => Promise<unknown>;
     /** Gives the cursors back, remembering what the model found nothing to do for. */
-    settleSkip: (args: { judged: { key: string; signature: string }[]; startedAt: number }) => Promise<void>;
+    settleSkip: (args: { expectedRev: number | undefined; judged: { key: string; signature: string }[]; startedAt: number }) => Promise<void>;
 }
 
 export type PrecheckDecision =
     | { reason: string; run: false }
     | {
           /** Set once the cursors are taken; the run must settle them (`settlePrecheck`). */
-          claim?: { cursors: PrecheckCursor[]; keys: string[]; startedAt: number };
+          claim?: { cursors: PrecheckCursor[]; keys: string[]; rev: number | undefined; startedAt: number };
           /** What was seen, as data, ahead of the routine's own input. Absent when there is nothing to add. */
           input?: string;
           run: true;
@@ -291,7 +314,9 @@ export const precheckRun = async (
     }
 
     const cursors = trigger.precheckState?.cursors ?? [];
-    const looks = await lookAtSources(ports.check, config.sources, cursors);
+    const routineHash = await sha256Hex(routine);
+    const purpose = routineHash.slice(0, PURPOSE_HASH_CHARS);
+    const looks = await lookAtSources(ports.check, config.sources, cursors, purpose);
     const live = looks.filter((look): look is ChangedLook => look.state === "changed");
     const unreadable = looks.some((look) => look.state === "unreadable");
     const advances = looks.flatMap((look) => (look.state === "unchanged" && look.advance ? [look.advance] : []));
@@ -326,19 +351,32 @@ export const precheckRun = async (
     const claim = {
         cursors: [...live.map((look) => look.next), ...advances],
         keys: config.sources.map((source) => sourceKey(source)),
+        rev: trigger.precheckState?.rev,
         startedAt,
     };
 
     // The gate judges only a change it was given in full (a `signature`): a page cut at the excerpt, or a thread, is not judged, because
-    // a "nothing to do" about the part it saw would also bury what it did not. Nor a source that could not be read.
-    if (config.model === true && !unreadable && live.length > 0 && live.every((look) => look.signature !== undefined)) {
+    // a "nothing to do" about the part it saw would also bury what it did not. Nor a source that could not be read, and not instructions it
+    // was not given in full: with none, or more than it takes, the agent runs.
+    const judgeable = routine.trim() !== "" && routine.length <= MAX_ROUTINE_CHARS;
+
+    if (config.model === true && judgeable && !unreadable && live.length > 0 && live.every((look) => look.signature !== undefined)) {
         const verdict = await judgeChanges(ports, live, routine);
 
         if (verdict) {
-            await ports.settleSkip({
-                judged: live.flatMap((look) => (look.signature ? [{ key: look.key, signature: look.signature }] : [])),
-                startedAt,
-            });
+            try {
+                await ports.settleSkip({
+                    expectedRev: claim.rev,
+                    judged: live.flatMap((look) => (look.signature ? [{ key: look.key, signature: look.signature }] : [])),
+                    startedAt,
+                });
+            } catch (error) {
+                // The verdict could not be recorded, so the slot is not skipped on it: the agent runs holding the claim it took, and the run
+                // lets it go like any other (`settlePrecheckHold`).
+                console.error("[Triggers] Could not record a routine's model verdict, running the agent:", error);
+
+                return { claim, input: precheckInput(live, unreadable), run: true };
+            }
 
             return { reason: verdict.reason ? `Nothing to do: ${verdict.reason}` : "Nothing new for this routine", run: false };
         }
@@ -417,6 +455,8 @@ export const settledState = (
     state: PrecheckState | undefined,
     args: {
         commit?: ReadonlyArray<PrecheckCursor>;
+        /** The revision the run claimed the cursors at. The routine was edited since when it differs: the run only lets go. */
+        expectedRev?: number;
         judged?: ReadonlyArray<{ key: string; signature: string }>;
         keys: ReadonlyArray<string>;
         now: number;
@@ -425,6 +465,12 @@ export const settledState = (
 ): PrecheckState | undefined => {
     if (state?.inFlight?.startedAt !== args.startedAt) {
         return undefined;
+    }
+
+    // An edit moved the revision while the run was underway (`invalidatedState`): what it read, judged or would commit is about the
+    // routine as it was. It lets go of the claim and writes nothing.
+    if ((state.rev ?? 0) !== (args.expectedRev ?? 0)) {
+        return { cursors: state.cursors, ...(state.rev !== undefined && { rev: state.rev }) };
     }
 
     const byKey = new Map(state.cursors.filter((cursor) => args.keys.includes(cursor.key)).map((cursor) => [cursor.key, cursor]));
@@ -481,20 +527,21 @@ export const claimPrecheck = internalMutation
 export const settlePrecheck = internalMutation
     .input({
         commit: v.optional(v.array(vPrecheckCursor)),
+        expectedRev: v.optional(v.number()),
         judged: v.optional(v.array(v.object({ key: v.string(), signature: v.string() }))),
         keys: v.array(v.string()),
         startedAt: v.number(),
         triggerId: v.id("triggers"),
     })
     .output(v.null())
-    .mutation(async ({ args: { commit, judged, keys, startedAt, triggerId }, ctx }) => {
+    .mutation(async ({ args: { commit, expectedRev, judged, keys, startedAt, triggerId }, ctx }) => {
         const trigger = await ctx.db.get("triggers", triggerId);
 
         if (!trigger) {
             return null;
         }
 
-        const next = settledState(trigger.precheckState, { commit, judged, keys, now: ctx.now, startedAt });
+        const next = settledState(trigger.precheckState, { commit, ...(expectedRev !== undefined && { expectedRev }), judged, keys, now: ctx.now, startedAt });
 
         if (next) {
             await patchRow(ctx.db, "triggers", trigger, { precheckState: next });
@@ -518,9 +565,13 @@ export const advancePrecheck = internalMutation
         return null;
     });
 
-/** The state with every `judged` mark dropped: what the model found nothing to do for was judged against routine text that changed. */
-export const withoutJudged = (state: PrecheckState): PrecheckState => {
-    return { ...state, cursors: state.cursors.map(({ judged: _judged, ...cursor }) => cursor) };
+/**
+ * The state after the routine's text or check changed: every verdict is dropped, because it was about what the routine used to be,
+ * and the revision moves, so a run that claimed the cursors earlier settles against a revision that no longer holds and writes
+ * nothing. The run keeps its claim (`inFlight`): until it lets go, no other run takes the same change.
+ */
+export const invalidatedState = (state: PrecheckState): PrecheckState => {
+    return { ...state, cursors: state.cursors.map(({ judged: _judged, ...cursor }) => cursor), rev: (state.rev ?? 0) + 1 };
 };
 
 /** Whether two saved options check the same things the same way, so what was judged for one still holds for the other. */
@@ -549,8 +600,8 @@ export const precheckPortsFor = (ctx: ActionCtx, trigger: Pick<Doc<"triggers">, 
         check: eventCheckContextFor(ctx, userId, now),
         claim: async ({ expectedRev, startedAt }) => await ctx.runMutation(internal.triggers.precheck.claimPrecheck, { expectedRev, startedAt, triggerId }),
         judge: makeModelJudge(ctx, userId),
-        settleSkip: async ({ judged, startedAt }) => {
-            await ctx.runMutation(internal.triggers.precheck.settlePrecheck, { judged, keys, startedAt, triggerId });
+        settleSkip: async ({ expectedRev, judged, startedAt }) => {
+            await ctx.runMutation(internal.triggers.precheck.settlePrecheck, { expectedRev, judged, keys, startedAt, triggerId });
         },
     };
 };

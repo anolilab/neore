@@ -34053,6 +34053,12 @@
           "unique": false,
           "ref": "bots"
         },
+        "checksFirst": {
+          "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "createdAt": {
           "kind": "number",
           "nullable": false,
@@ -34737,6 +34743,14 @@
             "type",
             "enabled",
             "nextTriggerAt"
+          ],
+          "unique": false
+        },
+        "by_userId_checksFirst_enabled": {
+          "fields": [
+            "userId",
+            "checksFirst",
+            "enabled"
           ],
           "unique": false
         },

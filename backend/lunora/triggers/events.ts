@@ -93,9 +93,6 @@ export const armEventTrigger = (trigger: Doc<"triggers">, now: number): { eventS
     return { eventState: { armedAt: now }, nextTriggerAt: firstCheckAt(config, now) };
 };
 
-/** The most switched-on schedules read to count the ones that check first: a bound on the read, far above what a person keeps on. */
-const SCHEDULES_COUNTED = 200;
-
 /**
  * A user keeps at most {@link MAX_ACTIVE_EVENT_WATCHERS} watchers switched on, event triggers and scheduled routines that check
  * first together: each looks at its sources every few minutes or every slot, which is an outbound fetch nobody else bounds.
@@ -105,11 +102,11 @@ export const assertWatcherCapacity = async (ctx: Pick<MutationCtx, "db">, userId
         .query("triggers")
         .withIndex("by_userId_type_enabled", (q) => q.eq("userId", userId).eq("type", "event").eq("enabled", true))
         .take(MAX_ACTIVE_EVENT_WATCHERS);
-    const schedules = await ctx.db
+    // The marker is kept in step with the option (`checksFirst`), so this reads only the routines that check first, however many others are on.
+    const checking = await ctx.db
         .query("triggers")
-        .withIndex("by_userId_type_enabled", (q) => q.eq("userId", userId).eq("type", "schedule").eq("enabled", true))
-        .take(SCHEDULES_COUNTED);
-    const checking = schedules.filter((trigger) => trigger.precheck !== undefined);
+        .withIndex("by_userId_checksFirst_enabled", (q) => q.eq("userId", userId).eq("checksFirst", true).eq("enabled", true))
+        .take(MAX_ACTIVE_EVENT_WATCHERS);
 
     if (watchers.length + checking.length >= MAX_ACTIVE_EVENT_WATCHERS) {
         throw new LunoraError(
@@ -294,6 +291,7 @@ export const latestThreadReply = internalQuery
             accessible: v.boolean(),
             baseline: v.optional(v.object({ order: v.number(), stepOrder: v.number() })),
             reply: v.optional(v.object({ id: v.string(), text: v.string() })),
+            settledBaseline: v.optional(v.object({ order: v.number(), stepOrder: v.number() })),
         }),
     )
     .query(async ({ args: { after, now, threadId, userId }, ctx }): Promise<ThreadScan & { accessible: boolean }> => {

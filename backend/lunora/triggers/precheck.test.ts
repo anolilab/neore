@@ -10,6 +10,7 @@ import { fitsEventExcerpt } from "./event-sources";
 import type { PrecheckPorts } from "./precheck";
 import {
     advancedState,
+    invalidatedState,
     ANOTHER_RUN_REASON,
     claimedState,
     isPrechecked,
@@ -22,7 +23,6 @@ import {
     settledState,
     sourceKey,
     UNREADABLE_NOTE,
-    withoutJudged,
 } from "./precheck";
 import type { PrecheckConfig, PrecheckCursor, PrecheckSource, PrecheckState } from "./validators";
 
@@ -36,6 +36,13 @@ const PUBLIC_HINT = /public/u;
 const SELECTOR_HINT = /selector/u;
 
 const pageHash = async (text: string): Promise<string> => await sha256Hex(text);
+
+/** The signature of a judged page: its content and the purpose it was judged against. */
+const signatureOf = async (text: string, purpose: string): Promise<string> => {
+    const purposeHash = await sha256Hex(purpose);
+
+    return `page:${await pageHash(text)}:${purposeHash.slice(0, 16)}`;
+};
 
 const pageCursor = async (text: string, source: PrecheckSource = PAGE): Promise<PrecheckCursor> => {
     return { at: 1, hash: await pageHash(text), key: sourceKey(source) };
@@ -55,7 +62,12 @@ const harness = (
         claim?: boolean | Error;
         judge?: (prompt: string) => unknown;
         pages?: Record<string, string | Error>;
-        replies?: { baseline?: { order: number; stepOrder: number }; reply?: { id: string; text: string } };
+        replies?: {
+            baseline?: { order: number; stepOrder: number };
+            reply?: { id: string; text: string };
+            settledBaseline?: { order: number; stepOrder: number };
+        };
+        settleSkipFails?: boolean;
     } = {},
 ): Harness => {
     const made: Harness = { advanced: [], claimed: [], judged: [], ports: undefined as never, settledSkips: [] };
@@ -93,6 +105,10 @@ const harness = (
             return options.judge ? options.judge(prompt) : { reason: "x", work: true };
         },
         settleSkip: async (args) => {
+            if (options.settleSkipFails) {
+                throw new Error("settle unavailable");
+            }
+
             made.settledSkips.push(args);
         },
     };
@@ -238,7 +254,9 @@ describe("the model gate", () => {
         });
 
         expect(decision).toEqual({ reason: "Nothing to do: Only the year changed.", run: false });
-        expect(run.settledSkips).toEqual([{ judged: [{ key: sourceKey(PAGE), signature: `page:${await pageHash("Footer year 2026")}` }], startedAt: NOW }]);
+        expect(run.settledSkips).toEqual([
+            { judged: [{ key: sourceKey(PAGE), signature: await signatureOf("Footer year 2026", "Pay invoices") }], startedAt: NOW },
+        ]);
     });
 
     it("runs on work:true", async () => {
@@ -309,7 +327,7 @@ describe("the model gate", () => {
     });
 
     it("does not judge the same content again: it skips without a call", async () => {
-        const judgedCursor: PrecheckCursor = { ...(await pageCursor("Footer year 2025")), judged: `page:${await pageHash("Footer year 2026")}` };
+        const judgedCursor: PrecheckCursor = { ...(await pageCursor("Footer year 2025")), judged: await signatureOf("Footer year 2026", "Pay invoices") };
         const run = harness({ pages: { [URL_A]: "Footer year 2026" } });
         const decision = await precheckRun(run.ports, routine({ model: true, sources: [PAGE] }, [judgedCursor]), "Pay invoices", NOW);
 
@@ -319,7 +337,7 @@ describe("the model gate", () => {
     });
 
     it("judges again once the content changes past what it judged", async () => {
-        const judgedCursor: PrecheckCursor = { ...(await pageCursor("Footer year 2025")), judged: `page:${await pageHash("Footer year 2026")}` };
+        const judgedCursor: PrecheckCursor = { ...(await pageCursor("Footer year 2025")), judged: await signatureOf("Footer year 2026", "Pay invoices") };
         const run = harness({
             judge: () => {
                 return { reason: "A new invoice.", work: true };
@@ -444,12 +462,12 @@ describe("a thread cursor behind rows that held no reply", () => {
 });
 
 describe("a verdict about changed routine text", () => {
-    it("is dropped with withoutJudged, so the same content is judged again", async () => {
-        const judged: PrecheckCursor = { ...(await pageCursor("Footer year 2025")), judged: `page:${await pageHash("Footer year 2026")}` };
-        const state: PrecheckState = { cursors: [judged], rev: 3 };
-        const dropped = withoutJudged(state);
+    it("is dropped, with the revision moved and the claim kept, so the same content is judged again", async () => {
+        const judged: PrecheckCursor = { ...(await pageCursor("Footer year 2025")), judged: await signatureOf("Footer year 2026", "Pay invoices") };
+        const state: PrecheckState = { cursors: [judged], inFlight: { startedAt: 5 }, rev: 3 };
+        const dropped = invalidatedState(state);
 
-        expect(dropped).toEqual({ cursors: [await pageCursor("Footer year 2025")], rev: 3 });
+        expect(dropped).toEqual({ cursors: [await pageCursor("Footer year 2025")], inFlight: { startedAt: 5 }, rev: 4 });
 
         const run = harness({
             judge: () => {
@@ -457,7 +475,12 @@ describe("a verdict about changed routine text", () => {
             },
             pages: { [URL_A]: "Footer year 2026" },
         });
-        const decision = await precheckRun(run.ports, { precheck: { model: true, sources: [PAGE] }, precheckState: dropped }, "Pay only overdue invoices", NOW);
+        const decision = await precheckRun(
+            run.ports,
+            { precheck: { model: true, sources: [PAGE] }, precheckState: { cursors: dropped.cursors, rev: 4 } },
+            "Pay invoices",
+            NOW,
+        );
 
         expect(run.judged).toHaveLength(1);
         expect(decision).toEqual({ reason: "Nothing to do: Still nothing.", run: false });
@@ -605,5 +628,134 @@ describe("which runs are checked", () => {
         expect(isPrechecked(routineOf("schedule", undefined), false)).toBe(false);
         expect(isPrechecked(routineOf("webhook", { sources: [PAGE] }), false)).toBe(false);
         expect(isPrechecked(routineOf("event", { sources: [PAGE] }), false)).toBe(false);
+    });
+});
+
+describe("a verdict that cannot be recorded", () => {
+    it("runs the agent with the claim it holds, so the run can release it", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+        const run = harness({
+            judge: () => {
+                return { reason: "Nothing.", work: false };
+            },
+            pages: { [URL_A]: "Footer year 2026" },
+            settleSkipFails: true,
+        });
+        const decision = await precheckRun(
+            run.ports,
+            routine({ model: true, sources: [PAGE] }, [await pageCursor("Footer year 2025")], 4),
+            "Pay invoices",
+            NOW,
+        );
+
+        expect(decision.run).toBe(true);
+        expect(decision.run && decision.claim).toMatchObject({ keys: [sourceKey(PAGE)], rev: 4, startedAt: NOW });
+        expect(decision.run && decision.input).toContain("Footer year 2026");
+    });
+});
+
+describe("the purpose the model is given", () => {
+    const changedPage = async (purpose: string, options: Parameters<typeof harness>[0] = {}) => {
+        const run = harness({
+            judge: () => {
+                return { reason: "Nothing.", work: false };
+            },
+            pages: { [URL_A]: "Footer year 2026" },
+            ...options,
+        });
+        const decision = await precheckRun(run.ports, routine({ model: true, sources: [PAGE] }, [await pageCursor("Footer year 2025")]), purpose, NOW);
+
+        return { decision, run };
+    };
+
+    it("is judged against, never cut: a purpose past the bound runs the agent without a verdict", async () => {
+        const { decision, run } = await changedPage("Pay the invoices. ".repeat(500));
+
+        expect(decision.run).toBe(true);
+        expect(run.judged).toHaveLength(0);
+    });
+
+    it("must exist: with no instructions at all the agent runs", async () => {
+        const { decision, run } = await changedPage("  ");
+
+        expect(decision.run).toBe(true);
+        expect(run.judged).toHaveLength(0);
+    });
+
+    it("is part of what a verdict is about: the same page is judged again once the purpose changes", async () => {
+        const first = await changedPage("Pay the invoices");
+        const signature = first.run.settledSkips[0]?.judged[0]?.signature;
+
+        expect(signature).toBeDefined();
+
+        const judgedCursor: PrecheckCursor = { ...(await pageCursor("Footer year 2025")), judged: signature };
+        const again = harness({
+            judge: () => {
+                return { reason: "Nothing.", work: false };
+            },
+            pages: { [URL_A]: "Footer year 2026" },
+        });
+
+        // Same purpose and content: the verdict stands.
+        expect(await precheckRun(again.ports, routine({ model: true, sources: [PAGE] }, [judgedCursor]), "Pay the invoices", NOW)).toEqual({
+            reason: NOTHING_NEW_REASON,
+            run: false,
+        });
+        expect(again.judged).toHaveLength(0);
+
+        // The bot's instructions changed: the same page is judged again.
+        await precheckRun(again.ports, routine({ model: true, sources: [PAGE] }, [judgedCursor]), "Pay only overdue invoices", NOW);
+
+        expect(again.judged).toHaveLength(1);
+    });
+
+    it("leaves a credential in the instructions and in a page address out of what is sent", async () => {
+        const url = "https://example.com/sk-proj-abcdefghijklmnopqrstuvwxyz0123456789ABCD/invoices";
+        const source: PrecheckSource = { kind: "page", url };
+        const run = harness({
+            judge: () => {
+                return { reason: "Nothing.", work: false };
+            },
+            pages: { [url]: "Footer year 2026" },
+        });
+
+        await precheckRun(
+            run.ports,
+            routine({ model: true, sources: [source] }, [await pageCursor("Footer year 2025", source)]),
+            "Use the key sk-proj-ZYXWVUTSRQPONMLKJIHGFEDCBA9876543210zyxw to pay the invoices",
+            NOW,
+        );
+
+        expect(run.judged).toHaveLength(1);
+        expect(run.judged[0]).not.toContain("abcdefghijklmnopqrstuvwxyz0123456789ABCD");
+        expect(run.judged[0]).not.toContain("ZYXWVUTSRQPONMLKJIHGFEDCBA9876543210zyxw");
+        expect(run.judged[0]).toContain(REDACTED);
+    });
+
+    it("keeps the page address as it is for change detection and for the run's own input", async () => {
+        const url = "https://example.com/sk-proj-abcdefghijklmnopqrstuvwxyz0123456789ABCD/invoices";
+        const source: PrecheckSource = { kind: "page", url };
+        const run = harness({ pages: { [url]: "Invoice 2" } });
+        const decision = await precheckRun(run.ports, routine({ sources: [source] }, [await pageCursor("Invoice 1", source)]), "Pay", NOW);
+
+        expect(decision.run && decision.claim?.keys).toEqual([sourceKey(source)]);
+        expect(decision.run && decision.input).toContain(url);
+    });
+});
+
+describe("a first look at a thread with a reply still being written", () => {
+    it("takes the baseline before the unsettled row, so that reply is reported once it has settled", async () => {
+        const run = harness({ replies: { baseline: { order: 9, stepOrder: 0 }, settledBaseline: { order: 3, stepOrder: 0 } } });
+        const decision = await precheckRun(run.ports, routine({ sources: [THREAD] }), "Triage replies", NOW);
+
+        expect(decision.run && decision.claim?.cursors).toEqual([{ at: NOW, key: sourceKey(THREAD), lastOrder: 3, lastStepOrder: 0 }]);
+    });
+
+    it("takes the ordinary baseline when nothing unsettled sits behind it", async () => {
+        const run = harness({ replies: { baseline: { order: 9, stepOrder: 0 } } });
+        const decision = await precheckRun(run.ports, routine({ sources: [THREAD] }), "Triage replies", NOW);
+
+        expect(decision.run && decision.claim?.cursors).toEqual([{ at: NOW, key: sourceKey(THREAD), lastOrder: 9, lastStepOrder: 0 }]);
     });
 });

@@ -23,6 +23,7 @@ const state = vi.hoisted(() => {
         createExecutionError: undefined as Error | undefined,
         judgeCalls: 0,
         judgeOutput: undefined as unknown,
+        judgePrompts: [] as string[],
         modelCapOpen: true,
         mutations: [] as { args: unknown; name: string }[],
         onRun: undefined as (() => Promise<void> | void) | undefined,
@@ -60,14 +61,15 @@ vi.mock("./event-sources/fetch-page", async (importOriginal) => {
 vi.mock("ai", async (importOriginal) => {
     return {
         ...(await importOriginal<typeof import("ai")>()),
-        generateText: async () => {
+        generateText: async (args: { prompt: string }) => {
             state.judgeCalls += 1;
+            state.judgePrompts.push(args.prompt);
 
             if (state.judgeOutput instanceof Error) {
                 throw state.judgeOutput;
             }
 
-            return { output: state.judgeOutput };
+            return { output: typeof state.judgeOutput === "function" ? (state.judgeOutput as (prompt: string) => unknown)(args.prompt) : state.judgeOutput };
         },
     };
 });
@@ -251,6 +253,7 @@ beforeEach(() => {
     state.beforeThread = undefined;
     state.createExecutionError = undefined;
     state.judgeCalls = 0;
+    state.judgePrompts = [];
     state.judgeOutput = undefined;
     state.modelCapOpen = true;
     state.pageReads = 0;
@@ -737,15 +740,6 @@ describe("a routine that checks first", () => {
         expect(state.trigger?.precheckState).toBeUndefined();
     });
 
-    it("asks the quiet check first, and reads no source for a quiet routine that has nothing to report", async () => {
-        state.trigger = { ...state.trigger, quietWhenEmpty: true };
-
-        await run();
-
-        expect(state.pageReads).toBe(0);
-        expect(filtered()).toEqual(["Nothing to report"]);
-    });
-
     it("lets only one of two overlapping runs deliver the same change", async () => {
         await Promise.all([run(), run()]);
 
@@ -755,14 +749,16 @@ describe("a routine that checks first", () => {
 
     it("refuses a run that starts while an earlier one is still working, before it has moved the cursor", async () => {
         const gate = Promise.withResolvers<void>();
+        const entered = Promise.withResolvers<void>();
 
         state.onRun = async () => {
+            entered.resolve();
             await gate.promise;
         };
 
         const first = run();
 
-        await vi.waitFor(() => expect(state.runs).toHaveLength(1));
+        await entered.promise;
 
         // The cursor has not moved (the first run has not settled), so this run sees the same change.
         expect(cursors().cursors).toEqual([]);
@@ -857,6 +853,29 @@ describe("a routine that checks first", () => {
 
             expect(state.runs).toHaveLength(1);
             expect(filtered()).toEqual([]);
+        });
+
+        it("judges against the instructions the agent gets, the bot's included", async () => {
+            state.bot = { computerEnabled: false, instructions: "Only act on overdue invoices.", model: "bot-model" };
+            // The page change is for the agent only if the purpose says "overdue", which only the bot's instructions do.
+            state.judgeOutput = (prompt: string) => {
+                return { reason: "Checked.", work: prompt.includes("overdue") };
+            };
+
+            await run();
+
+            expect(state.judgePrompts[0]).toContain("Only act on overdue invoices.");
+            expect(state.runs).toHaveLength(1);
+        });
+
+        it("runs the agent, with no verdict asked for, when the instructions are too long to be judged against in full", async () => {
+            state.bot = { computerEnabled: false, instructions: "Only act on overdue invoices. ".repeat(400), model: "bot-model" };
+            state.judgeOutput = { reason: "x", work: false };
+
+            await run();
+
+            expect(state.judgeCalls).toBe(0);
+            expect(state.runs).toHaveLength(1);
         });
 
         it("runs the agent, without a model call, once the day's cap is reached", async () => {

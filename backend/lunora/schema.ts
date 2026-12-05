@@ -4505,6 +4505,8 @@ export const schema = defineSchema({
         // With `botComputer` too, the run may use the bot's shell and file tools (scheduled routines only).
         botComputer: v.optional(v.boolean()),
         botId: v.optional(v.id("bots")),
+        // Set exactly while `precheck` is, so the cap on switched-on watchers counts the routines that check first by index (`triggers/precheck.ts`).
+        checksFirst: v.optional(v.boolean()),
         createdAt: v.number(),
         cronExpression: v.optional(v.string()),
         description: v.optional(v.string()),
@@ -4574,6 +4576,7 @@ export const schema = defineSchema({
         .index("by_enabled_nextTriggerAt", ["enabled", "nextTriggerAt"])
         // The active-watcher cap counts one user's switched-on event triggers; the dispatcher reads the due ones in order. Both stop at a bound.
         .index("by_userId_type_enabled", ["userId", "type", "enabled"])
+        .index("by_userId_checksFirst_enabled", ["userId", "checksFirst", "enabled"])
         .index("by_type_enabled_nextTriggerAt", ["type", "enabled", "nextTriggerAt"]),
 
     twoFactor: defineTable({

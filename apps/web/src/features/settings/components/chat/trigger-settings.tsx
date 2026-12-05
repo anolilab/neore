@@ -167,6 +167,15 @@ const EMPTY_FORM: TriggerFormData = {
     webhook: EMPTY_WEBHOOK,
 };
 
+/** What the routine uses that it cannot also use with check first; the computer is named first. */
+const precheckConflict = (form: TriggerFormData): "computer" | "quiet" | undefined => {
+    if (form.botComputer) {
+        return "computer";
+    }
+
+    return form.quietWhenEmpty ? "quiet" : undefined;
+};
+
 /**
  * Only a scheduled routine with a bot can use a computer or stay quiet when it has nothing to report.
  * Applied wherever the bot or the type changes, so the form never holds a flag its routine cannot have.
@@ -284,11 +293,16 @@ const TriggerForm: FC<TriggerFormProps> = ({ formData, inline = false, isPending
                     control={
                         <Switch
                             checked={formData.quietWhenEmpty}
+                            disabled={formData.precheck.enabled && !formData.quietWhenEmpty}
                             id={quietId}
                             onCheckedChange={(checked: boolean) => onChange({ ...formData, quietWhenEmpty: checked })}
                         />
                     }
-                    description={t`Skips a run when your workspace has had no new activity since the routine last posted. A skipped run creates no chat and sends no notification.`}
+                    description={
+                        formData.precheck.enabled && !formData.quietWhenEmpty
+                            ? t`A routine that checks first cannot also be quiet: its sources already decide when it runs.`
+                            : t`Skips a run when your workspace has had no new activity since the routine last posted. A skipped run creates no chat and sends no notification.`
+                    }
                     htmlFor={quietId}
                     title={t`Only post when there is something to report`}
                 />
@@ -341,7 +355,7 @@ const TriggerForm: FC<TriggerFormProps> = ({ formData, inline = false, isPending
                         />
                     </SettingsRow>
                     <PrecheckFields
-                        computerOn={formData.botComputer}
+                        conflict={precheckConflict(formData)}
                         onChange={(precheck) => onChange({ ...formData, precheck })}
                         precheck={formData.precheck}
                     />

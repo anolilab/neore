@@ -120,7 +120,7 @@ export const executeTrigger = internalAction
         };
 
         // The check-first cursors this run holds (`precheck.ts`).
-        let precheckHold: { cursors: PrecheckCursor[]; keys: string[]; startedAt: number } | undefined;
+        let precheckHold: { cursors: PrecheckCursor[]; keys: string[]; rev: number | undefined; startedAt: number } | undefined;
 
         /**
          * Lets go of the cursors this run holds, in the `finally` that ends the run: a completed run commits what it was given, any
@@ -139,6 +139,7 @@ export const executeTrigger = internalAction
             await ctx
                 .runMutation(internal.triggers.precheck.settlePrecheck, {
                     ...(completed && { commit: hold.cursors }),
+                    expectedRev: hold.rev,
                     keys: hold.keys,
                     startedAt: hold.startedAt,
                     triggerId,
@@ -242,7 +243,8 @@ export const executeTrigger = internalAction
             const decision = await precheckRun(
                 precheckPortsFor(ctx, trigger, userId, now),
                 trigger,
-                [trigger.systemPrompt, trigger.inputTemplate].filter(Boolean).join("\n\n"),
+                // What the model gate judges against: the instructions the agent is given, the bot's included.
+                [bot?.instructions, trigger.systemPrompt, trigger.inputTemplate].filter(Boolean).join("\n\n"),
                 now,
             ).catch((error: unknown): PrecheckDecision => {
                 console.error(`[Triggers] Check-first failed for ${triggerId}, running the routine:`, error);

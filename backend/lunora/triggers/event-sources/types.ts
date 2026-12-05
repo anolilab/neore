@@ -36,6 +36,11 @@ export interface ThreadScan {
     baseline?: { order: number; stepOrder: number };
     /** The newest reply past the baseline the caller passed; absent when nothing new landed (and on a first look). */
     reply?: { id: string; text: string };
+    /**
+     * A first look only, and only when its baseline passes a reply still being written: the newest settled row before that reply. A
+     * reader that must still report the reply once it has settled starts after this row instead of `baseline`.
+     */
+    settledBaseline?: { order: number; stepOrder: number };
 }
 
 export interface EventCheckContext {
