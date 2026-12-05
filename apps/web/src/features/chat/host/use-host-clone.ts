@@ -1,0 +1,139 @@
+"use client";
+
+import type { Id } from "@neore/backend/dataModel";
+import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+
+import { useCRPC } from "@/lib/lunora/crpc";
+
+/** Why the backend refused to send the clone (`acp.remote.cloneRepository`). */
+export type CloneRefusal = "busy" | "ended" | "invalid" | "offline" | "outdated" | "unpaired";
+
+/** How often a running clone is asked about. */
+export const CLONE_POLL_MS = 2000;
+
+/**
+ * How long the page waits for a clone's answer. The computer ends a clone before its call expires (five minutes on the backend), so
+ * a clone still running after this is one the page lost track of, not one still working.
+ */
+export const CLONE_WAIT_MS = 5 * 60_000 + 15_000;
+
+export type HostCloneState =
+    | { kind: "idle" }
+    | { kind: "sending" }
+    /** The backend did not send it. No reason: the backend gave none this page knows. */
+    | { kind: "refused"; reason?: CloneRefusal }
+    /** The request never reached the backend. */
+    | { kind: "unreachable" }
+    | { callId: string; kind: "running" }
+    | { directory?: string; kind: "done" }
+    /** The computer's own reason, as the backend reports it, when it gave one. */
+    | { kind: "failed"; reason?: string }
+    /** The computer never answered, or the backend no longer knows the call. */
+    | { kind: "unknown" };
+
+interface Started {
+    callId: string;
+    directory?: string;
+}
+
+/**
+ * One clone request from a host thread and the answer to it: the mutation that queues it, then the status read, which is asked again
+ * only while the clone is running. One clone at a time per computer, so this keeps just the latest request.
+ */
+const useHostClone = (threadId: string): { reset: () => void; start: (repo: string) => void; state: HostCloneState } => {
+    const crpc = useCRPC();
+    // Offline, the default network mode would pause the call before the Lunora client sees it, and the client is what queues a write.
+    const send = useMutation({ ...crpc.acp.remote.cloneRepository.mutationOptions(), networkMode: "always" });
+    const [started, setStarted] = useState<Started | undefined>(undefined);
+    const [refused, setRefused] = useState<{ reason?: CloneRefusal } | undefined>(undefined);
+    const [unreachable, setUnreachable] = useState(false);
+    const [timedOut, setTimedOut] = useState<string | undefined>(undefined);
+
+    const { data: status, isError: statusFailed } = useQuery({
+        // A one-shot read asked again on a timer: the answer is a call's result, read for seconds at most.
+        ...crpc.acp.remote.getHostClone.queryOptions(started === undefined ? skipToken : { callId: started.callId, threadId: threadId as Id<"threads"> }, {
+            live: false,
+        }),
+        refetchInterval: (query) => (query.state.data?.state === "running" ? CLONE_POLL_MS : false),
+    });
+
+    const startedCallId = started?.callId;
+    const running = startedCallId !== undefined && status?.state === "running";
+
+    useEffect(() => {
+        if (!running) {
+            return undefined;
+        }
+
+        const timer = setTimeout(setTimedOut, CLONE_WAIT_MS, startedCallId);
+
+        return () => clearTimeout(timer);
+    }, [running, startedCallId]);
+
+    const clear = () => {
+        setStarted(undefined);
+        setRefused(undefined);
+        setUnreachable(false);
+        setTimedOut(undefined);
+    };
+
+    const start = (repo: string) => {
+        if (send.isPending) {
+            return;
+        }
+
+        clear();
+        send.mutate(
+            { repo, threadId: threadId as Id<"threads"> },
+            {
+                onError: () => setUnreachable(true),
+                onSuccess: (result) => {
+                    if (!result.sent) {
+                        setRefused({ reason: result.reason });
+
+                        return;
+                    }
+
+                    if (result.callId === undefined) {
+                        setRefused({});
+
+                        return;
+                    }
+
+                    setStarted({ callId: result.callId, directory: result.directory });
+                },
+            },
+        );
+    };
+
+    const reset = () => {
+        clear();
+        send.reset();
+    };
+
+    let state: HostCloneState = { kind: "idle" };
+
+    if (send.isPending) {
+        state = { kind: "sending" };
+    } else if (unreachable) {
+        state = { kind: "unreachable" };
+    } else if (refused !== undefined) {
+        state = refused.reason === undefined ? { kind: "refused" } : { kind: "refused", reason: refused.reason };
+    } else if (started !== undefined) {
+        if (status?.state === "done") {
+            state = started.directory === undefined ? { kind: "done" } : { directory: started.directory, kind: "done" };
+        } else if (status?.state === "failed") {
+            state = status.reason === undefined ? { kind: "failed" } : { kind: "failed", reason: status.reason };
+        } else if (status?.state === "unknown" || timedOut === started.callId || (statusFailed && status === undefined)) {
+            state = { kind: "unknown" };
+        } else {
+            // Until the first read answers, the clone is running as far as this page can tell.
+            state = { callId: started.callId, kind: "running" };
+        }
+    }
+
+    return { reset, start, state };
+};
+
+export default useHostClone;

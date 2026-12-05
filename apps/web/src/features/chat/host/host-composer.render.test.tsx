@@ -3149,3 +3149,29 @@ describe("the options the agent offers", () => {
         expect(((await screen.findByLabelText("Model")) as unknown as HTMLSelectElement).disabled).toBe(true);
     });
 });
+
+describe("clone a repository, in the coding-agent composer", () => {
+    const CLONE_BUTTON = { name: "Clone a repository" };
+
+    it("is offered beside the context row for a session that is open", async () => {
+        mount(session({ agentLabel: "Example agent", folderLabel: "~/Projects/neore" }));
+
+        expect(await screen.findByRole("button", CLONE_BUTTON)).toBeTruthy();
+    });
+
+    it("is not offered once the session has ended: there is no folder left to clone into", async () => {
+        mount(session({ agentLabel: "Example agent", folderLabel: "~/Projects/neore", status: "ended" }));
+
+        await screen.findByRole("group", { name: "Context" });
+
+        expect(screen.queryByRole("button", CLONE_BUTTON)).toBeNull();
+    });
+
+    it("is not offered before the session has been read", async () => {
+        mount({});
+
+        await screen.findByLabelText("Message to the coding agent");
+
+        expect(screen.queryByRole("button", CLONE_BUTTON)).toBeNull();
+    });
+});

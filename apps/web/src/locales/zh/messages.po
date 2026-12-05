@@ -975,7 +975,7 @@ msgstr "{count, plural, other {已复制 # 个单元格}}"
 msgid "{count, plural, one {# cell cut} other {# cells cut}}"
 msgstr "{count, plural, other {已剪切 # 个单元格}}"
 
-#: src/features/chat/host/diff-comments-draft.tsx:39
+#: src/features/chat/host/diff-comments-draft.tsx:40
 msgid "{count, plural, one {# comment ready to send to the agent} other {# comments ready to send to the agent}}"
 msgstr "{count, plural, other {# 条评论可发送给智能体}}"
 
@@ -1376,7 +1376,7 @@ msgstr "{more, plural, other {另外 # 个}}"
 msgid "{moreCount, plural, one {# more item} other {# more items}}"
 msgstr "{moreCount, plural, other {另外 # 项}}"
 
-#: src/features/canvas/canvas-panel.tsx:247
+#: src/features/canvas/canvas-panel.tsx:248
 msgid "{n, plural, one {# unsaved edit} other {# unsaved edits}}"
 msgstr "{n, plural, other {# 处未保存的编辑}}"
 
@@ -2755,7 +2755,7 @@ msgstr "添加用例"
 msgid "Add check"
 msgstr "添加检查项"
 
-#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:594
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:677
 msgid "Add Circle"
 msgstr "添加圆形"
 
@@ -2878,7 +2878,7 @@ msgstr "添加提供商"
 msgid "Add pull requests that already exist to this thread. Each one is read from the host with your own connection first."
 msgstr "将已有的拉取请求添加到此对话。每个请求会先通过你自己的连接从托管方读取。"
 
-#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:591
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:674
 msgid "Add Rectangle"
 msgstr "添加矩形"
 
@@ -2940,7 +2940,7 @@ msgstr "添加团队"
 msgid "Add Team Member"
 msgstr "添加团队成员"
 
-#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:588
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:671
 msgid "Add Text"
 msgstr "添加文本"
 
@@ -2976,7 +2976,7 @@ msgstr "添加到审查"
 msgid "Add to starred"
 msgstr "添加到星标"
 
-#: src/features/chat/thread/composer-add-to-task.tsx:46
+#: src/features/chat/thread/composer-add-to-task.tsx:47
 msgid "Add to task"
 msgstr "添加到任务"
 
@@ -3087,7 +3087,7 @@ msgstr "不添加任何工具。"
 msgid "Adds these tools:"
 msgstr "添加以下工具："
 
-#: src/features/canvas/canvas-panel.tsx:123
+#: src/features/canvas/canvas-panel.tsx:124
 msgid "Adjust"
 msgstr "调整"
 
@@ -3329,7 +3329,7 @@ msgstr "在此激活连接后，你将获得一个 webhook URL，需在 Slack �
 msgid "After outside content"
 msgstr "在外部内容之后"
 
-#: src/features/chat/host/host-composer.tsx:791
+#: src/features/chat/host/host-composer.tsx:795
 #: src/features/chat/host/host-context-row.tsx:40
 #: src/features/evals/components/dataset-panel.tsx:102
 #: src/features/layout/lib/dashboard-page-names.ts:14
@@ -3658,7 +3658,7 @@ msgstr "所有更改已保存"
 msgid "All chats"
 msgstr "全部对话"
 
-#: src/features/chat/split/pane-tab-strip.tsx:258
+#: src/features/chat/split/pane-tab-strip.tsx:263
 msgid "All chats in this pane"
 msgstr "此窗格中的所有对话"
 
@@ -3836,7 +3836,7 @@ msgstr "允许 1 小时"
 msgid "Allow for today"
 msgstr "允许今天"
 
-#: src/features/chat/host/host-composer.tsx:174
+#: src/features/chat/host/host-composer.tsx:176
 msgid "Allow once"
 msgstr "允许一次"
 
@@ -3928,7 +3928,7 @@ msgstr "Amazon 最新且最小的 LLM"
 msgid "Amber"
 msgstr "琥珀色"
 
-#: src/features/canvas/canvas-panel.tsx:222
+#: src/features/canvas/canvas-panel.tsx:223
 msgid "Amount"
 msgstr "金额"
 
@@ -4107,7 +4107,7 @@ msgstr "匿名用户"
 msgid "Anonymous users inactive for this many days become eligible for deletion."
 msgstr "不活跃超过此天数的匿名用户将可被删除。"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:402
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:395
 msgid "Another action already uses this key combination. Change or clear one of them to save."
 msgstr "另一个操作已使用此组合键。请更改或清除其中一个后再保存。"
 
@@ -4330,7 +4330,7 @@ msgstr "应用方式"
 msgid "Applies to"
 msgstr "适用于"
 
-#: src/features/canvas/canvas-panel.tsx:121
+#: src/features/canvas/canvas-panel.tsx:122
 #: src/features/chat/prompt-improvement/components/prompt-improvement-panel.tsx:331
 #: src/features/chat/prompt-improvement/components/system-prompt-optimizer-dialog.tsx:433
 #: src/features/prompts/components/prompt-optimize-dialog.tsx:212
@@ -4517,12 +4517,12 @@ msgstr "当关联的拉取请求（PR）合并后归档该聊天。已归档的�
 msgid "Archive open thread"
 msgstr "归档当前对话"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:166
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:159
 msgid "Archive Open Thread"
 msgstr "归档当前对话"
 
 #. placeholder {0}: defaultShortcut("archiveThread")
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:185
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:178
 msgid "Archive the open thread, or restore it when it is archived ({0})"
 msgstr "归档当前对话；若已归档则取消归档（{0}）"
 
@@ -4718,7 +4718,7 @@ msgstr "快速提个问题…"
 msgid "Ask a side question"
 msgstr "提出旁支问题"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:167
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:160
 msgid "Ask a Side Question"
 msgstr "提出旁支问题"
 
@@ -5194,7 +5194,7 @@ msgstr "返回"
 msgid "Back online"
 msgstr "已恢复在线"
 
-#: src/features/canvas/components/canvas-version-history.tsx:178
+#: src/features/canvas/components/canvas-version-history.tsx:179
 msgid "Back to editor"
 msgstr "返回编辑器"
 
@@ -5636,13 +5636,13 @@ msgid "Blog Header"
 msgstr "博客头图"
 
 #: src/features/appearance/components/appearance-controls.tsx:158
-#: src/features/canvas/canvas-panel.tsx:223
+#: src/features/canvas/canvas-panel.tsx:224
 #: src/features/chat/tags/thread-tag-color-picker.tsx:16
 #: src/features/workflow/components/nodes/comment-node.tsx:15
 msgid "Blue"
 msgstr "蓝色"
 
-#: src/features/canvas/canvas-panel.tsx:138
+#: src/features/canvas/canvas-panel.tsx:139
 msgid "Blue Channel"
 msgstr "蓝色通道"
 
@@ -5735,7 +5735,7 @@ msgstr "可以使用它的机器人"
 msgid "Bottom"
 msgstr "底部"
 
-#: src/features/canvas/canvas-panel.tsx:142
+#: src/features/canvas/canvas-panel.tsx:143
 msgid "Box Blur"
 msgstr "方框模糊"
 
@@ -5810,7 +5810,7 @@ msgstr "此项目的简短描述"
 msgid "Brief description of this prompt"
 msgstr "此提示词的简短描述"
 
-#: src/features/canvas/canvas-panel.tsx:144
+#: src/features/canvas/canvas-panel.tsx:145
 msgid "Brightness"
 msgstr "亮度"
 
@@ -5819,7 +5819,7 @@ msgstr "亮度"
 msgid "Bring back"
 msgstr "恢复"
 
-#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:614
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:697
 msgid "Bring Forward"
 msgstr "上移一层"
 
@@ -6229,7 +6229,7 @@ msgid "Canada"
 msgstr "加拿大"
 
 #: ../../packages/chat-ui/src/chat/auto-continue-status.tsx:97
-#: ../../packages/ui/src/components/confirm-dialog.tsx:28
+#: ../../packages/ui/src/components/confirm-dialog.tsx:40
 #: ../../packages/ui/src/components/data-grid/data-grid-paste-dialog.tsx:129
 #: ../../packages/ui/src/components/inline-edit.tsx:123
 #: ../../packages/ui/src/components/media-preview-dialog.tsx:257
@@ -6254,13 +6254,13 @@ msgstr "加拿大"
 #: src/features/auth/components/team/delete-team-dialog.tsx:76
 #: src/features/auth/components/team/leave-team-dialog.tsx:76
 #: src/features/auth/components/team/team-settings-dialog.tsx:209
-#: src/features/canvas/canvas-panel.tsx:122
+#: src/features/canvas/canvas-panel.tsx:123
 #: src/features/chat/components/reference-picker/reference-picker-dialog.tsx:258
 #: src/features/chat/forward/forward-dialog.tsx:169
 #: src/features/chat/forward/forward-selection-bar.tsx:78
 #: src/features/chat/group/create-group-chat-button.tsx:256
 #: src/features/chat/host/diff-comment-form.tsx:81
-#: src/features/chat/host/host-composer.tsx:1057
+#: src/features/chat/host/host-composer.tsx:1061
 #: src/features/chat/lock/thread-lock-dialog.tsx:211
 #: src/features/chat/model-settings/agent-switch-confirm-dialog.tsx:70
 #: src/features/chat/pins/pin-item.tsx:316
@@ -6321,7 +6321,7 @@ msgstr "加拿大"
 #: src/features/skills/components/skill-form-dialog.tsx:506
 #: src/features/skills/components/skill-import-dialog.tsx:245
 #: src/features/slides/components/slide-editor-dialog.tsx:114
-#: src/features/tasks/components/draft-task-dialog.tsx:74
+#: src/features/tasks/components/draft-task-dialog.tsx:91
 #: src/features/tasks/components/goal-form-dialog.tsx:164
 #: src/features/tasks/components/task-card.tsx:106
 #: src/features/tasks/components/task-form-dialog.tsx:675
@@ -6654,7 +6654,7 @@ msgstr "修改 URL 后需要重新输入 API 密钥。"
 msgid "Channel secret from the Basic settings tab, used to verify X-Line-Signature"
 msgstr "“基本设置”标签页中的 Channel secret，用于验证 X-Line-Signature"
 
-#: src/features/canvas/canvas-panel.tsx:124
+#: src/features/canvas/canvas-panel.tsx:125
 msgid "Channels"
 msgstr "通道"
 
@@ -6695,10 +6695,10 @@ msgid "chat"
 msgstr "聊天"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx:29
-#: src/features/chat/split/chat-split-view.tsx:117
+#: src/features/chat/split/chat-split-view.tsx:116
 #: src/features/chat/split/pane-tab-strip.tsx:181
-#: src/features/chat/split/pane-tab-strip.tsx:234
-#: src/features/chat/split/pane-tab-strip.tsx:269
+#: src/features/chat/split/pane-tab-strip.tsx:239
+#: src/features/chat/split/pane-tab-strip.tsx:274
 #: src/features/chat/split/split-layout-store.ts:165
 #: src/features/chat/split/tab-info.tsx:66
 #: src/features/chat/thread/composer-search-mode.tsx:49
@@ -6937,7 +6937,7 @@ msgstr "正在检查图片安全性..."
 msgid "Checking the code…"
 msgstr "正在检查代码…"
 
-#: src/features/chat/host/host-composer.tsx:1295
+#: src/features/chat/host/host-composer.tsx:1304
 msgid "Checking whether a message sent now interrupts the reply or waits behind it."
 msgstr "正在确认现在发送的消息是中断回复，还是排在其后等待。"
 
@@ -7249,8 +7249,8 @@ msgstr "清理失败"
 #: src/features/prompts/components/prompt-list.tsx:620
 #: src/features/settings/components/chat/api-keys-settings.tsx:382
 #: src/features/settings/components/chat/models-settings.tsx:474
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:380
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:389
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:373
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:382
 msgid "Clear"
 msgstr "清除"
 
@@ -7405,9 +7405,32 @@ msgstr "剪贴板"
 msgid "clock"
 msgstr "时钟"
 
+#: src/features/chat/host/host-clone.tsx:159
+msgid "Clone"
+msgstr "克隆"
+
+#: src/features/chat/host/host-clone.tsx:121
+#: src/features/chat/host/host-clone.tsx:125
+#: src/features/chat/host/host-clone.tsx:128
+msgid "Clone a repository"
+msgstr "克隆代码仓库"
+
 #: src/features/projects/components/add-project-dialog.tsx:683
 msgid "Clone or create new…"
 msgstr "克隆或新建…"
+
+#: src/features/chat/host/host-clone.tsx:64
+msgid "Cloned into {folderLabel}."
+msgstr "已克隆到 {folderLabel}。"
+
+#. placeholder {0}: state.directory
+#: src/features/chat/host/host-clone.tsx:64
+msgid "Cloned into {folderLabel}/{0}."
+msgstr "已克隆到 {folderLabel}/{0}。"
+
+#: src/features/chat/host/host-clone.tsx:79
+msgid "Cloning on your computer. This can take a minute."
+msgstr "你的电脑正在克隆，可能需要一分钟。"
 
 #: ../../packages/ui/src/components/ai-elements/artifact.tsx:31
 #: ../../packages/ui/src/components/countdown-toast-card.tsx:192
@@ -7417,7 +7440,7 @@ msgstr "克隆或新建…"
 #: ../../packages/ui/src/components/sheet.tsx:75
 #: src/components/command-palette.tsx:1116
 #: src/features/admin/components/user-sessions-dialog.tsx:159
-#: src/features/canvas/canvas-panel.tsx:843
+#: src/features/canvas/canvas-panel.tsx:846
 #: src/features/canvas/pdf-preview-panel.tsx:105
 #: src/features/chat/thread/composer-text-attachment-editor.tsx:868
 #: src/features/develop/components/thread-pull-requests.tsx:438
@@ -7441,7 +7464,7 @@ msgstr "关闭 {0}"
 msgid "Close chat tab (split view)"
 msgstr "关闭对话标签页(分屏视图)"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:191
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:184
 msgid "Close dialogs and menus"
 msgstr "关闭对话框和菜单"
 
@@ -7458,7 +7481,7 @@ msgstr "关闭查找"
 msgid "Close full screen"
 msgstr "退出全屏"
 
-#: src/features/canvas/canvas-panel.tsx:793
+#: src/features/canvas/canvas-panel.tsx:796
 msgid "Close history"
 msgstr "关闭历史记录"
 
@@ -7472,7 +7495,7 @@ msgstr "关闭节点搜索"
 msgid "Close pane"
 msgstr "关闭窗格"
 
-#: src/features/chat/split/pane-tab-strip.tsx:289
+#: src/features/chat/split/pane-tab-strip.tsx:294
 msgid "Close pane: {title}"
 msgstr "关闭窗格：{title}"
 
@@ -7518,8 +7541,8 @@ msgstr "已关闭——对话已继续进行。请在聊天中重新询问。"
 msgid "Closed the tab \"{title}\" to make room."
 msgstr "已关闭标签页“{title}”以腾出空间。"
 
-#: src/features/chat/thread/composer-runs-on.tsx:206
-#: src/features/chat/thread/composer-runs-on.tsx:216
+#: src/features/chat/thread/composer-runs-on.tsx:217
+#: src/features/chat/thread/composer-runs-on.tsx:227
 msgid "Cloud"
 msgstr "云端"
 
@@ -7542,7 +7565,7 @@ msgstr "Cloudflare Workers AI 模型在 Cloudflare 有可用容量的任何地�
 #: src/features/auth/components/device-code-parts.tsx:46
 #: src/features/auth/components/device-code-parts.tsx:80
 #: src/features/auth/components/device-code-parts.tsx:134
-#: src/features/canvas/canvas-panel.tsx:775
+#: src/features/canvas/canvas-panel.tsx:778
 #: src/features/chat/thread/composer-search-mode.tsx:57
 #: src/features/code/components/code-workspace.tsx:257
 #: src/features/layout/components/workspace-switch.tsx:48
@@ -7609,7 +7632,7 @@ msgstr "代码审查小组"
 msgid "Code Sandbox"
 msgstr "代码沙箱"
 
-#: src/features/canvas/canvas-panel.tsx:768
+#: src/features/canvas/canvas-panel.tsx:771
 msgid "Code view"
 msgstr "代码视图"
 
@@ -7777,7 +7800,7 @@ msgstr "集合"
 msgid "Colombia"
 msgstr "哥伦比亚"
 
-#: src/features/canvas/canvas-panel.tsx:125
+#: src/features/canvas/canvas-panel.tsx:126
 #: src/features/projects/components/project-form-dialog.tsx:299
 msgid "Color"
 msgstr "颜色"
@@ -7795,7 +7818,7 @@ msgstr "颜色模式"
 msgid "Color of tag {0}"
 msgstr "标签 {0} 的颜色"
 
-#: src/features/canvas/canvas-panel.tsx:145
+#: src/features/canvas/canvas-panel.tsx:146
 msgid "Colorize"
 msgstr "着色"
 
@@ -7841,7 +7864,7 @@ msgid "Command must be {SKILL_SLUG_MAX} characters or less"
 msgstr "命令不能超过 {SKILL_SLUG_MAX} 个字符"
 
 #: src/components/command-palette.tsx:949
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:168
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:161
 #: src/features/settings/lib/settings-keywords.ts:36
 msgid "Command Palette"
 msgstr "命令面板"
@@ -7850,7 +7873,7 @@ msgstr "命令面板"
 msgid "Commands"
 msgstr "命令"
 
-#: src/features/chat/host/host-composer.tsx:1172
+#: src/features/chat/host/host-composer.tsx:1177
 msgid "Commands from {agentLabel}"
 msgstr "来自 {agentLabel} 的命令"
 
@@ -7904,7 +7927,7 @@ msgstr "评论整个文件 {0}"
 msgid "Comments"
 msgstr "评论"
 
-#: src/features/chat/host/diff-comments-draft.tsx:37
+#: src/features/chat/host/diff-comments-draft.tsx:38
 msgid "Comments for the agent"
 msgstr "给智能体的评论"
 
@@ -8292,7 +8315,7 @@ msgid "Configured"
 msgstr "已配置"
 
 #: ../../packages/chat-ui/src/model-picker/model-picker.tsx:882
-#: ../../packages/ui/src/components/confirm-dialog.tsx:29
+#: ../../packages/ui/src/components/confirm-dialog.tsx:41
 #: src/components/model-picker/model-picker.tsx:1410
 msgid "Confirm"
 msgstr "确认"
@@ -8781,7 +8804,7 @@ msgstr "上下文感知生成"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-paste-dialog.tsx:131
 #: src/features/auth/components/device-code-parts.tsx:189
-#: src/features/chat/host/host-composer.tsx:1009
+#: src/features/chat/host/host-composer.tsx:1013
 #: src/features/chat/thread/message-item.tsx:547
 #: src/features/skills/components/skill-builder-dialog.tsx:328
 msgid "Continue"
@@ -8799,7 +8822,7 @@ msgstr "继续被中断的回复"
 msgid "Continue the same thread"
 msgstr "在同一对话中继续"
 
-#: src/features/chat/host/host-composer.tsx:1003
+#: src/features/chat/host/host-composer.tsx:1007
 msgid "Continue where you left off."
 msgstr "从上次中断的地方继续。"
 
@@ -8824,7 +8847,7 @@ msgid "Continued quality improvements over 2.5"
 msgstr "在 2.5 基础上持续提升质量"
 
 #: src/features/appearance/components/appearance-controls.tsx:247
-#: src/features/canvas/canvas-panel.tsx:146
+#: src/features/canvas/canvas-panel.tsx:147
 msgid "Contrast"
 msgstr "对比度"
 
@@ -9027,7 +9050,7 @@ msgstr "复制为纯文本"
 msgid "Copy command: {label}"
 msgstr "复制命令：{label}"
 
-#: src/features/canvas/canvas-panel.tsx:811
+#: src/features/canvas/canvas-panel.tsx:814
 msgid "Copy content"
 msgstr "复制内容"
 
@@ -9052,7 +9075,7 @@ msgstr "请立即复制——它不会再次显示。"
 msgid "Copy last code block"
 msgstr "复制最后一个代码块"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:169
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:162
 #: src/features/settings/lib/settings-keywords.ts:41
 msgid "Copy Last Code Block"
 msgstr "复制最后一个代码块"
@@ -9107,7 +9130,7 @@ msgid "Copy the JSON configuration"
 msgstr "复制 JSON 配置"
 
 #. placeholder {0}: defaultShortcut("copyLastCodeBlock")
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:188
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:181
 msgid "Copy the last code block of the latest assistant reply ({0})"
 msgstr "复制最新助手回复的最后一个代码块（{0}）"
 
@@ -9179,7 +9202,7 @@ msgid "Cost cap (USD)"
 msgstr "费用上限（美元）"
 
 #. placeholder {0}: formatReportedCost(usage.cost, i18n.locale)
-#: src/features/chat/host/host-composer.tsx:1154
+#: src/features/chat/host/host-composer.tsx:1158
 msgid "Cost reported by the agent: {0}"
 msgstr "智能体报告的费用：{0}"
 
@@ -9432,7 +9455,7 @@ msgstr "无法关联。请重试。"
 msgid "Could not load API keys. Try again later."
 msgstr "无法加载 API 密钥。请稍后重试。"
 
-#: src/features/canvas/canvas-panel.tsx:133
+#: src/features/canvas/canvas-panel.tsx:134
 msgid "Could not load image"
 msgstr "无法加载图片"
 
@@ -9477,7 +9500,7 @@ msgstr "无法加载此{requestNoun}的对话。"
 msgid "Could not load this"
 msgstr "无法加载此内容"
 
-#: src/features/chat/split/chat-split-view.tsx:196
+#: src/features/chat/split/chat-split-view.tsx:195
 #: src/features/chat/thread/thread.tsx:384
 msgid "Could not load this chat's details."
 msgstr "无法加载此聊天的详情。"
@@ -9507,8 +9530,8 @@ msgstr "无法加载此记忆的来源。"
 msgid "Could not load your activity."
 msgstr "无法加载你的活动。"
 
-#: src/features/chat/thread/composer-runs-on.tsx:184
-#: src/features/chat/thread/composer-runs-on.tsx:220
+#: src/features/chat/thread/composer-runs-on.tsx:195
+#: src/features/chat/thread/composer-runs-on.tsx:231
 msgid "Could not load your computers."
 msgstr "无法加载你的电脑。"
 
@@ -9524,7 +9547,7 @@ msgstr "无法加载你的角色。"
 msgid "Could not load your saved choices, so Skip and Resume are off until it is read again."
 msgstr "无法加载你保存的选择，因此在重新读取前“跳过”和“继续”均不可用。"
 
-#: src/features/tasks/components/draft-task-dialog.tsx:70
+#: src/features/tasks/components/draft-task-dialog.tsx:87
 msgid "Could not load your tasks and goals."
 msgstr "无法加载你的任务和目标。"
 
@@ -9576,7 +9599,7 @@ msgstr "无法拉取 {0}：{1}"
 msgid "Could not reach the server to start generating. Check your connection and try again."
 msgstr "无法连接服务器以开始生成。请检查网络连接后重试。"
 
-#: src/features/chat/host/host-send-errors.ts:25
+#: src/features/chat/host/host-send-errors.ts:26
 msgid "Could not reach the server. Try again."
 msgstr "无法连接服务器。请重试。"
 
@@ -9717,7 +9740,7 @@ msgstr "无法发送更改。"
 msgid "Could not send the message."
 msgstr "无法发送消息。"
 
-#: src/features/chat/host/host-composer.tsx:956
+#: src/features/chat/host/host-composer.tsx:960
 msgid "Could not send your answer."
 msgstr "无法发送你的回答。"
 
@@ -9768,7 +9791,7 @@ msgstr "无法停止对话"
 msgid "Could not stop the reply. Please try again."
 msgstr "无法停止回复。请重试。"
 
-#: src/features/chat/host/host-composer.tsx:374
+#: src/features/chat/host/host-composer.tsx:376
 msgid "Could not stop the reply. Your message is queued; send it next when you are ready."
 msgstr "无法停止回复。你的消息已排队；准备好后再接着发送。"
 
@@ -10272,7 +10295,7 @@ msgstr "货币换算"
 msgid "Current"
 msgstr "当前"
 
-#: src/features/chat/split/pane-tab-strip.tsx:270
+#: src/features/chat/split/pane-tab-strip.tsx:275
 msgid "Current chat"
 msgstr "当前对话"
 
@@ -10414,7 +10437,7 @@ msgstr "自定义"
 msgid "Customize and regenerate"
 msgstr "自定义并重新生成"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:330
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:323
 msgid "Customize keyboard shortcuts for common actions. Click \"Record\" and press your desired key combination."
 msgstr "为常用操作自定义键盘快捷键。点击“录制”并按下你想要的组合键。"
 
@@ -10531,7 +10554,7 @@ msgstr "丹麦语（丹麦）"
 msgid "Dark"
 msgstr "深色"
 
-#: src/features/canvas/canvas-panel.tsx:147
+#: src/features/canvas/canvas-panel.tsx:148
 msgid "Darken"
 msgstr "变暗"
 
@@ -10643,7 +10666,7 @@ msgid "Debug an error or review my code..."
 msgstr "调试错误或审查我的代码..."
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx:553
-#: src/features/chat/host/host-composer.tsx:179
+#: src/features/chat/host/host-composer.tsx:181
 #: src/features/chat/thread/request-secret-prompt.tsx:494
 msgid "Decline"
 msgstr "拒绝"
@@ -10664,7 +10687,7 @@ msgstr "将目标分解为可执行的计划。"
 msgid "Decrease number of images"
 msgstr "减少图片数量"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:170
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:163
 #: src/features/settings/lib/settings-keywords.ts:43
 msgid "Decrease Reasoning Effort"
 msgstr "降低推理强度"
@@ -10889,7 +10912,7 @@ msgstr "定义你希望 AI 如何回复。这些指令适用于所有对话。"
 msgid "Degraded"
 msgstr "性能下降"
 
-#: src/features/canvas/canvas-panel.tsx:224
+#: src/features/canvas/canvas-panel.tsx:225
 msgid "Degrees"
 msgstr "角度"
 
@@ -11082,7 +11105,7 @@ msgstr "删除节点"
 msgid "Delete open thread"
 msgstr "删除当前打开的线程"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:171
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:164
 msgid "Delete Open Thread"
 msgstr "删除当前对话"
 
@@ -11139,7 +11162,7 @@ msgstr "删除运行"
 msgid "Delete selected"
 msgstr "删除所选内容"
 
-#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:624
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:707
 #: src/features/prompts/components/prompt-list-view.tsx:288
 #: src/features/prompts/components/prompt-list.tsx:638
 msgid "Delete Selected"
@@ -11182,7 +11205,7 @@ msgid "Delete Team"
 msgstr "删除团队"
 
 #. placeholder {0}: defaultShortcut("deleteThread")
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:190
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:183
 msgid "Delete the open thread after you confirm ({0})"
 msgstr "确认后删除当前对话（{0}）"
 
@@ -11359,7 +11382,7 @@ msgstr "部署名称"
 msgid "Deployments, edge functions, and frontend infra"
 msgstr "部署、边缘函数和前端基础设施"
 
-#: src/features/canvas/canvas-panel.tsx:225
+#: src/features/canvas/canvas-panel.tsx:226
 msgid "Depth"
 msgstr "深度"
 
@@ -11371,7 +11394,7 @@ msgstr "深度图"
 msgid "Depth-aware generation"
 msgstr "深度感知生成"
 
-#: src/features/canvas/canvas-panel.tsx:148
+#: src/features/canvas/canvas-panel.tsx:149
 msgid "Desaturate"
 msgstr "去饱和"
 
@@ -11506,7 +11529,7 @@ msgstr "取消选择图片"
 msgid "Design"
 msgstr "设计"
 
-#: src/features/canvas/canvas-panel.tsx:307
+#: src/features/canvas/canvas-panel.tsx:308
 msgid "Design preview unavailable"
 msgstr "设计预览不可用"
 
@@ -11730,7 +11753,7 @@ msgstr "放弃"
 msgid "Discard changes"
 msgstr "放弃更改"
 
-#: src/features/chat/host/diff-comments-draft.tsx:90
+#: src/features/chat/host/diff-comments-draft.tsx:91
 msgid "Discard comments"
 msgstr "放弃评论"
 
@@ -11870,7 +11893,7 @@ msgstr "均匀分布"
 msgid "Distribute evenly (D)"
 msgstr "均匀分布（D）"
 
-#: src/features/canvas/canvas-panel.tsx:149
+#: src/features/canvas/canvas-panel.tsx:150
 msgid "Dither"
 msgstr "抖动"
 
@@ -11995,8 +12018,8 @@ msgstr "下载"
 #: ../../packages/ui/src/components/media-preview-dialog.tsx:183
 #: ../../packages/ui/src/components/save-file-button.tsx:27
 #: src/features/auth/components/settings/two-factor/backup-codes-dialog.tsx:82
-#: src/features/canvas/canvas-panel.tsx:819
-#: src/features/canvas/canvas-panel.tsx:836
+#: src/features/canvas/canvas-panel.tsx:822
+#: src/features/canvas/canvas-panel.tsx:839
 #: src/features/download/components/download-page.tsx:156
 #: src/features/skills/components/bundle-export-dialog.tsx:227
 #: src/features/workflow/components/nodes/node-expand-modal.tsx:300
@@ -12045,7 +12068,7 @@ msgstr "以 JSON 格式下载你所有个人数据的副本（GDPR 第 20 条—
 msgid "Download a model"
 msgstr "下载模型"
 
-#: src/features/canvas/canvas-panel.tsx:827
+#: src/features/canvas/canvas-panel.tsx:830
 msgid "Download as CSV"
 msgstr "下载为 CSV"
 
@@ -12053,7 +12076,7 @@ msgstr "下载为 CSV"
 msgid "Download as Markdown"
 msgstr "下载为 Markdown"
 
-#: src/features/canvas/canvas-panel.tsx:831
+#: src/features/canvas/canvas-panel.tsx:834
 msgid "Download as XLSX"
 msgstr "下载为 XLSX"
 
@@ -12106,7 +12129,7 @@ msgstr "下载 Neore 桌面版"
 msgid "Download PDF"
 msgstr "下载 PDF"
 
-#: src/features/canvas/canvas-panel.tsx:130
+#: src/features/canvas/canvas-panel.tsx:131
 msgid "Download PNG"
 msgstr "下载 PNG"
 
@@ -12474,7 +12497,7 @@ msgstr "边缘部署"
 msgid "Edge detection"
 msgstr "边缘检测"
 
-#: src/features/canvas/canvas-panel.tsx:150
+#: src/features/canvas/canvas-panel.tsx:151
 msgid "Edge Detection"
 msgstr "边缘检测"
 
@@ -12483,8 +12506,8 @@ msgid "Edge-guided generation"
 msgstr "边缘引导生成"
 
 #: src/features/admin/components/admin-cleanup-dashboard.tsx:154
-#: src/features/canvas/canvas-panel.tsx:788
-#: src/features/chat/host/host-composer.tsx:1100
+#: src/features/canvas/canvas-panel.tsx:791
+#: src/features/chat/host/host-composer.tsx:1104
 #: src/features/chat/thread-list/group-header.tsx:178
 #: src/features/chat/thread/composer-text-attachment-editor.tsx:799
 #: src/features/chat/thread/message-item.tsx:398
@@ -12583,7 +12606,7 @@ msgstr "编辑 {0} 的登录信息"
 msgid "Edit MCP Server"
 msgstr "编辑 MCP 服务器"
 
-#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:363
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:420
 msgid "Edit me"
 msgstr "编辑我"
 
@@ -12622,12 +12645,12 @@ msgstr "编辑提示词"
 msgid "Edit Provider"
 msgstr "编辑提供商"
 
-#: src/features/chat/host/host-composer.tsx:1024
+#: src/features/chat/host/host-composer.tsx:1028
 msgid "Edit queued message"
 msgstr "编辑排队的消息"
 
 #. placeholder {0}: index + 1
-#: src/features/chat/host/host-composer.tsx:1093
+#: src/features/chat/host/host-composer.tsx:1097
 msgid "Edit queued message {0}"
 msgstr "编辑排队的消息 {0}"
 
@@ -12714,7 +12737,7 @@ msgstr "通过自然语言提示词编辑和改编现有图像，针对 Krea 工
 msgid "Editing: {editingNodeId}"
 msgstr "正在编辑：{editingNodeId}"
 
-#: src/features/canvas/canvas-panel.tsx:126
+#: src/features/canvas/canvas-panel.tsx:127
 msgid "Effects"
 msgstr "效果"
 
@@ -12932,7 +12955,7 @@ msgstr "任务完成时发送邮件"
 msgid "Email:"
 msgstr "邮箱："
 
-#: src/features/canvas/canvas-panel.tsx:151
+#: src/features/canvas/canvas-panel.tsx:152
 msgid "Emboss"
 msgstr "浮雕"
 
@@ -13567,7 +13590,7 @@ msgstr "错误：{error}"
 msgid "Errors"
 msgstr "错误"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:172
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:165
 msgid "Escape"
 msgstr "Escape"
 
@@ -13873,7 +13896,7 @@ msgstr "存在"
 msgid "Exit {0}"
 msgstr "退出码 {0}"
 
-#: src/features/canvas/canvas-panel.tsx:840
+#: src/features/canvas/canvas-panel.tsx:843
 msgid "Exit fullscreen"
 msgstr "退出全屏"
 
@@ -14566,7 +14589,7 @@ msgstr "清除已停用的记忆失败"
 msgid "Failed to export"
 msgstr "导出失败"
 
-#: src/features/canvas/canvas-panel.tsx:683
+#: src/features/canvas/canvas-panel.tsx:686
 msgid "Failed to export as XLSX."
 msgstr "导出为 XLSX 失败。"
 
@@ -14609,11 +14632,11 @@ msgstr "获取音频设备失败"
 msgid "Failed to import cases"
 msgstr "导入用例失败"
 
-#: src/features/canvas/canvas-panel.tsx:666
+#: src/features/canvas/canvas-panel.tsx:669
 msgid "Failed to import the spreadsheet file."
 msgstr "导入表格文件失败。"
 
-#: src/features/canvas/canvas-panel.tsx:132
+#: src/features/canvas/canvas-panel.tsx:133
 msgid "Failed to initialize image editor"
 msgstr "初始化图像编辑器失败"
 
@@ -14754,7 +14777,7 @@ msgstr "恢复默认设置失败"
 msgid "Failed to restore attachment"
 msgstr "恢复附件失败"
 
-#: src/features/canvas/components/canvas-version-history.tsx:144
+#: src/features/canvas/components/canvas-version-history.tsx:145
 msgid "Failed to restore this version."
 msgstr "恢复此版本失败。"
 
@@ -14850,6 +14873,7 @@ msgstr "保存设置失败"
 msgid "Failed to save skill"
 msgstr "保存技能失败"
 
+#: src/features/tasks/components/draft-task-dialog.tsx:67
 #: src/features/tasks/components/task-form-dialog.tsx:207
 msgid "Failed to save task"
 msgstr "保存任务失败"
@@ -14974,7 +14998,7 @@ msgstr "更新收藏状态失败"
 msgid "Failed to update filter rules"
 msgstr "更新筛选规则失败"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:221
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:214
 msgid "Failed to update keyboard shortcuts"
 msgstr "更新键盘快捷键失败"
 
@@ -15758,7 +15782,7 @@ msgstr "筛选："
 msgid "Filtering"
 msgstr "筛选"
 
-#: src/features/canvas/canvas-panel.tsx:127
+#: src/features/canvas/canvas-panel.tsx:128
 #: src/features/settings/components/chat/models-settings.tsx:404
 msgid "Filters"
 msgstr "滤镜"
@@ -15793,7 +15817,7 @@ msgstr "在表格中查找..."
 msgid "Find in thread"
 msgstr "在对话中查找"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:173
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:166
 msgid "Find in Thread"
 msgstr "在对话中查找"
 
@@ -15912,11 +15936,11 @@ msgstr "灵活的推理开关，按任务优化"
 msgid "Flexible Standard and Pro output modes"
 msgstr "灵活的标准和 Pro 输出模式"
 
-#: src/features/canvas/canvas-panel.tsx:185
+#: src/features/canvas/canvas-panel.tsx:186
 msgid "Flip Horizontal"
 msgstr "水平翻转"
 
-#: src/features/canvas/canvas-panel.tsx:186
+#: src/features/canvas/canvas-panel.tsx:187
 msgid "Flip Vertical"
 msgstr "垂直翻转"
 
@@ -15953,11 +15977,11 @@ msgstr "焦距"
 msgid "Focal Length"
 msgstr "焦距"
 
-#: src/features/chat/split/pane-tab-strip.tsx:284
+#: src/features/chat/split/pane-tab-strip.tsx:289
 msgid "Focus chat: {title}"
 msgstr "聚焦聊天：{title}"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:174
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:167
 #: src/features/settings/lib/settings-keywords.ts:40
 msgid "Focus Search"
 msgstr "聚焦搜索"
@@ -16097,14 +16121,6 @@ msgstr "忘记密码？"
 msgid "Fork"
 msgstr "复刻"
 
-#: src/features/chat/host/host-fork.tsx:92
-msgid "Fork here"
-msgstr "在此复刻"
-
-#: src/features/chat/host/host-fork.tsx:101
-msgid "Fork this chat?"
-msgstr "要复刻此聊天吗？"
-
 #. placeholder {0}: skill.name
 #: src/features/skills/components/skill-item.tsx:148
 msgid "Fork {0} to edit a copy"
@@ -16117,6 +16133,15 @@ msgstr "复刻对话"
 #: src/features/chat/thread/fork-branch-dialog.tsx:69
 msgid "Fork Conversation"
 msgstr "复刻对话"
+
+#: src/features/chat/host/host-fork.tsx:122
+#: src/features/chat/host/host-fork.tsx:126
+msgid "Fork here"
+msgstr "在此复刻"
+
+#: src/features/chat/host/host-fork.tsx:132
+msgid "Fork this chat?"
+msgstr "要复刻此聊天吗？"
 
 #: src/features/skills/components/skill-item.tsx:153
 msgid "Fork to edit"
@@ -16221,7 +16246,7 @@ msgstr "包含免费版。无需信用卡。"
 msgid "Free tier to start. Scale as you grow. Provider costs passed through at cost — you only pay for the gateway."
 msgstr "从免费版开始，随业务增长扩展。提供商费用按成本转嫁——你只需为网关付费。"
 
-#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:597
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:680
 msgid "Freehand Draw"
 msgstr "自由绘制"
 
@@ -16440,7 +16465,7 @@ msgstr "需要尾帧控制、参考输入以及字节跳动最新一代模型的
 msgid "Frontier-tier quality from BFL"
 msgstr "来自 BFL 的前沿级品质"
 
-#: src/features/canvas/canvas-panel.tsx:187
+#: src/features/canvas/canvas-panel.tsx:188
 msgid "Frosted Glass"
 msgstr "磨砂玻璃"
 
@@ -16488,7 +16513,7 @@ msgstr "通栏主视觉"
 msgid "Full-width promotional"
 msgstr "通栏宣传图"
 
-#: src/features/canvas/canvas-panel.tsx:840
+#: src/features/canvas/canvas-panel.tsx:843
 msgid "Fullscreen"
 msgstr "全屏"
 
@@ -16510,7 +16535,7 @@ msgstr "加利西亚语（西班牙）"
 msgid "Gallery item"
 msgstr "图库项目"
 
-#: src/features/canvas/canvas-panel.tsx:188
+#: src/features/canvas/canvas-panel.tsx:189
 msgid "Gamma"
 msgstr "伽马"
 
@@ -16523,7 +16548,7 @@ msgstr "网关"
 msgid "Gateway sections"
 msgstr "网关版块"
 
-#: src/features/canvas/canvas-panel.tsx:190
+#: src/features/canvas/canvas-panel.tsx:191
 msgid "Gaussian Blur"
 msgstr "高斯模糊"
 
@@ -17330,11 +17355,11 @@ msgstr "在标准和 Pro 模式下都需要极其清晰、细腻的图像和完�
 msgid "Gray"
 msgstr "灰色"
 
-#: src/features/canvas/canvas-panel.tsx:192
+#: src/features/canvas/canvas-panel.tsx:193
 msgid "Grayscale"
 msgstr "灰度"
 
-#: src/features/canvas/canvas-panel.tsx:193
+#: src/features/canvas/canvas-panel.tsx:194
 msgid "Grayscale (Human)"
 msgstr "灰度（人眼）"
 
@@ -17355,13 +17380,13 @@ msgid "Greek (Greece)"
 msgstr "希腊语（希腊）"
 
 #: src/features/appearance/components/appearance-controls.tsx:161
-#: src/features/canvas/canvas-panel.tsx:226
+#: src/features/canvas/canvas-panel.tsx:227
 #: src/features/chat/tags/thread-tag-color-picker.tsx:18
 #: src/features/workflow/components/nodes/comment-node.tsx:16
 msgid "Green"
 msgstr "绿色"
 
-#: src/features/canvas/canvas-panel.tsx:139
+#: src/features/canvas/canvas-panel.tsx:140
 msgid "Green Channel"
 msgstr "绿色通道"
 
@@ -17607,7 +17632,7 @@ msgstr "你好，{0}！今天想做点什么？"
 #: src/features/layout/components/mobile-section-nav.tsx:72
 #: src/features/layout/components/sidebar-shortcut.tsx:290
 #: src/features/layout/components/sidebar-shortcut.tsx:309
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:175
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:168
 msgid "Help"
 msgstr "帮助"
 
@@ -17635,7 +17660,7 @@ msgstr "以下是编码智能体所需的内容。可以跳过任意步骤，稍
 msgid "Here they are: planning, budget and next steps."
 msgstr "以下是：规划、预算和后续步骤。"
 
-#: src/features/chat/host/host-composer.tsx:1250
+#: src/features/chat/host/host-composer.tsx:1255
 msgid "Hidden characters were removed from your message."
 msgstr "已从你的消息中移除隐藏字符。"
 
@@ -17945,7 +17970,7 @@ msgstr "香港"
 msgid "Horizontal rule"
 msgstr "水平分隔线"
 
-#: src/features/canvas/canvas-panel.tsx:194
+#: src/features/canvas/canvas-panel.tsx:195
 msgid "Horizontal Strips"
 msgstr "水平条纹"
 
@@ -18072,7 +18097,7 @@ msgstr "https://...（白色 = 编辑，黑色 = 保留）"
 msgid "https://... or from input"
 msgstr "https://... 或来自输入"
 
-#: src/features/canvas/canvas-panel.tsx:195
+#: src/features/canvas/canvas-panel.tsx:196
 msgid "Hue Rotate"
 msgstr "色相旋转"
 
@@ -18557,7 +18582,7 @@ msgstr "导入工作流"
 msgid "Import workflow (ZIP or JSON)"
 msgstr "导入工作流 (ZIP 或 JSON)"
 
-#: src/features/canvas/canvas-panel.tsx:801
+#: src/features/canvas/canvas-panel.tsx:804
 msgid "Import XLSX"
 msgstr "导入 XLSX"
 
@@ -18699,7 +18724,7 @@ msgid "in {0, plural, one {# file} other {# files}}"
 msgstr "涉及 {0, plural, other {# 个文件}}"
 
 #. placeholder {0}: request.folder
-#: src/features/chat/host/host-composer.tsx:165
+#: src/features/chat/host/host-composer.tsx:167
 msgid "In {0}"
 msgstr "位于 {0}"
 
@@ -18811,7 +18836,7 @@ msgstr "无痕"
 msgid "Increase number of images"
 msgstr "增加图片数量"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:176
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:169
 #: src/features/settings/lib/settings-keywords.ts:42
 msgid "Increase Reasoning Effort"
 msgstr "提高推理强度"
@@ -19051,7 +19076,7 @@ msgstr "智能场景构图"
 msgid "Intelligent video model that thinks before generating"
 msgstr "先思考再生成的智能视频模型"
 
-#: src/features/canvas/canvas-panel.tsx:227
+#: src/features/canvas/canvas-panel.tsx:228
 msgid "Intensity"
 msgstr "强度"
 
@@ -19067,8 +19092,8 @@ msgstr "中断并重新开始"
 msgid "Interrupt and restart — stops the current reply and sends this"
 msgstr "中断并重新开始——停止当前回复并发送此内容"
 
-#: src/features/chat/host/host-composer.tsx:766
-#: src/features/chat/host/host-composer.tsx:1276
+#: src/features/chat/host/host-composer.tsx:770
+#: src/features/chat/host/host-composer.tsx:1281
 msgid "Interrupt and send"
 msgstr "中断并发送"
 
@@ -19145,7 +19170,7 @@ msgstr "URL 格式无效"
 msgid "Invalid verification code"
 msgstr "验证码无效"
 
-#: src/features/canvas/canvas-panel.tsx:196
+#: src/features/canvas/canvas-panel.tsx:197
 msgid "Invert"
 msgstr "反相"
 
@@ -19566,7 +19591,7 @@ msgid "Keyboard shortcuts"
 msgstr "键盘快捷键"
 
 #: src/features/layout/lib/dashboard-page-names.ts:25
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:331
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:324
 #: src/features/settings/lib/settings-keywords.ts:36
 #: src/features/settings/lib/settings-keywords.ts:37
 #: src/features/settings/lib/settings-keywords.ts:38
@@ -19586,11 +19611,11 @@ msgstr "键盘快捷键"
 msgid "Keyboard shortcuts (?)"
 msgstr "键盘快捷键（?）"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:317
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:310
 msgid "Keyboard shortcuts reset to defaults"
 msgstr "键盘快捷键已恢复默认"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:232
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:225
 msgid "Keyboard shortcuts updated successfully"
 msgstr "键盘快捷键已更新"
 
@@ -20260,7 +20285,7 @@ msgstr "让智能体在你通过 SSH 连接的服务器上工作。需要一台�
 msgid "Let the bot use its computer"
 msgstr "让机器人使用它的电脑"
 
-#: src/features/canvas/canvas-panel.tsx:228
+#: src/features/canvas/canvas-panel.tsx:229
 msgid "Level"
 msgstr "级别"
 
@@ -20269,7 +20294,7 @@ msgstr "级别"
 msgid "Light"
 msgstr "浅色"
 
-#: src/features/canvas/canvas-panel.tsx:197
+#: src/features/canvas/canvas-panel.tsx:198
 msgid "Lighten"
 msgstr "变亮"
 
@@ -20607,7 +20632,7 @@ msgstr "加载中"
 msgid "Loading API keys…"
 msgstr "正在加载 API 密钥…"
 
-#: src/features/canvas/canvas-panel.tsx:320
+#: src/features/canvas/canvas-panel.tsx:321
 msgid "Loading canvas editor..."
 msgstr "正在加载画布编辑器..."
 
@@ -20638,7 +20663,7 @@ msgstr "正在加载数据集…"
 msgid "Loading devices..."
 msgstr "正在加载设备..."
 
-#: src/features/canvas/canvas-panel.tsx:859
+#: src/features/canvas/canvas-panel.tsx:862
 msgid "Loading document..."
 msgstr "正在加载文档..."
 
@@ -20646,16 +20671,16 @@ msgstr "正在加载文档..."
 msgid "Loading document…"
 msgstr "正在加载文档…"
 
-#: src/features/canvas/canvas-panel.tsx:103
-#: src/features/canvas/canvas-panel.tsx:294
-#: src/features/canvas/canvas-panel.tsx:371
-#: src/features/canvas/canvas-panel.tsx:863
+#: src/features/canvas/canvas-panel.tsx:104
+#: src/features/canvas/canvas-panel.tsx:295
+#: src/features/canvas/canvas-panel.tsx:372
+#: src/features/canvas/canvas-panel.tsx:866
 #: src/features/chat/thread/composer-text-attachment-editor.tsx:916
 msgid "Loading editor..."
 msgstr "正在加载编辑器..."
 
 #: ../../packages/ui/src/components/tiptap-canvas-editor.tsx:291
-#: src/features/canvas/canvas-panel.tsx:134
+#: src/features/canvas/canvas-panel.tsx:135
 #: src/features/pages/components/page-editor.tsx:40
 msgid "Loading editor…"
 msgstr "正在加载编辑器…"
@@ -20681,11 +20706,11 @@ msgstr "正在加载文件…"
 msgid "Loading folders…"
 msgstr "正在加载文件夹…"
 
-#: src/features/canvas/canvas-panel.tsx:360
+#: src/features/canvas/canvas-panel.tsx:361
 msgid "Loading image editor..."
 msgstr "正在加载图像编辑器..."
 
-#: src/features/canvas/canvas-panel.tsx:135
+#: src/features/canvas/canvas-panel.tsx:136
 msgid "Loading image editor…"
 msgstr "正在加载图像编辑器…"
 
@@ -20887,9 +20912,9 @@ msgstr "正在加载你的技能…"
 #: ../../packages/chat-ui/src/threads/thread-list.tsx:178
 #: ../../packages/ui/src/components/elevenlabs/mic-selector.tsx:62
 #: src/components/default-loading.tsx:8
-#: src/features/canvas/canvas-panel.tsx:752
+#: src/features/canvas/canvas-panel.tsx:755
 #: src/features/changelog/components/changelog-panel.tsx:109
-#: src/features/chat/split/chat-split-view.tsx:202
+#: src/features/chat/split/chat-split-view.tsx:201
 #: src/features/chat/thread/composer-text-attachment-editor.tsx:874
 #: src/features/settings/components/chat/agent-settings.tsx:87
 #: src/features/settings/components/chat/api-keys-settings.tsx:460
@@ -20914,7 +20939,7 @@ msgstr "正在加载..."
 #: src/features/pages/components/public-page-view.tsx:66
 #: src/features/settings/components/chat/bots-settings.tsx:479
 #: src/features/settings/components/personalization/memory-item.tsx:139
-#: src/features/tasks/components/draft-task-dialog.tsx:70
+#: src/features/tasks/components/draft-task-dialog.tsx:87
 #: src/routes/auth/extension.tsx:68
 msgid "Loading…"
 msgstr "正在加载…"
@@ -21157,8 +21182,8 @@ msgstr "正在查找设备…"
 msgid "Looking for Ollama at {baseUrl}…"
 msgstr "正在 {baseUrl} 查找 Ollama…"
 
-#: src/features/chat/thread/composer-runs-on.tsx:182
-#: src/features/chat/thread/composer-runs-on.tsx:219
+#: src/features/chat/thread/composer-runs-on.tsx:193
+#: src/features/chat/thread/composer-runs-on.tsx:230
 msgid "Looking for your computers…"
 msgstr "正在查找你的电脑…"
 
@@ -21209,7 +21234,7 @@ msgstr "成本低于 Wan 2.5"
 msgid "Lower reasoning effort"
 msgstr "降低推理强度"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:189
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:182
 msgid "Lower the composer's reasoning effort by one step. Not bound by default."
 msgstr "将输入框的推理强度降低一档。默认未绑定。"
 
@@ -21990,7 +22015,7 @@ msgstr "最大对话的消息行数"
 msgid "Message selection"
 msgstr "消息选择"
 
-#: src/features/chat/host/host-composer.tsx:1266
+#: src/features/chat/host/host-composer.tsx:1271
 msgid "Message the agent on your computer"
 msgstr "向你电脑上的智能体发送消息"
 
@@ -22002,7 +22027,7 @@ msgstr "向工作进程发送消息"
 msgid "Message the worker..."
 msgstr "向工作进程发送消息..."
 
-#: src/features/chat/host/host-composer.tsx:1214
+#: src/features/chat/host/host-composer.tsx:1219
 msgid "Message to the coding agent"
 msgstr "给编码智能体的消息"
 
@@ -23276,12 +23301,12 @@ msgstr "Neore 已安装在此设备上。"
 msgid "Neore keeps these up to date and tells you when someone asks for your review."
 msgstr "Neore 会让这些内容保持最新，并在有人请求你审查时通知你。"
 
-#: src/features/chat/host/host-composer.tsx:994
+#: src/features/chat/host/host-composer.tsx:998
 #: src/features/devices/components/devices-settings.tsx:375
 msgid "Neore on this computer is out of date, so the agent cannot use it. Update the app there to turn it back on."
 msgstr "这台电脑上的 Neore 版本过旧，智能体无法使用它。请在该电脑上更新应用以重新启用。"
 
-#: src/features/chat/host/host-send-errors.ts:19
+#: src/features/chat/host/host-send-errors.ts:20
 msgid "Neore on your computer is out of date. Update it, then try again."
 msgstr "你电脑上的 Neore 版本过旧。请更新后重试。"
 
@@ -23405,12 +23430,12 @@ msgstr "新聊天"
 #: src/features/chat/signed-out/signed-out-chat.tsx:297
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts:286
 #: src/features/chat/thread-list/rename-thread-dialog.tsx:159
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:177
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:170
 #: src/features/settings/lib/settings-keywords.ts:37
 msgid "New Chat"
 msgstr "新聊天"
 
-#: src/features/chat/split/pane-tab-strip.tsx:251
+#: src/features/chat/split/pane-tab-strip.tsx:256
 msgid "New chat: opens the new-chat view, and the chat becomes a tab once sent"
 msgstr "新对话：打开新对话视图，发送后该对话会成为一个标签页"
 
@@ -23523,7 +23548,7 @@ msgstr "新建提示词"
 msgid "New tag"
 msgstr "新标签"
 
-#: src/features/tasks/components/draft-task-dialog.tsx:69
+#: src/features/tasks/components/draft-task-dialog.tsx:86
 #: src/features/tasks/components/task-form-dialog.tsx:221
 #: src/features/tasks/components/tasks-page.tsx:212
 msgid "New task"
@@ -23537,7 +23562,7 @@ msgstr "新的任务运行 · 之前的消息未发送给模型"
 msgid "New temporary chat"
 msgstr "新建临时聊天"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:178
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:171
 #: src/features/settings/lib/settings-keywords.ts:38
 msgid "New Temporary Chat"
 msgstr "新建临时聊天"
@@ -23745,6 +23770,10 @@ msgstr "没有其他用户可以访问此对话。"
 msgid "No answer came for the change to {changeName}. Check the agent before changing it again."
 msgstr "未收到对 {changeName} 更改的回复。请先检查智能体，再进行更改。"
 
+#: src/features/chat/host/host-clone.tsx:83
+msgid "No answer came for the clone. Check the folder on your computer before trying again."
+msgstr "没有收到克隆的回应。请先检查你电脑上的文件夹，再重试。"
+
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts:31
 msgid "No aperture selected"
 msgstr "未选择光圈"
@@ -23810,7 +23839,7 @@ msgstr "还没有清理记录"
 msgid "No code block in the latest reply"
 msgstr "最新回复中没有代码块"
 
-#: src/features/chat/thread/composer-runs-on.tsx:174
+#: src/features/chat/thread/composer-runs-on.tsx:185
 msgid "No coding agent is approved on your online computers. Approve one in the Neore desktop app."
 msgstr "你的在线电脑上没有已批准的编程代理。请在 Neore 桌面应用中批准一个。"
 
@@ -23901,7 +23930,7 @@ msgstr "未提供描述。"
 msgid "No devices paired."
 msgstr "没有已配对的设备。"
 
-#: src/features/canvas/components/canvas-version-history.tsx:158
+#: src/features/canvas/components/canvas-version-history.tsx:159
 msgid "No diff data available for this version"
 msgstr "此版本没有可用的差异数据"
 
@@ -23977,7 +24006,7 @@ msgstr "无指南"
 msgid "No history available"
 msgstr "没有历史记录"
 
-#: src/features/canvas/components/canvas-version-history.tsx:218
+#: src/features/canvas/components/canvas-version-history.tsx:219
 #: src/features/workflow/components/version-history.tsx:126
 msgid "No history yet"
 msgstr "还没有历史记录"
@@ -24146,7 +24175,7 @@ msgstr "未找到页面。请从 Notion 以“Markdown & CSV”或“HTML”格�
 msgid "No pages yet."
 msgstr "还没有页面。"
 
-#: src/features/chat/thread/composer-runs-on.tsx:175
+#: src/features/chat/thread/composer-runs-on.tsx:186
 msgid "No paired computer is online. Pair one in Settings, Devices."
 msgstr "没有在线的已配对电脑。请在“设置”的“设备”中配对一台。"
 
@@ -24511,7 +24540,7 @@ msgstr "节点搜索"
 msgid "Node type"
 msgstr "节点类型"
 
-#: src/features/canvas/canvas-panel.tsx:198
+#: src/features/canvas/canvas-panel.tsx:199
 msgid "Noise Reduction"
 msgstr "降噪"
 
@@ -24543,7 +24572,7 @@ msgstr "正常"
 msgid "Normal Map"
 msgstr "法线贴图"
 
-#: src/features/canvas/canvas-panel.tsx:199
+#: src/features/canvas/canvas-panel.tsx:200
 msgid "Normalize"
 msgstr "标准化"
 
@@ -24652,8 +24681,8 @@ msgstr "未重新运行"
 msgid "Not read yet."
 msgstr "尚未读取。"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:355
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:360
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:348
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:353
 #: src/features/settings/components/privacy/data-access.tsx:36
 msgid "Not set"
 msgstr "未设置"
@@ -24892,21 +24921,21 @@ msgid "Offline – reconnecting…"
 msgstr "离线 – 正在重新连接…"
 
 #: ../../packages/ui/src/components/file-renderers/hex-viewer.tsx:258
-#: src/features/canvas/canvas-panel.tsx:229
 #: src/features/canvas/canvas-panel.tsx:230
-#: src/features/canvas/canvas-panel.tsx:232
+#: src/features/canvas/canvas-panel.tsx:231
+#: src/features/canvas/canvas-panel.tsx:233
 msgid "Offset"
 msgstr "偏移"
 
-#: src/features/canvas/canvas-panel.tsx:200
+#: src/features/canvas/canvas-panel.tsx:201
 msgid "Offset Blue"
 msgstr "蓝色偏移"
 
-#: src/features/canvas/canvas-panel.tsx:201
+#: src/features/canvas/canvas-panel.tsx:202
 msgid "Offset Green"
 msgstr "绿色偏移"
 
-#: src/features/canvas/canvas-panel.tsx:202
+#: src/features/canvas/canvas-panel.tsx:203
 msgid "Offset Red"
 msgstr "红色偏移"
 
@@ -24914,7 +24943,7 @@ msgstr "红色偏移"
 msgid "Offset: 0x{hoveredOffsetHex} ({hoveredByte}) = 0x{hoveredValueHex} ({hoveredValue})"
 msgstr "偏移：0x{hoveredOffsetHex}（{hoveredByte}）= 0x{hoveredValueHex}（{hoveredValue}）"
 
-#: src/features/canvas/canvas-panel.tsx:203
+#: src/features/canvas/canvas-panel.tsx:204
 msgid "Oil Painting"
 msgstr "油画"
 
@@ -25301,6 +25330,7 @@ msgstr "不透明度"
 
 #: ../../packages/chat-ui/src/chat/message-content.tsx:780
 #: src/components/command-palette.tsx:1105
+#: src/features/chat/host/host-fork.tsx:78
 #: src/features/chat/link-preview/link-preview-card.tsx:117
 #: src/features/develop/components/pull-request-actions-panel.tsx:112
 #: src/features/develop/components/pull-request-view.tsx:75
@@ -25346,7 +25376,7 @@ msgstr "作为页面打开"
 msgid "Open chat"
 msgstr "打开聊天"
 
-#: src/features/chat/split/pane-tab-strip.tsx:228
+#: src/features/chat/split/pane-tab-strip.tsx:233
 msgid "Open chats"
 msgstr "已打开的对话"
 
@@ -25451,7 +25481,7 @@ msgstr "打开消息"
 msgid "Open model picker"
 msgstr "打开模型选择器"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:179
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:172
 #: src/features/settings/lib/settings-keywords.ts:39
 msgid "Open Model Picker"
 msgstr "打开模型选择器"
@@ -25565,7 +25595,7 @@ msgid "Open the agent's conversation"
 msgstr "打开智能体的对话"
 
 #. placeholder {0}: defaultShortcut("commandPalette")
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:187
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:180
 msgid "Open the command palette and global search ({0})"
 msgstr "打开命令面板和全局搜索（{0}）"
 
@@ -25574,7 +25604,7 @@ msgid "Open the Developer tab and start the server."
 msgstr "打开 Developer 标签页并启动服务器。"
 
 #. placeholder {0}: defaultShortcut("openModelPicker")
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:198
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:191
 msgid "Open the model picker in the composer ({0})"
 msgstr "在输入框中打开模型选择器（{0}）"
 
@@ -25595,7 +25625,7 @@ msgid "Open the run's conversation"
 msgstr "打开此次运行的对话"
 
 #. placeholder {0}: defaultShortcut("askAside")
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:186
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:179
 msgid "Open the side-question panel without interrupting a running reply ({0})"
 msgstr "在不打断正在运行的回复的情况下打开旁支问题面板（{0}）"
 
@@ -25604,7 +25634,7 @@ msgid "Open the sub-agent's thread"
 msgstr "打开子代理的对话"
 
 #. placeholder {0}: defaultShortcut("focusSearch")
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:193
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:186
 msgid "Open the thread list search and focus it ({0})"
 msgstr "打开对话列表搜索并聚焦（{0}）"
 
@@ -25927,7 +25957,7 @@ msgstr "正在打开共享页面…"
 msgid "Operating system"
 msgstr "操作系统"
 
-#: src/features/canvas/canvas-panel.tsx:136
+#: src/features/canvas/canvas-panel.tsx:137
 msgid "Operation \"{label}\" failed"
 msgstr "操作“{label}”失败"
 
@@ -26893,7 +26923,7 @@ msgstr "{0} 的权限模式"
 msgid "Permission mode: {0}"
 msgstr "权限模式：{0}"
 
-#: src/features/chat/host/host-composer.tsx:969
+#: src/features/chat/host/host-composer.tsx:973
 msgid "Permission requests from the agent"
 msgstr "来自智能体的权限请求"
 
@@ -27137,11 +27167,11 @@ msgstr "置顶"
 msgid "Pinterest Pin"
 msgstr "Pinterest Pin"
 
-#: src/features/canvas/canvas-panel.tsx:235
+#: src/features/canvas/canvas-panel.tsx:236
 msgid "Pixel Size"
 msgstr "像素大小"
 
-#: src/features/canvas/canvas-panel.tsx:204
+#: src/features/canvas/canvas-panel.tsx:205
 msgid "Pixelize"
 msgstr "像素化"
 
@@ -27608,7 +27638,7 @@ msgstr "按 Enter 发送，Shift+Enter 换行"
 msgid "Press Escape to leave typing mode, then edit with h j k l, w b, 0 $, i a I A, o O, x, dd, D and u. Enter still sends. Off by default."
 msgstr "按 Esc 退出输入模式，然后用 h j k l、w b、0 $、i a I A、o O、x、dd、D 和 u 编辑。Enter 仍然发送。默认关闭。"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:359
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:352
 msgid "Press keys..."
 msgstr "请按键..."
 
@@ -27630,8 +27660,8 @@ msgstr "预览版"
 #: ../../packages/ui/src/components/ai-elements/web-preview.tsx:163
 #: ../../packages/ui/src/components/media-preview-dialog.tsx:62
 #: ../../packages/ui/src/components/media-preview-dialog.tsx:139
-#: src/features/canvas/canvas-panel.tsx:783
-#: src/features/canvas/canvas-panel.tsx:788
+#: src/features/canvas/canvas-panel.tsx:786
+#: src/features/canvas/canvas-panel.tsx:791
 #: src/features/chat/thread/composer-text-attachment-editor.tsx:790
 #: src/features/prompts/components/variable-fill-dialog.tsx:174
 #: src/features/settings/components/personalization/memory-import-dialog.tsx:317
@@ -27684,7 +27714,7 @@ msgstr "预览新一代推理能力"
 msgid "Preview of next-generation capabilities"
 msgstr "预览新一代能力"
 
-#: src/features/canvas/canvas-panel.tsx:238
+#: src/features/canvas/canvas-panel.tsx:239
 msgid "Preview: {label}"
 msgstr "预览：{label}"
 
@@ -27778,7 +27808,7 @@ msgstr "价格：从低到高"
 msgid "Pricing"
 msgstr "定价"
 
-#: src/features/canvas/canvas-panel.tsx:205
+#: src/features/canvas/canvas-panel.tsx:206
 msgid "Primary"
 msgstr "主色"
 
@@ -28511,7 +28541,7 @@ msgstr "查询用量分析和成本"
 msgid "Question"
 msgstr "问题"
 
-#: src/features/chat/host/host-composer.tsx:768
+#: src/features/chat/host/host-composer.tsx:772
 msgid "Queue"
 msgstr "队列"
 
@@ -28533,16 +28563,16 @@ msgstr "排队消息——当前回复完成后发送"
 msgid "Queued"
 msgstr "排队中"
 
-#: src/features/chat/host/host-composer.tsx:409
+#: src/features/chat/host/host-composer.tsx:413
 #: src/features/chat/thread/composer-prompt-queue.tsx:1175
 msgid "Queued messages"
 msgstr "排队中的消息"
 
-#: src/features/chat/host/host-composer.tsx:1144
+#: src/features/chat/host/host-composer.tsx:1148
 msgid "Queued messages go out in order once the reply ends."
 msgstr "回复结束后，排队的消息会按顺序发送。"
 
-#: src/features/chat/host/host-composer.tsx:412
+#: src/features/chat/host/host-composer.tsx:416
 msgid "Queued messages: {queuedTotal}"
 msgstr "排队中的消息：{queuedTotal}"
 
@@ -28591,7 +28621,7 @@ msgstr "引言卡片"
 msgid "Quote in reply"
 msgstr "引用到回复"
 
-#: src/features/chat/host/diff-comments-draft.tsx:69
+#: src/features/chat/host/diff-comments-draft.tsx:70
 msgid "Quoted diff lines will be shortened to fit; your comments are sent in full."
 msgstr "被引用的差异行将缩短以适应；你的评论会完整发送。"
 
@@ -28642,7 +28672,7 @@ msgstr "将 R1 推理蒸馏到紧凑的 32B 模型中"
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx:247
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx:249
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx:333
-#: src/features/canvas/canvas-panel.tsx:234
+#: src/features/canvas/canvas-panel.tsx:235
 msgid "Radius"
 msgstr "半径"
 
@@ -28654,7 +28684,7 @@ msgstr "rag"
 msgid "Raise reasoning effort"
 msgstr "提高推理强度"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:195
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:188
 msgid "Raise the composer's reasoning effort by one step. Not bound by default."
 msgstr "将输入框的推理强度提高一档。默认未绑定。"
 
@@ -28840,7 +28870,7 @@ msgstr "阅读顺序"
 msgid "Reading…"
 msgstr "正在读取…"
 
-#: src/features/canvas/canvas-panel.tsx:239
+#: src/features/canvas/canvas-panel.tsx:240
 msgid "Ready"
 msgstr "就绪"
 
@@ -29104,8 +29134,8 @@ msgstr "正在重新连接服务器…"
 msgid "Reconnecting…"
 msgstr "正在重新连接…"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:364
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:377
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:357
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:370
 msgid "Record"
 msgstr "录制"
 
@@ -29137,12 +29167,12 @@ msgstr "Recraft 的文生图模型，支持长文本生成、矢量图和品牌�
 msgid "Rectangle"
 msgstr "矩形"
 
-#: src/features/canvas/canvas-panel.tsx:233
+#: src/features/canvas/canvas-panel.tsx:234
 #: src/features/chat/tags/thread-tag-color-picker.tsx:21
 msgid "Red"
 msgstr "红色"
 
-#: src/features/canvas/canvas-panel.tsx:141
+#: src/features/canvas/canvas-panel.tsx:142
 msgid "Red Channel"
 msgstr "红色通道"
 
@@ -29154,10 +29184,10 @@ msgstr "Reddit"
 msgid "Redirecting to the thread..."
 msgstr "正在跳转到对话..."
 
-#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:607
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:690
 #: ../../packages/ui/src/components/tiptap-canvas-editor.tsx:304
 #: ../../packages/ui/src/components/tiptap-editor.tsx:186
-#: src/features/canvas/canvas-panel.tsx:240
+#: src/features/canvas/canvas-panel.tsx:241
 #: src/features/workflow/components/canvas/keyboard-shortcuts-dialog.tsx:37
 msgid "Redo"
 msgstr "重做"
@@ -29479,7 +29509,7 @@ msgstr "记住我"
 
 #: ../../packages/ui/src/components/ai-elements/attachments.tsx:195
 #: ../../packages/ui/src/components/combobox.tsx:304
-#: src/features/chat/host/host-composer.tsx:1118
+#: src/features/chat/host/host-composer.tsx:1122
 #: src/features/chat/sharing/thread-share-button.tsx:303
 #: src/features/chat/sharing/thread-share-button.tsx:375
 #: src/features/chat/thread/composer-input.tsx:356
@@ -29677,7 +29707,7 @@ msgid "Remove provider?"
 msgstr "要移除提供商吗？"
 
 #. placeholder {0}: index + 1
-#: src/features/chat/host/host-composer.tsx:1104
+#: src/features/chat/host/host-composer.tsx:1108
 msgid "Remove queued message {0}"
 msgstr "移除排队的消息 {0}"
 
@@ -29708,7 +29738,7 @@ msgid "Remove tag {tag}"
 msgstr "移除标签 {tag}"
 
 #. placeholder {0}: placeOf(comment, removed)
-#: src/features/chat/host/diff-comments-draft.tsx:51
+#: src/features/chat/host/diff-comments-draft.tsx:52
 msgid "Remove the comment on {0}"
 msgstr "移除对 {0} 的评论"
 
@@ -29729,7 +29759,7 @@ msgstr "移除用户"
 msgid "Remove variable {0}"
 msgstr "移除变量 {0}"
 
-#: src/features/chat/host/diff-comments-draft.tsx:34
+#: src/features/chat/host/diff-comments-draft.tsx:35
 #: src/features/chat/thread/host-diff-viewer.tsx:88
 msgid "removed"
 msgstr "已移除"
@@ -29914,6 +29944,10 @@ msgstr "仓库"
 msgid "Repository"
 msgstr "代码仓库"
 
+#: src/features/chat/host/host-clone.tsx:135
+msgid "Repository address"
+msgstr "代码仓库地址"
+
 #: src/features/develop/components/watched-repositories.tsx:151
 msgid "Repository to watch"
 msgstr "要监视的仓库"
@@ -30041,7 +30075,7 @@ msgid "Resend Verification Email"
 msgstr "重新发送验证邮件"
 
 #: ../../packages/ui/src/components/image-editor.tsx:311
-#: src/features/canvas/canvas-panel.tsx:241
+#: src/features/canvas/canvas-panel.tsx:242
 #: src/features/chat/components/cinema-studio/cinema-panel.tsx:88
 #: src/features/settings/components/chat/models-settings.tsx:586
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx:351
@@ -30085,7 +30119,7 @@ msgid "Reset to defaults"
 msgstr "恢复默认"
 
 #: src/features/settings/components/chat/models-settings.tsx:384
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:419
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:412
 msgid "Reset to Defaults"
 msgstr "恢复默认"
 
@@ -30106,7 +30140,7 @@ msgstr "重置缩放（100%）"
 msgid "Resize {label} column"
 msgstr "调整 {label} 列宽"
 
-#: src/features/chat/split/chat-split-view.tsx:580
+#: src/features/chat/split/chat-split-view.tsx:510
 msgid "Resize chats {index} and {next}"
 msgstr "调整聊天 {index} 和 {next} 的大小"
 
@@ -30175,7 +30209,7 @@ msgstr "恢复到输入框"
 msgid "Restore Version {0}"
 msgstr "恢复版本 {0}"
 
-#: src/features/canvas/components/canvas-version-history.tsx:236
+#: src/features/canvas/components/canvas-version-history.tsx:237
 msgid "Restore version {selectedVersion}"
 msgstr "恢复版本 {selectedVersion}"
 
@@ -30289,7 +30323,7 @@ msgstr "检索：命中 {0} · MRR {1} · 精确率 {2} · 召回率 {3}"
 msgid "retry"
 msgstr "重试"
 
-#: src/features/chat/host/host-composer.tsx:1133
+#: src/features/chat/host/host-composer.tsx:1137
 #: src/features/chat/thread/chat-error.tsx:64
 #: src/features/chat/thread/request-secret-prompt.tsx:475
 #: src/features/chat/translation/message-translation.tsx:88
@@ -30569,15 +30603,15 @@ msgstr "罗马"
 msgid "Rose"
 msgstr "玫瑰色"
 
-#: src/features/canvas/canvas-panel.tsx:206
+#: src/features/canvas/canvas-panel.tsx:207
 msgid "Rotate 180°"
 msgstr "旋转 180°"
 
-#: src/features/canvas/canvas-panel.tsx:207
+#: src/features/canvas/canvas-panel.tsx:208
 msgid "Rotate 90° CCW"
 msgstr "逆时针旋转 90°"
 
-#: src/features/canvas/canvas-panel.tsx:209
+#: src/features/canvas/canvas-panel.tsx:210
 msgid "Rotate 90° CW"
 msgstr "顺时针旋转 90°"
 
@@ -30917,7 +30951,7 @@ msgstr "无衬线"
 msgid "Sans (default)"
 msgstr "无衬线（默认）"
 
-#: src/features/canvas/canvas-panel.tsx:210
+#: src/features/canvas/canvas-panel.tsx:211
 msgid "Saturate"
 msgstr "饱和"
 
@@ -30938,7 +30972,7 @@ msgstr "沙特阿拉伯"
 #: src/features/auth/components/settings/security/change-password-card.tsx:259
 #: src/features/auth/components/team/team-settings-dialog.tsx:218
 #: src/features/chat/goal/pinned-goal.tsx:134
-#: src/features/chat/host/host-composer.tsx:1046
+#: src/features/chat/host/host-composer.tsx:1050
 #: src/features/chat/pins/pin-item.tsx:317
 #: src/features/chat/prompt-improvement/components/system-prompt-optimizer-dialog.tsx:397
 #: src/features/chat/thread-list/rename-thread-dialog.tsx:181
@@ -31007,7 +31041,7 @@ msgstr "保存更改"
 msgid "Save Changes"
 msgstr "保存更改"
 
-#: src/features/canvas/canvas-panel.tsx:243
+#: src/features/canvas/canvas-panel.tsx:244
 msgid "Save failed"
 msgstr "保存失败"
 
@@ -31043,7 +31077,7 @@ msgstr "保存可复用的系统提示词，并将其绑定到特定模型。使
 msgid "Save rule files"
 msgstr "保存规则文件"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:426
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:419
 msgid "Save Shortcuts"
 msgstr "保存快捷键"
 
@@ -31063,11 +31097,11 @@ msgstr "保存工具"
 msgid "Save Variables"
 msgstr "保存变量"
 
-#: src/features/canvas/canvas-panel.tsx:244
+#: src/features/canvas/canvas-panel.tsx:245
 msgid "Save version"
 msgstr "保存版本"
 
-#: src/features/canvas/canvas-panel.tsx:242
+#: src/features/canvas/canvas-panel.tsx:243
 msgid "Save version as new"
 msgstr "另存为新版本"
 
@@ -31141,12 +31175,12 @@ msgstr "正在保存你的回答…"
 #: src/features/settings/components/chat/native-providers-settings.tsx:708
 #: src/features/settings/components/chat/system-prompt-preset-settings.tsx:250
 #: src/features/settings/components/chat/system-prompt-preset-settings.tsx:254
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:426
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:419
 #: src/features/slides/components/slide-editor-dialog.tsx:118
 msgid "Saving..."
 msgstr "正在保存..."
 
-#: src/features/canvas/canvas-panel.tsx:245
+#: src/features/canvas/canvas-panel.tsx:246
 #: src/features/develop/components/pull-request-edit-action.tsx:174
 #: src/features/settings/components/chat/bot-skills-dialog.tsx:332
 #: src/features/settings/components/chat/bot-skills-dialog.tsx:335
@@ -31505,7 +31539,7 @@ msgid "Search the marketplace"
 msgstr "搜索市场"
 
 #. placeholder {0}: defaultShortcut("findInThread")
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:192
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:185
 msgid "Search the open thread's messages and highlight the matches. Leave it unbound to keep the browser's find ({0})"
 msgstr "搜索已打开对话中的消息并高亮匹配项。保持未绑定则使用浏览器自带的查找（{0}）"
 
@@ -31646,7 +31680,7 @@ msgstr "查看新功能 →"
 msgid "Seed"
 msgstr "种子"
 
-#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:585
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:668
 #: ../../packages/ui/src/components/data-grid/data-grid-column-header.tsx:30
 #: src/features/chat/forward/select-messages-action.tsx:29
 #: src/features/chat/thread-list/thread-node.tsx:883
@@ -31671,7 +31705,7 @@ msgstr "为此团队从组织允许的模型中选择一部分。"
 msgid "Select a version to preview"
 msgstr "选择要预览的版本"
 
-#: src/features/canvas/components/canvas-version-history.tsx:242
+#: src/features/canvas/components/canvas-version-history.tsx:243
 msgid "Select a version to see changes"
 msgstr "选择一个版本查看更改"
 
@@ -31914,7 +31948,7 @@ msgid "Semi-realistic visual style"
 msgstr "半写实视觉风格"
 
 #: src/features/chat/guest-links/guest-link-panel.tsx:430
-#: src/features/chat/host/host-composer.tsx:763
+#: src/features/chat/host/host-composer.tsx:767
 #: src/features/feedback/components/send-feedback-dialog.tsx:389
 #: src/features/sub-agents/components/worker-composer.tsx:160
 msgid "Send"
@@ -31952,7 +31986,7 @@ msgstr "发送新的验证链接"
 msgid "Send answer"
 msgstr "发送回答"
 
-#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:617
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:700
 msgid "Send Backward"
 msgstr "下移一层"
 
@@ -32006,17 +32040,17 @@ msgstr "消息发送方式"
 msgid "Send messages to the AI bot via Telegram. Conversations appear as threads in your chat list."
 msgstr "通过 Telegram 向 AI 机器人发送消息。对话会显示在你的聊天列表中。"
 
-#: src/features/chat/host/host-composer.tsx:1075
+#: src/features/chat/host/host-composer.tsx:1079
 #: src/features/chat/thread/composer-prompt-queue.tsx:1207
 msgid "Send next"
 msgstr "发送下一条"
 
-#: src/features/chat/host/host-composer.tsx:1088
+#: src/features/chat/host/host-composer.tsx:1092
 msgid "Send now"
 msgstr "立即发送"
 
 #. placeholder {0}: index + 1
-#: src/features/chat/host/host-composer.tsx:1081
+#: src/features/chat/host/host-composer.tsx:1085
 msgid "Send queued message {0} now"
 msgstr "立即发送排队消息 {0}"
 
@@ -32032,7 +32066,7 @@ msgstr "将密钥以明文形式作为 <0>X-Gitlab-Token</0> 发送，这是 Git
 msgid "Send this to the bot from your account:"
 msgstr "用你的账号将此内容发送给机器人："
 
-#: src/features/chat/host/diff-comments-draft.tsx:87
+#: src/features/chat/host/diff-comments-draft.tsx:88
 msgid "Send to agent"
 msgstr "发送给智能体"
 
@@ -32120,7 +32154,7 @@ msgstr "已发送到 {device}…"
 msgid "Separate tags with commas."
 msgstr "用逗号分隔标签。"
 
-#: src/features/canvas/canvas-panel.tsx:211
+#: src/features/canvas/canvas-panel.tsx:212
 msgid "Sepia"
 msgstr "棕褐色"
 
@@ -32423,7 +32457,7 @@ msgstr "已与你的组织共享"
 msgid "sharp detail"
 msgstr "清晰细节"
 
-#: src/features/canvas/canvas-panel.tsx:212
+#: src/features/canvas/canvas-panel.tsx:213
 msgid "Sharpen"
 msgstr "锐化"
 
@@ -32535,7 +32569,7 @@ msgid "Show follow-up suggestions after assistant messages."
 msgstr "在助手消息后显示后续建议。"
 
 #. placeholder {0}: defaultShortcut("help")
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:194
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:187
 msgid "Show help dialog ({0})"
 msgstr "显示帮助对话框（{0}）"
 
@@ -32684,12 +32718,12 @@ msgstr "此聊天不支持旁支问题，或问题过长。"
 msgid "Sidebar"
 msgstr "侧边栏"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:180
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:173
 #: src/features/settings/lib/settings-keywords.ts:44
 msgid "Sidebar Left"
 msgstr "左侧边栏"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:181
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:174
 #: src/features/settings/lib/settings-keywords.ts:45
 msgid "Sidebar Right"
 msgstr "右侧边栏"
@@ -32718,7 +32752,7 @@ msgstr "登录"
 msgid "Sign In Again"
 msgstr "重新登录"
 
-#: src/features/chat/host/host-send-errors.ts:16
+#: src/features/chat/host/host-send-errors.ts:17
 msgid "Sign in again to send."
 msgstr "请重新登录后再发送。"
 
@@ -33293,7 +33327,7 @@ msgstr "需要 xAI 专用编程模型的软件开发任务"
 msgid "software engineering"
 msgstr "软件工程"
 
-#: src/features/canvas/canvas-panel.tsx:213
+#: src/features/canvas/canvas-panel.tsx:214
 msgid "Solarize"
 msgstr "负感"
 
@@ -33337,6 +33371,7 @@ msgstr "出错了"
 msgid "Something went wrong on our end. Please try again later."
 msgstr "我们这边出了点问题，请稍后重试。"
 
+#: src/features/chat/host/host-fork.tsx:70
 #: src/features/chat/sharing/shared-thread-page.tsx:75
 #: src/features/pages/components/public-page-view.tsx:84
 msgid "Something went wrong on our side. Please try again in a moment."
@@ -33646,7 +33681,7 @@ msgstr "Spotify"
 msgid "Spreadsheet"
 msgstr "电子表格"
 
-#: src/features/canvas/canvas-panel.tsx:664
+#: src/features/canvas/canvas-panel.tsx:667
 msgid "Spreadsheet imported successfully."
 msgstr "表格导入成功。"
 
@@ -33779,7 +33814,7 @@ msgstr "开始"
 
 #. placeholder {0}: offer.agentLabel
 #. placeholder {1}: offer.folderLabel
-#: src/features/chat/thread/composer-runs-on.tsx:284
+#: src/features/chat/thread/composer-runs-on.tsx:295
 #: src/features/devices/components/devices-settings.tsx:180
 msgid "Start {0} in {1}"
 msgstr "在 {1} 中启动 {0}"
@@ -33787,7 +33822,7 @@ msgstr "在 {1} 中启动 {0}"
 #. placeholder {0}: offer.agentLabel
 #. placeholder {1}: offer.folderLabel
 #. placeholder {2}: target.title
-#: src/features/chat/thread/composer-runs-on.tsx:285
+#: src/features/chat/thread/composer-runs-on.tsx:296
 msgid "Start {0} in {1} for {2}"
 msgstr "为 {2} 在 {1} 中启动 {0}"
 
@@ -33820,7 +33855,7 @@ msgid "Start a new chat"
 msgstr "开始新对话"
 
 #. placeholder {0}: defaultShortcut("newChat")
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:196
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:189
 msgid "Start a new chat ({0})"
 msgstr "开始新聊天（{0}）"
 
@@ -33837,7 +33872,7 @@ msgid "Start a new conversation to create your first thread"
 msgstr "开始聊天，创建你的第一个对话"
 
 #. placeholder {0}: defaultShortcut("newTemporaryChat")
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:197
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:190
 msgid "Start a new temporary chat ({0})"
 msgstr "开始新的临时聊天（{0}）"
 
@@ -33986,7 +34021,7 @@ msgstr "正在开始导入..."
 msgid "Starting test drive…"
 msgstr "正在开始试运行…"
 
-#: src/features/chat/host/host-composer.tsx:984
+#: src/features/chat/host/host-composer.tsx:988
 msgid "Starting the agent on your computer. A message you send now goes out once it is up."
 msgstr "正在你的电脑上启动智能体。你现在发送的消息会在其启动后发出。"
 
@@ -34119,11 +34154,11 @@ msgstr "股票"
 #: ../../packages/chat-ui/src/chat/browser-panel.tsx:231
 #: src/features/chat/goal/goal-notes.tsx:85
 #: src/features/chat/group/group-participant-bar.tsx:234
-#: src/features/chat/host/host-composer.tsx:1280
+#: src/features/chat/host/host-composer.tsx:1285
 #: src/features/chat/thread/rate-limit-pause-notice.tsx:153
 #: src/features/develop/components/watched-repositories.tsx:86
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:364
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:377
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:357
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:370
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx:128
 #: src/features/sub-agents/components/worker-stop-bar.tsx:56
 #: src/features/workflow/components/canvas/workflow-controls.tsx:618
@@ -34273,7 +34308,7 @@ msgstr "强度"
 msgid "Strikethrough"
 msgstr "删除线"
 
-#: src/features/canvas/canvas-panel.tsx:236
+#: src/features/canvas/canvas-panel.tsx:237
 msgid "Strips"
 msgstr "条纹"
 
@@ -34845,15 +34880,15 @@ msgstr "斯瓦希里语"
 msgid "Swahili (Kenya)"
 msgstr "斯瓦希里语（肯尼亚）"
 
-#: src/features/canvas/canvas-panel.tsx:214
+#: src/features/canvas/canvas-panel.tsx:215
 msgid "Swap G↔B"
 msgstr "交换 G↔B"
 
-#: src/features/canvas/canvas-panel.tsx:215
+#: src/features/canvas/canvas-panel.tsx:216
 msgid "Swap R↔B"
 msgstr "交换 R↔B"
 
-#: src/features/canvas/canvas-panel.tsx:216
+#: src/features/canvas/canvas-panel.tsx:217
 msgid "Swap R↔G"
 msgstr "交换 R↔G"
 
@@ -35211,7 +35246,7 @@ msgstr "任务视图"
 msgid "Tasks"
 msgstr "任务"
 
-#: src/features/chat/thread/composer-draft-task.tsx:113
+#: src/features/chat/thread/composer-draft-task.tsx:114
 msgid "Tasks cannot be filed in that project, so the task opens without it."
 msgstr "无法在该项目中创建任务，因此任务将不带项目打开。"
 
@@ -35656,7 +35691,7 @@ msgstr "谢谢！你的反馈已发送。"
 msgid "That agent session has ended."
 msgstr "该智能体会话已结束。"
 
-#: src/features/chat/host/host-composer.tsx:819
+#: src/features/chat/host/host-composer.tsx:823
 msgid "That command would make the message too long to send."
 msgstr "该命令会使消息过长，无法发送。"
 
@@ -35713,7 +35748,11 @@ msgstr "该访客链接已失效。"
 msgid "That is not a repository address."
 msgstr "这不是仓库地址。"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:238
+#: src/features/chat/host/host-clone.tsx:53
+msgid "That is not a supported repository address."
+msgstr "这不是受支持的代码仓库地址。"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:231
 msgid "That key combination cannot be used as a shortcut"
 msgstr "该组合键不能用作快捷键"
 
@@ -35734,7 +35773,7 @@ msgstr "该消息正在发送。"
 msgid "That message is no longer waiting."
 msgstr "该消息已不在等待中。"
 
-#: src/features/chat/host/host-send-errors.ts:23
+#: src/features/chat/host/host-send-errors.ts:24
 msgid "That message is too long to send from here."
 msgstr "该消息过长，无法从这里发送。"
 
@@ -35762,11 +35801,11 @@ msgstr "口令不正确。"
 msgid "That path is a file."
 msgstr "该路径是文件。"
 
-#: src/features/chat/thread/composer-draft-task.tsx:126
+#: src/features/chat/thread/composer-draft-task.tsx:127
 msgid "That project could not be read, so the task opens without it."
 msgstr "无法读取该项目，因此任务将不带项目打开。"
 
-#: src/features/chat/thread/composer-draft-task.tsx:120
+#: src/features/chat/thread/composer-draft-task.tsx:121
 msgid "That project's repositories could not be read, so the task opens without a repository."
 msgstr "无法读取该项目的仓库，因此任务将不带仓库打开。"
 
@@ -35774,7 +35813,7 @@ msgstr "无法读取该项目的仓库，因此任务将不带仓库打开。"
 msgid "That prompt is no longer available. Pick another."
 msgstr "该提示词已不可用，请选择其他提示词。"
 
-#: src/features/chat/host/host-composer.tsx:959
+#: src/features/chat/host/host-composer.tsx:963
 msgid "That request is no longer waiting."
 msgstr "该请求已不再等待处理。"
 
@@ -35789,14 +35828,6 @@ msgstr "该建议已无法再添加。"
 #: src/features/develop/components/guide-tab.tsx:133
 msgid "That suggestion is gone."
 msgstr "该建议已不存在。"
-
-#: src/features/chat/host/host-fork.tsx:65
-msgid "The chat was forked."
-msgstr "已复刻该聊天。"
-
-#: src/features/chat/host/host-fork.tsx:96
-msgid "The fork continues from this conversation in a new chat on the same computer and folder. Both chats work in that folder, so they can change the same files, and a git worktree there is shared too."
-msgstr "复刻会在同一台电脑的同一文件夹中，用新聊天继续此对话。两个聊天都在该文件夹中工作，因此可能修改相同的文件，其中的 git 工作树也会被共享。"
 
 #: src/features/develop/components/guide-tab.tsx:64
 msgid "The {requestNoun} changed while the guide was being written. Write it again."
@@ -35850,8 +35881,8 @@ msgstr "智能体已确认：{0} 现为 {1}。"
 msgid "The agent confirmed. Waiting for {0} to show {1}."
 msgstr "智能体已确认。正在等待 {0} 显示 {1}。"
 
-#: src/features/chat/thread/composer-runs-on.tsx:259
-#: src/features/chat/thread/composer-runs-on.tsx:277
+#: src/features/chat/thread/composer-runs-on.tsx:270
+#: src/features/chat/thread/composer-runs-on.tsx:288
 msgid "The agent could not be started on that computer."
 msgstr "无法在那台电脑上启动代理。"
 
@@ -35884,15 +35915,15 @@ msgstr "智能体已结束，但未给出指南。请重新撰写。"
 msgid "The agent is finishing a browser action, which can take over a minute. Try again shortly."
 msgstr "智能体正在完成一项浏览器操作，可能需要一分钟以上。请稍后再试。"
 
-#: src/features/chat/host/host-fork.tsx:126
+#: src/features/chat/host/host-fork.tsx:127
 msgid "The agent is starting. You can fork once it is up."
 msgstr "智能体正在启动。启动完成后即可分叉。"
 
-#: src/features/chat/host/host-send-errors.ts:22
+#: src/features/chat/host/host-send-errors.ts:23
 msgid "The agent is still opening its session. Try again in a moment."
 msgstr "智能体仍在打开会话。请稍后重试。"
 
-#: src/features/chat/host/host-send-errors.ts:24
+#: src/features/chat/host/host-send-errors.ts:25
 msgid "The agent is still working on the last message."
 msgstr "智能体仍在处理上一条消息。"
 
@@ -35900,7 +35931,7 @@ msgstr "智能体仍在处理上一条消息。"
 msgid "The agent is using a browser"
 msgstr "智能体正在使用浏览器"
 
-#: src/features/chat/host/diff-comments-draft.tsx:74
+#: src/features/chat/host/diff-comments-draft.tsx:75
 msgid "The agent is working. You can send these when it is done."
 msgstr "智能体正在工作。完成后你可以发送这些内容。"
 
@@ -36082,13 +36113,30 @@ msgstr "粘贴内容准备好之前聊天已切换，因此未插入。"
 msgid "The chat shows a card with the tool name, the server it comes from, and a \"Show what it will send\" section with the exact input."
 msgstr "聊天中会显示一张卡片，包含工具名称、来源服务器，以及一个“显示将发送的内容”部分，其中列出确切的输入。"
 
+#: src/features/chat/host/host-fork.tsx:78
+msgid "The chat was forked."
+msgstr "已复刻该聊天。"
+
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx:318
 msgid "The chat will no longer be pinned. You can pin it again from the list."
 msgstr "对话将不再置顶。你可以在列表中重新置顶。"
 
-#: src/features/chat/host/host-composer.tsx:1131
+#: src/features/chat/host/host-composer.tsx:1135
 msgid "The chat's state could not be read, so queued messages wait."
 msgstr "无法读取聊天状态，因此排队的消息等待中。"
+
+#: src/features/chat/host/host-clone.tsx:74
+msgid "The clone could not be started."
+msgstr "无法开始克隆。"
+
+#. placeholder {0}: state.reason
+#: src/features/chat/host/host-clone.tsx:70
+msgid "The clone did not finish: {0}"
+msgstr "克隆未完成：{0}"
+
+#: src/features/chat/host/host-clone.tsx:70
+msgid "The clone did not finish."
+msgstr "克隆未完成。"
 
 #: src/features/auth/components/device-approval.tsx:82
 msgid "The code could not be checked right now. Try again in a moment."
@@ -36199,7 +36247,7 @@ msgstr "无法准备下载。请稍后再试。"
 msgid "The draft is full. Send or remove some comments before adding more."
 msgstr "草稿已满。请先发送或移除一些评论，再添加更多。"
 
-#: src/features/canvas/canvas-panel.tsx:131
+#: src/features/canvas/canvas-panel.tsx:132
 msgid "The edited image is too large to save (>1 MB). Try cropping, downscaling, or applying fewer effects."
 msgstr "编辑后的图片过大，无法保存（>1 MB）。请尝试裁剪、缩小尺寸或减少效果。"
 
@@ -36277,6 +36325,10 @@ msgstr "按列表顺序，其他参与者中的前两位分别持正方和反方
 #: src/features/knowledge/hooks/use-knowledge-import.ts:187
 msgid "The folder has no supported documents."
 msgstr "该文件夹中没有受支持的文档。"
+
+#: src/features/chat/host/host-fork.tsx:116
+msgid "The fork continues from this conversation in a new chat on the same computer and folder. Both chats work in that folder, so they can change the same files, and a git worktree there is shared too."
+msgstr "复刻会在同一台电脑的同一文件夹中，用新聊天继续此对话。两个聊天都在该文件夹中工作，因此可能修改相同的文件，其中的 git 工作树也会被共享。"
 
 #: src/features/chat/forward/forward-dialog.tsx:88
 msgid "The forwarded messages were shortened to fit."
@@ -36399,7 +36451,7 @@ msgstr "无法加载图标。"
 msgid "The import stopped before it finished."
 msgstr "导入在完成前已停止。"
 
-#: src/features/canvas/canvas-panel.tsx:649
+#: src/features/canvas/canvas-panel.tsx:652
 msgid "The imported file appears to be empty."
 msgstr "导入的文件似乎是空的。"
 
@@ -36419,7 +36471,7 @@ msgstr "上次删除请求失败。你可以再次请求。"
 msgid "the last time"
 msgstr "登录"
 
-#: src/features/chat/host/host-composer.tsx:999
+#: src/features/chat/host/host-composer.tsx:1003
 msgid "The last turn stopped before it finished."
 msgstr "上一轮在完成前就停止了。"
 
@@ -36656,7 +36708,7 @@ msgstr "无法加载提供商缓存读数。"
 msgid "The provider cache readings could not be refreshed. The figures below are from {0}."
 msgstr "无法刷新提供商缓存读数。以下数据来自 {0}。"
 
-#: src/features/chat/host/host-composer.tsx:1139
+#: src/features/chat/host/host-composer.tsx:1143
 msgid "The queue is paused. Send next to go on with the queued messages."
 msgstr "队列已暂停。点击“发送下一条”以继续发送排队的消息。"
 
@@ -36688,7 +36740,7 @@ msgstr "回复仍在运行。请在回复完成后再添加。"
 msgid "The reply is still running. Try again when it finishes."
 msgstr "回复仍在运行。请在其完成后重试。"
 
-#: src/features/chat/host/host-composer.tsx:373
+#: src/features/chat/host/host-composer.tsx:375
 msgid "The reply stopped, but the stop did not reach the computer, so the agent may still be running. Send next once it has stopped."
 msgstr "回复已停止，但停止指令未能到达电脑，代理可能仍在运行。它停止后，请点击“发送下一条”。"
 
@@ -36918,7 +36970,7 @@ msgstr "没有可提交的内容。"
 msgid "There's a problem with your internet connection or our servers."
 msgstr "你的网络连接或我们的服务器出现问题。"
 
-#: src/features/chat/host/diff-comments-draft.tsx:64
+#: src/features/chat/host/diff-comments-draft.tsx:65
 msgid "These comments are too long to send as one message. Remove or shorten some."
 msgstr "这些评论过长，无法作为一条消息发送。请移除或缩短一些。"
 
@@ -37023,10 +37075,6 @@ msgstr "正在思考..."
 msgid "Thinking…"
 msgstr "正在思考…"
 
-#: src/features/chat/host/host-fork.tsx:52
-msgid "This fork is still being made. Try again in a moment."
-msgstr "此复刻仍在创建中。请稍后再试。"
-
 #: src/features/develop/components/merge-panel.tsx:81
 msgid "This {requestNoun} is still a draft."
 msgstr "此{requestNoun}仍是草稿。"
@@ -37100,7 +37148,7 @@ msgstr "此变更过大，无法为其撰写指南。"
 msgid "This change, or your instructions, are too large for that computer to take in one message."
 msgstr "此变更或你的指令过大，那台电脑无法在一条消息中接收。"
 
-#: src/features/chat/host/host-send-errors.ts:26
+#: src/features/chat/host/host-send-errors.ts:27
 msgid "This chat belongs to a worker. Send it messages from its own message box."
 msgstr "此聊天属于某个工作进程。请在它自己的消息框中向它发送消息。"
 
@@ -37120,7 +37168,7 @@ msgstr "此聊天无法开始新的上下文。"
 msgid "This chat cannot start a side chat."
 msgstr "此聊天无法开启侧边聊天。"
 
-#: src/features/chat/host/host-send-errors.ts:17
+#: src/features/chat/host/host-send-errors.ts:18
 msgid "This chat could not be found."
 msgstr "找不到此聊天。"
 
@@ -37136,13 +37184,17 @@ msgstr "此聊天已锁定"
 msgid "This chat is locked. Unlock it to see its details."
 msgstr "此聊天已锁定。解锁后可查看详情。"
 
-#: src/features/chat/host/host-send-errors.ts:14
+#: src/features/chat/host/host-send-errors.ts:15
 msgid "This chat is locked. Unlock it to send."
 msgstr "此聊天已锁定。请解锁后再发送。"
 
 #: src/features/chat/compaction/use-compact-thread.ts:51
 msgid "This chat is too long to compact."
 msgstr "此聊天过长，无法压缩。"
+
+#: src/features/chat/host/host-clone.tsx:56
+msgid "This chat's computer cannot clone repositories."
+msgstr "此聊天所用的电脑无法克隆代码仓库。"
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx:448
 msgid "This check can no longer be read here."
@@ -37216,7 +37268,7 @@ msgstr "此电脑"
 msgid "This computer did not resume its own session, so the conversation was handed over"
 msgstr "这台电脑未能恢复其自身会话，因此已移交对话"
 
-#: src/features/chat/thread/composer-runs-on.tsx:293
+#: src/features/chat/thread/composer-runs-on.tsx:304
 msgid "This computer is limited to projects that are not available to you."
 msgstr "这台电脑仅限你无法使用的项目。"
 
@@ -37357,6 +37409,10 @@ msgstr "此文件过大（约 {0} 个 token），超出了模型的上下文窗�
 msgid "This folder cannot be read."
 msgstr "无法读取此文件夹。"
 
+#: src/features/chat/host/host-fork.tsx:52
+#~ msgid "This fork is still being made. Try again in a moment."
+#~ msgstr "此复刻仍在创建中。请稍后再试。"
+
 #: src/features/develop/components/guide-tab.tsx:219
 msgid "This guide was written for an earlier commit. The {requestNoun} has changed since: write it again to see the change as it is now."
 msgstr "此指南是针对较早的提交撰写的。此后{requestNoun}已发生变化：请重新撰写，以查看当前的变更。"
@@ -37385,7 +37441,7 @@ msgstr "此主机在 ~/.ssh/config 中使用了 {key}，Neore 不支持该设置
 msgid "This image has been flagged for review"
 msgstr "此图像已被标记待审核"
 
-#: src/features/canvas/canvas-panel.tsx:129
+#: src/features/canvas/canvas-panel.tsx:130
 msgid "This image's host does not allow editing. Re-upload or generate a new image to enable editing."
 msgstr "此图片的托管方不允许编辑。请重新上传或生成新图片以启用编辑。"
 
@@ -37625,7 +37681,7 @@ msgstr "此仓库 URL 过长。"
 msgid "This repository was not found."
 msgstr "找不到此仓库。"
 
-#: src/features/chat/host/host-composer.tsx:168
+#: src/features/chat/host/host-composer.tsx:170
 msgid "This request was too long to show whole. You can decline it here; to allow it, answer on your computer."
 msgstr "此请求过长，无法完整显示。你可以在这里拒绝它；若要允许，请在你的电脑上回答。"
 
@@ -37665,8 +37721,8 @@ msgstr "此服务器的注册表条目要求填写以下值，它们将填入 UR
 msgid "This session has ended."
 msgstr "此会话已结束。"
 
-#: src/features/chat/host/host-composer.tsx:989
-#: src/features/chat/host/host-send-errors.ts:21
+#: src/features/chat/host/host-composer.tsx:993
+#: src/features/chat/host/host-send-errors.ts:22
 msgid "This session has ended. Start a new one from the desktop app."
 msgstr "此会话已结束。请从桌面应用开始新的会话。"
 
@@ -37706,7 +37762,7 @@ msgstr "此子代理运行已不可用。"
 msgid "This task has not run yet."
 msgstr "此任务尚未运行。"
 
-#: src/features/chat/host/host-composer.tsx:1035
+#: src/features/chat/host/host-composer.tsx:1039
 msgid "This text is only hidden characters, so there is nothing to save."
 msgstr "此文本仅包含隐藏字符，因此没有可保存的内容。"
 
@@ -37804,7 +37860,7 @@ msgstr "这将永久删除提示词“{0}”。此操作无法撤销。"
 msgid "This will permanently remove these {0} files from your knowledge base, including their indexed content. The original files in your vault will not be affected."
 msgstr "这将从你的知识库中永久移除这 {0} 个文件及其已索引的内容。你文件库中的原始文件不受影响。"
 
-#: src/features/canvas/canvas-panel.tsx:655
+#: src/features/canvas/canvas-panel.tsx:658
 msgid "This workbook has {sheetCount} sheets — only the first sheet was imported."
 msgstr "此工作簿有 {sheetCount} 个工作表——只导入了第一个工作表。"
 
@@ -37966,7 +38022,7 @@ msgstr "处理此{requestNoun}的对话"
 msgid "Three steps to use coding agents on your own machines. Skip any of them and come back later."
 msgstr "在你自己的设备上使用编码智能体需要三个步骤。可跳过任一步骤，稍后再回来完成。"
 
-#: src/features/canvas/canvas-panel.tsx:217
+#: src/features/canvas/canvas-panel.tsx:218
 #: src/features/settings/components/chat/usage-settings.tsx:497
 msgid "Threshold"
 msgstr "阈值"
@@ -38104,7 +38160,7 @@ msgstr "切换单元格选择"
 msgid "Toggle columns"
 msgstr "切换列"
 
-#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:575
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:658
 msgid "Toggle element palette"
 msgstr "切换元素面板"
 
@@ -38117,7 +38173,7 @@ msgid "Toggle left sidebar"
 msgstr "切换左侧边栏"
 
 #. placeholder {0}: defaultShortcut("sidebarLeft")
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:199
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:192
 msgid "Toggle left sidebar ({0})"
 msgstr "切换左侧边栏（{0}）"
 
@@ -38131,7 +38187,7 @@ msgstr "切换菜单"
 msgid "Toggle Menu"
 msgstr "切换菜单"
 
-#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:578
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:661
 msgid "Toggle property panel"
 msgstr "切换属性面板"
 
@@ -38140,7 +38196,7 @@ msgid "Toggle right sidebar"
 msgstr "切换右侧边栏"
 
 #. placeholder {0}: defaultShortcut("sidebarRight")
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:200
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:193
 msgid "Toggle right sidebar ({0})"
 msgstr "切换右侧边栏（{0}）"
 
@@ -38450,7 +38506,7 @@ msgid "transform"
 msgstr "转换"
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx:290
-#: src/features/canvas/canvas-panel.tsx:128
+#: src/features/canvas/canvas-panel.tsx:129
 #: src/features/workflow/templates/index.ts:331
 msgid "Transform"
 msgstr "变换"
@@ -38677,7 +38733,7 @@ msgstr "尝试调整搜索词。"
 #: src/features/settings/components/personalization/memory-settings.tsx:314
 #: src/features/settings/components/personalization/memory-settings.tsx:405
 #: src/features/settings/components/personalization/retired-memories.tsx:159
-#: src/features/tasks/components/draft-task-dialog.tsx:76
+#: src/features/tasks/components/draft-task-dialog.tsx:93
 #: src/features/tasks/components/task-form-dialog.tsx:498
 #: src/features/vault/components/site-logins.tsx:480
 #: src/features/vault/components/site-logins.tsx:612
@@ -39041,11 +39097,11 @@ msgstr "技术内幕"
 msgid "Underline"
 msgstr "下划线"
 
-#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:604
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:687
 #: ../../packages/ui/src/components/tiptap-canvas-editor.tsx:301
 #: ../../packages/ui/src/components/tiptap-editor.tsx:183
 #: src/components/model-picker/model-picker.tsx:858
-#: src/features/canvas/canvas-panel.tsx:246
+#: src/features/canvas/canvas-panel.tsx:247
 #: src/features/canvas/components/canvas-ai-diff-banner.tsx:51
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx:186
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx:288
@@ -39228,7 +39284,7 @@ msgstr "取消发布"
 msgid "Unread"
 msgstr "未读"
 
-#: src/features/canvas/canvas-panel.tsx:754
+#: src/features/canvas/canvas-panel.tsx:757
 msgid "Unsaved changes"
 msgstr "未保存的更改"
 
@@ -39355,7 +39411,7 @@ msgstr "更新服务器"
 msgid "Update the desktop app on {name} first."
 msgstr "请先更新 {name} 上的桌面应用。"
 
-#: src/features/chat/thread/composer-runs-on.tsx:300
+#: src/features/chat/thread/composer-runs-on.tsx:311
 msgid "Update the desktop app on this computer first."
 msgstr "请先更新这台电脑上的桌面应用。"
 
@@ -39707,6 +39763,10 @@ msgstr "使用 AI 优化你的提示词以获得更好的结果。你也可以�
 #: src/features/chat/thread/composer-mcp-selector.tsx:149
 msgid "Use all enabled MCP servers"
 msgstr "使用所有已启用的 MCP 服务器"
+
+#: src/features/chat/host/host-clone.tsx:153
+msgid "Use an https address on {hosts}, like https://github.com/owner/name."
+msgstr "请使用 {hosts} 上的 https 地址，例如 https://github.com/owner/name。"
 
 #: src/features/projects/components/project-repositories.tsx:183
 #: src/features/tasks/components/task-form-dialog.tsx:105
@@ -40186,7 +40246,7 @@ msgstr "版本 {0} 的内容"
 msgid "Version {position} of {total}"
 msgstr "第 {position}/{total} 个版本"
 
-#: src/features/canvas/canvas-panel.tsx:793
+#: src/features/canvas/canvas-panel.tsx:796
 #: src/features/pages/components/page-version-panel.tsx:80
 #: src/features/pages/components/page-version-panel.tsx:82
 #: src/features/pages/components/page-view.tsx:484
@@ -40202,7 +40262,7 @@ msgstr "版本历史"
 msgid "Version restored"
 msgstr "版本已恢复"
 
-#: src/features/canvas/components/canvas-version-history.tsx:187
+#: src/features/canvas/components/canvas-version-history.tsx:188
 #: src/features/prompts/components/prompt-history-dialog.tsx:104
 msgid "Versions"
 msgstr "版本"
@@ -40219,7 +40279,7 @@ msgstr "竖版宣传布局"
 msgid "Vertical story"
 msgstr "竖版快拍"
 
-#: src/features/canvas/canvas-panel.tsx:218
+#: src/features/canvas/canvas-panel.tsx:219
 msgid "Vertical Strips"
 msgstr "垂直条纹"
 
@@ -41248,11 +41308,11 @@ msgstr "每次运行的去向"
 msgid "Where is the project?"
 msgstr "项目在哪里？"
 
-#: src/features/chat/thread/composer-runs-on.tsx:213
+#: src/features/chat/thread/composer-runs-on.tsx:224
 msgid "Where it runs"
 msgstr "运行位置"
 
-#: src/features/chat/thread/composer-runs-on.tsx:204
+#: src/features/chat/thread/composer-runs-on.tsx:215
 msgid "Where it runs: Cloud"
 msgstr "运行位置：云端"
 
@@ -41693,7 +41753,7 @@ msgid "You are currently impersonating a user"
 msgstr "你当前正在模拟登录某个用户"
 
 #: src/features/chat/context-reset/use-clear-context.ts:71
-#: src/features/chat/host/host-send-errors.ts:13
+#: src/features/chat/host/host-send-errors.ts:14
 msgid "You are no longer a member of this chat's organization, so its agent cannot run."
 msgstr "你已不再是此聊天所属组织的成员，因此其智能体无法运行。"
 
@@ -41705,8 +41765,9 @@ msgstr "你没有监视任何仓库。"
 msgid "You are offline. Neore will reconnect when the network is back."
 msgstr "你已离线。网络恢复后，Neore 将重新连接。"
 
-#: src/features/chat/thread/composer-runs-on.tsx:252
+#: src/features/chat/thread/composer-runs-on.tsx:263
 #: src/features/projects/components/computer-rule-file-import.tsx:292
+#: src/features/tasks/components/draft-task-dialog.tsx:63
 msgid "You are offline. Reconnect and try again."
 msgstr "你已离线。请重新连接后重试。"
 
@@ -41716,7 +41777,7 @@ msgstr "你已离线。请重新连接后重试。"
 msgid "You are offline. Your message stays here; send it once you are back online."
 msgstr "你已离线。你的消息会保留在这里；恢复在线后再发送。"
 
-#: src/features/chat/host/host-send-errors.ts:20
+#: src/features/chat/host/host-send-errors.ts:21
 msgid "You are sending too fast. Wait a moment."
 msgstr "你发送得太快了。请稍等片刻。"
 
@@ -42048,11 +42109,19 @@ msgstr "你的评论是针对此变更的较早版本撰写的。它们会发布
 msgid "your computer"
 msgstr "你的电脑"
 
+#: src/features/chat/host/host-clone.tsx:130
+msgid "Your computer clones it as a new folder inside {folderLabel}, where the agent can work. A private repository needs git on that computer to be signed in already."
+msgstr "你的电脑会将其克隆为 {folderLabel} 内的新文件夹，智能体可在其中工作。私有代码仓库要求该电脑上的 git 已登录。"
+
+#: src/features/chat/host/host-clone.tsx:51
+msgid "Your computer is already cloning a repository. One clone at a time: try again when it is done."
+msgstr "你的电脑正在克隆一个代码仓库。一次只能克隆一个：完成后请重试。"
+
 #: src/features/chat/host/host-send-errors.ts:12
 msgid "Your computer is busy. Try again in a moment."
 msgstr "你的电脑正忙。请稍后重试。"
 
-#: src/features/chat/host/host-send-errors.ts:18
+#: src/features/chat/host/host-send-errors.ts:19
 msgid "Your computer is offline. Open Neore on it and try again."
 msgstr "你的电脑已离线。请在其上打开 Neore 后重试。"
 
@@ -42201,7 +42270,7 @@ msgid "Your notes could not be loaded. They are still there; try again in a mome
 msgstr "无法加载你的消息。它们仍然存在；请稍后再试。"
 
 #: src/features/chat/context-reset/use-clear-context.ts:72
-#: src/features/chat/host/host-send-errors.ts:15
+#: src/features/chat/host/host-send-errors.ts:16
 #: src/features/develop/components/guide-tab.tsx:98
 msgid "Your organization does not allow agents on your computer."
 msgstr "你所在的组织不允许在你的电脑上运行智能体。"
@@ -42454,7 +42523,7 @@ msgstr "ZIP 压缩包"
 msgid "Zoom in"
 msgstr "放大"
 
-#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:635
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:718
 #: ../../packages/ui/src/components/image-editor.tsx:304
 msgid "Zoom In"
 msgstr "放大"
@@ -42471,7 +42540,7 @@ msgstr "变焦镜头"
 msgid "Zoom out"
 msgstr "缩小"
 
-#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:631
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:714
 #: ../../packages/ui/src/components/image-editor.tsx:300
 msgid "Zoom Out"
 msgstr "缩小"
