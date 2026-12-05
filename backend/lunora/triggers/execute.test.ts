@@ -698,6 +698,27 @@ describe("a routine that checks first", () => {
         expect(cursors().inFlight).toBeUndefined();
     });
 
+    it("tells the agent, and the run log with it, that a page is longer than the part it was shown, ahead of the data", async () => {
+        state.pages = { [PAGE_URL]: "x".repeat(5000) };
+
+        await run();
+
+        const prompt = String(state.runs[0]?.prompt);
+
+        expect(prompt).toContain("Only the first 2000 of 5000 characters of this page are shown below");
+        expect(prompt.indexOf("Only the first")).toBeLessThan(prompt.indexOf("<event-data>"));
+        // The run log keeps the head of the input, which is where the note is.
+        expect(state.mutations.find((entry) => entry.name === "updateExecution")?.args).toMatchObject({
+            prompt: expect.stringContaining("Only the first 2000 of 5000 characters"),
+        });
+    });
+
+    it("says nothing of the kind for a page that fits", async () => {
+        await run();
+
+        expect(String(state.runs[0]?.prompt)).not.toContain("Only the first");
+    });
+
     it("skips an unchanged page: no thread, no execution row, no admission, recorded as filtered with its reason", async () => {
         await run();
         state.mutations = [];
@@ -917,6 +938,17 @@ describe("a routine that checks first", () => {
 
             expect(String(state.runs[0]?.prompt)).toContain("Please approve the plan");
             expect(cursors().cursors).toMatchObject([{ key, lastOrder: 5 }]);
+        });
+
+        it("tells the agent, and the run log with it, when the reply it was given is only the start of a longer one", async () => {
+            state.threadAnswer = { accessible: true, baseline: { order: 5, stepOrder: 0 }, reply: { id: "m5", length: 1200, text: "r".repeat(500) } };
+
+            await run();
+
+            expect(String(state.runs[0]?.prompt)).toContain("Only the first 500 of 1200 characters of this reply are shown below");
+            expect(state.mutations.find((entry) => entry.name === "updateExecution")?.args).toMatchObject({
+                prompt: expect.stringContaining("Only the first 500 of 1200 characters"),
+            });
         });
 
         it("records that the run's prompt quoted a thread, so the export can blank it whatever the routine checks later", async () => {

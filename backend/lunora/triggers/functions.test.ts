@@ -42,7 +42,9 @@ import {
     PRECHECK_UNREADABLE_SLOTS,
     precheckRun,
     recordPrecheckReadability,
+    recordPrecheckSettleFailure,
     reviewPrecheckInput,
+    SETTLE_LOST_REASON,
     settlePrecheck,
     sourceKey,
     UNREADABLE_THREAD_REASON,
@@ -1825,6 +1827,66 @@ describe("a routine that checks first", () => {
         // A run that read the cursors before that commit is refused; one that read them after is not.
         expect(await run(claimPrecheck, { startedAt: NOW + 2, triggerId })).toBe(false);
         expect(await run(claimPrecheck, { expectedRev: 1, startedAt: NOW + 2, triggerId })).toBe(true);
+    });
+
+    it("is told again by the run that made it: a claim whose answer was lost does not block that run", async () => {
+        const triggerId = await create({ precheck: { sources: [PAGE] } });
+
+        expect(await run(claimPrecheck, { startedAt: NOW, triggerId })).toBe(true);
+        // The same run asks again (its first answer never arrived): the hold is its own.
+        expect(await run(claimPrecheck, { startedAt: NOW, triggerId })).toBe(true);
+        const held = await readTrigger(triggerId);
+
+        expect(held.precheckState.inFlight).toEqual({ startedAt: NOW });
+        // Another run is still refused.
+        expect(await run(claimPrecheck, { startedAt: NOW + 1, triggerId })).toBe(false);
+    });
+
+    describe("a completed run that could not save its cursors", () => {
+        it("writes the plain reason, leaves the hold and the cursors alone, and keeps a reason already shown", async () => {
+            const triggerId = await create({ precheck: { sources: [PAGE] } });
+
+            await run(claimPrecheck, { startedAt: NOW, triggerId });
+            await run(recordPrecheckSettleFailure, { triggerId });
+
+            const row = await readTrigger(triggerId);
+
+            expect(row.lastError).toBe(SETTLE_LOST_REASON);
+            expect(row.precheckState).toEqual({ cursors: [], inFlight: { startedAt: NOW } });
+
+            await harness.run(async (ctx: any) => await patchRow(ctx.db, "triggers", await ctx.db.get("triggers", triggerId), { lastError: "Model down" }));
+            await run(recordPrecheckSettleFailure, { triggerId });
+
+            const kept = await readTrigger(triggerId);
+
+            expect(kept.lastError).toBe("Model down");
+        });
+
+        it("is cleared by the next run that completes", async () => {
+            const triggerId = await create({ precheck: { sources: [PAGE] } });
+
+            await run(recordPrecheckSettleFailure, { triggerId });
+
+            const failed = await readTrigger(triggerId);
+
+            expect(failed.lastError).toBe(SETTLE_LOST_REASON);
+
+            await run(updateTriggerStats, { triggerId });
+
+            const cleared = await readTrigger(triggerId);
+
+            expect(cleared.lastError).toBeUndefined();
+        });
+
+        it("writes nothing on a routine that does not check first", async () => {
+            const triggerId = await create({});
+
+            await run(recordPrecheckSettleFailure, { triggerId });
+
+            const row = await readTrigger(triggerId);
+
+            expect(row.lastError).toBeUndefined();
+        });
     });
 
     it("moves no cursor when the run that held them did not complete", async () => {

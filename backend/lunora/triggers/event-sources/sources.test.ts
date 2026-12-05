@@ -194,6 +194,14 @@ describe("scanThreadRows", () => {
         expect(scan.reply).toEqual({ id: "theirs", text: "theirs" });
     });
 
+    it("says how long a reply was only when it is cut, so a reader can tell the agent", () => {
+        const scan = (text: string) =>
+            scanThreadRows([row("a", 1), row("theirs", 2, { role: "user", text, userId: "them" })], { order: 1, stepOrder: 0 }, "me");
+
+        expect(scan("x".repeat(1200)).reply).toEqual({ id: "theirs", length: 1200, text: "x".repeat(500) });
+        expect(scan("x".repeat(500)).reply).toEqual({ id: "theirs", text: "x".repeat(500) });
+    });
+
     it("stops at a reply still being written, so it is seen once, when it has settled", () => {
         const rows = [row("a", 1), row("writing", 2, { status: "pending" }), row("later", 3)];
 
