@@ -71,8 +71,21 @@ export const tabShortcutFor = (
 
 /** A modal layer that takes the keyboard: the settings, the command palette, a confirmation. */
 // A popup that is closed but kept mounted (Base UI keeps it in the page, `data-closed`) takes nothing: only an open one does, a menu too.
-const MODAL_LAYER =
-    '[role="dialog"]:not([aria-modal="false"]):not([data-closed]), [role="alertdialog"]:not([data-closed]), [role="menu"]:not([data-closed]), dialog[open]:modal';
+const MODAL_LAYER = '[role="dialog"]:not([aria-modal="false"]):not([data-closed]), [role="alertdialog"]:not([data-closed]), [role="menu"]:not([data-closed])';
+
+/**
+ * A native `<dialog>` that is open as a modal. Checked on its own, not in `MODAL_LAYER`: a browser without `:modal` (Chrome before 105,
+ * Firefox before 103, Safari before 15.6) rejects a whole selector list that names it, which would make every chord throw. Where it
+ * cannot be asked, an open dialog counts as modal.
+ */
+const hasModalDialog = (root: ParentNode): boolean =>
+    [...root.querySelectorAll("dialog[open]")].some((dialog) => {
+        try {
+            return dialog.matches(":modal");
+        } catch {
+            return true;
+        }
+    });
 
 const EDITABLE = 'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"]';
 
@@ -84,5 +97,5 @@ const EDITABLE = 'input, textarea, select, [contenteditable]:not([contenteditabl
 export const isTabShortcutBlocked = (event: Pick<KeyboardEvent, "defaultPrevented" | "repeat" | "target">, root: ParentNode = document): boolean => {
     const target = event.target instanceof Element ? event.target : undefined;
 
-    return event.defaultPrevented || event.repeat || target?.closest(EDITABLE) != null || root.querySelector(MODAL_LAYER) !== null;
+    return event.defaultPrevented || event.repeat || target?.closest(EDITABLE) != null || root.querySelector(MODAL_LAYER) !== null || hasModalDialog(root);
 };

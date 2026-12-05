@@ -4,11 +4,13 @@
 import { cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { defaultKeyboardShortcuts, useUIStateStore } from "@/features/layout/stores/ui-state-store";
+
 import { useSplitLayoutStore } from "./split-layout-store";
 import { useTabShortcuts } from "./use-tab-shortcuts";
 
-vi.mock("@neore/ui/utils/keyboard-shortcuts", () => {
-    return { getPlatformModifierForEvents: () => "ctrl" };
+vi.mock("@neore/ui/utils/keyboard-shortcuts", async (importOriginal) => {
+    return { ...(await importOriginal<typeof import("@neore/ui/utils/keyboard-shortcuts")>()), getPlatformModifierForEvents: () => "ctrl" };
 });
 
 const press = (code: string, key: string): void => {
@@ -21,6 +23,7 @@ describe(useTabShortcuts, () => {
     });
 
     afterEach(() => {
+        useUIStateStore.setState({ keyboardShortcuts: defaultKeyboardShortcuts });
         cleanup();
         document.body.replaceChildren();
     });
@@ -73,6 +76,19 @@ describe(useTabShortcuts, () => {
 
         expect(handlers.closeTab).toHaveBeenCalledWith(0, 0);
         expect(handlers.runTabAction).not.toHaveBeenCalled();
+    });
+
+    it("works with no saved binding on the chord, and yields to a saved binding on it, whichever listener was added first", () => {
+        const handlers = mount();
+
+        press("KeyW", "w");
+        expect(handlers.closeTab).toHaveBeenCalledTimes(1);
+
+        // The manager's listener, registered after ours, would also run for this chord: the saved binding must win without relying on order.
+        useUIStateStore.setState({ keyboardShortcuts: { ...defaultKeyboardShortcuts, archiveThread: "ctrl+alt+w" } });
+        press("KeyW", "w");
+
+        expect(handlers.closeTab).toHaveBeenCalledTimes(1);
     });
 
     it("steps to the next tab with Ctrl+Alt+PageDown, and does not take over focus from outside the strip", () => {

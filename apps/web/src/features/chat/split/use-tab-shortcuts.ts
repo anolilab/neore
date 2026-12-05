@@ -1,5 +1,7 @@
-import { getPlatformModifierForEvents } from "@neore/ui/utils/keyboard-shortcuts";
+import { getPlatformModifierForEvents, matchesShortcut } from "@neore/ui/utils/keyboard-shortcuts";
 import { useEffect } from "react";
+
+import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 
 import type { SplitAction } from "./split-layout";
 import { useSplitLayoutStore } from "./split-layout-store";
@@ -17,6 +19,15 @@ interface TabShortcutHandlers {
 }
 
 /**
+ * Whether the keystroke is one of the person's own bindings (Settings > Keyboard). The shortcut manager listens on the same document, so
+ * which of the two runs first depends on who registered first: a saved binding is looked up here instead, and always wins.
+ */
+const matchesSavedBinding = (event: KeyboardEvent): boolean =>
+    Object.values(useUIStateStore.getState().keyboardShortcuts).some(
+        (binding) => typeof binding === "string" && binding !== "" && matchesShortcut(event, binding),
+    );
+
+/**
  * The tab keys of the focused pane (`tab-shortcuts.ts`). A shortcut pressed with focus in the strip keeps focus on a tab: the pane
  * switch would otherwise move it to the composer, which is an editor, and the next chord would then be ignored.
  */
@@ -30,7 +41,7 @@ export const useTabShortcuts = ({ cancel, closeTab, rememberTab, runTabAction }:
             const { layout: current } = useSplitLayoutStore.getState();
             const pane = current.panes[current.focus];
 
-            if (shortcut === undefined || pane === undefined || isTabShortcutBlocked(event)) {
+            if (shortcut === undefined || pane === undefined || isTabShortcutBlocked(event) || matchesSavedBinding(event)) {
                 return;
             }
 

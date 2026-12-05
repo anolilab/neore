@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { isTabShortcutBlocked, tabShortcutFor } from "./tab-shortcuts";
 
@@ -133,6 +133,25 @@ describe(isTabShortcutBlocked, () => {
 
         document.body.innerHTML = '<div role="dialog" data-open=""><button>Inside</button></div>';
         expect(blocked(on("button"))).toBe(true);
+    });
+
+    it("still works where the browser has no :modal, and counts an open native dialog as modal there", () => {
+        // None of the selectors for the page name `:modal`, so a browser without it never rejects them.
+        document.body.innerHTML = "<button>Page</button>";
+        expect(blocked(on("button"))).toBe(false);
+
+        document.body.innerHTML = "<dialog open><button>Inside</button></dialog>";
+
+        // Asking such a browser whether the dialog is modal throws a SyntaxError.
+        vi.spyOn(document.querySelector("dialog") as HTMLDialogElement, "matches").mockImplementation(() => {
+            throw new SyntaxError("not a valid selector");
+        });
+
+        try {
+            expect(blocked(on("button"))).toBe(true);
+        } finally {
+            vi.restoreAllMocks();
+        }
     });
 
     it("stays out of the way while a modal is open", () => {
