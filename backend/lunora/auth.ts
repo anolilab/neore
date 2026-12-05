@@ -13,8 +13,9 @@
  *   has no `ctx.db`. They are invoked over a shard client
  *   pinned to `__root__` — where every other read of those rows runs (see the
  *   header of `auth/hooks.ts`).
- * - `buildAuthOptions` takes `env` rather than a request context: `createAuth` runs
- *   once per isolate at worker setup, not per request.
+ * - `buildAuthConfig` takes `env` rather than a request context and is the `options` of
+ *   `defineApp().auth(...)` in `src/server.ts`, which adds the D1 adapter and builds the
+ *   instance once per isolate. `buildAuth` builds one by hand (tests).
  */
 import { apiKey } from "@better-auth/api-key";
 import { passkey } from "@better-auth/passkey";
@@ -656,9 +657,18 @@ let cached: null | ReturnType<typeof createAuth> = null;
 // a stable path to any of them (`TS2883: cannot be named without a reference to
 // 'Auth' from '.pnpm/better-auth@1.6.23_…'`). `createAuth`'s own return is the
 // type we mean, and it is nameable from here.
-export const buildAuth = (env: AuthEnv): ReturnType<typeof createAuth> => {
-    if (cached) {
-        return cached;
+const configMemo = new WeakMap<object, Omit<BetterAuthOptions, "database">>();
+
+/**
+ * Our better-auth options for an env, without `database`: `defineApp().auth({ options })` adds the adapter and builds the
+ * instance. Memoised per env object, because the builder runs its data steps once per options object and reads the options
+ * several times per isolate; a fresh object each call would repeat them and build the plugins again.
+ */
+export const buildAuthConfig = (env: AuthEnv): Omit<BetterAuthOptions, "database"> => {
+    const hit = configMemo.get(env);
+
+    if (hit) {
+        return hit;
     }
 
     /**
@@ -668,7 +678,7 @@ export const buildAuth = (env: AuthEnv): ReturnType<typeof createAuth> => {
      */
     const shard = createShardClient(routedShardNamespace(env.SHARD, env));
 
-    cached = createAuth({
+    const config = {
         ...buildAuthOptions({
             // A machine that pairs itself by code is registered on its owner's shard. BOTH steps carry
             // `{ shardKey: userId }`: a revocation (`devicePairingRevocations`) only stops a registration that
@@ -698,7 +708,6 @@ export const buildAuth = (env: AuthEnv): ReturnType<typeof createAuth> => {
                 );
             },
         }),
-        database: lunoraD1Adapter(env.DB),
         databaseHooks: {
             user: {
                 create: {
@@ -766,7 +775,21 @@ export const buildAuth = (env: AuthEnv): ReturnType<typeof createAuth> => {
             }),
         },
         secret: resolveAuthSecret(env),
-    });
+    } as Omit<BetterAuthOptions, "database">;
+
+    configMemo.set(env, config);
+
+    return config;
+};
+
+/** Hand the instance `defineApp().auth(...)` built to `getAuth()`, so procedures and the worker share one. */
+export const adoptAuth = (instance: ReturnType<typeof createAuth>): void => {
+    cached = instance;
+};
+
+/** Builds the instance by hand over `env.DB`; the Worker takes its instance from `.auth()` instead (`src/server.ts`). */
+export const buildAuth = (env: AuthEnv): ReturnType<typeof createAuth> => {
+    cached ??= createAuth({ ...buildAuthConfig(env), database: lunoraD1Adapter(env.DB) });
 
     return cached;
 };

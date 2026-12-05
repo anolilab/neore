@@ -15,10 +15,12 @@
  * which is not a dependency here; `getSchema` from `better-auth/db` is public and
  * yields the same field map.
  */
+import { resolveAuthOptions } from "@lunora/auth";
+import type { BetterAuthOptions } from "better-auth";
 import { getSchema } from "better-auth/db";
 import { describe, expect, it } from "vitest";
 
-import { buildAuthOptions } from "./auth";
+import { buildAuthConfig, buildAuthOptions } from "./auth";
 import { schema } from "./schema";
 
 type Validator = { _meta?: { inner?: Validator }; kind: string };
@@ -85,5 +87,30 @@ describe("schema.ts covers every better-auth table", () => {
 
             expect(mismatched).toStrictEqual([]);
         });
+    });
+});
+
+/**
+ * `.auth()` serves better-auth over the schema only when the schema declares EVERY table and column the resolved options
+ * need as a `.global()` table; with one missing it falls back to better-auth's migrator, which alters the production
+ * tables. So this reads the options the Worker passes it, the way `createSchemaOwnedAuth` does.
+ */
+describe("the options .auth() receives are owned by schema.ts", () => {
+    const options = resolveAuthOptions(
+        buildAuthConfig({ AUTH_SECRET: "test-secret-not-the-default-0123456789", DB: {} as never, SHARD: {} as never }) as BetterAuthOptions,
+    );
+    const needed = Object.entries(getSchema(options)).filter(([, table]) => !table.disableMigrations);
+
+    it.each(needed.map(([table]) => table))("declares %s as a .global() table", (table) => {
+        const declared = (schema.tables as Record<string, { shardMode?: { backend?: string; kind: string } } | undefined>)[table];
+
+        expect(declared?.shardMode?.kind).toBe("global");
+        expect(declared?.shardMode?.backend).not.toBe("hyperdrive");
+    });
+
+    it.each(needed)("%s declares every column the resolved options write", (table, { fields }) => {
+        const missing = Object.keys(fields).filter((column) => !(column in (shapeOf(table) ?? {})));
+
+        expect(missing).toStrictEqual([]);
     });
 });

@@ -139,12 +139,11 @@ catalogs:
     "@rive-app/react-webgl2": 4.40.0
     motion: 14.14.0
   auth:
-    # `@lunora/auth` (alpha.282) depends on
-    # `@better-auth/{api-key,passkey,mcp,scim,oauth-provider}` at EXACTLY 1.7.28,
-    # whose peers pin better-call 1.4.6 / `@better-auth/utils` 0.5.1 /
-    # `@better-fetch/fetch` 1.3.3. Taking 1.7.6 here split api-key and passkey
-    # into two copies each. Move the four entries (and the `@better-auth/core`
-    # override) when `@lunora/auth` does.
+    # `@lunora/auth` (alpha.292) lists the `@better-auth/*` plugins as OPTIONAL peers at `>=1.7.16`, so the app installs
+    # the ones it uses (api-key, passkey) itself. Their peers pin better-call 1.4.6 / `@better-auth/utils` 0.5.1 /
+    # `@better-fetch/fetch` 1.3.3: taking 1.7.6 here split api-key and passkey into two copies each. Keep both at or
+    # below the `@better-auth/core` override, and move them with it. A plugin neore starts using (mcp, scim,
+    # oauth-provider, cimd, sso) is added here and to `backend/package.json`.
     "@better-auth/api-key": 1.7.28
     "@better-auth/passkey": 1.7.28
     better-auth: 1.7.28
@@ -347,25 +346,25 @@ catalogs:
     tailwind-csstree: 0.4.2
     typescript-eslint: 8.73.0
   lunora:
-    "@lunora/auth": 1.0.0-alpha.282
+    "@lunora/auth": 1.0.0-alpha.292
     "@lunora/bindings": 1.0.0-alpha.154
-    "@lunora/client": 1.0.0-alpha.306
-    "@lunora/cli": 1.0.0-alpha.520
-    "@lunora/d1": 1.0.0-alpha.244
-    "@lunora/mail": 1.0.0-alpha.141
-    "@lunora/notify": 1.0.0-alpha.113
-    "@lunora/payment": 1.0.0-alpha.284
-    "@lunora/queue": 1.0.0-alpha.146
-    "@lunora/react": 1.0.0-alpha.307
-    "@lunora/scheduler": 1.0.0-alpha.175
+    "@lunora/client": 1.0.0-alpha.310
+    "@lunora/cli": 1.0.0-alpha.528
+    "@lunora/d1": 1.0.0-alpha.246
+    "@lunora/mail": 1.0.0-alpha.143
+    "@lunora/notify": 1.0.0-alpha.115
+    "@lunora/payment": 1.0.0-alpha.287
+    "@lunora/queue": 1.0.0-alpha.149
+    "@lunora/react": 1.0.0-alpha.310
+    "@lunora/scheduler": 1.0.0-alpha.177
     "@lunora/seed": 1.0.0-alpha.283
-    "@lunora/server": 1.0.0-alpha.290
-    "@lunora/storage": 1.0.0-alpha.175
-    "@lunora/studio": 1.0.0-alpha.393
-    "@lunora/testing": 1.0.0-alpha.343
-    "@lunora/workflow": 1.0.0-alpha.111
-    "@lunora/wire": 1.0.0-alpha.6
-    lunorash: 1.0.0-alpha.482
+    "@lunora/server": 1.0.0-alpha.294
+    "@lunora/storage": 1.0.0-alpha.177
+    "@lunora/studio": 1.0.0-alpha.395
+    "@lunora/testing": 1.0.0-alpha.344
+    "@lunora/workflow": 1.0.0-alpha.114
+    "@lunora/wire": 1.0.0-alpha.8
+    lunorash: 1.0.0-alpha.483
   markdown:
     "@streamdown/cjk": 1.0.5
     "@streamdown/math": 1.0.4
