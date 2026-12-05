@@ -2,7 +2,7 @@
  * The follow-up tool: it always asks, refuses a call whose text could not be stored as shown, and creates nothing itself unless the
  * chat holds no attached text or web content, the turn is the owner's own, and the run is interactive.
  */
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { formatGoalReviewNote } from "../goals/shared";
 import { documentTextPart } from "../lib/attached-text";
@@ -10,7 +10,17 @@ import { formatTaintLine, SUMMARY_HEADER } from "../lib/compressed-history";
 import scheduleFollowUpTool from "./schedule-follow-up";
 
 const TURN = { impersonated: false, promptMessageId: "prompt-1", systemContext: [] };
-const WHEN = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString();
+/** The input schema reads the clock to refuse a past time: `Date` is faked at this instant so no test depends on how slowly it runs. */
+const NOW = Date.UTC(2026, 11, 2, 12, 0);
+const WHEN = new Date(NOW + 3 * 24 * 60 * 60 * 1000).toISOString();
+
+beforeEach(() => {
+    vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+});
+
+afterEach(() => {
+    vi.useRealTimers();
+});
 const REMINDER = { instructions: "Chase the invoice with Acme", kind: "reminder", title: "Invoice", when: WHEN };
 
 const toolResult = (toolName: string) => {

@@ -3,7 +3,7 @@
  * cap, with the stored prompt equal to the one on the card, and created once however often an approval is redelivered.
  */
 import { lunoraTest } from "@lunora/testing";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { containsSecret } from "../lib/secret-redaction";
 import schema from "../schema";
@@ -42,6 +42,10 @@ vi.mock("../auth/lib/better-auth-queries", async (importOriginal) => {
 const A = "user-a";
 const B = "user-b";
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** The clock every test runs on (`Date` is faked): the boundaries of a reminder's time are exact, never a race with a slow run. */
+const NOW = Date.UTC(2026, 11, 2, 12, 0);
+const MINUTE_MS = 60_000;
+const FIVE_YEARS_MS = 5 * 365 * DAY_MS;
 
 type Harness = ReturnType<typeof lunoraTest>;
 
@@ -57,7 +61,9 @@ const seedSettings = async (userId: string, followUpsEnabled: boolean | undefine
 const seedThread = async (userId: string, fields: Record<string, unknown> = {}): Promise<string> =>
     await harness.run(async (ctx: any) => await ctx.db.insert("threads", { status: "active", userId, ...fields }));
 
-const reminderIn = (days: number): string => new Date(Date.now() + days * DAY_MS).toISOString();
+const at = (offsetMs: number): string => new Date(NOW + offsetMs).toISOString();
+
+const reminderIn = (days: number): string => at(days * DAY_MS);
 
 const proposal = (overrides: Record<string, unknown> = {}) => {
     calls += 1;
@@ -93,12 +99,17 @@ const offered = async (userId: string, threadId: string): Promise<boolean> =>
     await harness.run(async (ctx: any) => await ctx.runQuery(followUpOffered, { threadId, userId }));
 
 beforeEach(() => {
+    vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
     harness = lunoraTest(schema as never);
     users.clear();
     users.set(A, {});
     users.set(B, {});
     calls = 0;
     routeWrites.length = 0;
+});
+
+afterEach(() => {
+    vi.useRealTimers();
 });
 
 describe("createFollowUp", () => {
@@ -194,16 +205,41 @@ describe("createFollowUp", () => {
         expect(await rowsOf("triggers", A)).toHaveLength(0);
     });
 
-    it("refuses a reminder in the past, one under a minute away, one past five years, and a task schedule that fires too often", async () => {
+    it("refuses a reminder in the past or under a minute away, and accepts the exact minute", async () => {
         await seedSettings(A, true);
 
         const threadId = await seedThread(A);
 
-        expect(await create(A, threadId, { when: new Date(Date.now() - DAY_MS).toISOString() })).toMatchObject({ status: "refused" });
-        expect(await create(A, threadId, { when: new Date(Date.now() + 10_000).toISOString() })).toMatchObject({ status: "refused" });
-        expect(await create(A, threadId, { when: reminderIn(6 * 365) })).toMatchObject({ status: "refused" });
+        expect(await create(A, threadId, { when: at(-DAY_MS) })).toMatchObject({ status: "refused" });
+        expect(await create(A, threadId, { when: at(-1) })).toMatchObject({ status: "refused" });
+        expect(await create(A, threadId, { when: at(0) })).toMatchObject({ status: "refused" });
+        expect(await create(A, threadId, { when: at(10_000) })).toMatchObject({ status: "refused" });
+        expect(await create(A, threadId, { when: at(MINUTE_MS - 1) })).toMatchObject({ status: "refused" });
+        expect(await rowsOf("triggers", A)).toHaveLength(0);
+
+        expect(await create(A, threadId, { when: at(MINUTE_MS) })).toMatchObject({ at: NOW + MINUTE_MS, status: "created" });
+    });
+
+    it("refuses a reminder past five years, and accepts the exact bound", async () => {
+        await seedSettings(A, true);
+
+        const threadId = await seedThread(A);
+
+        expect(await create(A, threadId, { when: at(FIVE_YEARS_MS + 1) })).toMatchObject({ status: "refused" });
+        expect(await create(A, threadId, { when: at(6 * 365 * DAY_MS) })).toMatchObject({ status: "refused" });
+        expect(await rowsOf("triggers", A)).toHaveLength(0);
+
+        expect(await create(A, threadId, { when: at(FIVE_YEARS_MS) })).toMatchObject({ at: NOW + FIVE_YEARS_MS, status: "created" });
+    });
+
+    it("refuses a time with no offset, and a task schedule that fires too often or on no day", async () => {
+        await seedSettings(A, true);
+
+        const threadId = await seedThread(A);
+
         expect(await create(A, threadId, { when: "2099-01-01T09:00:00" })).toMatchObject({ status: "refused" });
         expect(await create(A, threadId, { cron: "* * * * *", kind: "task", when: undefined })).toMatchObject({ status: "refused" });
+        expect(await create(A, threadId, { cron: "0 0 30 2 *", kind: "task", when: undefined })).toMatchObject({ status: "refused" });
         expect(await create(A, threadId, { cron: "0 8 * * 1" })).toMatchObject({ status: "refused" });
         expect(await rowsOf("triggers", A)).toHaveLength(0);
         expect(await rowsOf("tasks", A)).toHaveLength(0);
@@ -220,7 +256,7 @@ describe("createFollowUp", () => {
                 await ctx.db.insert("triggers", {
                     createdAt: 1,
                     enabled: true,
-                    eventSource: { at: Date.now() + DAY_MS, kind: "time" },
+                    eventSource: { at: NOW + DAY_MS, kind: "time" },
                     model: "m",
                     name: `Watcher ${String(index)}`,
                     triggerCount: 0,
@@ -264,7 +300,7 @@ describe("createFollowUp", () => {
                         dependsOn: [],
                         instructions: "x",
                         maxRepairRounds: 1,
-                        nextRunAt: Date.now() + DAY_MS,
+                        nextRunAt: NOW + DAY_MS,
                         recurring: true,
                         status: "todo",
                         title: `Task ${String(index)}`,

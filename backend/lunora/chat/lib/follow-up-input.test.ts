@@ -54,6 +54,17 @@ describe(followUpProblem, () => {
         return { instructions: "Chase the invoice", kind: "reminder" as const, title: "Invoice", when };
     };
 
+    it("holds the reminder's bounds to the millisecond: a minute ahead is the earliest, five years the latest", () => {
+        const at = (offsetMs: number): string => new Date(NOW + offsetMs).toISOString();
+        const fiveYears = 5 * 365 * 24 * 60 * 60 * 1000;
+
+        expect(followUpProblem(reminder(at(-1)), NOW)).toContain("a minute");
+        expect(followUpProblem(reminder(at(59_999)), NOW)).toContain("a minute");
+        expect(followUpProblem(reminder(at(60_000)), NOW)).toBeUndefined();
+        expect(followUpProblem(reminder(at(fiveYears)), NOW)).toBeUndefined();
+        expect(followUpProblem(reminder(at(fiveYears + 1)), NOW)).toContain("five years");
+    });
+
     it("refuses a reminder on a date that does not exist, instead of setting it for the next real day", () => {
         expect(followUpProblem(reminder("2026-02-30T09:00:00Z"), NOW)).toContain("ISO 8601");
         expect(followUpProblem(reminder("2026-04-31T09:00:00+02:00"), NOW)).toContain("ISO 8601");
