@@ -50,7 +50,7 @@ type SharedThread = Pick<Doc<"threads">, "_id" | "orgSharedWith">;
  * the lock and every owner-only feature (device tools, pull request tools, site logins) make, on hot paths: the cheap field first,
  * then the shard-local grants.
  *
- * INVARIANT: a `threadShares` row exists only while the thread's `orgSharedWith` is set. Sharing writes the field, then the row;
+ * INVARIANT: a `threadShares` row exists only while the thread's `orgSharedWith` is set. Sharing commits the field, then a job it scheduled writes the row;
  * every path that ends a share (unshare, refile, stateless, trash, delete for good, organization deletion, member prune, the
  * sweeps) deletes the row, then clears the field. A failure between leaves only the field, which reads as shared (fails closed)
  * and which the field sweep repairs (`org-share-jobs.ts`). So the field alone answers "is it shared", with no read of the row.

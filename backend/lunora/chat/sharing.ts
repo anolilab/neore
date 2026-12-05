@@ -250,7 +250,7 @@ export const setThreadOrgShare = authMutation
             throw new LunoraError("FORBIDDEN", "You are not a member of this chat's organization.");
         }
 
-        await writeOrgShare(context, threadId, organizationId, context.now);
+        await writeOrgShare(context, threadId, organizationId);
 
         context.log.event("chat.set_thread_org_share", { shared: true });
 

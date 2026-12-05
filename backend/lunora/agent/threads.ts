@@ -568,6 +568,10 @@ async function deletePageForThreadIdHandler(context: MutationContext, args: Dele
 
         // A goal's review queued between pages would read a half-deleted transcript, charge and open another round.
         await endActiveGoals(context, args.threadId, "user");
+
+        // Nobody reads a chat being deleted for good: its organization share ends on the first page, not the last, so a long or failed
+        // purge never leaves it shared. The final page ends it again (`revokeThreadGrants`), which is a no-op by then.
+        await revokeOrgShare(context, args.threadId);
     }
 
     const messages = await context.db

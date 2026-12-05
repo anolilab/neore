@@ -15,7 +15,7 @@ import { currentUserShard, ROOT_SHARD_KEY } from "../lib/shard-context";
 import { runAfterOnShard } from "../lib/shard-scheduler";
 import { storedPage, storedRows } from "../lib/stored-row";
 import { MAX_LENGTH } from "../lib/validators";
-import { clearOrgSharedField } from "./org-share";
+import { clearOrgSharedField, finishOrgShare as finishOrgShareRow } from "./org-share";
 
 const shareLogger = logger.scope("org-share");
 
@@ -45,6 +45,16 @@ export const clearOrgShareField = internalMutation
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
         await clearOrgSharedField(ctx, args.threadId, { ifShareId: args.shareId });
+
+        return null;
+    });
+
+/** The row of a share whose field committed (`writeOrgShare`), on the owner's shard; a no-op when the share has been replaced since. */
+export const finishOrgShare = internalMutation
+    .input({ organizationId: v.string().max(MAX_LENGTH.id), shareId: v.string().max(MAX_LENGTH.id), threadId: v.id("threads") })
+    .output(v.null())
+    .mutation(async ({ args, ctx }) => {
+        await finishOrgShareRow(ctx, args, ctx.now);
 
         return null;
     });
@@ -204,25 +214,37 @@ export const sweepOrphanedOrganizationShares = internalMutation
         const existing = organizationIds.length === 0 ? new Set<string>() : await existingOrganizations(ctx.db, organizationIds);
         // The owners of each organization that still exists, read once per organization and exact (`IN` its owners in this page).
         const members = new Map<string, Set<string>>();
+        // Organizations whose members could not be read: their shares are kept, as those of an unreadable organization are.
+        const unreadable = new Set<string>();
 
         if (existing !== null) {
             const present = organizationIds.filter((id) => existing.has(id));
 
             for (const organizationId of present) {
                 const owners = [...new Set(shares.page.filter((row) => row.organizationId === organizationId).map((row) => row.ownerId))];
-                const { page } = await ctx.db.member.findMany({
-                    consistency: "primary",
-                    limit: owners.length,
-                    where: { organizationId, userId: { in: owners } },
-                });
 
-                members.set(organizationId, new Set(storedRows(page).map((member) => member.userId)));
+                try {
+                    const { page } = await ctx.db.member.findMany({
+                        consistency: "primary",
+                        limit: owners.length,
+                        where: { organizationId, userId: { in: owners } },
+                    });
+
+                    members.set(organizationId, new Set(storedRows(page).map((member) => member.userId)));
+                } catch (error) {
+                    shareLogger.error("Reading an organization's members during the share sweep failed; its shares are kept", { error, organizationId });
+                    unreadable.add(organizationId);
+                }
             }
         }
 
         // Kept unless the organization read worked and says it is gone, or says it exists without the owner.
         const orphans =
-            existing === null ? [] : shares.page.filter((row) => !existing.has(row.organizationId) || !members.get(row.organizationId)?.has(row.ownerId));
+            existing === null
+                ? []
+                : shares.page.filter(
+                      (row) => !unreadable.has(row.organizationId) && (!existing.has(row.organizationId) || !members.get(row.organizationId)?.has(row.ownerId)),
+                  );
 
         for (const row of orphans) {
             await ctx.db.delete("threadShares", row._id);

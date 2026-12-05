@@ -13,7 +13,9 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { LunoraError } from "lunorash/server";
+import { internal } from "../_generated/internal";
 import { patchRow } from "../lib/patch";
+import { runAfterOnShard } from "../lib/shard-scheduler";
 import { isThreadLocked } from "../lib/thread-lock";
 import { systemDb } from "../lib/rls/scope";
 import { type StoredRow, storedRow, storedRows } from "../lib/stored-row";
@@ -73,13 +75,16 @@ export const revokeOrgShare = async (ctx: Pick<MutationCtx, "db">, threadId: Id<
 };
 
 /**
- * Shares the chat with `organizationId`: the field, then the row, last. An existing row (a re-share, or a chat refiled under
- * another organization) is rewritten in place, since the row's thread key is unique.
+ * Shares the chat with `organizationId`: writes the field and its fresh marker on the owner's shard, and schedules the row
+ * ({@link finishOrgShare}) with the same transaction. The row is therefore written only once the field has COMMITTED: a
+ * transaction that fails after this call rolls the field back and schedules nothing, so no row is left without its field; a job
+ * that then fails leaves the field alone, which grants nothing and which the field sweep repairs. The row is `.global()` (D1), and
+ * a write to it inside a shard transaction would not roll back with it.
  *
  * The thread is read AGAIN here, on the owner's shard and in the transaction that writes: a lock, a trash, a temporary or a
  * stateless setting that landed after the caller read its copy is refused, so a share is never written over one.
  */
-export const writeOrgShare = async (ctx: Pick<MutationCtx, "db">, threadId: Id<"threads">, organizationId: string, now: number): Promise<void> => {
+export const writeOrgShare = async (ctx: Pick<MutationCtx, "db" | "scheduler">, threadId: Id<"threads">, organizationId: string): Promise<void> => {
     const thread = await ctx.db.get("threads", threadId);
 
     if (!thread?.userId || thread.deleted === true || thread.deletingAt !== undefined || thread.isTemporary === true || thread.statelessMode === true) {
@@ -96,13 +101,34 @@ export const writeOrgShare = async (ctx: Pick<MutationCtx, "db">, threadId: Id<"
         throw new LunoraError("CONFLICT", "This chat was filed under another organization meanwhile. Try again.");
     }
 
-    const ownerId = thread.userId;
-    const existing = await readOrgShare(ctx, threadId, { primary: true });
-
-    // A fresh marker with every write, in the field and in the row: a clear queued for an earlier share finds another and does nothing.
+    // A fresh marker with every write, in the field and (later) in the row: a clear queued for an earlier share finds another and does nothing.
     const shareId = crypto.randomUUID();
 
     await patchRow(ctx.db, "threads", thread, { orgSharedWith: organizationId, orgShareId: shareId });
+    await runAfterOnShard(ctx.scheduler, 0, internal.agent.org_share_jobs.finishOrgShare, { organizationId, shareId, threadId }, thread.userId, {
+        backoff: "exponential",
+        maxAttempts: 5,
+    });
+};
+
+/**
+ * The second half of sharing, run after the field committed (`writeOrgShare`): the row, carrying the field's marker. It writes
+ * nothing unless the thread still carries that very marker and organization: an unshare, a refile or a newer share in between
+ * has taken the field, and a row for it would outlive it. An earlier row (a re-share) is rewritten in place, its thread key being unique.
+ */
+export const finishOrgShare = async (
+    ctx: Pick<MutationCtx, "db">,
+    { organizationId, shareId, threadId }: { organizationId: string; shareId: string; threadId: Id<"threads"> },
+    now: number,
+): Promise<boolean> => {
+    const thread = await ctx.db.get("threads", threadId);
+
+    if (!thread?.userId || thread.orgShareId !== shareId || thread.orgSharedWith !== organizationId || thread.organizationId !== organizationId) {
+        return false;
+    }
+
+    const ownerId = thread.userId;
+    const existing = await readOrgShare(ctx, threadId, { primary: true });
 
     if (existing) {
         await ctx.db.patch("threadShares", existing._id, { organizationId, ownerId, revision: existing.revision + 1, shareId, updatedAt: now });
@@ -118,4 +144,6 @@ export const writeOrgShare = async (ctx: Pick<MutationCtx, "db">, threadId: Id<"
             updatedAt: now,
         });
     }
+
+    return true;
 };
