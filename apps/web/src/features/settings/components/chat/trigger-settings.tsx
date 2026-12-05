@@ -52,6 +52,8 @@ import { useAction, useCRPC } from "@/lib/lunora/crpc";
 
 import type { EventFormState, EventSource } from "./event-trigger-fields";
 import EventTriggerFields, { EMPTY_EVENT, eventFormFromSource, eventIsIncomplete, eventSourceFromForm, useDescribeEventSource } from "./event-trigger-fields";
+import type { PrecheckConfig, PrecheckFormState } from "./precheck-fields";
+import PrecheckFields, { EMPTY_PRECHECK, precheckFormFromRow, precheckFromForm, precheckIsIncomplete } from "./precheck-fields";
 import RotateWebhookSecretDialog from "./rotate-webhook-secret-dialog";
 import TriggerTypePicker from "./trigger-type-picker";
 import type { WebhookFormState } from "./webhook-trigger-fields";
@@ -85,6 +87,8 @@ interface TriggerFormData {
     inputTemplate: string;
     model: string;
     name: string;
+    /** A scheduled routine's "check first". */
+    precheck: PrecheckFormState;
     quietWhenEmpty: boolean;
     systemPrompt: string;
     timezone: string;
@@ -121,6 +125,7 @@ interface TriggerRow {
     model: string;
     name: string;
     nextTriggerAt: number | null;
+    precheck: PrecheckConfig | null;
     quietWhenEmpty: boolean;
     searchMode: string | null;
     systemPrompt: string | null;
@@ -154,6 +159,7 @@ const EMPTY_FORM: TriggerFormData = {
     inputTemplate: "",
     model: "",
     name: "",
+    precheck: EMPTY_PRECHECK,
     quietWhenEmpty: false,
     systemPrompt: "",
     timezone: new Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -329,6 +335,7 @@ const TriggerForm: FC<TriggerFormProps> = ({ formData, inline = false, isPending
                             value={formData.timezone}
                         />
                     </SettingsRow>
+                    <PrecheckFields onChange={(precheck) => onChange({ ...formData, precheck })} precheck={formData.precheck} />
                 </>
             )}
 
@@ -389,6 +396,7 @@ const TriggerForm: FC<TriggerFormProps> = ({ formData, inline = false, isPending
                         isPending ||
                         !formData.name.trim() ||
                         (formData.type === "event" && eventIsIncomplete(formData.event)) ||
+                        (formData.type === "schedule" && precheckIsIncomplete(formData.precheck)) ||
                         (formData.type === "webhook" && webhookHasIncompleteFilters(formData.webhook))
                     }
                     onClick={onSubmit}
@@ -540,6 +548,7 @@ const TriggerSettings: FC = () => {
                 inputTemplate: formData.inputTemplate || undefined,
                 model: formData.model || "anthropic/claude-sonnet-4-20250514",
                 name: formData.name,
+                precheck: formData.type === "schedule" ? precheckFromForm(formData.precheck) : undefined,
                 quietWhenEmpty: formData.quietWhenEmpty || undefined,
                 systemPrompt: formData.systemPrompt || undefined,
                 timezone: formData.type === "schedule" ? formData.timezone.trim() || undefined : undefined,
@@ -582,6 +591,8 @@ const TriggerSettings: FC = () => {
                 inputTemplate: editFormData.inputTemplate,
                 model: editFormData.model || undefined,
                 name: editFormData.name,
+                // `null` switches the check off and forgets where it last looked; the form always carries the stored option.
+                precheck: editFormData.type === "schedule" ? (precheckFromForm(editFormData.precheck) ?? null) : undefined,
                 quietWhenEmpty,
                 systemPrompt: editFormData.systemPrompt || undefined,
                 // Sent only when the user changed it: a zone sent with a rename would move a run time the row never had a zone for. Clearing it means UTC.
@@ -703,6 +714,7 @@ const TriggerSettings: FC = () => {
             inputTemplate: trigger.inputTemplate ?? "",
             model: trigger.model,
             name: trigger.name,
+            precheck: precheckFormFromRow(trigger.precheck),
             quietWhenEmpty: trigger.quietWhenEmpty,
             systemPrompt: trigger.systemPrompt ?? "",
             timezone: zone,

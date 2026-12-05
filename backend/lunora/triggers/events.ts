@@ -390,6 +390,32 @@ export const performEventCheck = async (
     }
 };
 
+/**
+ * The outside world a check reads through: a page (SSRF-guarded) and a thread the owner may read, which may live on
+ * another user's shard. Shared with a scheduled routine's "check first" (`precheck.ts`).
+ */
+export const eventCheckContextFor = (ctx: Pick<ActionCtx, "runQuery">, userId: string, now: number): EventCheckContext => {
+    return {
+        fetchPage: fetchWatchedPage,
+        now,
+        scanThread: async (threadId, after) => {
+            const args = { after, now, threadId, userId };
+            // A thread somebody shared with the owner lives on that person's shard.
+            const owner = await ctx.runQuery(internal.agent.sharing.getGrantOwner, { threadId, userId });
+            const scan =
+                owner && owner !== userId
+                    ? await callOnShard(internal.triggers.events.latestThreadReply, args, { shardKey: owner })
+                    : await ctx.runQuery(internal.triggers.events.latestThreadReply, args);
+
+            if (!scan.accessible) {
+                throw new EventCheckError("You can no longer read the thread this trigger watches.");
+            }
+
+            return scan;
+        },
+    };
+};
+
 /** Runs one check of a watcher. */
 export const runEventCheck = internalAction
     .input({ triggerId: v.id("triggers") })
@@ -401,29 +427,7 @@ export const runEventCheck = internalAction
             return null;
         }
 
-        const { userId } = trigger;
-        const now = Date.now();
-        const checkContext: EventCheckContext = {
-            fetchPage: fetchWatchedPage,
-            now,
-            scanThread: async (threadId, after) => {
-                const args = { after, now, threadId, userId };
-                // A thread somebody shared with the owner lives on that person's shard.
-                const owner = await ctx.runQuery(internal.agent.sharing.getGrantOwner, { threadId, userId });
-                const scan =
-                    owner && owner !== userId
-                        ? await callOnShard(internal.triggers.events.latestThreadReply, args, { shardKey: owner })
-                        : await ctx.runQuery(internal.triggers.events.latestThreadReply, args);
-
-                if (!scan.accessible) {
-                    throw new EventCheckError("You can no longer read the thread this trigger watches.");
-                }
-
-                return scan;
-            },
-        };
-
-        await performEventCheck(ctx, trigger, checkContext);
+        await performEventCheck(ctx, trigger, eventCheckContextFor(ctx, trigger.userId, Date.now()));
 
         return null;
     });

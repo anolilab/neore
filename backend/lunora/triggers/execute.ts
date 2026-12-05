@@ -22,6 +22,10 @@ import { releaseRetryDelayMs } from "../lib/claim-once";
 import { filterTextOf } from "./filters";
 import { eventInputMessage } from "./event-sources";
 import { chainSourceKey } from "../sub-agents/logic";
+import { eventCheckContextFor } from "./events";
+import type { PrecheckCursor } from "./validators";
+import type { PrecheckDecision } from "./precheck";
+import { isPrechecked, makeModelJudge, precheckRun, sourceKey } from "./precheck";
 import { canBeQuiet, isQuietRunSkipped, TRIGGER_THREAD_TAG } from "./quiet";
 import { MAX_PAYLOAD_LENGTH, randomFrameId, renderWebhookPrompt, sliceUnits } from "./webhook-template";
 
@@ -116,11 +120,40 @@ export const executeTrigger = internalAction
             });
         };
 
+        // The check-first cursors this run holds (`precheck.ts`), and what it commits if it completes.
+        let precheckHold: { cursors: PrecheckCursor[]; keys: string[]; startedAt: number } | undefined;
+
+        /**
+         * Lets go of the cursors this run holds: a completed run commits what it was given, any other end commits nothing, so a
+         * failed run reads the same window again. A settle that fails is logged, not retried: the claim lapses on its own
+         * (`PRECHECK_IN_FLIGHT_HORIZON_MS`) and the cursor then stays where it was, which only repeats a window.
+         */
+        const settlePrecheckHold = async (completed: boolean): Promise<void> => {
+            if (!precheckHold) {
+                return;
+            }
+
+            const hold = precheckHold;
+
+            precheckHold = undefined;
+
+            await ctx
+                .runMutation(internal.triggers.precheck.settlePrecheck, {
+                    ...(completed && { commit: hold.cursors }),
+                    keys: hold.keys,
+                    startedAt: hold.startedAt,
+                    triggerId,
+                })
+                .catch((error: unknown) => console.error(`[Triggers] Could not settle the check cursors of trigger ${triggerId}:`, error));
+        };
+
         /** A failure before the agent starts means the delivery never ran: give its claim back and let the failure surface. */
         const beforeRun = async <T>(work: () => Promise<T>): Promise<T> => {
             try {
                 return await work();
             } catch (error) {
+                await settlePrecheckHold(false);
+
                 // A moment in time fires once and this delivery is never re-run: leaving it on would hold its slot for good.
                 // A manual test run says nothing about the firing, which may still be on its way: it carries none.
                 if (firing !== undefined) {
@@ -202,6 +235,48 @@ export const executeTrigger = internalAction
             return;
         }
 
+        // 1c. A routine that checks first looks at its sources and runs only for what changed (`precheck.ts`). A skip is
+        // recorded like a quiet one: no thread, no notification, no charge. A check that fails runs the routine as it always did.
+        // A manual "Run now" is never checked. The run takes the cursors here and settles them when it ends.
+        let precheckInput: string | undefined;
+
+        if (isPrechecked(trigger, manual === true)) {
+            const now = Date.now();
+            const decision = await precheckRun(
+                {
+                    chargeModel: async () => await ctx.runMutation(internal.triggers.precheck.chargePrecheckModel, { userId }),
+                    check: eventCheckContextFor(ctx, userId, now),
+                    claim: async ({ expectedRev, startedAt }) =>
+                        await ctx.runMutation(internal.triggers.precheck.claimPrecheck, { expectedRev, startedAt, triggerId }),
+                    judge: makeModelJudge(ctx, userId),
+                    settleSkip: async ({ judged, startedAt }) => {
+                        await ctx.runMutation(internal.triggers.precheck.settlePrecheck, {
+                            judged,
+                            keys: (trigger.precheck?.sources ?? []).map((source) => sourceKey(source)),
+                            startedAt,
+                            triggerId,
+                        });
+                    },
+                },
+                trigger,
+                [trigger.systemPrompt, trigger.inputTemplate].filter(Boolean).join("\n\n"),
+                now,
+            ).catch((error: unknown): PrecheckDecision => {
+                console.error(`[Triggers] Check-first failed for ${triggerId}, running the routine:`, error);
+
+                return { run: true };
+            });
+
+            if (!decision.run) {
+                await ctx.runMutation(internal.triggers.functions.recordFilteredExecution, { firing, reason: decision.reason.slice(0, 500), triggerId });
+
+                return;
+            }
+
+            precheckHold = decision.claim;
+            precheckInput = decision.input;
+        }
+
         const { DEFAULT_CHAT_MODEL } = await import("@neore/ai/constants");
         const model = bot?.model || trigger.model || DEFAULT_CHAT_MODEL;
         const systemPrompt = [bot?.instructions, trigger.systemPrompt].filter(Boolean).join("\n\n") || undefined;
@@ -222,6 +297,7 @@ export const executeTrigger = internalAction
             );
 
             if (!reserved) {
+                await settlePrecheckHold(false);
                 await ctx.runMutation(internal.triggers.functions.recordFilteredExecution, {
                     firing,
                     reason: "Another run is reporting this activity",
@@ -297,6 +373,7 @@ export const executeTrigger = internalAction
                 }
 
                 console.info(`[Triggers] Trigger ${triggerId} ${why}, skipping`);
+                await settlePrecheckHold(false);
                 await releaseWindow();
 
                 return;
@@ -315,6 +392,7 @@ export const executeTrigger = internalAction
 
                 // A permanent refusal also names its cause on the trigger, in the settlement's own write (`updateExecution`).
 
+                await settlePrecheckHold(false);
                 await releaseWindow();
 
                 return;
@@ -343,6 +421,11 @@ export const executeTrigger = internalAction
                 inputMessage = rendered;
             } else {
                 inputMessage = sanitizedPayload || "Trigger activated.";
+            }
+
+            // What the routine's check saw, as data, ahead of its own instruction.
+            if (precheckInput) {
+                inputMessage = [precheckInput, inputMessage].join("\n\n");
             }
 
             loggedPrompt = promptForLog(inputMessage);
@@ -390,6 +473,9 @@ export const executeTrigger = internalAction
                 threadId,
             });
 
+            // 5b. The run read what its check saw: only now do the cursors move. A failure here leaves them, which repeats a window.
+            await settlePrecheckHold(true);
+
             // 6. Update trigger stats
             // The run is already settled and the owner told: a bookkeeping failure here must not relabel it as failed.
             try {
@@ -411,6 +497,9 @@ export const executeTrigger = internalAction
             const errorMessage = userFixable ? error.message : toUserFacingError(error, { customEndpoint: parseCustomModelId(model) !== null });
 
             console.error(`[Triggers] Trigger ${trigger.name} failed:`, error);
+
+            // A run that did not complete moves no cursor: the next run reads the same window again.
+            await settlePrecheckHold(false);
 
             // Admission or the setup before the model was asked threw: the delivery never ran.
             let note: string | undefined;

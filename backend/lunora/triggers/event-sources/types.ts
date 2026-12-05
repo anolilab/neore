@@ -20,6 +20,8 @@ export const MAX_ACTIVE_EVENT_WATCHERS = 10;
 /** A time watcher may be set at most this far ahead. */
 export const EVENT_MAX_TIME_AHEAD_MS = 5 * 365 * 24 * 60 * 60 * 1000;
 export const MINUTE_MS = 60_000;
+/** Sources one scheduled routine may check first (`triggers/precheck.ts`); each costs a read per run. */
+export const PRECHECK_MAX_SOURCES = 3;
 
 /** What the page source fetches, behind a port so a test never touches the network. */
 export interface FetchedPage {

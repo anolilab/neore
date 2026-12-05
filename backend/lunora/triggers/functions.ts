@@ -52,8 +52,10 @@ import { advanceStreak, modelUnavailableMessage, pausedNoticeBody, runOutcome } 
 import type { RunOutcome } from "./failure-streak";
 import { armEventTrigger, assertThreadWatchable, assertWatcherCapacity } from "./events";
 import { normalizeEventSource, sameEventSource, watchesSomethingElse } from "./event-sources";
-import type { EventSourceConfig, WebhookSignatureScheme } from "./validators";
-import { vEventSource, vWebhookSignatureScheme } from "./validators";
+import { PRECHECK_MAX_SOURCES } from "./event-sources/types";
+import { normalizePrecheck } from "./precheck";
+import type { EventSourceConfig, PrecheckConfig, WebhookSignatureScheme } from "./validators";
+import { vEventSource, vPrecheck, vWebhookSignatureScheme } from "./validators";
 
 // "event" stays in the union because existing rows carry it; removing a member is a breaking schema change.
 const triggerTypeSchema = v.union(v.literal("schedule"), v.literal("webhook"), v.literal("event"));
@@ -111,6 +113,44 @@ const eventSourceInputMatchesTable: EventSourceInputMatchesTable = true;
 
 // eslint-disable-next-line sonarjs/void-use -- type-level assertion; `void` only marks the binding as used.
 void eventSourceInputMatchesTable;
+
+/** What a scheduled routine checks first, as a client sends it. Written out because every string input is capped inline. */
+const vPrecheckInput = v.object({
+    model: v.optional(v.boolean()),
+    sources: v
+        .array(
+            v.union(
+                v.object({ kind: v.literal("page"), selector: v.optional(v.string().max(MAX_LENGTH.short)), url: v.string().max(MAX_LENGTH.url) }),
+                v.object({ kind: v.literal("thread"), threadId: v.string().max(MAX_LENGTH.id) }),
+            ),
+        )
+        .check((value) => value.length <= PRECHECK_MAX_SOURCES, { message: `at most ${String(PRECHECK_MAX_SOURCES)} sources` }),
+});
+
+type PrecheckInputMatchesTable = Equal<Infer<typeof vPrecheckInput>, PrecheckConfig>;
+
+const precheckInputMatchesTable: PrecheckInputMatchesTable = true;
+
+// eslint-disable-next-line sonarjs/void-use -- type-level assertion; `void` only marks the binding as used.
+void precheckInputMatchesTable;
+
+/** The option as it is stored: normalized, and every thread one the caller may read. */
+const checkedPrecheck = async (
+    context: Pick<MutationCtx, "db">,
+    config: PrecheckConfig,
+    type: Doc<"triggers">["type"],
+    userId: string,
+): Promise<PrecheckConfig> => {
+    const normalized = normalizePrecheck(config, type);
+
+    for (const source of normalized.sources) {
+        if (source.kind === "thread") {
+            await assertThreadWatchable(context, source.threadId, userId);
+        }
+    }
+
+    return normalized;
+};
 
 /** A `custom:<provider>/<model>` names one of the caller's own endpoints; a missing, disabled or browser-only one would fail every run. */
 const assertCustomModelRunnable = async (context: Pick<MutationCtx, "runQuery">, model: string, userId: string): Promise<void> => {
@@ -310,6 +350,8 @@ const vGetTriggersOutput = v.array(
         model: v.string(),
         name: v.string(),
         nextTriggerAt: v.union(v.number(), v.null()),
+        // "Check first" (`triggers/precheck.ts`): the sources and the model gate. The cursors (`precheckState`) are never returned.
+        precheck: v.union(vPrecheck, v.null()),
         quietWhenEmpty: v.boolean(),
         searchMode: v.union(v.string(), v.null()),
         systemPrompt: v.union(v.string(), v.null()),
@@ -356,6 +398,7 @@ export const getTriggers = authQuery.output(v.from(vGetTriggersOutput)).query(as
             model: t.model,
             name: t.name,
             nextTriggerAt: t.nextTriggerAt ?? null,
+            precheck: t.precheck ?? null,
             quietWhenEmpty: t.quietWhenEmpty === true,
             searchMode: t.searchMode ?? null,
             systemPrompt: t.systemPrompt ?? null,
@@ -430,6 +473,8 @@ export const createTrigger = authMutation
         inputTemplate: v.optional(v.string().max(MAX_LENGTH.document)),
         model: v.string().max(MAX_LENGTH.short),
         name: v.string().max(MAX_LENGTH.short),
+        // Scheduled routines only. Looks at these sources first and runs the agent only when one changed (`triggers/precheck.ts`); unset means off.
+        precheck: v.optional(vPrecheckInput),
         // Bot routines only. Skips a run that has nothing to report (`triggers/quiet.ts`); unset means off.
         quietWhenEmpty: v.optional(v.boolean()),
         searchMode: v.optional(v.string().max(MAX_LENGTH.short)),
@@ -480,6 +525,7 @@ export const createTrigger = authMutation
 
         const { filters, webhookSignatureScheme } = webhookSetup(args, triggerType);
         const eventSource = await checkedEventSource(context, args.eventSource, triggerType, userId, now);
+        const precheck = args.precheck === undefined ? undefined : await checkedPrecheck(context, args.precheck, triggerType, userId);
 
         // Checked as stored: removing hidden characters can join a placeholder (`{{pay\u{200B}load}}`) that was not one before.
         const inputTemplate = cleanPromptField(args.inputTemplate, "The input");
@@ -501,6 +547,7 @@ export const createTrigger = authMutation
             // The creator's verified active organization caps the runs' tools. Triggers created before this column was written have
             // none and run in the personal space.
             organizationId: context.user.activeOrganization?.id,
+            precheck,
             quietWhenEmpty: args.quietWhenEmpty === true ? true : undefined,
             searchMode: args.searchMode,
             systemPrompt: cleanPromptField(args.systemPrompt, "The system prompt"),
@@ -567,6 +614,8 @@ export const updateTrigger = authMutation
         inputTemplate: v.optional(v.string().max(MAX_LENGTH.document)),
         model: v.optional(v.string().max(MAX_LENGTH.short)),
         name: v.optional(v.string().max(MAX_LENGTH.short)),
+        // Scheduled routines only. `null` turns the check off and forgets where it last looked; `undefined` leaves it as it is.
+        precheck: v.optional(v.union(vPrecheckInput, v.null())),
         quietWhenEmpty: v.optional(v.boolean()),
         // Set by callers that must not edit a live trigger (the public API): refused inside this transaction when the row is enabled.
         requireDisabled: v.optional(v.boolean()),
@@ -708,6 +757,8 @@ export const updateTrigger = authMutation
         assertBotRoutineOptions({ botComputer: nextComputer === true, botId: nextBotId, quietWhenEmpty: nextQuiet === true, type: trigger.type });
 
         const filters = checkedFilters(args.filters, trigger.type);
+        const precheck =
+            args.precheck === undefined || args.precheck === null ? undefined : await checkedPrecheck(context, args.precheck, trigger.type, userId);
 
         // `patchRow` removes a field set to `undefined`, which a plain patch cannot do.
         await patchRow(context.db, "triggers", trigger, {
@@ -727,6 +778,9 @@ export const updateTrigger = authMutation
             ...(args.botId !== undefined && { botId: nextBotId }),
             // An empty array removes the filters; leaving the argument out leaves them as they are.
             ...(args.filters !== undefined && { filters }),
+            // `null` removes the option and the cursors with it; a new set of sources keeps the cursors of the ones that stay (keyed by source).
+            ...(args.precheck !== undefined && { precheck }),
+            ...(args.precheck === null && { precheckState: undefined }),
             ...((args.botId !== undefined || args.botComputer !== undefined || cannotHaveFlags) && { botComputer: nextComputer === true ? true : undefined }),
             ...((args.botId !== undefined || args.quietWhenEmpty !== undefined || cannotHaveFlags) && {
                 quietWhenEmpty: nextQuiet === true ? true : undefined,
