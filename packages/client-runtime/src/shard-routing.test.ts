@@ -4,6 +4,7 @@ import {
     hasThreadShardLookupFailed,
     isPageShardKnown,
     isThreadShardKnown,
+    shardRegistryGeneration,
     notePageShard,
     noteThreadShard,
     noteThreadShardLookupFailed,
@@ -92,5 +93,15 @@ describe("a failed owner-shard lookup", () => {
 
         resetShardRegistry();
         expect(hasThreadShardLookupFailed("t-failed")).toBe(false);
+    });
+});
+
+describe("the registry generation", () => {
+    it("moves on every reset, so an answer that began before it can be told from one that began after", () => {
+        const before = shardRegistryGeneration();
+
+        resetShardRegistry();
+
+        expect(shardRegistryGeneration()).toBe(before + 1);
     });
 });

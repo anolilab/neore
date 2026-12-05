@@ -1,6 +1,6 @@
 "use client";
 
-import { hasThreadShardLookupFailed, isThreadShardKnown, noteThreadShard, noteThreadShardLookupFailed } from "@neore/client-runtime";
+import { hasThreadShardLookupFailed, isThreadShardKnown, noteThreadShard, noteThreadShardLookupFailed, shardRegistryGeneration } from "@neore/client-runtime";
 import type { QueryClient } from "@tanstack/react-query";
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
@@ -77,12 +77,19 @@ export const useRetryShardLookup = (threadId: string): (() => Promise<boolean>) 
     const queryClient = useQueryClient();
 
     return useCallback(async () => {
+        // The registry generation the retry started in: an answer that arrives after an account change belongs to the account that is gone.
+        const generation = shardRegistryGeneration();
+
         try {
             const owner = await queryClient.fetchQuery({
                 ...crpc.chat.sharing.resolveThreadShard.queryOptions({ threadId }, { live: false }),
                 retry: false,
                 staleTime: 0,
             });
+
+            if (generation !== shardRegistryGeneration()) {
+                return false;
+            }
 
             noteThreadShard(threadId, owner);
 

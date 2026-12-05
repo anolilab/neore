@@ -65,6 +65,11 @@ export const notePageShard = (pageId: string, ownerId: string | null): void => {
 
 const failedThreadLookups = new Set<string>();
 
+let registryGeneration = 0;
+
+/** Counts the registry resets (one per account change): an answer that arrives after one belongs to the account that is gone. */
+export const shardRegistryGeneration = (): number => registryGeneration;
+
 /**
  * Record that the owner-shard lookup of `threadId` failed. The thread settles as "own shard" meanwhile, so its reads may go to the wrong
  * shard: a caller that would act on a not-found must check `hasThreadShardLookupFailed` first. Forgotten with the registry.
@@ -90,6 +95,7 @@ export const resetShardRegistry = (): void => {
     resolvedThreads.clear();
     resolvedPages.clear();
     failedThreadLookups.clear();
+    registryGeneration += 1;
 };
 
 /**

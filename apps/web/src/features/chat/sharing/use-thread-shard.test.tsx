@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { isThreadShardKnown, resetShardRegistry } from "@neore/client-runtime";
 import { QueryClient, QueryClientProvider, skipToken } from "@tanstack/react-query";
 import { renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -106,5 +107,46 @@ describe("a failed owner-shard lookup", () => {
 
         await expect(retry.current()).resolves.toBe(true);
         expect(hasShardLookupFailed("retry-chat")).toBe(false);
+    });
+
+    it("drops a retry that resolves after an account switch, so it never refills the next account's registry", async () => {
+        failing();
+
+        const { result } = renderHook(() => useThreadShardState("late-chat"), { wrapper: Wrapper });
+
+        await waitFor(() => expect(result.current.failed).toBe(true));
+
+        let answer: (owner: string) => void = () => {};
+
+        vi.mocked(useCRPC).mockReturnValue({
+            chat: {
+                sharing: {
+                    resolveThreadShard: {
+                        queryOptions: (args: unknown) => {
+                            return {
+                                queryFn: () =>
+                                    // `Promise.withResolvers` is not in this project's lib.
+                                    // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+                                    new Promise<string>((resolve) => {
+                                        answer = resolve;
+                                    }),
+                                queryKey: ["resolve-late", args],
+                            };
+                        },
+                    },
+                },
+            },
+        } as never);
+
+        const { result: retry } = renderHook(() => useRetryShardLookup("late-chat"), { wrapper: Wrapper });
+        const pending = retry.current();
+
+        // The account changes while the lookup is on its way, and the registry is reset for the next one.
+        resetShardRegistry();
+        await waitFor(() => expect(typeof answer).toBe("function"));
+        answer("old-account-owner");
+
+        await expect(pending).resolves.toBe(false);
+        expect(isThreadShardKnown("late-chat")).toBe(false);
     });
 });
