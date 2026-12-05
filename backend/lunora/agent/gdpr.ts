@@ -365,11 +365,16 @@ export const eraseThreadMetadataForUser = async (ctx: MutationCtx, userId: strin
     ]);
 };
 
-/** Grant revisions each of {@link eraseGrantRevisionsForUser}'s two reads takes: both reads and every delete within `GRANT_PAGE_STATEMENTS`. */
-const GRANT_REVISIONS_ERASED = Math.floor((GRANT_PAGE_STATEMENTS - 2) / (2 * WRITE_STATEMENTS));
-
-/** Organization shares of the user's chats one {@link eraseGrantRevisionsForUser} batch deletes: inside the invocation's slack beside the revisions. */
+/** Organization shares of the user's chats one {@link eraseGrantRevisionsForUser} batch deletes (see {@link GRANT_REVISIONS_ERASED}). */
 const ORG_SHARES_ERASED = 4;
+
+/**
+ * Grant revisions each of {@link eraseGrantRevisionsForUser}'s two reads takes. The batch plans, within `GRANT_PAGE_STATEMENTS`:
+ * 2 reads of revisions + their deletes at 2 statements each (`WRITE_STATEMENTS`), both sets; and the share erase beside them: 1 read
+ * + ORG_SHARES_ERASED deletes at 2 statements each = 9. The revisions get what is left: floor((32 - 2 - 9) / 4) = 5 per set, so
+ * 2 + 5 * 2 * 2 + 9 = 31 of 32.
+ */
+const GRANT_REVISIONS_ERASED = Math.floor((GRANT_PAGE_STATEMENTS - 2 - (1 + WRITE_STATEMENTS * ORG_SHARES_ERASED)) / (2 * WRITE_STATEMENTS));
 
 /**
  * One batch of the grant revisions (`agent/grant-revision.ts`) of grants the user held or gave, and of the user's organization shares. They outlive the grants,

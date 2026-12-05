@@ -21,28 +21,27 @@ import { currentUserShard, ROOT_SHARD_KEY } from "../lib/shard-context";
 import { runAfterOnShard } from "../lib/shard-scheduler";
 import { storedPage, storedRows } from "../lib/stored-row";
 import { MAX_LENGTH } from "../lib/validators";
-import { clearOrgSharedField, SHARE_GRACE_MS, shareMarkerAge } from "./org-share";
+import { clearOrgSharedField, membersAmong, SHARE_GRACE_MS, shareMarkerAge } from "./org-share";
 
 const shareLogger = logger.scope("org-share");
 
 /**
  * Page sizes, set by the worst case in D1 statements (`.global()` tables only; a Worker invocation has 50, and the scheduler and
- * the owner's shard-local reads and writes cost none). Every delete is one statement, by the row's own id:
+ * the owner's shard-local reads and writes cost none). A read is one statement and a delete is TWO, as the repo counts it
+ * (`grant-revision.ts`: `WRITE_STATEMENTS`). Each job is planned under 25:
  *
- * - erase:  1 page read + at most ERASE_PAGE deletes                                              = 1 + 20 = 21
- * - prune:  1 page read + 1 membership read (`IN` the page's owners) + at most PRUNE_PAGE deletes = 2 + 20 = 22
- * - sweep:  1 page read + 1 organization read (`IN`) + at most SWEEP_PAGE membership reads (one per organization in the page,
- *           each `IN` its owners, so the answer is exact) + at most SWEEP_PAGE deletes = 2 + 2 * 10 = 22
- * - fields: 1 read of the page's rows by marker (`IN`); the clears are shard-local                    = 1
- * - rows:   1 page read of the owner's rows + at most ROW_PAGE deletes                                = 1 + 20 = 21
- *
- * Each stays under 25 with room for the races that re-read.
+ * - erase:  1 page read + at most ERASE_PAGE deletes             = 1 + 2 * 10 = 21
+ * - prune:  1 page read + 1 membership read + PRUNE_PAGE deletes = 2 + 2 * 10 = 22
+ * - sweep:  1 page read + 1 organization read + at most SWEEP_PAGE membership reads (one per organization in the page, each `IN`
+ *           its owners) + at most SWEEP_PAGE deletes             = 2 + 7 + 2 * 7 = 23
+ * - fields: 1 read of the page's rows by marker; the clears are shard-local = 1
+ * - rows:   1 page read of the owner's rows + at most ROW_PAGE deletes     = 1 + 2 * 10 = 21
  */
-export const ERASE_PAGE = 20;
-export const PRUNE_PAGE = 20;
-export const SWEEP_PAGE = 10;
+export const ERASE_PAGE = 10;
+export const PRUNE_PAGE = 10;
+export const SWEEP_PAGE = 7;
 export const FIELD_PAGE = 20;
-export const ROW_PAGE = 20;
+export const ROW_PAGE = 10;
 
 /**
  * One page of the owner's chats that name a share, on the owner's shard: a field whose marker has no row, and is older than the
@@ -189,13 +188,9 @@ export const pruneOrganizationShares = internalMutation
             return null;
         }
 
-        const { page: members } = await ctx.db.member.findMany({
-            consistency: "primary",
-            limit: owners.length,
-            where: { organizationId, userId: { in: owners } },
-        });
-        const stillMembers = new Set(storedRows(members).map((member) => member.userId));
-        const departed = shares.page.filter((share) => !stillMembers.has(share.ownerId));
+        // On a full page (duplicate member rows) an owner not returned may still be a member: its shares are kept (`membersAmong`).
+        const { complete, present } = await membersAmong(ctx, organizationId, owners);
+        const departed = complete ? shares.page.filter((share) => !present.has(share.ownerId)) : [];
 
         for (const row of departed) {
             await ctx.db.delete("threadShares", row._id);
@@ -243,19 +238,20 @@ export const sweepOrphanedOrganizationShares = internalMutation
         const unreadable = new Set<string>();
 
         if (existing !== null) {
-            const present = organizationIds.filter((id) => existing.has(id));
+            const live = organizationIds.filter((id) => existing.has(id));
 
-            for (const organizationId of present) {
+            for (const organizationId of live) {
                 const owners = [...new Set(shares.page.filter((row) => row.organizationId === organizationId).map((row) => row.ownerId))];
 
                 try {
-                    const { page } = await ctx.db.member.findMany({
-                        consistency: "primary",
-                        limit: owners.length,
-                        where: { organizationId, userId: { in: owners } },
-                    });
+                    const { complete, present } = await membersAmong(ctx, organizationId, owners);
 
-                    members.set(organizationId, new Set(storedRows(page).map((member) => member.userId)));
+                    // A full page (duplicate member rows) proves nothing about an owner it did not return: keep that organization's shares.
+                    if (complete) {
+                        members.set(organizationId, present);
+                    } else {
+                        unreadable.add(organizationId);
+                    }
                 } catch (error) {
                     shareLogger.error("Reading an organization's members during the share sweep failed; its shares are kept", { error, organizationId });
                     unreadable.add(organizationId);

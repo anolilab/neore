@@ -198,7 +198,7 @@ describe("setThreadOrgShare", () => {
         expect(row).toMatchObject({ organizationId: ORG, orgPermission: "read", ownerId: OWNER, shareId: await markerOf(threadId) });
     });
 
-    it("shares again as a NEW row under a new marker, and deletes the rows of earlier shares", async () => {
+    it("shares again as a NEW row under a new marker, leaving the earlier row to the sweep: it matches no marker and grants nothing", async () => {
         const threadId = await newThread();
 
         await share(threadId);
@@ -208,11 +208,13 @@ describe("setThreadOrgShare", () => {
         await share(threadId);
 
         const rows = await sharesOf(threadId);
+        const marker = await markerOf(threadId);
+        const current = rows.filter((row: any) => row.shareId === marker);
 
-        expect(rows).toHaveLength(1);
-        expect(rows[0].shareId).toBe(await markerOf(threadId));
-        expect(rows[0].shareId).not.toBe(first.shareId);
-        expect(rows[0]._id).not.toBe(first._id);
+        expect(rows).toHaveLength(2);
+        expect(current).toHaveLength(1);
+        expect(current[0]._id).not.toBe(first._id);
+        expect(first.shareId).not.toBe(marker);
     });
 
     it("refuses to lock a chat while it is shared, and unsharing allows it", async () => {
@@ -256,6 +258,46 @@ describe("setThreadOrgShare", () => {
         const thread = await threadOf(threadId);
 
         await expect(run(async (ctx) => await pastChatsRefusal(ctx, thread, OWNER, Date.now()))).resolves.toBe("not_private");
+    });
+});
+
+describe("a re-share whose shard commit fails after its D1 write", () => {
+    it("leaves the earlier share working: its marker still in the field and its row still there, beside an orphan row that grants nothing", async () => {
+        const threadId = await newThread();
+
+        await share(threadId);
+
+        const marker = await markerOf(threadId);
+        const [kept] = await sharesOf(threadId);
+
+        // The shard rolls the field back on the failed commit; the D1 row it inserted persists. Modelled by the same two effects: the
+        // failing transaction (which rolls back everything in this harness) and the persisted insert applied after it.
+        await expect(
+            run(async (ctx) => {
+                await writeOrgShare(ctx, threadId as never, ORG);
+
+                throw new Error("the commit failed");
+            }),
+        ).rejects.toThrow("the commit failed");
+        await insertRow(threadId, markerAged("persisted", 1000), Date.now());
+
+        expect(await markerOf(threadId)).toBe(marker);
+        const both = await sharesOf(threadId);
+        const orphan = both.find((row: any) => row._id !== kept._id);
+
+        expect(both.map((row: any) => row._id)).toContain(kept._id);
+        expect(both).toHaveLength(2);
+
+        // Old enough, the orphan goes, and the earlier share's own row stays.
+        await run(async (ctx) => {
+            await ctx.db.patch("threadShares", orphan._id, { orgSharedAt: Date.now() - AGED });
+        });
+        await run(async (ctx) => await ctx.runMutation(sweepOrgShareRows, {}));
+
+        const left = await sharesOf(threadId);
+
+        expect(left).toHaveLength(1);
+        expect(left[0].shareId).toBe(marker);
     });
 });
 
@@ -380,7 +422,8 @@ describe("what ends a share", () => {
         await expectState(0, undefined);
         await share(threadId);
         await share(threadId);
-        await expectState(1, ORG);
+        // The earlier share's row lingers beside the current one until the sweep: two rows, one marker matching.
+        await expectState(2, ORG);
         await run(async (ctx) => await ctx.runMutation(updateThread, { patch: { organizationId: "org-2" }, threadId } as never));
         await expectState(0, undefined);
     });
@@ -425,22 +468,22 @@ describe("the organization jobs", () => {
         expect(await sharesOf(kept)).toHaveLength(1);
     });
 
-    it("pruning that read an old row leaves the row of a re-share made before its delete", async () => {
+    it("pruning that read an old row deletes only that row, and leaves the row of a re-share made before its delete", async () => {
         const threadId = await newThread();
 
         await share(threadId);
         await dropMember(OWNER);
 
-        // The prune has read the old row (its owner is gone); then the owner rejoins and shares again: a NEW row, and the old one deleted.
+        // The prune has read the old row (its owner is gone); then the owner rejoins and shares again: a NEW row beside the old one.
         await run(async (ctx) => {
             const stale = await ctx.db.threadShares.findMany({ consistency: "primary", limit: PRUNE_PAGE, where: { organizationId: ORG } });
 
             await ctx.db.insert("member", { createdAt: 0, organizationId: ORG, role: "member", userId: OWNER });
             await writeOrgShare(ctx, threadId as never, ORG);
 
-            // The prune's delete of the row it read: the row is gone already, and the new row is a different one.
+            // The prune's delete of each row it read, by id.
             for (const row of stale.page) {
-                await ctx.db.delete("threadShares", row._id).catch(() => undefined);
+                await ctx.db.delete("threadShares", row._id);
             }
         });
 
@@ -448,6 +491,39 @@ describe("the organization jobs", () => {
 
         expect(rows).toHaveLength(1);
         expect(rows[0].shareId).toBe(await markerOf(threadId));
+    });
+
+    it("keeps the shares of owners a full member page did not return (duplicate member rows), and deletes those of owners it proves gone", async () => {
+        const a = await newThread();
+        const b = await newThread({ userId: MEMBER });
+        const gone = "org-gone-owner";
+        const c = await newThread({ userId: gone });
+
+        await share(a);
+        await share(b, true, MEMBER);
+        await insertRow(c, markerAged("c", 1000), Date.now(), ORG, gone);
+
+        // Owner `org-owner` has four member rows: with three owners the page limit is six, so it is not full and `gone` is proved absent.
+        for (let index = 0; index < 3; index += 1) {
+            await addMember(OWNER);
+        }
+
+        await run(async (ctx) => await ctx.runMutation(pruneOrganizationShares, { organizationId: ORG }));
+        expect(await sharesOf(c)).toHaveLength(0);
+        expect(await sharesOf(a)).toHaveLength(1);
+        expect(await sharesOf(b)).toHaveLength(1);
+
+        // Now enough duplicates to fill the page: an owner it did not return is kept, though nothing proves it is a member.
+        const d = await newThread({ userId: "org-unseen-owner" });
+
+        await insertRow(d, markerAged("d", 1000), Date.now(), ORG, "org-unseen-owner");
+
+        for (let index = 0; index < 8; index += 1) {
+            await addMember(OWNER);
+        }
+
+        await run(async (ctx) => await ctx.runMutation(pruneOrganizationShares, { organizationId: ORG }));
+        expect(await sharesOf(d)).toHaveLength(1);
     });
 
     it("the daily sweep deletes rows whose owner left or whose organization is gone, and keeps the rest", async () => {
@@ -648,6 +724,8 @@ describe("erasing an account", () => {
 
 describe("a full page of a share job stays within a Worker invocation's 50 D1 statements", () => {
     const BUDGET = 25;
+    /** The repo counts a delete as two statements (`WRITE_STATEMENTS`): the measured statements plus one more per row deleted. */
+    const planned = (statements: number, deleted: number) => statements + deleted;
 
     const seed = async (count: number, organizationId: string, shareFor: (index: number) => { orgSharedAt: number; shareId: string }) =>
         await run(async (ctx) => {
@@ -678,7 +756,8 @@ describe("a full page of a share job stays within a Worker invocation's 50 D1 st
 
         const { cost } = await measureDb(async () => await run(async (ctx) => await ctx.runMutation(sweepOrphanedOrganizationShares, {})));
 
-        expect(cost.global).toBeLessThanOrEqual(BUDGET);
+        // Every row the page seeded is an orphan the sweep deletes.
+        expect(planned(cost.global, SWEEP_PAGE)).toBeLessThanOrEqual(BUDGET);
     });
 
     it("holds for the member prune and an organization's erase, each on a full page of its own", async () => {
@@ -692,8 +771,8 @@ describe("a full page of a share job stays within a Worker invocation's 50 D1 st
         const prune = await measureDb(async () => await run(async (ctx) => await ctx.runMutation(pruneOrganizationShares, { organizationId: "org-prune" })));
         const erase = await measureDb(async () => await run(async (ctx) => await ctx.runMutation(eraseOrganizationShares, { organizationId: "org-erase" })));
 
-        expect(prune.cost.global).toBeLessThanOrEqual(BUDGET);
-        expect(erase.cost.global).toBeLessThanOrEqual(BUDGET);
+        expect(planned(prune.cost.global, PRUNE_PAGE)).toBeLessThanOrEqual(BUDGET);
+        expect(planned(erase.cost.global, ERASE_PAGE)).toBeLessThanOrEqual(BUDGET);
         expect(await countShares("org-prune")).toBe(0);
         expect(await countShares("org-erase")).toBe(0);
     });
@@ -724,7 +803,7 @@ describe("a full page of a share job stays within a Worker invocation's 50 D1 st
 
         const rows = await measureDb(async () => await run(async (ctx) => await ctx.runMutation(sweepOrgShareRows, {})));
 
-        expect(rows.cost.global).toBeLessThanOrEqual(BUDGET);
+        expect(planned(rows.cost.global, ROW_PAGE)).toBeLessThanOrEqual(BUDGET);
         expect(await countShares(ORG)).toBe(0);
     });
 });

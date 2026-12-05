@@ -19,7 +19,7 @@
  * | F     | R = F          | any                   | shared                        | yes   | keeps both               | deletes row    | row, then field  |
  * | F     | none           | field young (< grace) | a share being written         | no    | keeps the field          | nothing to do  | clears field     |
  * | F     | none           | field old             | revoked or its row was pruned | no    | clears the field (by F)  | nothing to do  | clears field     |
- * | F     | R != F         | row old               | row of an earlier share       | no    | deletes the row          | deletes row    | deletes row      |
+ * | F     | R != F         | row old               | row of an earlier share (a re-share leaves it) | no | deletes the row | deletes row | deletes row |
  * | F     | R != F         | row young             | row of a share in flight      | no    | keeps it                 | deletes row    | deletes row      |
  * | none  | R (any)        | row old               | orphan: its field never came  | no    | deletes the row          | deletes row    | deletes row      |
  * | none  | R (any)        | row young             | row written before its field  | no    | keeps it (field in flight) | deletes row  | deletes row      |
@@ -51,8 +51,16 @@ export const isOrgMember = async (ctx: Reader, organizationId: string, userId: s
 const THREAD_ROWS = 10;
 
 /** The share rows of a chat (the current share's, and any orphans), read on the primary past row-level security. */
-export const rowsOfThread = async (ctx: Reader, threadId: Id<"threads">): Promise<StoredRow<Doc<"threadShares">>[]> => {
-    const { page } = await systemDb(ctx).threadShares.findMany({ consistency: "primary", limit: THREAD_ROWS, where: { threadId } });
+export const rowsOfThread = async (
+    ctx: Reader,
+    threadId: Id<"threads">,
+    { primary = true }: { primary?: boolean } = {},
+): Promise<StoredRow<Doc<"threadShares">>[]> => {
+    const { page } = await systemDb(ctx).threadShares.findMany({
+        ...(primary && { consistency: "primary" as const }),
+        limit: THREAD_ROWS,
+        where: { threadId },
+    });
 
     return storedRows(page);
 };
@@ -92,6 +100,18 @@ export const revokeOrgShare = async (ctx: Pick<MutationCtx, "db">, threadId: Id<
         }
     }
 
+    // The current share's row first, found by its marker: a chat re-shared many times may hold more rows than one page of the chat's rows.
+    const thread = await ctx.db.get("threads", threadId);
+    const current = thread?.orgShareId;
+
+    if (current !== undefined) {
+        const { page } = await systemDb(ctx).threadShares.findMany({ consistency: "primary", limit: 2, where: { shareId: current } });
+
+        for (const row of storedRows(page)) {
+            await ctx.db.delete("threadShares", row._id);
+        }
+    }
+
     const rows = await rowsOfThread(ctx, threadId);
 
     for (const row of rows) {
@@ -120,7 +140,9 @@ export const shareMarkerAge = (marker: string | undefined, now: number): number 
 
 /**
  * Shares the chat with `organizationId`: a fresh marker in the thread's field, and a new row carrying it, in this one mutation.
- * Rows of earlier markers are deleted after the new one is in. See the state table for every state a failure can leave.
+ * Rows of earlier markers are NOT deleted here: the row is `.global()` (D1) and does not roll back with the shard, so deleting the
+ * old one inside a mutation whose commit then fails would leave the old marker in the field with its row gone. An earlier row
+ * matches no marker and grants nothing; the row sweep deletes it once it is old, and an unshare deletes every row. See the state table.
  *
  * The thread is read AGAIN here, on the owner's shard and in the transaction that writes: a lock, a trash, a temporary or a
  * stateless setting that landed after the caller read its copy is refused, so a share is never written over one.
@@ -142,14 +164,29 @@ export const writeOrgShare = async (ctx: Pick<MutationCtx, "db" | "now">, thread
         throw new LunoraError("CONFLICT", "This chat was filed under another organization meanwhile. Try again.");
     }
 
-    const earlier = await rowsOfThread(ctx, threadId);
     const shareId = newShareMarker(ctx.now);
 
     await patchRow(ctx.db, "threads", thread, { orgSharedWith: organizationId, orgShareId: shareId });
     await ctx.db.insert("threadShares", { organizationId, orgPermission: "read", orgSharedAt: ctx.now, ownerId: thread.userId, shareId, threadId });
+};
 
-    // The rows of earlier shares of this chat: each is a different row from the new one, deleted by its own id.
-    for (const row of earlier) {
-        await ctx.db.delete("threadShares", row._id);
-    }
+/**
+ * Which of `owners` are members of `organizationId`, from one read. `member` is not unique on (organization, user), so duplicate rows
+ * can fill the page and push another owner's row out of it: a full page therefore answers `complete: false`, and the caller keeps the
+ * shares of every owner not returned (it only deletes on a page that was not full, where a missing owner really is not a member).
+ */
+export const membersAmong = async (
+    ctx: Reader,
+    organizationId: string,
+    owners: string[],
+    { primary = true }: { primary?: boolean } = {},
+): Promise<{ complete: boolean; present: Set<string> }> => {
+    const limit = owners.length * 2;
+    const { page } = await systemDb(ctx).member.findMany({
+        ...(primary && { consistency: "primary" as const }),
+        limit,
+        where: { organizationId, userId: { in: owners } },
+    });
+
+    return { complete: page.length < limit, present: new Set(storedRows(page).map((member) => member.userId)) };
 };
