@@ -31912,16 +31912,10 @@
           "optional": false,
           "unique": false
         },
-        "revision": {
-          "kind": "number",
-          "nullable": false,
-          "optional": false,
-          "unique": false
-        },
         "shareId": {
           "kind": "string",
           "nullable": false,
-          "optional": true,
+          "optional": false,
           "unique": false
         },
         "threadId": {
@@ -31930,12 +31924,6 @@
           "optional": false,
           "unique": false,
           "ref": "threads"
-        },
-        "updatedAt": {
-          "kind": "number",
-          "nullable": false,
-          "optional": false,
-          "unique": false
         }
       },
       "indexes": {
@@ -31958,11 +31946,17 @@
           ],
           "unique": false
         },
+        "by_share": {
+          "fields": [
+            "shareId"
+          ],
+          "unique": true
+        },
         "by_thread": {
           "fields": [
             "threadId"
           ],
-          "unique": true
+          "unique": false
         }
       },
       "memory": false,

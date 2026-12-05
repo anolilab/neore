@@ -1,9 +1,15 @@
 /**
- * Ending organization shares (`agent/org-share.ts`) that no procedure of the owner's is there to end: an organization deleted,
- * a member who owns shared chats removed or gone. Queued from better-auth's routes (`auth.ts`) on `__root__`, a page per run.
+ * Ending organization shares (`agent/org-share.ts`, which holds the state table) that no procedure of the owner's is there to end.
  *
- * Access never waits for these: a read re-checks membership itself. They keep the table and the gate's join small, and clear
- * the thread field on the owner's shard, so a chat that lost its share reads as unshared again. Safe to run twice.
+ * - Queued from better-auth's routes (`auth.ts`) on `__root__`, a page per run: an organization deleted
+ *   ({@link eraseOrganizationShares}), a member who owns shared chats removed or gone ({@link pruneOrganizationShares}). They delete
+ *   rows only, each by its own id: rows are immutable, so a newer share's row is never the one read. The thread's field stays,
+ *   which fails closed (a field with no row grants nothing); the per-shard sweep clears it once it is old.
+ * - A daily backstop on `__root__` ({@link sweepOrphanedOrganizationShares}) for the removals the queue never delivered.
+ * - Two housekeeping sweeps on the owner's shard ({@link sweepOrgSharedFields}, {@link sweepOrgShareRows}), the only ones that can
+ *   compare a field with its rows. Both only END things, both are age-gated, and neither ever writes a row.
+ *
+ * Access never waits for these: a read re-checks the field, the row and both memberships itself. Safe to run twice.
  */
 import { v } from "lunorash/server";
 
@@ -15,57 +21,35 @@ import { currentUserShard, ROOT_SHARD_KEY } from "../lib/shard-context";
 import { runAfterOnShard } from "../lib/shard-scheduler";
 import { storedPage, storedRows } from "../lib/stored-row";
 import { MAX_LENGTH } from "../lib/validators";
-import { clearOrgSharedField, deleteShareRowIfSame, finishOrgShare as finishOrgShareRow, SHARE_GRACE_MS, shareMarkerAge } from "./org-share";
+import { clearOrgSharedField, SHARE_GRACE_MS, shareMarkerAge } from "./org-share";
 
 const shareLogger = logger.scope("org-share");
 
 /**
  * Page sizes, set by the worst case in D1 statements (`.global()` tables only; a Worker invocation has 50, and the scheduler and
- * the owner's shard-local writes cost none):
+ * the owner's shard-local reads and writes cost none). Every delete is one statement, by the row's own id:
  *
- * - erase:  1 page read + at most ERASE_PAGE deletes                       = 1 + 20 = 21
- * - prune:  1 page read + 1 membership read (`IN` the page's owners) + at most PRUNE_PAGE conditional deletes, 2 statements each
- *           (the delete names the row and its marker, so it reads the row again) = 2 + 2 * 10 = 22
+ * - erase:  1 page read + at most ERASE_PAGE deletes                                              = 1 + 20 = 21
+ * - prune:  1 page read + 1 membership read (`IN` the page's owners) + at most PRUNE_PAGE deletes = 2 + 20 = 22
  * - sweep:  1 page read + 1 organization read (`IN`) + at most SWEEP_PAGE membership reads (one per organization in the page,
- *           each `IN` its owners, so the answer is exact) + at most SWEEP_PAGE conditional deletes, 2 statements each
- *           = 2 + 7 + 2 * 7 = 23
- * - fields: 1 share read (`IN` the page's threads) + at most FIELD_PAGE conditional row deletes, 2 statements each, the
- *           clears being shard-local = 1 + 2 * 10 = 21
+ *           each `IN` its owners, so the answer is exact) + at most SWEEP_PAGE deletes = 2 + 2 * 10 = 22
+ * - fields: 1 read of the page's rows by marker (`IN`); the clears are shard-local                    = 1
+ * - rows:   1 page read of the owner's rows + at most ROW_PAGE deletes                                = 1 + 20 = 21
  *
  * Each stays under 25 with room for the races that re-read.
  */
 export const ERASE_PAGE = 20;
-export const PRUNE_PAGE = 10;
-export const SWEEP_PAGE = 7;
+export const PRUNE_PAGE = 20;
+export const SWEEP_PAGE = 10;
+export const FIELD_PAGE = 20;
+export const ROW_PAGE = 20;
 
 /**
- * Clears `orgSharedWith` on the owner's shard, but only while the thread still carries `shareId`, the marker of the share whose
- * row was deleted: a share written since has a fresh one, and this is then a no-op (compare and clear, in the owner's own
- * transaction, so it is atomic with the field read). A share still waiting for its row carries a marker of its own, which a clear
- * queued for the revoked row never matches, so this cannot undo a brand-new share. Runs on the owner's shard.
+ * One page of the owner's chats that name a share, on the owner's shard: a field whose marker has no row, and is older than the
+ * grace, is cleared (by its own marker). The state that leaves one is a revoke whose field clear failed, or a row pruned or erased:
+ * either way the chat must read as unshared, and the sweep never recreates a row, so a share the owner revoked can never come back
+ * from here. A young marker is a share in flight (its row is inserted in the same mutation, but a commit takes a moment): left alone.
  */
-export const clearOrgShareField = internalMutation
-    .input({ shareId: v.optional(v.string()), threadId: v.id("threads") })
-    .output(v.null())
-    .mutation(async ({ args, ctx }) => {
-        await clearOrgSharedField(ctx, args.threadId, { ifShareId: args.shareId });
-
-        return null;
-    });
-
-/** The row of a share whose field committed (`writeOrgShare`), on the owner's shard; a no-op when the share has been replaced since. */
-export const finishOrgShare = internalMutation
-    .input({ organizationId: v.string().max(MAX_LENGTH.id), shareId: v.string().max(MAX_LENGTH.id), threadId: v.id("threads") })
-    .output(v.null())
-    .mutation(async ({ args, ctx }) => {
-        await finishOrgShareRow(ctx, args, ctx.now);
-
-        return null;
-    });
-
-/** Chats one pass of {@link sweepOrgSharedFields} looks at: their share rows are read in one statement (see the arithmetic above). */
-export const FIELD_PAGE = 10;
-
 const sweepFieldsPage = async (ctx: MutationCtx, cursor: string | null): Promise<void> => {
     const userId = currentUserShard();
 
@@ -79,28 +63,18 @@ const sweepFieldsPage = async (ctx: MutationCtx, cursor: string | null): Promise
         .paginate({ cursor, numItems: FIELD_PAGE });
 
     if (page.page.length > 0) {
-        // One read of the page's rows, on the primary. A thread is settled only when its row carries the marker its field carries.
-        const ids = page.page.map((thread) => thread._id);
-        const { page: rows } = await ctx.db.threadShares.findMany({ consistency: "primary", limit: ids.length, where: { threadId: { in: ids } } });
-        const rowOf = new Map(storedRows(rows).map((row) => [row.threadId as string, row]));
-
-        // Only a field older than the grace: a share just written is field-only until its row step has run (`SHARE_GRACE_MS`).
+        // One read of the page's rows, on the primary, by marker: a thread is settled while a row carries the marker its field carries.
+        const markers = page.page.flatMap((thread) => (thread.orgShareId === undefined ? [] : [thread.orgShareId]));
+        const { page: rows } =
+            markers.length === 0
+                ? { page: [] }
+                : await ctx.db.threadShares.findMany({ consistency: "primary", limit: markers.length, where: { shareId: { in: markers } } });
+        const settled = new Set(storedRows(rows).map((row) => row.shareId));
         const unsettled = page.page.filter(
-            (candidate) => rowOf.get(candidate._id)?.shareId !== candidate.orgShareId && shareMarkerAge(candidate.orgShareId, ctx.now) > SHARE_GRACE_MS,
+            (thread) => (thread.orgShareId === undefined || !settled.has(thread.orgShareId)) && shareMarkerAge(thread.orgShareId, ctx.now) > SHARE_GRACE_MS,
         );
 
-        // The sweep FAILS CLOSED: it ends what it cannot prove settled, and never writes or rewrites a row. An aged field without its
-        // row is indistinguishable from a share the owner REVOKED whose field clear failed, so completing it would share a chat again
-        // that its owner un-shared. Only `setThreadOrgShare` and its row step (with their own retries) create rows; a share whose
-        // row step ran out of retries ends here unshared, and the owner can share again. Row first, then field, each conditional on
-        // the marker it carries, so a newer share's row and field are never touched.
         for (const thread of unsettled) {
-            const row = rowOf.get(thread._id);
-
-            if (row !== undefined) {
-                await deleteShareRowIfSame(ctx, row);
-            }
-
             await clearOrgSharedField(ctx, thread._id, { ifShareId: thread.orgShareId });
         }
     }
@@ -110,10 +84,7 @@ const sweepFieldsPage = async (ctx: MutationCtx, cursor: string | null): Promise
     }
 };
 
-/**
- * Housekeeping sweep (`shardSweeps()`), on the owner's shard: a thread that names a share whose row is gone has its field cleared.
- * The queued clear (`clearOrgShareField`) can fail after the row was deleted, and the row-based sweep above cannot find the field.
- */
+/** Housekeeping sweep (`shardSweeps()`), on the owner's shard: fields whose share has no row (see {@link sweepFieldsPage}). */
 export const sweepOrgSharedFields = internalMutation
     .input({})
     .output(v.null())
@@ -133,7 +104,57 @@ export const sweepOrgSharedFieldsContinue = internalMutation
         return null;
     });
 
-/** An organization deleted: every one of its shares goes. Rows are deleted as the page is read, so the next run starts from the top. */
+/**
+ * One page of the owner's share rows, on the owner's shard (the thread rows are here): a row whose `shareId` is not its thread's
+ * current marker, or whose thread is gone, is deleted, but only once the ROW itself is older than the grace. A row is inserted
+ * moments before its field commits, so a young one with no field yet is a share in flight and is never touched; a leftover of a
+ * failed commit or an earlier share is old, and goes.
+ */
+const sweepRowsPage = async (ctx: MutationCtx, cursor: string | null): Promise<void> => {
+    const userId = currentUserShard();
+
+    if (userId === undefined) {
+        return;
+    }
+
+    const rows = storedPage(await ctx.db.threadShares.findMany({ consistency: "primary", cursor, limit: ROW_PAGE, where: { ownerId: userId } }));
+
+    const aged = rows.page.filter((candidate) => ctx.now - candidate.orgSharedAt > SHARE_GRACE_MS);
+
+    for (const row of aged) {
+        const thread = await ctx.db.get("threads", row.threadId);
+
+        if (thread === null || thread.orgShareId !== row.shareId) {
+            await ctx.db.delete("threadShares", row._id);
+        }
+    }
+
+    if (!rows.isDone && rows.continueCursor) {
+        await runAfterOnShard(ctx.scheduler, 0, internal.agent.org_share_jobs.sweepOrgShareRowsContinue, { cursor: rows.continueCursor }, userId);
+    }
+};
+
+/** Housekeeping sweep (`shardSweeps()`), on the owner's shard: rows that are not their thread's current share (see {@link sweepRowsPage}). */
+export const sweepOrgShareRows = internalMutation
+    .input({})
+    .output(v.null())
+    .mutation(async ({ ctx }) => {
+        await sweepRowsPage(ctx, null);
+
+        return null;
+    });
+
+/** The next page of {@link sweepOrgShareRows}. */
+export const sweepOrgShareRowsContinue = internalMutation
+    .input({ cursor: v.string().max(MAX_LENGTH.cursor) })
+    .output(v.null())
+    .mutation(async ({ args, ctx }) => {
+        await sweepRowsPage(ctx, args.cursor);
+
+        return null;
+    });
+
+/** An organization deleted: every one of its share rows goes. Rows are deleted as the page is read, so the next run starts from the top. */
 export const eraseOrganizationShares = internalMutation
     .input({ organizationId: v.string().max(MAX_LENGTH.id) })
     .output(v.null())
@@ -142,13 +163,6 @@ export const eraseOrganizationShares = internalMutation
 
         for (const row of storedRows(page)) {
             await ctx.db.delete("threadShares", row._id);
-            await runAfterOnShard(
-                ctx.scheduler,
-                0,
-                internal.agent.org_share_jobs.clearOrgShareField,
-                { shareId: row.shareId, threadId: row.threadId },
-                row.ownerId,
-            );
         }
 
         if (page.length >= ERASE_PAGE) {
@@ -158,7 +172,10 @@ export const eraseOrganizationShares = internalMutation
         return null;
     });
 
-/** A membership changed: the shares of owners who are no longer members go, a page at a time by cursor (the rows kept stay). */
+/**
+ * A membership changed: the rows of owners who are no longer members go, a page at a time by cursor (the rows kept stay). Each row
+ * is deleted by its own id; an owner who rejoined and shared again has a different, newer row, which this never read.
+ */
 export const pruneOrganizationShares = internalMutation
     .input({ cursor: v.optional(v.string().max(MAX_LENGTH.cursor)), organizationId: v.string().max(MAX_LENGTH.id) })
     .output(v.null())
@@ -178,22 +195,10 @@ export const pruneOrganizationShares = internalMutation
             where: { organizationId, userId: { in: owners } },
         });
         const stillMembers = new Set(storedRows(members).map((member) => member.userId));
-
         const departed = shares.page.filter((share) => !stillMembers.has(share.ownerId));
 
         for (const row of departed) {
-            // Only the row read here: an owner who rejoined and shared again between the read and this delete keeps the new share.
-            if (!(await deleteShareRowIfSame(ctx, row))) {
-                continue;
-            }
-
-            await runAfterOnShard(
-                ctx.scheduler,
-                0,
-                internal.agent.org_share_jobs.clearOrgShareField,
-                { shareId: row.shareId, threadId: row.threadId },
-                row.ownerId,
-            );
+            await ctx.db.delete("threadShares", row._id);
         }
 
         if (!shares.isDone && shares.continueCursor) {
@@ -221,10 +226,9 @@ const existingOrganizations = async (db: MutationCtx["db"], organizationIds: str
 };
 
 /**
- * The daily backstop for the queued removals above (`crons.ts`): one page of every share, by cursor, deleting those whose
- * organization is gone or whose owner is no longer a member, and clearing the field on the owner's shard. It repairs a
- * removal whose enqueue failed after the membership or organization had changed. Rows it keeps stay for the next run.
- * Statements per page: see the arithmetic at the page sizes.
+ * The daily backstop for the queued removals above (`crons.ts`): one page of every share row, by cursor, deleting those whose
+ * organization is gone or whose owner is no longer a member. It repairs a removal whose enqueue failed after the membership or
+ * organization had changed. Rows it keeps stay for the next run. Statements per page: see the arithmetic at the page sizes.
  */
 export const sweepOrphanedOrganizationShares = internalMutation
     .input({ cursor: v.optional(v.string().max(MAX_LENGTH.cursor)) })
@@ -268,17 +272,7 @@ export const sweepOrphanedOrganizationShares = internalMutation
                   );
 
         for (const row of orphans) {
-            if (!(await deleteShareRowIfSame(ctx, row))) {
-                continue;
-            }
-
-            await runAfterOnShard(
-                ctx.scheduler,
-                0,
-                internal.agent.org_share_jobs.clearOrgShareField,
-                { shareId: row.shareId, threadId: row.threadId },
-                row.ownerId,
-            );
+            await ctx.db.delete("threadShares", row._id);
         }
 
         if (!shares.isDone && shares.continueCursor) {

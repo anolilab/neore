@@ -93,6 +93,7 @@ const shardSweeps = (): ReadonlyArray<Sweep> => [
     { name: "deleteExpiredTemporaryChats", ref: internal.crons.deleteExpiredTemporaryChats },
     // A chat that names an organization share whose row is gone (`agent/org-share-jobs.ts`).
     { name: "sweepOrgSharedFields", ref: internal.agent.org_share_jobs.sweepOrgSharedFields },
+    { name: "sweepOrgShareRows", ref: internal.agent.org_share_jobs.sweepOrgShareRows },
     // Per-user setting (`autoArchiveAfterDays`); does nothing for users who left it off.
     { name: "autoArchiveInactiveThreads", ref: internal.agent.auto_archive.autoArchiveInactiveThreads },
     { name: "cleanupExpiredExports", ref: internal.gdpr.request_sweeps.cleanupExpiredExports },

@@ -4315,9 +4315,10 @@ export const schema = defineSchema({
         }),
 
     /**
-     * A chat shared with every member of its organization, read-only (`agent/org-share.ts`): one row per chat. It is an
-     * explicit grant: membership alone grants nothing. Membership is checked at each read, so a member who left, or an
-     * owner who left, reads nothing whatever this row says. Erased with the chat, the organization and either account.
+     * A chat shared with every member of its organization, read-only (`agent/org-share.ts`, which holds the state table): one
+     * IMMUTABLE row per share, inserted once and never updated; a re-share inserts a new row under a new `shareId`. It is an
+     * explicit grant: membership alone grants nothing, and a row grants nothing unless the thread's field carries the same
+     * `shareId`. Membership is checked at each read. Erased with the chat, the organization and either account.
      */
     threadShares: defineTable({
         organizationId: v.string(),
@@ -4325,15 +4326,15 @@ export const schema = defineSchema({
         orgSharedAt: v.number(),
         /** The thread's owner: the shard it lives on, and the key `authorizeShard` admits an organization member to. */
         ownerId: v.string(),
-        revision: v.number(),
-        /** Fresh with every share write; the thread's `orgShareId` carries the same value (see there). Optional: a row from before it has none. */
-        shareId: v.optional(v.string()),
+        /** Unique per share (`<ms>.<uuid>`, its time first); the thread's `orgShareId` carries the same value while the share holds. */
+        shareId: v.string(),
         threadId: v.id("threads"),
-        updatedAt: v.number(),
     })
         // `.global()`: read across users, and by the shard gate in raw SQL.
         .global()
-        .index("by_thread", ["threadId"], { unique: true })
+        // Not unique: an earlier share's row may linger beside the current one until it is deleted.
+        .index("by_thread", ["threadId"])
+        .index("by_share", ["shareId"], { unique: true })
         .index("by_owner", ["ownerId"])
         .index("by_organization", ["organizationId"])
         // The shard gate's join: an owner's shares in an organization the caller belongs to.

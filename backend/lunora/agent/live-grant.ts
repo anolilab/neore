@@ -50,10 +50,9 @@ type SharedThread = Pick<Doc<"threads">, "_id" | "orgSharedWith">;
  * the lock and every owner-only feature (device tools, pull request tools, site logins) make, on hot paths: the cheap field first,
  * then the shard-local grants.
  *
- * INVARIANT: a `threadShares` row exists only while the thread's `orgSharedWith` is set. Sharing commits the field, then a job it scheduled writes the row;
- * every path that ends a share (unshare, refile, stateless, trash, delete for good, organization deletion, member prune, the
- * sweeps) deletes the row, then clears the field. A failure between leaves only the field, which reads as shared (fails closed)
- * and which the field sweep repairs (`org-share-jobs.ts`). So the field alone answers "is it shared", with no read of the row.
+ * The FIELD alone answers "is it shared": a share is the field plus one immutable row carrying its marker (`org-share.ts` holds the
+ * state table). A field with no row is shared and grants no one anything, which is where every failure ends; a row with no field is
+ * not shared at all and grants nothing, and the sweep removes it. So no read of the row is needed here.
  */
 export const threadIsShared = async (ctx: Pick<QueryCtx, "db">, thread: SharedThread): Promise<boolean> =>
     thread.orgSharedWith !== undefined || (await threadHasLiveGrant(ctx, thread._id));
