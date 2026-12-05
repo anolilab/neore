@@ -1481,7 +1481,7 @@ msgstr "{name}，{pages, plural, other {# 页}}"
 msgid "{name}, preview unavailable"
 msgstr "{name}，无法预览"
 
-#: src/features/chat/shared/shared-thread-list.tsx:317
+#: src/features/chat/shared/shared-thread-list.tsx:339
 msgid "{name}: no longer shared with you."
 msgstr "{name}：已不再与你共享。"
 
@@ -2882,8 +2882,8 @@ msgid "Add picked frame as image node"
 msgstr "将选取的帧添加为图片节点"
 
 #: src/features/chat/signed-out/signed-out-chat.tsx:147
-#: src/features/chat/thread-list/thread-list-dock.tsx:158
-#: src/features/chat/thread-list/thread-list-dock.tsx:168
+#: src/features/chat/thread-list/thread-list-dock.tsx:159
+#: src/features/chat/thread-list/thread-list-dock.tsx:169
 #: src/features/projects/components/add-project-dialog.tsx:695
 msgid "Add project"
 msgstr "添加项目"
@@ -3632,7 +3632,7 @@ msgstr "垂直对齐（V）"
 #: ../../packages/chat-ui/src/model-picker/model-picker.tsx:793
 #: src/components/model-picker/model-picker.tsx:1235
 #: src/components/model-picker/model-picker.tsx:1313
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:128
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:130
 #: src/features/marketing/components/tutorials-page.tsx:130
 #: src/features/settings/components/chat/models-settings.tsx:419
 #: src/features/settings/components/chat/models-settings.tsx:440
@@ -6236,7 +6236,7 @@ msgstr "相机类型"
 msgid "Can comment"
 msgstr "可评论"
 
-#: src/features/chat/shared/shared-thread-list.tsx:137
+#: src/features/chat/shared/shared-thread-list.tsx:154
 #: src/features/pages/components/page-share-dialog.tsx:48
 msgid "Can edit"
 msgstr "可编辑"
@@ -6261,7 +6261,7 @@ msgstr "可管理团队设置和成员"
 msgid "Can use team resources"
 msgstr "可使用团队资源"
 
-#: src/features/chat/shared/shared-thread-list.tsx:137
+#: src/features/chat/shared/shared-thread-list.tsx:154
 #: src/features/pages/components/page-share-dialog.tsx:48
 msgid "Can view"
 msgstr "可查看"
@@ -6562,7 +6562,7 @@ msgstr "追上"
 msgid "Catch up {pullRequest} with {base}"
 msgstr "让 {pullRequest} 追上 {base}"
 
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:120
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:122
 #: src/features/skills/components/skill-builder-diff.tsx:27
 #: src/features/skills/components/skill-form-dialog.tsx:317
 #: src/features/skills/components/skill-marketplace.tsx:160
@@ -7356,7 +7356,7 @@ msgstr "清除选择"
 msgid "Clear Selection"
 msgstr "清除选择"
 
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:175
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:177
 msgid "Clear tag filter"
 msgstr "清除标签筛选"
 
@@ -9539,7 +9539,7 @@ msgstr "无法加载记忆。"
 msgid "Could not load the project breakdown."
 msgstr "无法加载按项目的明细。"
 
-#: src/features/chat/shared/shared-thread-list.tsx:251
+#: src/features/chat/shared/shared-thread-list.tsx:274
 msgid "Could not load the shared chats."
 msgstr "无法加载共享的聊天。"
 
@@ -9626,7 +9626,7 @@ msgstr "无法为此{requestNoun}打开对话。请重试。"
 msgid "Could not open as a page"
 msgstr "无法作为页面打开"
 
-#: src/features/chat/shared/shared-thread-list.tsx:325
+#: src/features/chat/shared/shared-thread-list.tsx:343
 msgid "Could not open the chat. Try again."
 msgstr "无法打开该聊天，请重试。"
 
@@ -19659,7 +19659,7 @@ msgstr "密钥文件（可选，绝对路径）"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx:333
 #: src/components/command-palette.tsx:671
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:203
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:205
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx:141
 #: src/features/layout/components/sidebar-shortcut.tsx:320
 #: src/features/workflow/components/canvas/workflow-controls.tsx:374
@@ -20900,7 +20900,7 @@ msgstr "正在加载运行记录…"
 msgid "Loading servers…"
 msgstr "正在加载服务器…"
 
-#: src/features/chat/shared/shared-thread-list.tsx:239
+#: src/features/chat/shared/shared-thread-list.tsx:262
 msgid "Loading shared chats"
 msgstr "正在加载共享的聊天"
 
@@ -21528,7 +21528,7 @@ msgid "Manage tags"
 msgstr "管理标签"
 
 #: src/features/chat/tags/thread-tags-menu.tsx:66
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:184
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:186
 msgid "Manage tags…"
 msgstr "管理标签…"
 
@@ -22135,7 +22135,7 @@ msgstr "输入消息..."
 
 #: src/components/command-palette.tsx:818
 #: src/features/chat/sharing/shared-thread-page.tsx:151
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:112
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:114
 msgid "Messages"
 msgstr "消息"
 
@@ -23584,7 +23584,7 @@ msgstr "新建目标"
 #: src/features/chat/group/create-group-chat-button.tsx:130
 #: src/features/chat/group/create-group-chat-button.tsx:135
 #: src/features/chat/group/create-group-chat-button.tsx:145
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:193
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:195
 msgid "New group chat"
 msgstr "新建群聊"
 
@@ -23675,8 +23675,8 @@ msgid "New thread"
 msgstr "新建对话"
 
 #: src/features/chat/signed-out/signed-out-chat.tsx:150
-#: src/features/chat/thread-list/thread-list-dock.tsx:174
-#: src/features/chat/thread-list/thread-list-dock.tsx:185
+#: src/features/chat/thread-list/thread-list-dock.tsx:176
+#: src/features/chat/thread-list/thread-list-dock.tsx:187
 msgid "New Thread"
 msgstr "新建对话"
 
@@ -24169,7 +24169,7 @@ msgstr "还没有已学习的流程。"
 msgid "No lens selected"
 msgstr "未选择镜头"
 
-#: src/features/chat/shared/shared-thread-list.tsx:101
+#: src/features/chat/shared/shared-thread-list.tsx:105
 msgid "No longer shared"
 msgstr "已不再共享"
 
@@ -24446,7 +24446,7 @@ msgstr "没有与 {unknownServer} 匹配的服务器、连接器或电脑。"
 msgid "No sessions found"
 msgstr "未找到会话"
 
-#: src/features/chat/shared/shared-thread-list.tsx:341
+#: src/features/chat/shared/shared-thread-list.tsx:356
 msgid "No shared chats match your search."
 msgstr "没有符合搜索条件的共享聊天。"
 
@@ -24504,7 +24504,7 @@ msgstr "没有星标模型"
 #~ msgstr "暂无摘要。点击“生成”来创建一个。"
 
 #: src/features/chat/tags/thread-tags-menu.tsx:42
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:151
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:153
 msgid "No tags yet"
 msgstr "还没有标签"
 
@@ -24753,8 +24753,8 @@ msgstr "指南未涵盖"
 msgid "Not delivered to the lead"
 msgstr "未送达主导者"
 
-#: src/features/chat/shared/shared-thread-list.tsx:269
-#: src/features/chat/shared/shared-thread-list.tsx:340
+#: src/features/chat/shared/shared-thread-list.tsx:292
+#: src/features/chat/shared/shared-thread-list.tsx:355
 msgid "Not every shared chat is listed."
 msgstr "并未列出所有共享聊天。"
 
@@ -24850,7 +24850,7 @@ msgstr "注意：模块按对话而非按消息应用。仅启用你需要的模
 msgid "Nothing found"
 msgstr "未找到结果"
 
-#: src/features/chat/shared/shared-thread-list.tsx:269
+#: src/features/chat/shared/shared-thread-list.tsx:292
 msgid "Nothing has been shared with you yet."
 msgstr "还没有人与你共享内容。"
 
@@ -31454,7 +31454,7 @@ msgstr "搜索"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx:241
 #: src/features/chat/signed-out/signed-out-chat.tsx:141
-#: src/features/chat/thread-list/thread-list-dock.tsx:132
+#: src/features/chat/thread-list/thread-list-dock.tsx:133
 #: src/features/chat/thread/thread-welcome-suggestions.tsx:149
 msgid "Search"
 msgstr "搜索"
@@ -31515,8 +31515,8 @@ msgid "Search files and chats..."
 msgstr "搜索文件和聊天..."
 
 #: src/features/chat/signed-out/signed-out-chat.tsx:144
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:85
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:97
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:86
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:99
 msgid "Search filters"
 msgstr "搜索筛选"
 
@@ -31532,7 +31532,7 @@ msgstr "搜索太空探索的最新消息"
 msgid "Search GitHub repositories and code"
 msgstr "搜索 GitHub 仓库和代码"
 
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:102
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:104
 msgid "Search in"
 msgstr "搜索范围"
 
@@ -31552,11 +31552,11 @@ msgstr "搜索消息内容"
 msgid "Search message content..."
 msgstr "搜索消息内容..."
 
-#: src/features/chat/thread-list/thread-list-dock.tsx:72
+#: src/features/chat/thread-list/thread-list-dock.tsx:73
 msgid "Search messages"
 msgstr "搜索消息"
 
-#: src/features/chat/thread-list/thread-list-dock.tsx:84
+#: src/features/chat/thread-list/thread-list-dock.tsx:85
 msgid "Search messages ({focusSearchShortcut})"
 msgstr "搜索消息（{focusSearchShortcut}）"
 
@@ -31655,11 +31655,11 @@ msgstr "搜索设置"
 msgid "Search settings..."
 msgstr "搜索设置..."
 
-#: src/features/chat/thread-list/thread-list-dock.tsx:75
+#: src/features/chat/thread-list/thread-list-dock.tsx:76
 msgid "Search shared chats"
 msgstr "搜索共享聊天"
 
-#: src/features/chat/thread-list/thread-list-dock.tsx:82
+#: src/features/chat/thread-list/thread-list-dock.tsx:83
 msgid "Search shared chats ({focusSearchShortcut})"
 msgstr "搜索共享聊天 ({focusSearchShortcut})"
 
@@ -31709,12 +31709,12 @@ msgid "Search thread titles..."
 msgstr "搜索对话标题..."
 
 #: src/features/chat/signed-out/signed-out-chat.tsx:134
-#: src/features/chat/thread-list/thread-list-dock.tsx:72
+#: src/features/chat/thread-list/thread-list-dock.tsx:73
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx:83
 msgid "Search threads"
 msgstr "搜索对话"
 
-#: src/features/chat/thread-list/thread-list-dock.tsx:84
+#: src/features/chat/thread-list/thread-list-dock.tsx:85
 msgid "Search threads ({focusSearchShortcut})"
 msgstr "搜索对话（{focusSearchShortcut}）"
 
@@ -31986,7 +31986,7 @@ msgstr "选择模型（可选）"
 msgid "Select model..."
 msgstr "选择模型..."
 
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:198
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:200
 msgid "Select multiple threads"
 msgstr "选择多个对话"
 
@@ -32590,14 +32590,14 @@ msgstr "已共享"
 msgid "Shared"
 msgstr "共享"
 
-#: src/features/chat/shared/shared-thread-list.tsx:100
-#: src/features/chat/shared/shared-thread-list.tsx:108
-#: src/features/chat/shared/shared-thread-list.tsx:226
-#: src/features/chat/shared/shared-thread-list.tsx:285
+#: src/features/chat/shared/shared-thread-list.tsx:104
+#: src/features/chat/shared/shared-thread-list.tsx:112
+#: src/features/chat/shared/shared-thread-list.tsx:250
+#: src/features/chat/shared/shared-thread-list.tsx:308
 msgid "Shared chat"
 msgstr "共享聊天"
 
-#: src/features/chat/shared/shared-thread-list.tsx:342
+#: src/features/chat/shared/shared-thread-list.tsx:357
 msgid "Shared chats"
 msgstr "共享的聊天"
 
@@ -32638,11 +32638,11 @@ msgstr "已与 {nameList} 共享"
 msgid "Shared with me"
 msgstr "与我共享"
 
-#: src/features/chat/shared/shared-thread-list.tsx:110
+#: src/features/chat/shared/shared-thread-list.tsx:114
 msgid "Shared with you"
 msgstr "与你共享"
 
-#: src/features/chat/shared/shared-thread-list.tsx:110
+#: src/features/chat/shared/shared-thread-list.tsx:114
 #: src/features/chat/sharing/organization-share.tsx:110
 #: src/features/knowledge/components/collection-picker.tsx:91
 msgid "Shared with your organization"
@@ -35261,7 +35261,7 @@ msgid "Table"
 msgstr "表格"
 
 #: src/features/chat/tags/thread-tags-menu.tsx:98
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:145
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:147
 #: src/features/chat/thread-list/thread-node.tsx:630
 #: src/features/chat/thread-list/thread-node.tsx:636
 #: src/features/prompts/components/prompt-form-dialog.tsx:270
@@ -37395,7 +37395,7 @@ msgstr "此聊天已锁定。解锁后可查看详情。"
 msgid "This chat is locked. Unlock it to send."
 msgstr "此聊天已锁定。请解锁后再发送。"
 
-#: src/features/chat/shared/shared-thread-list.tsx:322
+#: src/features/chat/shared/shared-thread-list.tsx:340
 msgid "This chat is no longer shared with you."
 msgstr "此聊天已不再与你共享。"
 
@@ -38229,7 +38229,7 @@ msgstr "对话将在 {0} 后自动删除"
 #: src/features/admin/components/admin-shard-footprint-row.tsx:143
 #: src/features/admin/components/admin-shard-footprint-row.tsx:166
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx:35
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:111
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:113
 msgid "Threads"
 msgstr "对话"
 
@@ -38943,7 +38943,7 @@ msgstr "尝试调整搜索词。"
 #: src/features/chat/browser-live-view/browser-live-view.tsx:1108
 #: src/features/chat/browser-live-view/browser-live-view.tsx:1275
 #: src/features/chat/guest-links/guest-page.tsx:269
-#: src/features/chat/shared/shared-thread-list.tsx:259
+#: src/features/chat/shared/shared-thread-list.tsx:282
 #: src/features/connection/components/offline-screen.tsx:64
 #: src/features/develop/components/files-tab.tsx:403
 #: src/features/develop/components/thread-pull-requests.tsx:357

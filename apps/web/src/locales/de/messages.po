@@ -1481,7 +1481,7 @@ msgstr "{name}, {pages, plural, one {# Seite} other {# Seiten}}"
 msgid "{name}, preview unavailable"
 msgstr "{name}, Vorschau nicht verfügbar"
 
-#: src/features/chat/shared/shared-thread-list.tsx:317
+#: src/features/chat/shared/shared-thread-list.tsx:339
 msgid "{name}: no longer shared with you."
 msgstr "{name}: nicht mehr mit dir geteilt."
 
@@ -2882,8 +2882,8 @@ msgid "Add picked frame as image node"
 msgstr "Gewähltes Bild als Bildknoten hinzufügen"
 
 #: src/features/chat/signed-out/signed-out-chat.tsx:147
-#: src/features/chat/thread-list/thread-list-dock.tsx:158
-#: src/features/chat/thread-list/thread-list-dock.tsx:168
+#: src/features/chat/thread-list/thread-list-dock.tsx:159
+#: src/features/chat/thread-list/thread-list-dock.tsx:169
 #: src/features/projects/components/add-project-dialog.tsx:695
 msgid "Add project"
 msgstr "Projekt hinzufügen"
@@ -3632,7 +3632,7 @@ msgstr "Vertikal ausrichten (V)"
 #: ../../packages/chat-ui/src/model-picker/model-picker.tsx:793
 #: src/components/model-picker/model-picker.tsx:1235
 #: src/components/model-picker/model-picker.tsx:1313
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:128
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:130
 #: src/features/marketing/components/tutorials-page.tsx:130
 #: src/features/settings/components/chat/models-settings.tsx:419
 #: src/features/settings/components/chat/models-settings.tsx:440
@@ -6236,7 +6236,7 @@ msgstr "Kameratyp"
 msgid "Can comment"
 msgstr "Kann kommentieren"
 
-#: src/features/chat/shared/shared-thread-list.tsx:137
+#: src/features/chat/shared/shared-thread-list.tsx:154
 #: src/features/pages/components/page-share-dialog.tsx:48
 msgid "Can edit"
 msgstr "Kann bearbeiten"
@@ -6261,7 +6261,7 @@ msgstr "Kann Teameinstellungen und Mitglieder verwalten"
 msgid "Can use team resources"
 msgstr "Kann Teamressourcen nutzen"
 
-#: src/features/chat/shared/shared-thread-list.tsx:137
+#: src/features/chat/shared/shared-thread-list.tsx:154
 #: src/features/pages/components/page-share-dialog.tsx:48
 msgid "Can view"
 msgstr "Kann ansehen"
@@ -6562,7 +6562,7 @@ msgstr "Aufholen"
 msgid "Catch up {pullRequest} with {base}"
 msgstr "{pullRequest} auf {base} aufholen"
 
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:120
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:122
 #: src/features/skills/components/skill-builder-diff.tsx:27
 #: src/features/skills/components/skill-form-dialog.tsx:317
 #: src/features/skills/components/skill-marketplace.tsx:160
@@ -7356,7 +7356,7 @@ msgstr "Auswahl aufheben"
 msgid "Clear Selection"
 msgstr "Auswahl aufheben"
 
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:175
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:177
 msgid "Clear tag filter"
 msgstr "Tag-Filter zurücksetzen"
 
@@ -9539,7 +9539,7 @@ msgstr "Die Erinnerungen konnten nicht geladen werden."
 msgid "Could not load the project breakdown."
 msgstr "Die Aufschlüsselung nach Projekt konnte nicht geladen werden."
 
-#: src/features/chat/shared/shared-thread-list.tsx:251
+#: src/features/chat/shared/shared-thread-list.tsx:274
 msgid "Could not load the shared chats."
 msgstr "Die geteilten Chats konnten nicht geladen werden."
 
@@ -9626,7 +9626,7 @@ msgstr "Für diesen {requestNoun} konnte kein Thread geöffnet werden. Versuche 
 msgid "Could not open as a page"
 msgstr "Konnte nicht als Seite geöffnet werden"
 
-#: src/features/chat/shared/shared-thread-list.tsx:325
+#: src/features/chat/shared/shared-thread-list.tsx:343
 msgid "Could not open the chat. Try again."
 msgstr "Der Chat konnte nicht geöffnet werden. Versuche es erneut."
 
@@ -19659,7 +19659,7 @@ msgstr "Schlüsseldatei (optional, absoluter Pfad)"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx:333
 #: src/components/command-palette.tsx:671
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:203
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:205
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx:141
 #: src/features/layout/components/sidebar-shortcut.tsx:320
 #: src/features/workflow/components/canvas/workflow-controls.tsx:374
@@ -20900,7 +20900,7 @@ msgstr "Durchläufe werden geladen…"
 msgid "Loading servers…"
 msgstr "Server werden geladen…"
 
-#: src/features/chat/shared/shared-thread-list.tsx:239
+#: src/features/chat/shared/shared-thread-list.tsx:262
 msgid "Loading shared chats"
 msgstr "Geteilte Chats werden geladen"
 
@@ -21528,7 +21528,7 @@ msgid "Manage tags"
 msgstr "Tags verwalten"
 
 #: src/features/chat/tags/thread-tags-menu.tsx:66
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:184
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:186
 msgid "Manage tags…"
 msgstr "Tags verwalten…"
 
@@ -22135,7 +22135,7 @@ msgstr "Nachricht..."
 
 #: src/components/command-palette.tsx:818
 #: src/features/chat/sharing/shared-thread-page.tsx:151
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:112
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:114
 msgid "Messages"
 msgstr "Nachrichten"
 
@@ -23584,7 +23584,7 @@ msgstr "Neues Ziel"
 #: src/features/chat/group/create-group-chat-button.tsx:130
 #: src/features/chat/group/create-group-chat-button.tsx:135
 #: src/features/chat/group/create-group-chat-button.tsx:145
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:193
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:195
 msgid "New group chat"
 msgstr "Neuer Gruppenchat"
 
@@ -23675,8 +23675,8 @@ msgid "New thread"
 msgstr "Neuer Thread"
 
 #: src/features/chat/signed-out/signed-out-chat.tsx:150
-#: src/features/chat/thread-list/thread-list-dock.tsx:174
-#: src/features/chat/thread-list/thread-list-dock.tsx:185
+#: src/features/chat/thread-list/thread-list-dock.tsx:176
+#: src/features/chat/thread-list/thread-list-dock.tsx:187
 msgid "New Thread"
 msgstr "Neuer Thread"
 
@@ -24169,7 +24169,7 @@ msgstr "Noch keine gelernten Vorgehen."
 msgid "No lens selected"
 msgstr "Kein Objektiv ausgewählt"
 
-#: src/features/chat/shared/shared-thread-list.tsx:101
+#: src/features/chat/shared/shared-thread-list.tsx:105
 msgid "No longer shared"
 msgstr "Nicht mehr geteilt"
 
@@ -24446,7 +24446,7 @@ msgstr "Kein Server, Connector oder Computer passt zu {unknownServer}."
 msgid "No sessions found"
 msgstr "Keine Sitzungen gefunden"
 
-#: src/features/chat/shared/shared-thread-list.tsx:341
+#: src/features/chat/shared/shared-thread-list.tsx:356
 msgid "No shared chats match your search."
 msgstr "Keine geteilten Chats passen zu deiner Suche."
 
@@ -24504,7 +24504,7 @@ msgstr "Keine markierten Modelle"
 #~ msgstr "Keine Zusammenfassung verfügbar. Klicke auf \"Generieren\", um eine zu erstellen."
 
 #: src/features/chat/tags/thread-tags-menu.tsx:42
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:151
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:153
 msgid "No tags yet"
 msgstr "Noch keine Tags"
 
@@ -24753,8 +24753,8 @@ msgstr "Nicht vom Leitfaden abgedeckt"
 msgid "Not delivered to the lead"
 msgstr "Nicht an die Leitung zugestellt"
 
-#: src/features/chat/shared/shared-thread-list.tsx:269
-#: src/features/chat/shared/shared-thread-list.tsx:340
+#: src/features/chat/shared/shared-thread-list.tsx:292
+#: src/features/chat/shared/shared-thread-list.tsx:355
 msgid "Not every shared chat is listed."
 msgstr "Nicht alle geteilten Chats werden angezeigt."
 
@@ -24850,7 +24850,7 @@ msgstr "Hinweis: Module werden pro Unterhaltung angewendet, nicht pro Nachricht.
 msgid "Nothing found"
 msgstr "Nichts gefunden"
 
-#: src/features/chat/shared/shared-thread-list.tsx:269
+#: src/features/chat/shared/shared-thread-list.tsx:292
 msgid "Nothing has been shared with you yet."
 msgstr "Bisher wurde nichts mit dir geteilt."
 
@@ -31454,7 +31454,7 @@ msgstr "Suche"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx:241
 #: src/features/chat/signed-out/signed-out-chat.tsx:141
-#: src/features/chat/thread-list/thread-list-dock.tsx:132
+#: src/features/chat/thread-list/thread-list-dock.tsx:133
 #: src/features/chat/thread/thread-welcome-suggestions.tsx:149
 msgid "Search"
 msgstr "Suchen"
@@ -31515,8 +31515,8 @@ msgid "Search files and chats..."
 msgstr "Dateien und Chats suchen …"
 
 #: src/features/chat/signed-out/signed-out-chat.tsx:144
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:85
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:97
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:86
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:99
 msgid "Search filters"
 msgstr "Suchfilter"
 
@@ -31532,7 +31532,7 @@ msgstr "Nach den neuesten Nachrichten zur Weltraumforschung suchen"
 msgid "Search GitHub repositories and code"
 msgstr "GitHub-Repositorys und Code suchen"
 
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:102
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:104
 msgid "Search in"
 msgstr "Suchen in"
 
@@ -31552,11 +31552,11 @@ msgstr "Nachrichteninhalt durchsuchen"
 msgid "Search message content..."
 msgstr "Nachrichteninhalt durchsuchen..."
 
-#: src/features/chat/thread-list/thread-list-dock.tsx:72
+#: src/features/chat/thread-list/thread-list-dock.tsx:73
 msgid "Search messages"
 msgstr "Nachrichten durchsuchen"
 
-#: src/features/chat/thread-list/thread-list-dock.tsx:84
+#: src/features/chat/thread-list/thread-list-dock.tsx:85
 msgid "Search messages ({focusSearchShortcut})"
 msgstr "Nachrichten durchsuchen ({focusSearchShortcut})"
 
@@ -31655,11 +31655,11 @@ msgstr "Einstellungen durchsuchen"
 msgid "Search settings..."
 msgstr "Einstellungen durchsuchen..."
 
-#: src/features/chat/thread-list/thread-list-dock.tsx:75
+#: src/features/chat/thread-list/thread-list-dock.tsx:76
 msgid "Search shared chats"
 msgstr "Geteilte Chats durchsuchen"
 
-#: src/features/chat/thread-list/thread-list-dock.tsx:82
+#: src/features/chat/thread-list/thread-list-dock.tsx:83
 msgid "Search shared chats ({focusSearchShortcut})"
 msgstr "Geteilte Chats durchsuchen ({focusSearchShortcut})"
 
@@ -31709,12 +31709,12 @@ msgid "Search thread titles..."
 msgstr "Thread-Titel durchsuchen..."
 
 #: src/features/chat/signed-out/signed-out-chat.tsx:134
-#: src/features/chat/thread-list/thread-list-dock.tsx:72
+#: src/features/chat/thread-list/thread-list-dock.tsx:73
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx:83
 msgid "Search threads"
 msgstr "Threads suchen"
 
-#: src/features/chat/thread-list/thread-list-dock.tsx:84
+#: src/features/chat/thread-list/thread-list-dock.tsx:85
 msgid "Search threads ({focusSearchShortcut})"
 msgstr "Threads durchsuchen ({focusSearchShortcut})"
 
@@ -31986,7 +31986,7 @@ msgstr "Modell auswählen (optional)"
 msgid "Select model..."
 msgstr "Modell auswählen..."
 
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:198
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:200
 msgid "Select multiple threads"
 msgstr "Mehrere Threads auswählen"
 
@@ -32590,14 +32590,14 @@ msgstr "geteilt"
 msgid "Shared"
 msgstr "Geteilt"
 
-#: src/features/chat/shared/shared-thread-list.tsx:100
-#: src/features/chat/shared/shared-thread-list.tsx:108
-#: src/features/chat/shared/shared-thread-list.tsx:226
-#: src/features/chat/shared/shared-thread-list.tsx:285
+#: src/features/chat/shared/shared-thread-list.tsx:104
+#: src/features/chat/shared/shared-thread-list.tsx:112
+#: src/features/chat/shared/shared-thread-list.tsx:250
+#: src/features/chat/shared/shared-thread-list.tsx:308
 msgid "Shared chat"
 msgstr "Geteilter Chat"
 
-#: src/features/chat/shared/shared-thread-list.tsx:342
+#: src/features/chat/shared/shared-thread-list.tsx:357
 msgid "Shared chats"
 msgstr "Geteilte Chats"
 
@@ -32638,11 +32638,11 @@ msgstr "Geteilt mit {nameList}"
 msgid "Shared with me"
 msgstr "Mit mir geteilt"
 
-#: src/features/chat/shared/shared-thread-list.tsx:110
+#: src/features/chat/shared/shared-thread-list.tsx:114
 msgid "Shared with you"
 msgstr "Mit dir geteilt"
 
-#: src/features/chat/shared/shared-thread-list.tsx:110
+#: src/features/chat/shared/shared-thread-list.tsx:114
 #: src/features/chat/sharing/organization-share.tsx:110
 #: src/features/knowledge/components/collection-picker.tsx:91
 msgid "Shared with your organization"
@@ -35261,7 +35261,7 @@ msgid "Table"
 msgstr "Tabelle"
 
 #: src/features/chat/tags/thread-tags-menu.tsx:98
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:145
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:147
 #: src/features/chat/thread-list/thread-node.tsx:630
 #: src/features/chat/thread-list/thread-node.tsx:636
 #: src/features/prompts/components/prompt-form-dialog.tsx:270
@@ -37395,7 +37395,7 @@ msgstr "Dieser Chat ist gesperrt. Entsperre ihn, um seine Details zu sehen."
 msgid "This chat is locked. Unlock it to send."
 msgstr "Dieser Chat ist gesperrt. Entsperre ihn, um zu senden."
 
-#: src/features/chat/shared/shared-thread-list.tsx:322
+#: src/features/chat/shared/shared-thread-list.tsx:340
 msgid "This chat is no longer shared with you."
 msgstr "Dieser Chat ist nicht mehr mit dir geteilt."
 
@@ -38229,7 +38229,7 @@ msgstr "Thread wird automatisch in {0} gelöscht"
 #: src/features/admin/components/admin-shard-footprint-row.tsx:143
 #: src/features/admin/components/admin-shard-footprint-row.tsx:166
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx:35
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:111
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:113
 msgid "Threads"
 msgstr "Threads"
 
@@ -38943,7 +38943,7 @@ msgstr "Versuche, deine Suchbegriffe anzupassen."
 #: src/features/chat/browser-live-view/browser-live-view.tsx:1108
 #: src/features/chat/browser-live-view/browser-live-view.tsx:1275
 #: src/features/chat/guest-links/guest-page.tsx:269
-#: src/features/chat/shared/shared-thread-list.tsx:259
+#: src/features/chat/shared/shared-thread-list.tsx:282
 #: src/features/connection/components/offline-screen.tsx:64
 #: src/features/develop/components/files-tab.tsx:403
 #: src/features/develop/components/thread-pull-requests.tsx:357
