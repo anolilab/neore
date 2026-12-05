@@ -124,7 +124,8 @@ export const getThreadAccess = internalQuery
 export const grantOwnerForThread = async (context: Pick<QueryContext, "db">, threadId: string, userId: string): Promise<string | null> => {
     // The caller's own chat lives on the caller's own shard, so it is read there, with no `.global()` read: an owner routing their
     // own chat (the common case) pays none, and has no grant or organization share on it to route by.
-    const own = await context.db.get("threads", threadId as Id<"threads">);
+    // A malformed id is no thread of the caller's: it routes to their own shard, as it did before routing read the thread first.
+    const own = await context.db.get("threads", threadId as Id<"threads">).catch(() => null);
 
     if (own?.userId === userId) {
         return null;

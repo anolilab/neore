@@ -7,7 +7,7 @@ import { isThreadLocked, throwThreadLocked } from "../lib/thread-lock";
 
 import { isUnlockProofValid } from "./thread-passcode";
 import { findLiveGrant } from "./live-grant";
-import { orgReaderThread } from "./org-reader-projection";
+import { orgReaderThread } from "./org-reader-thread";
 import { orgShareAdmitsReader } from "./org-share-read";
 
 /**

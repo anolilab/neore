@@ -13,7 +13,7 @@ import { getGroupChat } from "../chat/group/functions";
 import { getThreadWithData } from "../chat/composite";
 import { getStreamBody, persistentTextStreaming, streamRunThreadHandler } from "../chat/streaming";
 import { toStorageRef } from "../lib/storage-ref";
-import { getThread as getChatThread, getThreadMessages, getThreadUIMessages } from "../chat/functions";
+import { getThread as getChatThread, getThreadMessages, getThreadUIMessages, getToolOutput } from "../chat/functions";
 import { getThreadAccess, setThreadOrgShare } from "../chat/sharing";
 import { threadGateOutcome } from "../chat/lib/thread-gate";
 import schema from "../schema";
@@ -138,6 +138,7 @@ interface Ids {
 }
 
 let ids: Ids;
+let memoryToolRow = "";
 let publicSkillId = "";
 let sameOrgSkillId = "";
 let otherOrgSkillId = "";
@@ -221,6 +222,7 @@ const seed = async (): Promise<Ids> =>
                         toolName: "mcp_owner_connector__search",
                         type: "tool-call",
                     },
+                    { input: { query: "secret query" }, toolCallId: "call-memory", toolName: "searchMemory", type: "tool-call" },
                 ],
                 role: "assistant",
             },
@@ -242,6 +244,27 @@ const seed = async (): Promise<Ids> =>
         });
         await ctx.db.insert("files", { chatId: threadId, key: ATTACHED_KEY, name: "in-chat", size: 1, type: "image/png", userId: OWNER });
         await ctx.db.insert("files", { key: VAULT_KEY, name: "elsewhere", size: 1, type: "image/png", userId: OWNER });
+
+        // The stored result of a private-chat-only tool: the owner's memories, which were found while the chat was still private.
+        memoryToolRow = await ctx.db.insert("messages", {
+            message: {
+                content: [
+                    {
+                        output: { type: "json", value: { memories: [{ text: "owner secret memory" }] } },
+                        toolCallId: "call-memory",
+                        toolName: "searchMemory",
+                        type: "tool-result",
+                    },
+                ],
+                role: "tool",
+            },
+            order: 0,
+            status: "success",
+            stepOrder: 2,
+            threadId,
+            tool: true,
+            userId: OWNER,
+        });
 
         await ctx.db.insert("streamingMessages", {
             order: 1,
@@ -303,6 +326,8 @@ interface Case {
     name: string;
     /** Keys the owner (and a grantee, when `granteeKeeps`) still receive, proving the call returns what it did. */
     ownerKeeps: string[];
+    /** Text the answer must carry, so an answer that is present but emptied of what was seeded fails. */
+    text?: string;
 }
 
 const query = async (function_: unknown, userId: string, args: Record<string, unknown>) => await as(userId).query(function_ as never, args as never);
@@ -313,12 +338,14 @@ const buildCases = (): Case[] => [
         call: (u) => query(getThread, u, { threadId: ids.threadId }),
         name: "agent getThread",
         ownerKeeps: ["organizationId", "customSystemPrompt", "pinnedGoal"],
+        text: '"title":"T"',
     },
     {
         allowed: ["userId"],
         call: (u) => query(getChatThread, u, { threadId: ids.threadId }),
         name: "chat getThread",
         ownerKeeps: ["organizationId", "customSystemPrompt", "pinnedGoal"],
+        text: '"title":"T"',
     },
     {
         // `usage` is the chat's token total, zero for an organization reader (below); `userId` the thread's owner.
@@ -326,6 +353,7 @@ const buildCases = (): Case[] => [
         call: (u) => query(getThreadWithData, u, { threadId: ids.threadId }),
         name: "getThreadWithData",
         ownerKeeps: ["organizationId", "userId"],
+        text: "hello",
     },
     { call: (u) => query(getThreadAccess, u, { threadId: ids.threadId }), name: "getThreadAccess", ownerKeeps: ["publicAccessToken"] },
     {
@@ -333,18 +361,21 @@ const buildCases = (): Case[] => [
         granteeKeeps: true,
         name: "getThreadMessages",
         ownerKeeps: ["providerOptions", "retrievedMemories", "usage", "userId", "mcpServerName"],
+        text: "hello",
     },
     {
         call: (u) => query(listMessagesByThreadId, u, { order: "asc", threadId: ids.threadId }),
         granteeKeeps: true,
         name: "listMessagesByThreadId",
         ownerKeeps: ["providerOptions", "retrievedMemories", "usage", "userId", "mcpServerName"],
+        text: "hello",
     },
     {
         call: (u) => query(getThreadUIMessages, u, { paginationOpts: { cursor: null, numItems: 10 }, threadId: ids.threadId }),
         granteeKeeps: true,
         name: "getThreadUIMessages",
         ownerKeeps: ["userId", "mcpServerName"],
+        text: "hello",
     },
     {
         allowed: [],
@@ -364,6 +395,7 @@ const buildCases = (): Case[] => [
         granteeKeeps: true,
         name: "getStreamBody",
         ownerKeeps: ["serverName"],
+        text: "partial",
     },
     { call: (u) => query(listStreams, u, { threadId: ids.threadId }), granteeKeeps: true, name: "streams.list", ownerKeeps: ["providerOptions", "userId"] },
     {
@@ -433,10 +465,16 @@ describe("what an organization reader is sent", () => {
             const leaked = PRIVATE_KEYS.filter((key) => keys.has(key) && !allowed.has(key));
 
             expect(leaked).toEqual([]);
-            // The call returned content: an empty list or page is a refusal, which would pass the check above for the wrong reason.
-            const rows = Array.isArray(answer) ? answer : ((answer as { page?: unknown[] }).page ?? [answer]);
+            // The call returned content: an empty list or page (also inside an object, as the chat's `messages.page`) is a refusal, which
+            // would pass the check above for the wrong reason, and so is an object whose seeded text is gone.
+            const holder = answer as { messages?: { page?: unknown[] }; page?: unknown[] };
+            const rows = Array.isArray(answer) ? answer : (holder.page ?? holder.messages?.page ?? [answer]);
 
             expect(rows.length).toBeGreaterThan(0);
+
+            if (entry.text !== undefined) {
+                expect(JSON.stringify(answer)).toContain(entry.text);
+            }
         },
     );
 
@@ -568,6 +606,45 @@ describe("what an organization reader is sent", () => {
         expect(JSON.stringify(page)).toContain(anonymousSkillId(privateSkillId));
         expect(JSON.stringify(page)).not.toContain(privateSkillId);
         expect(orgReaderStreamBody({ speaker: { name: "n", skillId: privateSkillId } }).speaker?.skillId).toBe(anonymousSkillId(privateSkillId));
+    });
+});
+
+describe("a private-chat-only tool's stored result", () => {
+    const reads: [string, (userId: string) => Promise<unknown>][] = [
+        ["listMessagesByThreadId", (u) => query(listMessagesByThreadId, u, { order: "asc", threadId: ids.threadId })],
+        ["getThreadMessages", (u) => query(getThreadMessages, u, { model: "m", paginationOpts: { cursor: null, numItems: 10 }, threadId: ids.threadId })],
+        [
+            "getThreadUIMessages",
+            (u) => query(getThreadUIMessages, u, { fullToolOutputs: true, paginationOpts: { cursor: null, numItems: 10 }, threadId: ids.threadId }),
+        ],
+        ["getThreadWithData", (u) => query(getThreadWithData, u, { threadId: ids.threadId })],
+        ["getToolOutput", (u) => query(getToolOutput, u, { messageId: memoryToolRow, threadId: ids.threadId, toolCallId: "call-memory" })],
+    ];
+
+    it.each(reads.map(([name], index) => [name, index] as const))(
+        "%s redacts it, and the call itself stays, for an organization reader",
+        async (_name, index) => {
+            const text = JSON.stringify(await reads[index]![1](MEMBER));
+
+            expect(text).not.toContain("owner secret memory");
+            expect(text).not.toContain("secret query");
+
+            if (reads[index]![0] !== "getToolOutput") {
+                expect(text).toContain("searchMemory");
+            }
+        },
+    );
+
+    it.each(reads.map(([name], index) => [name, index] as const))("%s is unchanged for the owner", async (_name, index) => {
+        const text = JSON.stringify(await reads[index]![1](OWNER));
+
+        expect(text).toContain("owner secret memory");
+    });
+
+    it("answers the refusal the tool itself stores, in the tool output", async () => {
+        const answer: any = await query(getToolOutput, MEMBER, { messageId: memoryToolRow, threadId: ids.threadId, toolCallId: "call-memory" });
+
+        expect(answer.output).toMatchObject({ memories: [] });
     });
 });
 

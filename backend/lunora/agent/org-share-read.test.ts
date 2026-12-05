@@ -287,6 +287,12 @@ describe("what an organization member may not do", () => {
 });
 
 describe("routing to an organization-shared chat", () => {
+    it("routes a malformed chat id to the caller's own shard, as it did before routing read the thread first", async () => {
+        for (const malformed of ["not-a-thread-id", "", "a/b?c=d"]) {
+            await expect(run(async (ctx) => await grantOwnerForThread(ctx, malformed, MEMBER))).resolves.toBeNull();
+        }
+    });
+
     it("costs an owner routing their own unshared chat no read of the global tables", async () => {
         const threadId = await newThread();
         const { cost, result } = await measureDb(async () => await run(async (ctx) => await grantOwnerForThread(ctx, threadId, OWNER)));

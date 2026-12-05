@@ -10,86 +10,9 @@
  */
 import { omit } from "../lib/collections";
 
+import { withholdPrivateToolPartFromReader, withholdPrivateUiToolPartFromReader } from "../chat/lib/private-tool-results";
 import { GATEWAY_COST_METADATA_KEY } from "./message-cost";
-
-/**
- * Owner configuration on the thread row. The owner's `userId` stays: the web app reads a thread without one as "send this viewer to
- * the public page". The title, mode, model, dates and branch state the chat view renders stay too.
- */
-const THREAD_OWNER_KEYS = [
-    "botId",
-    "pinnedGoal",
-    "capOrganizationId",
-    "category",
-    "createdBy",
-    "customSystemPrompt",
-    "dictationLanguage",
-    "enabledFeatures",
-    "externalThreadId",
-    "lastViewedAt",
-    "messengerConnectionId",
-    "orgShareId",
-    "orgSharedWith",
-    "organizationId",
-    "permissionMode",
-    "pinnedAt",
-    "projectId",
-    "publicAccessToken",
-    "reasoningEffort",
-    "runner",
-    "snoozeChosenAt",
-    "snoozedUntil",
-    "source",
-    "tagIds",
-    "tags",
-    "teamId",
-    "workerPolicy",
-] as const;
-
-/**
- * A skill id as an organization reader is sent it: the same stable stand-in wherever the id appears (the participant list, the
- * thread's group chat, a message's speaker, a running reply's speaker), so a reader can still tell the participants apart and match
- * a reply to its participant, without the id naming the owner's skill.
- */
-export const anonymousSkillId = (skillId: string): string => {
-    let hash = 0x81_1c_9d_c5;
-
-    for (let index = 0; index < skillId.length; index += 1) {
-        hash = Math.imul(hash ^ (skillId.codePointAt(index) ?? 0), 0x01_00_01_93);
-    }
-
-    return `participant-${(hash >>> 0).toString(16)}`;
-};
-
-interface GroupChatLike {
-    participants?: { skillId: string }[];
-    synthesizerSkillId?: string;
-}
-
-export const orgReaderThread = <T extends object>(thread: T): T => {
-    const stripped = omit(thread as Record<string, unknown>, [...THREAD_OWNER_KEYS]);
-    // The model the chat is on is its content: the active agent stays when it is a model, not when it names a paired computer.
-    const agent = (thread as { activeAgent?: { kind?: string } }).activeAgent;
-    const groupChat = stripped["groupChat"] as GroupChatLike | undefined;
-
-    if (agent?.kind === "model") {
-        stripped["activeAgent"] = agent;
-    }
-
-    if (groupChat) {
-        stripped["groupChat"] = {
-            ...groupChat,
-            ...(groupChat.participants && {
-                participants: groupChat.participants.map((participant) => {
-                    return { ...participant, skillId: anonymousSkillId(participant.skillId) };
-                }),
-            }),
-            ...(groupChat.synthesizerSkillId !== undefined && { synthesizerSkillId: anonymousSkillId(groupChat.synthesizerSkillId) }),
-        };
-    }
-
-    return stripped as T;
-};
+import { anonymousSkillId } from "./org-reader-thread";
 
 /** Metadata without the gateway's cost entry; the rest as it was. */
 const withoutGatewayCost = (metadata: unknown): unknown => {
@@ -126,9 +49,13 @@ const withoutOwnerEntries = (metadata: unknown): unknown => {
 /** Message content with the provider options of every part left off: they are the owner's provider settings and connector labels. */
 const contentWithoutProviderOptions = (content: unknown): unknown =>
     Array.isArray(content)
-        ? content.map((part: unknown) =>
-              part !== null && typeof part === "object" && "providerOptions" in part ? omit(part as Record<string, unknown>, ["providerOptions"]) : part,
-          )
+        ? content.map((part: unknown) => {
+              const shown =
+                  part !== null && typeof part === "object" && "providerOptions" in part ? omit(part as Record<string, unknown>, ["providerOptions"]) : part;
+
+              // A private-chat-only tool's call and result (memory, past chats) are the owner's, not the chat's: redacted as a save would.
+              return withholdPrivateToolPartFromReader(shown);
+          })
         : content;
 
 /** A stored message row: no author id, provider configuration, token usage or injected memories, and no gateway cost entry. */
@@ -170,7 +97,8 @@ export const orgReaderUiMessage = <T extends object>(message: T): T => {
 
     return {
         ...stripped,
-        parts: parts.map((part: Record<string, unknown>) => {
+        parts: parts.map((original: Record<string, unknown>) => {
+            const part = withholdPrivateUiToolPartFromReader(original);
             const shown = part.providerMetadata === undefined ? part : { ...part, providerMetadata: withoutGatewayCost(part.providerMetadata) };
 
             // `callProviderMetadata` is built from the call's provider options and the row's metadata: the `neore` entry is the owner's
@@ -213,3 +141,5 @@ export const orgReaderDocument = <T extends object>(row: T): T => omit(row as Re
 /** An attachment row: where it sits in the owner's vault and who owns it stays with the owner. */
 export const orgReaderAttachment = <T extends object>(row: T): T =>
     omit(row as Record<string, unknown>, ["folderId", "organizationId", "projectId", "tags", "userId"]) as T;
+
+export { anonymousSkillId, orgReaderThread } from "./org-reader-thread";

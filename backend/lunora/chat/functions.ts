@@ -11,6 +11,7 @@ import { runAfterWithRetry } from "../lib/shard-scheduler";
 import { isSearchIndexBuilding } from "../lib/search-index";
 import { signDocsForDisplay } from "../agent/display-media";
 import { orgReaderMessageRow, orgReaderUiMessage } from "../agent/org-reader-projection";
+import { withholdPrivateToolPartFromReader } from "./lib/private-tool-results";
 import {
     DEFAULT_FOLLOWUP_SUGGESTIONS_MODEL,
     DEFAULT_PROMPT_IMPROVEMENT_MODEL,
@@ -1173,9 +1174,11 @@ export const getToolOutput = liteAuthQuery
         // An organization reader is signed only the chat's own files, not whatever else of its owner's the output names.
         const [signed] = await signDocsForDisplay(context, [row as unknown as MessageDoc], access.via === "organization" ? { chatOnly: threadId } : {});
         const content = (signed?.message as { content?: unknown } | undefined)?.content;
-        const result = (content as { output?: unknown; toolCallId?: unknown; type?: unknown }[] | undefined)?.find(
+        const found = (content as { output?: unknown; toolCallId?: unknown; type?: unknown }[] | undefined)?.find(
             (part) => part?.type === "tool-result" && part.toolCallId === toolCallId,
         );
+        // A private-chat-only tool's result (memory, past chats) is the owner's: an organization reader is sent the tool's refusal in its place.
+        const result = access.via === "organization" ? withholdPrivateToolPartFromReader(found) : found;
 
         if (!result) {
             return {};

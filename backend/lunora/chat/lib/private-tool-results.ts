@@ -156,6 +156,39 @@ const withheldPart = (saved: SavedPart, rule: Rule, why: Refusal): SavedPart => 
     return { ...saved, input, output: { type: "json", value: rule.refusal(saved.output?.type === "json" ? saved.output.value : undefined, why) } };
 };
 
+/**
+ * A stored call or result of a private-chat-only tool as an ORGANIZATION reader of a shared chat may be sent it: the same cut a save
+ * makes once the chat is shared (`withheldPart`, reason `shared`), so the input holds no memory text and the output is the tool's own
+ * refusal. The call stays, so the chat still renders. Any other part comes back as it was.
+ */
+export const withholdPrivateToolPartFromReader = <P>(part: P): P => {
+    const rule = ruleOf(part);
+
+    return rule ? (withheldPart(part as SavedPart, rule, "shared") as P) : part;
+};
+
+/** The same for a UI message's tool part (`tool-<name>`, or `dynamic-tool` naming it), whose input and output sit on the part. */
+export const withholdPrivateUiToolPartFromReader = <P>(part: P): P => {
+    const ui = (part ?? {}) as { input?: unknown; output?: unknown; toolName?: string; type?: string };
+    let name: string | undefined;
+
+    if (ui.type === "dynamic-tool") {
+        name = ui.toolName;
+    } else if (ui.type?.startsWith("tool-")) {
+        name = ui.type.slice("tool-".length);
+    }
+
+    const tool = BUILTIN_TOOLS_PRIVATE_CHAT_ONLY.find((candidate) => candidate === name);
+
+    if (tool === undefined) {
+        return part;
+    }
+
+    const rule = RULES[tool];
+
+    return { ...ui, input: rule.input(ui.input), ...(ui.output !== undefined && { output: rule.refusal(ui.output, "shared") }) } as P;
+};
+
 const contentOf = (entry: { message: { content?: unknown } }): unknown[] => (Array.isArray(entry.message.content) ? entry.message.content : []);
 
 /** Why `chat`'s check refuses the chat now, or `undefined` while it still holds. */
