@@ -1,17 +1,41 @@
+// @vitest-environment jsdom
+
+import { hasThreadShardLookupFailed, isThreadShardKnown, noteThreadShard, noteThreadShardLookupFailed } from "@neore/client-runtime";
+import { renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 
+import { clearComposerDrafts, clearDraftsForSessionSwitch } from "./composer-drafts";
 import { activeThreadIds } from "./split-layout";
 import {
+    evictedBusyThreads,
     forgetDeletedChats,
     hydrateSplitLayout,
     openThreadBesideFocusedPane,
     openThreadInSplitView,
     readSavedLayoutOrEmpty,
+    showThreadInSplitView,
     survivingPaneAfterDelete,
+    tabRoute,
     useSplitLayoutStore,
 } from "./split-layout-store";
+import { useRegisterTabRoute } from "./tab-strip-focus";
+
+const toastInfo = vi.hoisted(() => vi.fn());
+const toastDismiss = vi.hoisted(() => vi.fn());
+
+vi.mock("@lingui/core/macro", () => {
+    return { msg: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values) };
+});
+
+vi.mock("@lingui/core", () => {
+    return { i18n: { _: (message: string) => message } };
+});
+
+vi.mock("sonner", () => {
+    return { toast: { dismiss: toastDismiss, info: toastInfo } };
+});
 
 const layoutOf = (panes: string[]) => {
     return {
@@ -172,6 +196,239 @@ describe("a click a later one has overtaken", () => {
 
         expect(result).toBe("superseded");
         expect(activeThreadIds(useSplitLayoutStore.getState().layout)).toEqual(["a"]);
+    });
+});
+
+describe("setTabInfo", () => {
+    it("keeps the stored object when what each tab shows has not changed, so nothing re-renders for it", () => {
+        useSplitLayoutStore.setState({ tabInfo: {} });
+        useSplitLayoutStore.getState().setTabInfo({ a: { isListed: true, title: "A" } });
+
+        const first = useSplitLayoutStore.getState().tabInfo;
+
+        useSplitLayoutStore.getState().setTabInfo({ a: { isListed: true, title: "A" } });
+        expect(useSplitLayoutStore.getState().tabInfo).toBe(first);
+
+        useSplitLayoutStore.getState().setTabInfo({ a: { isListed: true, title: "Renamed" } });
+        expect(useSplitLayoutStore.getState().tabInfo).not.toBe(first);
+    });
+});
+
+describe("an account switch", () => {
+    it("keeps the tab titles when the switch has only started, since it may fail, but retires the eviction toast", () => {
+        useSplitLayoutStore.setState({ tabThreads: { a: { title: "Still mine" } }, titles: { a: "Still mine" } });
+        const dismissed = toastDismiss.mock.calls.length;
+
+        clearDraftsForSessionSwitch("before", "user-1");
+
+        expect(useSplitLayoutStore.getState().tabThreads).toEqual({ a: { title: "Still mine" } });
+        expect(useSplitLayoutStore.getState().titles).toEqual({ a: "Still mine" });
+        expect(toastDismiss.mock.calls.length).toBeGreaterThanOrEqual(dismissed);
+    });
+
+    it("forgets the failed shard lookups and provisional resolutions of the departing account", () => {
+        noteThreadShardLookupFailed("t-failed");
+        noteThreadShard("t-own", null);
+
+        clearDraftsForSessionSwitch("after", "user-1");
+
+        expect(hasThreadShardLookupFailed("t-failed")).toBe(false);
+        expect(isThreadShardKnown("t-own")).toBe(false);
+    });
+
+    it("forgets the titles and statuses read for the departing account's chats", () => {
+        useSplitLayoutStore.setState({
+            busyThreads: { a: "A" },
+            isBusyKnown: true,
+            tabThreads: { a: { title: "Private plans" } },
+            titles: { a: "Private plans" },
+        });
+
+        clearDraftsForSessionSwitch("after", "user-1");
+
+        const state = useSplitLayoutStore.getState();
+
+        expect(state.tabThreads).toEqual({});
+        expect(state.titles).toEqual({});
+        expect(state.busyThreads).toEqual({});
+        expect(state.isBusyKnown).toBe(false);
+    });
+});
+
+describe("a session that ended", () => {
+    it("takes the tab titles read for its chats with it, as an account switch does", () => {
+        useSplitLayoutStore.setState({ tabThreads: { a: { title: "Private plans" } }, titles: { a: "Private plans" } });
+
+        clearComposerDrafts("user-1");
+
+        expect(useSplitLayoutStore.getState().tabThreads).toEqual({});
+        expect(useSplitLayoutStore.getState().titles).toEqual({});
+    });
+});
+
+describe("a busy tab dropped at the cap", () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+        toastInfo.mockClear();
+    });
+
+    const fill = (): void => {
+        const tabs = Array.from({ length: 12 }, (_, i) => `t${i}`);
+
+        useSplitLayoutStore.setState({ layout: { focus: 0, panes: [{ active: 11, tabs }], sizes: {} } });
+    };
+
+    it("says which chat left and keeps its parked state when every inactive tab is busy", () => {
+        fill();
+        useSplitLayoutStore.setState({ isBusyKnown: true, busyThreads: Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`t${i}`, `Chat ${i}`])) });
+
+        useSplitLayoutStore.getState().dispatch({ threadId: "new", type: "show" });
+
+        expect(toastInfo).toHaveBeenCalledTimes(1);
+        expect(String(toastInfo.mock.calls[0]?.[0])).toContain("Chat 0");
+        expect(evictedBusyThreads.has("t0")).toBe(true);
+    });
+
+    it("marks the chat as kept before the layout is published, so the subscribers that prune parked state see it", () => {
+        fill();
+        useSplitLayoutStore.setState({ isBusyKnown: true, busyThreads: Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`t${i}`, `Chat ${i}`])) });
+        evictedBusyThreads.clear();
+
+        let keptWhenPublished: boolean | undefined;
+        const unsubscribe = useSplitLayoutStore.subscribe(() => {
+            keptWhenPublished ??= evictedBusyThreads.has("t0");
+        });
+
+        useSplitLayoutStore.getState().dispatch({ threadId: "new", type: "show" });
+        unsubscribe();
+
+        expect(keptWhenPublished).toBe(true);
+    });
+
+    it("offers the closed tab back in the toast, which reopens the chat directly", () => {
+        fill();
+        useSplitLayoutStore.setState({ busyThreads: Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`t${i}`, `Chat ${i}`])), isBusyKnown: true });
+        const navigate = vi.fn();
+
+        tabRoute.navigate = navigate;
+        useSplitLayoutStore.getState().dispatch({ threadId: "new", type: "show" });
+
+        const options = toastInfo.mock.calls[0]?.[1] as { action: { label: string; onClick: () => void } };
+
+        expect(String(toastInfo.mock.calls[0]?.[0])).not.toContain("sidebar");
+        expect(options.action.label).toBe("Reopen");
+        expect(useSplitLayoutStore.getState().layout.panes[0]?.tabs).not.toContain("t0");
+
+        options.action.onClick();
+
+        expect(useSplitLayoutStore.getState().layout.panes[0]?.tabs).toContain("t0");
+        expect(navigate).toHaveBeenCalledWith("t0");
+        tabRoute.navigate = undefined;
+    });
+
+    it("names the closed tab from what the tab showed, the locked placeholder included, before it falls back to Chat", () => {
+        fill();
+        useSplitLayoutStore.setState({ busyThreads: {}, isBusyKnown: false, tabInfo: { t0: { title: "Locked chat" } }, titles: {} });
+
+        useSplitLayoutStore.getState().dispatch({ threadId: "new", type: "show" });
+
+        expect(String(toastInfo.mock.calls[0]?.[0])).toContain("Locked chat");
+    });
+
+    it("takes the toast down on an account clear, and its Reopen does nothing for the next account", () => {
+        fill();
+        useSplitLayoutStore.setState({ busyThreads: Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`t${i}`, `Chat ${i}`])), isBusyKnown: true });
+
+        useSplitLayoutStore.getState().dispatch({ threadId: "new", type: "show" });
+
+        const options = toastInfo.mock.calls[0]?.[1] as { action: { onClick: () => void }; id: string };
+
+        expect(options.id).toBe("tab-evicted-t0");
+
+        clearDraftsForSessionSwitch("after", "user-1");
+        expect(toastDismiss).toHaveBeenCalledWith("tab-evicted-t0");
+
+        useSplitLayoutStore.setState({ layout: { focus: 0, panes: [{ active: 0, tabs: ["next-account"] }], sizes: {} } });
+        options.action.onClick();
+
+        expect(useSplitLayoutStore.getState().layout.panes[0]?.tabs).toEqual(["next-account"]);
+    });
+
+    it("keeps Reopen landing on the chat after the split view that registered the route has gone", () => {
+        fill();
+        useSplitLayoutStore.setState({ busyThreads: Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`t${i}`, `Chat ${i}`])), isBusyKnown: true });
+        const navigate = vi.fn();
+        const { unmount } = renderHook(() => useRegisterTabRoute(navigate));
+
+        unmount();
+        useSplitLayoutStore.getState().dispatch({ threadId: "new", type: "show" });
+        (toastInfo.mock.calls[0]?.[1] as { action: { onClick: () => void } }).action.onClick();
+
+        expect(navigate).toHaveBeenCalledWith("t0");
+        tabRoute.navigate = undefined;
+    });
+
+    it("makes an old toast's Reopen a no-op as soon as a switch starts", () => {
+        fill();
+        useSplitLayoutStore.setState({ busyThreads: Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`t${i}`, `Chat ${i}`])), isBusyKnown: true });
+        useSplitLayoutStore.getState().dispatch({ threadId: "new", type: "show" });
+
+        const options = toastInfo.mock.calls.at(-1)?.[1] as { action: { onClick: () => void } };
+
+        clearDraftsForSessionSwitch("before", "user-1");
+        useSplitLayoutStore.setState({ layout: { focus: 0, panes: [{ active: 0, tabs: ["other"] }], sizes: {} } });
+        options.action.onClick();
+
+        expect(useSplitLayoutStore.getState().layout.panes[0]?.tabs).toEqual(["other"]);
+    });
+
+    it("treats every tab as busy until the busy state is known, so a restored layout loses none silently", () => {
+        fill();
+        useSplitLayoutStore.setState({ busyThreads: {}, isBusyKnown: false });
+        evictedBusyThreads.clear();
+
+        useSplitLayoutStore.getState().dispatch({ threadId: "new", type: "show" });
+
+        expect(toastInfo).toHaveBeenCalledTimes(1);
+        expect(evictedBusyThreads.has("t0")).toBe(true);
+    });
+
+    it("stays quiet when an idle tab made the room", () => {
+        fill();
+        useSplitLayoutStore.setState({ isBusyKnown: true, busyThreads: { t0: "Chat 0" } });
+
+        useSplitLayoutStore.getState().dispatch({ threadId: "new", type: "show" });
+
+        expect(toastInfo).not.toHaveBeenCalled();
+        expect(useSplitLayoutStore.getState().layout.panes[0]?.tabs).toContain("t0");
+    });
+});
+
+describe("showThreadInSplitView (plain navigation)", () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it("adds the chat as a tab of the focused pane and keeps the one it was on", async () => {
+        vi.spyOn(useSplitLayoutStore.persist, "hasHydrated").mockReturnValue(true);
+        useSplitLayoutStore.setState({ layout: layoutOf(["a", "b"]) });
+
+        await showThreadInSplitView("c");
+
+        expect(useSplitLayoutStore.getState().layout.panes).toEqual([
+            { active: 1, tabs: ["a", "c"] },
+            { active: 0, tabs: ["b"] },
+        ]);
+    });
+
+    it("focuses the tab of a chat that is open in another pane instead of adding a second one", async () => {
+        vi.spyOn(useSplitLayoutStore.persist, "hasHydrated").mockReturnValue(true);
+        useSplitLayoutStore.setState({ layout: layoutOf(["a", "b"]) });
+
+        await showThreadInSplitView("b");
+
+        expect(useSplitLayoutStore.getState().layout.focus).toBe(1);
+        expect(useSplitLayoutStore.getState().layout.panes).toHaveLength(2);
     });
 });
 

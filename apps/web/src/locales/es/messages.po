@@ -3654,6 +3654,10 @@ msgstr "Todos los cambios guardados"
 msgid "All chats"
 msgstr "Todos los chats"
 
+#: src/features/chat/split/pane-tab-strip.tsx:258
+msgid "All chats in this pane"
+msgstr "Todos los chats de este panel"
+
 #: src/features/develop/components/checks-tab.tsx:91
 msgid "All checks passed."
 msgstr "Todas las comprobaciones han pasado."
@@ -6687,7 +6691,12 @@ msgid "chat"
 msgstr "chat"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx:29
-#: src/features/chat/split/chat-split-view.tsx:116
+#: src/features/chat/split/chat-split-view.tsx:115
+#: src/features/chat/split/pane-tab-strip.tsx:181
+#: src/features/chat/split/pane-tab-strip.tsx:234
+#: src/features/chat/split/pane-tab-strip.tsx:269
+#: src/features/chat/split/split-layout-store.ts:165
+#: src/features/chat/split/tab-info.tsx:65
 #: src/features/chat/thread/composer-search-mode.tsx:49
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx:66
 #: src/features/layout/components/sidebar-shortcut.tsx:81
@@ -7455,7 +7464,7 @@ msgstr "Cerrar búsqueda de nodos"
 msgid "Close pane"
 msgstr "Cerrar panel"
 
-#: src/features/chat/split/chat-split-view.tsx:199
+#: src/features/chat/split/pane-tab-strip.tsx:289
 msgid "Close pane: {title}"
 msgstr "Cerrar panel: {title}"
 
@@ -7468,6 +7477,11 @@ msgstr "Cerrar mejora del prompt"
 #: src/features/chat/thread-list/search-bar.tsx:30
 msgid "Close search"
 msgstr "Cerrar búsqueda"
+
+#. placeholder {0}: info.title
+#: src/features/chat/split/pane-tab-strip.tsx:130
+msgid "Close tab {position} of {count}: {0}"
+msgstr "Cerrar pestaña {position} de {count}: {0}"
 
 #: src/features/canvas/document-artifact.tsx:47
 #: src/features/chat/pins/document-pin-body.tsx:39
@@ -7496,6 +7510,10 @@ msgstr "Cerrado: la conversación ha avanzado. Vuelve a preguntar en el chat."
 #: src/features/chat/thread/composer-runs-on.tsx:214
 msgid "Cloud"
 msgstr "Nube"
+
+#: src/features/chat/split/split-layout-store.ts:174
+msgid "Closed the tab \"{title}\" to make room."
+msgstr "Se cerró la pestaña «{title}» para hacer sitio."
 
 #: src/features/settings/components/chat/mcp/popular-servers.ts:107
 msgid "Cloud hosting for web apps, APIs, and databases"
@@ -9451,7 +9469,7 @@ msgstr "No se pudieron cargar los hilos de este {requestNoun}."
 msgid "Could not load this"
 msgstr "No se pudo cargar esto"
 
-#: src/features/chat/split/chat-split-view.tsx:207
+#: src/features/chat/split/chat-split-view.tsx:194
 #: src/features/chat/thread/thread.tsx:384
 msgid "Could not load this chat's details."
 msgstr "No se pudieron cargar los detalles de este chat."
@@ -10245,6 +10263,10 @@ msgstr "Conversión de divisas"
 #: src/features/workflow/components/version-history.tsx:71
 msgid "Current"
 msgstr "Actual"
+
+#: src/features/chat/split/pane-tab-strip.tsx:270
+msgid "Current chat"
+msgstr "Chat actual"
 
 #: src/features/marketing/data/models-data.ts:113
 msgid "current gen"
@@ -15923,7 +15945,7 @@ msgstr "Focal"
 msgid "Focal Length"
 msgstr "Distancia focal"
 
-#: src/features/chat/split/chat-split-view.tsx:194
+#: src/features/chat/split/pane-tab-strip.tsx:284
 msgid "Focus chat: {title}"
 msgstr "Enfocar chat: {title}"
 
@@ -20847,7 +20869,7 @@ msgstr "Cargando tus habilidades…"
 #: src/components/default-loading.tsx:8
 #: src/features/canvas/canvas-panel.tsx:752
 #: src/features/changelog/components/changelog-panel.tsx:109
-#: src/features/chat/split/chat-split-view.tsx:213
+#: src/features/chat/split/chat-split-view.tsx:200
 #: src/features/chat/thread/composer-text-attachment-editor.tsx:874
 #: src/features/settings/components/chat/agent-settings.tsx:87
 #: src/features/settings/components/chat/api-keys-settings.tsx:460
@@ -20942,6 +20964,7 @@ msgid "Locked"
 msgstr "Bloqueado"
 
 #: src/features/chat/header/chat-header.tsx:42
+#: src/features/chat/split/tab-info.tsx:62
 #: src/features/chat/thread-list/thread-node.tsx:297
 msgid "Locked chat"
 msgstr "Chat bloqueado"
@@ -23367,6 +23390,10 @@ msgstr "Nuevo chat"
 msgid "New Chat"
 msgstr "Nuevo chat"
 
+#: src/features/chat/split/pane-tab-strip.tsx:251
+msgid "New chat: opens the new-chat view, and the chat becomes a tab once sent"
+msgstr "Nuevo chat: abre la vista de nuevo chat y el chat pasa a ser una pestaña al enviarlo"
+
 #: src/features/settings/components/chat/chat-lifecycle-settings.tsx:60
 msgid "New chats are deleted automatically after the retention period above. You can make one permanent from its menu."
 msgstr "Los chats nuevos se eliminan automáticamente tras el período de retención indicado arriba. Puedes hacer permanente uno desde su menú."
@@ -25294,6 +25321,10 @@ msgstr "Abrir como página"
 #: src/features/settings/components/personalization/memory-item.tsx:169
 msgid "Open chat"
 msgstr "Abrir chat"
+
+#: src/features/chat/split/pane-tab-strip.tsx:228
+msgid "Open chats"
+msgstr "Chats abiertos"
 
 #: src/features/onboarding/components/onboarding-dialog.tsx:403
 msgid "Open Code"
@@ -29707,6 +29738,7 @@ msgstr "Renombrado"
 msgid "Renames, lockfiles, snapshots and generated files. Read last, and only as far as you need to."
 msgstr "Renombrados, archivos de bloqueo, snapshots y archivos generados. Léelos al final, y solo hasta donde necesites."
 
+#: src/features/chat/split/split-layout-store.ts:176
 #: src/features/develop/components/review-thread.tsx:112
 #: src/features/pages/components/page-comments-panel.tsx:225
 msgid "Reopen"
@@ -30046,7 +30078,7 @@ msgstr "Restablecer zoom (100%)"
 msgid "Resize {label} column"
 msgstr "Cambiar el tamaño de la columna {label}"
 
-#: src/features/chat/split/chat-split-view.tsx:468
+#: src/features/chat/split/chat-split-view.tsx:543
 msgid "Resize chats {index} and {next}"
 msgstr "Redimensionar chats {index} y {next}"
 
@@ -39156,7 +39188,7 @@ msgstr "Sin leer"
 msgid "Unsaved changes"
 msgstr "Cambios sin guardar"
 
-#: src/features/chat/split/chat-split-view.tsx:187
+#: src/features/chat/split/pane-tab-strip.tsx:122
 msgid "Unsent draft"
 msgstr "Borrador sin enviar"
 
@@ -40694,6 +40726,7 @@ msgstr "Esperando a que terminen las subidas…"
 msgid "Waiting for you"
 msgstr "Esperando a que respondas"
 
+#: src/features/chat/split/pane-tab-strip.tsx:113
 #: src/features/chat/thread-list/thread-node.tsx:941
 #: src/features/chat/thread-list/thread-node.tsx:955
 #: src/features/chat/thread/ask-user-prompt.tsx:184
@@ -40705,6 +40738,7 @@ msgstr "Esperando tu respuesta"
 msgid "Waiting for your answer in {0}"
 msgstr "Esperando tu respuesta en {0}"
 
+#: src/features/chat/split/pane-tab-strip.tsx:112
 #: src/features/chat/thread-list/thread-node.tsx:940
 #: src/features/chat/thread-list/thread-node.tsx:954
 #: src/features/chat/thread/tool-approval.tsx:93
