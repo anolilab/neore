@@ -80,13 +80,13 @@ export const LIVE_ARGS_META_KEY = "lunoraArgs";
 /** `{ shardKey }` from a Lunora query key's shard slot (`["lunora", fn, args, shardKey | null]`), or `{}`. */
 const shardOptionsOfKey = (queryKey: QueryKey): { shardKey?: string } => (typeof queryKey[3] === "string" ? { shardKey: queryKey[3] } : {});
 
+/** Which shard a chat lives on is the account's own: another account must run its own lookup, not reuse (or join) the one before it. */
+const SHARD_LOOKUP_REFS: ReadonlySet<string> = new Set(["chat_sharing:resolveThreadShard"]);
+
 /**
  * The `__lunoraRef`s (a key's function slot) of reads that hold one account's own text and are removed outright when the
  * account changes: `chat.prompt_outline.getThreadPromptOutline` and `skills.learned_functions.listLearnedSkills`.
  */
-/** Which shard a chat lives on is the account's own: another account must run its own lookup, not reuse (or join) the one before it. */
-const SHARD_LOOKUP_REFS: ReadonlySet<string> = new Set(["chat_sharing:resolveThreadShard"]);
-
 const ACCOUNT_TEXT_REFS: ReadonlySet<string> = new Set(["chat_prompt_outline:getThreadPromptOutline", "skills_learned_functions:listLearnedSkills"]);
 
 const isLunoraKey = (queryKey: QueryKey): queryKey is readonly ["lunora", string, unknown, string | null] =>
