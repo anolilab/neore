@@ -5,7 +5,7 @@
  */
 
 /** Hosts a clone may name: a short list, not "any https host". */
-const CLONE_HOSTS: ReadonlySet<string> = new Set(["bitbucket.org", "codeberg.org", "github.com", "gitlab.com"]);
+export const CLONE_HOSTS: ReadonlySet<string> = new Set(["bitbucket.org", "codeberg.org", "github.com", "gitlab.com"]);
 
 /** The longest address accepted, in bytes. */
 export const CLONE_URL_MAX_BYTES = 300;
