@@ -155,4 +155,61 @@ describe("useSkills", () => {
         expect(shown().actionError).toBe("Skill not found");
         expect(container.textContent).toBe("s1:false");
     });
+
+    it("keeps the switch held until its own write is done, even when a list that already agrees arrives first", async () => {
+        const write = Promise.withResolvers<undefined>();
+
+        harness.action.mockResolvedValueOnce([skill(false)]).mockResolvedValue([skill(true)]);
+        harness.mutation.mockImplementationOnce(async () => await write.promise);
+        await mount();
+        await flip(true);
+        expect(shown().pendingIds.size).toBe(1);
+
+        // A frame from elsewhere reads a list that already shows the requested position.
+        const frame = harness.subscribe.mock.calls[0]?.[2] as ((skills: unknown[]) => void) | undefined;
+
+        await act(async () => {
+            frame?.([]);
+            await drainMicrotasks();
+        });
+        expect(shown().pendingIds.size).toBe(1);
+
+        await act(async () => {
+            shown().toggle(shown().rows?.[0] as never, false);
+            await drainMicrotasks();
+        });
+        expect(harness.mutation).toHaveBeenCalledTimes(1);
+
+        await act(async () => {
+            write.resolve(undefined);
+            await drainMicrotasks();
+        });
+        expect(shown().pendingIds.size).toBe(0);
+    });
+
+    it("shows another account none of the previous one's refusal, and ignores that write's late answer", async () => {
+        const write = Promise.withResolvers<undefined>();
+        const nextAccount: AuthValue = { ...auth, user: { id: "u2" } as AuthValue["user"] };
+
+        harness.action.mockResolvedValue([skill(false)]);
+        harness.mutation.mockImplementationOnce(async () => await write.promise);
+        await mount();
+        await flip(true);
+        expect(shown().pendingIds.size).toBe(1);
+
+        await act(async () => {
+            const withOffline = createElement(OfflineContext, { value: offline }, createElement(Probe));
+
+            root.render(createElement(AuthContext, { value: nextAccount }, withOffline));
+            await drainMicrotasks();
+        });
+        expect(shown().pendingIds.size).toBe(0);
+
+        await act(async () => {
+            write.reject(new Error("Skill not found"));
+            await drainMicrotasks();
+        });
+        expect(shown().actionError).toBeUndefined();
+        expect(shown().pendingIds.size).toBe(0);
+    });
 });

@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { useAuth } from "@/auth/auth-state";
 import { getClient } from "@/lib/lunora";
 import { useLive } from "@/lib/use-live";
 import { useOffline, useWriteControl } from "@/offline/offline-context";
 import { settleQuietly } from "@/offline/quietly";
 
 import type { PendingSwitches } from "./pending-switches";
-import { applyPending, dropPending, settlePending } from "./pending-switches";
+import { applyPending, dropPending } from "./pending-switches";
 import type { SkillRow, SkillsWatch } from "./skills-api";
 import { setSkillEnabled, watchSkills } from "./skills-api";
 
@@ -23,6 +24,24 @@ export interface SkillsState {
     rows: SkillRow[] | undefined;
     toggle: (skill: SkillRow, isEnabled: boolean) => void;
 }
+
+interface ActionState {
+    error?: string;
+    pending: PendingSwitches;
+    /** The account the switches and the refusal belong to. */
+    userId: string | undefined;
+}
+
+const NO_PENDING: PendingSwitches = {};
+
+/** One write is done: release its switch and keep its refusal, unless the account changed meanwhile and the state is another's. */
+const settleSwitch = (current: ActionState, owner: string | undefined, skillId: string, message: string | undefined): ActionState => {
+    if (current.userId !== owner) {
+        return current;
+    }
+
+    return { error: message ?? current.error, pending: dropPending(current.pending, skillId), userId: owner };
+};
 
 /** Every skill of this account, live, and the switch that turns one on or off. */
 export const useSkills = (): SkillsState => {
@@ -42,8 +61,13 @@ export const useSkills = (): SkillsState => {
         };
     }, "skills:all");
     const control = useWriteControl("control");
-    const [pending, setPending] = useState<PendingSwitches>({});
-    const [actionError, setActionError] = useState<string | undefined>(undefined);
+    const userId = useAuth().user?.id;
+    // The switches in flight and the last refusal belong to the account that flipped them: another account signed in on
+    // this screen sees none of them, and a write that finishes after the account changed does not touch the new one's.
+    const [action, setAction] = useState<ActionState>({ pending: {}, userId });
+    const isOwn = action.userId === userId;
+    const pending = isOwn ? action.pending : NO_PENDING;
+    const actionError = isOwn ? action.error : undefined;
 
     // A skill created or deleted while off moves no live frame, so a reconnect reads the list again. The tick the screen
     // opened on is not one: the subscription's first frame reads the list.
@@ -57,12 +81,6 @@ export const useSkills = (): SkillsState => {
         seenTick.current = refreshTick;
         settleQuietly(watchRef.current?.refresh());
     }, [refreshTick]);
-
-    useEffect(() => {
-        if (rows !== undefined) {
-            setPending((current) => settlePending(rows, current));
-        }
-    }, [rows]);
 
     const shown = useMemo(() => {
         if (rows === undefined) {
@@ -78,9 +96,10 @@ export const useSkills = (): SkillsState => {
                 return;
             }
 
-            setActionError(undefined);
-            setPending((current) => {
-                return { ...current, [skill.id]: isEnabled };
+            // The switch stays held until its own write is done, whatever lists arrive meanwhile: an older read that happens
+            // to match must not free it for a second write that could finish first.
+            setAction((current) => {
+                return { pending: { ...current.userId === userId ? current.pending : NO_PENDING, [skill.id]: isEnabled }, userId };
             });
             settleQuietly(async () => {
                 const message = await setSkillEnabled(getClient(), skill.id, isEnabled);
@@ -89,14 +108,12 @@ export const useSkills = (): SkillsState => {
                     // The list read after the write is the truth either way: when it fails, the switch is released
                     // instead of waiting for a frame that may not come.
                     await watchRef.current?.refresh();
-                } else {
-                    setActionError(message);
                 }
 
-                setPending((current) => dropPending(current, skill.id));
+                setAction((current) => settleSwitch(current, userId, skill.id, message));
             });
         },
-        [control.disabled, pending],
+        [control.disabled, pending, userId],
     );
 
     const pendingIds = useMemo(() => new Set(Object.keys(pending)), [pending]);
