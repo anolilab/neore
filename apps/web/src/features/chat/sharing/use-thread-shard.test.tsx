@@ -149,4 +149,43 @@ describe("a failed owner-shard lookup", () => {
         await expect(pending).resolves.toBe(false);
         expect(isThreadShardKnown("late-chat")).toBe(false);
     });
+
+    it("makes the next account run its own lookup instead of reusing the answer cached for the one before", async () => {
+        let calls = 0;
+        const client = new QueryClient();
+        const Shared = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+
+        vi.mocked(useCRPC).mockReturnValue({
+            chat: {
+                sharing: {
+                    resolveThreadShard: {
+                        queryOptions: (args: unknown) => {
+                            return {
+                                queryFn: async () => {
+                                    calls += 1;
+
+                                    return calls === 1 ? "old-account-owner" : "new-account-owner";
+                                },
+                                queryKey: ["resolve-shared", args],
+                            };
+                        },
+                    },
+                },
+            },
+        } as never);
+
+        const { result: oldResult, unmount } = renderHook(() => useThreadShardState("shared-after-switch"), { wrapper: Shared });
+
+        await waitFor(() => expect(oldResult.current.ready).toBe(true));
+        expect(calls).toBe(1);
+        unmount();
+
+        // The account changes: the registry is reset, and the same chat is asked about again.
+        resetShardRegistry();
+
+        const { result: nextResult } = renderHook(() => useThreadShardState("shared-after-switch"), { wrapper: Shared });
+
+        await waitFor(() => expect(calls).toBe(2));
+        await waitFor(() => expect(nextResult.current.ready).toBe(true));
+    });
 });

@@ -34,10 +34,10 @@ export const useThreadShardState = (threadId: string | undefined, enabled: boole
     }
 
     const known = !threadId || !enabled || isThreadShardKnown(threadId);
-    const { data, isError, isSuccess } = useQuery({
-        ...crpc.chat.sharing.resolveThreadShard.queryOptions(known ? skipToken : { threadId: threadId as string }, { live: false }),
-        retry: false,
-    });
+    const lookup = crpc.chat.sharing.resolveThreadShard.queryOptions(known ? skipToken : { threadId: threadId as string }, { live: false });
+    // The registry generation is part of the key: after an account change the next account runs a lookup of its own and never joins
+    // or reuses an answer (cached or in flight) of the one before.
+    const { data, isError, isSuccess } = useQuery({ ...lookup, queryKey: [...lookup.queryKey, shardRegistryGeneration()], retry: false });
 
     if (threadId && !known && isError) {
         // Recorded before the shard is settled as "own": that makes the next render skip the query, and the error with it.
@@ -81,11 +81,8 @@ export const useRetryShardLookup = (threadId: string): (() => Promise<boolean>) 
         const generation = shardRegistryGeneration();
 
         try {
-            const owner = await queryClient.fetchQuery({
-                ...crpc.chat.sharing.resolveThreadShard.queryOptions({ threadId }, { live: false }),
-                retry: false,
-                staleTime: 0,
-            });
+            const lookup = crpc.chat.sharing.resolveThreadShard.queryOptions({ threadId }, { live: false });
+            const owner = await queryClient.fetchQuery({ ...lookup, queryKey: [...lookup.queryKey, generation], retry: false, staleTime: 0 });
 
             if (generation !== shardRegistryGeneration()) {
                 return false;
