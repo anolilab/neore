@@ -44,7 +44,9 @@ const state = vi.hoisted(() => {
         navigate: vi.fn(),
         project: { _id: "p1", userId: "me" } as { _id: string; userId?: string } | null,
         repos: [] as object[],
+        lastQuery: undefined as { enabled?: boolean; queryKey?: unknown[]; refetchInterval?: unknown } | undefined,
         reposFail: false,
+        reposOnlyFail: false,
         toastError: vi.fn(),
         start: vi.fn(),
     };
@@ -56,7 +58,9 @@ vi.mock("@tanstack/react-query", () => {
         useMutation: () => {
             return { isPending: false, mutateAsync: state.start };
         },
-        useQuery: () => {
+        useQuery: (options: unknown) => {
+            state.lastQuery = options as { enabled?: boolean; queryKey?: unknown[]; refetchInterval?: unknown };
+
             return { data: state.devices, dataUpdatedAt: state.dataUpdatedAt, isError: state.devicesError, isFetching: state.fetching };
         },
         useQueryClient: () => {
@@ -69,7 +73,7 @@ vi.mock("@tanstack/react-query", () => {
                         return state.reposFail ? Promise.reject(new Error("Project not found")) : state.project;
                     }
 
-                    if (state.reposFail) {
+                    if (state.reposFail || state.reposOnlyFail) {
                         throw new Error("Project not found");
                     }
 
@@ -89,7 +93,7 @@ vi.mock("sonner", () => {
 const option = (kind?: string) => {
     return {
         queryOptions: (args?: unknown) => {
-            return { args, kind };
+            return { args, kind, queryKey: ["mock", kind ?? "none"] };
         },
         mutationOptions: () => {
             return {};
@@ -203,6 +207,8 @@ beforeEach(() => {
     state.project = { _id: "p1", userId: "me" };
     state.repos = [];
     state.reposFail = false;
+    state.reposOnlyFail = false;
+    state.lastQuery = undefined;
     state.toastError.mockReset();
     state.start.mockReset();
     useModelStore.setState({ pendingSettings: { projectId: "p1" } as never });
@@ -474,6 +480,8 @@ describe("new chat context row", () => {
 
     it("offers no cached computer while this opening's list is being read", async () => {
         state.fetching = true;
+        // The cached list is from before this opening.
+        state.dataUpdatedAt = NOW - 1;
         render(<ComposerContext busy={false} textMode />);
         await openMenu();
 
@@ -549,6 +557,7 @@ describe("new chat context row", () => {
 
         // Reopened: the read is under way again while the failed result is still held.
         state.fetching = true;
+        state.dataUpdatedAt = NOW - 1;
         fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
         rerender(<ComposerContext busy={false} textMode />);
         await openMenu();
@@ -831,5 +840,51 @@ describe("new chat context row", () => {
         expect(trigger().disabled).toBe(false);
         expect(state.navigate).toHaveBeenCalledTimes(1);
         expect(state.navigate).toHaveBeenCalledWith({ params: { threadId: "new" }, to: "/chat/$threadId" });
+    });
+
+    it("keeps the computers listed while a background refetch of this opening's list runs", async () => {
+        state.fetching = true;
+        render(<ComposerContext busy={false} textMode />);
+        await openMenu();
+
+        expect(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" })).toBeTruthy();
+    });
+
+    it("reads the list again every 15 seconds while the menu is open, and not when it is closed", async () => {
+        render(<ComposerContext busy={false} textMode />);
+        await screen.findByRole("button", { name: "Where it runs: Cloud" });
+        expect(state.lastQuery?.refetchInterval).toBe(false);
+
+        await openMenu();
+        expect(state.lastQuery?.refetchInterval).toBe(15_000);
+    });
+
+    it("closes the menu on an account switch and reads the devices under the new account's key", async () => {
+        render(<ComposerContext busy={false} textMode />);
+        await openMenu();
+        await screen.findByRole("menu");
+
+        const before = JSON.stringify(state.lastQuery?.queryKey);
+
+        act(() => {
+            useDraftTaskStore.getState().reset();
+        });
+
+        expect(screen.queryByRole("menu")).toBeNull();
+        expect(state.lastQuery?.enabled).toBe(false);
+        expect(JSON.stringify(state.lastQuery?.queryKey)).not.toBe(before);
+    });
+
+    it("keeps the project, and drops only the repository, when only the repository list cannot be read", async () => {
+        state.reposOnlyFail = true;
+        useChatUIStore.setState({ composerText: "Fix it" });
+        render(<ComposerContext busy={false} textMode />);
+        fireEvent.click(screen.getByRole("button", { name: "Add to task" }));
+
+        const dialog = await screen.findByRole("dialog");
+
+        expect(dialog.textContent).toContain("project:p1");
+        expect(dialog.textContent).toContain("repo:undefined");
+        expect(state.toastError).toHaveBeenCalledWith(expect.stringContaining("repositories could not be read"));
     });
 });

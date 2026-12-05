@@ -2037,7 +2037,7 @@ msgstr "Der Titel eines {requestNoun} hat höchstens {0} Zeichen."
 msgid "A background run never stops to wait for you. Questions to you are dropped from it, so it finishes on its own or fails."
 msgstr "Ein Hintergrundlauf wartet nie auf dich. Fragen an dich werden daraus verworfen, daher endet er selbstständig oder schlägt fehl."
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:249
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:260
 msgid "A bot"
 msgstr "Ein Bot"
 
@@ -2077,7 +2077,7 @@ msgstr "Eine Chat-Antwort ist fertig"
 msgid "A chat that runs on your computer cannot start a side chat."
 msgstr "Ein Chat, der auf deinem Computer läuft, kann keinen Nebenchat starten."
 
-#: src/features/tasks/components/task-form-dialog.tsx:100
+#: src/features/tasks/components/task-form-dialog.tsx:103
 msgid "A coding agent needs a repository to work on"
 msgstr "Ein Coding-Agent braucht ein Repository, an dem er arbeiten kann"
 
@@ -2219,7 +2219,7 @@ msgstr "Ein neuer Lauf im selben Repository und Branch behebt die Ursache im Rep
 msgid "A new secret is shown once. The old secret stops working at once unless you keep it below, so update the sender right after. The webhook URL stays the same."
 msgstr "Ein neues Secret wird nur einmal angezeigt. Das alte Secret funktioniert sofort nicht mehr, außer du behältst es unten bei; aktualisiere also direkt danach den Absender. Die Webhook-URL bleibt gleich."
 
-#: src/features/tasks/components/task-form-dialog.tsx:143
+#: src/features/tasks/components/task-form-dialog.tsx:146
 msgid "A new thread each run"
 msgstr "Ein neuer Thread pro Lauf"
 
@@ -2247,7 +2247,7 @@ msgstr "Ein Passcode hält diesen Chat für alle geschlossen, die einen Browser 
 msgid "A placeholder or @mention outside quotes is read as null here, so this error may come from it until a run fills it in"
 msgstr "Ein Platzhalter oder eine @Erwähnung außerhalb von Anführungszeichen wird hier als null gelesen, daher kann dieser Fehler davon stammen, bis ein Lauf sie füllt"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:251
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:262
 msgid "A project"
 msgstr "Ein Projekt"
 
@@ -2314,7 +2314,7 @@ msgstr "Der Name einer Regeldatei darf nicht mit \"id:\" beginnen. Benenne \"{na
 msgid "A run never writes into a chat that is locked or shared by link. It starts a new chat instead, and the task says why."
 msgstr "Ein Lauf schreibt nie in einen Chat, der gesperrt oder per Link geteilt ist. Stattdessen startet er einen neuen Chat, und die Aufgabe nennt den Grund."
 
-#: src/features/tasks/components/task-form-dialog.tsx:471
+#: src/features/tasks/components/task-form-dialog.tsx:474
 msgid "A run's thread is filed in this project. Moving the task to another project starts a new thread."
 msgstr "Der Thread eines Laufs wird in diesem Projekt abgelegt. Wird die Aufgabe in ein anderes Projekt verschoben, beginnt ein neuer Thread."
 
@@ -2972,7 +2972,7 @@ msgstr "Zum Review hinzufügen"
 msgid "Add to starred"
 msgstr "Zu Favoriten hinzufügen"
 
-#: src/features/chat/thread/composer-add-to-task.tsx:44
+#: src/features/chat/thread/composer-add-to-task.tsx:46
 msgid "Add to task"
 msgstr "Zur Aufgabe hinzufügen"
 
@@ -3281,7 +3281,7 @@ msgstr "Afrikaans (Südafrika)"
 msgid "After"
 msgstr "Nachher"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:465
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:481
 msgid "After a long or corrected chat, the assistant keeps the steps as a procedure and offers it later. Your saved procedures stay when you turn this off."
 msgstr "Nach einem langen oder korrigierten Chat speichert der Assistent die Schritte als Vorgehen und schlägt es später vor. Deine gespeicherten Vorgehen bleiben erhalten, wenn du das ausschaltest."
 
@@ -3330,7 +3330,7 @@ msgstr "Nach externem Inhalt"
 #: src/features/evals/components/dataset-panel.tsx:102
 #: src/features/layout/lib/dashboard-page-names.ts:14
 #: src/features/settings/lib/settings-navigation.ts:111
-#: src/features/tasks/components/task-form-dialog.tsx:356
+#: src/features/tasks/components/task-form-dialog.tsx:359
 msgid "Agent"
 msgstr "Agent"
 
@@ -3948,7 +3948,7 @@ msgstr "Ein Befürworter und ein Skeptiker argumentieren über zwei Runden dafü
 msgid "An agent (skill)"
 msgstr "Ein Agent (Skill)"
 
-#: src/features/tasks/components/task-form-dialog.tsx:209
+#: src/features/tasks/components/task-form-dialog.tsx:212
 msgid "An agent works the task on its own, then a verifier checks the result against your success criteria."
 msgstr "Ein Agent erledigt die Aufgabe selbstständig, dann prüft ein Prüfer das Ergebnis anhand deiner Erfolgskriterien."
 
@@ -4548,8 +4548,8 @@ msgstr "Archivierte Chats bleiben durchsuchbar. Du kannst sie im Archiv wiederhe
 msgid "Archived for at least"
 msgstr "Archiviert seit mindestens"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:514
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:524
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:530
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:540
 msgid "Archived procedures"
 msgstr "Archivierte Vorgehen"
 
@@ -4767,7 +4767,7 @@ msgid "Aspect Ratio"
 msgstr "Seitenverhältnis"
 
 #: src/features/tasks/components/task-detail-dialog.tsx:223
-#: src/features/tasks/components/task-form-dialog.tsx:274
+#: src/features/tasks/components/task-form-dialog.tsx:277
 msgid "Assigned to"
 msgstr "Zugewiesen an"
 
@@ -5686,7 +5686,7 @@ msgid "Bosnian (Bosnia)"
 msgstr "Bosnisch (Bosnien)"
 
 #. placeholder {0}: botNames.get(scope.id) ?? t`A bot`
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:249
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:260
 msgid "Bot · {0}"
 msgstr "Bot · {0}"
 
@@ -5747,7 +5747,7 @@ msgstr "Brainstorming"
 #: ../../packages/chat-ui/src/chat/message-item.tsx:203
 #: src/features/chat/core/hooks/use-thread-manager.ts:148
 #: src/features/chat/core/hooks/use-thread-manager.ts:161
-#: src/features/tasks/components/task-form-dialog.tsx:338
+#: src/features/tasks/components/task-form-dialog.tsx:341
 #: src/features/workflow/types/index.ts:425
 #: src/features/workflow/types/index.ts:429
 msgid "Branch"
@@ -6301,7 +6301,7 @@ msgstr "Kanada"
 #: src/features/settings/components/chat/usage-settings.tsx:573
 #: src/features/settings/components/chat/usage-settings.tsx:581
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx:421
-#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:130
+#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:136
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx:136
 #: src/features/settings/components/personalization/memory-item.tsx:368
 #: src/features/settings/components/personalization/memory-settings.tsx:118
@@ -6313,10 +6313,10 @@ msgstr "Kanada"
 #: src/features/skills/components/skill-form-dialog.tsx:506
 #: src/features/skills/components/skill-import-dialog.tsx:245
 #: src/features/slides/components/slide-editor-dialog.tsx:114
-#: src/features/tasks/components/draft-task-dialog.tsx:68
+#: src/features/tasks/components/draft-task-dialog.tsx:77
 #: src/features/tasks/components/goal-form-dialog.tsx:164
 #: src/features/tasks/components/task-card.tsx:106
-#: src/features/tasks/components/task-form-dialog.tsx:638
+#: src/features/tasks/components/task-form-dialog.tsx:641
 #: src/features/vault/components/site-logins.tsx:647
 #: src/features/workflow/components/nodes/mask-editor.tsx:286
 #: src/features/workflow/components/nodes/video-trim-dialog.tsx:236
@@ -6448,15 +6448,15 @@ msgstr "Bildunterschrift"
 msgid "Caption text"
 msgstr "Bildunterschrift"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:264
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:275
 msgid "Capture has stopped here: all {count} procedures are ones you edited. Archive or delete one so new ones can be saved."
 msgstr "Das Speichern ist hier gestoppt: Alle {count} Vorgehen hast du selbst bearbeitet. Archiviere oder lösche eines, damit neue gespeichert werden können."
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:485
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:501
 msgid "Capture has stopped: all {activeCount} of your procedures are ones you edited. Archive or delete one so new ones can be saved."
 msgstr "Das Speichern ist gestoppt: Alle {activeCount} deiner Vorgehen hast du selbst bearbeitet. Archiviere oder lösche eines, damit neue gespeichert werden können."
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:480
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:496
 msgid "Capture is off; your saved procedures stay."
 msgstr "Das Speichern ist aus; deine gespeicherten Vorgehen bleiben erhalten."
 
@@ -6711,7 +6711,7 @@ msgstr "Chat · Bilder · Video · Audio · Dokumente"
 msgid "Chat actions"
 msgstr "Chat-Aktionen"
 
-#: src/features/tasks/components/task-form-dialog.tsx:136
+#: src/features/tasks/components/task-form-dialog.tsx:139
 msgid "Chat agent"
 msgstr "Chat-Agent"
 
@@ -7191,7 +7191,7 @@ msgstr "claude"
 msgid "Claude Code"
 msgstr "Claude Code"
 
-#: src/features/tasks/components/task-form-dialog.tsx:137
+#: src/features/tasks/components/task-form-dialog.tsx:140
 msgid "Claude Code (coding agent)"
 msgstr "Claude Code (Coding-Agent)"
 
@@ -7268,7 +7268,7 @@ msgid "Clear mask"
 msgstr "Maske löschen"
 
 #: src/features/skills/components/skill-form-dialog.tsx:373
-#: src/features/tasks/components/task-form-dialog.tsx:415
+#: src/features/tasks/components/task-form-dialog.tsx:418
 msgid "Clear model"
 msgstr "Modell entfernen"
 
@@ -7492,8 +7492,8 @@ msgstr "Geschlossen"
 msgid "Closed — the conversation moved on. Ask again in the chat."
 msgstr "Geschlossen – die Unterhaltung ist weitergegangen. Frag im Chat erneut."
 
-#: src/features/chat/thread/composer-runs-on.tsx:155
-#: src/features/chat/thread/composer-runs-on.tsx:165
+#: src/features/chat/thread/composer-runs-on.tsx:179
+#: src/features/chat/thread/composer-runs-on.tsx:189
 msgid "Cloud"
 msgstr "Cloud"
 
@@ -8705,8 +8705,8 @@ msgstr "Inhaltsfolie"
 
 #: src/features/chat/host/host-context-row.tsx:25
 #: src/features/chat/sidebar/thread-context.tsx:72
-#: src/features/chat/thread/composer-context.tsx:48
-#: src/features/chat/thread/composer-context.tsx:71
+#: src/features/chat/thread/composer-context.tsx:49
+#: src/features/chat/thread/composer-context.tsx:72
 #: src/features/settings/components/personalization/memory-types.ts:26
 msgid "Context"
 msgstr "Kontext"
@@ -8769,7 +8769,7 @@ msgstr "In diesem Chat fortfahren"
 msgid "Continue interrupted replies"
 msgstr "Unterbrochene Antworten fortsetzen"
 
-#: src/features/tasks/components/task-form-dialog.tsx:141
+#: src/features/tasks/components/task-form-dialog.tsx:144
 msgid "Continue the same thread"
 msgstr "Im selben Thread weitermachen"
 
@@ -9411,7 +9411,7 @@ msgid "Could not load image"
 msgstr "Bild konnte nicht geladen werden"
 
 #: src/features/projects/components/project-repo-picker.tsx:196
-#: src/features/tasks/components/task-form-dialog.tsx:459
+#: src/features/tasks/components/task-form-dialog.tsx:462
 msgid "Could not load more projects."
 msgstr "Weitere Projekte konnten nicht geladen werden."
 
@@ -9481,8 +9481,8 @@ msgstr "Es konnte nicht geladen werden, woher diese Erinnerung stammt."
 msgid "Could not load your activity."
 msgstr "Deine Aktivität konnte nicht geladen werden."
 
-#: src/features/chat/thread/composer-runs-on.tsx:136
-#: src/features/chat/thread/composer-runs-on.tsx:169
+#: src/features/chat/thread/composer-runs-on.tsx:160
+#: src/features/chat/thread/composer-runs-on.tsx:193
 msgid "Could not load your computers."
 msgstr "Deine Computer konnten nicht geladen werden."
 
@@ -9498,7 +9498,7 @@ msgstr "Deine Rollen konnten nicht geladen werden."
 msgid "Could not load your saved choices, so Skip and Resume are off until it is read again."
 msgstr "Deine gespeicherten Entscheidungen konnten nicht geladen werden, daher sind Überspringen und Fortsetzen aus, bis sie erneut gelesen werden."
 
-#: src/features/tasks/components/draft-task-dialog.tsx:64
+#: src/features/tasks/components/draft-task-dialog.tsx:73
 msgid "Could not load your tasks and goals."
 msgstr "Deine Aufgaben und Ziele konnten nicht geladen werden."
 
@@ -10024,7 +10024,7 @@ msgstr "Skill erstellen"
 msgid "Create Skill"
 msgstr "Skill erstellen"
 
-#: src/features/tasks/components/task-form-dialog.tsx:641
+#: src/features/tasks/components/task-form-dialog.tsx:644
 msgid "Create task"
 msgstr "Aufgabe erstellen"
 
@@ -10202,7 +10202,7 @@ msgstr "Kroatisch (Kroatien)"
 msgid "Cron Expression"
 msgstr "Cron-Ausdruck"
 
-#: src/features/tasks/components/task-form-dialog.tsx:568
+#: src/features/tasks/components/task-form-dialog.tsx:571
 msgid "Cron expression (UTC)"
 msgstr "Cron-Ausdruck (UTC)"
 
@@ -10296,7 +10296,7 @@ msgstr "Derzeit eingeschränkt"
 msgid "Custom"
 msgstr "Benutzerdefiniert"
 
-#: src/features/tasks/components/task-form-dialog.tsx:127
+#: src/features/tasks/components/task-form-dialog.tsx:130
 msgid "Custom (cron)"
 msgstr "Benutzerdefiniert (Cron)"
 
@@ -10727,8 +10727,8 @@ msgstr "Standard"
 msgid "Default"
 msgstr "Standard"
 
-#: src/features/tasks/components/task-form-dialog.tsx:359
-#: src/features/tasks/components/task-form-dialog.tsx:371
+#: src/features/tasks/components/task-form-dialog.tsx:362
+#: src/features/tasks/components/task-form-dialog.tsx:374
 msgid "Default agent"
 msgstr "Standard-Agent"
 
@@ -10742,7 +10742,7 @@ msgid "Default AI Settings"
 msgstr "Standard-KI-Einstellungen"
 
 #: src/features/projects/components/project-repositories.tsx:397
-#: src/features/tasks/components/task-form-dialog.tsx:343
+#: src/features/tasks/components/task-form-dialog.tsx:346
 msgid "Default branch"
 msgstr "Standard-Branch"
 
@@ -11313,7 +11313,7 @@ msgstr "Wird abgelehnt…"
 msgid "Depart:"
 msgstr "Abflug:"
 
-#: src/features/tasks/components/task-form-dialog.tsx:503
+#: src/features/tasks/components/task-form-dialog.tsx:506
 msgid "Depends on"
 msgstr "Abhängig von"
 
@@ -11896,7 +11896,7 @@ msgstr "ist ungleich"
 msgid "does not exist"
 msgstr "existiert nicht"
 
-#: src/features/tasks/components/task-form-dialog.tsx:130
+#: src/features/tasks/components/task-form-dialog.tsx:133
 msgid "Does not repeat"
 msgstr "Wird nicht wiederholt"
 
@@ -12279,7 +12279,7 @@ msgstr "z. B. Code-Reviewer"
 msgid "e.g. Every Monday, summarise new GitHub issues in my repo and draft replies for the urgent ones"
 msgstr "z. B. Fasse jeden Montag neue GitHub-Issues in meinem Repo zusammen und entwirf Antworten für die dringenden"
 
-#: src/features/tasks/components/task-form-dialog.tsx:265
+#: src/features/tasks/components/task-form-dialog.tsx:268
 msgid "e.g. Lists at least five sources, each with a link"
 msgstr "z. B. Nennt mindestens fünf Quellen, jeweils mit Link"
 
@@ -12388,15 +12388,15 @@ msgstr "Jede Minute startet der Scheduler die fälligen Läufe für den aktuelle
 msgid "Each participant runs with its own instructions, model and tools, and each speaker's usage is recorded on its own."
 msgstr "Jeder Teilnehmende läuft mit eigenen Anweisungen, eigenem Modell und eigenen Tools, und die Nutzung jedes Sprechers wird separat erfasst."
 
-#: src/features/tasks/components/task-form-dialog.tsx:147
+#: src/features/tasks/components/task-form-dialog.tsx:150
 msgid "Each run is added to the last run's thread after a divider. The history stays, but the agent is not sent earlier runs."
 msgstr "Jeder Lauf wird nach einer Trennlinie an den Thread des letzten Laufs angehängt. Der Verlauf bleibt, aber frühere Läufe werden dem Agenten nicht gesendet."
 
-#: src/features/tasks/components/task-form-dialog.tsx:146
+#: src/features/tasks/components/task-form-dialog.tsx:149
 msgid "Each run is added to the last run's thread, and the agent sees the earlier runs."
 msgstr "Jeder Lauf wird an den Thread des letzten Laufs angehängt, und der Agent sieht die früheren Läufe."
 
-#: src/features/tasks/components/task-form-dialog.tsx:148
+#: src/features/tasks/components/task-form-dialog.tsx:151
 msgid "Each run starts its own thread."
 msgstr "Jeder Lauf startet einen eigenen Thread."
 
@@ -12626,7 +12626,7 @@ msgstr "Bestimmte Bereiche eines Bildes bearbeiten"
 msgid "Edit specific regions of an image with AI"
 msgstr "Bestimmte Bereiche eines Bildes mit KI bearbeiten"
 
-#: src/features/tasks/components/task-form-dialog.tsx:208
+#: src/features/tasks/components/task-form-dialog.tsx:211
 msgid "Edit task"
 msgstr "Aufgabe bearbeiten"
 
@@ -13624,7 +13624,7 @@ msgstr "Jeder Chat, sofern sein Projekt die Rolle nicht festlegt."
 msgid "Every day at {time} UTC"
 msgstr "Täglich um {time} UTC"
 
-#: src/features/tasks/components/task-form-dialog.tsx:128
+#: src/features/tasks/components/task-form-dialog.tsx:131
 #: src/features/tasks/hooks/use-schedule-label.ts:19
 msgid "Every day at 09:00 UTC"
 msgstr "Täglich um 09:00 UTC"
@@ -13633,7 +13633,7 @@ msgstr "Täglich um 09:00 UTC"
 msgid "Every day at 8 AM"
 msgstr "Jeden Tag um 8 Uhr"
 
-#: src/features/tasks/components/task-form-dialog.tsx:129
+#: src/features/tasks/components/task-form-dialog.tsx:132
 #: src/features/tasks/hooks/use-schedule-label.ts:23
 msgid "Every hour"
 msgstr "Stündlich"
@@ -14266,7 +14266,7 @@ msgstr "Vorlage konnte nicht angewendet werden"
 msgid "Failed to apply system prompt"
 msgstr "System-Prompt konnte nicht angewendet werden"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:413
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:427
 msgid "Failed to archive procedure"
 msgstr "Vorgehen konnte nicht archiviert werden"
 
@@ -14292,7 +14292,7 @@ msgstr "Datei konnte nicht angehängt werden"
 msgid "Failed to ban user"
 msgstr "Benutzer konnte nicht gesperrt werden"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:414
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:428
 msgid "Failed to bring back procedure"
 msgstr "Vorgehen konnte nicht zurückgeholt werden"
 
@@ -14422,7 +14422,7 @@ msgstr "Passkey konnte nicht gelöscht werden"
 msgid "Failed to delete preset"
 msgstr "Vorlage konnte nicht gelöscht werden"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:415
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:429
 msgid "Failed to delete procedure"
 msgstr "Vorgehen konnte nicht gelöscht werden"
 
@@ -14788,7 +14788,7 @@ msgstr "Messenger-Schlüssel konnte nicht gespeichert werden"
 msgid "Failed to save preset"
 msgstr "Vorlage konnte nicht gespeichert werden"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:420
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:434
 msgid "Failed to save procedure"
 msgstr "Vorgehen konnte nicht gespeichert werden"
 
@@ -14820,7 +14820,7 @@ msgstr "Einstellungen konnten nicht gespeichert werden"
 msgid "Failed to save skill"
 msgstr "Skill konnte nicht gespeichert werden"
 
-#: src/features/tasks/components/task-form-dialog.tsx:194
+#: src/features/tasks/components/task-form-dialog.tsx:197
 msgid "Failed to save task"
 msgstr "Aufgabe konnte nicht gespeichert werden"
 
@@ -14981,7 +14981,7 @@ msgstr "Die Pull-Request-Einstellungen konnten nicht aktualisiert werden"
 msgid "Failed to update reply tools"
 msgstr "Antwort-Tools konnten nicht aktualisiert werden"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:436
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:450
 #: src/features/settings/components/personalization/memory-settings.tsx:328
 #: src/features/settings/components/personalization/schedule-ideas-switch.tsx:41
 msgid "Failed to update setting"
@@ -16990,7 +16990,7 @@ msgstr "Nach oben zu {parent}"
 #: src/features/chat/goal/goal-notes.tsx:70
 #: src/features/chat/goal/goal-notes.tsx:77
 #: src/features/chat/sidebar/thread-context.tsx:99
-#: src/features/tasks/components/task-form-dialog.tsx:382
+#: src/features/tasks/components/task-form-dialog.tsx:385
 msgid "Goal"
 msgstr "Ziel"
 
@@ -17975,7 +17975,7 @@ msgstr "So funktioniert es"
 msgid "How long temporary chats are kept before being automatically deleted. Default: 24 hours."
 msgstr "Wie lange temporäre Chats aufbewahrt werden, bevor sie automatisch gelöscht werden. Standard: 24 Stunden."
 
-#: src/features/tasks/components/task-form-dialog.tsx:630
+#: src/features/tasks/components/task-form-dialog.tsx:633
 msgid "How often the agent retries with the verifier's feedback before asking you to review."
 msgstr "Wie oft der Agent es mit dem Feedback des Prüfers erneut versucht, bevor er dich um eine Prüfung bittet."
 
@@ -18962,7 +18962,7 @@ msgstr "Anweisungen"
 #: src/features/skills/components/skill-builder-review.tsx:169
 #: src/features/skills/components/skill-form-dialog.tsx:274
 #: src/features/tasks/components/task-detail-dialog.tsx:233
-#: src/features/tasks/components/task-form-dialog.tsx:241
+#: src/features/tasks/components/task-form-dialog.tsx:244
 msgid "Instructions"
 msgstr "Anweisungen"
 
@@ -18971,7 +18971,7 @@ msgid "Instructions added to this project's chats: always, only when the chat's 
 msgstr "Anweisungen für die Chats dieses Projekts: immer, nur wenn die angehängten Dateien des Chats einem Muster wie **/*.sql entsprechen, oder vom Chat gelesen, wenn er sie braucht."
 
 #: src/features/skills/components/skill-form-dialog.tsx:69
-#: src/features/tasks/components/task-form-dialog.tsx:91
+#: src/features/tasks/components/task-form-dialog.tsx:94
 msgid "Instructions are required"
 msgstr "Anweisungen sind erforderlich"
 
@@ -18983,7 +18983,7 @@ msgstr "Die Anweisungen sind zu lang"
 msgid "Instructions for the AI..."
 msgstr "Anweisungen für die KI..."
 
-#: src/features/tasks/components/task-form-dialog.tsx:94
+#: src/features/tasks/components/task-form-dialog.tsx:97
 msgid "Instructions must be {INSTRUCTIONS_MAX} characters or less"
 msgstr "Die Anweisungen dürfen höchstens {INSTRUCTIONS_MAX} Zeichen lang sein"
 
@@ -20092,21 +20092,21 @@ msgstr "Gelernt vom Bot des geteilten Chats · {learnedOn}"
 msgid "Learned in chat · {learnedOn}"
 msgstr "Im Chat gelernt · {learnedOn}"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:450
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:492
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:466
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:508
 #: src/features/settings/lib/settings-keywords.ts:115
 msgid "Learned procedures"
 msgstr "Gelernte Vorgehen"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:305
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:316
 msgid "Learned procedures could not be loaded."
 msgstr "Gelernte Vorgehen konnten nicht geladen werden."
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:430
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:444
 msgid "Learned procedures disabled"
 msgstr "Gelernte Vorgehen ausgeschaltet"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:430
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:444
 msgid "Learned procedures enabled"
 msgstr "Gelernte Vorgehen eingeschaltet"
 
@@ -20651,7 +20651,7 @@ msgstr "Bildeditor wird geladen…"
 msgid "Loading images"
 msgstr "Bilder werden geladen"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:298
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:309
 msgid "Loading learned procedures…"
 msgstr "Gelernte Vorgehen werden geladen…"
 
@@ -20665,7 +20665,7 @@ msgstr "Modelle werden geladen…"
 
 #: src/features/projects/components/project-repo-picker.tsx:175
 #: src/features/settings/components/chat/bot-skills-dialog.tsx:319
-#: src/features/tasks/components/task-form-dialog.tsx:454
+#: src/features/tasks/components/task-form-dialog.tsx:457
 msgid "Loading more projects…"
 msgstr "Weitere Projekte werden geladen…"
 
@@ -20872,7 +20872,7 @@ msgstr "Wird geladen..."
 #: src/features/pages/components/public-page-view.tsx:66
 #: src/features/settings/components/chat/bots-settings.tsx:479
 #: src/features/settings/components/personalization/memory-item.tsx:139
-#: src/features/tasks/components/draft-task-dialog.tsx:64
+#: src/features/tasks/components/draft-task-dialog.tsx:73
 #: src/routes/auth/extension.tsx:68
 msgid "Loading…"
 msgstr "Wird geladen…"
@@ -21114,8 +21114,8 @@ msgstr "Suche nach Computern…"
 msgid "Looking for Ollama at {baseUrl}…"
 msgstr "Suche nach Ollama unter {baseUrl}…"
 
-#: src/features/chat/thread/composer-runs-on.tsx:134
-#: src/features/chat/thread/composer-runs-on.tsx:168
+#: src/features/chat/thread/composer-runs-on.tsx:158
+#: src/features/chat/thread/composer-runs-on.tsx:192
 msgid "Looking for your computers…"
 msgstr "Suche nach deinen Computern …"
 
@@ -22314,7 +22314,7 @@ msgstr "Modus: {0}"
 #: src/features/settings/components/chat/bots-settings.tsx:429
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx:257
 #: src/features/settings/components/chat/usage-settings.tsx:328
-#: src/features/tasks/components/task-form-dialog.tsx:409
+#: src/features/tasks/components/task-form-dialog.tsx:412
 #: src/features/workflow/components/nodes/ai-node.tsx:34
 #: src/features/workflow/components/nodes/background-removal-node.tsx:63
 #: src/features/workflow/components/nodes/character-ref-node.tsx:144
@@ -22498,7 +22498,7 @@ msgstr "MoE"
 msgid "Mon"
 msgstr "Mo"
 
-#: src/features/tasks/components/task-form-dialog.tsx:132
+#: src/features/tasks/components/task-form-dialog.tsx:135
 #: src/features/tasks/hooks/use-schedule-label.ts:31
 msgid "Mondays at 09:00 UTC"
 msgstr "Montags um 09:00 UTC"
@@ -23476,8 +23476,8 @@ msgstr "Neuer Prompt"
 msgid "New tag"
 msgstr "Neuer Tag"
 
-#: src/features/tasks/components/draft-task-dialog.tsx:63
-#: src/features/tasks/components/task-form-dialog.tsx:208
+#: src/features/tasks/components/draft-task-dialog.tsx:72
+#: src/features/tasks/components/task-form-dialog.tsx:211
 #: src/features/tasks/components/tasks-page.tsx:212
 msgid "New task"
 msgstr "Neue Aufgabe"
@@ -23706,7 +23706,7 @@ msgstr "Keine API-Schlüssel gefunden. Erstelle einen, um zu beginnen."
 msgid "No API permissions"
 msgstr "Keine API-Berechtigungen"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:521
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:537
 msgid "No archived procedures."
 msgstr "Keine archivierten Vorgehen."
 
@@ -23758,6 +23758,10 @@ msgstr "Noch keine Bereinigungsläufe"
 #: src/features/chat/thread/copy-last-code-block.tsx:33
 msgid "No code block in the latest reply"
 msgstr "Kein Codeblock in der letzten Antwort"
+
+#: src/features/chat/thread/composer-runs-on.tsx:150
+msgid "No coding agent is approved on your online computers. Approve one in the Neore desktop app."
+msgstr "Auf deinen Computern, die online sind, ist kein Coding-Agent freigegeben. Gib einen in der Neore-Desktop-App frei."
 
 #: src/features/tasks/components/task-detail-dialog.tsx:49
 msgid "No coding agent run yet."
@@ -23909,8 +23913,8 @@ msgstr "Keine Brennweite ausgewählt"
 msgid "No folders in here."
 msgstr "Hier gibt es keine Ordner."
 
-#: src/features/tasks/components/task-form-dialog.tsx:385
-#: src/features/tasks/components/task-form-dialog.tsx:397
+#: src/features/tasks/components/task-form-dialog.tsx:388
+#: src/features/tasks/components/task-form-dialog.tsx:400
 msgid "No goal"
 msgstr "Kein Ziel"
 
@@ -23973,7 +23977,7 @@ msgstr "Keine Labs sind ausgeblendet."
 msgid "No languages found"
 msgstr "Keine Sprachen gefunden"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:489
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:505
 msgid "No learned procedures yet."
 msgstr "Noch keine gelernten Vorgehen."
 
@@ -24071,7 +24075,7 @@ msgstr "Kein optimierter Prompt erhalten"
 msgid "No options found."
 msgstr "Keine Optionen gefunden."
 
-#: src/features/tasks/components/task-form-dialog.tsx:507
+#: src/features/tasks/components/task-form-dialog.tsx:510
 msgid "No other tasks yet."
 msgstr "Noch keine anderen Aufgaben."
 
@@ -24091,11 +24095,7 @@ msgstr "Keine Seiten gefunden. Exportiere aus Notion als „Markdown & CSV“ od
 msgid "No pages yet."
 msgstr "Noch keine Seiten."
 
-#: src/features/chat/thread/composer-runs-on.tsx:137
-msgid "No coding agent is approved on your online computers. Approve one in the Neore desktop app."
-msgstr "Auf deinen Computern, die online sind, ist kein Coding-Agent freigegeben. Gib einen in der Neore-Desktop-App frei."
-
-#: src/features/chat/thread/composer-runs-on.tsx:126
+#: src/features/chat/thread/composer-runs-on.tsx:151
 msgid "No paired computer is online. Pair one in Settings, Devices."
 msgstr "Kein gekoppelter Computer ist online. Koppele einen unter Einstellungen, Geräte."
 
@@ -24143,8 +24143,8 @@ msgstr "Kein Fortschritt: {0}"
 
 #: src/features/projects/components/project-repo-picker.tsx:105
 #: src/features/settings/components/chat/usage-project-breakdown.tsx:126
-#: src/features/tasks/components/task-form-dialog.tsx:432
-#: src/features/tasks/components/task-form-dialog.tsx:444
+#: src/features/tasks/components/task-form-dialog.tsx:435
+#: src/features/tasks/components/task-form-dialog.tsx:447
 msgid "No project"
 msgstr "Kein Projekt"
 
@@ -24479,8 +24479,8 @@ msgstr "Keine"
 msgid "None — show the answers only"
 msgstr "Keiner — nur die Antworten anzeigen"
 
-#: src/features/tasks/components/task-form-dialog.tsx:479
-#: src/features/tasks/components/task-form-dialog.tsx:491
+#: src/features/tasks/components/task-form-dialog.tsx:482
+#: src/features/tasks/components/task-form-dialog.tsx:494
 msgid "None (top-level task)"
 msgstr "Keine (Aufgabe der obersten Ebene)"
 
@@ -25279,7 +25279,7 @@ msgstr "{filename} öffnen"
 msgid "Open {modelName} in full thread"
 msgstr "{modelName} im vollständigen Thread öffnen"
 
-#: src/features/tasks/components/task-form-dialog.tsx:349
+#: src/features/tasks/components/task-form-dialog.tsx:352
 msgid "Open a pull request with the change (GitHub, needs the GitHub connector)"
 msgstr "Einen Pull Request mit der Änderung öffnen (GitHub, erfordert den GitHub-Connector)"
 
@@ -25655,7 +25655,7 @@ msgstr "openai"
 msgid "OpenAI"
 msgstr "OpenAI"
 
-#: src/features/tasks/components/task-form-dialog.tsx:138
+#: src/features/tasks/components/task-form-dialog.tsx:141
 msgid "OpenAI Codex (coding agent)"
 msgstr "OpenAI Codex (Coding-Agent)"
 
@@ -25974,7 +25974,7 @@ msgid "Optional. Criteria the judge grades the answer against."
 msgstr "Optional. Kriterien, anhand derer der Bewerter die Antwort benotet."
 
 #: src/features/evals/components/run-dialog.tsx:215
-#: src/features/tasks/components/task-form-dialog.tsx:412
+#: src/features/tasks/components/task-form-dialog.tsx:415
 msgid "Optional. Defaults to the skill's preferred model, then the default model."
 msgstr "Optional. Standardmäßig das bevorzugte Modell des Skills, sonst das Standardmodell."
 
@@ -27816,23 +27816,23 @@ msgstr "Probleme"
 msgid "Problems on {name}: {count}"
 msgstr "Probleme bei {name}: {count}"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:413
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:427
 msgid "Procedure archived"
 msgstr "Vorgehen archiviert"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:414
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:428
 msgid "Procedure brought back"
 msgstr "Vorgehen zurückgeholt"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:415
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:429
 msgid "Procedure deleted"
 msgstr "Vorgehen gelöscht"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:419
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:433
 msgid "Procedure saved"
 msgstr "Vorgehen gespeichert"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:419
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:433
 msgid "Procedure saved and locked"
 msgstr "Vorgehen gespeichert und gesperrt"
 
@@ -27840,7 +27840,7 @@ msgstr "Vorgehen gespeichert und gesperrt"
 msgid "procedures"
 msgstr "Vorgehen"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:519
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:535
 msgid "Procedures you archived, or that were archived to make room. Bring one back to use it again."
 msgstr "Vorgehen, die du archiviert hast oder die archiviert wurden, um Platz zu schaffen. Hole eines zurück, um es wieder zu nutzen."
 
@@ -28007,17 +28007,17 @@ msgid "Progress of {toolName}"
 msgstr "Fortschritt von {toolName}"
 
 #: src/features/chat/sidebar/thread-context.tsx:122
-#: src/features/chat/thread/composer-context.tsx:74
+#: src/features/chat/thread/composer-context.tsx:75
 #: src/features/devices/components/devices-settings.tsx:123
 #: src/features/projects/components/project-repo-picker.tsx:145
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx:439
 #: src/features/settings/components/chat/usage-project-breakdown.tsx:205
-#: src/features/tasks/components/task-form-dialog.tsx:429
+#: src/features/tasks/components/task-form-dialog.tsx:432
 msgid "Project"
 msgstr "Projekt"
 
 #. placeholder {0}: projectNames.get(scope.id) ?? t`A project`
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:251
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:262
 msgid "Project · {0}"
 msgstr "Projekt · {0}"
 
@@ -29738,11 +29738,11 @@ msgstr "Anweisungen zur Nachbesserung:"
 msgid "repair round"
 msgstr "Nachbesserungsrunde"
 
-#: src/features/tasks/components/task-form-dialog.tsx:615
+#: src/features/tasks/components/task-form-dialog.tsx:618
 msgid "Repair rounds"
 msgstr "Nachbesserungsrunden"
 
-#: src/features/tasks/components/task-form-dialog.tsx:536
+#: src/features/tasks/components/task-form-dialog.tsx:539
 msgid "Repeat"
 msgstr "Wiederholen"
 
@@ -29850,7 +29850,7 @@ msgstr "Repositorys"
 
 #: src/features/projects/components/project-repositories.tsx:377
 #: src/features/projects/components/repo-rule-file-import.tsx:382
-#: src/features/tasks/components/task-form-dialog.tsx:320
+#: src/features/tasks/components/task-form-dialog.tsx:323
 msgid "Repository"
 msgstr "Repository"
 
@@ -30743,7 +30743,7 @@ msgstr "Durchläufe ({0})"
 msgid "Runs for every message you send here, up to {maxRounds} review rounds each, until you clear it."
 msgstr "Läuft bei jeder Nachricht, die du hier sendest, mit bis zu {maxRounds} Review-Runden, bis du es entfernst."
 
-#: src/features/tasks/components/task-form-dialog.tsx:295
+#: src/features/tasks/components/task-form-dialog.tsx:298
 msgid "Runs in a cloud sandbox for up to 20 minutes on your own {keyProvider} API key (Settings → API keys). Private GitHub repositories need the GitHub connector."
 msgstr "Läuft bis zu 20 Minuten in einer Cloud-Sandbox mit deinem eigenen {keyProvider}-API-Schlüssel (Einstellungen → API-Schlüssel). Private GitHub-Repositorys erfordern den GitHub-Connector."
 
@@ -30837,7 +30837,7 @@ msgstr "Gleiche Länge wie aktuell"
 msgid "Same seed = reproducible results"
 msgstr "Gleicher Seed = reproduzierbare Ergebnisse"
 
-#: src/features/tasks/components/task-form-dialog.tsx:142
+#: src/features/tasks/components/task-form-dialog.tsx:145
 msgid "Same thread, fresh context each run"
 msgstr "Selber Thread, frischer Kontext pro Lauf"
 
@@ -30892,7 +30892,7 @@ msgstr "Saudi-Arabien"
 #: src/features/settings/components/chat/bot-skills-dialog.tsx:332
 #: src/features/settings/components/chat/custom-providers-settings.tsx:633
 #: src/features/settings/components/chat/native-providers-settings.tsx:708
-#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:133
+#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:139
 #: src/features/settings/components/personalization/memory-item.tsx:372
 #: src/features/slides/components/slide-editor-dialog.tsx:118
 #: src/features/workflow/components/canvas/workflow-controls.tsx:401
@@ -30937,7 +30937,7 @@ msgstr "Testfall speichern"
 #: src/features/settings/components/chat/system-prompt-preset-settings.tsx:254
 #: src/features/skills/components/skill-form-dialog.tsx:152
 #: src/features/tasks/components/goal-form-dialog.tsx:167
-#: src/features/tasks/components/task-form-dialog.tsx:641
+#: src/features/tasks/components/task-form-dialog.tsx:644
 #: src/features/vault/components/site-logins.tsx:643
 #: src/features/workflow/components/canvas/workflow-controls.tsx:406
 msgid "Save changes"
@@ -30955,7 +30955,7 @@ msgstr "Speichern fehlgeschlagen"
 msgid "Save Image"
 msgstr "Bild speichern"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:471
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:487
 msgid "Save learned procedures"
 msgstr "Gelernte Vorgehen speichern"
 
@@ -31048,7 +31048,7 @@ msgstr "Gespeicherte Erinnerungen"
 msgid "Saved on {hostLabel}."
 msgstr "Auf {hostLabel} gespeichert."
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:476
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:492
 msgid "Saved procedures"
 msgstr "Gespeicherte Vorgehen"
 
@@ -31090,7 +31090,7 @@ msgstr "Wird gespeichert..."
 #: src/features/develop/components/pull-request-edit-action.tsx:174
 #: src/features/settings/components/chat/bot-skills-dialog.tsx:332
 #: src/features/settings/components/chat/bot-skills-dialog.tsx:335
-#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:133
+#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:139
 #: src/features/skills/components/skill-builder-dialog.tsx:182
 #: src/features/skills/components/skill-form-dialog.tsx:515
 msgid "Saving…"
@@ -32518,7 +32518,7 @@ msgstr "Weitere Ordner anzeigen"
 
 #: src/features/projects/components/project-repo-picker.tsx:175
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx:461
-#: src/features/tasks/components/task-form-dialog.tsx:467
+#: src/features/tasks/components/task-form-dialog.tsx:470
 msgid "Show more projects"
 msgstr "Weitere Projekte anzeigen"
 
@@ -33719,7 +33719,7 @@ msgstr "Starten"
 
 #. placeholder {0}: offer.agentLabel
 #. placeholder {1}: offer.folderLabel
-#: src/features/chat/thread/composer-runs-on.tsx:213
+#: src/features/chat/thread/composer-runs-on.tsx:237
 #: src/features/devices/components/devices-settings.tsx:180
 msgid "Start {0} in {1}"
 msgstr "{0} in {1} starten"
@@ -33727,7 +33727,7 @@ msgstr "{0} in {1} starten"
 #. placeholder {0}: offer.agentLabel
 #. placeholder {1}: offer.folderLabel
 #. placeholder {2}: target.title
-#: src/features/chat/thread/composer-runs-on.tsx:214
+#: src/features/chat/thread/composer-runs-on.tsx:238
 msgid "Start {0} in {1} for {2}"
 msgstr "{0} in {1} für {2} starten"
 
@@ -34034,7 +34034,7 @@ msgid "steps"
 msgstr "Schritte"
 
 #: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:37
-#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:117
+#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:121
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx:174
 #: src/features/workflow/components/nodes/advanced-controls-node.tsx:178
 msgid "Steps"
@@ -34604,7 +34604,7 @@ msgstr "Abonniere für 8 $/Monat, um alle Modelle freizuschalten."
 msgid "Substantially improved reasoning, vision, and instruction following"
 msgstr "Deutlich verbessertes Reasoning, Bildverständnis und Befolgung von Anweisungen"
 
-#: src/features/tasks/components/task-form-dialog.tsx:476
+#: src/features/tasks/components/task-form-dialog.tsx:479
 msgid "Subtask of"
 msgstr "Unteraufgabe von"
 
@@ -34614,11 +34614,11 @@ msgstr "Unteraufgabe von {parentTitle}"
 
 #: src/features/tasks/components/goal-form-dialog.tsx:121
 #: src/features/tasks/components/task-detail-dialog.tsx:238
-#: src/features/tasks/components/task-form-dialog.tsx:260
+#: src/features/tasks/components/task-form-dialog.tsx:263
 msgid "Success criteria"
 msgstr "Erfolgskriterien"
 
-#: src/features/tasks/components/task-form-dialog.tsx:85
+#: src/features/tasks/components/task-form-dialog.tsx:88
 msgid "Success criteria must be {CRITERIA_MAX} characters or less"
 msgstr "Die Erfolgskriterien dürfen höchstens {CRITERIA_MAX} Zeichen lang sein"
 
@@ -35151,7 +35151,7 @@ msgstr "Aufgabenansichten"
 msgid "Tasks"
 msgstr "Aufgaben"
 
-#: src/features/chat/thread/composer-draft-task.tsx:105
+#: src/features/chat/thread/composer-draft-task.tsx:111
 msgid "Tasks cannot be filed in that project, so the task opens without it."
 msgstr "In diesem Projekt können keine Aufgaben angelegt werden, daher öffnet sich die Aufgabe ohne es."
 
@@ -35702,9 +35702,13 @@ msgstr "Dieser Passcode ist nicht richtig."
 msgid "That path is a file."
 msgstr "Dieser Pfad ist eine Datei."
 
-#: src/features/chat/thread/composer-draft-task.tsx:102
+#: src/features/chat/thread/composer-draft-task.tsx:108
 msgid "That project could not be read, so the task opens without it."
 msgstr "Das Projekt konnte nicht gelesen werden, daher öffnet sich die Aufgabe ohne es."
+
+#: src/features/chat/thread/composer-draft-task.tsx:115
+msgid "That project's repositories could not be read, so the task opens without a repository."
+msgstr "Die Repositories dieses Projekts konnten nicht gelesen werden, daher öffnet sich die Aufgabe ohne Repository."
 
 #: src/features/chat/thread/composer-prompt-search.tsx:220
 msgid "That prompt is no longer available. Pick another."
@@ -35778,7 +35782,7 @@ msgstr "Der Agent hat bestätigt: {0} ist jetzt {1}."
 msgid "The agent confirmed. Waiting for {0} to show {1}."
 msgstr "Der Agent hat bestätigt. Warte, bis {0} {1} anzeigt."
 
-#: src/features/chat/thread/composer-runs-on.tsx:207
+#: src/features/chat/thread/composer-runs-on.tsx:231
 msgid "The agent could not be started on that computer."
 msgstr "Der Agent konnte auf diesem Computer nicht gestartet werden."
 
@@ -35913,7 +35917,7 @@ msgstr "Der Assistent fragt nach einem Secret"
 msgid "The assistant needs a secret"
 msgstr "Der Assistent braucht ein Secret"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:449
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:465
 msgid "The assistant saves steps it worked out, using only what you typed, and suggests them in later chats. You can view, edit, archive or delete each one."
 msgstr "Der Assistent speichert Schritte, die er erarbeitet hat, und nutzt dafür nur, was du getippt hast. In späteren Chats schlägt er sie vor. Du kannst jedes Vorgehen ansehen, bearbeiten, archivieren oder löschen."
 
@@ -35993,7 +35997,7 @@ msgstr "Die Änderung ist zu groß, um sie vollständig anzuzeigen."
 msgid "the change was refused"
 msgstr "die Änderung wurde abgelehnt"
 
-#: src/features/tasks/components/task-form-dialog.tsx:296
+#: src/features/tasks/components/task-form-dialog.tsx:299
 msgid "The chat agent works the task with its tools, optionally following a skill."
 msgstr "Der Chat-Agent erledigt die Aufgabe mit seinen Tools und folgt optional einem Skill."
 
@@ -36724,7 +36728,7 @@ msgstr "Der Tag „{pendingDeleteName}“ wird aus allen Chats entfernt, die ihn
 msgid "The task and its run history are removed. Tasks that depend on it stop waiting for it."
 msgstr "Die Aufgabe und ihr Verlauf der Durchläufe werden entfernt. Aufgaben, die von ihr abhängen, warten nicht mehr darauf."
 
-#: src/features/tasks/components/task-form-dialog.tsx:505
+#: src/features/tasks/components/task-form-dialog.tsx:508
 msgid "The task waits until every selected task is done."
 msgstr "Die Aufgabe wartet, bis alle ausgewählten Aufgaben erledigt sind."
 
@@ -36777,7 +36781,7 @@ msgstr "Der Benutzer wird nicht über den Identitätswechsel benachrichtigt"
 msgid "The verifier did not pass this result after the allowed repair rounds. Approve it as is, reject it, or send it back with a note."
 msgstr "Der Prüfer hat dieses Ergebnis nach den erlaubten Nachbesserungsrunden nicht durchgelassen. Genehmige es so, wie es ist, lehne es ab oder schick es mit einer Notiz zurück."
 
-#: src/features/tasks/components/task-form-dialog.tsx:269
+#: src/features/tasks/components/task-form-dialog.tsx:272
 msgid "The verifier passes the result only if every criterion is met."
 msgstr "Der Prüfer lässt das Ergebnis nur durch, wenn jedes Kriterium erfüllt ist."
 
@@ -37131,7 +37135,7 @@ msgstr "Dieser Computer"
 msgid "This computer did not resume its own session, so the conversation was handed over"
 msgstr "Dieser Computer hat seine eigene Sitzung nicht fortgesetzt, daher wurde die Unterhaltung übergeben"
 
-#: src/features/chat/thread/composer-runs-on.tsx:220
+#: src/features/chat/thread/composer-runs-on.tsx:244
 msgid "This computer is limited to projects that are not available to you."
 msgstr "Dieser Computer ist auf Projekte beschränkt, die dir nicht zur Verfügung stehen."
 
@@ -37431,7 +37435,7 @@ msgstr "Dieses Modell ist für dich nicht verfügbar, daher wird die Rolle dem A
 msgid "This model has no reasoning effort"
 msgstr "Dieses Modell hat keinen Reasoning-Aufwand"
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:466
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:482
 msgid "This needs memory, which is off."
 msgstr "Dafür müssen die Erinnerungen eingeschaltet sein, sie sind aber aus."
 
@@ -37946,7 +37950,7 @@ msgstr "Zeitzone aktualisiert"
 #: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:96
 #: src/features/slides/components/slide-editor-dialog.tsx:90
 #: src/features/tasks/components/goal-form-dialog.tsx:88
-#: src/features/tasks/components/task-form-dialog.tsx:223
+#: src/features/tasks/components/task-form-dialog.tsx:226
 msgid "Title"
 msgstr "Titel"
 
@@ -37955,11 +37959,11 @@ msgid "Title (optional)"
 msgstr "Titel (optional)"
 
 #: src/features/tasks/components/goal-form-dialog.tsx:43
-#: src/features/tasks/components/task-form-dialog.tsx:103
+#: src/features/tasks/components/task-form-dialog.tsx:106
 msgid "Title is required"
 msgstr "Titel ist erforderlich"
 
-#: src/features/tasks/components/task-form-dialog.tsx:106
+#: src/features/tasks/components/task-form-dialog.tsx:109
 msgid "Title must be {TITLE_MAX} characters or less"
 msgstr "Der Titel darf höchstens {TITLE_MAX} Zeichen lang sein"
 
@@ -38585,15 +38589,15 @@ msgstr "Versuche, deine Suchbegriffe anzupassen."
 #: src/features/projects/components/project-repositories.tsx:291
 #: src/features/projects/components/repo-rule-file-import.tsx:183
 #: src/features/settings/components/chat/default-models-settings.tsx:467
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:307
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:318
 #: src/features/settings/components/personalization/memory-file-import.tsx:512
 #: src/features/settings/components/personalization/memory-settings.tsx:237
 #: src/features/settings/components/personalization/memory-settings.tsx:283
 #: src/features/settings/components/personalization/memory-settings.tsx:314
 #: src/features/settings/components/personalization/memory-settings.tsx:405
 #: src/features/settings/components/personalization/retired-memories.tsx:159
-#: src/features/tasks/components/draft-task-dialog.tsx:70
-#: src/features/tasks/components/task-form-dialog.tsx:461
+#: src/features/tasks/components/draft-task-dialog.tsx:79
+#: src/features/tasks/components/task-form-dialog.tsx:464
 #: src/features/vault/components/site-logins.tsx:480
 #: src/features/vault/components/site-logins.tsx:612
 msgid "Try again"
@@ -39270,7 +39274,7 @@ msgstr "Server aktualisieren"
 msgid "Update the desktop app on {name} first."
 msgstr "Aktualisiere zuerst die Desktop-App auf {name}."
 
-#: src/features/chat/thread/composer-runs-on.tsx:223
+#: src/features/chat/thread/composer-runs-on.tsx:247
 msgid "Update the desktop app on this computer first."
 msgstr "Aktualisiere zuerst die Desktop-App auf diesem Computer."
 
@@ -39624,7 +39628,7 @@ msgid "Use all enabled MCP servers"
 msgstr "Alle aktivierten MCP-Server verwenden"
 
 #: src/features/projects/components/project-repositories.tsx:183
-#: src/features/tasks/components/task-form-dialog.tsx:97
+#: src/features/tasks/components/task-form-dialog.tsx:100
 msgid "Use an https:// git URL or GitHub owner/repo"
 msgstr "Verwende eine https://-Git-URL oder GitHub owner/repo"
 
@@ -39657,7 +39661,7 @@ msgstr "Anwendungsfälle für Neore: Routinen, Genehmigungen und Messaging-Apps"
 msgid "Use Drawing"
 msgstr "Zeichnung verwenden"
 
-#: src/features/tasks/components/task-form-dialog.tsx:88
+#: src/features/tasks/components/task-form-dialog.tsx:91
 msgid "Use five cron fields, e.g. \"0 9 * * 1\" for Mondays at 09:00 UTC"
 msgstr "Verwende fünf Cron-Felder, z. B. \"0 9 * * 1\" für montags um 09:00 UTC"
 
@@ -40877,7 +40881,7 @@ msgstr "Mi"
 msgid "Weekdays at {time} UTC"
 msgstr "Werktags um {time} UTC"
 
-#: src/features/tasks/components/task-form-dialog.tsx:131
+#: src/features/tasks/components/task-form-dialog.tsx:134
 #: src/features/tasks/hooks/use-schedule-label.ts:27
 msgid "Weekdays at 09:00 UTC"
 msgstr "Werktags um 09:00 UTC"
@@ -40996,7 +41000,7 @@ msgid "What should the agent change?"
 msgstr "Was soll der Agent ändern?"
 
 #: src/features/skills/components/skill-builder-dialog.tsx:208
-#: src/features/tasks/components/task-form-dialog.tsx:248
+#: src/features/tasks/components/task-form-dialog.tsx:251
 msgid "What should the agent do?"
 msgstr "Was soll der Agent tun?"
 
@@ -41140,7 +41144,7 @@ msgstr "Wann delegieren"
 msgid "When to read it"
 msgstr "Wann sie gelesen wird"
 
-#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:106
+#: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:108
 msgid "When to use"
 msgstr "Wann nutzen"
 
@@ -41153,7 +41157,7 @@ msgstr "Wann nutzen: {0}"
 msgid "Where a sub-agent or side chat opens"
 msgstr "Wo ein Sub-Agent oder ein Seitenchat geöffnet wird"
 
-#: src/features/tasks/components/task-form-dialog.tsx:588
+#: src/features/tasks/components/task-form-dialog.tsx:591
 msgid "Where each run goes"
 msgstr "Wohin jeder Lauf geht"
 
@@ -41161,11 +41165,11 @@ msgstr "Wohin jeder Lauf geht"
 msgid "Where is the project?"
 msgstr "Wo liegt das Projekt?"
 
-#: src/features/chat/thread/composer-runs-on.tsx:162
+#: src/features/chat/thread/composer-runs-on.tsx:186
 msgid "Where it runs"
 msgstr "Wo es läuft"
 
-#: src/features/chat/thread/composer-runs-on.tsx:153
+#: src/features/chat/thread/composer-runs-on.tsx:177
 msgid "Where it runs: Cloud"
 msgstr "Wo es läuft: Cloud"
 
@@ -42130,7 +42134,7 @@ msgstr "Die Projekte deiner Organisation, über alle Mitglieder summiert, für d
 msgid "Your overview could not be loaded."
 msgstr "Deine Übersicht konnte nicht geladen werden."
 
-#: src/features/settings/components/personalization/learned-procedures-settings.tsx:246
+#: src/features/settings/components/personalization/learned-procedures-settings.tsx:257
 msgid "Your own"
 msgstr "Dein eigenes"
 

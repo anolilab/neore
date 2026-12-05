@@ -35,6 +35,7 @@ const DraftTaskDialog: FC<{ finalFocus?: RefObject<HTMLElement | null>; onClose:
         data: board,
         dataUpdatedAt,
         isError,
+        isFetching,
         refetch,
     } = useQuery({ ...crpc.tasks.functions.getTaskBoard.queryOptions({}, { live: false }), refetchOnMount: "always", staleTime: 0 });
     const createTask = useMutation(
@@ -61,18 +62,21 @@ const DraftTaskDialog: FC<{ finalFocus?: RefObject<HTMLElement | null>; onClose:
         );
     }
 
+    // A retry is loading again, not the failure it follows.
+    const failed = isError && !isFetching;
+
     return (
         <Dialog onOpenChange={(next) => !next && onClose()} open>
             <DialogContent finalFocus={finalFocus}>
                 <DialogHeader>
                     <DialogTitle>{t`New task`}</DialogTitle>
-                    <DialogDescription role={isError ? "alert" : "status"}>{isError ? t`Could not load your tasks and goals.` : t`Loading…`}</DialogDescription>
+                    <DialogDescription role={failed ? "alert" : "status"}>{failed ? t`Could not load your tasks and goals.` : t`Loading…`}</DialogDescription>
                 </DialogHeader>
                 <DialogFooter>
                     <Button onClick={onClose} variant="outline">
                         {t`Cancel`}
                     </Button>
-                    {isError && <Button onClick={() => refetch()}>{t`Try again`}</Button>}
+                    {failed && <Button onClick={() => refetch()}>{t`Try again`}</Button>}
                 </DialogFooter>
             </DialogContent>
         </Dialog>

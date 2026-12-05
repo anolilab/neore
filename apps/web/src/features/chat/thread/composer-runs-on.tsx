@@ -105,14 +105,26 @@ const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> 
     // The clock the online check reads: it moves while the menu is open, so a heartbeat that lapses disables its computer. `now` stays
     // the moment of the opening, which a read must have come after.
     const [clock, setClock] = useState(0);
-    const [open, setOpen] = useState(false);
-    // `staleTime: 0`: "online" is read off the heartbeat time, so each open reads the list again, not the one from before.
+    // The menu is open for the account epoch it was opened in: an account switch closes it, and its devices are read again.
+    const accountEpoch = useDraftTaskStore((state) => state.epoch);
+    const [openEpoch, setOpenEpoch] = useState<number | undefined>(undefined);
+    const open = openEpoch === accountEpoch;
+    const listDevices = crpc.devices.functions.listDevices.queryOptions({}, { live: false });
+    // `staleTime: 0`: "online" is read off the heartbeat time, so each open reads the list again, not the one from before. The key
+    // carries the account epoch, so another account never renders the cached list of the one before it. While open the list is read
+    // again every CLOCK_REFRESH_MS, so the heartbeats move with the clock.
     const {
         data: devices,
         dataUpdatedAt,
         isError,
         isFetching,
-    } = useQuery({ ...crpc.devices.functions.listDevices.queryOptions({}, { live: false }), enabled: open, staleTime: 0 });
+    } = useQuery({
+        ...listDevices,
+        enabled: open,
+        queryKey: [...listDevices.queryKey, { accountEpoch }],
+        refetchInterval: open ? CLOCK_REFRESH_MS : false,
+        staleTime: 0,
+    });
 
     useEffect(() => {
         const timer = open ? setInterval(() => setClock(Date.now()), CLOCK_REFRESH_MS) : undefined;
@@ -120,13 +132,14 @@ const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> 
         return () => clearInterval(timer);
     }, [open]);
     const start = useMutation(crpc.acp.remote.startHostSession.mutationOptions());
-    const accountEpoch = useDraftTaskStore((state) => state.epoch);
     const starting = useHostStartStore((state) => state.epoch) === accountEpoch;
 
     // Only a list THIS opening read is offered: while it is read again, or when that read failed, the cached one (perhaps minutes
     // old, a computer since gone offline) offers nothing to start. Cloud stays.
     // A retry after a failure is loading, not the old error: the error shows only once nothing is being read.
-    const loading = isFetching || (!isError && dataUpdatedAt < now);
+    // A background refetch of a list this opening already read does not blank the menu.
+    const readThisOpening = dataUpdatedAt >= now;
+    const loading = !readThisOpening && (isFetching || !isError);
     const fresh = devices !== undefined && !isError && !loading;
     const showError = isError && !loading;
     const online = fresh ? devices.filter((device) => isDeviceOnline(device.lastSeenAt, clock)) : [];
@@ -155,7 +168,7 @@ const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> 
                 onOpenChange={(next) => {
                     setNow(Date.now());
                     setClock(Date.now());
-                    setOpen(next);
+                    setOpenEpoch(next ? accountEpoch : undefined);
                 }}
                 open={open}
             >
