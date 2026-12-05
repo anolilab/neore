@@ -1,10 +1,13 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
+    hasThreadShardLookupFailed,
     isPageShardKnown,
     isThreadShardKnown,
+    shardRegistryGeneration,
     notePageShard,
     noteThreadShard,
+    noteThreadShardLookupFailed,
     registerPageShard,
     registerStreamOfThread,
     registerThreadShard,
@@ -68,5 +71,37 @@ describe("shard routing", () => {
         resetShardRegistry();
 
         expect(shardKeyForArgs({ threadId: "t1" })).toBeUndefined();
+    });
+});
+
+describe("a failed owner-shard lookup, then a confirmed resolution", () => {
+    it("is forgotten once the shard is registered, so a later not-found can be believed", () => {
+        noteThreadShardLookupFailed("t-late");
+        noteThreadShard("t-late", null);
+        expect(hasThreadShardLookupFailed("t-late")).toBe(false);
+
+        noteThreadShardLookupFailed("t-shared");
+        noteThreadShard("t-shared", "owner-a");
+        expect(hasThreadShardLookupFailed("t-shared")).toBe(false);
+    });
+});
+
+describe("a failed owner-shard lookup", () => {
+    it("is remembered until the registry is reset for another account", () => {
+        noteThreadShardLookupFailed("t-failed");
+        expect(hasThreadShardLookupFailed("t-failed")).toBe(true);
+
+        resetShardRegistry();
+        expect(hasThreadShardLookupFailed("t-failed")).toBe(false);
+    });
+});
+
+describe("the registry generation", () => {
+    it("moves on every reset, so an answer that began before it can be told from one that began after", () => {
+        const before = shardRegistryGeneration();
+
+        resetShardRegistry();
+
+        expect(shardRegistryGeneration()).toBe(before + 1);
     });
 });

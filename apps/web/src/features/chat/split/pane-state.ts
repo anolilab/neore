@@ -20,7 +20,7 @@ import {
     useSplitViewMountedStore,
 } from "./composer-drafts";
 import { focusedThreadIdOf, openThreadIds } from "./split-layout";
-import { useSplitLayoutStore } from "./split-layout-store";
+import { evictedBusyThreads, useSplitLayoutStore } from "./split-layout-store";
 
 // Counts the moments the live composer changes hands (a pane takes focus, split view is left). A send captures it when it starts.
 const focusEpoch = { count: 0 };
@@ -293,7 +293,16 @@ export const watchPaneFocus = (): (() => void) =>
             useModelStore.setState({ comparisonMode: false, selectedModelsForComparison: [] });
         }
 
-        pruneParkedModelStates(openThreadIds(state.layout));
+        const open = openThreadIds(state.layout);
+
+        pruneParkedModelStates([...open, ...evictedBusyThreads]);
+
+        // A chat kept for its busy tab is released once it is open again, or once nothing is parked for it any more.
+        for (const id of evictedBusyThreads) {
+            if (open.includes(id) || peekParkedModelState(id) === undefined) {
+                evictedBusyThreads.delete(id);
+            }
+        }
 
         // A document whose chat has left the layout moves to the focused pane, so the panel can show it and its close control is
         // reachable. A chat that is only a hidden tab keeps its document: the owner is the chat, not whether a pane shows it.

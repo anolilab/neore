@@ -125,32 +125,73 @@ describe("show", () => {
         expect(splitLayoutReducer(opened("a", "b"), { threadId: "a", type: "show" }).focus).toBe(0);
     });
 
-    it("replaces the focused pane's chat with a chat that is not open, even when every pane is taken", () => {
+    it("adds a chat that is not open as a tab of the focused pane, even when every pane is taken", () => {
         const layout = splitLayoutReducer({ ...opened("a", "b", "c"), focus: 1 }, { threadId: "d", type: "show" });
 
-        expect(layout.panes).toEqual([pane("a"), pane("d"), pane("c")]);
+        expect(layout.panes).toEqual([pane("a"), { active: 1, tabs: ["b", "d"] }, pane("c")]);
         expect(layout.focus).toBe(1);
     });
 
-    it("leaves no hidden tab behind when the route moves on, so a pane keeps one chat", () => {
+    it("keeps every chat the route has been on as a tab, the newest active", () => {
         let layout = splitLayoutReducer(initialSplitLayout(), { threadId: "a", type: "show" });
 
         layout = splitLayoutReducer(layout, { threadId: "b", type: "show" });
         layout = splitLayoutReducer(layout, { threadId: "c", type: "show" });
 
-        expect(layout.panes).toEqual([pane("c")]);
+        expect(layout.panes).toEqual([{ active: 2, tabs: ["a", "b", "c"] }]);
     });
 
-    it("hands the replaced pane's width to the chat that takes its place", () => {
+    it("focuses the tab of a chat that is open in a background tab, in whichever pane holds it", () => {
+        const layout = splitLayoutReducer({ focus: 1, panes: [{ active: 0, tabs: ["a", "b"] }, pane("c")], sizes: {} }, { threadId: "b", type: "show" });
+
+        expect(layout.panes[0]).toEqual({ active: 1, tabs: ["a", "b"] });
+        expect(layout.focus).toBe(0);
+    });
+
+    it("hands the width of the pane to the chat that becomes its active tab", () => {
         const sized = splitLayoutReducer(opened("a", "b"), { sizes: { a: 40, b: 60 }, type: "resize" });
 
         expect(splitLayoutReducer(sized, { threadId: "c", type: "show" }).sizes).toEqual({ a: 40, c: 60 });
     });
 
-    it("replaces only the active tab of a pane that holds several", () => {
-        const layout = splitLayoutReducer({ focus: 0, panes: [{ active: 1, tabs: ["a", "b", "c"] }], sizes: {} }, { threadId: "d", type: "show" });
+    it("drops the oldest inactive tab of a pane at the cap", () => {
+        let layout = initialSplitLayout();
 
-        expect(layout.panes).toEqual([{ active: 1, tabs: ["a", "d", "c"] }]);
+        for (let i = 0; i < MAX_TABS + 1; i += 1) {
+            layout = splitLayoutReducer(layout, { threadId: `t${i}`, type: "show" });
+        }
+
+        expect(layout.panes[0]?.tabs).toHaveLength(MAX_TABS);
+        expect(layout.panes[0]?.tabs[0]).toBe("t1");
+        expect(layout.panes[0]?.tabs.at(-1)).toBe(`t${MAX_TABS}`);
+        expect(layout.panes[0]?.active).toBe(MAX_TABS - 1);
+    });
+});
+
+describe("eviction at the cap", () => {
+    const full = (): SplitLayout => {
+        let layout = initialSplitLayout();
+
+        for (let i = 0; i < MAX_TABS; i += 1) {
+            layout = splitLayoutReducer(layout, { threadId: `t${i}`, type: "open" });
+        }
+
+        return layout;
+    };
+
+    it("drops the oldest inactive tab that is not busy", () => {
+        const layout = splitLayoutReducer(full(), { isBusy: (id) => id === "t0" || id === "t1", threadId: "new", type: "show" });
+
+        expect(layout.panes[0]?.tabs).not.toContain("t2");
+        expect(layout.panes[0]?.tabs).toContain("t0");
+        expect(layout.panes[0]?.tabs).toContain("t1");
+    });
+
+    it("drops the oldest one when every inactive tab is busy", () => {
+        const layout = splitLayoutReducer(full(), { isBusy: () => true, threadId: "new", type: "show" });
+
+        expect(layout.panes[0]?.tabs).not.toContain("t0");
+        expect(layout.panes[0]?.tabs.at(-1)).toBe("new");
     });
 });
 
