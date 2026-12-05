@@ -164,7 +164,9 @@ export const finishOrgShare = async (
     const ownerId = thread.userId;
     const existing = await readOrgShare(ctx, threadId, { primary: true });
 
-    if (existing) {
+    if (existing?.shareId === shareId) {
+        // A retry of this very step: the row is already this share's, and its revision and time stay as the first run left them.
+    } else if (existing) {
         await ctx.db.patch("threadShares", existing._id, { organizationId, ownerId, revision: existing.revision + 1, shareId, updatedAt: now });
     } else {
         await ctx.db.insert("threadShares", {
@@ -196,6 +198,10 @@ export const finishOrgShare = async (
         if (written?.shareId === shareId) {
             await deleteShareRowIfSame(ctx, written);
         }
+
+        // The row first, then the field, and the field only while it still carries this share's marker: a chat whose owner left or
+        // whose organization went reads as unshared at once, and a newer share's field is never touched.
+        await clearOrgSharedField(ctx, threadId, { ifShareId: shareId });
 
         return false;
     }

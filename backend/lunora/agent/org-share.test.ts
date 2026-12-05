@@ -650,8 +650,8 @@ describe("the row step of a share, against what happens around it", () => {
         await settleShare(threadId);
 
         expect(await sharesOf(threadId)).toHaveLength(0);
-        // The field stays, as a field with no row: it grants nothing and the field sweep clears it once it is old.
-        expect(await fieldOf(threadId)).toBe(ORG);
+        // The step takes the field too, row first, so the chat reads as unshared at once instead of waiting for the sweep.
+        expect(await fieldOf(threadId)).toBeUndefined();
     });
 
     it("deletes in one statement the row it wrote, so a share written between its read and its delete keeps its row", async () => {
@@ -692,6 +692,55 @@ describe("the row step of a share, against what happens around it", () => {
         const [row] = await sharesOf(threadId);
 
         expect(row.shareId).toBe("newer-share");
+    });
+
+    it("clears the share's field with the row it removes, only while the field carries its marker", async () => {
+        const gone = await newThread();
+        const replaced = await newThread();
+
+        for (const threadId of [gone, replaced]) {
+            await as(OWNER).mutation(setThreadOrgShare as never, { share: true, threadId } as never);
+        }
+
+        const goneThread = await run(async (ctx) => await ctx.db.get("threads", gone));
+        const replacedThread = await run(async (ctx) => await ctx.db.get("threads", replaced));
+
+        await dropMember(OWNER);
+        await run(
+            async (ctx) =>
+                await finishOrgShareRow(ctx, { organizationId: goneThread.orgSharedWith, shareId: goneThread.orgShareId, threadId: gone } as never, Date.now()),
+        );
+        // A newer share took the second chat's field before its older step ran: the step must leave that field alone.
+        await run(async (ctx) => await ctx.db.patch("threads", replaced, { orgShareId: "newer-share" }));
+        await run(
+            async (ctx) =>
+                await finishOrgShareRow(
+                    ctx,
+                    { organizationId: replacedThread.orgSharedWith, shareId: replacedThread.orgShareId, threadId: replaced } as never,
+                    Date.now(),
+                ),
+        );
+
+        expect(await sharesOf(gone)).toHaveLength(0);
+        expect(await fieldOf(gone)).toBeUndefined();
+        expect(await fieldOf(replaced)).toBe(ORG);
+    });
+
+    it("leaves the row's revision and time as the first run wrote them when the step runs twice", async () => {
+        const threadId = await newThread();
+
+        await as(OWNER).mutation(setThreadOrgShare as never, { share: true, threadId } as never);
+
+        const thread = await run(async (ctx) => await ctx.db.get("threads", threadId));
+        const args = { organizationId: thread.orgSharedWith, shareId: thread.orgShareId, threadId } as never;
+
+        await run(async (ctx) => await finishOrgShareRow(ctx, args, 1000));
+        await run(async (ctx) => await finishOrgShareRow(ctx, args, 2000));
+
+        const rows = await sharesOf(threadId);
+
+        expect(rows).toHaveLength(1);
+        expect(rows[0]).toMatchObject({ revision: 1, shareId: thread.orgShareId, updatedAt: 1000 });
     });
 
     it("keeps a newer share's row when an older share's step removes its own", async () => {
