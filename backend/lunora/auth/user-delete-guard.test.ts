@@ -10,7 +10,7 @@ import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { allowGuestDelete, USER_DELETE_REFUSED, withoutAdminRemoveUser } from "./user-delete-guard";
+import { USER_DELETE_REFUSED, withoutAdminRemoveUser } from "./user-delete-guard";
 
 const SITE = "http://localhost:3000";
 const PASSWORD = "a-long-enough-password"; // secret-scanner:allow
@@ -240,21 +240,34 @@ describe("user delete guard", { timeout: 30_000 }, () => {
     });
 
     it("refuses the guest's delete once the allowance is older than a minute", async () => {
-        expect.assertions(2);
+        expect.assertions(4);
 
         const { auth, db } = await createTestAuth();
-        const guest = await auth.handler(post("/sign-in/anonymous", {}));
-        const guestId = ((await guest.json()) as { user: { id: string } }).user.id;
         const { internalAdapter } = await auth.$context;
+        // The module the auth instance uses: `beforeEach` resets modules, so a static import would fill another allowance map.
+        const { allowGuestDelete } = await import("./user-delete-guard");
+        const newGuest = async () => {
+            const response = await auth.handler(post("/sign-in/anonymous", {}));
+            const body = (await response.json()) as { user: { id: string } };
+
+            return body.user.id;
+        };
+        const fresh = await newGuest();
+        const stale = await newGuest();
 
         vi.useFakeTimers({ toFake: ["Date"] });
 
         try {
-            allowGuestDelete({ user: { id: guestId } }, { user: { id: "someone-else" } });
+            // Control: the same grant, used at once, lets the delete through, so the refusal below is the expiry and not a missing grant.
+            allowGuestDelete({ user: { id: fresh } }, { user: { id: "someone-else" } });
+            await expect(internalAdapter.deleteUser(fresh)).resolves.toBeUndefined();
+            expect(db.user!.some((row) => row.id === fresh)).toBe(false);
+
+            allowGuestDelete({ user: { id: stale } }, { user: { id: "someone-else" } });
             vi.setSystemTime(Date.now() + 61_000);
 
-            await expect(internalAdapter.deleteUser(guestId)).rejects.toMatchObject({ body: { code: USER_DELETE_REFUSED } });
-            expect(db.user!.some((row) => row.id === guestId)).toBe(true);
+            await expect(internalAdapter.deleteUser(stale)).rejects.toMatchObject({ body: { code: USER_DELETE_REFUSED } });
+            expect(db.user!.some((row) => row.id === stale)).toBe(true);
         } finally {
             vi.useRealTimers();
         }
