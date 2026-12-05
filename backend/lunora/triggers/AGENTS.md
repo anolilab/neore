@@ -57,6 +57,9 @@
   and `claimPrecheck` refuses a routine whose check was removed. A verdict that cannot be recorded at all (the settle throws) runs the agent holding its claim. It judges only what it is given IN FULL: a
   page whose escaped text fits the excerpt (a `Look` with a `signature`). Never a thread (only the newest reply is shown), a cut page or a run with
   an unreadable source: a "nothing to do" about part of a change would bury the rest. Everything sent to it (instructions, page addresses, page text) and its reason pass `redactSecrets`; the agent's input and the sources' keys do not.
+- A model skip settles the page verdict AND the advances of threads that held only non-reply rows in one write (`settleSkip`'s `advance`,
+  merged with no revision move): the page change is not delivered, but a scan must not restart at the old cursor every slot. The gate is told it
+  judges the page's CURRENT content, which changed since the last look, never what kind of change happened: the cursor keeps only a hash.
 - A first look at a thread takes `settledBaseline` (before a reply still being written), not `baseline`, so that reply is reported once it
   settles; replies that were already settled behind it may then be shown with it. A thread scan reads the oldest 60 rows past its cursor, so a skip moves the cursor past rows that held no reply (`advancePrecheck`,
   refused while a run holds the cursors); a skipped page needs no move.
