@@ -48,6 +48,7 @@ import { rememberOpenedRunner } from "./lib/project-runner";
 import { reapExpiredHostStreams } from "./lib/reap";
 import { dropBranchLinks, settleForkFallback } from "./lib/fork-fallback";
 import { markReattachFailed, nativeIdFits, reattachFailureOf } from "./lib/reattach";
+import { pendingHandoffOf } from "./lib/pending-handoff";
 import { endSessionRow, sessionOfThread, touchSession } from "./lib/sessions";
 import { recordFirstSignedUse } from "../devices/lib/state";
 import { verifyDeviceRequest } from "./lib/verify-device";
@@ -370,7 +371,7 @@ const pendingAfter = (pending: string[], event: Event): string[] => {
 const applyTurnPost = async (
     ctx: MutationCtx,
     device: Doc<"devices">,
-    args: { events: Event[]; firstSeq: number | undefined; hostSessionId: string; threadId: string; turnId: string | undefined },
+    args: { carriesHandoff: boolean; events: Event[]; firstSeq: number | undefined; hostSessionId: string; threadId: string; turnId: string | undefined },
     now: number,
 ): Promise<ApplyResult> => {
     const { events, firstSeq, turnId } = args;
@@ -427,6 +428,10 @@ const applyTurnPost = async (
             return { outcome: "busy" };
         }
 
+        // A prompt typed on the computer that carried the chat's pending handoff (`pendingHandoff` of the fork-hold answer, `args.carriesHandoff`) is what delivers it:
+        // read BEFORE the prompt is saved, since a saved prompt ends the wait (`pendingHandoffOf`). Only a turn the backend did not queue gets here, so
+        // a replay of this post finds the stream and neither saves the prompt again nor marks anything twice.
+        const carriesHandoff = args.carriesHandoff && (await pendingHandoffOf(ctx, thread)) !== undefined;
         const { messages } = await addMessagesHandler(ctx, {
             fromUser: true,
             messages: [{ message: { content: first.text, role: "user" }, status: "success" }],
@@ -439,7 +444,11 @@ const applyTurnPost = async (
             return REFUSED;
         }
 
-        const streamId = await createHostStream(ctx, { hostState: "received", messageId: prompt._id, threadId, turnId, userId: device.userId }, now);
+        const streamId = await createHostStream(
+            ctx,
+            { carriesHandoff, hostState: "received", messageId: prompt._id, threadId, turnId, userId: device.userId },
+            now,
+        );
 
         stream = await ctx.db.persistentStreams.findFirst({ where: { _id: streamId } });
     }
@@ -545,6 +554,9 @@ export const applyHostEvents = internalMutation
     .input({
         // The caller already spent this post's budget (`spendHostBudget`), so it is not charged twice.
         budgetSpent: v.optional(v.boolean()),
+        // The post starts a turn whose prompt, typed on the computer, had the chat's pending handoff in front of it (`fork-hold.ts`). A post-level field,
+        // not one of the event: the event is stored on the chunk, and its shape is a column's.
+        carriesHandoff: v.optional(v.boolean()),
         // A session-level post with no events: the desktop's session ended.
         close: v.optional(v.boolean()),
         deviceId: v.string().max(MAX_LENGTH.id),
@@ -610,7 +622,14 @@ export const applyHostEvents = internalMutation
         return await applyTurnPost(
             ctx,
             device,
-            { events: args.events, firstSeq: args.firstSeq, hostSessionId: args.sessionId, threadId: args.threadId, turnId: args.turnId },
+            {
+                carriesHandoff: args.carriesHandoff === true,
+                events: args.events,
+                firstSeq: args.firstSeq,
+                hostSessionId: args.sessionId,
+                threadId: args.threadId,
+                turnId: args.turnId,
+            },
             now,
         );
     });

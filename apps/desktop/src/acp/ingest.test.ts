@@ -13,6 +13,7 @@ import type { HostEvent, PosterOptions } from "./ingest";
 import { HostPoster, KEEPALIVE_MS, MAX_STATE_ATTEMPTS, newerPending, POST_INTERVAL_MS } from "./ingest";
 
 interface Post {
+    carriesHandoff?: boolean;
     close?: boolean;
     deviceId: string;
     events: HostEvent[];
@@ -458,6 +459,24 @@ describe("a session and turns the backend started", () => {
         const turn = backend.posts.find(({ post }) => post.turnId === "t1");
 
         expect(turn?.post).toMatchObject({ events: [{ kind: "turn_start", text: "fix it" }], firstSeq: 0, threadId: "thread-1", turnId: "t1" });
+    });
+
+    it("posts a prompt typed here with `carriesHandoff` only when its turn carried the chat's pending handoff", async () => {
+        const host = poster();
+
+        await open(host);
+        host.turnStarted("s1", "t1", "plain");
+        host.turnStarted("s1", "t2", "typed here", true);
+        await settle(POST_INTERVAL_MS);
+
+        const plain = backend.posts.find(({ post }) => post.turnId === "t1")?.post;
+        const carried = backend.posts.find(({ post }) => post.turnId === "t2")?.post;
+
+        // On the post, not on the event: the event is what the backend stores.
+        expect(plain?.events[0]).toEqual({ kind: "turn_start", text: "plain" });
+        expect(plain).not.toHaveProperty("carriesHandoff");
+        expect(carried?.events[0]).toEqual({ kind: "turn_start", text: "typed here" });
+        expect(carried).toMatchObject({ carriesHandoff: true });
     });
 
     it("posts the prompt once when the turn then starts: received and started are one turn, not two", async () => {
@@ -2064,6 +2083,31 @@ describe("asking whether a fork of a session's chat is being copied", () => {
         const { fetcher } = asker(() => Response.json({ pending: false }));
 
         await expect(withChat(fetcher).forkHold("s1")).resolves.toBe("clear");
+    });
+
+    it("hands the pending handoff of a clear answer to the prompt, and nothing when the answer has none", async () => {
+        const handoff = asker(() => Response.json({ pending: false, pendingHandoff: { text: "Earlier: a question" }, reservationId: "res-1" }));
+        const plain = asker(() => Response.json({ pending: false, reservationId: "res-1" }));
+
+        await expect(withChat(handoff.fetcher).forkHold("s1")).resolves.toMatchObject({ hold: "clear", pendingHandoff: { text: "Earlier: a question" } });
+        await expect(withChat(plain.fetcher).forkHold("s1")).resolves.not.toHaveProperty("pendingHandoff");
+    });
+
+    it("fails closed on a pending handoff it cannot use: not text, empty, too long, or with no reservation to hold the chat", async () => {
+        const bodies: Record<string, unknown>[] = [
+            { pending: false, pendingHandoff: "text", reservationId: "res-1" },
+            { pending: false, pendingHandoff: { text: 5 }, reservationId: "res-1" },
+            { pending: false, pendingHandoff: { text: "" }, reservationId: "res-1" },
+            { pending: false, pendingHandoff: { text: "x".repeat(100_001) }, reservationId: "res-1" },
+            { pending: false, pendingHandoff: { text: "Earlier" } },
+        ];
+
+        for (const body of bodies) {
+            const { fetcher } = asker(() => Response.json(body));
+
+            // eslint-disable-next-line no-await-in-loop -- one after another
+            await expect(withChat(fetcher).forkHold("s1")).resolves.toBe("unreachable");
+        }
     });
 
     it("hands back the reservation a clear answer made, and gives it back signed to the same route", async () => {
