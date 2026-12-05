@@ -44,6 +44,8 @@
   (`settlePrecheckHold`) around everything after the claim: do not add per-exit releases. Cursors are keyed by source (`sourceKey`); a removed source's cursor is dropped at the next settle.
 - **The claim, not the cursor, stops overlapping runs**: the cursor moves late, so `claimPrecheck` takes `inFlight` (and checks `rev`) in
   one mutation. A run that died is replaced after `PRECHECK_IN_FLIGHT_HORIZON_MS`. Do not rely on `reserveQuietWindow` here.
+  A claim that throws is retried once; if it throws again the slot is SKIPPED (`CLAIM_FAILED_REASON`, recorded `filtered` in the run log), never run
+  without the claim: two overlapping slots could then both run the agent on the same change. The cursors stay, so the next slot looks again.
 - **An unreadable source is never "nothing new"**: the routine runs (fails open), told that one source could not be read, and that
   source's cursor stays. No cursor is a first look and runs. A selector that matches nothing is unreadable too.
 - **Model gate** (`precheck.model`): one `getUtilityModel` call, no tools, no retry, a deadline, daily cap `triggers/precheck-model`
@@ -77,8 +79,9 @@
   see that a shared thread was locked, deleted or unshared since; the scheduled scan (`latestThreadReply`, on the owner's shard) is the authority.
   The backstop is `recordPrecheckReadability`: a thread source unreadable for a reason the owner can fix (`isOwnerFixableCheckFailure`; an outage
   neither counts nor clears) for `PRECHECK_UNREADABLE_SLOTS` slots in a row sets the trigger's `lastError` to a plain reason and sends ONE
-  notice per episode (routine name only, never thread text; dedupe on the episode's start). The count lives per source in the cursor
-  (`unreadable`, `unreadableSince`), is cleared by a readable look, and goes with the source or the check (`invalidatedState` prunes by key).
+  notice per episode (routine name only, never thread text; dedupe on the episode's start). The count lives per source in
+  `triggers.precheckUnreadable` (`key`, `since`, `slots`), next to the cursors rather than in them. A readable look clears it, and `updateTrigger`
+  drops it with the source or the check (`prunedUnreadable`, or cleared when the check is removed).
   It never pauses the routine, and the routine still runs with the note. `updateTriggerStats` keeps the reason on a completed run
   (`standingPrecheckReason`); the recording mutation and an edit clear it, and only when it is this reason.
 - Page reading and source normalisation are the event sources' own (`readPage`, `normalizePageTarget`, `normalizeThreadId`).

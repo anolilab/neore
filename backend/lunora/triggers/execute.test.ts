@@ -8,7 +8,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mappedReferences } from "../../test/registered-api";
 import { LEFT_ORGANIZATION_MESSAGE } from "../auth/lib/organization-policy";
 import { executeTrigger } from "./execute";
-import { advancedState, ANOTHER_RUN_REASON, claimedState, NOTHING_NEW_REASON, settledState, settlementAccepted, UNREADABLE_NOTE } from "./precheck";
+import {
+    advancedState,
+    ANOTHER_RUN_REASON,
+    CLAIM_FAILED_REASON,
+    claimedState,
+    NOTHING_NEW_REASON,
+    settledState,
+    settlementAccepted,
+    UNREADABLE_NOTE,
+} from "./precheck";
 import type { QuietSnapshot } from "./quiet";
 
 // A reference is read as its dispatch key (`<module>:<function>`), which the fake ctx below switches on.
@@ -20,6 +29,7 @@ const state = vi.hoisted(() => {
         admissionRefusal: undefined as string | undefined,
         beforeThread: undefined as (() => void) | undefined,
         bot: null as Record<string, unknown> | null,
+        claimError: undefined as Error | undefined,
         createExecutionError: undefined as Error | undefined,
         judgeCalls: 0,
         judgeOutput: undefined as unknown,
@@ -145,6 +155,10 @@ const ctx = () =>
 
             // The cursors, moved by the real rules (`claimedState`, `settledState`), atomically as the real mutations do.
             if (name === "claimPrecheck") {
+                if (state.claimError) {
+                    throw state.claimError;
+                }
+
                 const { expectedRev, startedAt } = args as { expectedRev?: number; startedAt: number };
                 const next = claimedState(state.trigger?.precheckState as never, expectedRev, startedAt, Date.now());
 
@@ -253,6 +267,7 @@ beforeEach(() => {
     state.admissionRefusal = undefined;
     state.beforeThread = undefined;
     state.createExecutionError = undefined;
+    state.claimError = undefined;
     state.judgeCalls = 0;
     state.judgePrompts = [];
     state.judgeOutput = undefined;
@@ -739,6 +754,27 @@ describe("a routine that checks first", () => {
         expect(state.runs).toHaveLength(1);
         expect(String(state.runs[0]?.prompt)).not.toContain("<event-data>");
         expect(state.trigger?.precheckState).toBeUndefined();
+    });
+
+    it("records a slot whose claim cannot be taken as skipped, with the reason in the run log: no run, no thread, no cursor moved", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => undefined);
+        vi.spyOn(console, "warn").mockImplementation(() => undefined);
+        state.claimError = new Error("unavailable");
+
+        await run();
+        await run();
+
+        expect(state.runs).toHaveLength(0);
+        expect(names()).not.toContain("createExecution");
+        expect(names()).not.toContain("admitTriggerRun");
+        // Each slot says so, and the next one looks again: the cursor is where it was.
+        expect(filtered()).toEqual([CLAIM_FAILED_REASON, CLAIM_FAILED_REASON]);
+        expect(cursors().cursors).toEqual([]);
+
+        state.claimError = undefined;
+        await run();
+
+        expect(state.runs).toHaveLength(1);
     });
 
     it("lets only one of two overlapping runs deliver the same change", async () => {
