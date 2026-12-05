@@ -170,6 +170,24 @@ describe("cloneRepository", () => {
         expect(await cloneCalls()).toHaveLength(0);
     });
 
+    it("refuses a locked chat, and queues nothing", async () => {
+        const { threadId } = await readySession();
+
+        await run(async (ctx) => await ctx.db.patch("threads", threadId, { lockedAt: 1 }));
+        await expect(clone(threadId)).rejects.toThrow("Unlock this chat");
+        expect(await cloneCalls()).toHaveLength(0);
+    });
+
+    it("does not count a lapsed clone past its deadline, so a new one can be asked for", async () => {
+        const { device, threadId } = await readySession();
+        const { callId } = (await clone(threadId)) as { callId: string };
+
+        await as(ownerId).mutation(devices.claimDeviceCall as never, { callId, claimId: "window-1", deviceId: device.deviceId } as never);
+        await run(async (ctx) => await ctx.db.patch("deviceCalls", callId, { deadline: Date.now() - 1, status: "pending" }));
+
+        await expect(clone(threadId)).resolves.toHaveProperty("callId");
+    });
+
     it("refuses a thread that is not a host thread", async () => {
         const threadId = await run(async (ctx) => await ctx.db.insert("threads", { status: "active", title: "Chat", userId: ownerId }));
 

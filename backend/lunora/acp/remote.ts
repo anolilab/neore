@@ -1606,8 +1606,15 @@ export const cloneRepository = authMutation
     .mutation(async ({ args, ctx }) => {
         const { userId } = ctx.user;
 
-        if (!(await ownHostThread(ctx, args.threadId, userId))) {
+        const thread = await ownHostThread(ctx, args.threadId, userId);
+
+        if (!thread) {
             throw new LunoraError("NOT_FOUND", "Thread not found");
+        }
+
+        // A locked chat takes no turn without its unlock proof, and a clone writes to the owner's computer from it just the same.
+        if (isThreadLocked(thread)) {
+            throw new LunoraError("FORBIDDEN", "Unlock this chat to clone a repository into it.");
         }
 
         const session = await sessionOfThread(ctx, args.threadId);
@@ -1637,7 +1644,8 @@ export const cloneRepository = authMutation
             (open) =>
                 open.toolName === "acp_clone" &&
                 open.threadId === args.threadId &&
-                !(open.status === "pending" && open.claimedAt === undefined && ctx.now - open.createdAt > ACP_CLAIM_WINDOW_MS),
+                !(open.status === "pending" && open.claimedAt === undefined && ctx.now - open.createdAt > ACP_CLAIM_WINDOW_MS) &&
+                !(open.status === "pending" && ctx.now >= open.deadline),
             1,
         );
 

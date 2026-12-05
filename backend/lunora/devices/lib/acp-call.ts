@@ -99,6 +99,8 @@ export const createAcpCall = async (
         (call) =>
             isAcpTool(call.toolName) &&
             !(call.status === "pending" && (call.toolName !== "acp_clone" || call.claimedAt === undefined) && now - call.createdAt > ACP_CLAIM_WINDOW_MS) &&
+            // A clone back in the queue past its deadline can no longer be claimed or answered: only the expiry check is left to run.
+            !(call.toolName === "acp_clone" && call.status === "pending" && now >= call.deadline) &&
             budgetOf(call.toolName) === budgetOf(kind),
         limit,
     );
