@@ -34,7 +34,8 @@ export const threadSummaryTaint = async (ctx: Pick<QueryCtx, "db">, threadId: Id
         .take(1);
     const parentRows = link?.branchType === "side" ? await summaryRowsOf(ctx, link.parentThreadId as Id<"threads">) : [];
 
-    return mergeTaint(...[...rows, ...parentRows].map((row) => row.taintedBy));
+    // A row with no usable record of what it folded cannot be vouched for: it counts as having read a page, never as clean.
+    return mergeTaint(...[...rows, ...parentRows].map((row) => (Array.isArray(row.taintedBy) ? row.taintedBy : (["web"] as DeviceTaintSource[]))));
 };
 
 /**

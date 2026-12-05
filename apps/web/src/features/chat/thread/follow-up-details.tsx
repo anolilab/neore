@@ -11,9 +11,9 @@ import type { FollowUpInput } from "@neore/backend/follow-up-input";
 import type { FC } from "react";
 import { useState } from "react";
 
-import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import { useScheduleLabel } from "@/features/tasks/hooks/use-schedule-label";
-import { parseSchedule } from "@/features/tasks/lib/schedule-text";
+
+import { formatMoment, nextFiring } from "./follow-up-schedule";
 
 /** The saved call's input as a follow-up, or `null` when it is not one (a card never guesses). */
 export const readFollowUpInput = (input: unknown): FollowUpInput | null => {
@@ -32,60 +32,36 @@ export const readFollowUpInput = (input: unknown): FollowUpInput | null => {
     };
 };
 
-/** A zone name the runtime can format with, else the browser's own. */
-const usableTimeZone = (zone: string | null | undefined): string => {
-    const own = new Intl.DateTimeFormat().resolvedOptions().timeZone;
-
-    if (!zone) {
-        return own;
-    }
-
-    try {
-        return new Intl.DateTimeFormat(undefined, { timeZone: zone }).resolvedOptions().timeZone;
-    } catch {
-        return own;
-    }
-};
-
-/** A moment in a zone, with the zone's name and offset, e.g. "Friday, December 11, 2026 at 9:00:00 AM GMT+1". */
-const formatMoment = (at: number, locale: string, timeZone: string): string =>
-    new Intl.DateTimeFormat(locale, { dateStyle: "full", timeStyle: "long", timeZone }).format(new Date(at));
-
-/** The time of day a UTC schedule fires at, in the person's zone, as of today's offset; `null` when the schedule has no one fixed time. */
-const localClockOfSchedule = (cron: string, locale: string, timeZone: string, now: number): string | null => {
-    const parts = parseSchedule(cron);
-
-    if (parts === null || parts.kind === "hourly") {
-        return null;
-    }
-
-    const today = new Date(now);
-    const instant = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate(), parts.hour, parts.minute);
-
-    return new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit", timeZone, timeZoneName: "short" }).format(new Date(instant));
-};
-
 interface FollowUpDetailsProps {
     followUp: FollowUpInput;
     /** Anyone but the owner sees that a follow-up waits, never its prompt. */
     isOwner: boolean;
+    /** The person's zone once their settings have loaded; `null` while they have not, when no time is shown in a guessed zone. */
+    timeZone: string | null;
 }
 
-const FollowUpDetails: FC<FollowUpDetailsProps> = ({ followUp, isOwner }) => {
+const FollowUpDetails: FC<FollowUpDetailsProps> = ({ followUp, isOwner, timeZone }) => {
     const { i18n, t } = useLingui();
-    const { data: settings } = useUserSettings();
     const scheduleLabel = useScheduleLabel();
-    // Read once, when the card first shows: the time of day of a schedule is judged by today's offset.
+    // Read once, when the card first shows: the next run is the first after this.
     const [shownAt] = useState(() => Date.now());
 
     if (!isOwner) {
         return <p className="text-muted-foreground mt-2 text-sm">{t`A follow-up is waiting for the chat owner to approve.`}</p>;
     }
 
-    const timeZone = usableTimeZone(settings?.timezone);
     const at = followUp.when === undefined ? NaN : Date.parse(followUp.when);
     const cron = followUp.cron ?? "";
-    const local = followUp.kind === "task" ? localClockOfSchedule(cron, i18n.locale, timeZone, shownAt) : null;
+    let reminderMoment = followUp.when ?? "";
+
+    if (timeZone === null) {
+        reminderMoment = t`Loading your time zone…`;
+    } else if (!Number.isNaN(at)) {
+        reminderMoment = formatMoment(at, i18n.locale, timeZone);
+    }
+
+    const nextRun = followUp.kind === "task" ? nextFiring(cron, shownAt) : null;
+    const nextRunText = nextRun !== null && timeZone !== null ? formatMoment(nextRun, i18n.locale, timeZone) : "";
 
     return (
         <dl className="mt-2 space-y-2 text-sm">
@@ -98,15 +74,16 @@ const FollowUpDetails: FC<FollowUpDetailsProps> = ({ followUp, isOwner }) => {
                 <dd>
                     {followUp.kind === "reminder" ? (
                         <>
-                            <span>{Number.isNaN(at) ? (followUp.when ?? "") : formatMoment(at, i18n.locale, timeZone)}</span>
-                            <span className="text-muted-foreground block text-xs">{t`Your time zone: ${timeZone}`}</span>
+                            <span>{reminderMoment}</span>
+                            {timeZone !== null && <span className="text-muted-foreground block text-xs">{t`Your time zone: ${timeZone}`}</span>}
                         </>
                     ) : (
                         <>
                             <span>{scheduleLabel(cron)}</span>
-                            <span className="text-muted-foreground block text-xs">
-                                {local === null ? t`Schedule (UTC): ${cron}` : t`Schedule (UTC): ${cron} — about ${local} for you today in ${timeZone}`}
-                            </span>
+                            <span className="text-muted-foreground block text-xs">{t`Schedule (UTC): ${cron}`}</span>
+                            {nextRun !== null && (
+                                <span className="block text-xs">{timeZone === null ? t`Loading your time zone…` : t`Next run for you: ${nextRunText}`}</span>
+                            )}
                         </>
                     )}
                 </dd>

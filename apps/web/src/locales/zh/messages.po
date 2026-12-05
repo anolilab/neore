@@ -344,7 +344,7 @@ msgid "{0, plural, one {# member} other {# members}}"
 msgstr "{0, plural, other {# 名成员}}"
 
 #. placeholder {0}: forgotten.length
-#: src/features/chat/thread/tool-approval.tsx:223
+#: src/features/chat/thread/tool-approval.tsx:262
 msgid "{0, plural, one {# memory is waiting for the chat owner to confirm.} other {# memories are waiting for the chat owner to confirm.}}"
 msgstr "{0, plural, other {# 条记忆正在等待聊天所有者确认。}}"
 
@@ -2130,7 +2130,7 @@ msgstr "仅所有者可读取的文件（无可用的钥匙串）"
 msgid "A file read when needed needs a line saying when to read it."
 msgstr "按需读取的文件需要一行说明何时读取它。"
 
-#: src/features/chat/thread/follow-up-details.tsx:94
+#: src/features/chat/thread/follow-up-details.tsx:50
 msgid "A follow-up is waiting for the chat owner to approve."
 msgstr ""
 
@@ -3832,11 +3832,11 @@ msgstr "全部使用场景"
 msgid "All Users"
 msgstr "所有用户"
 
-#: src/features/chat/thread/tool-approval.tsx:262
+#: src/features/chat/thread/tool-approval.tsx:291
 msgid "Allow \"{tool}\" from {server}?"
 msgstr "允许来自 {server} 的“{tool}”吗？"
 
-#: src/features/chat/thread/tool-approval.tsx:262
+#: src/features/chat/thread/tool-approval.tsx:291
 msgid "Allow \"{tool}\"?"
 msgstr "允许“{tool}”吗？"
 
@@ -3852,11 +3852,11 @@ msgstr "允许草稿服务器的“delete_files”吗？"
 #~ msgid "Allow {tool} for today"
 #~ msgstr "允许 {tool} 今天"
 
-#: src/features/chat/thread/tool-approval.tsx:155
+#: src/features/chat/thread/tool-approval.tsx:161
 msgid "Allow for 1 hour"
 msgstr "允许 1 小时"
 
-#: src/features/chat/thread/tool-approval.tsx:161
+#: src/features/chat/thread/tool-approval.tsx:167
 msgid "Allow for today"
 msgstr "允许今天"
 
@@ -3923,12 +3923,12 @@ msgstr "同时在看"
 msgid "Always"
 msgstr "始终"
 
-#: src/features/chat/thread/tool-approval.tsx:148
+#: src/features/chat/thread/tool-approval.tsx:154
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx:35
 msgid "Always allow"
 msgstr "始终允许"
 
-#: src/features/chat/thread/tool-approval.tsx:146
+#: src/features/chat/thread/tool-approval.tsx:152
 msgid "Always allow {tool}"
 msgstr "始终允许 {tool}"
 
@@ -4419,14 +4419,14 @@ msgid "Approvals in Neore: a tool you set to Ask stops before it runs, and you d
 msgstr "Neore 中的批准：设为“询问”的工具会在运行前暂停，由你结合确切的输入决定。"
 
 #: src/features/auth/components/device-approval.tsx:242
-#: src/features/chat/thread/tool-approval.tsx:139
+#: src/features/chat/thread/tool-approval.tsx:145
 #: src/features/develop/components/review-panel.tsx:64
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx:32
 #: src/features/tasks/components/task-detail-dialog.tsx:104
 msgid "Approve"
 msgstr "批准"
 
-#: src/features/chat/thread/tool-approval.tsx:137
+#: src/features/chat/thread/tool-approval.tsx:143
 msgid "Approve {tool} once"
 msgstr "批准一次 {tool}"
 
@@ -4454,7 +4454,7 @@ msgstr "请在 {name} 上的桌面应用中批准此请求。"
 msgid "Approved"
 msgstr "已批准"
 
-#: src/features/chat/thread/tool-approval.tsx:100
+#: src/features/chat/thread/tool-approval.tsx:106
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx:23
 msgid "Approved — running tool"
 msgstr "已批准——正在运行工具"
@@ -9790,7 +9790,7 @@ msgid "Could not send your answer."
 msgstr "无法发送你的回答。"
 
 #: src/features/chat/thread/ask-user-prompt.tsx:115
-#: src/features/chat/thread/tool-approval.tsx:89
+#: src/features/chat/thread/tool-approval.tsx:95
 msgid "Could not send your answer. Please try again."
 msgstr "无法发送你的答复，请重试。"
 
@@ -11367,7 +11367,7 @@ msgstr "最看重极致 AI 能力和精细推理的高要求任务"
 msgid "Denied"
 msgstr "已拒绝"
 
-#: src/features/chat/thread/tool-approval.tsx:98
+#: src/features/chat/thread/tool-approval.tsx:104
 msgid "Denied — continuing without it"
 msgstr "已拒绝——在不使用它的情况下继续"
 
@@ -11388,12 +11388,12 @@ msgid "Density updated"
 msgstr "密度已更新"
 
 #: src/features/auth/components/device-approval.tsx:233
-#: src/features/chat/thread/tool-approval.tsx:143
+#: src/features/chat/thread/tool-approval.tsx:149
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx:34
 msgid "Deny"
 msgstr "拒绝"
 
-#: src/features/chat/thread/tool-approval.tsx:141
+#: src/features/chat/thread/tool-approval.tsx:147
 msgid "Deny {tool}"
 msgstr "拒绝 {tool}"
 
@@ -13828,7 +13828,7 @@ msgstr "关于 Neore 你需要了解的一切。"
 msgid "Exact match"
 msgstr "完全匹配"
 
-#: src/features/chat/thread/follow-up-details.tsx:127
+#: src/features/chat/thread/follow-up-details.tsx:92
 msgid "Exactly what it will be told to do, with nobody present"
 msgstr ""
 
@@ -16157,7 +16157,7 @@ msgstr "森林"
 msgid "forget"
 msgstr "忘记"
 
-#: src/features/chat/thread/tool-approval.tsx:231
+#: src/features/chat/thread/tool-approval.tsx:270
 msgid "Forget these memories?"
 msgstr "忘记这些记忆？"
 
@@ -20971,6 +20971,11 @@ msgstr "正在加载你的服务器、连接器和电脑…"
 msgid "Loading your skills…"
 msgstr "正在加载你的技能…"
 
+#: src/features/chat/thread/follow-up-details.tsx:58
+#: src/features/chat/thread/follow-up-details.tsx:85
+msgid "Loading your time zone…"
+msgstr ""
+
 #: ../../packages/chat-ui/src/threads/thread-list.tsx:178
 #: ../../packages/ui/src/components/elevenlabs/mic-selector.tsx:62
 #: src/components/default-loading.tsx:8
@@ -21893,7 +21898,7 @@ msgstr "记忆"
 msgid "Memories the AI stopped using, and why. Bring one back to use it again."
 msgstr "AI 不再使用的记忆及其原因。恢复后即可再次使用。"
 
-#: src/features/chat/thread/tool-approval.tsx:216
+#: src/features/chat/thread/tool-approval.tsx:255
 msgid "Memories to forget"
 msgstr "要忘记的记忆"
 
@@ -23063,7 +23068,7 @@ msgstr "名称"
 #: src/features/auth/components/auth/forms/sign-up-form.tsx:478
 #: src/features/auth/components/settings/account/update-name-card.tsx:23
 #: src/features/auth/components/settings/api-key/create-api-key-dialog.tsx:125
-#: src/features/chat/thread/follow-up-details.tsx:105
+#: src/features/chat/thread/follow-up-details.tsx:69
 #: src/features/devices/components/devices-settings.tsx:553
 #: src/features/evals/components/dataset-form-dialog.tsx:81
 #: src/features/knowledge/components/collection-dialog.tsx:57
@@ -23731,6 +23736,15 @@ msgstr "下一页"
 #: src/features/settings/lib/settings-keywords.ts:33
 msgid "next question"
 msgstr "下一个问题"
+
+#. placeholder {0}: formatMoment(nextRun, i18n.locale, timeZone)
+#: src/features/chat/thread/follow-up-details.tsx:83
+#~ msgid "Next run for you: {0}"
+#~ msgstr ""
+
+#: src/features/chat/thread/follow-up-details.tsx:85
+msgid "Next run for you: {nextRunText}"
+msgstr ""
 
 #: ../../packages/ui/src/components/carousel.tsx:171
 #: ../../packages/ui/src/components/file-renderers/pptx-preview.tsx:283
@@ -29574,7 +29588,7 @@ msgstr "记住"
 msgid "Remember me"
 msgstr "记住我"
 
-#: src/features/chat/thread/follow-up-details.tsx:109
+#: src/features/chat/thread/follow-up-details.tsx:73
 msgid "Reminder, once, at"
 msgstr ""
 
@@ -31294,13 +31308,13 @@ msgstr "场景描述"
 msgid "Schedule"
 msgstr "计划"
 
-#: src/features/chat/thread/follow-up-details.tsx:120
+#: src/features/chat/thread/follow-up-details.tsx:83
 msgid "Schedule (UTC): {cron}"
 msgstr ""
 
 #: src/features/chat/thread/follow-up-details.tsx:120
-msgid "Schedule (UTC): {cron} — about {local} for you today in {timeZone}"
-msgstr ""
+#~ msgid "Schedule (UTC): {cron} — about {local} for you today in {timeZone}"
+#~ msgstr ""
 
 #. placeholder {0}: trigger.schedule ?? ""
 #: src/features/skills/components/bundle-export-dialog.tsx:185
@@ -32392,7 +32406,7 @@ msgstr "在你的电脑上设置编码智能体。"
 msgid "Set up coding agents on your own machines. Skip any step and come back later."
 msgstr "在你自己的机器上设置编码智能体。可以跳过任意步骤，稍后再回来。"
 
-#: src/features/chat/thread/tool-approval.tsx:248
+#: src/features/chat/thread/tool-approval.tsx:223
 msgid "Set up this follow-up?"
 msgstr ""
 
@@ -32763,7 +32777,7 @@ msgstr "显示时间戳"
 msgid "Show up to {rowLimit} rows ({byteCount} bytes)"
 msgstr "最多显示 {rowLimit} 行（{byteCount} 字节）"
 
-#: src/features/chat/thread/tool-approval.tsx:130
+#: src/features/chat/thread/tool-approval.tsx:136
 msgid "Show what it will send"
 msgstr "显示将要发送的内容"
 
@@ -35341,7 +35355,7 @@ msgstr "任务已拒绝"
 msgid "Task views"
 msgstr "任务视图"
 
-#: src/features/chat/thread/follow-up-details.tsx:109
+#: src/features/chat/thread/follow-up-details.tsx:73
 msgid "Task, repeating"
 msgstr ""
 
@@ -40942,7 +40956,7 @@ msgstr "正在等待所有者"
 msgid "Waiting for the owner to answer"
 msgstr "正在等待所有者回答"
 
-#: src/features/chat/thread/tool-approval.tsx:95
+#: src/features/chat/thread/tool-approval.tsx:101
 msgid "Waiting for the owner to approve"
 msgstr "正在等待所有者批准"
 
@@ -40970,7 +40984,7 @@ msgstr "正在“{0}”中等待你的回答"
 #: src/features/chat/split/pane-tab-strip.tsx:112
 #: src/features/chat/thread-list/thread-node.tsx:943
 #: src/features/chat/thread-list/thread-node.tsx:957
-#: src/features/chat/thread/tool-approval.tsx:95
+#: src/features/chat/thread/tool-approval.tsx:101
 #: src/features/home/components/home-page.tsx:119
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx:20
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx:60
@@ -42547,7 +42561,7 @@ msgstr "你的标签"
 msgid "Your Team plans will be cancelled"
 msgstr "你的 Team 套餐将被取消"
 
-#: src/features/chat/thread/follow-up-details.tsx:114
+#: src/features/chat/thread/follow-up-details.tsx:78
 msgid "Your time zone: {timeZone}"
 msgstr ""
 

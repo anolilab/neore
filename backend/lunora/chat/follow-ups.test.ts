@@ -302,6 +302,65 @@ describe("createFollowUp", () => {
     });
 });
 
+describe("createFollowUp and what the chat's summaries folded away", () => {
+    const seedSummary = async (userId: string, threadId: string, taintedBy: string[]): Promise<void> => {
+        await harness.run(async (ctx: any) => {
+            await ctx.db.insert("threadContextSummaries", {
+                coveredCount: 1,
+                coveredUpToMessageId: "message-1",
+                createdAt: 1,
+                summary: "Earlier turns.",
+                taintedBy,
+                threadId,
+                userId,
+            });
+        });
+    };
+
+    it("refuses when a summary folded attached text, a page or a tool result, which the tool no longer sees among the messages", async () => {
+        await seedSettings(A, true);
+
+        const threadId = await seedThread(A);
+
+        await seedSummary(A, threadId, ["files"]);
+
+        expect(await create(A, threadId)).toMatchObject({ status: "refused" });
+        expect(await rowsOf("triggers", A)).toHaveLength(0);
+    });
+
+    it("refuses on a summary that folded only memory lookups too: the summary cannot show that", async () => {
+        await seedSettings(A, true);
+
+        const threadId = await seedThread(A);
+
+        await seedSummary(A, threadId, ["knowledge"]);
+
+        expect(await statusOf(A, threadId)).toBe("refused");
+    });
+
+    it("allows a chat whose summary folded only our own output", async () => {
+        await seedSettings(A, true);
+
+        const threadId = await seedThread(A);
+
+        await seedSummary(A, threadId, []);
+
+        expect(await statusOf(A, threadId)).toBe("created");
+    });
+
+    it("refuses an approval whose summary was written after the card was shown: the summary is read when the call is created", async () => {
+        await seedSettings(A, true);
+
+        const threadId = await seedThread(A);
+
+        // The card was proposed on a clean chat; a tainted summary landed while it waited.
+        await seedSummary(A, threadId, ["web"]);
+
+        expect(await statusOf(A, threadId, { toolCallId: "call-waiting" })).toBe("refused");
+        expect(await rowsOf("triggers", A)).toHaveLength(0);
+    });
+});
+
 describe("followUpOffered", () => {
     it("is true only with the setting on, in a chat that is the owner's alone", async () => {
         const threadId = await seedThread(A);

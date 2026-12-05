@@ -6,7 +6,7 @@
  */
 import type { ToolPart } from "@neore/chat-ui/types";
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import ToolApproval from "./tool-approval";
 
@@ -27,8 +27,13 @@ vi.mock("@lingui/react/macro", () => {
         },
     };
 });
-const { mutate, viewer } = vi.hoisted(() => {
-    return { mutate: vi.fn(), viewer: { id: "owner" } };
+const { mutate, settings, viewer } = vi.hoisted(() => {
+    return {
+        mutate: vi.fn(),
+        // What `useUserSettings` answers: `loaded: false` is a query that has not resolved, `data` the row (null: none yet saved).
+        settings: { data: { timezone: "Asia/Tokyo" } as { timezone?: string } | null, loaded: true },
+        viewer: { id: "owner" },
+    };
 });
 
 vi.mock("@tanstack/react-query", () => {
@@ -48,7 +53,7 @@ vi.mock("@/features/auth/hooks/use-auth-session", () => {
 vi.mock("@/features/auth/hooks/use-user-settings", () => {
     return {
         useUserSettings: () => {
-            return { data: { timezone: "Asia/Tokyo" } };
+            return { data: settings.loaded ? settings.data : undefined, isSuccess: settings.loaded };
         },
     };
 });
@@ -92,7 +97,11 @@ const TIMED_ALLOW = /for 1 hour|for today/;
 const ANY_APPROVE = /Approve/;
 
 const ZONE_NOTE = /Your time zone: Asia\/Tokyo/;
-const SCHEDULE_NOTE = /Schedule \(UTC\): 0 8 \* \* 1 — about .*5:00.*Asia\/Tokyo/;
+const SCHEDULE_NOTE = /Schedule \(UTC\): 0 8 \* \* 1/;
+const NEXT_RUN_IN_TOKYO = /Next run for you: Monday, December 7, 2026 at 5:00:00 PM/;
+const NEXT_RUN_IN_BERLIN = /Next run for you: Tuesday, December 8, 2026 at 12:00:00 AM/;
+const NEXT_RUN_IN_LOS_ANGELES = /Next run for you: Sunday, December 6, 2026 at 5:00:00 PM/;
+const LOADING_ZONE = /Loading your time zone/;
 
 const PROMPT = "Chase the invoice with Acme.\nMention order 4411 and keep it short.";
 const REMINDER = { instructions: PROMPT, kind: "reminder", title: "Invoice", when: "2026-12-11T09:00:00+01:00" };
@@ -100,7 +109,13 @@ const TASK = { cron: "0 8 * * 1", instructions: "Summarise last week's notes", k
 
 beforeEach(() => {
     viewer.id = "owner";
+    settings.data = { timezone: "Asia/Tokyo" };
+    settings.loaded = true;
     mutate.mockClear();
+});
+
+afterEach(() => {
+    vi.useRealTimers();
 });
 
 describe("the follow-up approval card", () => {
@@ -114,12 +129,61 @@ describe("the follow-up approval card", () => {
         expect(screen.getByText("Invoice")).toBeTruthy();
     });
 
-    it("shows a task's UTC schedule, with the time of day it is for the person", () => {
+    it("shows a task's UTC schedule and the next run in the person's zone, with its weekday", () => {
+        // A Wednesday. Monday 08:00 UTC is Monday 17:00 in Tokyo.
+        vi.useFakeTimers({ now: Date.UTC(2026, 11, 2, 12, 0), toFake: ["Date"] });
         render(<ToolApproval part={part(TASK)} />);
 
         expect(screen.getByText(WEEKLY_LABEL)).toBeTruthy();
         expect(screen.getByText(SCHEDULE_NOTE)).toBeTruthy();
+        expect(screen.getByText(NEXT_RUN_IN_TOKYO)).toBeTruthy();
         expect(screen.getByTestId("follow-up-prompt").textContent).toBe("Summarise last week's notes");
+    });
+
+    it("names the zone's own weekday when the UTC time crosses its midnight: Monday 23:00 UTC is Tuesday in Berlin", () => {
+        settings.data = { timezone: "Europe/Berlin" };
+        vi.useFakeTimers({ now: Date.UTC(2026, 11, 2, 12, 0), toFake: ["Date"] });
+        render(<ToolApproval part={part({ ...TASK, cron: "0 23 * * 1" })} />);
+
+        expect(screen.getByText(NEXT_RUN_IN_BERLIN)).toBeTruthy();
+    });
+
+    it("names the zone's own weekday for a zone behind UTC: Monday 01:00 UTC is Sunday in Los Angeles", () => {
+        settings.data = { timezone: "America/Los_Angeles" };
+        vi.useFakeTimers({ now: Date.UTC(2026, 11, 2, 12, 0), toFake: ["Date"] });
+        render(<ToolApproval part={part({ ...TASK, cron: "0 1 * * 1" })} />);
+
+        expect(screen.getByText(NEXT_RUN_IN_LOS_ANGELES)).toBeTruthy();
+    });
+
+    it("keeps Approve disabled, and shows no guessed zone, while the settings that hold the person's zone load", () => {
+        settings.loaded = false;
+        render(<ToolApproval part={part(REMINDER)} />);
+
+        expect(screen.getByText(LOADING_ZONE)).toBeTruthy();
+        expect(screen.queryByText(ZONE_NOTE)).toBeNull();
+        expect(screen.queryByText(MOMENT_IN_TOKYO)).toBeNull();
+        expect((screen.getByRole("button", { name: APPROVE_BUTTON }) as HTMLButtonElement).disabled).toBe(true);
+        // The prompt is still shown, and Deny still works.
+        expect(screen.getByTestId("follow-up-prompt").textContent).toBe(PROMPT);
+        expect((screen.getByRole("button", { name: DENY_BUTTON }) as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it("enables Approve once the settings have loaded, in the configured zone", () => {
+        render(<ToolApproval part={part(REMINDER)} />);
+
+        expect((screen.getByRole("button", { name: APPROVE_BUTTON }) as HTMLButtonElement).disabled).toBe(false);
+        expect(screen.getByText(MOMENT_IN_TOKYO)).toBeTruthy();
+    });
+
+    it("falls back to the browser's zone only for settings that loaded and name none", () => {
+        settings.data = null;
+        render(<ToolApproval part={part(REMINDER)} />);
+
+        const own = new Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+        expect(screen.getByText(`Your time zone: ${own}`)).toBeTruthy();
+        expect((screen.getByRole("button", { name: APPROVE_BUTTON }) as HTMLButtonElement).disabled).toBe(false);
     });
 
     it("offers Approve and Deny, and never 'Always allow' or a timed allow", () => {
