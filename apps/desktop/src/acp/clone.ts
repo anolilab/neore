@@ -30,7 +30,7 @@ export interface CloneRequest {
     url: string;
 }
 
-/** Runs git with these arguments and environment; tests swap it. Rejects with the process's message and stderr. */
+/** Runs git with these arguments and environment; tests swap it. Rejects with a fixed phrase; git's own output is not passed on. */
 export type RunGit = (args: ReadonlyArray<string>, env: NodeJS.ProcessEnv, timeoutMs: number) => Promise<void>;
 
 /**
@@ -71,7 +71,7 @@ export const runGit: RunGit = async (args, env, timeoutMs) =>
     await new Promise<void>((resolve, reject) => {
         // `git` is the person's own, found on their PATH like the agents they run; the arguments are fixed flags and a checked address.
         // eslint-disable-next-line sonarjs/no-os-command-from-path
-        execFile("git", [...args], { env, killSignal: "SIGKILL", maxBuffer: 64 * 1024, timeout: timeoutMs, windowsHide: true }, (error, _stdout, stderr) => {
+        execFile("git", [...args], { env, killSignal: "SIGKILL", maxBuffer: 64 * 1024, timeout: timeoutMs, windowsHide: true }, (error) => {
             if (error === null) {
                 resolve();
 
@@ -84,10 +84,8 @@ export const runGit: RunGit = async (args, env, timeoutMs) =>
                 return;
             }
 
-            // The address was checked and carries no credential; the last lines are git's own reason.
-            const reason = stderr.trim().split("\n").slice(-2).join(" ").slice(0, 160);
-
-            reject(new Error(`git could not clone the repository${reason === "" ? "" : `: ${reason}`}`));
+            // Git's own lines can quote a local path, and the signed answer is stored by the backend: the reason stays on this computer.
+            reject(new Error("git could not clone the repository"));
         });
     });
 

@@ -5,7 +5,9 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { RunGit } from "./clone";
-import { CLONE_TIMEOUT_MS, cloneRepo, gitArguments, gitEnvironment } from "./clone";
+import { CLONE_TIMEOUT_MS, cloneRepo, gitArguments, gitEnvironment, runGit } from "./clone";
+
+const FIXED_PHRASE = /^git could not clone the repository$/u;
 
 let shared = "";
 
@@ -173,5 +175,11 @@ describe("what git is run with", () => {
         expect(env.GIT_SSH_COMMAND).toBeUndefined();
         expect(env.HOME).toBe("/home/me");
         expect(env.PATH).toBe("/usr/bin");
+    });
+});
+
+describe(runGit, () => {
+    it("rejects with a fixed phrase that quotes none of git's own output", async () => {
+        await expect(runGit(["-C", "/elsewhere/no-such-folder", "status"], process.env, 30_000)).rejects.toThrow(FIXED_PHRASE);
     });
 });
