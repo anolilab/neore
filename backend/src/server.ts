@@ -701,13 +701,9 @@ export default {
         // An extension authenticates with its grant's bearer, never a cookie: `extension-cookie.ts`.
         const request = withoutExtensionCookie(incoming);
 
-        // better-auth owns `/api/auth/*`. It must be handled BEFORE the Lunora
-        // worker, which would otherwise 404 those paths — Lunora only routes its
-        // own RPC surface. This is the `mountAuth` step from the
-        // `lunora-setup-auth` skill.
         // Preflight, answered BEFORE anything else.
         //
-        // Neither of the two downstream handlers does CORS: `handleAuthRequest`
+        // Neither of the two downstream handlers does CORS: the auth handler
         // answers `OPTIONS /api/auth/*` with 404, and the generated app answers
         // `OPTIONS /_lunora/rpc` with 405. A preflight must be 2xx or the browser
         // rejects it — "Response to preflight request doesn't pass access control
