@@ -581,6 +581,9 @@ export const DraftKeptAcrossFocus: Story = {
         });
 
         await step("focus the other pane", async () => {
+            // Whatever began animating while the panes loaded (a collapsed reasoning block's chevron) must have ended: only an animation the
+            // focus move itself starts counts.
+            await waitFor(() => expect(paneAnimations()).toEqual([]), PAGE_WAIT);
             await userEvent.click(await canvas.findByRole("button", { name: "Focus chat: Plan the Q1 product launch" }));
             await expect(paneAnimations()).toEqual([]);
             await waitFor(() => expect(canvas.getByRole("region", { name: "Plan the Q1 product launch" })).toHaveAttribute("data-focused"));
@@ -591,6 +594,7 @@ export const DraftKeptAcrossFocus: Story = {
         });
 
         await step("and back", async () => {
+            await waitFor(() => expect(paneAnimations()).toEqual([]), PAGE_WAIT);
             await userEvent.click(await canvas.findByRole("button", { name: "Continue in this chat" }));
             await waitFor(() => expect(canvas.getByRole("region", { name: /^Weekly team update draft/ })).toHaveAttribute("data-focused"));
             await waitFor(() => expect(canvas.getByRole("textbox", { name: "Message" })).toHaveTextContent("Remind everyone about Friday"));

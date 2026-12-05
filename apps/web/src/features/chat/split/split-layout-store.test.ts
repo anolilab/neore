@@ -215,6 +215,17 @@ describe("setTabInfo", () => {
 });
 
 describe("an account switch", () => {
+    it("keeps the tab titles when the switch has only started, since it may fail, but retires the eviction toast", () => {
+        useSplitLayoutStore.setState({ tabThreads: { a: { title: "Still mine" } }, titles: { a: "Still mine" } });
+        const dismissed = toastDismiss.mock.calls.length;
+
+        clearDraftsForSessionSwitch("before", "user-1");
+
+        expect(useSplitLayoutStore.getState().tabThreads).toEqual({ a: { title: "Still mine" } });
+        expect(useSplitLayoutStore.getState().titles).toEqual({ a: "Still mine" });
+        expect(toastDismiss.mock.calls.length).toBeGreaterThanOrEqual(dismissed);
+    });
+
     it("forgets the failed shard lookups and provisional resolutions of the departing account", () => {
         noteThreadShardLookupFailed("t-failed");
         noteThreadShard("t-own", null);
@@ -355,6 +366,20 @@ describe("a busy tab dropped at the cap", () => {
 
         expect(navigate).toHaveBeenCalledWith("t0");
         tabRoute.navigate = undefined;
+    });
+
+    it("makes an old toast's Reopen a no-op as soon as a switch starts", () => {
+        fill();
+        useSplitLayoutStore.setState({ busyThreads: Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`t${i}`, `Chat ${i}`])), isBusyKnown: true });
+        useSplitLayoutStore.getState().dispatch({ threadId: "new", type: "show" });
+
+        const options = toastInfo.mock.calls.at(-1)?.[1] as { action: { onClick: () => void } };
+
+        clearDraftsForSessionSwitch("before", "user-1");
+        useSplitLayoutStore.setState({ layout: { focus: 0, panes: [{ active: 0, tabs: ["other"] }], sizes: {} } });
+        options.action.onClick();
+
+        expect(useSplitLayoutStore.getState().layout.panes[0]?.tabs).toEqual(["other"]);
     });
 
     it("treats every tab as busy until the busy state is known, so a restored layout loses none silently", () => {

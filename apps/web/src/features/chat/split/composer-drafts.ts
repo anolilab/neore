@@ -219,19 +219,22 @@ export const takeComposerDraftState = (threadId: string): ComposerDraft => {
     return draft;
 };
 
-const sessionSwitchListeners = new Set<() => void>();
+const sessionSwitchListeners = new Set<(phase: "after" | "before") => void>();
 
-/** Runs `listener` whenever an account switch or sign-out clears the departing account's split-view data. Returns the way to stop. */
-export const onSessionSwitchClear = (listener: () => void): (() => void) => {
+/**
+ * Runs `listener` when an account switch starts (`"before"`: nothing is gone yet, the switch may still fail) and when it is through or a
+ * session ended (`"after"`). Returns the way to stop.
+ */
+export const onSessionSwitchClear = (listener: (phase: "after" | "before") => void): (() => void) => {
     sessionSwitchListeners.add(listener);
 
     return () => sessionSwitchListeners.delete(listener);
 };
 
 /** Clears what the listeners hold of the account that is going. */
-const runSessionSwitchClear = (): void => {
+const runSessionSwitchClear = (phase: "after" | "before"): void => {
     for (const listener of sessionSwitchListeners) {
-        listener();
+        listener(phase);
     }
 };
 
@@ -242,7 +245,7 @@ export const clearComposerDrafts = (userId?: string): void => {
     dropStoredDrafts(userId);
     syncParked();
     // A session that ended (expiry, revocation, sign-out) takes the tab titles read for its chats with it, as a switch does.
-    runSessionSwitchClear();
+    runSessionSwitchClear("after");
 };
 
 /**
@@ -251,9 +254,9 @@ export const clearComposerDrafts = (userId?: string): void => {
  * on a sign-out that cannot read who signs out (the next account's included, never the departing one's left behind).
  */
 export const clearDraftsForSessionSwitch = (phase: "after" | "before", departingUserId: string | undefined): void => {
-    // What other split-view state keeps of the departing account (tab titles read for its chats) goes with it, as the switch starts and
-    // once it is through: the next account must never see it.
-    runSessionSwitchClear();
+    // What other split-view state keeps of the departing account (tab titles read for its chats) goes with it once the switch is through;
+    // as it starts, the listeners only retire what must not outlive it (a toast), since a failed switch keeps the same account.
+    runSessionSwitchClear(phase);
 
     if (phase === "before") {
         if (departingUserId === undefined) {

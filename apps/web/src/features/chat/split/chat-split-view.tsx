@@ -27,7 +27,7 @@ import type { SplitAction, SplitPane } from "./split-layout";
 import { activeThreadIds, findTab, focusedThreadIdOf, MIN_PANE_PX } from "./split-layout";
 import { readSavedLayoutOrEmpty, useSplitLayoutStore } from "./split-layout-store";
 import { ActiveTabSync, LockedTabSync, TabInfoSync, TabThreadReaders } from "./tab-info";
-import { focusSurvivingPane, isFocusInStrip, useFocusAfterTabClose, useRegisterTabRoute } from "./tab-strip-focus";
+import { createPendingRoute, focusSurvivingPane, isFocusInStrip, useFocusAfterTabClose, useRegisterTabRoute } from "./tab-strip-focus";
 
 /** The space between two panes: the resize handle itself, so there is no line between them. */
 const GAP_PX = 8;
@@ -362,7 +362,11 @@ const ChatSplitView: FC<ChatSplitViewProps> = ({ headerSlot = null, initialMessa
 
     // The navigation last asked for and not yet settled. A second action before the first commits compares against it, not against the
     // route that has not moved yet, so going from A to B and straight back to A ends on A.
-    const pendingRouteRef = useRef<string | undefined>(undefined);
+    const [pendingRoute] = useState(createPendingRoute);
+
+    useEffect(() => {
+        pendingRoute.committed(routeThreadId);
+    }, [pendingRoute, routeThreadId]);
 
     // A tab action. The address follows the focused pane's active chat, so when the focused chat is not the one the route names after
     // the action (a tab picked, the active one closed, a pane focused), the route moves to it. A close replaces the entry: going back
@@ -375,21 +379,18 @@ const ChatSplitView: FC<ChatSplitViewProps> = ({ headerSlot = null, initialMessa
 
             const after = focusedThreadIdOf(useSplitLayoutStore.getState().layout);
 
-            if (after !== undefined && after !== (pendingRouteRef.current ?? routeRef.current)) {
-                pendingRouteRef.current = after;
-                void navigate({
-                    params: { threadId: after },
-                    replace: action.type === "close" || action.type === "closeTab",
-                    search: {},
-                    to: "/chat/$threadId",
-                }).finally(() => {
-                    if (pendingRouteRef.current === after) {
-                        pendingRouteRef.current = undefined;
-                    }
-                });
+            if (after !== undefined && after !== pendingRoute.target(routeRef.current)) {
+                pendingRoute.request(after, () =>
+                    navigate({
+                        params: { threadId: after },
+                        replace: action.type === "close" || action.type === "closeTab",
+                        search: {},
+                        to: "/chat/$threadId",
+                    }),
+                );
             }
         },
-        [dispatch, navigate],
+        [dispatch, navigate, pendingRoute],
     );
 
     const focusedThreadId = focusedThreadIdOf(layout);

@@ -4,7 +4,7 @@ import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { FC } from "react";
-import { useEffect } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 
 import { useChatThread } from "@/features/chat/core/context/chat-context";
@@ -98,6 +98,9 @@ export const busyTabsOf = (info: Record<string, TabInfo>, hasDraft: (threadId: s
     return busy;
 };
 
+/** The suffix that gives a tab's background read a query key of its own. */
+const TAB_READER_KEY = "tab-reader";
+
 /** How often a tab's chat is read again. */
 const TAB_REFRESH_MS = 30_000;
 
@@ -108,16 +111,18 @@ const MAX_SHARD_RETRIES = 5;
 /** Reads one chat the sidebar does not list (past its first page, or shared) and files its title and status for the tab. */
 const TabThreadReader: FC<{ threadId: string }> = ({ threadId }) => {
     const crpc = useCRPC();
-    const queryClient = useQueryClient();
     const { failed: isShardLookupFailed, ready: isShardReady } = useThreadShardState(threadId);
     const retryShardLookup = useRetryShardLookup(threadId);
+    // Bumped when a retry has registered the owner's shard: the shard is part of the query's key, so the options are rebuilt on the next
+    // render and the read goes to the right shard. Invalidating the old key would not re-render this reader.
+    const [, setShardResolved] = useState(0);
     const setTabThread = useSplitLayoutStore((state) => state.setTabThread);
     const options = crpc.chat.functions.getThread.queryOptions(isShardReady ? { threadId: threadId as Id<"threads"> } : skipToken, { live: false });
     // Not live, and under a key of its own: a socket holds 32 subscriptions, and a full split layout can have more tabs than that off the
     // sidebar; and one opted-out observer opts the whole query out, which on the chat's own key would freeze what else watches it live
     // (the routed chat, a sub-agent's parent). A one-shot read never goes stale by itself, so it is read again every half minute while
     // the page is visible: a background tab's title and status stay reasonably fresh without a live slot per tab.
-    const queryKey = [...options.queryKey, "tab-reader"];
+    const queryKey = [...options.queryKey, TAB_READER_KEY];
     const { data, isError } = useQuery({ ...options, queryKey, refetchInterval: TAB_REFRESH_MS, staleTime: TAB_REFRESH_MS });
 
     // A failed owner lookup left the chat on the caller's own shard, where a shared chat is not found: ask again, a few times, with
@@ -139,7 +144,7 @@ const TabThreadReader: FC<{ threadId: string }> = ({ threadId }) => {
                     attempt += 1;
 
                     if (await retryShardLookup()) {
-                        await queryClient.invalidateQueries({ queryKey });
+                        setShardResolved((count) => count + 1);
 
                         return;
                     }
@@ -154,8 +159,7 @@ const TabThreadReader: FC<{ threadId: string }> = ({ threadId }) => {
 
         return () => clearTimeout(timer);
         // The key is rebuilt each render and only changes with the thread.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [isShardLookupFailed, queryClient, retryShardLookup, threadId]);
+    }, [isShardLookupFailed, retryShardLookup, threadId]);
 
     useEffect(() => {
         if (data === undefined) {
@@ -212,6 +216,8 @@ export const TabThreadReaders: FC<{ routeThreadId?: string }> = ({ routeThreadId
  */
 export const ActiveTabSync: FC = () => {
     const { thread, threadId } = useChatThread();
+    const crpc = useCRPC();
+    const queryClient = useQueryClient();
     const setTabThread = useSplitLayoutStore((state) => state.setTabThread);
     const awaitingInput = (thread as { awaitingInput?: "approval" | "question" } | null | undefined)?.awaitingInput;
     const lockedAt = thread?.lockedAt ?? undefined;
@@ -224,6 +230,21 @@ export const ActiveTabSync: FC = () => {
             setTabThread(threadId, { awaitingInput, lockedAt, status, title });
         }
     }, [awaitingInput, isLoaded, lockedAt, setTabThread, status, threadId, title]);
+
+    // The tab's background read keeps what it read last. When the tab goes back to the background its reader remounts and files that at
+    // once: it starts from the newest data, so what this pane saw is carried over into it.
+    const carryOver = useEffectEvent(() => {
+        const key = [...crpc.chat.functions.getThread.queryOptions({ threadId: threadId as Id<"threads"> }, { live: false }).queryKey, TAB_READER_KEY];
+
+        queryClient.setQueryData(key, (old: Record<string, unknown> | null | undefined) => (old ? { ...old, awaitingInput, lockedAt, status, title } : old));
+    });
+
+    useEffect(() => {
+        if (threadId && isLoaded) {
+            carryOver();
+        }
+        // `carryOver` is an effect event: it always reads the latest values and is not a dependency.
+    }, [awaitingInput, isLoaded, lockedAt, status, threadId, title]);
 
     return null;
 };

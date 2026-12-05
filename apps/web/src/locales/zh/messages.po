@@ -6690,7 +6690,7 @@ msgstr "聊天"
 #: src/features/chat/split/pane-tab-strip.tsx:181
 #: src/features/chat/split/pane-tab-strip.tsx:234
 #: src/features/chat/split/pane-tab-strip.tsx:269
-#: src/features/chat/split/split-layout-store.ts:153
+#: src/features/chat/split/split-layout-store.ts:165
 #: src/features/chat/split/tab-info.tsx:65
 #: src/features/chat/thread/composer-search-mode.tsx:49
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx:66
@@ -7501,7 +7501,7 @@ msgstr "已关闭"
 msgid "Closed — the conversation moved on. Ask again in the chat."
 msgstr "已关闭——对话已继续进行。请在聊天中重新询问。"
 
-#: src/features/chat/split/split-layout-store.ts:162
+#: src/features/chat/split/split-layout-store.ts:174
 msgid "Closed the tab \"{title}\" to make room."
 msgstr "已关闭标签页“{title}”以腾出空间。"
 
@@ -29703,7 +29703,7 @@ msgstr "已重命名"
 msgid "Renames, lockfiles, snapshots and generated files. Read last, and only as far as you need to."
 msgstr "重命名、锁文件、快照和生成的文件。最后阅读，且只需读到你需要的程度。"
 
-#: src/features/chat/split/split-layout-store.ts:164
+#: src/features/chat/split/split-layout-store.ts:176
 #: src/features/develop/components/review-thread.tsx:112
 #: src/features/pages/components/page-comments-panel.tsx:225
 msgid "Reopen"
@@ -30043,7 +30043,7 @@ msgstr "重置缩放（100%）"
 msgid "Resize {label} column"
 msgstr "调整 {label} 列宽"
 
-#: src/features/chat/split/chat-split-view.tsx:542
+#: src/features/chat/split/chat-split-view.tsx:543
 msgid "Resize chats {index} and {next}"
 msgstr "调整聊天 {index} 和 {next} 的大小"
 

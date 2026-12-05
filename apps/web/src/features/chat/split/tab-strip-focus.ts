@@ -62,3 +62,38 @@ export const useRegisterTabRoute = (navigate: (threadId: string) => void): void 
         tabRoute.navigate = navigate;
     }, [navigate]);
 };
+
+/**
+ * The navigation last asked for and not yet settled. A tab action compares against it instead of the route, which has not moved yet,
+ * so going from A to B and straight back to A ends on A. Each request has a token: the end of an older navigation never clears a newer
+ * one, and a route that commits as the requested chat settles it.
+ */
+export const createPendingRoute = (): {
+    committed: (route: string | undefined) => void;
+    request: (threadId: string, run: () => Promise<unknown>) => void;
+    target: (route: string | undefined) => string | undefined;
+} => {
+    let pending: { threadId: string; token: number } | undefined;
+    let counter = 0;
+
+    return {
+        committed: (route) => {
+            if (pending?.threadId === route) {
+                pending = undefined;
+            }
+        },
+        request: (threadId, run) => {
+            counter += 1;
+
+            const mine = { threadId, token: counter };
+
+            pending = mine;
+            void run().finally(() => {
+                if (pending?.token === mine.token) {
+                    pending = undefined;
+                }
+            });
+        },
+        target: (route) => pending?.threadId ?? route,
+    };
+};

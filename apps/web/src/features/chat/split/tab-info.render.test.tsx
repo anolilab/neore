@@ -29,6 +29,11 @@ const harness = vi.hoisted(() => {
         loaded: true,
         client: undefined as QueryClient | undefined,
         failReads: false,
+        retried: 0,
+        sharedChat: false,
+        retry: (async () => false) as () => Promise<boolean>,
+        retrySucceeds: false,
+        readsAfterRetry: {} as Record<string, unknown>,
         fetched: [] as string[],
         queryArgs: [] as unknown[],
         reads: {} as Record<string, unknown>,
@@ -50,7 +55,7 @@ vi.mock("@/features/chat/core/hooks/use-all-threads-data", () => {
 
 vi.mock("@/features/chat/sharing/use-thread-shard", () => {
     return {
-        useRetryShardLookup: () => async () => false,
+        useRetryShardLookup: () => harness.retry,
         useThreadShardState: () => {
             return { failed: harness.shardFailed, ready: true };
         },
@@ -68,6 +73,10 @@ vi.mock("@/lib/lunora/crpc", () => {
                             queryOptions: (args: { threadId: string }, options?: unknown) => {
                                 harness.queryArgs.push(options);
 
+                                // The owner's shard is part of the key once it is registered, as it is in the real options; a shared chat is
+                                // not found on the own shard.
+                                const isOnOwnerShard = harness.retried > 0 && harness.retrySucceeds;
+
                                 return {
                                     queryFn: async () => {
                                         harness.fetched.push(args.threadId);
@@ -76,9 +85,9 @@ vi.mock("@/lib/lunora/crpc", () => {
                                             throw new Error("offline");
                                         }
 
-                                        return harness.reads[args.threadId] ?? null;
+                                        return harness.sharedChat && !isOnOwnerShard ? null : (harness.reads[args.threadId] ?? null);
                                     },
-                                    queryKey: ["getThread", args.threadId],
+                                    queryKey: isOnOwnerShard ? ["getThread", args.threadId, "owner"] : ["getThread", args.threadId],
                                 };
                             },
                         },
@@ -117,6 +126,21 @@ describe("tab info", () => {
         harness.shardFailed = false;
         harness.fetched = [];
         harness.failReads = false;
+        harness.retried = 0;
+        harness.client = undefined;
+        harness.sharedChat = false;
+        // What a successful retry of the owner lookup does: the shard is registered, and the chat is found there.
+        harness.retry = async () => {
+            harness.retried += 1;
+            harness.shardFailed = !harness.retrySucceeds;
+
+            if (harness.retrySucceeds) {
+                harness.reads = harness.readsAfterRetry;
+            }
+
+            return harness.retrySucceeds;
+        };
+        harness.retrySucceeds = false;
     });
 
     afterEach(() => {
@@ -269,6 +293,71 @@ describe("tab info", () => {
         expect(result.current.b?.title).toBe("Shared plan");
         // A failed poll is not a deleted chat.
         expect(useSplitLayoutStore.getState().layout.panes[0]?.tabs).toEqual(["shown", "b"]);
+    });
+
+    it("names a shared tab once a retry of the owner lookup succeeds, by rebuilding the read on the owner's shard", async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+
+        try {
+            // Before the owner is known the read goes to the own shard, where the shared chat is not found.
+            harness.shardFailed = true;
+            harness.sharedChat = true;
+            harness.reads = {};
+            open("shown", "b");
+
+            const { result } = renderHook(() => useTabInfo(), {
+                wrapper: ({ children }) => (
+                    <Wrapper>
+                        <TabThreadReaders />
+                        {children}
+                    </Wrapper>
+                ),
+            });
+
+            await waitFor(() => expect(harness.fetched).toEqual(["b"]));
+            expect(result.current.b?.title).toBe("Chat");
+
+            // The owner is found: the chat is there on its shard.
+            harness.retrySucceeds = true;
+            harness.readsAfterRetry = { b: { status: "running", title: "Shared plan" } };
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(30_000);
+            });
+
+            await waitFor(() => expect(result.current.b).toMatchObject({ status: "running", title: "Shared plan" }));
+            expect(harness.retried).toBe(1);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it("carries what a pane saw into the tab's background read, so a remount starts from the newest data", async () => {
+        harness.chatThread = { thread: { status: "running", title: "Renamed while open" }, threadId: "b" };
+        useSplitLayoutStore.setState({ layout: { focus: 0, panes: [{ active: 1, tabs: ["a", "b"] }], sizes: {} }, tabThreads: {}, titles: {} });
+
+        const { rerender } = renderHook(() => useTabInfo(), {
+            wrapper: ({ children }) => (
+                <Wrapper>
+                    <ActiveTabSync />
+                    {children}
+                </Wrapper>
+            ),
+        });
+
+        await waitFor(() => expect(harness.client).toBeDefined());
+
+        const cache = harness.client as QueryClient;
+
+        cache.setQueryData(["getThread", "b", "tab-reader"], { status: "active", title: "Read before it was shown" });
+        harness.chatThread = { thread: { status: "finish", title: "Renamed while open, then done" }, threadId: "b" };
+        rerender();
+
+        await waitFor(() =>
+            expect(cache.getQueryData(["getThread", "b", "tab-reader"])).toMatchObject({
+                status: "finish",
+                title: "Renamed while open, then done",
+            }),
+        );
     });
 
     it("counts a chat as busy unless the thread list knows it is idle", () => {

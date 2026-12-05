@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import PaneTabStrip from "./pane-tab-strip";
 import type { SplitPane } from "./split-layout";
 import type { TabInfo } from "./tab-info";
-import { focusSurvivingPane, useFocusAfterTabClose } from "./tab-strip-focus";
+import { createPendingRoute, focusSurvivingPane, useFocusAfterTabClose } from "./tab-strip-focus";
 
 vi.mock("@lingui/react/macro", () => {
     const t = (strings: TemplateStringsArray | string, ...values: unknown[]) =>
@@ -102,6 +102,13 @@ describe(PaneTabStrip, () => {
         expect(screen.getByRole("tab", { name: "Weekly update #cccc" })).toBeTruthy();
         expect(screen.getByRole("tab", { name: "Plan the launch" })).toBeTruthy();
         expect(screen.getByRole("tab", { name: FLAKY }).getAttribute("aria-controls")).toBe("panel");
+    });
+
+    it("links every tab to the panel, and marks only the displayed chat selected", () => {
+        render(<Strip handlers={handlers()} />);
+
+        expect(screen.getAllByRole("tab").map((tab) => tab.getAttribute("aria-controls"))).toEqual(["panel", "panel", "panel", "panel"]);
+        expect(screen.getAllByRole("tab", { selected: true })).toHaveLength(1);
     });
 
     it("activates the tab that is clicked", async () => {
@@ -330,6 +337,31 @@ describe(PaneTabStrip, () => {
 
         focusSurvivingPane(pane, false);
         expect(document.activeElement).toBe(screen.getByRole("button", { name: "Focus pane" }));
+    });
+
+    it("keeps the last navigation asked for: an older one ending never clears a newer one", async () => {
+        const route = createPendingRoute();
+        let finishFirst: () => void = () => {};
+        // `Promise.withResolvers` is not in this project's lib.
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers
+        const first = new Promise<void>((resolve) => {
+            finishFirst = resolve;
+        });
+
+        route.request("b", () => first);
+        expect(route.target("a")).toBe("b");
+
+        route.request("a", () => new Promise(() => {}));
+        finishFirst();
+        await first;
+        await Promise.resolve();
+
+        // Going back to A is still pending: selecting B again must navigate, not be skipped against a route that has not moved.
+        expect(route.target("a")).toBe("a");
+        expect(route.target("b")).toBe("a");
+
+        route.committed("a");
+        expect(route.target("a")).toBe("a");
     });
 
     it("brings the selected tab back into view when the strip is resized", () => {

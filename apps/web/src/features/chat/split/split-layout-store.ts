@@ -28,6 +28,8 @@ type SplitLayoutState = {
     /** Whether `busyThreads` has been worked out yet. Until it has, every tab counts as busy: a restored layout must not lose one. */
     isBusyKnown: boolean;
     layout: SplitLayout;
+    /** Takes the eviction toasts down and makes their Reopen do nothing: they belong to the account that is going. */
+    retireAccountToasts: () => void;
     /** Replaces `busyThreads`, and says whether they have been worked out. */
     setBusyThreads: (busy: Readonly<Record<string, string>>, isKnown: boolean) => void;
     /** Files what each tab shows. An equal value keeps the stored object, so what reads it does not re-render for nothing. */
@@ -101,7 +103,14 @@ export const useSplitLayoutStore = create<SplitLayoutState>()(
     persist(
         (set, get) => {
             // What the store holds about the signed-in account's chats must not outlive the session.
-            onSessionSwitchClear(() => {
+            onSessionSwitchClear((phase) => {
+                // A switch that is starting may still fail, and the same account then goes on: only what must not outlive it is retired.
+                if (phase === "before") {
+                    get().retireAccountToasts();
+
+                    return;
+                }
+
                 get().clearAccountData();
                 // Another account's shards are not this one's: the failed lookups and the provisional resolutions go too.
                 resetShardRegistry();
@@ -111,13 +120,7 @@ export const useSplitLayoutStore = create<SplitLayoutState>()(
                 busyThreads: {},
                 isBusyKnown: false,
                 clearAccountData: () => {
-                    account.epoch += 1;
-
-                    for (const toastId of evictionToasts) {
-                        toast.dismiss(toastId);
-                    }
-
-                    evictionToasts.clear();
+                    get().retireAccountToasts();
                     set({ busyThreads: {}, isBusyKnown: false, tabInfo: {}, tabThreads: {}, titles: {} });
                 },
                 clearTitle: (threadId) => {
@@ -128,6 +131,15 @@ export const useSplitLayoutStore = create<SplitLayoutState>()(
                     const kept = Object.entries(get().titles).filter(([id]) => id !== threadId);
 
                     set({ titles: Object.fromEntries(kept) });
+                },
+                retireAccountToasts: () => {
+                    account.epoch += 1;
+
+                    for (const toastId of evictionToasts) {
+                        toast.dismiss(toastId);
+                    }
+
+                    evictionToasts.clear();
                 },
                 dispatch: (action) => {
                     const before = get().layout;

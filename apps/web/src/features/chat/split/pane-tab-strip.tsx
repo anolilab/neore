@@ -91,7 +91,7 @@ const Tab: FC<TabProps> = ({ canClose, count, id, info, isActive, isFocused, onA
             role="presentation"
         >
             <button
-                aria-controls={isActive ? panelId : undefined}
+                aria-controls={panelId}
                 aria-describedby={[info.status !== undefined && `${id}-status`, hasDraft && `${id}-draft`].filter(Boolean).join(" ") || undefined}
                 aria-label={info.suffix ? `${info.title} ${info.suffix}` : info.title}
                 aria-selected={isActive}
