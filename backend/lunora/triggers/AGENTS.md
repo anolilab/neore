@@ -52,8 +52,9 @@
   included), so neither the same content nor an edited bot is judged against a stale verdict. The purpose is judged in full or not at all: empty, or past
   `MAX_ROUTINE_CHARS`, the agent runs. `updateTrigger` also invalidates (`invalidatedState`) when the system prompt, input, model or
   check changes: it drops every `judged` and moves `rev`, but keeps `inFlight`, so the run underway still holds the change. That run settles
-  against the `rev` it claimed (`settlePrecheck`'s `expectedRev`): on a mismatch it only lets go, writing no verdict and no commit. A verdict that
-  cannot be recorded runs the agent holding its claim. It judges only what it is given IN FULL: a
+  against the `rev` it claimed (`settlePrecheck`'s `expectedRev`): on a mismatch it only lets go, writing no verdict and no commit, and `settleSkip` answers `false`: the slot then runs the agent
+  (no claim to release) instead of being recorded as skipped. A routine not yet checked has no state, so the edit creates one at `rev` 1,
+  and `claimPrecheck` refuses a routine whose check was removed. A verdict that cannot be recorded at all (the settle throws) runs the agent holding its claim. It judges only what it is given IN FULL: a
   page whose escaped text fits the excerpt (a `Look` with a `signature`). Never a thread (only the newest reply is shown), a cut page or a run with
   an unreadable source: a "nothing to do" about part of a change would bury the rest. Everything sent to it (instructions, page addresses, page text) and its reason pass `redactSecrets`; the agent's input and the sources' keys do not.
 - A first look at a thread takes `settledBaseline` (before a reply still being written), not `baseline`, so that reply is reported once it

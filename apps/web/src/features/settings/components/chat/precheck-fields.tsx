@@ -92,7 +92,7 @@ interface SourceRowProps {
 
 const SourceRow: FC<SourceRowProps> = ({ index, onChange, onRemove, source }) => {
     const { t } = useLingui();
-    const ids = { kind: useId(), selector: useId(), thread: useId(), url: useId() };
+    const ids = { kind: useId(), selector: useId(), selectorHint: useId(), thread: useId(), url: useId() };
     const kindItems = [
         { label: t`A page`, value: "page" },
         { label: t`A thread`, value: "thread" },
@@ -144,13 +144,16 @@ const SourceRow: FC<SourceRowProps> = ({ index, onChange, onRemove, source }) =>
                     <div className="space-y-1.5">
                         <Label htmlFor={ids.selector}>{t`Only this part (optional)`}</Label>
                         <Input
+                            aria-describedby={ids.selectorHint}
                             id={ids.selector}
                             maxLength={200}
                             onChange={(e: React.ChangeEvent<HTMLInputElement>) => onChange({ ...source, selector: e.target.value })}
                             placeholder="#list"
                             value={source.selector}
                         />
-                        <p className="text-muted-foreground text-xs">{t`A tag, #id, .class, tag.class or tag#id. Leave it empty for the whole page. Only the first 1 MiB of a page is read.`}</p>
+                        <p className="text-muted-foreground text-xs" id={ids.selectorHint}>
+                            {t`A tag, #id, .class, tag.class or tag#id. Leave it empty for the whole page. Only the first 1 MiB of a page is read.`}
+                        </p>
                     </div>
                 </>
             )}

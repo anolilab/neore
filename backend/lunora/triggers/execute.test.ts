@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mappedReferences } from "../../test/registered-api";
 import { LEFT_ORGANIZATION_MESSAGE } from "../auth/lib/organization-policy";
 import { executeTrigger } from "./execute";
-import { advancedState, ANOTHER_RUN_REASON, claimedState, NOTHING_NEW_REASON, settledState, UNREADABLE_NOTE } from "./precheck";
+import { advancedState, ANOTHER_RUN_REASON, claimedState, NOTHING_NEW_REASON, settledState, settlementAccepted, UNREADABLE_NOTE } from "./precheck";
 import type { QuietSnapshot } from "./quiet";
 
 // A reference is read as its dispatch key (`<module>:<function>`), which the fake ctx below switches on.
@@ -158,14 +158,15 @@ const ctx = () =>
             }
 
             if (name === "settlePrecheck") {
-                const settle = args as { commit?: never[]; judged?: never[]; keys: string[]; startedAt: number };
+                const settle = args as { commit?: never[]; expectedRev?: number; judged?: never[]; keys: string[]; startedAt: number };
+                const accepted = settlementAccepted(state.trigger?.precheckState as never, settle);
                 const next = settledState(state.trigger?.precheckState as never, { ...settle, now: Date.now() });
 
                 if (next) {
                     state.trigger = { ...state.trigger, precheckState: next };
                 }
 
-                return null;
+                return accepted;
             }
 
             if (name === "advancePrecheck") {
@@ -876,6 +877,26 @@ describe("a routine that checks first", () => {
 
             expect(state.judgeCalls).toBe(0);
             expect(state.runs).toHaveLength(1);
+        });
+
+        it("runs the agent, not a skip, when the routine is edited while the model is judging", async () => {
+            // The edit moves the revision between the claim and the verdict, as `updateTrigger` does.
+            state.judgeOutput = () => {
+                const current = state.trigger?.precheckState as { cursors: unknown[]; rev?: number };
+
+                state.trigger = { ...state.trigger, precheckState: { ...current, rev: (current.rev ?? 0) + 1 } };
+
+                return { reason: "Nothing.", work: false };
+            };
+
+            await run();
+
+            expect(state.judgeCalls).toBe(1);
+            expect(state.runs).toHaveLength(1);
+            expect(filtered()).toEqual([]);
+            // What that run read is about the routine as it was: it commits nothing, and the claim is let go.
+            expect(cursors().cursors).toEqual([]);
+            expect(cursors().inFlight).toBeUndefined();
         });
 
         it("runs the agent, without a model call, once the day's cap is reached", async () => {

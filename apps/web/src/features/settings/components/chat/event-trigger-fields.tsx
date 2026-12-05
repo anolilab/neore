@@ -193,7 +193,7 @@ const EventTriggerFields: FC<EventTriggerFieldsProps> = ({ event, onChange }) =>
             </div>
 
             <p className="text-muted-foreground text-xs">
-                {t`The condition is checked without asking a model; the agent runs only when it comes true. You can keep ${MAX_ACTIVE_EVENT_WATCHERS} event triggers switched on at a time.`}
+                {t`The condition is checked without asking a model; the agent runs only when it comes true. You can keep ${MAX_ACTIVE_EVENT_WATCHERS} event triggers and routines that check first switched on at a time.`}
             </p>
 
             {event.kind === "page" && (

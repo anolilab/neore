@@ -1639,6 +1639,17 @@ describe("a routine that checks first", () => {
             await expect(create({ botComputer: true, botId, precheck: { sources: [PAGE] } })).rejects.toThrow("cannot use the bot's computer");
         });
 
+        it("is refused with a code that is a refusal of the request, not a server error", async () => {
+            const botId = await insertBot();
+            const quietId = await create({ botId, quietWhenEmpty: true });
+
+            await expect(create({ botComputer: true, botId, precheck: { sources: [PAGE] } })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+            await expect(create({ botId, precheck: { sources: [PAGE] }, quietWhenEmpty: true })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+            await expect(as().mutation(updateTrigger as never, { precheck: { sources: [PAGE] }, triggerId: quietId } as never)).rejects.toMatchObject({
+                code: "BAD_REQUEST",
+            });
+        });
+
         it("is refused on update when the routine already uses the computer", async () => {
             const botId = await insertBot();
             const triggerId = await create({ botComputer: true, botId });
@@ -1887,8 +1898,8 @@ describe("a routine that checks first", () => {
             expect(await run(claimPrecheck, { startedAt: NOW + 1, triggerId })).toBe(false);
             expect(await run(claimPrecheck, { expectedRev: 1, startedAt: NOW + 1, triggerId })).toBe(false);
 
-            // It settles against the revision it claimed: its verdict and its commit are dropped, and the claim is let go.
-            await run(settlePrecheck, {
+            // It settles against the revision it claimed: its verdict and its commit are dropped, the claim is let go, and it is told so.
+            const accepted = await run(settlePrecheck, {
                 commit: [{ at: NOW, hash: "old", key }],
                 expectedRev: 0,
                 judged: [{ key, signature: "page:old" }],
@@ -1900,8 +1911,43 @@ describe("a routine that checks first", () => {
             const settledRow = await readTrigger(triggerId);
             const settled = settledRow.precheckState;
 
+            expect(accepted).toBe(false);
             expect(settled).toEqual({ cursors: [], rev: 1 });
             expect(await run(claimPrecheck, { expectedRev: 1, startedAt: NOW + 2, triggerId })).toBe(true);
+            // The run that holds it now, settling against the revision it claimed, is accepted.
+            expect(await run(settlePrecheck, { expectedRev: 1, judged: [{ key, signature: "page:new" }], keys: [key], startedAt: NOW + 2, triggerId })).toBe(
+                true,
+            );
+        });
+
+        it("is not undone by a run that read the routine before its first cursor existed", async () => {
+            const triggerId = await create({ precheck: { model: true, sources: [PAGE] }, systemPrompt: "Be brief" });
+            const created = await readTrigger(triggerId);
+
+            // Nothing has been checked yet: there is no state, so no revision to compare.
+            expect(created.precheckState).toBeUndefined();
+
+            await as().mutation(updateTrigger as never, { systemPrompt: "Be thorough", triggerId } as never);
+
+            const edited = await readTrigger(triggerId);
+
+            expect(edited.precheckState).toEqual({ cursors: [], rev: 1 });
+            // The run that read the routine before the edit asks for the revision it saw (none): refused.
+            expect(await run(claimPrecheck, { startedAt: NOW, triggerId })).toBe(false);
+            expect(await run(claimPrecheck, { expectedRev: 1, startedAt: NOW, triggerId })).toBe(true);
+        });
+
+        it("is not claimed once the check was removed, and a later re-add starts at a revision the old run does not match", async () => {
+            const triggerId = await create({ precheck: { sources: [PAGE] } });
+
+            await as().mutation(updateTrigger as never, { precheck: null, triggerId } as never);
+
+            expect(await run(claimPrecheck, { startedAt: NOW, triggerId })).toBe(false);
+
+            await as().mutation(updateTrigger as never, { precheck: { sources: [PAGE] }, triggerId } as never);
+
+            expect(await run(claimPrecheck, { startedAt: NOW, triggerId })).toBe(false);
+            expect(await run(claimPrecheck, { expectedRev: 1, startedAt: NOW, triggerId })).toBe(true);
         });
 
         it("refuses a run that read the routine before the edit", async () => {

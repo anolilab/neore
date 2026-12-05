@@ -44,6 +44,7 @@ vi.mock("@/lib/lunora/crpc", () => {
 });
 
 const CHECK_FIRST = /Check first/u;
+const SELECTOR_HINT = /A tag, #id, \.class, tag\.class or tag#id/u;
 const TURN_OFF_COMPUTER = /Turn off the bot's computer/u;
 const TURN_OFF_QUIET = /Turn off "Only post when there is something to report"/u;
 const EVENT_TRIGGER_HINT = /use an event trigger instead/u;
@@ -117,6 +118,16 @@ describe("PrecheckFields", () => {
 
         expect(onChange).toHaveBeenCalledWith(on({ sources: [{ kind: "page", selector: "", threadId: "", url: "https://example.com/invoices" }] }));
         expect(screen.getByRole("switch", { name: MODEL_SWITCH })).toBeTruthy();
+    });
+
+    it("ties the selector's guidance to the field, so a screen reader announces it", () => {
+        render(<PrecheckFields onChange={vi.fn()} precheck={on()} />);
+
+        const input = screen.getByLabelText("Only this part (optional)");
+        const helper = screen.getByText(SELECTOR_HINT);
+
+        expect(helper.getAttribute("id")).toBeTruthy();
+        expect(input.getAttribute("aria-describedby")).toBe(helper.getAttribute("id"));
     });
 
     it("adds sources up to the limit and removes one but never the last", () => {
