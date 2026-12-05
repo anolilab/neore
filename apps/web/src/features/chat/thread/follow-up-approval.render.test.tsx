@@ -1,0 +1,254 @@
+// @vitest-environment jsdom
+
+/**
+ * The approval card of a `scheduleFollowUp` call shows the exact schedule in the person's own time zone and the exact prompt
+ * that will be stored, offers Approve and Deny once and nothing broader, and shows a non-owner no prompt at all.
+ */
+import type { ToolPart } from "@neore/chat-ui/types";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import ToolApproval from "./tool-approval";
+
+vi.mock("@lingui/react/macro", () => {
+    return {
+        Plural: ({ other, value }: { other: string; value: number }) => `${String(value)}${other.slice(1)}`,
+        useLingui: () => {
+            return {
+                i18n: { locale: "en-US" },
+                t: (strings: TemplateStringsArray | string, ...values: unknown[]) => {
+                    if (typeof strings === "string") {
+                        return strings;
+                    }
+
+                    return strings.map((chunk, index) => `${chunk}${String(values[index] ?? "")}`).join("");
+                },
+            };
+        },
+    };
+});
+const { mutate, settings, viewer } = vi.hoisted(() => {
+    return {
+        mutate: vi.fn(),
+        // What `useUserSettings` answers: `loaded: false` is a query that has not resolved, `data` the row (null: none yet saved).
+        settings: { data: { timezone: "Asia/Tokyo" } as { timezone?: string } | null, loaded: true },
+        viewer: { id: "owner" },
+    };
+});
+
+vi.mock("@tanstack/react-query", () => {
+    return {
+        useMutation: () => {
+            return { isPending: false, mutate };
+        },
+    };
+});
+vi.mock("@/features/auth/hooks/use-auth-session", () => {
+    return {
+        useAuthSession: () => {
+            return { data: { user: viewer } };
+        },
+    };
+});
+vi.mock("@/features/auth/hooks/use-user-settings", () => {
+    return {
+        useUserSettings: () => {
+            return { data: settings.loaded ? settings.data : undefined, isSuccess: settings.loaded };
+        },
+    };
+});
+vi.mock("@/features/chat/core/context/chat-context", () => {
+    return {
+        useChatThread: () => {
+            return { thread: { userId: "owner" }, threadId: "thread-1" };
+        },
+    };
+});
+vi.mock("@/lib/lunora/crpc", () => {
+    return {
+        useCRPC: () => {
+            return {
+                chat: {
+                    tool_permissions: {
+                        respondToToolApproval: {
+                            mutationOptions: () => {
+                                return {};
+                            },
+                        },
+                    },
+                },
+            };
+        },
+    };
+});
+vi.mock("@/lib/toast", () => {
+    return { showError: vi.fn() };
+});
+
+const part = (input: unknown): ToolPart =>
+    ({ approval: { id: "approval-1" }, input, state: "approval-requested", type: "tool-scheduleFollowUp" }) as unknown as ToolPart;
+
+const MOMENT_IN_TOKYO = /December 11, 2026 at 5:00:00 PM/;
+const WEEKLY_LABEL = /Mondays at 08:00 UTC|Every Monday at 08:00 UTC/;
+const APPROVE_BUTTON = /Approve scheduleFollowUp once/;
+const DENY_BUTTON = /Deny scheduleFollowUp/;
+const ALWAYS_ALLOW = /Always allow/;
+const TIMED_ALLOW = /for 1 hour|for today/;
+const ANY_APPROVE = /Approve/;
+
+const ZONE_NOTE = /Your time zone: Asia\/Tokyo/;
+const SCHEDULE_NOTE = /Schedule \(UTC\): 0 8 \* \* 1/;
+const NEXT_RUN_IN_TOKYO = /Next run for you: Monday, December 7, 2026 at 5:00:00 PM/;
+const NEXT_RUN_IN_BERLIN = /Next run for you: Tuesday, December 8, 2026 at 12:00:00 AM/;
+const NEXT_RUN_IN_LOS_ANGELES = /Next run for you: Sunday, December 6, 2026 at 5:00:00 PM/;
+const NEXT_RUN_FOR_WEEKDAY_LIST = /Next run for you: Monday, December 7, 2026 at 6:00:00 PM/;
+const NEXT_RUN_FOR_STEP = /Next run for you: Thursday, December 3, 2026 at 3:00:00 AM/;
+const UNREADABLE_SCHEDULE = /could not be worked out/;
+const LOADING_ZONE = /Loading your time zone/;
+
+const PROMPT = "Chase the invoice with Acme.\nMention order 4411 and keep it short.";
+const REMINDER = { instructions: PROMPT, kind: "reminder", title: "Invoice", when: "2026-12-11T09:00:00+01:00" };
+const TASK = { cron: "0 8 * * 1", instructions: "Summarise last week's notes", kind: "task", title: "Weekly notes" };
+
+beforeEach(() => {
+    viewer.id = "owner";
+    settings.data = { timezone: "Asia/Tokyo" };
+    settings.loaded = true;
+    mutate.mockClear();
+});
+
+afterEach(() => {
+    vi.useRealTimers();
+});
+
+describe("the follow-up approval card", () => {
+    it("shows a reminder's moment in the person's time zone and the stored prompt, exactly", () => {
+        render(<ToolApproval part={part(REMINDER)} />);
+
+        // 09:00 at +01:00 is 17:00 in Tokyo.
+        expect(screen.getByText(MOMENT_IN_TOKYO)).toBeTruthy();
+        expect(screen.getByText(ZONE_NOTE)).toBeTruthy();
+        expect(screen.getByTestId("follow-up-prompt").textContent).toBe(PROMPT);
+        expect(screen.getByText("Invoice")).toBeTruthy();
+    });
+
+    it("shows a task's UTC schedule and the next run in the person's zone, with its weekday", () => {
+        // A Wednesday. Monday 08:00 UTC is Monday 17:00 in Tokyo.
+        vi.useFakeTimers({ now: Date.UTC(2026, 11, 2, 12, 0), toFake: ["Date"] });
+        render(<ToolApproval part={part(TASK)} />);
+
+        expect(screen.getByText(WEEKLY_LABEL)).toBeTruthy();
+        expect(screen.getByText(SCHEDULE_NOTE)).toBeTruthy();
+        expect(screen.getByText(NEXT_RUN_IN_TOKYO)).toBeTruthy();
+        expect(screen.getByTestId("follow-up-prompt").textContent).toBe("Summarise last week's notes");
+    });
+
+    it("names the zone's own weekday when the UTC time crosses its midnight: Monday 23:00 UTC is Tuesday in Berlin", () => {
+        settings.data = { timezone: "Europe/Berlin" };
+        vi.useFakeTimers({ now: Date.UTC(2026, 11, 2, 12, 0), toFake: ["Date"] });
+        render(<ToolApproval part={part({ ...TASK, cron: "0 23 * * 1" })} />);
+
+        expect(screen.getByText(NEXT_RUN_IN_BERLIN)).toBeTruthy();
+    });
+
+    it("names the zone's own weekday for a zone behind UTC: Monday 01:00 UTC is Sunday in Los Angeles", () => {
+        settings.data = { timezone: "America/Los_Angeles" };
+        vi.useFakeTimers({ now: Date.UTC(2026, 11, 2, 12, 0), toFake: ["Date"] });
+        render(<ToolApproval part={part({ ...TASK, cron: "0 1 * * 1" })} />);
+
+        expect(screen.getByText(NEXT_RUN_IN_LOS_ANGELES)).toBeTruthy();
+    });
+
+    it("shows the next run of a list of weekdays and of a step, and keeps Approve enabled", () => {
+        vi.useFakeTimers({ now: Date.UTC(2026, 11, 2, 12, 0), toFake: ["Date"] });
+
+        const { unmount } = render(<ToolApproval part={part({ ...TASK, cron: "0 9 * * 1,3" })} />);
+
+        // Monday 09:00 UTC is Monday 18:00 in Tokyo.
+        expect(screen.getByText(NEXT_RUN_FOR_WEEKDAY_LIST)).toBeTruthy();
+        expect((screen.getByRole("button", { name: APPROVE_BUTTON }) as HTMLButtonElement).disabled).toBe(false);
+        unmount();
+
+        render(<ToolApproval part={part({ ...TASK, cron: "0 */6 * * *" })} />);
+
+        // The next six-hourly run is 18:00 UTC, which is 03:00 the next day in Tokyo.
+        expect(screen.getByText(NEXT_RUN_FOR_STEP)).toBeTruthy();
+        expect((screen.getByRole("button", { name: APPROVE_BUTTON }) as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it("withholds Approve for a schedule whose next run cannot be worked out, and says so, with Deny still available", () => {
+        render(<ToolApproval part={part({ ...TASK, cron: "0 0 30 2 *" })} />);
+
+        expect(screen.getByText(UNREADABLE_SCHEDULE)).toBeTruthy();
+        expect((screen.getByRole("button", { name: APPROVE_BUTTON }) as HTMLButtonElement).disabled).toBe(true);
+        expect((screen.getByRole("button", { name: DENY_BUTTON }) as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it("withholds Approve for a reminder whose time cannot be read", () => {
+        render(<ToolApproval part={part({ ...REMINDER, when: "soon" })} />);
+
+        expect(screen.getByText(UNREADABLE_SCHEDULE)).toBeTruthy();
+        expect((screen.getByRole("button", { name: APPROVE_BUTTON }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it("keeps Approve disabled, and shows no guessed zone, while the settings that hold the person's zone load", () => {
+        settings.loaded = false;
+        render(<ToolApproval part={part(REMINDER)} />);
+
+        expect(screen.getByText(LOADING_ZONE)).toBeTruthy();
+        expect(screen.queryByText(ZONE_NOTE)).toBeNull();
+        expect(screen.queryByText(MOMENT_IN_TOKYO)).toBeNull();
+        expect((screen.getByRole("button", { name: APPROVE_BUTTON }) as HTMLButtonElement).disabled).toBe(true);
+        // The prompt is still shown, and Deny still works.
+        expect(screen.getByTestId("follow-up-prompt").textContent).toBe(PROMPT);
+        expect((screen.getByRole("button", { name: DENY_BUTTON }) as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it("enables Approve once the settings have loaded, in the configured zone", () => {
+        render(<ToolApproval part={part(REMINDER)} />);
+
+        expect((screen.getByRole("button", { name: APPROVE_BUTTON }) as HTMLButtonElement).disabled).toBe(false);
+        expect(screen.getByText(MOMENT_IN_TOKYO)).toBeTruthy();
+    });
+
+    it("falls back to the browser's zone only for settings that loaded and name none", () => {
+        settings.data = null;
+        render(<ToolApproval part={part(REMINDER)} />);
+
+        const own = new Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+        expect(screen.getByText(`Your time zone: ${own}`)).toBeTruthy();
+        expect((screen.getByRole("button", { name: APPROVE_BUTTON }) as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it("offers Approve and Deny, and never 'Always allow' or a timed allow", () => {
+        render(<ToolApproval part={part(REMINDER)} />);
+
+        const group = screen.getByRole("group");
+
+        expect(within(group).getByRole("button", { name: APPROVE_BUTTON })).toBeTruthy();
+        expect(within(group).getByRole("button", { name: DENY_BUTTON })).toBeTruthy();
+        expect(within(group).queryByRole("button", { name: ALWAYS_ALLOW })).toBeNull();
+        expect(within(group).queryByRole("button", { name: TIMED_ALLOW })).toBeNull();
+    });
+
+    it("sends Approve and Deny as the one answer, and nothing before", () => {
+        render(<ToolApproval part={part(REMINDER)} />);
+
+        expect(mutate).not.toHaveBeenCalled();
+
+        fireEvent.click(screen.getByRole("button", { name: DENY_BUTTON }));
+
+        expect(mutate).toHaveBeenCalledTimes(1);
+        expect(mutate).toHaveBeenCalledWith({ approvalId: "approval-1", decision: "deny", threadId: "thread-1" }, expect.anything());
+    });
+
+    it("shows someone who is not the owner that a follow-up waits, never its prompt, and no buttons", () => {
+        viewer.id = "someone-else";
+        render(<ToolApproval part={part(REMINDER)} />);
+
+        expect(screen.queryByTestId("follow-up-prompt")).toBeNull();
+        expect(screen.queryByText(PROMPT)).toBeNull();
+        expect(screen.queryByRole("button", { name: ANY_APPROVE })).toBeNull();
+    });
+});

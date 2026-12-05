@@ -39,6 +39,7 @@ import type { ScopePair } from "../../memory/retrieve-ranking";
 import { instructionReadTool } from "../tools/instruction-read";
 import { type ListedProcedure, procedureReadTool, type ProcedureReadRun } from "../tools/procedure-read";
 import { PROCEDURE_READ_TOOL } from "./person-tools";
+import { SCHEDULE_FOLLOW_UP_TOOL_NAME as FOLLOW_UP_TOOL } from "./follow-up-input";
 import { admittedKnowledgeSearchTool } from "../tools/knowledge-search";
 import { INSTRUCTION_READ_TOOL, type RunInstruction } from "../../projects/rule-files";
 import { getToolsForModelAndMode, listBuiltInTools, PULL_REQUEST_TOOLS } from "./tool-builder";
@@ -200,6 +201,30 @@ const readBotToolSelection = async (
     }
 };
 
+/**
+ * The follow-up tool, when this run may be offered it: for a person at the chat, the owner alone, with the setting on. A run nobody
+ * is at, an outside agent's run and a group turn (no thread of its own) are never offered it; a continuation is offered it only when
+ * its paused run had it, and only while the read still says yes. A failed read offers nothing.
+ */
+const offeredFollowUpTools = async (
+    ctx: ActionCtx,
+    run: Pick<BuildAgentToolsOptions, "headless" | "origin" | "snapshot" | "threadId" | "userId">,
+): Promise<string[]> => {
+    const { headless, origin, snapshot, threadId, userId } = run;
+
+    if (headless || origin === "outside_agent" || threadId === undefined || (snapshot !== undefined && !snapshot.toolNames.includes(FOLLOW_UP_TOOL))) {
+        return [];
+    }
+
+    try {
+        return (await ctx.runQuery(internal.chat.follow_ups.followUpOffered, { threadId: threadId as Id<"threads">, userId })) ? [FOLLOW_UP_TOOL] : [];
+    } catch (error: unknown) {
+        toolsLogger.warn("[TOOLS] Follow-up eligibility unavailable:", error);
+
+        return [];
+    }
+};
+
 export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOptions): Promise<BuildAgentToolsResult> => {
     const {
         admittedRun,
@@ -235,7 +260,10 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
     const availableBuiltIns = new Set(listBuiltInTools().flatMap((tool) => (tool.available ? [tool.name as string] : [])));
     // A skill never adds the pull request tools: they join a run only through the link check below (a snapshot rebuild
     // keeps the ones its run had, and each tool checks the thread again when it runs).
-    const baseExtraBuiltIns = snapshot ? snapshot.toolNames : (skillTools?.additionalTools ?? []).filter((name) => !PULL_REQUEST_TOOLS.includes(name));
+    // Nor `scheduleFollowUp`: it joins only on a positive read below (`followUpOffered`), never because a skill or a snapshot names it.
+    const baseExtraBuiltIns = (snapshot ? snapshot.toolNames : (skillTools?.additionalTools ?? []).filter((name) => !PULL_REQUEST_TOOLS.includes(name))).filter(
+        (name) => name !== FOLLOW_UP_TOOL,
+    );
     const linkThreadId = threadId ?? deviceThreadId;
 
     // The cap is read beside the reads that do not depend on it. Under `off` every tool is removed, so no quick-check, MCP,
@@ -273,7 +301,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
     const [allMcpServers, overrides, timedGrants] = await preferences;
 
     const selectionRead = readBotToolSelection(ctx, botLookup, userId);
-    const [quickCheckOn, connectorServers, pullRequestTools, threadMode, runToolSelection] = await Promise.all([
+    const [quickCheckOn, connectorServers, pullRequestTools, threadMode, runToolSelection, followUpTools] = await Promise.all([
         // Nobody answers in a headless run, and an outside agent's calls stay `ask` because only the app approves them.
         // Under a cap below `auto` the quick check is off anyway, so its eligibility and trusted servers are not read.
         headless || origin === "outside_agent" || threadId === undefined || permissionCap !== "auto"
@@ -329,10 +357,11 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
                       return "supervised" as const;
                   }),
         selectionRead,
+        offeredFollowUpTools(ctx, { headless, origin, snapshot, threadId, userId }),
     ]);
 
     const botToolSelection = runToolSelection?.selection ?? null;
-    const extraBuiltIns = [...baseExtraBuiltIns, ...pullRequestTools].filter((name) => availableBuiltIns.has(name));
+    const extraBuiltIns = [...baseExtraBuiltIns, ...pullRequestTools, ...followUpTools].filter((name) => availableBuiltIns.has(name));
     const builtInTools = withAdmittedBuiltIns(
         getToolsForModelAndMode(model, searchMode, extraBuiltIns.length > 0 ? { additionalTools: extraBuiltIns } : undefined, { autoMediaEnrichment }),
         admittedRun,

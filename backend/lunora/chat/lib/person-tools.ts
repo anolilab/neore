@@ -11,8 +11,9 @@ export const BUILTIN_TOOLS_NEEDING_A_PERSON: ReadonlySet<string> = new Set(["ask
 /**
  * Built-ins a run nobody is at never has, though a person may still allow them for an hour or a day: `remember` saves and
  * `forget` deletes only on a request the user typed in the message they just sent, which a run nobody is at has none of.
+ * `scheduleFollowUp` creates something that runs later, only on the card its owner approves: a routine must never create a routine.
  */
-export const BUILTIN_TOOLS_NOT_HEADLESS: ReadonlySet<string> = new Set(["forget", "remember"]);
+export const BUILTIN_TOOLS_NOT_HEADLESS: ReadonlySet<string> = new Set(["forget", "remember", "scheduleFollowUp"]);
 
 /**
  * Built-ins that answer with the user's private data only in a chat that is theirs alone, each by its own check when it
@@ -20,7 +21,7 @@ export const BUILTIN_TOOLS_NOT_HEADLESS: ReadonlySet<string> = new Set(["forget"
  * stores the tool's own refusal in its place (`private-tool-results.ts`). A new such tool joins by its name here and its
  * refusal there.
  */
-export const BUILTIN_TOOLS_PRIVATE_CHAT_ONLY = ["forget", "procedure_read", "remember", "searchMemory", "searchPastChats"] as const;
+export const BUILTIN_TOOLS_PRIVATE_CHAT_ONLY = ["forget", "procedure_read", "remember", "scheduleFollowUp", "searchMemory", "searchPastChats"] as const;
 
 /**
  * The tool that reads one of the owner's learned procedures a run lists (`chat/tools/procedure-read.ts`). It exists only in a run

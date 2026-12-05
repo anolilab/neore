@@ -57,6 +57,7 @@ vi.mock("../tools", () => {
         "rerunFailedChecks",
         "retrieve",
         "saveSecretAsProviderKey",
+        "scheduleFollowUp",
         "searchMemory",
         "searchPastChats",
         "setMcpServerSecret",

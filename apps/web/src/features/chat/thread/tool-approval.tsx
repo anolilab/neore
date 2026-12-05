@@ -17,6 +17,7 @@
 
 import { Plural, useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
+import type { FollowUpInput } from "@neore/backend/follow-up-input";
 import type { ToolPart } from "@neore/chat-ui/types";
 import { resolveDeviceToolName } from "@neore/chat-ui/utils/device-tool-name";
 import { resolveMcpToolName } from "@neore/chat-ui/utils/mcp-tool-name";
@@ -27,9 +28,13 @@ import type { FC, ReactNode } from "react";
 import { useId, useState } from "react";
 
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
+import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import { useChatThread } from "@/features/chat/core/context/chat-context";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
+
+import FollowUpDetails, { readFollowUpInput } from "./follow-up-details";
+import { nextFiring, usableTimeZone } from "./follow-up-schedule";
 
 type Decision = "always" | "approve" | "deny" | "hour" | "today";
 
@@ -37,6 +42,8 @@ const TOOL_PREFIX_RE = /^tool-/;
 
 export interface ToolApprovalCardProps {
     approvalId: string | undefined;
+    /** Approve is held back (Deny stays) while the card cannot yet show in full what the person would approve. */
+    approveBlocked?: boolean;
     /** "Allow for 1 hour" / "for today": not for a device tool (approved again on the device), nor a sub-agent's request (refused). */
     canAllowForAPeriod: boolean;
     /** Shown in place of the raw input, when the request is better read as a list (the memories `forget` deletes). */
@@ -56,6 +63,7 @@ export interface ToolApprovalCardProps {
 /** The request and its answers, for a tool call in this thread or a sub-agent's. */
 export const ToolApprovalCard: FC<ToolApprovalCardProps> = ({
     approvalId,
+    approveBlocked = false,
     canAllowForAPeriod,
     details,
     heading,
@@ -132,7 +140,7 @@ export const ToolApprovalCard: FC<ToolApprovalCardProps> = ({
 
             {isOwner && (
                 <div className="mt-3 flex flex-wrap gap-2">
-                    <Button aria-label={t`Approve ${tool} once`} disabled={isDisabled} onClick={() => respond("approve")} size="sm">
+                    <Button aria-label={t`Approve ${tool} once`} disabled={isDisabled || approveBlocked} onClick={() => respond("approve")} size="sm">
                         <Check aria-hidden="true" />
                         {t`Approve`}
                     </Button>
@@ -189,6 +197,52 @@ const forgetEntries = (input: unknown): { key: string; text: string }[] => {
     });
 };
 
+interface FollowUpApprovalProps {
+    approvalId: string | undefined;
+    followUp: FollowUpInput;
+    input: unknown;
+    isOwner: boolean;
+    threadId: string | undefined;
+    tool: string;
+}
+
+/**
+ * The card of a follow-up. Its times are shown in the person's own zone from their settings, so Approve waits until those have
+ * loaded: before that the card could only guess the zone. A loaded setting with no usable zone falls back to the browser's.
+ */
+const FollowUpApproval: FC<FollowUpApprovalProps> = ({ approvalId, followUp, input, isOwner, threadId, tool }) => {
+    const { t } = useLingui();
+    const { data: settings, isSuccess } = useUserSettings();
+    // Read once, when the card first shows: the next run is the first after this.
+    const [shownAt] = useState(() => Date.now());
+    const nextRun = followUp.kind === "task" ? nextFiring(followUp.cron ?? "", shownAt) : null;
+    // A schedule or a time the card cannot work out is one the person cannot be shown, so it cannot be approved here.
+    const unreadable = followUp.kind === "task" ? nextRun === null : Number.isNaN(Date.parse(followUp.when ?? ""));
+
+    return (
+        <ToolApprovalCard
+            approvalId={approvalId}
+            approveBlocked={!isSuccess || unreadable}
+            canAllowForAPeriod={false}
+            details={
+                <FollowUpDetails
+                    followUp={followUp}
+                    isOwner={isOwner}
+                    nextRun={nextRun}
+                    timeZone={isSuccess ? usableTimeZone(settings?.timezone) : null}
+                    unreadable={unreadable}
+                />
+            }
+            heading={t`Set up this follow-up?`}
+            input={input}
+            isOwner={isOwner}
+            onceOnly
+            threadId={threadId}
+            tool={tool}
+        />
+    );
+};
+
 const ToolApproval: FC<{ part: ToolPart }> = ({ part }) => {
     const { t } = useLingui();
     const { thread, threadId } = useChatThread();
@@ -234,6 +288,13 @@ const ToolApproval: FC<{ part: ToolPart }> = ({ part }) => {
                 tool={tool}
             />
         );
+    }
+
+    // A follow-up the agent proposes: the exact schedule and prompt that will be stored, approved or denied once, never allowed ahead.
+    const followUp = !mcp && tool === "scheduleFollowUp" ? readFollowUpInput(part.input) : null;
+
+    if (followUp !== null) {
+        return <FollowUpApproval approvalId={part.approval?.id} followUp={followUp} input={part.input} isOwner={isOwner} threadId={threadId} tool={tool} />;
     }
 
     return (

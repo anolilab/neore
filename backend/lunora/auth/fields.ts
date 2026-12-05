@@ -92,6 +92,7 @@ export const userSettingsFieldsWithoutUserId = {
     disableExternalLinkWarning: v.optional(v.boolean()),
     enableFollowupSuggestions: v.optional(v.boolean()), // Enable/disable follow-up suggestions after assistant messages
     favoriteModels: v.optional(v.array(v.string().max(MAX_LENGTH.short))),
+    followUpsEnabled: v.optional(v.boolean()), // The agent may propose a reminder or a recurring task from a chat, created only after the person approves it. OPT-IN: absent means off.
     // A message sent while a reply streams joins that reply at its next step, instead of queueing behind it. Absent means queue.
     followUpSteer: v.optional(v.boolean()),
     hidePersonalInfo: v.optional(v.boolean()),
