@@ -5,14 +5,20 @@
  *
  * The harness is one database for every shard: routing and the shard gate on real shards are not proven here.
  */
-import { lunoraTest } from "@lunora/testing";
+import type { DatabaseSync } from "node:sqlite";
+
+import type { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { threadModeForApp } from "../chat/tool-permissions";
 import { getThreadBrowser } from "../browser/live-view";
 import { canWriteThread } from "../chat/lib/tool-approval-claim";
 import { threadGateOutcome } from "../chat/lib/thread-gate";
-import { getThreadAccess, setThreadOrgShare } from "../chat/sharing";
+import { getThreadAccess, resolveThreadShard, setThreadOrgShare } from "../chat/sharing";
+import { getThreadCollections } from "../knowledge/collections";
+import { getThreadKnowledge } from "../knowledge/functions";
+import { getAttachmentsForChat } from "../vault/functions";
+import { harnessWithSqlite, storeDatesAsText } from "../../test/better-auth-dates";
 import { measureDb } from "../../test/db-cost";
 import schema from "../schema";
 import { addFile, getFileForUser } from "./files";
@@ -58,6 +64,7 @@ const OUTSIDER = "org-outsider";
 let ORG = "";
 
 let harness: ReturnType<typeof lunoraTest>;
+let sqlite: DatabaseSync;
 
 const as = (userId: string) => harness.withIdentity({ userId } as never);
 const run = <T>(body: (ctx: any) => Promise<T>): Promise<T> => harness.run(body as never);
@@ -103,7 +110,7 @@ const gate = async (threadId: string, userId: string, level: "read" | "write") =
 
 beforeEach(async () => {
     process.env.STORAGE_SIGNING_SECRET = "test-storage-signing-secret";
-    harness = lunoraTest(schema as never);
+    ({ harness, sqlite } = harnessWithSqlite(schema));
     ORG = (await run(async (ctx) => await ctx.db.insert("organization", { createdAt: 0, name: "Org", slug: "org" }))) as string;
     await addMember(OWNER);
     await addMember(MEMBER);
@@ -220,9 +227,11 @@ describe("who reads an organization-shared chat", () => {
         await expect(gate(shared, MEMBER, "write")).resolves.toBe("denied");
     });
 
-    it("answers a read grant that would end with the organization's read, which has no end", async () => {
+    it("answers a live read grant as a grant, whatever the organization share says: its holder keeps what the grant gave them", async () => {
         const threadId = await newThread();
+        const grantee = "org-grantee-member";
 
+        await addMember(grantee);
         await run(async (ctx) => {
             await ctx.db.insert("threadAccess", {
                 expiresAt: Date.now() + 60_000,
@@ -231,15 +240,24 @@ describe("who reads an organization-shared chat", () => {
                 ownerId: OWNER,
                 permission: "read",
                 threadId,
-                userId: MEMBER,
+                userId: grantee,
             });
         });
         await share(threadId);
 
-        const access = await run(async (ctx) => await resolveThreadReadAccess(ctx, threadId as never, MEMBER));
+        const access = await run(async (ctx) => await resolveThreadReadAccess(ctx, threadId as never, grantee));
 
-        expect(access).toMatchObject({ kind: "full", permission: "read" });
-        expect(access).not.toHaveProperty("expiresAt");
+        expect(access).toMatchObject({ expiresAt: expect.any(Number), kind: "full", permission: "read", revision: expect.any(Number), via: "grant" });
+        // The owner's browser view is the grant's, not the organization's: answered, not denied.
+        await expect(as(grantee).query(getThreadBrowser as never, { threadId } as never)).resolves.toMatchObject({ kind: "none" });
+
+        // Once the grant has ended, the organization share answers, read only.
+        await run(async (ctx) => {
+            const grant = await ctx.db.threadAccess.findFirst({ where: { threadId, userId: grantee } });
+
+            await ctx.db.patch("threadAccess", grant._id, { expiresAt: Date.now() - 1000 });
+        });
+        await expect(run(async (ctx) => await resolveThreadReadAccess(ctx, threadId as never, grantee))).resolves.toMatchObject({ via: "organization" });
     });
 });
 
@@ -356,6 +374,100 @@ describe("a row and a field that are not the same share", () => {
             );
         });
         expect(await read(threadId, MEMBER)).toBeNull();
+    });
+});
+
+describe("an organization read is refused the owner's library, and keeps the chat's attachments", () => {
+    it("refuses the knowledge and collection lists to an organization member, and answers a grantee as before", async () => {
+        const threadId = await newThread();
+        const grantee = "org-library-grantee";
+
+        await run(async (ctx) => {
+            await ctx.db.insert("threadAccess", { grantedAt: 0, grantedBy: OWNER, ownerId: OWNER, permission: "read", threadId, userId: grantee });
+        });
+        await share(threadId);
+
+        await expect(as(MEMBER).query(getThreadKnowledge as never, { threadId } as never)).rejects.toMatchObject({ code: "NOT_FOUND" });
+        await expect(as(MEMBER).query(getThreadCollections as never, { threadId } as never)).rejects.toMatchObject({ code: "NOT_FOUND" });
+        await expect(as(grantee).query(getThreadKnowledge as never, { threadId } as never)).resolves.toBeDefined();
+        await expect(as(grantee).query(getThreadCollections as never, { threadId } as never)).resolves.toEqual([]);
+        await expect(as(OWNER).query(getThreadCollections as never, { threadId } as never)).resolves.toEqual([]);
+    });
+
+    it("answers the chat's attachments to an organization member, and refuses an outsider", async () => {
+        const threadId = await newThread();
+
+        await share(threadId);
+
+        await expect(as(MEMBER).query(getAttachmentsForChat as never, { chatId: threadId } as never)).resolves.toEqual([]);
+        await expect(as(OUTSIDER).query(getAttachmentsForChat as never, { chatId: threadId } as never)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    });
+});
+
+describe("a share is refused to an organization reader once the chat is no longer one that can be shared", () => {
+    it.each([
+        ["locked", { lockedAt: 1 }],
+        ["temporary", { isTemporary: true }],
+        ["host-run", { runner: "host" }],
+        ["being deleted", { deletingAt: 1 }],
+    ])("is refused for a chat that became %s while its share was in place", async (_name, change) => {
+        const threadId = await newThread();
+
+        await share(threadId);
+        expect(await read(threadId, MEMBER)).not.toBeNull();
+
+        await run(async (ctx) => await ctx.db.patch("threads", threadId, change));
+
+        expect(await read(threadId, MEMBER)).toBeNull();
+        expect(await gate(threadId, MEMBER, "read")).toBe("denied");
+    });
+});
+
+describe("a member row as better-auth stores it", () => {
+    const joined = async (userId: string, createdAt: number) =>
+        await run(async (ctx) => await ctx.db.insert("member", { createdAt, organizationId: ORG, role: "member", userId }));
+
+    it("reads an ISO-string createdAt: an owner who joined before the share still admits, one who rejoined after it does not", async () => {
+        const threadId = await newThread();
+
+        // The owner's row, rewritten as text the way better-auth leaves it, from before the share.
+        await dropMember(OWNER);
+        storeDatesAsText(sqlite, "member", await joined(OWNER, Date.now() - 86_400_000), ["createdAt"]);
+        await share(threadId);
+        expect(await read(threadId, MEMBER)).not.toBeNull();
+
+        // They leave and are added again after the share: a new row, as text, newer than the share.
+        await dropMember(OWNER);
+        storeDatesAsText(sqlite, "member", await joined(OWNER, Date.now() + 5000), ["createdAt"]);
+        expect(await read(threadId, MEMBER)).toBeNull();
+    });
+
+    it("refuses a createdAt no clock reads", async () => {
+        const threadId = await newThread();
+
+        await share(threadId);
+        expect(await read(threadId, MEMBER)).not.toBeNull();
+
+        await dropMember(OWNER);
+
+        const id = await joined(OWNER, 0);
+
+        sqlite.prepare(`UPDATE "member" SET __doc__ = json_set(__doc__, '$.createdAt', 'not a date') WHERE id = ?`).run(id);
+        expect(await read(threadId, MEMBER)).toBeNull();
+    });
+});
+
+describe("a leftover row that is not the chat's current share", () => {
+    it("may still route a member to the owner's shard, but the read is refused", async () => {
+        const threadId = await newThread();
+
+        await run(async (ctx) => {
+            await ctx.db.insert("threadShares", { organizationId: ORG, orgPermission: "read", orgSharedAt: 0, ownerId: OWNER, shareId: "leftover", threadId });
+        });
+
+        await expect(as(MEMBER).query(resolveThreadShard as never, { threadId } as never)).resolves.toBe(OWNER);
+        expect(await read(threadId, MEMBER)).toBeNull();
+        expect(await gate(threadId, MEMBER, "read")).toBe("denied");
     });
 });
 

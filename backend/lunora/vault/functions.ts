@@ -50,9 +50,10 @@ const getWritableChat = async (context: Pick<MutationContext, "db">, chatId: str
 };
 
 /**
- * Who may read a vault file: its OWNER, or someone the owner shared its chat with
- * (a live thread grant). Organization membership grants nothing by itself — the
- * same rule threads follow (`agent/thread-read-access.ts`); a file's
+ * Who may read a vault file: its OWNER, or someone who can read the chat it is attached
+ * to: a live thread grant, or a chat the owner shared with their organization (read
+ * only; the files in a chat are part of it). Organization membership alone grants
+ * nothing — the same rule threads follow (`agent/thread-read-access.ts`); a file's
  * `organizationId` records where it was uploaded, not who may see it.
  */
 const hasFileAccess = async (context: Pick<QueryContext, "db">, file: { chatId?: string; userId: string }, userId: string): Promise<boolean> => {
@@ -619,8 +620,8 @@ export const getAttachmentsForChat = authQuery
     })
     .output(v.from(vGetAttachmentsForChatOutput))
     .query(async ({ args: { chatId }, ctx }): Promise<Infer<typeof vGetAttachmentsForChatOutput>> => {
-        // Owner or live grantee only: attachments are raw rows (URLs, keys), so a
-        // public thread's redacted view and organization membership grant nothing.
+        // Owner, live grantee, or a member of the organization the owner shared the chat with (read only): the attachments are part of
+        // the chat. They are raw rows (URLs, keys), so a public thread's redacted view and organization membership alone grant nothing.
         const access = await resolveThreadReadAccess(ctx, chatId as Id<"threads">, ctx.user.userId);
 
         if (access?.kind !== "full") {

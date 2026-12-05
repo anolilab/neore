@@ -4,6 +4,7 @@
  * Internal queries and mutations for managing knowledge base files,
  * chunks, and thread attachments.
  */
+import { throwThreadNotFound } from "../lib/error-helpers";
 import { LunoraError, v } from "lunorash/server";
 
 import { internal } from "../_generated/internal";
@@ -567,7 +568,12 @@ export const getThreadKnowledge = authQuery
     .query(async ({ args: input, ctx }) => {
         const threadId = input.threadId as Id<"threads">;
 
-        const { thread } = await requireThreadPermission(ctx, threadId, ctx.user.userId, "read", input.unlockProof);
+        const { thread, via } = await requireThreadPermission(ctx, threadId, ctx.user.userId, "read", input.unlockProof);
+
+        // The library is the owner's (names, sources, storage keys), not part of the chat: an organization read is refused like a stranger's.
+        if (via === "organization") {
+            return throwThreadNotFound();
+        }
 
         const links = await ctx.db
             .query("threadKnowledge")

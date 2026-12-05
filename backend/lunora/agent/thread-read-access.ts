@@ -122,9 +122,6 @@ export const resolveThreadReadAccess = async (
         // A copy a removal or a merge is deleting (its tombstone) grants nothing, also when that delete stopped part way.
         const access = await findLiveGrant(context, threadId, userId, { primary: options.primary === true });
         const grant = access && hasThreadReadAccess({ access, now: Date.now(), thread, userId }) ? access : null;
-        // A read grant that ends, on a chat shared with the caller's organization: the share outlasts it, so the answer names no end.
-        const outlivedByShare = grant?.permission === "read" && grant.expiresAt !== undefined;
-
         const answerFromGrant = (held: NonNullable<typeof grant>): ThreadReadAccess => {
             admitThread(context, threadId, held.permission, userId);
 
@@ -138,7 +135,10 @@ export const resolveThreadReadAccess = async (
             };
         };
 
-        if (grant && (!outlivedByShare || thread.orgSharedWith === undefined)) {
+        // A live grant is answered as a grant, whatever the organization share says: its holder keeps what the grant gave them (the live
+        // view, human-check cards, tool permissions, the shared-with list) and its revision, and the answer names its end. The share
+        // answers only when there is no live grant (or the grant has ended).
+        if (grant) {
             return answerFromGrant(grant);
         }
 
@@ -148,10 +148,6 @@ export const resolveThreadReadAccess = async (
             admitThread(context, threadId, "read", userId);
 
             return { kind: "full", permission: "read", thread, via: "organization" };
-        }
-
-        if (grant) {
-            return answerFromGrant(grant);
         }
     }
 
@@ -226,7 +222,7 @@ export const requireThreadPermission = async (
     level: ThreadPermission,
     unlockProof?: string | null,
     options: { primary?: boolean } = {},
-): Promise<{ permission: ThreadPermission; thread: Doc<"threads"> }> => {
+): Promise<{ permission: ThreadPermission; thread: Doc<"threads">; via: ThreadAccessVia }> => {
     const access = await resolveThreadReadAccess(context, threadId, userId, unlockProof, options);
 
     if (access?.kind === "locked") {
@@ -237,7 +233,7 @@ export const requireThreadPermission = async (
         return throwThreadNotFound();
     }
 
-    return { permission: access.permission, thread: access.thread };
+    return { permission: access.permission, thread: access.thread, via: access.via };
 };
 
 /**
