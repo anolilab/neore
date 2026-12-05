@@ -6,6 +6,7 @@ import type { QueryCtx } from "../../_generated/server";
 import { internalMutation, internalQuery } from "../../_generated/server";
 import { vHostState } from "../../acp/validators";
 import { patchThread } from "../../agent/table-writes";
+import { orgReaderStreamBody } from "../../agent/org-reader-projection";
 import { resolveThreadReadAccess } from "../../agent/thread-read-access";
 import { threadForViewer } from "../../agent/threads";
 import { vThreadDoc } from "../../agent/validators";
@@ -166,7 +167,8 @@ export const getStreamBody = optionalAuthQuery
 
             delete shared.hostActivity;
 
-            return shared;
+            // An organization reader is not shown the owner's connector names either.
+            return access.via === "organization" ? orgReaderStreamBody(shared) : shared;
         }
 
         // Like the reasoning, which tool is running (and what it says) is not part of what a public thread shows.

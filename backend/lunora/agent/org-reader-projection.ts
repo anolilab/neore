@@ -96,6 +96,17 @@ export const orgReaderDelta = <T extends { parts: unknown[] }>(delta: T): T => {
     };
 };
 
+/** A running reply's body: the tool calls in progress keep their name and progress, not the owner's connector (MCP server) name. */
+export const orgReaderStreamBody = <T extends { toolProgress?: { serverName: string }[] }>(body: T): T =>
+    body.toolProgress === undefined
+        ? body
+        : {
+              ...body,
+              toolProgress: body.toolProgress.map((entry) => {
+                  return { ...entry, serverName: "" };
+              }),
+          };
+
 /** A canvas document or one of its versions: no author id. */
 export const orgReaderDocument = <T extends object>(row: T): T => omit(row as Record<string, unknown>, ["userId"]) as T;
 

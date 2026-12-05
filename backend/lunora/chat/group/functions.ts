@@ -285,12 +285,6 @@ export const getGroupChat = authQuery
                     return { available: false, description: "", name: "Removed skill", skillId: participant.skillId, slug: "" };
                 }
 
-                // An organization reader is shown the owner's public skills only: a private one is the owner's own configuration, so it
-                // is a placeholder with no name, description or id.
-                if (access.via === "organization" && skill.visibility !== "public") {
-                    return { available: false, description: "", name: "Private skill", skillId: `participant-${index}`, slug: "" };
-                }
-
                 return { ...toSummary(skill), available: usable ? usable.has(participant.skillId) : true };
             }),
         };

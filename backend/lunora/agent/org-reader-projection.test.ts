@@ -10,6 +10,7 @@ import { signDocsForDisplay } from "./display-media";
 import { getAttachment, findAttachmentByKey, getAttachmentsForChat } from "../vault/functions";
 import { getGroupChat } from "../chat/group/functions";
 import { getThreadWithData } from "../chat/composite";
+import { getStreamBody, persistentTextStreaming } from "../chat/streaming";
 import { toStorageRef } from "../lib/storage-ref";
 import { getThread as getChatThread, getThreadMessages, getThreadUIMessages } from "../chat/functions";
 import { getThreadAccess, setThreadOrgShare } from "../chat/sharing";
@@ -127,6 +128,7 @@ interface Ids {
     attachmentId: string;
     documentId: string;
     key: string;
+    persistentStreamId: string;
     threadId: string;
 }
 
@@ -198,6 +200,14 @@ const seed = async (): Promise<Ids> =>
             userId: OWNER,
         });
 
+        const persistentStreamId = await ctx.db.insert("persistentStreams", {
+            expiresAt: Date.now() + 60_000,
+            messageId: "m-1",
+            status: "streaming",
+            threadId,
+            userId: OWNER,
+        } as never);
+
         const documentId = await ctx.db.insert("documents", { content: "c", kind: "text", threadId, title: "Doc", userId: OWNER, version: 2 });
 
         await ctx.db.insert("documentVersions", { content: "old", createdAt: 1, documentId, userId: OWNER, version: 1 });
@@ -229,7 +239,7 @@ const seed = async (): Promise<Ids> =>
         await ctx.db.insert("member", { createdAt: 0, organizationId: ORG, role: "member", userId: OWNER });
         await ctx.db.insert("member", { createdAt: 0, organizationId: ORG, role: "member", userId: MEMBER });
 
-        return { attachmentId, documentId, key, threadId };
+        return { attachmentId, documentId, key, persistentStreamId, threadId };
     });
 
 interface Case {
@@ -283,6 +293,25 @@ const buildCases = (): Case[] => [
         name: "getThreadUIMessages",
         ownerKeeps: ["userId"],
     },
+    {
+        allowed: [],
+        // The owner's connector name: its entry is kept for the owner and a grantee, and blanked for an organization reader (below).
+        call: async (u) => {
+            const body: any = await query(getStreamBody, u, { streamId: ids.persistentStreamId });
+
+            return u === MEMBER
+                ? {
+                      ...body,
+                      toolProgress: body.toolProgress.map((entry: any) => {
+                          return { ...entry, connectorShown: entry.serverName !== "" };
+                      }),
+                  }
+                : body;
+        },
+        granteeKeeps: true,
+        name: "getStreamBody",
+        ownerKeeps: ["serverName"],
+    },
     { call: (u) => query(listStreams, u, { threadId: ids.threadId }), granteeKeeps: true, name: "streams.list", ownerKeeps: ["providerOptions", "userId"] },
     {
         call: (u) => query(getDocument, u, { documentId: ids.documentId, threadId: ids.threadId }),
@@ -324,11 +353,19 @@ beforeEach(async () => {
     process.env.STORAGE_SIGNING_SECRET = "test-storage-signing-secret";
     harness = lunoraTest(schema as never);
     ORG = (await run(async (ctx) => await ctx.db.insert("organization", { createdAt: 0, name: "Org", slug: "org" }))) as string;
+    // The harness cannot run the stream library's own query, so the stored body it would assemble is given as it would be.
+    vi.spyOn(persistentTextStreaming, "getStreamBody").mockResolvedValue({
+        reasoning: "",
+        status: "streaming",
+        text: "partial",
+        toolProgress: [{ progress: 1, serverName: "Owner Connector", toolCallId: "tc", toolName: "search" }],
+    } as never);
     ids = await seed();
     await as(OWNER).mutation(setThreadOrgShare as never, { share: true, threadId: ids.threadId } as never);
 });
 
 afterEach(() => {
+    vi.restoreAllMocks();
     harness.close();
 });
 
@@ -375,6 +412,12 @@ describe("what an organization reader is sent", () => {
         expect(thread).toMatchObject({ _id: ids.threadId, mode: "text", status: "active", title: "T", userId: OWNER });
     });
 
+    it("blanks the owner's connector name in a running reply's tool progress", async () => {
+        const body: any = await query(getStreamBody, MEMBER, { streamId: ids.persistentStreamId });
+
+        expect(body.toolProgress).toEqual([expect.objectContaining({ serverName: "", toolName: "search" })]);
+    });
+
     it("keeps the rest of a message's provider metadata", async () => {
         const [, row]: any[] = pageRows(await query(listMessagesByThreadId, MEMBER, { order: "asc", threadId: ids.threadId }));
 
@@ -390,11 +433,12 @@ describe("what an organization reader is sent", () => {
         expect(data.permission).toBe("read");
     });
 
-    it("shows an owner's private skill in a group chat as a placeholder only", async () => {
+    it("shows the group chat's participants by name, as its replies already do", async () => {
         const group: any = await query(getGroupChat, MEMBER, { threadId: ids.threadId });
         const asOwner: any = await query(getGroupChat, OWNER, { threadId: ids.threadId });
 
-        expect(group.participants).toEqual([{ available: false, description: "", name: "Private skill", skillId: "participant-0", slug: "" }]);
+        // The skill's name already reaches the reader as the author label of its replies, so it is shown here too.
+        expect(group.participants[0]).toMatchObject({ name: "Owner private", slug: "owner-private" });
         expect(asOwner.participants[0]).toMatchObject({ name: "Owner private", slug: "owner-private" });
     });
 });
