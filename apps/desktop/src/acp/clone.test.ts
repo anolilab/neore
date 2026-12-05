@@ -180,7 +180,8 @@ describe("what git is run with", () => {
 
 describe(runGit, () => {
     it("says so when git was cut off by the time limit", async () => {
-        await expect(runGit(["-c", "alias.wait=!sleep 30", "wait"], process.env, 200)).rejects.toThrow("git did not finish the clone in time");
+        // Reading standard input that nobody writes: git waits on its own, with no child process holding the pipes open after the kill.
+        await expect(runGit(["hash-object", "--stdin"], process.env, 200)).rejects.toThrow("git did not finish the clone in time");
     });
 
     it("rejects with a fixed phrase that quotes none of git's own output", async () => {
