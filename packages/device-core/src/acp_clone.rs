@@ -4,6 +4,12 @@
 //! called. Both come from the text alone, so neither can be steered by the call: the folder is always a new child of a
 //! folder the person already shared, named after the repository, never after anything else in the input.
 
+use serde_json::Value;
+
+use crate::acp_call::{id_of, refusal, AcpCommand};
+use crate::engine::DeviceState;
+use crate::store::Host;
+
 /// Hosts a clone may name. A short list, not "any https host": the call is signed by the backend, but a clone fetches
 /// and writes whatever the address serves, so the computer keeps its own idea of where that may come from.
 const HOSTS: [&str; 4] = ["bitbucket.org", "codeberg.org", "github.com", "gitlab.com"];
@@ -66,6 +72,47 @@ pub fn parse(address: &str) -> Result<Repo, &'static str> {
         directory: name.to_owned(),
         url: format!("https://{host}/{owner}/{name}.git"),
     })
+}
+
+impl DeviceState {
+    /// A clone lands inside a folder the person shared with some coding agent, by the id the offers named. A server's
+    /// folders are not reached this way: the clone runs on this computer.
+    pub(crate) fn acp_clone_command(
+        &self,
+        input: &Value,
+        host: Option<&Host>,
+    ) -> Result<AcpCommand, String> {
+        if host.is_some() {
+            return refusal("a clone runs on this computer, not on a server");
+        }
+
+        let Some(folder_id) = id_of(input, "folderId") else {
+            return refusal("a clone names a folder");
+        };
+        let repo = match input.get("repo").and_then(Value::as_str) {
+            Some(address) => match crate::acp_clone::parse(address) {
+                Ok(repo) => repo,
+                Err(reason) => return refusal(reason),
+            },
+            None => return refusal("a clone names a repository"),
+        };
+        let settings = self.settings();
+
+        match settings
+            .acp_consents
+            .iter()
+            .find(|consent| consent.folder_id == folder_id)
+        {
+            Some(consent) => Ok(AcpCommand::Clone {
+                directory: repo.directory,
+                folder_id,
+                folder_label: consent.folder_label.clone(),
+                folder_path: consent.folder_path.clone(),
+                url: repo.url,
+            }),
+            None => refusal("not approved on this computer"),
+        }
+    }
 }
 
 #[cfg(test)]

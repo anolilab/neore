@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -67,6 +67,21 @@ describe(cloneRepo, () => {
         expect(await readdir(shared)).toEqual(["other"]);
     });
 
+    it.skipIf(process.platform === "win32")("answers with git's reason when the folder it made cannot be removed", async () => {
+        const run: RunGit = async () => {
+            // Without write access to the shared folder, removing the new folder inside it fails.
+            await chmod(shared, 0o500);
+
+            throw new Error("git could not clone the repository: not found");
+        };
+
+        try {
+            await expect(cloneRepo(request(), run, {})).rejects.toThrow("git could not clone the repository: not found");
+        } finally {
+            await chmod(shared, 0o700);
+        }
+    });
+
     it("refuses a name that would leave the shared folder, before it makes anything", async () => {
         const run: RunGit = async () => {};
 
@@ -117,6 +132,7 @@ describe("what git is run with", () => {
             PATH: "/usr/bin",
         });
 
+        expect(env.GIT_LFS_SKIP_SMUDGE).toBe("1");
         expect(env.GIT_TERMINAL_PROMPT).toBe("0");
         expect(env.GIT_ASKPASS).toBe("");
         expect(env.GIT_CONFIG_COUNT).toBeUndefined();

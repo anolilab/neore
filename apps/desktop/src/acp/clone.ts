@@ -59,7 +59,9 @@ export const gitEnvironment = (base: NodeJS.ProcessEnv): NodeJS.ProcessEnv => {
     // A variable that redirects git's config or its transport is not the person's request for this clone.
     const kept = Object.entries(base).filter(([name]) => !name.startsWith("GIT_CONFIG") && !REDIRECTING.has(name));
 
-    return { ...Object.fromEntries(kept), GIT_ASKPASS: "", GIT_TERMINAL_PROMPT: "0", SSH_ASKPASS: "" };
+    // git-lfs has its own HTTP client, which `protocol.allow` does not govern, and a repository's `.lfsconfig` can name any address: the
+    // large files stay pointers, so a clone never reaches past the host that was named.
+    return { ...Object.fromEntries(kept), GIT_ASKPASS: "", GIT_LFS_SKIP_SMUDGE: "1", GIT_TERMINAL_PROMPT: "0", SSH_ASKPASS: "" };
 };
 
 export const runGit: RunGit = async (args, env, timeoutMs) =>
@@ -133,8 +135,12 @@ export const cloneRepo = async (
     try {
         await run(gitArguments(request.url, destination), gitEnvironment(env), timeoutMs);
     } catch (error) {
-        // Only the folder made above: it was empty when git started, and git wrote only into it.
-        await rm(destination, { force: true, recursive: true });
+        try {
+            // Only the folder made above: it was empty when git started, and git wrote only into it.
+            await rm(destination, { force: true, recursive: true });
+        } catch {
+            // Git's reason is the answer. A failed removal (a file still open on Windows) would put a local path in its place.
+        }
 
         throw error;
     }

@@ -145,7 +145,7 @@ fn native_id_of(input: &Value, key: &str) -> Result<Option<String>, ()> {
     }
 }
 
-fn id_of(input: &Value, key: &str) -> Option<String> {
+pub(crate) fn id_of(input: &Value, key: &str) -> Option<String> {
     input
         .get(key)
         .and_then(Value::as_str)
@@ -154,7 +154,7 @@ fn id_of(input: &Value, key: &str) -> Option<String> {
 }
 
 /// A refusal reason is a short phrase for the thread to show; it carries nothing the command held.
-fn refusal(reason: &str) -> Result<AcpCommand, String> {
+pub(crate) fn refusal(reason: &str) -> Result<AcpCommand, String> {
     Err(reason.to_owned())
 }
 
@@ -324,41 +324,6 @@ impl DeviceState {
                 }
             }
             _ => self.acp_start_command(input, host),
-        }
-    }
-
-    /// A clone lands inside a folder the person shared with some coding agent, by the id the offers named. A server's
-    /// folders are not reached this way: the clone runs on this computer.
-    fn acp_clone_command(&self, input: &Value, host: Option<&Host>) -> Result<AcpCommand, String> {
-        if host.is_some() {
-            return refusal("a clone runs on this computer, not on a server");
-        }
-
-        let Some(folder_id) = id_of(input, "folderId") else {
-            return refusal("a clone names a folder");
-        };
-        let repo = match input.get("repo").and_then(Value::as_str) {
-            Some(address) => match crate::acp_clone::parse(address) {
-                Ok(repo) => repo,
-                Err(reason) => return refusal(reason),
-            },
-            None => return refusal("a clone names a repository"),
-        };
-        let settings = self.settings();
-
-        match settings
-            .acp_consents
-            .iter()
-            .find(|consent| consent.folder_id == folder_id)
-        {
-            Some(consent) => Ok(AcpCommand::Clone {
-                directory: repo.directory,
-                folder_id,
-                folder_label: consent.folder_label.clone(),
-                folder_path: consent.folder_path.clone(),
-                url: repo.url,
-            }),
-            None => refusal("not approved on this computer"),
         }
     }
 
