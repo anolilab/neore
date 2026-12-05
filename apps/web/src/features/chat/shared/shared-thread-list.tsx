@@ -41,7 +41,7 @@ type Probe = "failed" | "gone" | "open";
 /** Asks the backend whether the caller can still open the chat, with a fresh read: a refusal is "gone", any other failure is not. */
 const probeOpen = async (queryClient: QueryClient, crpc: ReturnType<typeof useCRPC>, threadId: string, userId: string): Promise<Probe> => {
     try {
-        const options = crpc.chat.sharing.getThreadAccess.queryOptions({ threadId: threadId as never }, { live: false });
+        const options = crpc.chat.sharing.getMyThreadAccess.queryOptions({ threadId: threadId as never }, { live: false });
 
         await queryClient.fetchQuery({
             ...options,

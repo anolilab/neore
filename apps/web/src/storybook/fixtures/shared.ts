@@ -79,7 +79,7 @@ export const sharedFixtures = ({
     const held = async <Result>(): Promise<Result> => await new Promise<Result>(() => {});
     // A held read is not in flight for `lunoraIdle`: it never answers, and the idle wait must not wait on it.
     const holdsAfterRefusal = (): boolean => state.isRefused;
-    const refusal = lunoraError(api.chat.sharing.getThreadAccess, "FORBIDDEN", "Access denied", 403);
+    const refusal = lunoraError(api.chat.sharing.getMyThreadAccess, "FORBIDDEN", "Access denied", 403);
 
     return [
         { ...lunora(api.chat.sharing.listThreadsSharedWithMe, async () => (state.isRefused ? await held() : page(invited))), pending: holdsAfterRefusal },
@@ -96,6 +96,6 @@ export const sharedFixtures = ({
                       return await refusal.answer(args);
                   },
               }
-            : lunora(api.chat.sharing.getThreadAccess, { isOwner: false, isPublic: false, permission: "read", users: [] }),
+            : lunora(api.chat.sharing.getMyThreadAccess, { permission: "read", via: "grant" }),
     ];
 };

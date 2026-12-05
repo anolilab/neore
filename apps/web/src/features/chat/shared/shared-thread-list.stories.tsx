@@ -99,7 +99,7 @@ export const NoLongerShared: Story = {
     parameters: { msw: { handlers: { lunora: lunoraHandlers(...userFixtures(), ...sharedFixtures({ refused: true })) } } },
     play: async ({ canvas }) => {
         await userEvent.click(await canvas.findByRole("link", { name: /Quarterly planning notes/u }));
-        await lunoraAnswered(api.chat.sharing.getThreadAccess);
+        await lunoraAnswered(api.chat.sharing.getMyThreadAccess);
 
         await expect(await canvas.findByText("No longer shared")).toBeVisible();
         await expect(canvas.queryByRole("link", { name: /Quarterly planning notes/u })).toBeNull();
