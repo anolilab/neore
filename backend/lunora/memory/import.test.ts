@@ -802,18 +802,22 @@ describe("importing another assistant's memory", () => {
 
             await ctx.db.insert("memories", { memory: "The user ran a marathon in Porto", type: "activity", userId: USER });
 
-            for (let index = 0; index < 1000; index += 1) {
-                await ctx.db.insert("memories", { memory: `Preference number ${String(index)} of the user`, type: "preference", userId: USER });
-            }
-
-            for (let index = 0; index < 5000; index += 1) {
-                await ctx.db.insert("memories", { botId, memory: `Bot note number ${String(index)}`, type: "context", userId: USER });
-            }
+            await ctx.db.memories.insertMany(
+                Array.from({ length: 1000 }, (_, index) => {
+                    return { memory: `Preference number ${String(index)} of the user`, type: "preference", userId: USER };
+                }),
+                { limit: 1000 },
+            );
+            await ctx.db.memories.insertMany(
+                Array.from({ length: 5000 }, (_, index) => {
+                    return { botId, memory: `Bot note number ${String(index)}`, type: "context", userId: USER };
+                }),
+                { limit: 5000 },
+            );
         });
 
         expect(await save([{ memory: "The user ran a marathon in Porto", type: "context" }])).toStrictEqual({ added: 0, alreadyKnown: 1, updated: 0 });
-        // Inserts 6,000 rows one by one: about 1 s on a developer machine, but over the 5 s default on a loaded CI runner.
-    }, 20_000);
+    });
 
     it("finds a repeat of the user's newest memory whatever its type", async () => {
         expect.assertions(1);
@@ -821,9 +825,12 @@ describe("importing another assistant's memory", () => {
         await setMemoryEnabled(true);
         // Five thousand older preferences sort ahead of an activity in a type-first read.
         await harness.run(async (ctx: any) => {
-            for (let index = 0; index < 5000; index += 1) {
-                await ctx.db.insert("memories", { memory: `Preference number ${String(index)} of the user`, type: "preference", userId: USER });
-            }
+            await ctx.db.memories.insertMany(
+                Array.from({ length: 5000 }, (_, index) => {
+                    return { memory: `Preference number ${String(index)} of the user`, type: "preference", userId: USER };
+                }),
+                { limit: 5000 },
+            );
 
             await ctx.db.insert("memories", { memory: "The user ran a marathon in Porto", type: "activity", userId: USER });
         });
