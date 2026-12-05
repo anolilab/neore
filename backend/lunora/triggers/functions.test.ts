@@ -31,7 +31,8 @@ import { collectTriggerRunsForExport, collectTriggersForExport } from "./gdpr";
 import { collectAllTriggers } from "./export-pages";
 import { MAX_ACTIVE_EVENT_WATCHERS } from "./event-sources/types";
 import { compileWebhookPreset } from "./presets";
-import { advancePrecheck, chargePrecheckModel, claimPrecheck, settlePrecheck } from "./precheck";
+import { applyRateLimit } from "../lib/rate-limiter-mutations";
+import { advancePrecheck, claimPrecheck, PRECHECK_MODEL_LIMIT, settlePrecheck } from "./precheck";
 import { findNextCronTime } from "./schedule";
 import { longestWebhookPrompt, MAX_PAYLOAD_LENGTH, MAX_RENDERED_PROMPT_LENGTH } from "./webhook-template";
 
@@ -1617,6 +1618,59 @@ describe("a routine that checks first", () => {
         expect(cleared.precheckState).toBeUndefined();
     });
 
+    describe("and the bot's computer", () => {
+        const insertBot = async (): Promise<string> =>
+            (await harness.run(
+                async (ctx: any) =>
+                    await ctx.db.insert("bots", {
+                        computerEnabled: true,
+                        createdAt: 1,
+                        instructions: "i",
+                        model: "m",
+                        name: "Bot",
+                        updatedAt: 1,
+                        userId: "user-a",
+                    }),
+            )) as string;
+
+        it("is refused on create when the routine also uses the computer", async () => {
+            const botId = await insertBot();
+
+            await expect(create({ botComputer: true, botId, precheck: { sources: [PAGE] } })).rejects.toThrow("cannot use the bot's computer");
+        });
+
+        it("is refused on update when the routine already uses the computer", async () => {
+            const botId = await insertBot();
+            const triggerId = await create({ botComputer: true, botId });
+
+            await expect(as().mutation(updateTrigger as never, { precheck: { sources: [PAGE] }, triggerId } as never)).rejects.toThrow(
+                "cannot use the bot's computer",
+            );
+            const row = await readTrigger(triggerId);
+
+            expect(row.precheck).toBeUndefined();
+        });
+
+        it("refuses the computer on update when the routine already checks first", async () => {
+            const botId = await insertBot();
+            const triggerId = await create({ botId, precheck: { sources: [PAGE] } });
+
+            await expect(as().mutation(updateTrigger as never, { botComputer: true, triggerId } as never)).rejects.toThrow("cannot use the bot's computer");
+        });
+
+        it("lets one request swap them: the computer off and the check on", async () => {
+            const botId = await insertBot();
+            const triggerId = await create({ botComputer: true, botId });
+
+            await as().mutation(updateTrigger as never, { botComputer: false, precheck: { sources: [PAGE] }, triggerId } as never);
+
+            const row = await readTrigger(triggerId);
+
+            expect(row.precheck).toBeDefined();
+            expect(row.botComputer).toBeUndefined();
+        });
+    });
+
     it("cannot be switched on for a webhook by an edit", async () => {
         const triggerId = await insertTrigger({ type: "webhook" });
 
@@ -1686,16 +1740,123 @@ describe("a routine that checks first", () => {
     });
 
     it("charges the model gate against a daily cap, then refuses", async () => {
-        const results: unknown[] = [];
+        const charge = async (identifier: string): Promise<boolean> => {
+            const charged = (await run(applyRateLimit, { identifier, key: PRECHECK_MODEL_LIMIT })) as { ok: boolean };
+
+            return charged.ok;
+        };
+        const results: boolean[] = [];
 
         for (let call = 0; call < 51; call += 1) {
-            results.push(await run(chargePrecheckModel, { userId: "user-a" }));
+            results.push(await charge("user-a"));
         }
 
-        expect(results.slice(0, 50).every((ok) => ok === true)).toBe(true);
+        expect(results.slice(0, 50).every(Boolean)).toBe(true);
         expect(results[50]).toBe(false);
         // The cap is per person.
-        expect(await run(chargePrecheckModel, { userId: "user-b" })).toBe(true);
+        expect(await charge("user-b")).toBe(true);
+    });
+
+    describe("what the model gate judged", () => {
+        const key = `page:${PAGE.url}#`;
+        const judgedRoutine = async (): Promise<string> => {
+            const triggerId = await create({ inputTemplate: "Pay the invoices", precheck: { model: true, sources: [PAGE] }, systemPrompt: "Be brief" });
+
+            await run(claimPrecheck, { startedAt: NOW, triggerId });
+            await run(settlePrecheck, { commit: [{ at: NOW, hash: "h1", key }], keys: [key], startedAt: NOW, triggerId });
+            await run(claimPrecheck, { expectedRev: 1, startedAt: NOW + 1, triggerId });
+            await run(settlePrecheck, { judged: [{ key, signature: "page:h2" }], keys: [key], startedAt: NOW + 1, triggerId });
+
+            return triggerId;
+        };
+        const judgedOf = async (triggerId: string): Promise<unknown> => {
+            const row = await readTrigger(triggerId);
+
+            return row.precheckState.cursors[0].judged;
+        };
+
+        it("is remembered across an edit that leaves the routine as it is", async () => {
+            const triggerId = await judgedRoutine();
+
+            expect(await judgedOf(triggerId)).toBe("page:h2");
+
+            await as().mutation(updateTrigger as never, { name: "Renamed", systemPrompt: "Be brief", triggerId } as never);
+
+            expect(await judgedOf(triggerId)).toBe("page:h2");
+        });
+
+        it.each([
+            ["the system prompt", { systemPrompt: "Be thorough" }],
+            ["the input", { inputTemplate: "Pay only the overdue invoices" }],
+            ["the sources", { precheck: { model: true, sources: [{ ...PAGE, selector: "#list" }] } }],
+            ["the model switch", { precheck: { sources: [PAGE] } }],
+        ])("is forgotten when %s changes, so the next slot judges again", async (_label, edit) => {
+            const triggerId = await judgedRoutine();
+
+            await as().mutation(updateTrigger as never, { ...edit, triggerId } as never);
+
+            const row = await readTrigger(triggerId);
+
+            expect(row.precheckState.cursors.every((cursor: { judged?: string }) => cursor.judged === undefined)).toBe(true);
+            // The cursor itself stays: only the verdict goes.
+            expect(row.precheckState.rev).toBe(1);
+        });
+    });
+
+    describe("and the cap on what is switched on", () => {
+        const insertWatching = async (overrides: Record<string, unknown>): Promise<string> =>
+            await insertTrigger({ enabled: true, userId: "user-a", ...overrides });
+
+        it("refuses switching on an eleventh routine that checks first", async () => {
+            for (let count = 0; count < MAX_ACTIVE_EVENT_WATCHERS; count += 1) {
+                await insertWatching({ precheck: { sources: [PAGE] } });
+            }
+
+            const eleventh = await insertTrigger({ precheck: { sources: [PAGE] } });
+
+            await expect(as().mutation(setTriggerEnabled as never, { enabled: true, triggerId: eleventh } as never)).rejects.toThrow("switched on at a time");
+            const row = await readTrigger(eleventh);
+
+            expect(row.enabled).toBe(false);
+        });
+
+        it("counts event triggers and routines that check first together", async () => {
+            for (let count = 0; count < MAX_ACTIVE_EVENT_WATCHERS - 1; count += 1) {
+                await insertWatching({ cronExpression: undefined, eventSource: PAGE, name: "Watch", type: "event" });
+            }
+
+            await insertWatching({ precheck: { sources: [PAGE] } });
+
+            const next = await insertTrigger({ precheck: { sources: [PAGE] } });
+
+            await expect(as().mutation(setTriggerEnabled as never, { enabled: true, triggerId: next } as never)).rejects.toThrow("switched on at a time");
+        });
+
+        it("does not count a routine that does not check first, and does not stop switching one on", async () => {
+            for (let count = 0; count < MAX_ACTIVE_EVENT_WATCHERS; count += 1) {
+                await insertWatching({});
+            }
+
+            const plain = await insertTrigger();
+
+            await as().mutation(setTriggerEnabled as never, { enabled: true, triggerId: plain } as never);
+
+            const row = await readTrigger(plain);
+
+            expect(row.enabled).toBe(true);
+        });
+
+        it("refuses adding the check to a routine that is switched on once the cap is full", async () => {
+            for (let count = 0; count < MAX_ACTIVE_EVENT_WATCHERS; count += 1) {
+                await insertWatching({ precheck: { sources: [PAGE] } });
+            }
+
+            const running = await insertWatching({});
+
+            await expect(as().mutation(updateTrigger as never, { precheck: { sources: [PAGE] }, triggerId: running } as never)).rejects.toThrow(
+                "switched on at a time",
+            );
+        });
     });
 
     it("is erased with the trigger", async () => {

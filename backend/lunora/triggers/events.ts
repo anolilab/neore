@@ -93,15 +93,29 @@ export const armEventTrigger = (trigger: Doc<"triggers">, now: number): { eventS
     return { eventState: { armedAt: now }, nextTriggerAt: firstCheckAt(config, now) };
 };
 
-/** A user keeps at most {@link MAX_ACTIVE_EVENT_WATCHERS} watchers switched on: each is checked every few minutes. */
+/** The most switched-on schedules read to count the ones that check first: a bound on the read, far above what a person keeps on. */
+const SCHEDULES_COUNTED = 200;
+
+/**
+ * A user keeps at most {@link MAX_ACTIVE_EVENT_WATCHERS} watchers switched on, event triggers and scheduled routines that check
+ * first together: each looks at its sources every few minutes or every slot, which is an outbound fetch nobody else bounds.
+ */
 export const assertWatcherCapacity = async (ctx: Pick<MutationCtx, "db">, userId: string): Promise<void> => {
-    const switchedOn = await ctx.db
+    const watchers = await ctx.db
         .query("triggers")
         .withIndex("by_userId_type_enabled", (q) => q.eq("userId", userId).eq("type", "event").eq("enabled", true))
         .take(MAX_ACTIVE_EVENT_WATCHERS);
+    const schedules = await ctx.db
+        .query("triggers")
+        .withIndex("by_userId_type_enabled", (q) => q.eq("userId", userId).eq("type", "schedule").eq("enabled", true))
+        .take(SCHEDULES_COUNTED);
+    const checking = schedules.filter((trigger) => trigger.precheck !== undefined);
 
-    if (switchedOn.length >= MAX_ACTIVE_EVENT_WATCHERS) {
-        throw new LunoraError("BAD_REQUEST", `You can have ${String(MAX_ACTIVE_EVENT_WATCHERS)} event triggers switched on at a time. Turn one off first.`);
+    if (watchers.length + checking.length >= MAX_ACTIVE_EVENT_WATCHERS) {
+        throw new LunoraError(
+            "BAD_REQUEST",
+            `You can have ${String(MAX_ACTIVE_EVENT_WATCHERS)} event triggers and routines that check first switched on at a time. Turn one off first.`,
+        );
     }
 };
 

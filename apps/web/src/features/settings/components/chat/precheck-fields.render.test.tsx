@@ -44,6 +44,7 @@ vi.mock("@/lib/lunora/crpc", () => {
 });
 
 const CHECK_FIRST = /Check first/u;
+const TURN_OFF_COMPUTER = /Turn off the bot's computer/u;
 const EVENT_TRIGGER_HINT = /use an event trigger instead/u;
 const COSTS_NOTHING = /costs nothing/u;
 const MODEL_SWITCH = /Let a model decide too/u;
@@ -71,7 +72,7 @@ describe("PrecheckFields", () => {
     it("is one switch, off by default, and reports turning it on", () => {
         const onChange = vi.fn();
 
-        render(<PrecheckFields onChange={onChange} precheck={EMPTY_PRECHECK} />);
+        render(<PrecheckFields computerOn={false} onChange={onChange} precheck={EMPTY_PRECHECK} />);
 
         expect(screen.queryByLabelText("Page address")).toBeNull();
 
@@ -80,8 +81,19 @@ describe("PrecheckFields", () => {
         expect(onChange).toHaveBeenCalledWith({ ...EMPTY_PRECHECK, enabled: true });
     });
 
+    it("cannot be switched on while the bot's computer is on, and says why", () => {
+        const onChange = vi.fn();
+
+        render(<PrecheckFields computerOn onChange={onChange} precheck={EMPTY_PRECHECK} />);
+
+        const toggle = screen.getByRole("switch", { name: CHECK_FIRST });
+
+        expect((toggle as HTMLButtonElement).disabled || toggle.getAttribute("aria-disabled") === "true").toBe(true);
+        expect(screen.getByText(TURN_OFF_COMPUTER)).toBeTruthy();
+    });
+
     it("says a page watched for changes belongs in an event trigger, and that a skipped run costs nothing", () => {
-        render(<PrecheckFields onChange={vi.fn()} precheck={on()} />);
+        render(<PrecheckFields computerOn={false} onChange={vi.fn()} precheck={on()} />);
 
         expect(screen.getByText(EVENT_TRIGGER_HINT)).toBeTruthy();
         expect(screen.getByText(COSTS_NOTHING)).toBeTruthy();
@@ -90,7 +102,7 @@ describe("PrecheckFields", () => {
     it("offers a page source and the model switch once on, and reports the address typed", () => {
         const onChange = vi.fn();
 
-        render(<PrecheckFields onChange={onChange} precheck={on()} />);
+        render(<PrecheckFields computerOn={false} onChange={onChange} precheck={on()} />);
         fireEvent.change(screen.getByLabelText("Page address"), { target: { value: "https://example.com/invoices" } });
 
         expect(onChange).toHaveBeenCalledWith(on({ sources: [{ kind: "page", selector: "", threadId: "", url: "https://example.com/invoices" }] }));
@@ -99,7 +111,7 @@ describe("PrecheckFields", () => {
 
     it("adds sources up to the limit and removes one but never the last", () => {
         const onChange = vi.fn();
-        const { rerender } = render(<PrecheckFields onChange={onChange} precheck={on()} />);
+        const { rerender } = render(<PrecheckFields computerOn={false} onChange={onChange} precheck={on()} />);
 
         expect(screen.queryByRole("button", { name: REMOVE_SOURCE })).toBeNull();
 
@@ -108,7 +120,7 @@ describe("PrecheckFields", () => {
 
         const three = on({ sources: [...EMPTY_PRECHECK.sources, ...EMPTY_PRECHECK.sources, ...EMPTY_PRECHECK.sources] });
 
-        rerender(<PrecheckFields onChange={onChange} precheck={three} />);
+        rerender(<PrecheckFields computerOn={false} onChange={onChange} precheck={three} />);
 
         expect(screen.queryByRole("button", { name: "Add a source" })).toBeNull();
 
