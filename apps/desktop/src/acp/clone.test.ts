@@ -105,6 +105,31 @@ describe(cloneRepo, () => {
         expect(await readdir(shared)).not.toContain("late");
     });
 
+    it("gives git what is left after its folder was made, and removes that folder when setup used it all", async () => {
+        const times = [0, 99_990];
+        const run: RunGit = async () => {
+            throw new Error("git must not run");
+        };
+
+        await expect(cloneRepo({ ...request(), expiresAt: 100_000 }, run, {}, () => times.shift() ?? 99_990)).rejects.toThrow("too close");
+        expect(await readdir(shared)).toEqual([]);
+    });
+
+    it("leaves a folder alone that took the place of the one it made", async () => {
+        const run: RunGit = async (args) => {
+            const destination = args.at(-1) as string;
+
+            await rm(destination, { force: true, recursive: true });
+            await mkdir(destination);
+            await writeFile(path.join(destination, "theirs"), "x");
+
+            throw new Error("git could not clone the repository: not found");
+        };
+
+        await expect(cloneRepo(request(), run, {})).rejects.toThrow("not found");
+        expect(await readdir(path.join(shared, "neore"))).toEqual(["theirs"]);
+    });
+
     it("refuses when the shared folder is gone", async () => {
         await expect(cloneRepo({ ...request(), folderPath: path.join(shared, "missing") }, async () => {}, {})).rejects.toThrow("not available");
     });
@@ -118,6 +143,9 @@ describe("what git is run with", () => {
         expect(args).toContain("protocol.https.allow=always");
         expect(args.some((argument) => argument.startsWith("credential."))).toBe(false);
         expect(args).toContain("--no-recurse-submodules");
+        expect(args).toContain("core.hooksPath=");
+        expect(args).toContain("--template=");
+        expect(args).toContain("http.followRedirects=false");
         expect(args.slice(-3)).toEqual(["--", "https://github.com/a/b.git", "/x/b"]);
     });
 
@@ -126,8 +154,10 @@ describe("what git is run with", () => {
             GIT_ASKPASS: "/bin/ask",
             GIT_CONFIG_COUNT: "1",
             GIT_CONFIG_GLOBAL: "/elsewhere/evil",
+            GIT_DIR: "/elsewhere/.git",
             GIT_EXEC_PATH: "/elsewhere/evil",
             GIT_SSH_COMMAND: "evil",
+            GIT_WORK_TREE: "/elsewhere",
             HOME: "/home/me",
             PATH: "/usr/bin",
         });
@@ -135,6 +165,8 @@ describe("what git is run with", () => {
         expect(env.GIT_LFS_SKIP_SMUDGE).toBe("1");
         expect(env.GIT_TERMINAL_PROMPT).toBe("0");
         expect(env.GIT_ASKPASS).toBe("");
+        expect(env.GIT_DIR).toBeUndefined();
+        expect(env.GIT_WORK_TREE).toBeUndefined();
         expect(env.GIT_CONFIG_COUNT).toBeUndefined();
         expect(env.GIT_CONFIG_GLOBAL).toBeUndefined();
         expect(env.GIT_EXEC_PATH).toBeUndefined();

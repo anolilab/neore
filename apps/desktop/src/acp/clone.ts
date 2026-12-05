@@ -44,20 +44,23 @@ export const gitArguments = (url: string, destination: string): string[] => [
     "protocol.https.allow=always",
     "-c",
     "core.fsmonitor=false",
+    // No hook from the computer's own templates or hooks path runs for a clone the backend asked for, and a redirect from the named host is not followed.
+    "-c",
+    "core.hooksPath=",
+    "-c",
+    "http.followRedirects=false",
     "clone",
     "--quiet",
     "--no-recurse-submodules",
+    "--template=",
     "--",
     url,
     destination,
 ];
 
-const REDIRECTING: ReadonlySet<string> = new Set(["GIT_EXEC_PATH", "GIT_PROXY_COMMAND", "GIT_SSH", "GIT_SSH_COMMAND"]);
-
-/** The environment git runs in: the person's own, with every way git has of asking for a secret turned off. */
+/** The environment git runs in: the person's own, with every `GIT_*` variable dropped (one can move the repository, the work tree or the config) and every way git has of asking for a secret turned off. */
 export const gitEnvironment = (base: NodeJS.ProcessEnv): NodeJS.ProcessEnv => {
-    // A variable that redirects git's config or its transport is not the person's request for this clone.
-    const kept = Object.entries(base).filter(([name]) => !name.startsWith("GIT_CONFIG") && !REDIRECTING.has(name));
+    const kept = Object.entries(base).filter(([name]) => !name.toUpperCase().startsWith("GIT_"));
 
     // git-lfs has its own HTTP client, which `protocol.allow` does not govern, and a repository's `.lfsconfig` can name any address: the
     // large files stay pointers, so a clone never reaches past the host that was named.
@@ -132,12 +135,25 @@ export const cloneRepo = async (
             : new Error("the clone's folder could not be created in the shared folder");
     }
 
+    const made = await lstat(destination);
+
+    // Setup took time of its own: git gets what the call has left now.
+    const left = Math.min(CLONE_TIMEOUT_MS, request.expiresAt - now() - SIGN_MARGIN_MS);
+
     try {
-        await run(gitArguments(request.url, destination), gitEnvironment(env), timeoutMs);
+        if (left <= 0) {
+            throw new Error("the request was too close to its end to clone in time");
+        }
+
+        await run(gitArguments(request.url, destination), gitEnvironment(env), left);
     } catch (error) {
         try {
-            // Only the folder made above: it was empty when git started, and git wrote only into it.
-            await rm(destination, { force: true, recursive: true });
+            // Only the folder made above, and only while the name still points at it: another folder put there since is not ours to remove.
+            const current = await lstat(destination);
+
+            if (current.ino === made.ino && current.dev === made.dev) {
+                await rm(destination, { force: true, recursive: true });
+            }
         } catch {
             // Git's reason is the answer. A failed removal (a file still open on Windows) would put a local path in its place.
         }
