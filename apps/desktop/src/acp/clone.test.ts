@@ -9,6 +9,7 @@ import type { RunGit } from "./clone";
 import { CLONE_TIMEOUT_MS, cloneRepo, GIT_FAILED, gitArguments, gitEnvironment, gitFailure, NEEDS_SIGN_IN, NOT_FOUND, runGit, UNREACHABLE } from "./clone";
 
 const STAGING_PHRASE = /^the clone's staging folder could not be made on this computer$/u;
+const QUOTED_FROM_GIT = /someone|corp\.example|\.ssh/u;
 const FIXED_PHRASE = /^git could not clone the repository$/u;
 
 let shared = "";
@@ -361,10 +362,17 @@ describe(gitFailure, () => {
         expect(gitFailure(stderr)).toBe(phrase);
     });
 
-    it("never carries git's own words: each phrase is one of the fixed ones, short enough to be signed whole", () => {
-        for (const phrase of [NEEDS_SIGN_IN, NOT_FOUND, UNREACHABLE]) {
-            expect(phrase.length).toBeLessThan(120);
-            expect(phrase.startsWith(GIT_FAILED)).toBe(false);
-        }
+    it.each([
+        "fatal: could not read Username for 'https://github.com': terminal prompts disabled\nfatal: unable to write /home/someone/secret-project/.git/config",
+        "fatal: repository 'https://codeberg.org/someone/private-thing.git/' not found in /home/someone/work",
+        "fatal: unable to access 'https://github.com/someone/b.git/': Failed to connect to github.com:443 over proxy corp.example:8080",
+        "fatal: the remote end hung up unexpectedly (/home/someone/.ssh/id_ed25519)",
+    ])("answers one of the fixed phrases and none of git's own words, for %j", (stderr) => {
+        const phrase = gitFailure(stderr);
+
+        expect([NEEDS_SIGN_IN, NOT_FOUND, UNREACHABLE, GIT_FAILED]).toContain(phrase);
+        expect(phrase).not.toMatch(QUOTED_FROM_GIT);
+        // The core signs the first 200 characters of what it is given.
+        expect(phrase.length).toBeLessThanOrEqual(200);
     });
 });
