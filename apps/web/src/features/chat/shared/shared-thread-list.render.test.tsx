@@ -116,6 +116,7 @@ vi.mock("@/lib/lunora/crpc", () => {
 });
 
 const { useThreadListUIStore } = await import("@/features/chat/thread-list/stores/thread-list-ui-store");
+const { default: SharedAnnouncer } = await import("./shared-announcer");
 const { default: SharedThreadList } = await import("./shared-thread-list");
 const { MAX_SHARED_PAGES } = await import("./shared-threads");
 
@@ -128,7 +129,7 @@ const done = (page: unknown[]) => {
     return { continueCursor: null, isDone: true, page };
 };
 
-const holder = { client: new QueryClient(), hasSwitch: true };
+const holder = { client: new QueryClient(), hasSwitch: true, hasList: true };
 const listTree = () => (
     <QueryClientProvider client={holder.client}>
         {/* Stand-ins for what sits around the list in the sidebar: the Mine / Shared switch and a control outside the list. */}
@@ -143,7 +144,8 @@ const listTree = () => (
         <button data-new-thread="" type="button">
             New Thread
         </button>
-        <SharedThreadList />
+        <SharedAnnouncer />
+        {holder.hasList && <SharedThreadList />}
     </QueryClientProvider>
 );
 const renderList = () => render(listTree());
@@ -186,6 +188,7 @@ const deferred = <Answer,>() => {
 beforeEach(() => {
     holder.client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     holder.hasSwitch = true;
+    holder.hasList = true;
     session.organizationId = "org-1";
     session.userId = "me";
     router.href = "/chat/start";
@@ -762,6 +765,38 @@ describe("SharedThreadList", () => {
             expect(calls.open).not.toHaveBeenCalled();
         });
 
+        it("clears the row's busy state when a navigation ends its open, though the list stays mounted", async () => {
+            await slowOpen();
+
+            expect(screen.getByRole("link", { name: ONE_LINK }).getAttribute("aria-busy")).toBe("true");
+
+            act(() => {
+                for (const handler of router.handlers) {
+                    handler();
+                }
+            });
+
+            expect(screen.getByRole("link", { name: ONE_LINK }).getAttribute("aria-busy")).toBe("false");
+        });
+
+        it("keeps a newer click's busy state when an older probe answers", async () => {
+            const first = deferred<unknown>();
+            const second = deferred<unknown>();
+
+            backend.invites.mockResolvedValue(done([invite("one", { title: "One" }), invite("two", { title: "Two" })]));
+            backend.organization.mockResolvedValue(done([]));
+            backend.access.mockImplementation(async ({ threadId }: { threadId: string }) => await (threadId === "one" ? first : second).promise);
+            await mountList();
+
+            fireEvent.click(screen.getByRole("link", { name: ONE_LINK }));
+            fireEvent.click(screen.getByRole("link", { name: TWO_LINK }));
+            await settle();
+            first.resolve({});
+            await settle();
+
+            expect(screen.getByRole("link", { name: TWO_LINK }).getAttribute("aria-busy")).toBe("true");
+        });
+
         it("does not open the chat once the list is gone", async () => {
             const { access, view } = await slowOpen();
 
@@ -771,6 +806,23 @@ describe("SharedThreadList", () => {
 
             expect(calls.open).not.toHaveBeenCalled();
         });
+    });
+
+    it("still says a refusal when the list is gone before the announcement's gap is over", async () => {
+        backend.invites.mockResolvedValue(done([invite("one", { title: "One" })]));
+        backend.organization.mockResolvedValue(done([]));
+        backend.access.mockRejectedValue(Object.assign(new Error("Access denied"), { code: "FORBIDDEN" }));
+        const { rerender } = await mountList();
+
+        fireEvent.click(screen.getByRole("link", { name: ONE_LINK }));
+        await settle();
+
+        // The view falls back to Mine: the list leaves, the status region stays.
+        holder.hasList = false;
+        rerender(listTree());
+        await settle(100);
+
+        expect(screen.getByRole("status").textContent).toBe("One: no longer shared with you.");
     });
 
     it("says nothing for a refusal whose announcement was waiting when the account changed", async () => {

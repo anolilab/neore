@@ -22,6 +22,7 @@ import { isOwnAvatarSource } from "@/features/chat/thread-list/thread-participan
 import { useCRPC } from "@/lib/lunora/crpc";
 
 import { handOffFocus, SHARED_ROW_ATTRIBUTE } from "./focus-handoff";
+import { announceShared } from "./shared-announcer";
 import type { SharedThreadRow } from "./shared-threads";
 import { isStaleShareRefusal } from "./shared-threads";
 import { invalidateSharedThreads, useSharedThreads } from "./use-shared-threads";
@@ -34,9 +35,6 @@ interface GoneMark {
 
 const isSameShare = (row: SharedThreadRow | undefined, mark: GoneMark | undefined): boolean =>
     row !== undefined && mark !== undefined && row.permission === mark.permission && row.via === mark.via;
-
-/** How long the status region stays empty between two announcements, so the second is a change even when its words match the first. */
-const ANNOUNCE_GAP_MS = 60;
 
 type Probe = "failed" | "gone" | "open";
 
@@ -171,26 +169,12 @@ const SharedThreadList: FC = () => {
     // The newest open attempt, and the context it was made in: an older probe, or one from another account, changes nothing.
     const latest = useRef({ attempt: 0, context: contextKey });
 
-    const announceTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-
     // Every change of account or organization ends the open attempts made before it: a probe started in one organization must not act
     // when the person is back in it later (X, then Y, then X again).
     useEffect(() => {
         latest.current.context = contextKey;
         latest.current.attempt += 1;
-        // An announcement still waiting to be said belongs to the context it was made in.
-        clearTimeout(announceTimer.current);
     }, [contextKey]);
-
-    // Any navigation ends a pending open: a probe that answers after the person went elsewhere (another row, a Mine row, back) opens
-    // nothing. The location compared at the click is the second line of defence.
-    useEffect(() => {
-        const attempts = latest.current;
-
-        return router.subscribe("onBeforeNavigate", () => {
-            attempts.attempt += 1;
-        });
-    }, [router]);
 
     // A probe still out when the list goes away must not open anything afterwards.
     useEffect(() => {
@@ -198,15 +182,12 @@ const SharedThreadList: FC = () => {
 
         return () => {
             attempts.attempt += 1;
-            clearTimeout(announceTimer.current);
         };
     }, []);
 
     // A refused chat, with the share it was refused as. The mark stays through every read that still lists the chat as that share,
     // and goes once a read no longer lists it, or lists it as another (a re-share).
     const [gone, setGone] = useState<ReadonlyMap<string, GoneMark>>(() => new Map());
-    // The words a screen reader hears when a row turns into "No longer shared": the toast alone is not read in every browser.
-    const [announcement, setAnnouncement] = useState("");
 
     if (
         rows !== undefined &&
@@ -232,6 +213,18 @@ const SharedThreadList: FC = () => {
     }
 
     const [opening, setOpening] = useState<string | null>(null);
+
+    // Any navigation ends a pending open: a probe that answers after the person went elsewhere (another row, a Mine row, back) opens
+    // nothing. The location compared at the click is the second line of defence.
+    useEffect(() => {
+        const attempts = latest.current;
+
+        return router.subscribe("onBeforeNavigate", () => {
+            attempts.attempt += 1;
+            // The row's busy state belongs to the attempt just ended: with no answer to come for it, nothing else would clear it.
+            setOpening(null);
+        });
+    }, [router]);
     // The chat whose refusal just happened, until its row has taken focus.
     const [focusThreadId, setFocusThreadId] = useState<string | null>(null);
     const handleFocused = useCallback(() => setFocusThreadId(null), []);
@@ -245,7 +238,6 @@ const SharedThreadList: FC = () => {
     if (seenContext !== contextKey) {
         setSeenContext(contextKey);
         setGone(new Map());
-        setAnnouncement("");
         setOpening(null);
         setFocusThreadId(null);
     }
@@ -317,7 +309,7 @@ const SharedThreadList: FC = () => {
                 return;
             }
 
-            setOpening(null);
+            setOpening((open) => (open === row.threadId ? null : open));
 
             if (probe === "open") {
                 if (router.state.location.href !== startedAt) {
@@ -329,13 +321,8 @@ const SharedThreadList: FC = () => {
                 setGone((previous) => new Map(previous).set(row.threadId, { permission: row.permission, via: row.via }));
                 // A row a search has hidden meanwhile has nothing to focus: the request is dropped at the next render (below).
                 setFocusThreadId(row.threadId);
-                // The region is emptied first and filled a moment later: a refusal worded exactly like the one before (two chats with one
-                // title) is still a change of the region, so a screen reader says it again.
-                const words = t`${name}: no longer shared with you.`;
-
-                setAnnouncement("");
-                clearTimeout(announceTimer.current);
-                announceTimer.current = setTimeout(setAnnouncement, ANNOUNCE_GAP_MS, words);
+                // Said by the region that outlives this list (`shared-announcer.tsx`): the toast alone is not read in every browser.
+                announceShared(t`${name}: no longer shared with you.`, context);
                 toast.error(t`This chat is no longer shared with you.`);
                 await invalidateSharedThreads(queryClient);
             } else {
@@ -351,9 +338,6 @@ const SharedThreadList: FC = () => {
 
     return (
         <>
-            <p aria-live="polite" className="sr-only" role="status">
-                {announcement}
-            </p>
             {read?.incomplete === true && <p className="text-muted-foreground px-3 py-1 text-xs">{t`Not every shared chat is listed.`}</p>}
             {visibleRows.length === 0 && <p className="text-muted-foreground px-3 py-4 text-center text-sm">{t`No shared chats match your search.`}</p>}
             <ul aria-label={t`Shared chats`} className={cn("flex flex-col gap-0.5 px-1")}>

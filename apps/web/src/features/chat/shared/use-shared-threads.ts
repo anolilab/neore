@@ -18,11 +18,26 @@ export const SHARED_REFRESH_MS = 60_000;
 
 const PAGE_SIZE = 50;
 
-/** Whether the session's organization is no longer `organizationId`, the one a read began in. */
-const hasSwitched = (current: { current: string | null }, organizationId: string | null): boolean => current.current !== organizationId;
+/** How many times a read starts over after the person left and came back, before it gives up and leaves the next refetch to read. */
+const MAX_RESTARTS = 2;
+
+/** An organization read found that the account or organization changed while it ran. */
+class SwitchedError extends Error {}
+
+/** Counts every change of account or organization, so a switch away and back (A, B, A) still shows as a change to a read that began in A. */
+const hasSwitched = (generation: { current: number }, startedIn: number): boolean => generation.current !== startedIn;
+
+/**
+ * Counts the reads of the lists a change has asked for. It is part of every page's key, so a read that follows a share, an unshare or an
+ * accepted invite never joins a page request that began before it.
+ */
+const refreshes = { generation: 0 };
 
 /** Reads both lists again: after a share is made, changed or revoked, an invite is accepted, or a row turns out to be stale. */
 export const invalidateSharedThreads = async (queryClient: QueryClient): Promise<void> => {
+    refreshes.generation += 1;
+    // A read still out (with no data yet, so a refetch would join it) is cancelled: the one that follows asks for fresh pages.
+    await queryClient.cancelQueries({ queryKey: [QUERY_ROOT] });
     await queryClient.invalidateQueries({ queryKey: [QUERY_ROOT] });
 };
 
@@ -38,13 +53,16 @@ export const useSharedThreads = ({ isVisible = false }: { isVisible?: boolean } 
     const { data: organization } = useAuthActiveOrganization();
     const userId = session?.user?.id;
     const organizationId = organization?.id ?? null;
-    // The organization the session has now. The server reads the organization from the session, not from the call, so a page asked for
+    // The count of account and organization changes so far. The server reads the organization from the session, not from the call, so a page asked for
     // after a switch comes from the new organization: a read that began in another one stops before it keeps such a page.
-    const currentOrganization = useRef(organizationId);
+    const generation = useRef(0);
+    const currentContext = useRef(`${userId ?? ""}|${organizationId ?? ""}`);
+    const context = `${userId ?? ""}|${organizationId ?? ""}`;
 
     useEffect(() => {
-        currentOrganization.current = organizationId;
-    }, [organizationId]);
+        generation.current += 1;
+        currentContext.current = context;
+    }, [context]);
 
     // The ref is how the read learns of a switch: it is deliberately not part of the key, which already names the organization.
     // eslint-disable-next-line @tanstack/query/exhaustive-deps
@@ -54,33 +72,51 @@ export const useSharedThreads = ({ isVisible = false }: { isVisible?: boolean } 
             // `fetchQuery` with no staleness, so a refetch reaches the network: the pages are cached by their cursor.
             // The pages are the account's (and the organization's): their keys say whose, so a page still in flight when the account
             // changes is never joined by the next account's read.
+            const refreshedAt = refreshes.generation;
             const readInvites = async (cursor: string | null) => {
                 const options = crpc.chat.sharing.listThreadsSharedWithMe.queryOptions({ cursor, limit: PAGE_SIZE });
 
-                return await queryClient.fetchQuery({ ...options, queryKey: [...options.queryKey, userId], staleTime: 0 });
-            };
-            const readOrganization = async (cursor: string | null) => {
-                if (hasSwitched(currentOrganization, organizationId)) {
-                    throw new CancelledError();
-                }
-
-                const options = crpc.chat.sharing.listOrganizationSharedThreads.queryOptions({ cursor, limit: PAGE_SIZE });
-                const queryKey = [...options.queryKey, userId, organizationId];
-                const page = await queryClient.fetchQuery({ ...options, queryKey, staleTime: 0 });
-
-                // The person switched while this page was on its way: it may be the new organization's. It is not kept under this key.
-                if (hasSwitched(currentOrganization, organizationId)) {
-                    queryClient.removeQueries({ queryKey });
-
-                    throw new CancelledError();
-                }
-
-                return page;
+                return await queryClient.fetchQuery({ ...options, queryKey: [...options.queryKey, userId, refreshedAt], staleTime: 0 });
             };
             const none: SharedRead = { incomplete: false, rows: [] };
-            const [invites, shared] = await Promise.all([readAllPages(readInvites), organizationId === null ? none : readAllPages(readOrganization)]);
 
-            return { incomplete: invites.incomplete || shared.incomplete, rows: mergeSharedThreads(invites.rows, shared.rows) };
+            // A switch while the read is on its way: if the person is back where the read began (A, B, A) it starts over, as nothing it
+            // has can be trusted; if they are elsewhere it is cancelled, and keeps nothing under this key.
+            for (let attempt = 0; ; attempt += 1) {
+                const startedIn = generation.current;
+                const readOrganization = async (cursor: string | null) => {
+                    if (hasSwitched(generation, startedIn)) {
+                        throw new SwitchedError();
+                    }
+
+                    const options = crpc.chat.sharing.listOrganizationSharedThreads.queryOptions({ cursor, limit: PAGE_SIZE });
+                    const queryKey = [...options.queryKey, userId, organizationId, refreshedAt];
+                    const page = await queryClient.fetchQuery({ ...options, queryKey, staleTime: 0 });
+
+                    // The person switched while this page was on its way: it may be the new organization's. It is not kept.
+                    if (hasSwitched(generation, startedIn)) {
+                        queryClient.removeQueries({ queryKey });
+
+                        throw new SwitchedError();
+                    }
+
+                    return page;
+                };
+
+                try {
+                    const [invites, shared] = await Promise.all([readAllPages(readInvites), organizationId === null ? none : readAllPages(readOrganization)]);
+
+                    return { incomplete: invites.incomplete || shared.incomplete, rows: mergeSharedThreads(invites.rows, shared.rows) };
+                } catch (error) {
+                    if (!(error instanceof SwitchedError)) {
+                        throw error;
+                    }
+
+                    if (currentContext.current !== context || attempt >= MAX_RESTARTS) {
+                        throw new CancelledError();
+                    }
+                }
+            }
         },
         queryKey: [QUERY_ROOT, userId ?? null, organizationId],
         refetchInterval: isVisible ? SHARED_REFRESH_MS : false,

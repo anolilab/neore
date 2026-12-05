@@ -7,6 +7,7 @@ import { useShallow } from "zustand/react/shallow";
 
 import { useAuthActiveOrganization } from "@/features/auth/hooks/use-auth-session";
 import { THREAD_LIST_PAGINATION_OPTS } from "@/features/chat/core/constants/query-options";
+import SharedAnnouncer from "@/features/chat/shared/shared-announcer";
 import SharedThreadList from "@/features/chat/shared/shared-thread-list";
 import { useSharedView } from "@/features/chat/shared/use-shared-threads";
 import ManageThreadTagsDialog from "@/features/chat/tags/manage-thread-tags-dialog";
@@ -274,6 +275,8 @@ const ThreadList: FC = () => {
 
     return (
         <DateBoundariesProvider>
+            {/* Outside the Shared list, which a refusal can take away before its words are spoken. */}
+            <SharedAnnouncer />
             <ThreadListDropZone>
                 <div className="text-foreground flex flex-col items-stretch gap-1.5 px-3">
                     {isSharedView ? (

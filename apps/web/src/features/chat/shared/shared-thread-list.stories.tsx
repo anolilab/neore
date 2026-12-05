@@ -1,6 +1,6 @@
 import { api } from "@neore/backend/api";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, userEvent, within } from "storybook/test";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import { INVITED, ORGANIZATION_SHARED, sharedFixtures } from "@/storybook/fixtures/shared";
 import { userFixtures } from "@/storybook/fixtures/user";
@@ -29,9 +29,12 @@ type Story = StoryObj<typeof meta>;
 /** Both sources, both permissions, a chat with no title yet and a long title; newest first, the untimed row last. */
 export const Default: Story = {
     play: async ({ canvas }) => {
-        const list = await canvas.findByRole("list", { name: "Shared chats" });
+        // The organization resolves after the session: the list first holds the invite rows alone, then is read again with the
+        // organization's. Wait for all of them, looking the list up each time, as the first one is replaced.
+        await waitFor(async () => await expect(canvas.getAllByRole("listitem")).toHaveLength(INVITED.length + ORGANIZATION_SHARED.length));
 
-        await expect(within(list).getAllByRole("listitem")).toHaveLength(INVITED.length + ORGANIZATION_SHARED.length);
+        const list = canvas.getByRole("list", { name: "Shared chats" });
+
         await expect(within(list).getByText("Shared chat")).toBeVisible();
         await expect(within(list).getAllByText("Can edit")).toHaveLength(1);
         await expect(within(list).getAllByText("Can view")).toHaveLength(4);

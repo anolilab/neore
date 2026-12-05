@@ -54,7 +54,7 @@ vi.mock("@/lib/lunora/crpc", () => {
 });
 
 const { useUIStateStore } = await import("@/features/layout/stores/ui-state-store");
-const { useSharedThreads, useSharedView } = await import("./use-shared-threads");
+const { invalidateSharedThreads, useSharedThreads, useSharedView } = await import("./use-shared-threads");
 
 const row = (via: "invite" | "organization", threadId = "t") => {
     return { owner: { name: "Owner" }, ownerId: "o", permission: "read", threadId, via };
@@ -273,5 +273,59 @@ describe("useSharedView", () => {
         expect(keptUnderFirst).toStrictEqual([]);
         expect(result.current.read.data?.rows.map((shared) => shared.threadId)).toStrictEqual(["of-org-2"]);
         expect(backend.organization).toHaveBeenCalledTimes(2);
+    });
+
+    it("treats a switch away and back (A, B, A) as a change for a read still on its way", async () => {
+        const firstPage = {} as { release: (answer: ReturnType<typeof page>) => void };
+
+        const held = new Promise<ReturnType<typeof page>>((resolve) => {
+            firstPage.release = resolve;
+        });
+
+        backend.invites.mockResolvedValue(page([]));
+        backend.organization.mockImplementationOnce(async () => await held).mockImplementation(async () => page([row("organization", "of-the-read-after")]));
+        const { rerender, result } = mountView();
+
+        await settle();
+        session.organizationId = "org-2";
+        rerender();
+        session.organizationId = "org-1";
+        rerender();
+        // The first read's page 1 lands with the organization back at org-1: it is still a read from before two switches.
+        firstPage.release({ continueCursor: "c1", isDone: false, page: [row("organization", "page-one")] });
+        await settle();
+
+        // Page 2 of that read was never asked for; the read that began after the switches is the one that answers.
+        expect(backend.organization.mock.calls.map(([args]) => args.cursor)).not.toContain("c1");
+        expect(result.current.read.data?.rows.map((shared) => shared.threadId)).toStrictEqual(["of-the-read-after"]);
+    });
+
+    it("makes the read after a change ask for fresh pages, never joining a page request that began before it", async () => {
+        const firstPage = {} as { release: (answer: ReturnType<typeof page>) => void };
+
+        const held = new Promise<ReturnType<typeof page>>((resolve) => {
+            firstPage.release = resolve;
+        });
+
+        backend.invites.mockImplementationOnce(async () => await held).mockResolvedValue(page([row("invite", "after-the-change")]));
+        backend.organization.mockResolvedValue(page([]));
+        const { result } = mountView();
+
+        await settle();
+        expect(backend.invites).toHaveBeenCalledTimes(1);
+
+        // A share is made while the first page is still out: the read that follows must ask again.
+        // Not awaited: the call settles with the read it starts, on the fake clock below.
+        invalidateSharedThreads(current.client).catch(() => undefined);
+        await settle();
+        await settle();
+
+        expect(backend.invites).toHaveBeenCalledTimes(2);
+        expect(result.current.read.data?.rows.map((shared) => shared.threadId)).toStrictEqual(["after-the-change"]);
+
+        firstPage.release(page([row("invite", "before-the-change")]));
+        await settle();
+
+        expect(result.current.read.data?.rows.map((shared) => shared.threadId)).toStrictEqual(["after-the-change"]);
     });
 });
