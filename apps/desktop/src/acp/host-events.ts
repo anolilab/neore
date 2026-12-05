@@ -122,6 +122,18 @@ export interface PlanEvent {
     kind: "plan";
 }
 
+/**
+ * The events of one post, for the wire: a `turn_start` that carries the chat's pending handoff says so once, on the post (`carriesHandoff`), and the event
+ * itself is what the backend stores. Never changes the events a channel keeps, so a retry makes the same post.
+ */
+export const wirePost = (events: HostEvent[]): { carriesHandoff?: true; events: HostEvent[] } => {
+    if (events.every((event) => event.kind !== "turn_start" || event.carriesHandoff !== true)) {
+        return { events };
+    }
+
+    return { carriesHandoff: true, events: events.map((event) => (event.kind === "turn_start" ? { kind: event.kind, text: event.text } : event)) };
+};
+
 export type HostEvent =
     | MediaEvent
     | PlanEvent
@@ -134,7 +146,8 @@ export type HostEvent =
     | { exit?: TerminalExit; id: string; kind: "tool_output"; output: string }
     | { id: string; kind: "tool"; status: string; title: string; toolKind: string }
     | { kind: "permission_resolved"; outcome: PermissionOutcomeKind; requestId: string }
-    | { kind: "reasoning" | "text" | "turn_start"; text: string };
+    | { carriesHandoff?: boolean; kind: "turn_start"; text: string }
+    | { kind: "reasoning" | "text"; text: string };
 
 export interface HostSessionInfo {
     agentKey: string;
@@ -164,6 +177,13 @@ export type ForkHold = "clear" | "held" | "unreachable";
  */
 export interface ForkHoldReserved {
     hold: "clear";
+
+    /**
+     * The handoff the chat's agent has not been sent yet (a fork that fell back to a new chat, a switch): the backend's send path is the only
+     * reader of it, so a prompt typed here puts `text` in front of itself and says so in its `turn_start` (`carriesHandoff`), which is what ends
+     * the backend's wait. Absent: nothing is owed, send the prompt as it is.
+     */
+    pendingHandoff?: { text: string };
     release: () => Promise<void>;
 
     /**
@@ -198,7 +218,8 @@ export interface SessionObserver {
     turnEnded: (sessionId: string, turnId: string, reason: StopReason | "failed", error?: string, summary?: TurnSummary) => void;
     /** A prompt the backend queued (`acp_send`) is in this computer's hands, running or waiting its turn: the turn is `received`. */
     turnReceived?: (sessionId: string, turnId: string, user: string) => void;
-    turnStarted: (sessionId: string, turnId: string, user: string) => void;
+    /** `carriesHandoff` is given only for a turn whose prompt had the chat's pending handoff in front of it (`ForkHoldReserved.pendingHandoff`). */
+    turnStarted: (sessionId: string, turnId: string, user: string, carriesHandoff?: boolean) => void;
 
     /**
      * Resolves once the backend has recorded the start of this turn (the post that carries `turn_start` was acknowledged), or once that post

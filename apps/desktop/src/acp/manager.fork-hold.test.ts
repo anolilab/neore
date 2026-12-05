@@ -35,6 +35,10 @@ let releaseFails = false;
 /** How many times a reservation was renewed, and what the backend answers to a renewal. */
 let renewals = 0;
 let renewAnswer: ForkRenewal = "renewed";
+/** The handoff the backend says the chat's agent is still owed: carried by every reserving clear answer while set. */
+let owed: string | undefined;
+/** What the observer was told when a turn started: the session, turn and prompt, and the handoff flag when one was given. */
+const startedTurns: unknown[][] = [];
 
 const answered = async (sessionId: string): Promise<ForkHold | ForkHoldReserved> => {
     await (questionGates.shift() ?? gate);
@@ -42,6 +46,7 @@ const answered = async (sessionId: string): Promise<ForkHold | ForkHoldReserved>
     if (reserving && answer === "clear") {
         return {
             hold: "clear",
+            ...(owed !== undefined && { pendingHandoff: { text: owed } }),
             release: async () => {
                 released.push({ sessionId, status: manager.statusOf(sessionId) });
 
@@ -111,7 +116,9 @@ const observer = (): SessionObserver => {
         thought: vi.fn(),
         tool: vi.fn(),
         turnEnded: vi.fn(),
-        turnStarted: vi.fn(),
+        turnStarted: (...args) => {
+            startedTurns.push(args);
+        },
         turnStartPosted: async (turnId) => await startPosted?.(turnId),
     };
 };
@@ -165,6 +172,8 @@ beforeEach(() => {
     releaseFails = false;
     renewals = 0;
     renewAnswer = "renewed";
+    owed = undefined;
+    startedTurns.length = 0;
     released.length = 0;
     asked.length = 0;
     askedWaiters = [];
@@ -759,6 +768,123 @@ describe("a prompt typed on this computer while a fork of its chat is being copi
 
             expect(manager.snapshot(id).turns).toEqual([]);
         });
+    });
+});
+
+describe("a prompt typed here in a chat whose agent is still owed a handoff", () => {
+    beforeEach(() => {
+        reserving = true;
+        owed = "Earlier conversation: the question and its answer.";
+    });
+
+    /** What the agent was sent, as the prompts it received. */
+    const received = (): (string | undefined)[] => scratch.log().flatMap((entry) => (entry.prompt === undefined ? [] : [entry.prompt]));
+
+    it("is sent with the handoff in front of it, and is shown and posted as the typed words alone", async () => {
+        const id = await start();
+
+        await expect(manager.sendLocal(id, "hello")).resolves.toMatchObject({ status: "started" });
+        await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
+
+        expect(received()).toEqual(["Earlier conversation: the question and its answer.\n\nhello"]);
+        expect(manager.snapshot(id).turns[0]).toMatchObject({ user: "hello" });
+        // The observer is told the turn carried it, with the typed words: that post is what ends the backend's wait.
+        expect(startedTurns).toEqual([[id, expect.any(String), "hello", true]]);
+        expect(scratch.violations()).toEqual([]);
+    });
+
+    it("is sent unchanged, with no flag, when the answer owes nothing", async () => {
+        owed = undefined;
+
+        const id = await start();
+
+        await manager.sendLocal(id, "hello");
+        await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
+
+        expect(received()).toEqual(["hello"]);
+        expect(startedTurns).toEqual([[id, expect.any(String), "hello"]]);
+    });
+
+    it("puts it in front of one prompt only, though the backend has not heard of the first yet and still offers it", async () => {
+        const id = await start();
+
+        await manager.sendLocal(id, "first");
+        await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
+        await manager.sendLocal(id, "second");
+        await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
+
+        expect(received()).toEqual(["Earlier conversation: the question and its answer.\n\nfirst", "second"]);
+        expect(startedTurns.map((args) => args.length)).toEqual([4, 3]);
+    });
+
+    it("is not given to a queued prompt behind the one that carries it", async () => {
+        const id = await start();
+
+        manager.send(id, "slow turn");
+
+        await manager.sendLocal(id, "queued one");
+        await manager.sendLocal(id, "queued two");
+        await expect.poll(() => manager.snapshot(id).turns.length, { timeout: 8000 }).toBe(3);
+        await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
+
+        expect(received()).toEqual(["slow turn", "Earlier conversation: the question and its answer.\n\nqueued one", "queued two"]);
+    });
+
+    it("stays owed when the prompt is refused, so the next prompt carries it", async () => {
+        const id = await start();
+
+        answer = "held";
+        await expect(manager.sendLocal(id, "refused")).rejects.toThrow(FORK_HELD_MESSAGE);
+        expect(received()).toEqual([]);
+
+        answer = "clear";
+        await manager.sendLocal(id, "next");
+        await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
+
+        expect(received()).toEqual(["Earlier conversation: the question and its answer.\n\nnext"]);
+    });
+
+    it("stays owed when a queued prompt that was to carry it is refused before it runs", async () => {
+        const id = await start();
+
+        manager.send(id, "slow turn");
+        await expect(manager.sendLocal(id, "second")).resolves.toMatchObject({ status: "queued" });
+
+        // A fork of the chat was queued while the prompt waited: its second question is refused and it never runs.
+        answer = "held";
+        await expect.poll(() => logged.some((line) => line.includes("a queued prompt was not sent")), { timeout: 8000 }).toBe(true);
+        await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
+
+        answer = "clear";
+        await manager.sendLocal(id, "third");
+        await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
+
+        expect(received()).toEqual(["slow turn", "Earlier conversation: the question and its answer.\n\nthird"]);
+    });
+
+    it("stays owed when a Stop drops the queued prompt that was to carry it", async () => {
+        const id = await start();
+
+        manager.send(id, "slow turn");
+        await expect(manager.sendLocal(id, "queued")).resolves.toMatchObject({ status: "queued" });
+
+        manager.cancel(id);
+        await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
+
+        await manager.sendLocal(id, "after");
+        await expect.poll(() => manager.snapshot(id).status, { timeout: 8000 }).toBe("idle");
+
+        expect(received()).toEqual(["slow turn", "Earlier conversation: the question and its answer.\n\nafter"]);
+    });
+
+    it("is not sent, with or without the handoff, when the backend could not be asked", async () => {
+        const id = await start();
+
+        answer = "unreachable";
+        await expect(manager.sendLocal(id, "hello")).rejects.toThrow(FORK_HELD_MESSAGE);
+
+        expect(received()).toEqual([]);
+        expect(startedTurns).toEqual([]);
     });
 });
 

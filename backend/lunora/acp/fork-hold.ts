@@ -10,19 +10,52 @@
  * The answer is a boolean, and, when it is "clear", the id of a reservation of the source chat (`lib/fork-reservation.ts`): the
  * answer is a snapshot, so the chat is held against a fork until the computer releases it (`releaseForkHold`) or its lease lapses.
  */
+import { stripHiddenText } from "@neore/ai/utils";
 import { v } from "lunorash/server";
 
+import type { Doc } from "../_generated/dataModel";
+import type { QueryCtx } from "../_generated/server";
 import { internalMutation } from "../_generated/server";
 import { checkRateLimit } from "../lib/rate-limiter";
 import { MAX_LENGTH } from "../lib/validators";
 import { releaseForkHoldReservation, renewForkHoldReservation, reserveForkHold } from "./lib/fork-reservation";
+import { pendingHandoffOf } from "./lib/pending-handoff";
+import { sessionOfThread } from "./lib/sessions";
 import { hasUndecidedFork } from "./lib/undecided-fork";
 
 const vForkHoldResult = v.union(
-    v.object({ outcome: v.literal("answered"), pending: v.boolean(), reservationId: v.optional(v.string()) }),
+    v.object({
+        outcome: v.literal("answered"),
+        pending: v.boolean(),
+        pendingHandoff: v.optional(v.object({ text: v.string() })),
+        reservationId: v.optional(v.string()),
+    }),
     v.object({ outcome: v.literal("limited") }),
     v.object({ outcome: v.literal("refused") }),
 );
+
+/**
+ * The handoff the session's agent has not been sent yet (`pendingHandoffOf`), as the send path puts it in front of a prompt, for a prompt typed
+ * on the computer: the backend's send path is the only reader of it, so a local prompt would reach the agent without it. Asked only of a chat
+ * that was ever handed over (`hasHandoff`) and of the thread's newest session, so an ordinary chat pays for no row walk. The prompt that carries
+ * it is what ends the wait (`ingest.ts`), not this answer, so a question that is not followed by a prompt leaves it pending.
+ */
+const pendingHandoffFor = async (ctx: QueryCtx, thread: Doc<"threads">, session: Doc<"acpSessions">): Promise<string | undefined> => {
+    if (thread.hasHandoff !== true) {
+        return undefined;
+    }
+
+    const newest = await sessionOfThread(ctx, thread._id);
+
+    if (newest?._id !== session._id) {
+        return undefined;
+    }
+
+    const handoff = await pendingHandoffOf(ctx, thread);
+    const text = handoff === undefined ? "" : stripHiddenText(handoff).text;
+
+    return text === "" ? undefined : text;
+};
 
 /**
  * The caller has verified the device's signature (`verifyHostPost`). A session the backend does not know (its open has not been
@@ -63,7 +96,10 @@ export const checkForkHold = internalMutation
         }
 
         // In the same transaction as the check, so a fork queued after it finds the reservation and one queued before it was seen above.
-        return { outcome: "answered" as const, pending: false, reservationId: await reserveForkHold(ctx, thread._id, device.userId) };
+        const reservationId = await reserveForkHold(ctx, thread._id, device.userId);
+        const handoff = await pendingHandoffFor(ctx, thread, session);
+
+        return { outcome: "answered" as const, pending: false, ...(handoff !== undefined && { pendingHandoff: { text: handoff } }), reservationId };
     });
 
 /**
