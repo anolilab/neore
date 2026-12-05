@@ -42,7 +42,7 @@ const FollowUpsSwitch: FC = () => {
                     onCheckedChange={save}
                 />
             }
-            description={t`Let the assistant offer to set a reminder or a recurring task from a chat. You approve the exact schedule and instructions each time; nothing is created without it. Works only in your own private chats, and never after the chat holds web content or attached text.`}
+            description={t`Let the assistant offer to set a reminder or a recurring task from a chat. You approve the exact schedule and instructions each time; nothing is created without it. Works only in your own private chats, and never after the chat holds web content or attached text, or while you have skills enabled.`}
             descriptionId="follow-ups-description"
             htmlFor="follow-ups-switch"
             title={t`Assistant follow-ups`}

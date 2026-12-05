@@ -20358,8 +20358,12 @@ msgid "Let the agent work on a server you reach over SSH. Needs a paired compute
 msgstr "Laissez l’agent travailler sur un serveur auquel vous accédez en SSH. Il faut un ordinateur appairé, et le formulaire d’ajout se trouve dans l’application de bureau."
 
 #: src/features/settings/components/personalization/follow-ups-switch.tsx:45
-msgid "Let the assistant offer to set a reminder or a recurring task from a chat. You approve the exact schedule and instructions each time; nothing is created without it. Works only in your own private chats, and never after the chat holds web content or attached text."
+msgid "Let the assistant offer to set a reminder or a recurring task from a chat. You approve the exact schedule and instructions each time; nothing is created without it. Works only in your own private chats, and never after the chat holds web content or attached text, or while you have skills enabled."
 msgstr ""
+
+#: src/features/settings/components/personalization/follow-ups-switch.tsx:45
+#~ msgid "Let the assistant offer to set a reminder or a recurring task from a chat. You approve the exact schedule and instructions each time; nothing is created without it. Works only in your own private chats, and never after the chat holds web content or attached text."
+#~ msgstr ""
 
 #: src/features/settings/components/chat/trigger-settings.tsx:270
 msgid "Let the bot use its computer"

@@ -79,12 +79,31 @@ const UNTRUSTED_SOURCES: ReadonlySet<string> = new Set(["device", "files", "mcp"
  * (`lib/system-context-kinds.ts`): knowledge-base excerpts (a collection another member shared fills them), the notes the assistant
  * wrote from earlier chats, the thread's stored instructions and response language (a former editor of the chat may have set
  * them), and anything the run never recorded. Text an admin wrote while acting as the owner has kinds ending in `-impersonated`.
- * The person's own memories, project, personalization, bot and skills do not refuse.
+ * The person's own memories, project, personalization and bot do not refuse.
  */
 const UNTRUSTED_PROMPT_KINDS: ReadonlySet<string> = new Set(["knowledge", "learned-procedures", "thread-instructions", "thread-language", "unrecorded"]);
 
-const promptHoldsOthersText = (systemContext: ReadonlyArray<string>): boolean =>
-    systemContext.some((kind) => UNTRUSTED_PROMPT_KINDS.has(kind) || kind.endsWith("-impersonated"));
+/**
+ * Skill text: the enabled skills' descriptions (`skills`) and an invoked skill's instructions (`skill-instructions`). A skill's author
+ * can be anyone the person enabled it from, a marketplace or an organization, and where the run records its kinds nothing tells the
+ * person's own skill from another's: the run is handed a skill's name, description and slug only, and a skill's stored `source` is
+ * supplied by the client. So, as `injectsSkillText` does, any skill text refuses; a kind for third-party skills alone would need the
+ * author recorded with the run first.
+ */
+const SKILL_PROMPT_KINDS: ReadonlySet<string> = new Set(["skill-instructions", "skills"]);
+
+/** Why the system prompt holds text the person may not have written, in words for the person; `undefined` when it holds none. */
+const promptRefusal = (systemContext: ReadonlyArray<string>): string | undefined => {
+    if (systemContext.some((kind) => UNTRUSTED_PROMPT_KINDS.has(kind) || kind.endsWith("-impersonated"))) {
+        return "This chat's instructions or knowledge-base excerpts could have written the request. Ask the person to set it up in a chat without them.";
+    }
+
+    if (systemContext.some((kind) => SKILL_PROMPT_KINDS.has(kind))) {
+        return "A skill is enabled or invoked in this chat, and a skill's text can be written by someone else (a marketplace or an organization), which cannot be told apart yet. Ask the person to set the follow-up up in a chat with no skills enabled.";
+    }
+
+    return undefined;
+};
 
 /** Tool results that count as `knowledge` taint (`devices/lib/taint.ts`), and the ones among them that hold only the person's own memories. */
 const KNOWLEDGE_RESULTS: ReadonlySet<string> = new Set(["forget", "knowledgeSearch", "procedure_read", "remember", "searchMemory", "searchPastChats"]);
@@ -131,8 +150,10 @@ const runRefusal = (context: ToolContext, messages: ReadonlyArray<unknown> | und
     }
 
     // The system prompt is read too: the excerpts and instructions in it reach the model without being a message.
-    if (promptHoldsOthersText(context.runTurn.systemContext)) {
-        return "This chat's instructions or knowledge-base excerpts could have written the request. Ask the person to set it up in a chat without them.";
+    const promptProblem = promptRefusal(context.runTurn.systemContext);
+
+    if (promptProblem !== undefined) {
+        return promptProblem;
     }
 
     const list = messages as Parameters<typeof computeTaint>[0] & Parameters<typeof messagesCarryAttachedText>[0];

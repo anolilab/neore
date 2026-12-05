@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { formatGoalReviewNote } from "../goals/shared";
 import { documentTextPart } from "../lib/attached-text";
 import { formatTaintLine, SUMMARY_HEADER } from "../lib/compressed-history";
+import { resumedSystemContext } from "../lib/system-context-kinds";
 import scheduleFollowUpTool from "./schedule-follow-up";
 
 const TURN = { impersonated: false, promptMessageId: "prompt-1", systemContext: [] };
@@ -139,6 +140,11 @@ describe("scheduleFollowUp", () => {
         ["text an admin wrote while acting as the owner", ["instructions", "personalization-impersonated"]],
         ["a teammate's instructions written by an admin acting as the owner", ["instructions", "teammate-impersonated"]],
         ["a prompt whose pieces were never recorded", ["unrecorded"]],
+        // A skill's author is not recorded where the kinds are (`skills` rows hold a client-supplied `source`, and the run is handed only the
+        // name, description and slug): the person's own, a marketplace install and an organization's shared skill cannot be told apart.
+        ["enabled skills, whose author may be a marketplace or an organization, not the person", ["instructions", "skills"]],
+        ["an invoked skill's instructions, whose author may be a marketplace or an organization, not the person", ["instructions", "skill-instructions"]],
+        ["an enabled skill and an invoked one beside the person's own memories", ["instructions", "memories", "skills", "skill-instructions"]],
     ])("refuses, creating nothing, when the system prompt holds %s", async (_name, systemContext) => {
         const context = contextWith({ runTurn: { ...TURN, systemContext } });
         const result = await run(context);
@@ -147,15 +153,32 @@ describe("scheduleFollowUp", () => {
         expect(context.runMutation).not.toHaveBeenCalled();
     });
 
-    it("lets the person's own memories, project, personalization, skills and the request's own instructions through", async () => {
+    it("lets the person's own memories, project, personalization, bot and the request's own instructions through", async () => {
         const context = contextWith({
             runTurn: {
                 ...TURN,
-                systemContext: ["instructions", "personalization", "memories", "project", "teammate", "request-instructions", "skills", "search-mode"],
+                systemContext: ["instructions", "personalization", "memories", "project", "teammate", "request-instructions", "search-mode"],
             },
         });
 
         await expect(run(context)).resolves.toMatchObject({ status: "created" });
+    });
+
+    it("keeps refusing in a continuation: a resumed run keeps every kind its first invocation recorded, even once the skill was switched off", async () => {
+        // The first invocation recorded `skills`; by the approval the person has disabled it, so the rebuilt run lists none.
+        const resumed = resumedSystemContext(["instructions"], ["instructions", "skills"], true);
+        const context = contextWith({ runTurn: { ...TURN, systemContext: resumed } });
+
+        expect(resumed).toContain("skills");
+        const refused = await run(context);
+
+        expect(refused.status).toBe("refused");
+        expect(context.runMutation).not.toHaveBeenCalled();
+
+        // A snapshot that recorded no kinds is `unrecorded`, which refuses too.
+        const unrecorded = await run(contextWith({ runTurn: { ...TURN, systemContext: resumedSystemContext(["instructions"], undefined, true) } }));
+
+        expect(unrecorded.status).toBe("refused");
     });
 
     it("refuses, creating nothing, when no message history was given to check", async () => {
