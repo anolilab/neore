@@ -3,7 +3,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { Button } from "@neore/ui/components/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@neore/ui/components/responsive-dialog";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { onlineManager, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { FC, RefObject } from "react";
 import { useId } from "react";
 
@@ -18,12 +18,14 @@ import TaskFormDialog from "./task-form-dialog";
  * and task choices come from the board, so it opens once the board is read: until then a loading note, and a retry when the read
  * failed, never an empty board.
  */
-const DraftTaskDialog: FC<{ finalFocus?: RefObject<HTMLElement | null>; notice?: string; onClose: () => void; prefill: Partial<TaskFormValues> }> = ({
-    finalFocus,
-    notice,
-    onClose,
-    prefill,
-}) => {
+const DraftTaskDialog: FC<{
+    /** Whether the account that opened the form is still the signed-in one: asked just before the task is sent. */
+    accountUnchanged?: () => boolean;
+    finalFocus?: RefObject<HTMLElement | null>;
+    notice?: string;
+    onClose: () => void;
+    prefill: Partial<TaskFormValues>;
+}> = ({ accountUnchanged, finalFocus, notice, onClose, prefill }) => {
     const { t } = useLingui();
     const crpc = useCRPC();
     const queryClient = useQueryClient();
@@ -35,11 +37,17 @@ const DraftTaskDialog: FC<{ finalFocus?: RefObject<HTMLElement | null>; notice?:
     const boardQuery = crpc.tasks.functions.getTaskBoard.queryOptions({}, { live: false });
     const { data: board, isError, isFetching, refetch } = useQuery({ ...boardQuery, gcTime: 0, queryKey: [...boardQuery.queryKey, { opening }], staleTime: 0 });
     const createTask = useMutation(
-        crpc.tasks.functions.createTask.mutationOptions({
-            onSettled: async () => {
-                await queryClient.invalidateQueries({ queryKey: crpc.tasks.functions.getTaskBoard.queryKey({}) });
+        // Online only, and never held: a task made offline would be sent on the reconnect, perhaps to another account.
+        crpc.tasks.functions.createTask.mutationOptions(
+            {
+                networkMode: "always",
+                onSettled: async () => {
+                    await queryClient.invalidateQueries({ queryKey: crpc.tasks.functions.getTaskBoard.queryKey({}) });
+                },
+                retry: 0,
             },
-        }),
+            { onlineOnly: true },
+        ),
     );
 
     if (board) {
@@ -50,6 +58,15 @@ const DraftTaskDialog: FC<{ finalFocus?: RefObject<HTMLElement | null>; notice?:
                 notice={notice}
                 onClose={onClose}
                 onSubmit={async (payload) => {
+                    // Refused, not queued: the form keeps its text, and the person can try again.
+                    if (!onlineManager.isOnline()) {
+                        throw new Error(t`You are offline. Reconnect and try again.`);
+                    }
+
+                    if (accountUnchanged?.() === false) {
+                        throw new Error(t`Failed to save task`);
+                    }
+
                     await createTask.mutateAsync(payload);
                 }}
                 open

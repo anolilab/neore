@@ -151,6 +151,7 @@ const DraftTaskHost: FC<{ owner: string }> = ({ owner }) => {
     return (
         <Suspense fallback={null}>
             <DraftTaskDialog
+                accountUnchanged={() => useDraftTaskStore.getState().epoch === entry?.epoch}
                 finalFocus={returnFocus}
                 notice={entry?.note}
                 onClose={() => useDraftTaskStore.getState().close(owner, entry?.prefillToken ?? 0)}

@@ -23,7 +23,7 @@ import { shellFixtures } from "@/storybook/fixtures/shell";
 import { userFixtures } from "@/storybook/fixtures/user";
 import { lunora, lunoraAnswered, lunoraError, lunoraHandlers, lunoraIdle } from "@/storybook/lunora";
 import { StoryPage } from "@/storybook/page";
-import { animationsEnded } from "@/storybook/play";
+import { animationsEnded, pressable } from "@/storybook/play";
 
 // Page data arrives after the route loads; under a loaded machine that can outlast the 1 s default of `find*`.
 const PAGE_WAIT = { timeout: 5000 } as const;
@@ -569,30 +569,32 @@ export const NewChatInProject: Story = {
 };
 
 /** One paired computer that is online and offers a coding agent in a folder, and one that is offline. */
-const PAIRED_COMPUTERS = [
-    {
-        _id: "device_studio",
-        acpOffers: [{ agentKey: "claude-code", agentLabel: "Claude Code", folderId: "folder_neore", folderLabel: "~/Projects/neore" }],
-        createdAt: ago(60 * DAY),
-        lastSeenAt: ago(MINUTE),
-        name: "Studio Mac",
-        platform: "darwin",
-        toolNames: ["read_file"],
-        updateRequired: false,
-    },
-    {
-        _id: "device_old",
-        acpOffers: [{ agentKey: "codex", agentLabel: "Codex", folderId: "folder_old", folderLabel: "~/old" }],
-        createdAt: ago(90 * DAY),
-        lastSeenAt: ago(3 * DAY),
-        name: "Old laptop",
-        platform: "linux",
-        toolNames: ["read_file"],
-        updateRequired: false,
-    },
-] as never;
+/** Computed when MSW answers, so the online one's heartbeat is fresh whenever the menu is opened (the clock keeps moving). */
+const pairedComputers = () =>
+    [
+        {
+            _id: "device_studio",
+            acpOffers: [{ agentKey: "claude-code", agentLabel: "Claude Code", folderId: "folder_neore", folderLabel: "~/Projects/neore" }],
+            createdAt: ago(60 * DAY),
+            lastSeenAt: Date.now() - 10_000,
+            name: "Studio Mac",
+            platform: "darwin",
+            toolNames: ["read_file"],
+            updateRequired: false,
+        },
+        {
+            _id: "device_old",
+            acpOffers: [{ agentKey: "codex", agentLabel: "Codex", folderId: "folder_old", folderLabel: "~/old" }],
+            createdAt: ago(90 * DAY),
+            lastSeenAt: ago(3 * DAY),
+            name: "Old laptop",
+            platform: "linux",
+            toolNames: ["read_file"],
+            updateRequired: false,
+        },
+    ] as never;
 
-const newChatContextHandlers = (devices: unknown) => {
+const newChatContextHandlers = (devices: () => unknown) => {
     return {
         gateway: gatewayModelsHandler(),
         lunora: lunoraHandlers(
@@ -601,7 +603,7 @@ const newChatContextHandlers = (devices: unknown) => {
             ...chatFixtures(),
             ...tasksFixtures(),
             lunora(api.projects.functions.listProjects, () => pageOf([PROJECT_Q1]) as never),
-            lunora(api.devices.functions.listDevices, devices as never),
+            lunora(api.devices.functions.listDevices, (() => devices()) as never),
             lunora(api.projects.functions.listProjectRepos, [
                 { defaultBranch: "main", id: "repo_1", isDefault: true, revision: 1, url: "https://github.com/acme/storefront" },
             ]),
@@ -617,7 +619,7 @@ const NEW_CHAT_CONTEXT_A11Y = { context: { include: ['[aria-label="Context"]'] }
 /** A fresh chat: under the box, where it runs (Cloud), and "Add to task". */
 export const NewChatContextRow: Story = {
     args: NewChat.args,
-    parameters: { a11y: NEW_CHAT_CONTEXT_A11Y, msw: { handlers: newChatContextHandlers(PAIRED_COMPUTERS) } },
+    parameters: { a11y: NEW_CHAT_CONTEXT_A11Y, msw: { handlers: newChatContextHandlers(pairedComputers) } },
     play: async ({ canvas }) => {
         await settle(canvas);
         await expect(await canvas.findByRole("button", { name: "Where it runs: Cloud" }, STATE_WAIT)).toBeVisible();
@@ -628,10 +630,10 @@ export const NewChatContextRow: Story = {
 /** The where-it-runs menu: Cloud is checked, an online computer offers its agent, an offline one is left out. */
 export const NewChatRunsOnMenuOpen: Story = {
     args: NewChat.args,
-    parameters: { a11y: { context: { include: ['[data-slot="dropdown-menu-content"]'] } }, msw: { handlers: newChatContextHandlers(PAIRED_COMPUTERS) } },
+    parameters: { a11y: { context: { include: ['[data-slot="dropdown-menu-content"]'] } }, msw: { handlers: newChatContextHandlers(pairedComputers) } },
     play: async ({ canvas }) => {
         await settle(canvas);
-        await userEvent.click(await canvas.findByRole("button", { name: "Where it runs: Cloud" }, STATE_WAIT));
+        await userEvent.click(await pressable(canvas, "Where it runs: Cloud"));
 
         const popup = await within(document.body).findByRole("menu", {}, STATE_WAIT);
         const menu = within(popup);
@@ -647,10 +649,10 @@ export const NewChatRunsOnMenuOpen: Story = {
 /** No computer paired: the menu says so and Cloud stays the only choice. */
 export const NewChatRunsOnNoComputer: Story = {
     args: NewChat.args,
-    parameters: { a11y: { context: { include: ['[data-slot="dropdown-menu-content"]'] } }, msw: { handlers: newChatContextHandlers([]) } },
+    parameters: { a11y: { context: { include: ['[data-slot="dropdown-menu-content"]'] } }, msw: { handlers: newChatContextHandlers(() => []) } },
     play: async ({ canvas }) => {
         await settle(canvas);
-        await userEvent.click(await canvas.findByRole("button", { name: "Where it runs: Cloud" }, STATE_WAIT));
+        await userEvent.click(await pressable(canvas, "Where it runs: Cloud"));
 
         const popup = await within(document.body).findByRole("menu", {}, STATE_WAIT);
         const message = await within(popup).findByText(/No paired computer is online/, { selector: "p" }, STATE_WAIT);
@@ -661,7 +663,7 @@ export const NewChatRunsOnNoComputer: Story = {
     },
 };
 
-/** "Add to task": the task form opens with the draft as its instructions, the project's repository, and the draft stays in the box. */
+/** "Add to task": the task form opens with the draft as its instructions and the chosen project, and the draft stays in the editor. */
 export const NewChatAddToTask: Story = {
     args: NewChat.args,
     beforeEach: () => () => {
@@ -669,12 +671,12 @@ export const NewChatAddToTask: Story = {
         useModelStore.getState().setPendingSettings(undefined);
         useChatUIStore.getState().setComposerText("");
     },
-    parameters: { a11y: { context: { include: ['[role="dialog"]'] } }, msw: { handlers: newChatContextHandlers(PAIRED_COMPUTERS) } },
+    parameters: { a11y: { context: { include: ['[role="dialog"]'] } }, msw: { handlers: newChatContextHandlers(pairedComputers) } },
     play: async ({ canvas }) => {
         await settle(canvas);
         useModelStore.getState().setPendingSettings({ projectId: PROJECT_Q1._id } as never);
         useChatUIStore.getState().setComposerText("Draft the Q1 launch checklist");
-        await userEvent.click(await canvas.findByRole("button", { name: "Add to task" }, STATE_WAIT));
+        await userEvent.click(await pressable(canvas, "Add to task"));
 
         // The form opens once the board has been read, in a dialog of its own: look it up after that, not the loading one.
         await lunoraAnswered(api.tasks.functions.getTaskBoard);
@@ -682,8 +684,10 @@ export const NewChatAddToTask: Story = {
         const dialog = within(document.body);
 
         await expect(await dialog.findByLabelText("Instructions", {}, STATE_WAIT)).toHaveValue("Draft the Q1 launch checklist");
-        // The project shows as picked; the repository and branch show once the assignee is a coding agent.
+        // The project shows as picked in the form.
         await expect(await within(await dialog.findByRole("dialog", {}, STATE_WAIT)).findByText("Q1 Launch", {}, STATE_WAIT)).toBeVisible();
+        // The draft stays in the composer: the editor behind the form still shows it.
+        await expect(canvas.getByRole("textbox", { name: "Message", hidden: true })).toHaveTextContent("Draft the Q1 launch checklist");
         await expect(useChatUIStore.getState().composerText).toBe("Draft the Q1 launch checklist");
     },
 };

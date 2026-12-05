@@ -37,13 +37,20 @@ export const transitionsEnded = async (element: Element): Promise<void> => {
     }
 };
 
+/** How many times `animationsEnded` looks again for animations a newer style change started. */
+const MAX_ANIMATION_PASSES = 10;
+
 /**
  * Like {@link transitionsEnded}, for a popup that fades in with a CSS animation (Base UI menus, tooltips) rather than a transition:
  * every finite animation or transition under `element` is awaited, and read again until none run.
  */
 export const animationsEnded = async (element: Element): Promise<void> => {
-    for (;;) {
-        const running = element.getAnimations({ subtree: true }).filter((animation) => animation.effect?.getComputedTiming().iterations !== Infinity);
+    // A finished animation that holds its end state (`fill-mode: forwards`) is still returned, so only those that have not
+    // finished count, and the passes are capped: a bad state fails the story instead of freezing it.
+    for (let pass = 0; pass < MAX_ANIMATION_PASSES; pass += 1) {
+        const running = element
+            .getAnimations({ subtree: true })
+            .filter((animation) => animation.playState !== "finished" && animation.effect?.getComputedTiming().iterations !== Infinity);
 
         if (running.length === 0) {
             return;
@@ -51,6 +58,8 @@ export const animationsEnded = async (element: Element): Promise<void> => {
 
         await Promise.allSettled(running.map(async (animation) => await animation.finished));
     }
+
+    throw new Error(`Animations under the element were still running after ${MAX_ANIMATION_PASSES} passes`);
 };
 
 /**

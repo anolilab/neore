@@ -15,10 +15,11 @@ import { onlineManager, useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { ChevronDownIcon, CloudIcon, MonitorIcon } from "lucide-react";
 import type { FC } from "react";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { create } from "zustand";
 
+import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { saveWorkerDraft } from "@/features/chat/split/composer-drafts";
 import { isDeviceOnline } from "@/features/devices/lib/device-relay";
@@ -79,6 +80,7 @@ const startHost = async (
     navigate: ReturnType<typeof useNavigate>,
     refusal: string,
     copied: string | undefined,
+    account: { current: () => string; picked: string },
 ): Promise<void> => {
     // The account that started it: after a switch (`reset`, from the root) the start finishes on the server, but its outcome is no
     // business of the account now signed in, so it opens nothing and says nothing.
@@ -89,7 +91,7 @@ const startHost = async (
     }
 
     useHostStartStore.setState({ epoch });
-    const sameAccount = () => useDraftTaskStore.getState().epoch === epoch;
+    const sameAccount = () => useDraftTaskStore.getState().epoch === epoch && account.current() === account.picked;
 
     try {
         const result = await mutateAsync(input);
@@ -133,8 +135,20 @@ const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> 
     // This mounted composer: two panes opening for the first time are both "opening 1", and must not share one read.
     const composer = useId();
     // The menu is open for the account epoch it was opened in: an account switch closes it, and its devices are read again.
-    const accountEpoch = useDraftTaskStore((state) => state.epoch);
-    const [openEpoch, setOpenEpoch] = useState<number | undefined>(undefined);
+    const epoch = useDraftTaskStore((state) => state.epoch);
+    // Any change of the signed-in user is a new account, whether or not it went through the switch action (a sign-out and sign-in in
+    // another tab, an expired session and a new sign-in): the epoch counts the switches, the user id catches the rest.
+    const userId = useAuthSession().data?.user?.id ?? "";
+    const accountEpoch = `${epoch}:${userId}`;
+    // The user as of now, read when a start settles: a different one is another account's outcome.
+    const userRef = useRef(userId);
+
+    const userNow = () => userRef.current;
+
+    useEffect(() => {
+        userRef.current = userId;
+    }, [userId]);
+    const [openEpoch, setOpenEpoch] = useState<string | undefined>(undefined);
     const open = openEpoch === accountEpoch;
     const listDevices = crpc.devices.functions.listDevices.queryOptions({}, { live: false });
     // "Online" is read off the heartbeat time, so each opening reads the list itself: the key carries the opening and the account epoch
@@ -161,7 +175,7 @@ const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> 
     // Online only, and never held: a mutation that pauses (the connection drops after the click, or the shard is not yet connected)
     // would run on the reconnect, perhaps after an account switch, and spend the new account's start slots.
     const start = useMutation(crpc.acp.remote.startHostSession.mutationOptions({ networkMode: "always", retry: 0 }, { onlineOnly: true }));
-    const starting = useHostStartStore((state) => state.epoch) === accountEpoch;
+    const starting = useHostStartStore((state) => state.epoch) === epoch;
 
     // Only a list THIS opening read is offered (its key is its own): until it arrives, or while a failed read is tried again, the menu
     // is loading and offers nothing to start. Cloud stays. A background poll of a list already read does not blank the menu.
@@ -278,6 +292,7 @@ const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> 
                                                     navigate,
                                                     t`The agent could not be started on that computer.`,
                                                     typed.trim() === "" ? undefined : typed,
+                                                    { current: userNow, picked: userId },
                                                 );
                                             }}
                                         >

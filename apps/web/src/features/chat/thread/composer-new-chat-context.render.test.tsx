@@ -54,6 +54,7 @@ const state = vi.hoisted(() => {
         reads: new Set<string>(),
         lastQuery: undefined as { enabled?: boolean; queryKey?: unknown[]; refetchInterval?: unknown } | undefined,
         reposFail: false,
+        reposGate: undefined as Promise<void> | undefined,
         reposAccessLost: false,
         reposOnlyFail: false,
         toastError: vi.fn(),
@@ -91,6 +92,8 @@ vi.mock("@tanstack/react-query", () => {
                     if (state.reposAccessLost) {
                         throw Object.assign(new Error("Project not found"), { code: "NOT_FOUND" });
                     }
+
+                    await state.reposGate;
 
                     if (state.reposFail || state.reposOnlyFail) {
                         throw new Error("Project not found");
@@ -241,6 +244,7 @@ beforeEach(() => {
     state.project = { _id: "p1", userId: "me" };
     state.repos = [];
     state.reposFail = false;
+    state.reposGate = undefined;
     state.reposOnlyFail = false;
     state.reposAccessLost = false;
 
@@ -434,7 +438,7 @@ describe("new chat context row", () => {
         expect(dialog.textContent).toContain("branch:undefined");
     });
 
-    it("opens the task without the project, and says so, when its repositories cannot be read", async () => {
+    it("opens the task without the project, and says so, when the project cannot be read", async () => {
         state.reposFail = true;
         useChatUIStore.setState({ composerText: "Fix it" });
         render(<ComposerContext busy={false} textMode />);
@@ -447,14 +451,24 @@ describe("new chat context row", () => {
     });
 
     it("shows the chip as busy while the repositories are read", async () => {
-        state.reposFail = true;
+        let release: () => void = () => {};
+
+        // The project read succeeds; the repository list stays pending until after the busy check.
+        // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` is not in this project's TypeScript lib
+        state.reposGate = new Promise<void>((resolve) => {
+            release = resolve;
+        });
         render(<ComposerContext busy={false} textMode />);
 
         const chip = screen.getByRole("button", { name: "Add to task" });
 
         fireEvent.click(chip);
+        await flush();
         expect(chip.getAttribute("aria-busy")).toBe("true");
         expect((chip as HTMLButtonElement).disabled).toBe(true);
+        await act(async () => {
+            release();
+        });
         await screen.findByRole("dialog");
         expect(chip.getAttribute("aria-busy")).toBe("false");
     });
@@ -1227,5 +1241,22 @@ describe("new chat context row", () => {
         expect(state.start).not.toHaveBeenCalled();
         expect(state.toastError).toHaveBeenCalledWith("You are offline. Reconnect and try again.");
         expect(state.navigate).not.toHaveBeenCalled();
+    });
+
+    it("closes the device menu, and reads under a new key, when the signed-in user changes without the switch action", async () => {
+        const view = render(<ComposerContext busy={false} textMode />);
+
+        await openMenu();
+        await screen.findByRole("menu");
+
+        const before = JSON.stringify(state.lastQuery?.queryKey);
+
+        // A sign-out and sign-in elsewhere, or an expired session followed by another account: the epoch never moved.
+        state.userId = "someone-else";
+        view.rerender(<ComposerContext busy={false} textMode />);
+
+        expect(screen.queryByRole("menu")).toBeNull();
+        expect(state.lastQuery?.enabled).toBe(false);
+        expect(JSON.stringify(state.lastQuery?.queryKey)).not.toBe(before);
     });
 });
