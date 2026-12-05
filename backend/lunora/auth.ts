@@ -317,6 +317,10 @@ export const buildAuthOptions = (hooks: AuthOptionHooks = {}): BetterAuthOptions
             cookiePrefix: "neore",
         },
         baseURL: SITE_URL,
+        // The anonymous plugin's `/delete-anonymous-user` ends a guest's sessions and then deletes it, which the user delete guard refuses
+        // (`auth/user-delete-guard.ts`): shut the route rather than half-delete and answer 500. Not `disableDeleteAnonymousUser`: the plugin's
+        // cleanup of a converted guest reads that flag too.
+        disabledPaths: ["/delete-anonymous-user"],
         // Database adapter is set by the defineAuth runtime
         emailAndPassword: {
             enabled: true,
