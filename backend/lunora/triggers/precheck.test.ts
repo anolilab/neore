@@ -13,6 +13,7 @@ import {
     advancedState,
     invalidatedState,
     ANOTHER_RUN_REASON,
+    CLAIM_FAILED_REASON,
     claimedState,
     isPrechecked,
     normalizePrecheck,
@@ -69,6 +70,8 @@ const harness = (
     options: {
         charge?: boolean;
         claim?: boolean | Error;
+        /** The claim throws this many times first, then answers as `claim` does. */
+        claimFailures?: number;
         judge?: (prompt: string) => unknown;
         pages?: Record<string, string | Error>;
         replies?: {
@@ -114,8 +117,8 @@ const harness = (
         claim: async (args) => {
             made.claimed.push(args);
 
-            if (options.claim instanceof Error) {
-                throw options.claim;
+            if (options.claim instanceof Error || made.claimed.length <= (options.claimFailures ?? 0)) {
+                throw options.claim instanceof Error ? options.claim : new Error("unavailable");
             }
 
             return options.claim ?? true;
@@ -254,14 +257,64 @@ describe("the claim", () => {
         expect(run.claimed).toEqual([{ expectedRev: 3, startedAt: NOW }]);
     });
 
-    it("runs without moving any cursor when the claim itself cannot be made", async () => {
-        vi.spyOn(console, "error").mockImplementation(() => undefined);
+    it("tries the claim once more, and runs normally when the second try is taken", async () => {
+        vi.spyOn(console, "warn").mockImplementation(() => undefined);
 
-        const run = harness({ claim: new Error("unavailable"), pages: { [URL_A]: "Invoice 2" } });
+        const run = harness({ claimFailures: 1, pages: { [URL_A]: "Invoice 2" } });
         const decision = await precheckRun(run.ports, routine({ sources: [PAGE] }, [await pageCursor("Invoice 1")]), "Pay invoices", NOW);
 
-        expect(decision.run).toBe(true);
-        expect(decision.run && decision.claim).toBeUndefined();
+        expect(run.claimed).toHaveLength(2);
+        expect(decision.run && decision.claim).toMatchObject({ keys: [sourceKey(PAGE)], startedAt: NOW });
+    });
+
+    it("is a skip with a plain reason, not a run without the claim, when the claim cannot be taken twice", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => undefined);
+        vi.spyOn(console, "warn").mockImplementation(() => undefined);
+
+        const run = harness({
+            claim: new Error("unavailable"),
+            judge: () => {
+                return { reason: "Nothing.", work: false };
+            },
+            pages: { [URL_A]: "Invoice 2" },
+        });
+        const decision = await precheckRun(run.ports, routine({ model: true, sources: [PAGE] }, [await pageCursor("Invoice 1")]), "Pay invoices", NOW);
+
+        expect(decision).toEqual({ reason: CLAIM_FAILED_REASON, run: false });
+        expect(run.claimed).toHaveLength(2);
+        // Nothing was judged, settled or moved.
+        expect(run.judged).toHaveLength(0);
+        expect(run.settledSkips).toHaveLength(0);
+    });
+
+    it("never lets two overlapping slots both run the agent on the same change, whichever of them cannot take the claim", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => undefined);
+        vi.spyOn(console, "warn").mockImplementation(() => undefined);
+
+        const state: { current: PrecheckState } = { current: { cursors: [await pageCursor("Invoice 1")] } };
+        const slotWith = async (failing: boolean, startedAt: number) => {
+            const run = harness({ pages: { [URL_A]: "Invoice 2" } });
+
+            run.ports.claim = async ({ expectedRev }) => {
+                if (failing) {
+                    throw new Error("unavailable");
+                }
+
+                const next = claimedState(state.current, expectedRev, startedAt, startedAt);
+
+                state.current = next ?? state.current;
+
+                return next !== undefined;
+            };
+
+            return await precheckRun(run.ports, { precheck: { sources: [PAGE] }, precheckState: state.current }, "Pay invoices", startedAt);
+        };
+
+        // The slot that takes the claim runs; the one whose claim keeps failing, started while it was held, does not.
+        const decisions = await Promise.all([slotWith(false, NOW), slotWith(true, NOW + 1)]);
+
+        expect(decisions.filter((decision) => decision.run)).toHaveLength(1);
+        expect(decisions.find((decision) => !decision.run)).toEqual({ reason: CLAIM_FAILED_REASON, run: false });
     });
 });
 

@@ -55,6 +55,8 @@ const MAX_ROUTINE_CHARS = 4000;
 const JUDGE_TIMEOUT_MS = 20_000;
 
 export const NOTHING_NEW_REASON = "Nothing new since the last look";
+/** The run log's reason for a slot whose claim could not be taken even on a second try: it is skipped, never run without the claim. */
+export const CLAIM_FAILED_REASON = "Could not take the check this slot; it will look again at the next one";
 export const ANOTHER_RUN_REASON = "Another run is already reporting these changes";
 /** Slots in a row a thread source must be unreadable, for a reason the owner can fix, before the owner is told: the watcher's own limit. */
 export const PRECHECK_UNREADABLE_SLOTS = TRIGGER_PAUSE_AFTER_FAILURES;
@@ -321,6 +323,25 @@ export type PrecheckDecision =
       };
 
 /**
+ * Takes the claim, trying once more when it throws. `undefined` when it throws both times (a persistent failure); otherwise whether it was taken.
+ */
+const takeClaim = async (ports: PrecheckPorts, expectedRev: number | undefined, startedAt: number): Promise<boolean | undefined> => {
+    try {
+        return await ports.claim({ expectedRev, startedAt });
+    } catch (firstError) {
+        console.warn(`[Triggers] Could not take a routine's check cursors, trying once more (${firstError instanceof Error ? firstError.name : "unknown"}).`);
+    }
+
+    try {
+        return await ports.claim({ expectedRev, startedAt });
+    } catch (error) {
+        console.error("[Triggers] Could not take a routine's check cursors, skipping this slot:", error);
+
+        return undefined;
+    }
+};
+
+/**
  * Tells the count of unreadable slots what this slot saw. A thread source that failed for a reason the owner can fix counts one more; one that
  * read, and had a count, clears it. A failure that heals on its own (an outage) neither counts nor clears. A page is not counted: the thread is
  * the source whose access the save cannot check (`assertThreadWatchable`), so this is the backstop for it. Best effort, like the check itself.
@@ -384,15 +405,12 @@ export const precheckRun = async (
     }
 
     const startedAt = now;
-    let claimed: boolean;
+    const claimed = await takeClaim(ports, trigger.precheckState?.rev, startedAt);
 
-    try {
-        claimed = await ports.claim({ expectedRev: trigger.precheckState?.rev, startedAt });
-    } catch (error) {
-        // Without the claim the run goes ahead and moves no cursor: the next run reads the same window again.
-        console.error("[Triggers] Could not take a routine's check cursors, running without moving them:", error);
-
-        return { input: precheckInput(live, unreadable), run: true };
+    // A claim that cannot be taken is not "nobody holds it": without it two overlapping slots could both run the agent on the same change.
+    // The slot is skipped and says so in the run log, and the cursors stay where they were, so the next slot looks again.
+    if (claimed === undefined) {
+        return { reason: CLAIM_FAILED_REASON, run: false };
     }
 
     if (!claimed) {
