@@ -189,6 +189,30 @@ export const getThreadAccess = authQuery
         };
     });
 
+const vMyThreadAccessOutput = v.object({
+    permission: v.union(v.literal("read"), v.literal("write"), v.literal("admin")),
+    via: v.union(v.literal("grant"), v.literal("organization"), v.literal("owner")),
+});
+
+/**
+ * Whether the caller may open a chat, and at what level: the light form of `getThreadAccess` for a check made before opening a shared
+ * chat. It decides for `ctx.user` alone and answers `{ permission, via }` and nothing else: no thread field, no access list, no user
+ * rows. There is no unlock proof, since a locked chat is not shared (`agent/thread-lock.ts`), so a locked chat is refused to every
+ * caller, its owner included. Anyone without full access gets the refusal `getThreadAccess` gives.
+ */
+export const getMyThreadAccess = authQuery
+    .input({ threadId: v.id("threads") })
+    .output(v.from(vMyThreadAccessOutput))
+    .query(async ({ args: { threadId }, ctx: context }): Promise<Infer<typeof vMyThreadAccessOutput>> => {
+        const access = await resolveThreadReadAccess(context, threadId as Id<"threads">, context.user.userId);
+
+        if (access?.kind !== "full") {
+            throw new LunoraError("FORBIDDEN", "Access denied");
+        }
+
+        return { permission: access.permission, via: access.via };
+    });
+
 /**
  * The shard a thread shared WITH the caller lives on — its owner's — or `null`
  * for a thread the caller owns, or cannot reach. The client routes every call
