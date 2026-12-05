@@ -51,6 +51,7 @@ const HostClone: FC<HostCloneProps> = ({ ended, folderLabel, threadId }) => {
         busy: t`Your computer is already cloning a repository. One clone at a time: try again when it is done.`,
         ended: messages.session_ended,
         invalid: t`That is not a supported repository address.`,
+        locked: t`A locked chat cannot clone a repository.`,
         offline: messages.offline,
         outdated: messages.outdated,
         unpaired: t`This chat's computer cannot clone repositories.`,

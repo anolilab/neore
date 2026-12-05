@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 /** Why the backend refused to send the clone (`acp.remote.cloneRepository`). */
-export type CloneRefusal = "busy" | "ended" | "invalid" | "offline" | "outdated" | "unpaired";
+export type CloneRefusal = "busy" | "ended" | "invalid" | "locked" | "offline" | "outdated" | "unpaired";
 
 /** How often a running clone is asked about. */
 export const CLONE_POLL_MS = 2000;
@@ -38,6 +38,22 @@ interface Started {
 }
 
 /**
+ * What a mutation error says: a refusal the backend raised (`LunoraError`, as `code` or as a domain `data.code`), which a retry will not
+ * change, or `undefined` for a failure that never got an answer (a dropped connection, a timeout).
+ */
+const refusalOf = (error: unknown): { reason?: CloneRefusal } | undefined => {
+    const { code, data } = (typeof error === "object" && error !== null ? error : {}) as { code?: unknown; data?: { code?: unknown } };
+    const codes = [code, data?.code];
+
+    if (codes.includes("FORBIDDEN")) {
+        // The one forbidden answer of `cloneRepository`: a locked chat.
+        return { reason: "locked" };
+    }
+
+    return codes.some((candidate) => candidate === "BAD_REQUEST" || candidate === "NOT_FOUND") ? {} : undefined;
+};
+
+/**
  * One clone request from a host thread and the answer to it: the mutation that queues it, then the status read, which is asked again
  * only while the clone is running. One clone at a time per computer, so this keeps just the latest request.
  */
@@ -55,8 +71,10 @@ const useHostClone = (threadId: string): { reset: () => void; start: (repo: stri
         ...crpc.acp.remote.getHostClone.queryOptions(started === undefined ? skipToken : { callId: started.callId, threadId: threadId as Id<"threads"> }, {
             live: false,
         }),
-        // Stops once the page has given up on the call, so a clone it no longer tracks is not asked about every two seconds.
-        refetchInterval: (query) => (query.state.data?.state === "running" && timedOut !== started?.callId ? CLONE_POLL_MS : false),
+        // Stops once the page has given up on the call, or a read failed (it then reads as no answer), so a clone it no longer tracks is not
+        // asked about every two seconds.
+        refetchInterval: (query) =>
+            query.state.data?.state === "running" && query.state.status !== "error" && timedOut !== started?.callId ? CLONE_POLL_MS : false,
     });
 
     const startedCallId = started?.callId;
@@ -89,7 +107,15 @@ const useHostClone = (threadId: string): { reset: () => void; start: (repo: stri
         send.mutate(
             { repo, threadId: threadId as Id<"threads"> },
             {
-                onError: () => setUnreachable(true),
+                onError: (error) => {
+                    const refusal = refusalOf(error);
+
+                    if (refusal === undefined) {
+                        setUnreachable(true);
+                    } else {
+                        setRefused(refusal);
+                    }
+                },
                 onSuccess: (result) => {
                     if (!result.sent) {
                         setRefused({ reason: result.reason });

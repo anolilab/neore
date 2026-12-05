@@ -2166,6 +2166,10 @@ msgstr "已保存密钥。留空即可保留。更改端点、区域或访问密
 msgid "A listed built-in tool no longer exists. Remove it before saving."
 msgstr "列表中的某个内置工具已不存在。请在保存前将其移除。"
 
+#: src/features/chat/host/host-clone.tsx:54
+msgid "A locked chat cannot clone a repository."
+msgstr "已锁定的聊天无法克隆仓库。"
+
 #: src/features/chat/guest-links/guest-link-panel.tsx:159
 #: src/features/chat/guest-links/guest-link-panel.tsx:360
 msgid "A locked chat cannot have a guest link."
@@ -6937,7 +6941,7 @@ msgstr "正在检查图片安全性..."
 msgid "Checking the code…"
 msgstr "正在检查代码…"
 
-#: src/features/chat/host/host-composer.tsx:1305
+#: src/features/chat/host/host-composer.tsx:1306
 msgid "Checking whether a message sent now interrupts the reply or waits behind it."
 msgstr "正在确认现在发送的消息是中断回复，还是排在其后等待。"
 
@@ -7405,13 +7409,13 @@ msgstr "剪贴板"
 msgid "clock"
 msgstr "时钟"
 
-#: src/features/chat/host/host-clone.tsx:160
+#: src/features/chat/host/host-clone.tsx:161
 msgid "Clone"
 msgstr "克隆"
 
-#: src/features/chat/host/host-clone.tsx:122
-#: src/features/chat/host/host-clone.tsx:126
-#: src/features/chat/host/host-clone.tsx:129
+#: src/features/chat/host/host-clone.tsx:123
+#: src/features/chat/host/host-clone.tsx:127
+#: src/features/chat/host/host-clone.tsx:130
 msgid "Clone a repository"
 msgstr "克隆代码仓库"
 
@@ -7419,16 +7423,16 @@ msgstr "克隆代码仓库"
 msgid "Clone or create new…"
 msgstr "克隆或新建…"
 
-#: src/features/chat/host/host-clone.tsx:64
+#: src/features/chat/host/host-clone.tsx:65
 msgid "Cloned into {folderLabel}."
 msgstr "已克隆到 {folderLabel}。"
 
 #. placeholder {0}: state.directory
-#: src/features/chat/host/host-clone.tsx:64
+#: src/features/chat/host/host-clone.tsx:65
 msgid "Cloned into {folderLabel}/{0}."
 msgstr "已克隆到 {folderLabel}/{0}。"
 
-#: src/features/chat/host/host-clone.tsx:79
+#: src/features/chat/host/host-clone.tsx:80
 msgid "Cloning on your computer. This can take a minute."
 msgstr "你的电脑正在克隆，可能需要一分钟。"
 
@@ -7442,7 +7446,7 @@ msgstr "你的电脑正在克隆，可能需要一分钟。"
 #: src/features/admin/components/user-sessions-dialog.tsx:159
 #: src/features/canvas/canvas-panel.tsx:846
 #: src/features/canvas/pdf-preview-panel.tsx:105
-#: src/features/chat/host/host-clone.tsx:174
+#: src/features/chat/host/host-clone.tsx:175
 #: src/features/chat/thread/composer-text-attachment-editor.tsx:868
 #: src/features/develop/components/thread-pull-requests.tsx:438
 #: src/features/evals/components/save-eval-case-action.tsx:95
@@ -23771,7 +23775,7 @@ msgstr "没有其他用户可以访问此对话。"
 msgid "No answer came for the change to {changeName}. Check the agent before changing it again."
 msgstr "未收到对 {changeName} 更改的回复。请先检查智能体，再进行更改。"
 
-#: src/features/chat/host/host-clone.tsx:83
+#: src/features/chat/host/host-clone.tsx:84
 msgid "No answer came for the clone. Check the folder on your computer before trying again."
 msgstr "没有收到克隆的回应。请先检查你电脑上的文件夹，再重试。"
 
@@ -29945,7 +29949,7 @@ msgstr "仓库"
 msgid "Repository"
 msgstr "代码仓库"
 
-#: src/features/chat/host/host-clone.tsx:136
+#: src/features/chat/host/host-clone.tsx:137
 msgid "Repository address"
 msgstr "代码仓库地址"
 
@@ -36126,16 +36130,16 @@ msgstr "对话将不再置顶。你可以在列表中重新置顶。"
 msgid "The chat's state could not be read, so queued messages wait."
 msgstr "无法读取聊天状态，因此排队的消息等待中。"
 
-#: src/features/chat/host/host-clone.tsx:74
+#: src/features/chat/host/host-clone.tsx:75
 msgid "The clone could not be started."
 msgstr "无法开始克隆。"
 
 #. placeholder {0}: state.reason
-#: src/features/chat/host/host-clone.tsx:70
+#: src/features/chat/host/host-clone.tsx:71
 msgid "The clone did not finish: {0}"
 msgstr "克隆未完成：{0}"
 
-#: src/features/chat/host/host-clone.tsx:70
+#: src/features/chat/host/host-clone.tsx:71
 msgid "The clone did not finish."
 msgstr "克隆未完成。"
 
@@ -37193,7 +37197,7 @@ msgstr "此聊天已锁定。请解锁后再发送。"
 msgid "This chat is too long to compact."
 msgstr "此聊天过长，无法压缩。"
 
-#: src/features/chat/host/host-clone.tsx:56
+#: src/features/chat/host/host-clone.tsx:57
 msgid "This chat's computer cannot clone repositories."
 msgstr "此聊天所用的电脑无法克隆代码仓库。"
 
@@ -39765,7 +39769,7 @@ msgstr "使用 AI 优化你的提示词以获得更好的结果。你也可以�
 msgid "Use all enabled MCP servers"
 msgstr "使用所有已启用的 MCP 服务器"
 
-#: src/features/chat/host/host-clone.tsx:154
+#: src/features/chat/host/host-clone.tsx:155
 msgid "Use an https address on {hosts}, like https://github.com/owner/name."
 msgstr "请使用 {hosts} 上的 https 地址，例如 https://github.com/owner/name。"
 
@@ -42110,7 +42114,7 @@ msgstr "你的评论是针对此变更的较早版本撰写的。它们会发布
 msgid "your computer"
 msgstr "你的电脑"
 
-#: src/features/chat/host/host-clone.tsx:131
+#: src/features/chat/host/host-clone.tsx:132
 msgid "Your computer clones it as a new folder inside {folderLabel}, where the agent can work. A private repository needs git on that computer to be signed in already."
 msgstr "你的电脑会将其克隆为 {folderLabel} 内的新文件夹，智能体可在其中工作。私有代码仓库要求该电脑上的 git 已登录。"
 

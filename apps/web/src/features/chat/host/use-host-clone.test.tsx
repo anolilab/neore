@@ -156,26 +156,6 @@ describe("use host clone", () => {
         await waitFor(() => expect(result.current.state).toEqual({ kind: "unknown" }));
     });
 
-    it("says it has no answer when a read fails after one said running", async () => {
-        vi.useFakeTimers({ shouldAdvanceTime: true });
-        backend.statuses = [{ state: "running" }];
-
-        const { result } = renderHook(() => useHostClone("thread-1"), { wrapper });
-
-        act(() => result.current.start("https://github.com/a/b"));
-
-        await waitFor(() => expect(result.current.state.kind).toBe("running"));
-
-        backend.readFails = true;
-
-        await act(async () => {
-            await vi.advanceTimersByTimeAsync(CLONE_POLL_MS * 2);
-        });
-
-        await waitFor(() => expect(result.current.state).toEqual({ kind: "unknown" }));
-        vi.useRealTimers();
-    });
-
     it("gives up after the wait and stops asking, even when the first read never answers", async () => {
         vi.useFakeTimers({ shouldAdvanceTime: true });
         backend.statuses = [{ state: "running" }];
@@ -217,6 +197,52 @@ describe("use host clone", () => {
         });
 
         await waitFor(() => expect(result.current.state).toEqual({ kind: "unknown" }));
+        vi.useRealTimers();
+    });
+
+    it.each([
+        [{ code: "FORBIDDEN" }, { kind: "refused", reason: "locked" }],
+        [{ data: { code: "FORBIDDEN" } }, { kind: "refused", reason: "locked" }],
+        [{ code: "NOT_FOUND" }, { kind: "refused" }],
+        [{ code: "BAD_REQUEST" }, { kind: "refused" }],
+    ])("reports a refusal the backend raised (%j) as one, not as a lost connection", async (error, expected) => {
+        backend.send = async () => {
+            throw Object.assign(new Error("refused"), error);
+        };
+
+        const { result } = renderHook(() => useHostClone("thread-1"), { wrapper });
+
+        act(() => result.current.start("https://github.com/a/b"));
+
+        await waitFor(() => expect(result.current.state).toEqual(expected));
+        expect(backend.reads).toBe(0);
+    });
+
+    it("says it has no answer when a read fails after one said running, and stops asking", async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        backend.statuses = [{ state: "running" }];
+
+        const { result } = renderHook(() => useHostClone("thread-1"), { wrapper });
+
+        act(() => result.current.start("https://github.com/a/b"));
+
+        await waitFor(() => expect(result.current.state.kind).toBe("running"));
+
+        backend.readFails = true;
+
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(CLONE_POLL_MS * 2);
+        });
+
+        await waitFor(() => expect(result.current.state).toEqual({ kind: "unknown" }));
+
+        const { reads } = backend;
+
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(CLONE_POLL_MS * 5);
+        });
+
+        expect(backend.reads).toBe(reads);
         vi.useRealTimers();
     });
 

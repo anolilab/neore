@@ -2166,6 +2166,10 @@ msgstr "Ein Schlüssel ist gespeichert. Leer lassen, um ihn zu behalten. Wenn du
 msgid "A listed built-in tool no longer exists. Remove it before saving."
 msgstr "Ein aufgeführtes integriertes Tool existiert nicht mehr. Entferne es vor dem Speichern."
 
+#: src/features/chat/host/host-clone.tsx:54
+msgid "A locked chat cannot clone a repository."
+msgstr "Ein gesperrter Chat kann kein Repository klonen."
+
 #: src/features/chat/guest-links/guest-link-panel.tsx:159
 #: src/features/chat/guest-links/guest-link-panel.tsx:360
 msgid "A locked chat cannot have a guest link."
@@ -6937,7 +6941,7 @@ msgstr "Bildsicherheit wird geprüft..."
 msgid "Checking the code…"
 msgstr "Code wird geprüft…"
 
-#: src/features/chat/host/host-composer.tsx:1305
+#: src/features/chat/host/host-composer.tsx:1306
 msgid "Checking whether a message sent now interrupts the reply or waits behind it."
 msgstr "Es wird geprüft, ob eine jetzt gesendete Nachricht die Antwort unterbricht oder dahinter wartet."
 
@@ -7405,13 +7409,13 @@ msgstr "Zwischenablage"
 msgid "clock"
 msgstr "Uhr"
 
-#: src/features/chat/host/host-clone.tsx:160
+#: src/features/chat/host/host-clone.tsx:161
 msgid "Clone"
 msgstr "Klonen"
 
-#: src/features/chat/host/host-clone.tsx:122
-#: src/features/chat/host/host-clone.tsx:126
-#: src/features/chat/host/host-clone.tsx:129
+#: src/features/chat/host/host-clone.tsx:123
+#: src/features/chat/host/host-clone.tsx:127
+#: src/features/chat/host/host-clone.tsx:130
 msgid "Clone a repository"
 msgstr "Repository klonen"
 
@@ -7419,16 +7423,16 @@ msgstr "Repository klonen"
 msgid "Clone or create new…"
 msgstr "Klonen oder neu erstellen…"
 
-#: src/features/chat/host/host-clone.tsx:64
+#: src/features/chat/host/host-clone.tsx:65
 msgid "Cloned into {folderLabel}."
 msgstr "In {folderLabel} geklont."
 
 #. placeholder {0}: state.directory
-#: src/features/chat/host/host-clone.tsx:64
+#: src/features/chat/host/host-clone.tsx:65
 msgid "Cloned into {folderLabel}/{0}."
 msgstr "In {folderLabel}/{0} geklont."
 
-#: src/features/chat/host/host-clone.tsx:79
+#: src/features/chat/host/host-clone.tsx:80
 msgid "Cloning on your computer. This can take a minute."
 msgstr "Dein Computer klont gerade. Das kann eine Minute dauern."
 
@@ -7442,7 +7446,7 @@ msgstr "Dein Computer klont gerade. Das kann eine Minute dauern."
 #: src/features/admin/components/user-sessions-dialog.tsx:159
 #: src/features/canvas/canvas-panel.tsx:846
 #: src/features/canvas/pdf-preview-panel.tsx:105
-#: src/features/chat/host/host-clone.tsx:174
+#: src/features/chat/host/host-clone.tsx:175
 #: src/features/chat/thread/composer-text-attachment-editor.tsx:868
 #: src/features/develop/components/thread-pull-requests.tsx:438
 #: src/features/evals/components/save-eval-case-action.tsx:95
@@ -23771,7 +23775,7 @@ msgstr "Keine weiteren Nutzer haben Zugriff auf diesen Thread."
 msgid "No answer came for the change to {changeName}. Check the agent before changing it again."
 msgstr "Für die Änderung an {changeName} kam keine Antwort. Prüfe den Agenten, bevor du sie erneut änderst."
 
-#: src/features/chat/host/host-clone.tsx:83
+#: src/features/chat/host/host-clone.tsx:84
 msgid "No answer came for the clone. Check the folder on your computer before trying again."
 msgstr "Auf das Klonen kam keine Antwort. Prüfe den Ordner auf deinem Computer, bevor du es erneut versuchst."
 
@@ -29945,7 +29949,7 @@ msgstr "Repositorys"
 msgid "Repository"
 msgstr "Repository"
 
-#: src/features/chat/host/host-clone.tsx:136
+#: src/features/chat/host/host-clone.tsx:137
 msgid "Repository address"
 msgstr "Repository-Adresse"
 
@@ -36126,16 +36130,16 @@ msgstr "Der Chat ist nicht mehr angeheftet. Du kannst ihn in der Liste wieder an
 msgid "The chat's state could not be read, so queued messages wait."
 msgstr "Der Chat-Status konnte nicht gelesen werden, daher warten die wartenden Nachrichten."
 
-#: src/features/chat/host/host-clone.tsx:74
+#: src/features/chat/host/host-clone.tsx:75
 msgid "The clone could not be started."
 msgstr "Das Klonen konnte nicht gestartet werden."
 
 #. placeholder {0}: state.reason
-#: src/features/chat/host/host-clone.tsx:70
+#: src/features/chat/host/host-clone.tsx:71
 msgid "The clone did not finish: {0}"
 msgstr "Das Klonen wurde nicht abgeschlossen: {0}"
 
-#: src/features/chat/host/host-clone.tsx:70
+#: src/features/chat/host/host-clone.tsx:71
 msgid "The clone did not finish."
 msgstr "Das Klonen wurde nicht abgeschlossen."
 
@@ -37193,7 +37197,7 @@ msgstr "Dieser Chat ist gesperrt. Entsperre ihn, um zu senden."
 msgid "This chat is too long to compact."
 msgstr "Dieser Chat ist zu lang zum Komprimieren."
 
-#: src/features/chat/host/host-clone.tsx:56
+#: src/features/chat/host/host-clone.tsx:57
 msgid "This chat's computer cannot clone repositories."
 msgstr "Der Computer dieses Chats kann keine Repositories klonen."
 
@@ -39765,7 +39769,7 @@ msgstr "Verwende KI, um deinen Prompt für bessere Ergebnisse zu optimieren. Opt
 msgid "Use all enabled MCP servers"
 msgstr "Alle aktivierten MCP-Server verwenden"
 
-#: src/features/chat/host/host-clone.tsx:154
+#: src/features/chat/host/host-clone.tsx:155
 msgid "Use an https address on {hosts}, like https://github.com/owner/name."
 msgstr "Verwende eine https-Adresse auf {hosts}, zum Beispiel https://github.com/owner/name."
 
@@ -42110,7 +42114,7 @@ msgstr "Deine Kommentare wurden zu einer früheren Version dieser Änderung gesc
 msgid "your computer"
 msgstr "Dein Computer"
 
-#: src/features/chat/host/host-clone.tsx:131
+#: src/features/chat/host/host-clone.tsx:132
 msgid "Your computer clones it as a new folder inside {folderLabel}, where the agent can work. A private repository needs git on that computer to be signed in already."
 msgstr "Dein Computer klont es als neuen Ordner in {folderLabel}, wo der Agent arbeiten kann. Für ein privates Repository muss git auf diesem Computer bereits angemeldet sein."
 
