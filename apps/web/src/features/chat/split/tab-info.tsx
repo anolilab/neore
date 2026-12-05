@@ -2,6 +2,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
+import { shardRegistryGeneration } from "@neore/client-runtime";
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { FC } from "react";
 import { useEffect, useEffectEvent, useState } from "react";
@@ -133,6 +134,9 @@ const TabThreadReader: FC<{ threadId: string }> = ({ threadId }) => {
         }
 
         let attempt = 0;
+        // Cleared when the reader goes (its tab closed, or the lookup settled): an attempt that is still awaited must not schedule the next.
+        let isAlive = true;
+        const generation = shardRegistryGeneration();
         let timer: ReturnType<typeof setTimeout> | undefined;
         const schedule = (): void => {
             if (attempt >= MAX_SHARD_RETRIES) {
@@ -143,7 +147,14 @@ const TabThreadReader: FC<{ threadId: string }> = ({ threadId }) => {
                 async () => {
                     attempt += 1;
 
-                    if (await retryShardLookup()) {
+                    const resolved = await retryShardLookup();
+
+                    // The reader was cleaned up, or the account changed, while the lookup was on its way.
+                    if (!isAlive || generation !== shardRegistryGeneration()) {
+                        return;
+                    }
+
+                    if (resolved) {
                         setShardResolved((count) => count + 1);
 
                         return;
@@ -157,7 +168,10 @@ const TabThreadReader: FC<{ threadId: string }> = ({ threadId }) => {
 
         schedule();
 
-        return () => clearTimeout(timer);
+        return () => {
+            isAlive = false;
+            clearTimeout(timer);
+        };
         // The key is rebuilt each render and only changes with the thread.
     }, [isShardLookupFailed, retryShardLookup, threadId]);
 

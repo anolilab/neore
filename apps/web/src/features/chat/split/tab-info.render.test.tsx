@@ -381,6 +381,45 @@ describe("tab info", () => {
         expect(harness.fetched).toEqual([]);
     });
 
+    it("schedules no further lookup once the reader is gone, even if an attempt was still on its way", async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+
+        try {
+            harness.shardFailed = true;
+            harness.sharedChat = true;
+            open("shown", "b");
+
+            // The first attempt is awaited by hand: the reader is unmounted while it is on its way.
+            let finishAttempt: (resolved: boolean) => void = () => {};
+
+            harness.retry = () => {
+                harness.retried += 1;
+
+                // eslint-disable-next-line unicorn/prefer-promise-with-resolvers -- `Promise.withResolvers` is not in this project's lib
+                return new Promise<boolean>((resolve) => {
+                    finishAttempt = resolve;
+                });
+            };
+
+            const { unmount } = render(<TabThreadReaders />, { wrapper: Wrapper });
+
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(30_000);
+            });
+            expect(harness.retried).toBe(1);
+
+            unmount();
+            await act(async () => {
+                finishAttempt(false);
+                await vi.advanceTimersByTimeAsync(10 * 60_000);
+            });
+
+            expect(harness.retried).toBe(1);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it("counts a chat as busy unless the thread list knows it is idle", () => {
         const info = {
             a: { isListed: true, title: "Listed and idle" },
