@@ -3874,6 +3874,8 @@ export const schema = defineSchema({
         .global()
         .index("by_thread_and_user", ["threadId", "userId"])
         .index("by_user_and_owner", ["userId", "ownerId"])
+        // The shared-with-me list: a user's grants newest first, paged without sorting them all.
+        .index("by_user_and_granted_at", ["userId", "grantedAt"])
         // The grants on a user's chats: a guest merge's last check and the owner's erasure, without a table scan.
         .index("by_owner", ["ownerId"])
         .relations((r) => {
@@ -4387,6 +4389,8 @@ export const schema = defineSchema({
         .index("by_share", ["shareId"], { unique: true })
         .index("by_owner", ["ownerId"])
         .index("by_organization", ["organizationId"])
+        // The organization's list of shared chats: newest share first, paged by cursor.
+        .index("by_organization_and_shared_at", ["organizationId", "orgSharedAt"])
         // The shard gate's join: an owner's shares in an organization the caller belongs to.
         .index("by_owner_and_organization", ["ownerId", "organizationId"]),
 

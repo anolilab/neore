@@ -30512,6 +30512,13 @@
           ],
           "unique": false
         },
+        "by_user_and_granted_at": {
+          "fields": [
+            "userId",
+            "grantedAt"
+          ],
+          "unique": false
+        },
         "by_user_and_owner": {
           "fields": [
             "userId",
@@ -32020,6 +32027,13 @@
         "by_organization": {
           "fields": [
             "organizationId"
+          ],
+          "unique": false
+        },
+        "by_organization_and_shared_at": {
+          "fields": [
+            "organizationId",
+            "orgSharedAt"
           ],
           "unique": false
         },

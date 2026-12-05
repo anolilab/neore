@@ -41,10 +41,11 @@
  * A title is never copied for a chat that is locked, temporary or deleted; a card that holds one loses it when the chat becomes one.
  */
 import type { Doc, Id } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { patchRow } from "../lib/patch";
 import { systemDb } from "../lib/rls/scope";
 import { isThreadLocked } from "../lib/thread-lock";
+import { type StoredRow, storedRows } from "../lib/stored-row";
 import { MAX_LENGTH } from "../lib/validators";
 
 type Writer = Pick<MutationCtx, "db" | "now">;
@@ -71,6 +72,32 @@ export const cardFields = (thread: CardSource, now: number): { lastActivityAt: n
 /** The card of a chat, on the primary, past row-level security (a decision read: the row is never handed to a caller). */
 export const findShareCard = async (ctx: Pick<MutationCtx, "db">, threadId: Id<"threads">) =>
     await systemDb(ctx).threadShareCards.findFirst({ consistency: "primary", where: { threadId } });
+
+/** Chats per read of their cards, as the sidebar's participants read batches its chats. */
+const CARDS_PER_READ = 25;
+
+/**
+ * The cards of `threadIds`, by thread, past row-level security: a card is the owner's alone, and a list shows it to a reader the
+ * grant or the share row already admitted (the card DECORATES, so what is read here is never an admission). One statement per
+ * {@link CARDS_PER_READ} chats; a chat with no card is absent from the map.
+ */
+export const findShareCards = async (
+    ctx: Pick<QueryCtx, "db">,
+    threadIds: ReadonlyArray<Id<"threads">>,
+): Promise<Map<string, StoredRow<Doc<"threadShareCards">>>> => {
+    const cards = new Map<string, StoredRow<Doc<"threadShareCards">>>();
+
+    for (let from = 0; from < threadIds.length; from += CARDS_PER_READ) {
+        const ids = threadIds.slice(from, from + CARDS_PER_READ);
+        const { page } = await systemDb(ctx).threadShareCards.findMany({ limit: ids.length, where: { threadId: { in: [...ids] } } });
+
+        for (const card of storedRows(page)) {
+            cards.set(card.threadId, card);
+        }
+    }
+
+    return cards;
+};
 
 /**
  * Makes sure the owner's chat has a card carrying its current title and activity, and sets the gate. Called by the two writers of a

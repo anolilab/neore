@@ -17,6 +17,7 @@ import {
     throwOwnerMerging,
 } from "../agent/sharing";
 import { isOrgMember, revokeOrgShare, writeOrgShare } from "../agent/org-share";
+import { clampLimit, listOrganizationShared, listSharedWithMe, ORGANIZATION_SHARED_MAX, SHARED_WITH_ME_MAX } from "../agent/shared-lists";
 import { meetsThreadPermission, requireOwnedThreadIgnoringLock, resolveThreadReadAccess, type ThreadPermission } from "../agent/thread-read-access";
 import { checkThreadAccessBatchHandler, threadForViewer } from "../agent/threads";
 import { toUIMessages } from "../agent/ui-messages";
@@ -199,6 +200,80 @@ export const resolveThreadShard = authQuery
     .input({ threadId: v.string().max(MAX_LENGTH.id) })
     .output(v.union(v.string(), v.null()))
     .query(async ({ args: { threadId }, ctx: context }) => await grantOwnerForThread(context, threadId, context.user.userId));
+
+const vSharedPageInput = {
+    cursor: v.optional(v.union(v.string().max(MAX_LENGTH.cursor), v.null())),
+    // Clamped in the handler, as the other lists do: a client asking for more gets the maximum, not an error.
+    limit: v.optional(v.number()),
+};
+
+const vSharedWithMeOutput = v.object({
+    continueCursor: v.union(v.string(), v.null()),
+    isDone: v.boolean(),
+    page: v.array(
+        v.object({
+            expiresAt: v.optional(v.number()),
+            lastActivityAt: v.optional(v.number()),
+            owner: v.object({ image: v.optional(v.string()), name: v.string() }),
+            ownerId: v.string(),
+            permission: v.union(v.literal("read"), v.literal("write"), v.literal("admin")),
+            threadId: v.string(),
+            title: v.optional(v.string()),
+            via: v.literal("invite"),
+        }),
+    ),
+});
+
+/**
+ * The chats other people invited the caller to, newest grant first (`agent/shared-lists.ts`): their own live grants only, never who
+ * else a chat is shared with. A row's title and activity time come from the chat's share card, and are absent without one. Opening a
+ * row goes through `resolveThreadReadAccess` with the caller's own grant, as every read does.
+ */
+export const listThreadsSharedWithMe = authQuery
+    .input(vSharedPageInput)
+    .output(v.from(vSharedWithMeOutput))
+    .query(
+        async ({ args: { cursor, limit }, ctx: context }): Promise<Infer<typeof vSharedWithMeOutput>> =>
+            await listSharedWithMe(context, context.user.userId, {
+                cursor: cursor ?? null,
+                limit: clampLimit(limit, 50, SHARED_WITH_ME_MAX),
+                now: context.now,
+            }),
+    );
+
+const vOrganizationSharedOutput = v.object({
+    continueCursor: v.union(v.string(), v.null()),
+    isDone: v.boolean(),
+    page: v.array(
+        v.object({
+            lastActivityAt: v.optional(v.number()),
+            owner: v.object({ image: v.optional(v.string()), name: v.string() }),
+            ownerId: v.string(),
+            permission: v.literal("read"),
+            threadId: v.string(),
+            title: v.optional(v.string()),
+            via: v.literal("organization"),
+        }),
+    ),
+});
+
+/**
+ * The chats other members shared with the caller's ACTIVE organization (`agent/shared-lists.ts`), newest share first. The organization
+ * is the session's, which `getSessionUserForQuery` proves by a member read (`resolveActiveMembership`): `liteAuthQuery` has none, and
+ * no argument names one. The list re-reads both memberships, so a member who left, or an owner who left, is not listed whatever the
+ * session still says.
+ */
+export const listOrganizationSharedThreads = authQuery
+    .input(vSharedPageInput)
+    .output(v.from(vOrganizationSharedOutput))
+    .query(
+        async ({ args: { cursor, limit }, ctx: context }): Promise<Infer<typeof vOrganizationSharedOutput>> =>
+            await listOrganizationShared(
+                context,
+                { activeOrganizationId: context.user.activeOrganization?.id, userId: context.user.userId },
+                { cursor: cursor ?? null, limit: clampLimit(limit, 25, ORGANIZATION_SHARED_MAX) },
+            ),
+    );
 
 /**
  * Shares a chat with every member of its organization, read-only, or stops (`agent/org-share.ts`). The owner only, never an

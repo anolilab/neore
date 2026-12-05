@@ -14,7 +14,7 @@ import { getThreadWithData } from "../chat/composite";
 import { getStreamBody, persistentTextStreaming, streamRunThreadHandler } from "../chat/streaming";
 import { toStorageRef } from "../lib/storage-ref";
 import { getThread as getChatThread, getThreadMessages, getThreadUIMessages, getToolOutput } from "../chat/functions";
-import { getThreadAccess, setThreadOrgShare } from "../chat/sharing";
+import { getThreadAccess, listOrganizationSharedThreads, setThreadOrgShare } from "../chat/sharing";
 import { threadGateOutcome } from "../chat/lib/thread-gate";
 import schema from "../schema";
 import { getDocument, getDocumentsByThread } from "./documents";
@@ -25,10 +25,19 @@ import { insertThread } from "./table-writes";
 import { checkThreadAccessBatch, getThread } from "./threads";
 import { requireThreadPermissionInAction } from "./thread-read-access";
 
-const { sessionFrom } = vi.hoisted(() => {
+const { activeOrganizationOf, sessionFrom } = vi.hoisted(() => {
+    // The organization the session of a user names, as the builder would resolve it after its member read; only the list of the
+    // organization's shared chats needs one.
+    const organizations = new Map<string, string>();
+
     return {
-        sessionFrom: async (context: { auth: { userId?: string | null } }) =>
-            context.auth.userId ? { activeOrganization: null, id: context.auth.userId, isAdmin: false, userId: context.auth.userId } : null,
+        activeOrganizationOf: organizations,
+        sessionFrom: async (context: { auth: { userId?: string | null } }) => {
+            const { userId } = context.auth;
+            const id = userId ? organizations.get(userId) : undefined;
+
+            return userId ? { activeOrganization: id ? { id, name: "Org", role: "member", slug: null } : null, id: userId, isAdmin: false, userId } : null;
+        },
     };
 });
 
@@ -362,6 +371,40 @@ interface Case {
 
 const query = async (function_: unknown, userId: string, args: Record<string, unknown>) => await as(userId).query(function_ as never, args as never);
 
+/**
+ * A chat another member shared with the organization, owned by a real user row (the list names the owner); made once per test. Its own
+ * case, since the seeded chat's owner has no user row. `listThreadsSharedWithMe` is not here: an organization-only reader is never in its
+ * answer, so the table's "returned content" check cannot hold for it (it is tested in `shared-lists.test.ts`).
+ */
+let sharer: string | undefined;
+
+const sharedByAnotherMember = async (): Promise<unknown> => {
+    if (sharer === undefined) {
+        sharer = (await run(
+            async (ctx) => await ctx.db.insert("user", { createdAt: 0, email: "sharer@example.com", emailVerified: true, name: "Sharer", updatedAt: 0 }),
+        )) as string;
+
+        const owner = sharer;
+        const threadId = await run(
+            async (ctx) =>
+                await insertThread(ctx.db, {
+                    createdBy: owner,
+                    mode: "text",
+                    organizationId: ORG,
+                    status: "active",
+                    title: "Shared by a member",
+                    updatedAt: 0,
+                    userId: owner,
+                }),
+        );
+
+        await run(async (ctx) => await ctx.db.insert("member", { createdAt: 0, organizationId: ORG, role: "member", userId: owner }));
+        await as(owner).mutation(setThreadOrgShare as never, { share: true, threadId } as never);
+    }
+
+    return await query(listOrganizationSharedThreads, MEMBER, {});
+};
+
 const buildCases = (): Case[] => [
     {
         allowed: ["userId"],
@@ -460,6 +503,14 @@ const buildCases = (): Case[] => [
         ownerKeeps: ["userId", "organizationId", "tags"],
     },
     { call: (u) => query(findAttachmentByKey, u, { key: ids.key }), granteeKeeps: true, name: "findAttachmentByKey", ownerKeeps: ["userId", "organizationId"] },
+    {
+        // `ownerId` is the sharer's id, which the list names on purpose (the web opens the chat on the owner's shard); only the reader has an organization.
+        allowed: ["userId"],
+        call: async (u) => (u === MEMBER ? await sharedByAnotherMember() : { page: [] }),
+        name: "listOrganizationSharedThreads",
+        ownerKeeps: [],
+        text: "Shared by a member",
+    },
 ];
 
 const cases = buildCases();
@@ -476,10 +527,13 @@ beforeEach(async () => {
         toolProgress: [{ progress: 1, serverName: "Owner Connector", toolCallId: "tc", toolName: "search" }],
     } as never);
     ids = await seed();
+    sharer = undefined;
+    activeOrganizationOf.set(MEMBER, ORG);
     await as(OWNER).mutation(setThreadOrgShare as never, { share: true, threadId: ids.threadId } as never);
 });
 
 afterEach(() => {
+    activeOrganizationOf.clear();
     vi.restoreAllMocks();
     harness.close();
 });

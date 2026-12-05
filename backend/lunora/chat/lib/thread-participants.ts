@@ -117,6 +117,28 @@ const batchCoverage = (result: BatchRead | undefined, lastRead: string | undefin
     return threadId < lastRead ? "complete" : "incomplete";
 };
 
+/** A person as a row shows them: name and picture, never an e-mail address. The picture is as stored; the client decides whether it loads. */
+export interface UserProfile {
+    image?: string;
+    name: string;
+}
+
+/** The profiles of `userIds`, from one read of `user` per {@link USER_IDS_PER_READ} ids (a page can name more people than one D1 statement binds). */
+export const readUserProfiles = async (ctx: Pick<QueryCtx, "db">, userIds: ReadonlyArray<string>): Promise<Map<string, UserProfile>> => {
+    const profiles = new Map<string, UserProfile>();
+
+    for (let from = 0; from < userIds.length; from += USER_IDS_PER_READ) {
+        const ids = userIds.slice(from, from + USER_IDS_PER_READ);
+        const { page } = await ctx.db.user.findMany({ limit: ids.length, where: { _id: { in: ids as never[] } } });
+
+        for (const user of page) {
+            profiles.set(user._id as string, { image: user.image ?? undefined, name: user.name });
+        }
+    }
+
+    return profiles;
+};
+
 export const readThreadParticipants = async (
     ctx: Pick<QueryCtx, "db">,
     ownerId: string,
@@ -187,18 +209,7 @@ export const readThreadParticipants = async (
         }
     }
 
-    // A bounded `in` per read: a page of shared chats can name more people than one D1 statement binds.
-    const wanted = [...shown];
-    const users: { _id: unknown; image?: string | null; name: string }[] = [];
-
-    for (let from = 0; from < wanted.length; from += USER_IDS_PER_READ) {
-        const ids = wanted.slice(from, from + USER_IDS_PER_READ);
-        const { page: rows } = await ctx.db.user.findMany({ limit: ids.length, where: { _id: { in: ids as never[] } } });
-
-        users.push(...rows);
-    }
-
-    const profiles = new Map(users.map((user) => [user._id as string, { image: user.image ?? undefined, name: user.name }]));
+    const profiles = await readUserProfiles(ctx, [...shown]);
     const entries: ThreadParticipants[] = [];
 
     for (const threadId of listed) {

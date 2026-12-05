@@ -15,6 +15,8 @@ describe("sharing API exports", () => {
         getThreadAccess: api.chat.sharing.getThreadAccess,
         getThreadInvites: api.chat.sharing.getThreadInvites,
         getThreadShareToken: api.chat.sharing.getThreadShareToken,
+        listOrganizationSharedThreads: api.chat.sharing.listOrganizationSharedThreads,
+        listThreadsSharedWithMe: api.chat.sharing.listThreadsSharedWithMe,
         removeThreadAccess: api.chat.sharing.removeThreadAccess,
         resolveThreadShard: api.chat.sharing.resolveThreadShard,
         revokeThreadInvite: api.chat.sharing.revokeThreadInvite,

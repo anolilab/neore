@@ -37,12 +37,14 @@
  * ex-member must lose access on their next call whatever any cache holds.
  */
 import type { Doc, Id } from "../_generated/dataModel";
+import { internal } from "../_generated/internal";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { LunoraError } from "lunorash/server";
 import { patchRow } from "../lib/patch";
+import { runAfterOnShard } from "../lib/shard-scheduler";
 import { isThreadLocked } from "../lib/thread-lock";
 import { systemDb } from "../lib/rls/scope";
-import { ensureShareCard } from "./share-card";
+import { ensureShareCard, findShareCard } from "./share-card";
 import { type StoredRow, storedRows } from "../lib/stored-row";
 
 type Reader = Pick<QueryCtx, "db">;
@@ -52,7 +54,7 @@ export const isOrgMember = async (ctx: Reader, organizationId: string, userId: s
     (await systemDb(ctx).member.findFirst({ ...(primary && { consistency: "primary" as const }), where: { organizationId, userId } })) !== null;
 
 /** Rows one thread's revoke reads: the share's own row, and any left by earlier shares or an interrupted commit. */
-const THREAD_ROWS = 10;
+export const THREAD_ROWS = 10;
 
 /** The share rows of a chat (the current share's, and any orphans), read on the primary past row-level security. */
 export const rowsOfThread = async (
@@ -99,7 +101,19 @@ export const clearOrgSharedField = async (
  * Returns the `.global()` statements it planned, counted as the repo counts them (a read is one, a delete is two): a caller that
  * also drains global rows in the same invocation (the first page of a purge) takes the rest of its 50-statement budget from this.
  */
-export const revokeOrgShare = async (ctx: Pick<MutationCtx, "db">, threadId: Id<"threads">, { force = false }: { force?: boolean } = {}): Promise<number> => {
+export const revokeOrgShare = async (
+    ctx: Pick<MutationCtx, "db">,
+    threadId: Id<"threads">,
+    {
+        force = false,
+        onRowsRead,
+    }: {
+        force?: boolean;
+        /** Told how many of the chat's rows the one page read held: a full page ({@link THREAD_ROWS}) means more may remain. */ onRowsRead?: (
+            count: number,
+        ) => void;
+    } = {},
+): Promise<number> => {
     const thread = await ctx.db.get("threads", threadId);
 
     // A thread already deleted (the last page of a purge) has no field to read: its rows are looked up and removed as a backstop.
@@ -126,6 +140,7 @@ export const revokeOrgShare = async (ctx: Pick<MutationCtx, "db">, threadId: Id<
     const rows = await rowsOfThread(ctx, threadId);
 
     statements += 1;
+    onRowsRead?.(rows.length);
 
     const remaining = rows.filter((candidate) => !deleted.has(candidate._id));
 
@@ -135,6 +150,69 @@ export const revokeOrgShare = async (ctx: Pick<MutationCtx, "db">, threadId: Id<
     }
 
     await clearOrgSharedField(ctx, threadId);
+
+    return statements;
+};
+
+/**
+ * Ends every trace of an organization share the chat's own field no longer vouches for, where the chat stops being shareable (the
+ * lock): the share rows by `threadId` whatever the field says, and the card's title. A share whose shard commit failed leaves a row and a
+ * titled card in D1 with no field and no card gate (`writeOrgShare` inserts both before the commit), and `revokeOrgShare`'s early
+ * return (no field, nothing to end) would leave them until the sweep: the list of the organization would show the row, with the title,
+ * of a chat that is now locked. A lock is refused over a grant, so only a pending invite can still reference the card: it then KEEPS
+ * the card with its title off and the gate set, and the card's own trigger brings the title back on unlock; with no reference the card goes.
+ * The card is deleted through the unguarded database when its owner is not the thread's (a merged guest's: the thread on this shard proves
+ * the owner, as `ensureShareCard` does). Returns the `.global()` statements planned (a read is 1, a delete 2).
+ */
+export const endShareForLock = async (ctx: Pick<MutationCtx, "db" | "now" | "scheduler">, threadId: Id<"threads">): Promise<number> => {
+    let rowsRead = 0;
+    let statements = await revokeOrgShare(ctx, threadId, {
+        force: true,
+        onRowsRead: (count) => {
+            rowsRead = count;
+        },
+    });
+    const thread = await ctx.db.get("threads", threadId);
+
+    if (thread === null) {
+        return statements;
+    }
+
+    // The inline pass ends one page of rows; a full page may have left more (a chat re-shared that often), which the drain ends a page at a time,
+    // as after a refile. The lock's own work stays one page.
+    if (rowsRead >= THREAD_ROWS && thread.userId !== undefined) {
+        await runAfterOnShard(ctx.scheduler, 0, internal.agent.org_share_jobs.drainThreadShareRows, { threadId }, thread.userId);
+    }
+
+    const card = await findShareCard(ctx, threadId);
+
+    statements += 1;
+
+    if (card === null) {
+        return statements;
+    }
+
+    const pending = await systemDb(ctx).threadInvites.findFirst({
+        consistency: "primary",
+        where: { expiresAt: { gte: ctx.now }, status: "pending", threadId },
+    });
+
+    statements += 1;
+
+    if (pending !== null) {
+        // The thread is locked by now, so the card is made from it without a title; the gate lets the unlock's sync restore it.
+        await ensureShareCard(ctx, thread);
+        statements += 2;
+
+        return statements;
+    }
+
+    await (card.ownerId === thread.userId ? ctx.db : systemDb(ctx)).delete("threadShareCards", card._id);
+    statements += 2;
+
+    if (thread.shareCard !== undefined) {
+        await patchRow(ctx.db, "threads", thread, { shareCard: undefined });
+    }
 
     return statements;
 };
