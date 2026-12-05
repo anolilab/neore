@@ -48,6 +48,8 @@ interface TaskFormDialogProps {
     /** Where focus returns when the form closes, for a form opened without a trigger of its own. */
     finalFocus?: RefObject<HTMLElement | null>;
     goals: ReadonlyArray<BoardGoal>;
+    /** Why the prefill left something out (the project, the repository): shown beside the project field while that prefill is in use. */
+    notice?: string;
     onClose: () => void;
     onSubmit: (payload: ReturnType<typeof toTaskPayload>) => Promise<void>;
     open: boolean;
@@ -58,7 +60,7 @@ interface TaskFormDialogProps {
 
 type BodyProps = Omit<TaskFormDialogProps, "open">;
 
-const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, onClose, onSubmit, prefill, tasks }: BodyProps) => {
+const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, notice, onClose, onSubmit, prefill, tasks }: BodyProps) => {
     const { t } = useLingui();
     const crpc = useCRPC();
     const baseId = useId();
@@ -156,6 +158,9 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, onC
     const isCodingAgent = values.assignee !== "chat";
     const keyProvider = values.assignee === "codex" ? "OpenAI" : "Anthropic";
 
+    // The note belongs to the prefill: once the person picks another project, it no longer describes what the field shows.
+    const showNotice = notice !== undefined && values.projectId === (prefill?.projectId ?? "");
+
     const fieldError = (key: keyof TaskFormValues) => (submitted ? messageFor(errors[key]) : undefined);
     const ids = {
         assignee: `${baseId}-assignee`,
@@ -170,6 +175,8 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, onC
         goal: `${baseId}-goal`,
         instructions: `${baseId}-instructions`,
         instructionsError: `${baseId}-instructions-error`,
+        instructionsLimit: `${baseId}-instructions-limit`,
+        projectNotice: `${baseId}-project-notice`,
         model: `${baseId}-model`,
         parent: `${baseId}-parent`,
         project: `${baseId}-project`,
@@ -246,7 +253,14 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, onC
                         <div className="space-y-2">
                             <Label htmlFor={ids.instructions}>{t`Instructions`}</Label>
                             <Textarea
-                                aria-describedby={instructionsError ? ids.instructionsError : undefined}
+                                aria-describedby={
+                                    [
+                                        instructionsError ? ids.instructionsError : undefined,
+                                        exceedsInstructionsLimit(values.instructions) ? ids.instructionsLimit : undefined,
+                                    ]
+                                        .filter(Boolean)
+                                        .join(" ") || undefined
+                                }
                                 aria-invalid={!!instructionsError}
                                 className="min-h-28"
                                 id={ids.instructions}
@@ -260,7 +274,7 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, onC
                                     {instructionsError}
                                 </p>
                             )}
-                            <InstructionsLimitNote instructions={values.instructions} />
+                            <InstructionsLimitNote id={ids.instructionsLimit} instructions={values.instructions} />
                         </div>
 
                         <div className="space-y-2">
@@ -444,7 +458,10 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, onC
                                 onValueChange={(value) => set("projectId", !value || value === NONE ? "" : (String(value) as Id<"projects">))}
                                 value={values.projectId || NONE}
                             >
-                                <SelectTrigger aria-describedby={ids.projectHint} aria-labelledby={ids.project}>
+                                <SelectTrigger
+                                    aria-describedby={showNotice ? `${ids.projectHint} ${ids.projectNotice}` : ids.projectHint}
+                                    aria-labelledby={ids.project}
+                                >
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -477,6 +494,11 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, onC
                             <p className="text-muted-foreground text-xs" id={ids.projectHint}>
                                 {t`A run's thread is filed in this project. Moving the task to another project starts a new thread.`}
                             </p>
+                            {showNotice && (
+                                <p className="text-muted-foreground text-xs" id={ids.projectNotice} role="status">
+                                    {notice}
+                                </p>
+                            )}
                         </div>
 
                         <div className="space-y-2">

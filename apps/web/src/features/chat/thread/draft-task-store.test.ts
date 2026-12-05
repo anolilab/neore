@@ -1,69 +1,88 @@
 /**
- * The task being started from a draft: a close belongs to the form that issued it, and a reset drops what was pending.
+ * The tasks being started from drafts, by composer: a close belongs to the form that issued it, a reset drops what was pending, and
+ * one composer never touches another's request or form.
  */
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { useDraftTaskStore } from "./draft-task-store";
 
+const ask = (owner: string, draft = owner) => {
+    useDraftTaskStore.getState().ask({ draft, owner, projectId: undefined, userId: "me" });
+
+    return useDraftTaskStore.getState().entries[owner]?.token ?? 0;
+};
+
 beforeEach(() => {
-    useDraftTaskStore.setState({
-        prefill: undefined,
-        prefillOwner: undefined,
-        prefillToken: undefined,
-        reading: false,
-        readingOwner: undefined,
-        request: undefined,
-        token: 0,
-    });
+    useDraftTaskStore.setState({ entries: {}, epoch: 0, token: 0 });
 });
 
 describe("draft task store", () => {
     it("lets a late close from an earlier form leave the newer form open", () => {
-        const store = useDraftTaskStore.getState();
+        const first = ask("A");
 
-        store.ask({ draft: "A", owner: "A", projectId: undefined, userId: "me" });
-
-        const first = useDraftTaskStore.getState().token;
-
-        store.open(first, "A", { instructions: "A" });
+        useDraftTaskStore.getState().open(first, "A", { instructions: "A" });
         // Form A is cancelled while its save is pending, and form B opens before A's close arrives.
-        useDraftTaskStore.getState().close(first);
-        useDraftTaskStore.getState().ask({ draft: "B", owner: "A", projectId: undefined, userId: "me" });
+        useDraftTaskStore.getState().close("A", first);
 
-        const second = useDraftTaskStore.getState().token;
+        const second = ask("A", "B");
 
         useDraftTaskStore.getState().open(second, "A", { instructions: "B" });
-        useDraftTaskStore.getState().close(first);
+        useDraftTaskStore.getState().close("A", first);
 
-        expect(useDraftTaskStore.getState().prefill?.instructions).toBe("B");
-        useDraftTaskStore.getState().close(second);
-        expect(useDraftTaskStore.getState().prefill).toBeUndefined();
+        expect(useDraftTaskStore.getState().entries["A"]?.prefill?.instructions).toBe("B");
+        useDraftTaskStore.getState().close("A", second);
+        expect(useDraftTaskStore.getState().entries["A"]?.prefill).toBeUndefined();
     });
 
     it("ignores a result for a request that was reset", () => {
-        useDraftTaskStore.getState().ask({ draft: "A", owner: "A", projectId: undefined, userId: "me" });
-
-        const stale = useDraftTaskStore.getState().token;
+        const stale = ask("A");
 
         useDraftTaskStore.getState().reset();
         useDraftTaskStore.getState().open(stale, "A", { instructions: "A" });
 
-        expect(useDraftTaskStore.getState().prefill).toBeUndefined();
+        expect(useDraftTaskStore.getState().entries).toEqual({});
     });
 
-    it("detaches only what the leaving composer issued or shows", () => {
-        useDraftTaskStore.getState().ask({ draft: "A", owner: "A", projectId: undefined, userId: "me" });
+    it("keeps pane A's open form when pane B opens its own", () => {
+        const a = ask("A");
 
-        const { token } = useDraftTaskStore.getState();
+        useDraftTaskStore.getState().open(a, "A", { instructions: "from A" });
 
-        useDraftTaskStore.getState().detach("B");
-        useDraftTaskStore.getState().open(token, "A", { instructions: "A" });
-        expect(useDraftTaskStore.getState().prefill?.instructions).toBe("A");
+        const b = ask("B");
 
-        useDraftTaskStore.getState().detach("B");
-        expect(useDraftTaskStore.getState().prefill?.instructions).toBe("A");
+        useDraftTaskStore.getState().open(b, "B", { instructions: "from B" });
+
+        expect(useDraftTaskStore.getState().entries["A"]?.prefill?.instructions).toBe("from A");
+        expect(useDraftTaskStore.getState().entries["B"]?.prefill?.instructions).toBe("from B");
+    });
+
+    it("keeps pane B's pending request when pane A leaves", () => {
+        ask("A");
+
+        const b = ask("B");
 
         useDraftTaskStore.getState().detach("A");
-        expect(useDraftTaskStore.getState().prefill).toBeUndefined();
+
+        expect(useDraftTaskStore.getState().entries["A"]).toBeUndefined();
+        expect(useDraftTaskStore.getState().isCurrent("B", b)).toBe(true);
+        useDraftTaskStore.getState().open(b, "B", { instructions: "B" });
+        expect(useDraftTaskStore.getState().entries["B"]?.prefill?.instructions).toBe("B");
+    });
+
+    it("empties every composer's entry on an account switch", () => {
+        ask("A");
+        ask("B");
+        useDraftTaskStore.getState().reset();
+
+        expect(useDraftTaskStore.getState().entries).toEqual({});
+        expect(useDraftTaskStore.getState().epoch).toBe(1);
+    });
+
+    it("keeps the reason the prefill left something out with the open form", () => {
+        const a = ask("A");
+
+        useDraftTaskStore.getState().open(a, "A", { instructions: "A" }, "That project could not be read.");
+
+        expect(useDraftTaskStore.getState().entries["A"]?.note).toBe("That project could not be read.");
     });
 });

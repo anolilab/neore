@@ -21,7 +21,7 @@ const ComposerAddToTask: FC<{ projectId: string | undefined; ready: boolean }> =
     const { t } = useLingui();
     const userId = useAuthSession().data?.user?.id;
     const owner = use(DraftTaskOwnerContext);
-    const reading = useDraftTaskStore((state) => state.reading);
+    const reading = useDraftTaskStore((state) => (owner === undefined ? false : (state.entries[owner]?.reading ?? false)));
     const ask = useDraftTaskStore((state) => state.ask);
     const unavailable = !ready || userId === undefined || owner === undefined;
 

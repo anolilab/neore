@@ -20,78 +20,103 @@ export interface DraftTaskRequest {
     userId: string;
 }
 
+/** What one composer has going: the request being read and the form it opened. */
+export interface DraftTaskEntry {
+    /** Why the prefill left something out, shown in the form beside the project field. */
+    note?: string;
+    prefill?: Partial<TaskFormValues>;
+    /** The request the open form belongs to. */
+    prefillToken?: number;
+    /** A request is being read, until its prefill is ready. */
+    reading: boolean;
+    /** The request not yet taken by the host. */
+    request?: DraftTaskRequest;
+    /** Names the request being read: a result for any other token is stale and dropped. */
+    token: number;
+}
+
 interface DraftTaskStore {
     ask: (request: Omit<DraftTaskRequest, "token">) => void;
-    /** Closes the form `token` opened; a late close from an earlier form leaves a newer one alone. */
-    close: (token: number) => void;
+    /** Closes the form `token` opened for `owner`; a late close from an earlier form leaves a newer one alone. */
+    close: (owner: string, token: number) => void;
+    /** Drops what `owner` issued or shows, and nothing of another composer's. */
     detach: (owner: string) => void;
+    /** One entry per composer, so split panes never share a request or a form. */
+    entries: Record<string, DraftTaskEntry | undefined>;
     /** Counts account switches (`reset`): an outcome that started under an earlier count is dropped. */
     epoch: number;
-    /** Opens the form for `token`, only while that request is still the current one; the form is `owner`'s. */
-    open: (token: number, owner: string, prefill: Partial<TaskFormValues>) => void;
-    prefill: Partial<TaskFormValues> | undefined;
-    /** The composer the open form belongs to. */
-    prefillOwner: string | undefined;
-    /** The request the open form belongs to. */
-    prefillToken: number | undefined;
-    /** The request being read, until its prefill is ready. */
-    reading: boolean;
-    /** The composer whose request is being read. */
-    readingOwner: string | undefined;
-    request: DraftTaskRequest | undefined;
-    /** Drops the pending request and the open form (an account switch, a left composer); a late result is then ignored. */
+    /** Whether `token` is still `owner`'s current request. */
+    isCurrent: (owner: string, token: number) => boolean;
+    /** Opens `owner`'s form for `token`, only while that request is still current. */
+    open: (token: number, owner: string, prefill: Partial<TaskFormValues>, note?: string) => void;
+    /** Drops every composer's request and form (an account switch); a late result is then ignored. */
     reset: () => void;
+    /** The host has taken `owner`'s request: it is being read now. */
+    take: (owner: string) => void;
+    /** The last token handed out. */
     token: number;
 }
 
 /**
- * The task being started from a draft. It lives outside the row that holds the chip, so a mode change or a send that hides the
- * row while the project is read still ends in the open form; leaving the composer or switching account drops it.
+ * The tasks being started from drafts, by composer. They live outside the row that holds the chip, so a mode change or a send that
+ * hides the row while the project is read still ends in the open form; leaving the composer or switching account drops them.
  */
 export const useDraftTaskStore = create<DraftTaskStore>()((set, get) => {
-    const cleared = {
-        prefill: undefined,
-        prefillOwner: undefined,
-        prefillToken: undefined,
-        reading: false,
-        readingOwner: undefined,
-        request: undefined,
-    } as const;
+    const put = (owner: string, entry: DraftTaskEntry | undefined) => {
+        const entries = { ...get().entries };
+
+        if (entry === undefined) {
+            delete entries[owner];
+        } else {
+            entries[owner] = entry;
+        }
+
+        set({ entries });
+    };
 
     return {
         ask: (request) => {
-            if (get().reading) {
+            const entry = get().entries[request.owner];
+
+            if (entry?.reading) {
                 return;
             }
 
             const token = get().token + 1;
 
-            set({ reading: true, readingOwner: request.owner, request: { ...request, token }, token });
+            set({ token });
+            put(request.owner, { ...entry, reading: true, request: { ...request, token }, token });
         },
-        close: (token) => {
-            if (get().prefillToken === token) {
-                set({ prefill: undefined, prefillOwner: undefined, prefillToken: undefined });
+        close: (owner, token) => {
+            const entry = get().entries[owner];
+
+            if (entry?.prefillToken === token) {
+                put(owner, { reading: entry.reading, token: entry.token });
             }
         },
         detach: (owner) => {
-            // Only what this composer issued or shows: another pane's request and form are left alone.
-            if (get().readingOwner === owner || get().prefillOwner === owner) {
-                set({ ...cleared, token: get().token + 1 });
+            if (get().entries[owner] !== undefined) {
+                put(owner, undefined);
             }
         },
-        open: (token, owner, prefill) => {
-            if (get().token === token) {
-                set({ prefill, prefillOwner: owner, prefillToken: token, reading: false, readingOwner: undefined, request: undefined });
-            }
-        },
+        entries: {},
         epoch: 0,
-        prefill: undefined,
-        prefillOwner: undefined,
-        prefillToken: undefined,
-        reading: false,
-        readingOwner: undefined,
-        request: undefined,
-        reset: () => set({ ...cleared, epoch: get().epoch + 1, token: get().token + 1 }),
+        isCurrent: (owner, token) => get().entries[owner]?.token === token,
+        open: (token, owner, prefill, note) => {
+            const entry = get().entries[owner];
+
+            if (entry?.token === token) {
+                put(owner, { ...(note !== undefined && { note }), prefill, prefillToken: token, reading: false, token });
+            }
+        },
+        reset: () => set({ entries: {}, epoch: get().epoch + 1 }),
+        take: (owner) => {
+            const entry = get().entries[owner];
+
+            if (entry?.request !== undefined) {
+                put(owner, { ...entry, request: undefined });
+            }
+        },
         token: 0,
     };
 });

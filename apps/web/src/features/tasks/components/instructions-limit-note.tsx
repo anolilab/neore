@@ -6,7 +6,7 @@ import type { FC } from "react";
 import { exceedsInstructionsLimit, INSTRUCTIONS_MAX } from "../lib/task-board";
 
 /** Says by how much the instructions are over a task's limit, with the counts. Nothing while they fit. */
-const InstructionsLimitNote: FC<{ instructions: string }> = ({ instructions }) => {
+const InstructionsLimitNote: FC<{ id?: string; instructions: string }> = ({ id, instructions }) => {
     const { t } = useLingui();
     const { length } = instructions;
 
@@ -15,7 +15,9 @@ const InstructionsLimitNote: FC<{ instructions: string }> = ({ instructions }) =
     }
 
     return (
-        <p className="text-muted-foreground text-xs">{t`These instructions are ${length} characters long, longer than the ${INSTRUCTIONS_MAX} a task can hold. Shorten them to save the task.`}</p>
+        <p className="text-muted-foreground text-xs" id={id}>
+            {t`These instructions are ${length} characters long, longer than the ${INSTRUCTIONS_MAX} a task can hold. Shorten them to save the task.`}
+        </p>
     );
 };
 

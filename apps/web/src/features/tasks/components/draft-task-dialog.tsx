@@ -18,8 +18,9 @@ import TaskFormDialog from "./task-form-dialog";
  * and task choices come from the board, so it opens once the board is read: until then a loading note, and a retry when the read
  * failed, never an empty board.
  */
-const DraftTaskDialog: FC<{ finalFocus?: RefObject<HTMLElement | null>; onClose: () => void; prefill: Partial<TaskFormValues> }> = ({
+const DraftTaskDialog: FC<{ finalFocus?: RefObject<HTMLElement | null>; notice?: string; onClose: () => void; prefill: Partial<TaskFormValues> }> = ({
     finalFocus,
+    notice,
     onClose,
     prefill,
 }) => {
@@ -46,6 +47,7 @@ const DraftTaskDialog: FC<{ finalFocus?: RefObject<HTMLElement | null>; onClose:
             <TaskFormDialog
                 finalFocus={finalFocus}
                 goals={board.goals}
+                notice={notice}
                 onClose={onClose}
                 onSubmit={async (payload) => {
                     await createTask.mutateAsync(payload);

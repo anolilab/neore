@@ -154,9 +154,11 @@ vi.mock("@/features/tasks/components/draft-task-dialog", () => {
     return {
         default: ({
             finalFocus,
+            notice,
             prefill,
         }: {
             finalFocus?: { current: HTMLElement | null };
+            notice?: string;
             prefill: { instructions: string; projectId?: string; repoUrl?: string };
         }) => {
             state.finalFocus = finalFocus;
@@ -166,6 +168,7 @@ vi.mock("@/features/tasks/components/draft-task-dialog", () => {
                     <p>{`instructions:${prefill.instructions}`}</p>
                     <p>{`project:${prefill.projectId}`}</p>
                     <p>{`repo:${prefill.repoUrl}`}</p>
+                    <p>{`notice:${notice}`}</p>
                 </div>
             );
         },
@@ -207,14 +210,7 @@ beforeEach(() => {
     state.fetching = false;
     state.projectGate = undefined;
     state.userId = "me";
-    useDraftTaskStore.setState({
-        prefill: undefined,
-        prefillOwner: undefined,
-        prefillToken: undefined,
-        reading: false,
-        readingOwner: undefined,
-        request: undefined,
-    });
+    useDraftTaskStore.setState({ entries: {} });
     state.project = { _id: "p1", userId: "me" };
     state.repos = [];
     state.reposFail = false;
@@ -416,7 +412,7 @@ describe("new chat context row", () => {
         const dialog = await screen.findByRole("dialog");
 
         expect(dialog.textContent).toContain("project:undefined");
-        expect(state.toastError).toHaveBeenCalledWith(expect.stringContaining("could not be read"));
+        expect(dialog.textContent).toContain("notice:That project could not be read");
     });
 
     it("shows the chip as busy while the repositories are read", async () => {
@@ -443,7 +439,7 @@ describe("new chat context row", () => {
 
         expect(dialog.textContent).toContain("project:undefined");
         expect(dialog.textContent).toContain("repo:undefined");
-        expect(state.toastError).toHaveBeenCalledWith(expect.stringContaining("cannot be filed"));
+        expect(dialog.textContent).toContain("notice:Tasks cannot be filed in that project");
     });
 
     it("keeps an organization project nobody owns", async () => {
@@ -492,7 +488,7 @@ describe("new chat context row", () => {
 
         expect(chip.disabled).toBe(true);
         fireEvent.click(chip);
-        expect(useDraftTaskStore.getState().request).toBeUndefined();
+        expect(useDraftTaskStore.getState().entries).toEqual({});
     });
 
     it("offers no cached computer while this opening's list is being read", async () => {
@@ -586,7 +582,7 @@ describe("new chat context row", () => {
         });
 
         expect(screen.queryByRole("dialog")).toBeNull();
-        expect(useDraftTaskStore.getState().prefill).toBeUndefined();
+        expect(useDraftTaskStore.getState().entries).toEqual({});
     });
 
     it("closes an open task form when the account switches", async () => {
@@ -1001,7 +997,7 @@ describe("new chat context row", () => {
         const dialog = await screen.findByRole("dialog");
 
         expect(dialog.textContent).toContain("project:undefined");
-        expect(state.toastError).toHaveBeenCalledWith(expect.stringContaining("could not be read, so the task opens without it"));
+        expect(dialog.textContent).toContain("notice:That project could not be read");
     });
     it("reads the list again every 15 seconds while the menu is open, and not when it is closed", async () => {
         render(<ComposerContext busy={false} textMode />);
@@ -1038,6 +1034,6 @@ describe("new chat context row", () => {
 
         expect(dialog.textContent).toContain("project:p1");
         expect(dialog.textContent).toContain("repo:undefined");
-        expect(state.toastError).toHaveBeenCalledWith(expect.stringContaining("repositories could not be read"));
+        expect(dialog.textContent).toContain("notice:That project's repositories could not be read");
     });
 });

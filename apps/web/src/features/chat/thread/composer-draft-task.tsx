@@ -6,7 +6,6 @@ import type { Id } from "@neore/backend/dataModel";
 import { useQueryClient } from "@tanstack/react-query";
 import type { FC } from "react";
 import { lazy, Suspense, useEffect } from "react";
-import { toast } from "sonner";
 
 import type { TaskFormValues } from "@/features/tasks/lib/task-board";
 import { TITLE_MAX } from "@/features/tasks/lib/task-board";
@@ -79,9 +78,9 @@ const DraftTaskHost: FC<{ owner: string }> = ({ owner }) => {
     const crpc = useCRPC();
     const queryClient = useQueryClient();
     // Only this composer's request and form: the same store serves every pane.
-    const request = useDraftTaskStore((state) => (state.request?.owner === owner ? state.request : undefined));
-    const prefill = useDraftTaskStore((state) => (state.prefillOwner === owner ? state.prefill : undefined));
-    const prefillToken = useDraftTaskStore((state) => state.prefillToken);
+    const entry = useDraftTaskStore((state) => state.entries[owner]);
+    const request = entry?.request;
+    const prefill = entry?.prefill;
 
     // Leaving the composer drops what it issued or shows, a row that only hides does not.
     useEffect(() => () => useDraftTaskStore.getState().detach(owner), [owner]);
@@ -92,41 +91,42 @@ const DraftTaskHost: FC<{ owner: string }> = ({ owner }) => {
         }
 
         // Taken: a re-run of this effect (a new translator) must not read it twice. `reading` stays up until the form opens.
-        useDraftTaskStore.setState({ request: undefined });
+        useDraftTaskStore.getState().take(owner);
 
         const run = async () => {
             let project: Partial<TaskFormValues> = {};
+            let note: string | undefined;
 
             if (request.projectId !== undefined) {
                 const repos = await readProject(queryClient, crpc, request.projectId, request.userId);
 
                 // Reset, left or replaced while the project was read: nothing is said, and nothing opens.
-                if (useDraftTaskStore.getState().token !== request.token) {
+                if (!useDraftTaskStore.getState().isCurrent(owner, request.token)) {
                     return;
                 }
 
                 switch (repos) {
                     case "not-writable": {
                         // A teammate's project in the organization: readable, but a task cannot be filed in it.
-                        toast.error(t`Tasks cannot be filed in that project, so the task opens without it.`);
+                        note = t`Tasks cannot be filed in that project, so the task opens without it.`;
 
                         break;
                     }
                     case "repositories-failed": {
                         // The project is readable and writable: it stays, and only the repository and branch defaults are left out.
                         project = { projectId: request.projectId as Id<"projects"> };
-                        toast.error(t`That project's repositories could not be read, so the task opens without a repository.`);
+                        note = t`That project's repositories could not be read, so the task opens without a repository.`;
 
                         break;
                     }
                     case "unreadable": {
                         // The project cannot be read (deleted, access revoked): the task opens without it, and says so.
-                        toast.error(t`That project could not be read, so the task opens without it.`);
+                        note = t`That project could not be read, so the task opens without it.`;
 
                         break;
                     }
                     default: {
-                        const chosen = repos.find((entry) => entry.isDefault) ?? repos[0];
+                        const chosen = repos.find((repo) => repo.isDefault) ?? repos[0];
 
                         project = {
                             projectId: request.projectId as Id<"projects">,
@@ -136,7 +136,7 @@ const DraftTaskHost: FC<{ owner: string }> = ({ owner }) => {
                 }
             }
 
-            useDraftTaskStore.getState().open(request.token, owner, { instructions: request.draft, title: titleOf(request.draft), ...project });
+            useDraftTaskStore.getState().open(request.token, owner, { instructions: request.draft, title: titleOf(request.draft), ...project }, note);
         };
 
         void run();
@@ -148,7 +148,12 @@ const DraftTaskHost: FC<{ owner: string }> = ({ owner }) => {
 
     return (
         <Suspense fallback={null}>
-            <DraftTaskDialog finalFocus={draftTaskReturnFocus} onClose={() => useDraftTaskStore.getState().close(prefillToken ?? 0)} prefill={prefill} />
+            <DraftTaskDialog
+                finalFocus={draftTaskReturnFocus}
+                notice={entry?.note}
+                onClose={() => useDraftTaskStore.getState().close(owner, entry?.prefillToken ?? 0)}
+                prefill={prefill}
+            />
         </Suspense>
     );
 };
