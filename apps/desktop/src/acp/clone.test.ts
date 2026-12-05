@@ -122,6 +122,10 @@ describe(cloneRepo, () => {
             const destination = args.at(-1) as string;
 
             await rm(destination, { force: true, recursive: true });
+            // The filesystem's clock is coarser than a tick: without this the new folder can share the old one's creation time and inode.
+            await new Promise((resolve) => {
+                setTimeout(resolve, 50);
+            });
             await mkdir(destination);
             await writeFile(path.join(destination, "theirs"), "x");
 

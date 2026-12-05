@@ -140,7 +140,7 @@ export const cloneRepo = async (
             : new Error("the clone's folder could not be created in the shared folder");
     }
 
-    const made = await lstat(destination);
+    const made = await lstat(destination, { bigint: true });
 
     try {
         // Setup took time of its own: git gets what the call has left now.
@@ -154,9 +154,10 @@ export const cloneRepo = async (
     } catch (error) {
         try {
             // Only the folder made above, and only while the name still points at it: another folder put there since is not ours to remove.
-            const current = await lstat(destination);
+            // An inode number can be handed out again at once, so the creation time is part of the identity where the filesystem keeps one.
+            const current = await lstat(destination, { bigint: true });
 
-            if (current.ino === made.ino && current.dev === made.dev) {
+            if (current.ino === made.ino && current.dev === made.dev && current.birthtimeNs === made.birthtimeNs) {
                 await rm(destination, { force: true, recursive: true });
             }
         } catch {
