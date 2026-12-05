@@ -8,6 +8,13 @@ import { lunora, lunoraAnswered, lunoraError, lunoraHandlers, lunoraPending } fr
 
 import SharedThreadList from "./shared-thread-list";
 
+/**
+ * The list is read twice (the organization resolves after the session), so a lookup needs longer than the 1 s default on a loaded
+ * runner. Page stories pick their own wait (5 to 20 s); this one is 10 s because a story here chains two lookups, and both must fit the
+ * 30 s test limit.
+ */
+const PAGE_WAIT = { timeout: 10_000 } as const;
+
 const meta = {
     component: SharedThreadList,
     decorators: [
@@ -31,7 +38,7 @@ export const Default: Story = {
     play: async ({ canvas }) => {
         // The organization resolves after the session: the list first holds the invite rows alone, then is read again with the
         // organization's. Wait for all of them, looking the list up each time, as the first one is replaced.
-        await waitFor(async () => await expect(canvas.getAllByRole("listitem")).toHaveLength(INVITED.length + ORGANIZATION_SHARED.length));
+        await waitFor(async () => await expect(canvas.getAllByRole("listitem")).toHaveLength(INVITED.length + ORGANIZATION_SHARED.length), PAGE_WAIT);
 
         const list = canvas.getByRole("list", { name: "Shared chats" });
 
@@ -47,7 +54,7 @@ export const Narrow: Story = {
     globals: { viewport: { isRotated: false, value: "narrow" } },
     parameters: { viewport: { options: { narrow: { name: "Narrow (320 px)", styles: { height: "640px", width: "320px" }, type: "mobile" } } } },
     play: async ({ canvas }) => {
-        await expect(await canvas.findByText(/Orbital insertion walkthrough/u)).toBeVisible();
+        await expect(await canvas.findByText(/Orbital insertion walkthrough/u, undefined, PAGE_WAIT)).toBeVisible();
         await expect(canvas.getAllByText("Can view")[0]).toBeVisible();
     },
 };
@@ -55,7 +62,7 @@ export const Narrow: Story = {
 export const Empty: Story = {
     parameters: { msw: { handlers: { lunora: lunoraHandlers(...userFixtures(), ...sharedFixtures({ invited: [], organization: [] })) } } },
     play: async ({ canvas }) => {
-        await expect(await canvas.findByText("Nothing has been shared with you yet.")).toBeVisible();
+        await expect(await canvas.findByText("Nothing has been shared with you yet.", undefined, PAGE_WAIT)).toBeVisible();
     },
 };
 
@@ -72,7 +79,7 @@ export const Loading: Story = {
         },
     },
     play: async ({ canvas }) => {
-        await expect(await canvas.findByRole("status")).toBeVisible();
+        await expect(await canvas.findByRole("status", undefined, PAGE_WAIT)).toBeVisible();
     },
 };
 
@@ -89,7 +96,7 @@ export const LoadFailed: Story = {
         },
     },
     play: async ({ canvas }) => {
-        await expect(await canvas.findByRole("alert")).toBeVisible();
+        await expect(await canvas.findByRole("alert", undefined, PAGE_WAIT)).toBeVisible();
         await expect(canvas.getByRole("button", { name: "Try again" })).toBeVisible();
     },
 };
@@ -98,10 +105,10 @@ export const LoadFailed: Story = {
 export const NoLongerShared: Story = {
     parameters: { msw: { handlers: { lunora: lunoraHandlers(...userFixtures(), ...sharedFixtures({ refused: true })) } } },
     play: async ({ canvas }) => {
-        await userEvent.click(await canvas.findByRole("link", { name: /Quarterly planning notes/u }));
+        await userEvent.click(await canvas.findByRole("link", { name: /Quarterly planning notes/u }, PAGE_WAIT));
         await lunoraAnswered(api.chat.sharing.getMyThreadAccess);
 
-        await expect(await canvas.findByText("No longer shared")).toBeVisible();
+        await expect(await canvas.findByText("No longer shared", undefined, PAGE_WAIT)).toBeVisible();
         await expect(canvas.queryByRole("link", { name: /Quarterly planning notes/u })).toBeNull();
     },
 };
