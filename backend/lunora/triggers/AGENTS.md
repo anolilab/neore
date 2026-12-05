@@ -42,7 +42,10 @@ Reasoning for every rule below: [docs/agents/triggers-check-first.md](../../../d
 - **The cursor moves only when a run that was given the change completes** (`settlePrecheck`), never at check time. `executeTrigger` lets go of the
   hold in ONE `finally` (`settlePrecheckHold`): add no per-exit releases. A thread cursor never moves backward (`isBehind`).
 - **The claim stops overlapping runs** (`claimPrecheck`: `inFlight` and `rev`). A claim that throws is retried once, then the slot is SKIPPED
-  (`CLAIM_FAILED_REASON`), never run without it.
+  (`CLAIM_FAILED_REASON`), never run without it. It is idempotent per run: the hold with this run's own `startedAt` at its `rev` is its own, whatever
+  its age (checked before the horizon), so a first try that committed and lost its answer is not "another run".
+- **A settlement that throws is tried again** (`settleWithRetry`, short bounded waits, the wait injected in tests). A COMPLETED run that still cannot
+  save leaves the hold as it is and writes `SETTLE_LOST_REASON` to `lastError` (`recordPrecheckSettleFailure`): a later slot may report the change twice.
 - **An edit moves `rev`** (`invalidatedState`) and drops every verdict, keeping `inFlight`; a run settles against the `rev` it claimed or only lets go
   (`settleSkip` answers `false` and the slot is SKIPPED, `EDITED_WHILE_CHECKING_REASON`: the run reads the routine it loaded at its start, which is the
   edited one). Clearing the check keeps and moves `rev`.
@@ -56,6 +59,9 @@ Reasoning for every rule below: [docs/agents/triggers-check-first.md](../../../d
   `recordPrecheckReadability` is the backstop (3 unreadable slots in a row: `lastError` + ONE notice, count in `triggers.precheckUnreadable`; never
   pauses). A report carries when its slot looked (`at`); one at or before the source's latest look (`triggers.precheckSeen`) is ignored, so checks
   that overlap and report out of order cannot undo each other. `updateTriggerStats` keeps that reason; only it is cleared by a readable look or an edit.
+- **What the agent is shown is cut (a page at 2,000 characters, a reply at 500) but its cursor covers all of it**, so the look says so in the run's input
+  and the run log (`pageLengthNote`, `replyLengthNote`: "first N of M characters", and a selector narrows the check); the form says it too. Never read
+  more than the fetch bounds, and never drop the note.
 - A scheduled run's input is the template as it is now; a first look at a thread takes `settledBaseline`; a skip's `advance` rides with the verdict.
 - Page reading and source normalisation are the event sources' own (`readPage`, `normalizePageTarget`, `normalizeThreadId`). What was seen reaches the
   run only as `<event-data>`.

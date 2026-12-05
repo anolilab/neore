@@ -15,6 +15,7 @@ import {
     claimedState,
     EDITED_WHILE_CHECKING_REASON,
     NOTHING_NEW_REASON,
+    SETTLE_RETRY_DELAYS_MS,
     settledState,
     settlementAccepted,
     sourceKey,
@@ -45,6 +46,7 @@ const state = vi.hoisted(() => {
         releaseFails: false,
         runs: [] as Record<string, unknown>[],
         scheduled: [] as { args: unknown; delay: number; name: string }[],
+        settleFailures: 0,
         snapshot: null as unknown as QuietSnapshot,
         snapshotError: false,
         threadAnswer: { accessible: true, baseline: { order: 5, stepOrder: 0 }, reply: { id: "m5", text: "Please approve the plan" } } as unknown,
@@ -169,6 +171,13 @@ const ctx = () =>
             }
 
             if (name === "settlePrecheck") {
+                // The first `settleFailures` tries throw, as a mutation whose answer did not arrive.
+                if (state.settleFailures > 0) {
+                    state.settleFailures -= 1;
+
+                    throw new Error("settle unavailable");
+                }
+
                 const settle = args as { commit?: never[]; expectedRev?: number; judged?: never[]; keys: string[]; startedAt: number };
                 const accepted = settlementAccepted(state.trigger?.precheckState as never, settle);
                 const next = settledState(state.trigger?.precheckState as never, { ...settle, now: Date.now() });
@@ -294,6 +303,7 @@ beforeEach(() => {
     state.onRun = undefined;
     state.queries = [];
     state.releaseFails = false;
+    state.settleFailures = 0;
     state.runs = [];
     state.scheduled = [];
     state.trigger = {
@@ -774,6 +784,10 @@ describe("a routine that checks first", () => {
         const gate = Promise.withResolvers<void>();
         const entered = Promise.withResolvers<void>();
 
+        // A run is known by the moment it started (`claimedState`): two slots do not start in the same millisecond, so the clock says so.
+        vi.useFakeTimers({ toFake: ["Date"] });
+        vi.setSystemTime(1_000_000);
+
         state.onRun = async () => {
             entered.resolve();
             await gate.promise;
@@ -786,6 +800,7 @@ describe("a routine that checks first", () => {
         // The cursor has not moved (the first run has not settled), so this run sees the same change.
         expect(cursors().cursors).toEqual([]);
 
+        vi.setSystemTime(1_060_000);
         await run();
 
         expect(state.runs).toHaveLength(1);
@@ -826,6 +841,64 @@ describe("a routine that checks first", () => {
         await run();
 
         expect(state.runs).toHaveLength(1);
+    });
+
+    describe("when the settlement of the cursors fails", () => {
+        const settleTries = () => state.mutations.filter((entry) => entry.name === "settlePrecheck").length;
+        // The pause between tries passes at once, and is recorded.
+        const runWithoutWaiting = async (): Promise<number[]> => {
+            const pauses: number[] = [];
+
+            vi.spyOn(globalThis, "setTimeout").mockImplementation(((callback: () => void, ms?: number) => {
+                pauses.push(ms ?? 0);
+                callback();
+
+                return 0;
+            }) as never);
+
+            await run();
+
+            return pauses;
+        };
+
+        it("tries again, and the cursor moves once a try goes through, with nothing recorded against the routine", async () => {
+            vi.spyOn(console, "warn").mockImplementation(() => undefined);
+            state.settleFailures = 1;
+
+            expect(await runWithoutWaiting()).toEqual([SETTLE_RETRY_DELAYS_MS[0]]);
+            expect(settleTries()).toBe(2);
+            expect(cursors().cursors).toHaveLength(1);
+            expect(cursors().inFlight).toBeUndefined();
+            expect(names()).not.toContain("recordPrecheckSettleFailure");
+        });
+
+        it("records on the routine, distinctly, that a completed run could not save its cursor, and keeps the hold", async () => {
+            vi.spyOn(console, "warn").mockImplementation(() => undefined);
+            vi.spyOn(console, "error").mockImplementation(() => undefined);
+            state.settleFailures = 99;
+
+            await runWithoutWaiting();
+
+            expect(settleTries()).toBe(3);
+            expect(names()).toContain("recordPrecheckSettleFailure");
+            // Not settled: the hold is as it was, and the cursor has not moved, so the owner is told rather than shown a success.
+            expect(cursors().cursors).toEqual([]);
+            expect(cursors().inFlight).toBeDefined();
+        });
+
+        it("does not blame the routine when a run that did not complete cannot let go of its hold", async () => {
+            vi.spyOn(console, "warn").mockImplementation(() => undefined);
+            vi.spyOn(console, "error").mockImplementation(() => undefined);
+            state.settleFailures = 99;
+            state.onRun = () => {
+                throw new Error("model down");
+            };
+
+            await runWithoutWaiting();
+
+            expect(settleTries()).toBe(3);
+            expect(names()).not.toContain("recordPrecheckSettleFailure");
+        });
     });
 
     describe("with a thread to check", () => {

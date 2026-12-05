@@ -210,6 +210,28 @@ export const buildEventPayload = (summary: string, excerpt?: string): string => 
 
 export const MANUAL_EVENT_PAYLOAD = "This is a manual test run. The watched condition has not fired.";
 
+/**
+ * How much of `text` `buildEventPayload` shows, in characters of `text` (escaping a `<` takes four of the room), or `undefined` when all of it
+ * fits. `total` is the length of the text it was given.
+ */
+export const eventExcerptCut = (text: string): { shown: number; total: number } | undefined => {
+    const trimmed = text.trim();
+    let room = MAX_INPUT_EXCERPT;
+    let shown = 0;
+
+    while (shown < trimmed.length) {
+        room -= trimmed[shown] === "<" ? 4 : 1;
+
+        if (room < 0) {
+            return { shown, total: trimmed.length };
+        }
+
+        shown += 1;
+    }
+
+    return undefined;
+};
+
 /** Whether `text`, escaped, is all that `buildEventPayload` keeps of it: nothing is cut. */
 export const fitsEventExcerpt = (text: string): boolean => text.replaceAll("<", "&lt;").trim().length <= MAX_INPUT_EXCERPT;
 

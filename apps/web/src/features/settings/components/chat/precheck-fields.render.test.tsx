@@ -130,6 +130,13 @@ describe("PrecheckFields", () => {
         expect(input.getAttribute("aria-describedby")).toBe(helper.getAttribute("id"));
     });
 
+    it("tells the owner that a long page is shown only in part, and to narrow it with a selector", () => {
+        render(<PrecheckFields onChange={vi.fn()} precheck={on()} />);
+
+        expect(screen.getByText(SELECTOR_HINT).textContent).toContain("first 2,000 characters");
+        expect(screen.getByText(SELECTOR_HINT).textContent).toContain("narrow it with a selector");
+    });
+
     it("adds sources up to the limit and removes one but never the last", () => {
         const onChange = vi.fn();
         const { rerender } = render(<PrecheckFields onChange={onChange} precheck={on()} />);

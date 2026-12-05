@@ -70,6 +70,13 @@ export const scanThreadRows = (
     return {
         ...(baseline && { baseline }),
         ...(differs && { settledBaseline }),
-        ...(reply && { reply: { id: reply._id, text: (reply.text ?? "").slice(0, REPLY_EXCERPT_CHARS) } }),
+        ...(reply && {
+            reply: {
+                id: reply._id,
+                // Only a reply that was cut says how long it was: the event watchers, which show the same excerpt, are unchanged for a short one.
+                ...((reply.text ?? "").length > REPLY_EXCERPT_CHARS && { length: (reply.text ?? "").length }),
+                text: (reply.text ?? "").slice(0, REPLY_EXCERPT_CHARS),
+            },
+        }),
     };
 };

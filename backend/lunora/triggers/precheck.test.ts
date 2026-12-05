@@ -30,6 +30,8 @@ import {
     precheckRun,
     samePrecheck,
     settledState,
+    settleWithRetry,
+    SETTLE_RETRY_DELAYS_MS,
     sourceKey,
     UNREADABLE_NOTE,
 } from "./precheck";
@@ -78,7 +80,7 @@ const harness = (
         pages?: Record<string, string | Error>;
         replies?: {
             baseline?: { order: number; stepOrder: number };
-            reply?: { id: string; text: string };
+            reply?: { id: string; length?: number; text: string };
             settledBaseline?: { order: number; stepOrder: number };
         };
         settleAccepted?: boolean;
@@ -1299,6 +1301,171 @@ describe("a thread's text at the point of use", () => {
 
         expect(reviewed).toEqual({ droppedKeys: [], input: expect.stringContaining("page text") });
         expect(reviewed.input).not.toContain(UNREADABLE_NOTE);
+    });
+});
+
+describe("a claim whose answer was lost", () => {
+    it("is taken again by the run that made it: the same start and revision give the state back as it is", () => {
+        const first = claimedState({ cursors: [], rev: 2 }, 2, NOW, NOW);
+
+        expect(claimedState(first, 2, NOW, NOW + 1)).toEqual(first);
+        // Before the horizon check: the run's own hold is its own however long ago it was made.
+        expect(claimedState(first, 2, NOW, NOW + PRECHECK_IN_FLIGHT_HORIZON_MS * 2)).toEqual(first);
+    });
+
+    it("is still refused to a different run, and to the same start under another revision", () => {
+        const first = claimedState({ cursors: [] }, undefined, NOW, NOW);
+
+        expect(claimedState(first, undefined, NOW + 1, NOW + 1)).toBeUndefined();
+        expect(claimedState(first, 1, NOW, NOW)).toBeUndefined();
+    });
+
+    it("lets the run go ahead when the first try committed and only its answer was lost", async () => {
+        vi.spyOn(console, "warn").mockImplementation(() => undefined);
+
+        const state: { current: PrecheckState } = { current: { cursors: [await pageCursor("Invoice 1")] } };
+        const run = harness({ pages: { [URL_A]: "Invoice 2" } });
+        let tries = 0;
+
+        run.ports.claim = async ({ expectedRev, startedAt }) => {
+            tries += 1;
+
+            const next = claimedState(state.current, expectedRev, startedAt, startedAt);
+
+            state.current = next ?? state.current;
+
+            if (tries === 1) {
+                throw new Error("the answer was lost");
+            }
+
+            return next !== undefined;
+        };
+
+        const decision = await precheckRun(run.ports, { precheck: { sources: [PAGE] }, precheckState: state.current }, "Pay invoices", NOW);
+
+        expect(tries).toBe(2);
+        expect(decision).toMatchObject({ claim: { startedAt: NOW }, run: true });
+    });
+});
+
+describe("a settlement that is tried again", () => {
+    it("is done after one failure that heals, having waited the first delay", async () => {
+        vi.spyOn(console, "warn").mockImplementation(() => undefined);
+
+        const waits: number[] = [];
+        let tries = 0;
+        const settled = await settleWithRetry(
+            async () => {
+                tries += 1;
+
+                if (tries === 1) {
+                    throw new Error("unavailable");
+                }
+            },
+            async (ms) => {
+                waits.push(ms);
+            },
+        );
+
+        expect(settled).toBe(true);
+        expect(tries).toBe(2);
+        expect(waits).toEqual([SETTLE_RETRY_DELAYS_MS[0]]);
+    });
+
+    it("is not done after the last try fails, and says so rather than throwing", async () => {
+        vi.spyOn(console, "warn").mockImplementation(() => undefined);
+        vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+        const waits: number[] = [];
+        let tries = 0;
+        const settled = await settleWithRetry(
+            async () => {
+                tries += 1;
+
+                throw new Error("unavailable");
+            },
+            async (ms) => {
+                waits.push(ms);
+            },
+        );
+
+        expect(settled).toBe(false);
+        expect(tries).toBe(SETTLE_RETRY_DELAYS_MS.length + 1);
+        expect(waits).toEqual([...SETTLE_RETRY_DELAYS_MS]);
+    });
+
+    it("does not wait when the first try goes through", async () => {
+        const waits: number[] = [];
+
+        expect(
+            await settleWithRetry(
+                async () => true,
+                async (ms) => {
+                    waits.push(ms);
+                },
+            ),
+        ).toBe(true);
+        expect(waits).toEqual([]);
+    });
+});
+
+const CUT_NOTE = /Only the first 2000 of 5000 characters/u;
+
+describe("a page or a reply longer than what the agent is shown", () => {
+    it("tells the agent how much of the page it has, that the page is longer, and to narrow it with a selector", async () => {
+        const run = harness({ pages: { [URL_A]: "x".repeat(5000) } });
+        const decision = await precheckRun(run.ports, routine({ sources: [PAGE] }, [await pageCursor("Invoice 1")]), "Pay invoices", NOW);
+        const input = decision.run ? (decision.input ?? "") : "";
+
+        expect(input).toMatch(CUT_NOTE);
+        expect(input).toContain("a change further down is not shown");
+        expect(input).toMatch(SELECTOR_HINT);
+        // The note is the run's own text, outside the page's data.
+        expect(input.indexOf("Only the first")).toBeLessThan(input.indexOf("<event-data>"));
+    });
+
+    it("says it for a first look too", async () => {
+        const run = harness({ pages: { [URL_A]: "x".repeat(5000) } });
+        const decision = await precheckRun(run.ports, routine({ sources: [PAGE] }), "Pay invoices", NOW);
+
+        expect(decision.run && decision.input).toMatch(CUT_NOTE);
+    });
+
+    it("counts what was shown, not what escaping made of it", async () => {
+        const run = harness({ pages: { [URL_A]: "&lt;".repeat(1000) } });
+        const decision = await precheckRun(run.ports, routine({ sources: [PAGE] }, [await pageCursor("Invoice 1")]), "Pay invoices", NOW);
+
+        expect(decision.run && decision.input).toContain("Only the first 500 of 1000 characters");
+    });
+
+    it("says the page is longer still when the fetch cut it", async () => {
+        const run = harness({ pages: { [URL_A]: "x".repeat(5000) }, truncated: [URL_A] });
+        const decision = await precheckRun(run.ports, routine({ sources: [PAGE] }, [await pageCursor("Invoice 1")]), "Pay invoices", NOW);
+
+        expect(decision.run && decision.input).toContain("Only the first 2000 of at least 5000 characters");
+    });
+
+    it("says nothing about a page that fits", async () => {
+        const run = harness({ pages: { [URL_A]: "x".repeat(2000) } });
+        const decision = await precheckRun(run.ports, routine({ sources: [PAGE] }, [await pageCursor("Invoice 1")]), "Pay invoices", NOW);
+
+        expect(decision.run && decision.input).not.toContain("Only the first");
+    });
+
+    it("tells the agent when a thread's reply was cut, and not when it was whole", async () => {
+        const cursor: PrecheckCursor = { at: 1, key: sourceKey(THREAD), lastOrder: 4, lastStepOrder: 0 };
+        const cut = harness({ replies: { baseline: { order: 5, stepOrder: 0 }, reply: { id: "m-5", length: 1200, text: "r".repeat(500) } } });
+        const whole = harness({ replies: { baseline: { order: 5, stepOrder: 0 }, reply: { id: "m-5", length: 500, text: "r".repeat(500) } } });
+        const plain = harness({ replies: { baseline: { order: 5, stepOrder: 0 }, reply: { id: "m-5", text: "Please approve" } } });
+        const input = async (run: Harness) => {
+            const decision = await precheckRun(run.ports, routine({ sources: [THREAD] }, [cursor]), "Triage replies", NOW);
+
+            return decision.run ? (decision.input ?? "") : "";
+        };
+
+        expect(await input(cut)).toContain("Only the first 500 of 1200 characters of this reply are shown");
+        expect(await input(whole)).not.toContain("Only the first");
+        expect(await input(plain)).not.toContain("Only the first");
     });
 });
 

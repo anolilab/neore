@@ -152,7 +152,7 @@ const SourceRow: FC<SourceRowProps> = ({ index, onChange, onRemove, source }) =>
                             value={source.selector}
                         />
                         <p className="text-muted-foreground text-xs" id={ids.selectorHint}>
-                            {t`A tag, #id, .class, tag.class or tag#id. Leave it empty for the whole page. Only the first 1 MiB of a page is read.`}
+                            {t`A tag, #id, .class, tag.class or tag#id. Leave it empty for the whole page. Only the first 1 MiB of a page is read, and the routine is shown only the first 2,000 characters of what is read: for a long page, narrow it with a selector.`}
                         </p>
                     </div>
                 </>

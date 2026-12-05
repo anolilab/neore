@@ -2379,8 +2379,12 @@ msgid "A suggestion only. Add the label on {hostLabel} yourself if you agree."
 msgstr "Apenas uma sugestão. Adicione o rótulo em {hostLabel} você mesmo, se concordar."
 
 #: src/features/settings/components/chat/precheck-fields.tsx:155
-msgid "A tag, #id, .class, tag.class or tag#id. Leave it empty for the whole page. Only the first 1 MiB of a page is read."
+msgid "A tag, #id, .class, tag.class or tag#id. Leave it empty for the whole page. Only the first 1 MiB of a page is read, and the routine is shown only the first 2,000 characters of what is read: for a long page, narrow it with a selector."
 msgstr ""
+
+#: src/features/settings/components/chat/precheck-fields.tsx:155
+#~ msgid "A tag, #id, .class, tag.class or tag#id. Leave it empty for the whole page. Only the first 1 MiB of a page is read."
+#~ msgstr ""
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx:223
 msgid "A tag, #id, .class, tag.class or tag#id. Leave it empty to watch the whole page."

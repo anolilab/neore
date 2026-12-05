@@ -295,7 +295,7 @@ export const latestThreadReply = internalQuery
         v.object({
             accessible: v.boolean(),
             baseline: v.optional(v.object({ order: v.number(), stepOrder: v.number() })),
-            reply: v.optional(v.object({ id: v.string(), text: v.string() })),
+            reply: v.optional(v.object({ id: v.string(), length: v.optional(v.number()), text: v.string() })),
             settledBaseline: v.optional(v.object({ order: v.number(), stepOrder: v.number() })),
         }),
     )

@@ -32,7 +32,7 @@ import { internalMutation } from "../_generated/server";
 import { sha256Hex } from "../lib/crypto";
 import { patchRow } from "../lib/patch";
 import { redactSecrets } from "../lib/secret-redaction";
-import { buildEventPayload, fitsEventExcerpt, normalizePageTarget, normalizeThreadId } from "./event-sources";
+import { buildEventPayload, eventExcerptCut, fitsEventExcerpt, normalizePageTarget, normalizeThreadId } from "./event-sources";
 import { isOwnerFixableCheckFailure } from "./event-sources/check-failure";
 import { PAGE_EXCERPT_CHARS, readPage } from "./event-sources/page";
 import { eventCheckContextFor } from "./events";
@@ -66,6 +66,14 @@ export const PRECHECK_UNREADABLE_SLOTS = TRIGGER_PAUSE_AFTER_FAILURES;
 export const UNREADABLE_THREAD_REASON =
     "A thread this routine checks first can no longer be read (it may have been locked, unshared or deleted). The routine still runs without it. Pick another thread or remove it in the routine's settings.";
 export const UNREADABLE_NOTE = "One of the watched sources could not be read this time, so what changed in it is not shown here.";
+/**
+ * What the routine's `lastError` says when a completed run could not save where its check had got to, after trying again: the hold is left as it
+ * is (it lapses on its own), so a later slot may report the same change once more. Cleared by the next run that completes.
+ */
+export const SETTLE_LOST_REASON =
+    "The last run finished, but where its check had got to could not be saved. The routine may report the same change again at a later run.";
+/** The waits between tries of a settlement that fails (so three tries in all), short because the run's own work is already done. */
+export const SETTLE_RETRY_DELAYS_MS = [250, 1000] as const;
 
 // ============================================================================
 // The saved option
@@ -139,6 +147,29 @@ type Look =
 
 type ChangedLook = Extract<Look, { state: "changed" }>;
 
+/**
+ * What the run is told when the page is longer than what it is shown. The cursor of a delivered page covers the whole page, so a change
+ * beyond the excerpt would never be shown at a later look: the agent is told plainly how much it has, and that a selector narrows the check
+ * to the part that matters, and the same text is in the run log with the prompt. Nothing more is read than the fetch already bounds.
+ */
+const pageLengthNote = (text: string, truncated: boolean): string => {
+    const cut = eventExcerptCut(text);
+
+    if (cut) {
+        const total = `${truncated ? "at least " : ""}${String(cut.total)}`;
+
+        return ` Only the first ${String(cut.shown)} of ${total} characters of this page are shown below, and the page is longer: a change further down is not shown. A selector narrows the check to the part that matters.`;
+    }
+
+    return truncated ? " The page is longer than the first part that is read, so a change beyond that is not shown." : "";
+};
+
+/** The same for a thread's reply, which is cut shorter still (`REPLY_EXCERPT_CHARS`). */
+const replyLengthNote = (reply: { length?: number; text: string }): string =>
+    reply.length !== undefined && reply.length > reply.text.length
+        ? ` Only the first ${String(reply.text.length)} of ${String(reply.length)} characters of this reply are shown below; the rest was not read.`
+        : "";
+
 const lookAtPage = async (
     ctx: EventCheckContext,
     source: Extract<PrecheckSource, { kind: "page" }>,
@@ -164,10 +195,11 @@ const lookAtPage = async (
         ...(signature !== undefined && { signature }),
         state: "changed",
         // With no baseline there is nothing it changed from: the run happens all the same, and the agent is told what this is.
-        summary:
+        summary: `${
             cursor?.hash === undefined
                 ? `First look at the page ${source.url}. This is its current content.`
-                : `The page has changed since the last look: ${source.url}. This is its current content.`,
+                : `The page has changed since the last look: ${source.url}. This is its current content.`
+        }${pageLengthNote(text, truncated)}`,
     };
 };
 
@@ -204,7 +236,14 @@ const lookAtThread = async (ctx: EventCheckContext, source: Extract<PrecheckSour
     }
 
     // Only the newest reply is shown, however many landed, so a thread has no `signature`: the gate never judges it.
-    return { excerpt: scan.reply.text, key, next, state: "changed", summary: `A reply landed in thread ${source.threadId}.`, threadId: source.threadId };
+    return {
+        excerpt: scan.reply.text,
+        key,
+        next,
+        state: "changed",
+        summary: `A reply landed in thread ${source.threadId}.${replyLengthNote(scan.reply)}`,
+        threadId: source.threadId,
+    };
 };
 
 /** Looks at every source against its cursor. A source that throws is not readable; the others are still looked at. */
@@ -547,10 +586,18 @@ export const reviewPrecheckInput = async (
 // The cursors' state (pure, so a test reads the rules)
 // ============================================================================
 
-/** The state after a run takes the cursors, or `undefined` when it may not. */
+/**
+ * The state after a run takes the cursors, or `undefined` when it may not. Taking them is idempotent per run: the hold with this run's own
+ * start, at the revision it claimed, is its own whatever its age (a first try that committed and lost its answer is tried again), and the
+ * state comes back as it is.
+ */
 export const claimedState = (state: PrecheckState | undefined, expectedRev: number | undefined, startedAt: number, now: number): PrecheckState | undefined => {
     if ((state?.rev ?? 0) !== (expectedRev ?? 0)) {
         return undefined;
+    }
+
+    if (state?.inFlight?.startedAt === startedAt) {
+        return state;
     }
 
     if (state?.inFlight && now - state.inFlight.startedAt < PRECHECK_IN_FLIGHT_HORIZON_MS) {
@@ -792,6 +839,48 @@ export const settlePrecheck = internalMutation
         }
 
         return settlementAccepted(trigger.precheckState, { ...(expectedRev !== undefined && { expectedRev }), startedAt });
+    });
+
+/**
+ * Runs `settle` (idempotent: a try after one that committed changes nothing), trying again after each of `SETTLE_RETRY_DELAYS_MS` while it
+ * throws. `wait` is the pause between tries, a parameter so a test pauses for nothing. Answers whether a try went through; it never throws.
+ */
+export const settleWithRetry = async (settle: () => Promise<unknown>, wait: (ms: number) => Promise<void>): Promise<boolean> => {
+    for (let attempt = 0; attempt <= SETTLE_RETRY_DELAYS_MS.length; attempt += 1) {
+        try {
+            await settle();
+
+            return true;
+        } catch (error) {
+            const delay = SETTLE_RETRY_DELAYS_MS[attempt];
+
+            if (delay === undefined) {
+                console.error("[Triggers] Could not settle a routine's check cursors, out of tries:", error);
+            } else {
+                console.warn(`[Triggers] Could not settle a routine's check cursors, trying again (${error instanceof Error ? error.name : "unknown"}).`);
+                await wait(delay);
+            }
+        }
+    }
+
+    return false;
+};
+
+/**
+ * Writes `SETTLE_LOST_REASON` on the routine after a completed run could not settle its cursors. It touches nothing else, the hold included:
+ * the cursors are where they were, which is what the reason says. A reason already shown (a failed run's) is not replaced.
+ */
+export const recordPrecheckSettleFailure = internalMutation
+    .input({ triggerId: v.id("triggers") })
+    .output(v.null())
+    .mutation(async ({ args: { triggerId }, ctx }) => {
+        const trigger = await ctx.db.get("triggers", triggerId);
+
+        if (trigger?.precheck && trigger.lastError === undefined) {
+            await patchRow(ctx.db, "triggers", trigger, { lastError: SETTLE_LOST_REASON });
+        }
+
+        return null;
     });
 
 /** Moves thread cursors past rows that held no reply, for a check that skipped. Nothing moves while another run holds the cursors. */

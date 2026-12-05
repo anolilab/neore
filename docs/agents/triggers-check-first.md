@@ -83,3 +83,15 @@ The reasoning behind the rules in `backend/lunora/triggers/AGENTS.md`. Code: `ba
   reach `recordPrecheckReadability` out of order: a report at or before the latest look is ignored (so a retry counts once), an older failure cannot
   recreate a streak a newer success ended, and an older success cannot erase a newer failure. A readable look is reported on every slot, with a streak or
   without, so a late failure has something to be older than. A column of its own, beside the counts: a field added inside their objects would be a changed shape.
+- **The excerpt is smaller than what the cursor covers, so the run is told.** A page is shown to the agent as its first 2,000 characters (`buildEventPayload`)
+  and a thread's reply as its first 500, while a completed run commits a cursor for the whole page or reply: a change beyond the excerpt would be seen at no
+  later look. Raising the excerpt only moves the line (the run's input is bounded, and so is the model gate's), so the look says plainly "first N of M
+  characters" (`pageLengthNote`, `replyLengthNote`, the page's `at least` when the fetch cut it too) as part of the summary, outside the data. It is in the
+  run's prompt, so it is also in the run log, and the form's selector hint says the same: a selector narrows the check to the part that matters. `N` counts
+  what is shown, not what escaping made of it (`eventExcerptCut`). A page that is cut is still never judged by the model gate.
+- **A settlement is tried again, and a lost one is visible.** `settlePrecheck` is idempotent (a try after one that committed changes nothing), so
+  `settleWithRetry` tries it three times with short waits. A completed run that still cannot save leaves the hold as it is (it lapses by itself) and writes
+  `SETTLE_LOST_REASON` to `lastError`: the cursor is behind, and a later slot may report the same change again, which the owner is told rather than shown a
+  clean run. A run that did not complete has nothing to commit, so a hold it cannot let go of only delays the next slot and is logged.
+- **A claim is idempotent per run.** A first `claimPrecheck` that committed but lost its answer is retried with the same `startedAt` and `rev`, and
+  `claimedState` gives the state back as it is, before the horizon check, so the run goes ahead instead of being skipped as "another run" behind its own hold.

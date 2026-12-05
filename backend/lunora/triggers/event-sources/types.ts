@@ -35,7 +35,12 @@ export interface ThreadScan {
     /** The newest row that can no longer change: the next scan starts after it. Absent for an empty thread. */
     baseline?: { order: number; stepOrder: number };
     /** The newest reply past the baseline the caller passed; absent when nothing new landed (and on a first look). */
-    reply?: { id: string; text: string };
+    reply?: {
+        id: string;
+        /** The whole reply's length in characters, when `text` is cut from it. A reader that shows `text` says how much it left out. */
+        length?: number;
+        text: string;
+    };
     /**
      * A first look only, and only when its baseline passes a reply still being written: the newest settled row before that reply. A
      * reader that must still report the reply once it has settled starts after this row instead of `baseline`.

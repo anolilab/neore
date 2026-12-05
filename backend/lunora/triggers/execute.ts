@@ -25,7 +25,7 @@ import { chainSourceKey } from "../sub-agents/logic";
 import type { PrecheckCursor } from "./validators";
 import { eventCheckContextFor } from "./events";
 import type { PrecheckDecision, PrecheckPart } from "./precheck";
-import { isPrechecked, precheckPortsFor, precheckRun, reviewPrecheckInput } from "./precheck";
+import { isPrechecked, precheckPortsFor, precheckRun, reviewPrecheckInput, settleWithRetry } from "./precheck";
 import { canBeQuiet, isQuietRunSkipped, TRIGGER_THREAD_TAG } from "./quiet";
 import { MAX_PAYLOAD_LENGTH, randomFrameId, renderWebhookPrompt, sliceUnits } from "./webhook-template";
 
@@ -125,8 +125,9 @@ export const executeTrigger = internalAction
 
         /**
          * Lets go of the cursors this run holds, in the `finally` that ends the run: a completed run commits what it was given, any
-         * other end commits nothing, so a failed run reads the same window again. A settle that fails is logged, not retried: the
-         * claim lapses on its own (`PRECHECK_IN_FLIGHT_HORIZON_MS`) and the cursor then stays where it was, which only repeats a window.
+         * other end commits nothing, so a failed run reads the same window again. The settlement is idempotent and tried again a few
+         * times (`settleWithRetry`). When a COMPLETED run still cannot save it, the hold stays as it is (it lapses on its own, `PRECHECK_IN_FLIGHT_HORIZON_MS`)
+         * and the routine says so (`SETTLE_LOST_REASON`): the next slot after that may report the same change again, which the owner can see.
          */
         const settlePrecheckHold = async (completed: boolean): Promise<void> => {
             if (!precheckHold) {
@@ -134,18 +135,33 @@ export const executeTrigger = internalAction
             }
 
             const hold = precheckHold;
+            const settled = await settleWithRetry(
+                async () =>
+                    await ctx.runMutation(internal.triggers.precheck.settlePrecheck, {
+                        ...(completed && { commit: hold.cursors }),
+                        expectedRev: hold.rev,
+                        keys: hold.keys,
+                        startedAt: hold.startedAt,
+                        triggerId,
+                    }),
+                async (ms) => {
+                    await new Promise<void>((resolve) => {
+                        setTimeout(resolve, ms);
+                    });
+                },
+            );
 
-            precheckHold = undefined;
+            if (settled) {
+                precheckHold = undefined;
 
-            await ctx
-                .runMutation(internal.triggers.precheck.settlePrecheck, {
-                    ...(completed && { commit: hold.cursors }),
-                    expectedRev: hold.rev,
-                    keys: hold.keys,
-                    startedAt: hold.startedAt,
-                    triggerId,
-                })
-                .catch((error: unknown) => console.error(`[Triggers] Could not settle the check cursors of trigger ${triggerId}:`, error));
+                return;
+            }
+
+            if (completed) {
+                await ctx
+                    .runMutation(internal.triggers.precheck.recordPrecheckSettleFailure, { triggerId })
+                    .catch((error: unknown) => console.error(`[Triggers] Could not record that trigger ${triggerId} could not save its check cursors:`, error));
+            }
         };
 
         /** A failure before the agent starts means the delivery never ran: give its claim back and let the failure surface. */
