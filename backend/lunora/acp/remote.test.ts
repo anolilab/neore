@@ -2703,6 +2703,83 @@ describe("forkHostThread", () => {
             }
         });
 
+        describe("a branch switch of the source while a fork copies it", () => {
+            /** A prompt with two sibling replies; the chat sits on the first. Returns the second, which a switch would move to. */
+            const branched = async (threadId: string) => {
+                const insert = async (fields: Row) =>
+                    (await run(
+                        async (ctx) => await ctx.db.insert("messages", { status: "success", stepOrder: 0, threadId, tool: false, userId: ownerId, ...fields }),
+                    )) as string;
+                const prompt = await insert({ message: { content: "asked", role: "user" }, order: 0 });
+                const first = await insert({ message: { content: "one", role: "assistant" }, order: 1, parentMessageId: prompt });
+                const second = await insert({ message: { content: "two", role: "assistant" }, order: 1, parentMessageId: prompt });
+
+                await run(async (ctx) => {
+                    await ctx.db.patch("threads", threadId, { activeLeafMessageId: first });
+                });
+
+                return { first, second };
+            };
+            const switchTo = async (threadId: string, messageId: string) =>
+                await as(ownerId).mutation(agentBranches.switchBranch as never, { messageId, threadId } as never);
+            const leafOf = async (threadId: string) => {
+                const [thread] = await rows("threads", { _id: threadId });
+
+                return thread?.activeLeafMessageId;
+            };
+
+            it("is refused with a typed error while the copy holds its claim, and the active leaf stays", async () => {
+                const { threadId } = await started();
+                const { first, second } = await branched(threadId);
+
+                await begin(threadId, "copying");
+                await expect(switchTo(threadId, second)).rejects.toMatchObject({ code: "CONFLICT", data: { code: "FORK_COPY_IN_PROGRESS" } });
+                expect(await leafOf(threadId)).toBe(first);
+            });
+
+            it("succeeds once the fork has opened, though its claim is still held", async () => {
+                vi.useFakeTimers({ toFake: ["Date"] });
+
+                const { threadId } = await started();
+                const { second } = await branched(threadId);
+                const begun = await begin(threadId, "finishing");
+
+                await run(
+                    async (ctx) =>
+                        await ctx.runMutation(remote.openHostFork, {
+                            ...begun.open,
+                            clientId: "finishing",
+                            forkOfThreadId: threadId,
+                            threadId: begun.threadId,
+                            userId: ownerId,
+                        } as never),
+                );
+                await switchTo(threadId, second);
+                expect(await leafOf(threadId)).toBe(second);
+            });
+
+            it("succeeds once the claim of a fork that never opened has lapsed", async () => {
+                vi.useFakeTimers({ toFake: ["Date"] });
+
+                const { threadId } = await started();
+                const { second } = await branched(threadId);
+
+                await begin(threadId, "abandoned");
+                await expect(switchTo(threadId, second)).rejects.toMatchObject({ code: "CONFLICT" });
+                vi.setSystemTime(Date.now() + FORK_CLAIM_TTL_MS + 2000);
+                await switchTo(threadId, second);
+                expect(await leafOf(threadId)).toBe(second);
+            });
+
+            it("is unchanged when no fork is under way", async () => {
+                const { threadId } = await started();
+                const { second } = await branched(threadId);
+
+                await switchTo(threadId, second);
+                expect(await leafOf(threadId)).toBe(second);
+            });
+        });
+
         it("shows the error that failed the fork, and keeps the click held, when taking the new chat back fails too", async () => {
             const { threadId } = await started();
             const probe = { fail: true, queued: [] as number[], sessions: [] as number[] };
