@@ -389,6 +389,18 @@ describe("getHostClone", () => {
         expect(other).toEqual({ reason: "The computer could not clone that repository.", state: "failed" });
     });
 
+    it.each([
+        [
+            "git needs to be signed in on this computer, or the repository does not exist",
+            "Git needs to be signed in on this computer, or the repository does not exist.",
+        ],
+        ["the repository was not found, or this computer's git may not read it", "The repository was not found, or this computer's git may not read it."],
+        ["this computer could not reach that host", "This computer could not reach that host."],
+    ])("shows what git said as one of its fixed phrases: %s", async (signed, shown) => {
+        await expect(failedWith(signed)).resolves.toEqual({ reason: shown, state: "failed" });
+        await expect(failedWith(`refused: ${signed}`)).resolves.toEqual({ reason: shown, state: "failed" });
+    });
+
     it("shows the phrase for a clone the app restarted in, which says the folder may be there", async () => {
         await expect(failedWith("refused: the app restarted before the clone finished, so the folder may or may not be there")).resolves.toEqual({
             reason: "The app restarted before the clone finished, so the folder may or may not be there.",

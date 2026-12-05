@@ -1536,13 +1536,15 @@ export const setHostOption = authMutation
 /**
  * The only reasons a clone shows: the fixed phrases the computer signs when it refuses or cannot make the clone (`acp_clone.rs`,
  * `acp_call.rs`, `apps/desktop/src/acp/clone.ts`). What else a failed call carries (git's own last lines, a relay's exception) can
- * quote the environment or a private address, so it is never shown, and neither is the call's input.
+ * quote the environment or a private address, so it is never shown, and neither is the call's input. What git said is read on the
+ * computer into one of three of them (`apps/desktop/src/acp/clone.ts`, `gitFailure`).
  */
 const CLONE_REASONS: ReadonlySet<string> = new Set([
     "a clone names a repository by its https address",
     "a clone runs on this computer, not on a server",
     "git did not finish the clone in time",
     "git is not installed on this computer",
+    "git needs to be signed in on this computer, or the repository does not exist",
     "not approved on this computer",
     "that host is not one a clone may name",
     "the app's data folder is inside a shared folder, so the clone cannot be made safely",
@@ -1552,9 +1554,11 @@ const CLONE_REASONS: ReadonlySet<string> = new Set([
     "the clone's folder would not be inside the shared folder",
     "the clone's staging folder could not be made on this computer",
     "the clone could not be moved into the shared folder",
+    "the repository was not found, or this computer's git may not read it",
     "the request was too close to its end to clone in time",
     "the shared folder changed while the clone ran",
     "the shared folder is not available on this computer",
+    "this computer could not reach that host",
 ]);
 
 /** The folder name is the repository's, which the parser limits to letters, digits and `-_.`. */
