@@ -2362,7 +2362,7 @@ msgstr "无法开始的时段（仍在运行、等待审阅或被阻止）会显
 msgid "A suggestion only. Add the label on {hostLabel} yourself if you agree."
 msgstr "仅为建议。如果你同意，请自行在 {hostLabel} 上添加该标签。"
 
-#: src/features/settings/components/chat/precheck-fields.tsx:153
+#: src/features/settings/components/chat/precheck-fields.tsx:155
 msgid "A tag, #id, .class, tag.class or tag#id. Leave it empty for the whole page. Only the first 1 MiB of a page is read."
 msgstr ""
 
@@ -2709,7 +2709,7 @@ msgstr "添加备注…"
 msgid "Add a server over SSH"
 msgstr "通过 SSH 添加服务器"
 
-#: src/features/settings/components/chat/precheck-fields.tsx:232
+#: src/features/settings/components/chat/precheck-fields.tsx:235
 msgid "Add a source"
 msgstr ""
 
@@ -6918,7 +6918,7 @@ msgstr "检查项 {0} 值"
 msgid "Check every (minutes)"
 msgstr "检查间隔（分钟）"
 
-#: src/features/settings/components/chat/precheck-fields.tsx:205
+#: src/features/settings/components/chat/precheck-fields.tsx:208
 msgid "Check first, run only for what changed"
 msgstr ""
 
@@ -20302,7 +20302,7 @@ msgstr "镜头类型"
 msgid "Less"
 msgstr "少"
 
-#: src/features/settings/components/chat/precheck-fields.tsx:239
+#: src/features/settings/components/chat/precheck-fields.tsx:242
 msgid "Let a model decide too"
 msgstr ""
 
@@ -21236,7 +21236,7 @@ msgstr "正在查找你的电脑…"
 msgid "Looking..."
 msgstr "正在查找..."
 
-#: src/features/settings/components/chat/precheck-fields.tsx:181
+#: src/features/settings/components/chat/precheck-fields.tsx:184
 msgid "Looks at the sources below before each scheduled run and skips the run when nothing is new. A skipped run creates no chat, sends no notification and costs nothing. A source that cannot be read never counts as nothing new: the routine runs."
 msgstr ""
 
@@ -36235,8 +36235,12 @@ msgid "The computer's answer could not be read. Try again, or update the desktop
 msgstr "无法读取这台电脑的回复。请重试，或更新 {name} 上的桌面应用。"
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx:196
-msgid "The condition is checked without asking a model; the agent runs only when it comes true. You can keep {MAX_ACTIVE_EVENT_WATCHERS} event triggers switched on at a time."
-msgstr "条件的检查不需要询问模型；只有条件成立时才会运行智能体。你最多可同时开启 {MAX_ACTIVE_EVENT_WATCHERS} 个事件触发器。"
+msgid "The condition is checked without asking a model; the agent runs only when it comes true. You can keep {MAX_ACTIVE_EVENT_WATCHERS} event triggers and routines that check first switched on at a time."
+msgstr ""
+
+#: src/features/settings/components/chat/event-trigger-fields.tsx:196
+#~ msgid "The condition is checked without asking a model; the agent runs only when it comes true. You can keep {MAX_ACTIVE_EVENT_WATCHERS} event triggers switched on at a time."
+#~ msgstr "条件的检查不需要询问模型；只有条件成立时才会运行智能体。你最多可同时开启 {MAX_ACTIVE_EVENT_WATCHERS} 个事件触发器。"
 
 #: src/routes/dashboard/settings/connectors/callback.tsx:74
 msgid "The connection could not be completed."
@@ -37953,7 +37957,7 @@ msgstr "对话"
 
 #: src/features/chat/sidebar/thread-sidebar.tsx:349
 #: src/features/settings/components/chat/event-trigger-fields.tsx:255
-#: src/features/settings/components/chat/precheck-fields.tsx:160
+#: src/features/settings/components/chat/precheck-fields.tsx:163
 #: src/features/settings/components/chat/trigger-settings.tsx:1054
 msgid "Thread"
 msgstr "对话"
@@ -38885,7 +38889,7 @@ msgstr "开启"
 msgid "Turn off"
 msgstr "关闭"
 
-#: src/features/settings/components/chat/precheck-fields.tsx:186
+#: src/features/settings/components/chat/precheck-fields.tsx:189
 msgid "Turn off \"Only post when there is something to report\" to check first: the sources already decide when the routine runs."
 msgstr ""
 
@@ -38897,7 +38901,7 @@ msgstr "关闭自动合并"
 msgid "Turn off auto-merge?"
 msgstr "要关闭自动合并吗？"
 
-#: src/features/settings/components/chat/precheck-fields.tsx:184
+#: src/features/settings/components/chat/precheck-fields.tsx:187
 msgid "Turn off the bot's computer to check first: text from a page or a shared thread must never drive a shell."
 msgstr ""
 
@@ -41161,7 +41165,7 @@ msgstr "2025 年评分最高的效率应用有哪些？"
 msgid "What blocks {name}"
 msgstr "阻碍 {name} 的问题"
 
-#: src/features/settings/components/chat/precheck-fields.tsx:209
+#: src/features/settings/components/chat/precheck-fields.tsx:212
 msgid "What changed is given to the run as data, ahead of its input. To be woken the moment a single page or thread changes, use an event trigger instead: this is for a routine that runs on a schedule and reads these sources as part of its work."
 msgstr ""
 
@@ -41321,7 +41325,7 @@ msgstr "何时"
 msgid "When a new fact conflicts with an old one, the old memory is updated, superseded, or the new fact is ignored."
 msgstr "当新事实与旧事实冲突时，旧记忆会被更新、取代，或忽略新事实。"
 
-#: src/features/settings/components/chat/precheck-fields.tsx:237
+#: src/features/settings/components/chat/precheck-fields.tsx:240
 msgid "When a page changed, one short call to a background model can find that there is nothing for this routine to do. It only judges a page it can be shown in full; a long page or a thread always runs the routine. It is free and counted in a daily limit; past it, the routine simply runs. Your model filter rules apply."
 msgstr ""
 

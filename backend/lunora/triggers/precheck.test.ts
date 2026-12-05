@@ -67,6 +67,7 @@ const harness = (
             reply?: { id: string; text: string };
             settledBaseline?: { order: number; stepOrder: number };
         };
+        settleAccepted?: boolean;
         settleSkipFails?: boolean;
     } = {},
 ): Harness => {
@@ -110,6 +111,8 @@ const harness = (
             }
 
             made.settledSkips.push(args);
+
+            return options.settleAccepted ?? true;
         },
     };
 
@@ -651,6 +654,29 @@ describe("a verdict that cannot be recorded", () => {
 
         expect(decision.run).toBe(true);
         expect(decision.run && decision.claim).toMatchObject({ keys: [sourceKey(PAGE)], rev: 4, startedAt: NOW });
+        expect(decision.run && decision.input).toContain("Footer year 2026");
+    });
+});
+
+describe("a verdict the routine's edit made stale", () => {
+    it("is not a skip: the slot runs the agent, which no longer holds a claim to release", async () => {
+        const run = harness({
+            judge: () => {
+                return { reason: "Nothing.", work: false };
+            },
+            pages: { [URL_A]: "Footer year 2026" },
+            settleAccepted: false,
+        });
+        const decision = await precheckRun(
+            run.ports,
+            routine({ model: true, sources: [PAGE] }, [await pageCursor("Footer year 2025")], 4),
+            "Pay invoices",
+            NOW,
+        );
+
+        expect(run.settledSkips).toHaveLength(1);
+        expect(decision.run).toBe(true);
+        expect(decision.run && decision.claim).toBeUndefined();
         expect(decision.run && decision.input).toContain("Footer year 2026");
     });
 });

@@ -65,7 +65,7 @@ export const UNREADABLE_NOTE = "One of the watched sources could not be read thi
  */
 export const normalizePrecheck = (config: PrecheckConfig, type: Doc<"triggers">["type"]): PrecheckConfig => {
     if (type !== "schedule") {
-        throw new LunoraError("INVALID_ARGUMENT", "Only a scheduled routine can check first. Watch a page or thread with an event trigger instead.");
+        throw new LunoraError("BAD_REQUEST", "Only a scheduled routine can check first. Watch a page or thread with an event trigger instead.");
     }
 
     if (config.sources.length === 0 || config.sources.length > PRECHECK_MAX_SOURCES) {
@@ -283,7 +283,8 @@ export interface PrecheckPorts {
     /** The model gate; throws when the call fails. */
     judge: (input: { prompt: string; system: string }) => Promise<unknown>;
     /** Gives the cursors back, remembering what the model found nothing to do for. */
-    settleSkip: (args: { expectedRev: number | undefined; judged: { key: string; signature: string }[]; startedAt: number }) => Promise<void>;
+    /** Resolves to whether the verdict was recorded: `false` when the routine was edited since the claim, which makes the verdict stale. */
+    settleSkip: (args: { expectedRev: number | undefined; judged: { key: string; signature: string }[]; startedAt: number }) => Promise<boolean>;
 }
 
 export type PrecheckDecision =
@@ -364,8 +365,10 @@ export const precheckRun = async (
         const verdict = await judgeChanges(ports, live, routine);
 
         if (verdict) {
+            let recorded: boolean;
+
             try {
-                await ports.settleSkip({
+                recorded = await ports.settleSkip({
                     expectedRev: claim.rev,
                     judged: live.flatMap((look) => (look.signature ? [{ key: look.key, signature: look.signature }] : [])),
                     startedAt,
@@ -376,6 +379,12 @@ export const precheckRun = async (
                 console.error("[Triggers] Could not record a routine's model verdict, running the agent:", error);
 
                 return { claim, input: precheckInput(live, unreadable), run: true };
+            }
+
+            // The routine was edited while the model was judging: the verdict was about the routine as it was, and the claim was let go
+            // with it. This slot is not skipped on it: the agent runs under the routine as it is now, committing nothing.
+            if (!recorded) {
+                return { input: precheckInput(live, unreadable), run: true };
             }
 
             return { reason: verdict.reason ? `Nothing to do: ${verdict.reason}` : "Nothing new for this routine", run: false };
@@ -447,6 +456,13 @@ export const advancedState = (
 };
 
 /**
+ * Whether a settlement is accepted: the run still holds the cursors (`inFlight` is its own) and the routine has not been edited since it
+ * claimed them (`rev` is the one it claimed at). Otherwise the run only lets go, and what it read, judged or would commit is dropped.
+ */
+export const settlementAccepted = (state: PrecheckState | undefined, args: { expectedRev?: number; startedAt: number }): boolean =>
+    state?.inFlight?.startedAt === args.startedAt && (state.rev ?? 0) === (args.expectedRev ?? 0);
+
+/**
  * The state after the run that holds the cursors settles, or `undefined` when it no longer does (a later run replaced it after
  * the horizon). `commit` are the cursors of what the run was given (completed runs only); `judged` marks content the model gate
  * found nothing to do for. Cursors of sources no longer checked are dropped.
@@ -469,7 +485,7 @@ export const settledState = (
 
     // An edit moved the revision while the run was underway (`invalidatedState`): what it read, judged or would commit is about the
     // routine as it was. It lets go of the claim and writes nothing.
-    if ((state.rev ?? 0) !== (args.expectedRev ?? 0)) {
+    if (!settlementAccepted(state, args)) {
         return { cursors: state.cursors, ...(state.rev !== undefined && { rev: state.rev }) };
     }
 
@@ -508,7 +524,8 @@ export const claimPrecheck = internalMutation
             return false;
         }
 
-        const next = claimedState(trigger.precheckState, expectedRev, startedAt, ctx.now);
+        // The check may have been switched off since the run read the routine: there is nothing to hold.
+        const next = trigger.precheck === undefined ? undefined : claimedState(trigger.precheckState, expectedRev, startedAt, ctx.now);
 
         if (!next) {
             return false;
@@ -522,7 +539,8 @@ export const claimPrecheck = internalMutation
 /**
  * Settles the run that holds the cursors: commits what it was given (`commit`, a completed run), or only remembers what the
  * model found nothing to do for (`judged`), or neither (a failed or refused run). Always lets go of the claim. A run that
- * no longer holds it (replaced after the horizon) changes nothing.
+ * no longer holds it (replaced after the horizon) changes nothing. Answers whether the settlement was accepted (`settlementAccepted`):
+ * `false` means the routine was edited since the claim, so a verdict the run made must not be acted on.
  */
 export const settlePrecheck = internalMutation
     .input({
@@ -533,12 +551,12 @@ export const settlePrecheck = internalMutation
         startedAt: v.number(),
         triggerId: v.id("triggers"),
     })
-    .output(v.null())
+    .output(v.boolean())
     .mutation(async ({ args: { commit, expectedRev, judged, keys, startedAt, triggerId }, ctx }) => {
         const trigger = await ctx.db.get("triggers", triggerId);
 
         if (!trigger) {
-            return null;
+            return false;
         }
 
         const next = settledState(trigger.precheckState, { commit, ...(expectedRev !== undefined && { expectedRev }), judged, keys, now: ctx.now, startedAt });
@@ -547,7 +565,7 @@ export const settlePrecheck = internalMutation
             await patchRow(ctx.db, "triggers", trigger, { precheckState: next });
         }
 
-        return null;
+        return settlementAccepted(trigger.precheckState, { ...(expectedRev !== undefined && { expectedRev }), startedAt });
     });
 
 /** Moves thread cursors past rows that held no reply, for a check that skipped. Nothing moves while another run holds the cursors. */
@@ -568,10 +586,11 @@ export const advancePrecheck = internalMutation
 /**
  * The state after the routine's text or check changed: every verdict is dropped, because it was about what the routine used to be,
  * and the revision moves, so a run that claimed the cursors earlier settles against a revision that no longer holds and writes
- * nothing. The run keeps its claim (`inFlight`): until it lets go, no other run takes the same change.
+ * nothing. The run keeps its claim (`inFlight`): until it lets go, no other run takes the same change. A routine that has not been
+ * checked yet has no state: the edit makes one, so a run that read the routine before it, and asks for no revision, is refused.
  */
-export const invalidatedState = (state: PrecheckState): PrecheckState => {
-    return { ...state, cursors: state.cursors.map(({ judged: _judged, ...cursor }) => cursor), rev: (state.rev ?? 0) + 1 };
+export const invalidatedState = (state: PrecheckState | undefined): PrecheckState => {
+    return { ...state, cursors: (state?.cursors ?? []).map(({ judged: _judged, ...cursor }) => cursor), rev: (state?.rev ?? 0) + 1 };
 };
 
 /** Whether two saved options check the same things the same way, so what was judged for one still holds for the other. */
@@ -600,8 +619,7 @@ export const precheckPortsFor = (ctx: ActionCtx, trigger: Pick<Doc<"triggers">, 
         check: eventCheckContextFor(ctx, userId, now),
         claim: async ({ expectedRev, startedAt }) => await ctx.runMutation(internal.triggers.precheck.claimPrecheck, { expectedRev, startedAt, triggerId }),
         judge: makeModelJudge(ctx, userId),
-        settleSkip: async ({ expectedRev, judged, startedAt }) => {
-            await ctx.runMutation(internal.triggers.precheck.settlePrecheck, { expectedRev, judged, keys, startedAt, triggerId });
-        },
+        settleSkip: async ({ expectedRev, judged, startedAt }) =>
+            await ctx.runMutation(internal.triggers.precheck.settlePrecheck, { expectedRev, judged, keys, startedAt, triggerId }),
     };
 };

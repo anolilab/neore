@@ -771,7 +771,7 @@ for a schema table that is neither policed nor listed:
 | `triggers_functions.getTriggerExecutions` | query | authQuery | triggers | row.userId == caller | ok |
 | `triggers_functions.getTriggers` | query | authQuery | — | caller-scoped (ctx.user) | ok |
 | `triggers_functions.rotateWebhookSecret` | mutation | authMutation + RL | triggers | row.userId == caller; webhook triggers only; the new secret is returned once and the previous one is kept only on an opt-in 24 h overlap | ok |
-| `triggers_functions.setTriggerEnabled` | mutation | authMutation + RL | triggers | row.userId == caller; at most 10 event triggers switched on per caller | ok |
+| `triggers_functions.setTriggerEnabled` | mutation | authMutation + RL | triggers | row.userId == caller; at most 10 event triggers and scheduled routines that check first switched on per caller | ok |
 | `triggers_functions.testRunTrigger` | action | authAction + RL | triggers | row.userId == caller | ok |
 | `triggers_functions.updateTrigger` | mutation | authMutation + RL | triggers | row.userId == caller; a new botId must be a bot the caller owns; a new event source or "check first" source is checked as on create; the option is refused together with the bot's computer or quiet mode, and counts toward the 10 switched-on watchers; `precheck: null` removes the option and its cursors (`precheckState` is never accepted from, or returned to, a client) | ok |
 | `usage_activity.getActivityHeatmap` | query | authQuery | usageDaily | caller-scoped (ctx.user) | ok — new; at most 378 rows via `(userId, skillKey, date)` |

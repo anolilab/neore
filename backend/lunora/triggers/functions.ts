@@ -326,14 +326,14 @@ export const assertBotRoutineOptions = (routine: {
     // A quiet routine skips a slot when the workspace was quiet, whatever its sources did: a change in one would wait for a busy day.
     if (routine.quietWhenEmpty && routine.precheck === true) {
         throw new LunoraError(
-            "INVALID_ARGUMENT",
+            "BAD_REQUEST",
             "A routine that checks first cannot be quiet when it has nothing to report: its sources already decide when it runs. Turn one of them off.",
         );
     }
 
     if (routine.botComputer && routine.precheck === true) {
         throw new LunoraError(
-            "INVALID_ARGUMENT",
+            "BAD_REQUEST",
             "A routine that checks first cannot use the bot's computer: text from a page or a shared thread must never drive a shell. Turn one of them off.",
         );
     }
@@ -840,7 +840,10 @@ export const updateTrigger = authMutation
             // `null` removes the option and the cursors with it; a new set of sources keeps the cursors of the ones that stay (keyed by source).
             ...(args.precheck !== undefined && precheckColumns(precheck)),
             ...(args.precheck === null && { precheckState: undefined }),
-            ...(routineChanged && args.precheck !== null && trigger.precheckState && { precheckState: invalidatedState(trigger.precheckState) }),
+            // A routine that checks first and has not been checked yet has no state: the edit makes one, so a run that read it before is refused.
+            ...(routineChanged &&
+                args.precheck !== null &&
+                (trigger.precheck !== undefined || precheck !== undefined) && { precheckState: invalidatedState(trigger.precheckState) }),
             ...((args.botId !== undefined || args.botComputer !== undefined || cannotHaveFlags) && { botComputer: nextComputer === true ? true : undefined }),
             ...((args.botId !== undefined || args.quietWhenEmpty !== undefined || cannotHaveFlags) && {
                 quietWhenEmpty: nextQuiet === true ? true : undefined,

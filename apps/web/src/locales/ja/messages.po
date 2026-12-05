@@ -2362,7 +2362,7 @@ msgstr "開始できないスロット（実行中、レビュー待ち、ブロ
 msgid "A suggestion only. Add the label on {hostLabel} yourself if you agree."
 msgstr "あくまで提案です。同意する場合は、{hostLabel} で自分でラベルを追加してください。"
 
-#: src/features/settings/components/chat/precheck-fields.tsx:153
+#: src/features/settings/components/chat/precheck-fields.tsx:155
 msgid "A tag, #id, .class, tag.class or tag#id. Leave it empty for the whole page. Only the first 1 MiB of a page is read."
 msgstr ""
 
@@ -2709,7 +2709,7 @@ msgstr "メモを追加…"
 msgid "Add a server over SSH"
 msgstr "SSH でサーバーを追加"
 
-#: src/features/settings/components/chat/precheck-fields.tsx:232
+#: src/features/settings/components/chat/precheck-fields.tsx:235
 msgid "Add a source"
 msgstr ""
 
@@ -6918,7 +6918,7 @@ msgstr "チェック {0} の値"
 msgid "Check every (minutes)"
 msgstr "チェック間隔（分）"
 
-#: src/features/settings/components/chat/precheck-fields.tsx:205
+#: src/features/settings/components/chat/precheck-fields.tsx:208
 msgid "Check first, run only for what changed"
 msgstr ""
 
@@ -20302,7 +20302,7 @@ msgstr "レンズの種類"
 msgid "Less"
 msgstr "少ない"
 
-#: src/features/settings/components/chat/precheck-fields.tsx:239
+#: src/features/settings/components/chat/precheck-fields.tsx:242
 msgid "Let a model decide too"
 msgstr ""
 
@@ -21236,7 +21236,7 @@ msgstr "コンピューターを探しています…"
 msgid "Looking..."
 msgstr "検索中..."
 
-#: src/features/settings/components/chat/precheck-fields.tsx:181
+#: src/features/settings/components/chat/precheck-fields.tsx:184
 msgid "Looks at the sources below before each scheduled run and skips the run when nothing is new. A skipped run creates no chat, sends no notification and costs nothing. A source that cannot be read never counts as nothing new: the routine runs."
 msgstr ""
 
@@ -36235,8 +36235,12 @@ msgid "The computer's answer could not be read. Try again, or update the desktop
 msgstr "コンピューターからの応答を読み取れませんでした。もう一度試すか、{name} のデスクトップアプリを更新してください。"
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx:196
-msgid "The condition is checked without asking a model; the agent runs only when it comes true. You can keep {MAX_ACTIVE_EVENT_WATCHERS} event triggers switched on at a time."
-msgstr "条件はモデルに問い合わせずに確認され、条件が満たされたときにのみエージェントが実行されます。同時にオンにできるイベントトリガーは {MAX_ACTIVE_EVENT_WATCHERS} 件までです。"
+msgid "The condition is checked without asking a model; the agent runs only when it comes true. You can keep {MAX_ACTIVE_EVENT_WATCHERS} event triggers and routines that check first switched on at a time."
+msgstr ""
+
+#: src/features/settings/components/chat/event-trigger-fields.tsx:196
+#~ msgid "The condition is checked without asking a model; the agent runs only when it comes true. You can keep {MAX_ACTIVE_EVENT_WATCHERS} event triggers switched on at a time."
+#~ msgstr "条件はモデルに問い合わせずに確認され、条件が満たされたときにのみエージェントが実行されます。同時にオンにできるイベントトリガーは {MAX_ACTIVE_EVENT_WATCHERS} 件までです。"
 
 #: src/routes/dashboard/settings/connectors/callback.tsx:74
 msgid "The connection could not be completed."
@@ -37953,7 +37957,7 @@ msgstr "スレッド"
 
 #: src/features/chat/sidebar/thread-sidebar.tsx:349
 #: src/features/settings/components/chat/event-trigger-fields.tsx:255
-#: src/features/settings/components/chat/precheck-fields.tsx:160
+#: src/features/settings/components/chat/precheck-fields.tsx:163
 #: src/features/settings/components/chat/trigger-settings.tsx:1054
 msgid "Thread"
 msgstr "スレッド"
@@ -38885,7 +38889,7 @@ msgstr "オンにする"
 msgid "Turn off"
 msgstr "オフにする"
 
-#: src/features/settings/components/chat/precheck-fields.tsx:186
+#: src/features/settings/components/chat/precheck-fields.tsx:189
 msgid "Turn off \"Only post when there is something to report\" to check first: the sources already decide when the routine runs."
 msgstr ""
 
@@ -38897,7 +38901,7 @@ msgstr "自動マージをオフにする"
 msgid "Turn off auto-merge?"
 msgstr "自動マージをオフにしますか？"
 
-#: src/features/settings/components/chat/precheck-fields.tsx:184
+#: src/features/settings/components/chat/precheck-fields.tsx:187
 msgid "Turn off the bot's computer to check first: text from a page or a shared thread must never drive a shell."
 msgstr ""
 
@@ -41161,7 +41165,7 @@ msgstr "2025 年に評価の高い生産性アプリは？"
 msgid "What blocks {name}"
 msgstr "{name} をブロックしているもの"
 
-#: src/features/settings/components/chat/precheck-fields.tsx:209
+#: src/features/settings/components/chat/precheck-fields.tsx:212
 msgid "What changed is given to the run as data, ahead of its input. To be woken the moment a single page or thread changes, use an event trigger instead: this is for a routine that runs on a schedule and reads these sources as part of its work."
 msgstr ""
 
@@ -41321,7 +41325,7 @@ msgstr "条件"
 msgid "When a new fact conflicts with an old one, the old memory is updated, superseded, or the new fact is ignored."
 msgstr "新しい事実が古い事実と矛盾する場合、古いメモリは更新されるか置き換えられるか、または新しい事実が無視されます。"
 
-#: src/features/settings/components/chat/precheck-fields.tsx:237
+#: src/features/settings/components/chat/precheck-fields.tsx:240
 msgid "When a page changed, one short call to a background model can find that there is nothing for this routine to do. It only judges a page it can be shown in full; a long page or a thread always runs the routine. It is free and counted in a daily limit; past it, the routine simply runs. Your model filter rules apply."
 msgstr ""
 
