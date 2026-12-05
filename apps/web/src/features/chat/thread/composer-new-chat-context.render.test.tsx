@@ -2,7 +2,7 @@
  * The new chat's context row: where it runs (a paired computer starts a host chat), "Add to task" (opens the task form with the
  * draft, and leaves the draft in the composer), and who sees the chips.
  */
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
@@ -24,6 +24,8 @@ vi.mock("@lingui/react/macro", () => {
 });
 
 const NOW = 1_000_000_000_000;
+// The menu's clock refresh (`CLOCK_REFRESH_MS` in the component).
+const CLOCK_REFRESH_MS = 15_000;
 const NONE_ONLINE = /No paired computer is online/u;
 const NO_AGENT = /No coding agent is approved on your online computers/u;
 const START_CLAUDE = /Start Claude Code/u;
@@ -46,6 +48,7 @@ const state = vi.hoisted(() => {
         project: { _id: "p1", userId: "me" } as { _id: string; userId?: string } | null,
         repos: [] as object[],
         online: true,
+        startOptions: undefined as unknown[] | undefined,
         queryKeys: [] as string[],
         /** The device-list reads that were started (an enabled query), by the last part of their key. */
         reads: new Set<string>(),
@@ -121,7 +124,17 @@ vi.mock("@/lib/lunora/crpc", () => {
     return {
         useCRPC: () => {
             return {
-                acp: { remote: { startHostSession: option() } },
+                acp: {
+                    remote: {
+                        startHostSession: {
+                            mutationOptions: (...args: unknown[]) => {
+                                state.startOptions = args;
+
+                                return {};
+                            },
+                        },
+                    },
+                },
                 chat: { functions: { getThread: option() } },
                 devices: { functions: { listDevices: option() } },
                 projects: { functions: { getProject: option("project"), listProjectRepos: option("repos") } },
@@ -766,21 +779,53 @@ describe("new chat context row", () => {
         expect(state.toastError).not.toHaveBeenCalled();
     });
 
-    it("disables a computer whose heartbeat lapses while the menu is open", async () => {
+    it("keeps a recently seen computer selectable and drops a lapsed one as the menu's clock moves, and stops the timer on close", async () => {
         vi.useFakeTimers({ now: NOW, toFake: ["Date", "setInterval", "clearInterval"] });
-        // Seen 60 s ago: online now (the window is 75 s), offline 15 s later.
-        state.devices = [{ ...mac, lastSeenAt: NOW - 60_000 }];
+        // Seen 10 s ago: still online 30 s later. Seen 60 s ago: online now (the window is 75 s), offline 30 s later.
+        state.devices = [
+            { ...mac, _id: "d-recent", lastSeenAt: NOW - 10_000, name: "Recent Mac" },
+            {
+                ...mac,
+                _id: "d-lapsing",
+                acpOffers: [{ agentKey: "codex", agentLabel: "Codex", folderId: "f2", folderLabel: "lapsing" }],
+                lastSeenAt: NOW - 60_000,
+                name: "Lapsing PC",
+            },
+        ];
+        const setSpy = vi.spyOn(globalThis, "setInterval");
+        const clearSpy = vi.spyOn(globalThis, "clearInterval");
+
         render(<ComposerContext busy={false} textMode />);
         await openMenu();
 
-        expect(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" })).toBeTruthy();
+        expect(await screen.findByRole("menuitem", { name: "Start Codex in lapsing" })).toBeTruthy();
+
+        // The menu's clock timer: the one set for the refresh interval while the menu is open.
+        const refresh = setSpy.mock.calls.findIndex(([, delay]) => delay === CLOCK_REFRESH_MS);
+
+        expect(refresh).toBeGreaterThanOrEqual(0);
+
+        const timer = setSpy.mock.results[refresh]?.value as unknown;
 
         await act(async () => {
-            vi.advanceTimersByTime(30_000);
+            vi.advanceTimersByTime(CLOCK_REFRESH_MS * 2);
         });
 
-        expect(screen.queryByRole("menuitem", { name: START_CLAUDE })).toBeNull();
-        expect(screen.getByText(NONE_ONLINE, { selector: "p" })).toBeTruthy();
+        expect(screen.getByRole("menuitem", { name: "Start Claude Code in neore" })).toBeTruthy();
+        expect(screen.queryByRole("menuitem", { name: "Start Codex in lapsing" })).toBeNull();
+
+        // Closed: the interval is cleared.
+        fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+        await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+        expect(clearSpy).toHaveBeenCalledWith(timer);
+        setSpy.mockRestore();
+        clearSpy.mockRestore();
+    });
+
+    it("starts the host session online-only and never held for a reconnect", () => {
+        render(<ComposerContext busy={false} textMode />);
+
+        expect(state.startOptions).toEqual([{ networkMode: "always", retry: 0 }, { onlineOnly: true }]);
     });
 
     it("reads the project from the primary", async () => {

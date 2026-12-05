@@ -158,7 +158,9 @@ const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> 
 
         return () => clearInterval(timer);
     }, [open]);
-    const start = useMutation(crpc.acp.remote.startHostSession.mutationOptions());
+    // Online only, and never held: a mutation that pauses (the connection drops after the click, or the shard is not yet connected)
+    // would run on the reconnect, perhaps after an account switch, and spend the new account's start slots.
+    const start = useMutation(crpc.acp.remote.startHostSession.mutationOptions({ networkMode: "always", retry: 0 }, { onlineOnly: true }));
     const starting = useHostStartStore((state) => state.epoch) === accountEpoch;
 
     // Only a list THIS opening read is offered (its key is its own): until it arrives, or while a failed read is tried again, the menu
