@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { mappedReferences } from "../../test/registered-api";
 import { LEFT_ORGANIZATION_MESSAGE } from "../auth/lib/organization-policy";
+import { sha256Hex } from "../lib/crypto";
 import { executeTrigger } from "./execute";
 import {
     advancedState,
@@ -16,6 +17,7 @@ import {
     NOTHING_NEW_REASON,
     settledState,
     settlementAccepted,
+    sourceKey,
     UNREADABLE_NOTE,
 } from "./precheck";
 import type { QuietSnapshot } from "./quiet";
@@ -34,6 +36,7 @@ const state = vi.hoisted(() => {
         judgeCalls: 0,
         judgeOutput: undefined as unknown,
         judgePrompts: [] as string[],
+        lockOnAdmission: false,
         modelCapOpen: true,
         mutations: [] as { args: unknown; name: string }[],
         onRun: undefined as (() => Promise<void> | void) | undefined,
@@ -45,6 +48,9 @@ const state = vi.hoisted(() => {
         scheduled: [] as { args: unknown; delay: number; name: string }[],
         snapshot: null as unknown as QuietSnapshot,
         snapshotError: false,
+        threadAnswer: { accessible: true, baseline: { order: 5, stepOrder: 0 }, reply: { id: "m5", text: "Please approve the plan" } } as unknown,
+        threadLocked: false,
+        threadReads: 0,
         trigger: null as Record<string, unknown> | null,
     };
 });
@@ -212,6 +218,11 @@ const ctx = () =>
             }
 
             if (name === "admitTriggerRun") {
+                // The thread is locked while the run waits for admission: after the check read it, before the run uses what it read.
+                if (state.lockOnAdmission) {
+                    state.threadLocked = true;
+                }
+
                 return state.admissionRefusal ?? null;
             }
 
@@ -232,6 +243,17 @@ const ctx = () =>
 
             if (name === "getBotForRun") {
                 return state.bot;
+            }
+
+            // The real scan's two reads, as a watched thread answers them.
+            if (name === "getGrantOwner") {
+                return null;
+            }
+
+            if (name === "latestThreadReply") {
+                state.threadReads += 1;
+
+                return state.threadLocked ? { accessible: false } : state.threadAnswer;
             }
 
             if (name === "loadQuietSnapshot") {
@@ -269,6 +291,9 @@ beforeEach(() => {
     state.createExecutionError = undefined;
     state.claimError = undefined;
     state.judgeCalls = 0;
+    state.lockOnAdmission = false;
+    state.threadLocked = false;
+    state.threadReads = 0;
     state.judgePrompts = [];
     state.judgeOutput = undefined;
     state.modelCapOpen = true;
@@ -842,9 +867,67 @@ describe("a routine that checks first", () => {
         expect(state.runs).toHaveLength(1);
     });
 
-    describe("with the model gate", () => {
+    describe("with a thread to check", () => {
+        const key = "thread:thread-9";
+
         beforeEach(() => {
-            state.trigger = { ...state.trigger, precheck: { model: true, sources: [{ kind: "page", url: PAGE_URL }] } };
+            state.trigger = {
+                ...state.trigger,
+                precheck: { sources: [{ kind: "thread", threadId: "thread-9" }] },
+                precheckState: { cursors: [{ at: 1, key, lastOrder: 4, lastStepOrder: 0 }] },
+            };
+        });
+
+        it("gives the run the reply, and moves the cursor past it, while the thread is still readable at the point of use", async () => {
+            await run();
+
+            expect(String(state.runs[0]?.prompt)).toContain("Please approve the plan");
+            expect(cursors().cursors).toMatchObject([{ key, lastOrder: 5 }]);
+        });
+
+        it("drops the reply when the thread was locked while the run waited for admission, runs with the note, and leaves the cursor so the reply is reported again", async () => {
+            state.lockOnAdmission = true;
+
+            await run();
+
+            expect(state.runs).toHaveLength(1);
+            expect(String(state.runs[0]?.prompt)).not.toContain("Please approve the plan");
+            expect(String(state.runs[0]?.prompt)).toContain(UNREADABLE_NOTE);
+            // Read once for the check, and again after admission: not before it.
+            expect(state.threadReads).toBe(2);
+            expect(cursors().cursors).toMatchObject([{ key, lastOrder: 4 }]);
+        });
+    });
+
+    describe("a scheduled run's input", () => {
+        it("is the template as it is now, not as it was when the run was queued", async () => {
+            state.trigger = { ...state.trigger, inputTemplate: "New instructions" };
+
+            await run({ payload: "Old instructions" });
+
+            expect(String(state.runs[0]?.prompt)).toContain("New instructions");
+            expect(String(state.runs[0]?.prompt)).not.toContain("Old instructions");
+        });
+
+        it("is what a manual run was given", async () => {
+            state.trigger = { ...state.trigger, inputTemplate: "Template" };
+
+            await run({ ignoreDisabled: true, manual: true, payload: "Typed input" });
+
+            expect(String(state.runs[0]?.prompt)).toContain("Typed input");
+        });
+    });
+
+    describe("with the model gate", () => {
+        beforeEach(async () => {
+            // A first look always runs, so the page has been read once before: only a change after that is the gate's to judge.
+            const key = sourceKey({ kind: "page", url: PAGE_URL });
+
+            state.trigger = {
+                ...state.trigger,
+                precheck: { model: true, sources: [{ kind: "page", url: PAGE_URL }] },
+                precheckState: { cursors: [{ at: 1, hash: await sha256Hex("Invoice 0"), key }] },
+            };
         });
 
         it("skips on a clean work:false: free of charge, no thread, the reason in the run log", async () => {
@@ -930,8 +1013,8 @@ describe("a routine that checks first", () => {
             expect(state.judgeCalls).toBe(1);
             expect(state.runs).toHaveLength(1);
             expect(filtered()).toEqual([]);
-            // What that run read is about the routine as it was: it commits nothing, and the claim is let go.
-            expect(cursors().cursors).toEqual([]);
+            // What that run read is about the routine as it was: it commits nothing (the baseline is as it was), and the claim is let go.
+            expect(cursors().cursors).toEqual([{ at: 1, hash: await sha256Hex("Invoice 0"), key: sourceKey({ kind: "page", url: PAGE_URL }) }]);
             expect(cursors().inFlight).toBeUndefined();
         });
 
