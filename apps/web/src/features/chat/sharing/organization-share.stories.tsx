@@ -1,10 +1,11 @@
+import { api } from "@neore/backend/api";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
 
 import { ChatProvider } from "@/features/chat/core/context/chat-context";
 import { chatFixtures, thread, THREAD_IDS, THREADS } from "@/storybook/fixtures/chat";
 import { userFixtures } from "@/storybook/fixtures/user";
-import { lunoraHandlers } from "@/storybook/lunora";
+import { lunoraAnswered, lunoraHandlers } from "@/storybook/lunora";
 
 import OrganizationShare from "./organization-share";
 
@@ -57,7 +58,7 @@ export const Locked: Story = {
     parameters: withThread({ lockedAt: 1 }),
     play: async ({ canvas }) => {
         await expect(await switchOf(canvas)).toHaveAttribute("aria-disabled", "true");
-        await expect(canvas.getByText("Unlock the chat to share it with your organization.")).toBeVisible();
+        await expect(canvas.getByText("Remove the passcode to share this chat with your organization.")).toBeVisible();
     },
 };
 
@@ -89,12 +90,13 @@ export const NoOrganization: Story = {
     },
 };
 
-/** Someone it is shared with reads one line and has nothing to change. */
+/** Someone the chat is shared with has nothing to change, and no line. */
 export const SharedWithMember: Story = {
     args: { isOwner: false },
     parameters: withThread({ orgSharedWith: "marker" }),
     play: async ({ canvas }) => {
-        await expect(await canvas.findByText("This chat is shared, read-only, with your organization.")).toBeVisible();
+        // The section renders nothing: wait for the thread to load, then check no switch ever appeared.
+        await lunoraAnswered(api.chat.functions.getThread);
         await expect(canvas.queryByRole("switch")).toBeNull();
     },
 };
@@ -107,6 +109,6 @@ export const Narrow: Story = {
         viewport: { options: { narrow: { name: "Narrow (320 px)", styles: { height: "640px", width: "320px" }, type: "mobile" } } },
     },
     play: async ({ canvas }) => {
-        await expect(await canvas.findByText("Unlock the chat to share it with your organization.")).toBeVisible();
+        await expect(await canvas.findByText("Remove the passcode to share this chat with your organization.")).toBeVisible();
     },
 };

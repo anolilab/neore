@@ -42,7 +42,7 @@ export const orgShareBlockReason = (
 
 /**
  * The Access tab's organization section: the owner shares the chat, read-only, with every member of the chat's organization, or stops.
- * A person it is shared with sees a line saying so and nothing to change. Unsharing is never blocked: a locked, host-run or trashed
+ * Anyone else sees nothing. Unsharing is never blocked: a locked, host-run or trashed
  * chat can still be unshared, so a switch that is on is never disabled by the reason.
  */
 const OrganizationShare = ({ isOwner, threadId }: { isOwner: boolean; threadId: string }) => {
@@ -58,17 +58,19 @@ const OrganizationShare = ({ isOwner, threadId }: { isOwner: boolean; threadId: 
         return null;
     }
 
-    const isShared = Boolean(thread.orgSharedWith);
-
+    // Only the owner has anything to change. Someone it is shared with has no line here: an invited grantee may not be a member, and
+    // an organization reader's thread carries no share marker (`agent/org-reader-projection.ts`), so no line is right for both.
     if (!isOwner) {
-        return isShared ? <p className="text-muted-foreground text-sm">{t`This chat is shared, read-only, with your organization.`}</p> : null;
+        return null;
     }
+
+    const isShared = Boolean(thread.orgSharedWith);
 
     const organizationName = organizations?.find((organization) => organization.id === thread.organizationId)?.name;
     const reason = orgShareBlockReason(thread);
     const reasons: Record<BlockReason, string> = {
         host: t`A coding-agent chat runs on your computer and cannot be shared.`,
-        locked: t`Unlock the chat to share it with your organization.`,
+        locked: t`Remove the passcode to share this chat with your organization.`,
         noOrganization: t`This chat is not filed under an organization.`,
         stateless: t`A stateless chat cannot be shared with your organization.`,
         temporary: t`A temporary chat cannot be shared with your organization.`,
