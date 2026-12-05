@@ -140,7 +140,13 @@ export const cloneRepo = async (
             : new Error("the clone's folder could not be created in the shared folder");
     }
 
-    const made = await lstat(destination, { bigint: true });
+    let made;
+
+    try {
+        made = await lstat(destination, { bigint: true });
+    } catch {
+        throw new Error("the clone's folder could not be created in the shared folder");
+    }
 
     try {
         // Setup took time of its own: git gets what the call has left now.
