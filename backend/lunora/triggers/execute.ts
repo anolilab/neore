@@ -396,12 +396,12 @@ export const executeTrigger = internalAction
                 const sanitizedPayload = payload ? payload.slice(0, MAX_PAYLOAD_LENGTH) : undefined;
 
                 if (triggerType === "schedule") {
-                    // A cron run passes its template as the payload, so the same text arrives either way; a manual test run may pass its own input.
                     // The template as it is NOW for a run the clock started (the check judged it as it is now, and the cursor commits for what the agent
-                    // processed): the payload queued with it is the template as it was then. A manual test run may pass its own input.
+                    // processed): the payload queued with it is the template as it was then. It is cut where that payload always was, however long the
+                    // template may be saved. A manual test run may pass its own input.
                     inputMessage =
                         (manual === true ? sanitizedPayload : undefined) ||
-                        trigger.inputTemplate ||
+                        trigger.inputTemplate?.slice(0, MAX_PAYLOAD_LENGTH) ||
                         "You have been triggered on schedule. Please perform your configured task.";
                 } else if (triggerType === "event") {
                     // The watcher's own text saying what fired (`buildEventPayload`), then the owner's instruction.

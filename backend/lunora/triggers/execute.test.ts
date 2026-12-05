@@ -11,6 +11,7 @@ import { sha256Hex } from "../lib/crypto";
 import { executeTrigger } from "./execute";
 import { advancedState, ANOTHER_RUN_REASON, claimedState, NOTHING_NEW_REASON, settledState, settlementAccepted, sourceKey, UNREADABLE_NOTE } from "./precheck";
 import type { QuietSnapshot } from "./quiet";
+import { MAX_PAYLOAD_LENGTH } from "./webhook-template";
 
 // A reference is read as its dispatch key (`<module>:<function>`), which the fake ctx below switches on.
 vi.mock("../_generated/internal", async (importOriginal) => mappedReferences(await importOriginal(), (reference) => reference.__lunoraRef));
@@ -865,6 +866,46 @@ describe("a routine that checks first", () => {
             await run({ ignoreDisabled: true, manual: true, payload: "Typed input" });
 
             expect(String(state.runs[0]?.prompt)).toContain("Typed input");
+        });
+
+        it("is cut where the queued payload always was, however long the template is allowed to be", async () => {
+            // Without check-first: this block's setup turns it on for every trigger.
+            state.trigger = {
+                ...state.trigger,
+                inputTemplate: `${"A".repeat(MAX_PAYLOAD_LENGTH)}${"B".repeat(500)}`,
+                precheck: undefined,
+                precheckState: undefined,
+            };
+
+            await run({ payload: "queued earlier" });
+
+            // Exactly the first `MAX_PAYLOAD_LENGTH` characters, as the payload queued with the run was cut before.
+            expect(state.runs[0]?.prompt).toBe("A".repeat(MAX_PAYLOAD_LENGTH));
+        });
+
+        it("is cut the same way for a routine that checks first, after what the check saw", async () => {
+            state.pages = { "https://example.com/invoices": "Invoice 1" };
+            state.trigger = {
+                ...state.trigger,
+                inputTemplate: `${"A".repeat(MAX_PAYLOAD_LENGTH)}${"B".repeat(500)}`,
+                precheck: { sources: [{ kind: "page", url: "https://example.com/invoices" }] },
+            };
+
+            await run();
+
+            const prompt = String(state.runs[0]?.prompt);
+
+            expect(prompt.endsWith("A".repeat(MAX_PAYLOAD_LENGTH))).toBe(true);
+            expect(prompt).not.toContain("B");
+            expect(prompt).toContain("Invoice 1");
+        });
+
+        it("cuts what a manual run was given in the same place", async () => {
+            state.trigger = { ...state.trigger, inputTemplate: "Template" };
+
+            await run({ ignoreDisabled: true, manual: true, payload: `${"C".repeat(MAX_PAYLOAD_LENGTH)}${"D".repeat(500)}` });
+
+            expect(state.runs[0]?.prompt).toBe("C".repeat(MAX_PAYLOAD_LENGTH));
         });
     });
 
