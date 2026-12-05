@@ -2081,7 +2081,7 @@ msgstr "在你的电脑上运行的聊天无法开启侧边聊天。"
 msgid "A coding agent needs a repository to work on"
 msgstr "编程智能体需要一个代码仓库来工作"
 
-#: src/features/chat/sharing/organization-share.tsx:110
+#: src/features/chat/sharing/organization-share.tsx:139
 msgid "A coding-agent chat runs on your computer and cannot be shared."
 msgstr "编码代理聊天在你的电脑上运行，无法共享。"
 
@@ -2100,6 +2100,10 @@ msgstr "模拟用户期间无法请求或下载数据导出。"
 #: src/features/evals/components/dataset-form-dialog.tsx:67
 msgid "A dataset is a set of test cases you run against an agent, a model or your knowledge base."
 msgstr "数据集是一组测试用例，你可以用它来测试智能体、模型或你的知识库。"
+
+#: src/features/chat/sharing/organization-share.tsx:138
+msgid "A deleted chat cannot be shared with your organization."
+msgstr "已删除的聊天无法与你的组织共享。"
 
 #. placeholder {0}: i18n.number(MAX_BODY)
 #: src/features/develop/components/pull-request-edit-action.tsx:160
@@ -2350,7 +2354,7 @@ msgstr "技能是一组可复用的指令，可以通过斜杠命令运行。"
 msgid "A slot that cannot start (still running, waiting for review, blocked) is shown on the task and is not run later."
 msgstr "无法开始的时段（仍在运行、等待审阅或被阻止）会显示在任务上，之后不会再补运行。"
 
-#: src/features/chat/sharing/organization-share.tsx:113
+#: src/features/chat/sharing/organization-share.tsx:142
 msgid "A stateless chat cannot be shared with your organization."
 msgstr "无状态聊天无法与你的组织共享。"
 
@@ -2370,7 +2374,7 @@ msgstr "任务卡住了"
 msgid "A template adds its participants to your skills, where you can edit them."
 msgstr "模板会将其参与者添加到你的技能中，你可以在那里编辑它们。"
 
-#: src/features/chat/sharing/organization-share.tsx:114
+#: src/features/chat/sharing/organization-share.tsx:143
 msgid "A temporary chat cannot be shared with your organization."
 msgstr "临时聊天无法与你的组织共享。"
 
@@ -13724,7 +13728,7 @@ msgstr "每小时，第 {minute} 分钟"
 msgid "Every leading AI model. One conversation."
 msgstr "所有领先 AI 模型，一场对话。"
 
-#: src/features/chat/sharing/organization-share.tsx:151
+#: src/features/chat/sharing/organization-share.tsx:160
 msgid "Every member can read this chat. They cannot change it."
 msgstr "所有成员都可以阅读此聊天，但不能修改。"
 
@@ -15044,7 +15048,7 @@ msgstr "更新记忆失败"
 msgid "Failed to update model"
 msgstr "更新模型失败"
 
-#: src/features/chat/sharing/organization-share.tsx:122
+#: src/features/chat/sharing/organization-share.tsx:100
 msgid "Failed to update organization sharing"
 msgstr "无法更新与组织的共享"
 
@@ -24098,7 +24102,7 @@ msgstr "还没有已学习的流程。"
 msgid "No lens selected"
 msgstr "未选择镜头"
 
-#: src/features/chat/sharing/organization-share.tsx:134
+#: src/features/chat/sharing/organization-share.tsx:110
 msgid "No longer shared with your organization"
 msgstr "已不再与你的组织共享"
 
@@ -29779,7 +29783,7 @@ msgstr "移除标签 {tag}"
 msgid "Remove the comment on {0}"
 msgstr "移除对 {0} 的评论"
 
-#: src/features/chat/sharing/organization-share.tsx:111
+#: src/features/chat/sharing/organization-share.tsx:140
 msgid "Remove the passcode to share this chat with your organization."
 msgstr "移除口令后才能与你的组织共享此聊天。"
 
@@ -32441,7 +32445,7 @@ msgstr "分享对话"
 msgid "Share threads, branch discussions, and give your whole team access to every model from one plan."
 msgstr "分享对话、分支讨论，并通过一份套餐让整个团队使用所有模型。"
 
-#: src/features/chat/sharing/organization-share.tsx:149
+#: src/features/chat/sharing/organization-share.tsx:158
 msgid "Share with {organizationName}"
 msgstr "与 {organizationName} 共享"
 
@@ -32449,7 +32453,7 @@ msgstr "与 {organizationName} 共享"
 msgid "Share with organization"
 msgstr "与组织共享"
 
-#: src/features/chat/sharing/organization-share.tsx:149
+#: src/features/chat/sharing/organization-share.tsx:158
 msgid "Share with your organization"
 msgstr "与你的组织共享"
 
@@ -32498,7 +32502,7 @@ msgstr "已与 {nameList} 共享"
 msgid "Shared with me"
 msgstr "与我共享"
 
-#: src/features/chat/sharing/organization-share.tsx:134
+#: src/features/chat/sharing/organization-share.tsx:110
 #: src/features/knowledge/components/collection-picker.tsx:91
 msgid "Shared with your organization"
 msgstr "已与你的组织共享"
@@ -37206,7 +37210,7 @@ msgstr "此聊天属于某个工作进程。请在它自己的消息框中向它
 msgid "This chat cannot be compacted."
 msgstr "此聊天无法压缩。"
 
-#: src/features/chat/sharing/organization-share.tsx:120
+#: src/features/chat/sharing/organization-share.tsx:98
 msgid "This chat cannot be shared with your organization."
 msgstr "此聊天无法与你的组织共享。"
 
@@ -37230,7 +37234,7 @@ msgstr "找不到此聊天。"
 msgid "This chat has been idle, so the model's cache has expired. Condense the older messages to make the next reply cheaper. Your chat is unchanged."
 msgstr "此聊天已闲置，模型缓存已过期。精简较早的消息可使下一次回复更便宜。聊天内容未改动。"
 
-#: src/features/chat/sharing/organization-share.tsx:117
+#: src/features/chat/sharing/organization-share.tsx:95
 msgid "This chat is busy right now. Try again in a moment."
 msgstr "此聊天当前正忙，请稍后重试。"
 
@@ -37246,7 +37250,7 @@ msgstr "此聊天已锁定。解锁后可查看详情。"
 msgid "This chat is locked. Unlock it to send."
 msgstr "此聊天已锁定。请解锁后再发送。"
 
-#: src/features/chat/sharing/organization-share.tsx:112
+#: src/features/chat/sharing/organization-share.tsx:141
 msgid "This chat is not filed under an organization."
 msgstr "此聊天不属于任何组织。"
 
@@ -37254,7 +37258,7 @@ msgstr "此聊天不属于任何组织。"
 msgid "This chat is too long to compact."
 msgstr "此聊天过长，无法压缩。"
 
-#: src/features/chat/sharing/organization-share.tsx:118
+#: src/features/chat/sharing/organization-share.tsx:96
 msgid "This chat was not found."
 msgstr "未找到此聊天。"
 
@@ -38352,7 +38356,7 @@ msgstr "内容过长，无法按 JSON 检查"
 msgid "Too many attempts. Wait a few seconds, then try again."
 msgstr "尝试次数过多。请稍等几秒后重试。"
 
-#: src/features/chat/sharing/organization-share.tsx:121
+#: src/features/chat/sharing/organization-share.tsx:99
 msgid "Too many changes. Try again in a moment."
 msgstr "更改过于频繁，请稍后重试。"
 
@@ -41827,7 +41831,7 @@ msgstr "你当前正在模拟登录某个用户"
 msgid "You are no longer a member of this chat's organization, so its agent cannot run."
 msgstr "你已不再是此聊天所属组织的成员，因此其智能体无法运行。"
 
-#: src/features/chat/sharing/organization-share.tsx:119
+#: src/features/chat/sharing/organization-share.tsx:97
 msgid "You are not a member of this chat's organization."
 msgstr "你不是此聊天所属组织的成员。"
 

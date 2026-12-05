@@ -13,7 +13,7 @@ import type { ThreadData } from "@/features/chat/core/context/chat-context-types
 import { errorCode } from "@/features/chat/guest-links/error-code";
 import { useCRPC } from "@/lib/lunora/crpc";
 
-type BlockReason = "host" | "locked" | "noOrganization" | "stateless" | "temporary";
+type BlockReason = "deleted" | "host" | "locked" | "noOrganization" | "stateless" | "temporary";
 
 type FailureReason = "busy" | "gone" | "notMember" | "refused" | "slowDown" | "unknown";
 
@@ -51,7 +51,7 @@ const failureOf = (error: unknown): FailureReason => {
  * request waking the chat, a membership that ended) come back as the mutation's error.
  */
 export const orgShareBlockReason = (
-    thread: Pick<ThreadData, "isTemporary" | "lockedAt" | "organizationId" | "runner" | "statelessMode">,
+    thread: Pick<ThreadData, "deleted" | "deletingAt" | "isTemporary" | "lockedAt" | "organizationId" | "runner" | "statelessMode">,
 ): BlockReason | null => {
     if (thread.lockedAt !== undefined && thread.lockedAt !== null) {
         return "locked";
@@ -67,6 +67,11 @@ export const orgShareBlockReason = (
 
     if (thread.statelessMode === true) {
         return "stateless";
+    }
+
+    // In the trash, or going for good: `writeOrgShare` refuses both.
+    if (thread.deleted === true || thread.deletingAt !== undefined) {
+        return "deleted";
     }
 
     return thread.organizationId ? null : "noOrganization";
@@ -86,7 +91,30 @@ const OrganizationShare = ({ isOwner, threadId }: { isOwner: boolean; threadId: 
     const { data: organizations } = useAuthOrganizationList();
     // What the last successful change set, until the chat's own read says the same: the read is live but not guaranteed to have arrived.
     const [confirmed, setConfirmed] = useState<boolean | null>(null);
-    const { isPending, mutate, variables } = useMutation(crpc.chat.sharing.setThreadOrgShare.mutationOptions());
+    const failures: Record<FailureReason, string> = {
+        busy: t`This chat is busy right now. Try again in a moment.`,
+        gone: t`This chat was not found.`,
+        notMember: t`You are not a member of this chat's organization.`,
+        refused: t`This chat cannot be shared with your organization.`,
+        slowDown: t`Too many changes. Try again in a moment.`,
+        unknown: t`Failed to update organization sharing`,
+    };
+    // The outcome is reported by the mutation itself, not by the call that started it: closing the dialog unmounts this section, and
+    // a call's own callbacks then never run, which would hide a failure and leave the lists and the chat's read stale.
+    const { isPending, mutate, variables } = useMutation(
+        crpc.chat.sharing.setThreadOrgShare.mutationOptions({
+            onError: (error: unknown) => {
+                toast.error(failures[failureOf(error)]);
+            },
+            onSuccess: (_result: unknown, { share, threadId: sharedThreadId }: { share: boolean; threadId: string }) => {
+                toast.success(share ? t`Shared with your organization` : t`No longer shared with your organization`);
+                // The Shared list (`features/chat/shared`) keys its reads under this root.
+                void queryClient.invalidateQueries({ queryKey: ["shared-threads"] });
+                // The chat's own read carries the share marker the switch shows.
+                void queryClient.invalidateQueries({ queryKey: crpc.chat.functions.getThread.queryKey({ threadId: sharedThreadId as never }) });
+            },
+        }),
+    );
 
     if (!thread) {
         return null;
@@ -107,38 +135,19 @@ const OrganizationShare = ({ isOwner, threadId }: { isOwner: boolean; threadId: 
     const organizationName = organizations?.find((organization) => organization.id === thread.organizationId)?.name;
     const reason = orgShareBlockReason(thread);
     const reasons: Record<BlockReason, string> = {
+        deleted: t`A deleted chat cannot be shared with your organization.`,
         host: t`A coding-agent chat runs on your computer and cannot be shared.`,
         locked: t`Remove the passcode to share this chat with your organization.`,
         noOrganization: t`This chat is not filed under an organization.`,
         stateless: t`A stateless chat cannot be shared with your organization.`,
         temporary: t`A temporary chat cannot be shared with your organization.`,
     };
-    const failures: Record<FailureReason, string> = {
-        busy: t`This chat is busy right now. Try again in a moment.`,
-        gone: t`This chat was not found.`,
-        notMember: t`You are not a member of this chat's organization.`,
-        refused: t`This chat cannot be shared with your organization.`,
-        slowDown: t`Too many changes. Try again in a moment.`,
-        unknown: t`Failed to update organization sharing`,
-    };
     const checked = isPending ? variables.share : (confirmed ?? isShared);
     const blockedBy = checked ? null : reason;
 
     const handleChange = (share: boolean) => {
-        mutate(
-            { share, threadId: threadId as never },
-            {
-                onError: (error) => toast.error(failures[failureOf(error)]),
-                onSuccess: () => {
-                    setConfirmed(share);
-                    toast.success(share ? t`Shared with your organization` : t`No longer shared with your organization`);
-                    // The Shared list (`features/chat/shared`) keys its reads under this root.
-                    void queryClient.invalidateQueries({ queryKey: ["shared-threads"] });
-                    // The chat's own read carries the share marker the switch shows.
-                    void queryClient.invalidateQueries({ queryKey: crpc.chat.functions.getThread.queryKey({ threadId: threadId as never }) });
-                },
-            },
-        );
+        // Only the switch's own state is set here, while this section is mounted: the rest is the mutation's (above).
+        mutate({ share, threadId: threadId as never }, { onSuccess: () => setConfirmed(share) });
     };
 
     return (

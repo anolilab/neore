@@ -83,6 +83,13 @@ export const Stateless: Story = {
     },
 };
 
+export const BeingDeleted: Story = {
+    parameters: withThread({ deletingAt: 1 }),
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByText("A deleted chat cannot be shared with your organization.")).toBeVisible();
+    },
+};
+
 export const NoOrganization: Story = {
     parameters: withThread({ organizationId: undefined }),
     play: async ({ canvas }) => {

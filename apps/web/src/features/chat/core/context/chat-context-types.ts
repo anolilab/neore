@@ -41,6 +41,10 @@ export interface ThreadData extends ThreadOwnerState {
     branchName?: string;
     branchPoint?: number;
     customSystemPrompt?: string;
+    /** Set while the chat is in the trash. */
+    deleted?: boolean;
+    /** Set once a hard delete has started: the chat is going. */
+    deletingAt?: number;
     enabledFeatures?: string[];
     isTemporary?: boolean;
     language?: string;

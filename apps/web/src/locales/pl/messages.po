@@ -2081,7 +2081,7 @@ msgstr "Czat uruchomiony na Twoim komputerze nie może rozpocząć czatu boczneg
 msgid "A coding agent needs a repository to work on"
 msgstr "Agent kodujący potrzebuje repozytorium do pracy"
 
-#: src/features/chat/sharing/organization-share.tsx:110
+#: src/features/chat/sharing/organization-share.tsx:139
 msgid "A coding-agent chat runs on your computer and cannot be shared."
 msgstr "Czat agenta kodującego działa na Twoim komputerze i nie można go udostępnić."
 
@@ -2100,6 +2100,10 @@ msgstr "Podczas podszywania się pod użytkownika nie można zlecić ani pobrać
 #: src/features/evals/components/dataset-form-dialog.tsx:67
 msgid "A dataset is a set of test cases you run against an agent, a model or your knowledge base."
 msgstr "Zbiór danych to zestaw przypadków testowych, które uruchamiasz na agencie, modelu lub swojej bazie wiedzy."
+
+#: src/features/chat/sharing/organization-share.tsx:138
+msgid "A deleted chat cannot be shared with your organization."
+msgstr "Usuniętego czatu nie można udostępnić Twojej organizacji."
 
 #. placeholder {0}: i18n.number(MAX_BODY)
 #: src/features/develop/components/pull-request-edit-action.tsx:160
@@ -2350,7 +2354,7 @@ msgstr "Umiejętność to zestaw instrukcji wielokrotnego użytku, który urucha
 msgid "A slot that cannot start (still running, waiting for review, blocked) is shown on the task and is not run later."
 msgstr "Slot, którego nie można uruchomić (nadal działa, czeka na przegląd, jest zablokowany), jest pokazany przy zadaniu i nie jest uruchamiany później."
 
-#: src/features/chat/sharing/organization-share.tsx:113
+#: src/features/chat/sharing/organization-share.tsx:142
 msgid "A stateless chat cannot be shared with your organization."
 msgstr "Czatu bez stanu nie można udostępnić Twojej organizacji."
 
@@ -2370,7 +2374,7 @@ msgstr "Zadanie utknęło"
 msgid "A template adds its participants to your skills, where you can edit them."
 msgstr "Szablon dodaje swoich uczestników do Twoich umiejętności, gdzie możesz ich edytować."
 
-#: src/features/chat/sharing/organization-share.tsx:114
+#: src/features/chat/sharing/organization-share.tsx:143
 msgid "A temporary chat cannot be shared with your organization."
 msgstr "Czatu tymczasowego nie można udostępnić Twojej organizacji."
 
@@ -13724,7 +13728,7 @@ msgstr "Co godzinę, w {minute}. minucie"
 msgid "Every leading AI model. One conversation."
 msgstr "Każdy czołowy model AI. Jedna rozmowa."
 
-#: src/features/chat/sharing/organization-share.tsx:151
+#: src/features/chat/sharing/organization-share.tsx:160
 msgid "Every member can read this chat. They cannot change it."
 msgstr "Wszyscy członkowie mogą czytać ten czat, ale nie mogą go zmieniać."
 
@@ -15044,7 +15048,7 @@ msgstr "Nie udało się zaktualizować wspomnienia"
 msgid "Failed to update model"
 msgstr "Nie udało się zaktualizować modelu"
 
-#: src/features/chat/sharing/organization-share.tsx:122
+#: src/features/chat/sharing/organization-share.tsx:100
 msgid "Failed to update organization sharing"
 msgstr "Nie udało się zmienić udostępniania organizacji"
 
@@ -24098,7 +24102,7 @@ msgstr "Brak jeszcze wyuczonych procedur."
 msgid "No lens selected"
 msgstr "Nie wybrano obiektywu"
 
-#: src/features/chat/sharing/organization-share.tsx:134
+#: src/features/chat/sharing/organization-share.tsx:110
 msgid "No longer shared with your organization"
 msgstr "Już nie udostępniony Twojej organizacji"
 
@@ -29779,7 +29783,7 @@ msgstr "Usuń tag {tag}"
 msgid "Remove the comment on {0}"
 msgstr "Usuń komentarz do {0}"
 
-#: src/features/chat/sharing/organization-share.tsx:111
+#: src/features/chat/sharing/organization-share.tsx:140
 msgid "Remove the passcode to share this chat with your organization."
 msgstr "Usuń kod dostępu, aby udostępnić ten czat swojej organizacji."
 
@@ -32441,7 +32445,7 @@ msgstr "Udostępnij wątek"
 msgid "Share threads, branch discussions, and give your whole team access to every model from one plan."
 msgstr "Udostępniaj wątki, rozgałęziaj dyskusje i daj całemu zespołowi dostęp do każdego modelu w ramach jednego planu."
 
-#: src/features/chat/sharing/organization-share.tsx:149
+#: src/features/chat/sharing/organization-share.tsx:158
 msgid "Share with {organizationName}"
 msgstr "Udostępnij organizacji {organizationName}"
 
@@ -32449,7 +32453,7 @@ msgstr "Udostępnij organizacji {organizationName}"
 msgid "Share with organization"
 msgstr "Udostępnij organizacji"
 
-#: src/features/chat/sharing/organization-share.tsx:149
+#: src/features/chat/sharing/organization-share.tsx:158
 msgid "Share with your organization"
 msgstr "Udostępnij swojej organizacji"
 
@@ -32498,7 +32502,7 @@ msgstr "Udostępniono: {nameList}"
 msgid "Shared with me"
 msgstr "Udostępnione mi"
 
-#: src/features/chat/sharing/organization-share.tsx:134
+#: src/features/chat/sharing/organization-share.tsx:110
 #: src/features/knowledge/components/collection-picker.tsx:91
 msgid "Shared with your organization"
 msgstr "Udostępniona twojej organizacji"
@@ -37206,7 +37210,7 @@ msgstr "Ten czat należy do workera. Wysyłaj do niego wiadomości z jego własn
 msgid "This chat cannot be compacted."
 msgstr "Tego czatu nie można skompresować."
 
-#: src/features/chat/sharing/organization-share.tsx:120
+#: src/features/chat/sharing/organization-share.tsx:98
 msgid "This chat cannot be shared with your organization."
 msgstr "Tego czatu nie można udostępnić Twojej organizacji."
 
@@ -37230,7 +37234,7 @@ msgstr "Nie znaleziono tego czatu."
 msgid "This chat has been idle, so the model's cache has expired. Condense the older messages to make the next reply cheaper. Your chat is unchanged."
 msgstr "Ten czat był bezczynny, więc pamięć podręczna modelu wygasła. Skróć starsze wiadomości, aby następna odpowiedź była tańsza. Czat pozostaje bez zmian."
 
-#: src/features/chat/sharing/organization-share.tsx:117
+#: src/features/chat/sharing/organization-share.tsx:95
 msgid "This chat is busy right now. Try again in a moment."
 msgstr "Ten czat jest teraz zajęty. Spróbuj za chwilę."
 
@@ -37246,7 +37250,7 @@ msgstr "Ten czat jest zablokowany. Odblokuj go, aby zobaczyć szczegóły."
 msgid "This chat is locked. Unlock it to send."
 msgstr "Ten czat jest zablokowany. Odblokuj go, aby wysłać."
 
-#: src/features/chat/sharing/organization-share.tsx:112
+#: src/features/chat/sharing/organization-share.tsx:141
 msgid "This chat is not filed under an organization."
 msgstr "Ten czat nie należy do żadnej organizacji."
 
@@ -37254,7 +37258,7 @@ msgstr "Ten czat nie należy do żadnej organizacji."
 msgid "This chat is too long to compact."
 msgstr "Ten czat jest zbyt długi, aby go skompresować."
 
-#: src/features/chat/sharing/organization-share.tsx:118
+#: src/features/chat/sharing/organization-share.tsx:96
 msgid "This chat was not found."
 msgstr "Nie znaleziono tego czatu."
 
@@ -38352,7 +38356,7 @@ msgstr "Za długi, aby sprawdzić jako JSON"
 msgid "Too many attempts. Wait a few seconds, then try again."
 msgstr "Zbyt wiele prób. Poczekaj kilka sekund i spróbuj ponownie."
 
-#: src/features/chat/sharing/organization-share.tsx:121
+#: src/features/chat/sharing/organization-share.tsx:99
 msgid "Too many changes. Try again in a moment."
 msgstr "Zbyt wiele zmian. Spróbuj za chwilę."
 
@@ -41827,7 +41831,7 @@ msgstr "Obecnie podszywasz się pod użytkownika"
 msgid "You are no longer a member of this chat's organization, so its agent cannot run."
 msgstr "Nie jesteś już członkiem organizacji tego czatu, więc jego agent nie może działać."
 
-#: src/features/chat/sharing/organization-share.tsx:119
+#: src/features/chat/sharing/organization-share.tsx:97
 msgid "You are not a member of this chat's organization."
 msgstr "Nie jesteś członkiem organizacji tego czatu."
 

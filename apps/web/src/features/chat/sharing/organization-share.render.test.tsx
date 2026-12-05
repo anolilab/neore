@@ -59,8 +59,8 @@ vi.mock("@/lib/lunora/crpc", () => {
                     functions: { getThread: { queryKey: (args: { threadId: string }) => ["getThread", args] } },
                     sharing: {
                         setThreadOrgShare: {
-                            mutationOptions: () => {
-                                return { mutationFn: calls.share };
+                            mutationOptions: (overrides: object) => {
+                                return { mutationFn: calls.share, ...overrides };
                             },
                         },
                     },
@@ -165,6 +165,46 @@ describe("OrganizationShare", () => {
         expect(calls.toastError.mock.calls).toStrictEqual([["Dieser Chat ist gerade beschäftigt. Versuche es gleich noch einmal."]]);
     });
 
+    it("still reports a failure that settles after the dialog was closed", async () => {
+        const pending = {} as { reject: (reason: unknown) => void };
+
+        calls.share.mockImplementation(
+            async () =>
+                await new Promise((_resolve, reject) => {
+                    pending.reject = reject;
+                }),
+        );
+        const { invalidate, unmount } = showSection({ organizationId: "org-1" });
+
+        await clickSwitch(screen.getByRole("switch", { name: "Share with Acme" }));
+        unmount();
+        pending.reject(Object.assign(new Error("Backend wording in English"), { code: "FORBIDDEN" }));
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(calls.toastError.mock.calls).toStrictEqual([["You are not a member of this chat's organization."]]);
+        expect(invalidate).not.toHaveBeenCalled();
+    });
+
+    it("still refreshes the shared lists and the chat's read for a share that settles after the dialog was closed", async () => {
+        const pending = {} as { resolve: (answer: unknown) => void };
+
+        calls.share.mockImplementation(
+            async () =>
+                await new Promise((resolve) => {
+                    pending.resolve = resolve;
+                }),
+        );
+        const { invalidate, unmount } = showSection({ organizationId: "org-1" });
+
+        await clickSwitch(screen.getByRole("switch", { name: "Share with Acme" }));
+        unmount();
+        pending.resolve({ organizationId: "org-1", shared: true });
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(calls.toastSuccess.mock.calls).toStrictEqual([["Shared with your organization"]]);
+        expect(invalidate.mock.calls).toStrictEqual([[{ queryKey: ["shared-threads"] }], [{ queryKey: ["getThread", { threadId: "thread-1" }] }]]);
+    });
+
     it("says why when the backend refuses, and leaves the lists alone", async () => {
         calls.share.mockRejectedValue(Object.assign(new Error("Backend wording in English"), { code: "FORBIDDEN" }));
         const { invalidate } = showSection({ organizationId: "org-1" });
@@ -181,6 +221,8 @@ describe("OrganizationShare", () => {
         [{ organizationId: "org-1", runner: "host" }, "A coding-agent chat runs on your computer and cannot be shared."],
         [{ isTemporary: true, organizationId: "org-1" }, "A temporary chat cannot be shared with your organization."],
         [{ organizationId: "org-1", statelessMode: true }, "A stateless chat cannot be shared with your organization."],
+        [{ deleted: true, organizationId: "org-1" }, "A deleted chat cannot be shared with your organization."],
+        [{ deletingAt: 5, organizationId: "org-1" }, "A deleted chat cannot be shared with your organization."],
         [{}, "This chat is not filed under an organization."],
     ])("disables the switch for %j and says why", (thread, reason) => {
         showSection(thread);
@@ -190,7 +232,7 @@ describe("OrganizationShare", () => {
     });
 
     it("never disables a switch that is on, whatever state the chat is in", () => {
-        showSection({ organizationId: "org-1", orgSharedWith: "marker", runner: "host" });
+        showSection({ deletingAt: 5, organizationId: "org-1", orgSharedWith: "marker", runner: "host" });
 
         const toggle = screen.getByRole("switch", { name: "Share with Acme" });
 
