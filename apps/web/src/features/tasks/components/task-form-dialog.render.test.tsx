@@ -139,4 +139,14 @@ describe("task form from a draft", () => {
 
         expect(screen.queryByText(NOTICE)).toBeNull();
     });
+
+    it("shows the note, and points the repository field at it, once a coding agent is the assignee", async () => {
+        mount({ assignee: "codex", instructions: "fits", title: "t" }, NOTICE);
+
+        const note = await screen.findByText(NOTICE);
+        const repo = await screen.findByLabelText("Repository");
+
+        expect(note.getAttribute("role")).toBe("status");
+        expect((repo.getAttribute("aria-describedby") ?? "").split(" ")).toContain(note.id);
+    });
 });

@@ -9,7 +9,7 @@ import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 
 import { CONTEXT_CHIP_CLASS } from "./composer-context-chip";
-import { DraftTaskOwnerContext, draftTaskTrigger, useDraftTaskStore } from "./draft-task-store";
+import { DraftTaskOwnerContext, useDraftTaskStore } from "./draft-task-store";
 
 /**
  * Starts a task from the draft: asks for the task form with the draft as its instructions and the chosen project, with that
@@ -31,11 +31,9 @@ const ComposerAddToTask: FC<{ projectId: string | undefined; ready: boolean }> =
             className={CONTEXT_CHIP_CLASS}
             disabled={reading || unavailable}
             onClick={(event) => {
-                draftTaskTrigger.element = event.currentTarget;
-
                 if (userId !== undefined && owner !== undefined) {
                     // Read now, not by subscription: the row does not re-render on every key.
-                    ask({ draft: useChatUIStore.getState().composerText, owner, projectId, userId });
+                    ask({ draft: useChatUIStore.getState().composerText, owner, projectId, trigger: event.currentTarget, userId });
                 }
             }}
             type="button"

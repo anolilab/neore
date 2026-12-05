@@ -5,13 +5,13 @@ import { getErrorCode, isForbiddenError, isUnauthorizedError } from "@lunora/rea
 import type { Id } from "@neore/backend/dataModel";
 import { useQueryClient } from "@tanstack/react-query";
 import type { FC } from "react";
-import { lazy, Suspense, useEffect } from "react";
+import { lazy, Suspense, useEffect, useMemo } from "react";
 
 import type { TaskFormValues } from "@/features/tasks/lib/task-board";
 import { TITLE_MAX } from "@/features/tasks/lib/task-board";
 import { useCRPC } from "@/lib/lunora/crpc";
 
-import { draftTaskReturnFocus, useDraftTaskStore } from "./draft-task-store";
+import { draftTaskReturnFocusFor, useDraftTaskStore } from "./draft-task-store";
 
 const DraftTaskDialog = lazy(() => import("@/features/tasks/components/draft-task-dialog"));
 
@@ -81,6 +81,8 @@ const DraftTaskHost: FC<{ owner: string }> = ({ owner }) => {
     const entry = useDraftTaskStore((state) => state.entries[owner]);
     const request = entry?.request;
     const prefill = entry?.prefill;
+    // This composer's own return-focus target: another pane's press cannot overwrite it.
+    const returnFocus = useMemo(() => draftTaskReturnFocusFor(owner), [owner]);
 
     // Leaving the composer drops what it issued or shows, a row that only hides does not.
     useEffect(() => () => useDraftTaskStore.getState().detach(owner), [owner]);
@@ -149,7 +151,7 @@ const DraftTaskHost: FC<{ owner: string }> = ({ owner }) => {
     return (
         <Suspense fallback={null}>
             <DraftTaskDialog
-                finalFocus={draftTaskReturnFocus}
+                finalFocus={returnFocus}
                 notice={entry?.note}
                 onClose={() => useDraftTaskStore.getState().close(owner, entry?.prefillToken ?? 0)}
                 prefill={prefill}

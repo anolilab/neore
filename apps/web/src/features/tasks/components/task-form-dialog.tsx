@@ -291,6 +291,13 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
                             </p>
                         </div>
 
+                        {/* Outside the project block, which is hidden for a coding agent: the reason shows for every assignee while the prefill is in use. */}
+                        {showNotice && (
+                            <p className="text-muted-foreground text-xs" id={ids.projectNotice} role="status">
+                                {notice}
+                            </p>
+                        )}
+
                         <div className="space-y-2">
                             <Label id={ids.assignee}>{t`Assigned to`}</Label>
                             <Select
@@ -300,7 +307,10 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
                                 onValueChange={(value) => set("assignee", (value ?? "chat") as TaskAssignee)}
                                 value={values.assignee}
                             >
-                                <SelectTrigger aria-describedby={ids.assigneeHint} aria-labelledby={ids.assignee}>
+                                <SelectTrigger
+                                    aria-describedby={showNotice ? `${ids.assigneeHint} ${ids.projectNotice}` : ids.assigneeHint}
+                                    aria-labelledby={ids.assignee}
+                                >
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -340,7 +350,10 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
                                 <div className="space-y-2">
                                     <Label htmlFor={ids.repo}>{t`Repository`}</Label>
                                     <Input
-                                        aria-describedby={repoError ? ids.repoError : undefined}
+                                        aria-describedby={
+                                            [repoError ? ids.repoError : undefined, showNotice ? ids.projectNotice : undefined].filter(Boolean).join(" ") ||
+                                            undefined
+                                        }
                                         aria-invalid={!!repoError}
                                         className="font-mono"
                                         id={ids.repo}
@@ -494,11 +507,6 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
                             <p className="text-muted-foreground text-xs" id={ids.projectHint}>
                                 {t`A run's thread is filed in this project. Moving the task to another project starts a new thread.`}
                             </p>
-                            {showNotice && (
-                                <p className="text-muted-foreground text-xs" id={ids.projectNotice} role="status">
-                                    {notice}
-                                </p>
-                            )}
                         </div>
 
                         <div className="space-y-2">

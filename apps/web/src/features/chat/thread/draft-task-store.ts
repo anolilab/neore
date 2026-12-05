@@ -8,6 +8,12 @@ import type { TaskFormValues } from "@/features/tasks/lib/task-board";
 /** The composer whose row and host these are: a request belongs to the composer that issued it, so split panes never share one. */
 export const DraftTaskOwnerContext = createContext<string | undefined>(undefined);
 
+/** The element focus returns to when this composer's task form closes, and the composer's input to fall back on. */
+export interface DraftTaskFocus {
+    button: HTMLElement | null;
+    input: HTMLElement | null;
+}
+
 export interface DraftTaskRequest {
     /** The composer's text when the chip was pressed. */
     draft: string;
@@ -16,12 +22,29 @@ export interface DraftTaskRequest {
     projectId: string | undefined;
     /** Names this request: a result for any other token is stale and dropped. */
     token: number;
+    /** The "Add to task" button that was pressed. */
+    trigger: HTMLElement | null;
     /** The signed-in user, known by the time the chip can be pressed. */
     userId: string;
 }
 
+/** The composer input next to `element`: the nearest ancestor's own editor, so each pane falls back on its own. */
+const composerInputNear = (element: HTMLElement | null): HTMLElement | null => {
+    for (let parent = element?.parentElement; parent; parent = parent.parentElement) {
+        const input = parent.querySelector<HTMLElement>(COMPOSER_INPUT);
+
+        if (input) {
+            return input;
+        }
+    }
+
+    return null;
+};
+
 /** What one composer has going: the request being read and the form it opened. */
 export interface DraftTaskEntry {
+    /** Where focus returns on close: this composer's own, so another pane's click cannot move it. Dropped with the entry. */
+    focus?: DraftTaskFocus;
     /** Why the prefill left something out, shown in the form beside the project field. */
     note?: string;
     prefill?: Partial<TaskFormValues>;
@@ -85,13 +108,19 @@ export const useDraftTaskStore = create<DraftTaskStore>()((set, get) => {
             const token = get().token + 1;
 
             set({ token });
-            put(request.owner, { ...entry, reading: true, request: { ...request, token }, token });
+            put(request.owner, {
+                ...entry,
+                focus: { button: request.trigger, input: composerInputNear(request.trigger) },
+                reading: true,
+                request: { ...request, token },
+                token,
+            });
         },
         close: (owner, token) => {
             const entry = get().entries[owner];
 
             if (entry?.prefillToken === token) {
-                put(owner, { reading: entry.reading, token: entry.token });
+                put(owner, { ...(entry.focus && { focus: entry.focus }), reading: entry.reading, token: entry.token });
             }
         },
         detach: (owner) => {
@@ -106,7 +135,14 @@ export const useDraftTaskStore = create<DraftTaskStore>()((set, get) => {
             const entry = get().entries[owner];
 
             if (entry?.token === token) {
-                put(owner, { ...(note !== undefined && { note }), prefill, prefillToken: token, reading: false, token });
+                put(owner, {
+                    ...(entry.focus && { focus: entry.focus }),
+                    ...(note !== undefined && { note }),
+                    prefill,
+                    prefillToken: token,
+                    reading: false,
+                    token,
+                });
             }
         },
         reset: () => set({ entries: {}, epoch: get().epoch + 1 }),
@@ -121,20 +157,24 @@ export const useDraftTaskStore = create<DraftTaskStore>()((set, get) => {
     };
 });
 
-/** The "Add to task" button that asked for the form, set when it is pressed. */
-export const draftTaskTrigger: { element: HTMLElement | null } = { element: null };
-
 /**
- * Where focus goes when the task form closes (the mobile sheet has no trigger of its own to return to): the button that opened it,
- * or the composer's input once the row holding the button is gone.
+ * Where focus goes when `owner`'s task form closes (the mobile sheet has no trigger of its own to return to): that composer's
+ * button, or its own composer's input once the row holding the button is gone. If neither is still mounted, nothing: never a
+ * page-wide guess, which in split view could be another pane's composer.
  */
-export const draftTaskReturnFocus: RefObject<HTMLElement | null> = {
-    get current(): HTMLElement | null {
-        const button = draftTaskTrigger.element;
+export const draftTaskReturnFocusFor = (owner: string): RefObject<HTMLElement | null> => {
+    return {
+        get current(): HTMLElement | null {
+            const focus = useDraftTaskStore.getState().entries[owner]?.focus;
 
-        return button?.isConnected ? button : document.querySelector<HTMLElement>(COMPOSER_INPUT);
-    },
-    set current(_element: HTMLElement | null) {
-        // Read only: the element is whichever of the two is on the page when the form closes.
-    },
+            if (focus?.button?.isConnected) {
+                return focus.button;
+            }
+
+            return focus?.input?.isConnected ? focus.input : null;
+        },
+        set current(_element: HTMLElement | null) {
+            // Read only: the element is whichever of these is on the page when the form closes.
+        },
+    };
 };

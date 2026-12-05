@@ -34,6 +34,7 @@ const state = vi.hoisted(() => {
         devicesError: false,
         fetching: false,
         projectArgs: undefined as unknown,
+        focusBy: new Map<string, { current: HTMLElement | null } | undefined>(),
         finalFocus: undefined as { current: HTMLElement | null } | undefined,
         projectGate: undefined as Promise<void> | undefined,
         settingsError: false,
@@ -162,6 +163,7 @@ vi.mock("@/features/tasks/components/draft-task-dialog", () => {
             prefill: { instructions: string; projectId?: string; repoUrl?: string };
         }) => {
             state.finalFocus = finalFocus;
+            state.focusBy.set(prefill.instructions, finalFocus);
 
             return (
                 <div role="dialog">
@@ -210,6 +212,7 @@ beforeEach(() => {
     state.fetching = false;
     state.projectGate = undefined;
     state.userId = "me";
+    state.focusBy.clear();
     useDraftTaskStore.setState({ entries: {} });
     state.project = { _id: "p1", userId: "me" };
     state.repos = [];
@@ -778,19 +781,22 @@ describe("new chat context row", () => {
         expect(state.projectArgs).toEqual({ primary: true, projectId: "p1" });
     });
 
-    it("returns focus to the Add to task button, or to the composer input once the row is gone", async () => {
-        render(<div aria-label="Message" role="textbox" />);
-
-        const input = screen.getByRole("textbox");
-        const view = render(<ComposerContext busy={false} textMode />);
+    it("returns focus to the Add to task button, or to its composer's input once the row is hidden", async () => {
+        const pane = (busy: boolean) => (
+            <div>
+                <div aria-label="Message" role="textbox" />
+                <ComposerContext busy={busy} textMode />
+            </div>
+        );
+        const view = render(pane(false));
         const chip = screen.getByRole("button", { name: "Add to task" });
 
         fireEvent.click(chip);
         await screen.findByRole("dialog");
         expect(state.finalFocus?.current).toBe(chip);
 
-        view.unmount();
-        expect(state.finalFocus?.current).toBe(input);
+        view.rerender(pane(true));
+        expect(state.finalFocus?.current).toBe(screen.getByRole("textbox"));
     });
 
     it("lets the new account start while the earlier account's start is still in flight", async () => {
@@ -1035,5 +1041,57 @@ describe("new chat context row", () => {
         expect(dialog.textContent).toContain("project:p1");
         expect(dialog.textContent).toContain("repo:undefined");
         expect(dialog.textContent).toContain("notice:That project's repositories could not be read");
+    });
+
+    it("returns focus to the pane whose form closes, even after another pane asked for a task", async () => {
+        render(
+            <>
+                <ComposerContext busy={false} textMode />
+                <ComposerContext busy={false} textMode />
+            </>,
+        );
+
+        const [chipA, chipB] = screen.getAllByRole("button", { name: "Add to task" }) as [HTMLElement, HTMLElement];
+
+        useChatUIStore.setState({ composerText: "from A" });
+        fireEvent.click(chipA);
+        await screen.findByRole("dialog");
+
+        useChatUIStore.setState({ composerText: "from B" });
+        fireEvent.click(chipB);
+        await screen.findAllByRole("dialog");
+        await flush();
+
+        // B's press did not overwrite A's return target.
+        expect(state.focusBy.get("from A")?.current).toBe(chipA);
+        expect(state.focusBy.get("from B")?.current).toBe(chipB);
+    });
+
+    it("falls back to the closing pane's own composer input, never another pane's, and to nothing when it is gone", async () => {
+        const panes = (aInput: boolean, aBusy: boolean) => (
+            <>
+                <div>
+                    {aInput && <div aria-label="A input" role="textbox" />}
+                    <ComposerContext busy={aBusy} textMode />
+                </div>
+                <div>
+                    <div aria-label="B input" role="textbox" />
+                    <ComposerContext busy={false} textMode />
+                </div>
+            </>
+        );
+        const view = render(panes(true, false));
+
+        useChatUIStore.setState({ composerText: "from A" });
+        fireEvent.click(screen.getAllByRole("button", { name: "Add to task" })[0] as HTMLElement);
+        await screen.findByRole("dialog");
+
+        // Pane A's row goes away (its composer is busy): its own input takes the focus back, not B's.
+        view.rerender(panes(true, true));
+        expect(state.focusBy.get("from A")?.current).toBe(screen.getByLabelText("A input"));
+
+        // Neither A's button nor A's input is mounted: nothing, rather than a guess at B's.
+        view.rerender(panes(false, true));
+        expect(state.focusBy.get("from A")?.current).toBeNull();
     });
 });
