@@ -9,6 +9,7 @@ import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { peekWorkerDraft, saveWorkerDraft } from "@/features/chat/split/composer-drafts";
 import { prefillComposer } from "@/features/chat/thread/composer-prefill";
 import { focusNextArea } from "@/features/keyboard/lib/focus-areas";
 
@@ -295,6 +296,17 @@ describe("the coding-agent composer", () => {
         expect(focusNextArea(1)).toBe(true);
         // eslint-disable-next-line testing-library/no-node-access -- focus placement is what this asserts
         expect(document.activeElement).toBe(box);
+    });
+
+    it("starts with the text a new chat's draft brought along, once", async () => {
+        saveWorkerDraft("thread-1", "carry me");
+        mount(session());
+
+        const box = (await screen.findByLabelText("Message to the coding agent")) as HTMLTextAreaElement;
+
+        expect(box.value).toBe("carry me");
+        // The hand-over is spent once taken: the text lives in the box, not in two places.
+        expect(peekWorkerDraft("thread-1")).toBeUndefined();
     });
 
     it("sends the message under one request id and clears the box", async () => {

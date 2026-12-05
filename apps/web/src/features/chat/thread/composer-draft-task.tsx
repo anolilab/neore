@@ -1,6 +1,7 @@
 "use client";
 
 import { useLingui } from "@lingui/react/macro";
+import { getErrorCode, isForbiddenError, isUnauthorizedError } from "@lunora/react";
 import type { Id } from "@neore/backend/dataModel";
 import { useQueryClient } from "@tanstack/react-query";
 import type { FC } from "react";
@@ -26,6 +27,9 @@ const fetchRepos = async (queryClient: QueryClient, crpc: Crpc, projectId: strin
         ...crpc.projects.functions.listProjectRepos.queryOptions({ projectId: projectId as Id<"projects"> }, { live: false }),
         staleTime: 0,
     });
+
+/** Whether a read failed because the person can no longer see the project: not found (the backend's answer for both), forbidden or signed out. */
+const lostAccess = (error: unknown): boolean => getErrorCode(error) === "NOT_FOUND" || isForbiddenError(error) || isUnauthorizedError(error);
 
 /**
  * What the task form may take from the project: its repositories, when the project can be read and the person may file tasks
@@ -59,8 +63,10 @@ const readProject = async (
 
     try {
         return await fetchRepos(queryClient, crpc, projectId);
-    } catch {
-        return "repositories-failed";
+    } catch (error) {
+        // Access lost between the two reads (the project was deleted, or the person was removed from it): as unreadable as if the
+        // first read had said so. Any other failure leaves the project, which was confirmed, and drops only the repositories.
+        return lostAccess(error) ? "unreadable" : "repositories-failed";
     }
 };
 

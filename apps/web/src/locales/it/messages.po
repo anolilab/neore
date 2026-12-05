@@ -2077,7 +2077,7 @@ msgstr "Una risposta della chat è terminata"
 msgid "A chat that runs on your computer cannot start a side chat."
 msgstr "Una chat che viene eseguita sul tuo computer non può avviare una chat laterale."
 
-#: src/features/tasks/components/task-form-dialog.tsx:103
+#: src/features/tasks/components/task-form-dialog.tsx:106
 msgid "A coding agent needs a repository to work on"
 msgstr "Un agente di coding ha bisogno di un repository su cui lavorare"
 
@@ -2219,7 +2219,7 @@ msgstr "Una nuova esecuzione sullo stesso repository e ramo correggerà la causa
 msgid "A new secret is shown once. The old secret stops working at once unless you keep it below, so update the sender right after. The webhook URL stays the same."
 msgstr "Un nuovo segreto viene mostrato una sola volta. Il vecchio segreto smette di funzionare subito, a meno che tu non lo mantenga qui sotto, quindi aggiorna il mittente subito dopo. L’URL del webhook resta invariato."
 
-#: src/features/tasks/components/task-form-dialog.tsx:146
+#: src/features/tasks/components/task-form-dialog.tsx:149
 msgid "A new thread each run"
 msgstr "Un nuovo thread a ogni esecuzione"
 
@@ -2314,7 +2314,7 @@ msgstr "Il nome di un file di regole non può iniziare con \"id:\". Rinomina \"{
 msgid "A run never writes into a chat that is locked or shared by link. It starts a new chat instead, and the task says why."
 msgstr "Un’esecuzione non scrive mai in una chat bloccata o condivisa tramite link. Avvia invece una nuova chat e l’attività spiega il motivo."
 
-#: src/features/tasks/components/task-form-dialog.tsx:474
+#: src/features/tasks/components/task-form-dialog.tsx:478
 msgid "A run's thread is filed in this project. Moving the task to another project starts a new thread."
 msgstr "Il thread di un'esecuzione viene archiviato in questo progetto. Spostare l'attività in un altro progetto avvia un nuovo thread."
 
@@ -3325,12 +3325,12 @@ msgstr "Dopo aver attivato qui la connessione, riceverai un URL del webhook da i
 msgid "After outside content"
 msgstr "Dopo contenuti esterni"
 
-#: src/features/chat/host/host-composer.tsx:780
+#: src/features/chat/host/host-composer.tsx:791
 #: src/features/chat/host/host-context-row.tsx:40
 #: src/features/evals/components/dataset-panel.tsx:102
 #: src/features/layout/lib/dashboard-page-names.ts:14
 #: src/features/settings/lib/settings-navigation.ts:111
-#: src/features/tasks/components/task-form-dialog.tsx:359
+#: src/features/tasks/components/task-form-dialog.tsx:363
 msgid "Agent"
 msgstr "Agente"
 
@@ -3828,7 +3828,7 @@ msgstr "Consenti per 1 ora"
 msgid "Allow for today"
 msgstr "Consenti per oggi"
 
-#: src/features/chat/host/host-composer.tsx:173
+#: src/features/chat/host/host-composer.tsx:174
 msgid "Allow once"
 msgstr "Consenti una volta"
 
@@ -3948,7 +3948,7 @@ msgstr "Un sostenitore e uno scettico argomentano a favore e contro in due round
 msgid "An agent (skill)"
 msgstr "Un agente (skill)"
 
-#: src/features/tasks/components/task-form-dialog.tsx:212
+#: src/features/tasks/components/task-form-dialog.tsx:215
 msgid "An agent works the task on its own, then a verifier checks the result against your success criteria."
 msgstr "Un agente svolge l'attività in autonomia, poi un verificatore controlla il risultato rispetto ai tuoi criteri di successo."
 
@@ -4767,7 +4767,7 @@ msgid "Aspect Ratio"
 msgstr "Proporzioni"
 
 #: src/features/tasks/components/task-detail-dialog.tsx:223
-#: src/features/tasks/components/task-form-dialog.tsx:277
+#: src/features/tasks/components/task-form-dialog.tsx:281
 msgid "Assigned to"
 msgstr "Assegnata a"
 
@@ -5747,7 +5747,7 @@ msgstr "Brainstorming"
 #: ../../packages/chat-ui/src/chat/message-item.tsx:203
 #: src/features/chat/core/hooks/use-thread-manager.ts:148
 #: src/features/chat/core/hooks/use-thread-manager.ts:161
-#: src/features/tasks/components/task-form-dialog.tsx:341
+#: src/features/tasks/components/task-form-dialog.tsx:345
 #: src/features/workflow/types/index.ts:425
 #: src/features/workflow/types/index.ts:429
 msgid "Branch"
@@ -6252,7 +6252,7 @@ msgstr "Canada"
 #: src/features/chat/forward/forward-selection-bar.tsx:78
 #: src/features/chat/group/create-group-chat-button.tsx:256
 #: src/features/chat/host/diff-comment-form.tsx:81
-#: src/features/chat/host/host-composer.tsx:1046
+#: src/features/chat/host/host-composer.tsx:1057
 #: src/features/chat/lock/thread-lock-dialog.tsx:211
 #: src/features/chat/model-settings/agent-switch-confirm-dialog.tsx:70
 #: src/features/chat/pins/pin-item.tsx:316
@@ -6313,10 +6313,10 @@ msgstr "Canada"
 #: src/features/skills/components/skill-form-dialog.tsx:506
 #: src/features/skills/components/skill-import-dialog.tsx:245
 #: src/features/slides/components/slide-editor-dialog.tsx:114
-#: src/features/tasks/components/draft-task-dialog.tsx:77
+#: src/features/tasks/components/draft-task-dialog.tsx:72
 #: src/features/tasks/components/goal-form-dialog.tsx:164
 #: src/features/tasks/components/task-card.tsx:106
-#: src/features/tasks/components/task-form-dialog.tsx:641
+#: src/features/tasks/components/task-form-dialog.tsx:645
 #: src/features/vault/components/site-logins.tsx:647
 #: src/features/workflow/components/nodes/mask-editor.tsx:286
 #: src/features/workflow/components/nodes/video-trim-dialog.tsx:236
@@ -6711,7 +6711,7 @@ msgstr "Chat · Immagini · Video · Audio · Documenti"
 msgid "Chat actions"
 msgstr "Azioni chat"
 
-#: src/features/tasks/components/task-form-dialog.tsx:139
+#: src/features/tasks/components/task-form-dialog.tsx:142
 msgid "Chat agent"
 msgstr "Agente chat"
 
@@ -6924,7 +6924,7 @@ msgstr "Verifica della sicurezza dell'immagine..."
 msgid "Checking the code…"
 msgstr "Verifica del codice…"
 
-#: src/features/chat/host/host-composer.tsx:1284
+#: src/features/chat/host/host-composer.tsx:1295
 msgid "Checking whether a message sent now interrupts the reply or waits behind it."
 msgstr "Verifica in corso: un messaggio inviato ora interrompe la risposta o attende dopo di essa?"
 
@@ -7191,7 +7191,7 @@ msgstr "claude"
 msgid "Claude Code"
 msgstr "Claude Code"
 
-#: src/features/tasks/components/task-form-dialog.tsx:140
+#: src/features/tasks/components/task-form-dialog.tsx:143
 msgid "Claude Code (coding agent)"
 msgstr "Claude Code (agente di coding)"
 
@@ -7268,7 +7268,7 @@ msgid "Clear mask"
 msgstr "Cancella maschera"
 
 #: src/features/skills/components/skill-form-dialog.tsx:373
-#: src/features/tasks/components/task-form-dialog.tsx:418
+#: src/features/tasks/components/task-form-dialog.tsx:422
 msgid "Clear model"
 msgstr "Rimuovi modello"
 
@@ -7492,8 +7492,8 @@ msgstr "Chiuso"
 msgid "Closed — the conversation moved on. Ask again in the chat."
 msgstr "Chiusa: la conversazione è andata avanti. Chiedi di nuovo nella chat."
 
-#: src/features/chat/thread/composer-runs-on.tsx:179
-#: src/features/chat/thread/composer-runs-on.tsx:189
+#: src/features/chat/thread/composer-runs-on.tsx:209
+#: src/features/chat/thread/composer-runs-on.tsx:219
 msgid "Cloud"
 msgstr "Cloud"
 
@@ -7824,7 +7824,7 @@ msgstr "Riquadro comandi"
 msgid "Commands"
 msgstr "Comandi"
 
-#: src/features/chat/host/host-composer.tsx:1161
+#: src/features/chat/host/host-composer.tsx:1172
 msgid "Commands from {agentLabel}"
 msgstr "Comandi da {agentLabel}"
 
@@ -8755,7 +8755,7 @@ msgstr "Generazione consapevole del contesto"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-paste-dialog.tsx:131
 #: src/features/auth/components/device-code-parts.tsx:189
-#: src/features/chat/host/host-composer.tsx:998
+#: src/features/chat/host/host-composer.tsx:1009
 #: src/features/chat/thread/message-item.tsx:547
 #: src/features/skills/components/skill-builder-dialog.tsx:328
 msgid "Continue"
@@ -8769,11 +8769,11 @@ msgstr "Continua in questa chat"
 msgid "Continue interrupted replies"
 msgstr "Continua le risposte interrotte"
 
-#: src/features/tasks/components/task-form-dialog.tsx:144
+#: src/features/tasks/components/task-form-dialog.tsx:147
 msgid "Continue the same thread"
 msgstr "Continua nello stesso thread"
 
-#: src/features/chat/host/host-composer.tsx:992
+#: src/features/chat/host/host-composer.tsx:1003
 msgid "Continue where you left off."
 msgstr "Riprendi da dove avevi lasciato."
 
@@ -9153,7 +9153,7 @@ msgid "Cost cap (USD)"
 msgstr "Limite di costo (USD)"
 
 #. placeholder {0}: formatReportedCost(usage.cost, i18n.locale)
-#: src/features/chat/host/host-composer.tsx:1143
+#: src/features/chat/host/host-composer.tsx:1154
 msgid "Cost reported by the agent: {0}"
 msgstr "Costo riportato dall’agente: {0}"
 
@@ -9411,7 +9411,7 @@ msgid "Could not load image"
 msgstr "Impossibile caricare l'immagine"
 
 #: src/features/projects/components/project-repo-picker.tsx:196
-#: src/features/tasks/components/task-form-dialog.tsx:462
+#: src/features/tasks/components/task-form-dialog.tsx:466
 msgid "Could not load more projects."
 msgstr "Impossibile caricare altri progetti."
 
@@ -9481,8 +9481,8 @@ msgstr "Impossibile caricare da dove proviene questa memoria."
 msgid "Could not load your activity."
 msgstr "Impossibile caricare la tua attività."
 
-#: src/features/chat/thread/composer-runs-on.tsx:160
-#: src/features/chat/thread/composer-runs-on.tsx:193
+#: src/features/chat/thread/composer-runs-on.tsx:187
+#: src/features/chat/thread/composer-runs-on.tsx:223
 msgid "Could not load your computers."
 msgstr "Impossibile caricare i tuoi computer."
 
@@ -9498,7 +9498,7 @@ msgstr "Impossibile caricare i tuoi ruoli."
 msgid "Could not load your saved choices, so Skip and Resume are off until it is read again."
 msgstr "Impossibile caricare le tue scelte salvate, quindi Salta e Riprendi restano disattivati finché non vengono rilette."
 
-#: src/features/tasks/components/draft-task-dialog.tsx:73
+#: src/features/tasks/components/draft-task-dialog.tsx:68
 msgid "Could not load your tasks and goals."
 msgstr "Impossibile caricare le tue attività e i tuoi obiettivi."
 
@@ -9691,7 +9691,7 @@ msgstr "Impossibile inviare la modifica."
 msgid "Could not send the message."
 msgstr "Impossibile inviare il messaggio."
 
-#: src/features/chat/host/host-composer.tsx:945
+#: src/features/chat/host/host-composer.tsx:956
 msgid "Could not send your answer."
 msgstr "Impossibile inviare la tua risposta."
 
@@ -9742,7 +9742,7 @@ msgstr "Impossibile interrompere la conversazione"
 msgid "Could not stop the reply. Please try again."
 msgstr "Impossibile interrompere la risposta. Riprova."
 
-#: src/features/chat/host/host-composer.tsx:363
+#: src/features/chat/host/host-composer.tsx:374
 msgid "Could not stop the reply. Your message is queued; send it next when you are ready."
 msgstr "Impossibile interrompere la risposta. Il messaggio è in coda; invialo dopo, quando sei pronto."
 
@@ -10024,7 +10024,7 @@ msgstr "Crea skill"
 msgid "Create Skill"
 msgstr "Crea skill"
 
-#: src/features/tasks/components/task-form-dialog.tsx:644
+#: src/features/tasks/components/task-form-dialog.tsx:648
 msgid "Create task"
 msgstr "Crea attività"
 
@@ -10202,7 +10202,7 @@ msgstr "Croato (Croazia)"
 msgid "Cron Expression"
 msgstr "Espressione cron"
 
-#: src/features/tasks/components/task-form-dialog.tsx:571
+#: src/features/tasks/components/task-form-dialog.tsx:575
 msgid "Cron expression (UTC)"
 msgstr "Espressione cron (UTC)"
 
@@ -10296,7 +10296,7 @@ msgstr "Attualmente limitati"
 msgid "Custom"
 msgstr "Personalizzato"
 
-#: src/features/tasks/components/task-form-dialog.tsx:130
+#: src/features/tasks/components/task-form-dialog.tsx:133
 msgid "Custom (cron)"
 msgstr "Personalizzato (cron)"
 
@@ -10613,7 +10613,7 @@ msgid "Debug an error or review my code..."
 msgstr "Correggi un errore o rivedi il mio codice..."
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx:553
-#: src/features/chat/host/host-composer.tsx:178
+#: src/features/chat/host/host-composer.tsx:179
 #: src/features/chat/thread/request-secret-prompt.tsx:494
 msgid "Decline"
 msgstr "Rifiuta"
@@ -10727,8 +10727,8 @@ msgstr "predefinito"
 msgid "Default"
 msgstr "Predefinito"
 
-#: src/features/tasks/components/task-form-dialog.tsx:362
-#: src/features/tasks/components/task-form-dialog.tsx:374
+#: src/features/tasks/components/task-form-dialog.tsx:366
+#: src/features/tasks/components/task-form-dialog.tsx:378
 msgid "Default agent"
 msgstr "Agente predefinito"
 
@@ -10742,7 +10742,7 @@ msgid "Default AI Settings"
 msgstr "Impostazioni IA predefinite"
 
 #: src/features/projects/components/project-repositories.tsx:397
-#: src/features/tasks/components/task-form-dialog.tsx:346
+#: src/features/tasks/components/task-form-dialog.tsx:350
 msgid "Default branch"
 msgstr "Branch predefinito"
 
@@ -11313,7 +11313,7 @@ msgstr "Rifiuto in corso…"
 msgid "Depart:"
 msgstr "Partenza:"
 
-#: src/features/tasks/components/task-form-dialog.tsx:506
+#: src/features/tasks/components/task-form-dialog.tsx:510
 msgid "Depends on"
 msgstr "Dipende da"
 
@@ -11896,7 +11896,7 @@ msgstr "è diverso da"
 msgid "does not exist"
 msgstr "non esiste"
 
-#: src/features/tasks/components/task-form-dialog.tsx:133
+#: src/features/tasks/components/task-form-dialog.tsx:136
 msgid "Does not repeat"
 msgstr "Non si ripete"
 
@@ -12279,7 +12279,7 @@ msgstr "ad es. Revisore del codice"
 msgid "e.g. Every Monday, summarise new GitHub issues in my repo and draft replies for the urgent ones"
 msgstr "ad es. Ogni lunedì, riassumi le nuove issue GitHub del mio repository e prepara bozze di risposta per quelle urgenti"
 
-#: src/features/tasks/components/task-form-dialog.tsx:268
+#: src/features/tasks/components/task-form-dialog.tsx:272
 msgid "e.g. Lists at least five sources, each with a link"
 msgstr "ad es. Elenca almeno cinque fonti, ognuna con un link"
 
@@ -12388,15 +12388,15 @@ msgstr "Ogni minuto lo scheduler avvia le esecuzioni dovute per lo slot corrente
 msgid "Each participant runs with its own instructions, model and tools, and each speaker's usage is recorded on its own."
 msgstr "Ogni partecipante esegue con le proprie istruzioni, il proprio modello e i propri strumenti, e l’uso di ciascun interlocutore viene registrato a parte."
 
-#: src/features/tasks/components/task-form-dialog.tsx:150
+#: src/features/tasks/components/task-form-dialog.tsx:153
 msgid "Each run is added to the last run's thread after a divider. The history stays, but the agent is not sent earlier runs."
 msgstr "Ogni esecuzione viene aggiunta al thread della precedente dopo un separatore. La cronologia resta, ma le esecuzioni precedenti non vengono inviate all'agente."
 
-#: src/features/tasks/components/task-form-dialog.tsx:149
+#: src/features/tasks/components/task-form-dialog.tsx:152
 msgid "Each run is added to the last run's thread, and the agent sees the earlier runs."
 msgstr "Ogni esecuzione viene aggiunta al thread della precedente e l'agente vede le esecuzioni precedenti."
 
-#: src/features/tasks/components/task-form-dialog.tsx:151
+#: src/features/tasks/components/task-form-dialog.tsx:154
 msgid "Each run starts its own thread."
 msgstr "Ogni esecuzione avvia un proprio thread."
 
@@ -12454,7 +12454,7 @@ msgstr "Generazione guidata dai bordi"
 
 #: src/features/admin/components/admin-cleanup-dashboard.tsx:154
 #: src/features/canvas/canvas-panel.tsx:788
-#: src/features/chat/host/host-composer.tsx:1089
+#: src/features/chat/host/host-composer.tsx:1100
 #: src/features/chat/thread-list/group-header.tsx:178
 #: src/features/chat/thread/composer-text-attachment-editor.tsx:799
 #: src/features/chat/thread/message-item.tsx:398
@@ -12592,12 +12592,12 @@ msgstr "Modifica prompt"
 msgid "Edit Provider"
 msgstr "Modifica provider"
 
-#: src/features/chat/host/host-composer.tsx:1013
+#: src/features/chat/host/host-composer.tsx:1024
 msgid "Edit queued message"
 msgstr "Modifica il messaggio in coda"
 
 #. placeholder {0}: index + 1
-#: src/features/chat/host/host-composer.tsx:1082
+#: src/features/chat/host/host-composer.tsx:1093
 msgid "Edit queued message {0}"
 msgstr "Modifica il messaggio in coda {0}"
 
@@ -12626,7 +12626,7 @@ msgstr "Modifica aree specifiche di un'immagine"
 msgid "Edit specific regions of an image with AI"
 msgstr "Modifica aree specifiche di un'immagine con l'IA"
 
-#: src/features/tasks/components/task-form-dialog.tsx:211
+#: src/features/tasks/components/task-form-dialog.tsx:214
 msgid "Edit task"
 msgstr "Modifica attività"
 
@@ -13624,7 +13624,7 @@ msgstr "Ogni chat, a meno che il suo progetto non imposti il ruolo."
 msgid "Every day at {time} UTC"
 msgstr "Ogni giorno alle {time} UTC"
 
-#: src/features/tasks/components/task-form-dialog.tsx:131
+#: src/features/tasks/components/task-form-dialog.tsx:134
 #: src/features/tasks/hooks/use-schedule-label.ts:19
 msgid "Every day at 09:00 UTC"
 msgstr "Ogni giorno alle 09:00 UTC"
@@ -13633,7 +13633,7 @@ msgstr "Ogni giorno alle 09:00 UTC"
 msgid "Every day at 8 AM"
 msgstr "Ogni giorno alle 8"
 
-#: src/features/tasks/components/task-form-dialog.tsx:132
+#: src/features/tasks/components/task-form-dialog.tsx:135
 #: src/features/tasks/hooks/use-schedule-label.ts:23
 msgid "Every hour"
 msgstr "Ogni ora"
@@ -14820,7 +14820,7 @@ msgstr "Impossibile salvare le impostazioni"
 msgid "Failed to save skill"
 msgstr "Impossibile salvare la skill"
 
-#: src/features/tasks/components/task-form-dialog.tsx:197
+#: src/features/tasks/components/task-form-dialog.tsx:200
 msgid "Failed to save task"
 msgstr "Impossibile salvare l'attività"
 
@@ -16990,7 +16990,7 @@ msgstr "Torna a {parent}"
 #: src/features/chat/goal/goal-notes.tsx:70
 #: src/features/chat/goal/goal-notes.tsx:77
 #: src/features/chat/sidebar/thread-context.tsx:99
-#: src/features/tasks/components/task-form-dialog.tsx:385
+#: src/features/tasks/components/task-form-dialog.tsx:389
 msgid "Goal"
 msgstr "Obiettivo"
 
@@ -17593,7 +17593,7 @@ msgstr "Ecco cosa serve agli agenti di programmazione. Salta qualsiasi passaggio
 msgid "Here they are: planning, budget and next steps."
 msgstr "Eccoli: pianificazione, budget e prossimi passi."
 
-#: src/features/chat/host/host-composer.tsx:1239
+#: src/features/chat/host/host-composer.tsx:1250
 msgid "Hidden characters were removed from your message."
 msgstr "Sono stati rimossi caratteri nascosti dal tuo messaggio."
 
@@ -17975,7 +17975,7 @@ msgstr "Come funziona"
 msgid "How long temporary chats are kept before being automatically deleted. Default: 24 hours."
 msgstr "Per quanto tempo le chat temporanee vengono conservate prima dell'eliminazione automatica. Predefinito: 24 ore."
 
-#: src/features/tasks/components/task-form-dialog.tsx:633
+#: src/features/tasks/components/task-form-dialog.tsx:637
 msgid "How often the agent retries with the verifier's feedback before asking you to review."
 msgstr "Quante volte l'agente riprova con il feedback del verificatore prima di chiederti una revisione."
 
@@ -18657,7 +18657,7 @@ msgid "in {0, plural, one {# file} other {# files}}"
 msgstr "in {0, plural, one {# file} other {# file}}"
 
 #. placeholder {0}: request.folder
-#: src/features/chat/host/host-composer.tsx:164
+#: src/features/chat/host/host-composer.tsx:165
 msgid "In {0}"
 msgstr "In {0}"
 
@@ -18962,7 +18962,7 @@ msgstr "istruzioni"
 #: src/features/skills/components/skill-builder-review.tsx:169
 #: src/features/skills/components/skill-form-dialog.tsx:274
 #: src/features/tasks/components/task-detail-dialog.tsx:233
-#: src/features/tasks/components/task-form-dialog.tsx:244
+#: src/features/tasks/components/task-form-dialog.tsx:247
 msgid "Instructions"
 msgstr "Istruzioni"
 
@@ -18971,7 +18971,7 @@ msgid "Instructions added to this project's chats: always, only when the chat's 
 msgstr "Istruzioni aggiunte alle chat di questo progetto: sempre, solo quando i file allegati alla chat corrispondono a un modello come **/*.sql, oppure lette dalla chat quando le servono."
 
 #: src/features/skills/components/skill-form-dialog.tsx:69
-#: src/features/tasks/components/task-form-dialog.tsx:94
+#: src/features/tasks/components/task-form-dialog.tsx:97
 msgid "Instructions are required"
 msgstr "Le istruzioni sono obbligatorie"
 
@@ -18983,7 +18983,7 @@ msgstr "Le istruzioni sono troppo lunghe"
 msgid "Instructions for the AI..."
 msgstr "Istruzioni per l'IA..."
 
-#: src/features/tasks/components/task-form-dialog.tsx:97
+#: src/features/tasks/components/task-form-dialog.tsx:100
 msgid "Instructions must be {INSTRUCTIONS_MAX} characters or less"
 msgstr "Le istruzioni devono avere al massimo {INSTRUCTIONS_MAX} caratteri"
 
@@ -19025,8 +19025,8 @@ msgstr "Interrompi e riavvia"
 msgid "Interrupt and restart — stops the current reply and sends this"
 msgstr "Interrompi e riavvia: ferma la risposta in corso e invia questo"
 
-#: src/features/chat/host/host-composer.tsx:755
-#: src/features/chat/host/host-composer.tsx:1265
+#: src/features/chat/host/host-composer.tsx:766
+#: src/features/chat/host/host-composer.tsx:1276
 msgid "Interrupt and send"
 msgstr "Interrompi e invia"
 
@@ -20665,7 +20665,7 @@ msgstr "Caricamento dei modelli…"
 
 #: src/features/projects/components/project-repo-picker.tsx:175
 #: src/features/settings/components/chat/bot-skills-dialog.tsx:319
-#: src/features/tasks/components/task-form-dialog.tsx:457
+#: src/features/tasks/components/task-form-dialog.tsx:461
 msgid "Loading more projects…"
 msgstr "Caricamento di altri progetti…"
 
@@ -20872,7 +20872,7 @@ msgstr "Caricamento..."
 #: src/features/pages/components/public-page-view.tsx:66
 #: src/features/settings/components/chat/bots-settings.tsx:479
 #: src/features/settings/components/personalization/memory-item.tsx:139
-#: src/features/tasks/components/draft-task-dialog.tsx:73
+#: src/features/tasks/components/draft-task-dialog.tsx:68
 #: src/routes/auth/extension.tsx:68
 msgid "Loading…"
 msgstr "Caricamento…"
@@ -21114,8 +21114,8 @@ msgstr "Ricerca di macchine…"
 msgid "Looking for Ollama at {baseUrl}…"
 msgstr "Ricerca di Ollama su {baseUrl}…"
 
-#: src/features/chat/thread/composer-runs-on.tsx:158
-#: src/features/chat/thread/composer-runs-on.tsx:192
+#: src/features/chat/thread/composer-runs-on.tsx:185
+#: src/features/chat/thread/composer-runs-on.tsx:222
 msgid "Looking for your computers…"
 msgstr "Ricerca dei tuoi computer…"
 
@@ -21947,7 +21947,7 @@ msgstr "Righe di messaggi delle conversazioni più grandi"
 msgid "Message selection"
 msgstr "Selezione dei messaggi"
 
-#: src/features/chat/host/host-composer.tsx:1255
+#: src/features/chat/host/host-composer.tsx:1266
 msgid "Message the agent on your computer"
 msgstr "Scrivi all’agente sul tuo computer"
 
@@ -21959,7 +21959,7 @@ msgstr "Scrivi al worker"
 msgid "Message the worker..."
 msgstr "Scrivi al worker..."
 
-#: src/features/chat/host/host-composer.tsx:1203
+#: src/features/chat/host/host-composer.tsx:1214
 msgid "Message to the coding agent"
 msgstr "Messaggio per l’agente di programmazione"
 
@@ -22314,7 +22314,7 @@ msgstr "Autorizzazione: {0}"
 #: src/features/settings/components/chat/bots-settings.tsx:429
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx:257
 #: src/features/settings/components/chat/usage-settings.tsx:328
-#: src/features/tasks/components/task-form-dialog.tsx:412
+#: src/features/tasks/components/task-form-dialog.tsx:416
 #: src/features/workflow/components/nodes/ai-node.tsx:34
 #: src/features/workflow/components/nodes/background-removal-node.tsx:63
 #: src/features/workflow/components/nodes/character-ref-node.tsx:144
@@ -22498,7 +22498,7 @@ msgstr "MoE"
 msgid "Mon"
 msgstr "Lun"
 
-#: src/features/tasks/components/task-form-dialog.tsx:135
+#: src/features/tasks/components/task-form-dialog.tsx:138
 #: src/features/tasks/hooks/use-schedule-label.ts:31
 msgid "Mondays at 09:00 UTC"
 msgstr "Il lunedì alle 09:00 UTC"
@@ -23233,7 +23233,7 @@ msgstr "Neore è installato su questo dispositivo."
 msgid "Neore keeps these up to date and tells you when someone asks for your review."
 msgstr "Neore li tiene aggiornati e ti avvisa quando qualcuno chiede la tua revisione."
 
-#: src/features/chat/host/host-composer.tsx:983
+#: src/features/chat/host/host-composer.tsx:994
 #: src/features/devices/components/devices-settings.tsx:375
 msgid "Neore on this computer is out of date, so the agent cannot use it. Update the app there to turn it back on."
 msgstr "Neore su questo computer non è aggiornato, quindi l’agente non può usarlo. Aggiorna l’app su quel computer per riattivarlo."
@@ -23476,8 +23476,8 @@ msgstr "Nuovo prompt"
 msgid "New tag"
 msgstr "Nuovo tag"
 
-#: src/features/tasks/components/draft-task-dialog.tsx:72
-#: src/features/tasks/components/task-form-dialog.tsx:211
+#: src/features/tasks/components/draft-task-dialog.tsx:67
+#: src/features/tasks/components/task-form-dialog.tsx:214
 #: src/features/tasks/components/tasks-page.tsx:212
 msgid "New task"
 msgstr "Nuova attività"
@@ -23759,7 +23759,7 @@ msgstr "Ancora nessuna pulizia eseguita"
 msgid "No code block in the latest reply"
 msgstr "Nessun blocco di codice nell’ultima risposta"
 
-#: src/features/chat/thread/composer-runs-on.tsx:150
+#: src/features/chat/thread/composer-runs-on.tsx:177
 msgid "No coding agent is approved on your online computers. Approve one in the Neore desktop app."
 msgstr "Nessun agente di programmazione è approvato sui tuoi computer online. Approvane uno nell’app desktop di Neore."
 
@@ -23913,8 +23913,8 @@ msgstr "Nessuna lunghezza focale selezionata"
 msgid "No folders in here."
 msgstr "Nessuna cartella qui."
 
-#: src/features/tasks/components/task-form-dialog.tsx:388
-#: src/features/tasks/components/task-form-dialog.tsx:400
+#: src/features/tasks/components/task-form-dialog.tsx:392
+#: src/features/tasks/components/task-form-dialog.tsx:404
 msgid "No goal"
 msgstr "Nessun obiettivo"
 
@@ -24075,7 +24075,7 @@ msgstr "Nessun prompt ottimizzato ricevuto"
 msgid "No options found."
 msgstr "Nessuna opzione trovata."
 
-#: src/features/tasks/components/task-form-dialog.tsx:510
+#: src/features/tasks/components/task-form-dialog.tsx:514
 msgid "No other tasks yet."
 msgstr "Ancora nessun'altra attività."
 
@@ -24095,7 +24095,7 @@ msgstr "Nessuna pagina trovata. Esporta da Notion come \"Markdown & CSV\" o \"HT
 msgid "No pages yet."
 msgstr "Ancora nessuna pagina."
 
-#: src/features/chat/thread/composer-runs-on.tsx:151
+#: src/features/chat/thread/composer-runs-on.tsx:178
 msgid "No paired computer is online. Pair one in Settings, Devices."
 msgstr "Nessun computer associato è online. Associane uno in Impostazioni, Dispositivi."
 
@@ -24143,8 +24143,8 @@ msgstr "Nessun progresso: {0}"
 
 #: src/features/projects/components/project-repo-picker.tsx:105
 #: src/features/settings/components/chat/usage-project-breakdown.tsx:126
-#: src/features/tasks/components/task-form-dialog.tsx:435
-#: src/features/tasks/components/task-form-dialog.tsx:447
+#: src/features/tasks/components/task-form-dialog.tsx:439
+#: src/features/tasks/components/task-form-dialog.tsx:451
 msgid "No project"
 msgstr "Nessun progetto"
 
@@ -24479,8 +24479,8 @@ msgstr "Nessuno"
 msgid "None — show the answers only"
 msgstr "Nessuno — mostra solo le risposte"
 
-#: src/features/tasks/components/task-form-dialog.tsx:482
-#: src/features/tasks/components/task-form-dialog.tsx:494
+#: src/features/tasks/components/task-form-dialog.tsx:486
+#: src/features/tasks/components/task-form-dialog.tsx:498
 msgid "None (top-level task)"
 msgstr "Nessuno (attività di primo livello)"
 
@@ -25279,7 +25279,7 @@ msgstr "Apri {filename}"
 msgid "Open {modelName} in full thread"
 msgstr "Apri {modelName} nella conversazione completa"
 
-#: src/features/tasks/components/task-form-dialog.tsx:352
+#: src/features/tasks/components/task-form-dialog.tsx:356
 msgid "Open a pull request with the change (GitHub, needs the GitHub connector)"
 msgstr "Apri una pull request con la modifica (GitHub, richiede il connettore GitHub)"
 
@@ -25655,7 +25655,7 @@ msgstr "openai"
 msgid "OpenAI"
 msgstr "OpenAI"
 
-#: src/features/tasks/components/task-form-dialog.tsx:141
+#: src/features/tasks/components/task-form-dialog.tsx:144
 msgid "OpenAI Codex (coding agent)"
 msgstr "OpenAI Codex (agente di coding)"
 
@@ -25974,7 +25974,7 @@ msgid "Optional. Criteria the judge grades the answer against."
 msgstr "Facoltativo. Criteri con cui il giudice valuta la risposta."
 
 #: src/features/evals/components/run-dialog.tsx:215
-#: src/features/tasks/components/task-form-dialog.tsx:415
+#: src/features/tasks/components/task-form-dialog.tsx:419
 msgid "Optional. Defaults to the skill's preferred model, then the default model."
 msgstr "Facoltativo. Per impostazione predefinita usa il modello preferito della skill, poi il modello predefinito."
 
@@ -26838,7 +26838,7 @@ msgstr "Modalità di autorizzazione per {0}"
 msgid "Permission mode: {0}"
 msgstr "Modalità di autorizzazione: {0}"
 
-#: src/features/chat/host/host-composer.tsx:958
+#: src/features/chat/host/host-composer.tsx:969
 msgid "Permission requests from the agent"
 msgstr "Richieste di autorizzazione dall’agente"
 
@@ -28012,7 +28012,7 @@ msgstr "Avanzamento di {toolName}"
 #: src/features/projects/components/project-repo-picker.tsx:145
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx:439
 #: src/features/settings/components/chat/usage-project-breakdown.tsx:205
-#: src/features/tasks/components/task-form-dialog.tsx:432
+#: src/features/tasks/components/task-form-dialog.tsx:436
 msgid "Project"
 msgstr "Progetto"
 
@@ -28452,7 +28452,7 @@ msgstr "Interroga analisi e costi di utilizzo"
 msgid "Question"
 msgstr "Domanda"
 
-#: src/features/chat/host/host-composer.tsx:757
+#: src/features/chat/host/host-composer.tsx:768
 msgid "Queue"
 msgstr "Coda"
 
@@ -28474,16 +28474,16 @@ msgstr "Metti in coda il messaggio: verrà inviato al termine della risposta att
 msgid "Queued"
 msgstr "In coda"
 
-#: src/features/chat/host/host-composer.tsx:398
+#: src/features/chat/host/host-composer.tsx:409
 #: src/features/chat/thread/composer-prompt-queue.tsx:1175
 msgid "Queued messages"
 msgstr "Messaggi in coda"
 
-#: src/features/chat/host/host-composer.tsx:1133
+#: src/features/chat/host/host-composer.tsx:1144
 msgid "Queued messages go out in order once the reply ends."
 msgstr "I messaggi in coda partono in ordine al termine della risposta."
 
-#: src/features/chat/host/host-composer.tsx:401
+#: src/features/chat/host/host-composer.tsx:412
 msgid "Queued messages: {queuedTotal}"
 msgstr "Messaggi in coda: {queuedTotal}"
 
@@ -29420,7 +29420,7 @@ msgstr "Ricordami"
 
 #: ../../packages/ui/src/components/ai-elements/attachments.tsx:195
 #: ../../packages/ui/src/components/combobox.tsx:304
-#: src/features/chat/host/host-composer.tsx:1107
+#: src/features/chat/host/host-composer.tsx:1118
 #: src/features/chat/sharing/thread-share-button.tsx:303
 #: src/features/chat/sharing/thread-share-button.tsx:375
 #: src/features/chat/thread/composer-input.tsx:356
@@ -29618,7 +29618,7 @@ msgid "Remove provider?"
 msgstr "Rimuovere il provider?"
 
 #. placeholder {0}: index + 1
-#: src/features/chat/host/host-composer.tsx:1093
+#: src/features/chat/host/host-composer.tsx:1104
 msgid "Remove queued message {0}"
 msgstr "Rimuovi il messaggio in coda {0}"
 
@@ -29738,11 +29738,11 @@ msgstr "Istruzioni di correzione:"
 msgid "repair round"
 msgstr "ciclo di correzione"
 
-#: src/features/tasks/components/task-form-dialog.tsx:618
+#: src/features/tasks/components/task-form-dialog.tsx:622
 msgid "Repair rounds"
 msgstr "Cicli di correzione"
 
-#: src/features/tasks/components/task-form-dialog.tsx:539
+#: src/features/tasks/components/task-form-dialog.tsx:543
 msgid "Repeat"
 msgstr "Ripeti"
 
@@ -29850,7 +29850,7 @@ msgstr "Repository"
 
 #: src/features/projects/components/project-repositories.tsx:377
 #: src/features/projects/components/repo-rule-file-import.tsx:382
-#: src/features/tasks/components/task-form-dialog.tsx:323
+#: src/features/tasks/components/task-form-dialog.tsx:327
 msgid "Repository"
 msgstr "Repository"
 
@@ -30229,7 +30229,7 @@ msgstr "Recupero: hit {0} · MRR {1} · precisione {2} · recall {3}"
 msgid "retry"
 msgstr "riprova"
 
-#: src/features/chat/host/host-composer.tsx:1122
+#: src/features/chat/host/host-composer.tsx:1133
 #: src/features/chat/thread/chat-error.tsx:64
 #: src/features/chat/thread/request-secret-prompt.tsx:475
 #: src/features/chat/translation/message-translation.tsx:88
@@ -30743,7 +30743,7 @@ msgstr "Esecuzioni ({0})"
 msgid "Runs for every message you send here, up to {maxRounds} review rounds each, until you clear it."
 msgstr "Viene eseguito per ogni messaggio che invii qui, con fino a {maxRounds} round di revisione ciascuno, finché non lo rimuovi."
 
-#: src/features/tasks/components/task-form-dialog.tsx:298
+#: src/features/tasks/components/task-form-dialog.tsx:302
 msgid "Runs in a cloud sandbox for up to 20 minutes on your own {keyProvider} API key (Settings → API keys). Private GitHub repositories need the GitHub connector."
 msgstr "Viene eseguito in una sandbox cloud per un massimo di 20 minuti con la tua chiave API {keyProvider} (Impostazioni → Chiavi API). I repository GitHub privati richiedono il connettore GitHub."
 
@@ -30837,7 +30837,7 @@ msgstr "Stessa lunghezza della versione attuale"
 msgid "Same seed = reproducible results"
 msgstr "Stesso seed = risultati riproducibili"
 
-#: src/features/tasks/components/task-form-dialog.tsx:145
+#: src/features/tasks/components/task-form-dialog.tsx:148
 msgid "Same thread, fresh context each run"
 msgstr "Stesso thread, contesto nuovo a ogni esecuzione"
 
@@ -30878,7 +30878,7 @@ msgstr "Arabia Saudita"
 #: src/features/auth/components/settings/security/change-password-card.tsx:259
 #: src/features/auth/components/team/team-settings-dialog.tsx:218
 #: src/features/chat/goal/pinned-goal.tsx:134
-#: src/features/chat/host/host-composer.tsx:1035
+#: src/features/chat/host/host-composer.tsx:1046
 #: src/features/chat/pins/pin-item.tsx:317
 #: src/features/chat/prompt-improvement/components/system-prompt-optimizer-dialog.tsx:397
 #: src/features/chat/thread-list/rename-thread-dialog.tsx:181
@@ -30937,7 +30937,7 @@ msgstr "Salva caso"
 #: src/features/settings/components/chat/system-prompt-preset-settings.tsx:254
 #: src/features/skills/components/skill-form-dialog.tsx:152
 #: src/features/tasks/components/goal-form-dialog.tsx:167
-#: src/features/tasks/components/task-form-dialog.tsx:644
+#: src/features/tasks/components/task-form-dialog.tsx:648
 #: src/features/vault/components/site-logins.tsx:643
 #: src/features/workflow/components/canvas/workflow-controls.tsx:406
 msgid "Save changes"
@@ -31854,7 +31854,7 @@ msgid "Semi-realistic visual style"
 msgstr "Stile visivo semi-realistico"
 
 #: src/features/chat/guest-links/guest-link-panel.tsx:430
-#: src/features/chat/host/host-composer.tsx:752
+#: src/features/chat/host/host-composer.tsx:763
 #: src/features/feedback/components/send-feedback-dialog.tsx:389
 #: src/features/sub-agents/components/worker-composer.tsx:160
 msgid "Send"
@@ -31946,17 +31946,17 @@ msgstr "Comportamento di invio dei messaggi"
 msgid "Send messages to the AI bot via Telegram. Conversations appear as threads in your chat list."
 msgstr "Invia messaggi al bot IA tramite Telegram. Le conversazioni compaiono nel tuo elenco delle chat."
 
-#: src/features/chat/host/host-composer.tsx:1064
+#: src/features/chat/host/host-composer.tsx:1075
 #: src/features/chat/thread/composer-prompt-queue.tsx:1207
 msgid "Send next"
 msgstr "Invia successivo"
 
-#: src/features/chat/host/host-composer.tsx:1077
+#: src/features/chat/host/host-composer.tsx:1088
 msgid "Send now"
 msgstr "Invia ora"
 
 #. placeholder {0}: index + 1
-#: src/features/chat/host/host-composer.tsx:1070
+#: src/features/chat/host/host-composer.tsx:1081
 msgid "Send queued message {0} now"
 msgstr "Invia ora il messaggio in coda {0}"
 
@@ -32518,7 +32518,7 @@ msgstr "Mostra altre cartelle"
 
 #: src/features/projects/components/project-repo-picker.tsx:175
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx:461
-#: src/features/tasks/components/task-form-dialog.tsx:470
+#: src/features/tasks/components/task-form-dialog.tsx:474
 msgid "Show more projects"
 msgstr "Mostra altri progetti"
 
@@ -33719,7 +33719,7 @@ msgstr "Inizio"
 
 #. placeholder {0}: offer.agentLabel
 #. placeholder {1}: offer.folderLabel
-#: src/features/chat/thread/composer-runs-on.tsx:237
+#: src/features/chat/thread/composer-runs-on.tsx:274
 #: src/features/devices/components/devices-settings.tsx:180
 msgid "Start {0} in {1}"
 msgstr "Avvia {0} in {1}"
@@ -33727,7 +33727,7 @@ msgstr "Avvia {0} in {1}"
 #. placeholder {0}: offer.agentLabel
 #. placeholder {1}: offer.folderLabel
 #. placeholder {2}: target.title
-#: src/features/chat/thread/composer-runs-on.tsx:238
+#: src/features/chat/thread/composer-runs-on.tsx:275
 msgid "Start {0} in {1} for {2}"
 msgstr "Avvia {0} in {1} per {2}"
 
@@ -33926,7 +33926,7 @@ msgstr "Avvio dell'importazione..."
 msgid "Starting test drive…"
 msgstr "Avvio della prova…"
 
-#: src/features/chat/host/host-composer.tsx:973
+#: src/features/chat/host/host-composer.tsx:984
 msgid "Starting the agent on your computer. A message you send now goes out once it is up."
 msgstr "Avvio dell’agente sul tuo computer. Un messaggio che invii ora parte appena è attivo."
 
@@ -34059,7 +34059,7 @@ msgstr "Azioni"
 #: ../../packages/chat-ui/src/chat/browser-panel.tsx:231
 #: src/features/chat/goal/goal-notes.tsx:85
 #: src/features/chat/group/group-participant-bar.tsx:234
-#: src/features/chat/host/host-composer.tsx:1269
+#: src/features/chat/host/host-composer.tsx:1280
 #: src/features/chat/thread/rate-limit-pause-notice.tsx:153
 #: src/features/develop/components/watched-repositories.tsx:86
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:354
@@ -34604,7 +34604,7 @@ msgstr "Abbonati a 8 $/mese per sbloccare tutti i modelli."
 msgid "Substantially improved reasoning, vision, and instruction following"
 msgstr "Ragionamento, visione e rispetto delle istruzioni nettamente migliorati"
 
-#: src/features/tasks/components/task-form-dialog.tsx:479
+#: src/features/tasks/components/task-form-dialog.tsx:483
 msgid "Subtask of"
 msgstr "Sottoattività di"
 
@@ -34614,11 +34614,11 @@ msgstr "Sottoattività di {parentTitle}"
 
 #: src/features/tasks/components/goal-form-dialog.tsx:121
 #: src/features/tasks/components/task-detail-dialog.tsx:238
-#: src/features/tasks/components/task-form-dialog.tsx:263
+#: src/features/tasks/components/task-form-dialog.tsx:267
 msgid "Success criteria"
 msgstr "Criteri di successo"
 
-#: src/features/tasks/components/task-form-dialog.tsx:88
+#: src/features/tasks/components/task-form-dialog.tsx:91
 msgid "Success criteria must be {CRITERIA_MAX} characters or less"
 msgstr "I criteri di successo devono avere al massimo {CRITERIA_MAX} caratteri"
 
@@ -35151,7 +35151,7 @@ msgstr "Viste delle attività"
 msgid "Tasks"
 msgstr "Attività"
 
-#: src/features/chat/thread/composer-draft-task.tsx:111
+#: src/features/chat/thread/composer-draft-task.tsx:115
 msgid "Tasks cannot be filed in that project, so the task opens without it."
 msgstr "Non è possibile creare attività in quel progetto, quindi l'attività si apre senza."
 
@@ -35596,7 +35596,7 @@ msgstr "Grazie! Il tuo feedback è stato inviato."
 msgid "That agent session has ended."
 msgstr "Quella sessione dell’agente è terminata."
 
-#: src/features/chat/host/host-composer.tsx:808
+#: src/features/chat/host/host-composer.tsx:819
 msgid "That command would make the message too long to send."
 msgstr "Quel comando renderebbe il messaggio troppo lungo per essere inviato."
 
@@ -35702,11 +35702,11 @@ msgstr "Quel codice di accesso non è corretto."
 msgid "That path is a file."
 msgstr "Questo percorso è un file."
 
-#: src/features/chat/thread/composer-draft-task.tsx:108
+#: src/features/chat/thread/composer-draft-task.tsx:128
 msgid "That project could not be read, so the task opens without it."
 msgstr "Non è stato possibile leggere quel progetto, quindi l'attività si apre senza."
 
-#: src/features/chat/thread/composer-draft-task.tsx:115
+#: src/features/chat/thread/composer-draft-task.tsx:122
 msgid "That project's repositories could not be read, so the task opens without a repository."
 msgstr "Non è stato possibile leggere i repository di quel progetto, quindi l'attività si apre senza repository."
 
@@ -35714,7 +35714,7 @@ msgstr "Non è stato possibile leggere i repository di quel progetto, quindi l'a
 msgid "That prompt is no longer available. Pick another."
 msgstr "Questo prompt non è più disponibile. Sceglierne un altro."
 
-#: src/features/chat/host/host-composer.tsx:948
+#: src/features/chat/host/host-composer.tsx:959
 msgid "That request is no longer waiting."
 msgstr "Quella richiesta non è più in attesa."
 
@@ -35782,7 +35782,8 @@ msgstr "L’agente ha confermato: {0} è ora {1}."
 msgid "The agent confirmed. Waiting for {0} to show {1}."
 msgstr "L’agente ha confermato. In attesa che {0} mostri {1}."
 
-#: src/features/chat/thread/composer-runs-on.tsx:231
+#: src/features/chat/thread/composer-runs-on.tsx:253
+#: src/features/chat/thread/composer-runs-on.tsx:268
 msgid "The agent could not be started on that computer."
 msgstr "Impossibile avviare l'agente su quel computer."
 
@@ -35997,7 +35998,7 @@ msgstr "La modifica è troppo grande per essere mostrata per intero."
 msgid "the change was refused"
 msgstr "la modifica è stata rifiutata"
 
-#: src/features/tasks/components/task-form-dialog.tsx:299
+#: src/features/tasks/components/task-form-dialog.tsx:303
 msgid "The chat agent works the task with its tools, optionally following a skill."
 msgstr "L'agente chat svolge l'attività con i suoi strumenti, eventualmente seguendo una skill."
 
@@ -36013,7 +36014,7 @@ msgstr "La chat mostra una scheda con il nome dello strumento, il server da cui 
 msgid "The chat will no longer be pinned. You can pin it again from the list."
 msgstr "La chat non sarà più fissata. Puoi fissarla di nuovo dall'elenco."
 
-#: src/features/chat/host/host-composer.tsx:1120
+#: src/features/chat/host/host-composer.tsx:1131
 msgid "The chat's state could not be read, so queued messages wait."
 msgstr "Non è stato possibile leggere lo stato della chat, quindi i messaggi in coda attendono."
 
@@ -36346,7 +36347,7 @@ msgstr "L'ultima richiesta di eliminazione non è andata a buon fine. Puoi richi
 msgid "the last time"
 msgstr "l'ultima volta"
 
-#: src/features/chat/host/host-composer.tsx:988
+#: src/features/chat/host/host-composer.tsx:999
 msgid "The last turn stopped before it finished."
 msgstr "L’ultimo turno si è interrotto prima di terminare."
 
@@ -36583,7 +36584,7 @@ msgstr "Impossibile caricare le letture della cache dei provider."
 msgid "The provider cache readings could not be refreshed. The figures below are from {0}."
 msgstr "Impossibile aggiornare le letture della cache dei provider. I dati qui sotto risalgono a {0}."
 
-#: src/features/chat/host/host-composer.tsx:1128
+#: src/features/chat/host/host-composer.tsx:1139
 msgid "The queue is paused. Send next to go on with the queued messages."
 msgstr "La coda è in pausa. Scegli « Invia successivo » per proseguire con i messaggi in coda."
 
@@ -36615,7 +36616,7 @@ msgstr "La risposta è ancora in corso. Aggiungila quando la risposta termina."
 msgid "The reply is still running. Try again when it finishes."
 msgstr "La risposta è ancora in corso. Riprova quando termina."
 
-#: src/features/chat/host/host-composer.tsx:362
+#: src/features/chat/host/host-composer.tsx:373
 msgid "The reply stopped, but the stop did not reach the computer, so the agent may still be running. Send next once it has stopped."
 msgstr "La risposta si è interrotta, ma l'interruzione non ha raggiunto il computer, quindi l'agente potrebbe essere ancora in esecuzione. Usa « Invia successivo » quando si sarà fermato."
 
@@ -36728,7 +36729,7 @@ msgstr "Il tag \"{pendingDeleteName}\" verrà rimosso da tutte le chat che lo ha
 msgid "The task and its run history are removed. Tasks that depend on it stop waiting for it."
 msgstr "L'attività e la sua cronologia delle esecuzioni vengono rimosse. Le attività che dipendono da essa smettono di aspettarla."
 
-#: src/features/tasks/components/task-form-dialog.tsx:508
+#: src/features/tasks/components/task-form-dialog.tsx:512
 msgid "The task waits until every selected task is done."
 msgstr "L'attività attende finché tutte le attività selezionate non sono completate."
 
@@ -36781,7 +36782,7 @@ msgstr "L'utente non verrà avvisato dell'impersonificazione"
 msgid "The verifier did not pass this result after the allowed repair rounds. Approve it as is, reject it, or send it back with a note."
 msgstr "Il verificatore non ha approvato questo risultato dopo i cicli di correzione consentiti. Approvalo così com'è, rifiutalo o rimandalo indietro con una nota."
 
-#: src/features/tasks/components/task-form-dialog.tsx:272
+#: src/features/tasks/components/task-form-dialog.tsx:276
 msgid "The verifier passes the result only if every criterion is met."
 msgstr "Il verificatore approva il risultato solo se ogni criterio è soddisfatto."
 
@@ -36848,6 +36849,10 @@ msgstr "C'è un problema con la tua connessione a internet o con i nostri server
 #: src/features/chat/host/diff-comments-draft.tsx:64
 msgid "These comments are too long to send as one message. Remove or shorten some."
 msgstr "Questi commenti sono troppo lunghi per essere inviati come un unico messaggio. Rimuovine o accorciane alcuni."
+
+#: src/features/tasks/components/instructions-limit-note.tsx:18
+msgid "These instructions are {length} characters long, longer than the {INSTRUCTIONS_MAX} a task can hold. Shorten them to save the task."
+msgstr "Queste istruzioni sono lunghe {length} caratteri, più dei {INSTRUCTIONS_MAX} che un'attività può contenere. Accorciale per salvare l'attività."
 
 #: src/features/chat/thread/memory-usage-action.tsx:43
 msgid "These memories were added to the AI's context for this reply because they matched your message."
@@ -37135,7 +37140,7 @@ msgstr "Questo computer"
 msgid "This computer did not resume its own session, so the conversation was handed over"
 msgstr "Questo computer non ha ripreso la propria sessione, quindi la conversazione è stata passata"
 
-#: src/features/chat/thread/composer-runs-on.tsx:244
+#: src/features/chat/thread/composer-runs-on.tsx:281
 msgid "This computer is limited to projects that are not available to you."
 msgstr "Questo computer è limitato a progetti che non sono disponibili per te."
 
@@ -37544,7 +37549,7 @@ msgstr "Questo URL del repository è troppo lungo."
 msgid "This repository was not found."
 msgstr "Questo repository non è stato trovato."
 
-#: src/features/chat/host/host-composer.tsx:167
+#: src/features/chat/host/host-composer.tsx:168
 msgid "This request was too long to show whole. You can decline it here; to allow it, answer on your computer."
 msgstr "Questa richiesta era troppo lunga per essere mostrata per intero. Puoi rifiutarla qui; per consentirla, rispondi sul tuo computer."
 
@@ -37584,7 +37589,7 @@ msgstr "La voce di registro di questo server richiede i valori qui sotto. Servon
 msgid "This session has ended."
 msgstr "Questa sessione è terminata."
 
-#: src/features/chat/host/host-composer.tsx:978
+#: src/features/chat/host/host-composer.tsx:989
 #: src/features/chat/host/host-send-errors.ts:21
 msgid "This session has ended. Start a new one from the desktop app."
 msgstr "Questa sessione è terminata. Avviane una nuova dall’app desktop."
@@ -37625,7 +37630,7 @@ msgstr "Questa esecuzione del sub-agente non è più disponibile."
 msgid "This task has not run yet."
 msgstr "Questa attività non è ancora stata eseguita."
 
-#: src/features/chat/host/host-composer.tsx:1024
+#: src/features/chat/host/host-composer.tsx:1035
 msgid "This text is only hidden characters, so there is nothing to save."
 msgstr "Questo testo contiene solo caratteri nascosti, quindi non c'è nulla da salvare."
 
@@ -37950,7 +37955,7 @@ msgstr "Fuso orario aggiornato"
 #: src/features/settings/components/personalization/learned-procedure-dialogs.tsx:96
 #: src/features/slides/components/slide-editor-dialog.tsx:90
 #: src/features/tasks/components/goal-form-dialog.tsx:88
-#: src/features/tasks/components/task-form-dialog.tsx:226
+#: src/features/tasks/components/task-form-dialog.tsx:229
 msgid "Title"
 msgstr "Titolo"
 
@@ -37959,11 +37964,11 @@ msgid "Title (optional)"
 msgstr "Titolo (facoltativo)"
 
 #: src/features/tasks/components/goal-form-dialog.tsx:43
-#: src/features/tasks/components/task-form-dialog.tsx:106
+#: src/features/tasks/components/task-form-dialog.tsx:109
 msgid "Title is required"
 msgstr "Il titolo è obbligatorio"
 
-#: src/features/tasks/components/task-form-dialog.tsx:109
+#: src/features/tasks/components/task-form-dialog.tsx:112
 msgid "Title must be {TITLE_MAX} characters or less"
 msgstr "Il titolo deve avere al massimo {TITLE_MAX} caratteri"
 
@@ -38596,8 +38601,8 @@ msgstr "Prova a modificare i termini di ricerca."
 #: src/features/settings/components/personalization/memory-settings.tsx:314
 #: src/features/settings/components/personalization/memory-settings.tsx:405
 #: src/features/settings/components/personalization/retired-memories.tsx:159
-#: src/features/tasks/components/draft-task-dialog.tsx:79
-#: src/features/tasks/components/task-form-dialog.tsx:464
+#: src/features/tasks/components/draft-task-dialog.tsx:74
+#: src/features/tasks/components/task-form-dialog.tsx:468
 #: src/features/vault/components/site-logins.tsx:480
 #: src/features/vault/components/site-logins.tsx:612
 msgid "Try again"
@@ -39274,7 +39279,7 @@ msgstr "Aggiorna server"
 msgid "Update the desktop app on {name} first."
 msgstr "Aggiorna prima l’app desktop su {name}."
 
-#: src/features/chat/thread/composer-runs-on.tsx:247
+#: src/features/chat/thread/composer-runs-on.tsx:284
 msgid "Update the desktop app on this computer first."
 msgstr "Aggiorna prima l'app desktop su questo computer."
 
@@ -39628,7 +39633,7 @@ msgid "Use all enabled MCP servers"
 msgstr "Usa tutti i server MCP attivi"
 
 #: src/features/projects/components/project-repositories.tsx:183
-#: src/features/tasks/components/task-form-dialog.tsx:100
+#: src/features/tasks/components/task-form-dialog.tsx:103
 msgid "Use an https:// git URL or GitHub owner/repo"
 msgstr "Usa un URL git https:// o owner/repo di GitHub"
 
@@ -39661,7 +39666,7 @@ msgstr "Casi d’uso di Neore: routine, approvazioni e app di messaggistica"
 msgid "Use Drawing"
 msgstr "Usa il disegno"
 
-#: src/features/tasks/components/task-form-dialog.tsx:91
+#: src/features/tasks/components/task-form-dialog.tsx:94
 msgid "Use five cron fields, e.g. \"0 9 * * 1\" for Mondays at 09:00 UTC"
 msgstr "Usa cinque campi cron, ad es. \"0 9 * * 1\" per il lunedì alle 09:00 UTC"
 
@@ -40881,7 +40886,7 @@ msgstr "Mer"
 msgid "Weekdays at {time} UTC"
 msgstr "Nei giorni feriali alle {time} UTC"
 
-#: src/features/tasks/components/task-form-dialog.tsx:134
+#: src/features/tasks/components/task-form-dialog.tsx:137
 #: src/features/tasks/hooks/use-schedule-label.ts:27
 msgid "Weekdays at 09:00 UTC"
 msgstr "Nei giorni feriali alle 09:00 UTC"
@@ -41000,7 +41005,7 @@ msgid "What should the agent change?"
 msgstr "Cosa deve modificare l’agente?"
 
 #: src/features/skills/components/skill-builder-dialog.tsx:208
-#: src/features/tasks/components/task-form-dialog.tsx:251
+#: src/features/tasks/components/task-form-dialog.tsx:254
 msgid "What should the agent do?"
 msgstr "Cosa dovrebbe fare l'agente?"
 
@@ -41157,7 +41162,7 @@ msgstr "Quando usarla: {0}"
 msgid "Where a sub-agent or side chat opens"
 msgstr "Dove si apre un sub-agente o una chat laterale"
 
-#: src/features/tasks/components/task-form-dialog.tsx:591
+#: src/features/tasks/components/task-form-dialog.tsx:595
 msgid "Where each run goes"
 msgstr "Dove va ogni esecuzione"
 
@@ -41165,11 +41170,11 @@ msgstr "Dove va ogni esecuzione"
 msgid "Where is the project?"
 msgstr "Dove si trova il progetto?"
 
-#: src/features/chat/thread/composer-runs-on.tsx:186
+#: src/features/chat/thread/composer-runs-on.tsx:216
 msgid "Where it runs"
 msgstr "Dove viene eseguita"
 
-#: src/features/chat/thread/composer-runs-on.tsx:177
+#: src/features/chat/thread/composer-runs-on.tsx:207
 msgid "Where it runs: Cloud"
 msgstr "Dove viene eseguita: Cloud"
 

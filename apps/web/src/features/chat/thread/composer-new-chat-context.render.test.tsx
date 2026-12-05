@@ -7,6 +7,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
 import { useModelStore } from "@/features/chat/core/stores/model-store";
+import { peekWorkerDraft, saveWorkerDraft } from "@/features/chat/split/composer-drafts";
 
 import ComposerContext from "./composer-context";
 import { useDraftTaskStore } from "./draft-task-store";
@@ -29,7 +30,6 @@ const START_CLAUDE = /Start Claude Code/u;
 
 const state = vi.hoisted(() => {
     return {
-        dataUpdatedAt: 0,
         devices: [] as object[] | undefined,
         devicesError: false,
         fetching: false,
@@ -46,6 +46,7 @@ const state = vi.hoisted(() => {
         repos: [] as object[],
         lastQuery: undefined as { enabled?: boolean; queryKey?: unknown[]; refetchInterval?: unknown } | undefined,
         reposFail: false,
+        reposAccessLost: false,
         reposOnlyFail: false,
         toastError: vi.fn(),
         start: vi.fn(),
@@ -61,7 +62,7 @@ vi.mock("@tanstack/react-query", () => {
         useQuery: (options: unknown) => {
             state.lastQuery = options as { enabled?: boolean; queryKey?: unknown[]; refetchInterval?: unknown };
 
-            return { data: state.devices, dataUpdatedAt: state.dataUpdatedAt, isError: state.devicesError, isFetching: state.fetching };
+            return { data: state.devices, isError: state.devicesError, isFetching: state.fetching };
         },
         useQueryClient: () => {
             return {
@@ -71,6 +72,10 @@ vi.mock("@tanstack/react-query", () => {
                         await state.projectGate;
 
                         return state.reposFail ? Promise.reject(new Error("Project not found")) : state.project;
+                    }
+
+                    if (state.reposAccessLost) {
+                        throw Object.assign(new Error("Project not found"), { code: "NOT_FOUND" });
                     }
 
                     if (state.reposFail || state.reposOnlyFail) {
@@ -198,7 +203,6 @@ beforeEach(() => {
     state.navigate.mockReset();
     state.settings = { newChatsTemporary: false };
     state.settingsError = false;
-    state.dataUpdatedAt = NOW;
     state.devicesError = false;
     state.fetching = false;
     state.projectGate = undefined;
@@ -208,6 +212,12 @@ beforeEach(() => {
     state.repos = [];
     state.reposFail = false;
     state.reposOnlyFail = false;
+    state.reposAccessLost = false;
+
+    for (const id of ["t7", "t8", "t9"]) {
+        saveWorkerDraft(id, "");
+    }
+
     state.lastQuery = undefined;
     state.toastError.mockReset();
     state.start.mockReset();
@@ -479,9 +489,9 @@ describe("new chat context row", () => {
     });
 
     it("offers no cached computer while this opening's list is being read", async () => {
+        // Nothing of this opening's read has arrived yet.
+        state.devices = undefined;
         state.fetching = true;
-        // The cached list is from before this opening.
-        state.dataUpdatedAt = NOW - 1;
         render(<ComposerContext busy={false} textMode />);
         await openMenu();
 
@@ -524,16 +534,6 @@ describe("new chat context row", () => {
         expect(dialog.textContent).toContain("project:p1");
     });
 
-    it("keeps the different-owner rejection once the user is known", async () => {
-        state.project = { _id: "p1", userId: "someone-else" };
-        render(<ComposerContext busy={false} textMode />);
-        fireEvent.click(screen.getByRole("button", { name: "Add to task" }));
-
-        const dialog = await screen.findByRole("dialog");
-
-        expect(dialog.textContent).toContain("project:undefined");
-    });
-
     it("announces the loading, failure and empty messages in one polite status region", async () => {
         state.devices = [];
         render(<ComposerContext busy={false} textMode />);
@@ -547,20 +547,17 @@ describe("new chat context row", () => {
         expect(screen.getByRole("status").textContent).toMatch(NONE_ONLINE);
     });
 
-    it("shows loading, not the old error, when the menu is reopened after a failed read", async () => {
+    it("shows loading, not the old error, while a failed read is tried again", async () => {
         state.devicesError = true;
 
-        const { rerender } = render(<ComposerContext busy={false} textMode />);
+        const view = render(<ComposerContext busy={false} textMode />);
 
         await openMenu();
         expect(await screen.findByText("Could not load your computers.", { selector: "p" })).toBeTruthy();
 
-        // Reopened: the read is under way again while the failed result is still held.
+        // A retry (or a later poll that failed, tried again): loading again, not the failure it follows.
         state.fetching = true;
-        state.dataUpdatedAt = NOW - 1;
-        fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
-        rerender(<ComposerContext busy={false} textMode />);
-        await openMenu();
+        view.rerender(<ComposerContext busy={false} textMode />);
 
         expect(await screen.findByText("Looking for your computers…", { selector: "p" })).toBeTruthy();
         expect(screen.queryByText("Could not load your computers.", { selector: "p" })).toBeNull();
@@ -842,14 +839,110 @@ describe("new chat context row", () => {
         expect(state.navigate).toHaveBeenCalledWith({ params: { threadId: "new" }, to: "/chat/$threadId" });
     });
 
-    it("keeps the computers listed while a background refetch of this opening's list runs", async () => {
+    it("keeps the computers listed while a background poll runs after this opening's read arrived", async () => {
+        state.devices = undefined;
         state.fetching = true;
+
+        const view = render(<ComposerContext busy={false} textMode />);
+
+        await openMenu();
+        expect(await screen.findByText("Looking for your computers…", { selector: "p" })).toBeTruthy();
+
+        // This opening's read arrives; the next poll is under way.
+        state.devices = [mac];
+        view.rerender(<ComposerContext busy={false} textMode />);
+
+        expect(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" })).toBeTruthy();
+        expect(screen.queryByText("Looking for your computers…", { selector: "p" })).toBeNull();
+    });
+
+    it("reads the list under a key of its own for each opening", async () => {
         render(<ComposerContext busy={false} textMode />);
         await openMenu();
 
-        expect(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" })).toBeTruthy();
+        const first = JSON.stringify(state.lastQuery?.queryKey);
+
+        fireEvent.keyDown(await screen.findByRole("menu"), { key: "Escape" });
+        await openMenu();
+
+        expect(JSON.stringify(state.lastQuery?.queryKey)).not.toBe(first);
     });
 
+    it("checks the heartbeat again at the click, not only on the menu's clock", async () => {
+        state.devices = [{ ...mac, lastSeenAt: NOW - 60_000 }];
+        render(<ComposerContext busy={false} textMode />);
+        await openMenu();
+
+        const item = await screen.findByRole("menuitem", { name: "Start Claude Code in neore" });
+
+        // The heartbeat lapses between the menu's ticks.
+        vi.setSystemTime(NOW + 30_000);
+        fireEvent.click(item);
+
+        expect(state.start).not.toHaveBeenCalled();
+        expect(state.toastError).toHaveBeenCalledWith("The agent could not be started on that computer.");
+    });
+
+    it("carries a plain-text draft into the host chat and clears the new-chat draft once it has opened", async () => {
+        useChatUIStore.setState({ composerAttachments: [], composerText: "Fix the flaky test" });
+        state.start.mockResolvedValue({ started: true, threadId: "t9" });
+        render(<ComposerContext busy={false} textMode />);
+        await openMenu();
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
+        await flush();
+
+        expect(peekWorkerDraft("t9")).toBe("Fix the flaky test");
+        expect(useChatUIStore.getState().composerText).toBe("");
+    });
+
+    it("keeps the draft where it is when the start is refused", async () => {
+        useChatUIStore.setState({ composerText: "Fix the flaky test" });
+        state.start.mockRejectedValue(new Error("That computer is not online."));
+        render(<ComposerContext busy={false} textMode />);
+        await openMenu();
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
+        await flush();
+
+        expect(useChatUIStore.getState().composerText).toBe("Fix the flaky test");
+        expect(peekWorkerDraft("t9")).toBeUndefined();
+    });
+
+    it("takes the hand-over back and keeps the draft when the host chat cannot be opened", async () => {
+        useChatUIStore.setState({ composerText: "Fix the flaky test" });
+        state.start.mockResolvedValue({ started: true, threadId: "t8" });
+        state.navigate.mockRejectedValueOnce(new Error("navigation failed"));
+        render(<ComposerContext busy={false} textMode />);
+        await openMenu();
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
+        await flush();
+
+        expect(peekWorkerDraft("t8")).toBeUndefined();
+        expect(useChatUIStore.getState().composerText).toBe("Fix the flaky test");
+    });
+
+    it("leaves a draft with attachments where it is, and copies nothing, so it is never in two places", async () => {
+        useChatUIStore.setState({ composerAttachments: [{ id: "a1" } as never], composerText: "Look at this" });
+        state.start.mockResolvedValue({ started: true, threadId: "t7" });
+        render(<ComposerContext busy={false} textMode />);
+        await openMenu();
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Start Claude Code in neore" }));
+        await flush();
+
+        expect(peekWorkerDraft("t7")).toBeUndefined();
+        expect(useChatUIStore.getState().composerText).toBe("Look at this");
+        useChatUIStore.setState({ composerAttachments: [] });
+    });
+
+    it("opens the task without the project when the repository read says access was lost after the project was confirmed", async () => {
+        state.reposAccessLost = true;
+        render(<ComposerContext busy={false} textMode />);
+        fireEvent.click(screen.getByRole("button", { name: "Add to task" }));
+
+        const dialog = await screen.findByRole("dialog");
+
+        expect(dialog.textContent).toContain("project:undefined");
+        expect(state.toastError).toHaveBeenCalledWith(expect.stringContaining("could not be read, so the task opens without it"));
+    });
     it("reads the list again every 15 seconds while the menu is open, and not when it is closed", async () => {
         render(<ComposerContext busy={false} textMode />);
         await screen.findByRole("button", { name: "Where it runs: Cloud" });

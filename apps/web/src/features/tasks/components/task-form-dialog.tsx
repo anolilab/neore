@@ -25,6 +25,7 @@ import type { BoardGoal, BoardTask, SchedulePresetKey, TaskAssignee, TaskFormErr
 import {
     CRITERIA_MAX,
     effortAppliesTo,
+    exceedsInstructionsLimit,
     getTaskFormDefaults,
     INSTRUCTIONS_MAX,
     MAX_REPAIR_ROUNDS,
@@ -36,6 +37,7 @@ import {
     toTaskPayload,
     validateTaskForm,
 } from "../lib/task-board";
+import InstructionsLimitNote from "./instructions-limit-note";
 
 const NONE = "__none__";
 
@@ -62,7 +64,8 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, onC
     const baseId = useId();
     const [values, setValues] = useState<TaskFormValues>(() => getTaskFormDefaults(editingTask, defaultGoalId, prefill));
     const [preset, setPreset] = useState<SchedulePresetKey>(() => presetForCron(values.cronExpression));
-    const [submitted, setSubmitted] = useState(false);
+    // A text over the limit (a long chat draft) shows its error on open: it is never cut, and the person sees at once why it cannot be saved.
+    const [submitted, setSubmitted] = useState(() => exceedsInstructionsLimit(prefill?.instructions));
     const [isSubmitting, setIsSubmitting] = useState(false);
 
     const { data: skills = [] } = useQuery(crpc.tasks.functions.listTaskSkillOptions.queryOptions({}));
@@ -257,6 +260,7 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, onC
                                     {instructionsError}
                                 </p>
                             )}
+                            <InstructionsLimitNote instructions={values.instructions} />
                         </div>
 
                         <div className="space-y-2">

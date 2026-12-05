@@ -3,7 +3,7 @@
  * read have their own states.
  */
 import { fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import DraftTaskDialog from "./draft-task-dialog";
 
@@ -18,7 +18,6 @@ vi.mock("@lingui/react/macro", () => {
     };
 });
 
-const NOW = 1_000_000_000_000;
 const FORM = /form goals/u;
 
 const state = vi.hoisted(() => {
@@ -26,7 +25,6 @@ const state = vi.hoisted(() => {
         board: undefined as { goals: string[]; tasks: string[] } | undefined,
         isError: false,
         isFetching: false,
-        updatedAt: 0,
         refetch: vi.fn(),
     };
 });
@@ -37,7 +35,7 @@ vi.mock("@tanstack/react-query", () => {
             return { mutateAsync: vi.fn() };
         },
         useQuery: () => {
-            return { data: state.board, dataUpdatedAt: state.updatedAt, isError: state.isError, isFetching: state.isFetching, refetch: state.refetch };
+            return { data: state.board, isError: state.isError, isFetching: state.isFetching, refetch: state.refetch };
         },
         useQueryClient: () => {
             return { invalidateQueries: vi.fn() };
@@ -82,14 +80,7 @@ beforeEach(() => {
     state.board = undefined;
     state.isError = false;
     state.isFetching = false;
-    // The component's opening moment is NOW; a read at NOW is this opening's, one before it is from an earlier visit.
-    vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
-    state.updatedAt = NOW;
     state.refetch.mockReset();
-});
-
-afterEach(() => {
-    vi.useRealTimers();
 });
 
 describe("draft task dialog", () => {
@@ -114,15 +105,6 @@ describe("draft task dialog", () => {
         render(<DraftTaskDialog onClose={() => {}} prefill={{}} />);
 
         expect(screen.getByText("form goals:1 tasks:2")).toBeTruthy();
-    });
-
-    it("treats a board cached from an earlier visit as loading until this opening's read completes", () => {
-        state.board = { goals: ["old"], tasks: [] };
-        state.updatedAt = NOW - 1;
-        render(<DraftTaskDialog onClose={() => {}} prefill={{}} />);
-
-        expect(screen.getByRole("status").textContent).toBe("Loading…");
-        expect(screen.queryByText(FORM)).toBeNull();
     });
 
     it("shows loading, not the failure, while a retry of a failed board read runs", () => {

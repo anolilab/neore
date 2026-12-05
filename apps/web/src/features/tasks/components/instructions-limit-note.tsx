@@ -1,0 +1,22 @@
+"use client";
+
+import { useLingui } from "@lingui/react/macro";
+import type { FC } from "react";
+
+import { exceedsInstructionsLimit, INSTRUCTIONS_MAX } from "../lib/task-board";
+
+/** Says by how much the instructions are over a task's limit, with the counts. Nothing while they fit. */
+const InstructionsLimitNote: FC<{ instructions: string }> = ({ instructions }) => {
+    const { t } = useLingui();
+    const { length } = instructions;
+
+    if (!exceedsInstructionsLimit(instructions)) {
+        return null;
+    }
+
+    return (
+        <p className="text-muted-foreground text-xs">{t`These instructions are ${length} characters long, longer than the ${INSTRUCTIONS_MAX} a task can hold. Shorten them to save the task.`}</p>
+    );
+};
+
+export default InstructionsLimitNote;

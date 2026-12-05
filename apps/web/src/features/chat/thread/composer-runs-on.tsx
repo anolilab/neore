@@ -19,6 +19,8 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { create } from "zustand";
 
+import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
+import { saveWorkerDraft } from "@/features/chat/split/composer-drafts";
 import { isDeviceOnline } from "@/features/devices/lib/device-relay";
 import { useCRPC } from "@/lib/lunora/crpc";
 
@@ -45,6 +47,33 @@ const CLOCK_REFRESH_MS = 15_000;
 const useHostStartStore = create<{ epoch: number | undefined }>()(() => {
     return { epoch: undefined };
 });
+
+/**
+ * Opens the new host chat, carrying the new-chat draft into its composer when the draft is plain text (the host composer has no
+ * attachments or references to hold): the text is handed over by the new thread's id before it opens, and the new-chat draft is
+ * cleared only once the host chat has opened and the text is still what was carried. A draft with attachments or references, or one
+ * edited meanwhile, stays where it is and is not copied, so it is never in two places. A failed open takes the hand-over back.
+ */
+const openHostChat = async (threadId: string, navigate: ReturnType<typeof useNavigate>): Promise<void> => {
+    const { composerAttachments, attachedReferences, composerText } = useChatUIStore.getState();
+    const carried = composerText.trim() !== "" && composerAttachments.length === 0 && attachedReferences.length === 0 ? composerText : undefined;
+
+    if (carried !== undefined) {
+        saveWorkerDraft(threadId, carried);
+    }
+
+    try {
+        await navigate({ params: { threadId }, to: "/chat/$threadId" });
+    } catch (error) {
+        saveWorkerDraft(threadId, "");
+
+        throw error;
+    }
+
+    if (carried !== undefined && useChatUIStore.getState().composerText === carried) {
+        useChatUIStore.getState().clearComposer();
+    }
+};
 
 /**
  * Starts the host chat and opens it. A plain async function, not `mutate`'s callbacks: those are skipped once the row has unmounted
@@ -78,7 +107,7 @@ const startHost = async (
             // Answered without a chat (a start that was not made): the person is told, not left with a menu that did nothing.
             toast.error(refusal);
         } else {
-            await navigate({ params: { threadId: result.threadId }, to: "/chat/$threadId" });
+            await openHostChat(result.threadId, navigate);
         }
     } catch (error) {
         if (sameAccount()) {
@@ -94,34 +123,35 @@ const startHost = async (
 
 /**
  * Where the new chat runs: Cloud (checked, the default) or an agent on a paired computer. Picking an agent starts a host chat
- * there through `startHostSession` and opens it; the draft stays in this composer. Only online computers that offer an
+ * there through `startHostSession` and opens it, with a plain-text draft carried into the host chat's composer (see `openHostChat`). Only online computers that offer an
  * approved agent are listed, and one limited to some projects offers those projects instead.
  */
 const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> = ({ disabled = false, projectId }) => {
     const { t } = useLingui();
     const crpc = useCRPC();
     const navigate = useNavigate();
-    const [now, setNow] = useState(0);
-    // The clock the online check reads: it moves while the menu is open, so a heartbeat that lapses disables its computer. `now` stays
-    // the moment of the opening, which a read must have come after.
+    // The clock the online check reads: it moves while the menu is open, so a heartbeat that lapses disables its computer.
     const [clock, setClock] = useState(0);
+    // Counts the openings: each one reads the list under a key of its own, so a read an earlier opening started can never be taken for
+    // this one's, and the menu offers only what THIS opening asked for.
+    const [opening, setOpening] = useState(0);
     // The menu is open for the account epoch it was opened in: an account switch closes it, and its devices are read again.
     const accountEpoch = useDraftTaskStore((state) => state.epoch);
     const [openEpoch, setOpenEpoch] = useState<number | undefined>(undefined);
     const open = openEpoch === accountEpoch;
     const listDevices = crpc.devices.functions.listDevices.queryOptions({}, { live: false });
-    // `staleTime: 0`: "online" is read off the heartbeat time, so each open reads the list again, not the one from before. The key
-    // carries the account epoch, so another account never renders the cached list of the one before it. While open the list is read
-    // again every CLOCK_REFRESH_MS, so the heartbeats move with the clock.
+    // "Online" is read off the heartbeat time, so each opening reads the list itself: the key carries the opening and the account epoch
+    // (another account never renders the list of the one before it), and nothing is kept once the menu closes. While open the list is
+    // read again every CLOCK_REFRESH_MS, so the heartbeats move with the clock.
     const {
         data: devices,
-        dataUpdatedAt,
         isError,
         isFetching,
     } = useQuery({
         ...listDevices,
         enabled: open,
-        queryKey: [...listDevices.queryKey, { accountEpoch }],
+        gcTime: 0,
+        queryKey: [...listDevices.queryKey, { accountEpoch, opening }],
         refetchInterval: open ? CLOCK_REFRESH_MS : false,
         staleTime: 0,
     });
@@ -134,12 +164,9 @@ const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> 
     const start = useMutation(crpc.acp.remote.startHostSession.mutationOptions());
     const starting = useHostStartStore((state) => state.epoch) === accountEpoch;
 
-    // Only a list THIS opening read is offered: while it is read again, or when that read failed, the cached one (perhaps minutes
-    // old, a computer since gone offline) offers nothing to start. Cloud stays.
-    // A retry after a failure is loading, not the old error: the error shows only once nothing is being read.
-    // A background refetch of a list this opening already read does not blank the menu.
-    const readThisOpening = dataUpdatedAt >= now;
-    const loading = !readThisOpening && (isFetching || !isError);
+    // Only a list THIS opening read is offered (its key is its own): until it arrives, or while a failed read is tried again, the menu
+    // is loading and offers nothing to start. Cloud stays. A background poll of a list already read does not blank the menu.
+    const loading = isError ? isFetching : devices === undefined;
     const fresh = devices !== undefined && !isError && !loading;
     const showError = isError && !loading;
     const online = fresh ? devices.filter((device) => isDeviceOnline(device.lastSeenAt, clock)) : [];
@@ -166,9 +193,12 @@ const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> 
         <>
             <DropdownMenu
                 onOpenChange={(next) => {
-                    setNow(Date.now());
                     setClock(Date.now());
                     setOpenEpoch(next ? accountEpoch : undefined);
+
+                    if (next) {
+                        setOpening((count) => count + 1);
+                    }
                 }}
                 open={open}
             >
@@ -218,6 +248,13 @@ const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> 
                                             disabled={device.updateRequired === true || starting}
                                             key={`${offer.agentKey}:${offer.folderId}:${target.id ?? ""}`}
                                             onClick={() => {
+                                                // The menu's clock moves every few seconds: the heartbeat is checked again at the click.
+                                                if (!isDeviceOnline(device.lastSeenAt, Date.now())) {
+                                                    toast.error(t`The agent could not be started on that computer.`);
+
+                                                    return;
+                                                }
+
                                                 void startHost(
                                                     start.mutateAsync,
                                                     {

@@ -5,7 +5,7 @@ import { Button } from "@neore/ui/components/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@neore/ui/components/responsive-dialog";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { FC, RefObject } from "react";
-import { useState } from "react";
+import { useId } from "react";
 
 import { useCRPC } from "@/lib/lunora/crpc";
 
@@ -28,16 +28,11 @@ const DraftTaskDialog: FC<{ finalFocus?: RefObject<HTMLElement | null>; onClose:
     const queryClient = useQueryClient();
     // One read for the form's choices, not a subscription: the new chat page already holds many, and the board page's own copy is
     // refreshed when the task is saved.
-    // Read again on open: Lunora keeps a non-live read forever, so an earlier visit's board would fill the choices. The form waits for
-    // THIS opening's read.
-    const [openedAt] = useState(() => Date.now());
-    const {
-        data: board,
-        dataUpdatedAt,
-        isError,
-        isFetching,
-        refetch,
-    } = useQuery({ ...crpc.tasks.functions.getTaskBoard.queryOptions({}, { live: false }), refetchOnMount: "always", staleTime: 0 });
+    // Lunora keeps a non-live read forever, so an earlier visit's board would fill the choices. This opening reads under a key of its
+    // own (and keeps nothing once it closes): the form waits for that read, and a failed one shows its failure.
+    const opening = useId();
+    const boardQuery = crpc.tasks.functions.getTaskBoard.queryOptions({}, { live: false });
+    const { data: board, isError, isFetching, refetch } = useQuery({ ...boardQuery, gcTime: 0, queryKey: [...boardQuery.queryKey, { opening }], staleTime: 0 });
     const createTask = useMutation(
         crpc.tasks.functions.createTask.mutationOptions({
             onSettled: async () => {
@@ -46,7 +41,7 @@ const DraftTaskDialog: FC<{ finalFocus?: RefObject<HTMLElement | null>; onClose:
         }),
     );
 
-    if (board && dataUpdatedAt >= openedAt) {
+    if (board) {
         return (
             <TaskFormDialog
                 finalFocus={finalFocus}
