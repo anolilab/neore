@@ -61,6 +61,20 @@ const seedSettings = async (userId: string, followUpsEnabled: boolean | undefine
 const seedThread = async (userId: string, fields: Record<string, unknown> = {}): Promise<string> =>
     await harness.run(async (ctx: any) => await ctx.db.insert("threads", { status: "active", userId, ...fields }));
 
+const seedSummary = async (userId: string, threadId: string, taintedBy: string[]): Promise<void> => {
+    await harness.run(async (ctx: any) => {
+        await ctx.db.insert("threadContextSummaries", {
+            coveredCount: 1,
+            coveredUpToMessageId: "message-1",
+            createdAt: 1,
+            summary: "Earlier turns.",
+            taintedBy,
+            threadId,
+            userId,
+        });
+    });
+};
+
 const at = (offsetMs: number): string => new Date(NOW + offsetMs).toISOString();
 
 const reminderIn = (days: number): string => at(days * DAY_MS);
@@ -442,20 +456,6 @@ describe("createFollowUp", () => {
 });
 
 describe("createFollowUp and what the chat's summaries folded away", () => {
-    const seedSummary = async (userId: string, threadId: string, taintedBy: string[]): Promise<void> => {
-        await harness.run(async (ctx: any) => {
-            await ctx.db.insert("threadContextSummaries", {
-                coveredCount: 1,
-                coveredUpToMessageId: "message-1",
-                createdAt: 1,
-                summary: "Earlier turns.",
-                taintedBy,
-                threadId,
-                userId,
-            });
-        });
-    };
-
     it("refuses when a summary folded attached text, a page or a tool result, which the tool no longer sees among the messages", async () => {
         await seedSettings(A, true);
 
@@ -497,6 +497,137 @@ describe("createFollowUp and what the chat's summaries folded away", () => {
 
         expect(await statusOf(A, threadId, { toolCallId: "call-waiting" })).toBe("refused");
         expect(await rowsOf("triggers", A)).toHaveLength(0);
+    });
+});
+
+describe("createFollowUp redelivered after it created", () => {
+    it("answers already_handled for the call that took the person to the cap, not a refusal that says nothing was created", async () => {
+        await seedSettings(A, true);
+
+        const threadId = await seedThread(A);
+
+        for (let index = 0; index < MAX_AGENT_AUTOMATIONS - 1; index += 1) {
+            expect(await statusOf(A, threadId, { when: reminderIn(index + 2) })).toBe("created");
+        }
+
+        // The tenth is approved and created; the same approval arrives again, now with the person AT the cap.
+        const tenth = { toolCallId: "call-tenth", when: reminderIn(30) };
+
+        expect(await statusOf(A, threadId, tenth)).toBe("created");
+        expect(await statusOf(A, threadId, tenth)).toBe("already_handled");
+        expect(await rowsOf("triggers", A)).toHaveLength(MAX_AGENT_AUTOMATIONS);
+
+        // A different call is still refused by the cap.
+        expect(await statusOf(A, threadId, { toolCallId: "call-eleventh", when: reminderIn(31) })).toBe("refused");
+    });
+
+    it("answers already_handled for a reminder whose time is now under a minute away", async () => {
+        await seedSettings(A, true);
+
+        const threadId = await seedThread(A);
+        const reminder = { toolCallId: "call-soon", when: at(2 * MINUTE_MS) };
+
+        expect(await statusOf(A, threadId, reminder)).toBe("created");
+
+        // The approval is redelivered 90 seconds later: the time is now 30 seconds away, which a NEW reminder could not be.
+        vi.setSystemTime(NOW + 90_000);
+
+        expect(await statusOf(A, threadId, reminder)).toBe("already_handled");
+        expect(await statusOf(A, threadId, { toolCallId: "call-new", when: at(2 * MINUTE_MS) })).toBe("refused");
+        expect(await rowsOf("triggers", A)).toHaveLength(1);
+    });
+
+    it("answers already_handled when a tainted summary was written after the follow-up was created", async () => {
+        await seedSettings(A, true);
+
+        const threadId = await seedThread(A);
+        const call = { toolCallId: "call-summary" };
+
+        expect(await statusOf(A, threadId, call)).toBe("created");
+
+        await seedSummary(A, threadId, ["web"]);
+
+        expect(await statusOf(A, threadId, call)).toBe("already_handled");
+        expect(await statusOf(A, threadId, { toolCallId: "call-other" })).toBe("refused");
+        expect(await rowsOf("triggers", A)).toHaveLength(1);
+    });
+
+    it("leaves no claim for a refused call, so a retry of the same call creates once the refusal is gone", async () => {
+        await seedSettings(A, true);
+
+        const threadId = await seedThread(A);
+
+        for (let index = 0; index < MAX_AGENT_AUTOMATIONS; index += 1) {
+            expect(await statusOf(A, threadId, { when: reminderIn(index + 2) })).toBe("created");
+        }
+
+        const retried = { toolCallId: "call-retried", when: reminderIn(40) };
+
+        expect(await statusOf(A, threadId, retried)).toBe("refused");
+
+        // The person deletes one; the same call, retried, creates, and only then is it handled.
+        const [one] = await rowsOf("triggers", A);
+
+        await harness.run(async (ctx: any) => {
+            await ctx.db.delete("triggers", one._id);
+        });
+
+        expect(await statusOf(A, threadId, retried)).toBe("created");
+        expect(await statusOf(A, threadId, retried)).toBe("already_handled");
+    });
+});
+
+describe("the cap on agent-created follow-ups is counted with bounded reads", () => {
+    const seedTriggers = async (userId: string, count: number, fields: Record<string, unknown>): Promise<void> => {
+        await harness.run(async (ctx: any) => {
+            for (let index = 0; index < count; index += 1) {
+                await ctx.db.insert("triggers", {
+                    createdAt: 1,
+                    enabled: false,
+                    eventSource: { at: NOW + DAY_MS, kind: "time" },
+                    model: "m",
+                    name: `Trigger ${String(index)}`,
+                    triggerCount: 0,
+                    type: "event",
+                    updatedAt: 1,
+                    userId,
+                    ...fields,
+                });
+            }
+        });
+    };
+
+    it("counts the person's agent-created reminders behind hundreds of disabled and unrelated triggers", async () => {
+        await seedSettings(A, true);
+
+        const threadId = await seedThread(A);
+
+        await seedTriggers(A, 250, {});
+        await seedTriggers(A, 40, { enabled: true, type: "schedule" });
+
+        for (let index = 0; index < MAX_AGENT_AUTOMATIONS; index += 1) {
+            expect(await statusOf(A, threadId, { when: reminderIn(index + 2) })).toBe("created");
+        }
+
+        const eleventh = await create(A, threadId, { when: reminderIn(30) });
+
+        expect(eleventh.status).toBe("refused");
+        expect(eleventh.reason).toContain(String(MAX_AGENT_AUTOMATIONS));
+    });
+
+    it("treats a count that reaches its read ceiling as at the cap, and says no more than that", async () => {
+        await seedSettings(A, true);
+
+        const threadId = await seedThread(A);
+
+        // More switched-on watchers than any person's own caps allow: the count cannot be trusted, so nothing more is created.
+        await seedTriggers(A, 120, { enabled: true });
+
+        const task = await create(A, threadId, { cron: "0 8 * * 1", kind: "task", when: undefined });
+
+        expect(task.status).toBe("refused");
+        expect(task.reason).toContain(String(MAX_AGENT_AUTOMATIONS));
+        expect(await rowsOf("tasks", A)).toHaveLength(0);
     });
 });
 

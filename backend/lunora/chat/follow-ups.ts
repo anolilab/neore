@@ -17,9 +17,8 @@ import { internalMutation, internalQuery } from "../_generated/server";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { threadHandoffTaint, threadSummaryTaint } from "../agent/thread-summary-taint";
 import { mergeTaint } from "../devices/lib/taint";
-import { claimOnce } from "../lib/claim-once";
+import { claimOnce, hasClaim } from "../lib/claim-once";
 import { loadTaskAccount, taskAccessProblem } from "../tasks/account";
-import { loadUserTasks } from "../tasks/internal";
 import { insertTask } from "../tasks/functions";
 import { isTaskModelAllowed } from "../tasks/logic";
 import { insertTrigger } from "../triggers/functions";
@@ -74,17 +73,32 @@ export const followUpOffered = internalQuery
         return (await followUpRefusal(ctx, thread, userId, ctx.now)) === undefined;
     });
 
-/** The agent-created automations still in force: recurring tasks, and reminders that are switched on (a fired one switches itself off). */
+/**
+ * Rows read for each count: far above what one person can hold (20 recurring tasks, 10 switched-on watchers), so a read that
+ * reaches it cannot be trusted and counts as at the cap rather than as a partial count.
+ */
+const COUNT_CEILING = 100;
+
+/**
+ * The agent-created automations still in force: recurring tasks, and reminders that are switched on (a fired one switches itself off).
+ * Two bounded indexed reads, never every row the person owns: the shard's recurring tasks, and the person's switched-on event triggers.
+ */
 const countActiveAgentAutomations = async (ctx: MutationCtx, userId: string): Promise<number> => {
-    const tasks = await loadUserTasks(ctx, userId);
+    const tasks = await ctx.db
+        .query("tasks")
+        .withIndex("by_recurring_and_nextRunAt", (q) => q.eq("recurring", true))
+        .take(COUNT_CEILING);
     const triggers = await ctx.db
         .query("triggers")
-        .withIndex("by_userId_organizationId", (q) => q.eq("userId", userId))
-        .collect();
+        .withIndex("by_userId_type_enabled", (q) => q.eq("userId", userId).eq("type", "event").eq("enabled", true))
+        .take(COUNT_CEILING);
+
+    if (tasks.length >= COUNT_CEILING || triggers.length >= COUNT_CEILING) {
+        return MAX_AGENT_AUTOMATIONS;
+    }
 
     return (
-        tasks.filter((task) => task.createdBy === "agent" && task.recurring).length +
-        triggers.filter((trigger) => trigger.createdBy === "agent" && trigger.enabled).length
+        tasks.filter((task) => task.userId === userId && task.createdBy === "agent").length + triggers.filter((trigger) => trigger.createdBy === "agent").length
     );
 };
 
@@ -122,6 +136,14 @@ export const createFollowUp = internalMutation
     .mutation(async ({ args, ctx }) => {
         const { userId } = args;
         const { now } = ctx;
+        const claimKey = `${userId}:${args.threadId}:${args.toolCallId}`;
+
+        // A claim is taken in the transaction that inserts, so a held one means this call already created its automation. Answered
+        // BEFORE the checks below: they judge a NEW call (the cap now counts that automation, a reminder time may be under a
+        // minute away, a summary may have been written since), and a refusal would tell the model nothing was created.
+        if (await hasClaim(ctx, FOLLOW_UP_CLAIM_SCOPE, claimKey)) {
+            return { status: "already_handled" };
+        }
 
         if (!(await readFollowUpsEnabled(ctx, userId))) {
             return refused("Follow-ups are turned off. The person can turn them on in Settings.");
@@ -161,7 +183,7 @@ export const createFollowUp = internalMutation
         }
 
         // After every refusal, in the transaction that inserts: a redelivery finds the claim and creates nothing more.
-        if (!(await claimOnce(ctx, FOLLOW_UP_CLAIM_SCOPE, `${userId}:${args.threadId}:${args.toolCallId}`, FOLLOW_UP_CLAIM_TTL_MS, userId))) {
+        if (!(await claimOnce(ctx, FOLLOW_UP_CLAIM_SCOPE, claimKey, FOLLOW_UP_CLAIM_TTL_MS, userId))) {
             return { status: "already_handled" };
         }
 
