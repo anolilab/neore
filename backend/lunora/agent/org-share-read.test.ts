@@ -391,14 +391,43 @@ describe("an organization read is refused the owner's library, and keeps the cha
         const threadId = await newThread();
         const grantee = "org-library-grantee";
 
-        await run(async (ctx) => {
+        const knowledgeFileId = await run(async (ctx) => {
             await ctx.db.insert("threadAccess", { grantedAt: 0, grantedBy: OWNER, ownerId: OWNER, permission: "read", threadId, userId: grantee });
+
+            const fileId = await ctx.db.insert("knowledgeFiles", {
+                createdAt: 1,
+                mimeType: "text/plain",
+                name: "owner-library.txt",
+                size: 3,
+                status: "ready",
+                userId: OWNER,
+            });
+
+            await ctx.db.insert("threadKnowledge", { addedAt: 5, knowledgeFileId: fileId, threadId });
+
+            return fileId as string;
         });
+
         await share(threadId);
 
         await expect(as(MEMBER).query(getThreadKnowledge as never, { threadId } as never)).rejects.toMatchObject({ code: "NOT_FOUND" });
         await expect(as(MEMBER).query(getThreadCollections as never, { threadId } as never)).rejects.toMatchObject({ code: "NOT_FOUND" });
-        await expect(as(grantee).query(getThreadKnowledge as never, { threadId } as never)).resolves.toBeDefined();
+        // The library as the grantee is sent it: the one file, with the link's date. (An organization member is refused it, above.)
+        const listed: any[] = await as(grantee).query(getThreadKnowledge as never, { threadId } as never);
+
+        expect(listed).toEqual([
+            {
+                _creationTime: expect.any(Number),
+                _id: knowledgeFileId,
+                addedAt: 5,
+                createdAt: 1,
+                mimeType: "text/plain",
+                name: "owner-library.txt",
+                size: 3,
+                status: "ready",
+                userId: OWNER,
+            },
+        ]);
         await expect(as(grantee).query(getThreadCollections as never, { threadId } as never)).resolves.toEqual([]);
         await expect(as(OWNER).query(getThreadCollections as never, { threadId } as never)).resolves.toEqual([]);
     });

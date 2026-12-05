@@ -17,8 +17,8 @@ import { GATEWAY_COST_METADATA_KEY } from "./message-cost";
  * the public page". The title, mode, model, dates and branch state the chat view renders stay too.
  */
 const THREAD_OWNER_KEYS = [
-    "activeAgent",
     "botId",
+    "pinnedGoal",
     "capOrganizationId",
     "category",
     "createdBy",
@@ -46,15 +46,68 @@ const THREAD_OWNER_KEYS = [
     "workerPolicy",
 ] as const;
 
-export const orgReaderThread = <T extends object>(thread: T): T => omit(thread as Record<string, unknown>, [...THREAD_OWNER_KEYS]) as T;
+/**
+ * A skill id as an organization reader is sent it: the same stable stand-in wherever the id appears (the participant list, the
+ * thread's group chat, a message's speaker, a running reply's speaker), so a reader can still tell the participants apart and match
+ * a reply to its participant, without the id naming the owner's skill.
+ */
+export const anonymousSkillId = (skillId: string): string => {
+    let hash = 0x81_1c_9d_c5;
+
+    for (let index = 0; index < skillId.length; index += 1) {
+        hash = Math.imul(hash ^ (skillId.codePointAt(index) ?? 0), 0x01_00_01_93);
+    }
+
+    return `participant-${(hash >>> 0).toString(16)}`;
+};
+
+interface GroupChatLike {
+    participants?: { skillId: string }[];
+    synthesizerSkillId?: string;
+}
+
+export const orgReaderThread = <T extends object>(thread: T): T => {
+    const stripped = omit(thread as Record<string, unknown>, [...THREAD_OWNER_KEYS]);
+    // The model the chat is on is its content: the active agent stays when it is a model, not when it names a paired computer.
+    const agent = (thread as { activeAgent?: { kind?: string } }).activeAgent;
+    const groupChat = stripped["groupChat"] as GroupChatLike | undefined;
+
+    if (agent?.kind === "model") {
+        stripped["activeAgent"] = agent;
+    }
+
+    if (groupChat) {
+        stripped["groupChat"] = {
+            ...groupChat,
+            ...(groupChat.participants && {
+                participants: groupChat.participants.map((participant) => {
+                    return { ...participant, skillId: anonymousSkillId(participant.skillId) };
+                }),
+            }),
+            ...(groupChat.synthesizerSkillId !== undefined && { synthesizerSkillId: anonymousSkillId(groupChat.synthesizerSkillId) }),
+        };
+    }
+
+    return stripped as T;
+};
 
 /** Metadata without the gateway's cost entry; the rest as it was. */
 const withoutGatewayCost = (metadata: unknown): unknown => {
-    if (metadata === null || typeof metadata !== "object" || !(GATEWAY_COST_METADATA_KEY in metadata)) {
+    if (metadata === null || typeof metadata !== "object") {
         return metadata;
     }
 
-    return omit(metadata as Record<string, unknown>, [GATEWAY_COST_METADATA_KEY]);
+    const kept = omit(metadata as Record<string, unknown>, [GATEWAY_COST_METADATA_KEY]);
+
+    // A provider's own entry may name the endpoint the owner ran it on (`fal.endpoint`); the rest of it, what renders the media, stays.
+    return Object.fromEntries(
+        Object.entries(kept).map(([provider, entry]) => [
+            provider,
+            entry !== null && typeof entry === "object" && !Array.isArray(entry) && "endpoint" in entry
+                ? omit(entry as Record<string, unknown>, ["endpoint"])
+                : entry,
+        ]),
+    );
 };
 
 /** A call's metadata without the cost entry and without `neore`, where the owner's connector and tool names are stamped. */
@@ -81,6 +134,11 @@ const contentWithoutProviderOptions = (content: unknown): unknown =>
 /** A stored message row: no author id, provider configuration, token usage or injected memories, and no gateway cost entry. */
 export const orgReaderMessageRow = <T extends { providerMetadata?: unknown }>(row: T): T => {
     const stripped: Record<string, unknown> = omit(row as Record<string, unknown>, ["providerOptions", "retrievedMemories", "usage", "userId"]);
+
+    if (typeof stripped["speakerSkillId"] === "string") {
+        stripped["speakerSkillId"] = anonymousSkillId(stripped["speakerSkillId"]);
+    }
+
     const message = stripped["message"] as { content?: unknown } | null | undefined;
 
     if (message && typeof message === "object" && Array.isArray(message.content)) {
@@ -101,6 +159,10 @@ export const orgReaderStreamRow = <T extends object>(row: T): T => omit(row as R
 export const orgReaderUiMessage = <T extends object>(message: T): T => {
     const stripped = omit(message as Record<string, unknown>, ["cost", "memoryUsage", "usage", "userId"]);
     const { parts } = stripped;
+
+    if (typeof stripped["speakerSkillId"] === "string") {
+        stripped["speakerSkillId"] = anonymousSkillId(stripped["speakerSkillId"]);
+    }
 
     if (!Array.isArray(parts)) {
         return stripped as T;
@@ -131,15 +193,19 @@ export const orgReaderDelta = <T extends { parts: unknown[] }>(delta: T): T => {
 };
 
 /** A running reply's body: the tool calls in progress keep their name and progress, not the owner's connector (MCP server) name. */
-export const orgReaderStreamBody = <T extends { toolProgress?: { serverName: string }[] }>(body: T): T =>
-    body.toolProgress === undefined
-        ? body
-        : {
-              ...body,
-              toolProgress: body.toolProgress.map((entry) => {
-                  return { ...entry, serverName: "" };
-              }),
-          };
+export const orgReaderStreamBody = <T extends { speaker?: { skillId: string }; toolProgress?: { serverName: string }[] }>(body: T): T => {
+    const shown =
+        body.toolProgress === undefined
+            ? body
+            : {
+                  ...body,
+                  toolProgress: body.toolProgress.map((entry) => {
+                      return { ...entry, serverName: "" };
+                  }),
+              };
+
+    return shown.speaker === undefined ? shown : { ...shown, speaker: { ...shown.speaker, skillId: anonymousSkillId(shown.speaker.skillId) } };
+};
 
 /** A canvas document or one of its versions: no author id. */
 export const orgReaderDocument = <T extends object>(row: T): T => omit(row as Record<string, unknown>, ["userId"]) as T;

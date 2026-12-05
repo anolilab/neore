@@ -7,10 +7,11 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { signDocsForDisplay } from "./display-media";
+import { anonymousSkillId, orgReaderStreamBody } from "./org-reader-projection";
 import { getAttachment, findAttachmentByKey, getAttachmentsForChat } from "../vault/functions";
 import { getGroupChat } from "../chat/group/functions";
 import { getThreadWithData } from "../chat/composite";
-import { getStreamBody, persistentTextStreaming } from "../chat/streaming";
+import { getStreamBody, persistentTextStreaming, streamRunThreadHandler } from "../chat/streaming";
 import { toStorageRef } from "../lib/storage-ref";
 import { getThread as getChatThread, getThreadMessages, getThreadUIMessages } from "../chat/functions";
 import { getThreadAccess, setThreadOrgShare } from "../chat/sharing";
@@ -87,6 +88,8 @@ const ATTACHED_KEY = "vault/attached.png";
 const VAULT_KEY = "vault/elsewhere.png";
 
 const PRIVATE_KEYS = [
+    "endpoint",
+    "pinnedGoal",
     "botId",
     "cost",
     "customSystemPrompt",
@@ -135,6 +138,10 @@ interface Ids {
 }
 
 let ids: Ids;
+let publicSkillId = "";
+let sameOrgSkillId = "";
+let otherOrgSkillId = "";
+let privateSkillId = "";
 
 const seed = async (): Promise<Ids> =>
     await run(async (ctx) => {
@@ -144,6 +151,7 @@ const seed = async (): Promise<Ids> =>
             enabledFeatures: ["search"],
             mode: "text",
             organizationId: ORG,
+            pinnedGoal: { maxRounds: 3, text: "owner goal" },
             publicAccessToken: "public-token",
             reasoningEffort: 3,
             status: "active",
@@ -165,7 +173,33 @@ const seed = async (): Promise<Ids> =>
             visibility: "private",
         });
 
-        await ctx.db.patch("threads", threadId, { groupChat: { mode: "round-robin", participants: [{ addedAt: 1, skillId: privateSkill }] } });
+        const skillOf = async (slug: string, visibility: string, organizationId: string) =>
+            await ctx.db.insert("skills", {
+                description: `${slug} description`,
+                instructions: "i",
+                name: slug,
+                organizationId,
+                slug,
+                source: { type: "editor" },
+                userId: OWNER,
+                visibility,
+            });
+
+        publicSkillId = await skillOf("public-skill", "public", ORG);
+        sameOrgSkillId = await skillOf("same-org-skill", "organization", ORG);
+        otherOrgSkillId = await skillOf("other-org-skill", "organization", "another-organization");
+        privateSkillId = privateSkill;
+
+        await ctx.db.patch("threads", threadId, {
+            activeAgent: { kind: "model", model: "active-model" },
+            groupChat: {
+                mode: "round-robin",
+                participants: [privateSkill, publicSkillId, sameOrgSkillId, otherOrgSkillId].map((skillId) => {
+                    return { addedAt: 1, skillId };
+                }),
+                synthesizerSkillId: privateSkill,
+            },
+        } as never);
         await ctx.db.insert("messages", {
             message: { content: "hello", role: "user" },
             order: 0,
@@ -191,7 +225,11 @@ const seed = async (): Promise<Ids> =>
                 role: "assistant",
             },
             order: 0,
-            providerMetadata: { neoreGateway: { byok: false, costMicrodollars: 5, pricingAvailable: true }, other: { kept: true } },
+            providerMetadata: {
+                fal: { endpoint: "fal-ai/owner-endpoint", sampleRate: 1 },
+                neoreGateway: { byok: false, costMicrodollars: 5, pricingAvailable: true },
+                other: { kept: true },
+            },
             providerOptions: { openai: { effort: "high" } },
             retrievedMemories: [{ memoryId: "m1", score: 1 }],
             status: "success",
@@ -274,13 +312,13 @@ const buildCases = (): Case[] => [
         allowed: ["userId"],
         call: (u) => query(getThread, u, { threadId: ids.threadId }),
         name: "agent getThread",
-        ownerKeeps: ["organizationId", "customSystemPrompt"],
+        ownerKeeps: ["organizationId", "customSystemPrompt", "pinnedGoal"],
     },
     {
         allowed: ["userId"],
         call: (u) => query(getChatThread, u, { threadId: ids.threadId }),
         name: "chat getThread",
-        ownerKeeps: ["organizationId", "customSystemPrompt"],
+        ownerKeeps: ["organizationId", "customSystemPrompt", "pinnedGoal"],
     },
     {
         // `usage` is the chat's token total, zero for an organization reader (below); `userId` the thread's owner.
@@ -395,8 +433,10 @@ describe("what an organization reader is sent", () => {
             const leaked = PRIVATE_KEYS.filter((key) => keys.has(key) && !allowed.has(key));
 
             expect(leaked).toEqual([]);
-            // The call returned content, not an empty refusal.
-            expect(answer).toBeTruthy();
+            // The call returned content: an empty list or page is a refusal, which would pass the check above for the wrong reason.
+            const rows = Array.isArray(answer) ? answer : ((answer as { page?: unknown[] }).page ?? [answer]);
+
+            expect(rows.length).toBeGreaterThan(0);
         },
     );
 
@@ -447,7 +487,7 @@ describe("what an organization reader is sent", () => {
     it("keeps the rest of a message's provider metadata", async () => {
         const [, row]: any[] = pageRows(await query(listMessagesByThreadId, MEMBER, { order: "asc", threadId: ids.threadId }));
 
-        expect(row.providerMetadata).toEqual({ other: { kept: true } });
+        expect(row.providerMetadata).toEqual({ fal: { sampleRate: 1 }, other: { kept: true } });
         expect(row.text).toBe("hi");
     });
 
@@ -459,20 +499,109 @@ describe("what an organization reader is sent", () => {
         expect(data.permission).toBe("read");
     });
 
-    it("shows the group chat's participants by name, as its replies already do", async () => {
+    it("shows a skill the reader could not read by name only, whether or not it is usable, and the rest whole", async () => {
         const group: any = await query(getGroupChat, MEMBER, { threadId: ids.threadId });
         const asOwner: any = await query(getGroupChat, OWNER, { threadId: ids.threadId });
+        const byName = (name: string) => group.participants.find((participant: any) => participant.name === name);
 
-        // The skill's name already reaches the reader as the author label of its replies, so it is shown; what the owner wrote about it is not.
-        expect(group.participants[0]).toEqual({ available: false, description: "", name: "Owner private", skillId: "participant-0", slug: "" });
+        // Private, and shared with ANOTHER organization: a reader of this chat could read neither, so only the name (the label of its replies).
+        for (const name of ["Owner private", "other-org-skill"]) {
+            expect(byName(name)).toEqual({
+                available: true,
+                description: "",
+                name,
+                skillId: anonymousSkillId(name === "Owner private" ? privateSkillId : otherOrgSkillId),
+                slug: "",
+            });
+        }
+
+        // Public, and shared with the chat's own organization: shown whole, under the same anonymous ids.
+        expect(byName("public-skill")).toMatchObject({
+            description: "public-skill description",
+            skillId: anonymousSkillId(publicSkillId),
+            slug: "public-skill",
+        });
+        expect(byName("same-org-skill")).toMatchObject({
+            description: "same-org-skill description",
+            skillId: anonymousSkillId(sameOrgSkillId),
+            slug: "same-org-skill",
+        });
+        expect(group.synthesizerSkillId).toBe(anonymousSkillId(privateSkillId));
         expect(JSON.stringify(group)).not.toContain("owner secret description");
         expect(JSON.stringify(group)).not.toContain("owner-icon");
+        expect(JSON.stringify(group)).not.toContain(privateSkillId);
         expect(asOwner.participants[0]).toMatchObject({
             description: "owner secret description",
             icon: "owner-icon",
             name: "Owner private",
+            skillId: privateSkillId,
             slug: "owner-private",
         });
+    });
+
+    it("sends the same anonymous skill ids in the thread, on the replies and in a running reply, and keeps the active model", async () => {
+        const thread: any = await query(getChatThread, MEMBER, { threadId: ids.threadId });
+        const asOwner: any = await query(getChatThread, OWNER, { threadId: ids.threadId });
+
+        expect(thread.activeAgent).toEqual({ kind: "model", model: "active-model" });
+        expect(thread.groupChat.participants.map((participant: any) => participant.skillId)).toEqual(
+            [privateSkillId, publicSkillId, sameOrgSkillId, otherOrgSkillId].map((id) => anonymousSkillId(id)),
+        );
+        expect(thread.groupChat.synthesizerSkillId).toBe(anonymousSkillId(privateSkillId));
+        expect(asOwner.groupChat.synthesizerSkillId).toBe(privateSkillId);
+
+        await run(async (ctx) => {
+            await ctx.db.insert("messages", {
+                message: { content: "x", role: "user" },
+                order: 5,
+                speakerSkillId: privateSkillId,
+                status: "success",
+                stepOrder: 0,
+                text: "x",
+                threadId: ids.threadId,
+                tool: false,
+            });
+        });
+
+        const page: any = await query(listMessagesByThreadId, MEMBER, { order: "asc", threadId: ids.threadId });
+
+        expect(JSON.stringify(page)).toContain(anonymousSkillId(privateSkillId));
+        expect(JSON.stringify(page)).not.toContain(privateSkillId);
+        expect(orgReaderStreamBody({ speaker: { name: "n", skillId: privateSkillId } }).speaker?.skillId).toBe(anonymousSkillId(privateSkillId));
+    });
+});
+
+describe("a background run is admitted only while its user may still write", () => {
+    const admitted = async (userId: string) =>
+        await run(async (ctx) => await streamRunThreadHandler(ctx, { streamId: ids.persistentStreamId as never, userId }));
+
+    it("admits the owner and a write grantee, and refuses a read grantee and an organization reader", async () => {
+        const writer = "proj-writer";
+
+        await run(async (ctx) => {
+            await ctx.db.insert("threadAccess", {
+                expiresAt: Date.now() + 60_000,
+                grantedAt: 0,
+                grantedBy: OWNER,
+                ownerId: OWNER,
+                permission: "write",
+                threadId: ids.threadId,
+                userId: writer,
+            });
+        });
+
+        expect(await admitted(OWNER)).toMatchObject({ _id: ids.threadId });
+        expect(await admitted(writer)).toMatchObject({ _id: ids.threadId });
+        expect(await admitted(GRANTEE)).toBeNull();
+        expect(await admitted(MEMBER)).toBeNull();
+    });
+
+    it("refuses a collaborator whose write grant was removed after the run was queued, who is still a member of the organization", async () => {
+        await run(async (ctx) => {
+            await ctx.db.insert("member", { createdAt: 0, organizationId: ORG, role: "member", userId: "proj-removed" });
+        });
+
+        expect(await admitted("proj-removed")).toBeNull();
     });
 });
 

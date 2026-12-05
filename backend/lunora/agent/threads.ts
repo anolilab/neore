@@ -1319,7 +1319,8 @@ export const getThreadWithAccess = internalQuery
     .query(async ({ args, ctx }) => {
         const access = await resolveThreadReadAccess(ctx, args.threadId, args.userId, args.unlockProof);
 
-        if (access?.kind !== "full" || access.thread.deleted) {
+        // The raw row is for a caller that acts on the chat: an organization reader's access is to read its content.
+        if (access?.kind !== "full" || access.thread.deleted || access.via === "organization") {
             return null;
         }
 
