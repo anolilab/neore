@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { chmod, mkdir, mkdtemp, readdir, readlink, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -62,23 +62,42 @@ describe(cloneRepo, () => {
         }
     });
 
-    it.skipIf(process.platform === "win32" || !existsSync("/dev/shm"))("copies the result in when the staging folder is on another volume", async () => {
+    it.skipIf(process.platform === "win32" || !existsSync("/dev/shm"))("refuses to copy when the staging folder is on another volume", async () => {
         // /dev/shm is a mount of its own on Linux, so a rename out of it fails with EXDEV where /tmp is another mount.
         // eslint-disable-next-line sonarjs/publicly-writable-directories -- a folder of its own is made in it with a random name
         const other = await mkdtemp("/dev/shm/neore-staging-");
         const run: RunGit = async (args) => {
-            await mkdir(path.join(args.at(-1) as string, "src"), { recursive: true });
-            await writeFile(path.join(args.at(-1) as string, "src", "a.txt"), "x");
-            await symlink("src/a.txt", path.join(args.at(-1) as string, "link"));
+            await mkdir(args.at(-1) as string);
+            await writeFile(path.join(args.at(-1) as string, "README.md"), "x");
         };
 
         try {
-            await cloneRepo({ ...request(), stagingRoot: path.join(other, "clones") }, run, {});
-            expect(await readdir(path.join(shared, "neore"))).toEqual(["link", "src"]);
-            expect(await readlink(path.join(shared, "neore", "link"))).toBe("src/a.txt");
+            await expect(cloneRepo({ ...request(), stagingRoot: path.join(other, "clones") }, run, {})).rejects.toThrow("another volume");
+            expect(await readdir(shared)).toEqual([]);
             expect(await readdir(path.join(other, "clones"))).toEqual([]);
         } finally {
             await rm(other, { force: true, recursive: true });
+        }
+    });
+
+    it("refuses when the shared folder was replaced by a link while git ran", async () => {
+        const outside = await mkdtemp(path.join(tmpdir(), "neore-outside-"));
+        const moved = `${shared}-moved`;
+        const run: RunGit = async (args) => {
+            await mkdir(args.at(-1) as string);
+            await writeFile(path.join(args.at(-1) as string, "README.md"), "x");
+            await rename(shared, moved);
+            await symlink(outside, shared);
+        };
+
+        try {
+            await expect(cloneRepo(request(), run, {})).rejects.toThrow("changed while the clone ran");
+            expect(await readdir(outside)).toEqual([]);
+        } finally {
+            await rm(shared, { force: true, recursive: true });
+            await rm(moved, { force: true, recursive: true });
+            await rm(outside, { force: true, recursive: true });
+            shared = await mkdtemp(path.join(tmpdir(), "neore-clone-"));
         }
     });
 

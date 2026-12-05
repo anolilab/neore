@@ -10,11 +10,11 @@
  * folder can redirect where git writes. The shared folder gets an empty folder made with `mkdir`, which fails when anything is
  * there already (a file, a folder or a link), so an existing project is never written into and a link planted in the name is
  * never followed; the finished clone is then moved onto that name with a rename, which does not follow a link and does not
- * replace a folder with files in it. A failed or cut-off clone removes its staging folder and the empty folder it made, and
+ * replace a folder with files in it (refused, not copied, when the staging folder is on another volume). A failed or cut-off clone removes its staging folder and the empty folder it made, and
  * nothing else.
  */
 import { execFile } from "node:child_process";
-import { constants as fsConstants, copyFile, lstat, mkdir, mkdtemp, readdir, readlink, realpath, rename, rm, rmdir, symlink } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, realpath, rename, rm, rmdir } from "node:fs/promises";
 import path from "node:path";
 
 /** The longest a clone may take, whatever the call allows. */
@@ -116,27 +116,6 @@ const sharedFolderRoot = async (folderPath: string): Promise<string> => {
     throw new Error("the shared folder is not available on this computer");
 };
 
-/** Copies a folder's contents into an existing folder: links stay links and a name that is already there is an error, never overwritten. */
-const copyTree = async (from: string, to: string): Promise<void> => {
-    const entries = await readdir(from, { withFileTypes: true });
-
-    /* eslint-disable no-await-in-loop -- one entry at a time: a folder exists before what goes in it, and a failure stops the copy at once */
-    for (const entry of entries) {
-        const source = path.join(from, entry.name);
-        const target = path.join(to, entry.name);
-
-        if (entry.isSymbolicLink()) {
-            await symlink(await readlink(source), target);
-        } else if (entry.isDirectory()) {
-            await mkdir(target);
-            await copyTree(source, target);
-        } else {
-            await copyFile(source, target, fsConstants.COPYFILE_EXCL);
-        }
-    }
-    /* eslint-enable no-await-in-loop */
-};
-
 /** Runs a cleanup step whose failure must not replace the reason the clone failed. */
 const quietly = async (step: () => Promise<void>): Promise<void> => {
     try {
@@ -146,7 +125,16 @@ const quietly = async (step: () => Promise<void>): Promise<void> => {
     }
 };
 
-/** Moves the finished clone onto the empty folder reserved for it. A rename does not follow a link and refuses a folder with files in it. */
+const OTHER_VOLUME = "the app's data folder is on another volume than the shared folder, so the clone cannot be moved in";
+const FOLDER_CHANGED = "the shared folder changed while the clone ran";
+/** The reasons a move may be refused with as they are; any other failure of it is signed as a fixed phrase, never its own text. */
+const MOVE_REFUSALS: ReadonlySet<string> = new Set([FOLDER_CHANGED, OTHER_VOLUME]);
+
+/**
+ * Moves the finished clone onto the empty folder reserved for it. A rename does not follow a link in the last part of the path and
+ * refuses a folder with files in it. Across two volumes a rename is not possible, and a copy would write through the shared folder's
+ * path for as long as it runs, where a link put in its place would be followed: that clone is refused, not copied.
+ */
 const publish = async (from: string, to: string): Promise<void> => {
     if (process.platform === "win32") {
         // Windows does not rename onto a folder that is there, empty or not.
@@ -155,16 +143,9 @@ const publish = async (from: string, to: string): Promise<void> => {
 
     try {
         await rename(from, to);
-
-        return;
     } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "EXDEV") {
-            throw error;
-        }
+        throw (error as NodeJS.ErrnoException).code === "EXDEV" ? new Error(OTHER_VOLUME) : error;
     }
-
-    // The staging folder is on another volume than the shared one: copied instead, links kept as links, nothing overwritten.
-    await copyTree(from, to);
 };
 
 /** Clones into `<folderPath>/<directory>`. Resolves when the clone is complete; throws a short phrase for the thread otherwise. */
@@ -214,9 +195,14 @@ export const cloneRepo = async (
         await run(gitArguments(request.url, cloned), gitEnvironment(env), left);
 
         try {
+            // A shared folder replaced by a link since the start would take the rename somewhere else.
+            if ((await realpath(request.folderPath)) !== root) {
+                throw new Error(FOLDER_CHANGED);
+            }
+
             await publish(cloned, destination);
-        } catch {
-            throw new Error("the clone could not be moved into the shared folder");
+        } catch (error) {
+            throw MOVE_REFUSALS.has((error as Error).message) ? error : new Error("the clone could not be moved into the shared folder");
         }
     } catch (error) {
         if (staging !== "") {
