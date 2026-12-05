@@ -10,7 +10,7 @@ import { callOnShard } from "../lib/cross-shard";
 import { runAfterWithRetry } from "../lib/shard-scheduler";
 import { isSearchIndexBuilding } from "../lib/search-index";
 import { signDocsForDisplay } from "../agent/display-media";
-import { orgReaderMessageRow, orgReaderUiMessage } from "../agent/org-reader-projection";
+import { orgReaderMessageRow, orgReaderRowsBeforeUi, orgReaderUiMessage } from "../agent/org-reader-projection";
 import { withholdPrivateToolPartFromReader } from "./lib/private-tool-results";
 import {
     DEFAULT_FOLLOWUP_SUGGESTIONS_MODEL,
@@ -1088,7 +1088,9 @@ export const getThreadUIMessages = liteAuthQuery
         // validators. Same runtime value, so re-brand rather than re-validate.
         // Stored media is persisted as references; sign it for display now.
         const organization = access.kind === "full" && access.via === "organization";
-        const displayDocs = await signDocsForDisplay(context, rawMessages.page as unknown as MessageDoc[], organization ? { chatOnly: threadId } : {});
+        // An organization reader's private-tool parts are withheld on the stored rows, before the conversion that could derive text from them.
+        const sourceRows = organization ? orgReaderRowsBeforeUi(rawMessages.page) : rawMessages.page;
+        const displayDocs = await signDocsForDisplay(context, sourceRows as unknown as MessageDoc[], organization ? { chatOnly: threadId } : {});
         const branchedMessages = withBranchInfo(toUIMessages(displayDocs), pathPage?.branches);
         // A large tool result the page does not paint is fetched on expand (`getToolOutput`). A redacted view drops tool parts anyway.
         const uiMessages =

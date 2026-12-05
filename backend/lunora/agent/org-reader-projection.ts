@@ -10,7 +10,7 @@
  */
 import { omit } from "../lib/collections";
 
-import { withholdPrivateToolPartFromReader, withholdPrivateUiToolPartFromReader } from "../chat/lib/private-tool-results";
+import { withholdPrivateToolPartFromReader } from "../chat/lib/private-tool-results";
 import { GATEWAY_COST_METADATA_KEY } from "./message-cost";
 import { anonymousSkillId } from "./org-reader-thread";
 
@@ -79,6 +79,20 @@ export const orgReaderMessageRow = <T extends { providerMetadata?: unknown }>(ro
     return stripped as T;
 };
 
+/**
+ * Stored message rows with a private-chat-only tool's calls and results withheld, BEFORE they become UI messages: the conversion then
+ * derives nothing (an error text, an approval reason) from what was withheld, and a result that was already a safe refusal, such as
+ * `memory_off`, keeps its own reason. Only the tool parts change; the rest of each row is `orgReaderUiMessage`'s to project later.
+ */
+export const orgReaderRowsBeforeUi = <T extends { message?: unknown }>(rows: ReadonlyArray<T>): T[] =>
+    rows.map((row) => {
+        const message = row.message as { content?: unknown } | null | undefined;
+
+        return message && typeof message === "object" && Array.isArray(message.content)
+            ? { ...row, message: { ...message, content: message.content.map((part: unknown) => withholdPrivateToolPartFromReader(part)) } }
+            : row;
+    });
+
 /** A row of a reply in progress: what follows it, not who asked for it or how the model was configured. */
 export const orgReaderStreamRow = <T extends object>(row: T): T => omit(row as Record<string, unknown>, ["providerOptions", "userId"]) as T;
 
@@ -97,8 +111,7 @@ export const orgReaderUiMessage = <T extends object>(message: T): T => {
 
     return {
         ...stripped,
-        parts: parts.map((original: Record<string, unknown>) => {
-            const part = withholdPrivateUiToolPartFromReader(original);
+        parts: parts.map((part: Record<string, unknown>) => {
             const shown = part.providerMetadata === undefined ? part : { ...part, providerMetadata: withoutGatewayCost(part.providerMetadata) };
 
             // `callProviderMetadata` is built from the call's provider options and the row's metadata: the `neore` entry is the owner's

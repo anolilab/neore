@@ -1,6 +1,6 @@
 import type { PaginationResult } from "lunorash/server";
 import { signDocsForDisplay } from "../agent/display-media";
-import { orgReaderUiMessage } from "../agent/org-reader-projection";
+import { orgReaderRowsBeforeUi, orgReaderUiMessage } from "../agent/org-reader-projection";
 import { LunoraError, v } from "lunorash/server";
 import { api } from "../_generated/api";
 
@@ -152,7 +152,9 @@ export const getThreadWithData = liteAuthQuery
         // DB. Same mismatch as the GDPR export projections — not a real
         // incompatibility, but the two shapes are structurally distinct.
         // The first load of a thread: a large tool result the page does not paint is fetched on expand (`getToolOutput`).
-        const uiPage = toUIMessages((await signDocsForDisplay(context, rawMessages.page as never, organization ? { chatOnly: threadId } : {})) as never);
+        // An organization reader's private-tool parts are withheld on the stored rows, before the conversion that could derive text from them.
+        const sourceRows = organization ? orgReaderRowsBeforeUi(rawMessages.page) : rawMessages.page;
+        const uiPage = toUIMessages((await signDocsForDisplay(context, sourceRows as never, organization ? { chatOnly: threadId } : {})) as never);
         const messages: PaginationResult<UIMessage> = {
             ...rawMessages,
             page: access.kind === "full" ? trimToolOutputs(uiPage, threadId, toolResultRowIds(rawMessages.page)) : uiPage,

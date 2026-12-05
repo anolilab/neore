@@ -223,6 +223,8 @@ const seed = async (): Promise<Ids> =>
                         type: "tool-call",
                     },
                     { input: { query: "secret query" }, toolCallId: "call-memory", toolName: "searchMemory", type: "tool-call" },
+                    { input: { query: "q2" }, toolCallId: "call-error", toolName: "searchMemory", type: "tool-call" },
+                    { input: { query: "q3" }, toolCallId: "call-off", toolName: "searchPastChats", type: "tool-call" },
                 ],
                 role: "assistant",
             },
@@ -261,6 +263,33 @@ const seed = async (): Promise<Ids> =>
             order: 0,
             status: "success",
             stepOrder: 2,
+            threadId,
+            tool: true,
+            userId: OWNER,
+        });
+
+        // An error a private tool stored, and a refusal of its own that holds no private text and keeps its reason.
+        await ctx.db.insert("messages", {
+            message: {
+                content: [
+                    {
+                        output: { type: "error-text", value: "owner secret error text" },
+                        toolCallId: "call-error",
+                        toolName: "searchMemory",
+                        type: "tool-result",
+                    },
+                    {
+                        output: { type: "json", value: { hits: [], unavailable: "memory_off" } },
+                        toolCallId: "call-off",
+                        toolName: "searchPastChats",
+                        type: "tool-result",
+                    },
+                ],
+                role: "tool",
+            },
+            order: 0,
+            status: "success",
+            stepOrder: 3,
             threadId,
             tool: true,
             userId: OWNER,
@@ -639,6 +668,17 @@ describe("a private-chat-only tool's stored result", () => {
         const text = JSON.stringify(await reads[index]![1](OWNER));
 
         expect(text).toContain("owner secret memory");
+    });
+
+    it("never shows an error text a private tool stored, and keeps the reason of a refusal that was already safe", async () => {
+        for (const [, read] of reads.slice(0, 4)) {
+            const text = JSON.stringify(await read(MEMBER));
+
+            expect(text).not.toContain("owner secret error text");
+            expect(text).toContain("memory_off");
+        }
+
+        expect(JSON.stringify(await reads[2]![1](OWNER))).toContain("owner secret error text");
     });
 
     it("answers the refusal the tool itself stores, in the tool output", async () => {
