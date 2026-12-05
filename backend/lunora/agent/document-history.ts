@@ -10,6 +10,7 @@ import { query } from "../lib/crpc";
 import { getAuthUserIdentity } from "../auth";
 import { systemDb } from "../lib/rls/scope";
 import { MAX_LENGTH } from "../lib/validators";
+import { orgReaderDocument } from "./org-reader-projection";
 import { meetsThreadPermission, resolveThreadReadAccess } from "./thread-read-access";
 
 /**
@@ -21,7 +22,7 @@ const historyDocument = async (
     ctx: QueryCtx,
     args: { documentId: Id<"documents">; threadId?: Id<"threads">; unlockProof?: string | null },
     userId: string,
-): Promise<Doc<"documents"> | null> => {
+): Promise<{ organization: boolean; row: Doc<"documents"> } | null> => {
     if (args.threadId !== undefined) {
         const access = await resolveThreadReadAccess(ctx, args.threadId, userId, args.unlockProof, { primary: true });
 
@@ -32,7 +33,7 @@ const historyDocument = async (
         const row = await ctx.db.get("documents", args.documentId);
 
         if (row && row.threadId === args.threadId) {
-            return row;
+            return { organization: access.via === "organization", row };
         }
 
         // A card from a branched chat, or from before its thread was carried, names another chat: the author path below reads it, as the
@@ -47,7 +48,7 @@ const historyDocument = async (
 
     const access = await resolveThreadReadAccess(ctx, row.threadId, userId, args.unlockProof, { primary: true });
 
-    return access?.kind === "full" && meetsThreadPermission(access.permission, "read") ? row : null;
+    return access?.kind === "full" && meetsThreadPermission(access.permission, "read") ? { organization: false, row } : null;
 };
 
 export const listVersions = query
@@ -63,7 +64,7 @@ export const listVersions = query
             v.object({
                 createdAt: v.number(),
                 hasCommit: v.boolean(),
-                userId: v.string(),
+                userId: v.optional(v.string()),
                 version: v.number(),
             }),
         ),
@@ -75,9 +76,9 @@ export const listVersions = query
             return [];
         }
 
-        const documentRow = await historyDocument(ctx, args, identity.userId);
+        const admitted = await historyDocument(ctx, args, identity.userId);
 
-        if (!documentRow) {
+        if (!admitted) {
             return [];
         }
 
@@ -91,12 +92,14 @@ export const listVersions = query
             .take(limit);
 
         return versions.map((version) => {
-            return {
+            const shown = {
                 createdAt: version.createdAt,
                 hasCommit: version.commit != null,
                 userId: version.userId,
                 version: version.version,
             };
+
+            return admitted.organization ? orgReaderDocument(shown) : shown;
         });
     });
 
@@ -115,7 +118,7 @@ export const getVersion = query
                 content: v.optional(v.string()),
                 contentJson: v.optional(v.any()),
                 createdAt: v.number(),
-                userId: v.string(),
+                userId: v.optional(v.string()),
                 version: v.number(),
             }),
             v.null(),
@@ -128,9 +131,9 @@ export const getVersion = query
             return null;
         }
 
-        const documentRow = await historyDocument(ctx, args, identity.userId);
+        const admitted = await historyDocument(ctx, args, identity.userId);
 
-        if (!documentRow) {
+        if (!admitted) {
             return null;
         }
 
@@ -144,7 +147,7 @@ export const getVersion = query
             return null;
         }
 
-        return {
+        const shown = {
             commit: entry.commit ?? undefined,
             content: entry.content ?? undefined,
             contentJson: entry.contentJson ?? undefined,
@@ -152,4 +155,6 @@ export const getVersion = query
             userId: entry.userId,
             version: entry.version,
         };
+
+        return admitted.organization ? orgReaderDocument(shown) : shown;
     });

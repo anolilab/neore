@@ -13,6 +13,7 @@ import { getAuthUserIdentity } from "../auth";
 import { deleteFollowRowsOfThread } from "../chat/follows/functions";
 import { pick } from "../lib/collections";
 import { admittedThreadDb } from "./admitted-thread-db";
+import { orgReaderDelta, orgReaderStreamRow } from "./org-reader-projection";
 import { resolveThreadReadAccess } from "./thread-read-access";
 import { patchThread } from "./table-writes";
 import { isLockedWithoutProof } from "./thread-passcode";
@@ -80,7 +81,10 @@ export const listDeltas = query
             return [];
         }
 
-        return listDeltasHandler(ctx, args);
+        const deltas = await listDeltasHandler(ctx, args);
+
+        // The finish part of a step carries what the gateway charged for it: not the reader's to see.
+        return access.via === "organization" ? deltas.map((delta) => orgReaderDelta(delta)) : deltas;
     });
 
 /**
@@ -180,7 +184,10 @@ export const list = query
             return [];
         }
 
-        return listHandler(ctx, args);
+        const messages = await listHandler(ctx, args);
+
+        // An organization reader follows a reply in progress, not who asked for it or how the model was configured.
+        return access.via === "organization" ? messages.map((message) => orgReaderStreamRow(message)) : messages;
     });
 
 /**

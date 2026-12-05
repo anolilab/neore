@@ -344,7 +344,8 @@ export const threadModeForApp = async (
 }> => {
     const access = await resolveThreadReadAccess(ctx, threadId as Id<"threads">, userId);
 
-    if (access?.kind !== "full" && access?.kind !== "locked") {
+    // An organization read never runs or approves a tool: those use the owner's connectors and devices.
+    if ((access?.kind !== "full" && access?.kind !== "locked") || (access.kind === "full" && access.via === "organization")) {
         return { allowed: false, connectorAccess: [], mode: null, organizationId: null, toolSelection: null };
     }
 

@@ -1319,20 +1319,33 @@ export const getThreadWithAccess = internalQuery
     .query(async ({ args, ctx }) => {
         const access = await resolveThreadReadAccess(ctx, args.threadId, args.userId, args.unlockProof);
 
-        if (access?.kind !== "full" || access.thread.deleted) {
+        // The raw row is for a caller that acts on the chat: an organization reader's access is to read its content.
+        if (access?.kind !== "full" || access.thread.deleted || access.via === "organization") {
             return null;
         }
 
         return threadForViewer(access.thread, args.userId);
     });
 
+/**
+ * The same answer as {@link checkThreadAccessBatchHandler}, and HOW the access was granted (`via`): for an action that must refuse
+ * an organization reader (it runs a model on the chat), which only the access decision knows.
+ */
 export const checkThreadAccessBatch = internalQuery
     .input({
         requiredPermission: v.optional(v.union(v.literal("read"), v.literal("write"), v.literal("admin"))),
         threadId: v.id("threads"),
         userId: v.string(),
     })
-    .query(async ({ args, ctx }) => checkThreadAccessBatchHandler(ctx, args));
+    .query(async ({ args, ctx }) => {
+        const access = await resolveThreadReadAccess(ctx, args.threadId, args.userId);
+
+        if (access?.kind !== "full" || !meetsThreadPermission(access.permission, args.requiredPermission ?? "read")) {
+            return { hasAccess: false as const, permission: null, thread: null, via: null };
+        }
+
+        return { hasAccess: true as const, permission: access.permission, thread: threadForViewer(access.thread, args.userId), via: access.via };
+    });
 
 /**
  * Direct handler for batch thread access check.

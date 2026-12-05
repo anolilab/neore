@@ -156,6 +156,17 @@ const withheldPart = (saved: SavedPart, rule: Rule, why: Refusal): SavedPart => 
     return { ...saved, input, output: { type: "json", value: rule.refusal(saved.output?.type === "json" ? saved.output.value : undefined, why) } };
 };
 
+/**
+ * A stored call or result of a private-chat-only tool as an ORGANIZATION reader of a shared chat may be sent it: the same cut a save
+ * makes once the chat is shared (`withheldPart`, reason `shared`), so the input holds no memory text and the output is the tool's own
+ * refusal. The call stays, so the chat still renders. Any other part comes back as it was.
+ */
+export const withholdPrivateToolPartFromReader = <P>(part: P): P => {
+    const rule = ruleOf(part);
+
+    return rule ? (withheldPart(part as SavedPart, rule, "shared") as P) : part;
+};
+
 const contentOf = (entry: { message: { content?: unknown } }): unknown[] => (Array.isArray(entry.message.content) ? entry.message.content : []);
 
 /** Why `chat`'s check refuses the chat now, or `undefined` while it still holds. */

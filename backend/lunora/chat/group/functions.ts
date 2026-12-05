@@ -22,7 +22,8 @@ import { loadActivePathTail } from "../../agent/branch-rows";
 import { insertThread, patchMessage, patchThread } from "../../agent/table-writes";
 import { resolveThreadReadAccess } from "../../agent/thread-read-access";
 import { authMutation, authQuery, rateLimit } from "../../lib/crpc";
-import type { SkillAccessSubject } from "../../skills/access";
+import { canReadSkill, type SkillAccessSubject } from "../../skills/access";
+import { anonymousSkillId } from "../../agent/org-reader-projection";
 import { MAX_ENABLED_SKILLS } from "../../skills/constants";
 import { prepareSkillInvocation } from "../../skills/executor";
 import { ensureTemplateSkills } from "../../skills/template-skills";
@@ -33,7 +34,7 @@ import { readSkills } from "./skill-reader";
 import { findGroupTemplate } from "./templates";
 import type { GroupChat, GroupChatMode } from "./validators";
 import { vGroupChatMode } from "./validators";
-import { admitSkills } from "../../lib/rls/scope";
+import { admitSkills, systemDb } from "../../lib/rls/scope";
 import { MAX_LENGTH } from "../../lib/validators";
 import { refuseWhileWaking } from "../../source-control/pr-watch-wake-lease";
 import { callerRestrictsFull, ownerNewChatMode } from "../lib/new-chat-mode";
@@ -250,7 +251,11 @@ export const getGroupChat = authQuery
             return null;
         }
 
-        const { groupChat } = access.thread;
+        // An organization reader's thread row carries anonymous participant ids (`org-reader-projection.ts`); the skills are read by the
+        // real ones, and only what is returned is anonymised.
+        const organization = access.via === "organization";
+        const stored = organization ? await systemDb(ctx).get("threads", threadId) : access.thread;
+        const groupChat = stored?.groupChat ?? access.thread.groupChat;
         const ownerId = access.thread.userId ?? ctx.user.userId;
         // Availability is the OWNER's: their skills and their organization. Only
         // the owner's own session knows their active organization, so a member
@@ -276,16 +281,36 @@ export const getGroupChat = authQuery
         return {
             canEdit: isOwner,
             ...(groupChat.debateRounds !== undefined && { debateRounds: groupChat.debateRounds }),
-            ...(groupChat.synthesizerSkillId !== undefined && { synthesizerSkillId: groupChat.synthesizerSkillId }),
+            ...(groupChat.synthesizerSkillId !== undefined && {
+                synthesizerSkillId: organization ? anonymousSkillId(groupChat.synthesizerSkillId) : groupChat.synthesizerSkillId,
+            }),
             mode: groupChat.mode,
             participants: groupChat.participants.map((participant, index) => {
                 const skill = skills[index];
 
                 if (!skill) {
-                    return { available: false, description: "", name: "Removed skill", skillId: participant.skillId, slug: "" };
+                    return {
+                        available: false,
+                        description: "",
+                        name: "Removed skill",
+                        skillId: organization ? anonymousSkillId(participant.skillId) : participant.skillId,
+                        slug: "",
+                    };
                 }
 
-                return { ...toSummary(skill), available: usable ? usable.has(participant.skillId) : true };
+                const available = usable ? usable.has(participant.skillId) : true;
+
+                // An organization reader is shown a skill it could not itself read (`canReadSkill`, as a member of the chat's organization:
+                // not public, not shared with that organization) as the chat already shows it: its name, which labels its replies. Its
+                // description, icon and slug are the owner's own, whether or not it is enabled and usable (`available`).
+                if (organization && !canReadSkill(skill, { organizationId: stored?.organizationId, userId: ctx.user.userId })) {
+                    return { available, description: "", name: skill.name, skillId: anonymousSkillId(participant.skillId), slug: "" };
+                }
+
+                // Every participant id an organization reader is sent is the anonymous one, so it matches the ids on the messages.
+                const summary = toSummary(skill);
+
+                return { ...summary, available, ...(organization && { skillId: anonymousSkillId(participant.skillId) }) };
             }),
         };
     });

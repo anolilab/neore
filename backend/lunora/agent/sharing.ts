@@ -33,6 +33,7 @@ import {
 import { meetsThreadPermission, resolveThreadReadAccess, type ThreadPermission } from "./thread-read-access";
 import { findLiveGrant, GRANT_COPIES_SCANNED, isTombstonedGrant } from "./live-grant";
 import { revokeOrgShare } from "./org-share";
+import { orgShareOwnerFor } from "./org-share-read";
 
 /**
  * A locked chat is owner-only and is not shared: no grant or invite is written for it.
@@ -116,18 +117,28 @@ export const getThreadAccess = internalQuery
  * The owner of `threadId` when `userId` holds an unexpired grant on it — the
  * shard a grantee's thread-scoped work must run on.
  * `null` when there is no grant, which for
- * the owner themself is the normal answer.
+ * the owner themself is the normal answer. An organization share (`org-share.ts`) routes the same way.
  *
  * `threadAccess` is `.global()`, so this answers from any shard.
  */
 export const grantOwnerForThread = async (context: Pick<QueryContext, "db">, threadId: string, userId: string): Promise<string | null> => {
-    const grant = await findLiveGrant(context, threadId as Id<"threads">, userId);
+    // The caller's own chat lives on the caller's own shard, so it is read there, with no `.global()` read: an owner routing their
+    // own chat (the common case) pays none, and has no grant or organization share on it to route by.
+    // A malformed id is no thread of the caller's: it routes to their own shard, as it did before routing read the thread first.
+    const own = await context.db.get("threads", threadId as Id<"threads">).catch(() => null);
 
-    if (!grant?.ownerId || (grant.expiresAt !== undefined && grant.expiresAt <= Date.now())) {
+    if (own?.userId === userId) {
         return null;
     }
 
-    return grant.ownerId;
+    const grant = await findLiveGrant(context, threadId as Id<"threads">, userId);
+
+    if (grant?.ownerId && (grant.expiresAt === undefined || grant.expiresAt > Date.now())) {
+        return grant.ownerId;
+    }
+
+    // No live grant: a chat shared with an organization the caller belongs to lives on its owner's shard too.
+    return await orgShareOwnerFor(context, threadId as Id<"threads">, userId);
 };
 
 export const getGrantOwner = internalQuery

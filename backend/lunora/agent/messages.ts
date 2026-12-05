@@ -51,6 +51,7 @@ import { agentSwitchOf, withoutSwitchIds } from "./agent-switch-logic";
 import { candidatesOnActivePath, parentOf, resolveLeafRow } from "./branch-rows";
 import { BRANCH_ROOT, resolveBranchParent } from "./branch-tree";
 import { changeMessageFiles, changeRefcount } from "./files";
+import { orgReaderMessageRow } from "./org-reader-projection";
 import { resolveThreadReadAccess } from "./thread-read-access";
 import { isLockedWithoutProof, isUnlockProofValid } from "./thread-passcode";
 import { getStreamingMessagesWithMetadata } from "./streams";
@@ -1118,7 +1119,13 @@ export const listMessagesByThreadId = query
         const messages = await listMessagesByThreadIdHandler(ctx, args);
         const isOwner = access.thread.userId === identity?.userId;
 
-        return { ...messages, page: (messages.page as unknown as Doc<"messages">[]).map((item) => publicMessage(isOwner ? item : withoutSwitchIds(item))) };
+        const shown = (item: Doc<"messages">) => {
+            const row = publicMessage(isOwner ? item : withoutSwitchIds(item));
+
+            return access.via === "organization" ? orgReaderMessageRow(row) : row;
+        };
+
+        return { ...messages, page: (messages.page as unknown as Doc<"messages">[]).map((item) => shown(item)) };
     });
 
 /**

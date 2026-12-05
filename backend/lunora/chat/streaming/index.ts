@@ -6,7 +6,8 @@ import type { QueryCtx } from "../../_generated/server";
 import { internalMutation, internalQuery } from "../../_generated/server";
 import { vHostState } from "../../acp/validators";
 import { patchThread } from "../../agent/table-writes";
-import { resolveThreadReadAccess } from "../../agent/thread-read-access";
+import { orgReaderStreamBody } from "../../agent/org-reader-projection";
+import { meetsThreadPermission, resolveThreadReadAccess } from "../../agent/thread-read-access";
 import { threadForViewer } from "../../agent/threads";
 import { vThreadDoc } from "../../agent/validators";
 import { endActiveGoals } from "../goals/rows";
@@ -166,7 +167,8 @@ export const getStreamBody = optionalAuthQuery
 
             delete shared.hostActivity;
 
-            return shared;
+            // An organization reader is not shown the owner's connector names either.
+            return access.via === "organization" ? orgReaderStreamBody(shared) : shared;
         }
 
         // Like the reasoning, which tool is running (and what it says) is not part of what a public thread shows.
@@ -349,8 +351,10 @@ export const streamRunThreadHandler = async (ctx: QueryCtx, args: { streamId: Id
         return null;
     }
 
+    // A background run writes into the chat, so it needs WRITE now, not just any full access: a collaborator whose grant was removed (or
+    // lowered to read) while the run was queued, paused or waiting for an approval is admitted as a reader, and a reader writes nothing.
     if (access.kind === "full") {
-        return threadForViewer(access.thread, args.userId);
+        return meetsThreadPermission(access.permission, "write") ? threadForViewer(access.thread, args.userId) : null;
     }
 
     if (access.kind === "locked" && !lockedAfterCreation(access.thread, stream._creationTime)) {

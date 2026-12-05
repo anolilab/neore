@@ -4,7 +4,14 @@
  */
 import { describe, expect, it, vi } from "vitest";
 
-import { createGrantLookup, createShardAuthorizer, GRANT_CACHE_TTL_MS, isShardRoutedRequest, withCallerShard } from "./shard-routing";
+import {
+    createGrantLookup,
+    createShardAuthorizer,
+    GRANT_CACHE_TTL_MS,
+    GRANT_NEGATIVE_CACHE_TTL_MS,
+    isShardRoutedRequest,
+    withCallerShard,
+} from "./shard-routing";
 
 const ORIGIN = "http://localhost:8788";
 
@@ -185,7 +192,7 @@ describe("createGrantLookup", () => {
         await expect(createGrantLookup(missing as never)("grantee", "owner")).resolves.toBe(false);
     });
 
-    it("caches an answer, negative included, for the TTL", async () => {
+    it("caches a grant for the TTL and a missing one for the shorter negative TTL", async () => {
         let now = 1000;
         const empty = database([]);
         const lookup = createGrantLookup(empty as never, () => now);
@@ -193,11 +200,25 @@ describe("createGrantLookup", () => {
         await lookup("grantee", "owner");
         await lookup("grantee", "owner");
 
-        expect(empty.prepare).toHaveBeenCalledTimes(2);
+        expect(empty.prepare).toHaveBeenCalledTimes(3);
 
-        now += GRANT_CACHE_TTL_MS + 1;
+        now += GRANT_NEGATIVE_CACHE_TTL_MS + 1;
         await lookup("grantee", "owner");
 
-        expect(empty.prepare).toHaveBeenCalledTimes(4);
+        expect(empty.prepare).toHaveBeenCalledTimes(6);
+
+        const granted = database([{ first: { granted: 1 } }, { first: { granted: 1 } }]);
+        const grantedLookup = createGrantLookup(granted as never, () => now);
+
+        await grantedLookup("grantee", "owner");
+        now += GRANT_NEGATIVE_CACHE_TTL_MS + 1;
+        await grantedLookup("grantee", "owner");
+
+        expect(granted.prepare).toHaveBeenCalledTimes(1);
+
+        now += GRANT_CACHE_TTL_MS;
+        await grantedLookup("grantee", "owner");
+
+        expect(granted.prepare).toHaveBeenCalledTimes(2);
     });
 });

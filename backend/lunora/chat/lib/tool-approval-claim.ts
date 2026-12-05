@@ -155,7 +155,7 @@ export const findPendingRequestOnLatestTurn = async (
 };
 
 /** Owner, or a non-expired `write`/`admin` grant. */
-const canWriteThread = async (ctx: Pick<MutationCtx, "db">, thread: Doc<"threads">, callerId: string): Promise<boolean> => {
+export const canWriteThread = async (ctx: Pick<MutationCtx, "db">, thread: Doc<"threads">, callerId: string): Promise<boolean> => {
     if (thread.userId === callerId) {
         return true;
     }

@@ -14,6 +14,7 @@
  * owner's shard (`knowledge_retrieve.searchSharedCollections`,
  * {@link listCollectionFiles}), each time re-checking the membership there.
  */
+import { throwThreadNotFound } from "../lib/error-helpers";
 import type { Infer } from "lunorash/server";
 import { LunoraError, v } from "lunorash/server";
 
@@ -387,7 +388,13 @@ export const getThreadCollections = authQuery
     .input({ threadId: v.id("threads"), unlockProof: v.optional(v.string().max(MAX_LENGTH.short)) })
     .output(v.array(vLinkedCollection))
     .query(async ({ args, ctx }) => {
-        const { thread } = await requireThreadPermission(ctx, args.threadId, ctx.user.userId, "read", args.unlockProof);
+        const { thread, via } = await requireThreadPermission(ctx, args.threadId, ctx.user.userId, "read", args.unlockProof);
+
+        // The library is the owner's, not part of the chat: an organization read is refused like a stranger's.
+        if (via === "organization") {
+            return throwThreadNotFound();
+        }
+
         const links = await ctx.db
             .query("knowledgeCollectionLinks")
             .withIndex("by_threadId", (q) => q.eq("threadId", args.threadId))

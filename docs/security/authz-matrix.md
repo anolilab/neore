@@ -29,8 +29,14 @@ Audit: 2026-09-23 · 426 public procedures (+ HTTP routes below) ·
 - **resources** — tables the handler touches directly (derived from the source;
   helpers it calls may touch more).
 - **ownership check** — what stands between a caller-supplied id and another
-  user's row. `thread access` = `resolveThreadReadAccess` (owner or live grant;
-  `isPublic` is only ever the redacted projection). `org membership` = the id
+  user's row. `thread access` = `resolveThreadReadAccess` (owner, live grant, or an organization share, read only (`via: "organization"`);
+  `isPublic` is only ever the redacted projection). An organization reader is sent the chat's CONTENT only: every procedure that
+  admits `via: "organization"` returns its rows through `agent/org-reader-projection.ts` (no owner configuration, account, usage,
+  cost, collaborator ids or provider options), and `resolveThreadReadAccess` itself hands such a reader the projected thread row.
+  **Routing is not access:** a member may be routed to the owner's shard through a share row that no longer admits them (the
+  gate reads membership and a share row only); the read on that shard is what refuses. **Revocation is eventual:** unsharing,
+  leaving the organization and removing a member take effect within the D1 replica lag (seconds), the same as revoking a
+  grant, because membership and shares are `.global()` rows read from a replica (primary only when writing). `org membership` = the id
   must be the caller's active organization (`assertOwnOrganizationId`,
   `validateOrganizationAccess`) or a proven `member` row.
 - **status** — `ok`; **fixed** (severity) in this audit, pinned by
@@ -176,13 +182,13 @@ for a schema table that is neither policed nor listed:
 | `agent_documents.getDocumentByMessage` | query | query | — | identity (self-resolved); row.userId == caller | ok |
 | `agent_documents.getDocumentsByThread` | query | query | threads | identity (self-resolved); thread read grant (owner or member; lock proof) | ok |
 | `agent_documents.updateDocument` | mutation | authMutation | documentVersions, documents, threads | identity (self-resolved); row.userId == caller, and the document's own thread's write grant from the primary (owner or the author's grant); the thread id routes the call only | accepted — author with the write grant; no rate limit, `v.any()` commit/contentJson (low) |
-| `agent_messages.listMessagesByThreadId` | query | query | — | thread access (owner/grant); identity (self-resolved) | ok |
+| `agent_messages.listMessagesByThreadId` | query | query | — | thread access (owner/grant, or an organization share (read only, projected: `org-reader-projection.ts`)); identity (self-resolved) | ok |
 | `agent_projects.getProject` | query | query | projects | identity (self-resolved); row.userId == caller | **fixed** (low) — owner-only; public projects are served by the gallery projection |
 | `agent_projects.listPinnedProjects` | query | query | projects | identity; org membership | **fixed** (high) — org branch requires membership |
 | `agent_projects.listProjects` | query | query | — | identity; org membership | **fixed** (high) — org branch requires membership — any org's projects (context, share tokens) were listable |
 | `agent_projects.listThreadsByProject` | query | query | projects | identity (self-resolved); row.userId == caller | ok |
-| `agent_streams.list` | query | query | threads | thread access (owner/grant) | **fixed** (medium) — `isPublic` no longer grants raw stream rows |
-| `agent_streams.listDeltas` | query | query | streamingMessages, threads | thread access (owner/grant) | **fixed** (medium) — `isPublic` no longer grants raw deltas |
+| `agent_streams.list` | query | query | threads | thread access (owner/grant, or an organization share (read only, projected: `org-reader-projection.ts`)) | **fixed** (medium) — `isPublic` no longer grants raw stream rows |
+| `agent_streams.listDeltas` | query | query | streamingMessages, threads | thread access (owner/grant, or an organization share (read only)) | **fixed** (medium) — `isPublic` no longer grants raw deltas |
 | `agent_thread_lock.changeThreadPasscode` | mutation | authMutation | threadPasscodes, threads | refused while impersonating; owner only (`requireOwnedThreadIgnoringLock`); identity (self-resolved); rate limit `threadLock/unlock`; current passcode verified, failures counted on the row | ok — a wrong passcode is a result, so the failure count commits |
 | `agent_thread_lock.enableThreadLock` | mutation | authMutation | threadPasscodes, threads, threadAccess | refused while impersonating (a lock withdraws the guest link and held notes); owner only; refuses a shared (a person or an organization) or public chat; rate limit `threadLock/unlock` | ok — the passcode is hashed (PBKDF2-SHA256, 600k, per-row salt) and never stored |
 | `agent_thread_lock.lockThread` | mutation | authMutation | threadPasscodes, threads | refused while impersonating (a lock withdraws the guest link and held notes); owner only; rotates the epoch so every outstanding proof stops working | ok |
@@ -193,7 +199,7 @@ for a schema table that is neither policed nor listed:
 | `agent_threads.getTemporaryThread` | query | query | temporaryThreads, threads | identity (self-resolved); row.userId == caller | ok |
 | `agent_threads.getTemporaryThreads` | query | query | — | identity (self-resolved); row.userId == caller | ok |
 | `agent_threads.getTemporaryThreadsByThreadIds` | query | query | threads | identity (self-resolved); row.userId == caller | ok |
-| `agent_threads.getThread` | query | query | threads | thread access (owner/grant); identity (self-resolved) | ok |
+| `agent_threads.getThread` | query | query | threads | thread access (owner/grant, or an organization share (read only)); identity (self-resolved) | ok |
 | `agent_threads.getThreadListDataBatch` | query | query | — | identity (self-resolved); row.userId == caller | ok |
 | `agent_threads.getThreadRelationship` | query | query | threadRelationships, threads | identity (self-resolved); row.userId == caller | ok |
 | `agent_threads.getThreadUsage` | query | query | threads | identity (self-resolved); row.userId == caller | ok |
@@ -298,15 +304,15 @@ for a schema table that is neither policed nor listed:
 | `chat_import_functions.startImportJob` | mutation | authMutation + RL | chatImportJobs | key rebuilt under the CALLER's CHAT staging prefix from `uploadId` (`uploads/<userId>/<uploadId>`) — never caller-chosen, so a reference-media upload cannot be named; the read (`steps.ts#processImportFile`) asserts chat JSON within the document cap before reading | **fixed** (high) — any r2Key was read and then deleted; later a `files` row the caller owned, now ownership by construction (`lib/upload-route.ts`) |
 | `chat_composite.getThreadListData` | query | liteAuthQuery | threadAccess, user | caller-scoped (ctx.user); `participants` reads only the caller's OWN grants (`ownerId` = caller, `systemDb`) on chats of the caller's own list rows (never a locked chat), so a grant on a chat someone else owns never matches; returns up to 3 grantees' id, name and picture per chat plus the count, never an e-mail address | ok |
 | `chat_composite.getThreadPaneState` | query | liteAuthQuery | threads | delegated access (`resolveThreadReadAccess`): a non-owner (grantee, or any viewer of an unlocked shared/public thread) gets the title (redacted as `getThread`); goal, relationship and child threads are owner-only (null / []); a locked chat shows the stub title and needs its `unlockProof` for any content | ok |
-| `chat_composite.getThreadWithData` | query | liteAuthQuery | threads | thread access (owner/grant) | ok |
+| `chat_composite.getThreadWithData` | query | liteAuthQuery | threads | thread access (owner/grant, or an organization share (read only)) | ok |
 | `chat_rate_limit_retry.retryRateLimitedRun` | mutation | authMutation + RL | persistentStreams | thread access (owner/grant, write), as `abortThreadStream`; resumes only a stream of that thread that is paused on a rate limit | ok |
 | `chat_resume.latestResumableThread` | query | liteAuthQuery | — | caller-scoped (ctx.user), reads only the caller's own threads | ok |
 | `chat_custom_providers.deleteCustomProvider` | mutation | authMutation + RL | — | caller-scoped (ctx.user) | ok |
 | `chat_custom_providers.listCustomProviders` | query | authQuery | — | caller-scoped (ctx.user) | ok |
 | `chat_custom_providers.probeCustomProvider` | action | authAction + RL | — | caller-scoped (ctx.user) | ok |
 | `chat_custom_providers.saveCustomProvider` | mutation | authMutation + RL | aiUserPreferences | caller-scoped (ctx.user) | ok |
-| `chat_follows_functions.getThreadFollow` | query | authQuery | threadFollows, threads | thread access (owner/grant, read; `requireThreadPermission`) | ok |
-| `chat_follows_functions.setThreadFollow` | mutation | authMutation + RL | threadFollows, threads | thread access (owner/grant, read); row is the caller's own | ok |
+| `chat_follows_functions.getThreadFollow` | query | authQuery | threadFollows, threads | thread access (owner/grant, or an organization share (read only), read; `requireThreadPermission`) | ok |
+| `chat_follows_functions.setThreadFollow` | mutation | authMutation + RL | threadFollows, threads | thread access (owner/grant, or an organization share (read only), read); row is the caller's own | ok |
 | `chat_functions.abortStreamByMessageId` | mutation | authMutation | threads | thread access (owner/grant) | ok |
 | `chat_functions.abortThreadStream` | mutation | authMutation + RL | threads | thread access (owner/grant, write) | ok |
 | `chat_functions.branchThread` | action | authAction + RL | threads | row.userId == caller | ok |
@@ -324,20 +330,20 @@ for a schema table that is neither policed nor listed:
 | `chat_functions.getBrowserExtensions` | query | authQuery | browserExtensions | caller-scoped (ctx.user) | ok |
 | `chat_functions.getBrowserSession` | query | authQuery | threads | row.userId == caller | ok |
 | `chat_functions.getBrowserSettings` | query | authQuery | — | caller-scoped (ctx.user) | ok |
-| `chat_functions.getCachedFollowupSuggestions` | query | authQuery | threads | thread access (owner/grant) | ok |
+| `chat_functions.getCachedFollowupSuggestions` | query | authQuery | threads | thread access (owner/grant, or an organization share (read only)) | ok |
 | `chat_functions.getChildThreads` | query | authQuery | threads | row.userId == caller | **fixed** (high) — children filtered to the caller's own |
 | `chat_functions.getFullThreadForExport` | query | authQuery | threads | row.userId == caller | **fixed** (critical) — parent messages read only when the caller owns the parent |
 | `chat_functions.getMessageRateLimit` | query | optionalAuthQuery | — | caller's own counter | ok |
 | `chat_functions.getPinnedThreads` | query | authQuery | — | caller-scoped (ctx.user) | ok |
 | `chat_functions.getStreamingThreadIds` | query | authQuery | — | caller-scoped (ctx.user) | ok |
 | `chat_functions.getTemporaryThreads` | query | authQuery | — | caller-scoped (ctx.user) | ok |
-| `chat_functions.getThread` | query | optionalAuthQuery | threads | thread access (owner/grant) | ok |
-| `chat_functions.getThreadMessages` | query | authQuery | threads | thread access (owner/grant) | ok |
+| `chat_functions.getThread` | query | optionalAuthQuery | threads | thread access (owner/grant, or an organization share (read only)) | ok |
+| `chat_functions.getThreadMessages` | query | authQuery | threads | thread access (owner/grant, or an organization share (read only, projected: `org-reader-projection.ts`)) | ok |
 | `chat_functions.getThreadOrders` | query | authQuery | — | caller-scoped (ctx.user) | ok |
 | `chat_functions.getThreads` | query | authQuery | — | caller-scoped (ctx.user) | ok |
 | `chat_functions.getThreadTemporaryStatus` | query | liteAuthQuery | threads | row.userId == caller | ok |
-| `chat_functions.getThreadUIMessages` | query | liteAuthQuery | threads | thread access (owner/grant) | ok |
-| `chat_functions.getToolOutput` | query | liteAuthQuery | threads | full access only (owner/grant, not redacted or locked); row must belong to the thread | ok |
+| `chat_functions.getThreadUIMessages` | query | liteAuthQuery | threads | thread access (owner/grant, or an organization share (read only)) | ok |
+| `chat_functions.getToolOutput` | query | liteAuthQuery | threads | full access only (owner/grant, or an organization share (read only), not redacted or locked); row must belong to the thread | ok |
 | `chat_functions.listMCPToolsMeta` | action | authAction + RL | — | caller-scoped (ctx.user) | **fixed** (medium) — SSRF guard on saved server URLs |
 | `chat_functions.makeThreadTemporary` | mutation | authMutation + RL | threads | row.userId == caller | ok |
 | `chat_functions.pinThread` | mutation | authMutation + RL | threads | row.userId == caller | ok |
@@ -366,7 +372,7 @@ for a schema table that is neither policed nor listed:
 | `chat_goals_functions.getThreadGoal` | query | authQuery | threads, threadGoals | thread read gate (lock proof); goal row.userId == caller | ok |
 | `chat_goals_functions.setPinnedGoal` | mutation | authMutation + RL | threads | row.userId == caller (requireOwnedThread, lock proof); refused while impersonating | ok — new |
 | `chat_group_functions.createGroupChatFromTemplate` | mutation | authMutation + RL | threads, skills, userSkills, skillStats, skillHistory | caller-scoped (ctx.user): template is a server-side constant; persona skills are read/created only under the caller's own `userId` (free-plan skill limit applied), then the same skill-access gate as `createGroupChat` | ok — new |
-| `chat_group_functions.getGroupChat` | query | authQuery | threads | thread access (owner/grant) | ok |
+| `chat_group_functions.getGroupChat` | query | authQuery | threads | thread access (owner/grant, or an organization share (read only)) | ok |
 | `chat_group_functions.listGroupCandidates` | query | authQuery | — | caller-scoped (ctx.user) | ok |
 | `chat_group_functions.stopGroupTurn` | mutation | authMutation + RL | threads | thread access (owner/grant) | ok |
 | `chat_group_functions.updateGroupChat` | mutation | authMutation + RL | threads | skill access; row.userId == caller; adding participants to a host-run thread is refused | ok |
@@ -387,19 +393,19 @@ for a schema table that is neither policed nor listed:
 | `chat_pins_functions.getThreadPins` | query | authQuery | threads | caller-scoped (ctx.user); thread gate (read grant from the primary, lock proof) for every thread, so a revoked grant reads none | ok |
 | `chat_pins_functions.updatePinNote` | mutation | authMutation + RL | — | row.userId == caller | ok |
 | `chat_pins_functions.updatePinSelectedText` | mutation | authMutation + RL | — | row.userId == caller | ok |
-| `chat_prompt_outline.getThreadPromptOutline` | query | liteAuthQuery | messages, threads | thread read access (`resolveThreadReadAccess`: owner or live grantee); a locked chat is refused without its proof; a public viewer without a grant gets an empty outline; bounded scan, reads text only | ok |
+| `chat_prompt_outline.getThreadPromptOutline` | query | liteAuthQuery | messages, threads | thread read access (`resolveThreadReadAccess`: owner, live grantee, or an organization share, read only); a locked chat is refused without its proof; a public viewer without a grant gets an empty outline; bounded scan, reads text only | ok |
 | `chat_side_chat.createSideChat` | action | authAction + RL | threads, threadRelationships, messages, documentHistory | row.userId == caller and an admin grant (`gateThreadAction`); refused for a locked, deleted, archived, temporary, public, host-run, group, non-text or custom-endpoint parent. Reads the parent and copies only its settled rows into a new thread of the caller; writes nothing to the parent | ok |
 | `chat_sharing.acceptThreadInvite` | mutation | authMutation + RL | — | caller-scoped (ctx.user) | accepted — the token is a bearer link; it is no longer visible to non-admins. Refused (CONFLICT) while the chat's owner is a merging guest; a mark that lands after the grant write takes that write back first (`undoInviteGrant`: the grant it created removed, a raised role restored, only while the row still holds what the accept wrote), so a refused invite stays pending with no grant it gave |
 | `chat_sharing.createThreadInvite` | mutation | authMutation + RL | threads | caller-scoped (ctx.user); a host-run thread (`runner == "host"`) is refused | ok |
 | `chat_sharing.getPublicThread` | action | publicAction | shardRoutes → threads (owner shard) | share token | accepted — public by design; share token + allow-list projection. An action: resolves the token's owner shard (`shardRoutes`) and reads there as the system; `readPublicThread` re-checks the token |
-| `chat_sharing.getThreadAccess` | query | authQuery | threads | thread access (owner/grant); row.userId == caller | **fixed** (low) — grantee e-mails only for admins |
+| `chat_sharing.getThreadAccess` | query | authQuery | threads, threadAccess, threadShares | thread access (owner, grant or organization share); row.userId == caller; `permission` is the level the access was decided at (an organization share answers `read`, never a guess) | **fixed** (low) — grantee e-mails only for admins |
 | `chat_sharing.getThreadInvites` | query | authQuery | threads | thread access, admin | **fixed** (high) — admin-only; read grantees / public-thread viewers could lift pending admin tokens |
 | `chat_sharing.getThreadShareToken` | action | authAction | shardRoutes (`thread-share`) → threads (owner shard) | none — any signed-in caller with the thread id | accepted — returns only the share token of a LIVE PUBLIC thread, which the redacted `getThread` handed any viewer before sharding; private, deleted or temporary threads answer `null`, as does the caller's own |
-| `chat_sharing.resolveThreadShard` | query | authQuery | threadAccess | caller's own grant (row.userId == caller) | ok — answers only the owner id of a grant the caller holds; nothing about other threads |
+| `chat_sharing.resolveThreadShard` | query | authQuery | threadAccess, threadShares, member | caller's own grant (row.userId == caller), or the share row of a chat shared with an organization the caller is a member of (`member` read past RLS, row-level checks stay in every procedure) | ok — answers only the owner id behind the caller's own grant, or behind a share row of an organization the caller is a member of. Routing is not access: a leftover or replaced share row can still route, and the procedure the caller then calls refuses the read. Nothing about other threads |
 | `chat_sharing.removeThreadAccess` | mutation | authMutation + RL | threads | row.userId == caller | ok |
 | `chat_sharing.revokeThreadInvite` | mutation | authMutation + RL | threadInvites | caller-scoped (ctx.user) | ok |
 | `chat_sharing.toggleThreadVisibility` | mutation | authMutation + RL | threads | caller-scoped (ctx.user); making a host-run thread public is refused (making it private is not) | ok |
-| `chat_sharing.setThreadOrgShare` | mutation | authMutation + RL (`sharing/update`) | threads, threadShares, member | the thread's OWNER only (`requireOwnedThreadIgnoringLock`), never an admin grantee; sharing is refused for a chat that is locked, host-run, temporary, deleted, stateless, filed under no organization or one the owner has left (primary read), whose owner's merge has begun, or that a pull request watch is writing to; unsharing works in any state and removes whatever rows it finds; the organization is the thread's own, never an argument; one mutation writes the thread field (a fresh marker) and inserts one immutable `.global()` row carrying it; the rows of earlier markers are left, grant nothing and are deleted by the row sweep once old; unsharing deletes the current share's row and up to ten more of the chat's at once, then clears the field; any row beyond that is inactive and left to the row sweep | ok — new; writes the owner's organization share, which grants nothing until admission lands (a following change); ended inline by trash, delete for good and a chat becoming stateless, by the organization's deletion, by a member change that removes an owner, and by the daily sweep |
+| `chat_sharing.setThreadOrgShare` | mutation | authMutation + RL (`sharing/update`) | threads, threadShares, member | the thread's OWNER only (`requireOwnedThreadIgnoringLock`), never an admin grantee; sharing is refused for a chat that is locked, host-run, temporary, deleted, stateless, filed under no organization or one the owner has left (primary read), whose owner's merge has begun, or that a pull request watch is writing to; unsharing works in any state and removes whatever rows it finds; the organization is the thread's own, never an argument; one mutation writes the thread field (a fresh marker) and inserts one immutable `.global()` row carrying it; the rows of earlier markers are left, grant nothing and are deleted by the row sweep once old; unsharing deletes the current share's row and up to ten more of the chat's at once, then clears the field; any row beyond that is inactive and left to the row sweep | ok — new; an explicit READ-ONLY grant to the owner's organization: membership of caller and owner is read again at every use (`resolveThreadReadAccess`), so an ex-member, or a member of an owner who left, reads nothing; send, edit and tool approval stay grant-only; ended inline by trash and delete for good, by the organization's deletion, and by a member change that removes an owner |
 | `chat_slides_functions.createPresentation` | mutation | authMutation + RL | presentations, threads | row.userId == caller | **fixed** (low) — thread must be the caller's; rate-limited |
 | `chat_slides_functions.createSlide` | mutation | authMutation + RL | presentationSlides, presentations | owner helper | **fixed** (high) — any deck was writable; owner-only + RL |
 | `chat_slides_functions.deletePresentation` | mutation | authMutation + RL | presentations | owner helper | **fixed** (high) — owner-only + RL |
@@ -411,8 +417,8 @@ for a schema table that is neither policed nor listed:
 | `chat_slides_functions.updateSlide` | mutation | authMutation + RL | — | owner helper | **fixed** (high) — owner-only + RL |
 | `chat_steering.steerRun` | mutation | authMutation + RL | persistentStreams, threads | thread write access, and stream.userId == caller (the run's own user; a collaborator cannot steer another's reply) | ok — live text streams only, group chats refused, at most 3 queued / 20 per run, text capped at `MAX_LENGTH.text`; a steer naming a `draftFrom`, sent while impersonating or from a browser extension's grant (`callerSessionMarks`) is recorded in `notTypedSteers` and delivered marked, in its row and in the run's message |
 | `chat_steering.withdrawSteer` | mutation | authMutation + RL | persistentStreams, threads | thread write gate (a locked chat needs its `unlockProof`), and stream.userId == caller and stream.threadId == args | ok — locked without proof answers THREAD_LOCKED; anyone else's stream answers `unknown`, like a missing one |
-| `chat_streaming.getActiveStreamForThread` | query | optionalAuthQuery | threads | thread access (owner/grant/public-redacted) | **fixed** (low) — deleted/temporary public threads no longer admitted; `deliveredSteerIds` only for the stream's own user |
-| `chat_streaming.getStreamBody` | query | optionalAuthQuery | persistentStreams | thread access (owner/grant/public-redacted) | **fixed** (medium) — was a bare publicQuery keyed by stream id; now thread access, reasoning redacted for public viewers |
+| `chat_streaming.getActiveStreamForThread` | query | optionalAuthQuery | threads | thread access (owner/grant, or an organization share (read only)/public-redacted) | **fixed** (low) — deleted/temporary public threads no longer admitted; `deliveredSteerIds` only for the stream's own user |
+| `chat_streaming.getStreamBody` | query | optionalAuthQuery | persistentStreams | thread access (owner/grant, or an organization share (read only)/public-redacted) | **fixed** (medium) — was a bare publicQuery keyed by stream id; now thread access, reasoning redacted for public viewers |
 | `chat_tags_functions.createThreadTag` | mutation | authMutation + RL | threadTags | caller-scoped (ctx.user) | ok |
 | `chat_tags_functions.deleteThreadTag` | mutation | authMutation + RL | threadTags | owner helper | ok |
 | `chat_tags_functions.reorderThreadTags` | mutation | authMutation + RL | — | caller-scoped (ctx.user) | ok |
@@ -505,7 +511,7 @@ for a schema table that is neither policed nor listed:
 | `knowledge_collections.detachCollectionFromProject` | mutation | authMutation + RL | knowledgeCollectionLinks, projects | row.userId == caller (project) | ok |
 | `knowledge_collections.detachCollectionFromThread` | mutation | authMutation + RL | knowledgeCollectionLinks, threads | owner helper (thread) | ok |
 | `knowledge_collections.getProjectCollections` | query | authQuery | knowledgeCollectionLinks, knowledgeCollections, projects | row.userId == caller (project) | ok |
-| `knowledge_collections.getThreadCollections` | query | authQuery | knowledgeCollectionLinks, knowledgeCollections, threads | thread access (owner/grant); only the owner's links; collections filtered by RLS | ok |
+| `knowledge_collections.getThreadCollections` | query | authQuery | knowledgeCollectionLinks, knowledgeCollections, threads | thread access (owner/grant ONLY: an organization read is refused, since the library is the owner's); only the owner's links; collections filtered by RLS | ok |
 | `knowledge_collections.listCollectionFiles` | action | authAction + RL | knowledgeCollections, knowledgeFiles | owner, or org membership re-checked on the owner's shard (internal `listFilesInCollection`) | ok |
 | `knowledge_collections.listCollections` | query | authQuery | knowledgeCollections | caller-scoped (ctx.user); own + active org | ok |
 | `knowledge_collections.setFileCollection` | mutation | authMutation + RL | knowledgeCollections, knowledgeFiles | row.userId == caller (files and target collection) | ok |
@@ -515,7 +521,7 @@ for a schema table that is neither policed nor listed:
 | `knowledge_functions.addFile` | mutation | authMutation + RL | files, knowledgeFiles | row.userId == caller; per-user file/byte quota (vault row's size) | ok |
 | `knowledge_functions.attachToThread` | mutation | authMutation + RL | knowledgeFiles, threadKnowledge, threads | owner helper; row.userId == caller | **fixed** (medium) — thread must be the caller's; RL |
 | `knowledge_functions.detachFromThread` | mutation | authMutation + RL | knowledgeFiles, threads | owner helper | **fixed** (medium) — had no check at all; RL |
-| `knowledge_functions.getThreadKnowledge` | query | authQuery | threads | row.userId == caller | **fixed** (medium) — leaked file names/summaries of any thread |
+| `knowledge_functions.getThreadKnowledge` | query | authQuery | threads | thread access (owner/grant ONLY: an organization read is refused, since the library is the owner's); row.userId == caller | **fixed** (medium) — leaked file names/summaries of any thread |
 | `knowledge_functions.listFiles` | query | authQuery | — | caller-scoped (ctx.user) | ok |
 | `knowledge_functions.removeFile` | mutation | authMutation + RL | knowledgeFiles | owner helper; row.userId == caller | **fixed** (low) — rate limit (advisor: privileged fan-out) |
 | `knowledge_retrieve.searchKnowledge` | action | authAction + RL | — | caller-scoped (ctx.user) | ok |
@@ -774,7 +780,7 @@ for a schema table that is neither policed nor listed:
 | `vault_functions.deleteAttachments` | mutation | authMutation + RL | — | row.userId == caller | **fixed** (medium) — uploader-only; org members could delete each other's files |
 | `vault_functions.findAttachmentByKey` | query | authQuery | — | file access | **fixed** (medium) — owner or a grant on the file's chat |
 | `vault_functions.getAttachment` | query | authQuery | files | file access | **fixed** (medium) — owner or a grant on the file's chat; org membership grants nothing |
-| `vault_functions.getAttachmentsForChat` | query | authQuery | — | thread access (owner/grant) | ok |
+| `vault_functions.getAttachmentsForChat` | query | authQuery | — | thread access (owner/grant, or an organization share (read only)) | ok |
 | `vault_functions.getAttachmentsForOrganization` | query | authQuery | — | row.userId == caller | **fixed** (medium) — the caller's own uploads in the active org only |
 | `vault_functions.getAttachmentsForUser` | query | authQuery | — | caller-scoped (ctx.user) | **fixed** (medium) — the caller's own uploads only (merged in other members' org files) |
 | `vault_functions.getDownloadUrl` | action | authAction | files | file access (owner or org) | **fixed** (medium) — via `getAttachment`: owner or chat grant |

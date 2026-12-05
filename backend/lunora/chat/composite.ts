@@ -1,5 +1,6 @@
 import type { PaginationResult } from "lunorash/server";
 import { signDocsForDisplay } from "../agent/display-media";
+import { orgReaderRowsBeforeUi, orgReaderUiMessage } from "../agent/org-reader-projection";
 import { LunoraError, v } from "lunorash/server";
 import { api } from "../_generated/api";
 
@@ -110,6 +111,9 @@ export const getThreadWithData = liteAuthQuery
         }
 
         const { thread } = access;
+        // Decided before the owner-only reads below: an organization reader is sent neither usage nor suggestions, so it costs neither.
+        const organization = access.kind === "full" && access.via === "organization";
+        const none = { page: [] };
 
         // All data fetches in parallel — zero runQuery overhead
         const [rawMessages, usageMessages, cachedRows] = await Promise.all([
@@ -130,14 +134,16 @@ export const getThreadWithData = liteAuthQuery
             // The ORM facade rather than the legacy builder, which under
             // row-level security used to drop the SQL LIMIT and read the whole
             // thread (anolilab/lunora#822, fixed in `@lunora/server@alpha.145`).
-            context.db.messages.findMany({
-                limit: 1000,
-                orderBy: [{ status: "desc" }, { tool: "desc" }, { order: "desc" }, { stepOrder: "desc" }, { _creationTime: "desc" }],
-                select: ["usage"],
-                where: { threadId: threadId as Id<"threads">, usage: { isNull: false } },
-            }),
+            organization
+                ? none
+                : context.db.messages.findMany({
+                      limit: 1000,
+                      orderBy: [{ status: "desc" }, { tool: "desc" }, { order: "desc" }, { stepOrder: "desc" }, { _creationTime: "desc" }],
+                      select: ["usage"],
+                      where: { threadId: threadId as Id<"threads">, usage: { isNull: false } },
+                  }),
             // Inline getCachedFollowupSuggestions: the thread's stored replies, newest picked below (one row per reply).
-            context.db.followupSuggestions.findMany({ limit: FOLLOWUP_CACHE_ROWS, where: { threadId } }),
+            organization ? none : context.db.followupSuggestions.findMany({ limit: FOLLOWUP_CACHE_ROWS, where: { threadId } }),
         ]);
 
         // `Doc<"messages">[]` vs the parameter's wire shape: `toUIMessages`
@@ -146,11 +152,25 @@ export const getThreadWithData = liteAuthQuery
         // DB. Same mismatch as the GDPR export projections — not a real
         // incompatibility, but the two shapes are structurally distinct.
         // The first load of a thread: a large tool result the page does not paint is fetched on expand (`getToolOutput`).
-        const uiPage = toUIMessages((await signDocsForDisplay(context, rawMessages.page as never)) as never);
+        // An organization reader's private-tool parts are withheld on the stored rows, before the conversion that could derive text from them.
+        const sourceRows = organization ? orgReaderRowsBeforeUi(rawMessages.page) : rawMessages.page;
+        const uiPage = toUIMessages((await signDocsForDisplay(context, sourceRows as never, organization ? { chatOnly: threadId } : {})) as never);
         const messages: PaginationResult<UIMessage> = {
             ...rawMessages,
             page: access.kind === "full" ? trimToolOutputs(uiPage, threadId, toolResultRowIds(rawMessages.page)) : uiPage,
         };
+
+        // An organization reader is sent the content: no author ids, usage, cost or memory counts on the messages, no token totals of the
+        // owner's, and none of the owner's follow-up suggestions (as the public view).
+        if (organization) {
+            return {
+                messages: { ...messages, page: messages.page.map((message) => orgReaderUiMessage(message)) },
+                permission: access.permission,
+                suggestions: { suggestions: [] },
+                thread: threadForViewer(thread, userId),
+                usage: { cachedInputTokens: 0, inputTokens: 0, outputTokens: 0, reasoningTokens: 0, totalTokens: 0 },
+            };
+        }
 
         const summed = sumStepUsage(usageMessages.page.map((message) => message.usage as StepUsage | undefined));
         const usage: ThreadUsage = {
