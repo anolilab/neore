@@ -138,8 +138,6 @@ describe("a bot with two owner rows", () => {
 
 describe("account conversion in batches", () => {
     it("moves a guest's many global rows over several calls, never more than a batch at a time", async () => {
-        expect.assertions(3);
-
         const guest = "guest-with-many-bots";
 
         await harness.run(async (ctx: any) => {
@@ -148,11 +146,22 @@ describe("account conversion in batches", () => {
             }
         });
 
-        const first = await reassignAsMerge(guest, OWNER);
-        const second = await reassignAsMerge(guest, OWNER);
+        // Each call is bounded by the invocation's D1 statements (a column scan is one, a patch two), so it moves fewer than a batch.
+        const moved: number[] = [];
 
-        expect(first).toEqual({ done: false, reassigned: 200 });
-        expect(second).toEqual({ done: true, reassigned: 50 });
+        for (let call = 0; call < 30; call += 1) {
+            const result = (await reassignAsMerge(guest, OWNER)) as { done: boolean; reassigned: number };
+
+            moved.push(result.reassigned);
+
+            if (result.done) {
+                break;
+            }
+        }
+
+        expect(moved.length).toBeGreaterThan(1);
+        expect(Math.max(...moved)).toBeLessThanOrEqual(200);
+        expect(moved.reduce((total, count) => total + count, 0)).toBe(250);
 
         const left = await harness.run(async (ctx: any) => await ctx.db.botOwners.findMany({ where: { ownerId: guest } }));
 

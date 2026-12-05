@@ -712,6 +712,13 @@ export const createThreadInvite = internalMutation
     .mutation(async ({ args, ctx }) => {
         const thread = await refuseGrantOnLockedThread(ctx, args.threadId);
 
+        // The card FIRST: the invite is `.global()` (D1) and does not roll back with this mutation, so a card that failed after it would
+        // leave a pending invite behind an error (and a retry refused for the existing invite). A card left by a failure after this is
+        // swept, and its gate is the shard's own, so it rolls back. Its owner is the thread's, so an admin grantee's invite makes the owner's card.
+        if (thread !== null) {
+            await ensureShareCard(ctx, thread);
+        }
+
         const insertedId = await ctx.db.insert("threadInvites", {
             expiresAt: args.expiresAt,
             invitedBy: args.invitedBy,
@@ -722,11 +729,6 @@ export const createThreadInvite = internalMutation
             status: "pending",
             threadId: args.threadId,
         });
-
-        // The chat's card, for the lists (`share-card.ts`). Its owner is the thread's, so an admin grantee's invite makes the owner's card.
-        if (thread !== null) {
-            await ensureShareCard(ctx, thread);
-        }
 
         return insertedId as Id<"threadInvites">;
     });

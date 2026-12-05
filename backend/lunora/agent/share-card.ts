@@ -37,11 +37,12 @@ import type { MutationCtx } from "../_generated/server";
 import { patchRow } from "../lib/patch";
 import { systemDb } from "../lib/rls/scope";
 import { isThreadLocked } from "../lib/thread-lock";
+import { MAX_LENGTH } from "../lib/validators";
 
 type Writer = Pick<MutationCtx, "db" | "now">;
 
-/** The longest title a card keeps: the lists show a line, and the export reads a page of cards, so a title is cut here (`cardFields`). */
-export const CARD_TITLE_MAX = 200;
+/** The longest title a card keeps: a thread's own title limit (`MAX_LENGTH.short`), so a card never holds more than the chat can; cut in `cardFields`. */
+export const CARD_TITLE_MAX = MAX_LENGTH.short;
 
 /** The thread fields a card is made from. */
 export type CardSource = Pick<Doc<"threads">, "_creationTime" | "deleted" | "deletingAt" | "isTemporary" | "lastReplyAt" | "lockedAt" | "title" | "updatedAt">;

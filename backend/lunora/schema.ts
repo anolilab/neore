@@ -4043,6 +4043,8 @@ export const schema = defineSchema({
         .global()
         .index("by_thread", ["threadId"])
         .index("by_invite_token", ["inviteToken"])
+        // An owner's pending invites, for the share card pass that finds a chat whose card never got its gate (`agent/share-card-jobs.ts#discoverShareCards`).
+        .index("by_owner", ["ownerId"])
         .relations((r) => {
             return {
                 thread: r.one("threads", { field: "threadId" }),

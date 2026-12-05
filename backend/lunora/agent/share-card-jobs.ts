@@ -5,6 +5,8 @@
  *   then writes (one `.global()` statement, none when nothing changed). It never inserts, so it cannot bring back a swept card.
  * - {@link reconcileShareCards}: the housekeeping pass that repairs a card its writers or job missed (a title on a locked chat's card, a share
  *   whose card a rolled-back delete took), from the thread's fields and what references it.
+ * - {@link discoverShareCards}: the other half of that repair, for a chat the gate never reached: the owner's live grants, pending invites and current
+ *   organization shares are paged by owner, and a chat among them with no gate gets its gate and its card.
  * - {@link sweepShareCards}: the housekeeping sweep (`shardSweeps()`). Deletes a card nothing references: no grant that is not being
  *   deleted, no current organization share row, no pending invite, once the card's `updatedAt` (the last time a writer made or reused it) is older than `SHARE_GRACE_MS`. Like its siblings
  *   (`org-share-jobs.ts`) it only ENDS things, never writes a row, and waits out an account merge. Any doubt keeps the card.
@@ -22,17 +24,20 @@ import { MAX_LENGTH } from "../lib/validators";
 import { GRANT_COPIES_SCANNED, isTombstonedGrant } from "./live-grant";
 import { SHARE_GRACE_MS } from "./org-share";
 import { mergeRunning } from "./org-share-jobs";
-import { cardFields, findShareCard } from "./share-card";
+import { cardFields, ensureShareCard, findShareCard } from "./share-card";
 
 /**
- * Cards one sweep page takes. Per card, in the common case: the grants read, the share row read by marker, the invites read, and a
- * delete (two statements): 2 merge checks + 1 page read + 4 * (3 + 2) = 23. A thread with many records pages its reads
- * ({@link REFERENCE_PAGES}), so the worst case is 2 + 1 + 4 * (7 + 2) = 39, under a Worker invocation's 50.
+ * Cards one sweep page takes, planned for the 25 statements each sibling job keeps (`org-share-jobs.ts`), the rest of the invocation's
+ * 50 being headroom for a retry or a race. {@link referenceOf} reads at most 7 (3 pages of grants, the share row, 3 pages of invites), and a
+ * card it finds unreferenced then costs a delete (2): worst 2 merge checks + 1 page read + 2 * (7 + 2) = 21. Common case: 2 + 1 + 2 * (3 + 2) = 13.
  */
-export const CARD_PAGE = 4;
+export const CARD_PAGE = 2;
 
-/** Chats one reconcile page takes: per chat the card read, {@link referenceOf}'s reads and at most one write (two statements), worst 2 + 1 + 3 * (1 + 7 + 2) = 33. */
-export const RECONCILE_PAGE = 3;
+/**
+ * Chats one reconcile page takes, on the same plan. Per chat: the card read (1), {@link referenceOf}'s 7 at most and a write (2: an
+ * insert, a patch or the card's delete): worst 2 + 2 * (1 + 7 + 2) = 22 (the page of chats is the shard's own table, no D1 statement).
+ */
+export const RECONCILE_PAGE = 2;
 
 /** What a paged read of a `.global()` table answers, as far as the reference scan needs it. */
 interface Page<T> {
@@ -43,6 +48,20 @@ interface Page<T> {
 
 /** Pages of a chat's grants, and of its invites, one reference check reads (each of {@link GRANT_COPIES_SCANNED} rows). */
 const REFERENCE_PAGES = 3;
+
+/**
+ * Makes an existing card's title and activity right from the chat's own fields (the title is cut, and off for a locked, temporary,
+ * deleted or trashed chat), writing only on a change. Never `updatedAt`: that is the last time a WRITER made or reused the card, which the
+ * sweep ages it by, so a card nothing references does not stay young because its chat keeps being renamed. Visibility is the chat's own
+ * state, so it never waits on whether the chat is still referenced.
+ */
+const refreshCard = async (ctx: MutationCtx, card: Doc<"threadShareCards">, thread: Doc<"threads">): Promise<void> => {
+    const next = cardFields(thread, ctx.now);
+
+    if (card.title !== next.title || card.lastActivityAt !== next.lastActivityAt) {
+        await patchRow(ctx.db, "threadShareCards", card, { lastActivityAt: next.lastActivityAt, title: next.title });
+    }
+};
 
 export const syncShareCard = internalMutation
     .input({ threadId: v.id("threads") })
@@ -61,19 +80,10 @@ export const syncShareCard = internalMutation
 
         const card = await findShareCard(ctx, thread._id);
 
-        // No card (swept, or never made): the gate goes, so a later reply schedules nothing. A writer sets it again with a new card.
-        if (card === null) {
-            await patchRow(ctx.db, "threads", thread, { shareCard: undefined });
-
-            return null;
-        }
-
-        const next = cardFields(thread, ctx.now);
-
-        if (card.title !== next.title || card.lastActivityAt !== next.lastActivityAt) {
-            // Not `updatedAt`: that is the last time a WRITER made or reused the card, which the sweep ages it by. A card nothing
-            // references must not stay young because its chat keeps being renamed.
-            await patchRow(ctx.db, "threadShareCards", card, { lastActivityAt: next.lastActivityAt, title: next.title });
+        // No card: nothing to refresh, and the gate STAYS. A card a rolled-back delete took leaves the chat shared, and only the reconcile
+        // pass can tell that from one nothing shares (it reads the references); it makes the card again or clears the gate.
+        if (card !== null) {
+            await refreshCard(ctx, card, thread);
         }
 
         return null;
@@ -154,16 +164,21 @@ const sweepCardsPage = async (ctx: MutationCtx, cursor: string | null): Promise<
     const cards = storedPage(await ctx.db.threadShareCards.findMany({ consistency: "primary", cursor, limit: CARD_PAGE, where: { ownerId: userId } }));
 
     for (const card of cards.page) {
-        // A writer sets `updatedAt` each time it makes or reuses the card, moments before its share commits: a young one is a share in flight.
-        if (ctx.now - card.updatedAt <= SHARE_GRACE_MS) {
-            continue;
-        }
-
         const thread = await ctx.db.get("threads", card.threadId);
+        // A writer sets `updatedAt` each time it makes or reuses the card, moments before its share commits: a young one is a share in flight.
+        const young = ctx.now - card.updatedAt <= SHARE_GRACE_MS;
 
-        // The chat is gone, so nothing can name the card; otherwise only a complete scan that found nothing deletes it.
-        if (thread === null || (await referenceOf(ctx, thread)) === "no") {
+        if (thread === null) {
+            // The chat is gone, so nothing can name the card (a young one waits, as a share may be in flight).
+            if (!young) {
+                await ctx.db.delete("threadShareCards", card._id);
+            }
+        } else if (!young && (await referenceOf(ctx, thread)) === "no") {
             await ctx.db.delete("threadShareCards", card._id);
+        } else {
+            // Kept (young, referenced, or unknown): its title still follows the chat's own state, gate or no gate. A chat whose gate never
+            // got written has no trigger and no reconcile page, so this is what takes a locked chat's title off its card.
+            await refreshCard(ctx, card, thread);
         }
     }
 
@@ -198,10 +213,11 @@ export const sweepShareCardsContinue = internalMutation
  * job is handed to the scheduler after the commit), so each can miss: a title left on a locked chat's card, a card deleted by a
  * delete that then rolled back. This pass bounds both to a housekeeping cycle.
  *
- * - referenced (`yes`): a missing card is made; otherwise the title (cut, or off for a locked, temporary, deleted or trashed chat) and
- *   the activity time are made right. Only a change writes, and never `updatedAt`.
- * - not referenced (`no`): the gate is cleared, and the card goes unless it is young (a share may be in flight).
- * - `unknown`: nothing is touched.
+ * - an existing card: its title (cut, or off for a locked, temporary, deleted or trashed chat) and activity time are made right whatever the
+ *   references say, since visibility is the chat's own state. Only a change writes, and never `updatedAt`.
+ * - referenced (`yes`) with no card: the card is made.
+ * - not referenced (`no`, a complete scan) and the card old or absent: the card goes and the gate is cleared. This is the ONLY place a
+ *   gate is cleared (the inline delete clears it in the shard transaction, which rolls it back with the delete); `unknown` clears nothing.
  */
 const reconcilePage = async (ctx: MutationCtx, cursor: string | null): Promise<void> => {
     const userId = currentUserShard();
@@ -219,26 +235,26 @@ const reconcilePage = async (ctx: MutationCtx, cursor: string | null): Promise<v
         const card = await findShareCard(ctx, thread._id);
         const reference = await referenceOf(ctx, thread);
 
-        if (reference === "yes") {
-            const next = cardFields(thread, ctx.now);
-
-            if (card === null) {
-                await ctx.db.insert("threadShareCards", {
-                    lastActivityAt: next.lastActivityAt,
-                    ownerId: userId,
-                    threadId: thread._id,
-                    ...(next.title !== undefined && { title: next.title }),
-                    updatedAt: next.updatedAt,
-                });
-            } else if (card.title !== next.title || card.lastActivityAt !== next.lastActivityAt) {
-                await patchRow(ctx.db, "threadShareCards", card, { lastActivityAt: next.lastActivityAt, title: next.title });
-            }
-        } else if (reference === "no" && (card === null || ctx.now - card.updatedAt > SHARE_GRACE_MS)) {
+        if (reference === "no" && (card === null || ctx.now - card.updatedAt > SHARE_GRACE_MS)) {
+            // A complete scan found nothing, and the card (if any) is old: the one place the gate is cleared, after the references are known.
             if (card !== null) {
                 await ctx.db.delete("threadShareCards", card._id);
             }
 
             await patchRow(ctx.db, "threads", thread, { shareCard: undefined });
+        } else if (card !== null) {
+            // Referenced, unknown or young: the title and activity follow the chat's own state, whatever the references say.
+            await refreshCard(ctx, card, thread);
+        } else if (reference === "yes") {
+            const next = cardFields(thread, ctx.now);
+
+            await ctx.db.insert("threadShareCards", {
+                lastActivityAt: next.lastActivityAt,
+                ownerId: userId,
+                threadId: thread._id,
+                ...(next.title !== undefined && { title: next.title }),
+                updatedAt: next.updatedAt,
+            });
         }
     }
 
@@ -263,6 +279,117 @@ export const reconcileShareCardsContinue = internalMutation
     .output(v.null())
     .mutation(async ({ args, ctx }) => {
         await reconcilePage(ctx, args.cursor);
+
+        return null;
+    });
+
+/** The kinds of live reference {@link discoverShareCards} walks, in order. */
+const PHASES = ["grants", "invites", "shares"] as const;
+
+type Phase = (typeof PHASES)[number];
+
+const vPhase = v.union(v.literal("grants"), v.literal("invites"), v.literal("shares"));
+
+/**
+ * References one discovery page reads. Per reference: the card read (1) and its write (2), so 2 merge checks + 1 page read +
+ * 5 * 3 = 18, under the 25 each sibling job keeps.
+ */
+export const DISCOVER_PAGE = 5;
+
+/**
+ * One page of the owner's LIVE references of one kind, by owner: a grant that has not expired nor is being deleted, an invite still
+ * pending and unexpired, an organization share row. Each names a chat; one that is still the owner's, still shared that way and has no
+ * gate is made a card and a gate ({@link ensureShareCard}). The gated chats are {@link reconcilePage}'s: this exists for the writer
+ * that failed after the `.global()` write of a grant or invite and before the gate (or card), which the gate-driven pass cannot see.
+ */
+const discoverPage = async (ctx: MutationCtx, phase: Phase, cursor: string | null): Promise<void> => {
+    const userId = currentUserShard();
+
+    if (userId === undefined || (await mergeRunning(ctx, userId))) {
+        return;
+    }
+
+    let found: { continueCursor: string | null; isDone: boolean; refs: { shareId?: string; threadId: Doc<"threads">["_id"] }[] };
+
+    if (phase === "grants") {
+        const page = storedPage(await ctx.db.threadAccess.findMany({ consistency: "primary", cursor, limit: DISCOVER_PAGE, where: { ownerId: userId } }));
+
+        found = {
+            continueCursor: page.continueCursor ?? null,
+            isDone: page.isDone,
+            refs: page.page
+                .filter((grant) => !isTombstonedGrant(grant) && (grant.expiresAt === undefined || grant.expiresAt >= ctx.now))
+                .map((grant) => {
+                    return { threadId: grant.threadId };
+                }),
+        };
+    } else if (phase === "invites") {
+        const page = await ctx.db.threadInvites.findMany({
+            consistency: "primary",
+            cursor,
+            limit: DISCOVER_PAGE,
+            where: { ownerId: userId, status: "pending" },
+        });
+
+        found = {
+            continueCursor: page.continueCursor ?? null,
+            isDone: page.isDone,
+            refs: page.page
+                .filter((invite) => invite.expiresAt >= ctx.now)
+                .map((invite) => {
+                    return { threadId: invite.threadId };
+                }),
+        };
+    } else {
+        const page = await ctx.db.threadShares.findMany({ consistency: "primary", cursor, limit: DISCOVER_PAGE, where: { ownerId: userId } });
+
+        found = {
+            continueCursor: page.continueCursor ?? null,
+            isDone: page.isDone,
+            refs: page.page.map((row) => {
+                return { shareId: row.shareId, threadId: row.threadId };
+            }),
+        };
+    }
+
+    for (const ref of found.refs) {
+        const thread = await ctx.db.get("threads", ref.threadId);
+
+        // A share row names a current share only while the thread carries its marker; a chat that is not the owner's is not ours to card.
+        if (thread !== null && thread.userId === userId && thread.shareCard === undefined && (ref.shareId === undefined || thread.orgShareId === ref.shareId)) {
+            await ensureShareCard(ctx, thread);
+        }
+    }
+
+    if (!found.isDone && found.continueCursor) {
+        await runAfterOnShard(ctx.scheduler, 0, internal.agent.share_card_jobs.discoverShareCardsContinue, { cursor: found.continueCursor, phase }, userId);
+    } else if (PHASES.indexOf(phase) < PHASES.length - 1) {
+        await runAfterOnShard(
+            ctx.scheduler,
+            0,
+            internal.agent.share_card_jobs.discoverShareCardsContinue,
+            { phase: PHASES[PHASES.indexOf(phase) + 1]! },
+            userId,
+        );
+    }
+};
+
+/** Housekeeping sweep (`shardSweeps()`), on the owner's shard: chats with a live reference and no gate (see {@link discoverPage}). */
+export const discoverShareCards = internalMutation
+    .input({})
+    .output(v.null())
+    .mutation(async ({ ctx }) => {
+        await discoverPage(ctx, "grants", null);
+
+        return null;
+    });
+
+/** The next page of {@link discoverShareCards}, or the first of its next kind of reference. */
+export const discoverShareCardsContinue = internalMutation
+    .input({ cursor: v.optional(v.string().max(MAX_LENGTH.cursor)), phase: vPhase })
+    .output(v.null())
+    .mutation(async ({ args, ctx }) => {
+        await discoverPage(ctx, args.phase, args.cursor ?? null);
 
         return null;
     });

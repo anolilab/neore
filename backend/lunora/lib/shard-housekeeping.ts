@@ -98,6 +98,8 @@ const shardSweeps = (): ReadonlyArray<Sweep> => [
     { name: "sweepShareCards", ref: internal.agent.share_card_jobs.sweepShareCards },
     // The cards of its chats made right: a title a lost job left, a card a rolled-back delete took (`agent/share-card-jobs.ts`).
     { name: "reconcileShareCards", ref: internal.agent.share_card_jobs.reconcileShareCards },
+    // A chat with a live grant, invite or share and no card gate, left by a writer that failed part way (`agent/share-card-jobs.ts`).
+    { name: "discoverShareCards", ref: internal.agent.share_card_jobs.discoverShareCards },
     // Per-user setting (`autoArchiveAfterDays`); does nothing for users who left it off.
     { name: "autoArchiveInactiveThreads", ref: internal.agent.auto_archive.autoArchiveInactiveThreads },
     { name: "cleanupExpiredExports", ref: internal.gdpr.request_sweeps.cleanupExpiredExports },

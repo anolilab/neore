@@ -2313,6 +2313,15 @@ const REASSIGN_BATCH = 200;
  */
 const REASSIGN_BATCH_BY_TABLE: Readonly<Record<string, number>> = { projectRuleFiles: 8 };
 
+/**
+ * D1 statements the re-pointing loop may spend in one call, scans and writes together: each column scan is one, and a patch or a delete
+ * is two (`WRITE_QUERIES`). An invocation has 50 (`GRANT_PAGE_STATEMENTS` plans 32 of them for its grant steps): the 10 not spent here are
+ * for the lease, the erasure check and the grant steps' reads before the loop and the contributor settle after it. The scans alone are one
+ * per column in {@link GLOBAL_USER_COLUMNS}, so the loop cannot fit the 25 the smaller jobs plan for; a call that runs out answers
+ * `done: false` and the next one resumes from the same filters (a patch moves its row out of them).
+ */
+export const REASSIGN_LOOP_STATEMENTS = 40;
+
 export const reassignGlobalRows = internalMutation
     // `guestDrained: false` when rows are still on the guest's shard: the organization contributor entries are left as the hand-over
     // marked them (their cohorts withheld), so the guest's leftover ledger rows are never booked into a cohort of their own. The merge's
@@ -2371,6 +2380,7 @@ export const reassignGlobalRows = internalMutation
         }
 
         let reassigned = 0;
+        let statements = 0;
 
         const settleContributors = args.guestDrained !== false;
 
@@ -2380,7 +2390,12 @@ export const reassignGlobalRows = internalMutation
             }
 
             for (const column of columns) {
-                const room = Math.min(REASSIGN_BATCH - reassigned, REASSIGN_BATCH_BY_TABLE[table] ?? REASSIGN_BATCH);
+                // Rows this call may still move: the row cap, the table's, and what the statements left pay for (the scan, then two a row).
+                const room = Math.min(
+                    REASSIGN_BATCH - reassigned,
+                    REASSIGN_BATCH_BY_TABLE[table] ?? REASSIGN_BATCH,
+                    Math.floor((REASSIGN_LOOP_STATEMENTS - statements - 1) / 2),
+                );
 
                 if (room <= 0) {
                     // Primary reads: a patch moves its row out of the filter, so the next call starts where this one stopped.
@@ -2389,11 +2404,20 @@ export const reassignGlobalRows = internalMutation
 
                 const { page } = await facades[table]!.findMany({ consistency: "primary", limit: room + 1, where: { [column]: args.from } });
 
+                statements += 1;
+
                 for (const row of page.slice(0, room)) {
                     // The new account may already be a contributor under the organization: its one entry is kept, and the guest's copy goes,
                     // so the member's ledger is never summed twice. So does an entry the hand-over marked to go, whatever the new account
                     // now has: moved, it would bring the new account's own closed weeks into the guest's cohort.
                     if (table === "usageOrganizationContributors") {
+                        // A read and a delete or a patch: three, one more than the room above planned for this row.
+                        if (statements + 3 > REASSIGN_LOOP_STATEMENTS) {
+                            return { done: false, reassigned };
+                        }
+
+                        statements += 1;
+
                         const kept = await ctx.db.usageOrganizationContributors.findFirst({
                             consistency: "primary",
                             where: { organizationId: String(row.organizationId), userId: args.to },
@@ -2402,6 +2426,7 @@ export const reassignGlobalRows = internalMutation
                         if (kept || typeof row.mergedFrom === "string") {
                             await ctx.db.delete(table as never, row._id as never);
                             reassigned += 1;
+                            statements += 2;
 
                             continue;
                         }
@@ -2409,6 +2434,7 @@ export const reassignGlobalRows = internalMutation
 
                     await ctx.db.patch(table as never, row._id as never, { [column]: args.to } as never);
                     reassigned += 1;
+                    statements += 2;
                 }
 
                 if (page.length > room) {
@@ -2421,7 +2447,8 @@ export const reassignGlobalRows = internalMutation
         // ledger rows the new account now has, as the reconcile would: unmarked where it has some, gone where it has none (a stale entry, or
         // rows the prune took). The view withholds the entry's cohort until then.
         if (settleContributors) {
-            const markRoom = Math.min(REASSIGN_BATCH - reassigned, HAND_OVER_BATCH);
+            // Per entry: the ledger read and a patch or a delete, three statements; after the read of the entries themselves.
+            const markRoom = Math.min(REASSIGN_BATCH - reassigned, HAND_OVER_BATCH, Math.floor((REASSIGN_LOOP_STATEMENTS - statements - 1) / 3));
 
             if (markRoom <= 0) {
                 return { done: false, reassigned };

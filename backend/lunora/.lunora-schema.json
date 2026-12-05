@@ -31455,6 +31455,12 @@
           ],
           "unique": false
         },
+        "by_owner": {
+          "fields": [
+            "ownerId"
+          ],
+          "unique": false
+        },
         "by_thread": {
           "fields": [
             "threadId"
