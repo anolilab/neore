@@ -193,7 +193,14 @@ const prepareStaging = async (request: CloneRequest, root: string, now: number):
     }
 
     // The app's data folder shared with any agent would put the staging folder where that agent can change it.
-    const stagingReal = await realpath(request.stagingRoot);
+    let stagingReal;
+
+    try {
+        stagingReal = await realpath(request.stagingRoot);
+    } catch {
+        throw new Error(STAGING_FAILED);
+    }
+
     // A share that is not there any more cannot hold the staging folder: its own path stands in for it.
     const shares = await Promise.all(
         [root, ...request.approvedFolders].map(async (folder) => {

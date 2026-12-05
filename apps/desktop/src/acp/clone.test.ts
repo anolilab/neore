@@ -140,13 +140,16 @@ describe(cloneRepo, () => {
     it("removes staging folders a clone left behind when the app ended, and keeps a recent one", async () => {
         const stale = path.join(staging, "clones", "clone-old");
         const recent = path.join(staging, "clones", "clone-new");
+        const clock = Date.parse("2026-12-05T12:00:00Z");
+        const hoursAgo = (hours: number) => new Date(clock - hours * 60 * 60_000);
 
         await mkdir(stale, { recursive: true });
         await mkdir(recent);
         await writeFile(path.join(stale, "partial"), "x");
-        await utimes(stale, new Date(Date.now() - 2 * 60 * 60_000), new Date(Date.now() - 2 * 60 * 60_000));
+        await utimes(stale, hoursAgo(2), hoursAgo(2));
+        await utimes(recent, hoursAgo(0), hoursAgo(0));
 
-        await cloneRepo(request(), async (args) => await mkdir(args.at(-1) as string), {});
+        await cloneRepo({ ...request(), expiresAt: clock + 5 * 60_000 }, async (args) => await mkdir(args.at(-1) as string), {}, () => clock);
 
         expect(await readdir(path.join(staging, "clones"))).toEqual(["clone-new"]);
     });
