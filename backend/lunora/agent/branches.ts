@@ -1,9 +1,11 @@
 import type { PaginationResult } from "lunorash/server";
-import { v } from "lunorash/server";
+import { LunoraError, v } from "lunorash/server";
 
 import type { Doc, Id } from "../_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx as MutationContext, type QueryCtx as QueryContext } from "../_generated/server";
 import { approxRowBytes } from "../admin/shard-footprint-logic";
+import { FORK_COPY_IN_PROGRESS, FORK_COPY_IN_PROGRESS_MESSAGE, isForkBeingCopied } from "../acp/lib/fork-claim";
+import { isHostRunThread } from "../acp/lib/host-thread";
 import { authMutation, rateLimit } from "../lib/crpc";
 import { throwBadRequest, throwForbidden, throwThreadNotFound } from "../lib/error-helpers";
 import { regenerateParentOf, syncActiveAgent } from "./agent-switch";
@@ -898,6 +900,11 @@ export const switchBranch = authMutation
         }
 
         await requireOwnedThread(ctx, args.threadId, ctx.user.userId, args.unlockProof);
+
+        // A fork copies the displayed path in batches: a switch meanwhile would leave the copy a mix of two branches.
+        if (isHostRunThread(thread) && (await isForkBeingCopied(ctx, thread.userId, args.threadId))) {
+            throw new LunoraError("CONFLICT", FORK_COPY_IN_PROGRESS_MESSAGE, { data: { code: FORK_COPY_IN_PROGRESS } });
+        }
 
         const target = await getThreadRow(ctx, args.threadId, args.messageId);
 
