@@ -22,10 +22,8 @@ import { internal } from "../../_generated/internal";
 import type { Id } from "../../_generated/dataModel";
 import type { ToolCtx as ToolContext } from "../../agent/client";
 import { createTool } from "../../agent/client";
-import { computeTaint, foldedTaint } from "../../devices/lib/taint";
 import { servesUser } from "../../lib/shard-context";
 import { TASK_INSTRUCTIONS_MAX, TASK_SCHEDULE_MAX, TASK_TITLE_MAX } from "../../tasks/logic";
-import { messagesCarryAttachedText } from "../lib/attached-text";
 import type { FollowUpResult } from "../follow-ups";
 import { followUpProblem, MAX_AGENT_AUTOMATIONS } from "../lib/follow-up-input";
 import toonEncodeOutput from "./toon-encode";
@@ -71,9 +69,6 @@ const NOTES: Record<FollowUpResult["status"], string> = {
     refused: "Nothing was created. Tell the user why, in plain words, and do not try again.",
 };
 
-/** Source kinds whose text the person did not write: any of them in the context refuses the call (page, tool output, attached text). */
-const UNTRUSTED_SOURCES: ReadonlySet<string> = new Set(["device", "files", "mcp", "web"]);
-
 /**
  * Pieces of the system prompt that someone other than the person may have written, by the kinds the run records
  * (`lib/system-context-kinds.ts`): knowledge-base excerpts (a collection another member shared fills them), the notes the assistant
@@ -105,32 +100,8 @@ const promptRefusal = (systemContext: ReadonlyArray<string>): string | undefined
     return undefined;
 };
 
-/** Tool results that count as `knowledge` taint (`devices/lib/taint.ts`), and the ones among them that hold only the person's own memories. */
-const KNOWLEDGE_RESULTS: ReadonlySet<string> = new Set(["forget", "knowledgeSearch", "procedure_read", "remember", "searchMemory", "searchPastChats"]);
-const OWN_MEMORY_RESULTS: ReadonlySet<string> = new Set(["forget", "remember", "searchMemory"]);
-
-const resultToolNames = (messages: ReadonlyArray<{ content?: unknown }>): string[] =>
-    messages.flatMap((message) =>
-        Array.isArray(message.content)
-            ? (message.content as ReadonlyArray<{ toolName?: unknown; type?: unknown }>).flatMap((part) =>
-                  part.type === "tool-result" && typeof part.toolName === "string" ? [part.toolName] : [],
-              )
-            : [],
-    );
-
-/**
- * Whether the `knowledge` taint of these messages is only the person's own memories, as the results in view show. A knowledge-base
- * document, a past chat or a learned procedure can carry text someone else wrote. What a summary or a goal's review note stands in
- * for cannot be seen, so any taint they carry refuses (`foldedTaint`) before this is asked.
- */
-const knowledgeIsOwnMemory = (messages: ReadonlyArray<{ content?: unknown }>): boolean => {
-    const names = resultToolNames(messages).filter((name) => KNOWLEDGE_RESULTS.has(name));
-
-    return names.length > 0 && names.every((name) => OWN_MEMORY_RESULTS.has(name));
-};
-
 /** Why a call is refused before anything is created, from what the run knows and the model has read; `undefined` when it may go on. */
-const runRefusal = (context: ToolContext, messages: ReadonlyArray<unknown> | undefined): string | undefined => {
+const runRefusal = (context: ToolContext): string | undefined => {
     if (context.headless === true || !context.userId || !context.threadId) {
         return "A follow-up can be set only in a chat the person is in.";
     }
@@ -144,28 +115,11 @@ const runRefusal = (context: ToolContext, messages: ReadonlyArray<unknown> | und
         return "A follow-up can be set only in the owner's own chat.";
     }
 
-    // What the model read is the only evidence of what could have written the request: none given is not "nothing read".
-    if (!Array.isArray(messages) || messages.length === 0) {
-        return "This chat's history could not be checked, so the follow-up was not set up.";
-    }
-
     // The system prompt is read too: the excerpts and instructions in it reach the model without being a message.
     const promptProblem = promptRefusal(context.runTurn.systemContext);
 
     if (promptProblem !== undefined) {
         return promptProblem;
-    }
-
-    const list = messages as Parameters<typeof computeTaint>[0] & Parameters<typeof messagesCarryAttachedText>[0];
-    const taint = computeTaint(list);
-
-    if (
-        messagesCarryAttachedText(list) ||
-        foldedTaint(list).length > 0 ||
-        taint.some((source) => UNTRUSTED_SOURCES.has(source)) ||
-        (taint.includes("knowledge") && !knowledgeIsOwnMemory(list))
-    ) {
-        return "This chat holds attached text or content from a page, document or earlier chat, which could have written the request. Ask the person to set it up again in a new message.";
     }
 
     return undefined;
@@ -174,7 +128,7 @@ const runRefusal = (context: ToolContext, messages: ReadonlyArray<unknown> | und
 const scheduleFollowUpTool = createTool<z.infer<typeof inputSchema>, FollowUpResult, ToolContext>({
     description: DESCRIPTION,
     execute: async (context, input, options) => {
-        const refusal = runRefusal(context, options.messages);
+        const refusal = runRefusal(context);
 
         if (refusal !== undefined) {
             return { reason: refusal, status: "refused" };

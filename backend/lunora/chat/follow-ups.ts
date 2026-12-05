@@ -15,13 +15,17 @@ import { v } from "lunorash/server";
 import type { Doc } from "../_generated/dataModel";
 import { internalMutation, internalQuery } from "../_generated/server";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
-import { threadHandoffTaint, threadSummaryTaint } from "../agent/thread-summary-taint";
+import { DEFAULT_RECENT_MESSAGES } from "../agent/shared";
+import { attachmentTaint, threadHandoffTaint, threadSummaryTaint } from "../agent/thread-summary-taint";
+import { getMemberByOrganizationAndUser } from "../auth/lib/better-auth-queries";
+import { LEFT_ORGANIZATION_MESSAGE } from "../auth/lib/organization-policy";
 import { mergeTaint } from "../devices/lib/taint";
 import { claimOnce, hasClaim } from "../lib/claim-once";
 import { loadTaskAccount, taskAccessProblem } from "../tasks/account";
 import { insertTask } from "../tasks/functions";
 import { isTaskModelAllowed } from "../tasks/logic";
 import { insertTrigger } from "../triggers/functions";
+import { historyProblem } from "./lib/follow-up-context";
 import { followUpProblem, MAX_AGENT_AUTOMATIONS, parseFollowUpInstant } from "./lib/follow-up-input";
 import { requestedChatRefusal } from "./lib/private-chat";
 
@@ -159,6 +163,29 @@ export const createFollowUp = internalMutation
 
         if (thread === null || chatProblem !== undefined) {
             return refused(chatProblem ?? CHAT_REFUSAL);
+        }
+
+        // The automation is created in the chat's organization, whose policy caps its tools: an owner who has left it since the card was
+        // shown cannot create one there (a run would refuse it later), the same check a run makes (`LEFT_ORGANIZATION_MESSAGE`).
+        if (thread.organizationId && !(await getMemberByOrganizationAndUser(ctx, thread.organizationId, userId, "primary"))) {
+            return refused(LEFT_ORGANIZATION_MESSAGE);
+        }
+
+        // What the run READ. An approved call runs with no messages (`agent/client/tool-approval.ts`), so the evidence is the thread's
+        // saved rows, which the model cannot alter: the last `DEFAULT_RECENT_MESSAGES` (the window the model is given; other branches'
+        // rows are read too, which only asks more), with a file attached to a message the person sent counted as untrusted text.
+        const rows = await ctx.db
+            .query("messages")
+            .withIndex("by_threadId_order_stepOrder", (q) => q.eq("threadId", args.threadId))
+            .order("desc")
+            .take(DEFAULT_RECENT_MESSAGES);
+        const readProblem = historyProblem(
+            rows.map((row) => row.message),
+            attachmentTaint(rows).length > 0,
+        );
+
+        if (readProblem !== undefined) {
+            return refused(readProblem);
         }
 
         // The model's notes of the older turns, and a takeover from a coding agent, were shaped by rows and attachments that are no longer
