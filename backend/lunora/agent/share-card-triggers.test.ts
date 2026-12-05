@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { internal } from "../_generated/internal";
 import { CARD_ACTIVITY_DEBOUNCE_MS, shareCardTriggers, visibilityChanged } from "./share-card-triggers";
+import { CLEANUP_RETRY } from "./thread-search-triggers";
 
 type Handler = (context: unknown, event: unknown) => Promise<void>;
 
@@ -56,9 +57,15 @@ describe("shareCardTriggers", () => {
             0,
             internal.agent.share_card_jobs.syncShareCard,
             { threadId: "t1" },
-            { shardKey: "u1" },
+            { retry: CLEANUP_RETRY, shardKey: "u1" },
         );
         expect(context.db.patch).not.toHaveBeenCalled();
+    });
+
+    it("fails the write when a state flip's job cannot be scheduled, since a card that kept a title would show it", async () => {
+        const context = { db: { patch: vi.fn() }, scheduler: { runAfter: vi.fn().mockRejectedValue(new Error("scheduler down")) } };
+
+        await expect(shareCardUpdate(context, { doc: { ...base, isTemporary: true }, id: "t1", previous: base })).rejects.toThrow("scheduler down");
     });
 
     it("debounces a reply: one delayed job per window, its due time kept on the thread, none while it waits", async () => {
@@ -97,7 +104,7 @@ describe("shareCardTriggers", () => {
         expect(lapsed.scheduler.runAfter).toHaveBeenCalledOnce();
     });
 
-    it("keeps the chat's write when the schedule fails, and sets no stamp that would block the next reply", async () => {
+    it("keeps the chat's write when a reply's schedule fails, and sets no stamp that would block the next reply", async () => {
         const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
         const context = { db: { patch: vi.fn() }, scheduler: { runAfter: vi.fn().mockRejectedValue(new Error("scheduler down")) } };
 

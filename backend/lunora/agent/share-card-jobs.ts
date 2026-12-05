@@ -4,7 +4,7 @@
  * - {@link syncShareCard}: the trigger's job. Reads the thread now, patches the card when its title or activity moved, and only
  *   then writes (one `.global()` statement, none when nothing changed). It never inserts, so it cannot bring back a swept card.
  * - {@link sweepShareCards}: the housekeeping sweep (`shardSweeps()`). Deletes a card nothing references: no grant that is not being
- *   deleted, no current organization share row, no pending invite, once the card is older than `SHARE_GRACE_MS`. Like its siblings
+ *   deleted, no current organization share row, no pending invite, once the card's `updatedAt` (the last time a writer made or reused it) is older than `SHARE_GRACE_MS`. Like its siblings
  *   (`org-share-jobs.ts`) it only ENDS things, never writes a row, and waits out an account merge. Any doubt keeps the card.
  */
 import { v } from "lunorash/server";
@@ -48,14 +48,19 @@ export const syncShareCard = internalMutation
 
         const card = await findShareCard(ctx, thread._id);
 
+        // No card (swept, or never made): the gate goes, so a later reply schedules nothing. A writer sets it again with a new card.
         if (card === null) {
+            await patchRow(ctx.db, "threads", thread, { shareCard: undefined });
+
             return null;
         }
 
         const next = cardFields(thread, ctx.now);
 
         if (card.title !== next.title || card.lastActivityAt !== next.lastActivityAt) {
-            await patchRow(ctx.db, "threadShareCards", card, next);
+            // Not `updatedAt`: that is the last time a WRITER made or reused the card, which the sweep ages it by. A card nothing
+            // references must not stay young because its chat keeps being renamed.
+            await patchRow(ctx.db, "threadShareCards", card, { lastActivityAt: next.lastActivityAt, title: next.title });
         }
 
         return null;
@@ -104,8 +109,8 @@ const sweepCardsPage = async (ctx: MutationCtx, cursor: string | null): Promise<
     const cards = storedPage(await ctx.db.threadShareCards.findMany({ consistency: "primary", cursor, limit: CARD_PAGE, where: { ownerId: userId } }));
 
     for (const card of cards.page) {
-        // A card is written moments before its share commits; a young one is a share in flight.
-        if (ctx.now - card._creationTime > SHARE_GRACE_MS && !(await isReferenced(ctx, card))) {
+        // A writer sets `updatedAt` each time it makes or reuses the card, moments before its share commits: a young one is a share in flight.
+        if (ctx.now - card.updatedAt > SHARE_GRACE_MS && !(await isReferenced(ctx, card))) {
             await ctx.db.delete("threadShareCards", card._id);
         }
     }

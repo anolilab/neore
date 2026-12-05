@@ -4,7 +4,8 @@
  * (`share-card-jobs.ts#syncShareCard`) does the one `.global()` patch, and only when something changed.
  *
  * - A chat with no card (`shareCard` unset) returns before anything else: no read, no schedule.
- * - A rename, or a lock, trash, deletion or temporary flip (which must take a title OFF the card): the job runs at once.
+ * - A rename, or a lock, trash, deletion or temporary flip (which must take a title OFF the card): the job runs at once, retried until
+ *   it lands, and a failed schedule fails the write.
  * - A reply (`lastReplyAt`): debounced. `shareCard` holds the due time of the one job already waiting (0 = none); a reply inside the
  *   window schedules nothing, and the job reads the thread when it runs, so the last reply of a burst is the one it records. The stamp is set
  *   after the schedule succeeded, so a failed schedule never leaves a stamp that blocks the next one.
@@ -12,6 +13,8 @@
  * `internal` is imported when the trigger fires, not at load (`thread-search-triggers.ts` explains why).
  */
 import type { TriggerBuilder } from "lunorash/server";
+
+import { CLEANUP_RETRY } from "./thread-search-triggers";
 
 /** One activity job per this window and chat. */
 export const CARD_ACTIVITY_DEBOUNCE_MS = 60_000;
@@ -58,17 +61,32 @@ export const shareCardTriggers = (t: TriggerBuilder) => {
                 return;
             }
 
+            const { internal } = await import("../_generated/internal");
+
+            // A rename or a state flip that takes a title off the card must land: a chat made temporary or locked keeps its grants, so a
+            // card that kept the title would show it to them. Not swallowed, and retried until it succeeds (as `thread-search-triggers.ts`
+            // does for a cleanup nothing queues again); a failed schedule fails the write that caused it, which then runs again.
+            if (moved) {
+                await context.scheduler.runAfter(
+                    0,
+                    internal.agent.share_card_jobs.syncShareCard,
+                    { threadId: event.id },
+                    { retry: CLEANUP_RETRY, shardKey: doc.userId },
+                );
+
+                return;
+            }
+
             try {
-                const { internal } = await import("../_generated/internal");
-                const delay = moved ? 0 : CARD_ACTIVITY_DEBOUNCE_MS;
-
-                await context.scheduler.runAfter(delay, internal.agent.share_card_jobs.syncShareCard, { threadId: event.id }, { shardKey: doc.userId });
-
-                if (!moved) {
-                    await context.db.patch("threads", event.id, { shareCard: now + delay });
-                }
+                await context.scheduler.runAfter(
+                    CARD_ACTIVITY_DEBOUNCE_MS,
+                    internal.agent.share_card_jobs.syncShareCard,
+                    { threadId: event.id },
+                    { shardKey: doc.userId },
+                );
+                await context.db.patch("threads", event.id, { shareCard: now + CARD_ACTIVITY_DEBOUNCE_MS });
             } catch (error) {
-                // Derived data: the next write queues it again, and a failed card refresh never fails the chat's own write.
+                // Only a reply's activity time: derived data, and the next reply queues it again.
                 console.warn("[agent/share-card] Could not schedule the share card update:", error);
             }
         }),

@@ -30,6 +30,7 @@ import {
     sweepOrphanedOrganizationShares,
 } from "./org-share-jobs";
 import { CARD_PAGE, sweepShareCards, syncShareCard } from "./share-card-jobs";
+import { GRANT_PAGE_STATEMENTS } from "./grant-revision";
 import { createThreadInvite as createInvite } from "./sharing";
 import { insertThread } from "./table-writes";
 import { _deletePageForUserId as deletePageForUserId } from "./users";
@@ -74,6 +75,13 @@ vi.mock("../auth", async (importOriginal) => {
         getAuthUserIdentity: async (context: { auth: { userId?: string | null } }) =>
             context.auth.userId ? { subject: context.auth.userId, userId: context.auth.userId } : null,
     };
+});
+
+// The harness gives a trigger no scheduler (`share-card-triggers.harness.ts`).
+vi.mock("./share-card-triggers", async (importOriginal) => {
+    const { withoutScheduler } = await import("./share-card-triggers.harness");
+
+    return withoutScheduler(await importOriginal());
 });
 
 const MEMBER_QUERY = /FROM\s+"?member"?/iu;
@@ -125,7 +133,6 @@ const share = async (threadId: string, on = true, userId = OWNER) => await as(us
 /** A marker, as `newShareMarker` makes one, `agoMs` old. */
 const markerAged = (label: string, agoMs: number) => `${String(NOW - agoMs)}.${label}`;
 const AGED = SHARE_GRACE_MS + 60_000;
-const CARD_TITLE = /^T\d+$/u;
 const compareIds = (left: string, right: string) => left.localeCompare(right);
 
 /** A share row written below the procedures: what a failed shard commit, an earlier share or a pruned row leaves around. */
@@ -165,6 +172,14 @@ const cardCountOf = async (threadId: string): Promise<number> => {
     const cards = await cardsOf(threadId);
 
     return cards.length;
+};
+/** The card's own fields, without its id and creation time (which the harness sets). */
+const cardFieldsOf = async (threadId: string) => {
+    const card = await cardOf(threadId);
+
+    return card === undefined
+        ? undefined
+        : { lastActivityAt: card.lastActivityAt, ownerId: card.ownerId, threadId: card.threadId, title: card.title, updatedAt: card.updatedAt };
 };
 const cardProp = async (threadId: string, key: string) => {
     const card = await cardOf(threadId);
@@ -1123,7 +1138,8 @@ describe("a full page of a share job stays within a Worker invocation's 50 D1 st
         const cards = await measureDb(async () => await run(async (ctx) => await ctx.runMutation(sweepShareCards, {})));
 
         expect(planned(cards.cost.global, CARD_PAGE)).toBeLessThanOrEqual(BUDGET);
-        expect(cards.cost.byTable["threadShareCards"]).toBeGreaterThan(0);
+        // The page read, and each of its cards deleted.
+        expect(cards.cost.byTable["threadShareCards"]).toBe(1 + CARD_PAGE);
     });
 
     it("holds for the owner's two sweeps: one statement for a page of fields, one page read and the deletes for rows", async () => {
@@ -1165,8 +1181,8 @@ describe("the share card", () => {
         await invite(invited);
         await share(shared);
 
-        expect(await cardOf(invited)).toMatchObject({ lastActivityAt: NOW - 5000, ownerId: OWNER, title: "Plan", updatedAt: NOW });
-        expect(await cardOf(shared)).toMatchObject({ lastActivityAt: NOW - 9000, ownerId: OWNER, title: "Roadmap", updatedAt: NOW });
+        expect(await cardFieldsOf(invited)).toEqual({ lastActivityAt: NOW - 5000, ownerId: OWNER, threadId: invited, title: "Plan", updatedAt: NOW });
+        expect(await cardFieldsOf(shared)).toEqual({ lastActivityAt: NOW - 9000, ownerId: OWNER, threadId: shared, title: "Roadmap", updatedAt: NOW });
         expect(await gateOf(invited)).toBe(0);
 
         // A second way of sharing the same chat makes no second card.
@@ -1183,7 +1199,7 @@ describe("the share card", () => {
         await share(threadId);
         await run(async (ctx) => await ctx.db.patch("threads", threadId, { title: "After" }));
         await syncCard(threadId);
-        expect(await cardOf(threadId)).toMatchObject({ lastActivityAt: NOW - 5000, title: "After" });
+        expect(await cardFieldsOf(threadId)).toEqual({ lastActivityAt: NOW - 5000, ownerId: OWNER, threadId, title: "After", updatedAt: NOW });
 
         // Two replies before the debounced job runs: it records the last one, and takes its due stamp off the thread.
         await run(async (ctx) => await ctx.db.patch("threads", threadId, { lastReplyAt: NOW + 1000, shareCard: NOW + 60_000 }));
@@ -1197,7 +1213,7 @@ describe("the share card", () => {
         await syncCard(threadId);
 
         // The job that came inside the window had recorded the last reply already: this one finds nothing to change and writes nothing.
-        expect(await cardOf(threadId)).toMatchObject({ lastActivityAt: NOW + 2000, updatedAt: NOW });
+        expect(await cardFieldsOf(threadId)).toEqual({ lastActivityAt: NOW + 2000, ownerId: OWNER, threadId, title: "After", updatedAt: NOW });
         expect(await gateOf(threadId)).toBe(0);
     });
 
@@ -1258,6 +1274,37 @@ describe("the share card", () => {
         expect(await cardsOf(trashed)).toHaveLength(0);
         expect(await gateOf(trashed)).toBeUndefined();
         expect(await cardsOf(purged)).toHaveLength(0);
+    });
+
+    it("clears the chat's gate when its job finds no card, so a later reply schedules nothing", async () => {
+        const threadId = await newThread();
+
+        await share(threadId);
+
+        const cardId = await cardProp(threadId, "_id");
+
+        await run(async (ctx) => await ctx.db.delete("threadShareCards", cardId));
+        await syncCard(threadId);
+
+        expect(await gateOf(threadId)).toBeUndefined();
+    });
+
+    it("keeps a trashed chat's statements within a Worker invocation's 50, with a full page of share rows and its card", async () => {
+        const threadId = await newThread();
+
+        await share(threadId);
+
+        for (let index = 0; index < 9; index += 1) {
+            await insertRow(threadId, markerAged(`earlier-${String(index)}`, 1000), NOW);
+        }
+
+        const before = (await rowCountOf(threadId)) + (await cardCountOf(threadId));
+        const { cost } = await measureDb(async () => await run(async (ctx) => await ctx.runMutation(softDeleteThread, { threadId })));
+        const deleted = before - (await rowCountOf(threadId)) - (await cardCountOf(threadId));
+
+        expect(await cardsOf(threadId)).toHaveLength(0);
+        // A delete counts two statements: the measured ones plus one more per global row removed.
+        expect(cost.global + deleted).toBeLessThanOrEqual(50);
     });
 
     it("stays when one way of sharing ends and the chat is not gone: unsharing the organization leaves the card for the sweep", async () => {
@@ -1333,6 +1380,28 @@ describe("the share card", () => {
             expect(await cardCountOf(current)).toBe(1);
         });
 
+        it("ages a card by the last time a writer made or reused it, so a re-share of an old card is not swept under it", async () => {
+            const reused = await newThread();
+            const idle = await newThread();
+
+            await run(
+                async (ctx) => await ctx.db.insert("threadShareCards", { lastActivityAt: NOW, ownerId: OWNER, threadId: reused as never, updatedAt: NOW }),
+            );
+            await run(async (ctx) => await ctx.db.insert("threadShareCards", { lastActivityAt: NOW, ownerId: OWNER, threadId: idle as never, updatedAt: NOW }));
+
+            // Created long ago, reused by a share a moment ago: the writer set `updatedAt`.
+            vi.setSystemTime(NOW + AGED);
+            await run(async (ctx) => {
+                const card = await ctx.db.threadShareCards.findFirst({ where: { threadId: reused } });
+
+                await ctx.db.patch("threadShareCards", card._id, { updatedAt: NOW + AGED - 1000 });
+            });
+            await run(async (ctx) => await ctx.runMutation(sweepShareCards, {}));
+
+            expect(await cardCountOf(reused)).toBe(1);
+            expect(await cardCountOf(idle)).toBe(0);
+        });
+
         it("keeps a card whose share row names another marker once its chat is shared by nothing else, then removes it", async () => {
             const threadId = await newThread();
 
@@ -1398,10 +1467,77 @@ describe("the share card", () => {
             expect(second.cards).toHaveLength(2);
             expect(second.continueCursor).toBeUndefined();
             expect([...first.cards, ...second.cards].map((card) => card.threadId).toSorted(compareIds)).toEqual(threads.toSorted(compareIds));
-            expect(first.cards[0]).toEqual({ lastActivityAt: expect.any(Number), threadId: expect.any(String), title: expect.stringMatching(CARD_TITLE) });
+            expect([...first.cards, ...second.cards].toSorted((left, right) => left.lastActivityAt - right.lastActivityAt)).toEqual(
+                threads.map((threadId, index) => {
+                    return { lastActivityAt: index, threadId, title: `T${String(index)}` };
+                }),
+            );
             expect(first.readBytes + second.readBytes).toBe(
                 stored.reduce((total: number, row: unknown) => total + new TextEncoder().encode(JSON.stringify(row)).byteLength, 0),
             );
+        });
+
+        it("keeps an erase batch within the grant page's statements with full pages of shares, cards and revisions", async () => {
+            const make = async (count: number, body: (threadId: string, index: number) => Promise<unknown>) => {
+                for (let index = 0; index < count; index += 1) {
+                    await body(await newThread(), index);
+                }
+            };
+
+            // One more of each than a batch takes, so every page is full: 5 shares, 4 cards, 4 held and 4 given revisions.
+            await make(5, async (threadId, index) => await insertRow(threadId, markerAged(`erase-${String(index)}`, 1000)));
+            await make(
+                4,
+                async (threadId) =>
+                    await run(
+                        async (ctx) =>
+                            await ctx.db.insert("threadShareCards", { lastActivityAt: 1, ownerId: OWNER, threadId: threadId as never, updatedAt: NOW }),
+                    ),
+            );
+            await make(
+                4,
+                async (threadId) =>
+                    await run(
+                        async (ctx) =>
+                            await ctx.db.insert("threadAccessRevisions", { ownerId: "someone", revision: 1, threadId: threadId as never, userId: OWNER }),
+                    ),
+            );
+            await make(
+                4,
+                async (threadId, index) =>
+                    await run(
+                        async (ctx) =>
+                            await ctx.db.insert("threadAccessRevisions", {
+                                ownerId: OWNER,
+                                revision: 1,
+                                threadId: threadId as never,
+                                userId: `grantee-${String(index)}`,
+                            }),
+                    ),
+            );
+
+            const countAll = async () =>
+                await run(async (ctx) => {
+                    const pages = await Promise.all([
+                        pageOf(ctx.db.threadShares.findMany({ where: { ownerId: OWNER } })),
+                        pageOf(ctx.db.threadShareCards.findMany({ where: { ownerId: OWNER } })),
+                        pageOf(ctx.db.threadAccessRevisions.findMany({ where: { userId: OWNER } })),
+                        pageOf(ctx.db.threadAccessRevisions.findMany({ where: { ownerId: OWNER } })),
+                    ]);
+
+                    return pages.map((page) => page.length);
+                });
+
+            expect(await countAll()).toEqual([5, 4, 4, 4]);
+
+            const { cost, result } = await measureDb(async () => await run(async (ctx) => await eraseGrantRevisionsForUser(ctx, OWNER)));
+            const left = await countAll();
+
+            // A batch takes 4 shares, 3 cards and 3 revisions of each kind: the 30-of-32 case.
+            expect(left).toEqual([1, 1, 1, 1]);
+            expect(result.hasMore).toBe(true);
+            expect(cost.global + (5 - left[0]!) + (4 - left[1]!) + (4 - left[2]!) + (4 - left[3]!)).toBe(30);
+            expect(30).toBeLessThanOrEqual(GRANT_PAGE_STATEMENTS);
         });
 
         it("erases the owner's cards, and only theirs", async () => {

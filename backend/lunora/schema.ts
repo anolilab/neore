@@ -4267,10 +4267,10 @@ export const schema = defineSchema({
         ),
         // When a sync last found the owner's model rules refusing the embedding model: replies re-sync such a thread at most daily.
         searchRefusedAt: v.optional(v.number()),
-        // User turns on the thread, kept by the messages triggers (`agent/thread-search-triggers.ts`): the palette's turn gate reads it.
         // Set once the chat has a share card (`agent/share-card.ts`): the gate of the card trigger, and the due time of its pending
         // activity sync (0 = none pending). Written only by the card writers and the trigger's job; never a client field.
         shareCard: v.optional(v.number()),
+        // User turns on the thread, kept by the messages triggers (`agent/thread-search-triggers.ts`): the palette's turn gate reads it.
         // The newest snooze ordering: an owner's choice time (client clock, capped at the server's) or a wake's server time.
         // A queued snooze or unsnooze chosen before it changes nothing (`agent/table-writes.ts#setThreadSnooze`).
         snoozeChosenAt: v.optional(v.number()),
