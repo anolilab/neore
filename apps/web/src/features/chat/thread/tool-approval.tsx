@@ -25,7 +25,7 @@ import { Button } from "@neore/ui/components/button";
 import { useMutation } from "@tanstack/react-query";
 import { Check, Clock, ShieldAlert, ShieldCheck, X } from "lucide-react";
 import type { FC, ReactNode } from "react";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 
 import { useAuthSession } from "@/features/auth/hooks/use-auth-session";
 import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
@@ -44,6 +44,8 @@ export interface ToolApprovalCardProps {
     approvalId: string | undefined;
     /** Approve is held back (Deny stays) while the card cannot yet show in full what the person would approve. */
     approveBlocked?: boolean;
+    /** Asked before an Approve is sent; `false` holds it back (the card has just refreshed what it shows, and needs another click). */
+    beforeApprove?: () => boolean;
     /** "Allow for 1 hour" / "for today": not for a device tool (approved again on the device), nor a sub-agent's request (refused). */
     canAllowForAPeriod: boolean;
     /** Shown in place of the raw input, when the request is better read as a list (the memories `forget` deletes). */
@@ -64,6 +66,7 @@ export interface ToolApprovalCardProps {
 export const ToolApprovalCard: FC<ToolApprovalCardProps> = ({
     approvalId,
     approveBlocked = false,
+    beforeApprove,
     canAllowForAPeriod,
     details,
     heading,
@@ -83,6 +86,10 @@ export const ToolApprovalCard: FC<ToolApprovalCardProps> = ({
 
     const respond = (decision: Decision) => {
         if (!approvalId || !threadId) {
+            return;
+        }
+
+        if (decision === "approve" && beforeApprove?.() === false) {
             return;
         }
 
@@ -197,6 +204,9 @@ const forgetEntries = (input: unknown): { key: string; text: string }[] => {
     });
 };
 
+/** The longest the card waits before it reads the time again. */
+const REFRESH_MAX_MS = 10 * 60_000;
+
 interface FollowUpApprovalProps {
     approvalId: string | undefined;
     followUp: FollowUpInput;
@@ -213,9 +223,40 @@ interface FollowUpApprovalProps {
 const FollowUpApproval: FC<FollowUpApprovalProps> = ({ approvalId, followUp, input, isOwner, threadId, tool }) => {
     const { t } = useLingui();
     const { data: settings, isSuccess } = useUserSettings();
-    // Read once, when the card first shows: the next run is the first after this.
-    const [shownAt] = useState(() => Date.now());
-    const nextRun = followUp.kind === "task" ? nextFiring(followUp.cron ?? "", shownAt) : null;
+    // The card shows the first run after NOW, which is when the approval creates it, so the time it is read at moves on while the card waits.
+    const [now, setNow] = useState(() => Date.now());
+    const nextRun = followUp.kind === "task" ? nextFiring(followUp.cron ?? "", now) : null;
+
+    useEffect(() => {
+        const refresh = () => setNow(Date.now());
+        const onVisibility = () => {
+            if (document.visibilityState !== "hidden") {
+                refresh();
+            }
+        };
+        // Just after the shown run passes, and at least every ten minutes; a tab in the background may hold the timer back, which the
+        // visibility event and the check on Approve cover.
+        const delay = nextRun === null ? REFRESH_MAX_MS : Math.min(Math.max(nextRun - now + 1000, 1000), REFRESH_MAX_MS);
+        const timer = setTimeout(refresh, delay);
+
+        document.addEventListener("visibilitychange", onVisibility);
+
+        return () => {
+            clearTimeout(timer);
+            document.removeEventListener("visibilitychange", onVisibility);
+        };
+    }, [now, nextRun]);
+
+    // An approval creates from the time it is sent: a shown run that has passed since is refreshed first, and the person looks again.
+    const approveIfCurrent = (): boolean => {
+        if (nextRun !== null && nextRun <= Date.now()) {
+            setNow(Date.now());
+
+            return false;
+        }
+
+        return true;
+    };
     // A schedule or a time the card cannot work out is one the person cannot be shown, so it cannot be approved here.
     const unreadable = followUp.kind === "task" ? nextRun === null : Number.isNaN(Date.parse(followUp.when ?? ""));
 
@@ -223,6 +264,7 @@ const FollowUpApproval: FC<FollowUpApprovalProps> = ({ approvalId, followUp, inp
         <ToolApprovalCard
             approvalId={approvalId}
             approveBlocked={!isSuccess || unreadable}
+            beforeApprove={approveIfCurrent}
             canAllowForAPeriod={false}
             details={
                 <FollowUpDetails

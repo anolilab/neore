@@ -426,7 +426,12 @@ const resolveDefinition = async (
  */
 export const insertTask = async (
     ctx: MutationCtx,
-    { agentOrigin, now, organizationId, userId }: { agentOrigin?: { sourceThreadId: string }; now: number; organizationId?: string; userId: string },
+    {
+        agentOrigin,
+        now,
+        organizationId,
+        userId,
+    }: { agentOrigin?: { sourceThreadId: string; sourceToolCallId: string }; now: number; organizationId?: string; userId: string },
     input: TaskDefinitionInput,
 ): Promise<{ recurring: boolean; taskId: Id<"tasks"> }> => {
     await requireTaskAccount(ctx, userId);
@@ -442,7 +447,7 @@ export const insertTask = async (
         ...definition,
         attemptCount: 0,
         // The chat agent proposed it and the person approved it (`chat/follow-ups.ts`); the label and the source chat are all this marks.
-        ...(agentOrigin && { createdBy: "agent" as const, sourceThreadId: agentOrigin.sourceThreadId }),
+        ...(agentOrigin && { createdBy: "agent" as const, sourceThreadId: agentOrigin.sourceThreadId, sourceToolCallId: agentOrigin.sourceToolCallId }),
         createdAt: now,
         nextRunAt: definition.cronExpression ? nextRecurrenceAt(definition.cronExpression, now) : undefined,
         status: "todo",

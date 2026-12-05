@@ -5,7 +5,7 @@
  * (`chat/follow-ups.ts`): an approved call runs with no messages of its own (`agent/client/tool-approval.ts`), and a verdict the
  * model could carry would be one it could change.
  */
-import { computeTaint, foldedTaint } from "../../devices/lib/taint";
+import { computeTaint, standInTaint } from "../../devices/lib/taint";
 import { messagesCarryAttachedText } from "./attached-text";
 
 /** Source kinds whose text the person did not write: any of them in the context refuses the call (page, tool output, attached text). */
@@ -29,7 +29,7 @@ const resultToolNames = (messages: ReadonlyArray<{ content?: unknown }>): string
 /**
  * Whether the `knowledge` taint of these messages is only the person's own memories, as the results in view show. A knowledge-base
  * document, a past chat or a learned procedure can carry text someone else wrote. What a summary or a goal's review note stands in
- * for cannot be seen, so any taint they carry refuses (`foldedTaint`) before this is asked.
+ * for cannot be seen, so any taint they carry refuses (`standInTaint`) before this is asked.
  */
 const knowledgeIsOwnMemory = (messages: ReadonlyArray<{ content?: unknown }>): boolean => {
     const names = resultToolNames(messages).filter((name) => KNOWLEDGE_RESULTS.has(name));
@@ -49,7 +49,7 @@ export const historyProblem = (messages: ReadonlyArray<unknown>, attachedFiles =
     if (
         attachedFiles ||
         messagesCarryAttachedText(list) ||
-        foldedTaint(list).length > 0 ||
+        standInTaint(list).length > 0 ||
         taint.some((source) => UNTRUSTED_SOURCES.has(source)) ||
         (taint.includes("knowledge") && !knowledgeIsOwnMemory(list))
     ) {

@@ -29891,6 +29891,12 @@
           "optional": true,
           "unique": false
         },
+        "sourceToolCallId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "status": {
           "kind": "union",
           "nullable": false,
@@ -30032,6 +30038,13 @@
           "fields": [
             "userId",
             "recurring"
+          ],
+          "unique": false
+        },
+        "by_user_and_source_call": {
+          "fields": [
+            "userId",
+            "sourceToolCallId"
           ],
           "unique": false
         },
@@ -34489,6 +34502,12 @@
           "optional": true,
           "unique": false
         },
+        "sourceToolCallId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "systemPrompt": {
           "kind": "string",
           "nullable": false,
@@ -34623,6 +34642,13 @@
           "fields": [
             "userId",
             "organizationId"
+          ],
+          "unique": false
+        },
+        "by_userId_sourceToolCallId": {
+          "fields": [
+            "userId",
+            "sourceToolCallId"
           ],
           "unique": false
         },

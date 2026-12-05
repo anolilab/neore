@@ -5,7 +5,7 @@
  * that will be stored, offers Approve and Deny once and nothing broader, and shows a non-owner no prompt at all.
  */
 import type { ToolPart } from "@neore/chat-ui/types";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import ToolApproval from "./tool-approval";
@@ -104,6 +104,9 @@ const NEXT_RUN_IN_LOS_ANGELES = /Next run for you: Sunday, December 6, 2026 at 5
 const NEXT_RUN_FOR_WEEKDAY_LIST = /Next run for you: Monday, December 7, 2026 at 6:00:00 PM/;
 const NEXT_RUN_FOR_STEP = /Next run for you: Thursday, December 3, 2026 at 3:00:00 AM/;
 const UNREADABLE_SCHEDULE = /could not be worked out/;
+const FIRST_RUN_DEC_2 = /Next run for you: Wednesday, December 2, 2026 at 6:00:00 PM/;
+const NEXT_RUN_DEC_3 = /Next run for you: Thursday, December 3, 2026 at 6:00:00 PM/;
+const NEXT_RUN_DEC_4 = /Next run for you: Friday, December 4, 2026 at 6:00:00 PM/;
 const LOADING_ZONE = /Loading your time zone/;
 
 const PROMPT = "Chase the invoice with Acme.\nMention order 4411 and keep it short.";
@@ -189,6 +192,64 @@ describe("the follow-up approval card", () => {
 
         expect(screen.getByText(UNREADABLE_SCHEDULE)).toBeTruthy();
         expect((screen.getByRole("button", { name: APPROVE_BUTTON }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    describe("a card left open while its first run passes", () => {
+        // Daily at 09:00 UTC is 18:00 in Tokyo. At 08:59 UTC on December 2 the first run is that day's.
+        const DAILY = { ...TASK, cron: "0 9 * * *" };
+        const OPENED_AT = Date.UTC(2026, 11, 2, 8, 59);
+
+        it("shows the next run after the one that passed once its time has come, without the person doing anything", () => {
+            vi.useFakeTimers({ now: OPENED_AT });
+            render(<ToolApproval part={part(DAILY)} />);
+
+            expect(screen.getByText(FIRST_RUN_DEC_2)).toBeTruthy();
+
+            // Two minutes later the shown run is past: creation would schedule the first run after NOW, which is the next day's.
+            act(() => {
+                vi.advanceTimersByTime(2 * 60_000);
+            });
+
+            expect(screen.queryByText(FIRST_RUN_DEC_2)).toBeNull();
+            expect(screen.getByText(NEXT_RUN_DEC_3)).toBeTruthy();
+
+            // A day on, past the next one too (the timer is re-armed after each refresh, so one tick later it shows).
+            vi.setSystemTime(Date.UTC(2026, 11, 3, 9, 5));
+            act(() => {
+                vi.advanceTimersByTime(10 * 60_000);
+            });
+
+            expect(screen.getByText(NEXT_RUN_DEC_4)).toBeTruthy();
+        });
+
+        it("refreshes when the tab becomes visible again, even if its timers were held back while hidden", () => {
+            vi.useFakeTimers({ now: OPENED_AT });
+            render(<ToolApproval part={part(DAILY)} />);
+
+            // The system clock moved on while the tab was in the background and no timer ran.
+            vi.setSystemTime(Date.UTC(2026, 11, 2, 9, 30));
+            act(() => {
+                document.dispatchEvent(new Event("visibilitychange"));
+            });
+
+            expect(screen.getByText(NEXT_RUN_DEC_3)).toBeTruthy();
+        });
+
+        it("does not send an approval of a first run that has passed: it refreshes the card and waits for another click", () => {
+            vi.useFakeTimers({ now: OPENED_AT });
+            render(<ToolApproval part={part(DAILY)} />);
+
+            // Time passes the shown run with no timer having fired yet.
+            vi.setSystemTime(Date.UTC(2026, 11, 2, 9, 0, 5));
+            fireEvent.click(screen.getByRole("button", { name: APPROVE_BUTTON }));
+
+            expect(mutate).not.toHaveBeenCalled();
+            expect(screen.getByText(NEXT_RUN_DEC_3)).toBeTruthy();
+
+            fireEvent.click(screen.getByRole("button", { name: APPROVE_BUTTON }));
+
+            expect(mutate).toHaveBeenCalledTimes(1);
+        });
     });
 
     it("keeps Approve disabled, and shows no guessed zone, while the settings that hold the person's zone load", () => {

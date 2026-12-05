@@ -1171,9 +1171,13 @@ export const listMessagesByThreadIdHandler = async (
 
 /**
  * The page read itself, with NO lock check. Only for a caller that has already
- * admitted the run under the thread's lock state (`listMessagesByThreadIdAdmitted`).
+ * admitted the run under the thread's lock state (`listMessagesByThreadIdAdmitted`), or that is the thread's owner's own write
+ * (`chat/follow-ups.ts` reads exactly the rows the model's recent context takes, `agent/client/search.ts`).
  */
-const listMessagesPage = async (context: QueryContext, args: InferArgs<typeof listMessagesByThreadIdArgs>): Promise<PaginationResult<Doc<"messages">>> => {
+export const listMessagesPage = async (
+    context: QueryContext,
+    args: InferArgs<typeof listMessagesByThreadIdArgs>,
+): Promise<PaginationResult<Doc<"messages">>> => {
     const allStatuses = messageStatuses;
     const statuses = args.statuses ?? allStatuses;
     const last = args.upToAndIncludingMessageId && (await context.db.get("messages", args.upToAndIncludingMessageId));

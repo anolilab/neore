@@ -97,7 +97,7 @@ const goalNoteTaint = (content: unknown): DeviceTaintSource[] => {
  * attachments; the summary records the sources of what it folded away, and one with no record (compressed before it was kept)
  * is unknown: assume a page was read. A user message may also carry a goal's review note.
  */
-const messageFoldedTaint = (message: MessageLike): DeviceTaintSource[] => {
+const messageStandInTaint = (message: MessageLike): DeviceTaintSource[] => {
     const compressed = readCompressedHistory(message);
     const found = (compressed ? (compressed.taint ?? ["web"]) : []).filter((source): source is DeviceTaintSource =>
         TAINT_ORDER.includes(source as DeviceTaintSource),
@@ -107,8 +107,8 @@ const messageFoldedTaint = (message: MessageLike): DeviceTaintSource[] => {
 };
 
 /** The taint of the messages that stand in for what was read earlier (a compressed summary, a goal's review note), never of what is shown. */
-export const foldedTaint = (messages: ReadonlyArray<MessageLike> | undefined): DeviceTaintSource[] =>
-    mergeTaint(...(messages ?? []).map((message) => messageFoldedTaint(message)));
+export const standInTaint = (messages: ReadonlyArray<MessageLike> | undefined): DeviceTaintSource[] =>
+    mergeTaint(...(messages ?? []).map((message) => messageStandInTaint(message)));
 
 /** A text part a coding agent on a paired computer wrote (`HOST_TEXT_MARK`); the mark rides as metadata or, once mapped, as options. */
 const isHostText = (part: { providerMetadata?: unknown; providerOptions?: unknown }): boolean =>
@@ -125,7 +125,7 @@ export const computeTaint = (messages: ReadonlyArray<MessageLike> | undefined): 
     const list = messages ?? [];
 
     for (const message of list) {
-        for (const source of messageFoldedTaint(message)) {
+        for (const source of messageStandInTaint(message)) {
             found.add(source);
         }
 

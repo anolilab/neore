@@ -454,7 +454,7 @@ export const insertTrigger = async (
         now,
         organizationId,
         userId,
-    }: { agentOrigin?: { sourceThreadId: string }; armed?: boolean; now: number; organizationId?: string; userId: string },
+    }: { agentOrigin?: { sourceThreadId: string; sourceToolCallId: string }; armed?: boolean; now: number; organizationId?: string; userId: string },
     args: TriggerDefinitionInput,
 ): Promise<{ plaintextSecret: string | undefined; triggerId: Id<"triggers"> }> => {
     const triggerType = args.type;
@@ -521,7 +521,7 @@ export const insertTrigger = async (
         webhookSecret,
         webhookSignatureScheme,
         // The chat agent proposed it and the person approved it (`chat/follow-ups.ts`); the label and the source chat are all this marks.
-        ...(agentOrigin && { createdBy: "agent" as const, sourceThreadId: agentOrigin.sourceThreadId }),
+        ...(agentOrigin && { createdBy: "agent" as const, sourceThreadId: agentOrigin.sourceThreadId, sourceToolCallId: agentOrigin.sourceToolCallId }),
     });
 
     // `db.insert` returns the branded id STRING, not a row and not an array. The

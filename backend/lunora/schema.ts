@@ -3734,6 +3734,9 @@ export const schema = defineSchema({
         skillId: v.optional(v.id("skills")),
         // The chat an agent-created task was proposed in (`createdBy: "agent"`).
         sourceThreadId: v.optional(v.string()),
+        // The tool call that created an agent-created task (`createdBy: "agent"`): the durable record that the call was handled,
+        // which outlives the once-only claim (`chat/follow-ups.ts`).
+        sourceToolCallId: v.optional(v.string()),
         status: vTaskStatus,
         // When the stuck sweep next looks at this task; unset once its episode has no notice left (`tasks/AGENTS.md`).
         stuckCheckAt: v.optional(v.number()),
@@ -3749,6 +3752,7 @@ export const schema = defineSchema({
         .index("by_user_and_goal", ["userId", "goalId"])
         // A person's recurring tasks, bounded by `MAX_RECURRING_TASKS_PER_USER` (`chat/follow-ups.ts` counts the agent's).
         .index("by_user_and_recurring", ["userId", "recurring"])
+        .index("by_user_and_source_call", ["userId", "sourceToolCallId"])
         .index("by_recurring_and_nextRunAt", ["recurring", "nextRunAt"])
         .index("by_status_and_updatedAt", ["status", "updatedAt"])
         .index("by_status_and_stuckCheckAt", ["status", "stuckCheckAt"]),
@@ -4560,6 +4564,8 @@ export const schema = defineSchema({
         searchMode: v.optional(v.string()),
         // The chat an agent-created trigger was proposed in (`createdBy: "agent"`).
         sourceThreadId: v.optional(v.string()),
+        // The tool call that created an agent-created trigger (`createdBy: "agent"`); see `tasks.sourceToolCallId`.
+        sourceToolCallId: v.optional(v.string()),
         systemPrompt: v.optional(v.string()),
         timezone: v.optional(v.string()),
         triggerCount: v.number(),
@@ -4576,6 +4582,7 @@ export const schema = defineSchema({
     })
         .shardBy("userId")
         .index("by_userId_organizationId", ["userId", "organizationId"])
+        .index("by_userId_sourceToolCallId", ["userId", "sourceToolCallId"])
         .index("by_type_enabled", ["type", "enabled"])
         .index("by_enabled_nextTriggerAt", ["enabled", "nextTriggerAt"])
         // The active-watcher cap counts one user's switched-on event triggers; the dispatcher reads the due ones in order. Both stop at a bound.

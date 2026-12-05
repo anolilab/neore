@@ -15,6 +15,7 @@ import { v } from "lunorash/server";
 import type { Doc } from "../_generated/dataModel";
 import { internalMutation, internalQuery } from "../_generated/server";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { listMessagesPage } from "../agent/messages";
 import { DEFAULT_RECENT_MESSAGES } from "../agent/shared";
 import { attachmentTaint, threadHandoffTaint, threadSummaryTaint } from "../agent/thread-summary-taint";
 import { getMemberByOrganizationAndUser } from "../auth/lib/better-auth-queries";
@@ -76,6 +77,27 @@ export const followUpOffered = internalQuery
 
         return (await followUpRefusal(ctx, thread, userId, ctx.now)) === undefined;
     });
+
+/** Rows read for the rows a call created: a call id names few, though two chats may share one. */
+const CALL_LOOKUP_ROWS = 20;
+
+/**
+ * Whether this call already created its automation. The claim says so for a day; the row itself says so for as long as it exists,
+ * which covers an approval retried after the claim lapsed (saving its result can fail and be tried again much later), because the
+ * created task or trigger carries the call's id and its chat.
+ */
+const createdByCall = async (ctx: MutationCtx, userId: string, threadId: string, toolCallId: string): Promise<boolean> => {
+    const tasks = await ctx.db
+        .query("tasks")
+        .withIndex("by_user_and_source_call", (q) => q.eq("userId", userId).eq("sourceToolCallId", toolCallId))
+        .take(CALL_LOOKUP_ROWS);
+    const triggers = await ctx.db
+        .query("triggers")
+        .withIndex("by_userId_sourceToolCallId", (q) => q.eq("userId", userId).eq("sourceToolCallId", toolCallId))
+        .take(CALL_LOOKUP_ROWS);
+
+    return [...tasks, ...triggers].some((row) => row.createdBy === "agent" && row.sourceThreadId === threadId);
+};
 
 /**
  * Rows read for each count: far above what one person can hold (20 recurring tasks, 10 switched-on watchers), so a read that
@@ -143,7 +165,7 @@ export const createFollowUp = internalMutation
         // A claim is taken in the transaction that inserts, so a held one means this call already created its automation. Answered
         // BEFORE the checks below: they judge a NEW call (the cap now counts that automation, a reminder time may be under a
         // minute away, a summary may have been written since), and a refusal would tell the model nothing was created.
-        if (await hasClaim(ctx, FOLLOW_UP_CLAIM_SCOPE, claimKey)) {
+        if ((await hasClaim(ctx, FOLLOW_UP_CLAIM_SCOPE, claimKey)) || (await createdByCall(ctx, userId, args.threadId, args.toolCallId))) {
             return { status: "already_handled" };
         }
 
@@ -172,13 +194,14 @@ export const createFollowUp = internalMutation
         }
 
         // What the run READ. An approved call runs with no messages (`agent/client/tool-approval.ts`), so the evidence is the thread's
-        // saved rows, which the model cannot alter: the last `DEFAULT_RECENT_MESSAGES` (the window the model is given; other branches'
-        // rows are read too, which only asks more), with a file attached to a message the person sent counted as untrusted text.
-        const rows = await ctx.db
-            .query("messages")
-            .withIndex("by_threadId_order_stepOrder", (q) => q.eq("threadId", args.threadId))
-            .order("desc")
-            .take(DEFAULT_RECENT_MESSAGES);
+        // saved rows, which the model cannot alter: the newest `DEFAULT_RECENT_MESSAGES` SUCCESSFUL ones (the very read the model's recent
+        // context makes, so a pending or failed row cannot push one it sees out of the window; other branches' rows are read too, which only asks more), with a file attached to a message the person sent counted as untrusted text.
+        const { page: rows } = await listMessagesPage(ctx, {
+            order: "desc",
+            paginationOpts: { cursor: null, numItems: DEFAULT_RECENT_MESSAGES },
+            statuses: ["success"],
+            threadId: args.threadId,
+        });
         const readProblem = historyProblem(
             rows.map((row) => row.message),
             attachmentTaint(rows).length > 0,
@@ -213,7 +236,12 @@ export const createFollowUp = internalMutation
         }
 
         // The chat's stored organization caps the automation's tools as it capped this run's.
-        const identity = { agentOrigin: { sourceThreadId: args.threadId as string }, now, organizationId: thread.organizationId, userId };
+        const identity = {
+            agentOrigin: { sourceThreadId: args.threadId as string, sourceToolCallId: args.toolCallId },
+            now,
+            organizationId: thread.organizationId,
+            userId,
+        };
 
         if (args.kind === "task") {
             const { taskId } = await insertTask(ctx, identity, {

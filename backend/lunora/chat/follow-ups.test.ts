@@ -500,6 +500,45 @@ describe("createFollowUp and what the chat's summaries folded away", () => {
     });
 });
 
+describe("createFollowUp retried after its claim expired", () => {
+    const CLAIM_LIFE_MS = 24 * 60 * 60 * 1000;
+
+    it("does not create a second reminder or task: the created row names its call", async () => {
+        await seedSettings(A, true);
+
+        const threadId = await seedThread(A);
+        const reminder = { toolCallId: "call-reminder", when: reminderIn(5) };
+        const task = { cron: "0 8 * * 1", kind: "task", toolCallId: "call-task", when: undefined };
+
+        expect(await statusOf(A, threadId, reminder)).toBe("created");
+        expect(await statusOf(A, threadId, task)).toBe("created");
+
+        // A day and a minute later the claims have lapsed (an approval whose result could not be saved is retried much later), yet the
+        // rows made by those calls are still there.
+        vi.setSystemTime(NOW + CLAIM_LIFE_MS + MINUTE_MS);
+
+        expect(await statusOf(A, threadId, reminder)).toBe("already_handled");
+        expect(await statusOf(A, threadId, task)).toBe("already_handled");
+        expect(await rowsOf("triggers", A)).toHaveLength(1);
+        expect(await rowsOf("tasks", A)).toHaveLength(1);
+    });
+
+    it("still creates the same call id in another chat, and a different call in this one", async () => {
+        await seedSettings(A, true);
+
+        const first = await seedThread(A);
+        const second = await seedThread(A);
+
+        expect(await statusOf(A, first, { toolCallId: "call-shared", when: reminderIn(5) })).toBe("created");
+
+        vi.setSystemTime(NOW + CLAIM_LIFE_MS + MINUTE_MS);
+
+        expect(await statusOf(A, second, { toolCallId: "call-shared", when: reminderIn(9) })).toBe("created");
+        expect(await statusOf(A, first, { toolCallId: "call-other", when: reminderIn(9) })).toBe("created");
+        expect(await rowsOf("triggers", A)).toHaveLength(3);
+    });
+});
+
 describe("createFollowUp redelivered after it created", () => {
     it("answers already_handled for the call that took the person to the cap, not a refusal that says nothing was created", async () => {
         await seedSettings(A, true);
