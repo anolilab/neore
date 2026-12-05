@@ -32,6 +32,7 @@ import type { HostPairingOptions } from "./auth/cli-device-auth";
 import { cliDeviceAuth } from "./auth/cli-device-auth";
 import { guestConversion } from "./auth/guest-conversion";
 import { impersonationCredentialGuard } from "./auth/impersonation-credential-guard";
+import { allowGuestDelete, refuseUserDelete } from "./auth/user-delete-guard";
 import { deletedOrganizationOf, queueOrganizationBillingCancel } from "./billing/gdpr";
 import { queueOrganizationShareErase, queueOrganizationSharePrune } from "./agent/org-share-jobs";
 import { queueOrganizationPolicyErase } from "./auth/organization-policy-erase";
@@ -389,16 +390,18 @@ export const buildAuthOptions = (hooks: AuthOptionHooks = {}): BetterAuthOptions
             anonymous({
                 // Converting creates a NEW user, and the guest's rows live on the
                 // guest's shard: move them to the new user's (`lib/account-merge.ts`).
-                ...(hooks.onGuestConverted && {
-                    onLinkAccount: async ({ anonymousUser, newUser }) => {
-                        try {
-                            await hooks.onGuestConverted?.(String(anonymousUser.user.id), String(newUser.user.id));
-                        } catch (error) {
-                            // The account itself is created; losing the guest's history must not fail the sign-up.
-                            authLogger.error(`[auth] queueing the move of guest ${String(anonymousUser.user.id)} failed:`, error);
-                        }
-                    },
-                }),
+                // The plugin deletes the guest right after this: the one better-auth user delete we let through
+                // (`auth/user-delete-guard.ts`). Allowed whether or not a hand-over is wired, and before it can fail.
+                onLinkAccount: async ({ anonymousUser, newUser }) => {
+                    allowGuestDelete(anonymousUser, newUser);
+
+                    try {
+                        await hooks.onGuestConverted?.(String(anonymousUser.user.id), String(newUser.user.id));
+                    } catch (error) {
+                        // The account itself is created; losing the guest's history must not fail the sign-up.
+                        authLogger.error(`[auth] queueing the move of guest ${String(anonymousUser.user.id)} failed:`, error);
+                    }
+                },
             }),
             // `GET /sign-in-methods`, the verified-email rule for OAuth first
             // sign-in and the guest refusal under the invite gate, and no passkeys for guests.
@@ -741,6 +744,8 @@ export const buildAuthConfig = (env: AuthEnv): Omit<BetterAuthOptions, "database
                         return { data: { ...user, role: isAdmin && user.emailVerified ? "admin" : callerRole } };
                     },
                 },
+                // better-auth's own delete leaves the account's data behind; only a converted guest passes.
+                delete: { before: async (user) => await refuseUserDelete(user) },
                 update: {
                     after: async (user) => {
                         const userId = String(user.id);
@@ -815,9 +820,9 @@ export const getAuth = (): ReturnType<typeof createAuth> => {
 /**
  * Cascade-delete a user's app-owned rows.
  *
- * better-auth has no `user.delete` databaseHook, so this cannot be wired the way
- * the create/update hooks are — it is called explicitly from the account-deletion
- * flow (`gdpr/`).
+ * Not a `user.delete` databaseHook: that hook runs before better-auth's delete and
+ * REFUSES it (`auth/user-delete-guard.ts`), so this is called explicitly from the
+ * account-deletion flow (`gdpr/`), which removes the `user` row through Lunora.
  */
 export const deleteUserCascade = async (env: AuthEnv, userId: string): Promise<void> => {
     await createShardClient(routedShardNamespace(env.SHARD, env), { shardKey: userId }).call(internal.auth.hooks.cascadeDeleteUser, {
