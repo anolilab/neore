@@ -385,6 +385,17 @@ describe("getHostClone", () => {
         });
     });
 
+    it("shows the phrases for a clone that could not be moved into the shared folder", async () => {
+        await expect(failedWith("the clone could not be moved into the shared folder")).resolves.toEqual({
+            reason: "The clone could not be moved into the shared folder.",
+            state: "failed",
+        });
+        await expect(failedWith("the shared folder changed while the clone ran")).resolves.toEqual({
+            reason: "The shared folder changed while the clone ran.",
+            state: "failed",
+        });
+    });
+
     it("reads a call nobody answered as failed with a generic phrase", async () => {
         const { threadId } = await readySession();
         const { callId } = (await clone(threadId)) as { callId: string };

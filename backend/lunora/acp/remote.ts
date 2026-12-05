@@ -1545,10 +1545,13 @@ const CLONE_REASONS: ReadonlySet<string> = new Set([
     "git is not installed on this computer",
     "not approved on this computer",
     "that host is not one a clone may name",
+    "the app's data folder is on another volume than the shared folder, so the clone cannot be moved in",
     "the app restarted before the clone finished, so the folder may or may not be there",
     "the clone's folder could not be created in the shared folder",
     "the clone's folder would not be inside the shared folder",
+    "the clone could not be moved into the shared folder",
     "the request was too close to its end to clone in time",
+    "the shared folder changed while the clone ran",
     "the shared folder is not available on this computer",
 ]);
 
