@@ -7,20 +7,13 @@
  */
 
 import { useLingui } from "@lingui/react/macro";
+import type { FollowUpInput } from "@neore/backend/follow-up-input";
 import type { FC } from "react";
 import { useState } from "react";
 
 import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import { useScheduleLabel } from "@/features/tasks/hooks/use-schedule-label";
 import { parseSchedule } from "@/features/tasks/lib/schedule-text";
-
-export interface FollowUpInput {
-    cron?: string;
-    instructions: string;
-    kind: "reminder" | "task";
-    title: string;
-    when?: string;
-}
 
 /** The saved call's input as a follow-up, or `null` when it is not one (a card never guesses). */
 export const readFollowUpInput = (input: unknown): FollowUpInput | null => {
@@ -73,22 +66,17 @@ const localClockOfSchedule = (cron: string, locale: string, timeZone: string, no
 };
 
 interface FollowUpDetailsProps {
-    input: unknown;
+    followUp: FollowUpInput;
     /** Anyone but the owner sees that a follow-up waits, never its prompt. */
     isOwner: boolean;
 }
 
-const FollowUpDetails: FC<FollowUpDetailsProps> = ({ input, isOwner }) => {
+const FollowUpDetails: FC<FollowUpDetailsProps> = ({ followUp, isOwner }) => {
     const { i18n, t } = useLingui();
     const { data: settings } = useUserSettings();
     const scheduleLabel = useScheduleLabel();
-    const followUp = readFollowUpInput(input);
     // Read once, when the card first shows: the time of day of a schedule is judged by today's offset.
     const [shownAt] = useState(() => Date.now());
-
-    if (!followUp) {
-        return null;
-    }
 
     if (!isOwner) {
         return <p className="text-muted-foreground mt-2 text-sm">{t`A follow-up is waiting for the chat owner to approve.`}</p>;

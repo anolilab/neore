@@ -22,22 +22,13 @@ import { internal } from "../../_generated/internal";
 import type { Id } from "../../_generated/dataModel";
 import type { ToolCtx as ToolContext } from "../../agent/client";
 import { createTool } from "../../agent/client";
-import { computeTaint } from "../../devices/lib/taint";
+import { computeTaint, foldedTaint } from "../../devices/lib/taint";
 import { servesUser } from "../../lib/shard-context";
 import { TASK_INSTRUCTIONS_MAX, TASK_SCHEDULE_MAX, TASK_TITLE_MAX } from "../../tasks/logic";
 import { messagesCarryAttachedText } from "../lib/attached-text";
-import type { FollowUpInput } from "../lib/follow-up-input";
+import type { FollowUpResult } from "../follow-ups";
 import { followUpProblem, MAX_AGENT_AUTOMATIONS } from "../lib/follow-up-input";
 import toonEncodeOutput from "./toon-encode";
-
-export interface ScheduleFollowUpOutput {
-    /** A reminder's moment, as the stored instant. */
-    at?: number;
-    reason?: string;
-    status: "already_handled" | "created" | "refused";
-    taskId?: string;
-    triggerId?: string;
-}
 
 const inputSchema = z
     .object({
@@ -59,7 +50,7 @@ const inputSchema = z
     .strict()
     .superRefine((input, context) => {
         // A call that fails here never reaches the card. The write checks the same rules again.
-        const problem = followUpProblem(input as FollowUpInput, Date.now());
+        const problem = followUpProblem(input, Date.now());
 
         if (problem !== undefined) {
             context.addIssue({ code: "custom", message: problem });
@@ -74,7 +65,7 @@ Use it only when the user themselves asks ("remind me on Friday to…", "every M
 The user can have at most ${String(MAX_AGENT_AUTOMATIONS)} follow-ups you set up. The result states whether it was created; if it was refused, tell the user why and do not retry.`;
 
 /** What the model is told for each outcome, so it never reports a follow-up that was not created. */
-const NOTES: Record<ScheduleFollowUpOutput["status"], string> = {
+const NOTES: Record<FollowUpResult["status"], string> = {
     already_handled: "This call was already handled; nothing more was created.",
     created: "Created. Tell the user it is set, with its schedule.",
     refused: "Nothing was created. Tell the user why, in plain words, and do not try again.",
@@ -82,6 +73,18 @@ const NOTES: Record<ScheduleFollowUpOutput["status"], string> = {
 
 /** Source kinds whose text the person did not write: any of them in the context refuses the call (page, tool output, attached text). */
 const UNTRUSTED_SOURCES: ReadonlySet<string> = new Set(["device", "files", "mcp", "web"]);
+
+/**
+ * Pieces of the system prompt that someone other than the person may have written, by the kinds the run records
+ * (`lib/system-context-kinds.ts`): knowledge-base excerpts (a collection another member shared fills them), the notes the assistant
+ * wrote from earlier chats, the thread's stored instructions and response language (a former editor of the chat may have set
+ * them), and anything the run never recorded. Text an admin wrote while acting as the owner has kinds ending in `-impersonated`.
+ * The person's own memories, project, personalization, bot and skills do not refuse.
+ */
+const UNTRUSTED_PROMPT_KINDS: ReadonlySet<string> = new Set(["knowledge", "learned-procedures", "thread-instructions", "thread-language", "unrecorded"]);
+
+const promptHoldsOthersText = (systemContext: ReadonlyArray<string>): boolean =>
+    systemContext.some((kind) => UNTRUSTED_PROMPT_KINDS.has(kind) || kind.endsWith("-impersonated"));
 
 /** Tool results that count as `knowledge` taint (`devices/lib/taint.ts`), and the ones among them that hold only the person's own memories. */
 const KNOWLEDGE_RESULTS: ReadonlySet<string> = new Set(["forget", "knowledgeSearch", "procedure_read", "remember", "searchMemory", "searchPastChats"]);
@@ -97,9 +100,9 @@ const resultToolNames = (messages: ReadonlyArray<{ content?: unknown }>): string
     );
 
 /**
- * Whether the `knowledge` taint of these messages is only the person's own memories. A knowledge-base document, a past chat or a
- * learned procedure can carry text someone else wrote, and a taint no tool result in the list explains (a summary of folded history)
- * cannot be told apart: both count as untrusted.
+ * Whether the `knowledge` taint of these messages is only the person's own memories, as the results in view show. A knowledge-base
+ * document, a past chat or a learned procedure can carry text someone else wrote. What a summary or a goal's review note stands in
+ * for cannot be seen, so any taint they carry refuses (`foldedTaint`) before this is asked.
  */
 const knowledgeIsOwnMemory = (messages: ReadonlyArray<{ content?: unknown }>): boolean => {
     const names = resultToolNames(messages).filter((name) => KNOWLEDGE_RESULTS.has(name));
@@ -127,11 +130,17 @@ const runRefusal = (context: ToolContext, messages: ReadonlyArray<unknown> | und
         return "This chat's history could not be checked, so the follow-up was not set up.";
     }
 
+    // The system prompt is read too: the excerpts and instructions in it reach the model without being a message.
+    if (promptHoldsOthersText(context.runTurn.systemContext)) {
+        return "This chat's instructions or knowledge-base excerpts could have written the request. Ask the person to set it up in a chat without them.";
+    }
+
     const list = messages as Parameters<typeof computeTaint>[0] & Parameters<typeof messagesCarryAttachedText>[0];
     const taint = computeTaint(list);
 
     if (
         messagesCarryAttachedText(list) ||
+        foldedTaint(list).length > 0 ||
         taint.some((source) => UNTRUSTED_SOURCES.has(source)) ||
         (taint.includes("knowledge") && !knowledgeIsOwnMemory(list))
     ) {
@@ -141,7 +150,7 @@ const runRefusal = (context: ToolContext, messages: ReadonlyArray<unknown> | und
     return undefined;
 };
 
-const scheduleFollowUpTool = createTool<FollowUpInput, ScheduleFollowUpOutput, ToolContext>({
+const scheduleFollowUpTool = createTool<z.infer<typeof inputSchema>, FollowUpResult, ToolContext>({
     description: DESCRIPTION,
     execute: async (context, input, options) => {
         const refusal = runRefusal(context, options.messages);

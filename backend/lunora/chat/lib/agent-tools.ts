@@ -201,6 +201,30 @@ const readBotToolSelection = async (
     }
 };
 
+/**
+ * The follow-up tool, when this run may be offered it: for a person at the chat, the owner alone, with the setting on. A run nobody
+ * is at, an outside agent's run and a group turn (no thread of its own) are never offered it; a continuation is offered it only when
+ * its paused run had it, and only while the read still says yes. A failed read offers nothing.
+ */
+const offeredFollowUpTools = async (
+    ctx: ActionCtx,
+    run: Pick<BuildAgentToolsOptions, "headless" | "origin" | "snapshot" | "threadId" | "userId">,
+): Promise<string[]> => {
+    const { headless, origin, snapshot, threadId, userId } = run;
+
+    if (headless || origin === "outside_agent" || threadId === undefined || (snapshot !== undefined && !snapshot.toolNames.includes(FOLLOW_UP_TOOL))) {
+        return [];
+    }
+
+    try {
+        return (await ctx.runQuery(internal.chat.follow_ups.followUpOffered, { threadId: threadId as Id<"threads">, userId })) ? [FOLLOW_UP_TOOL] : [];
+    } catch (error: unknown) {
+        toolsLogger.warn("[TOOLS] Follow-up eligibility unavailable:", error);
+
+        return [];
+    }
+};
+
 export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOptions): Promise<BuildAgentToolsResult> => {
     const {
         admittedRun,
@@ -333,19 +357,7 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
                       return "supervised" as const;
                   }),
         selectionRead,
-        // The follow-up tool is for a person at the chat, the owner alone, with the setting on. A run nobody is at, an outside agent's run
-        // and a group turn (no thread of its own) are never offered it; a continuation is offered it only when its paused run had it. A
-        // failed read offers nothing.
-        headless || origin === "outside_agent" || threadId === undefined || (snapshot !== undefined && !snapshot.toolNames.includes(FOLLOW_UP_TOOL))
-            ? []
-            : ctx
-                  .runQuery(internal.chat.follow_ups.followUpOffered, { threadId: threadId as Id<"threads">, userId })
-                  .then((offered) => (offered ? [FOLLOW_UP_TOOL] : []))
-                  .catch((error: unknown) => {
-                      toolsLogger.warn("[TOOLS] Follow-up eligibility unavailable:", error);
-
-                      return [];
-                  }),
+        offeredFollowUpTools(ctx, { headless, origin, snapshot, threadId, userId }),
     ]);
 
     const botToolSelection = runToolSelection?.selection ?? null;
@@ -499,11 +511,6 @@ export const buildAgentTools = async (ctx: ActionCtx, options: BuildAgentToolsOp
             return toolOfferedAt(levelOfConnection(connectorAccess, mcp.connectorSlug), mcp.annotations);
         }),
     );
-
-    // Last word, whatever a skill, a snapshot or a bot's selection did: a run nobody is at, and an outside agent's, never has the follow-up tool.
-    if (headless || origin === "outside_agent") {
-        candidates = Object.fromEntries(Object.entries(candidates).filter(([name]) => name !== FOLLOW_UP_TOOL));
-    }
 
     // A server counts as trusted by what it is (name AND url), so one whose url changed has lost it.
     const trusted = quickCheckOn

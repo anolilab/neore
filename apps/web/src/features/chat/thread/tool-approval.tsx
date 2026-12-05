@@ -239,12 +239,14 @@ const ToolApproval: FC<{ part: ToolPart }> = ({ part }) => {
     }
 
     // A follow-up the agent proposes: the exact schedule and prompt that will be stored, approved or denied once, never allowed ahead.
-    if (!mcp && tool === "scheduleFollowUp" && readFollowUpInput(part.input) !== null) {
+    const followUp = !mcp && tool === "scheduleFollowUp" ? readFollowUpInput(part.input) : null;
+
+    if (followUp !== null) {
         return (
             <ToolApprovalCard
                 approvalId={part.approval?.id}
                 canAllowForAPeriod={false}
-                details={<FollowUpDetails input={part.input} isOwner={isOwner} />}
+                details={<FollowUpDetails followUp={followUp} isOwner={isOwner} />}
                 heading={t`Set up this follow-up?`}
                 input={part.input}
                 isOwner={isOwner}

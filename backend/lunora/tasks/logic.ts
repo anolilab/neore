@@ -8,7 +8,7 @@ import type { ModelCandidate } from "@neore/ai/models";
 import { isSelectableTextModel } from "@neore/ai/models";
 import type { SkillModelCandidate } from "../skills/slash-command";
 import { resolveSkillModel } from "../skills/slash-command";
-import { findNextCronTime, getNextCronTime } from "../triggers/schedule";
+import { findNextCronTime, getNextCronTime, isHourlyOrSlowerCronExpression, isValidCronExpression } from "../triggers/schedule";
 
 export const TASK_STATUSES = ["todo", "queued", "running", "needs_review", "done", "failed", "blocked"] as const;
 
@@ -28,6 +28,23 @@ export const TASK_TITLE_MAX = 200;
 
 /** Longest schedule a task holds; a suggestion over it could never be accepted, so it is never stored. */
 export const TASK_SCHEDULE_MAX = 100;
+
+/**
+ * Why a schedule a model proposed (a suggestion, a follow-up from a chat) cannot be stored, or `undefined`. It holds to the task rules
+ * (a valid cron expression, within `TASK_SCHEDULE_MAX`) and to the one a model is told: one fixed minute, at most once an hour, and on a
+ * date that exists, so a task would not fall back to running hourly.
+ */
+export const agentScheduleProblem = (cron: string, now: number): string | undefined => {
+    if (cron.length > TASK_SCHEDULE_MAX || !isValidCronExpression(cron)) {
+        return "The schedule must be a 5-field cron expression in UTC, such as 0 9 * * 1";
+    }
+
+    if (!isHourlyOrSlowerCronExpression(cron) || findNextCronTime(cron, now) === undefined) {
+        return "The schedule must fire at one fixed minute, at most once an hour, and on a day that exists";
+    }
+
+    return undefined;
+};
 
 export const TASK_INSTRUCTIONS_MAX = 20_000;
 

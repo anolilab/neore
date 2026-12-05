@@ -21,15 +21,14 @@ import { internalMutation } from "../_generated/server";
 import { authMutation, authQuery, rateLimit } from "../lib/crpc";
 import { containsSecret } from "../lib/secret-redaction";
 import { runAfterOnShard } from "../lib/shard-scheduler";
-import { findNextCronTime, isHourlyOrSlowerCronExpression } from "../triggers/schedule";
 import { readMemoryEnabled } from "../memory/functions";
 import { insertTask, normalizeTaskText } from "./functions";
 import {
     MAX_DECIDED_SUGGESTIONS_PER_STATUS,
     MAX_PENDING_SUGGESTIONS,
     MAX_SUGGESTION_SOURCES,
+    agentScheduleProblem,
     TASK_INSTRUCTIONS_MAX,
-    TASK_SCHEDULE_MAX,
     TASK_TITLE_MAX,
 } from "./logic";
 
@@ -233,11 +232,7 @@ export const insertTaskSuggestions = internalMutation
 
             // Accepting runs the task rules: a schedule they refuse, or one that never fires, is dropped here, not left pending.
             // A model's schedule fires at most once an hour (its prompt says so): one fixed minute, never `*`, a step or a list.
-            if (
-                cronExpression.length > TASK_SCHEDULE_MAX ||
-                !isHourlyOrSlowerCronExpression(cronExpression) ||
-                findNextCronTime(cronExpression, ctx.now) === undefined
-            ) {
+            if (agentScheduleProblem(cronExpression, ctx.now) !== undefined) {
                 continue;
             }
 

@@ -92,6 +92,24 @@ const goalNoteTaint = (content: unknown): DeviceTaintSource[] => {
         .filter((source): source is DeviceTaintSource => TAINT_ORDER.includes(source as DeviceTaintSource));
 };
 
+/**
+ * The taint a message carries for what it stands in for. History compressed to text no longer shows its tool results or
+ * attachments; the summary records the sources of what it folded away, and one with no record (compressed before it was kept)
+ * is unknown: assume a page was read. A user message may also carry a goal's review note.
+ */
+const messageFoldedTaint = (message: MessageLike): DeviceTaintSource[] => {
+    const compressed = readCompressedHistory(message);
+    const found = (compressed ? (compressed.taint ?? ["web"]) : []).filter((source): source is DeviceTaintSource =>
+        TAINT_ORDER.includes(source as DeviceTaintSource),
+    );
+
+    return message.role === "user" ? [...found, ...goalNoteTaint(message.content)] : found;
+};
+
+/** The taint of the messages that stand in for what was read earlier (a compressed summary, a goal's review note), never of what is shown. */
+export const foldedTaint = (messages: ReadonlyArray<MessageLike> | undefined): DeviceTaintSource[] =>
+    mergeTaint(...(messages ?? []).map((message) => messageFoldedTaint(message)));
+
 /** A text part a coding agent on a paired computer wrote (`HOST_TEXT_MARK`); the mark rides as metadata or, once mapped, as options. */
 const isHostText = (part: { providerMetadata?: unknown; providerOptions?: unknown }): boolean =>
     [part.providerMetadata, part.providerOptions].some((meta) => (meta as { neore?: { runner?: unknown } } | undefined)?.neore?.runner === "host");
@@ -107,24 +125,8 @@ export const computeTaint = (messages: ReadonlyArray<MessageLike> | undefined): 
     const list = messages ?? [];
 
     for (const message of list) {
-        // History compressed to text no longer shows its tool results or attachments. The summary records the
-        // sources of what it folded away; one with no record (compressed before it was kept) is unknown: assume a page was read.
-        const compressed = readCompressedHistory(message);
-
-        if (compressed) {
-            const recorded = compressed.taint ?? ["web"];
-
-            for (const source of recorded) {
-                if (TAINT_ORDER.includes(source as DeviceTaintSource)) {
-                    found.add(source as DeviceTaintSource);
-                }
-            }
-        }
-
-        if (message.role === "user") {
-            for (const source of goalNoteTaint(message.content)) {
-                found.add(source);
-            }
+        for (const source of messageFoldedTaint(message)) {
+            found.add(source);
         }
 
         if (!Array.isArray(message.content)) {

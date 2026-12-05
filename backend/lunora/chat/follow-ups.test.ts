@@ -252,6 +252,37 @@ describe("createFollowUp", () => {
         expect(await rowsOf("triggers", A)).toHaveLength(0);
     });
 
+    it("refuses a chat switched to a computer's coding agent after the tool was offered", async () => {
+        await seedSettings(A, true);
+
+        const threadId = await seedThread(A);
+
+        expect(await offered(A, threadId)).toBe(true);
+
+        await harness.run(async (ctx: any) => {
+            await ctx.db.patch("threads", threadId, { runner: "host" });
+        });
+
+        expect(await create(A, threadId)).toMatchObject({ status: "refused" });
+        expect(await offered(A, threadId)).toBe(false);
+        expect(await rowsOf("triggers", A)).toHaveLength(0);
+    });
+
+    it("refuses an empty call id, and claims by chat and call so the same id in two chats creates in both", async () => {
+        await seedSettings(A, true);
+
+        const first = await seedThread(A);
+        const second = await seedThread(A);
+
+        await expect(create(A, first, { toolCallId: "" })).rejects.toThrow();
+        expect(await rowsOf("triggers", A)).toHaveLength(0);
+
+        expect(await statusOf(A, first, { toolCallId: "call-shared" })).toBe("created");
+        expect(await statusOf(A, second, { toolCallId: "call-shared" })).toBe("created");
+        expect(await statusOf(A, second, { toolCallId: "call-shared" })).toBe("already_handled");
+        expect(await rowsOf("triggers", A)).toHaveLength(2);
+    });
+
     it("refuses an anonymous (guest) account, and keeps no claim from the refused try", async () => {
         users.set(A, { isAnonymous: true });
         await seedSettings(A, true);

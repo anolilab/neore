@@ -423,13 +423,38 @@ export interface TriggerDefinitionInput {
 }
 
 /**
+ * Switches on an event trigger `insertTrigger` just made, as `setTriggerEnabled` does for a person: the capacity check, a fresh
+ * baseline, the first look, and the shard's wake-up. Without it a reminder would sit disabled and never fire.
+ */
+const switchOnNewEventTrigger = async (context: MutationCtx, triggerId: Id<"triggers">, userId: string, now: number): Promise<void> => {
+    const trigger = await context.db.get("triggers", triggerId);
+
+    if (!trigger || trigger.userId !== userId || trigger.type !== "event") {
+        throw new LunoraError("NOT_FOUND", "Trigger not found");
+    }
+
+    await assertWatcherCapacity(context, userId);
+
+    const eventArm = armEventTrigger(trigger, now);
+
+    await context.db.patch("triggers", triggerId, { enabled: true, enabledAt: now, failureStreak: 0, updatedAt: now, ...eventArm });
+    await noteShardDue(context, eventArm.nextTriggerAt, userId);
+};
+
+/**
  * The one way a trigger is created: `createTrigger` and an agent's approved reminder (`chat/follow-ups.ts`) both come here, so
- * the model, schedule, event source, prompt and bot rules cannot differ between them. The row starts DISABLED; whoever
- * creates it arms it (`setTriggerEnabled` for the person, the follow-up write for a reminder).
+ * the model, schedule, event source, prompt and bot rules cannot differ between them. The row starts DISABLED; `armed` (an event
+ * trigger only) switches it on in the same write.
  */
 export const insertTrigger = async (
     context: MutationCtx,
-    { agentOrigin, now, organizationId, userId }: { agentOrigin?: { sourceThreadId: string }; now: number; organizationId?: string; userId: string },
+    {
+        agentOrigin,
+        armed,
+        now,
+        organizationId,
+        userId,
+    }: { agentOrigin?: { sourceThreadId: string }; armed?: boolean; now: number; organizationId?: string; userId: string },
     args: TriggerDefinitionInput,
 ): Promise<{ plaintextSecret: string | undefined; triggerId: Id<"triggers"> }> => {
     const triggerType = args.type;
@@ -475,7 +500,8 @@ export const insertTrigger = async (
         createdAt: now,
         cronExpression: args.cronExpression,
         description: args.description,
-        enabled: false, // Start disabled — user must explicitly enable
+        // A person's trigger starts disabled and is switched on by `setTriggerEnabled`; an approved reminder asks for `armed` below.
+        enabled: false,
         eventSource,
         filters,
         inputTemplate,
@@ -507,26 +533,12 @@ export const insertTrigger = async (
     // shape (see also workflow/presence, system-prompts, messenger).
     const triggerId = inserted;
 
-    return { plaintextSecret, triggerId };
-};
-
-/**
- * Switches on an event trigger `insertTrigger` just made, as `setTriggerEnabled` does for a person: the capacity check, a fresh
- * baseline, the first look, and the shard's wake-up. Without it a reminder would sit disabled and never fire.
- */
-export const switchOnNewEventTrigger = async (context: MutationCtx, triggerId: Id<"triggers">, userId: string, now: number): Promise<void> => {
-    const trigger = await context.db.get("triggers", triggerId);
-
-    if (!trigger || trigger.userId !== userId || trigger.type !== "event") {
-        throw new LunoraError("NOT_FOUND", "Trigger not found");
+    // An approved reminder is switched on in the same transaction, as `setTriggerEnabled` does for a person.
+    if (armed === true) {
+        await switchOnNewEventTrigger(context, triggerId, userId, now);
     }
 
-    await assertWatcherCapacity(context, userId);
-
-    const eventArm = armEventTrigger(trigger, now);
-
-    await context.db.patch("triggers", triggerId, { enabled: true, enabledAt: now, failureStreak: 0, updatedAt: now, ...eventArm });
-    await noteShardDue(context, eventArm.nextTriggerAt, userId);
+    return { plaintextSecret, triggerId };
 };
 
 export const createTrigger = authMutation

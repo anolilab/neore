@@ -130,14 +130,14 @@ export const recordPushDeliveries = internalMutation
 export const TOOL_APPROVAL_CATEGORY = "tool_approval";
 
 /**
- * The action set for a tool whose approval is only read in the chat: deny alone. `forget` names memories the lock screen
- * does not show, so the alert offers no Approve, and a tap opens the chat, whose card lists them. An app that has not
+ * The action set for a tool whose approval is only read in the chat: deny alone. `forget` names memories and `scheduleFollowUp` a
+ * schedule and a prompt that the lock screen does not show, so the alert offers no Approve, and a tap opens the chat, whose card lists them. An app that has not
  * registered this category shows no actions at all.
  */
 export const TOOL_DENY_ONLY_CATEGORY = "tool_approval_deny_only";
 
 /** Tools whose approval the phone's alert never offers to approve. */
-const APPROVED_IN_THE_CHAT: ReadonlySet<string> = new Set(["forget"]);
+const APPROVED_IN_THE_CHAT: ReadonlySet<string> = new Set(["forget", "scheduleFollowUp"]);
 
 /** Longest tool name a lock screen shows; a longer one is cut. */
 const APPROVAL_TITLE_MAX = 100;
