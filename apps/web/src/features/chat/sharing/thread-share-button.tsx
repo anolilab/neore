@@ -272,7 +272,7 @@ const ThreadShareButton: React.FC<ThreadShareButtonProperties> = ({ classes, thr
                         {showGuests && <TabsTrigger value="guests">{t`Guests`}</TabsTrigger>}
                     </TabsList>
                     <TabsContent className="flex flex-col gap-3 px-4 py-2" value="access">
-                        {actualThreadId && <OrganizationShare isOwner={threadAccess.isOwner} threadId={actualThreadId} />}
+                        {actualThreadId && <OrganizationShare isOwner={threadAccess.isOwner} key={actualThreadId} threadId={actualThreadId} />}
                         {threadAccess.users.length === 0 ? (
                             <p className="text-muted-foreground text-sm">{t`No additional users have access to this thread.`}</p>
                         ) : (

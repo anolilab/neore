@@ -80,14 +80,31 @@ const showSection = (thread: Record<string, unknown> | undefined, isOwner = true
 
     state.thread = thread;
 
-    return {
-        invalidate,
-        ...render(
-            <QueryClientProvider client={client}>
-                <OrganizationShare isOwner={isOwner} threadId="thread-1" />
-            </QueryClientProvider>,
-        ),
-    };
+    const tree = (threadId: string) => (
+        <QueryClientProvider client={client}>
+            {/* Keyed on the chat, as the share dialog renders it: another chat mounts a section of its own. */}
+            <OrganizationShare isOwner={isOwner} key={threadId} threadId={threadId} />
+        </QueryClientProvider>
+    );
+    const view = render(tree("thread-1"));
+
+    return { ...view, invalidate, showChat: (threadId: string) => view.rerender(tree(threadId)) };
+};
+
+/** Makes the chat's own read take as long as the test says: the invalidation of its key settles when the gate opens. */
+const holdChatRead = (invalidate: ReturnType<typeof showSection>["invalidate"]) => {
+    const gate = {} as { open: () => void };
+    const opened = new Promise<void>((resolve) => {
+        gate.open = resolve;
+    });
+
+    invalidate.mockImplementation(async ({ queryKey }: { queryKey?: ReadonlyArray<unknown> } = {}) => {
+        if (queryKey?.[0] === "getThread") {
+            await opened;
+        }
+    });
+
+    return gate;
 };
 
 /** Clicks the switch and lets the mutation settle on the fake clock: no real wait. */
@@ -121,23 +138,49 @@ describe("OrganizationShare", () => {
         expect(invalidate).toHaveBeenCalledWith({ queryKey: ["shared-threads"] });
     });
 
-    it("shows the new value at once, before the chat's own read has caught up, and keeps it until that read agrees", async () => {
+    it("shows the value asked for until the chat's own read has been fetched again, then the chat's own value, even if it disagrees", async () => {
         calls.share.mockResolvedValue({ organizationId: "org-1", shared: true });
-        const { invalidate, rerender } = showSection({ organizationId: "org-1" });
+        const { invalidate } = showSection({ organizationId: "org-1" });
+        const read = holdChatRead(invalidate);
 
         await clickSwitch(screen.getByRole("switch", { name: "Share with Acme" }));
 
         expect(screen.getByRole("switch", { name: "Share with Acme" }).getAttribute("aria-checked")).toBe("true");
         expect(invalidate).toHaveBeenCalledWith({ queryKey: ["getThread", { threadId: "thread-1" }] });
 
+        // The chat's own read arrives and still says "not shared" (another change landed): it wins from then on.
+        read.open();
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(screen.getByRole("switch", { name: "Share with Acme" }).getAttribute("aria-checked")).toBe("false");
+    });
+
+    it("shows the chat's own value once its read agrees", async () => {
+        calls.share.mockResolvedValue({ organizationId: "org-1", shared: true });
+        const { invalidate } = showSection({ organizationId: "org-1" });
+        const read = holdChatRead(invalidate);
+
+        await clickSwitch(screen.getByRole("switch", { name: "Share with Acme" }));
         state.thread = { organizationId: "org-1", orgSharedWith: "marker" };
-        rerender(
-            <QueryClientProvider client={new QueryClient()}>
-                <OrganizationShare isOwner threadId="thread-1" />
-            </QueryClientProvider>,
-        );
+        read.open();
+        await vi.advanceTimersByTimeAsync(0);
 
         expect(screen.getByRole("switch", { name: "Share with Acme" }).getAttribute("aria-checked")).toBe("true");
+    });
+
+    it("gives another chat its own state, never the value asked for on the one before", async () => {
+        calls.share.mockResolvedValue({ organizationId: "org-1", shared: true });
+        const { invalidate, showChat } = showSection({ organizationId: "org-1" });
+
+        holdChatRead(invalidate);
+        await clickSwitch(screen.getByRole("switch", { name: "Share with Acme" }));
+
+        expect(screen.getByRole("switch", { name: "Share with Acme" }).getAttribute("aria-checked")).toBe("true");
+
+        state.thread = { organizationId: "org-1" };
+        showChat("thread-2");
+
+        expect(screen.getByRole("switch", { name: "Share with Acme" }).getAttribute("aria-checked")).toBe("false");
     });
 
     it.each([

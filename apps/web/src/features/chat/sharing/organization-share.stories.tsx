@@ -39,6 +39,8 @@ const switchOf = async (canvas: Parameters<NonNullable<Story["play"]>>[0]["canva
 /** The owner of a chat filed under the organization: the switch is off and can be turned on. */
 export const Enabled: Story = {
     play: async ({ canvas }) => {
+        // The section renders nothing until the chat has been read: wait for that read, as a slow runner can take longer than a find does.
+        await lunoraAnswered(api.chat.functions.getThread);
         await expect(await switchOf(canvas)).not.toHaveAttribute("aria-disabled");
     },
 };
@@ -47,6 +49,8 @@ export const Enabled: Story = {
 export const SharedAndLocked: Story = {
     parameters: withThread({ lockedAt: 1, orgSharedWith: "marker" }),
     play: async ({ canvas }) => {
+        // The section renders nothing until the chat has been read: wait for that read, as a slow runner can take longer than a find does.
+        await lunoraAnswered(api.chat.functions.getThread);
         const toggle = await switchOf(canvas);
 
         await expect(toggle).toHaveAttribute("aria-checked", "true");
@@ -57,6 +61,8 @@ export const SharedAndLocked: Story = {
 export const Locked: Story = {
     parameters: withThread({ lockedAt: 1 }),
     play: async ({ canvas }) => {
+        // The section renders nothing until the chat has been read: wait for that read, as a slow runner can take longer than a find does.
+        await lunoraAnswered(api.chat.functions.getThread);
         await expect(await switchOf(canvas)).toHaveAttribute("aria-disabled", "true");
         await expect(canvas.getByText("Remove the passcode to share this chat with your organization.")).toBeVisible();
     },
@@ -65,6 +71,8 @@ export const Locked: Story = {
 export const HostRun: Story = {
     parameters: withThread({ runner: "host" }),
     play: async ({ canvas }) => {
+        // The section renders nothing until the chat has been read: wait for that read, as a slow runner can take longer than a find does.
+        await lunoraAnswered(api.chat.functions.getThread);
         await expect(await canvas.findByText("A coding-agent chat runs on your computer and cannot be shared.")).toBeVisible();
     },
 };
@@ -72,6 +80,8 @@ export const HostRun: Story = {
 export const Temporary: Story = {
     parameters: withThread({ isTemporary: true }),
     play: async ({ canvas }) => {
+        // The section renders nothing until the chat has been read: wait for that read, as a slow runner can take longer than a find does.
+        await lunoraAnswered(api.chat.functions.getThread);
         await expect(await canvas.findByText("A temporary chat cannot be shared with your organization.")).toBeVisible();
     },
 };
@@ -79,6 +89,8 @@ export const Temporary: Story = {
 export const Stateless: Story = {
     parameters: withThread({ statelessMode: true }),
     play: async ({ canvas }) => {
+        // The section renders nothing until the chat has been read: wait for that read, as a slow runner can take longer than a find does.
+        await lunoraAnswered(api.chat.functions.getThread);
         await expect(await canvas.findByText("A stateless chat cannot be shared with your organization.")).toBeVisible();
     },
 };
@@ -86,6 +98,8 @@ export const Stateless: Story = {
 export const BeingDeleted: Story = {
     parameters: withThread({ deletingAt: 1 }),
     play: async ({ canvas }) => {
+        // The section renders nothing until the chat has been read: wait for that read, as a slow runner can take longer than a find does.
+        await lunoraAnswered(api.chat.functions.getThread);
         await expect(await canvas.findByText("A deleted chat cannot be shared with your organization.")).toBeVisible();
     },
 };
@@ -93,6 +107,8 @@ export const BeingDeleted: Story = {
 export const NoOrganization: Story = {
     parameters: withThread({ organizationId: undefined }),
     play: async ({ canvas }) => {
+        // The section renders nothing until the chat has been read: wait for that read, as a slow runner can take longer than a find does.
+        await lunoraAnswered(api.chat.functions.getThread);
         await expect(await canvas.findByText("This chat is not filed under an organization.")).toBeVisible();
     },
 };
@@ -116,6 +132,8 @@ export const Narrow: Story = {
         viewport: { options: { narrow: { name: "Narrow (320 px)", styles: { height: "640px", width: "320px" }, type: "mobile" } } },
     },
     play: async ({ canvas }) => {
+        // The section renders nothing until the chat has been read: wait for that read, as a slow runner can take longer than a find does.
+        await lunoraAnswered(api.chat.functions.getThread);
         await expect(await canvas.findByText("Remove the passcode to share this chat with your organization.")).toBeVisible();
     },
 };

@@ -4,7 +4,7 @@ import { useLingui } from "@lingui/react/macro";
 import { isRateLimitedError } from "@lunora/react";
 import { Switch } from "@neore/ui/components/switch";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { useId } from "react";
 import { toast } from "sonner";
 
 import { useAuthOrganizationList } from "@/features/auth/hooks/use-auth-session";
@@ -89,8 +89,6 @@ const OrganizationShare = ({ isOwner, threadId }: { isOwner: boolean; threadId: 
     const labelId = useId();
     const { thread } = useChatThread();
     const { data: organizations } = useAuthOrganizationList();
-    // What the last successful change set, until the chat's own read says the same: the read is live but not guaranteed to have arrived.
-    const [confirmed, setConfirmed] = useState<boolean | null>(null);
     const failures: Record<FailureReason, string> = {
         busy: t`This chat is busy right now. Try again in a moment.`,
         gone: t`This chat was not found.`,
@@ -106,12 +104,16 @@ const OrganizationShare = ({ isOwner, threadId }: { isOwner: boolean; threadId: 
             onError: (error: unknown) => {
                 toast.error(failures[failureOf(error)]);
             },
-            onSuccess: (_result: unknown, { share, threadId: sharedThreadId }: { share: boolean; threadId: string }) => {
+            // Returned, so the mutation stays pending until the chat's own read has been fetched again: the switch shows the value that
+            // was asked for until then and the chat's own value from then on, whether or not the two agree.
+            onSuccess: async (_result: unknown, { share, threadId: sharedThreadId }: { share: boolean; threadId: string }) => {
                 toast.success(share ? t`Shared with your organization` : t`No longer shared with your organization`);
-                // The Shared list (`features/chat/shared`) keys its reads under this root.
-                void queryClient.invalidateQueries({ queryKey: ["shared-threads"] });
-                // The chat's own read carries the share marker the switch shows.
-                void queryClient.invalidateQueries({ queryKey: crpc.chat.functions.getThread.queryKey({ threadId: sharedThreadId as never }) });
+                await Promise.all([
+                    // The Shared list (`features/chat/shared`) keys its reads under this root.
+                    queryClient.invalidateQueries({ queryKey: ["shared-threads"] }),
+                    // The chat's own read carries the share marker the switch shows.
+                    queryClient.invalidateQueries({ queryKey: crpc.chat.functions.getThread.queryKey({ threadId: sharedThreadId as never }) }),
+                ]);
             },
         }),
     );
@@ -128,10 +130,6 @@ const OrganizationShare = ({ isOwner, threadId }: { isOwner: boolean; threadId: 
 
     const isShared = Boolean(thread.orgSharedWith);
 
-    if (confirmed !== null && confirmed === isShared) {
-        setConfirmed(null);
-    }
-
     const organizationName = organizations?.find((organization) => organization.id === thread.organizationId)?.name;
     const reason = orgShareBlockReason(thread);
     const reasons: Record<BlockReason, string> = {
@@ -142,12 +140,11 @@ const OrganizationShare = ({ isOwner, threadId }: { isOwner: boolean; threadId: 
         stateless: t`A stateless chat cannot be shared with your organization.`,
         temporary: t`A temporary chat cannot be shared with your organization.`,
     };
-    const checked = isPending ? variables.share : (confirmed ?? isShared);
+    const checked = isPending ? variables.share : isShared;
     const blockedBy = checked ? null : reason;
 
     const handleChange = (share: boolean) => {
-        // Only the switch's own state is set here, while this section is mounted: the rest is the mutation's (above).
-        mutate({ share, threadId: threadId as never }, { onSuccess: () => setConfirmed(share) });
+        mutate({ share, threadId: threadId as never });
     };
 
     return (
