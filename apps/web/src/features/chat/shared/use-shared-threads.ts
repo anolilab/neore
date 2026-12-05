@@ -8,7 +8,7 @@ import { useAuthActiveOrganization, useAuthSession } from "@/features/auth/hooks
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import { useCRPC } from "@/lib/lunora/crpc";
 
-import type { SharedRead } from "./shared-threads";
+import type { SharedRead, SharedThreadPage } from "./shared-threads";
 import { mergeSharedThreads, readAllPages } from "./shared-threads";
 
 const QUERY_ROOT = "shared-threads";
@@ -72,36 +72,41 @@ export const useSharedThreads = ({ isVisible = false }: { isVisible?: boolean } 
             // `fetchQuery` with no staleness, so a refetch reaches the network: the pages are cached by their cursor.
             // The pages are the account's (and the organization's): their keys say whose, so a page still in flight when the account
             // changes is never joined by the next account's read.
-            const refreshedAt = refreshes.generation;
-            const readInvites = async (cursor: string | null) => {
-                const options = crpc.chat.sharing.listThreadsSharedWithMe.queryOptions({ cursor, limit: PAGE_SIZE });
+            // A read that begins after the context it was made for has gone (a paused or late call) asks for nothing: any generation it
+            // took now would be the new context's, and its pages would be kept under this key.
+            if (currentContext.current !== context) {
+                throw new CancelledError();
+            }
 
-                return await queryClient.fetchQuery({ ...options, queryKey: [...options.queryKey, userId, refreshedAt], staleTime: 0 });
-            };
+            const refreshedAt = refreshes.generation;
             const none: SharedRead = { incomplete: false, rows: [] };
 
             // A switch while the read is on its way: if the person is back where the read began (A, B, A) it starts over, as nothing it
             // has can be trusted; if they are elsewhere it is cancelled, and keeps nothing under this key.
             for (let attempt = 0; ; attempt += 1) {
                 const startedIn = generation.current;
-                const readOrganization = async (cursor: string | null) => {
+                // One page of either list. A page that began before a switch, or answers after one, is not the new context's to keep: it
+                // is dropped from the cache and the read stops (the invites are the account's, the organization's follow the session's).
+                const readGuarded = async (options: { queryKey: ReadonlyArray<unknown> }, ...parts: unknown[]) => {
                     if (hasSwitched(generation, startedIn)) {
                         throw new SwitchedError();
                     }
 
-                    const options = crpc.chat.sharing.listOrganizationSharedThreads.queryOptions({ cursor, limit: PAGE_SIZE });
-                    const queryKey = [...options.queryKey, userId, organizationId, refreshedAt];
-                    const page = await queryClient.fetchQuery({ ...options, queryKey, staleTime: 0 });
+                    const queryKey = [...options.queryKey, ...parts, refreshedAt];
+                    const page = await queryClient.fetchQuery({ ...options, queryKey, staleTime: 0 } as never);
 
-                    // The person switched while this page was on its way: it may be the new organization's. It is not kept.
                     if (hasSwitched(generation, startedIn)) {
                         queryClient.removeQueries({ queryKey });
 
                         throw new SwitchedError();
                     }
 
-                    return page;
+                    return page as SharedThreadPage;
                 };
+                const readInvites = async (cursor: string | null) =>
+                    await readGuarded(crpc.chat.sharing.listThreadsSharedWithMe.queryOptions({ cursor, limit: PAGE_SIZE }), userId);
+                const readOrganization = async (cursor: string | null) =>
+                    await readGuarded(crpc.chat.sharing.listOrganizationSharedThreads.queryOptions({ cursor, limit: PAGE_SIZE }), userId, organizationId);
 
                 try {
                     const [invites, shared] = await Promise.all([readAllPages(readInvites), organizationId === null ? none : readAllPages(readOrganization)]);

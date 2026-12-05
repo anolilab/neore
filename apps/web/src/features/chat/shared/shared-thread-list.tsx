@@ -21,7 +21,7 @@ import { useThreadListUIStore } from "@/features/chat/thread-list/stores/thread-
 import { isOwnAvatarSource } from "@/features/chat/thread-list/thread-participants";
 import { useCRPC } from "@/lib/lunora/crpc";
 
-import { handOffFocus, SHARED_ROW_ATTRIBUTE } from "./focus-handoff";
+import { handOffFocus, SHARED_GONE_ATTRIBUTE, SHARED_ROW_ATTRIBUTE } from "./focus-handoff";
 import { announceShared } from "./shared-announcer";
 import type { SharedThreadRow } from "./shared-threads";
 import { isStaleShareRefusal } from "./shared-threads";
@@ -96,6 +96,7 @@ const GoneRow: FC<{ onFocused: () => void; row: SharedThreadRow; shouldFocus: bo
 
     return (
         <li
+            {...{ [SHARED_ROW_ATTRIBUTE]: threadId, [SHARED_GONE_ATTRIBUTE]: "" }}
             className="text-muted-foreground flex items-center gap-2 rounded-lg px-2 py-1.5 text-[13px] focus-visible:ring-2 focus-visible:outline-none"
             ref={reference}
             tabIndex={-1}
@@ -112,9 +113,22 @@ const LiveRow: FC<Omit<SharedThreadItemProps, "isGone" | "onFocused" | "shouldFo
     const canEdit = row.permission !== "read";
     const source = row.via === "organization" ? t`Shared with your organization` : t`Shared with you`;
     const SourceIcon = row.via === "organization" ? Building2 : Mail;
+    const reference = useRef<HTMLLIElement>(null);
+    const { threadId } = row;
+
+    // A refresh can drop the row while its link holds focus: focus then goes where a refused row's would (`focus-handoff.ts`).
+    useLayoutEffect(() => {
+        const element = reference.current;
+
+        return () => {
+            if (element !== null) {
+                handOffFocus(element, threadId);
+            }
+        };
+    }, [threadId]);
 
     return (
-        <li {...{ [SHARED_ROW_ATTRIBUTE]: row.threadId }}>
+        <li {...{ [SHARED_ROW_ATTRIBUTE]: row.threadId }} ref={reference}>
             <Link
                 aria-busy={isOpening}
                 className="hover:bg-surface-row-hover focus-visible:ring-ring flex items-center gap-2 rounded-lg px-2 py-1.5 focus-visible:ring-2 focus-visible:outline-none"

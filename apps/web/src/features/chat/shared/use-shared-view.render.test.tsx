@@ -5,7 +5,7 @@
  * is not honoured when nothing is shared. The choice is saved per account, the lists are keyed by account and organization, and the
  * header's read reaches the network on a focus only once it is a minute old.
  */
-import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { CancelledError, focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -327,5 +327,53 @@ describe("useSharedView", () => {
         await settle();
 
         expect(result.current.read.data?.rows.map((shared) => shared.threadId)).toStrictEqual(["after-the-change"]);
+    });
+
+    it("keeps nothing of the new account under the old account's key when the account changes between two invite pages", async () => {
+        const firstPage = {} as { release: (answer: ReturnType<typeof page>) => void };
+
+        const held = new Promise<ReturnType<typeof page>>((resolve) => {
+            firstPage.release = resolve;
+        });
+
+        backend.organization.mockResolvedValue(page([]));
+        // The server answers for the account the call arrives as.
+        backend.invites.mockImplementationOnce(async () => await held).mockImplementation(async () => page([row("invite", `of-${session.userId}`)]));
+        const { rerender, result } = mountView();
+
+        await settle();
+        session.userId = "someone-else";
+        rerender();
+        firstPage.release({ continueCursor: "c1", isDone: false, page: [row("invite", "page-one")] });
+        await settle();
+
+        const keptUnderFirst = current.client.getQueriesData({ queryKey: ["invites"] }).filter(([key, data]) => key.includes("me") && data !== undefined);
+
+        expect(keptUnderFirst).toStrictEqual([]);
+        expect(backend.invites.mock.calls.map(([args]) => args.cursor)).not.toContain("c1");
+        expect(result.current.read.data?.rows.map((shared) => shared.threadId)).toStrictEqual(["of-someone-else"]);
+    });
+
+    it("asks for nothing when its read begins after the context it was made for has gone", async () => {
+        backend.invites.mockResolvedValue(page([row("invite", "first")]));
+        backend.organization.mockResolvedValue(page([row("organization", "first-org")]));
+        const { rerender } = mountView();
+
+        await settle();
+
+        // The read function of the first context (a paused or late call of it), taken from the cache before the switch.
+        const first = current.client.getQueryCache().find({ queryKey: ["shared-threads", "me", "org-1"] });
+        const oldRead = first?.options.queryFn as () => Promise<unknown>;
+
+        session.userId = "someone-else";
+        session.organizationId = "org-2";
+        rerender();
+        await settle();
+        backend.invites.mockClear();
+        backend.organization.mockClear();
+
+        await expect(oldRead()).rejects.toBeInstanceOf(CancelledError);
+        expect(backend.invites).not.toHaveBeenCalled();
+        expect(backend.organization).not.toHaveBeenCalled();
     });
 });

@@ -7,10 +7,13 @@ export const SHARED_SWITCH_ATTRIBUTE = "data-shared-view-switch";
 /** Marks the dock's New Thread button, which the sidebar always renders: the last place focus can go, a control that shows it has focus. */
 export const NEW_THREAD_ATTRIBUTE = "data-new-thread";
 
-const liveRowLink = (threadId: string): HTMLElement | null => {
-    for (const row of document.querySelectorAll(`[${CSS.escape(SHARED_ROW_ATTRIBUTE)}]`)) {
+/** Marks a refused row's `<li>`: it takes focus itself, where a live row's link does. */
+export const SHARED_GONE_ATTRIBUTE = "data-shared-gone";
+
+const rowTarget = (threadId: string, includeGone: boolean): HTMLElement | null => {
+    for (const row of document.querySelectorAll<HTMLElement>(`[${CSS.escape(SHARED_ROW_ATTRIBUTE)}]`)) {
         if (row.getAttribute(SHARED_ROW_ATTRIBUTE) === threadId) {
-            return row.querySelector("a");
+            return row.querySelector("a") ?? (includeGone && row.hasAttribute(SHARED_GONE_ATTRIBUTE) ? row : null);
         }
     }
 
@@ -18,7 +21,7 @@ const liveRowLink = (threadId: string): HTMLElement | null => {
 };
 
 /**
- * A refused row that held focus is leaving (a read dropped it, or it is a live row again): focus goes to the row itself if it lives on,
+ * A shared row that held focus is leaving (a read dropped it, or it is a live row again): focus goes to the row itself if it lives on,
  * else to the nearest remaining shared row, else to the Mine / Shared switch, else to the dock's New Thread button. Call it from the row's layout
  * cleanup, while the row is still in the page, so its neighbours can be read; the move itself waits for the commit to finish.
  */
@@ -42,8 +45,13 @@ export const handOffFocus = (row: HTMLElement, threadId: string): void => {
     }
 
     queueMicrotask(() => {
+        // Focus that went somewhere on its own meanwhile (the refused row took it itself) is left where it is.
+        if (document.activeElement !== null && document.activeElement !== document.body) {
+            return;
+        }
+
         const target =
-            nearest.map((id) => liveRowLink(id)).find((link) => link !== null) ??
+            nearest.map((id, index) => rowTarget(id, index === 0)).find((link) => link !== null) ??
             document.querySelector<HTMLElement>(`[${CSS.escape(SHARED_SWITCH_ATTRIBUTE)}] [aria-pressed="true"]`) ??
             document.querySelector<HTMLElement>(`[${CSS.escape(NEW_THREAD_ATTRIBUTE)}]`);
 

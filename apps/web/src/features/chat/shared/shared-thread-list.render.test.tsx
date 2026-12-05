@@ -116,6 +116,7 @@ vi.mock("@/lib/lunora/crpc", () => {
 });
 
 const { useThreadListUIStore } = await import("@/features/chat/thread-list/stores/thread-list-ui-store");
+const { invalidateSharedThreads } = await import("./use-shared-threads");
 const { default: SharedAnnouncer } = await import("./shared-announcer");
 const { default: SharedThreadList } = await import("./shared-thread-list");
 const { MAX_SHARED_PAGES } = await import("./shared-threads");
@@ -645,6 +646,39 @@ describe("SharedThreadList", () => {
 
             expect(screen.queryAllByRole("listitem")).toStrictEqual([]);
             expect(focused()).toBe(screen.getByRole("button", { name: "Mine" }));
+        });
+
+        it("hands focus on when a refresh drops the live row whose link holds it", async () => {
+            const refetch = deferred<ReturnType<typeof done>>();
+
+            backend.invites.mockResolvedValueOnce(done([invite("one", { title: "One" })])).mockImplementation(async () => await refetch.promise);
+            backend.organization.mockResolvedValue(done([]));
+            await mountList();
+            screen.getByRole("link", { name: ONE_LINK }).focus();
+
+            expect(focused()).toBe(screen.getByRole("link", { name: ONE_LINK }));
+
+            // Not awaited: the call settles with the read it starts, on the fake clock below.
+            invalidateSharedThreads(holder.client).catch(() => undefined);
+            refetch.resolve(done([]));
+            await settle();
+
+            expect(screen.queryAllByRole("listitem")).toStrictEqual([]);
+            expect(focused()).toBe(screen.getByRole("button", { name: "Mine" }));
+        });
+
+        it("leaves focus alone when the dropped live row's link did not hold it", async () => {
+            const refetch = deferred<ReturnType<typeof done>>();
+
+            backend.invites.mockResolvedValueOnce(done([invite("one", { title: "One" })])).mockImplementation(async () => await refetch.promise);
+            backend.organization.mockResolvedValue(done([]));
+            await mountList();
+            screen.getByRole("button", { name: "Outside" }).focus();
+            invalidateSharedThreads(holder.client).catch(() => undefined);
+            refetch.resolve(done([]));
+            await settle();
+
+            expect(focused()).toBe(screen.getByRole("button", { name: "Outside" }));
         });
 
         it("hands focus to the New Thread button when no row and no switch remain", async () => {

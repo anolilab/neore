@@ -1,7 +1,7 @@
 "use client";
 
 import type { FC } from "react";
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 
 import { useAuthActiveOrganization, useAuthSession } from "@/features/auth/hooks/use-auth-session";
 
@@ -40,12 +40,26 @@ const subscribe = (listener: () => void): (() => void) => {
 
 const readWords = (): string => current.words;
 
+/** The words and the timer of a context that is no longer the person's are dropped, not kept hidden: they must not come back with it. */
+const clearOtherContext = (context: string): void => {
+    if (current.context === context) {
+        return;
+    }
+
+    clearTimeout(current.timer);
+    publish("", context);
+};
+
 /** The status region for `announceShared`: mounted with the thread list, which outlives the Shared view. */
 const SharedAnnouncer: FC = () => {
     const words = useSyncExternalStore(subscribe, readWords, () => "");
     const { data: session } = useAuthSession();
     const { data: organization } = useAuthActiveOrganization();
     const context = `${session?.user?.id ?? ""}|${organization?.id ?? ""}`;
+
+    useEffect(() => {
+        clearOtherContext(context);
+    }, [context]);
 
     return (
         <p aria-live="polite" className="sr-only" role="status">
