@@ -2182,7 +2182,7 @@ msgstr "已保存密钥。留空即可保留。更改端点、区域或访问密
 msgid "A listed built-in tool no longer exists. Remove it before saving."
 msgstr "列表中的某个内置工具已不存在。请在保存前将其移除。"
 
-#: src/features/chat/host/host-clone.tsx:54
+#: src/features/chat/host/host-clone.tsx:58
 msgid "A locked chat cannot clone a repository."
 msgstr "已锁定的聊天无法克隆仓库。"
 
@@ -2211,7 +2211,7 @@ msgstr "模式在电脑上更改，而非在此处"
 msgid "A model with a system prompt"
 msgstr "带系统提示词的模型"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:428
+#: src/features/settings/components/chat/event-trigger-fields.tsx:446
 msgid "A model's answer to your own message counts as a reply. In a thread you are chatting in, the wait after it fires is what keeps this to one run per wait."
 msgstr "模型对你自己消息的回答也算作回复。在你正聊天的对话中，触发后的等待时间可确保每次等待只运行一次。"
 
@@ -2291,7 +2291,7 @@ msgstr "一个项目最多包含 {limit} 个规则文件。请先删除一个。
 msgid "A project you cannot see"
 msgstr "你无法查看的项目"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:310
+#: src/features/settings/components/chat/event-trigger-fields.tsx:320
 msgid "A public http or https address. The first check only records how the page looks. Only the first 1 MiB of a page is read."
 msgstr "公开的 http 或 https 地址。首次检查只记录页面的外观。仅读取页面的前 1 MiB。"
 
@@ -2390,7 +2390,7 @@ msgstr ""
 #~ msgid "A tag, #id, .class, tag.class or tag#id. Leave it empty for the whole page. Only the first 1 MiB of a page is read."
 #~ msgstr ""
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:321
+#: src/features/settings/components/chat/event-trigger-fields.tsx:331
 msgid "A tag, #id, .class, tag.class or tag#id. Leave it empty to watch the whole page."
 msgstr "标签、#id、.class、tag.class 或 tag#id。留空则监视整个页面。"
 
@@ -4802,6 +4802,10 @@ msgstr "问我任何问题..."
 msgid "Ask something without interrupting the reply. The question and the answer stay here unless you add them to the thread."
 msgstr "在不打断回复的情况下提问。除非你将其添加到对话，否则问题和回答只保留在此处。"
 
+#: src/features/chat/host/host-clone.tsx:194
+msgid "Ask the agent to work in it"
+msgstr "让智能体在其中工作"
+
 #: src/features/settings/components/personalization/memory-import-dialog.tsx:188
 msgid "Ask your other assistant to list what it remembers, paste its answer, and choose which facts to keep. The pasted text is only read as a list of facts."
 msgstr "请你的其他助手列出它记住的内容，粘贴其回答，并选择要保留的事实。粘贴的文本仅会被当作事实列表读取。"
@@ -4866,11 +4870,11 @@ msgid "Assistant Reply:"
 msgstr "助手回复："
 
 #. placeholder {0}: formatDateTime(source.at, i18n.locale)
-#: src/features/settings/components/chat/event-trigger-fields.tsx:215
+#: src/features/settings/components/chat/event-trigger-fields.tsx:222
 msgid "At {0}"
 msgstr "于 {0}"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:423
+#: src/features/settings/components/chat/event-trigger-fields.tsx:441
 msgid "At least {EVENT_MIN_INTERVAL_MINUTES} minutes between checks."
 msgstr "两次检查之间至少间隔 {EVENT_MIN_INTERVAL_MINUTES} 分钟。"
 
@@ -6960,7 +6964,7 @@ msgstr "检查项 {0} 类型"
 msgid "Check {0} value"
 msgstr "检查项 {0} 值"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:402
+#: src/features/settings/components/chat/event-trigger-fields.tsx:418
 msgid "Check every (minutes)"
 msgstr "检查间隔（分钟）"
 
@@ -7015,7 +7019,7 @@ msgstr "正在检查图片安全性..."
 msgid "Checking the code…"
 msgstr "正在检查代码…"
 
-#: src/features/chat/host/host-composer.tsx:1308
+#: src/features/chat/host/host-composer.tsx:1310
 msgid "Checking whether a message sent now interrupts the reply or waits behind it."
 msgstr "正在确认现在发送的消息是中断回复，还是排在其后等待。"
 
@@ -7483,21 +7487,21 @@ msgstr "剪贴板"
 msgid "clock"
 msgstr "时钟"
 
-#: src/features/chat/host/host-clone.tsx:167
+#: src/features/chat/host/host-clone.tsx:171
 msgid "Clone"
 msgstr "克隆"
 
-#: src/features/chat/host/host-clone.tsx:129
 #: src/features/chat/host/host-clone.tsx:133
-#: src/features/chat/host/host-clone.tsx:136
+#: src/features/chat/host/host-clone.tsx:137
+#: src/features/chat/host/host-clone.tsx:140
 msgid "Clone a repository"
 msgstr "克隆代码仓库"
 
-#: src/features/chat/host/use-host-clone.ts:191
+#: src/features/chat/host/use-host-clone.ts:196
 msgid "Clone did not finish"
 msgstr "克隆未完成"
 
-#: src/features/chat/host/use-host-clone.ts:191
+#: src/features/chat/host/use-host-clone.ts:196
 msgid "Clone finished"
 msgstr "克隆已完成"
 
@@ -7505,16 +7509,20 @@ msgstr "克隆已完成"
 msgid "Clone or create new…"
 msgstr "克隆或新建…"
 
-#: src/features/chat/host/host-clone.tsx:66
+#: src/features/chat/host/host-clone.tsx:70
 msgid "Cloned into {folderLabel}."
 msgstr "已克隆到 {folderLabel}。"
 
 #. placeholder {0}: state.directory
-#: src/features/chat/host/host-clone.tsx:66
+#: src/features/chat/host/host-clone.tsx:70
 msgid "Cloned into {folderLabel}/{0}."
 msgstr "已克隆到 {folderLabel}/{0}。"
 
-#: src/features/chat/host/host-clone.tsx:81
+#: src/features/chat/host/host-composer.tsx:1304
+msgid "Cloning is off while this chat is unlocked with its passcode."
+msgstr "此聊天使用口令解锁期间，无法克隆。"
+
+#: src/features/chat/host/host-clone.tsx:85
 msgid "Cloning on your computer. This can take a minute."
 msgstr "你的电脑正在克隆，可能需要一分钟。"
 
@@ -7528,7 +7536,7 @@ msgstr "你的电脑正在克隆，可能需要一分钟。"
 #: src/features/admin/components/user-sessions-dialog.tsx:159
 #: src/features/canvas/canvas-panel.tsx:846
 #: src/features/canvas/pdf-preview-panel.tsx:105
-#: src/features/chat/host/host-clone.tsx:181
+#: src/features/chat/host/host-clone.tsx:200
 #: src/features/chat/thread/composer-text-attachment-editor.tsx:868
 #: src/features/develop/components/thread-pull-requests.tsx:438
 #: src/features/evals/components/save-eval-case-action.tsx:95
@@ -8540,7 +8548,7 @@ msgstr "连接 Feishu / Lark"
 msgid "Connect GitHub in Settings → Connectors to import from a repository."
 msgstr "请在“设置 → 连接器”中连接 GitHub，以便从仓库导入。"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:263
+#: src/features/settings/components/chat/event-trigger-fields.tsx:273
 msgid "Connect Gmail in Connectors first"
 msgstr ""
 
@@ -9621,7 +9629,7 @@ msgstr "无法加载工具：{error}"
 msgid "Could not load where this memory came from."
 msgstr "无法加载此记忆的来源。"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:258
+#: src/features/settings/components/chat/event-trigger-fields.tsx:268
 msgid "Could not load your accounts"
 msgstr ""
 
@@ -12573,7 +12581,7 @@ msgstr "每次运行都会追加到上次运行的对话中，智能体可以看
 #~ msgid "Each run is shown the sender, subject and a short excerpt of each new message, never the whole message. The excerpt may contain private mail. It is kept in the run log for 28 days, and in the run's chat until you delete that chat. Before the run it is also held while the run is queued, usually for moments; if the queue's answer is lost, that copy stays until a later check of this trigger clears it, even when the run was delivered. A run that cannot be delivered can keep a copy that the 28-day clean-up does not remove."
 #~ msgstr ""
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:395
+#: src/features/settings/components/chat/event-trigger-fields.tsx:411
 msgid "Each run is shown the sender, subject and a short excerpt of each new message, never the whole message. The excerpt may contain private mail. It is kept in the run log for 28 days, and in the run's chat until you delete that chat. Before the run it is also held while the run is queued, usually for moments; if the queue's answer is lost, that copy stays until a later check of this trigger, or switching it off or its being paused, clears it, even when the run was delivered. A run that cannot be delivered can keep a copy that the 28-day clean-up does not remove."
 msgstr ""
 
@@ -16011,7 +16019,7 @@ msgstr "芬兰语（芬兰）"
 msgid "Firefox works too, and may ask the same question."
 msgstr "Firefox 也可以使用，并且可能会询问同样的问题。"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:355
+#: src/features/settings/components/chat/event-trigger-fields.tsx:365
 msgid "Fires when a message lands in it from a sub-agent, a model or another person. Your own messages do not count."
 msgstr "当子智能体、模型或其他人向其发送消息时触发。你自己的消息不计入。"
 
@@ -16216,7 +16224,7 @@ msgstr "例如：我们如何编写数据库迁移"
 msgid "For example: look hard at error handling, skip the generated files."
 msgstr "例如：重点检查错误处理，跳过生成的文件。"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:425
+#: src/features/settings/components/chat/event-trigger-fields.tsx:443
 msgid "For mail, both are at most {EVENT_MAX_CONNECTOR_PERIOD_MINUTES} minutes, so no message ages out of the two days that are searched before it is seen."
 msgstr ""
 
@@ -17084,11 +17092,11 @@ msgstr "授予他人访问此页面的权限，或发布一个只读链接。"
 msgid "Global analyst research, market analysis, and investment data"
 msgstr "全球分析师研究、市场分析和投资数据"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:248
+#: src/features/settings/components/chat/event-trigger-fields.tsx:255
 msgid "Gmail"
 msgstr ""
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:362
+#: src/features/settings/components/chat/event-trigger-fields.tsx:372
 msgid "Gmail account"
 msgstr ""
 
@@ -18923,7 +18931,7 @@ msgstr "在“设置 > API 密钥”的“消息机器人密钥”下添加 App 
 msgid "In Settings > API Keys add the AppID, AppSecret, Token and EncodingAESKey under \"Messenger Bot Keys\"."
 msgstr "在“设置 > API 密钥”的“消息机器人密钥”下添加 AppID、AppSecret、Token 和 EncodingAESKey。"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:329
+#: src/features/settings/components/chat/event-trigger-fields.tsx:339
 msgid "In stock"
 msgstr "有库存"
 
@@ -20797,7 +20805,7 @@ msgstr "已加载 {0}/{1, plural, other {# 个文件}}…"
 msgid "Loading"
 msgstr "加载中"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:261
+#: src/features/settings/components/chat/event-trigger-fields.tsx:271
 msgid "Loading accounts…"
 msgstr ""
 
@@ -23668,7 +23676,7 @@ msgstr "新建导出"
 msgid "New first"
 msgstr "最新优先"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:212
+#: src/features/settings/components/chat/event-trigger-fields.tsx:219
 msgid "New Gmail mail"
 msgstr ""
 
@@ -23969,7 +23977,7 @@ msgstr "没有其他用户可以访问此对话。"
 msgid "No answer came for the change to {changeName}. Check the agent before changing it again."
 msgstr "未收到对 {changeName} 更改的回复。请先检查智能体，再进行更改。"
 
-#: src/features/chat/host/host-clone.tsx:85
+#: src/features/chat/host/host-clone.tsx:89
 msgid "No answer came for the clone. Check the folder on your computer before trying again."
 msgstr "没有收到克隆的回应。请先检查你电脑上的文件夹，再重试。"
 
@@ -25402,7 +25410,7 @@ msgstr "仅当你刚刚通过运行 `neore login --device` 发起了此操作，
 msgid "Only continue if you started this just now by running `neore-host pair` on a machine you own, and the code above matches the one it shows. The machine tells you where it actually stored the secret when it is done."
 msgstr "仅当你刚刚在自己拥有的设备上运行 `neore-host pair` 发起了此操作，且上方验证码与该设备显示的一致时，才可继续。完成后，设备会告诉你密钥实际存储的位置。"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:393
+#: src/features/settings/components/chat/event-trigger-fields.tsx:409
 msgid "Only from: and subject:, joined with OR and parentheses; as in Gmail, an OR binds tighter than the space around it, and the terms are saved with every group in parentheses. The first check only records what is in your inbox now; mail from the last two days is looked at. A search that matches more than 200 messages in that time, or has more than {EVENT_MAX_MAIL_THREAD_READS} threads of over five messages to read, stops the trigger: narrow it with a sender or a subject."
 msgstr ""
 
@@ -25418,7 +25426,7 @@ msgstr "仅在一次运行中"
 msgid "Only listed tools"
 msgstr "仅列出的工具"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:385
+#: src/features/settings/components/chat/event-trigger-fields.tsx:401
 msgid "Only mail matching (optional)"
 msgstr ""
 
@@ -25532,7 +25540,7 @@ msgstr ""
 msgid "Only use providers that guarantee zero data retention — your prompts are never stored."
 msgstr "仅使用保证零数据保留的提供商——你的提示词绝不会被存储。"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:324
+#: src/features/settings/components/chat/event-trigger-fields.tsx:334
 msgid "Only when it contains (optional)"
 msgstr "仅当包含时（可选）"
 
@@ -26641,7 +26649,7 @@ msgid "Page added. It is being fetched and indexed."
 msgstr "已添加网页，正在获取并建立索引。"
 
 #: src/features/chat/browser-live-view/browser-live-view.tsx:1118
-#: src/features/settings/components/chat/event-trigger-fields.tsx:300
+#: src/features/settings/components/chat/event-trigger-fields.tsx:310
 #: src/features/settings/components/chat/precheck-fields.tsx:133
 msgid "Page address"
 msgstr "页面地址"
@@ -26677,7 +26685,7 @@ msgid "Page Up"
 msgstr "Page Up"
 
 #. placeholder {0}: source.url
-#: src/features/settings/components/chat/event-trigger-fields.tsx:204
+#: src/features/settings/components/chat/event-trigger-fields.tsx:211
 msgid "Page: {0}"
 msgstr "页面：{0}"
 
@@ -27270,7 +27278,7 @@ msgstr "选择一个起点，或直接开始聊天。"
 msgid "Pick a thread"
 msgstr "选择一个对话"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:255
+#: src/features/settings/components/chat/event-trigger-fields.tsx:265
 msgid "Pick an account"
 msgstr ""
 
@@ -30137,7 +30145,7 @@ msgstr "过去 53 周每天的回复与支出"
 msgid "Replies can search and more, charged to your account. Tools set to \"Ask\" are skipped — nobody can approve them in a messenger."
 msgstr "回复可以搜索等，费用计入你的账户。设为“询问”的工具会被跳过——在消息应用中无人可以批准它们。"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:208
+#: src/features/settings/components/chat/event-trigger-fields.tsx:215
 msgid "Replies in a thread"
 msgstr "对话中的回复"
 
@@ -30199,7 +30207,7 @@ msgstr "仓库"
 msgid "Repository"
 msgstr "代码仓库"
 
-#: src/features/chat/host/host-clone.tsx:143
+#: src/features/chat/host/host-clone.tsx:147
 msgid "Repository address"
 msgstr "代码仓库地址"
 
@@ -30590,7 +30598,7 @@ msgstr "重试"
 #: src/features/settings/components/chat/bot-skills-dialog.tsx:309
 #: src/features/settings/components/chat/bot-tool-selection.tsx:499
 #: src/features/settings/components/chat/deliver-to-select.tsx:65
-#: src/features/settings/components/chat/event-trigger-fields.tsx:379
+#: src/features/settings/components/chat/event-trigger-fields.tsx:395
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx:485
 #: src/features/tasks/components/task-detail-dialog.tsx:108
 #: src/features/tasks/components/task-suggestions.tsx:194
@@ -31118,7 +31126,7 @@ msgstr "按计划 {0}{1} 运行，使用 {2}。"
 msgid "Runs on your computer"
 msgstr "在你的电脑上运行"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:347
+#: src/features/settings/components/chat/event-trigger-fields.tsx:357
 msgid "Runs once, then switches itself off. For a repeating time, use a schedule."
 msgstr "运行一次后自动关闭。如需重复的时间，请使用计划任务。"
 
@@ -32184,7 +32192,7 @@ msgstr "选择你的消息"
 msgid "Selected {requestNoun}"
 msgstr "已选{requestNoun}"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:252
+#: src/features/settings/components/chat/event-trigger-fields.tsx:262
 msgid "Selected account"
 msgstr ""
 
@@ -36080,7 +36088,7 @@ msgstr "该访客链接已失效。"
 msgid "That is not a repository address."
 msgstr "这不是仓库地址。"
 
-#: src/features/chat/host/host-clone.tsx:53
+#: src/features/chat/host/host-clone.tsx:57
 msgid "That is not a supported repository address."
 msgstr "这不是受支持的代码仓库地址。"
 
@@ -36457,16 +36465,16 @@ msgstr "对话将不再置顶。你可以在列表中重新置顶。"
 msgid "The chat's state could not be read, so queued messages wait."
 msgstr "无法读取聊天状态，因此排队的消息等待中。"
 
-#: src/features/chat/host/host-clone.tsx:76
+#: src/features/chat/host/host-clone.tsx:80
 msgid "The clone could not be started."
 msgstr "无法开始克隆。"
 
 #. placeholder {0}: state.reason
-#: src/features/chat/host/host-clone.tsx:72
+#: src/features/chat/host/host-clone.tsx:76
 msgid "The clone did not finish: {0}"
 msgstr "克隆未完成：{0}"
 
-#: src/features/chat/host/host-clone.tsx:72
+#: src/features/chat/host/host-clone.tsx:76
 msgid "The clone did not finish."
 msgstr "克隆未完成。"
 
@@ -36503,7 +36511,7 @@ msgstr "粘贴准备好之前输入框已被锁定，因此未插入。"
 msgid "The computer's answer could not be read. Try again, or update the desktop app on {name}."
 msgstr "无法读取这台电脑的回复。请重试，或更新 {name} 上的桌面应用。"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:294
+#: src/features/settings/components/chat/event-trigger-fields.tsx:304
 msgid "The condition is checked without asking a model; the agent runs only when it comes true. You can keep {MAX_ACTIVE_EVENT_WATCHERS} event triggers and routines that check first switched on at a time."
 msgstr ""
 
@@ -37548,7 +37556,7 @@ msgstr "此聊天过长，无法压缩。"
 msgid "This chat was not found."
 msgstr "未找到此聊天。"
 
-#: src/features/chat/host/host-clone.tsx:58
+#: src/features/chat/host/host-clone.tsx:62
 msgid "This chat's computer cannot clone repositories."
 msgstr "此聊天所用的电脑无法克隆代码仓库。"
 
@@ -38253,7 +38261,7 @@ msgid "thread"
 msgstr "对话"
 
 #: src/features/chat/sidebar/thread-sidebar.tsx:349
-#: src/features/settings/components/chat/event-trigger-fields.tsx:353
+#: src/features/settings/components/chat/event-trigger-fields.tsx:363
 #: src/features/settings/components/chat/precheck-fields.tsx:163
 #: src/features/settings/components/chat/trigger-settings.tsx:1072
 msgid "Thread"
@@ -40142,7 +40150,7 @@ msgstr "使用 AI 优化你的提示词以获得更好的结果。你也可以�
 msgid "Use all enabled MCP servers"
 msgstr "使用所有已启用的 MCP 服务器"
 
-#: src/features/chat/host/host-clone.tsx:161
+#: src/features/chat/host/host-clone.tsx:165
 msgid "Use an https address on {hosts}, like https://github.com/owner/name."
 msgstr "请使用 {hosts} 上的 https 地址，例如 https://github.com/owner/name。"
 
@@ -41135,7 +41143,7 @@ msgctxt "width abbreviation"
 msgid "W"
 msgstr "宽"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:413
+#: src/features/settings/components/chat/event-trigger-fields.tsx:430
 msgid "Wait after it fires (minutes)"
 msgstr "触发后的等待时间（分钟）"
 
@@ -41251,7 +41259,7 @@ msgstr "监视"
 msgid "Watch live"
 msgstr "观看实时画面"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:313
+#: src/features/settings/components/chat/event-trigger-fields.tsx:323
 msgid "Watch only this part (optional)"
 msgstr "仅监视此部分（可选）"
 
@@ -41567,7 +41575,7 @@ msgstr "要在蒙版区域生成的内容..."
 msgid "What to send, and how to tell a good answer from a bad one."
 msgstr "要发送什么，以及如何区分好答案和坏答案。"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:271
+#: src/features/settings/components/chat/event-trigger-fields.tsx:281
 msgid "What to watch"
 msgstr "监视内容"
 
@@ -41620,7 +41628,7 @@ msgstr "WhatsApp 电话号码 ID"
 msgid "WhatsApp Verify Token"
 msgstr "WhatsApp 验证令牌"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:339
+#: src/features/settings/components/chat/event-trigger-fields.tsx:349
 msgid "When"
 msgstr "何时"
 
@@ -41810,7 +41818,7 @@ msgstr "拥有管理员权限"
 msgid "With email/password"
 msgstr "使用邮箱/密码"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:332
+#: src/features/settings/components/chat/event-trigger-fields.tsx:342
 msgid "With this, it fires when the text starts to contain the phrase, not on every change."
 msgstr "启用后，它会在文本开始包含该短语时触发，而不是每次更改都触发。"
 
@@ -41825,6 +41833,11 @@ msgstr "Wix 开发者文档、Velo 代码辅助和网站管理"
 #: src/features/settings/lib/settings-keywords.ts:106
 msgid "work"
 msgstr "工作"
+
+#. placeholder {0}: state.directory
+#: src/features/chat/host/host-clone.tsx:187
+msgid "Work in the {0} folder I just cloned."
+msgstr "请在我刚克隆的 {0} 文件夹中工作。"
 
 #: src/features/settings/components/chat/mcp/popular-servers.ts:131
 msgid "Work management and team collaboration"
@@ -42499,11 +42512,11 @@ msgstr "你的评论是针对此变更的较早版本撰写的。它们会发布
 msgid "your computer"
 msgstr "你的电脑"
 
-#: src/features/chat/host/host-clone.tsx:138
+#: src/features/chat/host/host-clone.tsx:142
 msgid "Your computer clones it as a new folder inside {folderLabel}, where the agent can work. A private repository needs git on that computer to be signed in already."
 msgstr "你的电脑会将其克隆为 {folderLabel} 内的新文件夹，智能体可在其中工作。私有代码仓库要求该电脑上的 git 已登录。"
 
-#: src/features/chat/host/host-clone.tsx:51
+#: src/features/chat/host/host-clone.tsx:55
 msgid "Your computer is already cloning a repository. One clone at a time: try again when it is done."
 msgstr "你的电脑正在克隆一个代码仓库。一次只能克隆一个：完成后请重试。"
 
@@ -42519,7 +42532,7 @@ msgstr "你的电脑已离线。请在其上打开 Neore 后重试。"
 msgid "Your computers could not be loaded."
 msgstr "无法加载你的电脑。"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:377
+#: src/features/settings/components/chat/event-trigger-fields.tsx:393
 msgid "Your connected accounts could not be loaded."
 msgstr ""
 
