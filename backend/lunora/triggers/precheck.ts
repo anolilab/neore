@@ -664,7 +664,7 @@ export const readabilityState = (
 ): { crossed: boolean; entries: PrecheckUnreadable[]; seen: PrecheckSeen[]; since?: number } | undefined => {
     const byKey = new Map((current.entries ?? []).map((entry) => [entry.key, entry]));
     const seen = new Map((current.seen ?? []).map((entry) => [entry.key, entry]));
-    const fresh = (key: string): boolean => args.keys.includes(key) && args.at > (seen.get(key)?.at ?? Number.NEGATIVE_INFINITY);
+    const fresh = (key: string): boolean => args.keys.includes(key) && args.at > (seen.get(key)?.at ?? -Infinity);
     let changed = false;
     let crossed = false;
     let since: number | undefined;
