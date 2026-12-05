@@ -13,6 +13,7 @@
         "#lunora/*": "./lunora/*"
     },
     "exports": {
+        "./acp/clone-repo": "./lunora/acp/lib/clone-repo.ts",
         "./agent": "./lunora/agent/client/index.ts",
         "./agent/agent-switch-logic": "./lunora/agent/agent-switch-logic.ts",
         "./agent/agent-switch-shape": "./lunora/agent/agent-switch-shape.ts",

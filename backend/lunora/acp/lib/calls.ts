@@ -8,6 +8,7 @@
  *   reason, so no client keeps a "Sending" turn that nothing will carry out. A turn the host already acknowledged is
  *   its own to end, and is left alone.
  * - `acp_start` refused or never answered: the session never opened, so it ends.
+ * - `acp_clone` needs nothing here: it touches no session or turn, and its own row (status and signed refusal) is what `getHostClone` reads.
  * - `acp_set_config` ended either way: the session row records how the agent answered (`optionResult`), which the
  *   options row beside the composer shows. A change that was not carried out leaves the options as they were.
  *
@@ -42,7 +43,7 @@ const inputOf = (call: Call): Record<string, unknown> => {
     }
 };
 
-const REFUSAL_PREFIX = /^(The device refused the request|refused): ?/u;
+export const REFUSAL_PREFIX = /^(The device refused the request|refused): ?/u;
 
 /** The words a thread shows for a command that was not carried out. */
 const reasonOf = (end: AcpCallEnd): string => {

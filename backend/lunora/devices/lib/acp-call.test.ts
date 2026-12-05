@@ -14,7 +14,7 @@ vi.stubEnv("ENCRYPTION_KEY", btoa(String.fromCodePoint(...keyBytes)));
 const { default: schema } = await import("../../schema");
 const { encryptKey } = await import("../../lib/encryption");
 const { createAcpCall, createAcpCancelCall } = await import("./acp-call");
-const { ACP_CLAIM_WINDOW_MS, MAX_OPEN_ACP_CALLS_PER_DEVICE, MAX_OPEN_ACP_SET_CONFIGS_PER_DEVICE } = await import("./constants");
+const { ACP_CLAIM_WINDOW_MS, MAX_OPEN_ACP_CALLS_PER_DEVICE, MAX_OPEN_ACP_CLONES_PER_DEVICE, MAX_OPEN_ACP_SET_CONFIGS_PER_DEVICE } = await import("./constants");
 
 const OWNER = "owner";
 const NOW = 1_000_000_000;
@@ -107,6 +107,84 @@ describe("createAcpCall for an option change", () => {
         }
 
         expect(await change()).toEqual({ error: "busy" });
+    });
+});
+
+describe("createAcpCall for a clone", () => {
+    const seen = async () => await harness.run(async (ctx: any) => await ctx.db.patch("devices", deviceId, { lastSeenAt: NOW }));
+    const clone = async () =>
+        await harness.run(
+            async (ctx: any) =>
+                await createAcpCall(
+                    ctx,
+                    {
+                        deviceId: deviceId as never,
+                        input: { folderId: "f1", repo: "https://github.com/anolilab/neore.git" },
+                        kind: "acp_clone",
+                        threadId: threadId as never,
+                        userId: OWNER,
+                    },
+                    NOW,
+                ),
+        );
+    const send = async () =>
+        await harness.run(
+            async (ctx: any) =>
+                await createAcpCall(
+                    ctx,
+                    {
+                        deviceId: deviceId as never,
+                        input: { sessionId: "s", text: "hi", turnId: "t" },
+                        kind: "acp_send",
+                        threadId: threadId as never,
+                        userId: OWNER,
+                    },
+                    NOW,
+                ),
+        );
+
+    it("is not refused while the send budget is spent: a clone has a budget of its own", async () => {
+        await seen();
+
+        for (let index = 0; index < MAX_OPEN_ACP_CALLS_PER_DEVICE; index += 1) {
+            await insertCall({ toolName: "acp_send" });
+        }
+
+        expect(await clone()).toHaveProperty("callId");
+    });
+
+    it("does not hold back a send while a clone is open", async () => {
+        await seen();
+
+        for (let index = 0; index < MAX_OPEN_ACP_CLONES_PER_DEVICE; index += 1) {
+            await insertCall({ status: "claimed", toolName: "acp_clone" });
+        }
+
+        expect(await send()).toHaveProperty("callId");
+    });
+
+    it("stops counting past its claim window for a send, and keeps counting for a clone", async () => {
+        await seen();
+
+        for (let index = 0; index < MAX_OPEN_ACP_CALLS_PER_DEVICE; index += 1) {
+            await insertCall({ claimedAt: NOW - 90_000, createdAt: NOW - ACP_CLAIM_WINDOW_MS - 1, toolName: "acp_send" });
+        }
+
+        expect(await send()).toHaveProperty("callId");
+
+        await insertCall({ claimedAt: NOW - 90_000, createdAt: NOW - ACP_CLAIM_WINDOW_MS - 1, toolName: "acp_clone" });
+
+        expect(await clone()).toEqual({ error: "busy" });
+    });
+
+    it("is refused as busy once its own budget is spent, however old the claimed clone", async () => {
+        await seen();
+
+        for (let index = 0; index < MAX_OPEN_ACP_CLONES_PER_DEVICE; index += 1) {
+            await insertCall({ claimedAt: NOW - 1000, createdAt: NOW - ACP_CLAIM_WINDOW_MS - 1, status: "claimed", toolName: "acp_clone" });
+        }
+
+        expect(await clone()).toEqual({ error: "busy" });
     });
 });
 
