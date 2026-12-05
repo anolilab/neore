@@ -844,6 +844,7 @@ export const updateTrigger = authMutation
                 : undefined;
         // So do the counts of unreadable thread sources, and the reason they stood for: an edit that drops the source, or the check, ends it.
         const editedUnreadable = nextKeys === undefined ? trigger.precheckUnreadable : prunedUnreadable(trigger.precheckUnreadable, nextKeys);
+        const editedSeen = nextKeys === undefined ? trigger.precheckSeen : prunedUnreadable(trigger.precheckSeen, nextKeys);
         const standingAfter =
             args.precheck === null ? undefined : standingPrecheckReason({ precheck: precheck ?? trigger.precheck, precheckUnreadable: editedUnreadable });
         const reasonGone = trigger.lastError === UNREADABLE_THREAD_REASON && standingAfter === undefined && args.precheck !== undefined;
@@ -868,10 +869,10 @@ export const updateTrigger = authMutation
             ...(args.filters !== undefined && { filters }),
             // `null` removes the option and the cursors with it; a new set of sources keeps the cursors of the ones that stay (keyed by source).
             ...(args.precheck !== undefined && precheckColumns(precheck)),
-            ...(args.precheck === null && { precheckUnreadable: undefined }),
+            ...(args.precheck === null && { precheckSeen: undefined, precheckUnreadable: undefined }),
             // Clearing the check keeps the revision and moves it: a re-add then starts past every claim taken before the clear.
             ...(args.precheck === null && trigger.precheck !== undefined && { precheckState: invalidatedState(trigger.precheckState, []) }),
-            ...(args.precheck !== undefined && args.precheck !== null && { precheckUnreadable: editedUnreadable }),
+            ...(args.precheck !== undefined && args.precheck !== null && { precheckSeen: editedSeen, precheckUnreadable: editedUnreadable }),
             ...(editedState && { precheckState: editedState }),
             // The reason a thread source was unreadable goes when the source does (or the check does); a different error is never touched.
             ...(reasonGone && { lastError: undefined }),

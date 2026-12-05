@@ -32,7 +32,7 @@ import {
     sourceKey,
     UNREADABLE_NOTE,
 } from "./precheck";
-import type { PrecheckConfig, PrecheckCursor, PrecheckSource, PrecheckState, PrecheckUnreadable } from "./validators";
+import type { PrecheckConfig, PrecheckCursor, PrecheckSeen, PrecheckSource, PrecheckState, PrecheckUnreadable } from "./validators";
 
 const URL_A = "https://example.com/invoices";
 const LAYOUT_OR_TIMESTAMPS = /layout|timestamp/iu;
@@ -62,7 +62,7 @@ interface Harness {
     claimed: { expectedRev: number | undefined; startedAt: number }[];
     judged: string[];
     ports: PrecheckPorts;
-    reports: { readable: string[]; unreadable: string[] }[];
+    reports: { at: number; readable: string[]; unreadable: string[] }[];
     settledSkips: { advance: PrecheckCursor[]; judged: { key: string; signature: string }[]; startedAt: number }[];
     systems: string[];
 }
@@ -876,7 +876,7 @@ describe("a thread source that cannot be read", () => {
         const run = harness({ threadFails: "fixable" });
         const decision = await precheckRun(run.ports, routine({ sources: [THREAD] }, [known]), "Triage replies", NOW);
 
-        expect(run.reports).toEqual([{ readable: [], unreadable: [threadKey] }]);
+        expect(run.reports).toEqual([{ at: NOW, readable: [], unreadable: [threadKey] }]);
         expect(decision.run).toBe(true);
         expect(decision.run && decision.input).toContain(UNREADABLE_NOTE);
     });
@@ -907,16 +907,16 @@ describe("a thread source that cannot be read", () => {
         expect(run.reports).toEqual([]);
     });
 
-    it("is reported as readable once it reads again, but only when there was a count to clear", async () => {
+    it("is reported as readable on every look that reads it, with a count or without, so a late failure of an older slot cannot make one", async () => {
         const counted = harness({ replies: { baseline: { order: 4, stepOrder: 0 } } });
 
         await precheckRun(counted.ports, routine({ sources: [THREAD] }, [known], undefined, [{ key: threadKey, since: 5, slots: 2 }]), "Triage replies", NOW);
-        expect(counted.reports).toEqual([{ readable: [threadKey], unreadable: [] }]);
+        expect(counted.reports).toEqual([{ at: NOW, readable: [threadKey], unreadable: [] }]);
 
         const clean = harness({ replies: { baseline: { order: 4, stepOrder: 0 } } });
 
         await precheckRun(clean.ports, routine({ sources: [THREAD] }, [known]), "Triage replies", NOW);
-        expect(clean.reports).toEqual([]);
+        expect(clean.reports).toEqual([{ at: NOW, readable: [threadKey], unreadable: [] }]);
     });
 
     it("still reports, and still does not run twice over a failed report", async () => {
@@ -938,33 +938,64 @@ describe("a thread source that cannot be read", () => {
 describe("the count of unreadable slots", () => {
     const threadKey = sourceKey(THREAD);
     const key = "thread:t1";
+    const look = (current: { entries?: PrecheckUnreadable[]; seen?: PrecheckSeen[] }, at: number, unreadable: string[], readable: string[] = []) =>
+        readabilityState(current, { at, keys: [key], readable, unreadable });
 
     it("counts up to the limit, and crosses it once", () => {
-        let entries: PrecheckUnreadable[] | undefined;
+        let current: { entries?: PrecheckUnreadable[]; seen?: PrecheckSeen[] } = {};
         const crossings: boolean[] = [];
 
         for (let slot = 1; slot <= PRECHECK_UNREADABLE_SLOTS + 2; slot += 1) {
-            const next = readabilityState(entries, { keys: [key], now: slot * 10, readable: [], unreadable: [key] });
+            const next = look(current, slot * 10, [key]);
 
-            entries = next?.entries ?? entries;
+            current = next ? { entries: next.entries, seen: next.seen } : current;
             crossings.push(next?.crossed ?? false);
         }
 
         expect(crossings).toEqual([false, false, true, false, false]);
         // It began at the first slot, and stops at the limit.
-        expect(entries).toEqual([{ key, since: 10, slots: PRECHECK_UNREADABLE_SLOTS }]);
+        expect(current.entries).toEqual([{ key, since: 10, slots: PRECHECK_UNREADABLE_SLOTS }]);
+        expect(current.seen).toEqual([{ at: 50, key }]);
     });
 
-    it("is cleared by a readable look, and a changed answer is returned only when something changed", () => {
-        const counted: PrecheckUnreadable[] = [{ key, since: 5, slots: 2 }];
+    it("is cleared by a readable look, which is remembered even when there was nothing to clear", () => {
+        const counted = { entries: [{ key, since: 5, slots: 2 }], seen: [{ at: 40, key }] };
 
-        expect(readabilityState(counted, { keys: [key], now: 60, readable: [key], unreadable: [] })?.entries).toEqual([]);
-        expect(readabilityState([], { keys: [key], now: 60, readable: [key], unreadable: [] })).toBeUndefined();
-        expect(readabilityState(undefined, { keys: [key], now: 60, readable: [key], unreadable: [] })).toBeUndefined();
+        expect(look(counted, 60, [], [key])?.entries).toEqual([]);
+        expect(look({}, 60, [], [key])).toMatchObject({ entries: [], seen: [{ at: 60, key }] });
+    });
+
+    it("ignores a report older than the latest look at that source: an older failure cannot recreate a streak after a newer success", () => {
+        const afterSuccess = { entries: [], seen: [{ at: 100, key }] };
+
+        expect(look(afterSuccess, 50, [key])).toBeUndefined();
+        // Nor can a report of the same slot counted twice.
+        expect(look(afterSuccess, 100, [key])).toBeUndefined();
+    });
+
+    it("ignores an older success: it cannot erase a newer failure", () => {
+        const afterFailures = { entries: [{ key, since: 10, slots: 2 }], seen: [{ at: 100, key }] };
+
+        expect(look(afterFailures, 50, [], [key])).toBeUndefined();
+        // In order, the same success does clear it.
+        expect(look(afterFailures, 150, [], [key])?.entries).toEqual([]);
+    });
+
+    it("keeps each source's own latest look", () => {
+        const next = readabilityState(
+            { seen: [{ at: 100, key: "thread:a" }] },
+            { at: 50, keys: ["thread:a", "thread:b"], readable: [], unreadable: ["thread:a", "thread:b"] },
+        );
+
+        expect(next?.entries).toEqual([{ key: "thread:b", since: 50, slots: 1 }]);
+        expect(next?.seen).toEqual([
+            { at: 100, key: "thread:a" },
+            { at: 50, key: "thread:b" },
+        ]);
     });
 
     it("leaves out a key that is not one of the routine's thread sources", () => {
-        expect(readabilityState([], { keys: [key], now: 60, readable: [], unreadable: ["thread:other", "page:https://example.com#"] })).toBeUndefined();
+        expect(look({}, 60, ["thread:other", "page:https://example.com#"])).toBeUndefined();
     });
 
     it("keeps only the counts of the sources a routine still has", () => {
@@ -1059,9 +1090,9 @@ describe("a skip on a page verdict", () => {
             }
         }
 
-        // The reply sits 140 rows past the cursor: three skipped slots move it there, and the fourth reports it.
-        expect(seen).toBeGreaterThan(0);
-        expect(seen).toBeLessThanOrEqual(4);
+        // The reply sits 140 rows past the cursor, and a scan reads 60 rows: the first two slots move it to row 70 and then row 130, and the
+        // third (slot 2, counting from 0) reads past it and reports the reply.
+        expect(seen).toBe(2);
     });
 
     it("is not a delivered change: the page keeps its old hash and gains only the verdict", () => {

@@ -2008,9 +2008,14 @@ describe("a routine that checks first", () => {
             };
         };
         /** One scheduled slot: look at the sources and, when the routine runs, let go of what it holds without committing. */
+        // Each slot is observed one slot later than the one before: the report of a slot carries when it looked.
+        let clock = 0;
         const slot = async (triggerId: string) => {
             const row = await readTrigger(triggerId);
-            const decision = await precheckRun(portsFor(triggerId), row, "Triage replies", NOW);
+
+            clock += 60_000;
+
+            const decision = await precheckRun(portsFor(triggerId), row, "Triage replies", NOW + clock);
 
             if (decision.run && decision.claim) {
                 await run(settlePrecheck, { expectedRev: decision.claim.rev, keys: decision.claim.keys, startedAt: decision.claim.startedAt, triggerId });
@@ -2129,6 +2134,40 @@ describe("a routine that checks first", () => {
 
             expect(text).not.toContain("Layoff plans");
             expect(text).not.toContain(threadId);
+        });
+
+        it("ignores a failure reported after a newer success: an older slot cannot recreate a streak, or send a false notice", async () => {
+            const threadId = await insertThread();
+            const triggerId = await watching(threadId);
+            const key = `thread:${threadId}`;
+
+            // The newer slot read the thread; the older one, which overlapped it, reports its failures afterwards, three of them.
+            await run(recordPrecheckReadability, { at: NOW + 200, readable: [key], triggerId, unreadable: [] });
+
+            for (const at of [NOW + 100, NOW + 110, NOW + 120]) {
+                await run(recordPrecheckReadability, { at, readable: [], triggerId, unreadable: [key] });
+            }
+
+            expect(await counterOf(triggerId)).toBeUndefined();
+            expect(await notices()).toHaveLength(0);
+        });
+
+        it("ignores a success reported after a newer failure: an older slot cannot erase it", async () => {
+            const threadId = await insertThread();
+            const triggerId = await watching(threadId);
+            const key = `thread:${threadId}`;
+
+            await run(recordPrecheckReadability, { at: NOW + 100, readable: [], triggerId, unreadable: [key] });
+            await run(recordPrecheckReadability, { at: NOW + 200, readable: [], triggerId, unreadable: [key] });
+            // An older slot read it, and says so late.
+            await run(recordPrecheckReadability, { at: NOW + 150, readable: [key], triggerId, unreadable: [] });
+
+            expect(await counterOf(triggerId)).toBe(2);
+
+            // In order, the third failure is still the one that tells the owner.
+            await run(recordPrecheckReadability, { at: NOW + 300, readable: [], triggerId, unreadable: [key] });
+
+            expect(await notices()).toHaveLength(1);
         });
 
         it("starts over after a readable look, and tells the owner again about a second episode", async () => {
@@ -2296,7 +2335,7 @@ describe("a routine that checks first", () => {
             const triggerId = await watching(threadId);
 
             await harness.run(async (ctx: any) => await ctx.db.delete("threads", threadId));
-            await run(recordPrecheckReadability, { readable: [], triggerId, unreadable: [`thread:${threadId}`] });
+            await run(recordPrecheckReadability, { at: NOW, readable: [], triggerId, unreadable: [`thread:${threadId}`] });
 
             const row = await readTrigger(triggerId);
 
@@ -2310,14 +2349,14 @@ describe("a routine that checks first", () => {
             const threadId = await insertThread();
             const triggerId = await watching(threadId);
 
-            await run(recordPrecheckReadability, { readable: [], triggerId, unreadable: ["thread:not-a-source", sourceKey(PAGE)] });
+            await run(recordPrecheckReadability, { at: NOW, readable: [], triggerId, unreadable: ["thread:not-a-source", sourceKey(PAGE)] });
 
             const untouched = await readTrigger(triggerId);
 
             expect(untouched.precheckUnreadable).toBeUndefined();
 
             await as().mutation(updateTrigger as never, { precheck: null, triggerId } as never);
-            await run(recordPrecheckReadability, { readable: [], triggerId, unreadable: [`thread:${threadId}`] });
+            await run(recordPrecheckReadability, { at: NOW, readable: [], triggerId, unreadable: [`thread:${threadId}`] });
 
             const removed = await readTrigger(triggerId);
 

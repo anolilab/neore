@@ -82,7 +82,7 @@ import {
     vTaskStatus,
     vVerdict,
 } from "./tasks/validators";
-import { vEventSource, vEventState, vPrecheck, vPrecheckState, vPrecheckUnreadable, vWebhookSignatureScheme } from "./triggers/validators";
+import { vEventSource, vEventState, vPrecheck, vPrecheckSeen, vPrecheckState, vPrecheckUnreadable, vWebhookSignatureScheme } from "./triggers/validators";
 
 /** Hoisted so `streamDeltasFields` is readable as a value, not just a type. */
 export const streamDeltasFields = {
@@ -4552,6 +4552,8 @@ export const schema = defineSchema({
         // Scheduled routines: look at these sources first and run the agent only when something changed (`triggers/precheck.ts`). Absent = off.
         precheck: v.optional(vPrecheck),
         // Where the check last looked, per source, and the run that holds the cursors. Never sent to a client.
+        // When each thread source of that check was last observed, so a report that arrives late is told from a current one (`triggers/precheck.ts`).
+        precheckSeen: v.optional(v.array(vPrecheckSeen)),
         precheckState: v.optional(vPrecheckState),
         // The thread sources of that check which could not be read, in a row (`triggers/precheck.ts`). Never sent to a client.
         precheckUnreadable: v.optional(v.array(vPrecheckUnreadable)),

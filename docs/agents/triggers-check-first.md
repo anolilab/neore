@@ -76,3 +76,7 @@ The reasoning behind the rules in `backend/lunora/triggers/AGENTS.md`. Code: `ba
   saving a check-first routine drops a flag the bot cannot use, so turning the computer on later gives the routine none. The form agrees.
 - The run export blanks prompts and payloads of a routine with a check-first thread source, as of a thread watcher (`collectTriggerRunsForExport`).
   A routine whose thread source was later removed keeps its old runs unblanked, as a watcher moved to another thread does: reported, not built for.
+- **Reports of readability are ordered by when the slot looked** (`at`; `triggers.precheckSeen` holds each thread source's latest look). Checks can overlap and
+  reach `recordPrecheckReadability` out of order: a report at or before the latest look is ignored (so a retry counts once), an older failure cannot
+  recreate a streak a newer success ended, and an older success cannot erase a newer failure. A readable look is reported on every slot, with a streak or
+  without, so a late failure has something to be older than. A column of its own, beside the counts: a field added inside their objects would be a changed shape.

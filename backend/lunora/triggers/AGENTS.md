@@ -53,7 +53,8 @@ Reasoning for every rule below: [docs/agents/triggers-check-first.md](../../../d
 - **Cap**: counts with event triggers against `MAX_ACTIVE_EVENT_WATCHERS` by the `checksFirst` marker and index; `precheckColumns` writes it with `precheck`.
 - **The save-time thread check only sees the grant** (a mutation cannot reach the sharer's shard): the scheduled scan is the authority, and
   `recordPrecheckReadability` is the backstop (3 unreadable slots in a row: `lastError` + ONE notice, count in `triggers.precheckUnreadable`; never
-  pauses). `updateTriggerStats` keeps that reason; only it is cleared by a readable look or an edit.
+  pauses). A report carries when its slot looked (`at`); one at or before the source's latest look (`triggers.precheckSeen`) is ignored, so checks
+  that overlap and report out of order cannot undo each other. `updateTriggerStats` keeps that reason; only it is cleared by a readable look or an edit.
 - A scheduled run's input is the template as it is now; a first look at a thread takes `settledBaseline`; a skip's `advance` rides with the verdict.
 - Page reading and source normalisation are the event sources' own (`readPage`, `normalizePageTarget`, `normalizeThreadId`). What was seen reaches the
   run only as `<event-data>`.

@@ -113,6 +113,18 @@ export const vPrecheckUnreadable = v.object({
 export type PrecheckUnreadable = Infer<typeof vPrecheckUnreadable>;
 
 /**
+ * When a thread source of a routine that checks first was last observed, by a slot that read it or failed in a way the owner can fix. A
+ * report older than this is ignored (`readabilityState`): checks can overlap and report out of order, and an older failure must not recreate a
+ * streak a newer success ended, nor an older success erase a newer failure. A column of its own, beside the counts, which hold only a streak.
+ */
+export const vPrecheckSeen = v.object({
+    at: v.number(),
+    key: v.string(),
+});
+
+export type PrecheckSeen = Infer<typeof vPrecheckSeen>;
+
+/**
  * What the checks left behind. `rev` counts committed cursors: a run that read the cursors at `rev` may take them only
  * while it is still `rev`. `inFlight` marks the run that holds the cursors until it settles, so an overlapping run cannot
  * deliver the same change twice; a run that died is replaced after `PRECHECK_IN_FLIGHT_HORIZON_MS`.
