@@ -33751,7 +33751,7 @@ msgstr "Début"
 
 #. placeholder {0}: offer.agentLabel
 #. placeholder {1}: offer.folderLabel
-#: src/features/chat/thread/composer-runs-on.tsx:276
+#: src/features/chat/thread/composer-runs-on.tsx:284
 #: src/features/devices/components/devices-settings.tsx:180
 msgid "Start {0} in {1}"
 msgstr "Démarrer {0} dans {1}"
@@ -33759,7 +33759,7 @@ msgstr "Démarrer {0} dans {1}"
 #. placeholder {0}: offer.agentLabel
 #. placeholder {1}: offer.folderLabel
 #. placeholder {2}: target.title
-#: src/features/chat/thread/composer-runs-on.tsx:277
+#: src/features/chat/thread/composer-runs-on.tsx:285
 msgid "Start {0} in {1} for {2}"
 msgstr "Démarrer {0} dans {1} pour {2}"
 
@@ -35814,8 +35814,8 @@ msgstr "L’agent a confirmé : {0} est maintenant {1}."
 msgid "The agent confirmed. Waiting for {0} to show {1}."
 msgstr "L’agent a confirmé. En attente que {0} affiche {1}."
 
-#: src/features/chat/thread/composer-runs-on.tsx:251
-#: src/features/chat/thread/composer-runs-on.tsx:269
+#: src/features/chat/thread/composer-runs-on.tsx:259
+#: src/features/chat/thread/composer-runs-on.tsx:277
 msgid "The agent could not be started on that computer."
 msgstr "L'agent n'a pas pu être démarré sur cet ordinateur."
 
@@ -37172,7 +37172,7 @@ msgstr "Cet ordinateur"
 msgid "This computer did not resume its own session, so the conversation was handed over"
 msgstr "Cet ordinateur n’a pas repris sa propre session, la conversation a donc été transmise"
 
-#: src/features/chat/thread/composer-runs-on.tsx:285
+#: src/features/chat/thread/composer-runs-on.tsx:293
 msgid "This computer is limited to projects that are not available to you."
 msgstr "Cet ordinateur est limité à des projets qui ne vous sont pas accessibles."
 
@@ -39311,7 +39311,7 @@ msgstr "Mettre à jour le serveur"
 msgid "Update the desktop app on {name} first."
 msgstr "Mettez d’abord à jour l’application de bureau sur {name}."
 
-#: src/features/chat/thread/composer-runs-on.tsx:291
+#: src/features/chat/thread/composer-runs-on.tsx:300
 msgid "Update the desktop app on this computer first."
 msgstr "Mettez d'abord à jour l'application de bureau sur cet ordinateur."
 
@@ -41661,6 +41661,7 @@ msgstr "Vous ne surveillez aucun dépôt."
 msgid "You are offline. Neore will reconnect when the network is back."
 msgstr "Vous êtes hors ligne. Neore se reconnectera dès que le réseau sera de retour."
 
+#: src/features/chat/thread/composer-runs-on.tsx:252
 #: src/features/projects/components/computer-rule-file-import.tsx:292
 msgid "You are offline. Reconnect and try again."
 msgstr "Vous êtes hors ligne. Reconnectez-vous et réessayez."

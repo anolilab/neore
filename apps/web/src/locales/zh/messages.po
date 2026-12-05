@@ -33751,7 +33751,7 @@ msgstr "开始"
 
 #. placeholder {0}: offer.agentLabel
 #. placeholder {1}: offer.folderLabel
-#: src/features/chat/thread/composer-runs-on.tsx:276
+#: src/features/chat/thread/composer-runs-on.tsx:284
 #: src/features/devices/components/devices-settings.tsx:180
 msgid "Start {0} in {1}"
 msgstr "在 {1} 中启动 {0}"
@@ -33759,7 +33759,7 @@ msgstr "在 {1} 中启动 {0}"
 #. placeholder {0}: offer.agentLabel
 #. placeholder {1}: offer.folderLabel
 #. placeholder {2}: target.title
-#: src/features/chat/thread/composer-runs-on.tsx:277
+#: src/features/chat/thread/composer-runs-on.tsx:285
 msgid "Start {0} in {1} for {2}"
 msgstr "为 {2} 在 {1} 中启动 {0}"
 
@@ -35814,8 +35814,8 @@ msgstr "智能体已确认：{0} 现为 {1}。"
 msgid "The agent confirmed. Waiting for {0} to show {1}."
 msgstr "智能体已确认。正在等待 {0} 显示 {1}。"
 
-#: src/features/chat/thread/composer-runs-on.tsx:251
-#: src/features/chat/thread/composer-runs-on.tsx:269
+#: src/features/chat/thread/composer-runs-on.tsx:259
+#: src/features/chat/thread/composer-runs-on.tsx:277
 msgid "The agent could not be started on that computer."
 msgstr "无法在那台电脑上启动代理。"
 
@@ -37172,7 +37172,7 @@ msgstr "此电脑"
 msgid "This computer did not resume its own session, so the conversation was handed over"
 msgstr "这台电脑未能恢复其自身会话，因此已移交对话"
 
-#: src/features/chat/thread/composer-runs-on.tsx:285
+#: src/features/chat/thread/composer-runs-on.tsx:293
 msgid "This computer is limited to projects that are not available to you."
 msgstr "这台电脑仅限你无法使用的项目。"
 
@@ -39311,7 +39311,7 @@ msgstr "更新服务器"
 msgid "Update the desktop app on {name} first."
 msgstr "请先更新 {name} 上的桌面应用。"
 
-#: src/features/chat/thread/composer-runs-on.tsx:291
+#: src/features/chat/thread/composer-runs-on.tsx:300
 msgid "Update the desktop app on this computer first."
 msgstr "请先更新这台电脑上的桌面应用。"
 
@@ -41661,6 +41661,7 @@ msgstr "你没有监视任何仓库。"
 msgid "You are offline. Neore will reconnect when the network is back."
 msgstr "你已离线。网络恢复后，Neore 将重新连接。"
 
+#: src/features/chat/thread/composer-runs-on.tsx:252
 #: src/features/projects/components/computer-rule-file-import.tsx:292
 msgid "You are offline. Reconnect and try again."
 msgstr "你已离线。请重新连接后重试。"

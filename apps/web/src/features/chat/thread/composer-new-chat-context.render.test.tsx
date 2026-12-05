@@ -45,6 +45,7 @@ const state = vi.hoisted(() => {
         navigate: vi.fn(),
         project: { _id: "p1", userId: "me" } as { _id: string; userId?: string } | null,
         repos: [] as object[],
+        online: true,
         queryKeys: [] as string[],
         /** The device-list reads that were started (an enabled query), by the last part of their key. */
         reads: new Set<string>(),
@@ -59,6 +60,7 @@ const state = vi.hoisted(() => {
 
 vi.mock("@tanstack/react-query", () => {
     return {
+        onlineManager: { isOnline: () => state.online },
         skipToken: Symbol("skipToken"),
         useMutation: () => {
             return { isPending: false, mutateAsync: state.start };
@@ -234,6 +236,7 @@ beforeEach(() => {
     }
 
     state.lastQuery = undefined;
+    state.online = true;
     state.queryKeys = [];
     state.reads = new Set();
     state.toastError.mockReset();
@@ -1163,5 +1166,21 @@ describe("new chat context row", () => {
         const reason = await screen.findByRole("menuitem", { name: "This computer is limited to projects that are not available to you." });
 
         expect(reason.getAttribute("aria-disabled")).toBe("true");
+    });
+
+    it("sends nothing, and says so, when a computer is picked while the client is offline", async () => {
+        render(<ComposerContext busy={false} textMode />);
+        await openMenu();
+
+        const item = await screen.findByRole("menuitem", { name: "Start Claude Code in neore" });
+
+        state.online = false;
+        fireEvent.click(item);
+        await flush();
+
+        // Not queued for a reconnect that could come after an account switch.
+        expect(state.start).not.toHaveBeenCalled();
+        expect(state.toastError).toHaveBeenCalledWith("You are offline. Reconnect and try again.");
+        expect(state.navigate).not.toHaveBeenCalled();
     });
 });

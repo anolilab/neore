@@ -33751,7 +33751,7 @@ msgstr "Starten"
 
 #. placeholder {0}: offer.agentLabel
 #. placeholder {1}: offer.folderLabel
-#: src/features/chat/thread/composer-runs-on.tsx:276
+#: src/features/chat/thread/composer-runs-on.tsx:284
 #: src/features/devices/components/devices-settings.tsx:180
 msgid "Start {0} in {1}"
 msgstr "{0} in {1} starten"
@@ -33759,7 +33759,7 @@ msgstr "{0} in {1} starten"
 #. placeholder {0}: offer.agentLabel
 #. placeholder {1}: offer.folderLabel
 #. placeholder {2}: target.title
-#: src/features/chat/thread/composer-runs-on.tsx:277
+#: src/features/chat/thread/composer-runs-on.tsx:285
 msgid "Start {0} in {1} for {2}"
 msgstr "{0} in {1} für {2} starten"
 
@@ -35814,8 +35814,8 @@ msgstr "Der Agent hat bestätigt: {0} ist jetzt {1}."
 msgid "The agent confirmed. Waiting for {0} to show {1}."
 msgstr "Der Agent hat bestätigt. Warte, bis {0} {1} anzeigt."
 
-#: src/features/chat/thread/composer-runs-on.tsx:251
-#: src/features/chat/thread/composer-runs-on.tsx:269
+#: src/features/chat/thread/composer-runs-on.tsx:259
+#: src/features/chat/thread/composer-runs-on.tsx:277
 msgid "The agent could not be started on that computer."
 msgstr "Der Agent konnte auf diesem Computer nicht gestartet werden."
 
@@ -37172,7 +37172,7 @@ msgstr "Dieser Computer"
 msgid "This computer did not resume its own session, so the conversation was handed over"
 msgstr "Dieser Computer hat seine eigene Sitzung nicht fortgesetzt, daher wurde die Unterhaltung übergeben"
 
-#: src/features/chat/thread/composer-runs-on.tsx:285
+#: src/features/chat/thread/composer-runs-on.tsx:293
 msgid "This computer is limited to projects that are not available to you."
 msgstr "Dieser Computer ist auf Projekte beschränkt, die dir nicht zur Verfügung stehen."
 
@@ -39311,7 +39311,7 @@ msgstr "Server aktualisieren"
 msgid "Update the desktop app on {name} first."
 msgstr "Aktualisiere zuerst die Desktop-App auf {name}."
 
-#: src/features/chat/thread/composer-runs-on.tsx:291
+#: src/features/chat/thread/composer-runs-on.tsx:300
 msgid "Update the desktop app on this computer first."
 msgstr "Aktualisiere zuerst die Desktop-App auf diesem Computer."
 
@@ -41661,6 +41661,7 @@ msgstr "Du beobachtest kein Repository."
 msgid "You are offline. Neore will reconnect when the network is back."
 msgstr "Du bist offline. Neore verbindet sich wieder, sobald das Netzwerk verfügbar ist."
 
+#: src/features/chat/thread/composer-runs-on.tsx:252
 #: src/features/projects/components/computer-rule-file-import.tsx:292
 msgid "You are offline. Reconnect and try again."
 msgstr "Du bist offline. Stelle die Verbindung wieder her und versuche es erneut."

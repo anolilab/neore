@@ -11,7 +11,7 @@ import {
     DropdownMenuLabel,
     DropdownMenuTrigger,
 } from "@neore/ui/components/dropdown-menu";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { onlineManager, useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { ChevronDownIcon, CloudIcon, MonitorIcon } from "lucide-react";
 import type { FC } from "react";
@@ -246,6 +246,14 @@ const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> 
                                             disabled={device.updateRequired === true || starting}
                                             key={`${offer.agentKey}:${offer.folderId}:${target.id ?? ""}`}
                                             onClick={() => {
+                                                // Online only: the client holds a mutation made offline and sends it on reconnect, possibly after the account
+                                                // switched, which would spend the new account's start slots. Nothing is queued.
+                                                if (!onlineManager.isOnline()) {
+                                                    toast.error(t`You are offline. Reconnect and try again.`);
+
+                                                    return;
+                                                }
+
                                                 // The menu's clock moves every few seconds: the heartbeat is checked again at the click.
                                                 if (!isDeviceOnline(device.lastSeenAt, Date.now())) {
                                                     toast.error(t`The agent could not be started on that computer.`);
