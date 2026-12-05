@@ -323,6 +323,13 @@ describe("a clone that runs longer than the claim lease", () => {
         await expect(clone(other.threadId as string)).resolves.toMatchObject({ reason: "busy", sent: false });
     });
 
+    it("does not take a late answer once its deadline has passed", async () => {
+        const { callId, device } = await claimed("window-1");
+
+        await run(async (ctx) => await ctx.db.patch("deviceCalls", callId, { deadline: Date.now() - 1 }));
+        await expect(complete(device, callId, "window-1")).resolves.toEqual({ accepted: false });
+    });
+
     it("ends at its deadline when nobody answers", async () => {
         const { callId } = await claimed("window-1");
 
@@ -367,6 +374,13 @@ describe("getHostClone", () => {
     it("shows the phrase for a clone the app restarted in, which says the folder may be there", async () => {
         await expect(failedWith("refused: the app restarted before the clone finished, so the folder may or may not be there")).resolves.toEqual({
             reason: "The app restarted before the clone finished, so the folder may or may not be there.",
+            state: "failed",
+        });
+    });
+
+    it("shows the phrase for a clone git was cut off in", async () => {
+        await expect(failedWith("git did not finish the clone in time")).resolves.toEqual({
+            reason: "Git did not finish the clone in time.",
             state: "failed",
         });
     });

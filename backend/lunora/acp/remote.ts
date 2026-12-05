@@ -1541,6 +1541,7 @@ export const setHostOption = authMutation
 const CLONE_REASONS: ReadonlySet<string> = new Set([
     "a clone names a repository by its https address",
     "a clone runs on this computer, not on a server",
+    "git did not finish the clone in time",
     "git is not installed on this computer",
     "not approved on this computer",
     "that host is not one a clone may name",

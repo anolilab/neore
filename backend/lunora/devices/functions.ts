@@ -620,7 +620,7 @@ export const completeDeviceCall = authMutation
 
         // A clone answers when git ends, long after the 30 s lease: the window that claimed it may still give its result while the call
         // waits in the queue, until another window claims it (which names a new `claimId`).
-        const lapsedClone = call?.toolName === "acp_clone" && call.status === "pending" && call.claimedAt !== undefined;
+        const lapsedClone = call?.toolName === "acp_clone" && call.status === "pending" && call.claimedAt !== undefined && ctx.now < call.deadline;
 
         if (!call || (call.status !== "claimed" && !lapsedClone) || (call.claimId !== undefined && args.claimId !== call.claimId)) {
             return { accepted: false };
