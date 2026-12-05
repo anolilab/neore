@@ -163,6 +163,20 @@ describe("createAcpCall for a clone", () => {
         expect(await send()).toHaveProperty("callId");
     });
 
+    it("stops counting past its claim window for a send, and keeps counting for a clone", async () => {
+        await seen();
+
+        for (let index = 0; index < MAX_OPEN_ACP_CALLS_PER_DEVICE; index += 1) {
+            await insertCall({ claimedAt: NOW - 90_000, createdAt: NOW - ACP_CLAIM_WINDOW_MS - 1, toolName: "acp_send" });
+        }
+
+        expect(await send()).toHaveProperty("callId");
+
+        await insertCall({ claimedAt: NOW - 90_000, createdAt: NOW - ACP_CLAIM_WINDOW_MS - 1, toolName: "acp_clone" });
+
+        expect(await clone()).toEqual({ error: "busy" });
+    });
+
     it("is refused as busy once its own budget is spent, however old the claimed clone", async () => {
         await seen();
 

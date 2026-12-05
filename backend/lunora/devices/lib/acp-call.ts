@@ -88,7 +88,8 @@ export const createAcpCall = async (
         return { error: "input_too_large" };
     }
 
-    // A pending call past its claim window can no longer be claimed (it expires on its own): it must not block a cancel.
+    // A pending call past its claim window can no longer be claimed (it expires on its own): it must not block a cancel. A clone whose lease
+    // lapsed is the exception: it is claimed again, and its first window may still answer, so it keeps the computer's one clone.
     // Stop, an option change and a clone have budgets of their own, so three answers waiting to be delivered cannot swallow any of them.
     const limit = openBudgetOf(kind);
     const budgetOf = (name: string): string => (["acp_cancel", "acp_clone", "acp_set_config"].includes(name) ? name : "other");
@@ -97,7 +98,7 @@ export const createAcpCall = async (
         deviceId,
         (call) =>
             isAcpTool(call.toolName) &&
-            !(call.status === "pending" && call.claimedAt === undefined && now - call.createdAt > ACP_CLAIM_WINDOW_MS) &&
+            !(call.status === "pending" && (call.toolName !== "acp_clone" || call.claimedAt === undefined) && now - call.createdAt > ACP_CLAIM_WINDOW_MS) &&
             budgetOf(call.toolName) === budgetOf(kind),
         limit,
     );

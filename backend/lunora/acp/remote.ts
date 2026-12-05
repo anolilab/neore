@@ -1576,7 +1576,7 @@ const cloneReasonOf = (call: Pick<Doc<"deviceCalls">, "error" | "status">): stri
 };
 
 /**
- * Asks the paired computer a thread's coding agent runs on to clone a public repository into a NEW folder inside the folder the
+ * Asks the paired computer a thread's coding agent runs on to clone an https repository into a NEW folder inside the folder the
  * person already shared with that agent: the share is the consent, and the computer asks nothing more. The owner's own host thread
  * only, with its newest session open on this computer (a server reached over SSH is refused). `repo` is judged here
  * (`parseCloneRepo`) so a bad address costs no call, and the computer judges it again; the call carries the session's folder id and

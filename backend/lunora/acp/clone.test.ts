@@ -204,7 +204,7 @@ describe("cloneRepository", () => {
     it("refuses an address over 300 bytes at the input", async () => {
         const { threadId } = await readySession();
 
-        await expect(clone(threadId, `https://github.com/a/${"b".repeat(300)}`)).rejects.toThrow();
+        await expect(clone(threadId, `https://github.com/a/${"b".repeat(300)}`)).rejects.toThrow("An address is at most 300 bytes");
         expect(await cloneCalls()).toHaveLength(0);
     });
 
