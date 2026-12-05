@@ -52,7 +52,7 @@ export const ROW_PAGE = 10;
  * live row with no thread, or a field with no row, and end a share that is only moving. The sweeps wait for the merge to finish. A
  * guest joins no organization and so holds no share; this keeps the sweeps from depending on that.
  */
-const mergeRunning = async (ctx: MutationCtx, userId: string): Promise<boolean> => {
+export const mergeRunning = async (ctx: MutationCtx, userId: string): Promise<boolean> => {
     const { page } = await ctx.db.accountMoves.findMany({ consistency: "primary", where: { userId } });
     const marked = page.some((row) => (row.kind === "merging" || row.kind === "importing") && row.createdAt > ctx.now - MERGE_MARKER_MAX_AGE_MS);
 

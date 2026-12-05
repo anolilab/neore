@@ -263,6 +263,7 @@ export const GLOBAL_USER_COLUMNS: Readonly<Record<string, ReadonlyArray<string>>
     // `mergeGrantRevisionsPage` (a unique key), `ownerId` by `reassignOwnedRevisionsPage`.
     threadAccessRevisions: [],
     threadInvites: ["ownerId", "invitedBy", "acceptedBy"],
+    threadShareCards: ["ownerId"],
     threadShares: ["ownerId"],
     // The organizations a guest's projects were filed under: the list follows the guest's ledger rows (which move with their shard).
     usageOrganizationContributors: ["userId"],

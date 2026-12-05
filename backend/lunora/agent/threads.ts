@@ -13,6 +13,7 @@ import { dropQueuedSteersForThread } from "../chat/lib/steer-cleanup";
 import { revokeGuestLinksForThread, withdrawGuestLinksForThread } from "../chat/lib/guest-link-store";
 import { followupDispatchInFlight } from "./followup-suggestions";
 import { revokeOrgShare } from "./org-share";
+import { endShareCard } from "./share-card";
 import { revokeThreadGrants } from "./sharing";
 import { deleteThreadSecrets } from "../chat/lib/secret-requests";
 import { deleteToolApprovalRunsForThread } from "../chat/lib/tool-approval-cleanup";
@@ -49,7 +50,15 @@ export const publicThread = (thread: Doc<"threads">): ThreadDoc => {
     // The palette-search vector ids are internal (`agent/thread-search.ts`): no client reads them.
     // The owed-merge flag and its saved scan place are the sweep's bookkeeping (`source-control/pr-state.ts`): no client reads them.
     // The suggestion dispatch's leases are server bookkeeping too (`agent/followup-suggestions.ts` reads them off the row itself).
-    const result = omit(thread, ["parentThreadIds", ...SEARCH_INTERNAL_FIELDS, "followupDispatch", "followupRevoke", "mergeOwed", "mergeOwedScan"]);
+    const result = omit(thread, [
+        "parentThreadIds",
+        ...SEARCH_INTERNAL_FIELDS,
+        "followupDispatch",
+        "followupRevoke",
+        "mergeOwed",
+        "mergeOwedScan",
+        "shareCard",
+    ]);
 
     // `vThreadDoc` types `projectId` as a plain string, and `Id<"projects">` is a
     // branded `string`, so the widening needs no cast — the branch stays only to
@@ -586,7 +595,7 @@ async function deletePageForThreadIdHandler(context: MutationContext, args: Dele
 
         // Nobody reads a chat being deleted for good: its organization share ends on the first page, not the last, so a long or failed
         // purge never leaves it shared. The final page ends it again (`revokeThreadGrants`), which is a no-op by then.
-        const spent = await revokeOrgShare(context, args.threadId);
+        const spent = (await revokeOrgShare(context, args.threadId)) + (await endShareCard(context, args.threadId));
 
         if (usage !== undefined) {
             usage.shareStatements = spent;

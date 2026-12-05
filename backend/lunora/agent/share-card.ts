@@ -1,0 +1,116 @@
+/**
+ * The share card of a chat: a `.global()` row (`threadShareCards`) that gives a list of shared chats a title and an activity time
+ * without a request to each owner's shard.
+ *
+ * THE CARD DECORATES, IT NEVER DECIDES. Who may see or open a chat is the grant (`threadAccess`) or the organization share row
+ * (`threadShares`); a card is joined to those by `threadId` for its title and time only, and a card with neither is inert. So every
+ * failure here ends in a missing or stale title, never in access.
+ *
+ * Lifecycle. The thread's `shareCard` is the gate: unset until a writer makes the card, then a number (0, or the due time of a
+ * pending activity sync). Everything below runs on the owner's shard and looks at that field alone, never at the `.global()` table,
+ * to decide whether a chat has a card.
+ *
+ * - Written (insert, or patch when one is there) by `createThreadInvite` and `setThreadOrgShare` ({@link ensureShareCard}).
+ * - Refreshed by the `threads` trigger (`share-card-triggers.ts`): a rename, a lock, a trash or a temporary flip at once, a reply
+ *   debounced. The job only PATCHES a card, so it never brings back one the sweep removed.
+ * - Deleted inline by {@link endShareCard} where every kind of sharing ends: the trash and the delete for good
+ *   (`sharing.ts#revokeThreadGrants`, the purge's first page, the account erase). No other path ends it: a lock, a refile or one
+ *   grant being revoked leaves the card, because another share may remain, and there is no counting of shares.
+ * - Swept (`share-card-jobs.ts`) once nothing references it: no live grant, no current organization share row, no pending invite.
+ *
+ * | thread.shareCard | card | grant / org row / pending invite | meaning                          | sweep (per shard)          |
+ * | ---------------- | ---- | -------------------------------- | -------------------------------- | -------------------------- |
+ * | set              | yes  | any                              | shared, or was                   | keeps while any is there   |
+ * | set              | yes  | none, card young                 | a share being written            | keeps                      |
+ * | set              | yes  | none, card old                   | orphan                           | deletes the card           |
+ * | set              | none | -                                | swept, or its insert failed      | nothing; a writer re-makes |
+ * | unset            | yes  | none, card old                   | its thread is gone, or ended     | deletes the card           |
+ * | unset            | none | -                                | never shared                     | -                          |
+ *
+ * A title is never copied for a chat that is locked, temporary or deleted; a card that holds one loses it when the chat becomes one.
+ */
+import type { Doc, Id } from "../_generated/dataModel";
+import type { MutationCtx } from "../_generated/server";
+import { patchRow } from "../lib/patch";
+import { systemDb } from "../lib/rls/scope";
+import { isThreadLocked } from "../lib/thread-lock";
+
+type Writer = Pick<MutationCtx, "db" | "now">;
+
+/** The thread fields a card is made from. */
+export type CardSource = Pick<Doc<"threads">, "_creationTime" | "deleted" | "deletingAt" | "isTemporary" | "lastReplyAt" | "lockedAt" | "title" | "updatedAt">;
+
+/** Whether the chat's title may be copied to a card: not locked, temporary or deleted (the review checklist's "locked threads" rule). */
+export const cardMayShowTitle = (thread: Pick<CardSource, "deleted" | "deletingAt" | "isTemporary" | "lockedAt">): boolean =>
+    !isThreadLocked(thread) && thread.isTemporary !== true && thread.deleted !== true && thread.deletingAt === undefined;
+
+/** What a card holds for `thread`, built field by field. `title` is `undefined` when it is not to be shown. */
+export const cardFields = (thread: CardSource, now: number): { lastActivityAt: number; title: string | undefined; updatedAt: number } => {
+    return {
+        lastActivityAt: thread.lastReplyAt ?? thread.updatedAt ?? thread._creationTime,
+        title: cardMayShowTitle(thread) ? thread.title : undefined,
+        updatedAt: now,
+    };
+};
+
+/** The card of a chat, on the primary, past row-level security (a decision read: the row is never handed to a caller). */
+export const findShareCard = async (ctx: Pick<MutationCtx, "db">, threadId: Id<"threads">) =>
+    await systemDb(ctx).threadShareCards.findFirst({ consistency: "primary", where: { threadId } });
+
+/**
+ * Makes sure the owner's chat has a card carrying its current title and activity, and sets the gate. Called by the two writers of a
+ * share, on the owner's shard. The card's owner is the thread's, never an argument. An insert when there is none, a patch when a
+ * swept-late or earlier card is still there, so a chat never holds two (`by_thread` is unique).
+ *
+ * `.global()` (D1) does not roll back with the shard: if the shard commit fails after this, the card stays and the sweep removes it.
+ */
+export const ensureShareCard = async (ctx: Writer, thread: Doc<"threads">): Promise<void> => {
+    if (thread.userId === undefined) {
+        return;
+    }
+
+    const fields = cardFields(thread, ctx.now);
+    const existing = await findShareCard(ctx, thread._id);
+
+    if (existing === null) {
+        await ctx.db.insert("threadShareCards", {
+            lastActivityAt: fields.lastActivityAt,
+            ownerId: thread.userId,
+            threadId: thread._id,
+            ...(fields.title !== undefined && { title: fields.title }),
+            updatedAt: fields.updatedAt,
+        });
+    } else {
+        await patchRow(ctx.db, "threadShareCards", existing, fields);
+    }
+
+    if (thread.shareCard === undefined) {
+        // Not through `patchRow`'s replace: a plain patch of the one field, so a stale copy of the row cannot undo another write.
+        await ctx.db.patch("threads", thread._id, { shareCard: 0 });
+    }
+};
+
+/**
+ * Deletes the chat's card where every kind of sharing ends, and clears the gate. A chat that never had a card (the field unset) costs
+ * no read of the `.global()` table. Returns the `.global()` statements it planned, as the repo counts them (a read is one, a delete is
+ * two: 3 with a card, 1 when the card is already gone), for a caller that also drains global rows in the same invocation.
+ */
+export const endShareCard = async (ctx: Pick<MutationCtx, "db">, threadId: Id<"threads">): Promise<number> => {
+    const thread = await ctx.db.get("threads", threadId);
+
+    if (thread?.shareCard === undefined) {
+        return 0;
+    }
+
+    let statements = 1;
+    const card = await findShareCard(ctx, threadId);
+
+    if (card !== null) {
+        await ctx.db.delete("threadShareCards", card._id);
+        statements += 2;
+    }
+
+    await patchRow(ctx.db, "threads", thread, { shareCard: undefined });
+
+    return statements;
+};

@@ -54,6 +54,12 @@ export const ORG_SHARES_READ_BYTES = 1024 * 1024;
 /** What the organization shares may read after the earlier sections read `used` bytes; 0 leaves them all out, marked as cut. */
 export const orgSharesReadBudget = (used: number): number => Math.max(0, Math.min(ORG_SHARES_READ_BYTES, ACTION_READ_BYTES - used - READ_MARGIN_BYTES));
 
+/** The most reading the owner's share cards may cost (`agent/gdpr.ts#collectShareCardsForExport`). */
+export const SHARE_CARDS_READ_BYTES = 512 * 1024;
+
+/** What the share cards may read after the earlier sections read `used` bytes; 0 leaves them all out, marked as cut. */
+export const shareCardsReadBudget = (used: number): number => Math.max(0, Math.min(SHARE_CARDS_READ_BYTES, ACTION_READ_BYTES - used - READ_MARGIN_BYTES));
+
 /** The most reading the user's follow rows may cost (`chat/follows/export-pages.ts`). */
 export const THREAD_FOLLOWS_READ_BYTES = 2 * 1024 * 1024;
 

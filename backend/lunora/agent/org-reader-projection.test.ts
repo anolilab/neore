@@ -107,6 +107,7 @@ const PRIVATE_KEYS = [
     "publicAccessToken",
     "reasoningEffort",
     "retrievedMemories",
+    "shareCard",
     "tags",
     "teamId",
     "usage",

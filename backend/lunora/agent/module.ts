@@ -31,6 +31,7 @@ export default defineModule({
         "threadContextSummaries",
         "threadInvites",
         "threadRelationships",
+        "threadShareCards",
         "threadShares",
         "threadPasscodes",
         "threadPurgeMarks",
