@@ -574,6 +574,9 @@ catalogs:
     '@lingui/detect-locale':
       specifier: 6.12.0
       version: 6.12.0
+    '@lingui/format-po':
+      specifier: 6.12.0
+      version: 6.12.0
     '@lingui/react':
       specifier: 6.12.0
       version: 6.12.0
@@ -2378,6 +2381,9 @@ importers:
       '@lingui/cli':
         specifier: catalog:i18n
         version: 6.12.0(babel-plugin-macros@3.1.0)(esbuild@0.28.2)(rolldown@1.2.19)(supports-color@10.2.2)
+      '@lingui/format-po':
+        specifier: catalog:i18n
+        version: 6.12.0
       '@lingui/vite-plugin':
         specifier: catalog:i18n
         version: 6.12.0(@babel/core@7.29.7(supports-color@10.2.2))(@lingui/babel-plugin-lingui-macro@6.12.0(@babel/core@7.29.7(supports-color@10.2.2)))(@rolldown/plugin-babel@0.3.1(@babel/core@7.29.7(supports-color@10.2.2))(@babel/plugin-transform-runtime@7.29.7(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2))(@babel/runtime@8.0.7)(rolldown@1.2.19)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1)))(babel-plugin-macros@3.1.0)(esbuild@0.28.2)(rolldown@1.2.19)(supports-color@10.2.2)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))
