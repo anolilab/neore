@@ -368,35 +368,48 @@ export const eraseThreadMetadataForUser = async (ctx: MutationCtx, userId: strin
 
 /** Organization shares of the user's chats one {@link eraseGrantRevisionsForUser} batch deletes (see {@link GRANT_REVISIONS_ERASED}). */
 const ORG_SHARES_ERASED = 4;
+/** Share cards (`share-card.ts`) of the user's chats one batch deletes, beside the shares. */
+const SHARE_CARDS_ERASED = 3;
 
 /**
  * Grant revisions each of {@link eraseGrantRevisionsForUser}'s two reads takes. The batch plans, within `GRANT_PAGE_STATEMENTS`:
  * 2 reads of revisions + their deletes at 2 statements each (`WRITE_STATEMENTS`), both sets; and the share erase beside them: 1 read
- * + ORG_SHARES_ERASED deletes at 2 statements each = 9. The revisions get what is left: floor((32 - 2 - 9) / 4) = 5 per set, so
- * 2 + 5 * 2 * 2 + 9 = 31 of 32.
+ * + ORG_SHARES_ERASED deletes at 2 statements each = 9; and the card erase: 1 read + SHARE_CARDS_ERASED deletes = 7. The revisions get
+ * what is left: floor((32 - 2 - 9 - 7) / 4) = 3 per set, so 2 + 3 * 2 * 2 + 9 + 7 = 30 of 32.
  */
-const GRANT_REVISIONS_ERASED = Math.floor((GRANT_PAGE_STATEMENTS - 2 - (1 + WRITE_STATEMENTS * ORG_SHARES_ERASED)) / (2 * WRITE_STATEMENTS));
+const GRANT_REVISIONS_ERASED = Math.floor(
+    (GRANT_PAGE_STATEMENTS - 2 - (1 + WRITE_STATEMENTS * ORG_SHARES_ERASED) - (1 + WRITE_STATEMENTS * SHARE_CARDS_ERASED)) / (2 * WRITE_STATEMENTS),
+);
 
 /**
- * One batch of the grant revisions (`agent/grant-revision.ts`) of grants the user held or gave, and of the user's organization shares. They outlive the grants,
+ * One batch of the grant revisions (`agent/grant-revision.ts`) of grants the user held or gave, and of the user's organization shares and share cards. They outlive the grants,
  * so a user shared on many chats has many: drained a batch at a time. Read from the primary: a short page ends the
  * erasure, and a lagging replica's short page would leave a revision written just before behind.
  */
 export const eraseGrantRevisionsForUser = async (ctx: MutationCtx, userId: string): Promise<BatchResult> => {
-    const [{ page: held }, { page: given }, { page: shares }] = await Promise.all([
+    const [{ page: held }, { page: given }, { page: shares }, { page: cards }] = await Promise.all([
         ctx.db.threadAccessRevisions.findMany({ consistency: "primary", limit: GRANT_REVISIONS_ERASED, where: { userId } }),
         ctx.db.threadAccessRevisions.findMany({ consistency: "primary", limit: GRANT_REVISIONS_ERASED, where: { ownerId: userId } }),
         // The user's chats shared with an organization (`org-share.ts`): a chat deleted for good already took its row, so this is the backstop.
         ctx.db.threadShares.findMany({ consistency: "primary", limit: ORG_SHARES_ERASED, where: { ownerId: userId } }),
+        // The cards of the user's chats (`share-card.ts`), the same backstop: a title is the user's data.
+        ctx.db.threadShareCards.findMany({ consistency: "primary", limit: SHARE_CARDS_ERASED, where: { ownerId: userId } }),
     ]);
     const rows = [...held, ...given.filter((row) => row.userId !== userId)];
 
     await Promise.all([
         ...rows.map(async (row) => await ctx.db.delete("threadAccessRevisions", row._id)),
         ...shares.map(async (row) => await ctx.db.delete("threadShares", row._id)),
+        ...cards.map(async (row) => await ctx.db.delete("threadShareCards", row._id)),
     ]);
 
-    return { hasMore: held.length >= GRANT_REVISIONS_ERASED || given.length >= GRANT_REVISIONS_ERASED || shares.length >= ORG_SHARES_ERASED };
+    return {
+        hasMore:
+            held.length >= GRANT_REVISIONS_ERASED ||
+            given.length >= GRANT_REVISIONS_ERASED ||
+            shares.length >= ORG_SHARES_ERASED ||
+            cards.length >= SHARE_CARDS_ERASED,
+    };
 };
 
 /** Share rows one {@link collectOrgSharesForExport} call reads (one D1 query), at most. */
@@ -480,6 +493,41 @@ export const collectOrgSharesForExport = internalQuery
                     threadId: row.threadId as string,
                 };
             }),
+        };
+    });
+
+/** Cards one {@link collectShareCardsForExport} call reads (one D1 query), at most: a card is a few fields and a title of at most `CARD_TITLE_MAX` (500) characters (2 KB even at 4 bytes each, so a page is about 50 KB), far below the action's read budget. */
+export const SHARE_CARDS_EXPORT_PAGE = 25;
+
+/**
+ * One page of the share cards (`share-card.ts`) of the user's own chats, for the account export: the title and activity time kept
+ * for the lists. From the primary, a page at a time until `continueCursor` is absent, in id order, so the cursor is the last id read.
+ * `readBytes` is every row read, counted against the action's budget.
+ */
+export const collectShareCardsForExport = internalQuery
+    .input({ cursor: v.optional(v.string().max(MAX_LENGTH.cursor)), userId: v.string().max(MAX_LENGTH.id) })
+    .output(
+        v.object({
+            cards: v.array(v.object({ lastActivityAt: v.number(), threadId: v.string(), title: v.optional(v.string()) })),
+            continueCursor: v.optional(v.string()),
+            readBytes: v.number(),
+        }),
+    )
+    .query(async ({ args: { cursor, userId }, ctx }) => {
+        const page = await ctx.db.threadShareCards.findMany({
+            consistency: "primary",
+            limit: SHARE_CARDS_EXPORT_PAGE,
+            orderBy: [{ _id: "asc" }],
+            where: { ownerId: userId, ...(cursor !== undefined && { _id: { gt: cursor as Id<"threadShareCards"> } }) },
+        });
+        const last = page.page.at(-1);
+
+        return {
+            cards: page.page.map((row) => {
+                return { lastActivityAt: row.lastActivityAt, threadId: row.threadId as string, ...(row.title !== undefined && { title: row.title }) };
+            }),
+            continueCursor: !page.isDone && last !== undefined ? (last._id as string) : undefined,
+            readBytes: page.page.reduce((total, row) => total + rowBytes(row), 0),
         };
     });
 

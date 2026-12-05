@@ -16,6 +16,7 @@ import { ERASE_DRAIN_ROWS, eraseThreadPinsAndRoutesBatch } from "../chat/gdpr";
 import { deleteMcpEventsOfThread } from "../public-api/events-log";
 import { deleteMessage } from "./messages";
 import { revokeOrgShare } from "./org-share";
+import { endShareCard } from "./share-card";
 import { revokeThreadGrants } from "./sharing";
 import { deleteStreamsPageForThreadId } from "./streams";
 import { vPaginationResult } from "./validators";
@@ -234,7 +235,7 @@ async function deletePageForUserId(context: MutationContext, args: DeleteAllArgs
     const threadDrained = streamResult.isDone && (await deleteFollowRowsOfThread(context, threadInProgress!));
     // The chat's organization share ends first, on every call that reaches this point (a no-op with no read once the field is gone), and
     // the pin routes take what is left of the call's global budget (a delete counts two statements): the two share the Worker's 50.
-    const shareStatements = threadDrained ? await revokeOrgShare(context, threadInProgress!) : 0;
+    const shareStatements = threadDrained ? (await revokeOrgShare(context, threadInProgress!)) + (await endShareCard(context, threadInProgress!)) : 0;
     const pinsBatch = threadDrained
         ? await eraseThreadPinsAndRoutesBatch(context, threadInProgress!, { rows: ERASE_DRAIN_ROWS - Math.ceil(shareStatements / 2) })
         : { hasMore: true };

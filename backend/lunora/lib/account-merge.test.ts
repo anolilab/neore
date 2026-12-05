@@ -2104,6 +2104,34 @@ describe("deleteMergedGuest", () => {
         }
     });
 
+    it("erases the guest's share cards a few a call before it deletes the guest", async () => {
+        const harness = harnessWithUsers();
+
+        try {
+            const guest = await insertUser(harness, true);
+
+            await harness.run(async (context: any) => {
+                for (let index = 0; index < 4; index += 1) {
+                    await context.db.insert("threadShareCards", { lastActivityAt: index, ownerId: guest, threadId: `thread-${String(index)}`, updatedAt: 1 });
+                }
+            });
+
+            const cardsLeft = async (ownerId: string) => {
+                const { page } = await harness.run(async (context: any) => await context.db.threadShareCards.findMany({ where: { ownerId } }));
+
+                return page.length;
+            };
+
+            // Three a call (its read and deletes fit the call's D1 statements); the merge calls again while any remain.
+            expect(await deleteGuest(harness, guest)).toStrictEqual({ deleted: false, grantsRemain: true });
+            expect(await cardsLeft(guest)).toBe(1);
+            expect(await deleteGuest(harness, guest)).toStrictEqual({ deleted: true });
+            expect(await cardsLeft(guest)).toBe(0);
+        } finally {
+            harness.close();
+        }
+    });
+
     it("keeps a guest that a thread grant still names, and says so", async () => {
         const harness = harnessWithUsers();
 

@@ -56,6 +56,8 @@ const SYSTEM_DB_IMPORTERS = [
     "agent/messages.ts",
     "agent/org-share-read.ts",
     "agent/org-share.ts",
+    // A chat's own card, on the owner's shard, to write or delete it: a decision read, never handed to a caller.
+    "agent/share-card.ts",
     "agent/thread-passcode.ts",
     // The thread OWNER's id, read to record where a collaborator's pin lives: no thread row is returned, and the route written is the caller's own.
     "chat/pins/functions.ts",

@@ -29,6 +29,7 @@ const THREAD_OWNER_KEYS = [
     "publicAccessToken",
     "reasoningEffort",
     "runner",
+    "shareCard",
     "snoozeChosenAt",
     "snoozedUntil",
     "source",

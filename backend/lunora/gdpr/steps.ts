@@ -33,6 +33,7 @@ import {
     projectDetailsReadBudget,
     repositoriesReadBudget,
     orgSharesReadBudget,
+    shareCardsReadBudget,
     threadFollowsReadBudget,
     triggerReadBudget,
 } from "./read-budget";
@@ -887,7 +888,18 @@ export const generateExportFile = internalAction
 
             return { continueCursor: page.continueCursor, follows: page.shares, readBytes: page.readBytes };
         }, orgSharesBudget);
-        const followAndShareReadBytes = threadFollows.readBytes + orgShares.readBytes;
+        // The cards kept for the lists of those shared chats (`agent/share-card.ts`), the same way, within what is left.
+        const shareCards = await collectAllThreadFollows(
+            async (cursor) => {
+                const page = await context.runQuery(internal.agent.gdpr.collectShareCardsForExport, { cursor, userId: args.userId });
+
+                return { continueCursor: page.continueCursor, follows: page.cards, readBytes: page.readBytes };
+            },
+            shareCardsReadBudget(
+                earlierReadBytes + repositories.readBytes + feedback.readBytes + ownedProjects.readBytes + threadFollows.readBytes + orgShares.readBytes,
+            ),
+        );
+        const followAndShareReadBytes = threadFollows.readBytes + orgShares.readBytes + shareCards.readBytes;
         // The projects read for their details count too: a row is read whole, however little of it is exported.
         const triggerReadBytes = triggerReadBudget(
             earlierReadBytes + repositories.readBytes + feedback.readBytes + ownedProjects.readBytes + followAndShareReadBytes,
@@ -1040,6 +1052,7 @@ export const generateExportFile = internalAction
             reviewDrafts: args.reviewDrafts ?? { drafts: [] },
             runWebhooks: args.runWebhooks ?? { runWebhooks: [] },
             settings: args.settings,
+            shareCards: { cards: shareCards.section.follows, truncated: shareCards.section.truncated },
             sharedThreadPins: args.sharedThreadPins ?? [],
             subAgentRuns: activity?.subAgentRuns ?? [],
             // The suggestion history is added below, once what the rest of the file leaves for it is known.

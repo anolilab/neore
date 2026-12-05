@@ -30,6 +30,13 @@ import { getThread, softDeleteThread } from "./threads";
 import { list as listStreams } from "./streams";
 import { resolveThreadReadAccess } from "./thread-read-access";
 
+// The harness gives a trigger no scheduler (`share-card-triggers.harness.ts`).
+vi.mock("./share-card-triggers", async (importOriginal) => {
+    const { withoutScheduler } = await import("./share-card-triggers.harness");
+
+    return withoutScheduler(await importOriginal());
+});
+
 const { sessionFrom } = vi.hoisted(() => {
     return {
         sessionFrom: async (context: { auth: { userId?: string | null } }) =>

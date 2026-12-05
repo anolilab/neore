@@ -424,6 +424,16 @@ const RULES: Record<string, TableRules> = {
         },
         update: (scope, row) => ownsRow(scope, row) || threadLevelAtLeast(scope, row._id, "write"),
     },
+    // A chat's share card (`agent/share-card.ts`): the owner's alone for now. The lists that show a card to its readers decide
+    // admission on the grant or the share row and read the card by `systemDb`, so no reader's scope widens this.
+    threadShareCards: {
+        delete: (scope, row) => ownsRow(scope, row, "ownerId"),
+        insert: (scope, row) => ownsRow(scope, row, "ownerId"),
+        read: (_scope, userId) => {
+            return { ownerId: userId };
+        },
+        update: (scope, row) => ownsRow(scope, row, "ownerId"),
+    },
     // A chat shared with an organization (`agent/org-share.ts`): its owner, the organization's members and anyone admitted to
     // the thread read it; only the owner writes, and the revocation jobs are internal. Which chat a member may OPEN is the
     // procedure's decision (`resolveThreadReadAccess` checks membership again), never this row's.
