@@ -333,8 +333,15 @@ export const drainThreadShareRows = internalMutation
     .mutation(async ({ args, ctx }) => {
         const userId = currentUserShard();
         const thread = await ctx.db.get("threads", args.threadId);
+
+        // A chat this shard no longer holds (an account merge moved it after the drain was queued) has its rows on the destination, where they
+        // may be current: nothing is deleted here. The row sweep ends a row whose chat is truly gone, once it is old.
+        if (thread === null) {
+            return null;
+        }
+
         const found = await rowsOfThread(ctx, args.threadId);
-        const rows = found.filter((row) => row.shareId !== thread?.orgShareId);
+        const rows = found.filter((row) => row.shareId !== thread.orgShareId);
 
         for (const row of rows) {
             await ctx.db.delete("threadShares", row._id);

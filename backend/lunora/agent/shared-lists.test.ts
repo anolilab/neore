@@ -666,6 +666,7 @@ describe("share rows that outlive their field", () => {
 
             return page.length;
         });
+    const drainJobs = () => harness.scheduler.list().filter((job) => job.functionPath?.includes("drainThreadShareRows") === true);
     const refile = async (threadId: string) =>
         await run(async (ctx) => await ctx.runMutation(updateThread, { patch: { organizationId: OTHER_ORG }, threadId } as never));
 
@@ -682,9 +683,36 @@ describe("share rows that outlive their field", () => {
 
         // The inline pass ends one page of rows; two are left, and the continuation (queued by the refile) ends them.
         expect(await rowCount(threadId)).toBe(2);
+        expect(drainJobs()).toHaveLength(1);
         await run(async (ctx) => await ctx.runMutation(drainThreadShareRows, { threadId } as never));
         expect(await rowCount(threadId)).toBe(0);
         expect(await orgRows()).toEqual([]);
+    });
+
+    it("queues no drain when the refile's page of rows was not full: a chat with few rows or none", async () => {
+        const few = await newThread(OWNER);
+        const never = await newThread(OWNER);
+
+        await staleRows(few, 3);
+        await refile(few);
+        await refile(never);
+
+        expect(await rowCount(few)).toBe(0);
+        expect(drainJobs()).toEqual([]);
+    });
+
+    it("deletes nothing when the chat is no longer on the shard that runs the drain, so a merge's destination keeps its current row", async () => {
+        const threadId = await newThread(OWNER);
+
+        await staleRows(threadId, 12);
+        await refile(threadId);
+        expect(await rowCount(threadId)).toBe(2);
+
+        // The chat moved to another shard (an account merge) before the drain ran: this shard holds no chat, the rows are the destination's.
+        await run(async (ctx) => await ctx.db.delete("threads", threadId));
+        await run(async (ctx) => await ctx.runMutation(drainThreadShareRows, { threadId } as never));
+
+        expect(await rowCount(threadId)).toBe(2);
     });
 
     it("keeps the card of a locked chat that a pending invite still references, with its title off, and gives the title back on unlock", async () => {

@@ -52,7 +52,7 @@ export const isOrgMember = async (ctx: Reader, organizationId: string, userId: s
     (await systemDb(ctx).member.findFirst({ ...(primary && { consistency: "primary" as const }), where: { organizationId, userId } })) !== null;
 
 /** Rows one thread's revoke reads: the share's own row, and any left by earlier shares or an interrupted commit. */
-const THREAD_ROWS = 10;
+export const THREAD_ROWS = 10;
 
 /** The share rows of a chat (the current share's, and any orphans), read on the primary past row-level security. */
 export const rowsOfThread = async (
@@ -99,7 +99,19 @@ export const clearOrgSharedField = async (
  * Returns the `.global()` statements it planned, counted as the repo counts them (a read is one, a delete is two): a caller that
  * also drains global rows in the same invocation (the first page of a purge) takes the rest of its 50-statement budget from this.
  */
-export const revokeOrgShare = async (ctx: Pick<MutationCtx, "db">, threadId: Id<"threads">, { force = false }: { force?: boolean } = {}): Promise<number> => {
+export const revokeOrgShare = async (
+    ctx: Pick<MutationCtx, "db">,
+    threadId: Id<"threads">,
+    {
+        force = false,
+        onRowsRead,
+    }: {
+        force?: boolean;
+        /** Told how many of the chat's rows the one page read held: a full page ({@link THREAD_ROWS}) means more may remain. */ onRowsRead?: (
+            count: number,
+        ) => void;
+    } = {},
+): Promise<number> => {
     const thread = await ctx.db.get("threads", threadId);
 
     // A thread already deleted (the last page of a purge) has no field to read: its rows are looked up and removed as a backstop.
@@ -126,6 +138,7 @@ export const revokeOrgShare = async (ctx: Pick<MutationCtx, "db">, threadId: Id<
     const rows = await rowsOfThread(ctx, threadId);
 
     statements += 1;
+    onRowsRead?.(rows.length);
 
     const remaining = rows.filter((candidate) => !deleted.has(candidate._id));
 

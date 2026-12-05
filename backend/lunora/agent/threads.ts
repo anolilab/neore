@@ -12,7 +12,7 @@ import { deleteFollowRowsOfThread } from "../chat/follows/functions";
 import { dropQueuedSteersForThread } from "../chat/lib/steer-cleanup";
 import { revokeGuestLinksForThread, withdrawGuestLinksForThread } from "../chat/lib/guest-link-store";
 import { followupDispatchInFlight } from "./followup-suggestions";
-import { revokeOrgShare } from "./org-share";
+import { revokeOrgShare, THREAD_ROWS } from "./org-share";
 import { endShareCard } from "./share-card";
 import { revokeThreadGrants } from "./sharing";
 import { deleteThreadSecrets } from "../chat/lib/secret-requests";
@@ -323,10 +323,19 @@ export const updateThread = internalMutation
         if (args.patch.statelessMode === true || args.patch.isTemporary === true || refiled) {
             // A refile ends the share rows by `threadId` whatever the field says: a share whose shard commit failed left a row the
             // field never named, which would otherwise stay listed for the old organization until the sweep.
-            await revokeOrgShare(ctx, args.threadId, { force: refiled });
+            let rowsRead = 0;
 
-            if (refiled && oldThread.userId !== undefined) {
-                // The inline pass ends one page of rows; a chat re-shared more often than that has rows left, which this drains.
+            await revokeOrgShare(ctx, args.threadId, {
+                force: refiled,
+                onRowsRead: (count) => {
+                    rowsRead = count;
+                },
+            });
+
+            // The inline pass ends one page of rows. Only a full page can have left more (a chat re-shared more often than that), and only
+            // then is the drain queued, so a refile of a chat with few rows or none does no further work. The forced read itself stays: a share
+            // whose shard commit failed leaves a row with no field and no card gate, so a never-set field does not prove there is no row.
+            if (refiled && rowsRead >= THREAD_ROWS && oldThread.userId !== undefined) {
                 await runAfterOnShard(ctx.scheduler, 0, internal.agent.org_share_jobs.drainThreadShareRows, { threadId: args.threadId }, oldThread.userId);
             }
         }
