@@ -101,6 +101,18 @@ export const vPrecheckCursor = v.object({
 export type PrecheckCursor = Infer<typeof vPrecheckCursor>;
 
 /**
+ * A thread source of a routine that checks first which could not be read, for a reason the owner can fix, `slots` times in a row since `since`.
+ * The owner is told at the limit (`recordPrecheckReadability`). Kept beside the cursors, not in them: it is not what a run read.
+ */
+export const vPrecheckUnreadable = v.object({
+    key: v.string(),
+    since: v.number(),
+    slots: v.number(),
+});
+
+export type PrecheckUnreadable = Infer<typeof vPrecheckUnreadable>;
+
+/**
  * What the checks left behind. `rev` counts committed cursors: a run that read the cursors at `rev` may take them only
  * while it is still `rev`. `inFlight` marks the run that holds the cursors until it settles, so an overlapping run cannot
  * deliver the same change twice; a run that died is replaced after `PRECHECK_IN_FLIGHT_HORIZON_MS`.

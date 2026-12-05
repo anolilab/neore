@@ -82,7 +82,7 @@ import {
     vTaskStatus,
     vVerdict,
 } from "./tasks/validators";
-import { vEventSource, vEventState, vPrecheck, vPrecheckState, vWebhookSignatureScheme } from "./triggers/validators";
+import { vEventSource, vEventState, vPrecheck, vPrecheckState, vPrecheckUnreadable, vWebhookSignatureScheme } from "./triggers/validators";
 
 /** Hoisted so `streamDeltasFields` is readable as a value, not just a type. */
 export const streamDeltasFields = {
@@ -4553,6 +4553,8 @@ export const schema = defineSchema({
         precheck: v.optional(vPrecheck),
         // Where the check last looked, per source, and the run that holds the cursors. Never sent to a client.
         precheckState: v.optional(vPrecheckState),
+        // The thread sources of that check which could not be read, in a row (`triggers/precheck.ts`). Never sent to a client.
+        precheckUnreadable: v.optional(v.array(vPrecheckUnreadable)),
         // A bot routine that only posts when there is something to report (`triggers/quiet.ts`). Absent = off. Only with a botId.
         quietWhenEmpty: v.optional(v.boolean()),
         searchMode: v.optional(v.string()),

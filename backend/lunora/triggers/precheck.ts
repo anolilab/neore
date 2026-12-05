@@ -33,11 +33,14 @@ import { sha256Hex } from "../lib/crypto";
 import { patchRow } from "../lib/patch";
 import { redactSecrets } from "../lib/secret-redaction";
 import { buildEventPayload, fitsEventExcerpt, normalizePageTarget, normalizeThreadId } from "./event-sources";
+import { isOwnerFixableCheckFailure } from "./event-sources/check-failure";
 import { PAGE_EXCERPT_CHARS, readPage } from "./event-sources/page";
 import { eventCheckContextFor } from "./events";
+import { TRIGGER_PAUSE_AFTER_FAILURES } from "./failure-streak";
+import { notifyQuietly } from "../notifications/notify";
 import type { EventCheckContext } from "./event-sources/types";
 import { PRECHECK_MAX_SOURCES } from "./event-sources/types";
-import type { PrecheckConfig, PrecheckCursor, PrecheckSource, PrecheckState } from "./validators";
+import type { PrecheckConfig, PrecheckCursor, PrecheckSource, PrecheckState, PrecheckUnreadable } from "./validators";
 import { vPrecheckCursor } from "./validators";
 
 /** A run that holds the cursors and never settled (it died) is replaced after this. Longer than a run, shorter than the slowest hourly slot. */
@@ -53,6 +56,11 @@ const JUDGE_TIMEOUT_MS = 20_000;
 
 export const NOTHING_NEW_REASON = "Nothing new since the last look";
 export const ANOTHER_RUN_REASON = "Another run is already reporting these changes";
+/** Slots in a row a thread source must be unreadable, for a reason the owner can fix, before the owner is told: the watcher's own limit. */
+export const PRECHECK_UNREADABLE_SLOTS = TRIGGER_PAUSE_AFTER_FAILURES;
+/** What the routine's `lastError` and the owner's notice say: a plain reason, never the thread's title or text. */
+export const UNREADABLE_THREAD_REASON =
+    "A thread this routine checks first can no longer be read (it may have been locked, unshared or deleted). The routine still runs without it. Pick another thread or remove it in the routine's settings.";
 export const UNREADABLE_NOTE = "One of the watched sources could not be read this time, so what changed in it is not shown here.";
 
 // ============================================================================
@@ -110,7 +118,13 @@ type Look =
           state: "changed";
           summary: string;
       }
-    | { key: string; state: "unreadable" }
+    | {
+          /** The owner can cure it (a thread nobody can read any more, a selector that matches nothing); an outage heals on its own. */
+          fixable: boolean;
+          key: string;
+          kind: PrecheckSource["kind"];
+          state: "unreadable";
+      }
     | { advance?: PrecheckCursor; key: string; state: "unchanged" };
 
 type ChangedLook = Extract<Look, { state: "changed" }>;
@@ -195,7 +209,7 @@ const lookAtSources = async (
                 // The error can quote the page or the thread: log its kind only.
                 console.warn(`[Triggers] A source of a routine's check could not be read (${error instanceof Error ? error.name : "unknown"}).`);
 
-                return { key, state: "unreadable" };
+                return { fixable: isOwnerFixableCheckFailure(error), key, kind: source.kind, state: "unreadable" };
             }
         }),
     );
@@ -282,6 +296,8 @@ export interface PrecheckPorts {
     claim: (args: { expectedRev: number | undefined; startedAt: number }) => Promise<boolean>;
     /** The model gate; throws when the call fails. */
     judge: (input: { prompt: string; system: string }) => Promise<unknown>;
+    /** Counts, per thread source, the slots in a row it was unreadable for a reason the owner can fix, and clears a count that is over. Best effort. */
+    reportReadability: (args: { readable: string[]; unreadable: string[] }) => Promise<void>;
     /** Gives the cursors back, remembering what the model found nothing to do for. */
     /** Resolves to whether the verdict was recorded: `false` when the routine was edited since the claim, which makes the verdict stale. */
     settleSkip: (args: { expectedRev: number | undefined; judged: { key: string; signature: string }[]; startedAt: number }) => Promise<boolean>;
@@ -298,13 +314,39 @@ export type PrecheckDecision =
       };
 
 /**
+ * Tells the count of unreadable slots what this slot saw. A thread source that failed for a reason the owner can fix counts one more; one that
+ * read, and had a count, clears it. A failure that heals on its own (an outage) neither counts nor clears. A page is not counted: the thread is
+ * the source whose access the save cannot check (`assertThreadWatchable`), so this is the backstop for it. Best effort, like the check itself.
+ */
+const reportThreadReadability = async (
+    ports: PrecheckPorts,
+    sources: ReadonlyArray<PrecheckSource>,
+    looks: ReadonlyArray<Look>,
+    counted: ReadonlyArray<PrecheckUnreadable>,
+): Promise<void> => {
+    const threadKeys = new Set(sources.filter((source) => source.kind === "thread").map((source) => sourceKey(source)));
+    const unreadable = looks.flatMap((look) => (look.state === "unreadable" && look.fixable && threadKeys.has(look.key) ? [look.key] : []));
+    const readable = looks.flatMap((look) =>
+        look.state !== "unreadable" && threadKeys.has(look.key) && counted.some((entry) => entry.key === look.key) ? [look.key] : [],
+    );
+
+    if (unreadable.length === 0 && readable.length === 0) {
+        return;
+    }
+
+    await ports.reportReadability({ readable, unreadable }).catch((error: unknown) => {
+        console.error("[Triggers] Could not record whether a routine's thread could be read:", error);
+    });
+};
+
+/**
  * Decides whether this run goes ahead. `routine` is the owner's own text saying what the routine is for (for the model gate).
  * It never throws for a failed source, a refused claim or a failed model: only a failed settle of a skip escapes, and the
  * caller treats a throw as "run" too.
  */
 export const precheckRun = async (
     ports: PrecheckPorts,
-    trigger: Pick<Doc<"triggers">, "precheck" | "precheckState">,
+    trigger: Pick<Doc<"triggers">, "precheck" | "precheckState" | "precheckUnreadable">,
     routine: string,
     now: number,
 ): Promise<PrecheckDecision> => {
@@ -321,6 +363,8 @@ export const precheckRun = async (
     const live = looks.filter((look): look is ChangedLook => look.state === "changed");
     const unreadable = looks.some((look) => look.state === "unreadable");
     const advances = looks.flatMap((look) => (look.state === "unchanged" && look.advance ? [look.advance] : []));
+
+    await reportThreadReadability(ports, config.sources, looks, trigger.precheckUnreadable ?? []);
 
     if (live.length === 0 && !unreadable) {
         if (advances.length > 0) {
@@ -509,6 +553,64 @@ export const settledState = (
     return { cursors: [...byKey.values()], ...(rev > 0 && { rev }) };
 };
 
+/**
+ * What the counts of unreadable thread sources are after a slot's look: `unreadable` ones count one more (up to the limit, past which nothing is
+ * added), `readable` ones lose their entry. `keys` are the routine's own thread sources; any other key is left out. `crossed` is true when a source
+ * reaches the limit now, the one time the owner is told for that episode (`since` is when it began). `undefined` when nothing changed.
+ */
+export const readabilityState = (
+    entries: ReadonlyArray<PrecheckUnreadable> | undefined,
+    args: { keys: ReadonlyArray<string>; now: number; readable: ReadonlyArray<string>; unreadable: ReadonlyArray<string> },
+): { crossed: boolean; entries: PrecheckUnreadable[]; since?: number } | undefined => {
+    const byKey = new Map((entries ?? []).map((entry) => [entry.key, entry]));
+    let changed = false;
+    let crossed = false;
+    let since: number | undefined;
+
+    for (const key of args.unreadable) {
+        if (!args.keys.includes(key)) {
+            continue;
+        }
+
+        const entry = byKey.get(key) ?? { key, since: args.now, slots: 0 };
+
+        if (entry.slots < PRECHECK_UNREADABLE_SLOTS) {
+            const next = { ...entry, slots: entry.slots + 1 };
+
+            byKey.set(key, next);
+            changed = true;
+
+            if (next.slots === PRECHECK_UNREADABLE_SLOTS && !crossed) {
+                crossed = true;
+                since = next.since;
+            }
+        }
+    }
+
+    for (const key of args.readable) {
+        if (args.keys.includes(key)) {
+            changed = byKey.delete(key) || changed;
+        }
+    }
+
+    return changed ? { crossed, entries: [...byKey.values()], ...(since !== undefined && { since }) } : undefined;
+};
+
+/** What the owner is told is standing: a thread source of the routine has been unreadable for the limit, and still is. */
+export const standingPrecheckReason = (trigger: Pick<Doc<"triggers">, "precheck" | "precheckUnreadable">): string | undefined => {
+    const threadKeys = new Set((trigger.precheck?.sources ?? []).filter((source) => source.kind === "thread").map((source) => sourceKey(source)));
+    const standing = (trigger.precheckUnreadable ?? []).some((entry) => threadKeys.has(entry.key) && entry.slots >= PRECHECK_UNREADABLE_SLOTS);
+
+    return standing ? UNREADABLE_THREAD_REASON : undefined;
+};
+
+/** The counts of the sources a routine still has: an edit that drops or changes a source drops its count. `undefined` when none is left. */
+export const prunedUnreadable = (entries: ReadonlyArray<PrecheckUnreadable> | undefined, keys: ReadonlyArray<string>): PrecheckUnreadable[] | undefined => {
+    const kept = (entries ?? []).filter((entry) => keys.includes(entry.key));
+
+    return kept.length > 0 ? kept : undefined;
+};
+
 // ============================================================================
 // Procedures (internal)
 // ============================================================================
@@ -588,9 +690,12 @@ export const advancePrecheck = internalMutation
  * and the revision moves, so a run that claimed the cursors earlier settles against a revision that no longer holds and writes
  * nothing. The run keeps its claim (`inFlight`): until it lets go, no other run takes the same change. A routine that has not been
  * checked yet has no state: the edit makes one, so a run that read the routine before it, and asks for no revision, is refused.
+ * With `keys`, the cursors of sources the routine no longer has go too, and with them their count of unreadable slots.
  */
-export const invalidatedState = (state: PrecheckState | undefined): PrecheckState => {
-    return { ...state, cursors: (state?.cursors ?? []).map(({ judged: _judged, ...cursor }) => cursor), rev: (state?.rev ?? 0) + 1 };
+export const invalidatedState = (state: PrecheckState | undefined, keys?: ReadonlyArray<string>): PrecheckState => {
+    const kept = (state?.cursors ?? []).filter((cursor) => keys === undefined || keys.includes(cursor.key));
+
+    return { ...state, cursors: kept.map(({ judged: _judged, ...cursor }) => cursor), rev: (state?.rev ?? 0) + 1 };
 };
 
 /** Whether two saved options check the same things the same way, so what was judged for one still holds for the other. */
@@ -619,7 +724,60 @@ export const precheckPortsFor = (ctx: ActionCtx, trigger: Pick<Doc<"triggers">, 
         check: eventCheckContextFor(ctx, userId, now),
         claim: async ({ expectedRev, startedAt }) => await ctx.runMutation(internal.triggers.precheck.claimPrecheck, { expectedRev, startedAt, triggerId }),
         judge: makeModelJudge(ctx, userId),
+        reportReadability: async ({ readable, unreadable }) => {
+            await ctx.runMutation(internal.triggers.precheck.recordPrecheckReadability, { readable, triggerId, unreadable });
+        },
         settleSkip: async ({ expectedRev, judged, startedAt }) =>
             await ctx.runMutation(internal.triggers.precheck.settlePrecheck, { expectedRev, judged, keys, startedAt, triggerId }),
     };
 };
+
+/**
+ * Records what a slot saw of the routine's thread sources (`readabilityState`). At the slot that reaches the limit it writes the reason on the
+ * trigger (`lastError`) and tells the owner once; a thread that reads again clears its count and, when it is still the reason shown, the
+ * reason. The sources are the stored option's, not the caller's: an edit between the look and this write cannot count a source the routine no
+ * longer has, or bring back state for a check that was removed. It touches neither the cursors, their revision nor the claim, and it does not
+ * pause the routine: the routine still runs (the owner decides).
+ */
+export const recordPrecheckReadability = internalMutation
+    .input({ readable: v.array(v.string()), triggerId: v.id("triggers"), unreadable: v.array(v.string()) })
+    .output(v.null())
+    .mutation(async ({ args: { readable, triggerId, unreadable }, ctx }) => {
+        const trigger = await ctx.db.get("triggers", triggerId);
+
+        if (!trigger?.precheck) {
+            return null;
+        }
+
+        const keys = trigger.precheck.sources.filter((source) => source.kind === "thread").map((source) => sourceKey(source));
+        const next = readabilityState(trigger.precheckUnreadable, { keys, now: ctx.now, readable, unreadable });
+
+        if (!next) {
+            return null;
+        }
+
+        const entries = next.entries.length > 0 ? next.entries : undefined;
+        const standing = standingPrecheckReason({ precheck: trigger.precheck, precheckUnreadable: entries });
+        // Only the reason this writes is cleared: a real run failure that is shown there stays until a run completes.
+        const clears = standing === undefined && trigger.lastError === UNREADABLE_THREAD_REASON;
+
+        await patchRow(ctx.db, "triggers", trigger, {
+            precheckUnreadable: entries,
+            ...(next.crossed && standing !== undefined && { lastError: standing }),
+            ...(clears && { lastError: undefined }),
+        });
+
+        if (next.crossed) {
+            await notifyQuietly(ctx, {
+                body: UNREADABLE_THREAD_REASON,
+                dedupeKey: `trigger-source-unreadable:${trigger._id}:${String(next.since)}`,
+                link: "/dashboard/settings/chat/triggers",
+                outcome: "failure",
+                title: trigger.name,
+                type: "trigger",
+                userId: trigger.userId,
+            });
+        }
+
+        return null;
+    });

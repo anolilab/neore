@@ -120,6 +120,11 @@ export const assertWatcherCapacity = async (ctx: Pick<MutationCtx, "db">, userId
  * A thread can be watched by someone who may read it: the owner, or a person it was shared with. The grant
  * is all the owner's shard can say from here (the rows live on the sharer's shard); every check re-reads the
  * thread's access there.
+ *
+ * So this is only a save-time hint, not the authority: a mutation cannot reach the sharer's shard, so it sees a live grant
+ * even for a thread locked since (a locked chat is owner-only), and it cannot see a thread that is gone or unshared there.
+ * The scheduled check is the authority. A watcher whose thread stays unreadable is paused and its owner told (`failCheck`); a
+ * scheduled routine that checks first keeps running without it, and its owner is told instead (`recordPrecheckReadability`).
  */
 export const assertThreadWatchable = async (ctx: Pick<MutationCtx, "db">, threadId: string, userId: string): Promise<void> => {
     const access = await resolveThreadReadAccess(ctx, threadId as Id<"threads">, userId).catch(() => null);
