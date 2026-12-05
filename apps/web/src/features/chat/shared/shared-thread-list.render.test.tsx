@@ -15,6 +15,9 @@ const HOUR = 60 * 60 * 1000;
 const backend = vi.hoisted(() => {
     return { access: vi.fn(), invites: vi.fn(), organization: vi.fn() };
 });
+const session = vi.hoisted(() => {
+    return { organizationId: "org-1", userId: "me" };
+});
 const calls = vi.hoisted(() => {
     return { open: vi.fn(), register: vi.fn(), toastError: vi.fn() };
 });
@@ -56,10 +59,10 @@ vi.mock("@tanstack/react-router", () => {
 vi.mock("@/features/auth/hooks/use-auth-session", () => {
     return {
         useAuthActiveOrganization: () => {
-            return { data: { id: "org-1" } };
+            return { data: { id: session.organizationId } };
         },
         useAuthSession: () => {
-            return { data: { user: { id: "me" } } };
+            return { data: { user: { id: session.userId } } };
         },
     };
 });
@@ -97,7 +100,9 @@ vi.mock("@/lib/lunora/crpc", () => {
     };
 });
 
+const { useThreadListUIStore } = await import("@/features/chat/thread-list/stores/thread-list-ui-store");
 const { default: SharedThreadList } = await import("./shared-thread-list");
+const { MAX_SHARED_PAGES } = await import("./shared-threads");
 
 const row = (threadId: string, extra: Record<string, unknown> = {}) => {
     return { owner: { name: `Owner of ${threadId}` }, ownerId: `owner-${threadId}`, threadId, ...extra };
@@ -108,19 +113,18 @@ const done = (page: unknown[]) => {
     return { continueCursor: null, isDone: true, page };
 };
 
-const renderList = () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-
-    return render(
-        <QueryClientProvider client={client}>
-            <SharedThreadList />
-        </QueryClientProvider>,
-    );
-};
+const holder = { client: new QueryClient() };
+const listTree = () => (
+    <QueryClientProvider client={holder.client}>
+        <SharedThreadList />
+    </QueryClientProvider>
+);
+const renderList = () => render(listTree());
 
 /** What each row says, top to bottom: title, owner, time and badge, run together. */
 const rowTexts = (): (string | null)[] => screen.getAllByRole("listitem").map((item) => item.textContent);
 const ONE_LINK = /One/u;
+const TWO_LINK = /Two/u;
 
 /** Lets every pending read and render settle on the fake clock, without moving it: no real wait anywhere. */
 const settle = async (ms = 0) => {
@@ -140,7 +144,23 @@ const mountList = async () => {
 /** The click's default was not prevented, so the browser would act on it (a new tab for Ctrl, Cmd or the middle button). */
 const clickLeavesDefault = (link: HTMLElement, init: Record<string, unknown>): boolean => fireEvent.click(link, init);
 
+/** A call that answers when the test says so, so two probes can finish in either order. */
+const deferred = <Answer,>() => {
+    const parts = {} as { promise: Promise<Answer>; reject: (reason: unknown) => void; resolve: (answer: Answer) => void };
+
+    parts.promise = new Promise<Answer>((resolve, reject) => {
+        parts.resolve = resolve;
+        parts.reject = reject;
+    });
+
+    return parts;
+};
+
 beforeEach(() => {
+    holder.client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    session.organizationId = "org-1";
+    session.userId = "me";
+    useThreadListUIStore.getState().reset();
     vi.useFakeTimers();
     vi.setSystemTime(NOW);
     backend.access.mockResolvedValue({});
@@ -337,6 +357,151 @@ describe("SharedThreadList", () => {
         fireEvent.click(screen.getByRole("button", { name: "Try again" }));
         await settle();
 
+        expect(rowTexts()).toStrictEqual(["OneOwner of oneCan edit"]);
+    });
+    it("lets only the newest open attempt navigate, whichever probe answers first", async () => {
+        backend.invites.mockResolvedValue(done([invite("one", { title: "One" }), invite("two", { title: "Two" })]));
+        backend.organization.mockResolvedValue(done([]));
+        const first = deferred<unknown>();
+        const second = deferred<unknown>();
+
+        backend.access.mockImplementation(async ({ threadId }: { threadId: string }) => await (threadId === "one" ? first : second).promise);
+        await mountList();
+
+        fireEvent.click(screen.getByRole("link", { name: ONE_LINK }));
+        fireEvent.click(screen.getByRole("link", { name: TWO_LINK }));
+        await settle();
+        second.resolve({});
+        await settle();
+        first.resolve({});
+        await settle();
+
+        expect(calls.open.mock.calls).toStrictEqual([[{ params: { threadId: "two" }, search: {}, to: "/chat/$threadId" }]]);
+    });
+
+    it("ignores an older probe's refusal while a newer attempt is the one that counts", async () => {
+        backend.invites.mockResolvedValue(done([invite("one", { title: "One" }), invite("two", { title: "Two" })]));
+        backend.organization.mockResolvedValue(done([]));
+        const first = deferred<unknown>();
+
+        backend.access.mockImplementation(async ({ threadId }: { threadId: string }) => {
+            if (threadId === "one") {
+                return await first.promise;
+            }
+
+            return {};
+        });
+        await mountList();
+
+        fireEvent.click(screen.getByRole("link", { name: ONE_LINK }));
+        fireEvent.click(screen.getByRole("link", { name: TWO_LINK }));
+        await settle();
+        first.reject(Object.assign(new Error("Access denied"), { code: "FORBIDDEN" }));
+        await settle();
+
+        expect(rowTexts()).toStrictEqual(["OneOwner of oneCan edit", "TwoOwner of twoCan edit"]);
+        expect(calls.toastError).not.toHaveBeenCalled();
+        expect(calls.open.mock.calls).toStrictEqual([[{ params: { threadId: "two" }, search: {}, to: "/chat/$threadId" }]]);
+    });
+
+    it("forgets every refusal when the account changes, so a re-shared chat opens for the next account", async () => {
+        backend.invites.mockResolvedValue(done([invite("one", { title: "One" })]));
+        backend.organization.mockResolvedValue(done([]));
+        backend.access.mockRejectedValueOnce(Object.assign(new Error("Access denied"), { code: "FORBIDDEN" }));
+        const { rerender } = await mountList();
+
+        fireEvent.click(screen.getByRole("link", { name: ONE_LINK }));
+        await settle();
+
+        expect(rowTexts()).toStrictEqual(["OneNo longer shared"]);
+
+        session.userId = "someone-else";
+        rerender(listTree());
+        await settle();
+
+        expect(rowTexts()).toStrictEqual(["OneOwner of oneCan edit"]);
+        expect(screen.getByRole("status").textContent).toBe("");
+    });
+
+    it("forgets every refusal when the active organization changes", async () => {
+        backend.invites.mockResolvedValue(done([]));
+        backend.organization.mockResolvedValue(done([shared("one", { title: "One" })]));
+        backend.access.mockRejectedValueOnce(Object.assign(new Error("Access denied"), { code: "FORBIDDEN" }));
+        const { rerender } = await mountList();
+
+        fireEvent.click(screen.getByRole("link", { name: ONE_LINK }));
+        await settle();
+
+        expect(rowTexts()).toStrictEqual(["OneNo longer shared"]);
+
+        session.organizationId = "org-2";
+        rerender(listTree());
+        await settle();
+
+        expect(rowTexts()).toStrictEqual(["OneOwner of oneCan view"]);
+    });
+
+    it("narrows the rows by the dock's search, case-insensitively, by title, fallback title and owner", async () => {
+        backend.invites.mockResolvedValue(
+            done([
+                invite("a", { owner: { name: "Ada Lovelace" }, title: "Quarterly plan" }),
+                invite("b", { owner: { name: "Grace Hopper" }, title: "Compiler notes" }),
+                invite("c", { owner: { name: "Alan Turing" } }),
+            ]),
+        );
+        backend.organization.mockResolvedValue(done([]));
+        await mountList();
+
+        const search = async (text: string) => {
+            act(() => {
+                useThreadListUIStore.getState().setSearchQuery(text);
+            });
+            await settle();
+
+            return screen.queryAllByRole("listitem").map((item) => item.textContent);
+        };
+
+        expect(await search("QUARTERLY")).toStrictEqual(["Quarterly planAda LovelaceCan edit"]);
+        expect(await search("hopper")).toStrictEqual(["Compiler notesGrace HopperCan edit"]);
+        expect(await search("shared chat")).toStrictEqual(["Shared chatAlan TuringCan edit"]);
+        expect(await search("nothing like it")).toStrictEqual([]);
+        expect(screen.getByText("No shared chats match your search.").textContent).toBe("No shared chats match your search.");
+        expect(await search("")).toHaveLength(3);
+    });
+
+    it("says so when the page cap was hit with more to read, and does not present the list as complete", async () => {
+        let next = 0;
+
+        backend.invites.mockImplementation(async () => {
+            next += 1;
+
+            return { continueCursor: `c${next}`, isDone: false, page: [invite(`t${next}`, { title: `Chat ${next}` })] };
+        });
+        backend.organization.mockResolvedValue(done([]));
+        await mountList();
+
+        expect(backend.invites).toHaveBeenCalledTimes(MAX_SHARED_PAGES);
+        expect(screen.getAllByRole("listitem")).toHaveLength(MAX_SHARED_PAGES);
+        expect(screen.getByText("Not every shared chat is listed.").textContent).toBe("Not every shared chat is listed.");
+    });
+
+    it("shows no such note for a list that was read to its end", async () => {
+        backend.invites.mockResolvedValue(done([invite("one", { title: "One" })]));
+        backend.organization.mockResolvedValue(done([]));
+        await mountList();
+
+        expect(screen.queryByText("Not every shared chat is listed.")).toBeNull();
+    });
+
+    it("keeps the rows it has when a later refresh fails, and shows the error panel only for a list never read", async () => {
+        backend.invites.mockResolvedValueOnce(done([invite("one", { title: "One" })])).mockRejectedValue(new Error("down"));
+        backend.organization.mockResolvedValue(done([]));
+        await mountList();
+        await settle(60_000);
+        await settle(10);
+
+        expect(backend.invites).toHaveBeenCalledTimes(2);
+        expect(screen.queryByRole("alert")).toBeNull();
         expect(rowTexts()).toStrictEqual(["OneOwner of oneCan edit"]);
     });
 });

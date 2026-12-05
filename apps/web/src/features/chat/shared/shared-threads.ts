@@ -21,15 +21,21 @@ export interface SharedThreadPage {
 }
 
 /** A guard against a backend that never says it is done: 50 rows a page, so this reads a thousand chats at most. */
-const MAX_PAGES = 20;
+export const MAX_SHARED_PAGES = 20;
+
+/** What a list read gathered, and whether it stopped at the cap with more to read: a capped list is never presented as complete. */
+export interface SharedRead {
+    incomplete: boolean;
+    rows: SharedThreadRow[];
+}
 
 /** Every row of a paged list: follows `continueCursor` until `isDone`, a missing or repeated cursor, or the page cap. A page can be short. */
-export const readAllPages = async (readPage: (cursor: string | null) => Promise<SharedThreadPage>): Promise<SharedThreadRow[]> => {
+export const readAllPages = async (readPage: (cursor: string | null) => Promise<SharedThreadPage>): Promise<SharedRead> => {
     const rows: SharedThreadRow[] = [];
     const seen = new Set<string | null>();
     let cursor: string | null = null;
 
-    for (let page = 0; page < MAX_PAGES; page += 1) {
+    for (let page = 0; page < MAX_SHARED_PAGES; page += 1) {
         seen.add(cursor);
         // Each page depends on the cursor the one before returned.
 
@@ -38,13 +44,13 @@ export const readAllPages = async (readPage: (cursor: string | null) => Promise<
         rows.push(...answer.page);
 
         if (answer.isDone || answer.continueCursor === null || seen.has(answer.continueCursor)) {
-            break;
+            return { incomplete: false, rows };
         }
 
         cursor = answer.continueCursor;
     }
 
-    return rows;
+    return { incomplete: true, rows };
 };
 
 /**

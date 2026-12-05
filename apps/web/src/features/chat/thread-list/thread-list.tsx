@@ -115,9 +115,10 @@ const ThreadList: FC = () => {
     // A cleared box clears at once, and its pending query with it: the full list must not wait for the pause.
     const askedQuery = useDebouncedValue(typedQuery, SEARCH_DEBOUNCE_MS, isClearedQuery);
 
+    // The Shared view filters its own rows by the same text (`shared-thread-list.tsx`): the Mine searches stay off while it is on.
     const threadSearch = useQuery(
         crpc.chat.functions.searchThreads.queryOptions(
-            askedQuery !== "" && searchType === "threads"
+            askedQuery !== "" && searchType === "threads" && !isSharedView
                 ? {
                       organizationId,
                       paginationOpts: THREAD_LIST_PAGINATION_OPTS,
@@ -129,7 +130,7 @@ const ThreadList: FC = () => {
 
     const messageSearch = useQuery(
         crpc.chat.functions.searchMessages.queryOptions(
-            askedQuery !== "" && searchType === "messages"
+            askedQuery !== "" && searchType === "messages" && !isSharedView
                 ? {
                       paginationOpts: THREAD_LIST_PAGINATION_OPTS,
                       searchQuery: askedQuery,

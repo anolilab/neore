@@ -41,6 +41,7 @@ vi.mock("@/features/auth/components/team/team-switcher", () => {
     return { default: () => <button type="button">Team switcher</button> };
 });
 
+const { useThreadListUIStore } = await import("./stores/thread-list-ui-store");
 const { default: ThreadListHeader } = await import("./thread-list-header");
 
 describe("ThreadListHeader", () => {
@@ -80,6 +81,18 @@ describe("ThreadListHeader", () => {
         fireEvent.click(screen.getByRole("button", { name: "Shared" }));
 
         expect(sharedView.setShared).toHaveBeenCalledWith(true);
+    });
+
+    it("leaves selection mode when the side changes, so no hidden row stays selected for a bulk action", () => {
+        session.activeOrganization = undefined;
+        session.organizations = [];
+        sharedView.canShow = true;
+        useThreadListUIStore.getState().enterSelectionMode();
+        render(<ThreadListHeader />);
+
+        fireEvent.click(screen.getByRole("button", { name: "Shared" }));
+
+        expect(useThreadListUIStore.getState().isSelectionMode).toBe(false);
     });
 
     it("holds none of the thread controls the dock owns", () => {

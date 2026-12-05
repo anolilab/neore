@@ -22,6 +22,7 @@ import { Keyboard, ListChecks, ListFilter, Settings2, Tag, Users, X } from "luci
 import type { FC } from "react";
 import { useShallow } from "zustand/react/shallow";
 
+import { useSharedView } from "@/features/chat/shared/use-shared-threads";
 import { THREAD_CATEGORY_LABELS } from "@/features/chat/tags/thread-categories";
 import { THREAD_TAG_DOT_CLASSES } from "@/features/chat/tags/thread-tag-colors";
 import { pruneSelectedTagIds, toggleSelectedTagId } from "@/features/chat/tags/thread-tag-logic";
@@ -43,6 +44,8 @@ interface ThreadListFilterMenuProperties {
 const ThreadListFilterMenu: FC<ThreadListFilterMenuProperties> = ({ onNewGroupChat }) => {
     const { i18n, t } = useLingui();
     const tags = useThreadTags() ?? [];
+    // The Shared view is not the thread tree: nothing in it can be selected for a bulk action.
+    const { isShared: isSharedView } = useSharedView();
     const {
         enterSelectionMode,
         searchType,
@@ -182,10 +185,12 @@ const ThreadListFilterMenu: FC<ThreadListFilterMenuProperties> = ({ onNewGroupCh
                     <Users aria-hidden="true" />
                     {t`New group chat`}
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={enterSelectionMode}>
-                    <ListChecks aria-hidden="true" />
-                    {t`Select multiple threads`}
-                </DropdownMenuItem>
+                {!isSharedView && (
+                    <DropdownMenuItem onClick={enterSelectionMode}>
+                        <ListChecks aria-hidden="true" />
+                        {t`Select multiple threads`}
+                    </DropdownMenuItem>
+                )}
                 <DropdownMenuItem onClick={toggleShowKeyboardHelp}>
                     <Keyboard aria-hidden="true" />
                     {t`Keyboard shortcuts`}

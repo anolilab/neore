@@ -7,6 +7,9 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const navigate = vi.hoisted(() => vi.fn());
+const sharedView = vi.hoisted(() => {
+    return { isShared: false };
+});
 
 vi.mock("@lingui/react/macro", () => {
     const t = (strings: TemplateStringsArray | string, ...values: unknown[]) =>
@@ -36,6 +39,11 @@ vi.mock("@/features/chat/tags/thread-categories", () => {
     return { THREAD_CATEGORY_LABELS: { coding: "Coding" } };
 });
 
+// Which side the sidebar is on: the Shared view has nothing to select.
+vi.mock("@/features/chat/shared/use-shared-threads", () => {
+    return { useSharedView: () => sharedView };
+});
+
 vi.mock("@/features/chat/tags/use-thread-tags", () => {
     return { useThreadTags: () => [] };
 });
@@ -50,6 +58,7 @@ const WINDOWS_SEARCH_CHORD = /Ctrl\W*Shift\W*F/u;
 
 describe("ThreadListDock", () => {
     beforeEach(() => {
+        sharedView.isShared = false;
         localStorage.clear();
         useThreadListUIStore.getState().reset();
         // An open menu positions itself with a ResizeObserver, which it constructs.
@@ -170,6 +179,14 @@ describe("ThreadListDock", () => {
             for (const name of ["Category", "Tags", "New group chat", "Select multiple threads", "Keyboard shortcuts"]) {
                 expect(screen.getByRole("menuitem", { name: new RegExp(name, "u") })).toBeTruthy();
             }
+        });
+
+        it("offers no bulk selection in the Shared view, whose rows cannot be selected", async () => {
+            sharedView.isShared = true;
+            await openMenu();
+
+            expect(screen.queryByRole("menuitem", { name: "Select multiple threads" })).toBeNull();
+            expect(screen.getByRole("menuitem", { name: "New group chat" }).textContent).toBe("New group chat");
         });
 
         it("switches the search to messages", async () => {

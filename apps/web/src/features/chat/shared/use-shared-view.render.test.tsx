@@ -152,7 +152,7 @@ describe("useSharedView", () => {
 
         await settle();
 
-        expect(result.current.read.data?.map((shared) => shared.threadId)).toStrictEqual(["first"]);
+        expect(result.current.read.data?.rows.map((shared) => shared.threadId)).toStrictEqual(["first"]);
 
         session.organizationId = "org-2";
         rerender();
@@ -161,7 +161,7 @@ describe("useSharedView", () => {
 
         await settle();
 
-        expect(result.current.read.data?.map((shared) => shared.threadId)).toStrictEqual(["second"]);
+        expect(result.current.read.data?.rows.map((shared) => shared.threadId)).toStrictEqual(["second"]);
         expect(backend.organization).toHaveBeenCalledTimes(2);
     });
 
@@ -189,6 +189,32 @@ describe("useSharedView", () => {
         });
         await settle();
 
+        expect(backend.invites).toHaveBeenCalledTimes(2);
+    });
+    it("never hands one account's page, still in flight, to the next account that signs in", async () => {
+        const first = {} as { promise: Promise<ReturnType<typeof page>>; resolve: (answer: ReturnType<typeof page>) => void };
+
+        first.promise = new Promise((resolve) => {
+            first.resolve = resolve;
+        });
+
+        backend.invites.mockImplementationOnce(async () => await first.promise).mockResolvedValue(page([row("invite", "second-account")]));
+        backend.organization.mockResolvedValue(page([]));
+        const { rerender, result } = mountView();
+
+        await settle();
+
+        session.userId = "someone-else";
+        rerender();
+        await settle();
+
+        expect(result.current.read.data?.rows.map((shared) => shared.threadId)).toStrictEqual(["second-account"]);
+
+        // The first account's page lands late: the second account's list does not change.
+        first.resolve(page([row("invite", "first-account")]));
+        await settle();
+
+        expect(result.current.read.data?.rows.map((shared) => shared.threadId)).toStrictEqual(["second-account"]);
         expect(backend.invites).toHaveBeenCalledTimes(2);
     });
 });

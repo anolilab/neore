@@ -8,7 +8,7 @@ import { useAuthActiveOrganization, useAuthSession } from "@/features/auth/hooks
 import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import { useCRPC } from "@/lib/lunora/crpc";
 
-import type { SharedThreadRow } from "./shared-threads";
+import type { SharedRead } from "./shared-threads";
 import { mergeSharedThreads, readAllPages } from "./shared-threads";
 
 const QUERY_ROOT = "shared-threads";
@@ -38,19 +38,24 @@ export const useSharedThreads = ({ isVisible = false }: { isVisible?: boolean } 
 
     return useQuery({
         enabled: userId !== undefined,
-        queryFn: async (): Promise<SharedThreadRow[]> => {
+        queryFn: async (): Promise<SharedRead> => {
             // `fetchQuery` with no staleness, so a refetch reaches the network: the pages are cached by their cursor.
-            const readInvites = async (cursor: string | null) =>
-                await queryClient.fetchQuery({ ...crpc.chat.sharing.listThreadsSharedWithMe.queryOptions({ cursor, limit: PAGE_SIZE }), staleTime: 0 });
+            // The pages are the account's (and the organization's): their keys say whose, so a page still in flight when the account
+            // changes is never joined by the next account's read.
+            const readInvites = async (cursor: string | null) => {
+                const options = crpc.chat.sharing.listThreadsSharedWithMe.queryOptions({ cursor, limit: PAGE_SIZE });
+
+                return await queryClient.fetchQuery({ ...options, queryKey: [...options.queryKey, userId], staleTime: 0 });
+            };
             const readOrganization = async (cursor: string | null) => {
                 const options = crpc.chat.sharing.listOrganizationSharedThreads.queryOptions({ cursor, limit: PAGE_SIZE });
 
-                // The page is the session's organization's: its key says which, so a page in flight across a switch is never joined.
-                return await queryClient.fetchQuery({ ...options, queryKey: [...options.queryKey, organizationId], staleTime: 0 });
+                return await queryClient.fetchQuery({ ...options, queryKey: [...options.queryKey, userId, organizationId], staleTime: 0 });
             };
-            const [invites, shared] = await Promise.all([readAllPages(readInvites), organizationId === null ? [] : readAllPages(readOrganization)]);
+            const none: SharedRead = { incomplete: false, rows: [] };
+            const [invites, shared] = await Promise.all([readAllPages(readInvites), organizationId === null ? none : readAllPages(readOrganization)]);
 
-            return mergeSharedThreads(invites, shared);
+            return { incomplete: invites.incomplete || shared.incomplete, rows: mergeSharedThreads(invites.rows, shared.rows) };
         },
         queryKey: [QUERY_ROOT, userId ?? null, organizationId],
         refetchInterval: isVisible ? SHARED_REFRESH_MS : false,
@@ -64,13 +69,13 @@ export const useSharedThreads = ({ isVisible = false }: { isVisible?: boolean } 
 /** What the sidebar shows: whether the Mine / Shared switch is offered, and which side the account last chose (saved per account, in this browser). */
 export const useSharedView = () => {
     const { data: session } = useAuthSession();
-    const { data: rows, isLoading } = useSharedThreads();
+    const { data: read, isLoading } = useSharedThreads();
     const userId = session?.user?.id;
     const chosen = useUIStateStore((state) => userId !== undefined && state.preferences.sharedViewUsers?.[userId] === true);
     const setUserPreferences = useUIStateStore((state) => state.setUserPreferences);
     // While the lists load the switch shows, and the saved choice is kept; once they have loaded, no row (a grant or an organization share)
     // means nothing to switch to, so the list is Mine and an empty Shared view is never the default.
-    const canShow = isLoading || (rows?.length ?? 0) > 0;
+    const canShow = isLoading || (read?.rows.length ?? 0) > 0;
 
     const setShared = useCallback(
         (isShared: boolean) => {

@@ -16,6 +16,8 @@ import type { FC, MouseEvent } from "react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { useAuthActiveOrganization, useAuthSession } from "@/features/auth/hooks/use-auth-session";
+import { useThreadListUIStore } from "@/features/chat/thread-list/stores/thread-list-ui-store";
 import { isOwnAvatarSource } from "@/features/chat/thread-list/thread-participants";
 import { useCRPC } from "@/lib/lunora/crpc";
 
@@ -127,7 +129,20 @@ const SharedThreadList: FC = () => {
     const crpc = useCRPC();
     const queryClient = useQueryClient();
     const navigate = useNavigate();
-    const { data: rows, isError, isPending, refetch } = useSharedThreads({ isVisible: true });
+    const { data: read, isError, isPending, refetch } = useSharedThreads({ isVisible: true });
+    const rows = read?.rows;
+    const { data: session } = useAuthSession();
+    const { data: organization } = useAuthActiveOrganization();
+    const searchQuery = useThreadListUIStore((state) => state.searchQuery);
+    // Whose list this is: a refusal, a pending open or an announcement belongs to one account in one organization.
+    const contextKey = `${session?.user?.id ?? ""}|${organization?.id ?? ""}`;
+    const [seenContext, setSeenContext] = useState(contextKey);
+    // The newest open attempt, and the context it was made in: an older probe, or one from another account, changes nothing.
+    const latest = useRef({ attempt: 0, context: contextKey });
+
+    useEffect(() => {
+        latest.current.context = contextKey;
+    }, [contextKey]);
     // A refused chat, with the share it was refused as. The mark stays through every read that still lists the chat as that share,
     // and goes once a read no longer lists it, or lists it as another (a re-share).
     const [gone, setGone] = useState<ReadonlyMap<string, GoneMark>>(() => new Map());
@@ -159,6 +174,13 @@ const SharedThreadList: FC = () => {
 
     const [opening, setOpening] = useState<string | null>(null);
 
+    if (seenContext !== contextKey) {
+        setSeenContext(contextKey);
+        setGone(new Map());
+        setAnnouncement("");
+        setOpening(null);
+    }
+
     if (isPending) {
         return (
             <div aria-busy="true" className="flex flex-col gap-2 px-3 py-2" role="status">
@@ -170,7 +192,8 @@ const SharedThreadList: FC = () => {
         );
     }
 
-    if (isError) {
+    // A failed refresh with rows in hand keeps the rows; the panel is for a list that was never read.
+    if (isError && rows === undefined) {
         return (
             <div className="flex flex-col items-start gap-2 px-3 py-2 text-sm" role="alert">
                 <p>{t`Could not load the shared chats.`}</p>
@@ -187,9 +210,13 @@ const SharedThreadList: FC = () => {
         );
     }
 
-    if (rows.length === 0) {
+    if (rows === undefined || rows.length === 0) {
         return <p className="text-muted-foreground px-3 py-4 text-center text-sm">{t`Nothing has been shared with you yet.`}</p>;
     }
+
+    // The dock's search, applied here: it narrows the shared rows by title (or the fallback title) and owner, not the Mine list.
+    const wanted = searchQuery.trim().toLocaleLowerCase();
+    const visibleRows = wanted === "" ? rows : rows.filter((row) => `${row.title || t`Shared chat`}\n${row.owner.name}`.toLocaleLowerCase().includes(wanted));
 
     const handleOpen = (row: SharedThreadRow, event: MouseEvent) => {
         // The chat lives on its owner's shard: every call about it goes there from here on.
@@ -204,9 +231,18 @@ const SharedThreadList: FC = () => {
         event.preventDefault();
         const name = row.title || t`Shared chat`;
 
+        latest.current.attempt += 1;
+        const { attempt } = latest.current;
+        const { context } = latest.current;
+
         setOpening(row.threadId);
         (async () => {
             const probe = await probeOpen(queryClient, crpc, row.threadId);
+
+            // Only the newest attempt, in the context it began in, may navigate or change what the list shows.
+            if (latest.current.attempt !== attempt || latest.current.context !== context) {
+                return;
+            }
 
             setOpening(null);
 
@@ -228,8 +264,10 @@ const SharedThreadList: FC = () => {
             <p aria-live="polite" className="sr-only" role="status">
                 {announcement}
             </p>
+            {read?.incomplete === true && <p className="text-muted-foreground px-3 py-1 text-xs">{t`Not every shared chat is listed.`}</p>}
+            {visibleRows.length === 0 && <p className="text-muted-foreground px-3 py-4 text-center text-sm">{t`No shared chats match your search.`}</p>}
             <ul aria-label={t`Shared chats`} className={cn("flex flex-col gap-0.5 px-1")}>
-                {rows.map((row) => (
+                {visibleRows.map((row) => (
                     <SharedThreadItem
                         isGone={isSameShare(row, gone.get(row.threadId))}
                         isOpening={opening === row.threadId}
