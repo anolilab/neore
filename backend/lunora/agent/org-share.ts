@@ -1,11 +1,13 @@
 /**
  * A chat shared with its whole organization, read-only.
  *
- * An explicit grant, like a `threadAccess` row: membership alone grants nothing. Two stores say "shared", and a read needs both:
- * the thread's `orgSharedWith` (on the owner's shard) and its `threadShares` row (`.global()`, which the shard gate and the
- * routing read). Writes keep one order so every partial failure fails closed: sharing writes the field, then the row;
- * unsharing deletes the row, then the field. A lone field or a lone row grants nothing, and counts as shared for the
- * checks that refuse what a shared chat may not do (lock, device tools, private chat).
+ * An explicit grant, like a `threadAccess` row: membership alone grants nothing. Two stores hold a share, in one order:
+ * the thread's `orgSharedWith` and marker `orgShareId` (on the owner's shard), then the `threadShares` row (`.global()`, which the
+ * shard gate and the routing read), written by a job once the field has committed. Unsharing deletes the row, then the field.
+ *
+ * INVARIANT: a row exists only while the field is set. The FIELD alone decides "is this chat shared" for the checks that refuse
+ * what a shared chat may not do (lock, device tools, private chat); a field with no row is shared and grants no one anything,
+ * which is the state any failure leaves. Admission needs both, naming the same share (the same marker).
  *
  * Membership is read at each use, never taken from the session: `liteAuthQuery` carries no active organization, and an
  * ex-member must lose access on their next call whatever any cache holds.
@@ -166,5 +168,30 @@ export const finishOrgShare = async (
         });
     }
 
+    // After the write, on the owner's shard and the primary: the global row is not fenced against a revoke that landed between the
+    // check above and the insert, nor against an owner or organization that went meanwhile. A share that no longer holds has its
+    // row removed (only a row carrying THIS marker: a newer share's row is never touched), so every order ends clean. A revoke
+    // after this recheck deletes the row itself; the daily sweep and the membership check at each read are the backstop.
+    const again = await ctx.db.get("threads", threadId);
+    const holds =
+        again?.orgShareId === shareId &&
+        again.orgSharedWith === organizationId &&
+        (await isOrgMember(ctx, organizationId, ownerId, { primary: true })) &&
+        (await organizationExists(ctx, organizationId));
+
+    if (!holds) {
+        const written = await readOrgShare(ctx, threadId, { primary: true });
+
+        if (written?.shareId === shareId) {
+            await ctx.db.delete("threadShares", written._id);
+        }
+
+        return false;
+    }
+
     return true;
 };
+
+/** Whether the organization still exists, past row-level security and on the primary. */
+const organizationExists = async (ctx: Pick<MutationCtx, "db">, organizationId: string): Promise<boolean> =>
+    (await systemDb(ctx).organization.findFirst({ consistency: "primary", where: { _id: ctx.db.asId("organization", organizationId) } })) !== null;

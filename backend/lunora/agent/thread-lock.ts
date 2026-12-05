@@ -30,6 +30,7 @@ import { clearRecordedTitleAnswers, titleDispatchInFlight } from "./thread-title
 import { passcodeHashOf, readPasscodeRow, type PasscodeRow, unlockSecret } from "./thread-passcode";
 import { requireOwnedThreadIgnoringLock } from "./thread-read-access";
 import { threadIsShared } from "./live-grant";
+import { revokeOrgShare } from "./org-share";
 
 const vPasscode = v.string().max(PASSCODE_MAX_LENGTH);
 
@@ -156,7 +157,7 @@ export const enableThreadLock = authMutation
             throw new LunoraError("BAD_REQUEST", "Stop sharing this chat before you lock it.");
         }
 
-        // A grant, or an organization share in either of its stores (a half-written one still refuses): a lock never lands over one.
+        // A grant, or an organization share (its field alone decides, `live-grant.ts#threadIsShared`): a lock never lands over one.
         if (await threadIsShared(context, thread)) {
             throw new LunoraError("BAD_REQUEST", "Remove shared access before you lock this chat.");
         }
@@ -368,6 +369,8 @@ export const inheritPasscodeHandler = async (ctx: MutationCtx, args: { sourceThr
         userId: ownerId,
     });
     await patchRow(ctx.db, "threads", target, { lockedAt: now, updatedAt: now });
+    // A locked chat is shared with no one: a branch that inherits the lock carries no organization share.
+    await revokeOrgShare(ctx, target._id);
     await withdrawGuestLinksForThread(ctx, target._id);
     await scheduleFileLinkBackfill(ctx, args.targetThreadId, ownerId);
 

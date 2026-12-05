@@ -16,7 +16,7 @@ import { collectOrgSharesForExport } from "./gdpr";
 import schema from "../schema";
 import { measureDb } from "../../test/db-cost";
 import { eraseGrantRevisionsForUser } from "./gdpr";
-import { SHARE_GRACE_MS, writeOrgShare } from "./org-share";
+import { finishOrgShare as finishOrgShareRow, revokeOrgShare, SHARE_GRACE_MS, writeOrgShare } from "./org-share";
 import {
     clearOrgShareField,
     finishOrgShare,
@@ -28,7 +28,14 @@ import {
 } from "./org-share-jobs";
 import { insertThread } from "./table-writes";
 import { enableThreadLock } from "./thread-lock";
-import { _deletePageForThreadId as deletePageForThreadId, deleteAllForThreadIdAsync, softDeleteThread, updateThread, updateThreadSettings } from "./threads";
+import {
+    _deletePageForThreadId as deletePageForThreadId,
+    deleteAllForThreadIdAsync,
+    insertTemporaryThread,
+    softDeleteThread,
+    updateThread,
+    updateThreadSettings,
+} from "./threads";
 
 const { sessionFrom } = vi.hoisted(() => {
     return {
@@ -68,7 +75,8 @@ const LOCKED = "A locked chat cannot be shared. Unlock it first.";
 const NOT_LIVE = "A deleted, temporary or stateless chat cannot be shared with an organization.";
 const OWNER = "org-owner";
 const MEMBER = "org-member";
-const ORG = "org-1";
+/** The organization every test shares under: a real row, since sharing checks that it still exists. */
+let ORG = "";
 
 let harness: ReturnType<typeof lunoraTest>;
 
@@ -148,6 +156,7 @@ const fieldOf = async (threadId: string) =>
 beforeEach(async () => {
     process.env.STORAGE_SIGNING_SECRET = "test-storage-signing-secret";
     harness = lunoraTest(schema as never);
+    ORG = (await run(async (ctx) => await ctx.db.insert("organization", { createdAt: 0, name: "Org", slug: "org" }))) as string;
     await addMember(OWNER);
     await addMember(MEMBER);
 });
@@ -331,13 +340,14 @@ describe("what ends an organization share", () => {
         await share(threadId);
         await run(async (ctx) => await ctx.runMutation(clearOrgShareField, { shareId: stale, threadId }));
 
+        const thread = await run(async (ctx) => await ctx.db.get("threads", threadId));
         const [row] = await sharesOf(threadId);
 
         expect(await fieldOf(threadId)).toBe(ORG);
-        expect(row.shareId).not.toBe(stale);
-        const thread = await run(async (ctx) => await ctx.db.get("threads", threadId));
-
-        expect(thread.orgShareId).toBe(row.shareId);
+        // Exactly the second share's marker, in the thread and in its row, and not the revoked share's.
+        expect(thread.orgShareId).toEqual(expect.any(String));
+        expect(thread.orgShareId).not.toBe(stale);
+        expect(row.shareId).toBe(thread.orgShareId);
     });
 
     it("leaves a field-only share younger than the grace alone, and clears an older one", async () => {
@@ -378,7 +388,20 @@ describe("the daily sweep", () => {
         await addMember(OWNER, "org-gone");
         await share(left);
         await share(kept, true, MEMBER);
-        await share(gone);
+        // The organization is gone, so sharing would refuse it: the share is written below the procedure, as it was when it existed.
+        await run(async (ctx) => {
+            await ctx.db.patch("threads", gone, { orgSharedWith: "org-gone", orgShareId: "gone-share" });
+            await ctx.db.insert("threadShares", {
+                organizationId: "org-gone",
+                orgPermission: "read",
+                orgSharedAt: 0,
+                ownerId: OWNER,
+                revision: 1,
+                shareId: "gone-share",
+                threadId: gone,
+                updatedAt: 0,
+            });
+        });
         await dropMember(OWNER, live);
 
         await run(async (ctx) => await ctx.runMutation(sweepOrphanedOrganizationShares, {}));
@@ -538,27 +561,110 @@ describe("the account export", () => {
 describe("the invariant: a share row exists only while the field is set", () => {
     it("holds after every step of sharing, unsharing, refiling and trashing", async () => {
         const threadId = await newThread();
-        const holds = async () => {
-            const rows = await sharesOf(threadId);
-
-            expect(rows.length === 0 || (await fieldOf(threadId)) !== undefined).toBe(true);
+        // Rows and field, each asserted on its own, so a failure names the one that broke.
+        const expectState = async (rows: number, field: string | undefined) => {
+            expect(await sharesOf(threadId)).toHaveLength(rows);
+            expect(await fieldOf(threadId)).toBe(field);
         };
 
+        await expectState(0, undefined);
         await share(threadId);
-        await holds();
-        expect(await sharesOf(threadId)).toHaveLength(1);
+        await expectState(1, ORG);
         await share(threadId, false);
-        await holds();
+        await expectState(0, undefined);
         await share(threadId);
-        await holds();
+        await expectState(1, ORG);
         await run(async (ctx) => await ctx.runMutation(updateThread, { patch: { organizationId: "org-2" }, threadId } as never));
-        await holds();
-        expect(await sharesOf(threadId)).toHaveLength(0);
+        await expectState(0, undefined);
         await run(async (ctx) => await ctx.db.patch("threads", threadId, { organizationId: ORG }));
         await share(threadId);
+        await expectState(1, ORG);
         await run(async (ctx) => await ctx.runMutation(softDeleteThread, { threadId }));
-        await holds();
+        await expectState(0, undefined);
+    });
+});
+
+describe("Making a shared chat temporary keeps it shared", () => {
+    it("ends the share when the chat is made temporary, through either path", async () => {
+        const viaInsert = await newThread();
+        const viaPatch = await newThread();
+
+        await share(viaInsert);
+        await share(viaPatch);
+        await run(async (ctx) => await insertTemporaryThread(ctx, { expiresAt: Date.now() + 3_600_000, threadId: viaInsert as never }));
+        await run(async (ctx) => await ctx.runMutation(updateThread, { patch: { isTemporary: true }, threadId: viaPatch } as never));
+
+        for (const threadId of [viaInsert, viaPatch]) {
+            expect(await sharesOf(threadId)).toHaveLength(0);
+            expect(await fieldOf(threadId)).toBeUndefined();
+        }
+    });
+});
+
+describe("the row step of a share, against what happens around it", () => {
+    it("removes the row it wrote when an unshare lands between its check and its write", async () => {
+        const threadId = await newThread();
+
+        await as(OWNER).mutation(setThreadOrgShare as never, { share: true, threadId } as never);
+
+        const thread = await run(async (ctx) => await ctx.db.get("threads", threadId));
+
+        await run(async (ctx) => {
+            // The unshare commits after finish read the thread and before its row is written.
+            const racing = {
+                ...ctx,
+                db: new Proxy(ctx.db, {
+                    get: (target, property) => {
+                        const value = Reflect.get(target, property, target);
+
+                        if (property === "insert") {
+                            return async (table: string, doc: object) => {
+                                if (table === "threadShares") {
+                                    await revokeOrgShare(ctx, threadId as never);
+                                }
+
+                                return await (value as (...a: unknown[]) => Promise<unknown>).call(target, table, doc);
+                            };
+                        }
+
+                        return typeof value === "function" ? value.bind(target) : value;
+                    },
+                }),
+            };
+
+            await finishOrgShareRow(racing as never, { organizationId: thread.orgSharedWith, shareId: thread.orgShareId, threadId } as never, Date.now());
+        });
+
         expect(await sharesOf(threadId)).toHaveLength(0);
+        expect(await fieldOf(threadId)).toBeUndefined();
+    });
+
+    it("removes its row when the owner left the organization while it was pending", async () => {
+        const threadId = await newThread();
+
+        await as(OWNER).mutation(setThreadOrgShare as never, { share: true, threadId } as never);
+        await dropMember(OWNER);
+        await settleShare(threadId);
+
+        expect(await sharesOf(threadId)).toHaveLength(0);
+        // The field stays, as a field with no row: it grants nothing and the field sweep clears it once it is old.
+        expect(await fieldOf(threadId)).toBe(ORG);
+    });
+
+    it("keeps a newer share's row when an older share's step removes its own", async () => {
+        const threadId = await newThread();
+
+        await share(threadId);
+
+        const [row] = await sharesOf(threadId);
+        const older = { organizationId: ORG, shareId: "older-share", threadId };
+
+        // The older share's marker is not the thread's: its step writes nothing and removes nothing of the newer share's row.
+        await run(async (ctx) => await ctx.runMutation(finishOrgShare, older as never));
+
+        const [after] = await sharesOf(threadId);
+
+        expect(after.shareId).toBe(row.shareId);
     });
 });
 

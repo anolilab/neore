@@ -308,8 +308,12 @@ export const updateThread = internalMutation
         // The run-state rules (a pause ending, a pause or failure waking a snooze) live in `patchThread`.
         await patchThread(ctx.db, args.threadId, keptQuestion ? rest : args.patch, { failed: args.failed });
 
-        // A chat filed under another organization, or stateless, is no longer the one the share was made for.
-        if (args.patch.statelessMode === true || (args.patch.organizationId !== undefined && args.patch.organizationId !== oldThread.organizationId)) {
+        // A chat filed under another organization, stateless or temporary is no longer the one the share was made for.
+        if (
+            args.patch.statelessMode === true ||
+            args.patch.isTemporary === true ||
+            (args.patch.organizationId !== undefined && args.patch.organizationId !== oldThread.organizationId)
+        ) {
             await revokeOrgShare(ctx, args.threadId);
         }
 
@@ -1418,6 +1422,8 @@ export const insertTemporaryThread = async (
     // Denormalize isTemporary onto thread for efficient filtering
     if (thread) {
         await ctx.db.patch("threads", args.threadId, { isTemporary: true, ...(args.capOrganizationId && { capOrganizationId: args.capOrganizationId }) });
+        // A temporary chat is shared with no one: its organization share ends with it (`agent/org-share.ts`).
+        await revokeOrgShare(ctx, args.threadId);
     }
 
     // A temporary chat takes no guest posts: a link already given out is withdrawn with its notes, as archiving does.
