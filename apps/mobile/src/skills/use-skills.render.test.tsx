@@ -1,0 +1,158 @@
+// @vitest-environment jsdom
+
+/**
+ * Renders `useSkills` in a probe inside the real auth and offline contexts, with a client that answers from the test.
+ * What is measured is what a switch does once its write is done: it holds its new position while the list is read
+ * again, and is released when that read fails.
+ */
+import { TransportError } from "@lunora/client";
+import { act, createElement, useEffect } from "react";
+import type { Root } from "react-dom/client";
+import { createRoot } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { AuthValue } from "@/auth/auth-state";
+import { AuthContext } from "@/auth/auth-state";
+import { drainMicrotasks } from "@/lib/drain-microtasks";
+import type { OfflineValue } from "@/offline/offline-context";
+import { OfflineContext } from "@/offline/offline-context";
+
+import type { SkillsState } from "./use-skills";
+import { useSkills } from "./use-skills";
+
+const harness = vi.hoisted(() => {
+    return {
+        action: vi.fn(async (..._args: unknown[]): Promise<unknown> => []),
+        mutation: vi.fn(async (..._args: unknown[]): Promise<unknown> => undefined),
+        subscribe: vi.fn((..._args: unknown[]) => () => undefined),
+    };
+});
+
+// `getClient` builds the app's one client from its config; the hook is given a client that answers from the test.
+// eslint-disable-next-line no-restricted-syntax -- `getClient` reads the app's config and builds the real client, which a test must not
+vi.mock(import("@/lib/lunora"), () => {
+    const client = { action: harness.action, mutation: harness.mutation, subscribe: harness.subscribe };
+
+    return { getClient: () => client } as never;
+});
+
+const reportRead = vi.fn();
+
+const auth: AuthValue = {
+    hasToken: true,
+    isConfirming: false,
+    retryToken: async () => undefined,
+    signIn: async () => undefined,
+    signOut: async () => undefined,
+    status: "signed-in",
+    tokenSerial: 0,
+    user: { id: "u1" } as AuthValue["user"],
+};
+
+const offline: OfflineValue = { cache: undefined, isChecking: false, isOffline: false, refreshTick: 0, reportRead };
+
+const skill = (isOn: boolean) => {
+    return { _id: "s1", description: "About s1", enabled: isOn, name: "Skill s1", slug: "s1" };
+};
+
+describe("useSkills", () => {
+    let container: HTMLDivElement;
+    let root: Root;
+    // What the probe last rendered: the hook's state, for the test to press a switch and read the rest.
+    const latest: { current: SkillsState | undefined } = { current: undefined };
+
+    const shown = (): SkillsState => {
+        if (latest.current === undefined) {
+            throw new Error("The probe has not rendered");
+        }
+
+        return latest.current;
+    };
+
+    const Probe = () => {
+        const state = useSkills();
+
+        useEffect(() => {
+            latest.current = state;
+        });
+
+        return createElement("p", null, state.rows?.map((row) => `${row.id}:${row.isEnabled}`).join(","));
+    };
+
+    beforeEach(() => {
+        harness.action.mockReset();
+        harness.mutation.mockReset();
+        harness.subscribe.mockClear();
+        harness.mutation.mockResolvedValue(undefined);
+        reportRead.mockReset();
+        container = document.createElement("div");
+        root = createRoot(container);
+        // React reads this to know the test drives updates through `act`.
+        Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+    });
+
+    afterEach(async () => {
+        await act(async () => {
+            root.unmount();
+        });
+    });
+
+    const mount = async () => {
+        const probe = createElement(Probe);
+        const withOffline = createElement(OfflineContext, { value: offline }, probe);
+
+        await act(async () => {
+            root.render(createElement(AuthContext, { value: auth }, withOffline));
+        });
+        // The first frame of the live query is what starts the first read.
+        const frame = harness.subscribe.mock.calls[0]?.[2] as (() => void) | undefined;
+
+        await act(async () => {
+            frame?.();
+            await drainMicrotasks();
+        });
+    };
+
+    const flip = async (isEnabled: boolean) => {
+        await act(async () => {
+            shown().toggle(shown().rows?.[0] as never, isEnabled);
+            await drainMicrotasks();
+        });
+    };
+
+    it("holds a flipped switch while the list is read again, and shows the server's answer once it arrives", async () => {
+        harness.action.mockResolvedValueOnce([skill(false)]).mockResolvedValueOnce([skill(true)]);
+        await mount();
+        expect(container.textContent).toBe("s1:false");
+
+        await flip(true);
+
+        expect(harness.mutation).toHaveBeenCalledTimes(1);
+        expect(container.textContent).toBe("s1:true");
+        expect(shown().pendingIds.size).toBe(0);
+    });
+
+    it("releases the switch when the list read after the write fails, and reports the read as failed", async () => {
+        harness.action.mockResolvedValueOnce([skill(false)]).mockRejectedValueOnce(new TransportError("no envelope"));
+        await mount();
+
+        await flip(true);
+
+        expect(shown().pendingIds.size).toBe(0);
+        expect(container.textContent).toBe("s1:false");
+        expect(reportRead).toHaveBeenCalledWith("failed");
+        expect(shown().actionError).toBeUndefined();
+    });
+
+    it("releases the switch and shows the refusal when the write is refused", async () => {
+        harness.action.mockResolvedValueOnce([skill(false)]);
+        harness.mutation.mockRejectedValueOnce(new Error("Skill not found"));
+        await mount();
+
+        await flip(true);
+
+        expect(shown().pendingIds.size).toBe(0);
+        expect(shown().actionError).toBe("Skill not found");
+        expect(container.textContent).toBe("s1:false");
+    });
+});

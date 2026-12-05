@@ -3,8 +3,10 @@ import { TransportError } from "@lunora/client";
 import { api } from "@neore/backend/api";
 import { describe, expect, it, vi } from "vitest";
 
+import { drainMicrotasks } from "@/lib/drain-microtasks";
+
 import type { SkillRow } from "./skills-api";
-import { applyPending, setSkillEnabled, settlePending, watchSkills } from "./skills-api";
+import { setSkillEnabled, watchSkills } from "./skills-api";
 
 type Callback = (data: unknown) => void;
 type Options = { onError?: (error: { message: string }) => void };
@@ -45,9 +47,7 @@ const fakeClient = () => {
         action,
         answer: async (data: unknown) => {
             pendingReads.shift()?.(data);
-            await Promise.resolve();
-            await Promise.resolve();
-            await Promise.resolve();
+            await drainMicrotasks();
         },
         client,
         deliver: () => {
@@ -70,7 +70,7 @@ describe("watchSkills", () => {
     it("follows the enabled-skills query and reads the full list with no arguments on each frame", () => {
         const fake = fakeClient();
 
-        watchSkills(fake.client, vi.fn(), vi.fn());
+        watchSkills(fake.client, vi.fn(), vi.fn(), vi.fn());
 
         expect(fake.subscribe.mock.calls[0]?.[0]).toBe(api.skills.functions.getEnabledSkillsMetadata);
         expect(fake.action).not.toHaveBeenCalled();
@@ -83,7 +83,7 @@ describe("watchSkills", () => {
         const fake = fakeClient();
         const onRows = vi.fn<(rows: SkillRow[]) => void>();
 
-        watchSkills(fake.client, onRows, vi.fn());
+        watchSkills(fake.client, onRows, vi.fn(), vi.fn());
         fake.deliver();
         await fake.answer([listed("a", true), listed("b", false), listed("c")]);
 
@@ -94,7 +94,7 @@ describe("watchSkills", () => {
         const fake = fakeClient();
         const onRows = vi.fn<(rows: SkillRow[]) => void>();
 
-        watchSkills(fake.client, onRows, vi.fn());
+        watchSkills(fake.client, onRows, vi.fn(), vi.fn());
         fake.deliver();
         fake.deliver();
         fake.deliver();
@@ -106,49 +106,74 @@ describe("watchSkills", () => {
         expect(onRows).toHaveBeenLastCalledWith([row("a", false)]);
     });
 
-    it("reads again on refresh", () => {
-        const fake = fakeClient();
-        const watch = watchSkills(fake.client, vi.fn(), vi.fn());
-
-        watch.refresh();
-
-        expect(fake.action).toHaveBeenCalledTimes(1);
-    });
-
     it("passes a server refusal's message to onError, from the query and from the read", async () => {
         const fake = fakeClient();
         const onError = vi.fn();
 
-        watchSkills(fake.client, vi.fn(), onError);
+        watchSkills(fake.client, vi.fn(), onError, vi.fn());
         fake.fail("Not signed in");
         expect(onError).toHaveBeenCalledWith("Not signed in");
 
         fake.action.mockRejectedValueOnce(new Error("Too many requests"));
         fake.deliver();
-        await Promise.resolve();
-        await Promise.resolve();
+        await drainMicrotasks();
         expect(onError).toHaveBeenCalledWith("Too many requests");
     });
 
-    it("says nothing when the read fails for want of a connection", async () => {
+    it("reports a read that fails for want of a connection as failed, without an error line or a row change", async () => {
         const fake = fakeClient();
         const onError = vi.fn();
+        const onRead = vi.fn();
         const onRows = vi.fn();
 
         fake.action.mockRejectedValueOnce(new TransportError("no envelope"));
-        watchSkills(fake.client, onRows, onError);
+        watchSkills(fake.client, onRows, onError, onRead);
         fake.deliver();
-        await Promise.resolve();
-        await Promise.resolve();
+        await drainMicrotasks();
 
+        expect(onRead).toHaveBeenCalledExactlyOnceWith("failed");
         expect(onError).not.toHaveBeenCalled();
         expect(onRows).not.toHaveBeenCalled();
+    });
+
+    it("reports an answered read as succeeded, and a refused one as neither", async () => {
+        const fake = fakeClient();
+        const onRead = vi.fn();
+
+        watchSkills(fake.client, vi.fn(), vi.fn(), onRead);
+        fake.deliver();
+        await fake.answer([listed("a", true)]);
+        expect(onRead).toHaveBeenCalledExactlyOnceWith("succeeded");
+
+        onRead.mockClear();
+        fake.action.mockRejectedValueOnce(new Error("Too many requests"));
+        fake.deliver();
+        await drainMicrotasks();
+        expect(onRead).not.toHaveBeenCalled();
+    });
+
+    it("tells a refresh whether its read answered, and runs it after a read already in flight", async () => {
+        const fake = fakeClient();
+        const watch = watchSkills(fake.client, vi.fn(), vi.fn(), vi.fn());
+
+        fake.deliver();
+
+        const refreshing = watch.refresh();
+
+        expect(fake.action).toHaveBeenCalledTimes(1);
+        await fake.answer([listed("a", true)]);
+        expect(fake.action).toHaveBeenCalledTimes(2);
+        await fake.answer([listed("a", false)]);
+        await expect(refreshing).resolves.toBe(true);
+
+        fake.action.mockRejectedValueOnce(new TransportError("no envelope"));
+        await expect(watch.refresh()).resolves.toBe(false);
     });
 
     it("stops the subscription and drops a read that answers afterwards", async () => {
         const fake = fakeClient();
         const onRows = vi.fn();
-        const stop = watchSkills(fake.client, onRows, vi.fn());
+        const stop = watchSkills(fake.client, onRows, vi.fn(), vi.fn());
 
         fake.deliver();
         expect(fake.subscribers()).toBe(1);
@@ -177,25 +202,5 @@ describe("setSkillEnabled", () => {
         fake.mutation.mockRejectedValueOnce(new Error("Skill not found"));
 
         await expect(setSkillEnabled(fake.client, "skill-1", false)).resolves.toBe("Skill not found");
-    });
-});
-
-describe("applyPending and settlePending", () => {
-    const rows = [row("a", false), row("b", true)];
-
-    it("holds a flipped switch in its new position", () => {
-        expect(applyPending(rows, { a: true })).toEqual([row("a", true), row("b", true)]);
-    });
-
-    it("keeps a pending switch until the server's list agrees, then drops it", () => {
-        expect(settlePending(rows, { a: true })).toEqual({ a: true });
-        expect(settlePending([row("a", true), row("b", true)], { a: true })).toEqual({});
-    });
-
-    it("drops the pending switch of a skill that is gone, and returns the same object when nothing changes", () => {
-        const pending = { a: true };
-
-        expect(settlePending([row("b", true)], pending)).toEqual({});
-        expect(settlePending(rows, pending)).toBe(pending);
     });
 });
