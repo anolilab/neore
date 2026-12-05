@@ -105,8 +105,11 @@ export const watchSkills = (
     const stopSubscription = client.subscribe(
         api.skills.functions.getEnabledSkillsMetadata,
         {},
-        () => {
-            settleQuietly(read);
+        // The client passes no value while it reloads its queries for a new sign-in: the rows stand until the next answer.
+        (skills: unknown[] | undefined) => {
+            if (skills !== undefined) {
+                settleQuietly(read);
+            }
         },
         {
             onError: (error) => {
