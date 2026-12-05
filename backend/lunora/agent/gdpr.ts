@@ -398,8 +398,12 @@ export const eraseGrantRevisionsForUser = async (ctx: MutationCtx, userId: strin
     return { hasMore: held.length >= GRANT_REVISIONS_ERASED || given.length >= GRANT_REVISIONS_ERASED || shares.length >= ORG_SHARES_ERASED };
 };
 
-/** Share rows one {@link collectOrgSharesForExport} page reads (one D1 query). */
-export const ORG_SHARES_EXPORT_PAGE = 100;
+/**
+ * Share rows one {@link collectOrgSharesForExport} page reads (one D1 query), and so the threads it then reads, one by one, on the
+ * owner's shard: a thread document is far larger than a share row (title, summary, tags), so the page is small to keep the whole page's
+ * reads well inside one transaction's read limit.
+ */
+export const ORG_SHARES_EXPORT_PAGE = 25;
 
 /**
  * One page of the organization shares of the user's own chats (`org-share.ts`), for the account export: which chat is shared with
@@ -411,7 +415,7 @@ export const collectOrgSharesForExport = internalQuery
     .output(
         v.object({
             continueCursor: v.optional(v.string()),
-            // The whole rows read, not what is exported: the action's read budget counts what was read.
+            // The whole share rows AND thread documents read, not what is exported: the action's read budget counts what was read.
             readBytes: v.number(),
             shares: v.array(
                 v.object({
@@ -434,9 +438,13 @@ export const collectOrgSharesForExport = internalQuery
         // Only the shares that hold: a row whose marker is its thread's current one and names the organization the thread names. An
         // earlier share's row, still waiting for the sweep (`org-share.ts`), is not the owner's share any more. The threads are on this shard.
         const current: typeof page.page = [];
+        let threadBytes = 0;
 
         for (const row of page.page) {
             const thread = await ctx.db.get("threads", row.threadId);
+
+            // The whole document is read, so it counts, kept or not.
+            threadBytes += rowBytes(thread);
 
             if (thread?.orgShareId === row.shareId && thread.orgSharedWith === row.organizationId) {
                 current.push(row);
@@ -445,8 +453,8 @@ export const collectOrgSharesForExport = internalQuery
 
         return {
             continueCursor: page.isDone ? undefined : (page.continueCursor ?? undefined),
-            // Every row READ counts against the budget, exported or not.
-            readBytes: page.page.reduce((total, row) => total + rowBytes(row), 0),
+            // Every row and every thread READ counts against the action's budget (the caller adds this page's total), exported or not.
+            readBytes: page.page.reduce((total, row) => total + rowBytes(row), 0) + threadBytes,
             shares: current.map((row) => {
                 return {
                     organizationId: row.organizationId,

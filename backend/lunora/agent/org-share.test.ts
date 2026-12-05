@@ -724,8 +724,18 @@ describe("erasing an account", () => {
 
         expect(rows).toHaveLength(2);
         expect(exported.shares).toEqual([{ organizationId: ORG, orgPermission: "read", orgSharedAt: currentRow.orgSharedAt, threadId }]);
-        // Three rows were read (two of the re-shared chat, one orphan): the budget counts all three, not the one exported.
-        expect(exported.readBytes).toBeGreaterThan(JSON.stringify(currentRow).length * 2);
+        // Exactly what the query read, measured as it measures it: the three share rows of the owner, and each row's thread document
+        // (the re-shared chat's twice, the orphan's once), kept or not.
+        const read = await run(async (ctx) => {
+            const owned = await pageOf(ctx.db.threadShares.findMany({ consistency: "primary", where: { ownerId: OWNER } }));
+            const threads = await Promise.all(owned.map(async (row: any) => await ctx.db.get("threads", row.threadId)));
+
+            return { owned, threads };
+        });
+        const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).byteLength;
+
+        expect(read.owned).toHaveLength(3);
+        expect(exported.readBytes).toBe([...read.owned, ...read.threads].reduce((total: number, value: unknown) => total + bytes(value), 0));
     });
 
     it("exports the owner's share records as stored", async () => {
