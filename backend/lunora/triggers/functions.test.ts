@@ -1658,6 +1658,26 @@ describe("a routine that checks first", () => {
             await expect(as().mutation(updateTrigger as never, { botComputer: true, triggerId } as never)).rejects.toThrow("cannot use the bot's computer");
         });
 
+        it("is refused together with quiet mode on create, and either one is refused on a routine that has the other", async () => {
+            const botId = await insertBot();
+            const quietId = await create({ botId, quietWhenEmpty: true });
+            const checkingId = await create({ botId, precheck: { sources: [PAGE] } });
+
+            await expect(create({ botId, precheck: { sources: [PAGE] }, quietWhenEmpty: true })).rejects.toThrow("cannot be quiet");
+            await expect(as().mutation(updateTrigger as never, { precheck: { sources: [PAGE] }, triggerId: quietId } as never)).rejects.toThrow(
+                "cannot be quiet",
+            );
+            await expect(as().mutation(updateTrigger as never, { quietWhenEmpty: true, triggerId: checkingId } as never)).rejects.toThrow("cannot be quiet");
+
+            // One request may swap them.
+            await as().mutation(updateTrigger as never, { precheck: { sources: [PAGE] }, quietWhenEmpty: false, triggerId: quietId } as never);
+
+            const swapped = await readTrigger(quietId);
+
+            expect(swapped.precheck).toBeDefined();
+            expect(swapped.quietWhenEmpty).toBeUndefined();
+        });
+
         it("lets one request swap them: the computer off and the check on", async () => {
             const botId = await insertBot();
             const triggerId = await create({ botComputer: true, botId });
@@ -1669,6 +1689,24 @@ describe("a routine that checks first", () => {
             expect(row.precheck).toBeDefined();
             expect(row.botComputer).toBeUndefined();
         });
+    });
+
+    it("lets a routine be renamed after a thread it checks was deleted, but not given a thread the caller cannot read", async () => {
+        const threadId = (await harness.run(async (ctx: any) => await ctx.db.insert("threads", { status: "active", title: "T", userId: "user-a" }))) as string;
+        const sources = [{ kind: "thread", threadId }];
+        const triggerId = await create({ precheck: { sources } });
+
+        await harness.run(async (ctx: any) => await ctx.db.delete("threads", threadId));
+        // The form sends the stored option back with every save.
+        await as().mutation(updateTrigger as never, { name: "Renamed", precheck: { sources }, triggerId } as never);
+
+        const renamed = await readTrigger(triggerId);
+
+        expect(renamed.name).toBe("Renamed");
+        expect(renamed.precheck.sources).toEqual(sources);
+        await expect(
+            as().mutation(updateTrigger as never, { precheck: { sources: [...sources, { kind: "thread", threadId: "no-such-thread" }] }, triggerId } as never),
+        ).rejects.toThrow("Thread not found");
     });
 
     it("cannot be switched on for a webhook by an edit", async () => {
@@ -1765,7 +1803,7 @@ describe("a routine that checks first", () => {
             await run(claimPrecheck, { startedAt: NOW, triggerId });
             await run(settlePrecheck, { commit: [{ at: NOW, hash: "h1", key }], keys: [key], startedAt: NOW, triggerId });
             await run(claimPrecheck, { expectedRev: 1, startedAt: NOW + 1, triggerId });
-            await run(settlePrecheck, { judged: [{ key, signature: "page:h2" }], keys: [key], startedAt: NOW + 1, triggerId });
+            await run(settlePrecheck, { expectedRev: 1, judged: [{ key, signature: "page:h2" }], keys: [key], startedAt: NOW + 1, triggerId });
 
             return triggerId;
         };
@@ -1790,6 +1828,7 @@ describe("a routine that checks first", () => {
             ["the input", { inputTemplate: "Pay only the overdue invoices" }],
             ["the sources", { precheck: { model: true, sources: [{ ...PAGE, selector: "#list" }] } }],
             ["the model switch", { precheck: { sources: [PAGE] } }],
+            ["the model", { model: "another-model" }],
         ])("is forgotten when %s changes, so the next slot judges again", async (_label, edit) => {
             const triggerId = await judgedRoutine();
 
@@ -1798,14 +1837,136 @@ describe("a routine that checks first", () => {
             const row = await readTrigger(triggerId);
 
             expect(row.precheckState.cursors.every((cursor: { judged?: string }) => cursor.judged === undefined)).toBe(true);
-            // The cursor itself stays: only the verdict goes.
+            // The cursors stay: only the verdicts go, and the revision moves so a check already underway cannot restore one.
+            expect(row.precheckState.cursors).toHaveLength(1);
+            expect(row.precheckState.rev).toBe(2);
+        });
+
+        it("is kept by a save that changes nothing, in the shape the form sends it", async () => {
+            const triggerId = await judgedRoutine();
+
+            await as().mutation(
+                updateTrigger as never,
+                {
+                    botComputer: false,
+                    botId: null,
+                    cronExpression: "0 9 * * 1",
+                    inputTemplate: "Pay the invoices",
+                    model: "m",
+                    name: "Weekly",
+                    precheck: { model: true, sources: [PAGE] },
+                    quietWhenEmpty: false,
+                    systemPrompt: "Be brief",
+                    triggerId,
+                } as never,
+            );
+
+            const row = await readTrigger(triggerId);
+
+            expect(row.precheckState.cursors[0].judged).toBe("page:h2");
             expect(row.precheckState.rev).toBe(1);
+        });
+    });
+
+    describe("an edit while a check is underway", () => {
+        const key = `page:${PAGE.url}#`;
+
+        it("keeps the claim, so the next slot still cannot deliver the same change, and the run's verdict is not recorded", async () => {
+            const triggerId = await create({ inputTemplate: "Pay the invoices", precheck: { model: true, sources: [PAGE] }, systemPrompt: "Be brief" });
+
+            expect(await run(claimPrecheck, { startedAt: NOW, triggerId })).toBe(true);
+
+            await as().mutation(updateTrigger as never, { systemPrompt: "Be thorough", triggerId } as never);
+
+            const editedRow = await readTrigger(triggerId);
+            const edited = editedRow.precheckState;
+
+            expect(edited.rev).toBe(1);
+            expect(edited.inFlight).toEqual({ startedAt: NOW });
+            // The run underway still holds the cursors: no other run takes them, before or after the edit's revision.
+            expect(await run(claimPrecheck, { startedAt: NOW + 1, triggerId })).toBe(false);
+            expect(await run(claimPrecheck, { expectedRev: 1, startedAt: NOW + 1, triggerId })).toBe(false);
+
+            // It settles against the revision it claimed: its verdict and its commit are dropped, and the claim is let go.
+            await run(settlePrecheck, {
+                commit: [{ at: NOW, hash: "old", key }],
+                expectedRev: 0,
+                judged: [{ key, signature: "page:old" }],
+                keys: [key],
+                startedAt: NOW,
+                triggerId,
+            });
+
+            const settledRow = await readTrigger(triggerId);
+            const settled = settledRow.precheckState;
+
+            expect(settled).toEqual({ cursors: [], rev: 1 });
+            expect(await run(claimPrecheck, { expectedRev: 1, startedAt: NOW + 2, triggerId })).toBe(true);
+        });
+
+        it("refuses a run that read the routine before the edit", async () => {
+            const triggerId = await create({ precheck: { model: true, sources: [PAGE] }, systemPrompt: "Be brief" });
+
+            await run(claimPrecheck, { startedAt: NOW, triggerId });
+            await run(settlePrecheck, { commit: [{ at: NOW, hash: "h1", key }], expectedRev: 0, keys: [key], startedAt: NOW, triggerId });
+            await as().mutation(updateTrigger as never, { systemPrompt: "Be thorough", triggerId } as never);
+
+            expect(await run(claimPrecheck, { expectedRev: 1, startedAt: NOW + 1, triggerId })).toBe(false);
+            expect(await run(claimPrecheck, { expectedRev: 2, startedAt: NOW + 1, triggerId })).toBe(true);
         });
     });
 
     describe("and the cap on what is switched on", () => {
         const insertWatching = async (overrides: Record<string, unknown>): Promise<string> =>
-            await insertTrigger({ enabled: true, userId: "user-a", ...overrides });
+            await insertTrigger({ enabled: true, userId: "user-a", ...(overrides.precheck !== undefined && { checksFirst: true }), ...overrides });
+
+        it("counts the routines that check first however many ordinary schedules come before them", async () => {
+            for (let count = 0; count < 201; count += 1) {
+                await insertWatching({});
+            }
+
+            for (let count = 0; count < MAX_ACTIVE_EVENT_WATCHERS; count += 1) {
+                await insertWatching({ precheck: { sources: [PAGE] } });
+            }
+
+            const eleventh = await insertTrigger({ checksFirst: true, precheck: { sources: [PAGE] } });
+
+            await expect(as().mutation(setTriggerEnabled as never, { enabled: true, triggerId: eleventh } as never)).rejects.toThrow("switched on at a time");
+
+            const running = await insertWatching({});
+
+            await expect(as().mutation(updateTrigger as never, { precheck: { sources: [PAGE] }, triggerId: running } as never)).rejects.toThrow(
+                "switched on at a time",
+            );
+        });
+
+        it("keeps the marker the count reads in step with the option: set on create, cleared by null, left by an edit that omits it", async () => {
+            const triggerId = await create({ precheck: { sources: [PAGE] } });
+
+            const createdRow = await readTrigger(triggerId);
+
+            expect(createdRow.checksFirst).toBe(true);
+
+            await as().mutation(updateTrigger as never, { name: "Renamed", triggerId } as never);
+
+            const kept = await readTrigger(triggerId);
+
+            expect(kept.checksFirst).toBe(true);
+            expect(kept.precheck).toBeDefined();
+
+            await as().mutation(updateTrigger as never, { precheck: null, triggerId } as never);
+
+            const cleared = await readTrigger(triggerId);
+
+            expect(cleared.checksFirst).toBeUndefined();
+            expect(cleared.precheck).toBeUndefined();
+
+            await as().mutation(updateTrigger as never, { precheck: { sources: [PAGE] }, triggerId } as never);
+
+            const restoredRow = await readTrigger(triggerId);
+
+            expect(restoredRow.checksFirst).toBe(true);
+        });
 
         it("refuses switching on an eleventh routine that checks first", async () => {
             for (let count = 0; count < MAX_ACTIVE_EVENT_WATCHERS; count += 1) {

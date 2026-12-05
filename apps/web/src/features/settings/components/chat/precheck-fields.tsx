@@ -166,17 +166,26 @@ const SourceRow: FC<SourceRowProps> = ({ index, onChange, onRemove, source }) =>
 };
 
 interface PrecheckFieldsProps {
-    /** The routine uses its bot's computer: it cannot also check first (see `assertBotRoutineOptions`). */
-    computerOn: boolean;
+    /** What the routine already uses that it cannot also use with check first (see `assertBotRoutineOptions`). */
+    conflict?: "computer" | "quiet";
     onChange: (precheck: PrecheckFormState) => void;
     precheck: PrecheckFormState;
 }
 
 /** The "check first" option of a scheduled routine: the sources to look at before each run, and the optional model gate. */
-const PrecheckFields: FC<PrecheckFieldsProps> = ({ computerOn, onChange, precheck }) => {
+const PrecheckFields: FC<PrecheckFieldsProps> = ({ conflict, onChange, precheck }) => {
     const { t } = useLingui();
     const enabledId = useId();
     const modelId = useId();
+    const blocked = conflict !== undefined && !precheck.enabled;
+    let description = t`Looks at the sources below before each scheduled run and skips the run when nothing is new. A skipped run creates no chat, sends no notification and costs nothing. A source that cannot be read never counts as nothing new: the routine runs.`;
+
+    if (blocked && conflict === "computer") {
+        description = t`Turn off the bot's computer to check first: text from a page or a shared thread must never drive a shell.`;
+    } else if (blocked) {
+        description = t`Turn off "Only post when there is something to report" to check first: the sources already decide when the routine runs.`;
+    }
+
     const setSource = (index: number, source: PrecheckFormSource) =>
         onChange({ ...precheck, sources: precheck.sources.map((existing, at) => (at === index ? source : existing)) });
 
@@ -186,16 +195,12 @@ const PrecheckFields: FC<PrecheckFieldsProps> = ({ computerOn, onChange, prechec
                 control={
                     <Switch
                         checked={precheck.enabled}
-                        disabled={computerOn && !precheck.enabled}
+                        disabled={blocked}
                         id={enabledId}
                         onCheckedChange={(enabled: boolean) => onChange({ ...precheck, enabled })}
                     />
                 }
-                description={
-                    computerOn && !precheck.enabled
-                        ? t`Turn off the bot's computer to check first: text from a page or a shared thread must never drive a shell.`
-                        : t`Looks at the sources below before each scheduled run and skips the run when nothing is new. A skipped run creates no chat, sends no notification and costs nothing. A source that cannot be read never counts as nothing new: the routine runs.`
-                }
+                description={description}
                 htmlFor={enabledId}
                 title={t`Check first, run only for what changed`}
             />

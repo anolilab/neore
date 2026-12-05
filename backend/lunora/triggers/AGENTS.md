@@ -37,7 +37,7 @@
 
 - **Check first** (`triggers/precheck.ts`, `triggers.precheck` / `precheckState`) lets a scheduled routine (any, bot or not;
   never a webhook, event, manual "Run now" or a task) look at up to 3 pages or threads before its agent runs. Order in
-  `executeTrigger`: quiet check, then this, then the quiet window, admission and the thread. A skip is `filtered` with its reason: no
+  `executeTrigger`: this, then the quiet window, admission and the thread (never together with quiet mode: see below). A skip is `filtered` with its reason: no
   thread, no notification, no charge. Off by default. A page watched for changes is better an event trigger; the form says so.
 - **The cursor moves only when a run that was given the change completes** (`settlePrecheck`, `commit`), never at check time; a
   failed or refused run commits nothing and reads the same window again. `executeTrigger` lets go of the hold in ONE `finally`
@@ -48,16 +48,26 @@
   source's cursor stays. No cursor is a first look and runs. A selector that matches nothing is unreadable too.
 - **Model gate** (`precheck.model`): one `getUtilityModel` call, no tools, no retry, a deadline, daily cap `triggers/precheck-model`
   (free to the person). Only a clean `work: false` skips; a cap, no allowed model, a throw or malformed output runs the agent. A skip
-  stores the content signature (`judged`) so the same content is not judged every slot; `updateTrigger` drops every `judged` when the
-  system prompt, the input or the check changes (`withoutJudged`), since the verdict was about that text. It judges only what it is given IN FULL: a
+  stores the signature (`judged`) of the content AND of the purpose it was judged against (a hash of the instructions the agent gets, the bot's
+  included), so neither the same content nor an edited bot is judged against a stale verdict. The purpose is judged in full or not at all: empty, or past
+  `MAX_ROUTINE_CHARS`, the agent runs. `updateTrigger` also invalidates (`invalidatedState`) when the system prompt, input, model or
+  check changes: it drops every `judged` and moves `rev`, but keeps `inFlight`, so the run underway still holds the change. That run settles
+  against the `rev` it claimed (`settlePrecheck`'s `expectedRev`): on a mismatch it only lets go, writing no verdict and no commit. A verdict that
+  cannot be recorded runs the agent holding its claim. It judges only what it is given IN FULL: a
   page whose escaped text fits the excerpt (a `Look` with a `signature`). Never a thread (only the newest reply is shown), a cut page or a run with
-  an unreadable source: a "nothing to do" about part of a change would bury the rest. Text sent to it and its reason pass `redactSecrets`.
-- A thread scan reads the oldest 60 rows past its cursor, so a skip moves the cursor past rows that held no reply (`advancePrecheck`,
+  an unreadable source: a "nothing to do" about part of a change would bury the rest. Everything sent to it (instructions, page addresses, page text) and its reason pass `redactSecrets`; the agent's input and the sources' keys do not.
+- A first look at a thread takes `settledBaseline` (before a reply still being written), not `baseline`, so that reply is reported once it
+  settles; replies that were already settled behind it may then be shown with it. A thread scan reads the oldest 60 rows past its cursor, so a skip moves the cursor past rows that held no reply (`advancePrecheck`,
   refused while a run holds the cursors); a skipped page needs no move.
 - **Never with the bot's computer**: a run that has shell and file tools has no one to approve them, and page text or another person's
   thread reply must not reach it (a webhook payload never drives a shell either). `assertBotRoutineOptions` refuses both together on
   create and update, in either order; `executeTrigger` also never gives a checked routine the computer.
+- **Never with quiet mode**: a quiet routine skips a slot when the workspace was quiet whatever its sources did, so a change would wait for a
+  busy day. `assertBotRoutineOptions` refuses both together, in either order.
 - **Cap**: a routine that checks first is a fetch every slot, so it counts with event triggers against `MAX_ACTIVE_EVENT_WATCHERS`
-  (`assertWatcherCapacity`; checked when switching on, and when adding the check to a switched-on routine).
+  (`assertWatcherCapacity`; checked when switching on, and when adding the check to a switched-on routine). `triggers.checksFirst` is the
+  marker the count reads by index (`by_userId_checksFirst_enabled`); `precheckColumns` writes it with `precheck`, always together.
+- `updateTrigger` asks `assertThreadWatchable` only for thread sources the routine did not already check: the form sends the stored option
+  back with every save, and a deleted or unshared thread must not fail an unrelated edit.
 - Page reading and source normalisation are the event sources' own (`readPage`, `normalizePageTarget`, `normalizeThreadId`).
 - What was seen reaches the run only as `<event-data>` (`buildEventPayload`); the model's reason goes into the run log only.
