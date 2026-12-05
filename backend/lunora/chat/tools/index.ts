@@ -45,6 +45,7 @@ import peopleSearchTool from "./people-search";
 import redditSearchTool from "./reddit-search";
 import forgetTool from "./forget";
 import renderUITool from "./render-ui";
+import scheduleFollowUpTool from "./schedule-follow-up";
 import rememberTool from "./remember";
 import requestSecretTool from "./request-secret";
 import retrieveTool from "./retrieve";
@@ -135,6 +136,7 @@ export type { RequestSecretInput, RequestSecretOutput } from "./request-secret";
 export { default as requestSecretTool } from "./request-secret";
 export type { RetrievedContent } from "./retrieve";
 export { default as retrieveTool } from "./retrieve";
+export { default as scheduleFollowUpTool } from "./schedule-follow-up";
 export { default as searchMemoryTool } from "./search-memory";
 export { default as searchPastChatsTool } from "./search-past-chats";
 export { default as shellExecutionTool } from "./shell-execution";
@@ -273,6 +275,7 @@ export enum ToolName {
     Retrieve = "retrieve",
     SaveSecretAsProviderKey = "saveSecretAsProviderKey",
     // Memory Tools
+    ScheduleFollowUp = "scheduleFollowUp",
     SearchMemory = "searchMemory",
     SearchPastChats = "searchPastChats",
     SetMcpServerSecret = "setMcpServerSecret",
@@ -395,6 +398,7 @@ export const getAllTools = () => {
         [ToolName.RerunFailedChecks]: rerunFailedChecksTool,
         [ToolName.Retrieve]: retrieveTool,
         [ToolName.SaveSecretAsProviderKey]: saveSecretAsProviderKeyTool,
+        [ToolName.ScheduleFollowUp]: scheduleFollowUpTool,
         [ToolName.SearchMemory]: searchMemoryTool,
         [ToolName.SearchPastChats]: searchPastChatsTool,
         [ToolName.SetMcpServerSecret]: setMcpServerSecretTool,

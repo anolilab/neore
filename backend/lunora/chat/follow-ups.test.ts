@@ -1,0 +1,301 @@
+/**
+ * Follow-ups the agent proposes: off by default, created only through the one write that checks the setting, the chat, the text and the
+ * cap, with the stored prompt equal to the one on the card, and created once however often an approval is redelivered.
+ */
+import { lunoraTest } from "@lunora/testing";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { containsSecret } from "../lib/secret-redaction";
+import schema from "../schema";
+import { createFollowUp, followUpOffered } from "./follow-ups";
+import { MAX_AGENT_AUTOMATIONS } from "./lib/follow-up-input";
+
+const { users } = vi.hoisted(() => {
+    return { users: new Map<string, { isAnonymous?: boolean }>() };
+});
+
+vi.mock("../auth/lib/better-auth-queries", async (importOriginal) => {
+    return {
+        ...(await importOriginal<typeof import("../auth/lib/better-auth-queries")>()),
+        getUser: async (_ctx: unknown, userId: string) => {
+            const user = users.get(userId);
+
+            return user ? { _id: userId, ...user } : null;
+        },
+    };
+});
+
+const A = "user-a";
+const B = "user-b";
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+type Harness = ReturnType<typeof lunoraTest>;
+
+let harness: Harness;
+let calls = 0;
+
+const seedSettings = async (userId: string, followUpsEnabled: boolean | undefined): Promise<void> => {
+    await harness.run(async (ctx: any) => {
+        await ctx.db.insert("userSettings", { userId, ...(followUpsEnabled !== undefined && { followUpsEnabled }) });
+    });
+};
+
+const seedThread = async (userId: string, fields: Record<string, unknown> = {}): Promise<string> =>
+    await harness.run(async (ctx: any) => await ctx.db.insert("threads", { status: "active", userId, ...fields }));
+
+const reminderIn = (days: number): string => new Date(Date.now() + days * DAY_MS).toISOString();
+
+const proposal = (overrides: Record<string, unknown> = {}) => {
+    calls += 1;
+
+    return {
+        instructions: "Chase the invoice with Acme",
+        kind: "reminder",
+        title: "Invoice",
+        toolCallId: `call-${String(calls)}`,
+        when: reminderIn(3),
+        ...overrides,
+    };
+};
+
+const create = async (userId: string, threadId: string, fields: Record<string, unknown> = {}): Promise<any> =>
+    await harness.run(async (ctx: any) => await ctx.runMutation(createFollowUp, { ...proposal(fields), threadId, userId }));
+
+/** The status of one call's answer. */
+const statusOf = async (userId: string, threadId: string, fields: Record<string, unknown> = {}): Promise<string> => {
+    const result = await create(userId, threadId, fields);
+
+    return result.status;
+};
+
+const rowsOf = async (table: string, userId: string): Promise<any[]> =>
+    await harness.run(async (ctx: any) => {
+        const rows: { userId: string }[] = await ctx.db.query(table).collect();
+
+        return rows.filter((row) => row.userId === userId);
+    });
+
+const offered = async (userId: string, threadId: string): Promise<boolean> =>
+    await harness.run(async (ctx: any) => await ctx.runQuery(followUpOffered, { threadId, userId }));
+
+beforeEach(() => {
+    harness = lunoraTest(schema as never);
+    users.clear();
+    users.set(A, {});
+    users.set(B, {});
+    calls = 0;
+});
+
+describe("createFollowUp", () => {
+    it("creates nothing while the setting is off or absent", async () => {
+        const threadId = await seedThread(A);
+
+        expect(await create(A, threadId)).toMatchObject({ status: "refused" });
+
+        await seedSettings(A, false);
+
+        expect(await create(A, threadId)).toMatchObject({ status: "refused" });
+        expect(await rowsOf("triggers", A)).toHaveLength(0);
+        expect(await rowsOf("tasks", A)).toHaveLength(0);
+    });
+
+    it("an approved reminder creates one armed time trigger, marked as the agent's, holding exactly the shown prompt", async () => {
+        await seedSettings(A, true);
+
+        const threadId = await seedThread(A);
+        const when = reminderIn(3);
+        const result = await create(A, threadId, { instructions: "Chase the invoice with Acme", title: "Invoice", when });
+
+        expect(result).toMatchObject({ at: Date.parse(when), status: "created" });
+
+        const [trigger] = await rowsOf("triggers", A);
+
+        expect(await rowsOf("triggers", A)).toHaveLength(1);
+        expect(trigger).toMatchObject({
+            createdBy: "agent",
+            enabled: true,
+            eventSource: { at: Date.parse(when), kind: "time" },
+            inputTemplate: "Chase the invoice with Acme",
+            name: "Invoice",
+            sourceThreadId: threadId,
+            type: "event",
+        });
+        expect(trigger.nextTriggerAt).toBeTypeOf("number");
+        expect(await rowsOf("tasks", A)).toHaveLength(0);
+    });
+
+    it("an approved recurring task creates one task, marked as the agent's, holding exactly the shown prompt", async () => {
+        await seedSettings(A, true);
+
+        const threadId = await seedThread(A);
+        const result = await create(A, threadId, {
+            cron: "0 8 * * 1",
+            instructions: "Summarise last week's notes",
+            kind: "task",
+            title: "Weekly notes",
+            when: undefined,
+        });
+
+        expect(result).toMatchObject({ status: "created" });
+
+        const [task] = await rowsOf("tasks", A);
+
+        expect(await rowsOf("tasks", A)).toHaveLength(1);
+        expect(task).toMatchObject({
+            createdBy: "agent",
+            cronExpression: "0 8 * * 1",
+            instructions: "Summarise last week's notes",
+            recurring: true,
+            sourceThreadId: threadId,
+            title: "Weekly notes",
+        });
+        expect(await rowsOf("triggers", A)).toHaveLength(0);
+    });
+
+    it("a redelivered approval creates once", async () => {
+        await seedSettings(A, true);
+
+        const threadId = await seedThread(A);
+        const first = await create(A, threadId, { toolCallId: "call-same" });
+        const second = await create(A, threadId, { toolCallId: "call-same" });
+
+        expect(first.status).toBe("created");
+        expect(second.status).toBe("already_handled");
+        expect(await rowsOf("triggers", A)).toHaveLength(1);
+    });
+
+    it("refuses a prompt that is only a secret, or holds one, and one with hidden characters (the card could not show it)", async () => {
+        await seedSettings(A, true);
+
+        const threadId = await seedThread(A);
+        const secret = `ghp_${"a1B2c3D4e5".repeat(4)}`;
+
+        expect(containsSecret(secret)).toBe(true);
+        expect(await create(A, threadId, { instructions: secret })).toMatchObject({ status: "refused" });
+        expect(await create(A, threadId, { instructions: `Call the API with ${secret} on Friday` })).toMatchObject({ status: "refused" });
+        expect(await create(A, threadId, { title: `Key ${secret}` })).toMatchObject({ status: "refused" });
+        expect(await create(A, threadId, { instructions: "Chase the​ invoice" })).toMatchObject({ status: "refused" });
+        expect(await create(A, threadId, { instructions: " ".repeat(3) })).toMatchObject({ status: "refused" });
+        expect(await rowsOf("triggers", A)).toHaveLength(0);
+    });
+
+    it("refuses a reminder in the past, one under a minute away, one past five years, and a task schedule that fires too often", async () => {
+        await seedSettings(A, true);
+
+        const threadId = await seedThread(A);
+
+        expect(await create(A, threadId, { when: new Date(Date.now() - DAY_MS).toISOString() })).toMatchObject({ status: "refused" });
+        expect(await create(A, threadId, { when: new Date(Date.now() + 10_000).toISOString() })).toMatchObject({ status: "refused" });
+        expect(await create(A, threadId, { when: reminderIn(6 * 365) })).toMatchObject({ status: "refused" });
+        expect(await create(A, threadId, { when: "2099-01-01T09:00:00" })).toMatchObject({ status: "refused" });
+        expect(await create(A, threadId, { cron: "* * * * *", kind: "task", when: undefined })).toMatchObject({ status: "refused" });
+        expect(await create(A, threadId, { cron: "0 8 * * 1" })).toMatchObject({ status: "refused" });
+        expect(await rowsOf("triggers", A)).toHaveLength(0);
+        expect(await rowsOf("tasks", A)).toHaveLength(0);
+    });
+
+    it("refuses the 11th active agent-created automation with the cap reason, and counts a fired reminder (switched off) as free", async () => {
+        await seedSettings(A, true);
+
+        const threadId = await seedThread(A);
+
+        for (let index = 0; index < MAX_AGENT_AUTOMATIONS; index += 1) {
+            const result =
+                index % 2 === 0
+                    ? await create(A, threadId, { when: reminderIn(index + 2) })
+                    : await create(A, threadId, { cron: "0 8 * * 1", kind: "task", title: `Task ${String(index)}`, when: undefined });
+
+            expect(result.status).toBe("created");
+        }
+
+        const eleventh = await create(A, threadId, { when: reminderIn(20) });
+
+        expect(eleventh.status).toBe("refused");
+        expect(eleventh.reason).toContain(String(MAX_AGENT_AUTOMATIONS));
+        expect(await rowsOf("triggers", A)).toHaveLength(5);
+        expect(await rowsOf("tasks", A)).toHaveLength(5);
+
+        // A reminder that fired switches itself off: it no longer counts.
+        const [fired] = await rowsOf("triggers", A);
+
+        await harness.run(async (ctx: any) => {
+            await ctx.db.patch("triggers", fired._id, { enabled: false });
+        });
+
+        expect(await statusOf(A, threadId, { when: reminderIn(21) })).toBe("created");
+    });
+
+    it("does not count automations the person made themselves, or another person's", async () => {
+        await seedSettings(A, true);
+        await seedSettings(B, true);
+
+        const threadId = await seedThread(A);
+        const otherThread = await seedThread(B);
+
+        for (let index = 0; index < MAX_AGENT_AUTOMATIONS; index += 1) {
+            expect(await statusOf(B, otherThread, { when: reminderIn(index + 2) })).toBe("created");
+        }
+
+        expect(await statusOf(A, threadId)).toBe("created");
+    });
+
+    it("refuses in a chat that is not the owner's alone: another's, temporary, deleted", async () => {
+        await seedSettings(A, true);
+
+        const others = await seedThread(B);
+        const temporary = await seedThread(A, { isTemporary: true });
+        const deleted = await seedThread(A, { deleted: true });
+
+        expect(await create(A, others)).toMatchObject({ status: "refused" });
+        expect(await create(A, temporary)).toMatchObject({ status: "refused" });
+        expect(await create(A, deleted)).toMatchObject({ status: "refused" });
+        expect(await rowsOf("triggers", A)).toHaveLength(0);
+    });
+
+    it("refuses an anonymous (guest) account, and keeps no claim from the refused try", async () => {
+        users.set(A, { isAnonymous: true });
+        await seedSettings(A, true);
+
+        const threadId = await seedThread(A);
+
+        expect(await create(A, threadId, { toolCallId: "call-guest" })).toMatchObject({ status: "refused" });
+        expect(await create(A, threadId, { cron: "0 8 * * 1", kind: "task", toolCallId: "call-guest-2", when: undefined })).toMatchObject({
+            status: "refused",
+        });
+        expect(await rowsOf("triggers", A)).toHaveLength(0);
+        expect(await rowsOf("tasks", A)).toHaveLength(0);
+
+        // The same call, once the account is real, still creates.
+        users.set(A, {});
+        expect(await statusOf(A, threadId, { toolCallId: "call-guest" })).toBe("created");
+    });
+});
+
+describe("followUpOffered", () => {
+    it("is true only with the setting on, in a chat that is the owner's alone", async () => {
+        const threadId = await seedThread(A);
+
+        expect(await offered(A, threadId)).toBe(false);
+
+        await seedSettings(A, true);
+
+        expect(await offered(A, threadId)).toBe(true);
+        expect(await offered(B, threadId)).toBe(false);
+        expect(await offered(A, await seedThread(A, { isTemporary: true }))).toBe(false);
+        expect(await offered(A, await seedThread(A, { runner: "host" }))).toBe(false);
+        expect(await offered(A, await seedThread(A, { tags: ["task"] }))).toBe(false);
+    });
+
+    it("is false for a guest (anonymous) account even with the setting on", async () => {
+        users.set(A, { isAnonymous: true });
+        await seedSettings(A, true);
+
+        expect(await offered(A, await seedThread(A))).toBe(false);
+    });
+
+    it("is false once the setting is turned off again", async () => {
+        await seedSettings(A, false);
+
+        expect(await offered(A, await seedThread(A))).toBe(false);
+    });
+});

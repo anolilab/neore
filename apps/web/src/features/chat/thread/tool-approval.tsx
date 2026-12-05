@@ -31,6 +31,8 @@ import { useChatThread } from "@/features/chat/core/context/chat-context";
 import { useCRPC } from "@/lib/lunora/crpc";
 import { showError } from "@/lib/toast";
 
+import FollowUpDetails, { readFollowUpInput } from "./follow-up-details";
+
 type Decision = "always" | "approve" | "deny" | "hour" | "today";
 
 const TOOL_PREFIX_RE = /^tool-/;
@@ -227,6 +229,23 @@ const ToolApproval: FC<{ part: ToolPart }> = ({ part }) => {
                     )
                 }
                 heading={t`Forget these memories?`}
+                input={part.input}
+                isOwner={isOwner}
+                onceOnly
+                threadId={threadId}
+                tool={tool}
+            />
+        );
+    }
+
+    // A follow-up the agent proposes: the exact schedule and prompt that will be stored, approved or denied once, never allowed ahead.
+    if (!mcp && tool === "scheduleFollowUp" && readFollowUpInput(part.input) !== null) {
+        return (
+            <ToolApprovalCard
+                approvalId={part.approval?.id}
+                canAllowForAPeriod={false}
+                details={<FollowUpDetails input={part.input} isOwner={isOwner} />}
+                heading={t`Set up this follow-up?`}
                 input={part.input}
                 isOwner={isOwner}
                 onceOnly

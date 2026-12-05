@@ -29644,6 +29644,13 @@
           "optional": false,
           "unique": false
         },
+        "createdBy": {
+          "kind": "literal",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "literal": "\"agent\""
+        },
         "cronExpression": {
           "kind": "string",
           "nullable": false,
@@ -29877,6 +29884,12 @@
           "optional": true,
           "unique": false,
           "ref": "skills"
+        },
+        "sourceThreadId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
         },
         "status": {
           "kind": "union",
@@ -34059,6 +34072,13 @@
           "optional": false,
           "unique": false
         },
+        "createdBy": {
+          "kind": "literal",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "literal": "\"agent\""
+        },
         "cronExpression": {
           "kind": "string",
           "nullable": false,
@@ -34451,6 +34471,12 @@
           "unique": false
         },
         "searchMode": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "sourceThreadId": {
           "kind": "string",
           "nullable": false,
           "optional": true,
@@ -36050,6 +36076,12 @@
           }
         },
         "followUpSteer": {
+          "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "followUpsEnabled": {
           "kind": "boolean",
           "nullable": false,
           "optional": true,
