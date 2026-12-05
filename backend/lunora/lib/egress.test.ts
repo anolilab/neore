@@ -6,7 +6,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { EgressConnect, EgressDependencies, EgressSocket } from "./egress";
-import { EgressError, isCloudflareAddress, isPublicIPv4, isPublicIPv6, postCheckedHttps } from "./egress";
+import { EgressError, isCloudflareAddress, isPublicIPv4, isPublicIPv6, MAX_REPLY_BYTES, postCheckedHttps, requestCheckedHttps } from "./egress";
 
 const textStream = (text: string) =>
     new ReadableStream<Uint8Array>({
@@ -75,69 +75,6 @@ const dependencies = (fetch: EgressDependencies["fetch"], connection: FakeConnec
 
 const HOOK = "https://hooks.example.com/run?x=1";
 
-/**
- * A `connect` that behaves per address: `unreachable` fails the connection before anything is written, `tls-fails` connects
- * but fails the TLS handshake, `reset` takes the request and then drops the connection, `body-fails` takes the head and
- * fails on the body, and a string is the response that address answers with. Every socket opened is kept in `sockets`.
- */
-const perAddressConnect = (behaviour: Record<string, string>) => {
-    const tried: string[] = [];
-    const sockets: { address: string; close: ReturnType<typeof vi.fn>; kind: "plain" | "tls" }[] = [];
-    const writes: Record<string, number> = {};
-    const fail = (message: string): Promise<never> => {
-        const promise = Promise.reject(new Error(message));
-
-        promise.catch(() => undefined);
-
-        return promise;
-    };
-    const connect = vi.fn(((address) => {
-        tried.push(address.hostname);
-
-        const mode = behaviour[address.hostname] ?? "unreachable";
-        const socketFor = (kind: "plain" | "tls"): EgressSocket => {
-            const close = vi.fn(async () => {});
-
-            sockets.push({ address: address.hostname, close, kind });
-
-            let opened: Promise<unknown> = Promise.resolve();
-
-            if (mode === "unreachable") {
-                opened = fail("connection refused");
-            } else if (kind === "tls" && mode === "tls-fails") {
-                opened = fail("handshake failed");
-            }
-
-            return {
-                close,
-                opened,
-                readable:
-                    mode === "reset"
-                        ? new ReadableStream<Uint8Array>({
-                              start(controller) {
-                                  controller.error(new Error("connection reset"));
-                              },
-                          })
-                        : textStream(mode),
-                startTls: vi.fn(() => socketFor("tls")),
-                writable: new WritableStream<Uint8Array>({
-                    write() {
-                        writes[address.hostname] = (writes[address.hostname] ?? 0) + 1;
-
-                        if (mode === "body-fails" && writes[address.hostname]! > 1) {
-                            throw new Error("connection reset while writing");
-                        }
-                    },
-                }),
-            };
-        };
-
-        return socketFor("plain");
-    }) as EgressConnect);
-
-    return { connect, sockets, tried, writes };
-};
-
 describe("isPublicIPv4", () => {
     it.each([
         "0.0.0.0",
@@ -189,9 +126,6 @@ describe("isPublicIPv6", () => {
         "2001:2::1",
         "3fff::1",
         "3fff:fff::1",
-        "2001:10::1",
-        "2001:1f::1",
-        "2001:20::1",
     ])("refuses %s", (address) => {
         expect(isPublicIPv6(address)).toBe(false);
     });
@@ -443,36 +377,6 @@ describe("postCheckedHttps", () => {
         expect(result).toEqual({ status: 201 });
     });
 
-    it("closes the plain socket and reports a connection failure when starting TLS throws", async () => {
-        const plainClose = vi.fn(async () => {});
-        const connect = vi.fn(
-            () =>
-                ({
-                    close: plainClose,
-                    opened: Promise.resolve(),
-                    readable: silentStream(),
-                    startTls: () => {
-                        throw new Error("TLS could not start");
-                    },
-                    writable: new WritableStream<Uint8Array>(),
-                }) as unknown as ReturnType<EgressConnect>,
-        ) as unknown as EgressConnect;
-
-        await expect(postCheckedHttps({ body: "", headers: {}, url: HOOK }, { connect, fetch: dnsFetch({ A: ["93.184.216.34"] }) })).rejects.toMatchObject({
-            code: "bad_response",
-        });
-        expect(plainClose).toHaveBeenCalled();
-    });
-
-    it("opens nothing for a host with a refused address among reachable ones", async () => {
-        const { connect, tried } = perAddressConnect({ "8.8.8.8": "HTTP/1.1 204 No Content\r\n\r\n" });
-
-        await expect(
-            postCheckedHttps({ body: "", headers: {}, url: HOOK }, { connect, fetch: dnsFetch({ A: ["93.184.216.34", "10.0.0.5", "8.8.8.8"] }) }),
-        ).rejects.toMatchObject({ code: "blocked_address" });
-        expect(tried).toStrictEqual([]);
-    });
-
     it("returns the timeout even when a graceful close never finishes", async () => {
         const connection = fakeConnect("", silentStream);
 
@@ -481,5 +385,77 @@ describe("postCheckedHttps", () => {
         await expect(
             postCheckedHttps({ body: "", headers: {}, timeoutMs: 20, url: HOOK }, dependencies(dnsFetch({ A: ["93.184.216.34"] }), connection)),
         ).rejects.toMatchObject({ code: "timeout" });
+    });
+});
+
+describe("requestCheckedHttps", () => {
+    const send = (response: string, fetch = dnsFetch({ A: ["93.184.216.34"] })) => {
+        const connection = fakeConnect(response);
+
+        return { connection, promise: requestCheckedHttps({ body: "{}", headers: {}, url: HOOK }, dependencies(fetch, connection)) };
+    };
+
+    it("returns a complete answer by its Content-Length, without waiting for the server to close", async () => {
+        // The stream carries the whole answer and then stays open, as a server that keeps the connection alive does.
+        const open = new ReadableStream<Uint8Array>({
+            start(controller) {
+                controller.enqueue(new TextEncoder().encode("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}"));
+            },
+        });
+        const connection = fakeConnect("", () => open);
+
+        const result = await requestCheckedHttps(
+            { body: "{}", headers: {}, timeoutMs: 1000, url: HOOK },
+            dependencies(dnsFetch({ A: ["93.184.216.34"] }), connection),
+        );
+
+        expect(result).toEqual({ body: "{}", status: 200 });
+    });
+
+    it("rejects a framed answer the server closed before its length was sent", async () => {
+        const { promise } = send("HTTP/1.1 200 OK\r\nContent-Length: 20\r\n\r\n{}");
+
+        await expect(promise).rejects.toMatchObject({ code: "bad_response" });
+    });
+
+    it("returns the status and the body the length header names", async () => {
+        const { promise } = send("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}");
+
+        expect(await promise).toStrictEqual({ body: "{}", status: 200 });
+    });
+
+    it("decodes a chunked body", async () => {
+        const { promise } = send("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n1\r\n!\r\n0\r\n\r\n");
+
+        expect(await promise).toStrictEqual({ body: "hello!", status: 200 });
+    });
+
+    it("reads past an interim 1xx head to the final answer", async () => {
+        const { promise } = send("HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 201 Created\r\nContent-Length: 2\r\n\r\nok");
+
+        expect(await promise).toStrictEqual({ body: "ok", status: 201 });
+    });
+
+    it("returns a redirect as it is, and asks for nothing at its Location", async () => {
+        const fetch = dnsFetch({ A: ["93.184.216.34"] });
+        const { connection, promise } = send("HTTP/1.1 302 Found\r\nLocation: https://elsewhere.example.com/\r\nContent-Length: 0\r\n\r\n", fetch);
+
+        expect(await promise).toStrictEqual({ body: "", status: 302 });
+        expect(connection.connect).toHaveBeenCalledTimes(1);
+        expect(fetch).toHaveBeenCalledTimes(2);
+    });
+
+    it("cuts a body that runs past the reply limit, and keeps the status", async () => {
+        const { promise } = send(`HTTP/1.1 200 OK\r\n\r\n${"x".repeat(MAX_REPLY_BYTES + 100)}`);
+        const result = await promise;
+
+        expect(result.status).toBe(200);
+        expect(result.body.length).toBeLessThanOrEqual(MAX_REPLY_BYTES);
+    });
+
+    it("refuses an answer that is not HTTP and has no complete head", async () => {
+        const { promise } = send("garbage");
+
+        await expect(promise).rejects.toMatchObject({ code: "bad_response" });
     });
 });

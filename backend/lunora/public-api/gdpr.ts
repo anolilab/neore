@@ -1,8 +1,9 @@
 /**
- * The Events log and the Events webhook subscriptions in account deletion (`gdpr/workflows/deletion-workflow.ts`, step
- * "delete-user-mcp-events"), and the Events log in the account export (`gdpr/workflows/export-workflow.ts`, step
- * "collect-mcp-events"). The log holds the owner's run and approval events; the subscriptions hold their callback URLs and
- * encrypted secrets. Both are erased in batches, and the workflow calls again while `hasMore` says so.
+ * The Events log, its sequence watermark, the Events webhook subscriptions, their queued deliveries and verification cache, in account
+ * deletion (`gdpr/workflows/deletion-workflow.ts`, step "delete-user-mcp-events"). The account export carries the Events log
+ * (`gdpr/workflows/export-workflow.ts`, step "collect-mcp-events") and the webhook hosts, subscriptions, deliveries and verifications
+ * (step "collect-event-webhooks"). The log holds the owner's run and approval events; the subscriptions hold their callback URLs and
+ * encrypted secrets, which the export leaves out. All are erased in batches, and the workflow calls again while `hasMore` says so.
  */
 import { v } from "lunorash/server";
 
@@ -130,8 +131,8 @@ export const collectMcpEventsForExport = internalQuery
     });
 
 /**
- * Deletes up to `BATCH` of the user's events and of their subscriptions per call. Once both are empty, the user's sequence
- * watermark goes last, so the log is never left without the sequence it issues from. Idempotent on retry.
+ * Deletes up to `BATCH` of each of the user's event, subscription, delivery and verification rows per call. Once all are empty,
+ * the user's sequence watermark goes last, so the log is never left without the sequence it issues from. Idempotent on retry.
  */
 export const deleteUserMcpEvents = internalMutation
     .input({ userId: v.string() })
@@ -145,16 +146,34 @@ export const deleteUserMcpEvents = internalMutation
             limit: BATCH + 1,
             where: { userId },
         });
+        const { page: deliveries } = await ctx.db.eventWebhookDeliveries.findMany({
+            consistency: "primary",
+            limit: BATCH + 1,
+            where: { userId },
+        });
+        const { page: verifications } = await ctx.db.eventWebhookVerifications.findMany({
+            consistency: "primary",
+            limit: BATCH + 1,
+            where: { userId },
+        });
 
         for (const row of page.slice(0, BATCH)) {
             await ctx.db.delete("mcpEvents", row._id);
+        }
+
+        for (const row of deliveries.slice(0, BATCH)) {
+            await ctx.db.delete("eventWebhookDeliveries", row._id);
+        }
+
+        for (const row of verifications.slice(0, BATCH)) {
+            await ctx.db.delete("eventWebhookVerifications", row._id);
         }
 
         for (const row of subscriptions.slice(0, BATCH)) {
             await ctx.db.delete("eventWebhookSubscriptions", row._id);
         }
 
-        if (page.length > BATCH || subscriptions.length > BATCH) {
+        if ([page, subscriptions, deliveries, verifications].some((batch) => batch.length > BATCH)) {
             return { hasMore: true };
         }
 
@@ -167,17 +186,65 @@ export const deleteUserMcpEvents = internalMutation
         return { hasMore: false };
     });
 
+/** Export pages of the webhook deliveries and verifications, and the most rows each section keeps. Past the ceiling the export says so. */
+const EXPORT_ROW_PAGE = 200;
+const MAX_EXPORT_DELIVERIES = 5000;
+const MAX_EXPORT_VERIFICATIONS = 500;
+
+/** Every page of one table read for the owner, up to `max` rows. Past the ceiling the read stops and reports `truncated`. */
+const exportPages = async <T>(
+    read: (cursor: string | null) => Promise<{ continueCursor?: string | null; isDone: boolean; page: T[] }>,
+    max: number,
+): Promise<{ rows: T[]; truncated: boolean }> => {
+    const rows: T[] = [];
+    let cursor: string | null = null;
+
+    for (;;) {
+        const result = await read(cursor);
+
+        rows.push(...result.page);
+
+        if (result.isDone) {
+            return { rows, truncated: false };
+        }
+
+        if (rows.length >= max) {
+            return { rows: rows.slice(0, max), truncated: true };
+        }
+
+        cursor = result.continueCursor ?? null;
+    }
+};
+
 /**
- * The owner's Events webhook hosts and subscriptions, for the account export. Only what the owner can read back: the host names, and each
- * subscription's name, callback URL, arguments and times. The signing secret (ciphertext), the key hash and the API key id are left out.
+ * The owner's Events webhook hosts, subscriptions, queued deliveries and verification records, for the account export. Only what the
+ * owner can read back: the host names, each subscription's name, callback URL, arguments and times, each delivery's event and state, and
+ * each verification's callback URL and principal. The signing secret (ciphertext), the key hash and the API key id are left out.
  */
 export const collectEventWebhooksForExport = internalQuery
     .input({ userId: v.string() })
     .output(
         v.object({
+            deliveries: v.array(
+                v.object({
+                    attempts: v.number(),
+                    createdAt: v.number(),
+                    eventId: v.string(),
+                    kind: v.string(),
+                    lastError: v.string(),
+                    name: v.string(),
+                    seq: v.number(),
+                    status: v.string(),
+                    timestamp: v.number(),
+                    updatedAt: v.number(),
+                }),
+            ),
+            deliveriesTruncated: v.boolean(),
             hosts: v.array(v.object({ createdAt: v.number(), host: v.string() })),
             hostsTruncated: v.boolean(),
             subscriptions: v.array(v.object({ argumentsKey: v.string(), createdAt: v.number(), expiresAt: v.number(), name: v.string(), url: v.string() })),
+            verifications: v.array(v.object({ createdAt: v.number(), principal: v.string(), url: v.string(), verifiedUntil: v.number() })),
+            verificationsTruncated: v.boolean(),
         }),
     )
     .query(async ({ args: { userId }, ctx }) => {
@@ -213,8 +280,32 @@ export const collectEventWebhooksForExport = internalQuery
             limit: MAX_SUBSCRIPTIONS,
             where: { userId },
         });
+        const deliveries = await exportPages(
+            async (next) => await ctx.db.eventWebhookDeliveries.findMany({ consistency: "primary", cursor: next, limit: EXPORT_ROW_PAGE, where: { userId } }),
+            MAX_EXPORT_DELIVERIES,
+        );
+        const verifications = await exportPages(
+            async (next) =>
+                await ctx.db.eventWebhookVerifications.findMany({ consistency: "primary", cursor: next, limit: EXPORT_ROW_PAGE, where: { userId } }),
+            MAX_EXPORT_VERIFICATIONS,
+        );
 
         return {
+            deliveries: deliveries.rows.map((row) => {
+                return {
+                    attempts: row.attempts,
+                    createdAt: row.createdAt,
+                    eventId: row.eventId,
+                    kind: row.kind,
+                    lastError: row.lastError,
+                    name: row.name,
+                    seq: row.seq,
+                    status: row.status,
+                    timestamp: row.timestamp,
+                    updatedAt: row.updatedAt,
+                };
+            }),
+            deliveriesTruncated: deliveries.truncated,
             hosts: hosts.map((row) => {
                 return { createdAt: row.createdAt, host: row.host };
             }),
@@ -222,6 +313,10 @@ export const collectEventWebhooksForExport = internalQuery
             subscriptions: subscriptions.map((row) => {
                 return { argumentsKey: row.argumentsKey, createdAt: row.createdAt, expiresAt: row.expiresAt, name: row.name, url: row.url };
             }),
+            verifications: verifications.rows.map((row) => {
+                return { createdAt: row.createdAt, principal: row.principal, url: row.url, verifiedUntil: row.verifiedUntil };
+            }),
+            verificationsTruncated: verifications.truncated,
         };
     });
 
