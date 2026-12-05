@@ -104,6 +104,26 @@ describe("shareCardTriggers", () => {
         expect(lapsed.scheduler.runAfter).toHaveBeenCalledOnce();
     });
 
+    it("counts an updatedAt move as activity for a chat with no reply only, through the same debounce", async () => {
+        const unreplied = harness();
+
+        await shareCardUpdate(unreplied, { doc: { ...base, updatedAt: 2 }, id: "t1", previous: { ...base, updatedAt: 1 } });
+
+        expect(unreplied.scheduler.runAfter).toHaveBeenCalledExactlyOnceWith(
+            CARD_ACTIVITY_DEBOUNCE_MS,
+            internal.agent.share_card_jobs.syncShareCard,
+            { threadId: "t1" },
+            { retry: CLEANUP_RETRY, shardKey: "u1" },
+        );
+        expect(unreplied.db.patch).toHaveBeenCalledExactlyOnceWith("threads", "t1", { shareCard: NOW + CARD_ACTIVITY_DEBOUNCE_MS });
+
+        // A chat that has a reply shows that, so a touch of its row schedules nothing.
+        const replied = harness();
+
+        await shareCardUpdate(replied, { doc: { ...base, lastReplyAt: 5, updatedAt: 2 }, id: "t1", previous: { ...base, lastReplyAt: 5, updatedAt: 1 } });
+        expect(replied.scheduler.runAfter).not.toHaveBeenCalled();
+    });
+
     it("keeps the chat's write when a reply's schedule fails, and sets no stamp that would block the next reply", async () => {
         const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
         const context = { db: { patch: vi.fn() }, scheduler: { runAfter: vi.fn().mockRejectedValue(new Error("scheduler down")) } };

@@ -27,6 +27,7 @@ interface CardRow {
     lockedAt?: number | null;
     shareCard?: number;
     title?: string;
+    updatedAt?: number;
     userId?: string;
 }
 
@@ -50,7 +51,10 @@ export const shareCardTriggers = (t: TriggerBuilder) => {
             const previous = event.previous as unknown as CardRow;
             const moved = visibilityChanged(previous, doc);
 
-            if (!moved && previous.lastReplyAt === doc.lastReplyAt) {
+            // A chat with no reply shows its `updatedAt` as its activity (`cardFields`), so that moving counts as activity for it.
+            const activity = previous.lastReplyAt !== doc.lastReplyAt || (doc.lastReplyAt === undefined && previous.updatedAt !== doc.updatedAt);
+
+            if (!moved && !activity) {
                 return;
             }
 

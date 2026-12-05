@@ -1992,6 +1992,50 @@ describe("the share card", () => {
             expect(await cardProp(first, "title")).toBe("After two");
         });
 
+        it("re-owns the card of a chat that moved to another account, and the new owner can then share it again", async () => {
+            const threadId = await newThread({ shareCard: 0, title: "Merged" });
+
+            // As a guest's merge leaves a chat: the thread is the survivor's with its gate set, the card still names the guest.
+            await run(
+                async (ctx) =>
+                    await ctx.db.insert("threadShareCards", {
+                        lastActivityAt: NOW,
+                        ownerId: "guest-x",
+                        threadId: threadId as never,
+                        title: "Merged",
+                        updatedAt: NOW,
+                    }),
+            );
+            await reconcile();
+            expect(await cardProp(threadId, "ownerId")).toBe(OWNER);
+
+            // The re-share path too, with a card not yet re-owned: the guarded database would refuse the update.
+            const other = await newThread({ shareCard: 0, title: "Other" });
+
+            await run(
+                async (ctx) =>
+                    await ctx.db.insert("threadShareCards", {
+                        lastActivityAt: NOW,
+                        ownerId: "guest-x",
+                        threadId: other as never,
+                        title: "Other",
+                        updatedAt: NOW,
+                    }),
+            );
+            await share(other);
+            expect(await cardFieldsOf(other)).toEqual({ lastActivityAt: NOW, ownerId: OWNER, threadId: other, title: "Other", updatedAt: NOW });
+        });
+
+        it("makes the card again, under the survivor, when the guest's erasure took the card before it was re-owned", async () => {
+            const threadId = await newThread({ orgSharedWith: ORG, orgShareId: markerAged("live", 0), shareCard: 0, title: "Merged" });
+
+            await insertRow(threadId, markerAged("live", 0), NOW);
+            // No card at all: the guest's erasure deleted it first.
+            await reconcile();
+
+            expect(await cardFieldsOf(threadId)).toEqual({ lastActivityAt: NOW, ownerId: OWNER, threadId, title: "Merged", updatedAt: NOW });
+        });
+
         it("makes the card again for a chat that is still shared, after a delete that rolled back took it", async () => {
             const threadId = await newThread({ title: "Kept" });
 

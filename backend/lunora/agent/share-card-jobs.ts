@@ -49,9 +49,12 @@ export const RECONCILE_PAGE = 3;
  */
 const refreshCard = async (ctx: MutationCtx, card: Doc<"threadShareCards">, thread: Doc<"threads">): Promise<void> => {
     const next = cardFields(thread, ctx.now);
+    // A chat that moved to another account (a merged guest's) keeps the card its old owner made: this shard holds the thread, so the
+    // thread's owner is the card's.
+    const owner = thread.userId !== undefined && card.ownerId !== thread.userId ? { ownerId: thread.userId } : {};
 
-    if (card.title !== next.title || card.lastActivityAt !== next.lastActivityAt) {
-        await patchRow(ctx.db, "threadShareCards", card, { lastActivityAt: next.lastActivityAt, title: next.title });
+    if (card.title !== next.title || card.lastActivityAt !== next.lastActivityAt || "ownerId" in owner) {
+        await patchRow(ctx.db, "threadShareCards", card, { lastActivityAt: next.lastActivityAt, title: next.title, ...owner });
     }
 };
 

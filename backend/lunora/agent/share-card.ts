@@ -97,8 +97,10 @@ export const ensureShareCard = async (ctx: Writer, thread: Doc<"threads">): Prom
         });
     } else {
         // The owner too: a chat that moved to another account (a guest's merged into the account it converted to) keeps the card the guest
-        // made, which now names the new owner, so the guest's erasure (`auth/hooks.ts#deleteMergedGuest`) never takes it.
-        await patchRow(ctx.db, "threadShareCards", existing, { ...fields, ownerId: thread.userId });
+        // made, which must now name the new owner, so the guest's erasure (`auth/hooks.ts#deleteMergedGuest`) never takes it. Through the
+        // unguarded database when the owner differs: the guarded one refuses to update a row the caller does not own yet, and the thread
+        // row, which is on this shard and owned by `thread.userId`, is what proves the new owner's claim.
+        await patchRow(existing.ownerId === thread.userId ? ctx.db : systemDb(ctx), "threadShareCards", existing, { ...fields, ownerId: thread.userId });
     }
 
     if (thread.shareCard === undefined) {
