@@ -29,6 +29,7 @@ import {
     sweepOrphanedOrganizationShares,
 } from "./org-share-jobs";
 import { insertThread } from "./table-writes";
+import { _deletePageForUserId as deletePageForUserId } from "./users";
 import { enableThreadLock } from "./thread-lock";
 import {
     _deletePageForThreadId as deletePageForThreadId,
@@ -132,9 +133,20 @@ const pageOf = async (result: Promise<any>): Promise<any[]> => {
     return page;
 };
 
+const pinRoutesOf = async (threadId: string): Promise<number> => {
+    const routes = await run(async (ctx) => await pageOf(ctx.db.sharedPinRoutes.findMany({ where: { threadId } })));
+
+    return routes.length;
+};
+
 const sharesOf = async (threadId: string) => await run(async (ctx) => await pageOf(ctx.db.threadShares.findMany({ where: { threadId } })));
 const countShares = async (organizationId: string): Promise<number> => {
     const rows = await run(async (ctx) => await pageOf(ctx.db.threadShares.findMany({ where: { organizationId } })));
+
+    return rows.length;
+};
+const rowCountOf = async (threadId: string): Promise<number> => {
+    const rows = await sharesOf(threadId);
 
     return rows.length;
 };
@@ -470,16 +482,8 @@ describe("hard-deleting a chat that is shared and pinned", () => {
             }
         });
 
-        const routesLeft = async () => {
-            const routes = await run(async (ctx) => await pageOf(ctx.db.sharedPinRoutes.findMany({ where: { threadId } })));
-
-            return routes.length;
-        };
-        const sharedRowsLeft = async () => {
-            const rows = await sharesOf(threadId);
-
-            return rows.length;
-        };
+        const routesLeft = async () => await pinRoutesOf(threadId);
+        const sharedRowsLeft = async () => await rowCountOf(threadId);
         const planned: number[] = [];
         let args: Record<string, unknown> = { threadId };
         let calls = 0;
@@ -515,6 +519,69 @@ describe("hard-deleting a chat that is shared and pinned", () => {
         expect(calls).toBeGreaterThan(0);
         expect(Math.max(...planned)).toBeLessThanOrEqual(50);
         expect(await routesLeft()).toBe(0);
+        expect(await threadOf(threadId)).toBeNull();
+    });
+});
+
+describe("deleting an account that owns a heavily re-shared and pinned chat", () => {
+    it("ends the share before the pin routes drain, and keeps every call within the invocation's 50 global statements", async () => {
+        const threadId = await newThread();
+
+        await share(threadId);
+
+        // Five share rows in all (the current one and four of earlier shares), and nineteen collaborator pin routes.
+        for (let index = 0; index < 4; index += 1) {
+            await insertRow(threadId, markerAged(`earlier-${String(index)}`, 1000), NOW);
+        }
+
+        await run(async (ctx) => {
+            for (let index = 0; index < 19; index += 1) {
+                await ctx.db.insert("sharedPinRoutes", { createdAt: index, ownerId: OWNER, threadId, userId: `collaborator-${String(index)}` });
+            }
+        });
+
+        const countRoutes = async () => await pinRoutesOf(threadId);
+        const countRows = async () => await rowCountOf(threadId);
+        const planned: number[] = [];
+        let state: Record<string, unknown> = { messagesCursor: null, threadInProgress: null, threadsCursor: null, userId: OWNER };
+        let calls = 0;
+
+        for (; calls < 10; calls += 1) {
+            const before = (await countRoutes()) + (await countRows());
+            const { cost, result } = await measureDb(async () => await run(async (ctx) => await ctx.runMutation(deletePageForUserId, state as never)));
+            const deleted = before - (await countRoutes()) - (await countRows());
+
+            // A delete is two statements as the repo counts them: the measured statements plus one more per global row deleted.
+            planned.push(cost.global + deleted);
+
+            // The share is ended by the first call that reaches the chat's pins: no route is drained while a share row is left.
+            if ((await countRoutes()) < 19) {
+                expect(await countRows()).toBe(0);
+            }
+
+            if ((result as { threadInProgress: unknown }).threadInProgress === null && (await threadOf(threadId)) === null) {
+                break;
+            }
+
+            // Nulls stay: `messagesCursor`, `threadInProgress` and `threadsCursor` are required; the optional ones are dropped when unset.
+            const { deltaCursor, messagesCursor, streamOrder, streamsInProgress, threadInProgress, threadsCursor } = result as Record<string, unknown>;
+
+            state = {
+                ...(deltaCursor !== undefined && { deltaCursor }),
+                messagesCursor: messagesCursor ?? null,
+                ...(streamOrder !== undefined && { streamOrder }),
+                ...(streamsInProgress !== undefined && { streamsInProgress }),
+                threadInProgress: threadInProgress ?? null,
+                // The harness answers a last page with no continue cursor, which the chain reads as "pick a thread again": a placeholder
+                // keeps it on the thread in progress, as the production cursor does.
+                threadsCursor: threadsCursor ?? "last-page",
+                userId: OWNER,
+            };
+        }
+
+        expect(Math.max(...planned)).toBeLessThanOrEqual(50);
+        expect(await countRoutes()).toBe(0);
+        expect(await countRows()).toBe(0);
         expect(await threadOf(threadId)).toBeNull();
     });
 });
