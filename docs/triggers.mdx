@@ -50,6 +50,8 @@ A schedule can look at up to three pages or threads before each run and skip the
 
 A manual "Run now" is never checked.
 
+A routine that checks first cannot also use its bot's computer, because text from a page or a shared thread must never drive a shell. Routines that check first count with event triggers toward the limit of 10 switched on at a time.
+
 ### Webhook
 
 Receive HTTP POST requests from external services (Stripe, GitHub, Zapier, etc.) and run the AI with the payload as context.

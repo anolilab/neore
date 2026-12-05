@@ -56,20 +56,42 @@ vi.mock("./event-sources/fetch-page", async (importOriginal) => {
     };
 });
 
-// The model gate's call: what `state.judgeOutput` holds, or a throw when it is an Error.
-vi.mock("./precheck", async (importOriginal) => {
+// The model gate's call: what `state.judgeOutput` holds, or a throw when it is an Error. Everything around the call is the real code.
+vi.mock("ai", async (importOriginal) => {
     return {
-        ...(await importOriginal<typeof import("./precheck")>()),
-        makeModelJudge: () => async () => {
+        ...(await importOriginal<typeof import("ai")>()),
+        generateText: async () => {
             state.judgeCalls += 1;
 
             if (state.judgeOutput instanceof Error) {
                 throw state.judgeOutput;
             }
 
-            return state.judgeOutput;
+            return { output: state.judgeOutput };
         },
     };
+});
+
+vi.mock("../lib/utility-model", async (importOriginal) => {
+    return {
+        ...(await importOriginal<typeof import("../lib/utility-model")>()),
+        getUtilityModel: async () => {
+            return {};
+        },
+    };
+});
+
+vi.mock("../chat/lib/model-filter-rules", async (importOriginal) => {
+    return {
+        ...(await importOriginal<typeof import("../chat/lib/model-filter-rules")>()),
+        loadModelFilterRules: async () => {
+            return {};
+        },
+    };
+});
+
+vi.mock("../lib/services", async (importOriginal) => {
+    return { ...(await importOriginal<typeof import("../lib/services")>()), gatewayFetch: () => undefined };
 });
 
 vi.mock("../chat/lib/headless-run", () => {
@@ -155,8 +177,9 @@ const ctx = () =>
                 return null;
             }
 
-            if (name === "chargePrecheckModel") {
-                return state.modelCapOpen;
+            // The model gate's daily cap.
+            if (name === "applyRateLimit") {
+                return { ok: state.modelCapOpen, retryAfter: undefined };
             }
 
             if (name === "releaseQuietWindow") {
@@ -754,6 +777,36 @@ describe("a routine that checks first", () => {
 
         expect(cursors().cursors).toHaveLength(1);
         expect(cursors().rev).toBe(1);
+    });
+
+    it("lets go of the claim, moving no cursor, when the run fails to start after taking it", async () => {
+        state.createExecutionError = new Error("database unavailable");
+
+        await expect(run()).rejects.toThrow("database unavailable");
+
+        expect(cursors().cursors).toEqual([]);
+        expect(cursors().inFlight).toBeUndefined();
+    });
+
+    it("lets go of the claim when the setup before the run throws", async () => {
+        vi.doMock("@neore/ai/constants", () => {
+            throw new Error("constants unavailable");
+        });
+
+        try {
+            await expect(run()).rejects.toThrow();
+        } finally {
+            vi.doUnmock("@neore/ai/constants");
+        }
+
+        expect(state.runs).toHaveLength(0);
+        expect(cursors().cursors).toEqual([]);
+        expect(cursors().inFlight).toBeUndefined();
+
+        // The next slot is not held up by a claim nobody released.
+        await run();
+
+        expect(state.runs).toHaveLength(1);
     });
 
     describe("with the model gate", () => {

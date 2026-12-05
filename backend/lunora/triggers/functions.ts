@@ -53,7 +53,7 @@ import type { RunOutcome } from "./failure-streak";
 import { armEventTrigger, assertThreadWatchable, assertWatcherCapacity } from "./events";
 import { normalizeEventSource, sameEventSource, watchesSomethingElse } from "./event-sources";
 import { PRECHECK_MAX_SOURCES } from "./event-sources/types";
-import { normalizePrecheck } from "./precheck";
+import { normalizePrecheck, samePrecheck, withoutJudged } from "./precheck";
 import type { EventSourceConfig, PrecheckConfig, WebhookSignatureScheme } from "./validators";
 import { vEventSource, vPrecheck, vWebhookSignatureScheme } from "./validators";
 
@@ -296,6 +296,8 @@ const webhookSetup = (
 export const assertBotRoutineOptions = (routine: {
     botComputer: boolean;
     botId: string | undefined;
+    /** The routine checks sources first (`triggers/precheck.ts`). */
+    precheck?: boolean;
     quietWhenEmpty: boolean;
     type: Doc<"triggers">["type"];
 }): void => {
@@ -306,6 +308,15 @@ export const assertBotRoutineOptions = (routine: {
         if (requested && !canBeQuiet(routine)) {
             throw new LunoraError("INVALID_ARGUMENT", routine.botId ? `Only a scheduled routine can ${ability}.` : `Only a routine with a bot can ${ability}.`);
         }
+    }
+
+    // What a check reads from a page, or from a thread another person wrote in, reaches the run as data. A run with the bot's computer has
+    // shell and file tools and no one to approve them, so that text must never reach it: a webhook payload never drives a shell for the same reason.
+    if (routine.botComputer && routine.precheck === true) {
+        throw new LunoraError(
+            "INVALID_ARGUMENT",
+            "A routine that checks first cannot use the bot's computer: text from a page or a shared thread must never drive a shell. Turn one of them off.",
+        );
     }
 };
 
@@ -521,7 +532,13 @@ export const createTrigger = authMutation
         // The bot's model is the one the run uses, so it is checked like the trigger's own.
         if (createBot) await assertCustomModelRunnable(context, createBot.model, userId);
 
-        assertBotRoutineOptions({ botComputer: args.botComputer === true, botId: args.botId, quietWhenEmpty: args.quietWhenEmpty === true, type: triggerType });
+        assertBotRoutineOptions({
+            botComputer: args.botComputer === true,
+            botId: args.botId,
+            precheck: args.precheck !== undefined,
+            quietWhenEmpty: args.quietWhenEmpty === true,
+            type: triggerType,
+        });
 
         const { filters, webhookSignatureScheme } = webhookSetup(args, triggerType);
         const eventSource = await checkedEventSource(context, args.eventSource, triggerType, userId, now);
@@ -754,11 +771,31 @@ export const updateTrigger = authMutation
 
         if (newBot) await assertCustomModelRunnable(context, newBot.model, userId);
 
-        assertBotRoutineOptions({ botComputer: nextComputer === true, botId: nextBotId, quietWhenEmpty: nextQuiet === true, type: trigger.type });
+        // `null` turns the check off; an edit that leaves it out keeps what is stored.
+        const nextPrecheck = args.precheck === null ? undefined : (args.precheck ?? trigger.precheck);
+
+        assertBotRoutineOptions({
+            botComputer: nextComputer === true,
+            botId: nextBotId,
+            precheck: nextPrecheck !== undefined,
+            quietWhenEmpty: nextQuiet === true,
+            type: trigger.type,
+        });
 
         const filters = checkedFilters(args.filters, trigger.type);
         const precheck =
             args.precheck === undefined || args.precheck === null ? undefined : await checkedPrecheck(context, args.precheck, trigger.type, userId);
+
+        // Adding the check to a routine that is already switched on takes a place under the cap, as switching one on does.
+        if (trigger.enabled === true && precheck !== undefined && trigger.precheck === undefined) {
+            await assertWatcherCapacity(context, userId);
+        }
+
+        // What the model gate judged was judged against this routine's text and these sources: once either changes, it is judged afresh.
+        const routineChanged =
+            (patch.systemPrompt !== undefined && (patch.systemPrompt || undefined) !== (trigger.systemPrompt || undefined)) ||
+            (patch.inputTemplate !== undefined && (patch.inputTemplate || undefined) !== (trigger.inputTemplate || undefined)) ||
+            (precheck !== undefined && !samePrecheck(precheck, trigger.precheck));
 
         // `patchRow` removes a field set to `undefined`, which a plain patch cannot do.
         await patchRow(context.db, "triggers", trigger, {
@@ -781,6 +818,7 @@ export const updateTrigger = authMutation
             // `null` removes the option and the cursors with it; a new set of sources keeps the cursors of the ones that stay (keyed by source).
             ...(args.precheck !== undefined && { precheck }),
             ...(args.precheck === null && { precheckState: undefined }),
+            ...(routineChanged && args.precheck !== null && trigger.precheckState && { precheckState: withoutJudged(trigger.precheckState) }),
             ...((args.botId !== undefined || args.botComputer !== undefined || cannotHaveFlags) && { botComputer: nextComputer === true ? true : undefined }),
             ...((args.botId !== undefined || args.quietWhenEmpty !== undefined || cannotHaveFlags) && {
                 quietWhenEmpty: nextQuiet === true ? true : undefined,
@@ -825,7 +863,10 @@ export const setTriggerEnabled = authMutation
         const switchingEventOn = args.enabled && trigger.type === "event" && trigger.enabled !== true;
         const eventArm = switchingEventOn ? armEventTrigger(trigger, context.now) : undefined;
 
-        if (switchingEventOn) {
+        // A routine that checks first reads its sources every slot: it counts against the same cap as a watcher.
+        const switchingCheckOn = args.enabled && trigger.type === "schedule" && trigger.enabled !== true && trigger.precheck !== undefined;
+
+        if (switchingEventOn || switchingCheckOn) {
             await assertWatcherCapacity(context, userId);
         }
 

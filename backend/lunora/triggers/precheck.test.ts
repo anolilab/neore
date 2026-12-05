@@ -18,9 +18,11 @@ import {
     parseNothingToDo,
     PRECHECK_IN_FLIGHT_HORIZON_MS,
     precheckRun,
+    samePrecheck,
     settledState,
     sourceKey,
     UNREADABLE_NOTE,
+    withoutJudged,
 } from "./precheck";
 import type { PrecheckConfig, PrecheckCursor, PrecheckSource, PrecheckState } from "./validators";
 
@@ -438,6 +440,34 @@ describe("a thread cursor behind rows that held no reply", () => {
         expect(advancedState({ ...idle, inFlight: { startedAt: NOW - 1 } }, args)).toBeUndefined();
         expect(advancedState(idle, { ...args, expectedRev: 1 })).toBeUndefined();
         expect(advancedState(undefined, args)).toBeUndefined();
+    });
+});
+
+describe("a verdict about changed routine text", () => {
+    it("is dropped with withoutJudged, so the same content is judged again", async () => {
+        const judged: PrecheckCursor = { ...(await pageCursor("Footer year 2025")), judged: `page:${await pageHash("Footer year 2026")}` };
+        const state: PrecheckState = { cursors: [judged], rev: 3 };
+        const dropped = withoutJudged(state);
+
+        expect(dropped).toEqual({ cursors: [await pageCursor("Footer year 2025")], rev: 3 });
+
+        const run = harness({
+            judge: () => {
+                return { reason: "Still nothing.", work: false };
+            },
+            pages: { [URL_A]: "Footer year 2026" },
+        });
+        const decision = await precheckRun(run.ports, { precheck: { model: true, sources: [PAGE] }, precheckState: dropped }, "Pay only overdue invoices", NOW);
+
+        expect(run.judged).toHaveLength(1);
+        expect(decision).toEqual({ reason: "Nothing to do: Still nothing.", run: false });
+    });
+
+    it("is the same option only when the sources and the model switch are the same", () => {
+        expect(samePrecheck({ model: true, sources: [PAGE] }, { model: true, sources: [{ ...PAGE }] })).toBe(true);
+        expect(samePrecheck({ model: true, sources: [PAGE] }, { sources: [PAGE] })).toBe(false);
+        expect(samePrecheck({ sources: [PAGE] }, { sources: [{ ...PAGE, selector: "#list" }] })).toBe(false);
+        expect(samePrecheck(undefined, { sources: [PAGE] })).toBe(false);
     });
 });
 

@@ -265,11 +265,16 @@ const TriggerForm: FC<TriggerFormProps> = ({ formData, inline = false, isPending
                     control={
                         <Switch
                             checked={formData.botComputer}
+                            disabled={formData.precheck.enabled && !formData.botComputer}
                             id={botComputerId}
                             onCheckedChange={(checked: boolean) => onChange({ ...formData, botComputer: checked })}
                         />
                     }
-                    description={t`Scheduled runs can run shell commands and edit files on the bot's computer, unless you turn those tools off in your tool settings.`}
+                    description={
+                        formData.precheck.enabled && !formData.botComputer
+                            ? t`A routine that checks first cannot use the bot's computer: text from a page or a shared thread must never drive a shell.`
+                            : t`Scheduled runs can run shell commands and edit files on the bot's computer, unless you turn those tools off in your tool settings.`
+                    }
                     htmlFor={botComputerId}
                     title={t`Let the bot use its computer`}
                 />
@@ -335,7 +340,11 @@ const TriggerForm: FC<TriggerFormProps> = ({ formData, inline = false, isPending
                             value={formData.timezone}
                         />
                     </SettingsRow>
-                    <PrecheckFields onChange={(precheck) => onChange({ ...formData, precheck })} precheck={formData.precheck} />
+                    <PrecheckFields
+                        computerOn={formData.botComputer}
+                        onChange={(precheck) => onChange({ ...formData, precheck })}
+                        precheck={formData.precheck}
+                    />
                 </>
             )}
 

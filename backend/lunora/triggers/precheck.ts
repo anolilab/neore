@@ -26,16 +26,14 @@ import { LunoraError, v } from "lunorash/server";
 import z from "zod/v4";
 
 import type { Doc } from "../_generated/dataModel";
+import { internal } from "../_generated/internal";
 import type { ActionCtx } from "../_generated/server";
 import { internalMutation } from "../_generated/server";
-import { isSafeUrl } from "../chat/tools/utilities";
-import { sha256Hex } from "../lib/crypto";
 import { patchRow } from "../lib/patch";
 import { redactSecrets } from "../lib/secret-redaction";
-import { createRatelimit } from "../lib/rate-limiter";
-import { buildEventPayload, fitsEventExcerpt } from "./event-sources";
-import { PAGE_EXCERPT_CHARS } from "./event-sources/page";
-import { pageComparableText, parsePageSelector } from "./event-sources/page-extract";
+import { buildEventPayload, fitsEventExcerpt, normalizePageTarget, normalizeThreadId } from "./event-sources";
+import { PAGE_EXCERPT_CHARS, readPage } from "./event-sources/page";
+import { eventCheckContextFor } from "./events";
 import type { EventCheckContext } from "./event-sources/types";
 import { PRECHECK_MAX_SOURCES } from "./event-sources/types";
 import type { PrecheckConfig, PrecheckCursor, PrecheckSource, PrecheckState } from "./validators";
@@ -44,10 +42,8 @@ import { vPrecheckCursor } from "./validators";
 /** A run that holds the cursors and never settled (it died) is replaced after this. Longer than a run, shorter than the slowest hourly slot. */
 export const PRECHECK_IN_FLIGHT_HORIZON_MS = 30 * 60 * 1000;
 /** The rate-limit name of the model gate's daily cap (`lib/rate-limiter.ts`). */
-const PRECHECK_MODEL_LIMIT = "triggers/precheck-model";
+export const PRECHECK_MODEL_LIMIT = "triggers/precheck-model";
 
-const MAX_URL_LENGTH = 2048;
-const MAX_SELECTOR_LENGTH = 200;
 const MAX_REASON_LENGTH = 160;
 const MAX_ROUTINE_CHARS = 1500;
 const JUDGE_TIMEOUT_MS = 20_000;
@@ -73,31 +69,9 @@ export const normalizePrecheck = (config: PrecheckConfig, type: Doc<"triggers">[
         throw new LunoraError("BAD_REQUEST", `Pick between one and ${String(PRECHECK_MAX_SOURCES)} sources to check first.`);
     }
 
-    const sources: PrecheckSource[] = config.sources.map((source) => {
-        if (source.kind === "thread") {
-            const threadId = source.threadId.trim();
-
-            if (threadId.length === 0) {
-                throw new LunoraError("BAD_REQUEST", "Pick a thread to check.");
-            }
-
-            return { kind: "thread", threadId };
-        }
-
-        const url = source.url.trim();
-
-        if (url.length === 0 || url.length > MAX_URL_LENGTH || !isSafeUrl(url)) {
-            throw new LunoraError("BAD_REQUEST", "That address cannot be checked. Use a public http or https URL.");
-        }
-
-        const selector = source.selector?.trim() || undefined;
-
-        if (selector !== undefined && (selector.length > MAX_SELECTOR_LENGTH || !parsePageSelector(selector))) {
-            throw new LunoraError("BAD_REQUEST", "Use a tag, #id, .class, tag.class or tag#id as the selector.");
-        }
-
-        return { kind: "page", ...(selector !== undefined && { selector }), url };
-    });
+    const sources: PrecheckSource[] = config.sources.map((source) =>
+        source.kind === "thread" ? { kind: "thread", threadId: normalizeThreadId(source.threadId) } : { kind: "page", ...normalizePageTarget(source) },
+    );
 
     if (new Set(sources.map((source) => sourceKey(source))).size !== sources.length) {
         throw new LunoraError("BAD_REQUEST", "Each source can be checked once.");
@@ -118,49 +92,42 @@ export const isPrechecked = (trigger: Pick<Doc<"triggers">, "precheck" | "type">
 // Looking at the sources (read-only)
 // ============================================================================
 
-/** What one source showed this time. */
-interface Look {
-    /** A thread scanned past rows that held no reply: the cursor a run, or a skip, may move to so the scan never stalls behind them. */
-    advance?: PrecheckCursor;
-    /** The content is the one the model gate already found nothing to do for. */
-    alreadyJudged: boolean;
-    /** It differs from the cursor, or there is no cursor yet. */
-    changed: boolean;
-    /** `excerpt` is the whole of what was compared. Only then can the model gate judge it: a cut page, or a thread's newest reply, is not the change. */
-    complete: boolean;
-    excerpt?: string;
-    key: string;
-    /** The cursor a run that was given this change commits. Only on a readable source. */
-    next?: PrecheckCursor;
-    readable: boolean;
-    /** Names the content, for `judged`. */
-    signature?: string;
-    summary: string;
-}
+/**
+ * What one source showed this time. `unchanged` also covers content the model gate already found nothing to do for: there is
+ * nothing to deliver. A thread that was read past rows with no reply carries the cursor a skip, or a run, may move to.
+ */
+type Look =
+    | {
+          excerpt?: string;
+          key: string;
+          /** The cursor a run that was given this change commits. */
+          next: PrecheckCursor;
+          /** The content is shown in full (`excerpt` is all of it), so the model gate may judge it; names the content for `judged`. Pages only. */
+          signature?: string;
+          state: "changed";
+          summary: string;
+      }
+    | { key: string; state: "unreadable" }
+    | { advance?: PrecheckCursor; key: string; state: "unchanged" };
+
+type ChangedLook = Extract<Look, { state: "changed" }>;
 
 const lookAtPage = async (ctx: EventCheckContext, source: Extract<PrecheckSource, { kind: "page" }>, cursor: PrecheckCursor | undefined): Promise<Look> => {
     const key = sourceKey(source);
-    const { text: html } = await ctx.fetchPage(source.url);
-    const selector = source.selector ? parsePageSelector(source.selector) : undefined;
-    const text = pageComparableText(html, selector);
+    const { hash, text } = await readPage(ctx, source.url, source.selector);
+    // Only a page shown in full can be judged: a cut page could hide the change in the part the model never saw.
+    const signature = text.length <= PAGE_EXCERPT_CHARS && fitsEventExcerpt(text) ? `page:${hash}` : undefined;
 
-    // A selector that matches nothing is a page that changed shape: the owner's to fix, not "nothing new".
-    if (text === undefined) {
-        throw new Error("The selector matches nothing on the page.");
+    if (cursor?.hash === hash || (signature !== undefined && cursor?.judged === signature)) {
+        return { key, state: "unchanged" };
     }
 
-    const hash = await sha256Hex(text);
-    const signature = `page:${hash}`;
-
     return {
-        alreadyJudged: cursor?.judged === signature,
-        changed: cursor?.hash !== hash,
-        complete: text.length <= PAGE_EXCERPT_CHARS && fitsEventExcerpt(text),
         excerpt: text.slice(0, PAGE_EXCERPT_CHARS),
         key,
         next: { at: ctx.now, hash, key },
-        readable: true,
-        signature,
+        ...(signature !== undefined && { signature }),
+        state: "changed",
         summary: `The page changed: ${source.url}`,
     };
 };
@@ -179,24 +146,18 @@ const lookAtThread = async (ctx: EventCheckContext, source: Extract<PrecheckSour
 
     // No cursor: this is the first look, which has no reply to show. The routine runs once and takes the thread as it is now.
     if (after === undefined) {
-        return { alreadyJudged: false, changed: true, complete: false, key, next, readable: true, summary: `First look at thread ${source.threadId}.` };
+        return { key, next, state: "changed", summary: `First look at thread ${source.threadId}.` };
     }
 
-    // Rows that held no reply (the owner's own, tool rows) are read past, so a long run of them cannot hide a later reply behind the scan cap.
-    const moved = next.lastOrder !== cursor?.lastOrder || next.lastStepOrder !== cursor?.lastStepOrder;
+    if (scan.reply === undefined) {
+        // Rows that held no reply (the owner's own, tool rows) are read past, so a long run of them cannot hide a later reply behind the scan cap.
+        const moved = next.lastOrder !== cursor?.lastOrder || next.lastStepOrder !== cursor?.lastStepOrder;
 
-    return {
-        ...(scan.reply === undefined && moved && { advance: next }),
-        alreadyJudged: scan.reply !== undefined && cursor?.judged === `reply:${scan.reply.id}`,
-        changed: scan.reply !== undefined,
-        // Only the newest reply is shown, however many landed: the gate never judges a thread.
-        complete: false,
-        ...(scan.reply && { excerpt: scan.reply.text, signature: `reply:${scan.reply.id}` }),
-        key,
-        next,
-        readable: true,
-        summary: `A reply landed in thread ${source.threadId}.`,
-    };
+        return { ...(moved && { advance: next }), key, state: "unchanged" };
+    }
+
+    // Only the newest reply is shown, however many landed, so a thread has no `signature`: the gate never judges it.
+    return { excerpt: scan.reply.text, key, next, state: "changed", summary: `A reply landed in thread ${source.threadId}.` };
 };
 
 /** Looks at every source against its cursor. A source that throws is not readable; the others are still looked at. */
@@ -212,13 +173,10 @@ const lookAtSources = async (ctx: EventCheckContext, sources: ReadonlyArray<Prec
                 // The error can quote the page or the thread: log its kind only.
                 console.warn(`[Triggers] A source of a routine's check could not be read (${error instanceof Error ? error.name : "unknown"}).`);
 
-                return { alreadyJudged: false, changed: false, complete: false, key, readable: false, summary: "" };
+                return { key, state: "unreadable" };
             }
         }),
     );
-
-/** The looks the run is given: changed, readable and not already judged to hold nothing to do. */
-const isLive = (look: Look): boolean => look.readable && look.changed && !look.alreadyJudged;
 
 // ============================================================================
 // The model gate
@@ -251,7 +209,7 @@ export const parseNothingToDo = (output: unknown): { reason: string } | undefine
     return { reason };
 };
 
-const judgePrompt = (routine: string, looks: ReadonlyArray<Look>): string =>
+const judgePrompt = (routine: string, looks: ReadonlyArray<ChangedLook>): string =>
     [
         `<routine>\n${routine.replaceAll("<", "&lt;").slice(0, MAX_ROUTINE_CHARS)}\n</routine>`,
         // The text goes to a model the owner did not pick for it: anything that looks like a secret is left out.
@@ -334,10 +292,9 @@ export const precheckRun = async (
 
     const cursors = trigger.precheckState?.cursors ?? [];
     const looks = await lookAtSources(ports.check, config.sources, cursors);
-    const live = looks.filter((look) => isLive(look));
-    const unreadable = looks.some((look) => !look.readable);
-
-    const advances = looks.flatMap((look) => (look.advance ? [look.advance] : []));
+    const live = looks.filter((look): look is ChangedLook => look.state === "changed");
+    const unreadable = looks.some((look) => look.state === "unreadable");
+    const advances = looks.flatMap((look) => (look.state === "unchanged" && look.advance ? [look.advance] : []));
 
     if (live.length === 0 && !unreadable) {
         if (advances.length > 0) {
@@ -367,14 +324,14 @@ export const precheckRun = async (
 
     // A run that was given the changes also takes the cursors of threads that held no reply: it read past those rows.
     const claim = {
-        cursors: [...live.flatMap((look) => (look.next ? [look.next] : [])), ...advances],
+        cursors: [...live.map((look) => look.next), ...advances],
         keys: config.sources.map((source) => sourceKey(source)),
         startedAt,
     };
 
-    // The gate judges only a change it was given in full (`complete`): a page cut at the excerpt, or a thread, is not judged, because
+    // The gate judges only a change it was given in full (a `signature`): a page cut at the excerpt, or a thread, is not judged, because
     // a "nothing to do" about the part it saw would also bury what it did not. Nor a source that could not be read.
-    if (config.model === true && !unreadable && live.length > 0 && live.every((look) => look.complete && look.signature !== undefined)) {
+    if (config.model === true && !unreadable && live.length > 0 && live.every((look) => look.signature !== undefined)) {
         const verdict = await judgeChanges(ports, live, routine);
 
         if (verdict) {
@@ -391,7 +348,7 @@ export const precheckRun = async (
 };
 
 /** `{ reason }` when the model found nothing to do; `undefined` for every other outcome, so the agent runs. */
-const judgeChanges = async (ports: PrecheckPorts, live: ReadonlyArray<Look>, routine: string): Promise<{ reason: string } | undefined> => {
+const judgeChanges = async (ports: PrecheckPorts, live: ReadonlyArray<ChangedLook>, routine: string): Promise<{ reason: string } | undefined> => {
     try {
         if (!(await ports.chargeModel())) {
             return undefined;
@@ -407,7 +364,7 @@ const judgeChanges = async (ports: PrecheckPorts, live: ReadonlyArray<Look>, rou
 };
 
 /** What the run is told ahead of the owner's input: each change as `<event-data>`, and that a source could not be read. */
-const precheckInput = (live: ReadonlyArray<Look>, unreadable: boolean): string | undefined => {
+const precheckInput = (live: ReadonlyArray<ChangedLook>, unreadable: boolean): string | undefined => {
     const parts = [...live.map((look) => buildEventPayload(look.summary, look.excerpt)), ...(unreadable ? [UNREADABLE_NOTE] : [])];
 
     return parts.length > 0 ? parts.join("\n\n") : undefined;
@@ -561,12 +518,39 @@ export const advancePrecheck = internalMutation
         return null;
     });
 
-/** Charges one unit of the model gate's daily cap; `false` once the day's cap is reached. Free to the person. */
-export const chargePrecheckModel = internalMutation
-    .input({ userId: v.string() })
-    .output(v.boolean())
-    .mutation(async ({ args: { userId }, ctx }) => {
-        const { ok } = await createRatelimit(PRECHECK_MODEL_LIMIT, ctx.db as never).limit(userId);
+/** The state with every `judged` mark dropped: what the model found nothing to do for was judged against routine text that changed. */
+export const withoutJudged = (state: PrecheckState): PrecheckState => {
+    return { ...state, cursors: state.cursors.map(({ judged: _judged, ...cursor }) => cursor) };
+};
 
-        return ok;
-    });
+/** Whether two saved options check the same things the same way, so what was judged for one still holds for the other. */
+export const samePrecheck = (left: PrecheckConfig | undefined, right: PrecheckConfig | undefined): boolean =>
+    (left?.model === true) === (right?.model === true) &&
+    (left?.sources ?? []).map((source) => sourceKey(source)).join("\n") === (right?.sources ?? []).map((source) => sourceKey(source)).join("\n");
+
+// ============================================================================
+// The ports of one run
+// ============================================================================
+
+/** The ports `precheckRun` uses for one run of `trigger`: the outside world, the cursors' procedures and the model gate. */
+export const precheckPortsFor = (ctx: ActionCtx, trigger: Pick<Doc<"triggers">, "_id" | "precheck">, userId: string, now: number): PrecheckPorts => {
+    const triggerId = trigger._id;
+    const keys = (trigger.precheck?.sources ?? []).map((source) => sourceKey(source));
+
+    return {
+        advance: async ({ cursors, expectedRev }) => {
+            await ctx.runMutation(internal.triggers.precheck.advancePrecheck, { cursors, expectedRev, keys, triggerId });
+        },
+        chargeModel: async () => {
+            const { ok } = await ctx.runMutation(internal.lib.rate_limiter_mutations.applyRateLimit, { identifier: userId, key: PRECHECK_MODEL_LIMIT });
+
+            return ok;
+        },
+        check: eventCheckContextFor(ctx, userId, now),
+        claim: async ({ expectedRev, startedAt }) => await ctx.runMutation(internal.triggers.precheck.claimPrecheck, { expectedRev, startedAt, triggerId }),
+        judge: makeModelJudge(ctx, userId),
+        settleSkip: async ({ judged, startedAt }) => {
+            await ctx.runMutation(internal.triggers.precheck.settlePrecheck, { judged, keys, startedAt, triggerId });
+        },
+    };
+};

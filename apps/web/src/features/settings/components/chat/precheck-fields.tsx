@@ -7,13 +7,13 @@ import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
 import { Switch } from "@neore/ui/components/switch";
-import { skipToken, useQuery } from "@tanstack/react-query";
 import { Plus, X } from "lucide-react";
 import type { FC } from "react";
 import { useId } from "react";
 
 import SettingsRow from "@/components/settings/settings-row";
-import { useCRPC } from "@/lib/lunora/crpc";
+
+import ThreadSelect from "./thread-select";
 
 /** What a scheduled routine checks first, as the server stores it (`vPrecheck`). */
 export interface PrecheckConfig {
@@ -83,8 +83,6 @@ export const precheckFromForm = (form: PrecheckFormState): PrecheckConfig | unde
 /** Whether the option is switched on but missing what it needs. */
 export const precheckIsIncomplete = (form: PrecheckFormState): boolean => form.enabled && precheckFromForm(form) === undefined;
 
-const THREAD_CHOICES = 30;
-
 interface SourceRowProps {
     index: number;
     onChange: (source: PrecheckFormSource) => void;
@@ -94,23 +92,7 @@ interface SourceRowProps {
 
 const SourceRow: FC<SourceRowProps> = ({ index, onChange, onRemove, source }) => {
     const { t } = useLingui();
-    const crpc = useCRPC();
     const ids = { kind: useId(), selector: useId(), thread: useId(), url: useId() };
-    const { data: threads } = useQuery(
-        crpc.chat.functions.searchThreads.queryOptions(
-            source.kind === "thread"
-                ? { excludeTemporary: true, paginationOpts: { cursor: null, endCursor: null, numItems: THREAD_CHOICES }, searchQuery: "" }
-                : skipToken,
-            { live: false },
-        ),
-    );
-    const choices = threads?.page ?? [];
-    const threadItems = [
-        ...(source.threadId !== "" && choices.every((thread) => thread._id !== source.threadId) ? [{ label: t`Selected thread`, value: source.threadId }] : []),
-        ...choices.map((thread) => {
-            return { label: thread.title || t`Untitled`, value: thread._id };
-        }),
-    ];
     const kindItems = [
         { label: t`A page`, value: "page" },
         { label: t`A thread`, value: "thread" },
@@ -176,21 +158,7 @@ const SourceRow: FC<SourceRowProps> = ({ index, onChange, onRemove, source }) =>
             {source.kind === "thread" && (
                 <div className="space-y-1.5">
                     <Label htmlFor={ids.thread}>{t`Thread`}</Label>
-                    <Select items={threadItems} onValueChange={(value) => onChange({ ...source, threadId: value ?? "" })} value={source.threadId}>
-                        <SelectTrigger id={ids.thread}>
-                            <SelectValue placeholder={t`Pick a thread`} />
-                        </SelectTrigger>
-                        <SelectContent>
-                            {source.threadId !== "" && choices.every((thread) => thread._id !== source.threadId) && (
-                                <SelectItem value={source.threadId}>{t`Selected thread`}</SelectItem>
-                            )}
-                            {choices.map((thread) => (
-                                <SelectItem key={thread._id} value={thread._id}>
-                                    {thread.title || t`Untitled`}
-                                </SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
+                    <ThreadSelect id={ids.thread} onChange={(threadId) => onChange({ ...source, threadId })} value={source.threadId} />
                 </div>
             )}
         </div>
@@ -198,12 +166,14 @@ const SourceRow: FC<SourceRowProps> = ({ index, onChange, onRemove, source }) =>
 };
 
 interface PrecheckFieldsProps {
+    /** The routine uses its bot's computer: it cannot also check first (see `assertBotRoutineOptions`). */
+    computerOn: boolean;
     onChange: (precheck: PrecheckFormState) => void;
     precheck: PrecheckFormState;
 }
 
 /** The "check first" option of a scheduled routine: the sources to look at before each run, and the optional model gate. */
-const PrecheckFields: FC<PrecheckFieldsProps> = ({ onChange, precheck }) => {
+const PrecheckFields: FC<PrecheckFieldsProps> = ({ computerOn, onChange, precheck }) => {
     const { t } = useLingui();
     const enabledId = useId();
     const modelId = useId();
@@ -213,8 +183,19 @@ const PrecheckFields: FC<PrecheckFieldsProps> = ({ onChange, precheck }) => {
     return (
         <>
             <SettingsRow
-                control={<Switch checked={precheck.enabled} id={enabledId} onCheckedChange={(enabled: boolean) => onChange({ ...precheck, enabled })} />}
-                description={t`Looks at the sources below before each scheduled run and skips the run when nothing is new. A skipped run creates no chat, sends no notification and costs nothing. A source that cannot be read never counts as nothing new: the routine runs.`}
+                control={
+                    <Switch
+                        checked={precheck.enabled}
+                        disabled={computerOn && !precheck.enabled}
+                        id={enabledId}
+                        onCheckedChange={(enabled: boolean) => onChange({ ...precheck, enabled })}
+                    />
+                }
+                description={
+                    computerOn && !precheck.enabled
+                        ? t`Turn off the bot's computer to check first: text from a page or a shared thread must never drive a shell.`
+                        : t`Looks at the sources below before each scheduled run and skips the run when nothing is new. A skipped run creates no chat, sends no notification and costs nothing. A source that cannot be read never counts as nothing new: the routine runs.`
+                }
                 htmlFor={enabledId}
                 title={t`Check first, run only for what changed`}
             />
