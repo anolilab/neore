@@ -43,7 +43,7 @@ describe("scheduleFollowUp permissions", () => {
     });
 
     it("still asks under an `auto` override or a time-boxed allow: the real tool's own check is not lifted", async () => {
-        const now = Date.now();
+        const now = Date.UTC(2026, 11, 2, 12, 0);
         const withAuto = applyToolPermissions({ [NAME]: scheduleFollowUpTool }, () => descriptor, { [descriptor.key]: "auto" });
         const withGrant = applyToolPermissions({ [NAME]: scheduleFollowUpTool }, () => descriptor, undefined, {
             now,
