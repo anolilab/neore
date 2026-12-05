@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { hasThreadShardLookupFailed, isThreadShardKnown, noteThreadShard, noteThreadShardLookupFailed } from "@neore/client-runtime";
 import { renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -214,6 +215,16 @@ describe("setTabInfo", () => {
 });
 
 describe("an account switch", () => {
+    it("forgets the failed shard lookups and provisional resolutions of the departing account", () => {
+        noteThreadShardLookupFailed("t-failed");
+        noteThreadShard("t-own", null);
+
+        clearDraftsForSessionSwitch("after", "user-1");
+
+        expect(hasThreadShardLookupFailed("t-failed")).toBe(false);
+        expect(isThreadShardKnown("t-own")).toBe(false);
+    });
+
     it("forgets the titles and statuses read for the departing account's chats", () => {
         useSplitLayoutStore.setState({
             busyThreads: { a: "A" },
@@ -302,6 +313,15 @@ describe("a busy tab dropped at the cap", () => {
         expect(useSplitLayoutStore.getState().layout.panes[0]?.tabs).toContain("t0");
         expect(navigate).toHaveBeenCalledWith("t0");
         tabRoute.navigate = undefined;
+    });
+
+    it("names the closed tab from what the tab showed, the locked placeholder included, before it falls back to Chat", () => {
+        fill();
+        useSplitLayoutStore.setState({ busyThreads: {}, isBusyKnown: false, tabInfo: { t0: { title: "Locked chat" } }, titles: {} });
+
+        useSplitLayoutStore.getState().dispatch({ threadId: "new", type: "show" });
+
+        expect(String(toastInfo.mock.calls[0]?.[0])).toContain("Locked chat");
     });
 
     it("takes the toast down on an account clear, and its Reopen does nothing for the next account", () => {

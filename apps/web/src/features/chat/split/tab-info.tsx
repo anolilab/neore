@@ -2,7 +2,7 @@
 
 import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
-import { skipToken, useQuery } from "@tanstack/react-query";
+import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { FC } from "react";
 import { useEffect } from "react";
 import { useShallow } from "zustand/react/shallow";
@@ -10,7 +10,7 @@ import { useShallow } from "zustand/react/shallow";
 import { useChatThread } from "@/features/chat/core/context/chat-context";
 import useAllThreadsData from "@/features/chat/core/hooks/use-all-threads-data";
 import { useChatUIStore } from "@/features/chat/core/stores/chat-ui-store";
-import { useThreadShardState } from "@/features/chat/sharing/use-thread-shard";
+import { useRetryShardLookup, useThreadShardState } from "@/features/chat/sharing/use-thread-shard";
 import { isThreadLocked } from "@/features/chat/thread-list/thread-lock";
 import type { ThreadStatus } from "@/features/chat/thread-list/thread-status-icon";
 import { useCRPC, useLunoraAuth } from "@/lib/lunora/crpc";
@@ -101,19 +101,61 @@ export const busyTabsOf = (info: Record<string, TabInfo>, hasDraft: (threadId: s
 /** How often a tab's chat is read again. */
 const TAB_REFRESH_MS = 30_000;
 
+/** The first retry of a failed owner-shard lookup; each later one waits twice as long, up to `MAX_SHARD_RETRIES` tries. */
+const SHARD_RETRY_MS = 30_000;
+const MAX_SHARD_RETRIES = 5;
+
 /** Reads one chat the sidebar does not list (past its first page, or shared) and files its title and status for the tab. */
 const TabThreadReader: FC<{ threadId: string }> = ({ threadId }) => {
     const crpc = useCRPC();
+    const queryClient = useQueryClient();
     const { failed: isShardLookupFailed, ready: isShardReady } = useThreadShardState(threadId);
+    const retryShardLookup = useRetryShardLookup(threadId);
     const setTabThread = useSplitLayoutStore((state) => state.setTabThread);
-    // Not live: a socket holds 32 subscriptions, and a full split layout can have more tabs than that off the sidebar. A one-shot read
-    // never goes stale on its own, so it is read again every half minute while the page is visible, which keeps a background tab's title
-    // and status reasonably fresh without a live slot per tab.
-    const { data } = useQuery({
-        ...crpc.chat.functions.getThread.queryOptions(isShardReady ? { threadId: threadId as Id<"threads"> } : skipToken, { live: false }),
-        refetchInterval: TAB_REFRESH_MS,
-        staleTime: TAB_REFRESH_MS,
-    });
+    const options = crpc.chat.functions.getThread.queryOptions(isShardReady ? { threadId: threadId as Id<"threads"> } : skipToken, { live: false });
+    // Not live, and under a key of its own: a socket holds 32 subscriptions, and a full split layout can have more tabs than that off the
+    // sidebar; and one opted-out observer opts the whole query out, which on the chat's own key would freeze what else watches it live
+    // (the routed chat, a sub-agent's parent). A one-shot read never goes stale by itself, so it is read again every half minute while
+    // the page is visible: a background tab's title and status stay reasonably fresh without a live slot per tab.
+    const queryKey = [...options.queryKey, "tab-reader"];
+    const { data, isError } = useQuery({ ...options, queryKey, refetchInterval: TAB_REFRESH_MS, staleTime: TAB_REFRESH_MS });
+
+    // A failed owner lookup left the chat on the caller's own shard, where a shared chat is not found: ask again, a few times, with
+    // backoff. A success registers the answer and the read is made again on the right shard.
+    useEffect(() => {
+        if (!isShardLookupFailed) {
+            return undefined;
+        }
+
+        let attempt = 0;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const schedule = (): void => {
+            if (attempt >= MAX_SHARD_RETRIES) {
+                return;
+            }
+
+            timer = setTimeout(
+                async () => {
+                    attempt += 1;
+
+                    if (await retryShardLookup()) {
+                        await queryClient.invalidateQueries({ queryKey });
+
+                        return;
+                    }
+
+                    schedule();
+                },
+                SHARD_RETRY_MS * 2 ** attempt,
+            );
+        };
+
+        schedule();
+
+        return () => clearTimeout(timer);
+        // The key is rebuilt each render and only changes with the thread.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isShardLookupFailed, queryClient, retryShardLookup, threadId]);
 
     useEffect(() => {
         if (data === undefined) {
@@ -124,15 +166,21 @@ const TabThreadReader: FC<{ threadId: string }> = ({ threadId }) => {
             // Gone, or not the person's to read: a definite answer, since the readers mount only once the session and the list are in and
             // the chat's shard was resolved. After a failed shard lookup the read went to the wrong shard, so null proves nothing.
             // The tab goes, as a pane's does.
-            if (!isShardLookupFailed) {
+            if (!isShardLookupFailed && !isError) {
                 void forgetDeletedChats([threadId]);
             }
 
             return;
         }
 
-        setTabThread(threadId, { awaitingInput: data.awaitingInput, lockedAt: data.lockedAt, status: data.status, title: data.title });
-    }, [data, isShardLookupFailed, setTabThread, threadId]);
+        // A poll that failed after an earlier success keeps the title, but its status is no longer known: no spinner, no badge.
+        setTabThread(
+            threadId,
+            isError
+                ? { lockedAt: data.lockedAt, title: data.title }
+                : { awaitingInput: data.awaitingInput, lockedAt: data.lockedAt, status: data.status, title: data.title },
+        );
+    }, [data, isError, isShardLookupFailed, setTabThread, threadId]);
 
     return null;
 };

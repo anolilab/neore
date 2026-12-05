@@ -3,6 +3,7 @@
 import { hasThreadShardLookupFailed, isThreadShardKnown, noteThreadShard, noteThreadShardLookupFailed } from "@neore/client-runtime";
 import type { QueryClient } from "@tanstack/react-query";
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback } from "react";
 
 import { useCRPC } from "@/lib/lunora/crpc";
 
@@ -45,6 +46,11 @@ export const useThreadShardState = (threadId: string | undefined, enabled: boole
 
     if (threadId && !known && (isSuccess || isError)) {
         noteThreadShard(threadId, isSuccess ? data : null);
+
+        // Settling on the own shard after a failure is a fallback, not an answer: noting the shard cleared the failure, so it is noted again.
+        if (isError) {
+            noteThreadShardLookupFailed(threadId);
+        }
     }
 
     return { failed: isError || (threadId !== undefined && hasThreadShardLookupFailed(threadId)), ready: known || isSuccess || isError };
@@ -61,3 +67,28 @@ export const useThreadShardState = (threadId: string | undefined, enabled: boole
  * lookup settles as "own shard", which is where the thread then is or is not.
  */
 export const useThreadShard = (threadId: string | undefined, enabled: boolean = true): boolean => useThreadShardState(threadId, enabled).ready;
+
+/**
+ * Asks again which shard `threadId` lives on, for a chat whose first lookup failed. A success registers the answer (which forgets the
+ * failure); a failure changes nothing. Resolves to whether it succeeded.
+ */
+export const useRetryShardLookup = (threadId: string): (() => Promise<boolean>) => {
+    const crpc = useCRPC();
+    const queryClient = useQueryClient();
+
+    return useCallback(async () => {
+        try {
+            const owner = await queryClient.fetchQuery({
+                ...crpc.chat.sharing.resolveThreadShard.queryOptions({ threadId }, { live: false }),
+                retry: false,
+                staleTime: 0,
+            });
+
+            noteThreadShard(threadId, owner);
+
+            return true;
+        } catch {
+            return false;
+        }
+    }, [crpc, queryClient, threadId]);
+};

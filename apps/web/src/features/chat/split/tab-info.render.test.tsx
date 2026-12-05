@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 // eslint-disable-next-line testing-library/no-manual-cleanup -- vitest runs without globals, so nothing else cleans up between tests
 import { act, cleanup, render, renderHook, waitFor } from "@testing-library/react";
 import type { FC, ReactNode } from "react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useSplitLayoutStore } from "./split-layout-store";
@@ -27,6 +27,8 @@ const harness = vi.hoisted(() => {
         auth: { isAuthenticated: true, isLoading: false },
         listed: [] as Record<string, unknown>[],
         loaded: true,
+        client: undefined as QueryClient | undefined,
+        failReads: false,
         fetched: [] as string[],
         queryArgs: [] as unknown[],
         reads: {} as Record<string, unknown>,
@@ -48,6 +50,7 @@ vi.mock("@/features/chat/core/hooks/use-all-threads-data", () => {
 
 vi.mock("@/features/chat/sharing/use-thread-shard", () => {
     return {
+        useRetryShardLookup: () => async () => false,
         useThreadShardState: () => {
             return { failed: harness.shardFailed, ready: true };
         },
@@ -68,6 +71,10 @@ vi.mock("@/lib/lunora/crpc", () => {
                                 return {
                                     queryFn: async () => {
                                         harness.fetched.push(args.threadId);
+
+                                        if (harness.failReads) {
+                                            throw new Error("offline");
+                                        }
 
                                         return harness.reads[args.threadId] ?? null;
                                     },
@@ -91,6 +98,10 @@ const settle = (): Promise<void> =>
 const Wrapper: FC<{ children: ReactNode }> = ({ children }) => {
     const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
 
+    useEffect(() => {
+        harness.client = client;
+    }, [client]);
+
     return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 };
 
@@ -105,6 +116,7 @@ describe("tab info", () => {
         harness.reads = {};
         harness.shardFailed = false;
         harness.fetched = [];
+        harness.failReads = false;
     });
 
     afterEach(() => {
@@ -217,6 +229,46 @@ describe("tab info", () => {
         rerender();
 
         expect(result.current.b?.title).toBe("Locked chat");
+    });
+
+    it("reads under a key of its own, so a live observer of the chat's key is never opted out", async () => {
+        harness.reads = { b: { status: "active", title: "Shared plan" } };
+        open("shown", "b");
+
+        render(<TabThreadReaders />, { wrapper: Wrapper });
+
+        await waitFor(() => expect(harness.fetched).toEqual(["b"]));
+
+        const cache = (harness.client as QueryClient).getQueryCache();
+
+        expect(cache.find({ exact: true, queryKey: ["getThread", "b"] })).toBeUndefined();
+        expect(cache.find({ exact: true, queryKey: ["getThread", "b", "tab-reader"] })).toBeDefined();
+    });
+
+    it("keeps the title but drops the status when a poll fails after an earlier success", async () => {
+        harness.reads = { b: { awaitingInput: "question", status: "running", title: "Shared plan" } };
+        open("shown", "b");
+
+        const { result } = renderHook(() => useTabInfo(), {
+            wrapper: ({ children }) => (
+                <Wrapper>
+                    <TabThreadReaders />
+                    {children}
+                </Wrapper>
+            ),
+        });
+
+        await waitFor(() => expect(result.current.b?.status).toBe("running"));
+
+        harness.failReads = true;
+        await act(async () => {
+            await (harness.client as QueryClient).invalidateQueries();
+        });
+
+        await waitFor(() => expect(result.current.b?.status).toBeUndefined());
+        expect(result.current.b?.title).toBe("Shared plan");
+        // A failed poll is not a deleted chat.
+        expect(useSplitLayoutStore.getState().layout.panes[0]?.tabs).toEqual(["shown", "b"]);
     });
 
     it("counts a chat as busy unless the thread list knows it is idle", () => {

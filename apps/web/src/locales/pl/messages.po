@@ -3650,7 +3650,7 @@ msgstr "Zapisano wszystkie zmiany"
 msgid "All chats"
 msgstr "Wszystkie czaty"
 
-#: src/features/chat/split/pane-tab-strip.tsx:253
+#: src/features/chat/split/pane-tab-strip.tsx:258
 msgid "All chats in this pane"
 msgstr "Wszystkie czaty w tym panelu"
 
@@ -6688,9 +6688,9 @@ msgstr "czat"
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx:29
 #: src/features/chat/split/chat-split-view.tsx:115
 #: src/features/chat/split/pane-tab-strip.tsx:181
-#: src/features/chat/split/pane-tab-strip.tsx:229
-#: src/features/chat/split/pane-tab-strip.tsx:264
-#: src/features/chat/split/split-layout-store.ts:132
+#: src/features/chat/split/pane-tab-strip.tsx:234
+#: src/features/chat/split/pane-tab-strip.tsx:269
+#: src/features/chat/split/split-layout-store.ts:153
 #: src/features/chat/split/tab-info.tsx:65
 #: src/features/chat/thread/composer-search-mode.tsx:49
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx:66
@@ -7459,7 +7459,7 @@ msgstr "Zamknij wyszukiwanie węzłów"
 msgid "Close pane"
 msgstr "Zamknij panel"
 
-#: src/features/chat/split/pane-tab-strip.tsx:284
+#: src/features/chat/split/pane-tab-strip.tsx:289
 msgid "Close pane: {title}"
 msgstr "Zamknij panel: {title}"
 
@@ -7501,7 +7501,7 @@ msgstr "Zamknięte"
 msgid "Closed — the conversation moved on. Ask again in the chat."
 msgstr "Zamknięto — rozmowa poszła dalej. Zapytaj ponownie na czacie."
 
-#: src/features/chat/split/split-layout-store.ts:137
+#: src/features/chat/split/split-layout-store.ts:162
 msgid "Closed the tab \"{title}\" to make room."
 msgstr "Karta „{title}” została zamknięta, aby zrobić miejsce."
 
@@ -10244,7 +10244,7 @@ msgstr "Przeliczanie walut"
 msgid "Current"
 msgstr "Bieżący"
 
-#: src/features/chat/split/pane-tab-strip.tsx:265
+#: src/features/chat/split/pane-tab-strip.tsx:270
 msgid "Current chat"
 msgstr "Bieżący czat"
 
@@ -15925,7 +15925,7 @@ msgstr "Ogniskowa"
 msgid "Focal Length"
 msgstr "Ogniskowa"
 
-#: src/features/chat/split/pane-tab-strip.tsx:279
+#: src/features/chat/split/pane-tab-strip.tsx:284
 msgid "Focus chat: {title}"
 msgstr "Przejdź do czatu: {title}"
 
@@ -23364,7 +23364,7 @@ msgstr "Nowy czat"
 msgid "New Chat"
 msgstr "Nowy czat"
 
-#: src/features/chat/split/pane-tab-strip.tsx:246
+#: src/features/chat/split/pane-tab-strip.tsx:251
 msgid "New chat: opens the new-chat view, and the chat becomes a tab once sent"
 msgstr "Nowy czat: otwiera widok nowego czatu, a po wysłaniu czat staje się kartą"
 
@@ -25287,7 +25287,7 @@ msgstr "Otwórz jako stronę"
 msgid "Open chat"
 msgstr "Otwórz czat"
 
-#: src/features/chat/split/pane-tab-strip.tsx:223
+#: src/features/chat/split/pane-tab-strip.tsx:228
 msgid "Open chats"
 msgstr "Otwarte czaty"
 
@@ -29703,7 +29703,7 @@ msgstr "Zmieniono nazwę"
 msgid "Renames, lockfiles, snapshots and generated files. Read last, and only as far as you need to."
 msgstr "Zmiany nazw, pliki blokad, migawki i pliki wygenerowane. Czytaj na końcu i tylko tak daleko, jak potrzebujesz."
 
-#: src/features/chat/split/split-layout-store.ts:139
+#: src/features/chat/split/split-layout-store.ts:164
 #: src/features/develop/components/review-thread.tsx:112
 #: src/features/pages/components/page-comments-panel.tsx:225
 msgid "Reopen"
@@ -30043,7 +30043,7 @@ msgstr "Zresetuj powiększenie (100%)"
 msgid "Resize {label} column"
 msgstr "Zmień szerokość kolumny {label}"
 
-#: src/features/chat/split/chat-split-view.tsx:543
+#: src/features/chat/split/chat-split-view.tsx:542
 msgid "Resize chats {index} and {next}"
 msgstr "Zmień rozmiar czatów {index} i {next}"
 

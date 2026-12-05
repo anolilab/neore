@@ -45,6 +45,9 @@ export const registerStreamOfThread = (streamId: string, threadId: string): void
 /** Record how `threadId` routes: `ownerId` for a thread shared with the caller, `null` for their own. */
 export const noteThreadShard = (threadId: string, ownerId: string | null): void => {
     resolvedThreads.add(threadId);
+    // A confirmed answer (the owner's shard, or confirmed own) supersedes an earlier failed lookup. A caller that settles on its own shard
+    // because the lookup failed notes the failure again afterwards.
+    failedThreadLookups.delete(threadId);
 
     if (ownerId) {
         registerThreadShard(threadId, ownerId);

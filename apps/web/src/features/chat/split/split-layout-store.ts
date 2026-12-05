@@ -2,6 +2,7 @@
 
 import { i18n } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
+import { resetShardRegistry } from "@neore/client-runtime";
 import { toast } from "sonner";
 import { create } from "zustand";
 import type { StateStorage } from "zustand/middleware";
@@ -100,7 +101,11 @@ export const useSplitLayoutStore = create<SplitLayoutState>()(
     persist(
         (set, get) => {
             // What the store holds about the signed-in account's chats must not outlive the session.
-            onSessionSwitchClear(() => get().clearAccountData());
+            onSessionSwitchClear(() => {
+                get().clearAccountData();
+                // Another account's shards are not this one's: the failed lookups and the provisional resolutions go too.
+                resetShardRegistry();
+            });
 
             return {
                 busyThreads: {},
@@ -145,7 +150,7 @@ export const useSplitLayoutStore = create<SplitLayoutState>()(
 
                         for (const id of left) {
                             const { busyThreads, isBusyKnown, titles } = get();
-                            const title = isBusyKnown ? busyThreads[id] : (titles[id] ?? i18n._(msg`Chat`));
+                            const title = isBusyKnown ? busyThreads[id] : (get().tabInfo[id]?.title ?? titles[id] ?? i18n._(msg`Chat`));
 
                             if (title !== undefined) {
                                 evictedBusyThreads.add(id);

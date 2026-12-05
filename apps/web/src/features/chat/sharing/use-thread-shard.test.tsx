@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { useCRPC } from "@/lib/lunora/crpc";
 
-import { hasShardLookupFailed, isListedThread, useThreadShardState } from "./use-thread-shard";
+import { hasShardLookupFailed, isListedThread, useRetryShardLookup, useThreadShardState } from "./use-thread-shard";
 
 vi.mock("@/lib/lunora/crpc", () => {
     return { useCRPC: vi.fn() };
@@ -81,5 +81,30 @@ describe("a failed owner-shard lookup", () => {
         const { result: secondResult } = renderHook(() => useThreadShardState("lookup-failed-chat"), { wrapper: Wrapper });
 
         expect(secondResult.current).toEqual({ failed: true, ready: true });
+    });
+
+    it("is forgotten once a retry of the lookup answers, and a later not-found can be believed", async () => {
+        failing();
+
+        const { result } = renderHook(() => useThreadShardState("retry-chat"), { wrapper: Wrapper });
+
+        await waitFor(() => expect(result.current.failed).toBe(true));
+
+        vi.mocked(useCRPC).mockReturnValue({
+            chat: {
+                sharing: {
+                    resolveThreadShard: {
+                        queryOptions: (args: unknown) => {
+                            return { queryFn: async () => "owner-1", queryKey: ["resolve-again", args] };
+                        },
+                    },
+                },
+            },
+        } as never);
+
+        const { result: retry } = renderHook(() => useRetryShardLookup("retry-chat"), { wrapper: Wrapper });
+
+        await expect(retry.current()).resolves.toBe(true);
+        expect(hasShardLookupFailed("retry-chat")).toBe(false);
     });
 });

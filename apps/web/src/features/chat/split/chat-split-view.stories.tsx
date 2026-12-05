@@ -473,13 +473,29 @@ export const TabShowsStatus: Story = {
 export const TitleCollision: Story = {
     loaders: [
         async () => {
-            seed([[THREAD_IDS.main, THREAD_IDS.older]]);
-            useSplitLayoutStore.setState({ titles: { [THREAD_IDS.older]: THREADS.main.title ?? "" } });
+            seed([[THREAD_IDS.main, extraId(1)]]);
         },
     ],
+    parameters: {
+        msw: {
+            handlers: {
+                ...handlers(),
+                lunora: lunoraHandlers(
+                    ...userFixtures(),
+                    ...shellFixtures(),
+                    ...chatFixtures(),
+                    ...perThread(),
+                    // A chat the sidebar does not list, with the same title: the tab reads it.
+                    lunora(api.chat.functions.getThread, ({ threadId }) =>
+                        ownedBy(threadId === extraId(1) ? makeThread({ _id: extraId(1), title: THREADS.main.title }) : (BY_ID[threadId] ?? THREADS.main)),
+                    ),
+                ),
+            },
+        },
+    },
     play: async ({ canvas }) => {
         await expect(await canvas.findByRole("tab", { name: `${THREADS.main.title} #0001` }, PAGE_WAIT)).toBeInTheDocument();
-        await expect(canvas.getByRole("tab", { name: `${THREADS.main.title} #0004` })).toBeInTheDocument();
+        await expect(canvas.getByRole("tab", { name: `${THREADS.main.title} #0101` })).toBeInTheDocument();
     },
 };
 
