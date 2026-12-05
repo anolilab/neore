@@ -986,7 +986,9 @@ describe("the thread scan", () => {
 
         const first = await scan(threadId);
 
-        expect(first).toEqual({ accessible: true, baseline: { order: 24, stepOrder: 0 } });
+        // `settledBaseline` is for a reader that must still report the unsettled reply (a routine's check first); a watcher ignores it.
+        // The first look reads the newest 20 rows and the unsettled one opens that window, so it points just before it.
+        expect(first).toEqual({ accessible: true, baseline: { order: 24, stepOrder: 0 }, settledBaseline: { order: 5, stepOrder: -1 } });
 
         // The reply that was being written settles: it, and every reply before the newest row, was there when the watch began.
         await harness.run(async (ctx: any) => await ctx.db.patch("messages", rowIds[5], { status: "success" }));

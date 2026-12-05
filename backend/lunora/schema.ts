@@ -82,7 +82,7 @@ import {
     vTaskStatus,
     vVerdict,
 } from "./tasks/validators";
-import { vEventSource, vEventState, vWebhookSignatureScheme } from "./triggers/validators";
+import { vEventSource, vEventState, vPrecheck, vPrecheckState, vPrecheckUnreadable, vWebhookSignatureScheme } from "./triggers/validators";
 
 /** Hoisted so `streamDeltasFields` is readable as a value, not just a type. */
 export const streamDeltasFields = {
@@ -4505,6 +4505,8 @@ export const schema = defineSchema({
         // With `botComputer` too, the run may use the bot's shell and file tools (scheduled routines only).
         botComputer: v.optional(v.boolean()),
         botId: v.optional(v.id("bots")),
+        // Set exactly while `precheck` is, so the cap on switched-on watchers counts the routines that check first by index (`triggers/precheck.ts`).
+        checksFirst: v.optional(v.boolean()),
         createdAt: v.number(),
         cronExpression: v.optional(v.string()),
         description: v.optional(v.string()),
@@ -4547,6 +4549,12 @@ export const schema = defineSchema({
         nextTriggerAt: v.optional(v.number()),
         organizationId: v.optional(v.string()),
         payloadTemplate: v.optional(v.string()),
+        // Scheduled routines: look at these sources first and run the agent only when something changed (`triggers/precheck.ts`). Absent = off.
+        precheck: v.optional(vPrecheck),
+        // Where the check last looked, per source, and the run that holds the cursors. Never sent to a client.
+        precheckState: v.optional(vPrecheckState),
+        // The thread sources of that check which could not be read, in a row (`triggers/precheck.ts`). Never sent to a client.
+        precheckUnreadable: v.optional(v.array(vPrecheckUnreadable)),
         // A bot routine that only posts when there is something to report (`triggers/quiet.ts`). Absent = off. Only with a botId.
         quietWhenEmpty: v.optional(v.boolean()),
         searchMode: v.optional(v.string()),
@@ -4570,6 +4578,7 @@ export const schema = defineSchema({
         .index("by_enabled_nextTriggerAt", ["enabled", "nextTriggerAt"])
         // The active-watcher cap counts one user's switched-on event triggers; the dispatcher reads the due ones in order. Both stop at a bound.
         .index("by_userId_type_enabled", ["userId", "type", "enabled"])
+        .index("by_userId_checksFirst_enabled", ["userId", "checksFirst", "enabled"])
         .index("by_type_enabled_nextTriggerAt", ["type", "enabled", "nextTriggerAt"]),
 
     twoFactor: defineTable({

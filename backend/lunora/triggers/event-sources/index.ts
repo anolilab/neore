@@ -51,7 +51,8 @@ type PageConfig = Extract<EventSourceConfig, { kind: "page" }>;
 type ThreadConfig = Extract<EventSourceConfig, { kind: "thread" }>;
 type TimeConfig = Extract<EventSourceConfig, { kind: "time" }>;
 
-const normalizePage = (source: PageConfig): PageConfig => {
+/** The address and the part of a page to look at, trimmed and checked. Shared by event triggers and a routine's "check first". */
+export const normalizePageTarget = (source: { selector?: string; url: string }): { selector?: string; url: string } => {
     const url = source.url.trim();
 
     if (url.length === 0 || url.length > MAX_URL_LENGTH || !isSafeUrl(url)) {
@@ -64,6 +65,22 @@ const normalizePage = (source: PageConfig): PageConfig => {
         throw new LunoraError("BAD_REQUEST", "Use a tag, #id, .class, tag.class or tag#id as the selector.");
     }
 
+    return { ...(selector !== undefined && { selector }), url };
+};
+
+/** The thread to look at, trimmed. Whether the caller may read it is checked against the database by the caller. */
+export const normalizeThreadId = (threadId: string): string => {
+    const trimmed = threadId.trim();
+
+    if (trimmed.length === 0) {
+        throw new LunoraError("BAD_REQUEST", "Pick a thread to watch.");
+    }
+
+    return trimmed;
+};
+
+const normalizePage = (source: PageConfig): PageConfig => {
+    const { selector, url } = normalizePageTarget(source);
     const contains = source.contains?.trim() || undefined;
 
     if (contains !== undefined && contains.length > MAX_CONTAINS_LENGTH) {
@@ -87,10 +104,6 @@ const normalizePage = (source: PageConfig): PageConfig => {
 };
 
 const normalizeThread = (source: ThreadConfig): ThreadConfig => {
-    if (source.threadId.trim().length === 0) {
-        throw new LunoraError("BAD_REQUEST", "Pick a thread to watch.");
-    }
-
     return {
         cooldownMinutes: minutesIn(source.cooldownMinutes, EVENT_DEFAULT_COOLDOWN_MINUTES, 0, EVENT_MAX_COOLDOWN_MINUTES, "cooldown"),
         intervalMinutes: minutesIn(
@@ -101,7 +114,7 @@ const normalizeThread = (source: ThreadConfig): ThreadConfig => {
             "check interval",
         ),
         kind: "thread",
-        threadId: source.threadId.trim(),
+        threadId: normalizeThreadId(source.threadId),
     };
 };
 
@@ -196,6 +209,9 @@ export const buildEventPayload = (summary: string, excerpt?: string): string => 
 };
 
 export const MANUAL_EVENT_PAYLOAD = "This is a manual test run. The watched condition has not fired.";
+
+/** Whether `text`, escaped, is all that `buildEventPayload` keeps of it: nothing is cut. */
+export const fitsEventExcerpt = (text: string): boolean => text.replaceAll("<", "&lt;").trim().length <= MAX_INPUT_EXCERPT;
 
 /** The user message of an event run: what fired, then the owner's instruction (or a default). */
 export const eventInputMessage = (payload: string | undefined, inputTemplate: string | undefined): string =>

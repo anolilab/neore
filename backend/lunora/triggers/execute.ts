@@ -22,6 +22,10 @@ import { releaseRetryDelayMs } from "../lib/claim-once";
 import { filterTextOf } from "./filters";
 import { eventInputMessage } from "./event-sources";
 import { chainSourceKey } from "../sub-agents/logic";
+import type { PrecheckCursor } from "./validators";
+import { eventCheckContextFor } from "./events";
+import type { PrecheckDecision, PrecheckPart } from "./precheck";
+import { isPrechecked, precheckPortsFor, precheckRun, reviewPrecheckInput } from "./precheck";
 import { canBeQuiet, isQuietRunSkipped, TRIGGER_THREAD_TAG } from "./quiet";
 import { MAX_PAYLOAD_LENGTH, randomFrameId, renderWebhookPrompt, sliceUnits } from "./webhook-template";
 
@@ -116,6 +120,34 @@ export const executeTrigger = internalAction
             });
         };
 
+        // The check-first cursors this run holds (`precheck.ts`).
+        let precheckHold: { cursors: PrecheckCursor[]; keys: string[]; rev: number | undefined; startedAt: number } | undefined;
+
+        /**
+         * Lets go of the cursors this run holds, in the `finally` that ends the run: a completed run commits what it was given, any
+         * other end commits nothing, so a failed run reads the same window again. A settle that fails is logged, not retried: the
+         * claim lapses on its own (`PRECHECK_IN_FLIGHT_HORIZON_MS`) and the cursor then stays where it was, which only repeats a window.
+         */
+        const settlePrecheckHold = async (completed: boolean): Promise<void> => {
+            if (!precheckHold) {
+                return;
+            }
+
+            const hold = precheckHold;
+
+            precheckHold = undefined;
+
+            await ctx
+                .runMutation(internal.triggers.precheck.settlePrecheck, {
+                    ...(completed && { commit: hold.cursors }),
+                    expectedRev: hold.rev,
+                    keys: hold.keys,
+                    startedAt: hold.startedAt,
+                    triggerId,
+                })
+                .catch((error: unknown) => console.error(`[Triggers] Could not settle the check cursors of trigger ${triggerId}:`, error));
+        };
+
         /** A failure before the agent starts means the delivery never ran: give its claim back and let the failure surface. */
         const beforeRun = async <T>(work: () => Promise<T>): Promise<T> => {
             try {
@@ -202,263 +234,330 @@ export const executeTrigger = internalAction
             return;
         }
 
-        const { DEFAULT_CHAT_MODEL } = await import("@neore/ai/constants");
-        const model = bot?.model || trigger.model || DEFAULT_CHAT_MODEL;
-        const systemPrompt = [bot?.instructions, trigger.systemPrompt].filter(Boolean).join("\n\n") || undefined;
-        const triggerType = trigger.type;
+        // 1c. A routine that checks first looks at its sources and runs only for what changed (`precheck.ts`). A skip is
+        // recorded like a quiet one: no thread, no notification, no charge. A check that fails runs the routine as it always did.
+        // A manual "Run now" is never checked. The run takes the cursors here and settles them when it ends.
+        let precheckInput: string | undefined;
+        let precheckParts: PrecheckPart[] | undefined;
+        let precheckUnreadable = false;
 
-        // The window boundary this run leaves behind: the time taken before its quiet snapshot was read (see `windowStart`).
-        let runStartedAt: number | undefined;
+        if (isPrechecked(trigger, manual === true)) {
+            const now = Date.now();
+            const decision = await precheckRun(
+                precheckPortsFor(ctx, trigger, userId, now),
+                trigger,
+                // What the model gate judges against: the instructions the agent is given, the bot's included.
+                [bot?.instructions, trigger.systemPrompt, trigger.inputTemplate].filter(Boolean).join("\n\n"),
+                now,
+            ).catch((error: unknown): PrecheckDecision => {
+                console.error(`[Triggers] Check-first failed for ${triggerId}, running the routine:`, error);
 
-        // Whether the run created its thread. Only then did it post anything, so only then does it move the window:
-        // a run refused at admission or failed before a thread existed leaves its activity for the next run to report.
-        // Assigned from a callback, which the compiler does not follow: without the widening it reads the flag as always false.
-        let threadCreated = false as boolean;
+                return { run: true };
+            });
 
-        if (takesWindow) {
-            const expected = trigger.lastTriggeredAt;
-            const reserved = await beforeRun(
-                async () => await ctx.runMutation(internal.triggers.functions.reserveQuietWindow, { expected, triggerId, windowStart }),
-            );
-
-            if (!reserved) {
-                await ctx.runMutation(internal.triggers.functions.recordFilteredExecution, {
-                    firing,
-                    reason: "Another run is reporting this activity",
-                    triggerId,
-                });
+            if (!decision.run) {
+                await ctx.runMutation(internal.triggers.functions.recordFilteredExecution, { firing, reason: decision.reason.slice(0, 500), triggerId });
 
                 return;
             }
 
-            reservedWindow = { expected };
+            precheckHold = decision.claim;
+            precheckInput = decision.input;
+            precheckParts = decision.parts;
+            precheckUnreadable = decision.unreadable === true;
         }
 
-        // 2. Create execution log entry
-        const executionId = await beforeRun(
-            async () =>
-                await ctx.runMutation(internal.triggers.functions.createExecution, {
-                    firing,
-                    payload,
-                    triggerId,
-                }),
-        );
-        // The prompt the run was given, for the run log. Set once the input is built; a run that fails before that logs none.
-        let loggedPrompt: string | undefined;
-        let runThreadId: string | undefined;
-        let started = false;
+        // Whether the run completed, which is what lets it commit the cursors it holds.
+        let precheckCompleted = false;
 
         try {
-            // 2b. Charge the run before any paid call. A refused run is recorded as a
-            // failed execution, so the user sees why it did not happen. Inside the try,
-            // so an admission error reaches the failure handler below instead of
-            // leaving the execution running.
-            // A webhook delivery (not a manual "Run now") has its filters checked again at admission,
-            // because the owner may have saved stricter ones since the webhook handler evaluated them.
-            // A transient failure of the admission transaction (it commits whole or not at all) is tried again after a short wait
-            // rather than failing a delivery the sender was already told was accepted.
-            const admission = {
-                claim,
-                executionId,
-                filterPayload: triggerType === "webhook" && ignoreDisabled !== true ? filterTextOf(payload, invalidUtf8) : undefined,
-                releaseUnlessRun,
-                requireEnabled: ignoreDisabled !== true,
-                triggerId,
-            };
-            const admit = async () => await ctx.runMutation(internal.triggers.functions.admitTriggerRun, admission);
-            let refusal: Awaited<ReturnType<typeof admit>>;
+            const { DEFAULT_CHAT_MODEL } = await import("@neore/ai/constants");
+            const model = bot?.model || trigger.model || DEFAULT_CHAT_MODEL;
+            const systemPrompt = [bot?.instructions, trigger.systemPrompt].filter(Boolean).join("\n\n") || undefined;
+            const triggerType = trigger.type;
 
-            for (let attempt = 0; ; attempt += 1) {
-                try {
-                    refusal = await admit();
+            // The window boundary this run leaves behind: the time taken before its quiet snapshot was read (see `windowStart`).
+            let runStartedAt: number | undefined;
 
-                    break;
-                } catch (error) {
-                    if (attempt >= ADMISSION_RETRY_DELAYS_MS.length) {
-                        throw error;
+            // Whether the run created its thread. Only then did it post anything, so only then does it move the window:
+            // a run refused at admission or failed before a thread existed leaves its activity for the next run to report.
+            // Assigned from a callback, which the compiler does not follow: without the widening it reads the flag as always false.
+            let threadCreated = false as boolean;
+
+            if (takesWindow) {
+                const expected = trigger.lastTriggeredAt;
+                const reserved = await beforeRun(
+                    async () => await ctx.runMutation(internal.triggers.functions.reserveQuietWindow, { expected, triggerId, windowStart }),
+                );
+
+                if (!reserved) {
+                    await ctx.runMutation(internal.triggers.functions.recordFilteredExecution, {
+                        firing,
+                        reason: "Another run is reporting this activity",
+                        triggerId,
+                    });
+
+                    return;
+                }
+
+                reservedWindow = { expected };
+            }
+
+            // 2. Create execution log entry
+            const executionId = await beforeRun(
+                async () =>
+                    await ctx.runMutation(internal.triggers.functions.createExecution, {
+                        firing,
+                        payload,
+                        triggerId,
+                    }),
+            );
+            // The prompt the run was given, for the run log. Set once the input is built; a run that fails before that logs none.
+            let loggedPrompt: string | undefined;
+            let runThreadId: string | undefined;
+            let started = false;
+
+            try {
+                // 2b. Charge the run before any paid call. A refused run is recorded as a
+                // failed execution, so the user sees why it did not happen. Inside the try,
+                // so an admission error reaches the failure handler below instead of
+                // leaving the execution running.
+                // A webhook delivery (not a manual "Run now") has its filters checked again at admission,
+                // because the owner may have saved stricter ones since the webhook handler evaluated them.
+                // A transient failure of the admission transaction (it commits whole or not at all) is tried again after a short wait
+                // rather than failing a delivery the sender was already told was accepted.
+                const admission = {
+                    claim,
+                    executionId,
+                    filterPayload: triggerType === "webhook" && ignoreDisabled !== true ? filterTextOf(payload, invalidUtf8) : undefined,
+                    releaseUnlessRun,
+                    requireEnabled: ignoreDisabled !== true,
+                    triggerId,
+                };
+                const admit = async () => await ctx.runMutation(internal.triggers.functions.admitTriggerRun, admission);
+                let refusal: Awaited<ReturnType<typeof admit>>;
+
+                for (let attempt = 0; ; attempt += 1) {
+                    try {
+                        refusal = await admit();
+
+                        break;
+                    } catch (error) {
+                        if (attempt >= ADMISSION_RETRY_DELAYS_MS.length) {
+                            throw error;
+                        }
+
+                        console.error(`[Triggers] Admission of trigger ${triggerId} failed (attempt ${String(attempt + 1)}); retrying:`, error);
+                        await new Promise<void>((resolve) => {
+                            setTimeout(resolve, ADMISSION_RETRY_DELAYS_MS[attempt]);
+                        });
+                    }
+                }
+
+                if (refusal !== null && typeof refusal === "object") {
+                    // Recorded as filtered and not charged; the running row was replaced.
+                    // The reason quotes the configured filter value (an address, a token), so it stays in the owner's execution history, not the log.
+                    // A trigger paused since the check ("skipped") left no row at all and sends nothing.
+                    // A delivery another delivery already holds the claim of ("duplicate") ran, or will run, under that one: nothing is recorded or charged.
+                    let why = `delivery no longer matches its filters`;
+
+                    if ("skipped" in refusal) {
+                        why = refusal.skipped === "duplicate" ? "delivery is held by another delivery" : "was paused before admission";
                     }
 
-                    console.error(`[Triggers] Admission of trigger ${triggerId} failed (attempt ${String(attempt + 1)}); retrying:`, error);
-                    await new Promise<void>((resolve) => {
-                        setTimeout(resolve, ADMISSION_RETRY_DELAYS_MS[attempt]);
+                    console.info(`[Triggers] Trigger ${triggerId} ${why}, skipping`);
+                    await releaseWindow();
+
+                    return;
+                }
+
+                if (refusal) {
+                    const leftOrganization = isLeftOrganizationRefusal(refusal);
+
+                    await ctx.runMutation(internal.triggers.functions.updateExecution, {
+                        error: refusal,
+                        executionId,
+                        ...(leftOrganization && { permanent: true }),
+                        status: "failed",
+                        userFixable: leftOrganization || isModelUnavailableRefusal(refusal),
                     });
-                }
-            }
 
-            if (refusal !== null && typeof refusal === "object") {
-                // Recorded as filtered and not charged; the running row was replaced.
-                // The reason quotes the configured filter value (an address, a token), so it stays in the owner's execution history, not the log.
-                // A trigger paused since the check ("skipped") left no row at all and sends nothing.
-                // A delivery another delivery already holds the claim of ("duplicate") ran, or will run, under that one: nothing is recorded or charged.
-                let why = `delivery no longer matches its filters`;
+                    // A permanent refusal also names its cause on the trigger, in the settlement's own write (`updateExecution`).
 
-                if ("skipped" in refusal) {
-                    why = refusal.skipped === "duplicate" ? "delivery is held by another delivery" : "was paused before admission";
+                    await releaseWindow();
+
+                    return;
                 }
 
-                console.info(`[Triggers] Trigger ${triggerId} ${why}, skipping`);
-                await releaseWindow();
+                // 3. Build the input message
+                let inputMessage = "";
 
-                return;
-            }
+                // Truncate the external payload to prevent prompt stuffing. A webhook's prompt is framed by the renderer.
+                const sanitizedPayload = payload ? payload.slice(0, MAX_PAYLOAD_LENGTH) : undefined;
 
-            if (refusal) {
-                const leftOrganization = isLeftOrganizationRefusal(refusal);
+                if (triggerType === "schedule") {
+                    // A cron run passes its template as the payload, so the same text arrives either way; a manual test run may pass its own input.
+                    // The template as it is NOW for a run the clock started (the check judged it as it is now, and the cursor commits for what the agent
+                    // processed): the payload queued with it is the template as it was then. A manual test run may pass its own input.
+                    inputMessage =
+                        (manual === true ? sanitizedPayload : undefined) ||
+                        trigger.inputTemplate ||
+                        "You have been triggered on schedule. Please perform your configured task.";
+                } else if (triggerType === "event") {
+                    // The watcher's own text saying what fired (`buildEventPayload`), then the owner's instruction.
+                    inputMessage = eventInputMessage(sanitizedPayload, trigger.inputTemplate);
+                } else if (triggerType === "webhook" && (webhookPrompt !== undefined || payload || trigger.inputTemplate)) {
+                    // Rendered at the delivery (`http.ts`), where the headers and the query are. A manual test run has only its body.
+                    const rendered =
+                        webhookPrompt ?? renderWebhookPrompt(trigger.inputTemplate, { body: payload ?? "", headers: {}, query: {} }, randomFrameId());
 
-                await ctx.runMutation(internal.triggers.functions.updateExecution, {
-                    error: refusal,
-                    executionId,
-                    ...(leftOrganization && { permanent: true }),
-                    status: "failed",
-                    userFixable: leftOrganization || isModelUnavailableRefusal(refusal),
+                    if (rendered === undefined) {
+                        throw new LunoraError("UNPROCESSABLE", "The payload cannot be rendered into the trigger's Input Template.");
+                    }
+
+                    inputMessage = rendered;
+                } else {
+                    inputMessage = sanitizedPayload || "Trigger activated.";
+                }
+
+                // What the routine's check saw, as data, ahead of its own instruction.
+                // What the check saw is told to the run only after the owner's access to each thread is read again, now: the run waited for admission
+                // and made its thread since the check read it. A thread's text that can no longer be read is left out, and its cursor is not committed.
+                if (precheckParts) {
+                    const reviewed = await reviewPrecheckInput(eventCheckContextFor(ctx, userId, Date.now()), precheckParts, precheckUnreadable);
+
+                    precheckInput = reviewed.input;
+
+                    if (precheckHold && reviewed.droppedKeys.length > 0) {
+                        precheckHold = { ...precheckHold, cursors: precheckHold.cursors.filter((cursor) => !reviewed.droppedKeys.includes(cursor.key)) };
+                    }
+                }
+
+                if (precheckInput) {
+                    inputMessage = [precheckInput, inputMessage].join("\n\n");
+                }
+
+                loggedPrompt = promptForLog(inputMessage);
+
+                // 4. Run the agent in a new thread (auto-continue: up to 25 steps)
+                // A scheduled bot routine may use the bot's shell and file tools, and only those.
+                // Headless runs drop `ask` tools, so each one still needs the owner's `auto` setting.
+                // A bot with its computer off gets no computer here: the sandbox lookup would fall back to a throwaway one.
+                const useComputer =
+                    bot?.computerEnabled === true && trigger.botComputer === true && trigger.type === "schedule" && trigger.precheck === undefined;
+
+                runStartedAt = windowStart;
+
+                const { text: responseText, threadId } = await runHeadlessAgent(ctx, {
+                    botId: bot ? trigger.botId : undefined,
+                    chainSource: chainSourceKey("trigger", triggerId),
+                    // Memories are read into the run, never written from it. A webhook or event run's prompt is an outside payload,
+                    // and a schedule run's is a saved instruction (or a manual test input), none of it the owner's words in a chat.
+                    learn: false,
+                    memory: true,
+                    model,
+                    onGenerationStart: () => {
+                        started = true;
+                    },
+                    onThread: (id) => {
+                        threadCreated = true;
+                        // Kept for a failure below: its run log links the thread, and the prompt is hidden while that thread is locked.
+                        runThreadId = id;
+                    },
+                    organizationId: trigger.organizationId ?? null,
+                    origin: "trigger",
+                    personalization: "full",
+                    prompt: inputMessage,
+                    system: systemPrompt,
+                    thread: { tags: [TRIGGER_THREAD_TAG], title: `Trigger: ${trigger.name}` },
+                    toolAllowlist: useComputer ? SANDBOX_TOOLS : undefined,
+                    tools: useComputer ? "headless" : "none",
+                    userId,
                 });
 
-                // A permanent refusal also names its cause on the trigger, in the settlement's own write (`updateExecution`).
+                // 5. Update execution as completed
+                await ctx.runMutation(internal.triggers.functions.updateExecution, {
+                    executionId,
+                    prompt: loggedPrompt,
+                    status: "completed",
+                    threadId,
+                });
 
-                await releaseWindow();
+                // 5b. The run read what its check saw: only now may the cursors move (`settlePrecheckHold`).
+                precheckCompleted = true;
 
-                return;
-            }
-
-            // 3. Build the input message
-            let inputMessage = "";
-
-            // Truncate the external payload to prevent prompt stuffing. A webhook's prompt is framed by the renderer.
-            const sanitizedPayload = payload ? payload.slice(0, MAX_PAYLOAD_LENGTH) : undefined;
-
-            if (triggerType === "schedule") {
-                // A cron run passes its template as the payload, so the same text arrives either way; a manual test run may pass its own input.
-                inputMessage = sanitizedPayload || trigger.inputTemplate || "You have been triggered on schedule. Please perform your configured task.";
-            } else if (triggerType === "event") {
-                // The watcher's own text saying what fired (`buildEventPayload`), then the owner's instruction.
-                inputMessage = eventInputMessage(sanitizedPayload, trigger.inputTemplate);
-            } else if (triggerType === "webhook" && (webhookPrompt !== undefined || payload || trigger.inputTemplate)) {
-                // Rendered at the delivery (`http.ts`), where the headers and the query are. A manual test run has only its body.
-                const rendered = webhookPrompt ?? renderWebhookPrompt(trigger.inputTemplate, { body: payload ?? "", headers: {}, query: {} }, randomFrameId());
-
-                if (rendered === undefined) {
-                    throw new LunoraError("UNPROCESSABLE", "The payload cannot be rendered into the trigger's Input Template.");
+                // 6. Update trigger stats
+                // The run is already settled and the owner told: a bookkeeping failure here must not relabel it as failed.
+                try {
+                    // A run that took the window already moved it to this start, and must not move it again past a give-back.
+                    await ctx.runMutation(internal.triggers.functions.updateTriggerStats, {
+                        lastTriggeredAt: takesWindow ? undefined : runStartedAt,
+                        triggerId,
+                    });
+                } catch (statsError) {
+                    console.error(`[Triggers] Trigger ${trigger.name} completed, but its stats were not updated:`, statsError);
                 }
 
-                inputMessage = rendered;
-            } else {
-                inputMessage = sanitizedPayload || "Trigger activated.";
-            }
+                console.info(`[Triggers] Trigger ${trigger.name} executed successfully. Thread: ${threadId}, Response length: ${responseText.length}`);
+            } catch (error) {
+                const userFixable = isUserFixableRunError(error);
+                // The owner reads this in the trigger history; the raw error is logged only.
+                // A run's own refusal carries a message written for the owner, which says what to fix.
+                // A custom model's other failures are the owner's endpoint to fix, so they are worded that way.
+                const errorMessage = userFixable ? error.message : toUserFacingError(error, { customEndpoint: parseCustomModelId(model) !== null });
 
-            loggedPrompt = promptForLog(inputMessage);
+                console.error(`[Triggers] Trigger ${trigger.name} failed:`, error);
 
-            // 4. Run the agent in a new thread (auto-continue: up to 25 steps)
-            // A scheduled bot routine may use the bot's shell and file tools, and only those.
-            // Headless runs drop `ask` tools, so each one still needs the owner's `auto` setting.
-            // A bot with its computer off gets no computer here: the sandbox lookup would fall back to a throwaway one.
-            const useComputer = bot?.computerEnabled === true && trigger.botComputer === true && trigger.type === "schedule";
+                // Admission or the setup before the model was asked threw: the delivery never ran.
+                let note: string | undefined;
+                let releaseError: unknown;
 
-            runStartedAt = windowStart;
+                if (!started) {
+                    try {
+                        note = await giveBack();
+                    } catch (error_) {
+                        // The release failed AND no retry could be scheduled. The execution is still closed and shown to the
+                        // owner below; the error is then rethrown so the job fails loudly instead of leaving the claim silently.
+                        releaseError = error_;
+                        note = RELEASE_LOST_NOTE;
+                    }
+                }
 
-            const { text: responseText, threadId } = await runHeadlessAgent(ctx, {
-                botId: bot ? trigger.botId : undefined,
-                chainSource: chainSourceKey("trigger", triggerId),
-                // Memories are read into the run, never written from it. A webhook or event run's prompt is an outside payload,
-                // and a schedule run's is a saved instruction (or a manual test input), none of it the owner's words in a chat.
-                learn: false,
-                memory: true,
-                model,
-                onGenerationStart: () => {
-                    started = true;
-                },
-                onThread: (id) => {
-                    threadCreated = true;
-                    // Kept for a failure below: its run log links the thread, and the prompt is hidden while that thread is locked.
-                    runThreadId = id;
-                },
-                organizationId: trigger.organizationId ?? null,
-                origin: "trigger",
-                personalization: "full",
-                prompt: inputMessage,
-                system: systemPrompt,
-                thread: { tags: [TRIGGER_THREAD_TAG], title: `Trigger: ${trigger.name}` },
-                toolAllowlist: useComputer ? SANDBOX_TOOLS : undefined,
-                tools: useComputer ? "headless" : "none",
-                userId,
-            });
+                if (!threadCreated) {
+                    try {
+                        await releaseWindow();
+                    } catch (error_) {
+                        releaseError ??= error_;
+                    }
+                }
 
-            // 5. Update execution as completed
-            await ctx.runMutation(internal.triggers.functions.updateExecution, {
-                executionId,
-                prompt: loggedPrompt,
-                status: "completed",
-                threadId,
-            });
+                // Update execution as failed
+                await ctx.runMutation(internal.triggers.functions.updateExecution, {
+                    error: [errorMessage, note].filter(Boolean).join(" ").slice(0, 2000),
+                    executionId,
+                    ...(userFixable && PERMANENT_RUN_ERRORS.has(error.kind) && { permanent: true }),
+                    prompt: loggedPrompt,
+                    status: "failed",
+                    threadId: runThreadId,
+                    userFixable,
+                });
 
-            // 6. Update trigger stats
-            // The run is already settled and the owner told: a bookkeeping failure here must not relabel it as failed.
-            try {
-                // A run that took the window already moved it to this start, and must not move it again past a give-back.
+                // Update trigger stats with error. Only a quiet routine reads `lastTriggeredAt` as its window, so only it keeps
+                // the old value when the run posted nothing; any other routine still shows when it last ran.
+                const windowRoutine = trigger.quietWhenEmpty === true && canBeQuiet({ botId: bot ? botId : undefined, type: triggerType });
+
                 await ctx.runMutation(internal.triggers.functions.updateTriggerStats, {
-                    lastTriggeredAt: takesWindow ? undefined : runStartedAt,
+                    error: errorMessage.slice(0, 500),
+                    ...(!takesWindow && (threadCreated || !windowRoutine) && { lastTriggeredAt: threadCreated ? runStartedAt : Date.now() }),
                     triggerId,
                 });
-            } catch (statsError) {
-                console.error(`[Triggers] Trigger ${trigger.name} completed, but its stats were not updated:`, statsError);
-            }
 
-            console.info(`[Triggers] Trigger ${trigger.name} executed successfully. Thread: ${threadId}, Response length: ${responseText.length}`);
-        } catch (error) {
-            const userFixable = isUserFixableRunError(error);
-            // The owner reads this in the trigger history; the raw error is logged only.
-            // A run's own refusal carries a message written for the owner, which says what to fix.
-            // A custom model's other failures are the owner's endpoint to fix, so they are worded that way.
-            const errorMessage = userFixable ? error.message : toUserFacingError(error, { customEndpoint: parseCustomModelId(model) !== null });
-
-            console.error(`[Triggers] Trigger ${trigger.name} failed:`, error);
-
-            // Admission or the setup before the model was asked threw: the delivery never ran.
-            let note: string | undefined;
-            let releaseError: unknown;
-
-            if (!started) {
-                try {
-                    note = await giveBack();
-                } catch (error_) {
-                    // The release failed AND no retry could be scheduled. The execution is still closed and shown to the
-                    // owner below; the error is then rethrown so the job fails loudly instead of leaving the claim silently.
-                    releaseError = error_;
-                    note = RELEASE_LOST_NOTE;
+                if (releaseError !== undefined) {
+                    throw releaseError;
                 }
             }
-
-            if (!threadCreated) {
-                try {
-                    await releaseWindow();
-                } catch (error_) {
-                    releaseError ??= error_;
-                }
-            }
-
-            // Update execution as failed
-            await ctx.runMutation(internal.triggers.functions.updateExecution, {
-                error: [errorMessage, note].filter(Boolean).join(" ").slice(0, 2000),
-                executionId,
-                ...(userFixable && PERMANENT_RUN_ERRORS.has(error.kind) && { permanent: true }),
-                prompt: loggedPrompt,
-                status: "failed",
-                threadId: runThreadId,
-                userFixable,
-            });
-
-            // Update trigger stats with error. Only a quiet routine reads `lastTriggeredAt` as its window, so only it keeps
-            // the old value when the run posted nothing; any other routine still shows when it last ran.
-            const windowRoutine = trigger.quietWhenEmpty === true && canBeQuiet({ botId: bot ? botId : undefined, type: triggerType });
-
-            await ctx.runMutation(internal.triggers.functions.updateTriggerStats, {
-                error: errorMessage.slice(0, 500),
-                ...(!takesWindow && (threadCreated || !windowRoutine) && { lastTriggeredAt: threadCreated ? runStartedAt : Date.now() }),
-                triggerId,
-            });
-
-            if (releaseError !== undefined) {
-                throw releaseError;
-            }
+        } finally {
+            await settlePrecheckHold(precheckCompleted);
         }
     });
 

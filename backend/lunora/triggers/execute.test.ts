@@ -7,7 +7,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { mappedReferences } from "../../test/registered-api";
 import { LEFT_ORGANIZATION_MESSAGE } from "../auth/lib/organization-policy";
+import { sha256Hex } from "../lib/crypto";
 import { executeTrigger } from "./execute";
+import {
+    advancedState,
+    ANOTHER_RUN_REASON,
+    CLAIM_FAILED_REASON,
+    claimedState,
+    NOTHING_NEW_REASON,
+    settledState,
+    settlementAccepted,
+    sourceKey,
+    UNREADABLE_NOTE,
+} from "./precheck";
 import type { QuietSnapshot } from "./quiet";
 
 // A reference is read as its dispatch key (`<module>:<function>`), which the fake ctx below switches on.
@@ -19,17 +31,85 @@ const state = vi.hoisted(() => {
         admissionRefusal: undefined as string | undefined,
         beforeThread: undefined as (() => void) | undefined,
         bot: null as Record<string, unknown> | null,
+        claimError: undefined as Error | undefined,
         createExecutionError: undefined as Error | undefined,
+        judgeCalls: 0,
+        judgeOutput: undefined as unknown,
+        judgePrompts: [] as string[],
+        lockOnAdmission: false,
+        modelCapOpen: true,
         mutations: [] as { args: unknown; name: string }[],
-        onRun: undefined as (() => void) | undefined,
+        onRun: undefined as (() => Promise<void> | void) | undefined,
+        pageReads: 0,
+        pages: {} as Record<string, Error | string>,
         queries: [] as string[],
         releaseFails: false,
         runs: [] as Record<string, unknown>[],
         scheduled: [] as { args: unknown; delay: number; name: string }[],
         snapshot: null as unknown as QuietSnapshot,
         snapshotError: false,
+        threadAnswer: { accessible: true, baseline: { order: 5, stepOrder: 0 }, reply: { id: "m5", text: "Please approve the plan" } } as unknown,
+        threadLocked: false,
+        threadReads: 0,
         trigger: null as Record<string, unknown> | null,
     };
+});
+
+// The page a routine checks first: read from `state.pages`, never the network.
+vi.mock("./event-sources/fetch-page", async (importOriginal) => {
+    return {
+        ...(await importOriginal<typeof import("./event-sources/fetch-page")>()),
+        fetchWatchedPage: async (url: string) => {
+            state.pageReads += 1;
+
+            const page = state.pages[url];
+
+            if (page === undefined || page instanceof Error) {
+                throw page ?? new Error("page unavailable");
+            }
+
+            return { text: `<main>${page}</main>`, truncated: false };
+        },
+    };
+});
+
+// The model gate's call: what `state.judgeOutput` holds, or a throw when it is an Error. Everything around the call is the real code.
+vi.mock("ai", async (importOriginal) => {
+    return {
+        ...(await importOriginal<typeof import("ai")>()),
+        generateText: async (args: { prompt: string }) => {
+            state.judgeCalls += 1;
+            state.judgePrompts.push(args.prompt);
+
+            if (state.judgeOutput instanceof Error) {
+                throw state.judgeOutput;
+            }
+
+            return { output: typeof state.judgeOutput === "function" ? (state.judgeOutput as (prompt: string) => unknown)(args.prompt) : state.judgeOutput };
+        },
+    };
+});
+
+vi.mock("../lib/utility-model", async (importOriginal) => {
+    return {
+        ...(await importOriginal<typeof import("../lib/utility-model")>()),
+        getUtilityModel: async () => {
+            return {};
+        },
+    };
+});
+
+vi.mock("../chat/lib/model-filter-rules", async (importOriginal) => {
+    return {
+        ...(await importOriginal<typeof import("../chat/lib/model-filter-rules")>()),
+        loadModelFilterRules: async () => {
+            return {};
+        },
+    };
+});
+
+vi.mock("../lib/services", async (importOriginal) => {
+    return { ...(await importOriginal<typeof import("../lib/services")>()), gatewayFetch: () => undefined };
 });
 
 vi.mock("../chat/lib/headless-run", () => {
@@ -38,7 +118,7 @@ vi.mock("../chat/lib/headless-run", () => {
             state.runs.push(options);
             state.beforeThread?.();
             await (options.onThread as ((threadId: string) => void) | undefined)?.("thread-1");
-            state.onRun?.();
+            await state.onRun?.();
 
             return { text: "Here is the digest.", threadId: "thread-1" };
         },
@@ -79,6 +159,52 @@ const ctx = () =>
                 return true;
             }
 
+            // The cursors, moved by the real rules (`claimedState`, `settledState`), atomically as the real mutations do.
+            if (name === "claimPrecheck") {
+                if (state.claimError) {
+                    throw state.claimError;
+                }
+
+                const { expectedRev, startedAt } = args as { expectedRev?: number; startedAt: number };
+                const next = claimedState(state.trigger?.precheckState as never, expectedRev, startedAt, Date.now());
+
+                if (!next) {
+                    return false;
+                }
+
+                state.trigger = { ...state.trigger, precheckState: next };
+
+                return true;
+            }
+
+            if (name === "settlePrecheck") {
+                const settle = args as { commit?: never[]; expectedRev?: number; judged?: never[]; keys: string[]; startedAt: number };
+                const accepted = settlementAccepted(state.trigger?.precheckState as never, settle);
+                const next = settledState(state.trigger?.precheckState as never, { ...settle, now: Date.now() });
+
+                if (next) {
+                    state.trigger = { ...state.trigger, precheckState: next };
+                }
+
+                return accepted;
+            }
+
+            if (name === "advancePrecheck") {
+                const advance = args as { cursors: never[]; expectedRev: number | undefined; keys: string[] };
+                const next = advancedState(state.trigger?.precheckState as never, { ...advance, now: Date.now() });
+
+                if (next) {
+                    state.trigger = { ...state.trigger, precheckState: next };
+                }
+
+                return null;
+            }
+
+            // The model gate's daily cap.
+            if (name === "applyRateLimit") {
+                return { ok: state.modelCapOpen, retryAfter: undefined };
+            }
+
             if (name === "releaseQuietWindow") {
                 const { expected } = args as { expected?: number };
 
@@ -92,6 +218,11 @@ const ctx = () =>
             }
 
             if (name === "admitTriggerRun") {
+                // The thread is locked while the run waits for admission: after the check read it, before the run uses what it read.
+                if (state.lockOnAdmission) {
+                    state.threadLocked = true;
+                }
+
                 return state.admissionRefusal ?? null;
             }
 
@@ -112,6 +243,17 @@ const ctx = () =>
 
             if (name === "getBotForRun") {
                 return state.bot;
+            }
+
+            // The real scan's two reads, as a watched thread answers them.
+            if (name === "getGrantOwner") {
+                return null;
+            }
+
+            if (name === "latestThreadReply") {
+                state.threadReads += 1;
+
+                return state.threadLocked ? { accessible: false } : state.threadAnswer;
             }
 
             if (name === "loadQuietSnapshot") {
@@ -147,6 +289,16 @@ beforeEach(() => {
     state.admissionRefusal = undefined;
     state.beforeThread = undefined;
     state.createExecutionError = undefined;
+    state.claimError = undefined;
+    state.judgeCalls = 0;
+    state.lockOnAdmission = false;
+    state.threadLocked = false;
+    state.threadReads = 0;
+    state.judgePrompts = [];
+    state.judgeOutput = undefined;
+    state.modelCapOpen = true;
+    state.pageReads = 0;
+    state.pages = {};
     state.snapshot = EMPTY;
     state.snapshotError = false;
     state.mutations = [];
@@ -522,5 +674,358 @@ describe("a delivery that ends before it has an execution row", () => {
         await expect(run({ manual: true })).rejects.toThrow("database unavailable");
 
         expect(names()).not.toContain("switchOffConsumedMoment");
+    });
+});
+
+describe("a routine that checks first", () => {
+    const PAGE_URL = "https://example.com/invoices";
+    const watching = { precheck: { sources: [{ kind: "page", url: PAGE_URL }] } };
+    const cursors = () => (state.trigger?.precheckState as { cursors: unknown[]; inFlight?: unknown; rev?: number } | undefined) ?? { cursors: [] };
+    const filtered = () =>
+        state.mutations.filter((entry) => entry.name === "recordFilteredExecution").map((entry) => (entry.args as { reason: string }).reason);
+
+    beforeEach(() => {
+        state.trigger = { ...state.trigger, ...watching };
+        state.pages = { [PAGE_URL]: "Invoice 1" };
+    });
+
+    it("runs the first look with what it saw as data, and moves the cursor only once the run completed", async () => {
+        await run();
+
+        expect(state.runs).toHaveLength(1);
+        expect(String(state.runs[0]?.prompt)).toContain("<event-data>\nInvoice 1\n</event-data>");
+        expect(cursors().cursors).toHaveLength(1);
+        expect(cursors().rev).toBe(1);
+        expect(cursors().inFlight).toBeUndefined();
+    });
+
+    it("skips an unchanged page: no thread, no execution row, no admission, recorded as filtered with its reason", async () => {
+        await run();
+        state.mutations = [];
+
+        await run();
+
+        expect(state.runs).toHaveLength(1);
+        expect(names()).not.toContain("createExecution");
+        expect(names()).not.toContain("admitTriggerRun");
+        expect(names()).not.toContain("updateTriggerStats");
+        expect(filtered()).toEqual([NOTHING_NEW_REASON]);
+        expect(names()).not.toContain("claimPrecheck");
+    });
+
+    it("runs a routine with no bot too: any scheduled trigger may check first", async () => {
+        state.trigger = { ...state.trigger, botId: undefined };
+        state.bot = null;
+
+        await run();
+        await run();
+
+        expect(state.runs).toHaveLength(1);
+        expect(filtered()).toEqual([NOTHING_NEW_REASON]);
+    });
+
+    it("leaves the cursor where it was when the run fails, so the next run is given the same change", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => undefined);
+        state.onRun = () => {
+            throw new Error("model down");
+        };
+
+        await run();
+
+        expect(state.runs).toHaveLength(1);
+        expect(cursors().cursors).toEqual([]);
+        expect(cursors().rev).toBeUndefined();
+        expect(cursors().inFlight).toBeUndefined();
+
+        state.onRun = undefined;
+        await run();
+
+        expect(state.runs).toHaveLength(2);
+        expect(String(state.runs[1]?.prompt)).toContain("<event-data>\nInvoice 1\n</event-data>");
+        expect(cursors().cursors).toHaveLength(1);
+    });
+
+    it("leaves the cursor and lets go of the claim when admission refuses the run", async () => {
+        state.admissionRefusal = "Daily limit reached";
+
+        await run();
+
+        expect(state.runs).toHaveLength(0);
+        expect(cursors().cursors).toEqual([]);
+        expect(cursors().inFlight).toBeUndefined();
+
+        state.admissionRefusal = undefined;
+        await run();
+
+        expect(state.runs).toHaveLength(1);
+    });
+
+    it("runs when its page cannot be read, says so, and does not move that source's cursor", async () => {
+        vi.spyOn(console, "warn").mockImplementation(() => undefined);
+        state.pages = { [PAGE_URL]: new Error("down") };
+
+        await run();
+
+        expect(state.runs).toHaveLength(1);
+        expect(String(state.runs[0]?.prompt)).toContain(UNREADABLE_NOTE);
+        expect(cursors().cursors).toEqual([]);
+        expect(filtered()).toEqual([]);
+    });
+
+    it("never checks, and never moves a cursor for, a manual run", async () => {
+        await run({ ignoreDisabled: true, manual: true });
+
+        expect(state.pageReads).toBe(0);
+        expect(state.runs).toHaveLength(1);
+        expect(String(state.runs[0]?.prompt)).not.toContain("<event-data>");
+        expect(state.trigger?.precheckState).toBeUndefined();
+    });
+
+    it("records a slot whose claim cannot be taken as skipped, with the reason in the run log: no run, no thread, no cursor moved", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => undefined);
+        vi.spyOn(console, "warn").mockImplementation(() => undefined);
+        state.claimError = new Error("unavailable");
+
+        await run();
+        await run();
+
+        expect(state.runs).toHaveLength(0);
+        expect(names()).not.toContain("createExecution");
+        expect(names()).not.toContain("admitTriggerRun");
+        // Each slot says so, and the next one looks again: the cursor is where it was.
+        expect(filtered()).toEqual([CLAIM_FAILED_REASON, CLAIM_FAILED_REASON]);
+        expect(cursors().cursors).toEqual([]);
+
+        state.claimError = undefined;
+        await run();
+
+        expect(state.runs).toHaveLength(1);
+    });
+
+    it("lets only one of two overlapping runs deliver the same change", async () => {
+        await Promise.all([run(), run()]);
+
+        expect(state.runs).toHaveLength(1);
+        expect(filtered()).toEqual([ANOTHER_RUN_REASON]);
+    });
+
+    it("refuses a run that starts while an earlier one is still working, before it has moved the cursor", async () => {
+        const gate = Promise.withResolvers<void>();
+        const entered = Promise.withResolvers<void>();
+
+        state.onRun = async () => {
+            entered.resolve();
+            await gate.promise;
+        };
+
+        const first = run();
+
+        await entered.promise;
+
+        // The cursor has not moved (the first run has not settled), so this run sees the same change.
+        expect(cursors().cursors).toEqual([]);
+
+        await run();
+
+        expect(state.runs).toHaveLength(1);
+        expect(filtered()).toEqual([ANOTHER_RUN_REASON]);
+
+        gate.resolve();
+        await first;
+
+        expect(cursors().cursors).toHaveLength(1);
+        expect(cursors().rev).toBe(1);
+    });
+
+    it("lets go of the claim, moving no cursor, when the run fails to start after taking it", async () => {
+        state.createExecutionError = new Error("database unavailable");
+
+        await expect(run()).rejects.toThrow("database unavailable");
+
+        expect(cursors().cursors).toEqual([]);
+        expect(cursors().inFlight).toBeUndefined();
+    });
+
+    it("lets go of the claim when the setup before the run throws", async () => {
+        vi.doMock("@neore/ai/constants", () => {
+            throw new Error("constants unavailable");
+        });
+
+        try {
+            await expect(run()).rejects.toThrow();
+        } finally {
+            vi.doUnmock("@neore/ai/constants");
+        }
+
+        expect(state.runs).toHaveLength(0);
+        expect(cursors().cursors).toEqual([]);
+        expect(cursors().inFlight).toBeUndefined();
+
+        // The next slot is not held up by a claim nobody released.
+        await run();
+
+        expect(state.runs).toHaveLength(1);
+    });
+
+    describe("with a thread to check", () => {
+        const key = "thread:thread-9";
+
+        beforeEach(() => {
+            state.trigger = {
+                ...state.trigger,
+                precheck: { sources: [{ kind: "thread", threadId: "thread-9" }] },
+                precheckState: { cursors: [{ at: 1, key, lastOrder: 4, lastStepOrder: 0 }] },
+            };
+        });
+
+        it("gives the run the reply, and moves the cursor past it, while the thread is still readable at the point of use", async () => {
+            await run();
+
+            expect(String(state.runs[0]?.prompt)).toContain("Please approve the plan");
+            expect(cursors().cursors).toMatchObject([{ key, lastOrder: 5 }]);
+        });
+
+        it("drops the reply when the thread was locked while the run waited for admission, runs with the note, and leaves the cursor so the reply is reported again", async () => {
+            state.lockOnAdmission = true;
+
+            await run();
+
+            expect(state.runs).toHaveLength(1);
+            expect(String(state.runs[0]?.prompt)).not.toContain("Please approve the plan");
+            expect(String(state.runs[0]?.prompt)).toContain(UNREADABLE_NOTE);
+            // Read once for the check, and again after admission: not before it.
+            expect(state.threadReads).toBe(2);
+            expect(cursors().cursors).toMatchObject([{ key, lastOrder: 4 }]);
+        });
+    });
+
+    describe("a scheduled run's input", () => {
+        it("is the template as it is now, not as it was when the run was queued", async () => {
+            state.trigger = { ...state.trigger, inputTemplate: "New instructions" };
+
+            await run({ payload: "Old instructions" });
+
+            expect(String(state.runs[0]?.prompt)).toContain("New instructions");
+            expect(String(state.runs[0]?.prompt)).not.toContain("Old instructions");
+        });
+
+        it("is what a manual run was given", async () => {
+            state.trigger = { ...state.trigger, inputTemplate: "Template" };
+
+            await run({ ignoreDisabled: true, manual: true, payload: "Typed input" });
+
+            expect(String(state.runs[0]?.prompt)).toContain("Typed input");
+        });
+    });
+
+    describe("with the model gate", () => {
+        beforeEach(async () => {
+            // A first look always runs, so the page has been read once before: only a change after that is the gate's to judge.
+            const key = sourceKey({ kind: "page", url: PAGE_URL });
+
+            state.trigger = {
+                ...state.trigger,
+                precheck: { model: true, sources: [{ kind: "page", url: PAGE_URL }] },
+                precheckState: { cursors: [{ at: 1, hash: await sha256Hex("Invoice 0"), key }] },
+            };
+        });
+
+        it("skips on a clean work:false: free of charge, no thread, the reason in the run log", async () => {
+            state.judgeOutput = { reason: "Only a timestamp changed.", work: false };
+
+            await run();
+
+            expect(state.judgeCalls).toBe(1);
+            expect(state.runs).toHaveLength(0);
+            expect(names()).not.toContain("admitTriggerRun");
+            expect(names()).not.toContain("createExecution");
+            expect(filtered()).toEqual(["Nothing to do: Only a timestamp changed."]);
+            expect(cursors().inFlight).toBeUndefined();
+        });
+
+        it("does not judge the same content again, and judges once it changes", async () => {
+            state.judgeOutput = { reason: "Only a timestamp changed.", work: false };
+
+            await run();
+            await run();
+
+            expect(state.judgeCalls).toBe(1);
+            expect(state.runs).toHaveLength(0);
+
+            state.pages = { [PAGE_URL]: "Invoice 2" };
+            state.judgeOutput = { reason: "A new invoice.", work: true };
+            await run();
+
+            expect(state.judgeCalls).toBe(2);
+            expect(state.runs).toHaveLength(1);
+        });
+
+        it.each([
+            ["a refused model", new Error("refused")],
+            ["malformed output", "work: false"],
+            ["work:true", { reason: "A new invoice.", work: true }],
+            ["no output", undefined],
+        ])("runs the agent on %s", async (_label, output) => {
+            vi.spyOn(console, "warn").mockImplementation(() => undefined);
+            state.judgeOutput = output;
+
+            await run();
+
+            expect(state.runs).toHaveLength(1);
+            expect(filtered()).toEqual([]);
+        });
+
+        it("judges against the instructions the agent gets, the bot's included", async () => {
+            state.bot = { computerEnabled: false, instructions: "Only act on overdue invoices.", model: "bot-model" };
+            // The page change is for the agent only if the purpose says "overdue", which only the bot's instructions do.
+            state.judgeOutput = (prompt: string) => {
+                return { reason: "Checked.", work: prompt.includes("overdue") };
+            };
+
+            await run();
+
+            expect(state.judgePrompts[0]).toContain("Only act on overdue invoices.");
+            expect(state.runs).toHaveLength(1);
+        });
+
+        it("runs the agent, with no verdict asked for, when the instructions are too long to be judged against in full", async () => {
+            state.bot = { computerEnabled: false, instructions: "Only act on overdue invoices. ".repeat(400), model: "bot-model" };
+            state.judgeOutput = { reason: "x", work: false };
+
+            await run();
+
+            expect(state.judgeCalls).toBe(0);
+            expect(state.runs).toHaveLength(1);
+        });
+
+        it("runs the agent, not a skip, when the routine is edited while the model is judging", async () => {
+            // The edit moves the revision between the claim and the verdict, as `updateTrigger` does.
+            state.judgeOutput = () => {
+                const current = state.trigger?.precheckState as { cursors: unknown[]; rev?: number };
+
+                state.trigger = { ...state.trigger, precheckState: { ...current, rev: (current.rev ?? 0) + 1 } };
+
+                return { reason: "Nothing.", work: false };
+            };
+
+            await run();
+
+            expect(state.judgeCalls).toBe(1);
+            expect(state.runs).toHaveLength(1);
+            expect(filtered()).toEqual([]);
+            // What that run read is about the routine as it was: it commits nothing (the baseline is as it was), and the claim is let go.
+            expect(cursors().cursors).toEqual([{ at: 1, hash: await sha256Hex("Invoice 0"), key: sourceKey({ kind: "page", url: PAGE_URL }) }]);
+            expect(cursors().inFlight).toBeUndefined();
+        });
+
+        it("runs the agent, without a model call, once the day's cap is reached", async () => {
+            state.modelCapOpen = false;
+            state.judgeOutput = { reason: "x", work: false };
+
+            await run();
+
+            expect(state.judgeCalls).toBe(0);
+            expect(state.runs).toHaveLength(1);
+        });
     });
 });

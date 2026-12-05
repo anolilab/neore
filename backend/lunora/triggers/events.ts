@@ -93,15 +93,26 @@ export const armEventTrigger = (trigger: Doc<"triggers">, now: number): { eventS
     return { eventState: { armedAt: now }, nextTriggerAt: firstCheckAt(config, now) };
 };
 
-/** A user keeps at most {@link MAX_ACTIVE_EVENT_WATCHERS} watchers switched on: each is checked every few minutes. */
+/**
+ * A user keeps at most {@link MAX_ACTIVE_EVENT_WATCHERS} watchers switched on, event triggers and scheduled routines that check
+ * first together: each looks at its sources every few minutes or every slot, which is an outbound fetch nobody else bounds.
+ */
 export const assertWatcherCapacity = async (ctx: Pick<MutationCtx, "db">, userId: string): Promise<void> => {
-    const switchedOn = await ctx.db
+    const watchers = await ctx.db
         .query("triggers")
         .withIndex("by_userId_type_enabled", (q) => q.eq("userId", userId).eq("type", "event").eq("enabled", true))
         .take(MAX_ACTIVE_EVENT_WATCHERS);
+    // The marker is kept in step with the option (`checksFirst`), so this reads only the routines that check first, however many others are on.
+    const checking = await ctx.db
+        .query("triggers")
+        .withIndex("by_userId_checksFirst_enabled", (q) => q.eq("userId", userId).eq("checksFirst", true).eq("enabled", true))
+        .take(MAX_ACTIVE_EVENT_WATCHERS);
 
-    if (switchedOn.length >= MAX_ACTIVE_EVENT_WATCHERS) {
-        throw new LunoraError("BAD_REQUEST", `You can have ${String(MAX_ACTIVE_EVENT_WATCHERS)} event triggers switched on at a time. Turn one off first.`);
+    if (watchers.length + checking.length >= MAX_ACTIVE_EVENT_WATCHERS) {
+        throw new LunoraError(
+            "BAD_REQUEST",
+            `You can have ${String(MAX_ACTIVE_EVENT_WATCHERS)} event triggers and routines that check first switched on at a time. Turn one off first.`,
+        );
     }
 };
 
@@ -109,6 +120,11 @@ export const assertWatcherCapacity = async (ctx: Pick<MutationCtx, "db">, userId
  * A thread can be watched by someone who may read it: the owner, or a person it was shared with. The grant
  * is all the owner's shard can say from here (the rows live on the sharer's shard); every check re-reads the
  * thread's access there.
+ *
+ * So this is only a save-time hint, not the authority: a mutation cannot reach the sharer's shard, so it sees a live grant
+ * even for a thread locked since (a locked chat is owner-only), and it cannot see a thread that is gone or unshared there.
+ * The scheduled check is the authority. A watcher whose thread stays unreadable is paused and its owner told (`failCheck`); a
+ * scheduled routine that checks first keeps running without it, and its owner is told instead (`recordPrecheckReadability`).
  */
 export const assertThreadWatchable = async (ctx: Pick<MutationCtx, "db">, threadId: string, userId: string): Promise<void> => {
     const access = await resolveThreadReadAccess(ctx, threadId as Id<"threads">, userId).catch(() => null);
@@ -280,6 +296,7 @@ export const latestThreadReply = internalQuery
             accessible: v.boolean(),
             baseline: v.optional(v.object({ order: v.number(), stepOrder: v.number() })),
             reply: v.optional(v.object({ id: v.string(), text: v.string() })),
+            settledBaseline: v.optional(v.object({ order: v.number(), stepOrder: v.number() })),
         }),
     )
     .query(async ({ args: { after, now, threadId, userId }, ctx }): Promise<ThreadScan & { accessible: boolean }> => {
@@ -390,6 +407,32 @@ export const performEventCheck = async (
     }
 };
 
+/**
+ * The outside world a check reads through: a page (SSRF-guarded) and a thread the owner may read, which may live on
+ * another user's shard. Shared with a scheduled routine's "check first" (`precheck.ts`).
+ */
+export const eventCheckContextFor = (ctx: Pick<ActionCtx, "runQuery">, userId: string, now: number): EventCheckContext => {
+    return {
+        fetchPage: fetchWatchedPage,
+        now,
+        scanThread: async (threadId, after) => {
+            const args = { after, now, threadId, userId };
+            // A thread somebody shared with the owner lives on that person's shard.
+            const owner = await ctx.runQuery(internal.agent.sharing.getGrantOwner, { threadId, userId });
+            const scan =
+                owner && owner !== userId
+                    ? await callOnShard(internal.triggers.events.latestThreadReply, args, { shardKey: owner })
+                    : await ctx.runQuery(internal.triggers.events.latestThreadReply, args);
+
+            if (!scan.accessible) {
+                throw new EventCheckError("You can no longer read the thread this trigger watches.");
+            }
+
+            return scan;
+        },
+    };
+};
+
 /** Runs one check of a watcher. */
 export const runEventCheck = internalAction
     .input({ triggerId: v.id("triggers") })
@@ -401,29 +444,7 @@ export const runEventCheck = internalAction
             return null;
         }
 
-        const { userId } = trigger;
-        const now = Date.now();
-        const checkContext: EventCheckContext = {
-            fetchPage: fetchWatchedPage,
-            now,
-            scanThread: async (threadId, after) => {
-                const args = { after, now, threadId, userId };
-                // A thread somebody shared with the owner lives on that person's shard.
-                const owner = await ctx.runQuery(internal.agent.sharing.getGrantOwner, { threadId, userId });
-                const scan =
-                    owner && owner !== userId
-                        ? await callOnShard(internal.triggers.events.latestThreadReply, args, { shardKey: owner })
-                        : await ctx.runQuery(internal.triggers.events.latestThreadReply, args);
-
-                if (!scan.accessible) {
-                    throw new EventCheckError("You can no longer read the thread this trigger watches.");
-                }
-
-                return scan;
-            },
-        };
-
-        await performEventCheck(ctx, trigger, checkContext);
+        await performEventCheck(ctx, trigger, eventCheckContextFor(ctx, trigger.userId, Date.now()));
 
         return null;
     });

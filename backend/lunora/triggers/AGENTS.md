@@ -32,3 +32,28 @@
   there is no DOM parser in the Worker; it is ONE forward pass, because a hostile page of unclosed tags made the
   earlier regex scan quadratic). A thread on another user's shard is scanned with `callOnShard` and access
   is re-read on every check. The excerpt reaches the run as `<event-data>` data, never as instructions.
+
+## CHECK FIRST (SCHEDULED ROUTINES)
+
+Reasoning for every rule below: [docs/agents/triggers-check-first.md](../../../docs/agents/triggers-check-first.md). Read it before changing `precheck.ts`.
+
+- **What it is**: a scheduled routine (any, bot or not; never a webhook, event, manual "Run now" or task) looks at up to 3 pages or threads before its
+  agent runs; a skip is `filtered` with its reason (no thread, notice or charge). Off by default. A page watched for changes is better an event trigger.
+- **The cursor moves only when a run that was given the change completes** (`settlePrecheck`), never at check time. `executeTrigger` lets go of the
+  hold in ONE `finally` (`settlePrecheckHold`): add no per-exit releases. A thread cursor never moves backward (`isBehind`).
+- **The claim stops overlapping runs** (`claimPrecheck`: `inFlight` and `rev`). A claim that throws is retried once, then the slot is SKIPPED
+  (`CLAIM_FAILED_REASON`), never run without it.
+- **An edit moves `rev`** (`invalidatedState`) and drops every verdict, keeping `inFlight`; a run settles against the `rev` it claimed or only lets go
+  (`settleSkip` answers `false` and the slot runs). Clearing the check keeps and moves `rev`.
+- **An unreadable source is never "nothing new"**: the routine runs with a note; its cursor stays. No cursor (or no page baseline) is a first look and runs.
+- **Model gate**: one utility-model call, fail-open, capped daily, over the purpose the agent gets (bot's included), redacted. It judges only a page
+  with a baseline, shown in full and not cut; a verdict is about content AND purpose.
+- **A thread's text is read again at the point of use** (`reviewPrecheckInput`); lost access drops it and its cursor from the commit.
+- **Never with the bot's computer or quiet mode** (`assertBotRoutineOptions`); a computer flag the bot cannot use is no conflict.
+- **Cap**: counts with event triggers against `MAX_ACTIVE_EVENT_WATCHERS` by the `checksFirst` marker and index; `precheckColumns` writes it with `precheck`.
+- **The save-time thread check only sees the grant** (a mutation cannot reach the sharer's shard): the scheduled scan is the authority, and
+  `recordPrecheckReadability` is the backstop (3 unreadable slots in a row: `lastError` + ONE notice, count in `triggers.precheckUnreadable`; never
+  pauses). `updateTriggerStats` keeps that reason; only it is cleared by a readable look or an edit.
+- A scheduled run's input is the template as it is now; a first look at a thread takes `settledBaseline`; a skip's `advance` rides with the verdict.
+- Page reading and source normalisation are the event sources' own (`readPage`, `normalizePageTarget`, `normalizeThreadId`). What was seen reaches the
+  run only as `<event-data>`.

@@ -148,7 +148,7 @@ msgstr "(usunięte zadanie)"
 msgid "(did not fit in one read: import it on its own)"
 msgstr "(nie zmieścił się w jednym odczycie: zaimportuj go osobno)"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:390
+#: src/features/settings/components/chat/bot-tool-selection.tsx:392
 msgid "(disconnected)"
 msgstr "(rozłączony)"
 
@@ -1780,11 +1780,11 @@ msgstr "<0>Enter</0> Utwórz"
 msgid "<0>Esc</0> Close"
 msgstr "<0>Esc</0> Zamknij"
 
-#: src/features/settings/components/chat/trigger-settings.tsx:1061
+#: src/features/settings/components/chat/trigger-settings.tsx:1096
 msgid "<0>Schedule</0> — Run on a cron schedule (e.g., daily at 8 AM). Uses standard 5-field cron expressions."
 msgstr "<0>Harmonogram</0> — uruchamiaj według harmonogramu cron (np. codziennie o 8:00). Używa standardowych 5-polowych wyrażeń cron."
 
-#: src/features/settings/components/chat/trigger-settings.tsx:1070
+#: src/features/settings/components/chat/trigger-settings.tsx:1105
 msgid "<0>Webhook</0> — Receive HTTP POST requests from external services (Stripe, GitHub, Zapier). Requests are signed with a timestamped HMAC and replays are rejected."
 msgstr "<0>Webhook</0> — odbieraj żądania HTTP POST z usług zewnętrznych (Stripe, GitHub, Zapier). Żądania są podpisywane HMAC ze znacznikiem czasu, a powtórzenia są odrzucane."
 
@@ -2045,7 +2045,7 @@ msgstr "Bot"
 msgid "A bot can list at most {MAX_ENABLED_SKILLS} skills here."
 msgstr "Bot może mieć tu najwyżej {MAX_ENABLED_SKILLS} umiejętności."
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:519
+#: src/features/settings/components/chat/bot-tool-selection.tsx:521
 msgid "A built-in tool by its name, a server's tool as server:tool, or a whole server as server:*."
 msgstr "Wbudowane narzędzie po nazwie, narzędzie serwera jako server:tool lub cały serwer jako server:*."
 
@@ -2162,7 +2162,7 @@ msgstr "Klucz jest zapisany. Zostaw puste, aby go zachować."
 msgid "A key is saved. Leave blank to keep it. Changing the endpoint, region or access key id requires entering it again."
 msgstr "Klucz jest zapisany. Zostaw puste, aby go zachować. Zmiana endpointu, regionu lub identyfikatora klucza dostępu wymaga ponownego wpisania klucza."
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:371
+#: src/features/settings/components/chat/bot-tool-selection.tsx:373
 msgid "A listed built-in tool no longer exists. Remove it before saving."
 msgstr "Jedno z wymienionych wbudowanych narzędzi już nie istnieje. Usuń je przed zapisaniem."
 
@@ -2195,7 +2195,7 @@ msgstr "tryb jest zmieniany na komputerze, nie tutaj"
 msgid "A model with a system prompt"
 msgstr "Model z promptem systemowym"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:323
+#: src/features/settings/components/chat/event-trigger-fields.tsx:287
 msgid "A model's answer to your own message counts as a reply. In a thread you are chatting in, the wait after it fires is what keeps this to one run per wait."
 msgstr "Odpowiedź modelu na Twoją wiadomość liczy się jako odpowiedź. W wątku, w którym rozmawiasz, to oczekiwanie po uruchomieniu sprawia, że przypada jedno uruchomienie na jedno oczekiwanie."
 
@@ -2203,7 +2203,7 @@ msgstr "Odpowiedź modelu na Twoją wiadomość liczy się jako odpowiedź. W w�
 msgid "A modern AI chat application supporting Claude, GPT, Gemini and more with document canvas, deep research, and workflow tools."
 msgstr "Nowoczesna aplikacja czatu AI obsługująca Claude, GPT, Gemini i inne, z kanwą dokumentów, dogłębnym researchem i narzędziami do workflow."
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:58
+#: src/features/settings/components/chat/event-trigger-fields.tsx:56
 msgid "A moment arrives"
 msgstr "Nadchodzi moment"
 
@@ -2239,7 +2239,11 @@ msgstr "Zainstalowano nową wersję aplikacji. Przeładuj stronę, aby kontynuow
 msgid "A new version of the app is available."
 msgstr "Dostępna jest nowa wersja aplikacji."
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:56
+#: src/features/settings/components/chat/precheck-fields.tsx:97
+msgid "A page"
+msgstr ""
+
+#: src/features/settings/components/chat/event-trigger-fields.tsx:54
 msgid "A page changes"
 msgstr "Strona się zmienia"
 
@@ -2271,7 +2275,7 @@ msgstr "Projekt może mieć najwyżej {limit} plików reguł. Najpierw usuń jed
 msgid "A project you cannot see"
 msgstr "Projekt, którego nie widzisz"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:234
+#: src/features/settings/components/chat/event-trigger-fields.tsx:212
 msgid "A public http or https address. The first check only records how the page looks. Only the first 1 MiB of a page is read."
 msgstr "Publiczny adres http lub https. Pierwsze sprawdzenie tylko zapisuje wygląd strony. Odczytywany jest tylko pierwszy 1 MiB strony."
 
@@ -2309,6 +2313,14 @@ msgstr "Odpowiedź, która korzystała ze wspomnień, pokazuje listę „Użyte 
 #: src/features/marketing/use-cases/use-case-data.ts:89
 msgid "A routed or mentioned turn has at most three speakers. A parallel turn has up to four answers and a synthesis, and a debate runs up to three rounds."
 msgstr "Tura z routingiem lub wzmianką ma co najwyżej trzech mówców. Tura równoległa ma do czterech odpowiedzi i podsumowanie, a debata trwa do trzech rund."
+
+#: src/features/settings/components/chat/trigger-settings.tsx:303
+msgid "A routine that checks first cannot also be quiet: its sources already decide when it runs."
+msgstr ""
+
+#: src/features/settings/components/chat/trigger-settings.tsx:284
+msgid "A routine that checks first cannot use the bot's computer: text from a page or a shared thread must never drive a shell."
+msgstr ""
 
 #: src/features/projects/components/project-rule-files.tsx:723
 msgid "A rule file's name may be at most {limit} characters."
@@ -2350,7 +2362,11 @@ msgstr "Slot, którego nie można uruchomić (nadal działa, czeka na przegląd,
 msgid "A suggestion only. Add the label on {hostLabel} yourself if you agree."
 msgstr "Tylko sugestia. Jeśli się zgadzasz, dodaj etykietę w {hostLabel} samodzielnie."
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:245
+#: src/features/settings/components/chat/precheck-fields.tsx:155
+msgid "A tag, #id, .class, tag.class or tag#id. Leave it empty for the whole page. Only the first 1 MiB of a page is read."
+msgstr ""
+
+#: src/features/settings/components/chat/event-trigger-fields.tsx:223
 msgid "A tag, #id, .class, tag.class or tag#id. Leave it empty to watch the whole page."
 msgstr "Tag, #id, .class, tag.class lub tag#id. Zostaw puste, aby obserwować całą stronę."
 
@@ -2362,7 +2378,11 @@ msgstr "Zadanie utknęło"
 msgid "A template adds its participants to your skills, where you can edit them."
 msgstr "Szablon dodaje swoich uczestników do Twoich umiejętności, gdzie możesz ich edytować."
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:57
+#: src/features/settings/components/chat/precheck-fields.tsx:98
+msgid "A thread"
+msgstr ""
+
+#: src/features/settings/components/chat/event-trigger-fields.tsx:55
 msgid "A thread gets a reply"
 msgstr "Wątek otrzymuje odpowiedź"
 
@@ -2387,7 +2407,7 @@ msgstr "Narzędzie wymagające zatwierdzenia wstrzymuje turę kartą. Odpowiada 
 msgid "A tool you typed was not added. Add it or clear the field first."
 msgstr "Wpisane narzędzie nie zostało dodane. Najpierw je dodaj lub wyczyść pole."
 
-#: src/features/settings/components/chat/trigger-settings.tsx:339
+#: src/features/settings/components/chat/trigger-settings.tsx:369
 msgid "A unique webhook URL and secret will be generated when you create this trigger. Use the URL as the target for external services (Zapier, n8n, your own code, etc.)."
 msgstr "Unikalny adres URL webhooka i sekret zostaną wygenerowane po utworzeniu tego wyzwalacza. Użyj tego adresu URL jako celu dla usług zewnętrznych (Zapier, n8n, własny kod itp.)."
 
@@ -2603,7 +2623,7 @@ msgstr "aktywna"
 #: src/features/chat/thread/widgets/flight-widget.tsx:55
 #: src/features/settings/components/chat/model-filter-settings.tsx:168
 #: src/features/settings/components/chat/model-filter-settings.tsx:220
-#: src/features/settings/components/chat/trigger-settings.tsx:833
+#: src/features/settings/components/chat/trigger-settings.tsx:868
 #: src/features/tasks/components/goal-form-dialog.tsx:46
 #: src/features/tasks/components/goal-list.tsx:25
 msgid "Active"
@@ -2640,7 +2660,7 @@ msgstr "Aktywność w miesiącu"
 
 #: src/features/chat/tags/manage-thread-tags-dialog.tsx:225
 #: src/features/projects/components/project-repositories.tsx:419
-#: src/features/settings/components/chat/bot-tool-selection.tsx:361
+#: src/features/settings/components/chat/bot-tool-selection.tsx:363
 #: src/features/settings/components/chat/mcp/server-catalog.tsx:102
 #: src/features/workflow/components/gallery/publish-dialog.tsx:227
 msgid "Add"
@@ -2688,6 +2708,10 @@ msgstr "Dodaj notatkę…"
 #: src/features/devices/components/devices-settings.tsx:544
 msgid "Add a server over SSH"
 msgstr "Dodaj serwer przez SSH"
+
+#: src/features/settings/components/chat/precheck-fields.tsx:235
+msgid "Add a source"
+msgstr ""
 
 #: src/features/prompts/components/prompt-tags-field.tsx:93
 msgid "Add a tag"
@@ -3796,7 +3820,7 @@ msgstr "Zmierzono wszystkie shardy."
 msgid "All tasks"
 msgstr "Wszystkie zadania"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:478
+#: src/features/settings/components/chat/bot-tool-selection.tsx:480
 msgid "All tools"
 msgstr "Wszystkie narzędzia"
 
@@ -3868,7 +3892,7 @@ msgstr "Dozwoleni dostawcy"
 msgid "Allowed Regions"
 msgstr "Dozwolone regiony"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:521
+#: src/features/settings/components/chat/bot-tool-selection.tsx:523
 msgid "Allowed tools"
 msgstr "Dozwolone narzędzia"
 
@@ -4008,7 +4032,7 @@ msgstr "Wystąpił błąd podczas ładowania strony {routeName}."
 msgid "An event cannot end before it starts."
 msgstr "Wydarzenie nie może się skończyć przed rozpoczęciem."
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:534
+#: src/features/settings/components/chat/bot-tool-selection.tsx:536
 msgid "An excluded server was removed or its address changed. Until you remove it here, the bot gets none of your own servers' tools."
 msgstr "Wykluczony serwer został usunięty lub zmienił adres. Dopóki go tu nie usuniesz, bot nie dostanie żadnych narzędzi z twoich serwerów."
 
@@ -4802,11 +4826,11 @@ msgid "Assistant Reply:"
 msgstr "Odpowiedź asystenta:"
 
 #. placeholder {0}: formatDateTime(source.at, i18n.locale)
-#: src/features/settings/components/chat/event-trigger-fields.tsx:158
+#: src/features/settings/components/chat/event-trigger-fields.tsx:156
 msgid "At {0}"
 msgstr "O {0}"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:321
+#: src/features/settings/components/chat/event-trigger-fields.tsx:285
 msgid "At least {EVENT_MIN_INTERVAL_MINUTES} minutes between checks."
 msgstr "Co najmniej {EVENT_MIN_INTERVAL_MINUTES} min między sprawdzeniami."
 
@@ -5051,7 +5075,7 @@ msgstr "Autouzupełnianie włączone"
 msgid "Autocomplete while typing"
 msgstr "Autouzupełnianie podczas pisania"
 
-#: src/features/settings/components/chat/trigger-settings.tsx:793
+#: src/features/settings/components/chat/trigger-settings.tsx:828
 msgid "Automate agent execution on schedules, webhooks or events"
 msgstr "Automatyzuj uruchamianie agenta według harmonogramów, webhooków lub zdarzeń"
 
@@ -6309,7 +6333,7 @@ msgstr "Kanada"
 #: src/features/settings/components/chat/native-providers-settings.tsx:705
 #: src/features/settings/components/chat/rotate-webhook-secret-dialog.tsx:57
 #: src/features/settings/components/chat/system-prompt-preset-settings.tsx:246
-#: src/features/settings/components/chat/trigger-settings.tsx:385
+#: src/features/settings/components/chat/trigger-settings.tsx:415
 #: src/features/settings/components/chat/usage-settings.tsx:573
 #: src/features/settings/components/chat/usage-settings.tsx:581
 #: src/features/settings/components/knowledge/knowledge-base-settings.tsx:421
@@ -6890,9 +6914,13 @@ msgstr "Typ sprawdzenia {0}"
 msgid "Check {0} value"
 msgstr "Wartość sprawdzenia {0}"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:300
+#: src/features/settings/components/chat/event-trigger-fields.tsx:264
 msgid "Check every (minutes)"
 msgstr "Sprawdzaj co (minuty)"
+
+#: src/features/settings/components/chat/precheck-fields.tsx:208
+msgid "Check first, run only for what changed"
+msgstr ""
 
 #: src/components/error-boundaries/route-error-boundary.tsx:124
 msgid "Check your internet connection and try again."
@@ -6915,7 +6943,7 @@ msgid "Checked integrations are offered for setup after you save. Nothing connec
 msgstr "Zaznaczone integracje zostaną zaproponowane do konfiguracji po zapisaniu. Nic się nie połączy, dopóki tego tam nie potwierdzisz."
 
 #. placeholder {0}: formatDateTime(trigger.eventStatus.checkedAt, i18n.locale)
-#: src/features/settings/components/chat/trigger-settings.tsx:857
+#: src/features/settings/components/chat/trigger-settings.tsx:892
 msgid "Checked: {0}"
 msgstr "Sprawdzono: {0}"
 
@@ -7409,13 +7437,13 @@ msgstr "schowek"
 msgid "clock"
 msgstr "zegar"
 
-#: src/features/chat/host/host-clone.tsx:162
+#: src/features/chat/host/host-clone.tsx:167
 msgid "Clone"
 msgstr "Sklonuj"
 
-#: src/features/chat/host/host-clone.tsx:124
-#: src/features/chat/host/host-clone.tsx:128
-#: src/features/chat/host/host-clone.tsx:131
+#: src/features/chat/host/host-clone.tsx:129
+#: src/features/chat/host/host-clone.tsx:133
+#: src/features/chat/host/host-clone.tsx:136
 msgid "Clone a repository"
 msgstr "Sklonuj repozytorium"
 
@@ -7454,7 +7482,7 @@ msgstr "Twój komputer klonuje repozytorium. To może potrwać minutę."
 #: src/features/admin/components/user-sessions-dialog.tsx:159
 #: src/features/canvas/canvas-panel.tsx:846
 #: src/features/canvas/pdf-preview-panel.tsx:105
-#: src/features/chat/host/host-clone.tsx:176
+#: src/features/chat/host/host-clone.tsx:181
 #: src/features/chat/thread/composer-text-attachment-editor.tsx:868
 #: src/features/develop/components/thread-pull-requests.tsx:438
 #: src/features/evals/components/save-eval-case-action.tsx:95
@@ -8123,7 +8151,7 @@ msgid "completed"
 msgstr "ukończono"
 
 #: src/features/evals/components/run-status.tsx:13
-#: src/features/settings/components/chat/trigger-settings.tsx:180
+#: src/features/settings/components/chat/trigger-settings.tsx:195
 #: src/features/tasks/components/goal-form-dialog.tsx:48
 #: src/features/tasks/components/goal-list.tsx:27
 #: src/features/workflow/components/canvas/execution-history-panel.tsx:63
@@ -9040,7 +9068,7 @@ msgstr "Skopiowano!"
 #: src/features/chat/sharing/thread-share-button.tsx:402
 #: src/features/chat/thread/message-item.tsx:358
 #: src/features/chat/thread/text-selection-menu.tsx:525
-#: src/features/settings/components/chat/trigger-settings.tsx:773
+#: src/features/settings/components/chat/trigger-settings.tsx:808
 #: src/features/skills/components/bundle-import-dialog.tsx:212
 msgid "Copy"
 msgstr "Kopiuj"
@@ -9151,7 +9179,7 @@ msgstr "Skopiuj ostatni blok kodu z najnowszej odpowiedzi asystenta ({0})"
 msgid "Copy the Phone number ID, a permanent (System User) access token, and the App Secret (App settings > Basic). Choose any Verify token."
 msgstr "Skopiuj Phone number ID, stały token dostępu (System User) i App Secret (App settings > Basic). Wybierz dowolny Verify token."
 
-#: src/features/settings/components/chat/trigger-settings.tsx:759
+#: src/features/settings/components/chat/trigger-settings.tsx:794
 #: src/features/skills/components/bundle-import-dialog.tsx:200
 msgid "Copy this secret now and store it with your webhook sender. It will not be shown again."
 msgstr "Skopiuj ten sekret teraz i zapisz go u nadawcy webhooka. Nie zostanie wyświetlony ponownie."
@@ -9173,7 +9201,7 @@ msgstr "Kopiuj do schowka"
 msgid "Copy value"
 msgstr "Kopiuj wartość"
 
-#: src/features/settings/components/chat/trigger-settings.tsx:879
+#: src/features/settings/components/chat/trigger-settings.tsx:914
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx:251
 msgid "Copy webhook URL"
 msgstr "Kopiuj URL webhooka"
@@ -9384,7 +9412,7 @@ msgstr "Nie udało się skopiować promptu"
 msgid "Could not copy the prompt link. Your browser did not allow access to the clipboard."
 msgstr "Nie udało się skopiować linku do promptu. Przeglądarka nie zezwoliła na dostęp do schowka."
 
-#: src/features/settings/components/chat/trigger-settings.tsx:668
+#: src/features/settings/components/chat/trigger-settings.tsx:702
 #: src/features/skills/components/bundle-import-dialog.tsx:193
 msgid "Could not copy the secret. Select it and copy it manually."
 msgstr "Nie udało się skopiować sekretu. Zaznacz go i skopiuj ręcznie."
@@ -10100,7 +10128,7 @@ msgstr "Utwórz zespół"
 msgid "Create teams to organize members into groups"
 msgstr "Twórz zespoły, aby grupować członków"
 
-#: src/features/settings/components/chat/trigger-settings.tsx:753
+#: src/features/settings/components/chat/trigger-settings.tsx:788
 msgid "Create Trigger"
 msgstr "Utwórz wyzwalacz"
 
@@ -10120,7 +10148,7 @@ msgstr "Utwórz swój pierwszy prompt do użycia jako prompt systemowy w wątkac
 msgid "Create your first skill to automate workflows. Import from GitHub, upload SKILL.md files, or install from the official catalog."
 msgstr "Utwórz swoją pierwszą umiejętność, aby automatyzować przepływy pracy. Zaimportuj z GitHub, prześlij pliki SKILL.md lub zainstaluj z oficjalnego katalogu."
 
-#: src/features/settings/components/chat/trigger-settings.tsx:1049
+#: src/features/settings/components/chat/trigger-settings.tsx:1084
 msgid "Create your first trigger to automate agent execution on a schedule or via webhooks."
 msgstr "Utwórz pierwszy wyzwalacz, aby zautomatyzować uruchamianie agentów według harmonogramu lub przez webhooki."
 
@@ -10260,7 +10288,7 @@ msgstr "Chorwacki"
 msgid "Croatian (Croatia)"
 msgstr "Chorwacki (Chorwacja)"
 
-#: src/features/settings/components/chat/trigger-settings.tsx:304
+#: src/features/settings/components/chat/trigger-settings.tsx:329
 msgid "Cron Expression"
 msgstr "Wyrażenie cron"
 
@@ -10268,7 +10296,7 @@ msgstr "Wyrażenie cron"
 msgid "Cron expression (UTC)"
 msgstr "Wyrażenie cron (UTC)"
 
-#: src/features/settings/components/chat/trigger-settings.tsx:311
+#: src/features/settings/components/chat/trigger-settings.tsx:336
 msgid "Cron presets"
 msgstr "Gotowe ustawienia cron"
 
@@ -10357,7 +10385,7 @@ msgstr "Obecnie ograniczeni"
 #: src/features/marketing/components/gateway-landing-page.tsx:792
 #: src/features/marketing/components/landing-page.tsx:1014
 #: src/features/prompts/components/prompt-form-dialog.tsx:408
-#: src/features/settings/components/chat/bot-tool-selection.tsx:482
+#: src/features/settings/components/chat/bot-tool-selection.tsx:484
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx:77
 msgid "Custom"
 msgstr "Niestandardowe"
@@ -10534,7 +10562,7 @@ msgstr "Koszt dzienny (mikrodolary)"
 msgid "Daily Cost Trend"
 msgstr "Dzienny trend kosztów"
 
-#: src/features/settings/components/chat/trigger-settings.tsx:223
+#: src/features/settings/components/chat/trigger-settings.tsx:238
 msgid "Daily inbox summary"
 msgstr "Dzienne podsumowanie skrzynki odbiorczej"
 
@@ -10966,7 +10994,7 @@ msgstr "Delegowana praca z zakresu {0} działa na tym modelu."
 #: src/features/settings/components/chat/bots-settings.tsx:557
 #: src/features/settings/components/chat/bots-settings.tsx:628
 #: src/features/settings/components/chat/system-prompt-preset-settings.tsx:335
-#: src/features/settings/components/chat/trigger-settings.tsx:1094
+#: src/features/settings/components/chat/trigger-settings.tsx:1129
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx:109
 #: src/features/settings/components/personalization/learned-procedures-settings.tsx:145
 #: src/features/skills/components/skill-list.tsx:311
@@ -10981,7 +11009,7 @@ msgstr "Usuń"
 #. placeholder {0}: deletingTrigger.name
 #. placeholder {0}: selected.name
 #: src/features/knowledge/components/collection-picker.tsx:107
-#: src/features/settings/components/chat/trigger-settings.tsx:1100
+#: src/features/settings/components/chat/trigger-settings.tsx:1135
 #: src/features/skills/components/skill-list.tsx:317
 msgid "Delete \"{0}\"?"
 msgstr "Usunąć „{0}”?"
@@ -11256,11 +11284,11 @@ msgstr "Usunąć wątek?"
 msgid "Delete Threads"
 msgstr "Usuń wątki"
 
-#: src/features/settings/components/chat/trigger-settings.tsx:953
+#: src/features/settings/components/chat/trigger-settings.tsx:988
 msgid "Delete trigger"
 msgstr "Usuń wyzwalacz"
 
-#: src/features/settings/components/chat/trigger-settings.tsx:1100
+#: src/features/settings/components/chat/trigger-settings.tsx:1135
 msgid "Delete trigger?"
 msgstr "Usunąć wyzwalacz?"
 
@@ -11510,7 +11538,7 @@ msgid "Description"
 msgstr "Opis"
 
 #: src/features/settings/components/chat/system-prompt-preset-settings.tsx:171
-#: src/features/settings/components/chat/trigger-settings.tsx:286
+#: src/features/settings/components/chat/trigger-settings.tsx:311
 #: src/features/skills/components/bundle-export-dialog.tsx:160
 msgid "Description (optional)"
 msgstr "Opis (opcjonalnie)"
@@ -11732,7 +11760,7 @@ msgstr "Wyłącz tryb głębokiej pracy"
 msgid "Disable tool <0>{0}</0>"
 msgstr "Wyłącz narzędzie <0>{0}</0>"
 
-#: src/features/settings/components/chat/trigger-settings.tsx:932
+#: src/features/settings/components/chat/trigger-settings.tsx:967
 msgid "Disable trigger"
 msgstr "Wyłącz wyzwalacz"
 
@@ -11741,7 +11769,7 @@ msgid "Disable Two-Factor"
 msgstr "Wyłącz uwierzytelnianie dwuskładnikowe"
 
 #: src/features/auth/components/settings/two-factor/two-factor-card.tsx:51
-#: src/features/settings/components/chat/trigger-settings.tsx:835
+#: src/features/settings/components/chat/trigger-settings.tsx:870
 msgid "Disabled"
 msgstr "Wyłączone"
 
@@ -11853,7 +11881,7 @@ msgstr "Zamknij sugestie konfiguracji"
 msgid "Dismiss this side question"
 msgstr "Zamknij to pytanie poboczne"
 
-#: src/features/settings/components/chat/trigger-settings.tsx:775
+#: src/features/settings/components/chat/trigger-settings.tsx:810
 msgid "Dismiss webhook secret"
 msgstr "Zamknij sekret webhooka"
 
@@ -12470,7 +12498,7 @@ msgstr "Każde uruchomienie zaczyna własny wątek."
 msgid "Each speaker runs as a full agent reply in the same thread, and a marker shows who is talking."
 msgstr "Każdy mówca działa jako pełna odpowiedź agenta w tym samym wątku, a znacznik pokazuje, kto mówi."
 
-#: src/features/settings/components/chat/trigger-settings.tsx:1077
+#: src/features/settings/components/chat/trigger-settings.tsx:1112
 msgid "Each trigger creates a new thread and runs your agent with up to 25 iterations (Deep Work mode). Results are visible in your thread list."
 msgstr "Każdy wyzwalacz tworzy nowy wątek i uruchamia twojego agenta z maksymalnie 25 iteracjami (tryb głębokiej pracy). Wyniki są widoczne na liście wątków."
 
@@ -12708,11 +12736,11 @@ msgstr "Edytuj ten {requestNoun}"
 msgid "Edit title and description"
 msgstr "Edytuj tytuł i opis"
 
-#: src/features/settings/components/chat/trigger-settings.tsx:926
+#: src/features/settings/components/chat/trigger-settings.tsx:961
 msgid "Edit trigger"
 msgstr "Edytuj wyzwalacz"
 
-#: src/features/settings/components/chat/trigger-settings.tsx:816
+#: src/features/settings/components/chat/trigger-settings.tsx:851
 msgid "Edit Trigger"
 msgstr "Edytuj wyzwalacz"
 
@@ -13051,7 +13079,7 @@ msgstr "Włącz wyspecjalizowane moduły, aby rozszerzyć możliwości AI"
 msgid "Enable tool <0>{0}</0>"
 msgstr "Włącz narzędzie <0>{0}</0>"
 
-#: src/features/settings/components/chat/trigger-settings.tsx:932
+#: src/features/settings/components/chat/trigger-settings.tsx:967
 msgid "Enable trigger"
 msgstr "Włącz wyzwalacz"
 
@@ -13660,7 +13688,7 @@ msgstr "Oceń"
 msgid "Evaluate JS"
 msgstr "Wykonaj JS"
 
-#: src/features/settings/components/chat/trigger-settings.tsx:452
+#: src/features/settings/components/chat/trigger-settings.tsx:483
 #: src/features/settings/components/chat/trigger-type-picker.tsx:15
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx:313
 msgid "Event"
@@ -13674,7 +13702,7 @@ msgstr "Wydarzenie kończy się"
 msgid "Every {weekday} at {time} UTC"
 msgstr "Co tydzień: {weekday}, {time} UTC"
 
-#: src/features/settings/components/chat/trigger-settings.tsx:174
+#: src/features/settings/components/chat/trigger-settings.tsx:189
 msgid "Every 6 hours"
 msgstr "Co 6 godzin"
 
@@ -13695,7 +13723,7 @@ msgstr "Codziennie o {time} UTC"
 msgid "Every day at 09:00 UTC"
 msgstr "Codziennie o 09:00 UTC"
 
-#: src/features/settings/components/chat/trigger-settings.tsx:172
+#: src/features/settings/components/chat/trigger-settings.tsx:187
 msgid "Every day at 8 AM"
 msgstr "Codziennie o 8:00"
 
@@ -13740,7 +13768,7 @@ msgstr "Każdy dostawca. <0>Jedno SDK.</0>"
 msgid "Every request must be signed. Send <0>X-Neore-Timestamp</0> (the current Unix time in seconds) and <1>X-Signature-256: sha256=<hex></1>, the HMAC-SHA256 of <2><timestamp>.<raw body></2> keyed with the secret. Requests more than 5 minutes old, unsigned, or replayed are rejected, as is <3>X-Hub-Signature-256</3>."
 msgstr "Każde żądanie musi być podpisane. Wyślij <0>X-Neore-Timestamp</0> (bieżący czas Unix w sekundach) oraz <1>X-Signature-256: sha256=<hex></1>, czyli HMAC-SHA256 z <2><timestamp>.<raw body></2> z użyciem sekretu jako klucza. Żądania starsze niż 5 minut, niepodpisane lub powtórzone są odrzucane, podobnie jak <3>X-Hub-Signature-256</3>."
 
-#: src/features/settings/components/chat/trigger-settings.tsx:175
+#: src/features/settings/components/chat/trigger-settings.tsx:190
 msgid "Every Sunday at midnight"
 msgstr "W każdą niedzielę o północy"
 
@@ -13856,7 +13884,7 @@ msgstr "Wyjątkowe renderowanie tekstu wewnątrz obrazów"
 msgid "Exceptionally sharp detail and clarity"
 msgstr "Wyjątkowo ostre detale i wyrazistość"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:531
+#: src/features/settings/components/chat/bot-tool-selection.tsx:533
 msgid "Excluded tools"
 msgstr "Wykluczone narzędzia"
 
@@ -13892,7 +13920,7 @@ msgstr "Wykonanie nie powiodło się"
 msgid "Execution history"
 msgstr "Historia wykonań"
 
-#: src/features/settings/components/chat/trigger-settings.tsx:975
+#: src/features/settings/components/chat/trigger-settings.tsx:1010
 msgid "Execution History"
 msgstr "Historia wykonań"
 
@@ -14302,7 +14330,7 @@ msgstr "niezaliczone"
 #: src/features/devices/components/devices-settings.tsx:457
 #: src/features/evals/components/model-comparison.tsx:112
 #: src/features/evals/components/run-status.tsx:15
-#: src/features/settings/components/chat/trigger-settings.tsx:181
+#: src/features/settings/components/chat/trigger-settings.tsx:196
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx:62
 #: src/features/sub-agents/components/worker-run-log.tsx:29
 #: src/features/tasks/components/task-status.tsx:17
@@ -14444,7 +14472,7 @@ msgstr "Nie udało się utworzyć tagu"
 msgid "Failed to create the task"
 msgstr "Nie udało się utworzyć zadania"
 
-#: src/features/settings/components/chat/trigger-settings.tsx:551
+#: src/features/settings/components/chat/trigger-settings.tsx:583
 msgid "Failed to create trigger"
 msgstr "Nie udało się utworzyć wyzwalacza"
 
@@ -14539,7 +14567,7 @@ msgstr "Nie udało się usunąć wątku"
 msgid "Failed to delete threads"
 msgstr "Nie udało się usunąć wątków"
 
-#: src/features/settings/components/chat/trigger-settings.tsx:627
+#: src/features/settings/components/chat/trigger-settings.tsx:661
 msgid "Failed to delete trigger"
 msgstr "Nie udało się usunąć wyzwalacza"
 
@@ -14814,7 +14842,7 @@ msgstr "Nie udało się unieważnić sesji"
 msgid "Failed to revoke the allow"
 msgstr "Nie udało się cofnąć zezwolenia"
 
-#: src/features/settings/components/chat/trigger-settings.tsx:649
+#: src/features/settings/components/chat/trigger-settings.tsx:683
 msgid "Failed to rotate the secret"
 msgstr "Nie udało się zmienić sekretu"
 
@@ -14920,7 +14948,7 @@ msgstr "Nie udało się rozpocząć podszywania się"
 msgid "Failed to start import"
 msgstr "Nie udało się rozpocząć importu"
 
-#: src/features/settings/components/chat/trigger-settings.tsx:683
+#: src/features/settings/components/chat/trigger-settings.tsx:717
 msgid "Failed to start test run"
 msgstr "Nie udało się uruchomić przebiegu testowego"
 
@@ -15082,8 +15110,8 @@ msgstr "Nie udało się zaktualizować widoczności wątku"
 msgid "Failed to update tool permission"
 msgstr "Nie udało się zaktualizować uprawnienia narzędzia"
 
-#: src/features/settings/components/chat/trigger-settings.tsx:593
-#: src/features/settings/components/chat/trigger-settings.tsx:608
+#: src/features/settings/components/chat/trigger-settings.tsx:627
+#: src/features/settings/components/chat/trigger-settings.tsx:642
 msgid "Failed to update trigger"
 msgstr "Nie udało się zaktualizować wyzwalacza"
 
@@ -15875,11 +15903,11 @@ msgstr "Fiński (Finlandia)"
 msgid "Firefox works too, and may ask the same question."
 msgstr "Firefox też działa i może zadać to samo pytanie."
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:293
+#: src/features/settings/components/chat/event-trigger-fields.tsx:257
 msgid "Fires when a message lands in it from a sub-agent, a model or another person. Your own messages do not count."
 msgstr "Uruchamia się, gdy trafi do niego wiadomość od sub-agenta, modelu lub innej osoby. Twoje własne wiadomości się nie liczą."
 
-#: src/features/settings/components/chat/trigger-settings.tsx:176
+#: src/features/settings/components/chat/trigger-settings.tsx:191
 msgid "First of each month at 9 AM"
 msgstr "Pierwszego dnia każdego miesiąca o 9:00"
 
@@ -18072,7 +18100,7 @@ msgstr "Jak przeglądarka agenta naciska przyciski i linki"
 msgid "How to merge"
 msgstr "Jak scalić"
 
-#: src/features/settings/components/chat/trigger-settings.tsx:1056
+#: src/features/settings/components/chat/trigger-settings.tsx:1091
 #: src/features/settings/lib/settings-keywords.ts:124
 msgid "How Triggers Work"
 msgstr "Jak działają wyzwalacze"
@@ -18775,7 +18803,7 @@ msgstr "W Ustawienia > Klucze API dodaj App ID, App Secret, Verification Token i
 msgid "In Settings > API Keys add the AppID, AppSecret, Token and EncodingAESKey under \"Messenger Bot Keys\"."
 msgstr "W Ustawienia > Klucze API dodaj AppID, AppSecret, Token i EncodingAESKey w sekcji „Klucze botów komunikatorów”."
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:253
+#: src/features/settings/components/chat/event-trigger-fields.tsx:231
 msgid "In stock"
 msgstr "Na stanie"
 
@@ -18932,7 +18960,7 @@ msgstr "Wprowadzaj lub generuj obrazy"
 msgid "Input or transform text"
 msgstr "Wprowadzaj lub przekształcaj tekst"
 
-#: src/features/settings/components/chat/trigger-settings.tsx:366
+#: src/features/settings/components/chat/trigger-settings.tsx:396
 msgid "Input Template"
 msgstr "Szablon wejścia"
 
@@ -19959,7 +19987,7 @@ msgstr "Ostatnio użyta {0}"
 msgid "Last used {date}"
 msgstr "Ostatnio użyty {date}"
 
-#: src/features/settings/components/chat/trigger-settings.tsx:864
+#: src/features/settings/components/chat/trigger-settings.tsx:899
 msgid "Last: {lastRunAt}"
 msgstr "Ostatnio: {lastRunAt}"
 
@@ -20274,6 +20302,10 @@ msgstr "Typ obiektywu"
 msgid "Less"
 msgstr "Mniej"
 
+#: src/features/settings/components/chat/precheck-fields.tsx:242
+msgid "Let a model decide too"
+msgstr ""
+
 #: src/features/settings/components/chat/tool-permissions-settings.tsx:244
 msgid "Let a quick check approve low-risk calls"
 msgstr "Pozwól szybkiej kontroli zatwierdzać wywołania niskiego ryzyka"
@@ -20294,7 +20326,7 @@ msgstr "Pozwól agentowi pracować na serwerze, z którym łączysz się przez S
 msgid "Let the agent work on a server you reach over SSH. Needs a paired computer, and the form to add one is in the desktop app."
 msgstr "Pozwól agentowi pracować na serwerze, do którego łączysz się przez SSH. Wymaga sparowanego komputera, a formularz dodawania jest w aplikacji desktopowej."
 
-#: src/features/settings/components/chat/trigger-settings.tsx:268
+#: src/features/settings/components/chat/trigger-settings.tsx:288
 msgid "Let the bot use its computer"
 msgstr "Pozwól botowi korzystać z jego komputera"
 
@@ -20884,7 +20916,7 @@ msgstr "Wczytywanie wątków..."
 msgid "Loading threads…"
 msgstr "Wczytywanie wątków…"
 
-#: src/features/settings/components/chat/trigger-settings.tsx:735
+#: src/features/settings/components/chat/trigger-settings.tsx:770
 msgid "Loading triggers..."
 msgstr "Wczytywanie wyzwalaczy..."
 
@@ -20914,7 +20946,7 @@ msgstr "Wczytywanie przeglądu…"
 msgid "Loading your projects…"
 msgstr "Wczytywanie Twoich projektów…"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:490
+#: src/features/settings/components/chat/bot-tool-selection.tsx:492
 msgid "Loading your servers, connectors and computers…"
 msgstr "Wczytywanie serwerów, konektorów i komputerów…"
 
@@ -20935,7 +20967,7 @@ msgstr "Wczytywanie umiejętności…"
 #: src/features/settings/components/chat/default-models-settings.tsx:516
 #: src/features/settings/components/chat/native-providers-settings.tsx:391
 #: src/features/settings/components/chat/tool-permissions-settings.tsx:293
-#: src/features/settings/components/chat/trigger-settings.tsx:983
+#: src/features/settings/components/chat/trigger-settings.tsx:1018
 #: src/features/settings/components/privacy/data-access.tsx:25
 #: src/features/workflow/components/canvas/execution-history-panel.tsx:229
 #: src/routes/_shortcut.tsx:17
@@ -21203,6 +21235,10 @@ msgstr "Szukanie Twoich komputerów…"
 #: src/features/projects/components/repo-rule-file-import.tsx:463
 msgid "Looking..."
 msgstr "Szukanie..."
+
+#: src/features/settings/components/chat/precheck-fields.tsx:184
+msgid "Looks at the sources below before each scheduled run and skips the run when nothing is new. A skipped run creates no chat, sends no notification and costs nothing. A source that cannot be read never counts as nothing new: the routine runs."
+msgstr ""
 
 #: src/features/projects/components/repo-rule-file-import.tsx:402
 msgid "Looks for AGENTS.md, CLAUDE.md and GEMINI.md at the repository's root, and for a rules folder."
@@ -23026,7 +23062,7 @@ msgstr "nazwa"
 #: src/features/settings/components/chat/mcp/server-form.tsx:194
 #: src/features/settings/components/chat/native-providers-settings.tsx:503
 #: src/features/settings/components/chat/system-prompt-preset-settings.tsx:156
-#: src/features/settings/components/chat/trigger-settings.tsx:218
+#: src/features/settings/components/chat/trigger-settings.tsx:233
 #: src/features/settings/components/chat/usage-settings.tsx:424
 #: src/features/skills/components/skill-builder-diff.tsx:32
 #: src/features/skills/components/skill-builder-review.tsx:139
@@ -23395,7 +23431,7 @@ msgstr "Nigdy nie obejmuje narzędzia, które sam ustawisz na Pytaj, narzędzi w
 msgid "Never expires"
 msgstr "Nigdy nie wygasa"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:529
+#: src/features/settings/components/chat/bot-tool-selection.tsx:531
 msgid "Never given to the bot, even when allowed above."
 msgstr "Nigdy nie trafiają do bota, nawet jeśli są dozwolone powyżej."
 
@@ -23598,7 +23634,7 @@ msgstr "Nowy wątek"
 msgid "New Thread"
 msgstr "Nowy wątek"
 
-#: src/features/settings/components/chat/trigger-settings.tsx:789
+#: src/features/settings/components/chat/trigger-settings.tsx:824
 msgid "New Trigger"
 msgstr "Nowy wyzwalacz"
 
@@ -23811,8 +23847,8 @@ msgstr "Brak załączników"
 msgid "No audit logs found"
 msgstr "Nie znaleziono wpisów dziennika audytu"
 
-#: src/features/settings/components/chat/trigger-settings.tsx:233
-#: src/features/settings/components/chat/trigger-settings.tsx:245
+#: src/features/settings/components/chat/trigger-settings.tsx:248
+#: src/features/settings/components/chat/trigger-settings.tsx:260
 msgid "No bot"
 msgstr "Brak bota"
 
@@ -23824,7 +23860,7 @@ msgstr "Brak botów."
 msgid "No budget alerts configured."
 msgstr "Nie skonfigurowano alertów budżetowych."
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:210
+#: src/features/settings/components/chat/bot-tool-selection.tsx:212
 msgid "No built-in tool is named {unknownBuiltIn}."
 msgstr "Żadne wbudowane narzędzie nie nazywa się {unknownBuiltIn}."
 
@@ -23955,7 +23991,7 @@ msgstr "Nie znaleziono emoji"
 msgid "No enabled MCP servers."
 msgstr "Brak włączonych serwerów MCP."
 
-#: src/features/settings/components/chat/trigger-settings.tsx:1035
+#: src/features/settings/components/chat/trigger-settings.tsx:1070
 #: src/features/workflow/components/canvas/execution-history-panel.tsx:238
 msgid "No executions yet"
 msgstr "Brak wykonań"
@@ -24339,7 +24375,7 @@ msgstr "Nie ma jeszcze przebiegów. Uruchom jeden, aby ocenić każdy przypadek.
 msgid "No sent prompts match \"{searched}\"."
 msgstr "Brak wysłanych promptów pasujących do \"{searched}\"."
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:220
+#: src/features/settings/components/chat/bot-tool-selection.tsx:222
 msgid "No server, connector or computer matches {unknownServer}."
 msgstr "Żaden serwer, konektor ani komputer nie pasuje do {unknownServer}."
 
@@ -24466,7 +24502,7 @@ msgstr "Nie udostępniono jeszcze narzędzi"
 msgid "No tools."
 msgstr "Brak narzędzi."
 
-#: src/features/settings/components/chat/trigger-settings.tsx:1047
+#: src/features/settings/components/chat/trigger-settings.tsx:1082
 msgid "No triggers yet"
 msgstr "Nie ma jeszcze wyzwalaczy"
 
@@ -25198,7 +25234,7 @@ msgstr "Importować można tylko z repozytoriów GitHub."
 msgid "Only in one run"
 msgstr "Tylko w jednym przebiegu"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:503
+#: src/features/settings/components/chat/bot-tool-selection.tsx:505
 msgid "Only listed tools"
 msgstr "Tylko wymienione narzędzia"
 
@@ -25222,7 +25258,7 @@ msgstr "Można załączyć tylko obrazy PNG, JPEG, WebP lub GIF, najwyżej czter
 msgid "Only PNG, JPEG, WEBP or GIF images, and PDFs up to 10 MB, 20 MB in all and four at most."
 msgstr "Tylko obrazy PNG, JPEG, WEBP lub GIF oraz pliki PDF do 10 MB; łącznie do 20 MB i najwyżej cztery."
 
-#: src/features/settings/components/chat/trigger-settings.tsx:282
+#: src/features/settings/components/chat/trigger-settings.tsx:307
 msgid "Only post when there is something to report"
 msgstr "Publikuj tylko wtedy, gdy jest coś do zgłoszenia"
 
@@ -25304,11 +25340,15 @@ msgstr "Tylko te projekty"
 msgid "Only this check is started again on {hostLabel}, not the rest of its workflow."
 msgstr "Tylko ta kontrola jest uruchamiana ponownie w {hostLabel}, a nie reszta jej przepływu pracy."
 
+#: src/features/settings/components/chat/precheck-fields.tsx:145
+msgid "Only this part (optional)"
+msgstr ""
+
 #: src/features/settings/components/chat/model-filter-settings.tsx:349
 msgid "Only use providers that guarantee zero data retention — your prompts are never stored."
 msgstr "Korzystaj tylko z dostawców gwarantujących zerowe przechowywanie danych — twoje prompty nigdy nie są zapisywane."
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:248
+#: src/features/settings/components/chat/event-trigger-fields.tsx:226
 msgid "Only when it contains (optional)"
 msgstr "Tylko gdy zawiera (opcjonalnie)"
 
@@ -26417,7 +26457,8 @@ msgid "Page added. It is being fetched and indexed."
 msgstr "Dodano stronę. Trwa jej pobieranie i indeksowanie."
 
 #: src/features/chat/browser-live-view/browser-live-view.tsx:1118
-#: src/features/settings/components/chat/event-trigger-fields.tsx:224
+#: src/features/settings/components/chat/event-trigger-fields.tsx:202
+#: src/features/settings/components/chat/precheck-fields.tsx:133
 msgid "Page address"
 msgstr "Adres strony"
 
@@ -26452,7 +26493,7 @@ msgid "Page Up"
 msgstr "Page Up"
 
 #. placeholder {0}: source.url
-#: src/features/settings/components/chat/event-trigger-fields.tsx:151
+#: src/features/settings/components/chat/event-trigger-fields.tsx:149
 msgid "Page: {0}"
 msgstr "Strona: {0}"
 
@@ -26846,7 +26887,7 @@ msgid "Pen"
 msgstr "Pióro"
 
 #: src/features/develop/components/checks-tab.tsx:80
-#: src/features/settings/components/chat/trigger-settings.tsx:183
+#: src/features/settings/components/chat/trigger-settings.tsx:198
 #: src/features/workflow/components/canvas/execution-history-panel.tsx:59
 #: src/features/workflow/components/canvas/workflow-controls.tsx:53
 msgid "Pending"
@@ -27041,7 +27082,7 @@ msgstr "Wybierz umiejętność do oceny."
 msgid "Pick a starting point or jump straight into chat."
 msgstr "Wybierz punkt wyjścia lub od razu przejdź do czatu."
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:280
+#: src/features/settings/components/chat/thread-select.tsx:41
 msgid "Pick a thread"
 msgstr "Wybierz wątek"
 
@@ -27192,7 +27233,7 @@ msgstr "Pikselizuj"
 msgid "place"
 msgstr "miejsce"
 
-#: src/features/settings/components/chat/trigger-settings.tsx:377
+#: src/features/settings/components/chat/trigger-settings.tsx:407
 msgid "Placeholders: {PAYLOAD_TOKEN} inserts the whole body, framed as raw text. {WEBHOOK_BODY_TOKEN} inserts a JSON field, {WEBHOOK_HEADER_TOKEN} a header and {WEBHOOK_QUERY_TOKEN} a query parameter, each as quoted data. Headers and the query are not signed, and a credential-looking name is never read. With every value at its longest ({bodyLimit} characters for the body, {fieldLimit} for a field), a template must fit in {promptLimit} characters."
 msgstr "Symbole zastępcze: {PAYLOAD_TOKEN} wstawia całą treść jako surowy tekst. {WEBHOOK_BODY_TOKEN} wstawia pole JSON, {WEBHOOK_HEADER_TOKEN} nagłówek, a {WEBHOOK_QUERY_TOKEN} parametr zapytania, każde jako dane w cudzysłowie. Nagłówki i zapytanie nie są podpisane, a nazwa przypominająca poświadczenie nigdy nie jest odczytywana. Przy każdej wartości o maksymalnej długości ({bodyLimit} znaków dla treści, {fieldLimit} dla pola) szablon musi mieścić się w {promptLimit} znakach."
 
@@ -28189,7 +28230,7 @@ msgstr "prompt"
 
 #: ../../packages/ui/src/components/image-gallery.tsx:439
 #: src/features/chat/thread/media-gallery-view.tsx:449
-#: src/features/settings/components/chat/trigger-settings.tsx:1026
+#: src/features/settings/components/chat/trigger-settings.tsx:1061
 #: src/features/workflow/templates/index.ts:96
 #: src/features/workflow/templates/index.ts:230
 msgid "Prompt"
@@ -29590,7 +29631,7 @@ msgstr "Usuń {modelId} z listy zablokowanych"
 msgid "Remove {name}"
 msgstr "Usuń {name}"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:392
+#: src/features/settings/components/chat/bot-tool-selection.tsx:394
 msgid "Remove {shown}"
 msgstr "Usuń {shown}"
 
@@ -29746,6 +29787,11 @@ msgstr "Usuń sortowanie"
 msgid "Remove sort (when focused)"
 msgstr "Usuń sortowanie (gdy aktywne)"
 
+#. placeholder {0}: index + 1
+#: src/features/settings/components/chat/precheck-fields.tsx:124
+msgid "Remove source {0}"
+msgstr ""
+
 #: src/features/workflow/components/gallery/publish-dialog.tsx:236
 msgid "Remove tag {tag}"
 msgstr "Usuń tag {tag}"
@@ -29785,7 +29831,7 @@ msgstr "Usunięte"
 msgid "Removed from favorites"
 msgstr "Usunięto z ulubionych"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:247
+#: src/features/settings/components/chat/bot-tool-selection.tsx:249
 msgid "Removed server"
 msgstr "Usunięty serwer"
 
@@ -29895,7 +29941,7 @@ msgstr "Odpowiedzi i wydatki dziennie w ciągu ostatnich 53 tygodni"
 msgid "Replies can search and more, charged to your account. Tools set to \"Ask\" are skipped — nobody can approve them in a messenger."
 msgstr "Odpowiedzi mogą wyszukiwać i więcej – na koszt twojego konta. Narzędzia ustawione na „Pytaj” są pomijane: w komunikatorze nikt nie może ich zatwierdzić."
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:155
+#: src/features/settings/components/chat/event-trigger-fields.tsx:153
 msgid "Replies in a thread"
 msgstr "Odpowiedzi w wątku"
 
@@ -29957,7 +30003,7 @@ msgstr "Repozytoria"
 msgid "Repository"
 msgstr "Repozytorium"
 
-#: src/features/chat/host/host-clone.tsx:138
+#: src/features/chat/host/host-clone.tsx:143
 msgid "Repository address"
 msgstr "Adres repozytorium"
 
@@ -30346,7 +30392,7 @@ msgstr "ponów"
 #: src/features/onboarding/components/setup-checklist.tsx:296
 #: src/features/settings/components/chat/agent-settings.tsx:213
 #: src/features/settings/components/chat/bot-skills-dialog.tsx:309
-#: src/features/settings/components/chat/bot-tool-selection.tsx:497
+#: src/features/settings/components/chat/bot-tool-selection.tsx:499
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx:485
 #: src/features/tasks/components/task-detail-dialog.tsx:108
 #: src/features/tasks/components/task-suggestions.tsx:194
@@ -30644,7 +30690,7 @@ msgstr "Zmień sekret"
 msgid "Rotate the secret of \"{name}\"?"
 msgstr "Zmienić sekret „{name}”?"
 
-#: src/features/settings/components/chat/trigger-settings.tsx:942
+#: src/features/settings/components/chat/trigger-settings.tsx:977
 msgid "Rotate webhook secret"
 msgstr "Zmień sekret webhooka"
 
@@ -30745,7 +30791,7 @@ msgstr "Uruchom umiejętność lub model z promptem systemowym na każdym przypa
 msgid "Run again"
 msgstr "Uruchom ponownie"
 
-#: src/features/settings/components/chat/trigger-settings.tsx:255
+#: src/features/settings/components/chat/trigger-settings.tsx:270
 msgid "Run as bot (optional)"
 msgstr "Uruchom jako bot (opcjonalnie)"
 
@@ -30818,7 +30864,7 @@ msgstr "Uruchom przepływ pracy, aby zobaczyć tutaj historię wykonań."
 #: src/features/home/components/home-page.tsx:187
 #: src/features/home/components/home-page.tsx:193
 #: src/features/home/components/home-page.tsx:201
-#: src/features/settings/components/chat/trigger-settings.tsx:184
+#: src/features/settings/components/chat/trigger-settings.tsx:199
 #: src/features/tasks/components/task-detail-dialog.tsx:138
 #: src/features/tasks/components/task-status.tsx:20
 #: src/features/workflow/components/canvas/execution-history-panel.tsx:66
@@ -30874,7 +30920,7 @@ msgstr "Uruchamia się według harmonogramu {0}{1}, na {2}."
 msgid "Runs on your computer"
 msgstr "Działa na Twoim komputerze"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:271
+#: src/features/settings/components/chat/event-trigger-fields.tsx:249
 msgid "Runs once, then switches itself off. For a repeating time, use a schedule."
 msgstr "Uruchamia się raz, a potem sam się wyłącza. Dla powtarzającego się czasu użyj harmonogramu."
 
@@ -30887,7 +30933,7 @@ msgstr "Uruchamia się po odebraniu webhooka, na {0}. Dostajesz do niego nowy se
 msgid "Runs you start from a chat appear here."
 msgstr "Uruchomienia, które zaczniesz z czatu, pojawią się tutaj."
 
-#: src/features/settings/components/chat/trigger-settings.tsx:860
+#: src/features/settings/components/chat/trigger-settings.tsx:895
 msgid "Runs: {runCount}"
 msgstr "Uruchomienia: {runCount}"
 
@@ -31227,7 +31273,7 @@ msgstr "Skanowanie..."
 msgid "Scene Description"
 msgstr "Opis sceny"
 
-#: src/features/settings/components/chat/trigger-settings.tsx:460
+#: src/features/settings/components/chat/trigger-settings.tsx:491
 #: src/features/settings/components/chat/trigger-type-picker.tsx:16
 msgid "Schedule"
 msgstr "Harmonogram"
@@ -31261,7 +31307,7 @@ msgstr "Zaplanowane czyszczenie"
 msgid "Scheduled job"
 msgstr "Zaplanowane zadanie"
 
-#: src/features/settings/components/chat/trigger-settings.tsx:266
+#: src/features/settings/components/chat/trigger-settings.tsx:285
 msgid "Scheduled runs can run shell commands and edit files on the bot's computer, unless you turn those tools off in your tool settings."
 msgstr "Zaplanowane uruchomienia mogą wykonywać polecenia powłoki i edytować pliki na komputerze bota, chyba że wyłączysz te narzędzia w ustawieniach narzędzi."
 
@@ -31651,7 +31697,7 @@ msgstr "Tajny klucz dostępu"
 msgid "Secret kept in"
 msgstr "Sekret przechowywany w"
 
-#: src/features/settings/components/chat/trigger-settings.tsx:651
+#: src/features/settings/components/chat/trigger-settings.tsx:685
 msgid "Secret rotated"
 msgstr "Sekret zmieniony"
 
@@ -31923,8 +31969,7 @@ msgstr "Wybrany {requestNoun}"
 msgid "Selected reference"
 msgstr "Wybrana referencja"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:186
-#: src/features/settings/components/chat/event-trigger-fields.tsx:284
+#: src/features/settings/components/chat/thread-select.tsx:32
 msgid "Selected thread"
 msgstr "Wybrany wątek"
 
@@ -32296,8 +32341,8 @@ msgstr "Ustaw kierunek tekstu w aplikacji. RTL jest używany w językach takich 
 msgid "Set up a local model server"
 msgstr "Skonfiguruj lokalny serwer modeli"
 
-#: src/features/settings/components/chat/trigger-settings.tsx:409
-#: src/features/settings/components/chat/trigger-settings.tsx:416
+#: src/features/settings/components/chat/trigger-settings.tsx:440
+#: src/features/settings/components/chat/trigger-settings.tsx:447
 msgid "Set up a new automated agent execution"
 msgstr "Skonfiguruj nowe automatyczne uruchamianie agenta"
 
@@ -33109,7 +33154,7 @@ msgstr "Pomiń prezentację"
 #: src/features/develop/components/checks-tab.tsx:81
 #: src/features/evals/components/run-detail.tsx:36
 #: src/features/onboarding/components/setup-checklist.tsx:150
-#: src/features/settings/components/chat/trigger-settings.tsx:182
+#: src/features/settings/components/chat/trigger-settings.tsx:197
 msgid "Skipped"
 msgstr "Pominięto"
 
@@ -33138,7 +33183,7 @@ msgstr "pominięte: czeka na twoją ocenę"
 msgid "skipped: waiting on its dependencies"
 msgstr "pominięte: czeka na swoje zależności"
 
-#: src/features/settings/components/chat/trigger-settings.tsx:280
+#: src/features/settings/components/chat/trigger-settings.tsx:304
 msgid "Skips a run when your workspace has had no new activity since the routine last posted. A skipped run creates no chat and sends no notification."
 msgstr "Pomija uruchomienie, gdy w Twojej przestrzeni roboczej nie było nowej aktywności od ostatniej publikacji rutyny. Pominięte uruchomienie nie tworzy czatu i nie wysyła powiadomienia."
 
@@ -33461,6 +33506,11 @@ msgstr "Włączono efekty dźwiękowe"
 #: src/features/settings/components/chat/webhook-trigger-fields.tsx:256
 msgid "Source"
 msgstr "Źródło"
+
+#. placeholder {0}: index + 1
+#: src/features/settings/components/chat/precheck-fields.tsx:105
+msgid "Source {0}"
+msgstr ""
 
 #: ../../packages/chat-ui/src/chat/message-content.tsx:1335
 #: src/features/chat/thread/message-content.tsx:161
@@ -34813,11 +34863,11 @@ msgstr "Podsumuj dokument lub URL..."
 msgid "Summarize any webpage in seconds"
 msgstr "Podsumuj dowolną stronę w kilka sekund"
 
-#: src/features/settings/components/chat/trigger-settings.tsx:291
+#: src/features/settings/components/chat/trigger-settings.tsx:316
 msgid "Summarize my email inbox every morning"
 msgstr "Podsumowuj moją skrzynkę e-mail każdego ranka"
 
-#: src/features/settings/components/chat/trigger-settings.tsx:371
+#: src/features/settings/components/chat/trigger-settings.tsx:401
 msgid "Summarize my inbox and highlight urgent items. Use {PAYLOAD_TOKEN} for webhook data."
 msgstr "Podsumuj moją skrzynkę odbiorczą i wyróżnij pilne sprawy. Użyj {PAYLOAD_TOKEN} dla danych z webhooka."
 
@@ -35039,7 +35089,7 @@ msgstr "prompt systemowy"
 msgid "System prompt"
 msgstr "Prompt systemowy"
 
-#: src/features/settings/components/chat/trigger-settings.tsx:356
+#: src/features/settings/components/chat/trigger-settings.tsx:386
 #: src/features/workflow/components/nodes/ai-node.tsx:44
 msgid "System Prompt (optional)"
 msgstr "Prompt systemowy (opcjonalnie)"
@@ -35508,11 +35558,11 @@ msgstr "Jazda próbna gotowa w czacie tymczasowym. Zostanie on automatycznie usu
 msgid "Test drive: {0}"
 msgstr "Jazda próbna: {0}"
 
-#: src/features/settings/components/chat/trigger-settings.tsx:680
+#: src/features/settings/components/chat/trigger-settings.tsx:714
 msgid "Test run scheduled — check your threads for the result"
 msgstr "Zaplanowano uruchomienie testowe — sprawdź wynik w swoich wątkach"
 
-#: src/features/settings/components/chat/trigger-settings.tsx:910
+#: src/features/settings/components/chat/trigger-settings.tsx:945
 msgid "Test run trigger"
 msgstr "Uruchom wyzwalacz testowo"
 
@@ -36042,7 +36092,7 @@ msgstr "Asystent zapisuje kroki, do których doszedł, opierając się tylko na 
 msgid "The bot and its computer are removed. Its chats stay, as plain chats."
 msgstr "Bot i jego komputer zostaną usunięte. Jego czaty pozostaną jako zwykłe czaty."
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:505
+#: src/features/settings/components/chat/bot-tool-selection.tsx:507
 msgid "The bot gets only the tools you allow. With none allowed, it gets no tools."
 msgstr "Bot dostaje tylko narzędzia, na które pozwolisz. Bez żadnego dozwolonego nie dostaje żadnych narzędzi."
 
@@ -36086,11 +36136,11 @@ msgstr "Przeglądarka opuściła już {site}. Jeśli weryfikacja jest już za To
 msgid "The builder could not answer. Try again."
 msgstr "Kreator nie mógł odpowiedzieć. Spróbuj ponownie."
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:209
+#: src/features/settings/components/chat/bot-tool-selection.tsx:211
 msgid "The built-in tools are still loading. Try again in a moment."
 msgstr "Wbudowane narzędzia wciąż się wczytują. Spróbuj ponownie za chwilę."
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:205
+#: src/features/settings/components/chat/bot-tool-selection.tsx:207
 msgid "The built-in tools could not be loaded. Reload the page to add one."
 msgstr "Nie udało się wczytać wbudowanych narzędzi. Odśwież stronę, aby dodać jedno."
 
@@ -36184,9 +36234,13 @@ msgstr "Pole wiadomości zostało zablokowane, zanim wklejenie było gotowe, wi�
 msgid "The computer's answer could not be read. Try again, or update the desktop app on {name}."
 msgstr "Nie udało się odczytać odpowiedzi komputera. Spróbuj ponownie lub zaktualizuj aplikację desktopową na {name}."
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:218
-msgid "The condition is checked without asking a model; the agent runs only when it comes true. You can keep {MAX_ACTIVE_EVENT_WATCHERS} event triggers switched on at a time."
-msgstr "Warunek jest sprawdzany bez pytania modelu; agent uruchamia się tylko wtedy, gdy się spełni. Możesz mieć włączonych jednocześnie {MAX_ACTIVE_EVENT_WATCHERS} wyzwalaczy zdarzeń."
+#: src/features/settings/components/chat/event-trigger-fields.tsx:196
+msgid "The condition is checked without asking a model; the agent runs only when it comes true. You can keep {MAX_ACTIVE_EVENT_WATCHERS} event triggers and routines that check first switched on at a time."
+msgstr ""
+
+#: src/features/settings/components/chat/event-trigger-fields.tsx:196
+#~ msgid "The condition is checked without asking a model; the agent runs only when it comes true. You can keep {MAX_ACTIVE_EVENT_WATCHERS} event triggers switched on at a time."
+#~ msgstr "Warunek jest sprawdzany bez pytania modelu; agent uruchamia się tylko wtedy, gdy się spełni. Możesz mieć włączonych jednocześnie {MAX_ACTIVE_EVENT_WATCHERS} wyzwalaczy zdarzeń."
 
 #: src/routes/dashboard/settings/connectors/callback.tsx:74
 msgid "The connection could not be completed."
@@ -36692,7 +36746,7 @@ msgid "The preview stops after {0} records and {1} problem lines. The rest of th
 msgstr "Podgląd kończy się po {0} rekordach i {1} wierszach z problemami. Reszta pliku nie jest pokazana."
 
 #. placeholder {0}: formatDateTime(trigger.webhookPreviousSecretExpiresAt, i18n.locale)
-#: src/features/settings/components/chat/trigger-settings.tsx:890
+#: src/features/settings/components/chat/trigger-settings.tsx:925
 msgid "The previous secret is still accepted until {0}."
 msgstr "Poprzedni sekret jest nadal akceptowany do {0}."
 
@@ -36886,7 +36940,7 @@ msgstr "Budżet tokenów musi być liczbą całkowitą."
 msgid "The Token you entered in the server configuration"
 msgstr "Token wpisany w konfiguracji serwera"
 
-#: src/features/settings/components/chat/trigger-settings.tsx:1095
+#: src/features/settings/components/chat/trigger-settings.tsx:1130
 msgid "The trigger stops running and its execution history is removed. This cannot be undone."
 msgstr "Wyzwalacz przestanie działać, a jego historia wykonań zostanie usunięta. Tej operacji nie można cofnąć."
 
@@ -37515,7 +37569,7 @@ msgstr "Ten link jest niekompletny. Poproś o pełny link."
 msgid "This link is not taking messages right now. Try again later."
 msgstr "Ten link nie przyjmuje teraz wiadomości. Spróbuj ponownie później."
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:367
+#: src/features/settings/components/chat/bot-tool-selection.tsx:369
 msgid "This list is full: remove a tool before adding another."
 msgstr "Ta lista jest pełna: usuń narzędzie, zanim dodasz kolejne."
 
@@ -37902,8 +37956,9 @@ msgid "thread"
 msgstr "wątek"
 
 #: src/features/chat/sidebar/thread-sidebar.tsx:349
-#: src/features/settings/components/chat/event-trigger-fields.tsx:277
-#: src/features/settings/components/chat/trigger-settings.tsx:1019
+#: src/features/settings/components/chat/event-trigger-fields.tsx:255
+#: src/features/settings/components/chat/precheck-fields.tsx:163
+#: src/features/settings/components/chat/trigger-settings.tsx:1054
 msgid "Thread"
 msgstr "Wątek"
 
@@ -38085,7 +38140,7 @@ msgid "Timestamps enabled"
 msgstr "Włączono znaczniki czasu"
 
 #: src/features/settings/components/account/account-settings.tsx:352
-#: src/features/settings/components/chat/trigger-settings.tsx:324
+#: src/features/settings/components/chat/trigger-settings.tsx:349
 #: src/features/settings/lib/settings-keywords.ts:32
 msgid "Timezone"
 msgstr "Strefa czasowa"
@@ -38286,7 +38341,7 @@ msgstr "Za duży, aby go dołączyć: {0}. Zmniejsz plik i dołącz go ponownie.
 msgid "Too large to preview · Click to download"
 msgstr "Za duży na podgląd · Kliknij, aby pobrać"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:368
+#: src/features/settings/components/chat/bot-tool-selection.tsx:370
 msgid "Too long to add: the server's address or the tool's name is too long."
 msgstr "Za długie, aby dodać: adres serwera lub nazwa narzędzia jest za długa."
 
@@ -38371,7 +38426,7 @@ msgstr "Klucze dostawców narzędzi"
 msgid "Tool results of 64 KB or more, in threads idle at least {0} days"
 msgstr "Wyniki narzędzi o rozmiarze co najmniej 64 KB w wątkach bezczynnych od co najmniej {0} dni"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:469
+#: src/features/settings/components/chat/bot-tool-selection.tsx:471
 #: src/features/settings/components/chat/bots-settings.tsx:534
 #: src/features/settings/components/chat/custom-providers-settings.tsx:365
 #: src/features/skills/components/marketplace-skill-detail-dialog.tsx:134
@@ -38625,23 +38680,23 @@ msgstr "Trójkąt"
 msgid "Trigger a notification or block when a usage metric exceeds a threshold"
 msgstr "Wyślij powiadomienie lub zablokuj, gdy wskaźnik użycia przekroczy próg"
 
-#: src/features/settings/components/chat/trigger-settings.tsx:553
+#: src/features/settings/components/chat/trigger-settings.tsx:585
 msgid "Trigger created"
 msgstr "Utworzono wyzwalacz"
 
-#: src/features/settings/components/chat/trigger-settings.tsx:629
+#: src/features/settings/components/chat/trigger-settings.tsx:663
 msgid "Trigger deleted"
 msgstr "Usunięto wyzwalacz"
 
-#: src/features/settings/components/chat/trigger-settings.tsx:610
+#: src/features/settings/components/chat/trigger-settings.tsx:644
 msgid "Trigger disabled"
 msgstr "Wyłączono wyzwalacz"
 
-#: src/features/settings/components/chat/trigger-settings.tsx:610
+#: src/features/settings/components/chat/trigger-settings.tsx:644
 msgid "Trigger enabled"
 msgstr "Włączono wyzwalacz"
 
-#: src/features/settings/components/chat/trigger-settings.tsx:528
+#: src/features/settings/components/chat/trigger-settings.tsx:559
 msgid "Trigger name is required"
 msgstr "Nazwa wyzwalacza jest wymagana"
 
@@ -38657,17 +38712,17 @@ msgstr "Uruchomienie wyzwalacza zakończone"
 msgid "Trigger type"
 msgstr "Typ wyzwalacza"
 
-#: src/features/settings/components/chat/trigger-settings.tsx:297
+#: src/features/settings/components/chat/trigger-settings.tsx:322
 msgid "Trigger Type"
 msgstr "Typ wyzwalacza"
 
-#: src/features/settings/components/chat/trigger-settings.tsx:595
+#: src/features/settings/components/chat/trigger-settings.tsx:629
 msgid "Trigger updated"
 msgstr "Zaktualizowano wyzwalacz"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx:36
 #: src/features/layout/lib/dashboard-page-names.ts:40
-#: src/features/settings/components/chat/trigger-settings.tsx:794
+#: src/features/settings/components/chat/trigger-settings.tsx:829
 #: src/features/settings/lib/settings-navigation.ts:113
 msgid "Triggers"
 msgstr "Wyzwalacze"
@@ -38834,6 +38889,10 @@ msgstr "Włącz"
 msgid "Turn off"
 msgstr "Wyłącz"
 
+#: src/features/settings/components/chat/precheck-fields.tsx:189
+msgid "Turn off \"Only post when there is something to report\" to check first: the sources already decide when the routine runs."
+msgstr ""
+
 #: src/features/develop/components/merge-panel.tsx:176
 msgid "Turn off auto-merge"
 msgstr "Wyłącz automatyczne scalanie"
@@ -38841,6 +38900,10 @@ msgstr "Wyłącz automatyczne scalanie"
 #: src/features/develop/components/merge-panel.tsx:128
 msgid "Turn off auto-merge?"
 msgstr "Wyłączyć automatyczne scalanie?"
+
+#: src/features/settings/components/chat/precheck-fields.tsx:187
+msgid "Turn off the bot's computer to check first: text from a page or a shared thread must never drive a shell."
+msgstr ""
 
 #: src/features/settings/components/personalization/memory-import-dialog.tsx:195
 msgid "Turn on memory"
@@ -39345,8 +39408,7 @@ msgstr "Dopóki czat nie zostanie sparowany, bot odpowiada tylko, że jest prywa
 #: src/features/pages/components/pages-sidebar.tsx:216
 #: src/features/pages/components/pages-sidebar.tsx:277
 #: src/features/pages/components/public-page-view.tsx:53
-#: src/features/settings/components/chat/event-trigger-fields.tsx:188
-#: src/features/settings/components/chat/event-trigger-fields.tsx:288
+#: src/features/settings/components/chat/thread-select.tsx:34
 msgid "Untitled"
 msgstr "Bez tytułu"
 
@@ -39777,7 +39839,7 @@ msgstr "Użyj AI, aby zoptymalizować prompt i uzyskać lepsze wyniki. Opcjonaln
 msgid "Use all enabled MCP servers"
 msgstr "Używaj wszystkich włączonych serwerów MCP"
 
-#: src/features/chat/host/host-clone.tsx:156
+#: src/features/chat/host/host-clone.tsx:161
 msgid "Use an https address on {hosts}, like https://github.com/owner/name."
 msgstr "Użyj adresu https na {hosts}, na przykład https://github.com/owner/name."
 
@@ -40770,7 +40832,7 @@ msgctxt "width abbreviation"
 msgid "W"
 msgstr "Szer."
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:311
+#: src/features/settings/components/chat/event-trigger-fields.tsx:275
 msgid "Wait after it fires (minutes)"
 msgstr "Odczekaj po uruchomieniu (minuty)"
 
@@ -40886,7 +40948,7 @@ msgstr "Obserwuj"
 msgid "Watch live"
 msgstr "Oglądaj na żywo"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:237
+#: src/features/settings/components/chat/event-trigger-fields.tsx:215
 msgid "Watch only this part (optional)"
 msgstr "Obserwuj tylko tę część (opcjonalnie)"
 
@@ -40956,7 +41018,7 @@ msgstr "Integracja wyszukiwania w sieci dla bieżących tematów"
 msgid "Web search via Parallel's search API"
 msgstr "Wyszukiwanie w sieci przez API wyszukiwania Parallel"
 
-#: src/features/settings/components/chat/trigger-settings.tsx:468
+#: src/features/settings/components/chat/trigger-settings.tsx:499
 #: src/features/settings/components/chat/trigger-type-picker.tsx:17
 #: src/features/skills/components/bundle-export-dialog.tsx:185
 msgid "Webhook"
@@ -40966,13 +41028,13 @@ msgstr "Webhook"
 msgid "Webhook notifications"
 msgstr "Powiadomienia webhook"
 
-#: src/features/settings/components/chat/trigger-settings.tsx:666
+#: src/features/settings/components/chat/trigger-settings.tsx:700
 #: src/features/skills/components/bundle-import-dialog.tsx:191
 msgid "Webhook secret copied to clipboard"
 msgstr "Sekret webhooka skopiowany do schowka"
 
 #. placeholder {0}: shown.name
-#: src/features/settings/components/chat/trigger-settings.tsx:761
+#: src/features/settings/components/chat/trigger-settings.tsx:796
 msgid "Webhook secret for \"{0}\""
 msgstr "Sekret webhooka dla „{0}”"
 
@@ -40988,7 +41050,7 @@ msgstr "Sekret webhooka do weryfikacji przychodzących aktualizacji Telegram"
 msgid "Webhook URL"
 msgstr "URL webhooka"
 
-#: src/features/settings/components/chat/trigger-settings.tsx:726
+#: src/features/settings/components/chat/trigger-settings.tsx:761
 #: src/features/settings/connectors/messenger/messenger-platform-card.tsx:137
 msgid "Webhook URL copied to clipboard"
 msgstr "URL webhooka skopiowany do schowka"
@@ -40997,7 +41059,7 @@ msgstr "URL webhooka skopiowany do schowka"
 msgid "WebP (Smaller)"
 msgstr "WebP (mniejszy)"
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:348
+#: src/features/settings/components/chat/bot-tool-selection.tsx:350
 msgid "webSearch or server:tool"
 msgstr "webSearch lub server:tool"
 
@@ -41042,7 +41104,7 @@ msgstr "W dni robocze o {time} UTC"
 msgid "Weekdays at 09:00 UTC"
 msgstr "W dni robocze o 09:00 UTC"
 
-#: src/features/settings/components/chat/trigger-settings.tsx:173
+#: src/features/settings/components/chat/trigger-settings.tsx:188
 msgid "Weekdays at 8 AM"
 msgstr "Dni robocze o 8:00"
 
@@ -41102,6 +41164,10 @@ msgstr "Jakie są najlepiej oceniane aplikacje do produktywności w 2025 roku?"
 #: src/features/develop/components/pull-request-fixes.tsx:135
 msgid "What blocks {name}"
 msgstr "Co blokuje {name}"
+
+#: src/features/settings/components/chat/precheck-fields.tsx:212
+msgid "What changed is given to the run as data, ahead of its input. To be woken the moment a single page or thread changes, use an event trigger instead: this is for a routine that runs on a schedule and reads these sources as part of its work."
+msgstr ""
 
 #: src/components/error-boundaries/route-error-boundary.tsx:104
 msgid "What happened?"
@@ -41198,7 +41264,7 @@ msgstr "Co wygenerować w zamaskowanym obszarze..."
 msgid "What to send, and how to tell a good answer from a bad one."
 msgstr "Co wysłać i jak odróżnić dobrą odpowiedź od złej."
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:196
+#: src/features/settings/components/chat/event-trigger-fields.tsx:174
 msgid "What to watch"
 msgstr "Co obserwować"
 
@@ -41251,13 +41317,17 @@ msgstr "WhatsApp Phone Number ID"
 msgid "WhatsApp Verify Token"
 msgstr "WhatsApp Verify Token"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:263
+#: src/features/settings/components/chat/event-trigger-fields.tsx:241
 msgid "When"
 msgstr "Kiedy"
 
 #: src/features/marketing/use-cases/use-case-data.ts:122
 msgid "When a new fact conflicts with an old one, the old memory is updated, superseded, or the new fact is ignored."
 msgstr "Gdy nowy fakt jest sprzeczny ze starym, stare wspomnienie zostaje zaktualizowane, zastąpione albo nowy fakt zostaje zignorowany."
+
+#: src/features/settings/components/chat/precheck-fields.tsx:240
+msgid "When a page changed, one short call to a background model can find that there is nothing for this routine to do. It only judges a page it can be shown in full; a long page or a thread always runs the routine. It is free and counted in a daily limit; past it, the routine simply runs. Your model filter rules apply."
+msgstr ""
 
 #: src/features/settings/components/account/account-settings.tsx:552
 msgid "When a reply is cut off by an update or an outage, it continues from its last finished step, up to 3 times. A reply interrupted while a tool was running is never continued."
@@ -41437,7 +41507,7 @@ msgstr "Z uprawnieniami administratora"
 msgid "With email/password"
 msgstr "Z e-mailem/hasłem"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:256
+#: src/features/settings/components/chat/event-trigger-fields.tsx:234
 msgid "With this, it fires when the text starts to contain the phrase, not on every change."
 msgstr "Przy tym ustawieniu uruchamia się, gdy tekst zaczyna zawierać frazę, a nie przy każdej zmianie."
 
@@ -41732,7 +41802,7 @@ msgstr "Ty"
 msgid "You (another tab)"
 msgstr "Ty (inna karta)"
 
-#: src/features/settings/components/chat/trigger-settings.tsx:360
+#: src/features/settings/components/chat/trigger-settings.tsx:390
 msgid "You are a helpful assistant that summarizes emails..."
 msgstr "Jesteś pomocnym asystentem, który podsumowuje e-maile..."
 
@@ -42122,7 +42192,7 @@ msgstr "Twoje komentarze zostały napisane do wcześniejszej wersji tej zmiany. 
 msgid "your computer"
 msgstr "Twój komputer"
 
-#: src/features/chat/host/host-clone.tsx:133
+#: src/features/chat/host/host-clone.tsx:138
 msgid "Your computer clones it as a new folder inside {folderLabel}, where the agent can work. A private repository needs git on that computer to be signed in already."
 msgstr "Twój komputer sklonuje je jako nowy folder w {folderLabel}, gdzie agent może pracować. Prywatne repozytorium wymaga, aby git na tym komputerze był już zalogowany."
 
@@ -42391,15 +42461,15 @@ msgstr "Nie udało się wczytać twoich zapisanych loginów."
 msgid "Your saved MCP servers could not be loaded, so this cannot be saved yet."
 msgstr "Nie udało się wczytać Twoich zapisanych serwerów MCP, więc nie można jeszcze tego zapisać."
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:219
+#: src/features/settings/components/chat/bot-tool-selection.tsx:221
 msgid "Your servers, connectors and computers are still loading. Try again in a moment."
 msgstr "Serwery, konektory i komputery wciąż się wczytują. Spróbuj ponownie za chwilę."
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:495
+#: src/features/settings/components/chat/bot-tool-selection.tsx:497
 msgid "Your servers, connectors and computers could not be loaded."
 msgstr "Nie udało się wczytać serwerów, konektorów i komputerów."
 
-#: src/features/settings/components/chat/bot-tool-selection.tsx:215
+#: src/features/settings/components/chat/bot-tool-selection.tsx:217
 msgid "Your servers, connectors and computers could not be loaded. Retry above to add one by name."
 msgstr "Nie udało się wczytać serwerów, konektorów i komputerów. Ponów powyżej, aby dodać jeden po nazwie."
 
