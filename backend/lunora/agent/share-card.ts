@@ -96,7 +96,9 @@ export const ensureShareCard = async (ctx: Writer, thread: Doc<"threads">): Prom
             updatedAt: fields.updatedAt,
         });
     } else {
-        await patchRow(ctx.db, "threadShareCards", existing, fields);
+        // The owner too: a chat that moved to another account (a guest's merged into the account it converted to) keeps the card the guest
+        // made, which now names the new owner, so the guest's erasure (`auth/hooks.ts#deleteMergedGuest`) never takes it.
+        await patchRow(ctx.db, "threadShareCards", existing, { ...fields, ownerId: thread.userId });
     }
 
     if (thread.shareCard === undefined) {

@@ -1446,8 +1446,18 @@ describe("the share card", () => {
         const working = await newThread({ title: "First" });
         const invitesOf = async (threadId: string) => await run(async (ctx) => await pageOf(ctx.db.threadInvites.findMany({ where: { threadId } })));
 
-        vi.mocked(ensureShareCard).mockRejectedValueOnce(new Error("the card write failed"));
+        // Inside the failing call, before anything is rolled back: no invite has been written yet when the card is asked for.
+        let invitesWhenCardAsked = -1;
+
+        vi.mocked(ensureShareCard).mockImplementationOnce(async (ctx) => {
+            const { page } = await ctx.db.threadInvites.findMany({ where: { threadId: failing as never } });
+
+            invitesWhenCardAsked = page.length;
+
+            throw new Error("the card write failed");
+        });
         await expect(invite(failing)).rejects.toThrow("the card write failed");
+        expect(invitesWhenCardAsked).toBe(0);
         expect(await invitesOf(failing)).toHaveLength(0);
         expect(await gateOf(failing)).toBeUndefined();
 

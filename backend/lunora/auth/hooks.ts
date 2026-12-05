@@ -177,6 +177,20 @@ const cascadeDelete = async (ctx: MutationCtx, user: Id<"user">): Promise<void> 
     await dropPushDevicesOf(ctx.db, args.userId);
 };
 
+/** Cards one {@link deleteMergedGuest} call erases: a read (1) and a delete at two statements each, so 7 of the call's global statements. */
+export const GUEST_CARDS_ERASED = 3;
+
+/** Erases up to {@link GUEST_CARDS_ERASED} share cards owned by the guest; `true` when some may remain. */
+const eraseGuestShareCards = async (ctx: MutationCtx, guestId: string): Promise<boolean> => {
+    const { page } = await ctx.db.threadShareCards.findMany({ consistency: "primary", limit: GUEST_CARDS_ERASED, where: { ownerId: guestId } });
+
+    for (const card of page) {
+        await ctx.db.delete("threadShareCards", card._id);
+    }
+
+    return page.length >= GUEST_CARDS_ERASED;
+};
+
 /**
  * Delete a guest whose rows have been moved to the account it converted to, the way the anonymous plugin deletes it
  * when the conversion completes in the guest's own browser. The last step of `lib/account-merge.ts#runGuestMerge`,
@@ -251,6 +265,13 @@ export const deleteMergedGuest = internalMutation
 
         // A grant or a count still under the guest: the merge's `global` step moves it first.
         if (await guestHoldsGrantRows(ctx, guestId)) {
+            return { deleted: false, grantsRemain: true };
+        }
+
+        // The guest's share cards (`agent/share-card.ts`) are not moved by the merge: the new account's discovery pass makes its own, and a
+        // card of the guest's that it reuses is re-owned. The guest's shard runs no housekeeping again, so they are erased here, a few a
+        // call; the merge calls again while any remain.
+        if (await eraseGuestShareCards(ctx, args.userId)) {
             return { deleted: false, grantsRemain: true };
         }
 

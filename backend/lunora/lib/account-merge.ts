@@ -87,7 +87,7 @@ import { isMergeDestination, mergeSourceState } from "../auth/lib/merge-destinat
 import { mergeSkippedSteps } from "../auth/lib/setup-step-limits";
 import { beginAccountMove, endAccountMove, hasAccountMove, isErasing, MERGE_MARKER_MAX_AGE_MS, pinWritesInFlightUntil } from "./account-moves";
 import { AUDIT_TABLES } from "./audit-triggers";
-import { claimOnce, hasClaim, hasClaimWithPrefix, prefixEnd, releaseClaim, releaseClaimsWithPrefix } from "./claim-once";
+import { hasClaimWithPrefix, prefixEnd, releaseClaimsWithPrefix } from "./claim-once";
 import { authLogger } from "./logger";
 import { callOnShard } from "./cross-shard";
 import { enqueueJob } from "./job-queue";
@@ -263,7 +263,6 @@ export const GLOBAL_USER_COLUMNS: Readonly<Record<string, ReadonlyArray<string>>
     // `mergeGrantRevisionsPage` (a unique key), `ownerId` by `reassignOwnedRevisionsPage`.
     threadAccessRevisions: [],
     threadInvites: ["ownerId", "invitedBy", "acceptedBy"],
-    threadShareCards: ["ownerId"],
     threadShares: ["ownerId"],
     // The organizations a guest's projects were filed under: the list follows the guest's ledger rows (which move with their shard).
     usageOrganizationContributors: ["userId"],
@@ -2313,61 +2312,13 @@ const REASSIGN_BATCH = 200;
  */
 const REASSIGN_BATCH_BY_TABLE: Readonly<Record<string, number>> = { projectRuleFiles: 8 };
 
-/**
- * D1 statements ONE `reassignGlobalRows` invocation may spend in all: the lease, the erasure check, the grant steps' reads, every column
- * scan, every row moved, the contributor settle and the cleanup. An invocation has 50; 4 are left as headroom for a write racing it. They
- * are counted as they are spent ({@link spendingDb}: a read is one, a patch or a delete two, a table of the shard's own counted too, which
- * only makes the count safe), so no call can pass what is left however many columns or rows there are.
- *
- * The scans alone are one per column in {@link GLOBAL_USER_COLUMNS}, so the loop cannot fit the 25 the smaller jobs plan for. A call that
- * runs out answers `done: false` and the next resumes from the same filters (a patch moves its row out of them, so every call that finds a
- * row moves at least one). The cleanup (the guest's phones and census row) is its own call: once the scans find nothing and the contributors
- * are settled, the call leaves a marker and answers `done: false`, and the next call, which goes straight to the cleanup, ends the step.
- */
-export const REASSIGN_INVOCATION_STATEMENTS = 46;
-
-/** The marker, on this shard, that the scans of a merge's global step found nothing and only its cleanup is left. */
-const GLOBAL_SCANNED_SCOPE = "merge-global-scanned";
-const GLOBAL_SCANNED_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-
-/** What each database call costs in D1 statements, as the repo counts them (`WRITE_QUERIES` in the tests): a write reads its row first. */
-const STATEMENTS_BY_CALL: Readonly<Record<string, number>> = { delete: 2, patch: 2, patchIf: 2, replace: 2 };
-
-/** `db` with the statements of every call counted into `spent`; a `.query` (the shard's own tables) is not. */
-const spendingDb = <D extends object>(db: D, spent: { statements: number }): D =>
-    new Proxy(db, {
-        get: (target, key) => {
-            const value = (target as Record<string | symbol, unknown>)[key];
-
-            if (key === "query" && typeof value === "function") {
-                return value.bind(target);
-            }
-
-            if (typeof value === "function") {
-                return async (...args: unknown[]) => {
-                    spent.statements += STATEMENTS_BY_CALL[String(key)] ?? 1;
-
-                    return await (value as (...parameters: unknown[]) => unknown).apply(target, args);
-                };
-            }
-
-            return value !== null && typeof value === "object" && typeof (value as { findMany?: unknown }).findMany === "function"
-                ? spendingDb(value as object, spent)
-                : value;
-        },
-    }) as D;
-
 export const reassignGlobalRows = internalMutation
     // `guestDrained: false` when rows are still on the guest's shard: the organization contributor entries are left as the hand-over
     // marked them (their cohorts withheld), so the guest's leftover ledger rows are never booked into a cohort of their own. The merge's
     // `global` step runs only after its clear emptied the guest's shard, so it never passes `false`.
     .input({ from: v.string(), generation: v.number(), guestDrained: v.optional(v.boolean()), to: v.string() })
     .output(v.object({ done: v.boolean(), erasing: v.optional(v.boolean()), fenced: v.optional(v.boolean()), reassigned: v.number() }))
-    .mutation(async ({ args, ctx: invocation }) => {
-        // Every statement of this invocation is counted against one budget ({@link REASSIGN_INVOCATION_STATEMENTS}).
-        const spent = { statements: 0 };
-        const ctx = { ...invocation, db: spendingDb(invocation.db, spent) } as typeof invocation;
-
+    .mutation(async ({ args, ctx }) => {
         // In the transaction that writes: a delivery whose lease a later one took (one that may have stopped the merge for an
         // erasure since) re-points nothing, nor does one that finds an erasure begun since its run's start.
         if (!(await holdMergeLease(ctx.db, args.from, args.generation, ctx.now))) {
@@ -2376,24 +2327,6 @@ export const reassignGlobalRows = internalMutation
 
         if (await stoppedForErasure(ctx, args.from, args.to, ctx.now)) {
             return { done: false, erasing: true, reassigned: 0 };
-        }
-
-        // The scans found nothing and the contributors are settled (a call before this one): only the cleanup is left, so nothing else is read.
-        // Keyed by whether the contributors were settled: a pass that left them marked (`guestDrained: false`) leaves nothing to a later settling one.
-        const scannedKey = `${args.from}:${args.guestDrained === false ? "unsettled" : "settled"}`;
-
-        if (await hasClaim(ctx, GLOBAL_SCANNED_SCOPE, scannedKey)) {
-            await dropPushDevicesOf(ctx.db, args.from);
-
-            const { page: census } = await ctx.db.shardActivity.findMany({ where: { shardKey: args.from } });
-
-            for (const row of census) {
-                await ctx.db.delete("shardActivity", row._id);
-            }
-
-            await releaseClaim(ctx, GLOBAL_SCANNED_SCOPE, scannedKey);
-
-            return { done: true, reassigned: 0 };
         }
 
         const facades = ctx.db as unknown as Record<
@@ -2446,12 +2379,7 @@ export const reassignGlobalRows = internalMutation
             }
 
             for (const column of columns) {
-                // Rows this call may still move: the row cap, the table's, and what the statements left pay for (the scan, then two a row).
-                const room = Math.min(
-                    REASSIGN_BATCH - reassigned,
-                    REASSIGN_BATCH_BY_TABLE[table] ?? REASSIGN_BATCH,
-                    Math.floor((REASSIGN_INVOCATION_STATEMENTS - spent.statements - 1) / 2),
-                );
+                const room = Math.min(REASSIGN_BATCH - reassigned, REASSIGN_BATCH_BY_TABLE[table] ?? REASSIGN_BATCH);
 
                 if (room <= 0) {
                     // Primary reads: a patch moves its row out of the filter, so the next call starts where this one stopped.
@@ -2465,11 +2393,6 @@ export const reassignGlobalRows = internalMutation
                     // so the member's ledger is never summed twice. So does an entry the hand-over marked to go, whatever the new account
                     // now has: moved, it would bring the new account's own closed weeks into the guest's cohort.
                     if (table === "usageOrganizationContributors") {
-                        // A read and a delete or a patch: three, one more than the room above planned for this row.
-                        if (spent.statements + 3 > REASSIGN_INVOCATION_STATEMENTS) {
-                            return { done: false, reassigned };
-                        }
-
                         const kept = await ctx.db.usageOrganizationContributors.findFirst({
                             consistency: "primary",
                             where: { organizationId: String(row.organizationId), userId: args.to },
@@ -2497,8 +2420,7 @@ export const reassignGlobalRows = internalMutation
         // ledger rows the new account now has, as the reconcile would: unmarked where it has some, gone where it has none (a stale entry, or
         // rows the prune took). The view withholds the entry's cohort until then.
         if (settleContributors) {
-            // Per entry: the ledger read and a patch or a delete, three statements; after the read of the entries themselves.
-            const markRoom = Math.min(REASSIGN_BATCH - reassigned, HAND_OVER_BATCH, Math.floor((REASSIGN_INVOCATION_STATEMENTS - spent.statements - 1) / 3));
+            const markRoom = Math.min(REASSIGN_BATCH - reassigned, HAND_OVER_BATCH);
 
             if (markRoom <= 0) {
                 return { done: false, reassigned };
@@ -2530,11 +2452,16 @@ export const reassignGlobalRows = internalMutation
             }
         }
 
-        // The cleanup (the guest's phones, which are dropped rather than moved, and its census row) is the next call's, through each module's
-        // own write surface: the scans and the settle above have left too little of this invocation's statements for it.
-        await claimOnce(ctx, GLOBAL_SCANNED_SCOPE, scannedKey, GLOBAL_SCANNED_TTL_MS);
+        // Through each module's own write surface, never the generic loop above.
+        await dropPushDevicesOf(ctx.db, args.from);
 
-        return { done: false, reassigned };
+        const { page: census } = await ctx.db.shardActivity.findMany({ where: { shardKey: args.from } });
+
+        for (const row of census) {
+            await ctx.db.delete("shardActivity", row._id);
+        }
+
+        return { done: true, reassigned };
     });
 
 /**

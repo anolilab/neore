@@ -1281,22 +1281,7 @@ describe("reassignGlobalRows", () => {
                 }
             });
 
-            // Each call is bounded by the invocation's D1 statements, not by rows: several calls move the lot.
-            let reassigned = 0;
-
-            for (let call = 0; call < 20; call += 1) {
-                const result = (await harness.run(async (context: any) => await asLeaseHolder(context, reassignGlobalRows))) as {
-                    done: boolean;
-                    reassigned: number;
-                };
-
-                reassigned += result.reassigned;
-
-                if (result.done) {
-                    break;
-                }
-            }
-
+            const { reassigned } = await harness.run(async (context: any) => await asLeaseHolder(context, reassignGlobalRows));
             const left = await harness.run(async (context: any) => await context.db.knowledgeCollections.findMany({ where: { userId: "guest" } }));
             const leftRepositories = await harness.run(async (context: any) => await context.db.projectRepositories.findMany({ where: { userId: "guest" } }));
             const movedRepositories = await harness.run(async (context: any) => await context.db.projectRepositories.findMany({ where: { userId: "user" } }));
@@ -1320,19 +1305,14 @@ describe("reassignGlobalRows", () => {
                 }
             });
 
-            const first = (await harness.run(async (context: any) => await asLeaseHolder(context, reassignGlobalRows))) as {
-                done: boolean;
-                reassigned: number;
-            };
+            const first = await harness.run(async (context: any) => await asLeaseHolder(context, reassignGlobalRows));
 
-            // Never more than the table's 8 a call (and fewer when the statements left pay for fewer).
-            expect(first.done).toBe(false);
-            expect(first.reassigned).toBeLessThanOrEqual(8);
+            expect(first).toStrictEqual({ done: false, reassigned: 8 });
 
-            await reassignUntilDone(harness);
-
+            const second = await harness.run(async (context: any) => await asLeaseHolder(context, reassignGlobalRows));
             const moved = await harness.run(async (context: any) => await context.db.projectRuleFiles.findMany({ where: { userId: "user" } }));
 
+            expect(second).toMatchObject({ done: true, reassigned: 2 });
             expect(moved.page).toHaveLength(10);
         } finally {
             harness.close();
@@ -1518,97 +1498,6 @@ describe("reassignGlobalRows", () => {
             expect(Math.max(...queries)).toBeLessThanOrEqual(50);
             expect(left.page).toStrictEqual([]);
             expect(moved.page).toHaveLength(rows);
-        } finally {
-            harness.close();
-        }
-    });
-
-    it("keeps every call within an invocation's D1 statements while it moves a guest's share cards and the rest, over several calls", async () => {
-        const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
-        const cards = 12;
-
-        try {
-            await harness.run(async (context: any) => {
-                for (let index = 0; index < cards; index += 1) {
-                    await context.db.insert("threadShareCards", { lastActivityAt: 1, ownerId: "guest", threadId: `thread-${String(index)}`, updatedAt: 1 });
-                    await context.db.insert("knowledgeCollections", { createdAt: index, name: `N${String(index)}`, updatedAt: index, userId: "guest" });
-                }
-            });
-
-            const sequence: { done: boolean; queries: number; reassigned: number }[] = [];
-
-            for (let call = 0; call < 40; call += 1) {
-                const count = { queries: 0 };
-                const result = (await harness.run(async (context: any) => {
-                    const { generation } = (await context.runMutation(acquireMergeLease, { from: "guest", to: "user" })) as { generation: number };
-
-                    return await handlerOf(reassignGlobalRows)({ ...context, db: counting(context.db, count) }, { from: "guest", generation, to: "user" });
-                })) as { done: boolean; reassigned: number };
-
-                sequence.push({ done: result.done, queries: count.queries, reassigned: result.reassigned });
-
-                if (result.done) {
-                    break;
-                }
-            }
-
-            const left = await harness.run(async (context: any) => await context.db.threadShareCards.findMany({ where: { ownerId: "guest" } }));
-            const moved = await harness.run(async (context: any) => await context.db.threadShareCards.findMany({ where: { ownerId: "user" } }));
-
-            // Twelve cards in the first call (its scans end at the cards' column), four a call after, then the settle, then the cleanup.
-            expect(sequence).toStrictEqual([
-                { done: false, queries: 44, reassigned: 12 },
-                { done: false, queries: 46, reassigned: 4 },
-                { done: false, queries: 46, reassigned: 4 },
-                { done: false, queries: 46, reassigned: 4 },
-                { done: false, queries: 43, reassigned: 0 },
-                { done: true, queries: 8, reassigned: 0 },
-            ]);
-            expect(left.page).toStrictEqual([]);
-            expect(moved.page).toHaveLength(cards);
-        } finally {
-            harness.close();
-        }
-    });
-
-    it("keeps the WHOLE invocation within the D1 statements, with two contributor rows and a registered phone, call by call", async () => {
-        const harness = lunoraTest(schemaWithShardedTables([...Object.keys(GLOBAL_USER_COLUMNS), "shardActivity"]) as never);
-
-        try {
-            await harness.run(async (context: any) => {
-                await context.db.insert("usageOrganizationContributors", { cohort: 0, createdAt: 1, organizationId: "org-1", userId: "guest" });
-                await context.db.insert("usageOrganizationContributors", { cohort: 0, createdAt: 1, organizationId: "org-2", userId: "guest" });
-                await context.db.insert("pushDevices", { createdAt: 1, lastSeenAt: 1, platform: "ios", token: "device-token", userId: "guest" } as never);
-            });
-
-            const calls: { done: boolean; queries: number; reassigned: number }[] = [];
-
-            for (let call = 0; call < 10; call += 1) {
-                const count = { queries: 0 };
-                const result = (await harness.run(async (context: any) => {
-                    const { generation } = (await context.runMutation(acquireMergeLease, { from: "guest", to: "user" })) as { generation: number };
-
-                    return await handlerOf(reassignGlobalRows)({ ...context, db: counting(context.db, count) }, { from: "guest", generation, to: "user" });
-                })) as { done: boolean; reassigned: number };
-
-                calls.push({ done: result.done, queries: count.queries, reassigned: result.reassigned });
-
-                if (result.done) {
-                    break;
-                }
-            }
-
-            const phones = await harness.run(async (context: any) => await context.db.pushDevices.findMany({ where: { userId: "guest" } }));
-            const entries = await harness.run(async (context: any) => await context.db.usageOrganizationContributors.findMany({ where: { userId: "user" } }));
-
-            // The scans and the two contributor moves, then the settle, then only the cleanup: every call within the invocation's 50.
-            expect(calls).toStrictEqual([
-                { done: false, queries: 46, reassigned: 2 },
-                { done: false, queries: 43, reassigned: 0 },
-                { done: true, queries: 11, reassigned: 0 },
-            ]);
-            expect(phones.page).toStrictEqual([]);
-            expect(entries.page).toHaveLength(2);
         } finally {
             harness.close();
         }
@@ -2210,6 +2099,34 @@ describe("deleteMergedGuest", () => {
                 deleted: false,
             });
             await expect(userExists(harness, member)).resolves.toBe(true);
+        } finally {
+            harness.close();
+        }
+    });
+
+    it("erases the guest's share cards a few a call before it deletes the guest", async () => {
+        const harness = harnessWithUsers();
+
+        try {
+            const guest = await insertUser(harness, true);
+
+            await harness.run(async (context: any) => {
+                for (let index = 0; index < 4; index += 1) {
+                    await context.db.insert("threadShareCards", { lastActivityAt: index, ownerId: guest, threadId: `thread-${String(index)}`, updatedAt: 1 });
+                }
+            });
+
+            const cardsLeft = async (ownerId: string) => {
+                const { page } = await harness.run(async (context: any) => await context.db.threadShareCards.findMany({ where: { ownerId } }));
+
+                return page.length;
+            };
+
+            // Three a call (its read and deletes fit the call's D1 statements); the merge calls again while any remain.
+            expect(await deleteGuest(harness, guest)).toStrictEqual({ deleted: false, grantsRemain: true });
+            expect(await cardsLeft(guest)).toBe(1);
+            expect(await deleteGuest(harness, guest)).toStrictEqual({ deleted: true });
+            expect(await cardsLeft(guest)).toBe(0);
         } finally {
             harness.close();
         }
