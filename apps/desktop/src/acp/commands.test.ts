@@ -238,7 +238,7 @@ const heldEnvelope = (callId: string, command: AcpCommand, expiresAt?: number): 
         callId,
         command,
         expiresAt,
-        input: command.kind === "send" ? { sessionId: command.sessionId, text: command.text, turnId: command.turnId } : { sessionId: command.sessionId },
+        input: command.kind === "send" ? { sessionId: command.sessionId, text: command.text, turnId: command.turnId } : { sessionId: "sessionId" in command ? command.sessionId : "" },
         refusal: null,
         threadId: "t1",
         tool: command.kind === "start" ? "acp_start" : "acp_send",
@@ -713,6 +713,45 @@ describe("an option change", () => {
         const applied: AcpCommand[] = [];
 
         await make(applied).recover();
+        expect(applied).toEqual([]);
+    });
+});
+
+describe("a clone", () => {
+    const CLONE: AcpCommand = { directory: "neore", folderId: "f1", folderLabel: "neore", folderPath: "/home/me/work", kind: "clone", url: "https://github.com/anolilab/neore.git" };
+    const clone = (callId: string): string => JSON.stringify({ callId, command: CLONE, refusal: null, tool: "acp_clone" });
+
+    it("is acted on once, signed with the reason when git failed, and refused the same way on a redelivery", async () => {
+        let attempts = 0;
+        const commands = make([], {
+            apply: () => {
+                attempts += 1;
+
+                throw new Error("git could not clone the repository: not found");
+            },
+        });
+
+        const first = await commands.execute(clone("k1"), "sig");
+        const again = await commands.execute(clone("k1"), "sig");
+
+        expect(outcomeOf(first)).toBe("git could not clone the repository: not found");
+        expect(outcomeOf(again)).toBe("git could not clone the repository: not found");
+        expect(attempts).toBe(1);
+    });
+
+    it("is refused, not acknowledged, when it comes back after the app went down mid-clone, and is not replayed", async () => {
+        const first = make([], { apply: killedInside });
+
+        first.execute(clone("k2"), "sig");
+        await vi.waitFor(() => expect(open()).toContain("k2"), { timeout: 20_000 });
+
+        const applied: AcpCommand[] = [];
+        const restarted = make(applied);
+
+        await restarted.recover();
+        const again = await restarted.execute(clone("k2"), "sig");
+
+        expect(outcomeOf(again)).toBe("the app restarted before the clone finished, so the folder may or may not be there");
         expect(applied).toEqual([]);
     });
 });

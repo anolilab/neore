@@ -784,6 +784,8 @@ export const vThreadDocFields = {
     ),
     // When a sync last found the owner's model rules refusing the embedding model. Internal: `publicThread` omits it.
     searchRefusedAt: v.optional(v.number()),
+    // Written only by `agent/share-card.ts` and its trigger job, so not a create or patch field.
+    shareCard: v.optional(v.number()),
     // The newest snooze ordering, a choice or a wake (`agent/table-writes.ts#setThreadSnooze`, `#patchThread`).
     snoozeChosenAt: v.optional(v.number()),
     // Written only by `chat/thread-state.ts` (snooze / unsnooze), which checks the caller owns the thread.

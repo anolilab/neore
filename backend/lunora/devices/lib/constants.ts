@@ -11,7 +11,7 @@ export const DEVICE_ONLINE_WINDOW_MS = 75_000;
 export const DEVICE_CLAIM_WINDOW_MS = 20_000;
 
 /**
- * `acp_*` calls (a coding agent's start, send, cancel, permission answers and option changes) are not device tools: they have
+ * `acp_*` calls (a coding agent's start, send, cancel, permission answers, option changes and a repository clone) are not device tools: they have
  * their own claim window and their own open-call budget, so a stuck send never blocks the cancel.
  */
 export const ACP_CLAIM_WINDOW_MS = 60_000;
@@ -20,9 +20,14 @@ export const MAX_OPEN_ACP_CALLS_PER_DEVICE = 3;
 export const MAX_OPEN_ACP_CANCELS_PER_DEVICE = 3;
 /** `acp_set_config` is counted apart too: a change of an option must not wait behind the sends and answers filling the budget above. */
 export const MAX_OPEN_ACP_SET_CONFIGS_PER_DEVICE = 3;
+/**
+ * `acp_clone` is counted apart as well: a clone can hold its slot for minutes while git runs, and must neither starve the sends and
+ * answers nor wait behind them. One at a time per computer.
+ */
+export const MAX_OPEN_ACP_CLONES_PER_DEVICE = 1;
 
 /** The coding-agent call kinds, and the only names `isAcpTool` takes for one. A device cannot advertise any of them as a tool. */
-export const ACP_TOOLS: ReadonlyArray<string> = ["acp_start", "acp_send", "acp_cancel", "acp_permission_answer", "acp_set_config"];
+export const ACP_TOOLS: ReadonlyArray<string> = ["acp_start", "acp_send", "acp_cancel", "acp_permission_answer", "acp_set_config", "acp_clone"];
 
 export const GLOBAL_INSTRUCTIONS_LIST_TOOL = "instructions_list";
 export const GLOBAL_INSTRUCTIONS_READ_TOOL = "instructions_read";
@@ -36,8 +41,9 @@ export const isGlobalInstructionsTool = (toolName: string): boolean => toolName 
 /**
  * A claimed `acp_*` call is a lease: not completed within this, it goes back to `pending` and can be claimed
  * again until its deadline (acp-agent-host.md §4.1). The desktop writes its receipt within a second or two
- * of the claim, so this covers a relay or main process that died in between. A guess, not a measurement: the
- * latency it should be set from is the S4 throttling record (`acp-s4-throttling.md`).
+ * of the claim, so this covers a relay or main process that died in between. An `acp_clone` answers when git ends, so its first window's
+ * result is still taken after the lease lapsed, until another window claims it (`completeDeviceCall`). A guess, not a measurement: the latency it should be set from is the S4 throttling
+ * record (`acp-s4-throttling.md`).
  */
 export const ACP_CLAIM_LEASE_MS = 30_000;
 

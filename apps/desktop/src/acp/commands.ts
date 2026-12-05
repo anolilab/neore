@@ -1,5 +1,5 @@
 /**
- * The coding-agent commands the backend sends (`acp_start`, `acp_send`, `acp_cancel`, `acp_permission_answer`, `acp_set_config`;
+ * The coding-agent commands the backend sends (`acp_start`, `acp_send`, `acp_cancel`, `acp_permission_answer`, `acp_set_config`, `acp_clone`;
  * acp-agent-host.md §4.1), from the relayed envelope to the signed result.
  *
  * The core verifies and decides what may be done (`device-core/src/acp_call.rs`); this carries it out, in an order
@@ -45,6 +45,7 @@ const UNREADABLE_LOG_WAIT_MS = 5 * 60_000 + KEEP_AFTER_EXPIRY_MS;
 
 export type AcpCommand =
     | { keepQueue?: boolean; kind: "cancel"; sessionId: string; turnId: string }
+    | { directory: string; folderId: string; folderLabel: string; folderPath: string; kind: "clone"; url: string }
     | { kind: "permissionAnswer"; optionId: string; requestId: string; sessionId: string }
     | { kind: "send"; sessionId: string; text: string; turnId: string }
     | { kind: "setConfig"; optionId?: string; sessionId: string; valueId: string }
@@ -123,12 +124,14 @@ export interface CommandOptions {
 export const ACCEPTED = "accepted";
 /** What a redelivered option change is refused with when the app went down before the agent answered it. */
 const INTERRUPTED = "the app restarted before the agent answered, so the change may or may not have been made";
+/** What a redelivered clone is refused with when the app went down before the clone ended: the new folder may be there, whole or not. */
+const CLONE_INTERRUPTED = "the app restarted before the clone finished, so the folder may or may not be there";
 
 export const HELD: Held = { held: true };
 
 /** The commands worth running after a restart: the others (a cancel, an answer) belong to a turn or request that did not survive it. */
 const isReplayable = (command: AcpCommand): boolean => command.kind === "start" || command.kind === "send";
-// A `setConfig` is not replayed: it names the option as it stood when the person chose, and the receipt log alone stops a second run.
+// A `setConfig` and a `clone` are not replayed: a `setConfig` names the option as it stood when the person chose, and the receipt log alone stops a second run.
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -335,6 +338,7 @@ export class HostCommands {
             expiresAt: call.expiresAt,
             ...isReplayable(command) && { held: signed },
             ...command.kind === "setConfig" && { refusal: INTERRUPTED },
+            ...command.kind === "clone" && { refusal: CLONE_INTERRUPTED },
         };
 
         this.receipts.set(callId, receipt);

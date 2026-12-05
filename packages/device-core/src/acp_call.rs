@@ -1,5 +1,5 @@
 //! Commands the backend sends to a coding agent on this computer: `acp_start`, `acp_send`, `acp_cancel`,
-//! `acp_permission_answer` and `acp_set_config` (acp-agent-host.md §4.1).
+//! `acp_permission_answer`, `acp_set_config` and `acp_clone` (acp-agent-host.md §4.1).
 //!
 //! They are signed device calls like any other, but they are not device tools: nothing runs here. Rust checks the
 //! signature, the device and the expiry, decides whether the command may be carried out at all (a start needs an
@@ -32,8 +32,9 @@ const TEXT_MAX: usize = 32 * 1024;
 /// `acp_start` offers at most this many pairs in the manifest.
 pub const MAX_OFFERS: usize = 50;
 
-const TOOLS: [&str; 5] = [
+const TOOLS: [&str; 6] = [
     "acp_cancel",
+    "acp_clone",
     "acp_permission_answer",
     "acp_send",
     "acp_set_config",
@@ -60,6 +61,15 @@ pub enum AcpCommand {
         keep_queue: bool,
         session_id: String,
         turn_id: String,
+    },
+    /// Clones a repository into a NEW folder inside a folder the person shared. `folder_path` comes from that
+    /// approval; `directory` and `url` come from [`crate::acp_clone::parse`], never from the call's own words.
+    Clone {
+        directory: String,
+        folder_id: String,
+        folder_label: String,
+        folder_path: String,
+        url: String,
     },
     PermissionAnswer {
         option_id: String,
@@ -135,7 +145,7 @@ fn native_id_of(input: &Value, key: &str) -> Result<Option<String>, ()> {
     }
 }
 
-fn id_of(input: &Value, key: &str) -> Option<String> {
+pub(crate) fn id_of(input: &Value, key: &str) -> Option<String> {
     input
         .get(key)
         .and_then(Value::as_str)
@@ -144,7 +154,7 @@ fn id_of(input: &Value, key: &str) -> Option<String> {
 }
 
 /// A refusal reason is a short phrase for the thread to show; it carries nothing the command held.
-fn refusal(reason: &str) -> Result<AcpCommand, String> {
+pub(crate) fn refusal(reason: &str) -> Result<AcpCommand, String> {
     Err(reason.to_owned())
 }
 
@@ -262,6 +272,7 @@ impl DeviceState {
                 }),
                 _ => refusal("a cancel names a session and a turn"),
             },
+            "acp_clone" => self.acp_clone_command(input, host),
             "acp_permission_answer" => {
                 match (
                     id_of(input, "sessionId"),
@@ -646,6 +657,63 @@ mod tests {
             .unwrap()
             .command
             .is_none());
+    }
+
+    fn clone_input(folder: &str, repo: &str) -> Value {
+        json!({ "folderId": folder, "repo": repo })
+    }
+
+    #[test]
+    fn a_clone_in_an_approved_folder_gets_its_path_from_the_approval_and_its_name_from_the_repository(
+    ) {
+        let (state, _dir, _) = state("clone");
+        let mut input = clone_input("f1", "https://github.com/anolilab/neore");
+
+        input["folderPath"] = json!("/etc");
+        input["directory"] = json!("../../escape");
+
+        let prepared = state.acp_prepare(&call("acp_clone", input)).unwrap();
+
+        assert_eq!(
+            prepared.command,
+            Some(AcpCommand::Clone {
+                directory: "neore".into(),
+                folder_id: "f1".into(),
+                folder_label: "neore".into(),
+                folder_path: "/home/me/neore".into(),
+                url: "https://github.com/anolilab/neore.git".into(),
+            })
+        );
+    }
+
+    #[test]
+    fn a_clone_is_refused_for_an_unshared_folder_a_bad_address_or_a_missing_field() {
+        let (state, _dir, _) = state("clone-refused");
+
+        for (input, reason) in [
+            (
+                clone_input("someone-elses-folder", "https://github.com/a/b"),
+                "not approved on this computer",
+            ),
+            (
+                clone_input("f1", "git@github.com:a/b.git"),
+                "a clone names a repository by its https address",
+            ),
+            (
+                clone_input("f1", "https://example.com/a/b"),
+                "that host is not one a clone may name",
+            ),
+            (
+                json!({ "repo": "https://github.com/a/b" }),
+                "a clone names a folder",
+            ),
+            (json!({ "folderId": "f1" }), "a clone names a repository"),
+        ] {
+            let prepared = state.acp_prepare(&call("acp_clone", input)).unwrap();
+
+            assert!(prepared.command.is_none());
+            assert_eq!(prepared.refusal.as_deref(), Some(reason));
+        }
     }
 
     #[test]

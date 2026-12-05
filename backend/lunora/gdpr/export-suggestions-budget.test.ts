@@ -29,6 +29,7 @@ const runExport = async (fillerBytes: number, pages: unknown[][]) => {
         runQuery: async () => {
             // One empty last page, whichever collector asks: every list a collector reads is there and empty.
             return {
+                cards: [],
                 continueCursor: undefined,
                 cursor: undefined,
                 events: [],

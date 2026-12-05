@@ -42,6 +42,7 @@ import { LunoraError } from "lunorash/server";
 import { patchRow } from "../lib/patch";
 import { isThreadLocked } from "../lib/thread-lock";
 import { systemDb } from "../lib/rls/scope";
+import { ensureShareCard } from "./share-card";
 import { type StoredRow, storedRows } from "../lib/stored-row";
 
 type Reader = Pick<QueryCtx, "db">;
@@ -185,6 +186,8 @@ export const writeOrgShare = async (ctx: Pick<MutationCtx, "db" | "now">, thread
 
     await patchRow(ctx.db, "threads", thread, { orgSharedWith: organizationId, orgShareId: shareId });
     await ctx.db.insert("threadShares", { organizationId, orgPermission: "read", orgSharedAt: ctx.now, ownerId: thread.userId, shareId, threadId });
+    // The chat's card, for the lists (`share-card.ts`): it decorates, so a failure here fails the share rather than leave it untitled.
+    await ensureShareCard(ctx, thread);
 };
 
 /**

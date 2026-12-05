@@ -3,7 +3,7 @@ import { LunoraError, v } from "lunorash/server";
 
 import { refuseWhileWaking } from "../source-control/pr-watch-wake-lease";
 
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/internal";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx as QueryContext } from "../_generated/server";
 
@@ -33,18 +33,21 @@ import {
 import { meetsThreadPermission, resolveThreadReadAccess, type ThreadPermission } from "./thread-read-access";
 import { findLiveGrant, GRANT_COPIES_SCANNED, isTombstonedGrant } from "./live-grant";
 import { revokeOrgShare } from "./org-share";
+import { endShareCard, ensureShareCard } from "./share-card";
 import { orgShareOwnerFor } from "./org-share-read";
 
 /**
  * A locked chat is owner-only and is not shared: no grant or invite is written for it.
  * Read through `ctx.db`: these are internal mutations, which see every row.
  */
-const refuseGrantOnLockedThread = async (ctx: Pick<QueryContext, "db">, threadId: Id<"threads">): Promise<void> => {
+const refuseGrantOnLockedThread = async (ctx: Pick<QueryContext, "db">, threadId: Id<"threads">): Promise<Doc<"threads"> | null> => {
     const thread = await ctx.db.get("threads", threadId);
 
     if (thread && isThreadLocked(thread)) {
         throw new LunoraError("BAD_REQUEST", "A locked chat cannot be shared. Unlock it first.");
     }
+
+    return thread;
 };
 
 /**
@@ -544,6 +547,8 @@ export const revokeThreadGrants = async (
     // caller has ended it already in this purge and nothing can share the chat again, so these statements are not spent twice.
     if (options.shareEnded !== true) {
         await revokeOrgShare(ctx, threadId);
+        // Every kind of sharing ends here, so the chat's card goes too (`share-card.ts`); the purge and the erase end it themselves.
+        await endShareCard(ctx, threadId);
     }
 
     await ctx.scheduler.runAfter(0, internal.agent.sharing.revokeThreadGrantsJob, { ...(options.purge === true && { purge: true }), threadId });
@@ -705,7 +710,14 @@ export const createThreadInvite = internalMutation
     })
     .output(v.id("threadInvites"))
     .mutation(async ({ args, ctx }) => {
-        await refuseGrantOnLockedThread(ctx, args.threadId);
+        const thread = await refuseGrantOnLockedThread(ctx, args.threadId);
+
+        // The card FIRST: the invite is `.global()` (D1) and does not roll back with this mutation, so a card that failed after it would
+        // leave a pending invite behind an error (and a retry refused for the existing invite). A card left by a failure after this is
+        // swept, and its gate is the shard's own, so it rolls back. Its owner is the thread's, so an admin grantee's invite makes the owner's card.
+        if (thread !== null) {
+            await ensureShareCard(ctx, thread);
+        }
 
         const insertedId = await ctx.db.insert("threadInvites", {
             expiresAt: args.expiresAt,

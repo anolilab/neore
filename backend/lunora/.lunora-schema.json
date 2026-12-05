@@ -31455,6 +31455,12 @@
           ],
           "unique": false
         },
+        "by_owner": {
+          "fields": [
+            "ownerId"
+          ],
+          "unique": false
+        },
         "by_thread": {
           "fields": [
             "threadId"
@@ -31914,6 +31920,59 @@
         }
       },
       "shardMode": "shardBy:userId"
+    },
+    "threadShareCards": {
+      "commitOrdered": false,
+      "fields": {
+        "lastActivityAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "ownerId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        },
+        "threadId": {
+          "kind": "id",
+          "nullable": false,
+          "optional": false,
+          "unique": false,
+          "ref": "threads"
+        },
+        "title": {
+          "kind": "string",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "updatedAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        }
+      },
+      "indexes": {
+        "by_owner": {
+          "fields": [
+            "ownerId"
+          ],
+          "unique": false
+        },
+        "by_thread": {
+          "fields": [
+            "threadId"
+          ],
+          "unique": true
+        }
+      },
+      "memory": false,
+      "relations": {},
+      "shardMode": "global:d1"
     },
     "threadShares": {
       "commitOrdered": false,
@@ -32770,6 +32829,12 @@
           "optional": true,
           "unique": false
         },
+        "shareCard": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "snoozeChosenAt": {
           "kind": "number",
           "nullable": false,
@@ -33022,6 +33087,13 @@
             "userId",
             "deleted",
             "pinnedAt"
+          ],
+          "unique": false
+        },
+        "by_user_and_shareCard": {
+          "fields": [
+            "userId",
+            "shareCard"
           ],
           "unique": false
         },

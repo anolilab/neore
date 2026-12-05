@@ -15,6 +15,7 @@ import { defineSchema, defineTable, v } from "lunorash/server";
 
 import { vAcpAgentState, vAcpOptionResult, vAcpSessionStatus, vHostEndReason, vHostEvent, vHostState } from "./acp/validators";
 import { vAgentRef } from "./agent/agent-switch-validators";
+import { shareCardTriggers } from "./agent/share-card-triggers";
 import { threadSearchMessageTriggers, threadSearchTriggers } from "./agent/thread-search-triggers";
 import { vGoalRunConfig, vGoalStatus as vThreadGoalStatus, vGoalStopReason, vGoalVerdict, vPinnedGoal } from "./chat/goals/validators";
 import { vGroupChat } from "./chat/group/validators";
@@ -4042,6 +4043,8 @@ export const schema = defineSchema({
         .global()
         .index("by_thread", ["threadId"])
         .index("by_invite_token", ["inviteToken"])
+        // An owner's pending invites, for the share card pass that finds a chat whose card never got its gate (`agent/share-card-jobs.ts#discoverShareCards`).
+        .index("by_owner", ["ownerId"])
         .relations((r) => {
             return {
                 thread: r.one("threads", { field: "threadId" }),
@@ -4266,6 +4269,9 @@ export const schema = defineSchema({
         ),
         // When a sync last found the owner's model rules refusing the embedding model: replies re-sync such a thread at most daily.
         searchRefusedAt: v.optional(v.number()),
+        // Set once the chat has a share card (`agent/share-card.ts`): the gate of the card trigger, and the due time of its pending
+        // activity sync (0 = none pending). Written only by the card writers and the trigger's job; never a client field.
+        shareCard: v.optional(v.number()),
         // The newest snooze ordering: an owner's choice time (client clock, capped at the server's) or a wake's server time.
         // A queued snooze or unsnooze chosen before it changes nothing (`agent/table-writes.ts#setThreadSnooze`).
         snoozeChosenAt: v.optional(v.number()),
@@ -4318,9 +4324,13 @@ export const schema = defineSchema({
         .index("by_user_and_organization_and_updatedAt", ["userId", "organizationId", "updatedAt"])
         // The chats that name an organization share (`agent/org-share-jobs.ts#sweepOrgSharedFields`): the sweep finds a field its row has left.
         .index("by_user_and_orgSharedWith", ["userId", "orgSharedWith"])
+        // The chats that have a share card (`agent/share-card-jobs.ts#reconcileShareCards`): the housekeeping pass repairs a card its writers missed.
+        .index("by_user_and_shareCard", ["userId", "shareCard"])
         .searchIndex("title", { field: "title", filterFields: ["userId"] })
         .searchIndex("summary", { field: "summary", filterFields: ["userId"] })
-        .triggers((t) => threadSearchTriggers(t))
+        .triggers((t) => {
+            return { ...threadSearchTriggers(t), ...shareCardTriggers(t) };
+        })
         .relations((r) => {
             return {
                 access: r.many("threadAccess", { field: "threadId" }),
@@ -4333,6 +4343,25 @@ export const schema = defineSchema({
                 relationships: r.many("threadRelationships", { field: "threadId" }),
             };
         }),
+
+    /**
+     * The card of a chat that is, or was, shared with others (`agent/share-card.ts`, which holds the state table): a title and an
+     * activity time for a list of shared chats, so the list needs no request to each owner's shard. It DECORATES and never decides:
+     * who may see or open a chat is the grant or the share row, and a card with neither grants nothing. One row per chat; the owner
+     * shard's writers insert and patch it, and the sweep removes one nothing references.
+     */
+    threadShareCards: defineTable({
+        lastActivityAt: v.number(),
+        ownerId: v.string(),
+        threadId: v.id("threads"),
+        /** Unset for a chat that is locked, temporary or deleted: its title is never copied here. */
+        title: v.optional(v.string()),
+        updatedAt: v.number(),
+    })
+        // `.global()`: read across users by the lists that follow.
+        .global()
+        .index("by_thread", ["threadId"], { unique: true })
+        .index("by_owner", ["ownerId"]),
 
     /**
      * The record of a chat shared with its organization (`agent/org-share.ts`, which holds the state table): one IMMUTABLE row per
