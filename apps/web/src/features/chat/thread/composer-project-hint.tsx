@@ -63,7 +63,7 @@ const ProjectHintChip: FC = () => {
             aria-pressed={isSelected}
             className={cn(
                 "flex max-w-xs cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-left text-xs transition-colors outline-none",
-                "border-border/50 bg-surface-row text-muted-foreground hover:bg-surface-row-hover hover:text-foreground",
+                "border-border/50 bg-surface-row text-muted-foreground hover:bg-surface-row-hover hover:text-foreground pointer-coarse:min-h-11",
                 "focus-visible:ring-ring focus-visible:ring-2 focus-visible:ring-offset-1",
                 isSelected && "border-primary/50 text-foreground",
             )}

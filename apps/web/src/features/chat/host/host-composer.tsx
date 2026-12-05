@@ -23,6 +23,7 @@ import { toast } from "sonner";
 import { useUserSettings } from "@/features/auth/hooks/use-user-settings";
 import { allowPromptQueueRestore, selectThreadQueue, usePromptQueueStore } from "@/features/chat/core/stores/prompt-queue-store";
 import { cleanPromptText } from "@/features/chat/core/utils/prompt-queue";
+import { peekWorkerDraft, saveWorkerDraft } from "@/features/chat/split/composer-drafts";
 import { useComposerPrefill } from "@/features/chat/thread/composer-prefill";
 import ContextUsageMeter from "@/features/chat/thread/context-usage-meter";
 import { useCRPC, useLunoraAuth } from "@/lib/lunora/crpc";
@@ -187,8 +188,11 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     const { i18n, t } = useLingui();
     const crpc = useCRPC();
     const id = threadId as Id<"threads">;
-    const [text, setText] = useState("");
-    const [cursor, setCursor] = useState(0);
+    // The text a new chat's draft brought along when this host chat was started from it (`peekWorkerDraft`, kept by thread id),
+    // taken once: the box starts with it, and the hand-over is spent.
+    const [seed] = useState(() => peekWorkerDraft(threadId) ?? "");
+    const [text, setText] = useState(seed);
+    const [cursor, setCursor] = useState(seed.length);
     const [activeIndex, setActiveIndex] = useState(0);
     // The text an Escape closed the menu for: any edit reopens it.
     const [closedFor, setClosedFor] = useState<{ start: number; text: string } | undefined>(undefined);
@@ -202,7 +206,7 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     // Counts the refusals, so a send clears only those that came before it, not one made while it was in flight.
     const refusals = useRef(0);
     // The box's text as the last change left it, read by a send that finishes after the person has typed.
-    const boxText = useRef("");
+    const boxText = useRef(seed);
     // The fix prompts added while a direct send runs (`null` when none runs): they were not sent, so they outlast it.
     const prefillsDuringSend = useRef<string[] | null>(null);
     // `mayBeTaken`: a send under the id failed in a way that does not say the backend refused it, so it may have started a turn.
@@ -253,6 +257,13 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
     // session, perhaps the agent from before a switch.
     const sessionConfirmed = sessionAt > mountedAt || (sessionFetched && !sessionFailed);
     const liveFresh = liveFetched || liveAt > mountedAt;
+
+    // The hand-over is spent once taken: the text lives in the box from here.
+    useEffect(() => {
+        if (seed !== "") {
+            saveWorkerDraft(threadId, "");
+        }
+    }, [seed, threadId]);
 
     // A cached result from before the mount is asked again, once: a live query may not deliver a new value on its own.
     useEffect(() => {

@@ -54,6 +54,7 @@ import CanvasTextViewer from "./canvas-text-viewer";
 import CanvasAiDiffBanner from "./components/canvas-ai-diff-banner";
 import CanvasCodePreview from "./components/canvas-code-preview";
 import CanvasToolbar from "./components/canvas-toolbar";
+import { DOCUMENT_SAVE_SCOPE } from "./lib/document-save-scope";
 import { getPreviewLanguage } from "./lib/preview-srcdoc";
 
 const CanvasCodemirrorEditor = lazy(() => import("./editors/canvas-codemirror-editor"));
@@ -431,7 +432,9 @@ const CanvasPanel: FC<CanvasPanelProps> = memo(({ className }) => {
         enabled: !!activeDocumentId && isCanvasOpen,
     });
 
-    const { mutateAsync: saveDocument } = useMutation(crpc.agent.documents.updateDocument.mutationOptions());
+    // One scope for every write, across documents: this hook serves whichever document is open, and the flush of an editor that
+    // unmounts runs after the panel moved on, so an id of its own document could not be told apart here.
+    const { mutateAsync: saveDocument } = useMutation(crpc.agent.documents.updateDocument.mutationOptions({ scope: DOCUMENT_SAVE_SCOPE }));
     // A document in a shared thread is stored on the thread owner's shard, so every save names its thread to reach that shard.
     const updateDocument = useCallback(
         async (args: Omit<Parameters<typeof saveDocument>[0], "threadId">) =>
@@ -864,12 +867,14 @@ const CanvasPanel: FC<CanvasPanelProps> = memo(({ className }) => {
                         <CanvasVersionHistory document={document} />
                     </Suspense>
                 )}
+                {/* Keyed by the document: the editors load their content once, and an editor that unmounts saves its own pending edit. */}
                 {document && canvasViewMode !== "history" && (
                     <CanvasContent
                         codePreview={showCodePreview}
                         document={document}
                         editMode={isEditable ? canvasEditMode : "preview"}
                         isStreaming={isStreaming}
+                        key={document._id}
                         onCodeSave={handleCodeSave}
                         onDesignSave={handleDesignSave}
                         onImageSave={handleImageSave}
