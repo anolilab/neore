@@ -55,6 +55,11 @@ const fakeClient = () => {
                 callback([]);
             }
         },
+        deliverEmpty: () => {
+            for (const callback of callbacks) {
+                callback(undefined);
+            }
+        },
         fail: (message: string) => {
             for (const given of options) {
                 given.onError?.({ message });
@@ -77,6 +82,15 @@ describe("watchSkills", () => {
         fake.deliver();
         expect(fake.action).toHaveBeenCalledTimes(1);
         expect(fake.action.mock.calls[0]).toEqual([api.skills.functions.getSkills, {}]);
+    });
+
+    it("ignores the empty frame the client sends while it reloads for a new sign-in", () => {
+        const fake = fakeClient();
+
+        watchSkills(fake.client, vi.fn(), vi.fn(), vi.fn());
+
+        expect(() => fake.deliverEmpty()).not.toThrow();
+        expect(fake.action).not.toHaveBeenCalled();
     });
 
     it("maps both enabled and disabled skills, and reads a skill without switch state as off", async () => {

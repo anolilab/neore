@@ -105,10 +105,10 @@ describe("useSkills", () => {
             root.render(createElement(AuthContext, { value: auth }, withOffline));
         });
         // The first frame of the live query is what starts the first read.
-        const frame = harness.subscribe.mock.calls[0]?.[2] as (() => void) | undefined;
+        const frame = harness.subscribe.mock.calls[0]?.[2] as ((skills: unknown[]) => void) | undefined;
 
         await act(async () => {
-            frame?.();
+            frame?.([]);
             await drainMicrotasks();
         });
     };

@@ -1,11 +1,13 @@
 import { FlatList, Switch, Text, View } from "react-native";
 
+import { useOffline } from "@/offline/offline-context";
 import { useSkills } from "@/skills/use-skills";
 
 /** Every skill of this account with a switch: on means the chat pipeline shows it to the model. */
 // eslint-disable-next-line react/function-component-definition -- the default export is declared inline (unicorn/default-export-style), which makes it a function declaration
 export default function SkillsScreen() {
     const { actionError, disabledReason, error, pendingIds, rows, toggle } = useSkills();
+    const { isOffline } = useOffline();
 
     return (
         <FlatList
@@ -13,7 +15,8 @@ export default function SkillsScreen() {
             keyExtractor={(skill) => skill.id}
             ListEmptyComponent={(
                 <>
-                    {rows === undefined && !error ? <Text accessibilityRole="progressbar" style={{ padding: 16 }}>Loading skills...</Text> : null}
+                    {rows === undefined && isOffline ? <Text accessibilityRole="alert" style={{ padding: 16 }}>You are offline. Skills need a connection.</Text> : null}
+                    {rows === undefined && !error && !isOffline ? <Text accessibilityRole="progressbar" style={{ padding: 16 }}>Loading skills...</Text> : null}
                     {rows === undefined ? null : <Text style={{ padding: 16 }}>No skills yet. Create one in the web app.</Text>}
                 </>
             )}
