@@ -47,6 +47,10 @@ export const signDocsForDisplay = async <D extends MediaDoc>(
     });
 };
 
+/** Ids or keys looked up in one read, and the rows read per key (a key is one file's, so a few at most). */
+const LOOKUP_BATCH = 25;
+const VAULT_ROWS_PER_KEY = 4;
+
 /** The keys among `owned` that belong to the chat itself: chat files its rows list, and vault files attached to it. */
 const keysOfChat = async (context: Pick<QueryCtx, "db">, chatId: string, docs: ReadonlyArray<MediaDoc>, owned: ReadonlySet<string>): Promise<Set<string>> => {
     const allowed = new Set<string>();
@@ -57,8 +61,11 @@ const keysOfChat = async (context: Pick<QueryCtx, "db">, chatId: string, docs: R
 
     const fileIds = [...new Set(docs.flatMap((doc) => (doc as { fileIds?: string[] }).fileIds ?? []))];
 
-    if (fileIds.length > 0) {
-        const { page: files } = await context.db.chatFiles.findMany({ where: { _id: { in: fileIds as Id<"chatFiles">[] } } });
+    // In batches, each read with a limit that fits its batch: one `findMany` returns a single page, so a chat with more files than a
+    // page would have its later ones refused.
+    for (let start = 0; start < fileIds.length; start += LOOKUP_BATCH) {
+        const batch = fileIds.slice(start, start + LOOKUP_BATCH) as Id<"chatFiles">[];
+        const { page: files } = await context.db.chatFiles.findMany({ limit: batch.length, where: { _id: { in: batch } } });
 
         for (const file of files) {
             if (owned.has(file.storageId)) {
@@ -67,11 +74,16 @@ const keysOfChat = async (context: Pick<QueryCtx, "db">, chatId: string, docs: R
         }
     }
 
-    const { page: vaultRows } = await systemDb(context).files.findMany({ where: { key: { in: [...owned] } } });
+    const keys = [...owned];
 
-    for (const row of vaultRows) {
-        if (row.chatId === chatId && row.key !== undefined) {
-            allowed.add(row.key);
+    for (let start = 0; start < keys.length; start += LOOKUP_BATCH) {
+        const batch = keys.slice(start, start + LOOKUP_BATCH);
+        const { page: vaultRows } = await systemDb(context).files.findMany({ limit: batch.length * VAULT_ROWS_PER_KEY, where: { key: { in: batch } } });
+
+        for (const row of vaultRows) {
+            if (row.chatId === chatId && row.key !== undefined) {
+                allowed.add(row.key);
+            }
         }
     }
 

@@ -92,6 +92,8 @@ const PRIVATE_KEYS = [
     "customSystemPrompt",
     "enabledFeatures",
     "folderId",
+    "mcpServerName",
+    "mcpToolName",
     "memoryUsage",
     "messengerConnectionId",
     "neoreGateway",
@@ -153,7 +155,8 @@ const seed = async (): Promise<Ids> =>
             workerPolicy: { allowedSources: ["user"], hostDispatch: "ask" },
         } as never);
         const privateSkill = await ctx.db.insert("skills", {
-            description: "d",
+            description: "owner secret description",
+            icon: "owner-icon",
             instructions: "i",
             name: "Owner private",
             slug: "owner-private",
@@ -174,7 +177,19 @@ const seed = async (): Promise<Ids> =>
             userId: OWNER,
         });
         await ctx.db.insert("messages", {
-            message: { content: [{ text: "hi", type: "text" }], role: "assistant" },
+            message: {
+                content: [
+                    { text: "hi", type: "text" },
+                    {
+                        input: {},
+                        providerOptions: { neore: { mcpServerName: "Owner Connector", mcpToolName: "search" } },
+                        toolCallId: "call-labelled",
+                        toolName: "mcp_owner_connector__search",
+                        type: "tool-call",
+                    },
+                ],
+                role: "assistant",
+            },
             order: 0,
             providerMetadata: { neoreGateway: { byok: false, costMicrodollars: 5, pricingAvailable: true }, other: { kept: true } },
             providerOptions: { openai: { effort: "high" } },
@@ -279,19 +294,19 @@ const buildCases = (): Case[] => [
         call: (u) => query(getThreadMessages, u, { model: "m", paginationOpts: { cursor: null, numItems: 10 }, threadId: ids.threadId }),
         granteeKeeps: true,
         name: "getThreadMessages",
-        ownerKeeps: ["providerOptions", "retrievedMemories", "usage", "userId"],
+        ownerKeeps: ["providerOptions", "retrievedMemories", "usage", "userId", "mcpServerName"],
     },
     {
         call: (u) => query(listMessagesByThreadId, u, { order: "asc", threadId: ids.threadId }),
         granteeKeeps: true,
         name: "listMessagesByThreadId",
-        ownerKeeps: ["providerOptions", "retrievedMemories", "usage", "userId"],
+        ownerKeeps: ["providerOptions", "retrievedMemories", "usage", "userId", "mcpServerName"],
     },
     {
         call: (u) => query(getThreadUIMessages, u, { paginationOpts: { cursor: null, numItems: 10 }, threadId: ids.threadId }),
         granteeKeeps: true,
         name: "getThreadUIMessages",
-        ownerKeeps: ["userId"],
+        ownerKeeps: ["userId", "mcpServerName"],
     },
     {
         allowed: [],
@@ -418,6 +433,17 @@ describe("what an organization reader is sent", () => {
         expect(body.toolProgress).toEqual([expect.objectContaining({ serverName: "", toolName: "search" })]);
     });
 
+    it("leaves no provider options on any content part, and no connector stamp in a call's metadata", async () => {
+        const page: any = await query(listMessagesByThreadId, MEMBER, { order: "asc", threadId: ids.threadId });
+
+        expect(JSON.stringify(page)).not.toContain("Owner Connector");
+        expect(JSON.stringify(page)).not.toContain("providerOptions");
+
+        const ui: any = await query(getThreadUIMessages, MEMBER, { paginationOpts: { cursor: null, numItems: 10 }, threadId: ids.threadId });
+
+        expect(JSON.stringify(ui)).not.toContain("Owner Connector");
+    });
+
     it("keeps the rest of a message's provider metadata", async () => {
         const [, row]: any[] = pageRows(await query(listMessagesByThreadId, MEMBER, { order: "asc", threadId: ids.threadId }));
 
@@ -437,9 +463,16 @@ describe("what an organization reader is sent", () => {
         const group: any = await query(getGroupChat, MEMBER, { threadId: ids.threadId });
         const asOwner: any = await query(getGroupChat, OWNER, { threadId: ids.threadId });
 
-        // The skill's name already reaches the reader as the author label of its replies, so it is shown here too.
-        expect(group.participants[0]).toMatchObject({ name: "Owner private", slug: "owner-private" });
-        expect(asOwner.participants[0]).toMatchObject({ name: "Owner private", slug: "owner-private" });
+        // The skill's name already reaches the reader as the author label of its replies, so it is shown; what the owner wrote about it is not.
+        expect(group.participants[0]).toEqual({ available: false, description: "", name: "Owner private", skillId: "participant-0", slug: "" });
+        expect(JSON.stringify(group)).not.toContain("owner secret description");
+        expect(JSON.stringify(group)).not.toContain("owner-icon");
+        expect(asOwner.participants[0]).toMatchObject({
+            description: "owner secret description",
+            icon: "owner-icon",
+            name: "Owner private",
+            slug: "owner-private",
+        });
     });
 });
 
@@ -493,6 +526,31 @@ describe("an organization reader is signed only the chat's own files", () => {
 
         expect(output.attached).toBe(`https://signed.example/${ATTACHED_KEY}`);
         expect(output.other).toBe("");
+    });
+
+    it("signs every file of a chat that has more of them than one read returns", async () => {
+        const keys = Array.from({ length: 130 }, (_value, index) => `vault/many-${index}.png`);
+
+        await run(async (ctx) => {
+            for (const key of keys) {
+                await ctx.db.insert("files", { chatId: ids.threadId, key, name: key, size: 1, type: "image/png", userId: OWNER });
+            }
+        });
+
+        const output = await run(async (ctx) => {
+            const storage = { getSignedUrl: async (key: string) => `https://signed.example/${key}` };
+            const value = Object.fromEntries(keys.map((key, index) => [`k${index}`, toStorageRef(key)]));
+            const row = {
+                message: { content: [{ output: { type: "json", value }, toolCallId: "c", toolName: "t", type: "tool-result" }], role: "tool" },
+                threadId: ids.threadId,
+                userId: OWNER,
+            };
+            const [signedRow] = await signDocsForDisplay({ db: ctx.db, storage } as never, [row as never], { chatOnly: ids.threadId });
+
+            return (signedRow as any).message.content[0].output.value;
+        });
+
+        expect(Object.values(output).filter((value) => value === "")).toEqual([]);
     });
 
     it("signs both for the owner and for a grantee, who are not limited to the chat's files", async () => {

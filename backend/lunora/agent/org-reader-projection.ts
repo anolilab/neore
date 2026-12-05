@@ -48,7 +48,7 @@ const THREAD_OWNER_KEYS = [
 
 export const orgReaderThread = <T extends object>(thread: T): T => omit(thread as Record<string, unknown>, [...THREAD_OWNER_KEYS]) as T;
 
-/** The metadata with the gateway's cost entry left out, the rest as it was. */
+/** Metadata without the gateway's cost entry; the rest as it was. */
 const withoutGatewayCost = (metadata: unknown): unknown => {
     if (metadata === null || typeof metadata !== "object" || !(GATEWAY_COST_METADATA_KEY in metadata)) {
         return metadata;
@@ -57,11 +57,41 @@ const withoutGatewayCost = (metadata: unknown): unknown => {
     return omit(metadata as Record<string, unknown>, [GATEWAY_COST_METADATA_KEY]);
 };
 
+/** A call's metadata without the cost entry and without `neore`, where the owner's connector and tool names are stamped. */
+const withoutOwnerEntries = (metadata: unknown): unknown => {
+    const rest = withoutGatewayCost(metadata);
+
+    if (rest === null || typeof rest !== "object" || !("neore" in rest)) {
+        return rest;
+    }
+
+    const kept = omit(rest as Record<string, unknown>, ["neore"]);
+
+    return Object.keys(kept).length > 0 ? kept : undefined;
+};
+
+/** Message content with the provider options of every part left off: they are the owner's provider settings and connector labels. */
+const contentWithoutProviderOptions = (content: unknown): unknown =>
+    Array.isArray(content)
+        ? content.map((part: unknown) =>
+              part !== null && typeof part === "object" && "providerOptions" in part ? omit(part as Record<string, unknown>, ["providerOptions"]) : part,
+          )
+        : content;
+
 /** A stored message row: no author id, provider configuration, token usage or injected memories, and no gateway cost entry. */
 export const orgReaderMessageRow = <T extends { providerMetadata?: unknown }>(row: T): T => {
-    const stripped = omit(row as Record<string, unknown>, ["providerOptions", "retrievedMemories", "usage", "userId"]) as T;
+    const stripped: Record<string, unknown> = omit(row as Record<string, unknown>, ["providerOptions", "retrievedMemories", "usage", "userId"]);
+    const message = stripped["message"] as { content?: unknown } | null | undefined;
 
-    return stripped.providerMetadata === undefined ? stripped : { ...stripped, providerMetadata: withoutGatewayCost(stripped.providerMetadata) };
+    if (message && typeof message === "object" && Array.isArray(message.content)) {
+        stripped["message"] = { ...omit(message as Record<string, unknown>, ["providerOptions"]), content: contentWithoutProviderOptions(message.content) };
+    }
+
+    if (stripped["providerMetadata"] !== undefined) {
+        stripped["providerMetadata"] = withoutGatewayCost(stripped["providerMetadata"]);
+    }
+
+    return stripped as T;
 };
 
 /** A row of a reply in progress: what follows it, not who asked for it or how the model was configured. */
@@ -78,9 +108,13 @@ export const orgReaderUiMessage = <T extends object>(message: T): T => {
 
     return {
         ...stripped,
-        parts: parts.map((part: Record<string, unknown>) =>
-            part.providerMetadata === undefined ? part : { ...part, providerMetadata: withoutGatewayCost(part.providerMetadata) },
-        ),
+        parts: parts.map((part: Record<string, unknown>) => {
+            const shown = part.providerMetadata === undefined ? part : { ...part, providerMetadata: withoutGatewayCost(part.providerMetadata) };
+
+            // `callProviderMetadata` is built from the call's provider options and the row's metadata: the `neore` entry is the owner's
+            // connector and tool names, and the cost is what the gateway charged. Nothing else the row's metadata carried is dropped.
+            return shown.callProviderMetadata === undefined ? shown : { ...shown, callProviderMetadata: withoutOwnerEntries(shown.callProviderMetadata) };
+        }),
     } as T;
 };
 

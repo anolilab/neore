@@ -285,6 +285,13 @@ export const getGroupChat = authQuery
                     return { available: false, description: "", name: "Removed skill", skillId: participant.skillId, slug: "" };
                 }
 
+                // An organization reader is shown a private skill as the chat already shows it (its name, which labels its replies):
+                // its id, description, icon and slug are the owner's own. Public and organization skills are shown whole.
+                // Its id is a stable anonymous one for the participant list's keys; nothing a reader needs names the skill.
+                if (access.via === "organization" && skill.visibility !== "public" && skill.visibility !== "organization") {
+                    return { available: false, description: "", name: skill.name, skillId: `participant-${index}`, slug: "" };
+                }
+
                 return { ...toSummary(skill), available: usable ? usable.has(participant.skillId) : true };
             }),
         };
