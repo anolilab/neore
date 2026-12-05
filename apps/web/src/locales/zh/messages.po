@@ -344,7 +344,7 @@ msgid "{0, plural, one {# member} other {# members}}"
 msgstr "{0, plural, other {# 名成员}}"
 
 #. placeholder {0}: forgotten.length
-#: src/features/chat/thread/tool-approval.tsx:262
+#: src/features/chat/thread/tool-approval.tsx:275
 msgid "{0, plural, one {# memory is waiting for the chat owner to confirm.} other {# memories are waiting for the chat owner to confirm.}}"
 msgstr "{0, plural, other {# 条记忆正在等待聊天所有者确认。}}"
 
@@ -2130,7 +2130,7 @@ msgstr "仅所有者可读取的文件（无可用的钥匙串）"
 msgid "A file read when needed needs a line saying when to read it."
 msgstr "按需读取的文件需要一行说明何时读取它。"
 
-#: src/features/chat/thread/follow-up-details.tsx:50
+#: src/features/chat/thread/follow-up-details.tsx:51
 msgid "A follow-up is waiting for the chat owner to approve."
 msgstr ""
 
@@ -3832,11 +3832,11 @@ msgstr "全部使用场景"
 msgid "All Users"
 msgstr "所有用户"
 
-#: src/features/chat/thread/tool-approval.tsx:291
+#: src/features/chat/thread/tool-approval.tsx:304
 msgid "Allow \"{tool}\" from {server}?"
 msgstr "允许来自 {server} 的“{tool}”吗？"
 
-#: src/features/chat/thread/tool-approval.tsx:291
+#: src/features/chat/thread/tool-approval.tsx:304
 msgid "Allow \"{tool}\"?"
 msgstr "允许“{tool}”吗？"
 
@@ -13828,7 +13828,7 @@ msgstr "关于 Neore 你需要了解的一切。"
 msgid "Exact match"
 msgstr "完全匹配"
 
-#: src/features/chat/thread/follow-up-details.tsx:92
+#: src/features/chat/thread/follow-up-details.tsx:100
 msgid "Exactly what it will be told to do, with nobody present"
 msgstr ""
 
@@ -16157,7 +16157,7 @@ msgstr "森林"
 msgid "forget"
 msgstr "忘记"
 
-#: src/features/chat/thread/tool-approval.tsx:270
+#: src/features/chat/thread/tool-approval.tsx:283
 msgid "Forget these memories?"
 msgstr "忘记这些记忆？"
 
@@ -20971,8 +20971,8 @@ msgstr "正在加载你的服务器、连接器和电脑…"
 msgid "Loading your skills…"
 msgstr "正在加载你的技能…"
 
-#: src/features/chat/thread/follow-up-details.tsx:58
-#: src/features/chat/thread/follow-up-details.tsx:85
+#: src/features/chat/thread/follow-up-details.tsx:59
+#: src/features/chat/thread/follow-up-details.tsx:92
 msgid "Loading your time zone…"
 msgstr ""
 
@@ -21898,7 +21898,7 @@ msgstr "记忆"
 msgid "Memories the AI stopped using, and why. Bring one back to use it again."
 msgstr "AI 不再使用的记忆及其原因。恢复后即可再次使用。"
 
-#: src/features/chat/thread/tool-approval.tsx:255
+#: src/features/chat/thread/tool-approval.tsx:268
 msgid "Memories to forget"
 msgstr "要忘记的记忆"
 
@@ -23068,7 +23068,7 @@ msgstr "名称"
 #: src/features/auth/components/auth/forms/sign-up-form.tsx:478
 #: src/features/auth/components/settings/account/update-name-card.tsx:23
 #: src/features/auth/components/settings/api-key/create-api-key-dialog.tsx:125
-#: src/features/chat/thread/follow-up-details.tsx:69
+#: src/features/chat/thread/follow-up-details.tsx:75
 #: src/features/devices/components/devices-settings.tsx:553
 #: src/features/evals/components/dataset-form-dialog.tsx:81
 #: src/features/knowledge/components/collection-dialog.tsx:57
@@ -23742,7 +23742,7 @@ msgstr "下一个问题"
 #~ msgid "Next run for you: {0}"
 #~ msgstr ""
 
-#: src/features/chat/thread/follow-up-details.tsx:85
+#: src/features/chat/thread/follow-up-details.tsx:92
 msgid "Next run for you: {nextRunText}"
 msgstr ""
 
@@ -29588,7 +29588,7 @@ msgstr "记住"
 msgid "Remember me"
 msgstr "记住我"
 
-#: src/features/chat/thread/follow-up-details.tsx:73
+#: src/features/chat/thread/follow-up-details.tsx:79
 msgid "Reminder, once, at"
 msgstr ""
 
@@ -31308,7 +31308,7 @@ msgstr "场景描述"
 msgid "Schedule"
 msgstr "计划"
 
-#: src/features/chat/thread/follow-up-details.tsx:83
+#: src/features/chat/thread/follow-up-details.tsx:89
 msgid "Schedule (UTC): {cron}"
 msgstr ""
 
@@ -32406,7 +32406,7 @@ msgstr "在你的电脑上设置编码智能体。"
 msgid "Set up coding agents on your own machines. Skip any step and come back later."
 msgstr "在你自己的机器上设置编码智能体。可以跳过任意步骤，稍后再回来。"
 
-#: src/features/chat/thread/tool-approval.tsx:223
+#: src/features/chat/thread/tool-approval.tsx:236
 msgid "Set up this follow-up?"
 msgstr ""
 
@@ -35355,7 +35355,7 @@ msgstr "任务已拒绝"
 msgid "Task views"
 msgstr "任务视图"
 
-#: src/features/chat/thread/follow-up-details.tsx:73
+#: src/features/chat/thread/follow-up-details.tsx:79
 msgid "Task, repeating"
 msgstr ""
 
@@ -37831,6 +37831,10 @@ msgstr "此审查过长，无法保留：最多包含 100 条评论和约 1 MB �
 #: src/features/coding-agents/components/coding-agent-tool-view.tsx:43
 msgid "This run is no longer available."
 msgstr "此运行已不可用。"
+
+#: src/features/chat/thread/follow-up-details.tsx:70
+msgid "This schedule's next run could not be worked out, so it cannot be approved here. Deny it and ask for a different schedule."
+msgstr ""
 
 #: src/features/settings/components/privacy/chat-import/data-import.tsx:237
 msgid "This selection is too large to import at once. Import fewer files at a time."
@@ -42561,7 +42565,7 @@ msgstr "你的标签"
 msgid "Your Team plans will be cancelled"
 msgstr "你的 Team 套餐将被取消"
 
-#: src/features/chat/thread/follow-up-details.tsx:78
+#: src/features/chat/thread/follow-up-details.tsx:84
 msgid "Your time zone: {timeZone}"
 msgstr ""
 

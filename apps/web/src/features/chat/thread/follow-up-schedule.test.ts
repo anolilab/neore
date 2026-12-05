@@ -25,9 +25,23 @@ describe(nextFiring, () => {
         expect(nextFiring("0 9 * * 1-5", Date.UTC(2026, 11, 4, 12, 0))).toBe(Date.UTC(2026, 11, 7, 9, 0));
     });
 
-    it("skips a month that has no such day, and answers null for a shape it does not read", () => {
+    it("skips a month that has no such day", () => {
         expect(nextFiring("0 8 31 * *", Date.UTC(2026, 10, 15))).toBe(Date.UTC(2026, 11, 31, 8, 0));
-        expect(nextFiring("*/5 9 * * 1,3", NOW)).toBeNull();
+    });
+
+    it("reads every shape the backend accepts for a follow-up: a list of weekdays, a range, a step, a list of days", () => {
+        // From a Wednesday noon: Monday and Wednesday at 09:00 UTC next fire on the Monday after.
+        expect(nextFiring("0 9 * * 1,3", NOW)).toBe(Date.UTC(2026, 11, 7, 9, 0));
+        expect(nextFiring("0 */6 * * *", NOW)).toBe(Date.UTC(2026, 11, 2, 18, 0));
+        expect(nextFiring("15 9-17 * * *", NOW)).toBe(Date.UTC(2026, 11, 2, 12, 15));
+        expect(nextFiring("0 8 1,15 * *", NOW)).toBe(Date.UTC(2026, 11, 15, 8, 0));
+        expect(nextFiring("0 8 * 1,6 1-5", NOW)).toBe(Date.UTC(2027, 0, 1, 8, 0));
+    });
+
+    it("answers null for a schedule that cannot be computed: no such date, or not a cron expression at all", () => {
+        expect(nextFiring("0 0 30 2 *", NOW)).toBeNull();
+        expect(nextFiring("not a schedule", NOW)).toBeNull();
+        expect(nextFiring("", NOW)).toBeNull();
     });
 
     describe("a weekly schedule whose UTC time crosses local midnight", () => {

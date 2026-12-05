@@ -3,56 +3,14 @@
  * firing instant, in their own zone WITH its day: a schedule at 23:00 UTC on a Monday runs on a Tuesday for someone in Berlin, and
  * the time of day alone would say Monday.
  */
-import type { ScheduleParts } from "@/features/tasks/lib/schedule-text";
-import { parseSchedule } from "@/features/tasks/lib/schedule-text";
-
-const HOUR_MS = 3_600_000;
-
-/** Days searched for the next firing: a monthly schedule on the 31st waits at most a few months for a month that has one. */
-const SEARCH_DAYS = 400;
-
-const firesOn = (parts: Exclude<ScheduleParts, { kind: "hourly" }>, day: Date): boolean => {
-    if (parts.kind === "monthly") {
-        return day.getUTCDate() === parts.monthDay;
-    }
-
-    if (parts.kind === "weekly") {
-        return day.getUTCDay() === parts.weekday;
-    }
-
-    // Weekdays are Monday to Friday; a daily schedule fires on every day.
-    return parts.kind === "daily" || (day.getUTCDay() >= 1 && day.getUTCDay() <= 5);
-};
+import { findNextCronTime } from "@neore/backend/triggers/cron";
 
 /**
- * The first instant after `now` a UTC schedule fires at, or `null` when it is not one of the plain shapes (`parseSchedule`), which the
- * card then shows as the expression alone.
+ * The first instant after `now` a UTC schedule fires at, by the code that runs it (`triggers/cron.ts`), so every shape the backend
+ * accepts for a follow-up is read: lists, ranges, steps. `null` when it never fires or is not a cron expression at all, which the
+ * card shows as a schedule it cannot approve.
  */
-export const nextFiring = (cron: string, now: number): number | null => {
-    const parts = parseSchedule(cron);
-
-    if (parts === null) {
-        return null;
-    }
-
-    const start = new Date(now);
-
-    if (parts.kind === "hourly") {
-        const thisHour = Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate(), start.getUTCHours(), parts.minute);
-
-        return thisHour > now ? thisHour : thisHour + HOUR_MS;
-    }
-
-    for (let offset = 0; offset <= SEARCH_DAYS; offset += 1) {
-        const candidate = Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate() + offset, parts.hour, parts.minute);
-
-        if (candidate > now && firesOn(parts, new Date(candidate))) {
-            return candidate;
-        }
-    }
-
-    return null;
-};
+export const nextFiring = (cron: string, now: number): number | null => findNextCronTime(cron, now) ?? null;
 
 /** A zone name the runtime can format with, else the browser's own: for a setting that has loaded and holds none, or an unknown one. */
 export const usableTimeZone = (zone: string | null | undefined): string => {

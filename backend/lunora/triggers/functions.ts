@@ -524,8 +524,6 @@ export const insertTrigger = async (
         ...(agentOrigin && { createdBy: "agent" as const, sourceThreadId: agentOrigin.sourceThreadId }),
     });
 
-    // A webhook names only the trigger; this is how it finds the shard.
-    await setShardRoute(context, "trigger", inserted as string, userId);
     // `db.insert` returns the branded id STRING, not a row and not an array. The
     // `Array.isArray(...)` narrowing produced an `any` branch, which is the only
     // reason `.id` compiled — at runtime it read `.id` off a string, so
@@ -533,10 +531,15 @@ export const insertTrigger = async (
     // shape (see also workflow/presence, system-prompts, messenger).
     const triggerId = inserted;
 
-    // An approved reminder is switched on in the same transaction, as `setTriggerEnabled` does for a person.
+    // An approved reminder is switched on in the same transaction, as `setTriggerEnabled` does for a person. Its checks (the
+    // watcher capacity, the arming) can refuse, so they run BEFORE the route below.
     if (armed === true) {
         await switchOnNewEventTrigger(context, triggerId, userId, now);
     }
+
+    // A webhook names only the trigger; this is how it finds the shard. The route is a GLOBAL write that no shard transaction can
+    // take back, so it is the last write and nothing that can refuse follows it.
+    await setShardRoute(context, "trigger", inserted as string, userId);
 
     return { plaintextSecret, triggerId };
 };
