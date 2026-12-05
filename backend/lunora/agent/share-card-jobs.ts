@@ -3,13 +3,14 @@
  *
  * - {@link syncShareCard}: the trigger's job. Reads the thread now, patches the card when its title or activity moved, and only
  *   then writes (one `.global()` statement, none when nothing changed). It never inserts, so it cannot bring back a swept card.
- * - {@link reconcileShareCards}: the housekeeping pass that repairs a card its writers or job missed (a title on a locked chat's card, a share
+ * - {@link reconcileShareCards}: the housekeeping pass, once a day per shard, that repairs a card its writers or job missed (a title on a locked chat's card, a share
  *   whose card a rolled-back delete took), from the thread's fields and what references it.
- * - {@link discoverShareCards}: the other half of that repair, for a chat the gate never reached: the owner's live grants, pending invites and current
+ * - {@link discoverShareCards}: once a day per shard, the other half of that repair, for a chat the gate never reached: the owner's live grants, pending invites and current
  *   organization shares are paged by owner, and a chat among them with no gate gets its gate and its card.
- * - {@link sweepShareCards}: the housekeeping sweep (`shardSweeps()`). Deletes a card nothing references: no grant that is not being
- *   deleted, no current organization share row, no pending invite, once the card's `updatedAt` (the last time a writer made or reused it) is older than `SHARE_GRACE_MS`. Like its siblings
- *   (`org-share-jobs.ts`) it only ENDS things, never writes a row, and waits out an account merge. Any doubt keeps the card.
+ * - {@link sweepShareCards}: the housekeeping sweep (`shardSweeps()`) over the cards of a chat that is gone or has no gate (a gated chat is
+ *   {@link reconcileShareCards}'s). Deletes a card nothing references: no grant that is not being deleted, no current organization share
+ *   row, no pending invite, once the card's `updatedAt` (the last time a writer made or reused it) is older than `SHARE_GRACE_MS`. A card it
+ *   keeps has its title refreshed from the chat's own state. It waits out an account merge, and any doubt keeps the card.
  */
 import { v } from "lunorash/server";
 
@@ -17,6 +18,7 @@ import { internal } from "../_generated/internal";
 import { internalMutation, type MutationCtx } from "../_generated/server";
 import type { Doc } from "../_generated/dataModel";
 import { patchRow } from "../lib/patch";
+import { claimOnce } from "../lib/claim-once";
 import { currentUserShard } from "../lib/shard-context";
 import { runAfterOnShard } from "../lib/shard-scheduler";
 import { storedPage, storedRows } from "../lib/stored-row";
@@ -28,26 +30,16 @@ import { cardFields, ensureShareCard, findShareCard } from "./share-card";
 
 /**
  * Cards one sweep page takes, planned for the 25 statements each sibling job keeps (`org-share-jobs.ts`), the rest of the invocation's
- * 50 being headroom for a retry or a race. {@link referenceOf} reads at most 7 (3 pages of grants, the share row, 3 pages of invites), and a
- * card it finds unreferenced then costs a delete (2): worst 2 merge checks + 1 page read + 2 * (7 + 2) = 21. Common case: 2 + 1 + 2 * (3 + 2) = 13.
+ * 50 being headroom for a retry or a race. {@link referenceOf} reads exactly 4 at most (two filtered grant reads, the share row, one
+ * invite read), and a card it finds unreferenced then costs a delete (2): worst 2 merge checks + 1 page read + 3 * (4 + 2) = 21.
  */
-export const CARD_PAGE = 2;
+export const CARD_PAGE = 3;
 
 /**
- * Chats one reconcile page takes, on the same plan. Per chat: the card read (1), {@link referenceOf}'s 7 at most and a write (2: an
- * insert, a patch or the card's delete): worst 2 + 2 * (1 + 7 + 2) = 22 (the page of chats is the shard's own table, no D1 statement).
+ * Chats one reconcile page takes, on the same plan. Per chat: the card read (1), {@link referenceOf}'s 4 and a write (2: an insert, a
+ * patch or the card's delete): worst 2 + 3 * (1 + 4 + 2) = 23 (the page of chats is the shard's own table, no D1 statement).
  */
-export const RECONCILE_PAGE = 2;
-
-/** What a paged read of a `.global()` table answers, as far as the reference scan needs it. */
-interface Page<T> {
-    continueCursor: string | null;
-    isDone: boolean;
-    page: ReadonlyArray<T>;
-}
-
-/** Pages of a chat's grants, and of its invites, one reference check reads (each of {@link GRANT_COPIES_SCANNED} rows). */
-const REFERENCE_PAGES = 3;
+export const RECONCILE_PAGE = 3;
 
 /**
  * Makes an existing card's title and activity right from the chat's own fields (the title is cut, and off for a locked, temporary,
@@ -91,33 +83,26 @@ export const syncShareCard = internalMutation
 
 /**
  * Whether anything still references the chat's card: `yes` (a grant, a current share row or a pending invite that still holds), `no`
- * (a complete scan found none), `unknown` (the scan did not finish within {@link REFERENCE_PAGES}, which keeps the card). Primary reads.
- * The rules are the readers': a grant holds until its `expiresAt` has passed (`thread-read-access.ts`), an invite until its own has
- * (`acceptThreadInvite` refuses `expiresAt < now`), so one expiring this very millisecond still holds. Expired records are paged past, so
- * a heap of them never blocks the answer.
+ * (none does), `unknown` (a page of grants came back full of tombstones, which proves nothing about the live ones: keep the card). Primary
+ * reads, four at most. The database does the filtering, so a heap of expired grants or invites never fills a page: a grant holds until its
+ * `expiresAt` has passed (`thread-read-access.ts`, so one expiring this very millisecond still holds) or for ever without one, an invite
+ * until its own has passed (`acceptThreadInvite` refuses `expiresAt < now`).
  */
 const referenceOf = async (ctx: MutationCtx, thread: Doc<"threads">): Promise<"no" | "unknown" | "yes"> => {
     let incomplete = false;
-    let cursor: string | null = null;
 
-    for (let page = 0; page < REFERENCE_PAGES; page += 1) {
-        const grants: Page<Doc<"threadAccess">> = await ctx.db.threadAccess.findMany({
+    for (const expiresAt of [{ gte: ctx.now }, { isNull: true }] as const) {
+        const { page } = await ctx.db.threadAccess.findMany({
             consistency: "primary",
-            cursor,
             limit: GRANT_COPIES_SCANNED,
-            where: { threadId: thread._id },
+            where: { expiresAt, threadId: thread._id },
         });
 
-        if (storedRows(grants.page).some((grant) => !isTombstonedGrant(grant) && (grant.expiresAt === undefined || grant.expiresAt >= ctx.now))) {
+        if (storedRows(page).some((grant) => !isTombstonedGrant(grant))) {
             return "yes";
         }
 
-        if (grants.isDone) {
-            break;
-        }
-
-        cursor = grants.continueCursor;
-        incomplete ||= page === REFERENCE_PAGES - 1;
+        incomplete ||= page.length >= GRANT_COPIES_SCANNED;
     }
 
     if (thread.orgShareId !== undefined) {
@@ -129,26 +114,13 @@ const referenceOf = async (ctx: MutationCtx, thread: Doc<"threads">): Promise<"n
     }
 
     // An invite is written with the card but its grant only when it is accepted, days later: a pending one keeps the card.
-    cursor = null;
+    const pending = await ctx.db.threadInvites.findFirst({
+        consistency: "primary",
+        where: { expiresAt: { gte: ctx.now }, status: "pending", threadId: thread._id },
+    });
 
-    for (let page = 0; page < REFERENCE_PAGES; page += 1) {
-        const invites: Page<Doc<"threadInvites">> = await ctx.db.threadInvites.findMany({
-            consistency: "primary",
-            cursor,
-            limit: GRANT_COPIES_SCANNED,
-            where: { status: "pending", threadId: thread._id },
-        });
-
-        if (invites.page.some((invite) => invite.expiresAt >= ctx.now)) {
-            return "yes";
-        }
-
-        if (invites.isDone) {
-            break;
-        }
-
-        cursor = invites.continueCursor;
-        incomplete ||= page === REFERENCE_PAGES - 1;
+    if (pending !== null) {
+        return "yes";
     }
 
     return incomplete ? "unknown" : "no";
@@ -165,6 +137,13 @@ const sweepCardsPage = async (ctx: MutationCtx, cursor: string | null): Promise<
 
     for (const card of cards.page) {
         const thread = await ctx.db.get("threads", card.threadId);
+
+        // A chat with a gate is the reconcile pass's (it reads the references and the card itself): scanning it here too would read each
+        // shared chat's references twice a cycle. This sweep covers the cards that pass cannot reach, those of a chat that is gone or has no gate.
+        if (thread?.shareCard !== undefined) {
+            continue;
+        }
+
         // A writer sets `updatedAt` each time it makes or reuses the card, moments before its share commits: a young one is a share in flight.
         const young = ctx.now - card.updatedAt <= SHARE_GRACE_MS;
 
@@ -219,10 +198,15 @@ export const sweepShareCardsContinue = internalMutation
  * - not referenced (`no`, a complete scan) and the card old or absent: the card goes and the gate is cleared. This is the ONLY place a
  *   gate is cleared (the inline delete clears it in the shard transaction, which rolls it back with the delete); `unknown` clears nothing.
  */
-const reconcilePage = async (ctx: MutationCtx, cursor: string | null): Promise<void> => {
+const reconcilePage = async (ctx: MutationCtx, cursor: string | null, { firstRun = false }: { firstRun?: boolean } = {}): Promise<void> => {
     const userId = currentUserShard();
 
     if (userId === undefined || (await mergeRunning(ctx, userId))) {
+        return;
+    }
+
+    // Once a day, as {@link discoverPage}: the housekeeping visit is every few minutes.
+    if (firstRun && !(await takeRepairDay(ctx, "reconcile", userId))) {
         return;
     }
 
@@ -268,7 +252,7 @@ export const reconcileShareCards = internalMutation
     .input({})
     .output(v.null())
     .mutation(async ({ ctx }) => {
-        await reconcilePage(ctx, null);
+        await reconcilePage(ctx, null, { firstRun: true });
 
         return null;
     });
@@ -282,6 +266,13 @@ export const reconcileShareCardsContinue = internalMutation
 
         return null;
     });
+
+/** How long a shard's repair passes (discovery, reconcile) wait after one has started: they read every sharing record the owner has. */
+export const REPAIR_INTERVAL_MS = 24 * 60 * 60 * 1000;
+
+/** Takes the shard's once-a-day turn for one repair pass, after the merge check (a pass that waits for a merge does not spend the day). */
+const takeRepairDay = async (ctx: MutationCtx, pass: "discover" | "reconcile", userId: string): Promise<boolean> =>
+    await claimOnce(ctx, `share-card-${pass}`, userId, REPAIR_INTERVAL_MS, userId);
 
 /** The kinds of live reference {@link discoverShareCards} walks, in order. */
 const PHASES = ["grants", "invites", "shares"] as const;
@@ -302,10 +293,15 @@ export const DISCOVER_PAGE = 5;
  * gate is made a card and a gate ({@link ensureShareCard}). The gated chats are {@link reconcilePage}'s: this exists for the writer
  * that failed after the `.global()` write of a grant or invite and before the gate (or card), which the gate-driven pass cannot see.
  */
-const discoverPage = async (ctx: MutationCtx, phase: Phase, cursor: string | null): Promise<void> => {
+const discoverPage = async (ctx: MutationCtx, phase: Phase, cursor: string | null, { firstRun = false }: { firstRun?: boolean } = {}): Promise<void> => {
     const userId = currentUserShard();
 
     if (userId === undefined || (await mergeRunning(ctx, userId))) {
+        return;
+    }
+
+    // The housekeeping visit comes every few minutes; the pass walks every grant, invite and share of the owner, so it runs once a day.
+    if (firstRun && !(await takeRepairDay(ctx, "discover", userId))) {
         return;
     }
 
@@ -379,7 +375,7 @@ export const discoverShareCards = internalMutation
     .input({})
     .output(v.null())
     .mutation(async ({ ctx }) => {
-        await discoverPage(ctx, "grants", null);
+        await discoverPage(ctx, "grants", null, { firstRun: true });
 
         return null;
     });

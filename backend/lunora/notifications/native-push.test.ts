@@ -286,6 +286,8 @@ describe("phone push tokens", () => {
         // USER is the guest folding into the account: its phone registers again under the account's own sign-in.
         const { generation } = await call<{ generation: number }>(acquireMergeLease, null, { from: USER, to: account });
 
+        // The scans first, the phones' cleanup in the call after (`reassignGlobalRows`).
+        await call(reassignGlobalRows, null, { from: USER, generation, to: account });
         await call(reassignGlobalRows, null, { from: USER, generation, to: account });
 
         const stored = await harness.run(async (ctx: any) => await ctx.db.pushDevices.findMany({ where: {} }));

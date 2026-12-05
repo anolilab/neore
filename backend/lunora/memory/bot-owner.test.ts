@@ -6,6 +6,7 @@ import { lunoraTest } from "@lunora/testing";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { registeredApi, registerModule } from "../../test/registered-api";
+import { measureDb } from "../../test/db-cost";
 import schema from "../schema";
 import { acquireMergeLease, reassignGlobalRows } from "../lib/account-merge";
 import { botOwnerRows } from "./bot-owner";
@@ -146,23 +147,30 @@ describe("account conversion in batches", () => {
             }
         });
 
-        // Each call is bounded by the invocation's D1 statements (a column scan is one, a patch two), so it moves fewer than a batch.
-        const moved: number[] = [];
+        // Each call is bounded by the invocation's D1 statements (a column scan is one, a patch two), so it moves fewer than a batch. The
+        // sequence is pinned exactly: a cost regression moves a number here. `planned` is the measured D1 statements plus one per row patched.
+        const sequence: { done: boolean; planned: number; reassigned: number }[] = [];
 
         for (let call = 0; call < 30; call += 1) {
-            const result = (await reassignAsMerge(guest, OWNER)) as { done: boolean; reassigned: number };
+            const { cost, result } = await measureDb(async () => (await reassignAsMerge(guest, OWNER)) as { done: boolean; reassigned: number });
 
-            moved.push(result.reassigned);
+            sequence.push({ done: result.done, planned: cost.global + result.reassigned, reassigned: result.reassigned });
 
             if (result.done) {
                 break;
             }
         }
 
-        expect(moved.length).toBeGreaterThan(1);
-        expect(Math.max(...moved)).toBeLessThanOrEqual(200);
-        expect(moved.reduce((total, count) => total + count, 0)).toBe(250);
-
+        expect(sequence).toStrictEqual([
+            { done: false, planned: 48, reassigned: 18 },
+            ...Array.from({ length: 12 }, () => {
+                return { done: false, planned: 44, reassigned: 18 };
+            }),
+            { done: false, planned: 43, reassigned: 16 },
+            // The scans find nothing and the settle runs; the next call is the cleanup alone.
+            { done: false, planned: 41, reassigned: 0 },
+            { done: true, planned: 5, reassigned: 0 },
+        ]);
         const left = await harness.run(async (ctx: any) => await ctx.db.botOwners.findMany({ where: { ownerId: guest } }));
 
         expect(left.page).toHaveLength(0);

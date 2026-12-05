@@ -14,21 +14,29 @@
  * - Refreshed by the `threads` trigger (`share-card-triggers.ts`): a rename, a lock, a trash or a temporary flip at once, a reply
  *   debounced. The job only PATCHES a card, so it never brings back one the sweep removed.
  * - Deleted inline by {@link endShareCard} where every kind of sharing ends: the trash and the delete for good
- *   (`sharing.ts#revokeThreadGrants`, the purge's first page, the account erase). No other path ends it: a lock, a refile or one
- *   grant being revoked leaves the card, because another share may remain, and there is no counting of shares.
- * - Reconciled (`share-card-jobs.ts#reconcileShareCards`, per shard): the writers above and the trigger's job run outside the `.global()`
+ *   (`sharing.ts#revokeThreadGrants`, the purge's first page, the account erase). A lock, a refile or one grant being revoked leaves
+ *   the card, because another share may remain, and there is no counting of shares. Two housekeeping passes (per shard, `share-card-jobs.ts`)
+ *   also end one: the reconcile pass deletes an old card whose chat a complete scan finds referenced by nothing (and then clears the gate),
+ *   and the sweep does the same for a card whose chat is gone or has no gate.
+ * - Reconciled (`reconcileShareCards`, once a day per shard): the writers above and the trigger's job run outside the `.global()`
  *   write's transaction, so a failure can leave a card with a title it should not show, or a share with no card. The pass recomputes each
- *   flagged chat's card from its fields and what references it, bounding both to one housekeeping cycle.
- * - Swept (`share-card-jobs.ts`) once nothing references it: no live grant, no current organization share row, no pending invite.
+ *   gated chat's card from its fields and what references it, bounding both to a day. It is the only place a gate is cleared after the fact.
+ * - Discovered (`discoverShareCards`, once a day per shard): a chat whose live grant, invite or share row exists with no gate (a writer
+ *   that failed part way) gets its card and gate.
+ * - Swept (`sweepShareCards`) once nothing references a card whose chat is gone or ungated: no live grant, no current organization share
+ *   row, no pending invite. A card it keeps has its title refreshed.
  *
- * | thread.shareCard | card | grant / org row / pending invite | meaning                          | sweep (per shard)          |
- * | ---------------- | ---- | -------------------------------- | -------------------------------- | -------------------------- |
- * | set              | yes  | any                              | shared, or was                   | keeps while any is there   |
- * | set              | yes  | none, card young                 | a share being written            | keeps                      |
- * | set              | yes  | none, card old                   | orphan                           | deletes the card           |
- * | set              | none | -                                | swept, or its insert failed      | nothing; a writer re-makes |
- * | unset            | yes  | none, card old                   | its thread is gone, or ended     | deletes the card           |
- * | unset            | none | -                                | never shared                     | -                          |
+ * | thread.shareCard | card | grant / org row / pending invite | meaning                          | repair                                          |
+ * | ---------------- | ---- | -------------------------------- | -------------------------------- | ----------------------------------------------- |
+ * | set              | yes  | any                              | shared, or was                   | reconcile refreshes the title; keeps the card   |
+ * | set              | yes  | none, card young                 | a share being written            | keeps                                           |
+ * | set              | yes  | none, card old                   | orphan                           | reconcile deletes the card and clears the gate  |
+ * | set              | none | some                             | a delete rolled back took it     | reconcile makes the card again                  |
+ * | set              | none | none                             | swept, or its insert failed      | reconcile clears the gate                       |
+ * | unset            | yes  | some                             | the gate write failed            | discovery sets the gate; sweep refreshes title  |
+ * | unset            | yes  | none, card old                   | its thread is gone, or ended     | sweep deletes the card                          |
+ * | unset            | none | some                             | the card write failed            | discovery makes the card and the gate           |
+ * | unset            | none | -                                | never shared                     | -                                               |
  *
  * A title is never copied for a chat that is locked, temporary or deleted; a card that holds one loses it when the chat becomes one.
  */

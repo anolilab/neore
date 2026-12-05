@@ -41,7 +41,7 @@ import {
     sweepShareCardsContinue,
     syncShareCard,
 } from "./share-card-jobs";
-import { CARD_TITLE_MAX } from "./share-card";
+import { CARD_TITLE_MAX, ensureShareCard } from "./share-card";
 import { GRANT_PAGE_STATEMENTS } from "./grant-revision";
 import { createThreadInvite as createInvite } from "./sharing";
 import { insertThread } from "./table-writes";
@@ -94,6 +94,13 @@ vi.mock("./share-card-triggers", async (importOriginal) => {
     const { withoutScheduler } = await import("./share-card-triggers.harness");
 
     return withoutScheduler(await importOriginal());
+});
+
+// `ensureShareCard` stays the real one; a test may make it fail once.
+vi.mock("./share-card", async (importOriginal) => {
+    const original = await importOriginal<typeof import("./share-card")>();
+
+    return { ...original, ensureShareCard: vi.fn(original.ensureShareCard) };
 });
 
 const MEMBER_QUERY = /FROM\s+"?member"?/iu;
@@ -1153,7 +1160,7 @@ describe("a full page of a share job stays within a Worker invocation's 50 D1 st
         vi.setSystemTime(NOW);
 
         for (let index = 0; index < CARD_PAGE; index += 1) {
-            await newThread({ shareCard: 0 });
+            await newThread();
         }
 
         await run(async (ctx) => {
@@ -1190,8 +1197,8 @@ describe("a full page of a share job stays within a Worker invocation's 50 D1 st
         expect(cost.byTable["threadShareCards"]).toBe(RECONCILE_PAGE * 2);
     });
 
-    /** Chats whose reference scan runs to its limit: 10 expired grants (3 pages), a marker with no row, 10 expired invites (3 pages), and an old card. */
-    const seedWorst = async (count: number) => {
+    /** Chats whose reference scan runs to its limit: 10 expired grants, a marker with no row, 10 expired invites, and an old card; `gated` ones are the reconcile pass's. */
+    const seedWorst = async (count: number, gated: boolean) => {
         const threads: string[] = [];
 
         for (let index = 0; index < count; index += 1) {
@@ -1199,7 +1206,10 @@ describe("a full page of a share job stays within a Worker invocation's 50 D1 st
 
             threads.push(threadId);
             await run(async (ctx) => {
-                await ctx.db.patch("threads", threadId as never, { shareCard: 0 });
+                if (gated) {
+                    await ctx.db.patch("threads", threadId as never, { shareCard: 0 });
+                }
+
                 await ctx.db.insert("threadShareCards", { lastActivityAt: NOW, ownerId: OWNER, threadId: threadId as never, updatedAt: NOW - AGED });
 
                 for (let held = 0; held < 10; held += 1) {
@@ -1231,20 +1241,20 @@ describe("a full page of a share job stays within a Worker invocation's 50 D1 st
     };
 
     it("holds the card sweep's WORST page: every card's scan runs to its limit and ends in a delete, within 25", async () => {
-        const threads = await seedWorst(CARD_PAGE);
+        const threads = await seedWorst(CARD_PAGE, false);
         const { cost } = await measureDb(async () => await run(async (ctx) => await ctx.runMutation(sweepShareCards, {})));
 
         for (const threadId of threads) {
             expect(await cardCountOf(threadId)).toBe(0);
         }
 
-        // 2 merge checks + 1 page read + CARD_PAGE * (7 reads + 2 for the delete), the delete counted as the repo counts it.
-        expect(planned(cost.global, CARD_PAGE)).toBe(3 + CARD_PAGE * 9);
+        // 2 merge checks + 1 page read + CARD_PAGE * (4 reads + 2 for the delete), the delete counted as the repo counts it.
+        expect(planned(cost.global, CARD_PAGE)).toBe(3 + CARD_PAGE * 6);
         expect(planned(cost.global, CARD_PAGE)).toBeLessThanOrEqual(BUDGET);
     });
 
     it("holds the reconcile pass's WORST page: every chat's scan runs to its limit and its old card goes, within 25", async () => {
-        const threads = await seedWorst(RECONCILE_PAGE);
+        const threads = await seedWorst(RECONCILE_PAGE, true);
         const { cost } = await measureDb(async () => await run(async (ctx) => await ctx.runMutation(reconcileShareCards, {})));
 
         for (const threadId of threads) {
@@ -1252,8 +1262,8 @@ describe("a full page of a share job stays within a Worker invocation's 50 D1 st
             expect(await gateOf(threadId)).toBeUndefined();
         }
 
-        // 2 merge checks + RECONCILE_PAGE * (1 card read + 7 reads + 2 for the delete); the page of chats is the shard's own table.
-        expect(planned(cost.global, RECONCILE_PAGE)).toBe(2 + RECONCILE_PAGE * 10);
+        // 2 merge checks (the daily claim is the shard's own table) + RECONCILE_PAGE * (1 card read + 4 reads + 2 for the delete); the page of chats is the shard's own table.
+        expect(planned(cost.global, RECONCILE_PAGE)).toBe(2 + RECONCILE_PAGE * 7);
         expect(planned(cost.global, RECONCILE_PAGE)).toBeLessThanOrEqual(BUDGET);
     });
 
@@ -1431,18 +1441,21 @@ describe("the share card", () => {
         expect(await cardsOf(threadId)).toHaveLength(0);
     });
 
-    it("makes the invite's card before the invite, so a card that fails leaves no pending invite behind an error", async () => {
-        const threadId = await newThread({ title: "First" });
+    it("leaves no pending invite behind when the card cannot be made, and makes the card with the invite when it can", async () => {
+        const failing = await newThread({ title: "Failing" });
+        const working = await newThread({ title: "First" });
+        const invitesOf = async (threadId: string) => await run(async (ctx) => await pageOf(ctx.db.threadInvites.findMany({ where: { threadId } })));
 
-        await invite(threadId);
+        vi.mocked(ensureShareCard).mockRejectedValueOnce(new Error("the card write failed"));
+        await expect(invite(failing)).rejects.toThrow("the card write failed");
+        expect(await invitesOf(failing)).toHaveLength(0);
+        expect(await gateOf(failing)).toBeUndefined();
 
-        const [card] = await cardsOf(threadId);
-        const [row] = await run(async (ctx) => await pageOf(ctx.db.threadInvites.findMany({ where: { threadId } })));
+        await invite(working);
 
-        expect(card.title).toBe("First");
-        // The card was made no later than the invite (ids and creation times are the harness's).
-        expect(card._creationTime).toBeLessThanOrEqual(row._creationTime);
-        expect(await gateOf(threadId)).toBe(0);
+        expect(await invitesOf(working)).toHaveLength(1);
+        expect(await cardProp(working, "title")).toBe("First");
+        expect(await gateOf(working)).toBe(0);
     });
 
     it("keeps a trashed chat's statements within a Worker invocation's 50, with a full page of share rows and its card", async () => {
@@ -1801,6 +1814,26 @@ describe("the share card", () => {
             expect(await cardsOf(gated)).toHaveLength(0);
         });
 
+        it("runs once a day per shard, and skips a chat that already has its gate without writing", async () => {
+            const gated = await newThread({ shareCard: 0, title: "Gated" });
+            const first = await newThread({ title: "First" });
+            const second = await newThread({ title: "Second" });
+
+            await run(async (ctx) => await ctx.db.insert("threadInvites", pendingInvite(gated, "daily-gated")));
+            await run(async (ctx) => await ctx.db.insert("threadInvites", pendingInvite(first, "daily-first")));
+            await discover();
+            expect(await cardCountOf(first)).toBe(1);
+            expect(await cardsOf(gated)).toHaveLength(0);
+
+            await run(async (ctx) => await ctx.db.insert("threadInvites", pendingInvite(second, "daily-second", NOW + 3 * 24 * 60 * 60 * 1000)));
+            await discover();
+            expect(await cardCountOf(second)).toBe(0);
+
+            vi.setSystemTime(NOW + 24 * 60 * 60 * 1000 + 1);
+            await discover();
+            expect(await cardCountOf(second)).toBe(1);
+        });
+
         it("waits out an account merge, and reaches a reference past the first page by its continuation", async () => {
             const threads: string[] = [];
 
@@ -1854,33 +1887,99 @@ describe("the share card", () => {
             expect(await cardProp(renamed, "title")).toBe("C2");
         });
 
-        it("takes the title off a locked chat's card even when a heap of expired invites leaves its references unknown, and keeps the card and the gate", async () => {
+        it("takes the title off a locked chat's card even when a page of tombstoned grants leaves its references unknown, and keeps the card and the gate", async () => {
             const threadId = await newThread({ title: "Secret" });
 
             await share(threadId);
             await share(threadId, false);
             await run(async (ctx) => {
-                // 13 expired pending invites: three pages of four read, the scan cannot finish.
-                for (let index = 0; index < 13; index += 1) {
-                    await ctx.db.insert("threadInvites", {
-                        expiresAt: NOW - 1,
-                        invitedBy: OWNER,
-                        invitedEmail: `u${String(index)}@example.com`,
-                        inviteToken: `unknown-${String(index)}`,
+                // A full page of grants being deleted (a negated revision): it proves nothing about the live ones.
+                for (let index = 0; index < 4; index += 1) {
+                    await ctx.db.insert("threadAccess", {
+                        grantedAt: NOW,
+                        grantedBy: OWNER,
                         ownerId: OWNER,
                         permission: "read",
-                        status: "pending",
+                        revision: -1,
                         threadId: threadId as never,
+                        userId: `gone-${String(index)}`,
                     });
                 }
 
                 await ctx.db.patch("threads", threadId as never, { lockedAt: NOW });
             });
+            vi.setSystemTime(NOW + AGED);
             await reconcile();
 
             expect(await cardProp(threadId, "title")).toBeUndefined();
             expect(await cardsOf(threadId)).toHaveLength(1);
             expect(await gateOf(threadId)).toBe(0);
+        });
+
+        it("leaves the card of a gated chat to the reconcile pass, so each shared chat's references are read once a cycle", async () => {
+            const gated = await newThread({ shareCard: 0 });
+
+            await run(
+                async (ctx) =>
+                    await ctx.db.insert("threadShareCards", { lastActivityAt: NOW, ownerId: OWNER, threadId: gated as never, updatedAt: NOW - AGED }),
+            );
+            await sweepAll();
+
+            expect(await cardCountOf(gated)).toBe(1);
+        });
+
+        it("sweeps the card and clears the gate of a busy chat whose 30 grants are all expired, however many there are", async () => {
+            const swept = await newThread({ title: "Busy" });
+            const reconciled = await newThread({ title: "Busy too" });
+
+            // One chat with no gate (the sweep's), one with a gate (the reconcile pass's).
+            await run(
+                async (ctx) => await ctx.db.insert("threadShareCards", { lastActivityAt: NOW, ownerId: OWNER, threadId: swept as never, updatedAt: NOW }),
+            );
+            await share(reconciled);
+            await share(reconciled, false);
+
+            for (const threadId of [swept, reconciled]) {
+                await run(async (ctx) => {
+                    for (let index = 0; index < 30; index += 1) {
+                        await ctx.db.insert("threadAccess", {
+                            expiresAt: NOW + 1,
+                            grantedAt: NOW,
+                            grantedBy: OWNER,
+                            ownerId: OWNER,
+                            permission: "read",
+                            revision: 1,
+                            threadId: threadId as never,
+                            userId: `${threadId}-expired-${String(index)}`,
+                        });
+                    }
+                });
+            }
+
+            vi.setSystemTime(NOW + AGED);
+            await sweepAll();
+            expect(await cardsOf(swept)).toHaveLength(0);
+
+            await reconcile();
+            expect(await cardsOf(reconciled)).toHaveLength(0);
+            expect(await gateOf(reconciled)).toBeUndefined();
+        });
+
+        it("runs once a day per shard: a second run the same day repairs nothing, and the next day's does", async () => {
+            const first = await newThread({ title: "Before" });
+
+            await share(first);
+            await run(async (ctx) => await ctx.db.patch("threads", first as never, { title: "After one" }));
+            await reconcile();
+            expect(await cardProp(first, "title")).toBe("After one");
+
+            await run(async (ctx) => await ctx.db.patch("threads", first as never, { title: "After two" }));
+            await reconcile();
+            expect(await cardProp(first, "title")).toBe("After one");
+
+            vi.setSystemTime(NOW + 24 * 60 * 60 * 1000 + 1);
+            await reconcile();
+            expect(await cardProp(first, "title")).toBe("After two");
         });
 
         it("makes the card again for a chat that is still shared, after a delete that rolled back took it", async () => {
