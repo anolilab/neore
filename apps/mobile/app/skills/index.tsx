@@ -34,6 +34,7 @@ export default function SkillsScreen() {
                         <Text>{item.description}</Text>
                     </View>
                     <Switch
+                        accessibilityHint={disabledReason}
                         accessibilityLabel={`Skill ${item.name}`}
                         accessibilityRole="switch"
                         accessibilityState={{ busy: pendingIds.has(item.id), checked: item.isEnabled, disabled: disabledReason !== undefined || pendingIds.has(item.id) }}

@@ -156,6 +156,18 @@ describe("useSkills", () => {
         expect(container.textContent).toBe("s1:false");
     });
 
+    it("clears an earlier refusal when the next switch starts, and a success does not bring it back", async () => {
+        harness.action.mockResolvedValue([skill(false)]);
+        harness.mutation.mockRejectedValueOnce(new Error("Skill not found"));
+        await mount();
+        await flip(true);
+        expect(shown().actionError).toBe("Skill not found");
+
+        await flip(true);
+
+        expect(shown().actionError).toBeUndefined();
+    });
+
     it("keeps the switch held until its own write is done, even when a list that already agrees arrives first", async () => {
         const write = Promise.withResolvers<undefined>();
 
