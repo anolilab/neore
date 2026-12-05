@@ -99,6 +99,19 @@ const RULES: Record<PrivateTool, Rule> = {
             };
         },
     },
+    // The call's input is the owner's own prompt: it is stored cut to its kind. The result holds ids and a time, never text, so it stays.
+    scheduleFollowUp: {
+        chat: "requested",
+        holdsPrivateText: () => false,
+        input: (input) => {
+            const { kind } = (input ?? {}) as { kind?: unknown };
+
+            return { instructions: "", kind: kind === "reminder" || kind === "task" ? kind : "reminder", title: "" };
+        },
+        refusal: () => {
+            return { reason: "The chat is no longer the person's alone.", status: "refused" };
+        },
+    },
     // Under the check the tool's own refusal uses (`getMemoryChatRefusal`), so a locked chat keeps its result. A query
     // can name what a memory says: it is stored empty.
     searchMemory: {

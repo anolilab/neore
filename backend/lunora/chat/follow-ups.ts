@@ -1,0 +1,170 @@
+/**
+ * Follow-ups the chat agent proposes (`chat/tools/schedule-follow-up.ts`): a reminder (a one-shot time watcher) or a recurring
+ * task, created only after the person approves the exact card.
+ *
+ * The feature is OPT-IN (`userSettings.followUpsEnabled`, absent = off). Creation goes through the same inserters the screens and the
+ * public API use (`insertTask`, `insertTrigger`), so their validation and caps apply. Everything that makes a stored prompt safe is
+ * decided HERE, in the one write that creates it, never trusted from the tool: the setting, a chat that is the owner's alone, the
+ * text (the form the card showed, no secret), the cap, and a claim on the tool call so a redelivered approval creates once.
+ */
+import { DEFAULT_CHAT_MODEL } from "@neore/ai/constants";
+import { MODEL_LOOKUP } from "@neore/ai/models";
+import type { Infer } from "lunorash/server";
+import { v } from "lunorash/server";
+
+import { internalMutation, internalQuery } from "../_generated/server";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { claimOnce } from "../lib/claim-once";
+import { loadTaskAccount, taskAccessProblem } from "../tasks/account";
+import { loadUserTasks } from "../tasks/internal";
+import { insertTask } from "../tasks/functions";
+import { isTaskModelAllowed } from "../tasks/logic";
+import { insertTrigger, switchOnNewEventTrigger } from "../triggers/functions";
+import { followUpProblem, MAX_AGENT_AUTOMATIONS, parseFollowUpInstant } from "./lib/follow-up-input";
+import { requestedChatRefusal } from "./lib/private-chat";
+
+/** The claim on one tool call: a redelivered approval finds it and creates nothing more. */
+const FOLLOW_UP_CLAIM_SCOPE = "agent-follow-up";
+
+const FOLLOW_UP_CLAIM_TTL_MS = 24 * 60 * 60 * 1000;
+
+/** Whether the person turned the feature on. OPT-IN: absent means off. */
+const readFollowUpsEnabled = async (ctx: Pick<QueryCtx, "db">, userId: string): Promise<boolean> => {
+    const settings = await ctx.db
+        .query("userSettings")
+        .withIndex("by_userId", (q) => q.eq("userId", userId))
+        .unique();
+
+    return settings?.followUpsEnabled === true;
+};
+
+/**
+ * Whether a run in this chat is offered the tool: the setting is on and the chat is the owner's alone (not shared, public, locked,
+ * temporary, a group or messenger chat, or one an agent runs in). Read at the start of an interactive run; a failed read offers nothing.
+ */
+export const followUpOffered = internalQuery
+    .input({ threadId: v.id("threads"), userId: v.string() })
+    .output(v.boolean())
+    .query(async ({ args: { threadId, userId }, ctx }) => {
+        // A guest (anonymous) account cannot hold tasks or watchers, so it is never offered the tool.
+        if (!(await readFollowUpsEnabled(ctx, userId)) || taskAccessProblem(await loadTaskAccount(ctx, userId)) !== undefined) {
+            return false;
+        }
+
+        const thread = await ctx.db.get("threads", threadId);
+
+        return thread !== null && thread.runner !== "host" && (await requestedChatRefusal(ctx, thread, userId, ctx.now)) === undefined;
+    });
+
+/** The agent-created automations still in force: recurring tasks, and reminders that are switched on (a fired one switches itself off). */
+const countActiveAgentAutomations = async (ctx: MutationCtx, userId: string): Promise<number> => {
+    const tasks = await loadUserTasks(ctx, userId);
+    const triggers = await ctx.db
+        .query("triggers")
+        .withIndex("by_userId_organizationId", (q) => q.eq("userId", userId))
+        .collect();
+
+    return (
+        tasks.filter((task) => task.createdBy === "agent" && task.recurring).length +
+        triggers.filter((trigger) => trigger.createdBy === "agent" && trigger.enabled).length
+    );
+};
+
+const vFollowUpResult = v.object({
+    at: v.optional(v.number()),
+    reason: v.optional(v.string()),
+    status: v.union(v.literal("already_handled"), v.literal("created"), v.literal("refused")),
+    taskId: v.optional(v.string()),
+    triggerId: v.optional(v.string()),
+});
+
+type FollowUpResult = Infer<typeof vFollowUpResult>;
+
+const refused = (reason: string): FollowUpResult => {
+    return { reason, status: "refused" };
+};
+
+/**
+ * Creates the automation of an approved `scheduleFollowUp` call, in one transaction with its claim. `userId` and `threadId` come from
+ * the run (never a client), and the input is the saved call's own. A refusal is a result the model reads and tells the person.
+ */
+export const createFollowUp = internalMutation
+    .input({
+        cron: v.optional(v.string()),
+        instructions: v.string(),
+        kind: v.union(v.literal("reminder"), v.literal("task")),
+        threadId: v.id("threads"),
+        title: v.string(),
+        toolCallId: v.string().max(256),
+        userId: v.string(),
+        when: v.optional(v.string()),
+    })
+    .output(vFollowUpResult)
+    .mutation(async ({ args, ctx }) => {
+        const { userId } = args;
+        const { now } = ctx;
+
+        if (!(await readFollowUpsEnabled(ctx, userId))) {
+            return refused("Follow-ups are turned off. The person can turn them on in Settings.");
+        }
+
+        const accountProblem = taskAccessProblem(await loadTaskAccount(ctx, userId));
+
+        if (accountProblem !== undefined) {
+            return refused(accountProblem);
+        }
+
+        const thread = await ctx.db.get("threads", args.threadId);
+
+        if (!thread || (await requestedChatRefusal(ctx, thread, userId, now)) !== undefined) {
+            return refused("A follow-up can be set only in a chat that is the person's alone.");
+        }
+
+        const input = { cron: args.cron, instructions: args.instructions, kind: args.kind, title: args.title, when: args.when };
+        const problem = followUpProblem(input, now);
+
+        if (problem !== undefined) {
+            return refused(problem);
+        }
+
+        if ((await countActiveAgentAutomations(ctx, userId)) >= MAX_AGENT_AUTOMATIONS) {
+            return refused(`The person already has ${String(MAX_AGENT_AUTOMATIONS)} follow-ups you set up. They need to delete one first.`);
+        }
+
+        // After every refusal, in the transaction that inserts: a redelivery finds the claim and creates nothing more.
+        if (!(await claimOnce(ctx, FOLLOW_UP_CLAIM_SCOPE, `${userId}:${args.toolCallId}`, FOLLOW_UP_CLAIM_TTL_MS, userId))) {
+            return { status: "already_handled" };
+        }
+
+        // The chat's stored organization caps the automation's tools as it capped this run's.
+        const identity = { agentOrigin: { sourceThreadId: args.threadId as string }, now, organizationId: thread.organizationId, userId };
+
+        if (args.kind === "task") {
+            const { taskId } = await insertTask(ctx, identity, {
+                cronExpression: args.cron,
+                dependsOn: [],
+                instructions: args.instructions,
+                title: args.title,
+            });
+
+            ctx.log.event("chat.follow_up_created", { kind: "task" });
+
+            return { status: "created", taskId: taskId as string };
+        }
+
+        const at = parseFollowUpInstant(args.when ?? "") ?? 0;
+        // The chat's own model when automations may run it, else the platform default.
+        const model = thread.model !== undefined && isTaskModelAllowed(thread.model, (id) => MODEL_LOOKUP.get(id)) ? thread.model : DEFAULT_CHAT_MODEL;
+        const { triggerId } = await insertTrigger(ctx, identity, {
+            eventSource: { at, kind: "time" },
+            inputTemplate: args.instructions,
+            model,
+            name: args.title,
+            type: "event",
+        });
+
+        await switchOnNewEventTrigger(ctx, triggerId, userId, now);
+        ctx.log.event("chat.follow_up_created", { kind: "reminder" });
+
+        return { at, status: "created", triggerId: triggerId as string };
+    });
