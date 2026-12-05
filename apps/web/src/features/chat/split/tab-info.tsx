@@ -181,6 +181,20 @@ export const ActiveTabSync: FC = () => {
 };
 
 /**
+ * Rendered while the lock gate refuses a chat (the provider, and `ActiveTabSync` with it, is unmounted): files that the chat is locked,
+ * so its tab, its pane's name and the tab menu show the placeholder instead of the title it had before it was locked.
+ */
+export const LockedTabSync: FC<{ threadId: string }> = ({ threadId }) => {
+    const setTabThread = useSplitLayoutStore((state) => state.setTabThread);
+
+    useEffect(() => {
+        setTabThread(threadId, { lockedAt: Date.now() });
+    }, [setTabThread, threadId]);
+
+    return null;
+};
+
+/**
  * Works out what every tab shows and which tabs are busy, and files both in the store. It is its own component so that a change of
  * the thread list re-renders this and not the view and its panes: they read the result, which only changes when a tab's own title,
  * status or suffix does.

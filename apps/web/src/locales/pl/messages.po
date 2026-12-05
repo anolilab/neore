@@ -6690,8 +6690,8 @@ msgstr "czat"
 #: src/features/chat/split/pane-tab-strip.tsx:181
 #: src/features/chat/split/pane-tab-strip.tsx:229
 #: src/features/chat/split/pane-tab-strip.tsx:264
-#: src/features/chat/split/split-layout-store.ts:129
-#: src/features/chat/split/tab-info.tsx:64
+#: src/features/chat/split/split-layout-store.ts:132
+#: src/features/chat/split/tab-info.tsx:65
 #: src/features/chat/thread/composer-search-mode.tsx:49
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx:66
 #: src/features/layout/components/sidebar-shortcut.tsx:81
@@ -7501,9 +7501,9 @@ msgstr "Zamknięte"
 msgid "Closed — the conversation moved on. Ask again in the chat."
 msgstr "Zamknięto — rozmowa poszła dalej. Zapytaj ponownie na czacie."
 
-#: src/features/chat/split/split-layout-store.ts:133
-msgid "Closed the tab \"{title}\" to make room. Open it again from the sidebar."
-msgstr "Karta „{title}” została zamknięta, aby zrobić miejsce. Otwórz ją ponownie z paska bocznego."
+#: src/features/chat/split/split-layout-store.ts:137
+msgid "Closed the tab \"{title}\" to make room."
+msgstr "Karta „{title}” została zamknięta, aby zrobić miejsce."
 
 #: src/features/settings/components/chat/mcp/popular-servers.ts:107
 msgid "Cloud hosting for web apps, APIs, and databases"
@@ -20943,7 +20943,7 @@ msgid "Locked"
 msgstr "Zablokowana"
 
 #: src/features/chat/header/chat-header.tsx:42
-#: src/features/chat/split/tab-info.tsx:61
+#: src/features/chat/split/tab-info.tsx:62
 #: src/features/chat/thread-list/thread-node.tsx:297
 msgid "Locked chat"
 msgstr "Zablokowany czat"
@@ -29703,6 +29703,7 @@ msgstr "Zmieniono nazwę"
 msgid "Renames, lockfiles, snapshots and generated files. Read last, and only as far as you need to."
 msgstr "Zmiany nazw, pliki blokad, migawki i pliki wygenerowane. Czytaj na końcu i tylko tak daleko, jak potrzebujesz."
 
+#: src/features/chat/split/split-layout-store.ts:139
 #: src/features/develop/components/review-thread.tsx:112
 #: src/features/pages/components/page-comments-panel.tsx:225
 msgid "Reopen"
@@ -30042,7 +30043,7 @@ msgstr "Zresetuj powiększenie (100%)"
 msgid "Resize {label} column"
 msgstr "Zmień szerokość kolumny {label}"
 
-#: src/features/chat/split/chat-split-view.tsx:529
+#: src/features/chat/split/chat-split-view.tsx:543
 msgid "Resize chats {index} and {next}"
 msgstr "Zmień rozmiar czatów {index} i {next}"
 

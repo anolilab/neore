@@ -6690,8 +6690,8 @@ msgstr "chat"
 #: src/features/chat/split/pane-tab-strip.tsx:181
 #: src/features/chat/split/pane-tab-strip.tsx:229
 #: src/features/chat/split/pane-tab-strip.tsx:264
-#: src/features/chat/split/split-layout-store.ts:129
-#: src/features/chat/split/tab-info.tsx:64
+#: src/features/chat/split/split-layout-store.ts:132
+#: src/features/chat/split/tab-info.tsx:65
 #: src/features/chat/thread/composer-search-mode.tsx:49
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx:66
 #: src/features/layout/components/sidebar-shortcut.tsx:81
@@ -7501,9 +7501,9 @@ msgstr "Fermé"
 msgid "Closed — the conversation moved on. Ask again in the chat."
 msgstr "Clos — la conversation a continué. Posez à nouveau la question dans le chat."
 
-#: src/features/chat/split/split-layout-store.ts:133
-msgid "Closed the tab \"{title}\" to make room. Open it again from the sidebar."
-msgstr "L’onglet « {title} » a été fermé pour faire de la place. Rouvrez-le depuis la barre latérale."
+#: src/features/chat/split/split-layout-store.ts:137
+msgid "Closed the tab \"{title}\" to make room."
+msgstr "L’onglet « {title} » a été fermé pour faire de la place."
 
 #: src/features/settings/components/chat/mcp/popular-servers.ts:107
 msgid "Cloud hosting for web apps, APIs, and databases"
@@ -20943,7 +20943,7 @@ msgid "Locked"
 msgstr "Verrouillée"
 
 #: src/features/chat/header/chat-header.tsx:42
-#: src/features/chat/split/tab-info.tsx:61
+#: src/features/chat/split/tab-info.tsx:62
 #: src/features/chat/thread-list/thread-node.tsx:297
 msgid "Locked chat"
 msgstr "Chat verrouillé"
@@ -29703,6 +29703,7 @@ msgstr "Renommé"
 msgid "Renames, lockfiles, snapshots and generated files. Read last, and only as far as you need to."
 msgstr "Renommages, fichiers de verrouillage, snapshots et fichiers générés. À lire en dernier, et seulement autant que nécessaire."
 
+#: src/features/chat/split/split-layout-store.ts:139
 #: src/features/develop/components/review-thread.tsx:112
 #: src/features/pages/components/page-comments-panel.tsx:225
 msgid "Reopen"
@@ -30042,7 +30043,7 @@ msgstr "Réinitialiser le zoom (100 %)"
 msgid "Resize {label} column"
 msgstr "Redimensionner la colonne {label}"
 
-#: src/features/chat/split/chat-split-view.tsx:529
+#: src/features/chat/split/chat-split-view.tsx:543
 msgid "Resize chats {index} and {next}"
 msgstr "Redimensionner les conversations {index} et {next}"
 

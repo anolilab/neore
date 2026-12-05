@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import PaneTabStrip from "./pane-tab-strip";
 import type { SplitPane } from "./split-layout";
 import type { TabInfo } from "./tab-info";
-import { useFocusAfterTabClose } from "./tab-strip-focus";
+import { focusSurvivingPane, useFocusAfterTabClose } from "./tab-strip-focus";
 
 vi.mock("@lingui/react/macro", () => {
     const t = (strings: TemplateStringsArray | string, ...values: unknown[]) =>
@@ -266,6 +266,29 @@ describe(PaneTabStrip, () => {
 
             await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("tab", { name: "Weekly update #dddd" })));
         });
+    });
+
+    it("focuses the surviving pane's active tab after a pane's last tab is closed from the strip, its focus button otherwise", () => {
+        render(
+            <>
+                <section>
+                    <button data-pane-focus="" type="button">
+                        Focus pane
+                    </button>
+                    <button aria-selected="true" role="tab" type="button">
+                        Survivor
+                    </button>
+                </section>
+            </>,
+        );
+
+        const pane = screen.getByRole("tab", { name: "Survivor" }).parentElement as HTMLElement;
+
+        focusSurvivingPane(pane, true);
+        expect(document.activeElement).toBe(screen.getByRole("tab", { name: "Survivor" }));
+
+        focusSurvivingPane(pane, false);
+        expect(document.activeElement).toBe(screen.getByRole("button", { name: "Focus pane" }));
     });
 
     it("brings the selected tab back into view when the strip is resized", () => {

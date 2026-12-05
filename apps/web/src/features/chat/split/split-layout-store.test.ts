@@ -13,6 +13,7 @@ import {
     readSavedLayoutOrEmpty,
     showThreadInSplitView,
     survivingPaneAfterDelete,
+    tabRoute,
     useSplitLayoutStore,
 } from "./split-layout-store";
 
@@ -275,6 +276,27 @@ describe("a busy tab dropped at the cap", () => {
         unsubscribe();
 
         expect(keptWhenPublished).toBe(true);
+    });
+
+    it("offers the closed tab back in the toast, which reopens the chat directly", () => {
+        fill();
+        useSplitLayoutStore.setState({ busyThreads: Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`t${i}`, `Chat ${i}`])), isBusyKnown: true });
+        const navigate = vi.fn();
+
+        tabRoute.navigate = navigate;
+        useSplitLayoutStore.getState().dispatch({ threadId: "new", type: "show" });
+
+        const options = toastInfo.mock.calls[0]?.[1] as { action: { label: string; onClick: () => void } };
+
+        expect(String(toastInfo.mock.calls[0]?.[0])).not.toContain("sidebar");
+        expect(options.action.label).toBe("Reopen");
+        expect(useSplitLayoutStore.getState().layout.panes[0]?.tabs).not.toContain("t0");
+
+        options.action.onClick();
+
+        expect(useSplitLayoutStore.getState().layout.panes[0]?.tabs).toContain("t0");
+        expect(navigate).toHaveBeenCalledWith("t0");
+        tabRoute.navigate = undefined;
     });
 
     it("treats every tab as busy until the busy state is known, so a restored layout loses none silently", () => {

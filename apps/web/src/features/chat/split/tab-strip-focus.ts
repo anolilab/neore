@@ -8,6 +8,19 @@ import type { SplitLayout } from "./split-layout";
  * tab is found by its chat id once the layout that dropped the closed one has rendered. Only a close made from inside the strip moves
  * focus (Delete on a tab, a close button): a pointer close with focus in the composer or elsewhere leaves it there.
  */
+/** Whether focus is inside a pane's tab strip. */
+export const isFocusInStrip = (): boolean => document.activeElement?.closest("[data-pane-strip]") != null;
+
+/**
+ * Where focus goes once a pane has closed and another survives: the surviving pane's active tab when the close came from the strip,
+ * else its focus button (the pane's own close).
+ */
+export const focusSurvivingPane = (pane: HTMLElement | undefined, preferTab: boolean): void => {
+    const tab = preferTab ? pane?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]') : undefined;
+
+    (tab ?? pane?.querySelector<HTMLElement>("[data-pane-focus]"))?.focus();
+};
+
 export const useFocusAfterTabClose = (
     layout: SplitLayout,
 ): { cancel: () => void; remember: (from: SplitLayout, paneIndex: number, tab: number) => void; rememberTab: (threadId: string) => void } => {
@@ -25,9 +38,8 @@ export const useFocusAfterTabClose = (
 
     const remember = useCallback((from: SplitLayout, paneIndex: number, tab: number) => {
         const tabs = from.panes[paneIndex]?.tabs ?? [];
-        const isFocusInStrip = document.activeElement?.closest("[data-pane-strip]") != null;
 
-        pending.current = isFocusInStrip ? (tabs[tab + 1] ?? tabs[tab - 1]) : undefined;
+        pending.current = isFocusInStrip() ? (tabs[tab + 1] ?? tabs[tab - 1]) : undefined;
     }, []);
     // A tab activated from the keyboard keeps focus: the pane switch would otherwise move it to the composer.
     const rememberTab = useCallback((threadId: string) => {

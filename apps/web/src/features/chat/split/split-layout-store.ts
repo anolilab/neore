@@ -48,6 +48,9 @@ type SplitLayoutState = {
 /** Chats a full tab strip had to close while they were busy: their parked state stays until the chat is opened or forgotten. */
 export const evictedBusyThreads = new Set<string>();
 
+/** Set by the mounted view: moves the address to a chat. The toast that offers a closed tab back uses it, as a tab pick does. */
+export const tabRoute: { navigate?: (threadId: string) => void } = {};
+
 /**
  * Whether the saved layout has been read in this page. Until it has, the store holds an empty layout, and a write would replace the
  * saved panes with it when the read fails (zustand swallows a failed read: its `onRehydrateStorage` callback is the only signal).
@@ -130,7 +133,16 @@ export const useSplitLayoutStore = create<SplitLayoutState>()(
 
                             if (title !== undefined) {
                                 evictedBusyThreads.add(id);
-                                toast.info(i18n._(msg`Closed the tab "${title}" to make room. Open it again from the sidebar.`));
+                                // The chat may be one the sidebar does not list (shared, or past its first page): the toast brings it back itself.
+                                toast.info(i18n._(msg`Closed the tab "${title}" to make room.`), {
+                                    action: {
+                                        label: i18n._(msg`Reopen`),
+                                        onClick: () => {
+                                            get().dispatch({ threadId: id, type: "show" });
+                                            tabRoute.navigate?.(id);
+                                        },
+                                    },
+                                });
                             }
                         }
                     }

@@ -8,7 +8,7 @@ import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useSplitLayoutStore } from "./split-layout-store";
-import { ActiveTabSync, busyTabsOf, TabThreadReaders, useTabInfo } from "./tab-info";
+import { ActiveTabSync, busyTabsOf, LockedTabSync, TabThreadReaders, useTabInfo } from "./tab-info";
 
 vi.mock("@lingui/react/macro", () => {
     const t = (strings: TemplateStringsArray | string, ...values: unknown[]) =>
@@ -191,6 +191,32 @@ describe("tab info", () => {
         rerender();
 
         expect(result.current.b?.status).toBe("question");
+    });
+
+    it("shows the placeholder for an open chat that gets locked, though its title was known a moment before", () => {
+        harness.chatThread = { thread: { status: "active", title: "Secret plans" }, threadId: "b" };
+        useSplitLayoutStore.setState({
+            layout: { focus: 0, panes: [{ active: 1, tabs: ["a", "b"] }], sizes: {} },
+            tabThreads: {},
+            titles: { b: "Secret plans" },
+        });
+
+        const { result, rerender } = renderHook(() => useTabInfo(), {
+            wrapper: ({ children }) => (
+                <Wrapper>
+                    <ActiveTabSync />
+                    {children}
+                </Wrapper>
+            ),
+        });
+
+        expect(result.current.b?.title).toBe("Secret plans");
+
+        // The gate now refuses the chat: its provider (and the sync inside it) is gone, and the gate files the lock instead.
+        render(<LockedTabSync threadId="b" />, { wrapper: Wrapper });
+        rerender();
+
+        expect(result.current.b?.title).toBe("Locked chat");
     });
 
     it("counts a chat as busy unless the thread list knows it is idle", () => {
