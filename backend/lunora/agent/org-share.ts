@@ -4,7 +4,8 @@
  * An explicit grant, like a `threadAccess` row: membership alone grants nothing. A share is two things that agree: the thread's
  * `orgSharedWith` and marker `orgShareId` (on the owner's shard), and ONE immutable `threadShares` row carrying the same marker as
  * its `shareId` (`.global()`, which the shard gate and the routing read). A row is inserted once and never updated; a re-share writes
- * a NEW marker and inserts a NEW row, and the rows of earlier markers are deleted. So a row can only be deleted by its own
+ * a NEW marker and inserts a NEW row; an earlier marker's row grants nothing from then on and is swept once old (an unshare
+ * deletes it at once). So a row can only be deleted by its own
  * `shareId`, which no newer share shares, and no delete has to be conditional.
  *
  * `setThreadOrgShare` writes the field (a new marker) and inserts the row in ONE mutation. The row is `.global()` (D1), so if the
