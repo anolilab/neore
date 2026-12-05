@@ -38,6 +38,18 @@ Run the AI on a recurring cron schedule — for example, daily at 8 AM or every 
 
 A schedule must run at most hourly, and it must fire at least once in the next 28 years. Saving or enabling one that breaks either rule is refused. A schedule that was saved before the rule, or that stops matching, is switched off the next time it comes due, and the reason appears in its last error. It does not run.
 
+#### Check first
+
+A schedule can look at up to three pages or threads before each run and skip the run when nothing in them is new. Turn on **Check first** in the schedule's settings and add the sources.
+
+- A skipped run creates no chat, sends no notification and costs nothing. It appears in the trigger's history as skipped, with the reason.
+- What changed is given to the run as data, ahead of your input. The routine remembers where it last looked, and moves that point only when a run that was given the change completes. A run that fails reads the same change again next time.
+- A source that cannot be read never counts as nothing new: the routine runs, and is told that one source could not be read.
+- **Let a model decide too** adds one short call to a background model when something changed, which can answer that there is nothing for the routine to do. It is free and counted in a daily limit; past the limit, or if the model fails or gives an unclear answer, the routine runs. Your model filter rules apply.
+- To be woken the moment a single page or thread changes, use an [event trigger](#event) instead. Check first is for a routine that runs on a schedule and reads these sources as part of its work.
+
+A manual "Run now" is never checked.
+
 ### Webhook
 
 Receive HTTP POST requests from external services (Stripe, GitHub, Zapier, etc.) and run the AI with the payload as context.

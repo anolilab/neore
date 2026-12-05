@@ -65,3 +65,50 @@ export const vEventState = v.object({
 });
 
 export type EventState = Infer<typeof vEventState>;
+
+/**
+ * What a scheduled routine looks at before its agent runs (`triggers/precheck.ts`): a page (optionally one element of it)
+ * or a thread. One object per kind, so a mismatched set of fields cannot be stored.
+ */
+export const vPrecheckSource = v.union(
+    v.object({ kind: v.literal("page"), selector: v.optional(v.string()), url: v.string() }),
+    v.object({ kind: v.literal("thread"), threadId: v.string() }),
+);
+
+export type PrecheckSource = Infer<typeof vPrecheckSource>;
+
+/** "Check first": the sources to look at, and whether one utility-model call may also answer "nothing new". */
+export const vPrecheck = v.object({
+    model: v.optional(v.boolean()),
+    sources: v.array(vPrecheckSource),
+});
+
+export type PrecheckConfig = Infer<typeof vPrecheck>;
+
+/**
+ * Where a routine last looked at one source. `at` is when a run that read it settled. `judged` is the signature of
+ * content the model gate found nothing to do for, so the same content is not judged (and paid for) again.
+ */
+export const vPrecheckCursor = v.object({
+    at: v.number(),
+    hash: v.optional(v.string()),
+    judged: v.optional(v.string()),
+    key: v.string(),
+    lastOrder: v.optional(v.number()),
+    lastStepOrder: v.optional(v.number()),
+});
+
+export type PrecheckCursor = Infer<typeof vPrecheckCursor>;
+
+/**
+ * What the checks left behind. `rev` counts committed cursors: a run that read the cursors at `rev` may take them only
+ * while it is still `rev`. `inFlight` marks the run that holds the cursors until it settles, so an overlapping run cannot
+ * deliver the same change twice; a run that died is replaced after `PRECHECK_IN_FLIGHT_HORIZON_MS`.
+ */
+export const vPrecheckState = v.object({
+    cursors: v.array(vPrecheckCursor),
+    inFlight: v.optional(v.object({ startedAt: v.number() })),
+    rev: v.optional(v.number()),
+});
+
+export type PrecheckState = Infer<typeof vPrecheckState>;

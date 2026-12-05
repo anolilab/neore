@@ -32,3 +32,21 @@
   there is no DOM parser in the Worker; it is ONE forward pass, because a hostile page of unclosed tags made the
   earlier regex scan quadratic). A thread on another user's shard is scanned with `callOnShard` and access
   is re-read on every check. The excerpt reaches the run as `<event-data>` data, never as instructions.
+
+## CHECK FIRST (SCHEDULED ROUTINES)
+
+- **Check first** (`triggers/precheck.ts`, `triggers.precheck` / `precheckState`) lets a scheduled routine (any, bot or not;
+  never a webhook, event, manual "Run now" or a task) look at up to 3 pages or threads before its agent runs. Order in
+  `executeTrigger`: quiet check, then this, then the quiet window, admission and the thread. A skip is `filtered` with its reason: no
+  thread, no notification, no charge. Off by default. A page watched for changes is better an event trigger; the form says so.
+- **The cursor moves only when a run that was given the change completes** (`settlePrecheck`, `commit`), never at check time; a
+  failed or refused run commits nothing and reads the same window again. Keep every early exit of `executeTrigger` calling
+  `settlePrecheckHold`. Cursors are keyed by source (`sourceKey`); a removed source's cursor is dropped at the next settle.
+- **The claim, not the cursor, stops overlapping runs**: the cursor moves late, so `claimPrecheck` takes `inFlight` (and checks `rev`) in
+  one mutation. A run that died is replaced after `PRECHECK_IN_FLIGHT_HORIZON_MS`. Do not rely on `reserveQuietWindow` here.
+- **An unreadable source is never "nothing new"**: the routine runs (fails open), told that one source could not be read, and that
+  source's cursor stays. No cursor is a first look and runs. A selector that matches nothing is unreadable too.
+- **Model gate** (`precheck.model`): one `getUtilityModel` call, no tools, no retry, a deadline, daily cap `triggers/precheck-model`
+  (free to the person). Only a clean `work: false` skips; a cap, no allowed model, a throw or malformed output runs the agent. A skip
+  stores the content signature (`judged`) so the same content is not judged every slot. Never judged: a first look at a thread, or a run with an unreadable source.
+- What was seen reaches the run only as `<event-data>` (`buildEventPayload`); the model's reason goes into the run log only.

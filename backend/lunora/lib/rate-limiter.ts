@@ -654,11 +654,14 @@ export const RATE_LIMIT_CONFIGS = {
     // The command palette's search by meaning: each call embeds the query, and the palette sends one per pause in typing.
     "threads/meaning:free": Ratelimit.fixedWindow(30, MINUTE),
     "threads/meaning:premium": Ratelimit.fixedWindow(120, MINUTE),
-    // Trigger limits
     "triggers/create:free": Ratelimit.fixedWindow(5, MINUTE),
     "triggers/create:premium": Ratelimit.fixedWindow(20, MINUTE),
     "triggers/delete:free": Ratelimit.fixedWindow(5, MINUTE),
     "triggers/delete:premium": Ratelimit.fixedWindow(15, MINUTE),
+    // Trigger limits
+    // The utility-model call of a routine's "check first" gate (`triggers/precheck.ts`): free to the person, so it is bounded
+    // by a day's cap instead. Untiered; a routine over it runs its agent as if the gate were off.
+    "triggers/precheck-model": Ratelimit.fixedWindow(50, DAY),
     "triggers/update:free": Ratelimit.fixedWindow(10, MINUTE),
     "triggers/update:premium": Ratelimit.fixedWindow(30, MINUTE),
     // Inbound webhook deliveries per trigger (unauthenticated until the HMAC check).
