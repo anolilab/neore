@@ -1,0 +1,90 @@
+"use client";
+
+import type { QueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback } from "react";
+
+import { useAuthActiveOrganization, useAuthSession } from "@/features/auth/hooks/use-auth-session";
+import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
+import { useCRPC } from "@/lib/lunora/crpc";
+
+import type { SharedThreadRow } from "./shared-threads";
+import { mergeSharedThreads, readAllPages } from "./shared-threads";
+
+const QUERY_ROOT = "shared-threads";
+
+/** How often the Shared view reads again while it is on screen: the lists live in `.global()` tables, which push nothing to a subscription. */
+export const SHARED_REFRESH_MS = 60_000;
+
+const PAGE_SIZE = 50;
+
+/** Reads both lists again: after a share is made, changed or revoked, an invite is accepted, or a row turns out to be stale. */
+export const invalidateSharedThreads = async (queryClient: QueryClient): Promise<void> => {
+    await queryClient.invalidateQueries({ queryKey: [QUERY_ROOT] });
+};
+
+/**
+ * Every chat shared with the caller, merged (`mergeSharedThreads`): the invites they accepted, and, with an active organization, the
+ * chats its members shared with it. Keyed by account and organization, so a switch never shows the other organization's rows. The
+ * header reads it to decide whether the switch shows; the list passes `isVisible` to keep it fresh every minute while it is on screen.
+ */
+export const useSharedThreads = ({ isVisible = false }: { isVisible?: boolean } = {}) => {
+    const crpc = useCRPC();
+    const queryClient = useQueryClient();
+    const { data: session } = useAuthSession();
+    const { data: organization } = useAuthActiveOrganization();
+    const userId = session?.user?.id;
+    const organizationId = organization?.id ?? null;
+
+    return useQuery({
+        enabled: userId !== undefined,
+        queryFn: async (): Promise<SharedThreadRow[]> => {
+            // `fetchQuery` with no staleness, so a refetch reaches the network: the pages are cached by their cursor.
+            const readInvites = async (cursor: string | null) =>
+                await queryClient.fetchQuery({ ...crpc.chat.sharing.listThreadsSharedWithMe.queryOptions({ cursor, limit: PAGE_SIZE }), staleTime: 0 });
+            const readOrganization = async (cursor: string | null) => {
+                const options = crpc.chat.sharing.listOrganizationSharedThreads.queryOptions({ cursor, limit: PAGE_SIZE });
+
+                // The page is the session's organization's: its key says which, so a page in flight across a switch is never joined.
+                return await queryClient.fetchQuery({ ...options, queryKey: [...options.queryKey, organizationId], staleTime: 0 });
+            };
+            const [invites, shared] = await Promise.all([readAllPages(readInvites), organizationId === null ? [] : readAllPages(readOrganization)]);
+
+            return mergeSharedThreads(invites, shared);
+        },
+        queryKey: [QUERY_ROOT, userId ?? null, organizationId],
+        refetchInterval: isVisible ? SHARED_REFRESH_MS : false,
+        // Only the list on screen keeps itself fresh; the header reads what is cached.
+        refetchOnWindowFocus: isVisible ? "always" : false,
+        staleTime: isVisible ? 0 : SHARED_REFRESH_MS,
+    });
+};
+
+/** What the sidebar shows: whether the Mine / Shared switch is offered, and which side the account last chose (saved per account, in this browser). */
+export const useSharedView = () => {
+    const { data: session } = useAuthSession();
+    const { data: rows, isLoading } = useSharedThreads();
+    const userId = session?.user?.id;
+    const chosen = useUIStateStore((state) => userId !== undefined && state.preferences.sharedViewUsers?.[userId] === true);
+    const setUserPreferences = useUIStateStore((state) => state.setUserPreferences);
+    // While the lists load the switch shows, and the saved choice is kept; once they have loaded, no row (a grant or an organization share)
+    // means nothing to switch to, so the list is Mine and an empty Shared view is never the default.
+    const canShow = isLoading || (rows?.length ?? 0) > 0;
+
+    const setShared = useCallback(
+        (isShared: boolean) => {
+            if (userId === undefined) {
+                return;
+            }
+
+            const { sharedViewUsers = {} } = useUIStateStore.getState().preferences;
+            const others = Object.fromEntries(Object.entries(sharedViewUsers).filter(([id]) => id !== userId));
+
+            setUserPreferences({ sharedViewUsers: isShared ? { ...others, [userId]: true } : others });
+        },
+        [setUserPreferences, userId],
+    );
+
+    // With nothing shared the saved choice waits, and the list shows Mine.
+    return { canShow, isShared: canShow && chosen, setShared };
+};

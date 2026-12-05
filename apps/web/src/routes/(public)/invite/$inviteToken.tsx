@@ -2,11 +2,12 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { noteThreadShard } from "@neore/client-runtime";
 import { Button } from "@neore/ui/components/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@neore/ui/components/card";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { CheckCircle, XCircle } from "lucide-react";
 import { useState } from "react";
 
+import { invalidateSharedThreads } from "@/features/chat/shared/use-shared-threads";
 import { requireSession } from "@/lib/auth/route-guard";
 import { useCRPC } from "@/lib/lunora/crpc";
 
@@ -14,6 +15,7 @@ const InvitePage = () => {
     const { t } = useLingui();
     const inviteToken = Route.useParams({ select: ({ inviteToken: selected }) => selected });
     const crpc = useCRPC();
+    const queryClient = useQueryClient();
     const navigate = useNavigate();
     const [status, setStatus] = useState<"loading" | "success" | "error">("loading");
     const [errorMessage, setErrorMessage] = useState<string>("");
@@ -26,6 +28,8 @@ const InvitePage = () => {
 
             // The thread lives on its owner's shard (`packages/client-runtime/src/shard-routing.ts`).
             noteThreadShard(result.threadId, result.ownerId);
+            // The accepted chat is now in the Shared list, and may be the first grant: the Mine / Shared switch appears.
+            void invalidateSharedThreads(queryClient);
             setStatus("success");
             // Redirect to the thread after a short delay
             setTimeout(() => {

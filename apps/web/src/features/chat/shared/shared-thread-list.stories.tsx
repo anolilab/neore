@@ -1,0 +1,104 @@
+import { api } from "@neore/backend/api";
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, userEvent, within } from "storybook/test";
+
+import { INVITED, ORGANIZATION_SHARED, sharedFixtures } from "@/storybook/fixtures/shared";
+import { userFixtures } from "@/storybook/fixtures/user";
+import { lunora, lunoraAnswered, lunoraError, lunoraHandlers, lunoraPending } from "@/storybook/lunora";
+
+import SharedThreadList from "./shared-thread-list";
+
+const meta = {
+    component: SharedThreadList,
+    decorators: [
+        (Story) => (
+            // The sidebar's width.
+            <div className="bg-background text-foreground w-full max-w-72 py-2">
+                <Story />
+            </div>
+        ),
+    ],
+    parameters: { msw: { handlers: { lunora: lunoraHandlers(...userFixtures(), ...sharedFixtures()) } }, persona: "org-member" },
+    title: "Chat/Shared list",
+} satisfies Meta<typeof SharedThreadList>;
+
+export default meta;
+
+type Story = StoryObj<typeof meta>;
+
+/** Both sources, both permissions, a chat with no title yet and a long title; newest first, the untimed row last. */
+export const Default: Story = {
+    play: async ({ canvas }) => {
+        const list = await canvas.findByRole("list", { name: "Shared chats" });
+
+        await expect(within(list).getAllByRole("listitem")).toHaveLength(INVITED.length + ORGANIZATION_SHARED.length);
+        await expect(within(list).getByText("Shared chat")).toBeVisible();
+        await expect(within(list).getAllByText("Can edit")).toHaveLength(1);
+        await expect(within(list).getAllByText("Can view")).toHaveLength(4);
+        await expect(within(list).getAllByRole("img", { name: "Shared with your organization" })).toHaveLength(2);
+    },
+};
+
+/** The same list on a 320 px screen: the long title truncates, the badge stays whole. */
+export const Narrow: Story = {
+    globals: { viewport: { isRotated: false, value: "narrow" } },
+    parameters: { viewport: { options: { narrow: { name: "Narrow (320 px)", styles: { height: "640px", width: "320px" }, type: "mobile" } } } },
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByText(/Orbital insertion walkthrough/u)).toBeVisible();
+        await expect(canvas.getAllByText("Can view")[0]).toBeVisible();
+    },
+};
+
+export const Empty: Story = {
+    parameters: { msw: { handlers: { lunora: lunoraHandlers(...userFixtures(), ...sharedFixtures({ invited: [], organization: [] })) } } },
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByText("Nothing has been shared with you yet.")).toBeVisible();
+    },
+};
+
+export const Loading: Story = {
+    parameters: {
+        msw: {
+            handlers: {
+                lunora: lunoraHandlers(
+                    ...userFixtures(),
+                    lunoraPending(api.chat.sharing.listThreadsSharedWithMe),
+                    lunoraPending(api.chat.sharing.listOrganizationSharedThreads),
+                ),
+            },
+        },
+    },
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByRole("status")).toBeVisible();
+    },
+};
+
+export const LoadFailed: Story = {
+    parameters: {
+        msw: {
+            handlers: {
+                lunora: lunoraHandlers(
+                    ...userFixtures(),
+                    lunoraError(api.chat.sharing.listThreadsSharedWithMe, "INTERNAL", "Something went wrong", 500),
+                    lunora(api.chat.sharing.listOrganizationSharedThreads, { continueCursor: null, isDone: true, page: [] }),
+                ),
+            },
+        },
+    },
+    play: async ({ canvas }) => {
+        await expect(await canvas.findByRole("alert")).toBeVisible();
+        await expect(canvas.getByRole("button", { name: "Try again" })).toBeVisible();
+    },
+};
+
+/** A click on a chat whose grant ended since the list was read: the row turns into "No longer shared". */
+export const NoLongerShared: Story = {
+    parameters: { msw: { handlers: { lunora: lunoraHandlers(...userFixtures(), ...sharedFixtures({ refused: true })) } } },
+    play: async ({ canvas }) => {
+        await userEvent.click(await canvas.findByRole("link", { name: /Quarterly planning notes/u }));
+        await lunoraAnswered(api.chat.sharing.getThreadAccess);
+
+        await expect(await canvas.findByText("No longer shared")).toBeVisible();
+        await expect(canvas.queryByRole("link", { name: /Quarterly planning notes/u })).toBeNull();
+    },
+};

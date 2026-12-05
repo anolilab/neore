@@ -7,6 +7,8 @@ import { useShallow } from "zustand/react/shallow";
 
 import { useAuthActiveOrganization } from "@/features/auth/hooks/use-auth-session";
 import { THREAD_LIST_PAGINATION_OPTS } from "@/features/chat/core/constants/query-options";
+import SharedThreadList from "@/features/chat/shared/shared-thread-list";
+import { useSharedView } from "@/features/chat/shared/use-shared-threads";
 import ManageThreadTagsDialog from "@/features/chat/tags/manage-thread-tags-dialog";
 import useDebouncedValue from "@/hooks/use-debounced-value";
 import { useHasOpened } from "@/hooks/use-has-opened";
@@ -48,6 +50,7 @@ const ThreadList: FC = () => {
     const { isAuthenticated, isLoading: isAuthLoading } = useLunoraAuth();
     const { data: activeOrganization } = useAuthActiveOrganization();
     const organizationId = activeOrganization?.id ?? null;
+    const { isShared: isSharedView } = useSharedView();
     const isAuthReady = isAuthenticated && !isAuthLoading;
     const [expandedThreads, setExpandedThreads] = useState<Set<string>>(() => new Set());
     const { collapsedGroups, collapsedProjects, setCollapsedGroups, setCollapsedProjects } = usePersistedCollapseState();
@@ -263,34 +266,41 @@ const ThreadList: FC = () => {
 
     return (
         <DateBoundariesProvider>
+            {isSharedView && (
+                <div className="text-foreground px-2">
+                    <SharedThreadList />
+                </div>
+            )}
             <ThreadListDropZone>
                 <div className="text-foreground flex flex-col items-stretch gap-1.5 px-3">
-                    <HierarchicalThreadList
-                        collapsedGroups={collapsedGroups}
-                        collapsedProjects={collapsedProjects}
-                        currentThreadId={currentThreadId}
-                        expandedThreads={expandedThreads}
-                        isSearchError={isSearchError}
-                        isSearchLoading={isSearchLoading}
-                        isSelectionMode={isSelectionMode}
-                        lastSelectedIndex={lastSelectedIndex}
-                        loadingStates={loadingStates}
-                        messageSearchResults={messageSearchResults}
-                        onExitSelectionMode={exitSelectionMode}
-                        searchQuery={shownQuery}
-                        searchType={searchType}
-                        selectedCategory={selectedCategory}
-                        selectedThreadIds={selectedThreadIds}
-                        setLastSelectedIndex={setLastSelectedIndex}
-                        setLoadingStates={setLoadingStates}
-                        setSelectedThreadIds={setSelectedThreadIds}
-                        setShowKeyboardHelp={setShowKeyboardHelp}
-                        showKeyboardHelp={showKeyboardHelp}
-                        threadRelationships={threadRelationships ?? []}
-                        threadSearchResults={threadSearchResults}
-                        toggleExpanded={toggleExpanded}
-                        toggleGroupCollapsed={toggleGroupCollapsed}
-                    />
+                    {!isSharedView && (
+                        <HierarchicalThreadList
+                            collapsedGroups={collapsedGroups}
+                            collapsedProjects={collapsedProjects}
+                            currentThreadId={currentThreadId}
+                            expandedThreads={expandedThreads}
+                            isSearchError={isSearchError}
+                            isSearchLoading={isSearchLoading}
+                            isSelectionMode={isSelectionMode}
+                            lastSelectedIndex={lastSelectedIndex}
+                            loadingStates={loadingStates}
+                            messageSearchResults={messageSearchResults}
+                            onExitSelectionMode={exitSelectionMode}
+                            searchQuery={shownQuery}
+                            searchType={searchType}
+                            selectedCategory={selectedCategory}
+                            selectedThreadIds={selectedThreadIds}
+                            setLastSelectedIndex={setLastSelectedIndex}
+                            setLoadingStates={setLoadingStates}
+                            setSelectedThreadIds={setSelectedThreadIds}
+                            setShowKeyboardHelp={setShowKeyboardHelp}
+                            showKeyboardHelp={showKeyboardHelp}
+                            threadRelationships={threadRelationships ?? []}
+                            threadSearchResults={threadSearchResults}
+                            toggleExpanded={toggleExpanded}
+                            toggleGroupCollapsed={toggleGroupCollapsed}
+                        />
+                    )}
                     {hasOpenedAddProject && (
                         <Suspense fallback={null}>
                             <AddProjectDialog onClose={closeAddProjectDialog} onCreateNew={openCreateProjectDialog} open={showAddProjectDialog} />

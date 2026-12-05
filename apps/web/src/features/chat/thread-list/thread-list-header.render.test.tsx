@@ -1,11 +1,25 @@
 // @vitest-environment jsdom
 
-/** The header holds the organization and team switchers only; everything else moved to the dock. */
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+/** The header holds the organization and team switchers and the Mine / Shared switch; everything else moved to the dock. */
+import { fireEvent, render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const session = vi.hoisted(() => {
     return { activeOrganization: undefined as { id: string } | undefined, organizations: [] as { id: string }[] };
+});
+const sharedView = vi.hoisted(() => {
+    return { canShow: false, isShared: false, setShared: vi.fn() };
+});
+
+vi.mock("@lingui/react/macro", () => {
+    return {
+        useLingui: () => {
+            return { i18n: { locale: "en" }, t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values) };
+        },
+    };
+});
+vi.mock("@/features/chat/shared/use-shared-threads", () => {
+    return { useSharedView: () => sharedView };
 });
 
 vi.mock("@/features/auth/hooks/use-auth-session", () => {
@@ -30,9 +44,24 @@ vi.mock("@/features/auth/components/team/team-switcher", () => {
 const { default: ThreadListHeader } = await import("./thread-list-header");
 
 describe("ThreadListHeader", () => {
-    it("renders nothing for someone with no organization", () => {
+    beforeEach(() => {
+        // The tab list measures its tabs: the setup's observer mock is an arrow function, which cannot be constructed.
+        vi.stubGlobal(
+            "ResizeObserver",
+            class {
+                disconnect = vi.fn();
+
+                observe = vi.fn();
+
+                unobserve = vi.fn();
+            },
+        );
+    });
+
+    it("renders nothing for someone with no organization and no shared chat", () => {
         session.activeOrganization = undefined;
         session.organizations = [];
+        sharedView.canShow = false;
         const { container } = render(<ThreadListHeader />);
 
         // eslint-disable-next-line testing-library/no-node-access -- an empty header must leave no markup behind
@@ -52,6 +81,18 @@ describe("ThreadListHeader", () => {
         render(<ThreadListHeader />);
 
         expect(screen.getByRole("button", { name: "Organization switcher" })).toBeTruthy();
+    });
+
+    it("offers Mine / Shared when the person has a grant but no organization, and a click on Shared saves the choice", () => {
+        session.activeOrganization = undefined;
+        session.organizations = [];
+        sharedView.canShow = true;
+        render(<ThreadListHeader />);
+
+        expect(screen.getByRole("tab", { name: "Mine" }).getAttribute("aria-selected")).toBe("true");
+        fireEvent.click(screen.getByRole("tab", { name: "Shared" }));
+
+        expect(sharedView.setShared).toHaveBeenCalledWith(true);
     });
 
     it("holds none of the thread controls the dock owns", () => {
