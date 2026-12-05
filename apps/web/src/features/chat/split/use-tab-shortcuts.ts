@@ -70,13 +70,6 @@ export const useTabShortcuts = ({ cancel, closeTab, rememberTab, runTabAction }:
                 return;
             }
 
-            event.preventDefault();
-
-            // The pane the keys went to is the focused one from here on: the layout and the person's attention agree.
-            if (paneIndex !== current.focus) {
-                dispatch({ index: paneIndex, type: "focus" });
-            }
-
             const count = pane.tabs.length;
             let tab = pane.active;
 
@@ -84,6 +77,19 @@ export const useTabShortcuts = ({ cancel, closeTab, rememberTab, runTabAction }:
                 tab = (pane.active + shortcut.delta + count) % count;
             } else if (shortcut.type === "jump") {
                 tab = (shortcut.number === 9 ? count : shortcut.number) - 1;
+            }
+
+            // A digit for a tab the pane does not have is no shortcut here: nothing is prevented, remembered or dispatched, so the route
+            // is never moved for a tab that is not there.
+            if (shortcut.type === "jump" && tab >= count) {
+                return;
+            }
+
+            event.preventDefault();
+
+            // The pane the keys went to is the focused one from here on: the layout and the person's attention agree.
+            if (paneIndex !== current.focus) {
+                dispatch({ index: paneIndex, type: "focus" });
             }
 
             if (shortcut.type === "close") {
@@ -106,6 +112,11 @@ export const useTabShortcuts = ({ cancel, closeTab, rememberTab, runTabAction }:
             // otherwise stay pending and move onto the tab at some later, unrelated layout change.
             if (useSplitLayoutStore.getState().layout === afterFocus) {
                 cancel();
+
+                // The target is the tab that is already active, and focus may be on another tab of the strip: it goes to the active one.
+                if (isFocusInStrip() && activated !== undefined) {
+                    document.querySelector<HTMLElement>(`[data-tab-thread-id="${CSS.escape(activated)}"]`)?.focus();
+                }
             }
         };
 

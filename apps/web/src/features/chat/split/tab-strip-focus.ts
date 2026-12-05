@@ -1,7 +1,9 @@
+import type { RefObject } from "react";
 import { useCallback, useEffect, useRef } from "react";
 
-import type { SplitLayout } from "./split-layout";
-import { tabRoute } from "./split-layout-store";
+import type { SplitAction, SplitLayout } from "./split-layout";
+import { activeThreadIds } from "./split-layout";
+import { tabRoute, useSplitLayoutStore } from "./split-layout-store";
 
 /**
  * Where focus goes after a tab is closed: the tab that took its place (the next, or the previous when it was the last). It lives with
@@ -96,4 +98,85 @@ export const createPendingRoute = (): {
         },
         target: (route) => pending?.threadId ?? route,
     };
+};
+
+/** A pane that was closed with its chat `threadId` at position `index`; focus goes to a surviving pane. */
+export interface ClosedPane {
+    /** From the strip: the surviving pane's active tab takes focus, not its focus button. */
+    focusTab?: boolean;
+    index: number;
+    threadId: string;
+}
+
+/**
+ * Where focus goes after a tab or a pane is closed, and the one way to close a tab (the strip's button, its Delete key and the
+ * shortcut all use it): the neighbouring tab, in this pane or any other; when it was a pane's last tab the pane closes and focus goes to
+ * the surviving pane (its active tab when the close came from the strip, else its focus button). `closedPane` is for the pane's own
+ * close button, which names the pane that went.
+ */
+export const usePaneCloseFocus = ({
+    containerRef,
+    layout,
+    runTabAction,
+}: {
+    containerRef: RefObject<HTMLElement | null>;
+    layout: SplitLayout;
+    runTabAction: (action: SplitAction) => void;
+}): {
+    cancel: () => void;
+    closedPaneRef: RefObject<ClosedPane | null>;
+    closeTabAt: (paneIndex: number, tab: number) => void;
+    rememberTab: (threadId: string) => void;
+} => {
+    const closedPaneRef = useRef<ClosedPane | null>(null);
+    const { cancel, remember, rememberTab } = useFocusAfterTabClose(layout);
+    const shownKey = activeThreadIds(layout).join(",");
+
+    useEffect(() => {
+        const closed = closedPaneRef.current;
+
+        if (!closed || shownKey.split(",").includes(closed.threadId)) {
+            return undefined;
+        }
+
+        closedPaneRef.current = null;
+
+        // The pane that took the closed one's place, or the one before it, is its neighbour; otherwise the first.
+        const isNeighbour = layout.focus === closed.index || layout.focus === closed.index - 1;
+        const shown = shownKey.split(",");
+        const target = isNeighbour ? shown[layout.focus] : shown[0];
+        const frame = requestAnimationFrame(() => {
+            const panes = containerRef.current?.querySelectorAll<HTMLElement>("[data-pane-thread-id]") ?? [];
+            const pane = [...panes].find((node) => node.dataset.paneThreadId === target) ?? panes[0];
+
+            focusSurvivingPane(pane, closed.focusTab === true);
+        });
+
+        return () => cancelAnimationFrame(frame);
+    }, [containerRef, layout.focus, shownKey]);
+
+    const closeTabAt = useCallback(
+        (paneIndex: number, tab: number) => {
+            const before = useSplitLayoutStore.getState().layout;
+            const pane = before.panes[paneIndex];
+
+            if (pane === undefined) {
+                return;
+            }
+
+            if (pane.tabs.length === 1 && before.panes.length > 1) {
+                closedPaneRef.current = { focusTab: isFocusInStrip(), index: paneIndex, threadId: pane.tabs[pane.active] as string };
+            }
+
+            remember(before, paneIndex, tab);
+            runTabAction({ pane: paneIndex, tab, type: "closeTab" });
+
+            if (useSplitLayoutStore.getState().layout === before) {
+                cancel();
+            }
+        },
+        [cancel, remember, runTabAction],
+    );
+
+    return { cancel, closedPaneRef, closeTabAt, rememberTab };
 };
