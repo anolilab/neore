@@ -16,6 +16,9 @@
  * - Deleted inline by {@link endShareCard} where every kind of sharing ends: the trash and the delete for good
  *   (`sharing.ts#revokeThreadGrants`, the purge's first page, the account erase). No other path ends it: a lock, a refile or one
  *   grant being revoked leaves the card, because another share may remain, and there is no counting of shares.
+ * - Reconciled (`share-card-jobs.ts#reconcileShareCards`, per shard): the writers above and the trigger's job run outside the `.global()`
+ *   write's transaction, so a failure can leave a card with a title it should not show, or a share with no card. The pass recomputes each
+ *   flagged chat's card from its fields and what references it, bounding both to one housekeeping cycle.
  * - Swept (`share-card-jobs.ts`) once nothing references it: no live grant, no current organization share row, no pending invite.
  *
  * | thread.shareCard | card | grant / org row / pending invite | meaning                          | sweep (per shard)          |
@@ -37,6 +40,9 @@ import { isThreadLocked } from "../lib/thread-lock";
 
 type Writer = Pick<MutationCtx, "db" | "now">;
 
+/** The longest title a card keeps: the lists show a line, and the export reads a page of cards, so a title is cut here (`cardFields`). */
+export const CARD_TITLE_MAX = 200;
+
 /** The thread fields a card is made from. */
 export type CardSource = Pick<Doc<"threads">, "_creationTime" | "deleted" | "deletingAt" | "isTemporary" | "lastReplyAt" | "lockedAt" | "title" | "updatedAt">;
 
@@ -48,7 +54,7 @@ export const cardMayShowTitle = (thread: Pick<CardSource, "deleted" | "deletingA
 export const cardFields = (thread: CardSource, now: number): { lastActivityAt: number; title: string | undefined; updatedAt: number } => {
     return {
         lastActivityAt: thread.lastReplyAt ?? thread.updatedAt ?? thread._creationTime,
-        title: cardMayShowTitle(thread) ? thread.title : undefined,
+        title: cardMayShowTitle(thread) ? thread.title?.slice(0, CARD_TITLE_MAX) : undefined,
         updatedAt: now,
     };
 };
@@ -91,7 +97,9 @@ export const ensureShareCard = async (ctx: Writer, thread: Doc<"threads">): Prom
 };
 
 /**
- * Deletes the chat's card where every kind of sharing ends, and clears the gate. A chat that never had a card (the field unset) costs
+ * Deletes the chat's card where every kind of sharing ends, and clears the gate. The card is `.global()` (D1) and goes at once, while the
+ * shard transaction around it may still roll back (a delete that fails after this): the chat then keeps its share and has no card, which
+ * the housekeeping pass (`share-card-jobs.ts#reconcileShareCards`) makes again. A chat that never had a card (the field unset) costs
  * no read of the `.global()` table. Returns the `.global()` statements it planned, as the repo counts them (a read is one, a delete is
  * two: 3 with a card, 1 when the card is already gone), for a caller that also drains global rows in the same invocation.
  */

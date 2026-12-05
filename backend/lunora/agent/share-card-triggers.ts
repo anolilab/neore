@@ -64,8 +64,9 @@ export const shareCardTriggers = (t: TriggerBuilder) => {
             const { internal } = await import("../_generated/internal");
 
             // A rename or a state flip that takes a title off the card must land: a chat made temporary or locked keeps its grants, so a
-            // card that kept the title would show it to them. Not swallowed, and retried until it succeeds (as `thread-search-triggers.ts`
-            // does for a cleanup nothing queues again); a failed schedule fails the write that caused it, which then runs again.
+            // card that kept the title would show it to them. The job is retried until it succeeds, and a failed handoff is thrown, not
+            // swallowed. A throw does NOT roll the write back (the scheduler is handed the job after the thread update commits), so it is
+            // a signal, not a guarantee: the housekeeping pass (`share-card-jobs.ts#reconcileShareCards`) repairs a card whose job was lost.
             if (moved) {
                 await context.scheduler.runAfter(
                     0,
@@ -82,7 +83,7 @@ export const shareCardTriggers = (t: TriggerBuilder) => {
                     CARD_ACTIVITY_DEBOUNCE_MS,
                     internal.agent.share_card_jobs.syncShareCard,
                     { threadId: event.id },
-                    { shardKey: doc.userId },
+                    { retry: CLEANUP_RETRY, shardKey: doc.userId },
                 );
                 await context.db.patch("threads", event.id, { shareCard: now + CARD_ACTIVITY_DEBOUNCE_MS });
             } catch (error) {

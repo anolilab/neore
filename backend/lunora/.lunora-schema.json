@@ -33084,6 +33084,13 @@
           ],
           "unique": false
         },
+        "by_user_and_shareCard": {
+          "fields": [
+            "userId",
+            "shareCard"
+          ],
+          "unique": false
+        },
         "by_user_and_status": {
           "fields": [
             "userId",

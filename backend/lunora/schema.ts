@@ -4270,7 +4270,6 @@ export const schema = defineSchema({
         // Set once the chat has a share card (`agent/share-card.ts`): the gate of the card trigger, and the due time of its pending
         // activity sync (0 = none pending). Written only by the card writers and the trigger's job; never a client field.
         shareCard: v.optional(v.number()),
-        // User turns on the thread, kept by the messages triggers (`agent/thread-search-triggers.ts`): the palette's turn gate reads it.
         // The newest snooze ordering: an owner's choice time (client clock, capped at the server's) or a wake's server time.
         // A queued snooze or unsnooze chosen before it changes nothing (`agent/table-writes.ts#setThreadSnooze`).
         snoozeChosenAt: v.optional(v.number()),
@@ -4297,6 +4296,7 @@ export const schema = defineSchema({
         titleVectorId: v.optional(v.string()),
         updatedAt: v.optional(v.number()),
         userId: v.optional(v.string()),
+        // User turns on the thread, kept by the messages triggers (`agent/thread-search-triggers.ts`): the palette's turn gate reads it.
         userTurnCount: v.optional(v.number()),
         // Which sources may dispatch to this lead's workers; unset = the lead and the user.
         workerPolicy: v.optional(vWorkerPolicy),
@@ -4322,6 +4322,8 @@ export const schema = defineSchema({
         .index("by_user_and_organization_and_updatedAt", ["userId", "organizationId", "updatedAt"])
         // The chats that name an organization share (`agent/org-share-jobs.ts#sweepOrgSharedFields`): the sweep finds a field its row has left.
         .index("by_user_and_orgSharedWith", ["userId", "orgSharedWith"])
+        // The chats that have a share card (`agent/share-card-jobs.ts#reconcileShareCards`): the housekeeping pass repairs a card its writers missed.
+        .index("by_user_and_shareCard", ["userId", "shareCard"])
         .searchIndex("title", { field: "title", filterFields: ["userId"] })
         .searchIndex("summary", { field: "summary", filterFields: ["userId"] })
         .triggers((t) => {

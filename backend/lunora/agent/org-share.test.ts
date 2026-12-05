@@ -29,7 +29,8 @@ import {
     sweepOrgSharedFields,
     sweepOrphanedOrganizationShares,
 } from "./org-share-jobs";
-import { CARD_PAGE, sweepShareCards, syncShareCard } from "./share-card-jobs";
+import { CARD_PAGE, RECONCILE_PAGE, reconcileShareCards, sweepShareCards, syncShareCard } from "./share-card-jobs";
+import { CARD_TITLE_MAX } from "./share-card";
 import { GRANT_PAGE_STATEMENTS } from "./grant-revision";
 import { createThreadInvite as createInvite } from "./sharing";
 import { insertThread } from "./table-writes";
@@ -1142,6 +1143,23 @@ describe("a full page of a share job stays within a Worker invocation's 50 D1 st
         expect(cards.cost.byTable["threadShareCards"]).toBe(1 + CARD_PAGE);
     });
 
+    it("holds for the reconcile pass: a full page of chats whose cards it has to make again", async () => {
+        for (let index = 0; index < RECONCILE_PAGE; index += 1) {
+            const threadId = await newThread({ title: `R${String(index)}` });
+
+            await share(threadId);
+
+            const cardId = await cardProp(threadId, "_id");
+
+            await run(async (ctx) => await ctx.db.delete("threadShareCards", cardId));
+        }
+
+        const { cost } = await measureDb(async () => await run(async (ctx) => await ctx.runMutation(reconcileShareCards, {})));
+
+        expect(planned(cost.global, RECONCILE_PAGE)).toBeLessThanOrEqual(BUDGET);
+        expect(cost.byTable["threadShareCards"]).toBe(RECONCILE_PAGE * 2);
+    });
+
     it("holds for the owner's two sweeps: one statement for a page of fields, one page read and the deletes for rows", async () => {
         for (let index = 0; index < FIELD_PAGE; index += 1) {
             await newThread({ orgSharedWith: ORG, orgShareId: markerAged(`f${String(index)}`, AGED) });
@@ -1402,6 +1420,92 @@ describe("the share card", () => {
             expect(await cardCountOf(idle)).toBe(0);
         });
 
+        it("keeps a card whose invite or grant expires at this very millisecond, and removes it one millisecond later", async () => {
+            const invited = await newThread();
+            const granted = await newThread();
+
+            for (const threadId of [invited, granted]) {
+                await run(
+                    async (ctx) =>
+                        await ctx.db.insert("threadShareCards", { lastActivityAt: NOW, ownerId: OWNER, threadId: threadId as never, updatedAt: NOW }),
+                );
+            }
+
+            await run(async (ctx) => {
+                await ctx.db.insert("threadInvites", {
+                    expiresAt: NOW + AGED,
+                    invitedBy: OWNER,
+                    invitedEmail: "edge@example.com",
+                    inviteToken: "edge-token",
+                    ownerId: OWNER,
+                    permission: "read",
+                    status: "pending",
+                    threadId: invited as never,
+                });
+                await ctx.db.insert("threadAccess", {
+                    expiresAt: NOW + AGED,
+                    grantedAt: NOW,
+                    grantedBy: OWNER,
+                    ownerId: OWNER,
+                    permission: "read",
+                    revision: 1,
+                    threadId: granted as never,
+                    userId: MEMBER,
+                });
+            });
+
+            vi.setSystemTime(NOW + AGED);
+            await run(async (ctx) => await ctx.runMutation(sweepShareCards, {}));
+
+            expect(await cardCountOf(invited)).toBe(1);
+            expect(await cardCountOf(granted)).toBe(1);
+
+            vi.setSystemTime(NOW + AGED + 1);
+            await run(async (ctx) => await ctx.runMutation(sweepShareCards, {}));
+
+            expect(await cardCountOf(invited)).toBe(0);
+            expect(await cardCountOf(granted)).toBe(0);
+        });
+
+        it("pages past a heap of expired invites: it removes the card when all of them are expired, and keeps it when a valid one is behind them", async () => {
+            const allExpired = await newThread();
+            const oneValid = await newThread();
+            const heap = 5;
+
+            for (const threadId of [allExpired, oneValid]) {
+                await run(
+                    async (ctx) =>
+                        await ctx.db.insert("threadShareCards", { lastActivityAt: NOW, ownerId: OWNER, threadId: threadId as never, updatedAt: NOW }),
+                );
+            }
+
+            await run(async (ctx) => {
+                for (const [threadId, valid] of [
+                    [allExpired, 0],
+                    [oneValid, 1],
+                ] as const) {
+                    for (let index = 0; index < heap + valid; index += 1) {
+                        await ctx.db.insert("threadInvites", {
+                            expiresAt: NOW + (index < heap ? 1 : AGED * 10),
+                            invitedBy: OWNER,
+                            invitedEmail: `${threadId}-${String(index)}@example.com`,
+                            inviteToken: `${threadId}-token-${String(index)}`,
+                            ownerId: OWNER,
+                            permission: "read",
+                            status: "pending",
+                            threadId: threadId as never,
+                        });
+                    }
+                }
+            });
+
+            vi.setSystemTime(NOW + AGED);
+            await run(async (ctx) => await ctx.runMutation(sweepShareCards, {}));
+
+            expect(await cardCountOf(allExpired)).toBe(0);
+            expect(await cardCountOf(oneValid)).toBe(1);
+        });
+
         it("keeps a card whose share row names another marker once its chat is shared by nothing else, then removes it", async () => {
             const threadId = await newThread();
 
@@ -1431,6 +1535,113 @@ describe("the share card", () => {
             await run(async (ctx) => await ctx.db.delete("accountMoves", marker));
             await run(async (ctx) => await ctx.runMutation(sweepShareCards, {}));
             expect(await cardCountOf(gone)).toBe(0);
+        });
+    });
+
+    describe("the reconcile pass", () => {
+        const reconcile = async () => await run(async (ctx) => await ctx.runMutation(reconcileShareCards, {}));
+
+        it("takes the title off the card of a chat that became locked, temporary or trashed while its job was lost, and refreshes a changed title", async () => {
+            const locked = await newThread({ title: "A" });
+            const temporary = await newThread({ title: "B" });
+            const renamed = await newThread({ title: "C" });
+
+            for (const threadId of [locked, temporary, renamed]) {
+                await share(threadId);
+            }
+
+            // The harness drops the trigger's job, as a lost handoff would: the writes land, the card does not follow.
+            await run(async (ctx) => await ctx.db.patch("threads", locked as never, { lockedAt: NOW }));
+            await run(async (ctx) => await ctx.db.patch("threads", temporary as never, { isTemporary: true }));
+            await run(async (ctx) => await ctx.db.patch("threads", renamed as never, { title: "C2" }));
+            expect(await cardProp(locked, "title")).toBe("A");
+
+            await reconcile();
+
+            expect(await cardProp(locked, "title")).toBeUndefined();
+            expect(await cardProp(temporary, "title")).toBeUndefined();
+            expect(await cardProp(renamed, "title")).toBe("C2");
+        });
+
+        it("makes the card again for a chat that is still shared, after a delete that rolled back took it", async () => {
+            const threadId = await newThread({ title: "Kept" });
+
+            await share(threadId);
+
+            const cardId = await cardProp(threadId, "_id");
+
+            await run(async (ctx) => await ctx.db.delete("threadShareCards", cardId));
+            expect(await cardsOf(threadId)).toHaveLength(0);
+
+            await reconcile();
+
+            expect(await cardFieldsOf(threadId)).toEqual({ lastActivityAt: NOW, ownerId: OWNER, threadId, title: "Kept", updatedAt: NOW });
+        });
+
+        it("cuts a long title on the card, at the writer and in the pass", async () => {
+            const long = "x".repeat(CARD_TITLE_MAX + 50);
+            const threadId = await newThread({ title: long });
+
+            await share(threadId);
+            expect(await cardProp(threadId, "title")).toBe("x".repeat(CARD_TITLE_MAX));
+
+            const cardId = await cardProp(threadId, "_id");
+
+            await run(async (ctx) => await ctx.db.patch("threadShareCards", cardId, { title: long }));
+            await reconcile();
+
+            expect(await cardProp(threadId, "title")).toBe("x".repeat(CARD_TITLE_MAX));
+        });
+
+        it("clears the gate of a chat nothing shares any more, deleting its old card and keeping a young one", async () => {
+            const old = await newThread();
+            const young = await newThread();
+
+            for (const threadId of [old, young]) {
+                await share(threadId);
+                await share(threadId, false);
+            }
+
+            vi.setSystemTime(NOW + AGED);
+            await run(async (ctx) => {
+                const card = await ctx.db.threadShareCards.findFirst({ where: { threadId: young } });
+
+                await ctx.db.patch("threadShareCards", card._id, { updatedAt: NOW + AGED });
+            });
+            await reconcile();
+
+            expect(await cardsOf(old)).toHaveLength(0);
+            expect(await gateOf(old)).toBeUndefined();
+            expect(await cardCountOf(young)).toBe(1);
+            expect(await gateOf(young)).toBe(0);
+        });
+
+        it("waits out an account merge, and pages: a chat past the first page is reached by the scheduled continuation", async () => {
+            const threads: string[] = [];
+
+            for (let index = 0; index < RECONCILE_PAGE + 1; index += 1) {
+                const threadId = await newThread({ title: `T${String(index)}` });
+
+                await share(threadId);
+                await run(async (ctx) => await ctx.db.patch("threads", threadId as never, { title: `New${String(index)}` }));
+                threads.push(threadId);
+            }
+
+            const marker = await run(async (ctx) => await ctx.db.insert("accountMoves", { createdAt: NOW, kind: "merging", userId: OWNER }));
+
+            await reconcile();
+            expect(await cardProp(threads[0]!, "title")).toBe("T0");
+
+            await run(async (ctx) => await ctx.db.delete("accountMoves", marker));
+            await reconcile();
+
+            const continuation = harness.scheduler.list().filter((job: any) => job.functionPath === "agent_share_card_jobs:reconcileShareCardsContinue");
+
+            expect(continuation).toHaveLength(1);
+
+            const titles = await Promise.all(threads.map(async (threadId) => await cardProp(threadId, "title")));
+
+            expect(titles.filter((title) => String(title).startsWith("New"))).toHaveLength(RECONCILE_PAGE);
         });
     });
 
@@ -1536,8 +1747,10 @@ describe("the share card", () => {
             // A batch takes 4 shares, 3 cards and 3 revisions of each kind: the 30-of-32 case.
             expect(left).toEqual([1, 1, 1, 1]);
             expect(result.hasMore).toBe(true);
-            expect(cost.global + (5 - left[0]!) + (4 - left[1]!) + (4 - left[2]!) + (4 - left[3]!)).toBe(30);
-            expect(30).toBeLessThanOrEqual(GRANT_PAGE_STATEMENTS);
+            const planned = cost.global + (5 - left[0]!) + (4 - left[1]!) + (4 - left[2]!) + (4 - left[3]!);
+
+            expect(planned).toBe(30);
+            expect(planned).toBeLessThanOrEqual(GRANT_PAGE_STATEMENTS);
         });
 
         it("erases the owner's cards, and only theirs", async () => {

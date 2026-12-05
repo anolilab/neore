@@ -96,6 +96,8 @@ const shardSweeps = (): ReadonlyArray<Sweep> => [
     { name: "sweepOrgShareRows", ref: internal.agent.org_share_jobs.sweepOrgShareRows },
     // A share card nothing references: no grant, current share row or pending invite (`agent/share-card-jobs.ts`).
     { name: "sweepShareCards", ref: internal.agent.share_card_jobs.sweepShareCards },
+    // The cards of its chats made right: a title a lost job left, a card a rolled-back delete took (`agent/share-card-jobs.ts`).
+    { name: "reconcileShareCards", ref: internal.agent.share_card_jobs.reconcileShareCards },
     // Per-user setting (`autoArchiveAfterDays`); does nothing for users who left it off.
     { name: "autoArchiveInactiveThreads", ref: internal.agent.auto_archive.autoArchiveInactiveThreads },
     { name: "cleanupExpiredExports", ref: internal.gdpr.request_sweeps.cleanupExpiredExports },

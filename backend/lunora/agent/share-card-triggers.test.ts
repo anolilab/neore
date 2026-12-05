@@ -77,7 +77,7 @@ describe("shareCardTriggers", () => {
             CARD_ACTIVITY_DEBOUNCE_MS,
             internal.agent.share_card_jobs.syncShareCard,
             { threadId: "t1" },
-            { shardKey: "u1" },
+            { retry: CLEANUP_RETRY, shardKey: "u1" },
         );
         expect(context.db.patch).toHaveBeenCalledExactlyOnceWith("threads", "t1", { shareCard: NOW + CARD_ACTIVITY_DEBOUNCE_MS });
 

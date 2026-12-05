@@ -496,7 +496,7 @@ export const collectOrgSharesForExport = internalQuery
         };
     });
 
-/** Cards one {@link collectShareCardsForExport} call reads (one D1 query), at most. */
+/** Cards one {@link collectShareCardsForExport} call reads (one D1 query), at most: a card is a few fields and a title of at most `CARD_TITLE_MAX` characters (under 1 KB even at 4 bytes each), so a page stays far below the action's read budget. */
 export const SHARE_CARDS_EXPORT_PAGE = 25;
 
 /**
