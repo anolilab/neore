@@ -67,12 +67,22 @@ const ThreadListDock: FC<ThreadListDockProperties> = memo(({ isSearchLoading = f
         }),
     );
 
-    const isMessageSearch = searchType === "messages";
-    const closedSearchLabel = isMessageSearch ? t`Search messages` : t`Search threads`;
+    // The Shared view searches its own rows (titles and owners), whatever search type the Mine list was left on.
+    const isMessageSearch = searchType === "messages" && !isSharedView;
+    let closedSearchLabel = isMessageSearch ? t`Search messages` : t`Search threads`;
+
+    if (isSharedView) {
+        closedSearchLabel = t`Search shared chats`;
+    }
+
     let closedSearchTooltip = closedSearchLabel;
 
     if (focusSearchShortcut) {
-        closedSearchTooltip = isMessageSearch ? t`Search messages (${focusSearchShortcut})` : t`Search threads (${focusSearchShortcut})`;
+        if (isSharedView) {
+            closedSearchTooltip = t`Search shared chats (${focusSearchShortcut})`;
+        } else {
+            closedSearchTooltip = isMessageSearch ? t`Search messages (${focusSearchShortcut})` : t`Search threads (${focusSearchShortcut})`;
+        }
     }
 
     const handleNewThread = () => {
@@ -87,6 +97,7 @@ const ThreadListDock: FC<ThreadListDockProperties> = memo(({ isSearchLoading = f
                     {showSearch ? (
                         <SearchBar
                             isSearchLoading={isSearchLoading}
+                            isShared={isSharedView}
                             onClose={() => {
                                 // A closed search filters nothing: the query goes too, or the section bar stays hidden behind it.
                                 setSearchQuery("");

@@ -304,6 +304,9 @@ describe("SharedThreadList", () => {
             expect(rowTexts()).toStrictEqual(["OneNo longer shared"]);
             // eslint-disable-next-line testing-library/no-node-access -- focus is the behaviour under test, and no query reads it
             expect(document.activeElement).toBe(screen.getAllByRole("listitem")[0]);
+            // The announcement follows a moment after the refusal (the region is emptied first, so a repeat is heard).
+            await settle(100);
+
             expect(screen.getByRole("status").textContent).toBe("One: no longer shared with you.");
             expect(calls.toastError).toHaveBeenCalledWith("This chat is no longer shared with you.");
             expect(calls.open).not.toHaveBeenCalled();
@@ -338,6 +341,30 @@ describe("SharedThreadList", () => {
 
             expect(rowTexts()).toStrictEqual(["OneOwner of oneCan view"]);
         });
+    });
+
+    it("announces each refusal afresh, even when two chats share a title", async () => {
+        backend.invites.mockResolvedValue(done([invite("one", { title: "One" }), invite("again", { title: "One" })]));
+        backend.organization.mockResolvedValue(done([]));
+        backend.access.mockRejectedValue(Object.assign(new Error("Access denied"), { code: "FORBIDDEN" }));
+        await mountList();
+
+        const [first, second] = screen.getAllByRole("link", { name: ONE_LINK });
+
+        fireEvent.click(first as HTMLElement);
+        await settle(100);
+
+        expect(screen.getByRole("status").textContent).toBe("One: no longer shared with you.");
+
+        fireEvent.click(second as HTMLElement);
+        await settle();
+
+        // Emptied while the second refusal is on its way to the region: that is what makes it a change.
+        expect(screen.getByRole("status").textContent).toBe("");
+
+        await settle(100);
+
+        expect(screen.getByRole("status").textContent).toBe("One: no longer shared with you.");
     });
 
     it("keeps the row on another failure and says the chat could not be opened", async () => {
@@ -497,6 +524,21 @@ describe("SharedThreadList", () => {
         expect(backend.invites).toHaveBeenCalledTimes(MAX_SHARED_PAGES);
         expect(screen.getAllByRole("listitem")).toHaveLength(MAX_SHARED_PAGES);
         expect(screen.getByText("Not every shared chat is listed.").textContent).toBe("Not every shared chat is listed.");
+    });
+
+    it("says the list is cut off, not that nothing is shared, when a read stopped before it found a row", async () => {
+        let next = 0;
+
+        backend.invites.mockImplementation(async () => {
+            next += 1;
+
+            return { continueCursor: `c${next}`, isDone: false, page: [] };
+        });
+        backend.organization.mockResolvedValue(done([]));
+        await mountList();
+
+        expect(screen.getByText("Not every shared chat is listed.").textContent).toBe("Not every shared chat is listed.");
+        expect(screen.queryByText("Nothing has been shared with you yet.")).toBeNull();
     });
 
     it("shows no such note for a list that was read to its end", async () => {

@@ -6,6 +6,8 @@ import { useEffect, useRef } from "react";
 
 interface SearchBarProperties {
     isSearchLoading: boolean;
+    /** The Shared view: the field narrows the shared rows by title and owner, whatever search type the Mine list has. */
+    isShared?: boolean;
     /** Closes the search. The button for it carries `data-search-toggle`, so the Focus Search shortcut and a deleted row's focus handoff still find a toggle. */
     onClose: () => void;
     onSearchQueryChange: (query: string) => void;
@@ -14,9 +16,16 @@ interface SearchBarProperties {
 }
 
 /** The dock's search field while the search is open: the input, a button that closes it, and a clear button once something is typed. */
-const SearchBar: FC<SearchBarProperties> = ({ isSearchLoading, onClose, onSearchQueryChange, searchQuery, searchType }) => {
+const SearchBar: FC<SearchBarProperties> = ({ isSearchLoading, isShared = false, onClose, onSearchQueryChange, searchQuery, searchType }) => {
     const { t } = useLingui();
     const inputReference = useRef<HTMLInputElement>(null);
+    let searchLabel = searchType === "threads" ? t`Search thread titles and summaries` : t`Search message content`;
+    let searchPlaceholder = searchType === "threads" ? t`Search thread titles...` : t`Search message content...`;
+
+    if (isShared) {
+        searchLabel = t`Search shared chats by title or owner`;
+        searchPlaceholder = t`Search shared chats...`;
+    }
 
     // The field takes focus as it opens: it opens because the person asked for it, from the toggle or the shortcut.
     useEffect(() => {
@@ -38,13 +47,13 @@ const SearchBar: FC<SearchBarProperties> = ({ isSearchLoading, onClose, onSearch
             </Button>
             <Search aria-hidden="true" className="text-muted-foreground pointer-events-none absolute left-9 size-3.5" />
             <input
-                aria-label={searchType === "threads" ? t`Search thread titles and summaries` : t`Search message content`}
+                aria-label={searchLabel}
                 className="text-foreground placeholder:text-muted-foreground focus-visible:ring-ring h-full w-full min-w-0 rounded-[10px] bg-transparent pr-14 pl-14 text-[13.5px] focus-visible:ring-2 focus-visible:outline-none"
                 data-search-input=""
                 onChange={(e) => {
                     onSearchQueryChange(e.target.value);
                 }}
-                placeholder={searchType === "threads" ? t`Search thread titles...` : t`Search message content...`}
+                placeholder={searchPlaceholder}
                 ref={inputReference}
                 value={searchQuery}
             />

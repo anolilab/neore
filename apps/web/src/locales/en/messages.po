@@ -1480,7 +1480,7 @@ msgstr "{name}, {pages, plural, one {# page} other {# pages}}"
 msgid "{name}, preview unavailable"
 msgstr "{name}, preview unavailable"
 
-#: src/features/chat/shared/shared-thread-list.tsx:304
+#: src/features/chat/shared/shared-thread-list.tsx:317
 msgid "{name}: no longer shared with you."
 msgstr "{name}: no longer shared with you."
 
@@ -2877,8 +2877,8 @@ msgid "Add picked frame as image node"
 msgstr "Add picked frame as image node"
 
 #: src/features/chat/signed-out/signed-out-chat.tsx:147
-#: src/features/chat/thread-list/thread-list-dock.tsx:147
-#: src/features/chat/thread-list/thread-list-dock.tsx:157
+#: src/features/chat/thread-list/thread-list-dock.tsx:158
+#: src/features/chat/thread-list/thread-list-dock.tsx:168
 #: src/features/projects/components/add-project-dialog.tsx:695
 msgid "Add project"
 msgstr "Add project"
@@ -6219,7 +6219,7 @@ msgstr "Camera Type"
 msgid "Can comment"
 msgstr "Can comment"
 
-#: src/features/chat/shared/shared-thread-list.tsx:134
+#: src/features/chat/shared/shared-thread-list.tsx:137
 #: src/features/pages/components/page-share-dialog.tsx:48
 msgid "Can edit"
 msgstr "Can edit"
@@ -6244,7 +6244,7 @@ msgstr "Can manage team settings and members"
 msgid "Can use team resources"
 msgstr "Can use team resources"
 
-#: src/features/chat/shared/shared-thread-list.tsx:134
+#: src/features/chat/shared/shared-thread-list.tsx:137
 #: src/features/pages/components/page-share-dialog.tsx:48
 msgid "Can view"
 msgstr "Can view"
@@ -7319,7 +7319,7 @@ msgid "Clear pinned goal"
 msgstr "Clear pinned goal"
 
 #: ../../packages/ui/src/components/spreadsheet/csv-table.tsx:177
-#: src/features/chat/thread-list/search-bar.tsx:58
+#: src/features/chat/thread-list/search-bar.tsx:67
 #: src/features/prompts/components/prompts-sidebar-tab.tsx:567
 #: src/features/vault/components/empty-states.tsx:21
 msgid "Clear search"
@@ -7543,7 +7543,7 @@ msgstr "Close prompt improvement"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx:237
 #: ../../packages/ui/src/components/data-grid/data-grid-search.tsx:210
-#: src/features/chat/thread-list/search-bar.tsx:30
+#: src/features/chat/thread-list/search-bar.tsx:39
 msgid "Close search"
 msgstr "Close search"
 
@@ -9526,7 +9526,7 @@ msgstr "Could not load the memories."
 msgid "Could not load the project breakdown."
 msgstr "Could not load the project breakdown."
 
-#: src/features/chat/shared/shared-thread-list.tsx:245
+#: src/features/chat/shared/shared-thread-list.tsx:251
 msgid "Could not load the shared chats."
 msgstr "Could not load the shared chats."
 
@@ -9613,7 +9613,7 @@ msgstr "Could not open a thread for this {requestNoun}. Try again."
 msgid "Could not open as a page"
 msgstr "Could not open as a page"
 
-#: src/features/chat/shared/shared-thread-list.tsx:308
+#: src/features/chat/shared/shared-thread-list.tsx:325
 msgid "Could not open the chat. Try again."
 msgstr "Could not open the chat. Try again."
 
@@ -20874,7 +20874,7 @@ msgstr "Loading runs…"
 msgid "Loading servers…"
 msgstr "Loading servers…"
 
-#: src/features/chat/shared/shared-thread-list.tsx:233
+#: src/features/chat/shared/shared-thread-list.tsx:239
 msgid "Loading shared chats"
 msgstr "Loading shared chats"
 
@@ -23643,8 +23643,8 @@ msgid "New thread"
 msgstr "New thread"
 
 #: src/features/chat/signed-out/signed-out-chat.tsx:150
-#: src/features/chat/thread-list/thread-list-dock.tsx:163
 #: src/features/chat/thread-list/thread-list-dock.tsx:174
+#: src/features/chat/thread-list/thread-list-dock.tsx:185
 msgid "New Thread"
 msgstr "New Thread"
 
@@ -24128,7 +24128,7 @@ msgstr "No learned procedures yet."
 msgid "No lens selected"
 msgstr "No lens selected"
 
-#: src/features/chat/shared/shared-thread-list.tsx:98
+#: src/features/chat/shared/shared-thread-list.tsx:101
 msgid "No longer shared"
 msgstr "No longer shared"
 
@@ -24405,7 +24405,7 @@ msgstr "No server, connector or computer matches {unknownServer}."
 msgid "No sessions found"
 msgstr "No sessions found"
 
-#: src/features/chat/shared/shared-thread-list.tsx:324
+#: src/features/chat/shared/shared-thread-list.tsx:341
 msgid "No shared chats match your search."
 msgstr "No shared chats match your search."
 
@@ -24712,7 +24712,8 @@ msgstr "Not covered by the guide"
 msgid "Not delivered to the lead"
 msgstr "Not delivered to the lead"
 
-#: src/features/chat/shared/shared-thread-list.tsx:323
+#: src/features/chat/shared/shared-thread-list.tsx:269
+#: src/features/chat/shared/shared-thread-list.tsx:340
 msgid "Not every shared chat is listed."
 msgstr "Not every shared chat is listed."
 
@@ -24808,7 +24809,7 @@ msgstr "Note: Modules are applied per conversation, not per message. Enable only
 msgid "Nothing found"
 msgstr "Nothing found"
 
-#: src/features/chat/shared/shared-thread-list.tsx:260
+#: src/features/chat/shared/shared-thread-list.tsx:269
 msgid "Nothing has been shared with you yet."
 msgstr "Nothing has been shared with you yet."
 
@@ -31400,7 +31401,7 @@ msgstr "search"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx:241
 #: src/features/chat/signed-out/signed-out-chat.tsx:141
-#: src/features/chat/thread-list/thread-list-dock.tsx:121
+#: src/features/chat/thread-list/thread-list-dock.tsx:132
 #: src/features/chat/thread/thread-welcome-suggestions.tsx:149
 msgid "Search"
 msgstr "Search"
@@ -31490,19 +31491,19 @@ msgstr "Search languages..."
 msgid "Search MCP servers"
 msgstr "Search MCP servers"
 
-#: src/features/chat/thread-list/search-bar.tsx:41
+#: src/features/chat/thread-list/search-bar.tsx:22
 msgid "Search message content"
 msgstr "Search message content"
 
-#: src/features/chat/thread-list/search-bar.tsx:47
+#: src/features/chat/thread-list/search-bar.tsx:23
 msgid "Search message content..."
 msgstr "Search message content..."
 
-#: src/features/chat/thread-list/thread-list-dock.tsx:71
+#: src/features/chat/thread-list/thread-list-dock.tsx:72
 msgid "Search messages"
 msgstr "Search messages"
 
-#: src/features/chat/thread-list/thread-list-dock.tsx:75
+#: src/features/chat/thread-list/thread-list-dock.tsx:84
 msgid "Search messages ({focusSearchShortcut})"
 msgstr "Search messages ({focusSearchShortcut})"
 
@@ -31601,6 +31602,22 @@ msgstr "Search settings"
 msgid "Search settings..."
 msgstr "Search settings..."
 
+#: src/features/chat/thread-list/thread-list-dock.tsx:75
+msgid "Search shared chats"
+msgstr "Search shared chats"
+
+#: src/features/chat/thread-list/thread-list-dock.tsx:82
+msgid "Search shared chats ({focusSearchShortcut})"
+msgstr "Search shared chats ({focusSearchShortcut})"
+
+#: src/features/chat/thread-list/search-bar.tsx:26
+msgid "Search shared chats by title or owner"
+msgstr "Search shared chats by title or owner"
+
+#: src/features/chat/thread-list/search-bar.tsx:27
+msgid "Search shared chats..."
+msgstr "Search shared chats..."
+
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx:341
 msgid "Search shortcuts..."
 msgstr "Search shortcuts..."
@@ -31630,21 +31647,21 @@ msgstr "Search the marketplace"
 msgid "Search the open thread's messages and highlight the matches. Leave it unbound to keep the browser's find ({0})"
 msgstr "Search the open thread's messages and highlight the matches. Leave it unbound to keep the browser's find ({0})"
 
-#: src/features/chat/thread-list/search-bar.tsx:41
+#: src/features/chat/thread-list/search-bar.tsx:22
 msgid "Search thread titles and summaries"
 msgstr "Search thread titles and summaries"
 
-#: src/features/chat/thread-list/search-bar.tsx:47
+#: src/features/chat/thread-list/search-bar.tsx:23
 msgid "Search thread titles..."
 msgstr "Search thread titles..."
 
 #: src/features/chat/signed-out/signed-out-chat.tsx:134
-#: src/features/chat/thread-list/thread-list-dock.tsx:71
+#: src/features/chat/thread-list/thread-list-dock.tsx:72
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx:83
 msgid "Search threads"
 msgstr "Search threads"
 
-#: src/features/chat/thread-list/thread-list-dock.tsx:75
+#: src/features/chat/thread-list/thread-list-dock.tsx:84
 msgid "Search threads ({focusSearchShortcut})"
 msgstr "Search threads ({focusSearchShortcut})"
 
@@ -32511,14 +32528,14 @@ msgstr "shared"
 msgid "Shared"
 msgstr "Shared"
 
-#: src/features/chat/shared/shared-thread-list.tsx:97
-#: src/features/chat/shared/shared-thread-list.tsx:105
-#: src/features/chat/shared/shared-thread-list.tsx:220
-#: src/features/chat/shared/shared-thread-list.tsx:274
+#: src/features/chat/shared/shared-thread-list.tsx:100
+#: src/features/chat/shared/shared-thread-list.tsx:108
+#: src/features/chat/shared/shared-thread-list.tsx:226
+#: src/features/chat/shared/shared-thread-list.tsx:285
 msgid "Shared chat"
 msgstr "Shared chat"
 
-#: src/features/chat/shared/shared-thread-list.tsx:325
+#: src/features/chat/shared/shared-thread-list.tsx:342
 msgid "Shared chats"
 msgstr "Shared chats"
 
@@ -32559,11 +32576,11 @@ msgstr "Shared with {nameList}"
 msgid "Shared with me"
 msgstr "Shared with me"
 
-#: src/features/chat/shared/shared-thread-list.tsx:107
+#: src/features/chat/shared/shared-thread-list.tsx:110
 msgid "Shared with you"
 msgstr "Shared with you"
 
-#: src/features/chat/shared/shared-thread-list.tsx:107
+#: src/features/chat/shared/shared-thread-list.tsx:110
 #: src/features/chat/sharing/organization-share.tsx:110
 #: src/features/knowledge/components/collection-picker.tsx:91
 msgid "Shared with your organization"
@@ -37312,7 +37329,7 @@ msgstr "This chat is locked. Unlock it to see its details."
 msgid "This chat is locked. Unlock it to send."
 msgstr "This chat is locked. Unlock it to send."
 
-#: src/features/chat/shared/shared-thread-list.tsx:305
+#: src/features/chat/shared/shared-thread-list.tsx:322
 msgid "This chat is no longer shared with you."
 msgstr "This chat is no longer shared with you."
 
@@ -38856,7 +38873,7 @@ msgstr "Try adjusting your search terms."
 #: src/features/chat/browser-live-view/browser-live-view.tsx:1108
 #: src/features/chat/browser-live-view/browser-live-view.tsx:1275
 #: src/features/chat/guest-links/guest-page.tsx:269
-#: src/features/chat/shared/shared-thread-list.tsx:253
+#: src/features/chat/shared/shared-thread-list.tsx:259
 #: src/features/connection/components/offline-screen.tsx:64
 #: src/features/develop/components/files-tab.tsx:403
 #: src/features/develop/components/thread-pull-requests.tsx:357

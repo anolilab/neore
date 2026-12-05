@@ -35,6 +35,9 @@ interface GoneMark {
 const isSameShare = (row: SharedThreadRow | undefined, mark: GoneMark | undefined): boolean =>
     row !== undefined && mark !== undefined && row.permission === mark.permission && row.via === mark.via;
 
+/** How long the status region stays empty between two announcements, so the second is a change even when its words match the first. */
+const ANNOUNCE_GAP_MS = 60;
+
 type Probe = "failed" | "gone" | "open";
 
 /** Asks the backend whether the caller can still open the chat, with a fresh read: a refusal is "gone", any other failure is not. */
@@ -171,11 +174,14 @@ const SharedThreadList: FC = () => {
     }, [contextKey]);
 
     // A probe still out when the list goes away must not open anything afterwards.
+    const announceTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+
     useEffect(() => {
         const attempts = latest.current;
 
         return () => {
             attempts.attempt += 1;
+            clearTimeout(announceTimer.current);
         };
     }, []);
 
@@ -256,8 +262,13 @@ const SharedThreadList: FC = () => {
         );
     }
 
+    // A list cut off before it found a row is not empty: it says what it is, not that nothing is shared.
     if (rows === undefined || rows.length === 0) {
-        return <p className="text-muted-foreground px-3 py-4 text-center text-sm">{t`Nothing has been shared with you yet.`}</p>;
+        return (
+            <p className="text-muted-foreground px-3 py-4 text-center text-sm">
+                {read?.incomplete === true ? t`Not every shared chat is listed.` : t`Nothing has been shared with you yet.`}
+            </p>
+        );
     }
 
     const handleOpen = (row: SharedThreadRow, event: MouseEvent) => {
@@ -301,7 +312,13 @@ const SharedThreadList: FC = () => {
                 setGone((previous) => new Map(previous).set(row.threadId, { permission: row.permission, via: row.via }));
                 // A row a search has hidden meanwhile has nothing to focus: the request is dropped at the next render (below).
                 setFocusThreadId(row.threadId);
-                setAnnouncement(t`${name}: no longer shared with you.`);
+                // The region is emptied first and filled a moment later: a refusal worded exactly like the one before (two chats with one
+                // title) is still a change of the region, so a screen reader says it again.
+                const words = t`${name}: no longer shared with you.`;
+
+                setAnnouncement("");
+                clearTimeout(announceTimer.current);
+                announceTimer.current = setTimeout(setAnnouncement, ANNOUNCE_GAP_MS, words);
                 toast.error(t`This chat is no longer shared with you.`);
                 await invalidateSharedThreads(queryClient);
             } else {

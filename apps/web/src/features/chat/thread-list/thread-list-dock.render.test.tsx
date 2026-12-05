@@ -118,6 +118,35 @@ describe("ThreadListDock", () => {
         expect(screen.queryByRole("button", { name: "Search threads" })).toBeNull();
     });
 
+    it("names the search for what the Shared view searches, whatever the Mine search type was left on", () => {
+        sharedView.isShared = true;
+        act(() => {
+            useThreadListUIStore.getState().setSearchType("messages");
+        });
+        render(<ThreadListDock />);
+
+        expect(screen.queryByRole("button", { name: "Search messages" })).toBeNull();
+
+        fireEvent.click(screen.getByRole("button", { name: "Search shared chats" }));
+
+        expect(screen.getByRole("textbox", { name: "Search shared chats by title or owner" }).getAttribute("placeholder")).toBe("Search shared chats...");
+    });
+
+    it("gives the Mine message search back when the person returns to Mine", () => {
+        sharedView.isShared = true;
+        act(() => {
+            useThreadListUIStore.getState().setSearchType("messages");
+        });
+        render(<ThreadListDock />);
+        cleanup();
+
+        sharedView.isShared = false;
+        render(<ThreadListDock />);
+
+        expect(screen.getByRole("button", { name: "Search messages" }).getAttribute("aria-label")).toBe("Search messages");
+        expect(useThreadListUIStore.getState().searchType).toBe("messages");
+    });
+
     it("keeps the search toggle hook on the field's button, and opens the input in its place", () => {
         render(<ThreadListDock />);
 
