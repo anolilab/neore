@@ -34,6 +34,7 @@ import { isDeviceInScope } from "../devices/lib/scope";
 import { ACP_CLAIM_WINDOW_MS, MAX_DEVICES_PER_USER } from "../devices/lib/constants";
 import { countOpenCalls, isDeviceOnline, isDeviceOutdated } from "../devices/lib/state";
 import { FORK_CHILD_RECORD_EXPIRES_AT, FORK_CLAIM_TTL_MS } from "./lib/constants";
+import { claimKeyOf, FORK_CHILD_SCOPE, forkChildKey, forkClaimKey } from "./lib/fork-claim";
 import { FORK_RESERVED_MESSAGE, hasForkReservation } from "./lib/fork-reservation";
 import { withdrawSend } from "./lib/withdraw";
 import { isThreadLocked } from "../lib/thread-lock";
@@ -325,9 +326,6 @@ export const startHostSession = authMutation
         return result;
     });
 
-/** The claim key of a fork: the caller, the chat forked and the click. */
-const forkClaimKey = (userId: string, threadId: string, clientId: string): string => `${userId}:${threadId}:${clientId}`;
-
 /** What a begun fork answers: the new chat, the marks its copied history carries, and what opening its session needs (absent for a retry). */
 const vBegunFork = v.object({
     hasContextReset: v.optional(v.boolean()),
@@ -364,15 +362,6 @@ const vBegunFork = v.object({
     started: v.boolean(),
     threadId: v.optional(v.string()),
 });
-
-/** The scope of the record that names the new chat of a fork attempt (key: the attempt's claim key and `claimedAt`, `result`: the chat's id). */
-const FORK_CHILD_SCOPE = "host-fork-child";
-
-/** The record key of one attempt: a retry of the same click (same claim key) never replaces the record of an earlier attempt that left a chat behind. */
-const forkChildKey = (claimKey: string, claimedAt: number): string => `${claimKey}:${claimedAt}`;
-
-/** The claim key an attempt's record key was made from. */
-const claimKeyOf = (recordKey: string, claimedAt: number): string => recordKey.slice(0, recordKey.length - `:${claimedAt}`.length);
 
 /** Names `childId` as the new chat of the attempt that took the claim `claimedAt`. */
 const recordForkChild = async (ctx: MutationCtx, claimKey: string, claimedAt: number, childId: string, userId: string): Promise<void> => {
