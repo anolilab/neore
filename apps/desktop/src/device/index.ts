@@ -518,7 +518,13 @@ export const registerDeviceIpc = (options: DeviceIpcOptions): boolean => {
             case "clone": {
                 // The call stays open until the clone ends (the receipt says it was cut off until then): the folder it made is the answer.
                 return (async () => {
-                    await cloneRepo({ directory: command.directory, expiresAt: call.expiresAt, folderPath: command.folderPath, url: command.url });
+                    await cloneRepo({
+                        directory: command.directory,
+                        expiresAt: call.expiresAt,
+                        folderPath: command.folderPath,
+                        stagingRoot: path.join(app.getPath("userData"), "clone-staging"),
+                        url: command.url,
+                    });
 
                     return "accepted" as const;
                 })();

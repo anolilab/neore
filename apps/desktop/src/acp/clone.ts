@@ -6,12 +6,15 @@
  * nothing that could ask for a password and nothing that could reach another protocol. A private repository clones
  * only if the person's own git credentials already allow it; none is sent from here or from the backend.
  *
- * The folder is made here, with `mkdir`, which fails when anything is there already (a file, a folder or a link), so an
- * existing project is never written into and a link planted in the name is never followed. A failed or cut-off clone
- * removes the folder this call made and nothing else.
+ * The clone is made in a private staging folder under the app's own data, outside every shared folder, so nothing in the shared
+ * folder can redirect where git writes. The shared folder gets an empty folder made with `mkdir`, which fails when anything is
+ * there already (a file, a folder or a link), so an existing project is never written into and a link planted in the name is
+ * never followed; the finished clone is then moved onto that name with a rename, which does not follow a link and does not
+ * replace a folder with files in it. A failed or cut-off clone removes its staging folder and the empty folder it made, and
+ * nothing else.
  */
 import { execFile } from "node:child_process";
-import { lstat, mkdir, realpath, rm } from "node:fs/promises";
+import { constants as fsConstants, copyFile, lstat, mkdir, mkdtemp, readdir, readlink, realpath, rename, rm, rmdir, symlink } from "node:fs/promises";
 import path from "node:path";
 
 /** The longest a clone may take, whatever the call allows. */
@@ -26,6 +29,8 @@ export interface CloneRequest {
     expiresAt: number;
     /** The shared folder the new one goes in, from the person's approval. */
     folderPath: string;
+    /** Where the clone is made before it is moved in: a folder of the app's own, outside every shared folder. */
+    stagingRoot: string;
     /** `https://<host>/<owner>/<name>.git`, already checked by the core. */
     url: string;
 }
@@ -111,6 +116,57 @@ const sharedFolderRoot = async (folderPath: string): Promise<string> => {
     throw new Error("the shared folder is not available on this computer");
 };
 
+/** Copies a folder's contents into an existing folder: links stay links and a name that is already there is an error, never overwritten. */
+const copyTree = async (from: string, to: string): Promise<void> => {
+    const entries = await readdir(from, { withFileTypes: true });
+
+    /* eslint-disable no-await-in-loop -- one entry at a time: a folder exists before what goes in it, and a failure stops the copy at once */
+    for (const entry of entries) {
+        const source = path.join(from, entry.name);
+        const target = path.join(to, entry.name);
+
+        if (entry.isSymbolicLink()) {
+            await symlink(await readlink(source), target);
+        } else if (entry.isDirectory()) {
+            await mkdir(target);
+            await copyTree(source, target);
+        } else {
+            await copyFile(source, target, fsConstants.COPYFILE_EXCL);
+        }
+    }
+    /* eslint-enable no-await-in-loop */
+};
+
+/** Runs a cleanup step whose failure must not replace the reason the clone failed. */
+const quietly = async (step: () => Promise<void>): Promise<void> => {
+    try {
+        await step();
+    } catch {
+        // The reason of the clone is the answer; a cleanup error would put a local path in its place.
+    }
+};
+
+/** Moves the finished clone onto the empty folder reserved for it. A rename does not follow a link and refuses a folder with files in it. */
+const publish = async (from: string, to: string): Promise<void> => {
+    if (process.platform === "win32") {
+        // Windows does not rename onto a folder that is there, empty or not.
+        await rmdir(to);
+    }
+
+    try {
+        await rename(from, to);
+
+        return;
+    } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "EXDEV") {
+            throw error;
+        }
+    }
+
+    // The staging folder is on another volume than the shared one: copied instead, links kept as links, nothing overwritten.
+    await copyTree(from, to);
+};
+
 /** Clones into `<folderPath>/<directory>`. Resolves when the clone is complete; throws a short phrase for the thread otherwise. */
 export const cloneRepo = async (
     request: CloneRequest,
@@ -140,15 +196,12 @@ export const cloneRepo = async (
             : new Error("the clone's folder could not be created in the shared folder");
     }
 
-    let made;
+    let staging = "";
 
     try {
-        made = await lstat(destination, { bigint: true });
-    } catch {
-        throw new Error("the clone's folder could not be created in the shared folder");
-    }
+        await mkdir(request.stagingRoot, { recursive: true });
+        staging = await mkdtemp(path.join(request.stagingRoot, "clone-"));
 
-    try {
         // Setup took time of its own: git gets what the call has left now.
         const left = timeLeft();
 
@@ -156,20 +209,25 @@ export const cloneRepo = async (
             throw tooLate;
         }
 
-        await run(gitArguments(request.url, destination), gitEnvironment(env), left);
-    } catch (error) {
-        try {
-            // Only the folder made above, and only while the name still points at it: another folder put there since is not ours to remove.
-            // An inode number can be handed out again at once, so the creation time is part of the identity where the filesystem keeps one.
-            const current = await lstat(destination, { bigint: true });
+        const cloned = path.join(staging, request.directory);
 
-            if (current.ino === made.ino && current.dev === made.dev && current.birthtimeNs === made.birthtimeNs) {
-                await rm(destination, { force: true, recursive: true });
-            }
+        await run(gitArguments(request.url, cloned), gitEnvironment(env), left);
+
+        try {
+            await publish(cloned, destination);
         } catch {
-            // Git's reason is the answer. A failed removal (a file still open on Windows) would put a local path in its place.
+            throw new Error("the clone could not be moved into the shared folder");
         }
+    } catch (error) {
+        if (staging !== "") {
+            await quietly(async () => await rm(staging, { force: true, recursive: true }));
+        }
+
+        // The empty folder made above, and only while it is still empty: a folder with files in it is not ours to remove.
+        await quietly(async () => await rmdir(destination));
 
         throw error;
     }
+
+    await quietly(async () => await rm(staging, { force: true, recursive: true }));
 };

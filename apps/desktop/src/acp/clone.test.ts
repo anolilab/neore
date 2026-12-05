@@ -1,4 +1,5 @@
-import { chmod, mkdir, mkdtemp, readdir, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { chmod, mkdir, mkdtemp, readdir, readlink, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -10,34 +11,86 @@ import { CLONE_TIMEOUT_MS, cloneRepo, gitArguments, gitEnvironment, runGit } fro
 const FIXED_PHRASE = /^git could not clone the repository$/u;
 
 let shared = "";
+let staging = "";
 
 beforeEach(async () => {
     shared = await mkdtemp(path.join(tmpdir(), "neore-clone-"));
+    staging = await mkdtemp(path.join(tmpdir(), "neore-staging-"));
 });
 
 afterEach(async () => {
     await rm(shared, { force: true, recursive: true });
+    await rm(staging, { force: true, recursive: true });
 });
 
 const request = (overrides: Partial<{ directory: string; url: string }> = {}) => {
-    return { directory: "neore", expiresAt: Date.now() + 5 * 60_000, folderPath: shared, url: "https://github.com/anolilab/neore.git", ...overrides };
+    return { directory: "neore", expiresAt: Date.now() + 5 * 60_000, folderPath: shared, stagingRoot: path.join(staging, "clones"), url: "https://github.com/anolilab/neore.git", ...overrides };
 };
 
 describe(cloneRepo, () => {
-    it("clones into a new folder named for the repository, inside the shared folder", async () => {
-        const seen: { args: ReadonlyArray<string> }[] = [];
+    it("clones in the staging folder, outside the shared one, and moves the result onto the new folder", async () => {
+        const seen: string[] = [];
         const run: RunGit = async (args) => {
-            seen.push({ args });
+            seen.push(args.at(-1) as string);
+            await mkdir(args.at(-1) as string);
             await writeFile(path.join(args.at(-1) as string, "README.md"), "x");
         };
 
         await cloneRepo(request(), run, {});
 
-        const destination = (seen[0] as { args: ReadonlyArray<string> }).args.at(-1);
-
-        expect(path.basename(destination as string)).toBe("neore");
-        expect(path.dirname(destination as string)).toBe(await realpath(shared));
+        expect(path.basename(seen[0] as string)).toBe("neore");
+        expect(path.relative(await realpath(shared), seen[0] as string).startsWith("..")).toBe(true);
         expect(await readdir(path.join(shared, "neore"))).toEqual(["README.md"]);
+        expect(await readdir(path.join(staging, "clones"))).toEqual([]);
+    });
+
+    it("does not follow a link put in the new folder's place while git runs", async () => {
+        const outside = await mkdtemp(path.join(tmpdir(), "neore-outside-"));
+        const run: RunGit = async (args) => {
+            await mkdir(args.at(-1) as string);
+            await writeFile(path.join(args.at(-1) as string, "README.md"), "x");
+            await rm(path.join(shared, "neore"), { force: true, recursive: true });
+            await symlink(outside, path.join(shared, "neore"));
+        };
+
+        try {
+            await expect(cloneRepo(request(), run, {})).rejects.toThrow("could not be moved");
+            expect(await readdir(outside)).toEqual([]);
+            expect(await readdir(path.join(staging, "clones"))).toEqual([]);
+        } finally {
+            await rm(outside, { force: true, recursive: true });
+        }
+    });
+
+    it.skipIf(process.platform === "win32" || !existsSync("/dev/shm"))("copies the result in when the staging folder is on another volume", async () => {
+        // /dev/shm is a mount of its own on Linux, so a rename out of it fails with EXDEV where /tmp is another mount.
+        // eslint-disable-next-line sonarjs/publicly-writable-directories -- a folder of its own is made in it with a random name
+        const other = await mkdtemp("/dev/shm/neore-staging-");
+        const run: RunGit = async (args) => {
+            await mkdir(path.join(args.at(-1) as string, "src"), { recursive: true });
+            await writeFile(path.join(args.at(-1) as string, "src", "a.txt"), "x");
+            await symlink("src/a.txt", path.join(args.at(-1) as string, "link"));
+        };
+
+        try {
+            await cloneRepo({ ...request(), stagingRoot: path.join(other, "clones") }, run, {});
+            expect(await readdir(path.join(shared, "neore"))).toEqual(["link", "src"]);
+            expect(await readlink(path.join(shared, "neore", "link"))).toBe("src/a.txt");
+            expect(await readdir(path.join(other, "clones"))).toEqual([]);
+        } finally {
+            await rm(other, { force: true, recursive: true });
+        }
+    });
+
+    it("never moves onto a folder that has files in it", async () => {
+        const run: RunGit = async (args) => {
+            await mkdir(args.at(-1) as string);
+            await writeFile(path.join(args.at(-1) as string, "README.md"), "x");
+            await writeFile(path.join(shared, "neore", "theirs"), "mine");
+        };
+
+        await expect(cloneRepo(request(), run, {})).rejects.toThrow("could not be moved");
+        expect(await readdir(path.join(shared, "neore"))).toEqual(["theirs"]);
     });
 
     it("never writes into a folder, file or link that is already there", async () => {
@@ -56,10 +109,11 @@ describe(cloneRepo, () => {
         expect(await readdir(path.join(shared, "neore"))).toEqual(["keep.txt"]);
     });
 
-    it("removes the folder it made when git fails, and leaves the rest of the shared folder alone", async () => {
+    it("removes the folders it made when git fails, and leaves the rest of the shared folder alone", async () => {
         await mkdir(path.join(shared, "other"));
 
         const run: RunGit = async (args) => {
+            await mkdir(args.at(-1) as string);
             await writeFile(path.join(args.at(-1) as string, "partial"), "x");
 
             throw new Error("git could not clone the repository: not found");
@@ -67,6 +121,7 @@ describe(cloneRepo, () => {
 
         await expect(cloneRepo(request(), run, {})).rejects.toThrow("not found");
         expect(await readdir(shared)).toEqual(["other"]);
+        expect(await readdir(path.join(staging, "clones"))).toEqual([]);
     });
 
     it.skipIf(process.platform === "win32")("answers with git's reason when the folder it made cannot be removed", async () => {
@@ -94,8 +149,9 @@ describe(cloneRepo, () => {
 
     it("gives git only the time the call has left, less what signing needs, and makes nothing when too little is left", async () => {
         const timeouts: number[] = [];
-        const run: RunGit = async (_args, _env, timeoutMs) => {
+        const run: RunGit = async (args, _env, timeoutMs) => {
             timeouts.push(timeoutMs);
+            await mkdir(args.at(-1) as string);
         };
 
         await cloneRepo({ ...request(), expiresAt: 100_000 }, run, {}, () => 40_000);
@@ -117,14 +173,11 @@ describe(cloneRepo, () => {
         expect(await readdir(shared)).toEqual([]);
     });
 
-    it("leaves a folder alone that took the place of the one it made", async () => {
-        const run: RunGit = async (args) => {
-            const destination = args.at(-1) as string;
-
-            // Moved aside, not removed: the old folder keeps its inode and creation time, so the new one cannot share them.
-            await rename(destination, `${destination}-moved`);
-            await mkdir(destination);
-            await writeFile(path.join(destination, "theirs"), "x");
+    it("leaves a folder with files alone that took the place of the one it made", async () => {
+        const run: RunGit = async () => {
+            await rename(path.join(shared, "neore"), path.join(shared, "neore-moved"));
+            await mkdir(path.join(shared, "neore"));
+            await writeFile(path.join(shared, "neore", "theirs"), "x");
 
             throw new Error("git could not clone the repository: not found");
         };
