@@ -10,7 +10,8 @@ import SharedThreadList from "./shared-thread-list";
 
 /**
  * The list is read twice (the organization resolves after the session), so a lookup needs longer than the 1 s default on a loaded
- * runner. 10 s, not the 15 s other page stories use: a story here chains two lookups, and both must fit the 30 s test limit.
+ * runner. Page stories pick their own wait (5 to 20 s); this one is 10 s because a story here chains two lookups, and both must fit the
+ * 30 s test limit.
  */
 const PAGE_WAIT = { timeout: 10_000 } as const;
 
