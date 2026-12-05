@@ -80,6 +80,9 @@ export const LIVE_ARGS_META_KEY = "lunoraArgs";
 /** `{ shardKey }` from a Lunora query key's shard slot (`["lunora", fn, args, shardKey | null]`), or `{}`. */
 const shardOptionsOfKey = (queryKey: QueryKey): { shardKey?: string } => (typeof queryKey[3] === "string" ? { shardKey: queryKey[3] } : {});
 
+/** Which shard a chat lives on is the account's own: another account must run its own lookup, not reuse (or join) the one before it. */
+const SHARD_LOOKUP_REFS: ReadonlySet<string> = new Set(["chat_sharing:resolveThreadShard"]);
+
 /**
  * The `__lunoraRef`s (a key's function slot) of reads that hold one account's own text and are removed outright when the
  * account changes: `chat.prompt_outline.getThreadPromptOutline` and `skills.learned_functions.listLearnedSkills`.
@@ -205,6 +208,7 @@ export class LiveQueryManager {
             subject = next;
             // Another user's grants are not this one's: shared objects re-resolve.
             resetShardRegistry();
+            this.forgetReads(SHARD_LOOKUP_REFS);
             // Nor are another user's unlocked chats (`unlock-proofs.ts`).
             forgetAllUnlockProofs();
             // Nor the threads they read. Only a hydrating page's first token, the one the server rendered its threads

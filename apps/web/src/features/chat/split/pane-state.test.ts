@@ -10,7 +10,7 @@ import { useUIStateStore } from "@/features/layout/stores/ui-state-store";
 import { clearComposerDrafts, peekComposerDraft, peekParkedModelState, saveComposerDraft, saveParkedModelState, setSplitViewMounted } from "./composer-drafts";
 import { leaveSplitView, parkSettingsFor, restoreComposerFor, restoreLiveComposerFor, restoreTextFor, syncFocusedModel, watchPaneFocus } from "./pane-state";
 import { activeThreadIds, initialSplitLayout, splitLayoutReducer } from "./split-layout";
-import { hydrateSplitLayout, survivingPaneAfterDelete, useSplitLayoutStore } from "./split-layout-store";
+import { evictedBusyThreads, hydrateSplitLayout, survivingPaneAfterDelete, useSplitLayoutStore } from "./split-layout-store";
 
 const fetchMock = vi.hoisted(() => vi.fn());
 
@@ -376,6 +376,28 @@ describe("comparison mode (#11)", () => {
 
         expect(useModelStore.getState().comparisonMode).toBe(false);
         expect(useModelStore.getState().selectedModelsForComparison).toEqual([]);
+    });
+});
+
+describe("a chat kept after its busy tab was dropped", () => {
+    it("keeps its parked model state while it is closed, and is released once it is open again", () => {
+        saveParkedModelState("gone", { model: "m", userChangedMode: false, userChangedModel: true });
+        evictedBusyThreads.add("gone");
+
+        useSplitLayoutStore.getState().dispatch({ index: 1, type: "focus" });
+        expect(peekParkedModelState("gone")).toBeDefined();
+        expect(evictedBusyThreads.has("gone")).toBe(true);
+
+        useSplitLayoutStore.getState().dispatch({ threadId: "gone", type: "show" });
+        expect(evictedBusyThreads.has("gone")).toBe(false);
+    });
+
+    it("is released once nothing is parked for it any more", () => {
+        evictedBusyThreads.add("nothing-parked");
+
+        useSplitLayoutStore.getState().dispatch({ index: 1, type: "focus" });
+
+        expect(evictedBusyThreads.has("nothing-parked")).toBe(false);
     });
 });
 

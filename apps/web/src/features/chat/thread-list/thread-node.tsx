@@ -61,7 +61,8 @@ import { DEFAULT_PAGINATION_OPTS } from "@/features/chat/core/constants/query-op
 import { usePromptQueueStore } from "@/features/chat/core/stores/prompt-queue-store";
 import type { ThreadLockMode } from "@/features/chat/lock/thread-lock-dialog";
 import { ThreadLockDialog } from "@/features/chat/lock/thread-lock-dialog";
-import { activeThreadIds } from "@/features/chat/split/split-layout";
+import { opensWithNavigation } from "@/features/chat/split/open-route";
+import { openThreadIds } from "@/features/chat/split/split-layout";
 import type { PaneOpenResult } from "@/features/chat/split/split-layout-store";
 import { openThreadInSplitView, useSplitLayoutStore } from "@/features/chat/split/split-layout-store";
 import { useChatHasDraft } from "@/features/chat/split/use-chat-has-draft";
@@ -314,8 +315,8 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
     const isTransitioningRef = useRef(false);
 
     const splitViewEnabled = useUIStateStore((state) => state.preferences.splitViewEnabled === true);
-    // A boolean selector, so a row re-renders only when its own chat enters or leaves the panes.
-    const isOpenInSplit = useSplitLayoutStore((state) => splitViewEnabled && activeThreadIds(state.layout).includes(node.threadId));
+    // A boolean selector, so a row re-renders only when its own chat enters or leaves the open tabs (all are visible in the strips).
+    const isOpenInSplit = useSplitLayoutStore((state) => splitViewEnabled && openThreadIds(state.layout).includes(node.threadId));
     // Unsent text only matters where panes park it; with the split view off the single chat is untouched.
     const hasDraft = useChatHasDraft(node.threadId) && splitViewEnabled;
     // On a page with no chat open there is no split view to add a pane to: the chat opens as the page's own, then.
@@ -337,7 +338,9 @@ const ThreadNode: FC<ThreadNodeProperties> = ({
             }
 
             // Read at the click, not subscribed to: only this handler needs to know whether a chat is open.
-            if (result === undefined || !CHAT_THREAD_PATH_RE.test(router.state.location.pathname)) {
+            const routed = CHAT_THREAD_PATH_RE.exec(router.state.location.pathname)?.[1];
+
+            if (opensWithNavigation(result, routed, node.threadId)) {
                 await router.navigate({ params: { threadId: node.threadId }, search: {}, to: "/chat/$threadId" });
             }
         };
