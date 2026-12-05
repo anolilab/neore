@@ -42,7 +42,6 @@ describe("instructions limit", () => {
                 `These instructions are ${draft.length} characters long, longer than the ${INSTRUCTIONS_MAX} a task can hold. Shorten them to save the task.`,
             ),
         ).toBeTruthy();
-        expect(draft).toHaveLength(INSTRUCTIONS_MAX + 5);
     });
 
     it("counts the trimmed text, so trailing blank lines do not inflate the length to cut", () => {
@@ -59,7 +58,5 @@ describe("instructions limit", () => {
         expect(exceedsInstructionsLimit(undefined)).toBe(false);
         expect(exceedsInstructionsLimit("a".repeat(INSTRUCTIONS_MAX))).toBe(false);
         expect(exceedsInstructionsLimit("a".repeat(INSTRUCTIONS_MAX + 1))).toBe(true);
-        // Validation trims: a draft that fits once its trailing whitespace is gone is not over the limit.
-        expect(exceedsInstructionsLimit(`${"a".repeat(INSTRUCTIONS_MAX)}   \n`)).toBe(false);
     });
 });

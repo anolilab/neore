@@ -1131,17 +1131,28 @@ describe("new chat context row", () => {
         expect(reads.every((read) => read.opening === 1)).toBe(true);
     });
 
-    it("describes a disabled agent item by the notice that says why the computer needs an update", async () => {
+    it("describes a disabled agent item by the reason item, which arrow keys reach and announce", async () => {
         state.devices = [{ ...mac, updateRequired: true }];
         render(<ComposerContext busy={false} textMode />);
         await openMenu();
 
         const item = await screen.findByRole("menuitem", { name: "Start Claude Code in neore" });
-        const notice = screen.getByText("Update the desktop app on this computer first.");
+        const reason = screen.getByRole("menuitem", { name: "Update the desktop app on this computer first." });
 
         expect(item.getAttribute("aria-disabled")).toBe("true");
-        expect(item.getAttribute("aria-describedby")).toBe(notice.id);
-        expect(notice.id).not.toBe("");
+        expect(item.getAttribute("aria-describedby")).toBe(reason.id);
+        expect(reason.getAttribute("aria-disabled")).toBe("true");
+
+        // Arrow keys skip the disabled agent item but land on the reason, so it is announced to keyboard users.
+        const menu = screen.getByRole("menu");
+
+        /* eslint-disable testing-library/no-node-access -- focus placement is what this asserts */
+        for (let step = 0; step < 4 && document.activeElement !== reason; step += 1) {
+            fireEvent.keyDown(menu, { key: "ArrowDown" });
+        }
+
+        expect(document.activeElement).toBe(reason);
+        /* eslint-enable testing-library/no-node-access */
     });
 
     it("lists why a computer limited to unavailable projects offers nothing as a disabled menu item", async () => {

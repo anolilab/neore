@@ -23,7 +23,7 @@ import { shellFixtures } from "@/storybook/fixtures/shell";
 import { userFixtures } from "@/storybook/fixtures/user";
 import { lunora, lunoraAnswered, lunoraError, lunoraHandlers, lunoraIdle } from "@/storybook/lunora";
 import { StoryPage } from "@/storybook/page";
-import { transitionsEnded } from "@/storybook/play";
+import { animationsEnded } from "@/storybook/play";
 
 // Page data arrives after the route loads; under a loaded machine that can outlast the 1 s default of `find*`.
 const PAGE_WAIT = { timeout: 5000 } as const;
@@ -636,8 +636,8 @@ export const NewChatRunsOnMenuOpen: Story = {
         const popup = await within(document.body).findByRole("menu", {}, STATE_WAIT);
         const menu = within(popup);
 
-        // The menu fades in: its items are visible once the transition has ended, which a loaded runner can hold back.
-        await transitionsEnded(popup);
+        // The menu fades in with a CSS animation: its items are visible once it has ended, which a loaded runner can hold back.
+        await animationsEnded(popup);
         await expect(await menu.findByRole("menuitemcheckbox", { name: "Cloud" })).toBeChecked();
         await expect(await menu.findByRole("menuitem", { name: "Start Claude Code in ~/Projects/neore" })).toBeVisible();
         await expect(menu.queryByText("Old laptop")).toBeNull();
@@ -655,8 +655,8 @@ export const NewChatRunsOnNoComputer: Story = {
         const popup = await within(document.body).findByRole("menu", {}, STATE_WAIT);
         const message = await within(popup).findByText(/No paired computer is online/, { selector: "p" }, STATE_WAIT);
 
-        // The menu fades in: the message is visible once the transition has ended, which a loaded runner can hold back.
-        await transitionsEnded(popup);
+        // The menu fades in with a CSS animation: the message is visible once it has ended, which a loaded runner can hold back.
+        await animationsEnded(popup);
         await expect(message).toBeVisible();
     },
 };

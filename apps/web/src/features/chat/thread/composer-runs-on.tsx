@@ -285,11 +285,12 @@ const ComposerRunsOn: FC<{ disabled?: boolean; projectId: string | undefined }> 
                                         <span className="text-muted-foreground whitespace-normal">{t`This computer is limited to projects that are not available to you.`}</span>
                                     </DropdownMenuItem>
                                 )}
-                                {/* The disabled agent items name this notice as their description. */}
+                                {/* The disabled agent items are skipped by arrow keys: the reason is an inert, aria-disabled item they name as their
+                                    description, so keyboard users reach it and hear it. */}
                                 {device.updateRequired === true && (
-                                    <p className="text-muted-foreground px-2 pb-1 text-xs" id={`${composer}-update-${device._id}`}>
-                                        {t`Update the desktop app on this computer first.`}
-                                    </p>
+                                    <DropdownMenuItem aria-disabled="true" className="opacity-50" closeOnClick={false} id={`${composer}-update-${device._id}`}>
+                                        <span className="text-muted-foreground whitespace-normal">{t`Update the desktop app on this computer first.`}</span>
+                                    </DropdownMenuItem>
                                 )}
                             </DropdownMenuGroup>
                         );

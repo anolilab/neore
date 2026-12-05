@@ -38,6 +38,22 @@ export const transitionsEnded = async (element: Element): Promise<void> => {
 };
 
 /**
+ * Like {@link transitionsEnded}, for a popup that fades in with a CSS animation (Base UI menus, tooltips) rather than a transition:
+ * every finite animation or transition under `element` is awaited, and read again until none run.
+ */
+export const animationsEnded = async (element: Element): Promise<void> => {
+    for (;;) {
+        const running = element.getAnimations({ subtree: true }).filter((animation) => animation.effect?.getComputedTiming().iterations !== Infinity);
+
+        if (running.length === 0) {
+            return;
+        }
+
+        await Promise.allSettled(running.map(async (animation) => await animation.finished));
+    }
+};
+
+/**
  * Waits until a closing Base UI popup (a dialog) has played its exit animation. Once closed (`data-closed`), the popup
  * stays mounted until its exit animations finish, and an animation moves on only as the browser draws frames, which a
  * loaded CI runner can hold back past `waitFor`'s 1s default. Check that it is gone after this.
