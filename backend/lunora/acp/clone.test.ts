@@ -394,6 +394,10 @@ describe("getHostClone", () => {
             reason: "The app's data folder is inside the shared folder, so the clone cannot be made safely.",
             state: "failed",
         });
+        await expect(failedWith("the clone's staging folder could not be made on this computer")).resolves.toEqual({
+            reason: "The clone's staging folder could not be made on this computer.",
+            state: "failed",
+        });
         await expect(failedWith("the shared folder changed while the clone ran")).resolves.toEqual({
             reason: "The shared folder changed while the clone ran.",
             state: "failed",
