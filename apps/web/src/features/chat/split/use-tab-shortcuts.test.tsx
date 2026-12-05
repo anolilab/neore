@@ -26,7 +26,7 @@ describe(useTabShortcuts, () => {
     });
 
     const mount = () => {
-        const handlers = { rememberClose: vi.fn(), rememberTab: vi.fn(), runTabAction: vi.fn() };
+        const handlers = { cancel: vi.fn(), closeTab: vi.fn(), rememberTab: vi.fn(), runTabAction: vi.fn() };
 
         renderHook(() => useTabShortcuts(handlers));
 
@@ -45,6 +45,34 @@ describe(useTabShortcuts, () => {
 
         expect(handlers.runTabAction.mock.calls).toEqual([[{ pane: 0, tab: 1, type: "activateTab" }], [{ pane: 0, tab: 2, type: "activateTab" }]]);
         expect(handlers.rememberTab.mock.calls).toEqual([["b"], ["c"]]);
+    });
+
+    it("cancels the remembered focus when the shortcut changed nothing, and keeps it when it did", () => {
+        document.body.innerHTML = '<div data-pane-strip=""><button role="tab">A</button></div>';
+        // eslint-disable-next-line testing-library/no-node-access -- focus placement is what the hook reads
+        document.querySelector<HTMLElement>("[role=tab]")?.focus();
+
+        const handlers = mount();
+
+        // The mocked action leaves the layout as it is: jumping to the tab that is already active.
+        press("Digit1", "1");
+        expect(handlers.cancel).toHaveBeenCalledTimes(1);
+
+        handlers.runTabAction.mockImplementation((action: { tab: number }) => {
+            useSplitLayoutStore.setState({ layout: { focus: 0, panes: [{ active: action.tab, tabs: ["a", "b", "c"] }], sizes: {} } });
+        });
+        press("Digit2", "2");
+
+        expect(handlers.cancel).toHaveBeenCalledTimes(1);
+    });
+
+    it("closes through the one close the strip uses, so a pane's last tab hands focus on as the strip's close does", () => {
+        const handlers = mount();
+
+        press("KeyW", "w");
+
+        expect(handlers.closeTab).toHaveBeenCalledWith(0, 0);
+        expect(handlers.runTabAction).not.toHaveBeenCalled();
     });
 
     it("steps to the next tab with Ctrl+Alt+PageDown, and does not take over focus from outside the strip", () => {

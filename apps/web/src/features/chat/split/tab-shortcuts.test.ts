@@ -6,7 +6,22 @@ import { isTabShortcutBlocked, tabShortcutFor } from "./tab-shortcuts";
 
 const KEYS: Record<string, string> = { KeyW: "w", PageDown: "PageDown", PageUp: "PageUp" };
 
-const press = (code: string, extra: Partial<Parameters<typeof tabShortcutFor>[0]> = {}, isMac = false) =>
+const ALT_GRAPH = (key: string): boolean => key === "AltGraph";
+
+/** What the keys type on their own on a German keyboard, as `navigator.keyboard.getLayoutMap()` answers. */
+const GERMAN: ReadonlyMap<string, string> = new Map([
+    ["Digit7", "7"],
+    ["KeyW", "w"],
+]);
+
+/** The same on a French AZERTY keyboard: the digit row types symbols, and the key where Q sits on a US one types a. */
+const AZERTY: ReadonlyMap<string, string> = new Map([
+    ["Digit1", "&"],
+    ["Digit7", "è"],
+    ["KeyW", "z"],
+]);
+
+const press = (code: string, extra: Partial<Parameters<typeof tabShortcutFor>[0]> = {}, isMac = false, layout?: ReadonlyMap<string, string>) =>
     tabShortcutFor(
         {
             altKey: true,
@@ -20,6 +35,7 @@ const press = (code: string, extra: Partial<Parameters<typeof tabShortcutFor>[0]
             ...extra,
         },
         isMac,
+        layout,
     );
 
 describe(tabShortcutFor, () => {
@@ -38,14 +54,28 @@ describe(tabShortcutFor, () => {
         expect(press("PageDown", { shiftKey: true })).toBeUndefined();
     });
 
-    it("ignores AltGr, which types characters on many layouts", () => {
-        expect(press("Digit7", { getModifierState: (key: string) => key === "AltGraph" })).toBeUndefined();
+    it("takes Ctrl+Alt+1 on an AZERTY keyboard under Linux, where `key` is the symbol and no AltGr is held", () => {
+        expect(press("Digit1", { key: "&" }, false, AZERTY)).toEqual({ number: 1, type: "jump" });
+        expect(press("KeyW", { key: "z" }, false, AZERTY)).toEqual({ type: "close" });
     });
 
-    it("does not take Ctrl+Alt+7 on a layout where it types a character", () => {
-        expect(press("Digit7", { key: "{" })).toBeUndefined();
-        expect(press("KeyW", { key: "ł" })).toBeUndefined();
-        expect(press("PageUp", { key: "Unidentified" })).toBeUndefined();
+    it("refuses Ctrl+Alt+7 on a German keyboard under Windows, where it is AltGr typing `{`", () => {
+        expect(press("Digit7", { getModifierState: ALT_GRAPH, key: "{" }, false, GERMAN)).toBeUndefined();
+        expect(press("KeyW", { getModifierState: ALT_GRAPH, key: "ł" }, false, GERMAN)).toBeUndefined();
+    });
+
+    it("accepts a chord whose AltGr event still carries the key's own character", () => {
+        expect(press("Digit1", { getModifierState: ALT_GRAPH, key: "&" }, false, AZERTY)).toEqual({ number: 1, type: "jump" });
+    });
+
+    it("never lets AltGr block PageDown and PageUp, which type nothing", () => {
+        expect(press("PageDown", { getModifierState: ALT_GRAPH, key: "PageDown" })).toEqual({ delta: 1, type: "step" });
+        expect(press("PageUp", { getModifierState: ALT_GRAPH, key: "Unidentified" })).toEqual({ delta: -1, type: "step" });
+    });
+
+    it("falls back to the US key under AltGr where the layout cannot be read", () => {
+        expect(press("Digit7", { getModifierState: ALT_GRAPH, key: "{" })).toBeUndefined();
+        expect(press("Digit7", { getModifierState: ALT_GRAPH, key: "7" })).toEqual({ number: 7, type: "jump" });
     });
 
     it("trusts the code alone on a Mac, where Option rewrites the key", () => {

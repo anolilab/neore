@@ -1,14 +1,16 @@
 import { getPlatformModifierForEvents } from "@neore/ui/utils/keyboard-shortcuts";
 import { useEffect } from "react";
 
-import type { SplitAction, SplitLayout } from "./split-layout";
+import type { SplitAction } from "./split-layout";
 import { useSplitLayoutStore } from "./split-layout-store";
-import { isTabShortcutBlocked, tabShortcutFor } from "./tab-shortcuts";
+import { isTabShortcutBlocked, primeKeyboardLayout, tabShortcutFor } from "./tab-shortcuts";
 import { isFocusInStrip } from "./tab-strip-focus";
 
 interface TabShortcutHandlers {
-    /** Keeps focus where it is going after a close, as the strip's own close does. */
-    rememberClose: (from: SplitLayout, paneIndex: number, tab: number) => void;
+    /** Drops the focus that was remembered: the shortcut changed nothing, so nothing will take focus. */
+    cancel: () => void;
+    /** Closes a tab the way the strip's own close does, focus included. */
+    closeTab: (paneIndex: number, tab: number) => void;
     /** Keeps focus on the tab that becomes active, as a keyboard activation in the strip does. */
     rememberTab: (threadId: string) => void;
     runTabAction: (action: SplitAction) => void;
@@ -18,8 +20,10 @@ interface TabShortcutHandlers {
  * The tab keys of the focused pane (`tab-shortcuts.ts`). A shortcut pressed with focus in the strip keeps focus on a tab: the pane
  * switch would otherwise move it to the composer, which is an editor, and the next chord would then be ignored.
  */
-export const useTabShortcuts = ({ rememberClose, rememberTab, runTabAction }: TabShortcutHandlers): void => {
+export const useTabShortcuts = ({ cancel, closeTab, rememberTab, runTabAction }: TabShortcutHandlers): void => {
     useEffect(() => {
+        primeKeyboardLayout();
+
         const isMac = getPlatformModifierForEvents() === "cmd";
         const onKeyDown = (event: KeyboardEvent) => {
             const shortcut = tabShortcutFor(event, isMac);
@@ -42,8 +46,7 @@ export const useTabShortcuts = ({ rememberClose, rememberTab, runTabAction }: Ta
             }
 
             if (shortcut.type === "close") {
-                rememberClose(current, current.focus, pane.active);
-                runTabAction({ pane: current.focus, tab: pane.active, type: "closeTab" });
+                closeTab(current.focus, pane.active);
 
                 return;
             }
@@ -55,10 +58,16 @@ export const useTabShortcuts = ({ rememberClose, rememberTab, runTabAction }: Ta
             }
 
             runTabAction({ pane: current.focus, tab, type: "activateTab" });
+
+            // Jumping to the tab that is already active, or stepping in a one-tab pane, changes nothing: the focus remembered above would
+            // otherwise stay pending and move onto the tab at some later, unrelated layout change.
+            if (useSplitLayoutStore.getState().layout === current) {
+                cancel();
+            }
         };
 
         document.addEventListener("keydown", onKeyDown);
 
         return () => document.removeEventListener("keydown", onKeyDown);
-    }, [rememberClose, rememberTab, runTabAction]);
+    }, [cancel, closeTab, rememberTab, runTabAction]);
 };

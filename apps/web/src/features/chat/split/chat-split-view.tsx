@@ -395,7 +395,32 @@ const ChatSplitView: FC<ChatSplitViewProps> = ({ headerSlot = null, initialMessa
     );
 
     // The tab keys act on the focused pane (`tab-shortcuts.ts`).
-    useTabShortcuts({ rememberClose: rememberFocusAfterClose, rememberTab: rememberTabFocus, runTabAction });
+    // One way to close a tab, for the strip and the shortcut: when it is a pane's last tab the pane closes and focus goes to the surviving
+    // pane's active tab (from the strip), else to the neighbouring tab, in this pane or any other.
+    const closeTabAt = useCallback(
+        (paneIndex: number, tab: number) => {
+            const before = useSplitLayoutStore.getState().layout;
+            const pane = before.panes[paneIndex];
+
+            if (pane === undefined) {
+                return;
+            }
+
+            if (pane.tabs.length === 1 && before.panes.length > 1) {
+                closedPaneRef.current = { focusTab: isFocusInStrip(), index: paneIndex, threadId: pane.tabs[pane.active] as string };
+            }
+
+            rememberFocusAfterClose(before, paneIndex, tab);
+            runTabAction({ pane: paneIndex, tab, type: "closeTab" });
+
+            if (useSplitLayoutStore.getState().layout === before) {
+                cancelFocusAfterClose();
+            }
+        },
+        [cancelFocusAfterClose, rememberFocusAfterClose, runTabAction],
+    );
+
+    useTabShortcuts({ cancel: cancelFocusAfterClose, closeTab: closeTabAt, rememberTab: rememberTabFocus, runTabAction });
 
     const focusedThreadId = focusedThreadIdOf(layout);
     const shownIds = activeThreadIds(layout);
@@ -487,23 +512,7 @@ const ChatSplitView: FC<ChatSplitViewProps> = ({ headerSlot = null, initialMessa
                 closedPaneRef.current = { index, threadId };
                 runTabAction({ index, type: "close" });
             }}
-            onCloseTab={(tab) => {
-                // The last tab closes its pane, and focus then moves to a surviving pane as it does for the pane's own close.
-                if (layout.panes[index]?.tabs.length === 1 && layout.panes.length > 1) {
-                    // Focus goes to the surviving pane's active tab when the close was made from the strip.
-                    closedPaneRef.current = { focusTab: isFocusInStrip(), index, threadId };
-                }
-
-                // Focus follows to the neighbouring tab, in this pane or any other (an unfocused pane's tab is closed the same way).
-                const before = useSplitLayoutStore.getState().layout;
-
-                rememberFocusAfterClose(before, index, tab);
-                runTabAction({ pane: index, tab, type: "closeTab" });
-
-                if (useSplitLayoutStore.getState().layout === before) {
-                    cancelFocusAfterClose();
-                }
-            }}
+            onCloseTab={(tab) => closeTabAt(index, tab)}
             onFocus={() => dispatch({ index, type: "focus" })}
             onMissing={() => closeThread(threadId)}
             onNewChat={() => {
