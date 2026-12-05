@@ -41,10 +41,15 @@ const ANNOUNCE_GAP_MS = 60;
 type Probe = "failed" | "gone" | "open";
 
 /** Asks the backend whether the caller can still open the chat, with a fresh read: a refusal is "gone", any other failure is not. */
-const probeOpen = async (queryClient: QueryClient, crpc: ReturnType<typeof useCRPC>, threadId: string): Promise<Probe> => {
+const probeOpen = async (queryClient: QueryClient, crpc: ReturnType<typeof useCRPC>, threadId: string, userId: string): Promise<Probe> => {
     try {
+        const options = crpc.chat.sharing.getThreadAccess.queryOptions({ threadId: threadId as never }, { live: false });
+
         await queryClient.fetchQuery({
-            ...crpc.chat.sharing.getThreadAccess.queryOptions({ threadId: threadId as never }, { live: false }),
+            ...options,
+            // The check is the signed-in account's: its key says whose, so one account's check, still in flight when the account
+            // changes, is never joined by the next account's.
+            queryKey: [...options.queryKey, userId],
             retry: false,
             staleTime: 0,
         });
@@ -293,7 +298,7 @@ const SharedThreadList: FC = () => {
 
         setOpening(row.threadId);
         (async () => {
-            const probe = await probeOpen(queryClient, crpc, row.threadId);
+            const probe = await probeOpen(queryClient, crpc, row.threadId, session?.user?.id ?? "");
 
             // Only the newest attempt, in the context it began in, may navigate or change what the list shows.
             if (latest.current.attempt !== attempt || latest.current.context !== context) {

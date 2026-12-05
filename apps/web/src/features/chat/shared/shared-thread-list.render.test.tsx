@@ -628,6 +628,37 @@ describe("SharedThreadList", () => {
             expect(focused()).toBe(screen.getByRole("button", { name: "Mine" }));
         });
     });
+    it("runs the next account's own access check for the same chat, never joining the first account's pending one", async () => {
+        backend.invites.mockResolvedValue(done([invite("one", { title: "One" })]));
+        backend.organization.mockResolvedValue(done([]));
+        const first = deferred<unknown>();
+
+        backend.access
+            .mockImplementationOnce(async () => await first.promise)
+            .mockRejectedValue(Object.assign(new Error("Access denied"), { code: "FORBIDDEN" }));
+        const { rerender } = await mountList();
+
+        fireEvent.click(screen.getByRole("link", { name: ONE_LINK }));
+        await settle();
+
+        session.userId = "someone-else";
+        rerender(listTree());
+        await settle();
+        fireEvent.click(screen.getByRole("link", { name: ONE_LINK }));
+        await settle();
+
+        // The second account's check ran on its own and was refused for it.
+        expect(backend.access).toHaveBeenCalledTimes(2);
+        expect(rowTexts()).toStrictEqual(["OneNo longer shared"]);
+
+        // The first account's check answers late, and decides nothing for the second.
+        first.resolve({});
+        await settle();
+
+        expect(calls.open).not.toHaveBeenCalled();
+        expect(rowTexts()).toStrictEqual(["OneNo longer shared"]);
+    });
+
     it("drops a probe started in an organization once the person has been to another and back", async () => {
         backend.invites.mockResolvedValue(done([invite("one", { title: "One" })]));
         backend.organization.mockResolvedValue(done([]));
