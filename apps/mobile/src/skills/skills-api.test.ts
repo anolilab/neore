@@ -3,7 +3,7 @@ import { api } from "@neore/backend/api";
 import { describe, expect, it, vi } from "vitest";
 
 import type { SkillRow } from "./skills-api";
-import { watchEnabledSkills } from "./skills-api";
+import { skillRowKey, watchEnabledSkills } from "./skills-api";
 
 type Callback = (data: unknown) => void;
 type Options = { onError?: (error: { message: string }) => void };
@@ -60,6 +60,23 @@ describe("watchEnabledSkills", () => {
 
         expect(onRows).toHaveBeenNthCalledWith(1, [{ description: "Summarise a page", name: "Summarise", slug: "summarise" }]);
         expect(onRows).toHaveBeenNthCalledWith(2, []);
+    });
+
+    it("ignores the empty frame the client sends while it reloads for a new sign-in", () => {
+        const fake = fakeClient();
+        const onRows = vi.fn<(rows: SkillRow[]) => void>();
+
+        watchEnabledSkills(fake.client, onRows, vi.fn());
+
+        expect(() => fake.deliver(undefined)).not.toThrow();
+        expect(onRows).not.toHaveBeenCalled();
+    });
+
+    it("gives two enabled skills that share a slug different row keys", () => {
+        const first: SkillRow = { description: "Mine", name: "Summarise", slug: "summarise" };
+        const second: SkillRow = { description: "Shared", name: "Summarise", slug: "summarise" };
+
+        expect(skillRowKey(first, 0)).not.toBe(skillRowKey(second, 1));
     });
 
     it("passes a server refusal's message to onError", () => {

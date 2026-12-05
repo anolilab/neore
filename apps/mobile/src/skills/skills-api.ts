@@ -7,6 +7,9 @@ export interface SkillRow {
     slug: string;
 }
 
+/** Row key: two enabled skills (one owned, one shared or installed) can carry the same slug, so the position breaks the tie. */
+export const skillRowKey = (skill: SkillRow, index: number): string => `${skill.slug}:${index}`;
+
 /** The slice of the client this uses, so tests can fake it. */
 export type SkillsClient = Pick<LunoraClient, "subscribe">;
 
@@ -18,7 +21,12 @@ export const watchEnabledSkills = (client: SkillsClient, onRows: (rows: SkillRow
     client.subscribe(
         api.skills.functions.getEnabledSkillsMetadata,
         {},
-        (skills) => {
+        // The client passes no value while it reloads its queries for a new sign-in: the last rows stand until the next answer.
+        (skills: SkillRow[] | undefined) => {
+            if (skills === undefined) {
+                return;
+            }
+
             onRows(
                 skills.map((skill) => {
                     return { description: skill.description, name: skill.name, slug: skill.slug };

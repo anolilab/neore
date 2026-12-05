@@ -1,5 +1,6 @@
 import { FlatList, Text, View } from "react-native";
 
+import { skillRowKey } from "@/skills/skills-api";
 import { useEnabledSkills } from "@/skills/use-skills";
 
 /** Read-only: the skills switched on for this account, as the chat pipeline shows them to the model. */
@@ -10,7 +11,7 @@ export default function SkillsScreen() {
     return (
         <FlatList
             data={rows ?? []}
-            keyExtractor={(skill) => skill.slug}
+            keyExtractor={skillRowKey}
             ListEmptyComponent={(
                 <>
                     {rows === undefined && !error ? <Text accessibilityRole="progressbar" style={{ padding: 16 }}>Loading skills...</Text> : null}
