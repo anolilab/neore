@@ -343,7 +343,7 @@ msgid "{0, plural, one {# member} other {# members}}"
 msgstr "{0, plural, one {# member} other {# members}}"
 
 #. placeholder {0}: forgotten.length
-#: src/features/chat/thread/tool-approval.tsx:275
+#: src/features/chat/thread/tool-approval.tsx:317
 msgid "{0, plural, one {# memory is waiting for the chat owner to confirm.} other {# memories are waiting for the chat owner to confirm.}}"
 msgstr "{0, plural, one {# memory is waiting for the chat owner to confirm.} other {# memories are waiting for the chat owner to confirm.}}"
 
@@ -3835,11 +3835,11 @@ msgstr "All use cases"
 msgid "All Users"
 msgstr "All Users"
 
-#: src/features/chat/thread/tool-approval.tsx:304
+#: src/features/chat/thread/tool-approval.tsx:346
 msgid "Allow \"{tool}\" from {server}?"
 msgstr "Allow \"{tool}\" from {server}?"
 
-#: src/features/chat/thread/tool-approval.tsx:304
+#: src/features/chat/thread/tool-approval.tsx:346
 msgid "Allow \"{tool}\"?"
 msgstr "Allow \"{tool}\"?"
 
@@ -3855,11 +3855,11 @@ msgstr "Allow \"delete_files\" from the drafts server?"
 #~ msgid "Allow {tool} for today"
 #~ msgstr "Allow {tool} for today"
 
-#: src/features/chat/thread/tool-approval.tsx:161
+#: src/features/chat/thread/tool-approval.tsx:168
 msgid "Allow for 1 hour"
 msgstr "Allow for 1 hour"
 
-#: src/features/chat/thread/tool-approval.tsx:167
+#: src/features/chat/thread/tool-approval.tsx:174
 msgid "Allow for today"
 msgstr "Allow for today"
 
@@ -3926,12 +3926,12 @@ msgstr "Also viewing"
 msgid "Always"
 msgstr "Always"
 
-#: src/features/chat/thread/tool-approval.tsx:154
+#: src/features/chat/thread/tool-approval.tsx:161
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx:35
 msgid "Always allow"
 msgstr "Always allow"
 
-#: src/features/chat/thread/tool-approval.tsx:152
+#: src/features/chat/thread/tool-approval.tsx:159
 msgid "Always allow {tool}"
 msgstr "Always allow {tool}"
 
@@ -4422,14 +4422,14 @@ msgid "Approvals in Neore: a tool you set to Ask stops before it runs, and you d
 msgstr "Approvals in Neore: a tool you set to Ask stops before it runs, and you decide with the exact input in front of you."
 
 #: src/features/auth/components/device-approval.tsx:242
-#: src/features/chat/thread/tool-approval.tsx:145
+#: src/features/chat/thread/tool-approval.tsx:152
 #: src/features/develop/components/review-panel.tsx:64
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx:32
 #: src/features/tasks/components/task-detail-dialog.tsx:104
 msgid "Approve"
 msgstr "Approve"
 
-#: src/features/chat/thread/tool-approval.tsx:143
+#: src/features/chat/thread/tool-approval.tsx:150
 msgid "Approve {tool} once"
 msgstr "Approve {tool} once"
 
@@ -4457,7 +4457,7 @@ msgstr "Approve the request in the desktop app on {name}."
 msgid "Approved"
 msgstr "Approved"
 
-#: src/features/chat/thread/tool-approval.tsx:106
+#: src/features/chat/thread/tool-approval.tsx:113
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx:23
 msgid "Approved — running tool"
 msgstr "Approved — running tool"
@@ -9811,7 +9811,7 @@ msgid "Could not send your answer."
 msgstr "Could not send your answer."
 
 #: src/features/chat/thread/ask-user-prompt.tsx:115
-#: src/features/chat/thread/tool-approval.tsx:95
+#: src/features/chat/thread/tool-approval.tsx:102
 msgid "Could not send your answer. Please try again."
 msgstr "Could not send your answer. Please try again."
 
@@ -11388,7 +11388,7 @@ msgstr "Demanding tasks where maximum AI capability and refined reasoning matter
 msgid "Denied"
 msgstr "Denied"
 
-#: src/features/chat/thread/tool-approval.tsx:104
+#: src/features/chat/thread/tool-approval.tsx:111
 msgid "Denied — continuing without it"
 msgstr "Denied — continuing without it"
 
@@ -11409,12 +11409,12 @@ msgid "Density updated"
 msgstr "Density updated"
 
 #: src/features/auth/components/device-approval.tsx:233
-#: src/features/chat/thread/tool-approval.tsx:149
+#: src/features/chat/thread/tool-approval.tsx:156
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx:34
 msgid "Deny"
 msgstr "Deny"
 
-#: src/features/chat/thread/tool-approval.tsx:147
+#: src/features/chat/thread/tool-approval.tsx:154
 msgid "Deny {tool}"
 msgstr "Deny {tool}"
 
@@ -16178,7 +16178,7 @@ msgstr "Forest"
 msgid "forget"
 msgstr "forget"
 
-#: src/features/chat/thread/tool-approval.tsx:283
+#: src/features/chat/thread/tool-approval.tsx:325
 msgid "Forget these memories?"
 msgstr "Forget these memories?"
 
@@ -21927,7 +21927,7 @@ msgstr "Memories"
 msgid "Memories the AI stopped using, and why. Bring one back to use it again."
 msgstr "Memories the AI stopped using, and why. Bring one back to use it again."
 
-#: src/features/chat/thread/tool-approval.tsx:268
+#: src/features/chat/thread/tool-approval.tsx:310
 msgid "Memories to forget"
 msgstr "Memories to forget"
 
@@ -32469,7 +32469,7 @@ msgstr "Set up coding agents on your computers."
 msgid "Set up coding agents on your own machines. Skip any step and come back later."
 msgstr "Set up coding agents on your own machines. Skip any step and come back later."
 
-#: src/features/chat/thread/tool-approval.tsx:236
+#: src/features/chat/thread/tool-approval.tsx:278
 msgid "Set up this follow-up?"
 msgstr "Set up this follow-up?"
 
@@ -32860,7 +32860,7 @@ msgstr "Show Timestamps"
 msgid "Show up to {rowLimit} rows ({byteCount} bytes)"
 msgstr "Show up to {rowLimit} rows ({byteCount} bytes)"
 
-#: src/features/chat/thread/tool-approval.tsx:136
+#: src/features/chat/thread/tool-approval.tsx:143
 msgid "Show what it will send"
 msgstr "Show what it will send"
 
@@ -41048,7 +41048,7 @@ msgstr "Waiting for the owner"
 msgid "Waiting for the owner to answer"
 msgstr "Waiting for the owner to answer"
 
-#: src/features/chat/thread/tool-approval.tsx:101
+#: src/features/chat/thread/tool-approval.tsx:108
 msgid "Waiting for the owner to approve"
 msgstr "Waiting for the owner to approve"
 
@@ -41076,7 +41076,7 @@ msgstr "Waiting for your answer in {0}"
 #: src/features/chat/split/pane-tab-strip.tsx:112
 #: src/features/chat/thread-list/thread-node.tsx:943
 #: src/features/chat/thread-list/thread-node.tsx:957
-#: src/features/chat/thread/tool-approval.tsx:101
+#: src/features/chat/thread/tool-approval.tsx:108
 #: src/features/home/components/home-page.tsx:119
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx:20
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx:60

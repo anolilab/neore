@@ -344,7 +344,7 @@ msgid "{0, plural, one {# member} other {# members}}"
 msgstr "{0, plural, one {# membro} other {# membros}}"
 
 #. placeholder {0}: forgotten.length
-#: src/features/chat/thread/tool-approval.tsx:275
+#: src/features/chat/thread/tool-approval.tsx:317
 msgid "{0, plural, one {# memory is waiting for the chat owner to confirm.} other {# memories are waiting for the chat owner to confirm.}}"
 msgstr "{0, plural, one {# memória aguarda a confirmação do proprietário do chat.} other {# memórias aguardam a confirmação do proprietário do chat.}}"
 
@@ -3836,11 +3836,11 @@ msgstr "Todos os casos de uso"
 msgid "All Users"
 msgstr "Todos os usuários"
 
-#: src/features/chat/thread/tool-approval.tsx:304
+#: src/features/chat/thread/tool-approval.tsx:346
 msgid "Allow \"{tool}\" from {server}?"
 msgstr "Permitir \"{tool}\" de {server}?"
 
-#: src/features/chat/thread/tool-approval.tsx:304
+#: src/features/chat/thread/tool-approval.tsx:346
 msgid "Allow \"{tool}\"?"
 msgstr "Permitir \"{tool}\"?"
 
@@ -3856,11 +3856,11 @@ msgstr "Permitir \"delete_files\" do servidor de rascunhos?"
 #~ msgid "Allow {tool} for today"
 #~ msgstr "Permitir {tool} por hoje"
 
-#: src/features/chat/thread/tool-approval.tsx:161
+#: src/features/chat/thread/tool-approval.tsx:168
 msgid "Allow for 1 hour"
 msgstr "Permitir por 1 hora"
 
-#: src/features/chat/thread/tool-approval.tsx:167
+#: src/features/chat/thread/tool-approval.tsx:174
 msgid "Allow for today"
 msgstr "Permitir por hoje"
 
@@ -3927,12 +3927,12 @@ msgstr "Também visualizando"
 msgid "Always"
 msgstr "Sempre"
 
-#: src/features/chat/thread/tool-approval.tsx:154
+#: src/features/chat/thread/tool-approval.tsx:161
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx:35
 msgid "Always allow"
 msgstr "Sempre permitir"
 
-#: src/features/chat/thread/tool-approval.tsx:152
+#: src/features/chat/thread/tool-approval.tsx:159
 msgid "Always allow {tool}"
 msgstr "Sempre permitir {tool}"
 
@@ -4423,14 +4423,14 @@ msgid "Approvals in Neore: a tool you set to Ask stops before it runs, and you d
 msgstr "Aprovações no Neore: uma ferramenta definida como Perguntar para antes de executar, e você decide com a entrada exata à sua frente."
 
 #: src/features/auth/components/device-approval.tsx:242
-#: src/features/chat/thread/tool-approval.tsx:145
+#: src/features/chat/thread/tool-approval.tsx:152
 #: src/features/develop/components/review-panel.tsx:64
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx:32
 #: src/features/tasks/components/task-detail-dialog.tsx:104
 msgid "Approve"
 msgstr "Aprovar"
 
-#: src/features/chat/thread/tool-approval.tsx:143
+#: src/features/chat/thread/tool-approval.tsx:150
 msgid "Approve {tool} once"
 msgstr "Aprovar {tool} uma vez"
 
@@ -4458,7 +4458,7 @@ msgstr "Aprove a solicitação no app para desktop em {name}."
 msgid "Approved"
 msgstr "Aprovado"
 
-#: src/features/chat/thread/tool-approval.tsx:106
+#: src/features/chat/thread/tool-approval.tsx:113
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx:23
 msgid "Approved — running tool"
 msgstr "Aprovado — executando ferramenta"
@@ -9808,7 +9808,7 @@ msgid "Could not send your answer."
 msgstr "Não foi possível enviar sua resposta."
 
 #: src/features/chat/thread/ask-user-prompt.tsx:115
-#: src/features/chat/thread/tool-approval.tsx:95
+#: src/features/chat/thread/tool-approval.tsx:102
 msgid "Could not send your answer. Please try again."
 msgstr "Não foi possível enviar sua resposta. Tente novamente."
 
@@ -11385,7 +11385,7 @@ msgstr "Tarefas exigentes em que a máxima capacidade de IA e o raciocínio refi
 msgid "Denied"
 msgstr "Negado"
 
-#: src/features/chat/thread/tool-approval.tsx:104
+#: src/features/chat/thread/tool-approval.tsx:111
 msgid "Denied — continuing without it"
 msgstr "Negado — continuando sem ela"
 
@@ -11406,12 +11406,12 @@ msgid "Density updated"
 msgstr "Densidade atualizada"
 
 #: src/features/auth/components/device-approval.tsx:233
-#: src/features/chat/thread/tool-approval.tsx:149
+#: src/features/chat/thread/tool-approval.tsx:156
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx:34
 msgid "Deny"
 msgstr "Negar"
 
-#: src/features/chat/thread/tool-approval.tsx:147
+#: src/features/chat/thread/tool-approval.tsx:154
 msgid "Deny {tool}"
 msgstr "Negar {tool}"
 
@@ -16175,7 +16175,7 @@ msgstr "Floresta"
 msgid "forget"
 msgstr "esquecer"
 
-#: src/features/chat/thread/tool-approval.tsx:283
+#: src/features/chat/thread/tool-approval.tsx:325
 msgid "Forget these memories?"
 msgstr "Esquecer estas memórias?"
 
@@ -21924,7 +21924,7 @@ msgstr "Memórias"
 msgid "Memories the AI stopped using, and why. Bring one back to use it again."
 msgstr "Memórias que a IA deixou de usar, e por quê. Recupere uma para que volte a ser usada."
 
-#: src/features/chat/thread/tool-approval.tsx:268
+#: src/features/chat/thread/tool-approval.tsx:310
 msgid "Memories to forget"
 msgstr "Memórias a esquecer"
 
@@ -32466,7 +32466,7 @@ msgstr "Configure agentes de programação nos seus computadores."
 msgid "Set up coding agents on your own machines. Skip any step and come back later."
 msgstr "Configure agentes de programação nas suas próprias máquinas. Pule qualquer etapa e volte depois."
 
-#: src/features/chat/thread/tool-approval.tsx:236
+#: src/features/chat/thread/tool-approval.tsx:278
 msgid "Set up this follow-up?"
 msgstr ""
 
@@ -32857,7 +32857,7 @@ msgstr "Mostrar data e hora"
 msgid "Show up to {rowLimit} rows ({byteCount} bytes)"
 msgstr "Mostrar até {rowLimit} linhas ({byteCount} bytes)"
 
-#: src/features/chat/thread/tool-approval.tsx:136
+#: src/features/chat/thread/tool-approval.tsx:143
 msgid "Show what it will send"
 msgstr "Mostrar o que será enviado"
 
@@ -41045,7 +41045,7 @@ msgstr "Aguardando o proprietário"
 msgid "Waiting for the owner to answer"
 msgstr "Aguardando a resposta do proprietário"
 
-#: src/features/chat/thread/tool-approval.tsx:101
+#: src/features/chat/thread/tool-approval.tsx:108
 msgid "Waiting for the owner to approve"
 msgstr "Aguardando a aprovação do proprietário"
 
@@ -41073,7 +41073,7 @@ msgstr "Aguardando sua resposta em {0}"
 #: src/features/chat/split/pane-tab-strip.tsx:112
 #: src/features/chat/thread-list/thread-node.tsx:943
 #: src/features/chat/thread-list/thread-node.tsx:957
-#: src/features/chat/thread/tool-approval.tsx:101
+#: src/features/chat/thread/tool-approval.tsx:108
 #: src/features/home/components/home-page.tsx:119
 #: src/features/marketing/use-cases/visuals/approvals-visual.tsx:20
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx:60
