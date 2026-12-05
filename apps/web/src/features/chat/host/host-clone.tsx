@@ -16,6 +16,8 @@ import { AlertTriangle, Check, GitBranchPlus, Loader2 } from "lucide-react";
 import type { FC, FormEvent } from "react";
 import { useId, useState } from "react";
 
+import { prefillComposer } from "@/features/chat/thread/composer-prefill";
+
 import useHostSendErrorMessages from "./host-send-errors";
 import type { CloneRefusal } from "./use-host-clone";
 import useHostClone from "./use-host-clone";
@@ -175,6 +177,21 @@ const HostClone: FC<HostCloneProps> = ({ ended, folderLabel, threadId }) => {
                             </>
                         )}
                     </p>
+                    {/* The agent works in the shared folder; the new one is named for it, in the box for the person to read and send. */}
+                    {state.kind === "done" && state.directory !== undefined && (
+                        <Button
+                            className="any-pointer-coarse:min-h-11"
+                            onClick={() => {
+                                prefillComposer(threadId, t`Work in the ${state.directory} folder I just cloned.`);
+                                setOpen(false);
+                                reset();
+                            }}
+                            type="button"
+                            variant="outline"
+                        >
+                            {t`Ask the agent to work in it`}
+                        </Button>
+                    )}
                     {/* Only the mobile drawer renders it; the popover closes on a click outside or Escape. */}
                     <PopoverClose asChild>
                         <Button className="any-pointer-coarse:min-h-11" type="button" variant="ghost">
