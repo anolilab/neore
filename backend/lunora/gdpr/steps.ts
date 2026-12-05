@@ -871,14 +871,22 @@ export const generateExportFile = internalAction
             threadFollowsReadBudget(earlierReadBytes + repositories.readBytes + feedback.readBytes + ownedProjects.readBytes),
         );
         // The chats the user shared with an organization, as the follows: a page per query, marked as cut past the budget.
-        const orgShares = await collectAllThreadFollows(
-            async (cursor) => {
-                const page = await context.runQuery(internal.agent.gdpr.collectOrgSharesForExport, { cursor, userId: args.userId });
-
-                return { continueCursor: page.continueCursor, follows: page.shares, readBytes: page.readBytes };
-            },
-            orgSharesReadBudget(earlierReadBytes + repositories.readBytes + feedback.readBytes + ownedProjects.readBytes + threadFollows.readBytes),
+        const orgSharesBudget = orgSharesReadBudget(
+            earlierReadBytes + repositories.readBytes + feedback.readBytes + ownedProjects.readBytes + threadFollows.readBytes,
         );
+        let orgSharesRead = 0;
+        const orgShares = await collectAllThreadFollows(async (cursor) => {
+            // Each page is told what is left of the section's budget and stops at it, so one page never reads more than the section may.
+            const page = await context.runQuery(internal.agent.gdpr.collectOrgSharesForExport, {
+                cursor,
+                maxBytes: Math.max(0, orgSharesBudget - orgSharesRead),
+                userId: args.userId,
+            });
+
+            orgSharesRead += page.readBytes;
+
+            return { continueCursor: page.continueCursor, follows: page.shares, readBytes: page.readBytes };
+        }, orgSharesBudget);
         const followAndShareReadBytes = threadFollows.readBytes + orgShares.readBytes;
         // The projects read for their details count too: a row is read whole, however little of it is exported.
         const triggerReadBytes = triggerReadBudget(

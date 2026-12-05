@@ -17,6 +17,7 @@ import { patchRow } from "../lib/patch";
 import { storedRow, storedRows } from "../lib/stored-row";
 import { countedWorkflowFileIds } from "../workflow/images";
 import { changeRefcount, ensureChatFileMetadata } from "./files";
+import { ORG_SHARES_READ_BYTES } from "../gdpr/read-budget";
 import { MAX_LENGTH } from "../lib/validators";
 import { GRANT_PAGE_STATEMENTS, WRITE_STATEMENTS } from "./grant-revision";
 import { eraseProjectRuleFilesForUser, eraseProjectsRuleFiles, markProjectsRuleFilesErasing, RULE_FILE_ROWS_PER_PAGE } from "../projects/gdpr";
@@ -402,20 +403,18 @@ export const eraseGrantRevisionsForUser = async (ctx: MutationCtx, userId: strin
 export const ORG_SHARES_EXPORT_PAGE = 25;
 
 /**
- * Thread document bytes after which one {@link collectOrgSharesForExport} call stops reading threads. A thread document has no size
- * limit of its own (title, summary, tags), so the row count cannot bound a call's reads; this does, a good way under one
- * transaction's read limit. The call returns a cursor just after the last share it finished, and the next call carries on from there.
- */
-export const ORG_SHARES_EXPORT_THREAD_BYTES = 4 * 1024 * 1024;
-
-/**
  * One page of the organization shares of the user's own chats (`org-share.ts`), for the account export: which chat is shared with
  * which organization, since when, and at what level. Never who the organization's members are. From the primary, a page at a time
  * until `continueCursor` is absent: a lagging replica's short page would end the export early. The cursor is the id of the last share
  * handled, and shares are read in id order, so a call that stopped on its byte cap loses none.
  */
 export const collectOrgSharesForExport = internalQuery
-    .input({ cursor: v.optional(v.string().max(MAX_LENGTH.cursor)), userId: v.string().max(MAX_LENGTH.id) })
+    .input({
+        cursor: v.optional(v.string().max(MAX_LENGTH.cursor)),
+        // What is left of the export section's read budget: the call stops reading once it has read this much (never more than the whole section's).
+        maxBytes: v.optional(v.number()),
+        userId: v.string().max(MAX_LENGTH.id),
+    })
     .output(
         v.object({
             continueCursor: v.optional(v.string()),
@@ -431,7 +430,10 @@ export const collectOrgSharesForExport = internalQuery
             ),
         }),
     )
-    .query(async ({ args: { cursor, userId }, ctx }) => {
+    .query(async ({ args: { cursor, maxBytes, userId }, ctx }) => {
+        // A thread document has no size limit of its own (title, summary, tags), so the row count cannot bound a call's reads: the bytes do.
+        // The cap is the section's budget, and a call never reads past the whole section's (`ORG_SHARES_READ_BYTES`) whatever it is told.
+        const cap = Math.min(maxBytes ?? ORG_SHARES_READ_BYTES, ORG_SHARES_READ_BYTES);
         const page = await ctx.db.threadShares.findMany({
             consistency: "primary",
             limit: ORG_SHARES_EXPORT_PAGE,
@@ -442,22 +444,23 @@ export const collectOrgSharesForExport = internalQuery
         // Only the shares that hold: a row whose marker is its thread's current one and names the organization the thread names. An
         // earlier share's row, still waiting for the sweep (`org-share.ts`), is not the owner's share any more. The threads are on this shard.
         const current: typeof page.page = [];
-        let threadBytes = 0;
+        let readSoFar = 0;
         let handled = 0;
 
         for (const row of page.page) {
             const thread = await ctx.db.get("threads", row.threadId);
 
-            // The whole document is read, so it counts, kept or not.
-            threadBytes += rowBytes(thread);
+            // The row and the whole document are read, so they count, kept or not.
+            readSoFar += rowBytes(row) + rowBytes(thread);
             handled += 1;
 
             if (thread?.orgShareId === row.shareId && thread.orgSharedWith === row.organizationId) {
                 current.push(row);
             }
 
-            // Past the cap this call stops, with at least one share done; the next call resumes after the last one handled.
-            if (threadBytes >= ORG_SHARES_EXPORT_THREAD_BYTES) {
+            // Past the cap this call stops, with at least one share done (a single huge thread still makes progress); the next call resumes
+            // after the last one handled.
+            if (readSoFar >= cap) {
                 break;
             }
         }
@@ -468,7 +471,7 @@ export const collectOrgSharesForExport = internalQuery
         return {
             continueCursor: more && last !== undefined ? (last._id as string) : undefined,
             // Every row handled and every thread READ counts against the action's budget (the caller adds this page's total), exported or not.
-            readBytes: page.page.slice(0, handled).reduce((total, row) => total + rowBytes(row), 0) + threadBytes,
+            readBytes: readSoFar,
             shares: current.map((row) => {
                 return {
                     organizationId: row.organizationId,

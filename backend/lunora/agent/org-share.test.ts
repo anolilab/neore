@@ -14,7 +14,8 @@ import { setThreadOrgShare } from "../chat/sharing";
 import { isDeviceEligibleThread, loadEligibleThread } from "../devices/internal";
 import { measureDb } from "../../test/db-cost";
 import schema from "../schema";
-import { collectOrgSharesForExport, eraseGrantRevisionsForUser, ORG_SHARES_EXPORT_THREAD_BYTES } from "./gdpr";
+import { ORG_SHARES_READ_BYTES } from "../gdpr/read-budget";
+import { collectOrgSharesForExport, eraseGrantRevisionsForUser } from "./gdpr";
 import { SHARE_GRACE_MS, writeOrgShare } from "./org-share";
 import {
     ERASE_PAGE,
@@ -956,7 +957,7 @@ describe("erasing an account", () => {
     it("stops a call at the thread byte cap and resumes after the last share it handled, losing none", async () => {
         // Three chats whose documents are large (a summary has no size limit): two of them pass the cap, so the first call ends after the
         // second and the third is reached by the cursor it returns.
-        const big = "x".repeat(Math.ceil(ORG_SHARES_EXPORT_THREAD_BYTES / 2) + 1000);
+        const big = "x".repeat(Math.ceil(ORG_SHARES_READ_BYTES / 2) + 1000);
         const threads: string[] = [];
 
         for (let index = 0; index < 3; index += 1) {
@@ -975,6 +976,12 @@ describe("erasing an account", () => {
 
         expect(second.shares).toHaveLength(1);
         expect(second.continueCursor).toBeUndefined();
+
+        // Told how little of the section's budget is left, a call still handles one share, so a single huge thread makes progress.
+        const squeezed = await run(async (ctx) => await ctx.runQuery(collectOrgSharesForExport, { maxBytes: 1, userId: OWNER }));
+
+        expect(squeezed.shares).toHaveLength(1);
+        expect(squeezed.continueCursor).toEqual(expect.any(String));
         expect(
             [...first.shares, ...second.shares].map((share_) => share_.threadId).toSorted((left: string, right: string) => left.localeCompare(right)),
         ).toEqual(threads.toSorted((left: string, right: string) => left.localeCompare(right)));
