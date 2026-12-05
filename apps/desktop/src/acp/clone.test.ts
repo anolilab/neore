@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { chmod, mkdir, mkdtemp, readdir, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, realpath, rename, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -99,6 +99,31 @@ describe(cloneRepo, () => {
             await rm(outside, { force: true, recursive: true });
             shared = await mkdtemp(path.join(tmpdir(), "neore-clone-"));
         }
+    });
+
+    it("refuses when the app's data folder is inside the shared folder, before git runs", async () => {
+        let ran = false;
+        const run: RunGit = async () => {
+            ran = true;
+        };
+
+        await expect(cloneRepo({ ...request(), stagingRoot: path.join(shared, "app-data", "clones") }, run, {})).rejects.toThrow("inside the shared folder");
+        expect(ran).toBe(false);
+        expect(await readdir(shared)).toEqual(["app-data"]);
+    });
+
+    it("removes staging folders a clone left behind when the app ended, and keeps a recent one", async () => {
+        const stale = path.join(staging, "clones", "clone-old");
+        const recent = path.join(staging, "clones", "clone-new");
+
+        await mkdir(stale, { recursive: true });
+        await mkdir(recent);
+        await writeFile(path.join(stale, "partial"), "x");
+        await utimes(stale, new Date(Date.now() - 2 * 60 * 60_000), new Date(Date.now() - 2 * 60 * 60_000));
+
+        await cloneRepo(request(), async (args) => await mkdir(args.at(-1) as string), {});
+
+        expect(await readdir(path.join(staging, "clones"))).toEqual(["clone-new"]);
     });
 
     it("never moves onto a folder that has files in it", async () => {

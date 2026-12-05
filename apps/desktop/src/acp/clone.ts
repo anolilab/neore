@@ -14,7 +14,7 @@
  * nothing else.
  */
 import { execFile } from "node:child_process";
-import { lstat, mkdir, mkdtemp, realpath, rename, rm, rmdir } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readdir, realpath, rename, rm, rmdir, stat } from "node:fs/promises";
 import path from "node:path";
 
 /** The longest a clone may take, whatever the call allows. */
@@ -116,6 +116,31 @@ const sharedFolderRoot = async (folderPath: string): Promise<string> => {
     throw new Error("the shared folder is not available on this computer");
 };
 
+/** A staging folder this old belongs to a clone that ended without cleaning up (the app quit or crashed): no running clone lasts this long. */
+const STALE_STAGING_MS = 60 * 60_000;
+
+/** Removes staging folders a clone left behind when the app ended in the middle of it. */
+const sweepStaging = async (stagingRoot: string, now: number): Promise<void> => {
+    const names = await readdir(stagingRoot);
+    const stale: string[] = [];
+
+    /* eslint-disable no-await-in-loop -- a few entries, read one after the other */
+    for (const name of names) {
+        const folder = path.join(stagingRoot, name);
+
+        if (name.startsWith("clone-")) {
+            const { mtimeMs } = await stat(folder);
+
+            if (now - mtimeMs > STALE_STAGING_MS) {
+                stale.push(folder);
+            }
+        }
+    }
+    /* eslint-enable no-await-in-loop */
+
+    await Promise.all(stale.map(async (folder) => await rm(folder, { force: true, recursive: true })));
+};
+
 /** Runs a cleanup step whose failure must not replace the reason the clone failed. */
 const quietly = async (step: () => Promise<void>): Promise<void> => {
     try {
@@ -127,6 +152,7 @@ const quietly = async (step: () => Promise<void>): Promise<void> => {
 
 const OTHER_VOLUME = "the app's data folder is on another volume than the shared folder, so the clone cannot be moved in";
 const FOLDER_CHANGED = "the shared folder changed while the clone ran";
+const STAGING_SHARED = "the app's data folder is inside the shared folder, so the clone cannot be made safely";
 /** The reasons a move may be refused with as they are; any other failure of it is signed as a fixed phrase, never its own text. */
 const MOVE_REFUSALS: ReadonlySet<string> = new Set([FOLDER_CHANGED, OTHER_VOLUME]);
 
@@ -181,6 +207,15 @@ export const cloneRepo = async (
 
     try {
         await mkdir(request.stagingRoot, { recursive: true });
+
+        // The app's data folder shared with an agent would put the staging folder where that agent can change it.
+        const relative = path.relative(root, await realpath(request.stagingRoot));
+
+        if (relative === "" || !(relative.startsWith("..") || path.isAbsolute(relative))) {
+            throw new Error(STAGING_SHARED);
+        }
+
+        await quietly(async () => await sweepStaging(request.stagingRoot, now()));
         staging = await mkdtemp(path.join(request.stagingRoot, "clone-"));
 
         // Setup took time of its own: git gets what the call has left now.
