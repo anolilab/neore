@@ -3,6 +3,7 @@
  * permission buttons send only an option the agent offered (allow once, decline), by the ids the backend gave.
  */
 
+import { forgetAllUnlockProofs, rememberUnlockProof } from "@neore/client-runtime";
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -3147,5 +3148,53 @@ describe("the options the agent offers", () => {
         mountWith({ agentState: { configOptions: [MODEL] }, status: "ended" });
 
         expect(((await screen.findByLabelText("Model")) as unknown as HTMLSelectElement).disabled).toBe(true);
+    });
+});
+
+describe("clone a repository, in the coding-agent composer", () => {
+    const CLONE_BUTTON = { name: "Clone a repository" };
+
+    it("is offered beside the context row for a session that is open", async () => {
+        mount(session({ agentLabel: "Example agent", folderLabel: "~/Projects/neore" }));
+
+        expect(await screen.findByRole("button", CLONE_BUTTON)).toBeTruthy();
+    });
+
+    it("is not offered once the session has ended: there is no folder left to clone into", async () => {
+        mount(session({ agentLabel: "Example agent", folderLabel: "~/Projects/neore", status: "ended" }));
+
+        await screen.findByRole("group", { name: "Context" });
+
+        expect(screen.queryByRole("button", CLONE_BUTTON)).toBeNull();
+    });
+
+    it("is not offered in an ended fork the next message would reopen: the backend refuses every ended session", async () => {
+        mount(session({ agentLabel: "Example agent", canResumeFork: true, folderLabel: "~/Projects/neore", status: "ended" }));
+
+        await screen.findByRole("group", { name: "Context" });
+
+        expect(screen.queryByRole("button", CLONE_BUTTON)).toBeNull();
+    });
+
+    it("is not offered in a chat opened with its passcode: a locked chat is refused a clone whatever the proof", async () => {
+        rememberUnlockProof("thread-1", "proof", Date.now() + 60_000);
+
+        try {
+            mount(session({ agentLabel: "Example agent", folderLabel: "~/Projects/neore" }));
+
+            await screen.findByRole("group", { name: "Context" });
+
+            expect(screen.queryByRole("button", CLONE_BUTTON)).toBeNull();
+        } finally {
+            forgetAllUnlockProofs();
+        }
+    });
+
+    it("is not offered before the session has been read", async () => {
+        mount({});
+
+        await screen.findByLabelText("Message to the coding agent");
+
+        expect(screen.queryByRole("button", CLONE_BUTTON)).toBeNull();
     });
 });

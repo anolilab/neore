@@ -975,7 +975,7 @@ msgstr "{count, plural, one {# cellule copiée} other {# cellules copiées}}"
 msgid "{count, plural, one {# cell cut} other {# cells cut}}"
 msgstr "{count, plural, one {# cellule coupée} other {# cellules coupées}}"
 
-#: src/features/chat/host/diff-comments-draft.tsx:39
+#: src/features/chat/host/diff-comments-draft.tsx:40
 msgid "{count, plural, one {# comment ready to send to the agent} other {# comments ready to send to the agent}}"
 msgstr "{count, plural, one {# commentaire prêt à être envoyé à l’agent} other {# commentaires prêts à être envoyés à l’agent}}"
 
@@ -1376,7 +1376,7 @@ msgstr "{more, plural, one {# autre} other {# autres}}"
 msgid "{moreCount, plural, one {# more item} other {# more items}}"
 msgstr "{moreCount, plural, one {# élément de plus} other {# éléments de plus}}"
 
-#: src/features/canvas/canvas-panel.tsx:247
+#: src/features/canvas/canvas-panel.tsx:248
 msgid "{n, plural, one {# unsaved edit} other {# unsaved edits}}"
 msgstr "{n, plural, one {# modification non enregistrée} other {# modifications non enregistrées}}"
 
@@ -2166,6 +2166,10 @@ msgstr "Une clé est enregistrée. Laissez vide pour la conserver. Si vous modif
 msgid "A listed built-in tool no longer exists. Remove it before saving."
 msgstr "Un outil intégré de la liste n’existe plus. Retirez-le avant d’enregistrer."
 
+#: src/features/chat/host/host-clone.tsx:54
+msgid "A locked chat cannot clone a repository."
+msgstr "Une conversation verrouillée ne peut pas cloner de dépôt."
+
 #: src/features/chat/guest-links/guest-link-panel.tsx:159
 #: src/features/chat/guest-links/guest-link-panel.tsx:360
 msgid "A locked chat cannot have a guest link."
@@ -2755,7 +2759,7 @@ msgstr "Ajouter un cas"
 msgid "Add check"
 msgstr "Ajouter une vérification"
 
-#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:594
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:677
 msgid "Add Circle"
 msgstr "Ajouter un cercle"
 
@@ -2878,7 +2882,7 @@ msgstr "Ajouter un fournisseur"
 msgid "Add pull requests that already exist to this thread. Each one is read from the host with your own connection first."
 msgstr "Ajoutez à ce fil des pull requests existantes. Chacune est d’abord lue depuis l’hébergeur avec votre propre connexion."
 
-#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:591
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:674
 msgid "Add Rectangle"
 msgstr "Ajouter un rectangle"
 
@@ -2940,7 +2944,7 @@ msgstr "Ajouter une équipe"
 msgid "Add Team Member"
 msgstr "Ajouter un membre à l’équipe"
 
-#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:588
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:671
 msgid "Add Text"
 msgstr "Ajouter du texte"
 
@@ -2976,7 +2980,7 @@ msgstr "Ajouter à la revue"
 msgid "Add to starred"
 msgstr "Marquer d’une étoile"
 
-#: src/features/chat/thread/composer-add-to-task.tsx:46
+#: src/features/chat/thread/composer-add-to-task.tsx:47
 msgid "Add to task"
 msgstr "Ajouter à une tâche"
 
@@ -3087,7 +3091,7 @@ msgstr "N’ajoute aucun outil."
 msgid "Adds these tools:"
 msgstr "Ajoute ces outils :"
 
-#: src/features/canvas/canvas-panel.tsx:123
+#: src/features/canvas/canvas-panel.tsx:124
 msgid "Adjust"
 msgstr "Ajuster"
 
@@ -3329,7 +3333,7 @@ msgstr "Après avoir activé la connexion ici, vous obtiendrez une URL de webhoo
 msgid "After outside content"
 msgstr "Après un contenu externe"
 
-#: src/features/chat/host/host-composer.tsx:791
+#: src/features/chat/host/host-composer.tsx:795
 #: src/features/chat/host/host-context-row.tsx:40
 #: src/features/evals/components/dataset-panel.tsx:102
 #: src/features/layout/lib/dashboard-page-names.ts:14
@@ -3658,7 +3662,7 @@ msgstr "Toutes les modifications sont enregistrées"
 msgid "All chats"
 msgstr "Toutes les discussions"
 
-#: src/features/chat/split/pane-tab-strip.tsx:258
+#: src/features/chat/split/pane-tab-strip.tsx:263
 msgid "All chats in this pane"
 msgstr "Tous les chats de ce volet"
 
@@ -3836,7 +3840,7 @@ msgstr "Autoriser pendant 1 heure"
 msgid "Allow for today"
 msgstr "Autoriser pour aujourd’hui"
 
-#: src/features/chat/host/host-composer.tsx:174
+#: src/features/chat/host/host-composer.tsx:176
 msgid "Allow once"
 msgstr "Autoriser une fois"
 
@@ -3928,7 +3932,7 @@ msgstr "Le LLM le plus récent et le plus petit d’Amazon"
 msgid "Amber"
 msgstr "Ambre"
 
-#: src/features/canvas/canvas-panel.tsx:222
+#: src/features/canvas/canvas-panel.tsx:223
 msgid "Amount"
 msgstr "Montant"
 
@@ -4107,7 +4111,7 @@ msgstr "Utilisateurs anonymes"
 msgid "Anonymous users inactive for this many days become eligible for deletion."
 msgstr "Les utilisateurs anonymes inactifs depuis ce nombre de jours deviennent éligibles à la suppression."
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:402
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:395
 msgid "Another action already uses this key combination. Change or clear one of them to save."
 msgstr "Une autre action utilise déjà cette combinaison de touches. Modifiez ou effacez l’une des deux pour enregistrer."
 
@@ -4330,7 +4334,7 @@ msgstr "S’applique"
 msgid "Applies to"
 msgstr "S’applique à"
 
-#: src/features/canvas/canvas-panel.tsx:121
+#: src/features/canvas/canvas-panel.tsx:122
 #: src/features/chat/prompt-improvement/components/prompt-improvement-panel.tsx:331
 #: src/features/chat/prompt-improvement/components/system-prompt-optimizer-dialog.tsx:433
 #: src/features/prompts/components/prompt-optimize-dialog.tsx:212
@@ -4517,12 +4521,12 @@ msgstr "Archiver une discussion lorsque la demande de fusion (pull request) qui 
 msgid "Archive open thread"
 msgstr "Archiver la conversation ouverte"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:166
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:159
 msgid "Archive Open Thread"
 msgstr "Archiver la conversation ouverte"
 
 #. placeholder {0}: defaultShortcut("archiveThread")
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:185
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:178
 msgid "Archive the open thread, or restore it when it is archived ({0})"
 msgstr "Archive la conversation ouverte, ou la restaure si elle est archivée ({0})"
 
@@ -4718,7 +4722,7 @@ msgstr "Poser une question rapide…"
 msgid "Ask a side question"
 msgstr "Poser une question annexe"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:167
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:160
 msgid "Ask a Side Question"
 msgstr "Poser une question annexe"
 
@@ -5194,7 +5198,7 @@ msgstr "Retour"
 msgid "Back online"
 msgstr "De retour en ligne"
 
-#: src/features/canvas/components/canvas-version-history.tsx:178
+#: src/features/canvas/components/canvas-version-history.tsx:179
 msgid "Back to editor"
 msgstr "Retour à l’éditeur"
 
@@ -5636,13 +5640,13 @@ msgid "Blog Header"
 msgstr "En-tête de blog"
 
 #: src/features/appearance/components/appearance-controls.tsx:158
-#: src/features/canvas/canvas-panel.tsx:223
+#: src/features/canvas/canvas-panel.tsx:224
 #: src/features/chat/tags/thread-tag-color-picker.tsx:16
 #: src/features/workflow/components/nodes/comment-node.tsx:15
 msgid "Blue"
 msgstr "Bleu"
 
-#: src/features/canvas/canvas-panel.tsx:138
+#: src/features/canvas/canvas-panel.tsx:139
 msgid "Blue Channel"
 msgstr "Canal bleu"
 
@@ -5735,7 +5739,7 @@ msgstr "Bots autorisés à l’utiliser"
 msgid "Bottom"
 msgstr "Bas"
 
-#: src/features/canvas/canvas-panel.tsx:142
+#: src/features/canvas/canvas-panel.tsx:143
 msgid "Box Blur"
 msgstr "Flou de boîte"
 
@@ -5810,7 +5814,7 @@ msgstr "Brève description de ce projet"
 msgid "Brief description of this prompt"
 msgstr "Brève description de ce prompt"
 
-#: src/features/canvas/canvas-panel.tsx:144
+#: src/features/canvas/canvas-panel.tsx:145
 msgid "Brightness"
 msgstr "Luminosité"
 
@@ -5819,7 +5823,7 @@ msgstr "Luminosité"
 msgid "Bring back"
 msgstr "Rétablir"
 
-#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:614
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:697
 msgid "Bring Forward"
 msgstr "Avancer"
 
@@ -6229,7 +6233,7 @@ msgid "Canada"
 msgstr "Canada"
 
 #: ../../packages/chat-ui/src/chat/auto-continue-status.tsx:97
-#: ../../packages/ui/src/components/confirm-dialog.tsx:28
+#: ../../packages/ui/src/components/confirm-dialog.tsx:40
 #: ../../packages/ui/src/components/data-grid/data-grid-paste-dialog.tsx:129
 #: ../../packages/ui/src/components/inline-edit.tsx:123
 #: ../../packages/ui/src/components/media-preview-dialog.tsx:257
@@ -6254,13 +6258,13 @@ msgstr "Canada"
 #: src/features/auth/components/team/delete-team-dialog.tsx:76
 #: src/features/auth/components/team/leave-team-dialog.tsx:76
 #: src/features/auth/components/team/team-settings-dialog.tsx:209
-#: src/features/canvas/canvas-panel.tsx:122
+#: src/features/canvas/canvas-panel.tsx:123
 #: src/features/chat/components/reference-picker/reference-picker-dialog.tsx:258
 #: src/features/chat/forward/forward-dialog.tsx:169
 #: src/features/chat/forward/forward-selection-bar.tsx:78
 #: src/features/chat/group/create-group-chat-button.tsx:256
 #: src/features/chat/host/diff-comment-form.tsx:81
-#: src/features/chat/host/host-composer.tsx:1057
+#: src/features/chat/host/host-composer.tsx:1061
 #: src/features/chat/lock/thread-lock-dialog.tsx:211
 #: src/features/chat/model-settings/agent-switch-confirm-dialog.tsx:70
 #: src/features/chat/pins/pin-item.tsx:316
@@ -6321,7 +6325,7 @@ msgstr "Canada"
 #: src/features/skills/components/skill-form-dialog.tsx:506
 #: src/features/skills/components/skill-import-dialog.tsx:245
 #: src/features/slides/components/slide-editor-dialog.tsx:114
-#: src/features/tasks/components/draft-task-dialog.tsx:74
+#: src/features/tasks/components/draft-task-dialog.tsx:91
 #: src/features/tasks/components/goal-form-dialog.tsx:164
 #: src/features/tasks/components/task-card.tsx:106
 #: src/features/tasks/components/task-form-dialog.tsx:675
@@ -6654,7 +6658,7 @@ msgstr "Changer l’URL nécessite de saisir à nouveau la clé API."
 msgid "Channel secret from the Basic settings tab, used to verify X-Line-Signature"
 msgstr "« Channel secret » de l’onglet « Basic settings », utilisé pour vérifier X-Line-Signature"
 
-#: src/features/canvas/canvas-panel.tsx:124
+#: src/features/canvas/canvas-panel.tsx:125
 msgid "Channels"
 msgstr "Canaux"
 
@@ -6695,10 +6699,10 @@ msgid "chat"
 msgstr "chat"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx:29
-#: src/features/chat/split/chat-split-view.tsx:117
+#: src/features/chat/split/chat-split-view.tsx:116
 #: src/features/chat/split/pane-tab-strip.tsx:181
-#: src/features/chat/split/pane-tab-strip.tsx:234
-#: src/features/chat/split/pane-tab-strip.tsx:269
+#: src/features/chat/split/pane-tab-strip.tsx:239
+#: src/features/chat/split/pane-tab-strip.tsx:274
 #: src/features/chat/split/split-layout-store.ts:165
 #: src/features/chat/split/tab-info.tsx:66
 #: src/features/chat/thread/composer-search-mode.tsx:49
@@ -6937,7 +6941,7 @@ msgstr "Vérification de la sécurité de l’image..."
 msgid "Checking the code…"
 msgstr "Vérification du code…"
 
-#: src/features/chat/host/host-composer.tsx:1295
+#: src/features/chat/host/host-composer.tsx:1308
 msgid "Checking whether a message sent now interrupts the reply or waits behind it."
 msgstr "Vérification en cours : un message envoyé maintenant interrompt-il la réponse ou attend-il derrière elle ?"
 
@@ -7249,8 +7253,8 @@ msgstr "Échec du nettoyage"
 #: src/features/prompts/components/prompt-list.tsx:620
 #: src/features/settings/components/chat/api-keys-settings.tsx:382
 #: src/features/settings/components/chat/models-settings.tsx:474
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:380
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:389
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:373
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:382
 msgid "Clear"
 msgstr "Effacer"
 
@@ -7405,9 +7409,40 @@ msgstr "presse-papiers"
 msgid "clock"
 msgstr "horloge"
 
+#: src/features/chat/host/host-clone.tsx:162
+msgid "Clone"
+msgstr "Cloner"
+
+#: src/features/chat/host/host-clone.tsx:124
+#: src/features/chat/host/host-clone.tsx:128
+#: src/features/chat/host/host-clone.tsx:131
+msgid "Clone a repository"
+msgstr "Cloner un dépôt"
+
+#: src/features/chat/host/use-host-clone.ts:191
+msgid "Clone did not finish"
+msgstr "Le clonage n'a pas abouti"
+
+#: src/features/chat/host/use-host-clone.ts:191
+msgid "Clone finished"
+msgstr "Clonage terminé"
+
 #: src/features/projects/components/add-project-dialog.tsx:683
 msgid "Clone or create new…"
 msgstr "Cloner ou créer…"
+
+#: src/features/chat/host/host-clone.tsx:66
+msgid "Cloned into {folderLabel}."
+msgstr "Cloné dans {folderLabel}."
+
+#. placeholder {0}: state.directory
+#: src/features/chat/host/host-clone.tsx:66
+msgid "Cloned into {folderLabel}/{0}."
+msgstr "Cloné dans {folderLabel}/{0}."
+
+#: src/features/chat/host/host-clone.tsx:81
+msgid "Cloning on your computer. This can take a minute."
+msgstr "Votre ordinateur clone le dépôt. Cela peut prendre une minute."
 
 #: ../../packages/ui/src/components/ai-elements/artifact.tsx:31
 #: ../../packages/ui/src/components/countdown-toast-card.tsx:192
@@ -7417,8 +7452,9 @@ msgstr "Cloner ou créer…"
 #: ../../packages/ui/src/components/sheet.tsx:75
 #: src/components/command-palette.tsx:1116
 #: src/features/admin/components/user-sessions-dialog.tsx:159
-#: src/features/canvas/canvas-panel.tsx:843
+#: src/features/canvas/canvas-panel.tsx:846
 #: src/features/canvas/pdf-preview-panel.tsx:105
+#: src/features/chat/host/host-clone.tsx:176
 #: src/features/chat/thread/composer-text-attachment-editor.tsx:868
 #: src/features/develop/components/thread-pull-requests.tsx:438
 #: src/features/evals/components/save-eval-case-action.tsx:95
@@ -7441,7 +7477,7 @@ msgstr "Fermer {0}"
 msgid "Close chat tab (split view)"
 msgstr "Fermer l’onglet de chat (vue scindée)"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:191
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:184
 msgid "Close dialogs and menus"
 msgstr "Fermer les boîtes de dialogue et les menus"
 
@@ -7458,7 +7494,7 @@ msgstr "Fermer la recherche"
 msgid "Close full screen"
 msgstr "Quitter le plein écran"
 
-#: src/features/canvas/canvas-panel.tsx:793
+#: src/features/canvas/canvas-panel.tsx:796
 msgid "Close history"
 msgstr "Fermer l’historique"
 
@@ -7472,7 +7508,7 @@ msgstr "Fermer la recherche de nœuds"
 msgid "Close pane"
 msgstr "Fermer le volet"
 
-#: src/features/chat/split/pane-tab-strip.tsx:289
+#: src/features/chat/split/pane-tab-strip.tsx:294
 msgid "Close pane: {title}"
 msgstr "Fermer le volet : {title}"
 
@@ -7518,8 +7554,8 @@ msgstr "Clos — la conversation a continué. Posez à nouveau la question dans 
 msgid "Closed the tab \"{title}\" to make room."
 msgstr "L’onglet « {title} » a été fermé pour faire de la place."
 
-#: src/features/chat/thread/composer-runs-on.tsx:206
-#: src/features/chat/thread/composer-runs-on.tsx:216
+#: src/features/chat/thread/composer-runs-on.tsx:217
+#: src/features/chat/thread/composer-runs-on.tsx:227
 msgid "Cloud"
 msgstr "Cloud"
 
@@ -7542,7 +7578,7 @@ msgstr "Les modèles Cloudflare Workers AI s'exécutent là où Cloudflare dispo
 #: src/features/auth/components/device-code-parts.tsx:46
 #: src/features/auth/components/device-code-parts.tsx:80
 #: src/features/auth/components/device-code-parts.tsx:134
-#: src/features/canvas/canvas-panel.tsx:775
+#: src/features/canvas/canvas-panel.tsx:778
 #: src/features/chat/thread/composer-search-mode.tsx:57
 #: src/features/code/components/code-workspace.tsx:257
 #: src/features/layout/components/workspace-switch.tsx:48
@@ -7609,7 +7645,7 @@ msgstr "Comité de revue de code"
 msgid "Code Sandbox"
 msgstr "Bac à sable de code"
 
-#: src/features/canvas/canvas-panel.tsx:768
+#: src/features/canvas/canvas-panel.tsx:771
 msgid "Code view"
 msgstr "Vue code"
 
@@ -7777,7 +7813,7 @@ msgstr "Collections"
 msgid "Colombia"
 msgstr "Colombie"
 
-#: src/features/canvas/canvas-panel.tsx:125
+#: src/features/canvas/canvas-panel.tsx:126
 #: src/features/projects/components/project-form-dialog.tsx:299
 msgid "Color"
 msgstr "Couleur"
@@ -7795,7 +7831,7 @@ msgstr "Mode de couleur"
 msgid "Color of tag {0}"
 msgstr "Couleur du tag {0}"
 
-#: src/features/canvas/canvas-panel.tsx:145
+#: src/features/canvas/canvas-panel.tsx:146
 msgid "Colorize"
 msgstr "Coloriser"
 
@@ -7841,7 +7877,7 @@ msgid "Command must be {SKILL_SLUG_MAX} characters or less"
 msgstr "La commande doit comporter au maximum {SKILL_SLUG_MAX} caractères"
 
 #: src/components/command-palette.tsx:949
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:168
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:161
 #: src/features/settings/lib/settings-keywords.ts:36
 msgid "Command Palette"
 msgstr "Palette de commandes"
@@ -7850,7 +7886,7 @@ msgstr "Palette de commandes"
 msgid "Commands"
 msgstr "Commandes"
 
-#: src/features/chat/host/host-composer.tsx:1172
+#: src/features/chat/host/host-composer.tsx:1177
 msgid "Commands from {agentLabel}"
 msgstr "Commandes de {agentLabel}"
 
@@ -7904,7 +7940,7 @@ msgstr "Commenter l’ensemble du fichier {0}"
 msgid "Comments"
 msgstr "Commentaires"
 
-#: src/features/chat/host/diff-comments-draft.tsx:37
+#: src/features/chat/host/diff-comments-draft.tsx:38
 msgid "Comments for the agent"
 msgstr "Commentaires pour l’agent"
 
@@ -8292,7 +8328,7 @@ msgid "Configured"
 msgstr "Configuré"
 
 #: ../../packages/chat-ui/src/model-picker/model-picker.tsx:882
-#: ../../packages/ui/src/components/confirm-dialog.tsx:29
+#: ../../packages/ui/src/components/confirm-dialog.tsx:41
 #: src/components/model-picker/model-picker.tsx:1410
 msgid "Confirm"
 msgstr "Confirmer"
@@ -8781,7 +8817,7 @@ msgstr "Génération contextuelle"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-paste-dialog.tsx:131
 #: src/features/auth/components/device-code-parts.tsx:189
-#: src/features/chat/host/host-composer.tsx:1009
+#: src/features/chat/host/host-composer.tsx:1013
 #: src/features/chat/thread/message-item.tsx:547
 #: src/features/skills/components/skill-builder-dialog.tsx:328
 msgid "Continue"
@@ -8799,7 +8835,7 @@ msgstr "Poursuivre les réponses interrompues"
 msgid "Continue the same thread"
 msgstr "Continuer dans le même fil"
 
-#: src/features/chat/host/host-composer.tsx:1003
+#: src/features/chat/host/host-composer.tsx:1007
 msgid "Continue where you left off."
 msgstr "Reprenez là où vous vous étiez arrêté."
 
@@ -8824,7 +8860,7 @@ msgid "Continued quality improvements over 2.5"
 msgstr "Améliorations continues de la qualité par rapport à 2.5"
 
 #: src/features/appearance/components/appearance-controls.tsx:247
-#: src/features/canvas/canvas-panel.tsx:146
+#: src/features/canvas/canvas-panel.tsx:147
 msgid "Contrast"
 msgstr "Contraste"
 
@@ -9027,7 +9063,7 @@ msgstr "Copier en texte brut"
 msgid "Copy command: {label}"
 msgstr "Copier la commande : {label}"
 
-#: src/features/canvas/canvas-panel.tsx:811
+#: src/features/canvas/canvas-panel.tsx:814
 msgid "Copy content"
 msgstr "Copier le contenu"
 
@@ -9052,7 +9088,7 @@ msgstr "Copiez-le maintenant — il ne sera plus affiché."
 msgid "Copy last code block"
 msgstr "Copier le dernier bloc de code"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:169
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:162
 #: src/features/settings/lib/settings-keywords.ts:41
 msgid "Copy Last Code Block"
 msgstr "Copier le dernier bloc de code"
@@ -9107,7 +9143,7 @@ msgid "Copy the JSON configuration"
 msgstr "Copier la configuration JSON"
 
 #. placeholder {0}: defaultShortcut("copyLastCodeBlock")
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:188
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:181
 msgid "Copy the last code block of the latest assistant reply ({0})"
 msgstr "Copier le dernier bloc de code de la dernière réponse de l’assistant ({0})"
 
@@ -9179,7 +9215,7 @@ msgid "Cost cap (USD)"
 msgstr "Plafond de coût (USD)"
 
 #. placeholder {0}: formatReportedCost(usage.cost, i18n.locale)
-#: src/features/chat/host/host-composer.tsx:1154
+#: src/features/chat/host/host-composer.tsx:1158
 msgid "Cost reported by the agent: {0}"
 msgstr "Coût signalé par l’agent : {0}"
 
@@ -9432,7 +9468,7 @@ msgstr "Impossible de lier. Réessayez."
 msgid "Could not load API keys. Try again later."
 msgstr "Impossible de charger les clés API. Réessayez plus tard."
 
-#: src/features/canvas/canvas-panel.tsx:133
+#: src/features/canvas/canvas-panel.tsx:134
 msgid "Could not load image"
 msgstr "Impossible de charger l’image"
 
@@ -9477,7 +9513,7 @@ msgstr "Impossible de charger les fils de ce(tte) {requestNoun}."
 msgid "Could not load this"
 msgstr "Impossible de charger ceci"
 
-#: src/features/chat/split/chat-split-view.tsx:196
+#: src/features/chat/split/chat-split-view.tsx:195
 #: src/features/chat/thread/thread.tsx:384
 msgid "Could not load this chat's details."
 msgstr "Impossible de charger les détails de cette conversation."
@@ -9507,8 +9543,8 @@ msgstr "Impossible de charger l’origine de ce souvenir."
 msgid "Could not load your activity."
 msgstr "Impossible de charger votre activité."
 
-#: src/features/chat/thread/composer-runs-on.tsx:184
-#: src/features/chat/thread/composer-runs-on.tsx:220
+#: src/features/chat/thread/composer-runs-on.tsx:195
+#: src/features/chat/thread/composer-runs-on.tsx:231
 msgid "Could not load your computers."
 msgstr "Impossible de charger vos ordinateurs."
 
@@ -9524,7 +9560,7 @@ msgstr "Impossible de charger vos rôles."
 msgid "Could not load your saved choices, so Skip and Resume are off until it is read again."
 msgstr "Impossible de charger vos choix enregistrés : Passer et Reprendre sont désactivés jusqu’à leur nouvelle lecture."
 
-#: src/features/tasks/components/draft-task-dialog.tsx:70
+#: src/features/tasks/components/draft-task-dialog.tsx:87
 msgid "Could not load your tasks and goals."
 msgstr "Impossible de charger vos tâches et objectifs."
 
@@ -9576,7 +9612,7 @@ msgstr "Impossible de télécharger {0} : {1}"
 msgid "Could not reach the server to start generating. Check your connection and try again."
 msgstr "Impossible de joindre le serveur pour lancer la génération. Vérifiez votre connexion et réessayez."
 
-#: src/features/chat/host/host-send-errors.ts:25
+#: src/features/chat/host/host-send-errors.ts:26
 msgid "Could not reach the server. Try again."
 msgstr "Impossible de joindre le serveur. Réessayez."
 
@@ -9717,7 +9753,7 @@ msgstr "Impossible d’envoyer la modification."
 msgid "Could not send the message."
 msgstr "Impossible d’envoyer le message."
 
-#: src/features/chat/host/host-composer.tsx:956
+#: src/features/chat/host/host-composer.tsx:960
 msgid "Could not send your answer."
 msgstr "Impossible d’envoyer votre réponse."
 
@@ -9768,7 +9804,7 @@ msgstr "Impossible d’arrêter la conversation"
 msgid "Could not stop the reply. Please try again."
 msgstr "Impossible d’arrêter la réponse. Veuillez réessayer."
 
-#: src/features/chat/host/host-composer.tsx:374
+#: src/features/chat/host/host-composer.tsx:376
 msgid "Could not stop the reply. Your message is queued; send it next when you are ready."
 msgstr "Impossible d'arrêter la réponse. Votre message est en file d'attente ; envoyez-le ensuite quand vous êtes prêt."
 
@@ -10272,7 +10308,7 @@ msgstr "Conversion de devises"
 msgid "Current"
 msgstr "Actuelle"
 
-#: src/features/chat/split/pane-tab-strip.tsx:270
+#: src/features/chat/split/pane-tab-strip.tsx:275
 msgid "Current chat"
 msgstr "Chat actuel"
 
@@ -10414,7 +10450,7 @@ msgstr "Personnaliser"
 msgid "Customize and regenerate"
 msgstr "Personnaliser et régénérer"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:330
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:323
 msgid "Customize keyboard shortcuts for common actions. Click \"Record\" and press your desired key combination."
 msgstr "Personnalisez les raccourcis clavier des actions courantes. Cliquez sur « Enregistrer » et appuyez sur la combinaison de touches souhaitée."
 
@@ -10531,7 +10567,7 @@ msgstr "Danois (Danemark)"
 msgid "Dark"
 msgstr "Sombre"
 
-#: src/features/canvas/canvas-panel.tsx:147
+#: src/features/canvas/canvas-panel.tsx:148
 msgid "Darken"
 msgstr "Assombrir"
 
@@ -10643,7 +10679,7 @@ msgid "Debug an error or review my code..."
 msgstr "Déboguer une erreur ou relire mon code..."
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx:553
-#: src/features/chat/host/host-composer.tsx:179
+#: src/features/chat/host/host-composer.tsx:181
 #: src/features/chat/thread/request-secret-prompt.tsx:494
 msgid "Decline"
 msgstr "Refuser"
@@ -10664,7 +10700,7 @@ msgstr "Décomposez l’objectif en un plan d’action concret."
 msgid "Decrease number of images"
 msgstr "Réduire le nombre d’images"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:170
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:163
 #: src/features/settings/lib/settings-keywords.ts:43
 msgid "Decrease Reasoning Effort"
 msgstr "Réduire l’effort de raisonnement"
@@ -10889,7 +10925,7 @@ msgstr "Définissez comment l’IA doit vous répondre. Ces instructions s’app
 msgid "Degraded"
 msgstr "Dégradé"
 
-#: src/features/canvas/canvas-panel.tsx:224
+#: src/features/canvas/canvas-panel.tsx:225
 msgid "Degrees"
 msgstr "Degrés"
 
@@ -11082,7 +11118,7 @@ msgstr "Supprimer le nœud"
 msgid "Delete open thread"
 msgstr "Supprimer le fil ouvert"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:171
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:164
 msgid "Delete Open Thread"
 msgstr "Supprimer la conversation ouverte"
 
@@ -11139,7 +11175,7 @@ msgstr "Supprimer l’exécution"
 msgid "Delete selected"
 msgstr "Supprimer la sélection"
 
-#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:624
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:707
 #: src/features/prompts/components/prompt-list-view.tsx:288
 #: src/features/prompts/components/prompt-list.tsx:638
 msgid "Delete Selected"
@@ -11182,7 +11218,7 @@ msgid "Delete Team"
 msgstr "Supprimer l’équipe"
 
 #. placeholder {0}: defaultShortcut("deleteThread")
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:190
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:183
 msgid "Delete the open thread after you confirm ({0})"
 msgstr "Supprime la conversation ouverte après confirmation ({0})"
 
@@ -11359,7 +11395,7 @@ msgstr "Noms de déploiement"
 msgid "Deployments, edge functions, and frontend infra"
 msgstr "Déploiements, fonctions edge et infrastructure frontend"
 
-#: src/features/canvas/canvas-panel.tsx:225
+#: src/features/canvas/canvas-panel.tsx:226
 msgid "Depth"
 msgstr "Profondeur"
 
@@ -11371,7 +11407,7 @@ msgstr "Carte de profondeur"
 msgid "Depth-aware generation"
 msgstr "Génération tenant compte de la profondeur"
 
-#: src/features/canvas/canvas-panel.tsx:148
+#: src/features/canvas/canvas-panel.tsx:149
 msgid "Desaturate"
 msgstr "Désaturer"
 
@@ -11506,7 +11542,7 @@ msgstr "Désélectionner l’image"
 msgid "Design"
 msgstr "Design"
 
-#: src/features/canvas/canvas-panel.tsx:307
+#: src/features/canvas/canvas-panel.tsx:308
 msgid "Design preview unavailable"
 msgstr "Aperçu du design indisponible"
 
@@ -11730,7 +11766,7 @@ msgstr "Ignorer"
 msgid "Discard changes"
 msgstr "Abandonner les modifications"
 
-#: src/features/chat/host/diff-comments-draft.tsx:90
+#: src/features/chat/host/diff-comments-draft.tsx:91
 msgid "Discard comments"
 msgstr "Abandonner les commentaires"
 
@@ -11870,7 +11906,7 @@ msgstr "Répartir uniformément"
 msgid "Distribute evenly (D)"
 msgstr "Répartir uniformément (D)"
 
-#: src/features/canvas/canvas-panel.tsx:149
+#: src/features/canvas/canvas-panel.tsx:150
 msgid "Dither"
 msgstr "Tramage"
 
@@ -11995,8 +12031,8 @@ msgstr "télécharger"
 #: ../../packages/ui/src/components/media-preview-dialog.tsx:183
 #: ../../packages/ui/src/components/save-file-button.tsx:27
 #: src/features/auth/components/settings/two-factor/backup-codes-dialog.tsx:82
-#: src/features/canvas/canvas-panel.tsx:819
-#: src/features/canvas/canvas-panel.tsx:836
+#: src/features/canvas/canvas-panel.tsx:822
+#: src/features/canvas/canvas-panel.tsx:839
 #: src/features/download/components/download-page.tsx:156
 #: src/features/skills/components/bundle-export-dialog.tsx:227
 #: src/features/workflow/components/nodes/node-expand-modal.tsx:300
@@ -12045,7 +12081,7 @@ msgstr "Téléchargez une copie de toutes vos données personnelles au format JS
 msgid "Download a model"
 msgstr "Télécharger un modèle"
 
-#: src/features/canvas/canvas-panel.tsx:827
+#: src/features/canvas/canvas-panel.tsx:830
 msgid "Download as CSV"
 msgstr "Télécharger en CSV"
 
@@ -12053,7 +12089,7 @@ msgstr "Télécharger en CSV"
 msgid "Download as Markdown"
 msgstr "Télécharger au format Markdown"
 
-#: src/features/canvas/canvas-panel.tsx:831
+#: src/features/canvas/canvas-panel.tsx:834
 msgid "Download as XLSX"
 msgstr "Télécharger en XLSX"
 
@@ -12106,7 +12142,7 @@ msgstr "Télécharger Neore pour ordinateur"
 msgid "Download PDF"
 msgstr "Télécharger en PDF"
 
-#: src/features/canvas/canvas-panel.tsx:130
+#: src/features/canvas/canvas-panel.tsx:131
 msgid "Download PNG"
 msgstr "Télécharger en PNG"
 
@@ -12474,7 +12510,7 @@ msgstr "Déployé en edge"
 msgid "Edge detection"
 msgstr "Détection des contours"
 
-#: src/features/canvas/canvas-panel.tsx:150
+#: src/features/canvas/canvas-panel.tsx:151
 msgid "Edge Detection"
 msgstr "Détection des contours"
 
@@ -12483,8 +12519,8 @@ msgid "Edge-guided generation"
 msgstr "Génération guidée par les contours"
 
 #: src/features/admin/components/admin-cleanup-dashboard.tsx:154
-#: src/features/canvas/canvas-panel.tsx:788
-#: src/features/chat/host/host-composer.tsx:1100
+#: src/features/canvas/canvas-panel.tsx:791
+#: src/features/chat/host/host-composer.tsx:1104
 #: src/features/chat/thread-list/group-header.tsx:178
 #: src/features/chat/thread/composer-text-attachment-editor.tsx:799
 #: src/features/chat/thread/message-item.tsx:398
@@ -12583,7 +12619,7 @@ msgstr "Modifier l’identifiant pour {0}"
 msgid "Edit MCP Server"
 msgstr "Modifier le serveur MCP"
 
-#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:363
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:420
 msgid "Edit me"
 msgstr "Modifiez-moi"
 
@@ -12622,12 +12658,12 @@ msgstr "Modifier le prompt"
 msgid "Edit Provider"
 msgstr "Modifier le fournisseur"
 
-#: src/features/chat/host/host-composer.tsx:1024
+#: src/features/chat/host/host-composer.tsx:1028
 msgid "Edit queued message"
 msgstr "Modifier le message en file d'attente"
 
 #. placeholder {0}: index + 1
-#: src/features/chat/host/host-composer.tsx:1093
+#: src/features/chat/host/host-composer.tsx:1097
 msgid "Edit queued message {0}"
 msgstr "Modifier le message en file d'attente {0}"
 
@@ -12714,7 +12750,7 @@ msgstr "Retouche et remix d’images existantes à l’aide d’instructions en 
 msgid "Editing: {editingNodeId}"
 msgstr "Modifie : {editingNodeId}"
 
-#: src/features/canvas/canvas-panel.tsx:126
+#: src/features/canvas/canvas-panel.tsx:127
 msgid "Effects"
 msgstr "Effets"
 
@@ -12932,7 +12968,7 @@ msgstr "E-mail à la fin d'une tâche"
 msgid "Email:"
 msgstr "E-mail :"
 
-#: src/features/canvas/canvas-panel.tsx:151
+#: src/features/canvas/canvas-panel.tsx:152
 msgid "Emboss"
 msgstr "Relief"
 
@@ -13567,7 +13603,7 @@ msgstr "Erreur : {error}"
 msgid "Errors"
 msgstr "Erreurs"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:172
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:165
 msgid "Escape"
 msgstr "Échap"
 
@@ -13873,7 +13909,7 @@ msgstr "existe"
 msgid "Exit {0}"
 msgstr "Quitter {0}"
 
-#: src/features/canvas/canvas-panel.tsx:840
+#: src/features/canvas/canvas-panel.tsx:843
 msgid "Exit fullscreen"
 msgstr "Quitter le plein écran"
 
@@ -14566,7 +14602,7 @@ msgstr "Impossible d’effacer les souvenirs retirés"
 msgid "Failed to export"
 msgstr "Échec de l’export"
 
-#: src/features/canvas/canvas-panel.tsx:683
+#: src/features/canvas/canvas-panel.tsx:686
 msgid "Failed to export as XLSX."
 msgstr "Impossible d’exporter en XLSX."
 
@@ -14609,11 +14645,11 @@ msgstr "Impossible d’obtenir les périphériques audio"
 msgid "Failed to import cases"
 msgstr "Impossible d’importer les cas"
 
-#: src/features/canvas/canvas-panel.tsx:666
+#: src/features/canvas/canvas-panel.tsx:669
 msgid "Failed to import the spreadsheet file."
 msgstr "Impossible d’importer le fichier de tableur."
 
-#: src/features/canvas/canvas-panel.tsx:132
+#: src/features/canvas/canvas-panel.tsx:133
 msgid "Failed to initialize image editor"
 msgstr "Impossible d’initialiser l’éditeur d’image"
 
@@ -14754,7 +14790,7 @@ msgstr "Impossible de rétablir les valeurs par défaut"
 msgid "Failed to restore attachment"
 msgstr "Impossible de restaurer la pièce jointe"
 
-#: src/features/canvas/components/canvas-version-history.tsx:144
+#: src/features/canvas/components/canvas-version-history.tsx:145
 msgid "Failed to restore this version."
 msgstr "Impossible de restaurer cette version."
 
@@ -14850,6 +14886,7 @@ msgstr "Impossible d’enregistrer les paramètres"
 msgid "Failed to save skill"
 msgstr "Impossible d’enregistrer la compétence"
 
+#: src/features/tasks/components/draft-task-dialog.tsx:67
 #: src/features/tasks/components/task-form-dialog.tsx:207
 msgid "Failed to save task"
 msgstr "Impossible d’enregistrer la tâche"
@@ -14974,7 +15011,7 @@ msgstr "Impossible de mettre à jour le statut de favori"
 msgid "Failed to update filter rules"
 msgstr "Impossible de mettre à jour les règles de filtre"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:221
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:214
 msgid "Failed to update keyboard shortcuts"
 msgstr "Impossible de mettre à jour les raccourcis clavier"
 
@@ -15758,7 +15795,7 @@ msgstr "Filtre :"
 msgid "Filtering"
 msgstr "Filtrage"
 
-#: src/features/canvas/canvas-panel.tsx:127
+#: src/features/canvas/canvas-panel.tsx:128
 #: src/features/settings/components/chat/models-settings.tsx:404
 msgid "Filters"
 msgstr "Filtres"
@@ -15793,7 +15830,7 @@ msgstr "Rechercher dans le tableau..."
 msgid "Find in thread"
 msgstr "Rechercher dans le fil"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:173
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:166
 msgid "Find in Thread"
 msgstr "Rechercher dans le fil"
 
@@ -15912,11 +15949,11 @@ msgstr "Raisonnement activable à la demande pour optimiser chaque tâche"
 msgid "Flexible Standard and Pro output modes"
 msgstr "Modes de sortie Standard et Pro au choix"
 
-#: src/features/canvas/canvas-panel.tsx:185
+#: src/features/canvas/canvas-panel.tsx:186
 msgid "Flip Horizontal"
 msgstr "Retourner horizontalement"
 
-#: src/features/canvas/canvas-panel.tsx:186
+#: src/features/canvas/canvas-panel.tsx:187
 msgid "Flip Vertical"
 msgstr "Retourner verticalement"
 
@@ -15953,11 +15990,11 @@ msgstr "Focale"
 msgid "Focal Length"
 msgstr "Focale"
 
-#: src/features/chat/split/pane-tab-strip.tsx:284
+#: src/features/chat/split/pane-tab-strip.tsx:289
 msgid "Focus chat: {title}"
 msgstr "Mettre le focus sur le chat : {title}"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:174
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:167
 #: src/features/settings/lib/settings-keywords.ts:40
 msgid "Focus Search"
 msgstr "Mettre le focus sur la recherche"
@@ -16097,14 +16134,6 @@ msgstr "Mot de passe oublié ?"
 msgid "Fork"
 msgstr "Dupliquer"
 
-#: src/features/chat/host/host-fork.tsx:92
-msgid "Fork here"
-msgstr "Dupliquer ici"
-
-#: src/features/chat/host/host-fork.tsx:101
-msgid "Fork this chat?"
-msgstr "Dupliquer ce chat ?"
-
 #. placeholder {0}: skill.name
 #: src/features/skills/components/skill-item.tsx:148
 msgid "Fork {0} to edit a copy"
@@ -16117,6 +16146,15 @@ msgstr "Dupliquer la conversation"
 #: src/features/chat/thread/fork-branch-dialog.tsx:69
 msgid "Fork Conversation"
 msgstr "Dupliquer la conversation"
+
+#: src/features/chat/host/host-fork.tsx:122
+#: src/features/chat/host/host-fork.tsx:126
+msgid "Fork here"
+msgstr "Dupliquer ici"
+
+#: src/features/chat/host/host-fork.tsx:132
+msgid "Fork this chat?"
+msgstr "Dupliquer ce chat ?"
 
 #: src/features/skills/components/skill-item.tsx:153
 msgid "Fork to edit"
@@ -16221,7 +16259,7 @@ msgstr "Offre gratuite incluse. Sans carte bancaire."
 msgid "Free tier to start. Scale as you grow. Provider costs passed through at cost — you only pay for the gateway."
 msgstr "Offre gratuite pour commencer. Évoluez selon vos besoins. Les coûts des fournisseurs sont refacturés à prix coûtant — vous ne payez que la passerelle."
 
-#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:597
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:680
 msgid "Freehand Draw"
 msgstr "Dessin à main levée"
 
@@ -16440,7 +16478,7 @@ msgstr "Création vidéo de qualité de pointe nécessitant le contrôle de l’
 msgid "Frontier-tier quality from BFL"
 msgstr "Qualité de pointe signée BFL"
 
-#: src/features/canvas/canvas-panel.tsx:187
+#: src/features/canvas/canvas-panel.tsx:188
 msgid "Frosted Glass"
 msgstr "Verre dépoli"
 
@@ -16488,7 +16526,7 @@ msgstr "Visuel principal pleine largeur"
 msgid "Full-width promotional"
 msgstr "Promotionnel pleine largeur"
 
-#: src/features/canvas/canvas-panel.tsx:840
+#: src/features/canvas/canvas-panel.tsx:843
 msgid "Fullscreen"
 msgstr "Plein écran"
 
@@ -16510,7 +16548,7 @@ msgstr "Galicien (Espagne)"
 msgid "Gallery item"
 msgstr "Élément de la galerie"
 
-#: src/features/canvas/canvas-panel.tsx:188
+#: src/features/canvas/canvas-panel.tsx:189
 msgid "Gamma"
 msgstr "Gamma"
 
@@ -16523,7 +16561,7 @@ msgstr "Passerelle"
 msgid "Gateway sections"
 msgstr "Sections de la passerelle"
 
-#: src/features/canvas/canvas-panel.tsx:190
+#: src/features/canvas/canvas-panel.tsx:191
 msgid "Gaussian Blur"
 msgstr "Flou gaussien"
 
@@ -17330,11 +17368,11 @@ msgstr "Graphistes ayant besoin d’images extrêmement nettes et détaillées a
 msgid "Gray"
 msgstr "Gris"
 
-#: src/features/canvas/canvas-panel.tsx:192
+#: src/features/canvas/canvas-panel.tsx:193
 msgid "Grayscale"
 msgstr "Niveaux de gris"
 
-#: src/features/canvas/canvas-panel.tsx:193
+#: src/features/canvas/canvas-panel.tsx:194
 msgid "Grayscale (Human)"
 msgstr "Niveaux de gris (humain)"
 
@@ -17355,13 +17393,13 @@ msgid "Greek (Greece)"
 msgstr "Grec (Grèce)"
 
 #: src/features/appearance/components/appearance-controls.tsx:161
-#: src/features/canvas/canvas-panel.tsx:226
+#: src/features/canvas/canvas-panel.tsx:227
 #: src/features/chat/tags/thread-tag-color-picker.tsx:18
 #: src/features/workflow/components/nodes/comment-node.tsx:16
 msgid "Green"
 msgstr "Vert"
 
-#: src/features/canvas/canvas-panel.tsx:139
+#: src/features/canvas/canvas-panel.tsx:140
 msgid "Green Channel"
 msgstr "Canal vert"
 
@@ -17607,7 +17645,7 @@ msgstr "Bonjour {0} ! Que souhaitez-vous faire aujourd’hui ?"
 #: src/features/layout/components/mobile-section-nav.tsx:72
 #: src/features/layout/components/sidebar-shortcut.tsx:290
 #: src/features/layout/components/sidebar-shortcut.tsx:309
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:175
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:168
 msgid "Help"
 msgstr "Aide"
 
@@ -17635,7 +17673,7 @@ msgstr "Voici ce dont les agents de code ont besoin. Passez n’importe quelle �
 msgid "Here they are: planning, budget and next steps."
 msgstr "Voici : planification, budget et prochaines étapes."
 
-#: src/features/chat/host/host-composer.tsx:1250
+#: src/features/chat/host/host-composer.tsx:1255
 msgid "Hidden characters were removed from your message."
 msgstr "Des caractères invisibles ont été retirés de votre message."
 
@@ -17945,7 +17983,7 @@ msgstr "Hong Kong"
 msgid "Horizontal rule"
 msgstr "Ligne horizontale"
 
-#: src/features/canvas/canvas-panel.tsx:194
+#: src/features/canvas/canvas-panel.tsx:195
 msgid "Horizontal Strips"
 msgstr "Bandes horizontales"
 
@@ -18072,7 +18110,7 @@ msgstr "https://... (blanc = modifier, noir = conserver)"
 msgid "https://... or from input"
 msgstr "https://... ou depuis l’entrée"
 
-#: src/features/canvas/canvas-panel.tsx:195
+#: src/features/canvas/canvas-panel.tsx:196
 msgid "Hue Rotate"
 msgstr "Rotation de teinte"
 
@@ -18557,7 +18595,7 @@ msgstr "Importer un workflow"
 msgid "Import workflow (ZIP or JSON)"
 msgstr "Importer un workflow (ZIP ou JSON)"
 
-#: src/features/canvas/canvas-panel.tsx:801
+#: src/features/canvas/canvas-panel.tsx:804
 msgid "Import XLSX"
 msgstr "Importer un XLSX"
 
@@ -18699,7 +18737,7 @@ msgid "in {0, plural, one {# file} other {# files}}"
 msgstr "dans {0, plural, one {# fichier} other {# fichiers}}"
 
 #. placeholder {0}: request.folder
-#: src/features/chat/host/host-composer.tsx:165
+#: src/features/chat/host/host-composer.tsx:167
 msgid "In {0}"
 msgstr "Dans {0}"
 
@@ -18811,7 +18849,7 @@ msgstr "navigation privée"
 msgid "Increase number of images"
 msgstr "Augmenter le nombre d’images"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:176
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:169
 #: src/features/settings/lib/settings-keywords.ts:42
 msgid "Increase Reasoning Effort"
 msgstr "Augmenter l’effort de raisonnement"
@@ -19051,7 +19089,7 @@ msgstr "Composition de scène intelligente"
 msgid "Intelligent video model that thinks before generating"
 msgstr "Modèle vidéo intelligent qui réfléchit avant de générer"
 
-#: src/features/canvas/canvas-panel.tsx:227
+#: src/features/canvas/canvas-panel.tsx:228
 msgid "Intensity"
 msgstr "Intensité"
 
@@ -19067,8 +19105,8 @@ msgstr "Interrompre et relancer"
 msgid "Interrupt and restart — stops the current reply and sends this"
 msgstr "Interrompre et relancer — arrête la réponse en cours et envoie ceci"
 
-#: src/features/chat/host/host-composer.tsx:766
-#: src/features/chat/host/host-composer.tsx:1276
+#: src/features/chat/host/host-composer.tsx:770
+#: src/features/chat/host/host-composer.tsx:1281
 msgid "Interrupt and send"
 msgstr "Interrompre et envoyer"
 
@@ -19145,7 +19183,7 @@ msgstr "Format d’URL non valide"
 msgid "Invalid verification code"
 msgstr "Code de vérification non valide"
 
-#: src/features/canvas/canvas-panel.tsx:196
+#: src/features/canvas/canvas-panel.tsx:197
 msgid "Invert"
 msgstr "Inverser"
 
@@ -19566,7 +19604,7 @@ msgid "Keyboard shortcuts"
 msgstr "Raccourcis clavier"
 
 #: src/features/layout/lib/dashboard-page-names.ts:25
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:331
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:324
 #: src/features/settings/lib/settings-keywords.ts:36
 #: src/features/settings/lib/settings-keywords.ts:37
 #: src/features/settings/lib/settings-keywords.ts:38
@@ -19586,11 +19624,11 @@ msgstr "Raccourcis clavier"
 msgid "Keyboard shortcuts (?)"
 msgstr "Raccourcis clavier (?)"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:317
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:310
 msgid "Keyboard shortcuts reset to defaults"
 msgstr "Raccourcis clavier réinitialisés aux valeurs par défaut"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:232
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:225
 msgid "Keyboard shortcuts updated successfully"
 msgstr "Raccourcis clavier mis à jour avec succès"
 
@@ -20260,7 +20298,7 @@ msgstr "Laissez l’agent travailler sur un serveur auquel vous accédez en SSH.
 msgid "Let the bot use its computer"
 msgstr "Laisser le bot utiliser son ordinateur"
 
-#: src/features/canvas/canvas-panel.tsx:228
+#: src/features/canvas/canvas-panel.tsx:229
 msgid "Level"
 msgstr "Niveau"
 
@@ -20269,7 +20307,7 @@ msgstr "Niveau"
 msgid "Light"
 msgstr "Lumière"
 
-#: src/features/canvas/canvas-panel.tsx:197
+#: src/features/canvas/canvas-panel.tsx:198
 msgid "Lighten"
 msgstr "Éclaircir"
 
@@ -20607,7 +20645,7 @@ msgstr "Chargement"
 msgid "Loading API keys…"
 msgstr "Chargement des clés API…"
 
-#: src/features/canvas/canvas-panel.tsx:320
+#: src/features/canvas/canvas-panel.tsx:321
 msgid "Loading canvas editor..."
 msgstr "Chargement de l’éditeur de canevas..."
 
@@ -20638,7 +20676,7 @@ msgstr "Chargement des jeux de données…"
 msgid "Loading devices..."
 msgstr "Chargement des appareils..."
 
-#: src/features/canvas/canvas-panel.tsx:859
+#: src/features/canvas/canvas-panel.tsx:862
 msgid "Loading document..."
 msgstr "Chargement du document..."
 
@@ -20646,16 +20684,16 @@ msgstr "Chargement du document..."
 msgid "Loading document…"
 msgstr "Chargement du document…"
 
-#: src/features/canvas/canvas-panel.tsx:103
-#: src/features/canvas/canvas-panel.tsx:294
-#: src/features/canvas/canvas-panel.tsx:371
-#: src/features/canvas/canvas-panel.tsx:863
+#: src/features/canvas/canvas-panel.tsx:104
+#: src/features/canvas/canvas-panel.tsx:295
+#: src/features/canvas/canvas-panel.tsx:372
+#: src/features/canvas/canvas-panel.tsx:866
 #: src/features/chat/thread/composer-text-attachment-editor.tsx:916
 msgid "Loading editor..."
 msgstr "Chargement de l’éditeur..."
 
 #: ../../packages/ui/src/components/tiptap-canvas-editor.tsx:291
-#: src/features/canvas/canvas-panel.tsx:134
+#: src/features/canvas/canvas-panel.tsx:135
 #: src/features/pages/components/page-editor.tsx:40
 msgid "Loading editor…"
 msgstr "Chargement de l’éditeur…"
@@ -20681,11 +20719,11 @@ msgstr "Chargement des fichiers…"
 msgid "Loading folders…"
 msgstr "Chargement des dossiers…"
 
-#: src/features/canvas/canvas-panel.tsx:360
+#: src/features/canvas/canvas-panel.tsx:361
 msgid "Loading image editor..."
 msgstr "Chargement de l’éditeur d’image..."
 
-#: src/features/canvas/canvas-panel.tsx:135
+#: src/features/canvas/canvas-panel.tsx:136
 msgid "Loading image editor…"
 msgstr "Chargement de l’éditeur d’image…"
 
@@ -20887,9 +20925,9 @@ msgstr "Chargement de vos compétences…"
 #: ../../packages/chat-ui/src/threads/thread-list.tsx:178
 #: ../../packages/ui/src/components/elevenlabs/mic-selector.tsx:62
 #: src/components/default-loading.tsx:8
-#: src/features/canvas/canvas-panel.tsx:752
+#: src/features/canvas/canvas-panel.tsx:755
 #: src/features/changelog/components/changelog-panel.tsx:109
-#: src/features/chat/split/chat-split-view.tsx:202
+#: src/features/chat/split/chat-split-view.tsx:201
 #: src/features/chat/thread/composer-text-attachment-editor.tsx:874
 #: src/features/settings/components/chat/agent-settings.tsx:87
 #: src/features/settings/components/chat/api-keys-settings.tsx:460
@@ -20914,7 +20952,7 @@ msgstr "Chargement..."
 #: src/features/pages/components/public-page-view.tsx:66
 #: src/features/settings/components/chat/bots-settings.tsx:479
 #: src/features/settings/components/personalization/memory-item.tsx:139
-#: src/features/tasks/components/draft-task-dialog.tsx:70
+#: src/features/tasks/components/draft-task-dialog.tsx:87
 #: src/routes/auth/extension.tsx:68
 msgid "Loading…"
 msgstr "Chargement…"
@@ -21157,8 +21195,8 @@ msgstr "Recherche de machines…"
 msgid "Looking for Ollama at {baseUrl}…"
 msgstr "Recherche d’Ollama sur {baseUrl}…"
 
-#: src/features/chat/thread/composer-runs-on.tsx:182
-#: src/features/chat/thread/composer-runs-on.tsx:219
+#: src/features/chat/thread/composer-runs-on.tsx:193
+#: src/features/chat/thread/composer-runs-on.tsx:230
 msgid "Looking for your computers…"
 msgstr "Recherche de vos ordinateurs…"
 
@@ -21209,7 +21247,7 @@ msgstr "Moins cher que Wan 2.5"
 msgid "Lower reasoning effort"
 msgstr "Réduire l’effort de raisonnement"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:189
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:182
 msgid "Lower the composer's reasoning effort by one step. Not bound by default."
 msgstr "Réduit d’un cran l’effort de raisonnement de la zone de saisie. Aucun raccourci par défaut."
 
@@ -21990,7 +22028,7 @@ msgstr "Lignes de messages des plus grandes conversations"
 msgid "Message selection"
 msgstr "Sélection de messages"
 
-#: src/features/chat/host/host-composer.tsx:1266
+#: src/features/chat/host/host-composer.tsx:1271
 msgid "Message the agent on your computer"
 msgstr "Écrire à l’agent sur votre ordinateur"
 
@@ -22002,7 +22040,7 @@ msgstr "Écrire au worker"
 msgid "Message the worker..."
 msgstr "Écrire au worker..."
 
-#: src/features/chat/host/host-composer.tsx:1214
+#: src/features/chat/host/host-composer.tsx:1219
 msgid "Message to the coding agent"
 msgstr "Message à l’agent de code"
 
@@ -23276,12 +23314,12 @@ msgstr "Neore est installé sur cet appareil."
 msgid "Neore keeps these up to date and tells you when someone asks for your review."
 msgstr "Neore les tient à jour et vous prévient quand quelqu’un demande votre revue."
 
-#: src/features/chat/host/host-composer.tsx:994
+#: src/features/chat/host/host-composer.tsx:998
 #: src/features/devices/components/devices-settings.tsx:375
 msgid "Neore on this computer is out of date, so the agent cannot use it. Update the app there to turn it back on."
 msgstr "Neore sur cet ordinateur n’est pas à jour, l’agent ne peut donc pas l’utiliser. Mettez l’application à jour là-bas pour le réactiver."
 
-#: src/features/chat/host/host-send-errors.ts:19
+#: src/features/chat/host/host-send-errors.ts:20
 msgid "Neore on your computer is out of date. Update it, then try again."
 msgstr "Neore sur votre ordinateur n’est pas à jour. Mettez-le à jour, puis réessayez."
 
@@ -23405,12 +23443,12 @@ msgstr "Nouveau chat"
 #: src/features/chat/signed-out/signed-out-chat.tsx:297
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts:286
 #: src/features/chat/thread-list/rename-thread-dialog.tsx:159
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:177
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:170
 #: src/features/settings/lib/settings-keywords.ts:37
 msgid "New Chat"
 msgstr "Nouvelle conversation"
 
-#: src/features/chat/split/pane-tab-strip.tsx:251
+#: src/features/chat/split/pane-tab-strip.tsx:256
 msgid "New chat: opens the new-chat view, and the chat becomes a tab once sent"
 msgstr "Nouveau chat : ouvre la vue de nouveau chat, et le chat devient un onglet une fois envoyé"
 
@@ -23523,7 +23561,7 @@ msgstr "Nouveau prompt"
 msgid "New tag"
 msgstr "Nouveau tag"
 
-#: src/features/tasks/components/draft-task-dialog.tsx:69
+#: src/features/tasks/components/draft-task-dialog.tsx:86
 #: src/features/tasks/components/task-form-dialog.tsx:221
 #: src/features/tasks/components/tasks-page.tsx:212
 msgid "New task"
@@ -23537,7 +23575,7 @@ msgstr "Nouvelle exécution de la tâche · les messages précédents n'ont pas 
 msgid "New temporary chat"
 msgstr "Nouveau chat temporaire"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:178
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:171
 #: src/features/settings/lib/settings-keywords.ts:38
 msgid "New Temporary Chat"
 msgstr "Nouvelle conversation temporaire"
@@ -23745,6 +23783,10 @@ msgstr "Aucun autre utilisateur n’a accès à cette conversation."
 msgid "No answer came for the change to {changeName}. Check the agent before changing it again."
 msgstr "Aucune réponse pour la modification de {changeName}. Vérifiez l’agent avant de la modifier à nouveau."
 
+#: src/features/chat/host/host-clone.tsx:85
+msgid "No answer came for the clone. Check the folder on your computer before trying again."
+msgstr "Aucune réponse n'est arrivée pour le clonage. Vérifiez le dossier sur votre ordinateur avant de réessayer."
+
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts:31
 msgid "No aperture selected"
 msgstr "Aucune ouverture sélectionnée"
@@ -23810,7 +23852,7 @@ msgstr "Aucun nettoyage exécuté pour l’instant"
 msgid "No code block in the latest reply"
 msgstr "Aucun bloc de code dans la dernière réponse"
 
-#: src/features/chat/thread/composer-runs-on.tsx:174
+#: src/features/chat/thread/composer-runs-on.tsx:185
 msgid "No coding agent is approved on your online computers. Approve one in the Neore desktop app."
 msgstr "Aucun agent de code n’est approuvé sur vos ordinateurs en ligne. Approuvez-en un dans l’application de bureau Neore."
 
@@ -23901,7 +23943,7 @@ msgstr "Aucune description fournie."
 msgid "No devices paired."
 msgstr "Aucun appareil associé."
 
-#: src/features/canvas/components/canvas-version-history.tsx:158
+#: src/features/canvas/components/canvas-version-history.tsx:159
 msgid "No diff data available for this version"
 msgstr "Aucune différence disponible pour cette version"
 
@@ -23977,7 +24019,7 @@ msgstr "Aucun guide"
 msgid "No history available"
 msgstr "Aucun historique disponible"
 
-#: src/features/canvas/components/canvas-version-history.tsx:218
+#: src/features/canvas/components/canvas-version-history.tsx:219
 #: src/features/workflow/components/version-history.tsx:126
 msgid "No history yet"
 msgstr "Aucun historique pour l’instant"
@@ -24146,7 +24188,7 @@ msgstr "Aucune page trouvée. Exportez depuis Notion au format « Markdown & CSV
 msgid "No pages yet."
 msgstr "Aucune page pour l’instant."
 
-#: src/features/chat/thread/composer-runs-on.tsx:175
+#: src/features/chat/thread/composer-runs-on.tsx:186
 msgid "No paired computer is online. Pair one in Settings, Devices."
 msgstr "Aucun ordinateur associé n'est en ligne. Associez-en un dans Réglages, Appareils."
 
@@ -24511,7 +24553,7 @@ msgstr "Recherche de nœuds"
 msgid "Node type"
 msgstr "Type de nœud"
 
-#: src/features/canvas/canvas-panel.tsx:198
+#: src/features/canvas/canvas-panel.tsx:199
 msgid "Noise Reduction"
 msgstr "Réduction du bruit"
 
@@ -24543,7 +24585,7 @@ msgstr "Normal"
 msgid "Normal Map"
 msgstr "Carte de normales"
 
-#: src/features/canvas/canvas-panel.tsx:199
+#: src/features/canvas/canvas-panel.tsx:200
 msgid "Normalize"
 msgstr "Normaliser"
 
@@ -24652,8 +24694,8 @@ msgstr "Non relancé"
 msgid "Not read yet."
 msgstr "Pas encore lu."
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:355
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:360
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:348
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:353
 #: src/features/settings/components/privacy/data-access.tsx:36
 msgid "Not set"
 msgstr "Non défini"
@@ -24892,21 +24934,21 @@ msgid "Offline – reconnecting…"
 msgstr "Hors ligne – reconnexion…"
 
 #: ../../packages/ui/src/components/file-renderers/hex-viewer.tsx:258
-#: src/features/canvas/canvas-panel.tsx:229
 #: src/features/canvas/canvas-panel.tsx:230
-#: src/features/canvas/canvas-panel.tsx:232
+#: src/features/canvas/canvas-panel.tsx:231
+#: src/features/canvas/canvas-panel.tsx:233
 msgid "Offset"
 msgstr "Décalage"
 
-#: src/features/canvas/canvas-panel.tsx:200
+#: src/features/canvas/canvas-panel.tsx:201
 msgid "Offset Blue"
 msgstr "Décalage bleu"
 
-#: src/features/canvas/canvas-panel.tsx:201
+#: src/features/canvas/canvas-panel.tsx:202
 msgid "Offset Green"
 msgstr "Décalage vert"
 
-#: src/features/canvas/canvas-panel.tsx:202
+#: src/features/canvas/canvas-panel.tsx:203
 msgid "Offset Red"
 msgstr "Décalage rouge"
 
@@ -24914,7 +24956,7 @@ msgstr "Décalage rouge"
 msgid "Offset: 0x{hoveredOffsetHex} ({hoveredByte}) = 0x{hoveredValueHex} ({hoveredValue})"
 msgstr "Décalage : 0x{hoveredOffsetHex} ({hoveredByte}) = 0x{hoveredValueHex} ({hoveredValue})"
 
-#: src/features/canvas/canvas-panel.tsx:203
+#: src/features/canvas/canvas-panel.tsx:204
 msgid "Oil Painting"
 msgstr "Peinture à l’huile"
 
@@ -25301,6 +25343,7 @@ msgstr "Opacité"
 
 #: ../../packages/chat-ui/src/chat/message-content.tsx:780
 #: src/components/command-palette.tsx:1105
+#: src/features/chat/host/host-fork.tsx:78
 #: src/features/chat/link-preview/link-preview-card.tsx:117
 #: src/features/develop/components/pull-request-actions-panel.tsx:112
 #: src/features/develop/components/pull-request-view.tsx:75
@@ -25346,7 +25389,7 @@ msgstr "Ouvrir en tant que page"
 msgid "Open chat"
 msgstr "Ouvrir la conversation"
 
-#: src/features/chat/split/pane-tab-strip.tsx:228
+#: src/features/chat/split/pane-tab-strip.tsx:233
 msgid "Open chats"
 msgstr "Chats ouverts"
 
@@ -25451,7 +25494,7 @@ msgstr "Ouvrir les messages"
 msgid "Open model picker"
 msgstr "Ouvrir le sélecteur de modèle"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:179
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:172
 #: src/features/settings/lib/settings-keywords.ts:39
 msgid "Open Model Picker"
 msgstr "Ouvrir le sélecteur de modèle"
@@ -25565,7 +25608,7 @@ msgid "Open the agent's conversation"
 msgstr "Ouvrir la conversation de l’agent"
 
 #. placeholder {0}: defaultShortcut("commandPalette")
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:187
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:180
 msgid "Open the command palette and global search ({0})"
 msgstr "Ouvrir la palette de commandes et la recherche globale ({0})"
 
@@ -25574,7 +25617,7 @@ msgid "Open the Developer tab and start the server."
 msgstr "Ouvrez l’onglet Developer et démarrez le serveur."
 
 #. placeholder {0}: defaultShortcut("openModelPicker")
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:198
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:191
 msgid "Open the model picker in the composer ({0})"
 msgstr "Ouvrir le sélecteur de modèle dans la zone de saisie ({0})"
 
@@ -25595,7 +25638,7 @@ msgid "Open the run's conversation"
 msgstr "Ouvrir la conversation de l’exécution"
 
 #. placeholder {0}: defaultShortcut("askAside")
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:186
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:179
 msgid "Open the side-question panel without interrupting a running reply ({0})"
 msgstr "Ouvrir le panneau des questions annexes sans interrompre une réponse en cours ({0})"
 
@@ -25604,7 +25647,7 @@ msgid "Open the sub-agent's thread"
 msgstr "Ouvrir la conversation du sous-agent"
 
 #. placeholder {0}: defaultShortcut("focusSearch")
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:193
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:186
 msgid "Open the thread list search and focus it ({0})"
 msgstr "Ouvrir la recherche de la liste des fils et y placer le focus ({0})"
 
@@ -25927,7 +25970,7 @@ msgstr "Ouverture de la page partagée…"
 msgid "Operating system"
 msgstr "Système d’exploitation"
 
-#: src/features/canvas/canvas-panel.tsx:136
+#: src/features/canvas/canvas-panel.tsx:137
 msgid "Operation \"{label}\" failed"
 msgstr "L’opération « {label} » a échoué"
 
@@ -26893,7 +26936,7 @@ msgstr "Mode d'autorisation de {0}"
 msgid "Permission mode: {0}"
 msgstr "Mode d’autorisation : {0}"
 
-#: src/features/chat/host/host-composer.tsx:969
+#: src/features/chat/host/host-composer.tsx:973
 msgid "Permission requests from the agent"
 msgstr "Demandes d’autorisation de l’agent"
 
@@ -27137,11 +27180,11 @@ msgstr "Épingles"
 msgid "Pinterest Pin"
 msgstr "Épingle Pinterest"
 
-#: src/features/canvas/canvas-panel.tsx:235
+#: src/features/canvas/canvas-panel.tsx:236
 msgid "Pixel Size"
 msgstr "Taille des pixels"
 
-#: src/features/canvas/canvas-panel.tsx:204
+#: src/features/canvas/canvas-panel.tsx:205
 msgid "Pixelize"
 msgstr "Pixeliser"
 
@@ -27608,7 +27651,7 @@ msgstr "Appuyez sur Entrée pour envoyer, Maj+Entrée pour un saut de ligne"
 msgid "Press Escape to leave typing mode, then edit with h j k l, w b, 0 $, i a I A, o O, x, dd, D and u. Enter still sends. Off by default."
 msgstr "Appuyez sur Échap pour quitter le mode saisie, puis éditez avec h j k l, w b, 0 $, i a I A, o O, x, dd, D et u. Entrée envoie toujours. Désactivé par défaut."
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:359
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:352
 msgid "Press keys..."
 msgstr "Appuyez sur les touches..."
 
@@ -27630,8 +27673,8 @@ msgstr "aperçu"
 #: ../../packages/ui/src/components/ai-elements/web-preview.tsx:163
 #: ../../packages/ui/src/components/media-preview-dialog.tsx:62
 #: ../../packages/ui/src/components/media-preview-dialog.tsx:139
-#: src/features/canvas/canvas-panel.tsx:783
-#: src/features/canvas/canvas-panel.tsx:788
+#: src/features/canvas/canvas-panel.tsx:786
+#: src/features/canvas/canvas-panel.tsx:791
 #: src/features/chat/thread/composer-text-attachment-editor.tsx:790
 #: src/features/prompts/components/variable-fill-dialog.tsx:174
 #: src/features/settings/components/personalization/memory-import-dialog.tsx:317
@@ -27684,7 +27727,7 @@ msgstr "Aperçu des capacités de raisonnement nouvelle génération"
 msgid "Preview of next-generation capabilities"
 msgstr "Aperçu des capacités nouvelle génération"
 
-#: src/features/canvas/canvas-panel.tsx:238
+#: src/features/canvas/canvas-panel.tsx:239
 msgid "Preview: {label}"
 msgstr "Aperçu : {label}"
 
@@ -27778,7 +27821,7 @@ msgstr "Prix : croissant"
 msgid "Pricing"
 msgstr "Tarifs"
 
-#: src/features/canvas/canvas-panel.tsx:205
+#: src/features/canvas/canvas-panel.tsx:206
 msgid "Primary"
 msgstr "Principal"
 
@@ -28511,7 +28554,7 @@ msgstr "Interroger l’analyse d’utilisation et les coûts"
 msgid "Question"
 msgstr "Question"
 
-#: src/features/chat/host/host-composer.tsx:768
+#: src/features/chat/host/host-composer.tsx:772
 msgid "Queue"
 msgstr "File d'attente"
 
@@ -28533,16 +28576,16 @@ msgstr "Mettre le message en file d’attente — envoi à la fin de la réponse
 msgid "Queued"
 msgstr "En file d’attente"
 
-#: src/features/chat/host/host-composer.tsx:409
+#: src/features/chat/host/host-composer.tsx:413
 #: src/features/chat/thread/composer-prompt-queue.tsx:1175
 msgid "Queued messages"
 msgstr "Messages en file d’attente"
 
-#: src/features/chat/host/host-composer.tsx:1144
+#: src/features/chat/host/host-composer.tsx:1148
 msgid "Queued messages go out in order once the reply ends."
 msgstr "Les messages en file partent dans l'ordre une fois la réponse terminée."
 
-#: src/features/chat/host/host-composer.tsx:412
+#: src/features/chat/host/host-composer.tsx:416
 msgid "Queued messages: {queuedTotal}"
 msgstr "Messages en file d’attente : {queuedTotal}"
 
@@ -28591,7 +28634,7 @@ msgstr "Carte citation"
 msgid "Quote in reply"
 msgstr "Citer dans la réponse"
 
-#: src/features/chat/host/diff-comments-draft.tsx:69
+#: src/features/chat/host/diff-comments-draft.tsx:70
 msgid "Quoted diff lines will be shortened to fit; your comments are sent in full."
 msgstr "Les lignes de diff citées seront raccourcies pour tenir ; vos commentaires sont envoyés en entier."
 
@@ -28642,7 +28685,7 @@ msgstr "Le raisonnement de R1 distillé dans un modèle compact de 32B"
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx:247
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx:249
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx:333
-#: src/features/canvas/canvas-panel.tsx:234
+#: src/features/canvas/canvas-panel.tsx:235
 msgid "Radius"
 msgstr "Rayon"
 
@@ -28654,7 +28697,7 @@ msgstr "rag"
 msgid "Raise reasoning effort"
 msgstr "Augmenter l’effort de raisonnement"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:195
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:188
 msgid "Raise the composer's reasoning effort by one step. Not bound by default."
 msgstr "Augmente d’un cran l’effort de raisonnement de la zone de saisie. Aucun raccourci par défaut."
 
@@ -28840,7 +28883,7 @@ msgstr "Ordre de lecture"
 msgid "Reading…"
 msgstr "Lecture…"
 
-#: src/features/canvas/canvas-panel.tsx:239
+#: src/features/canvas/canvas-panel.tsx:240
 msgid "Ready"
 msgstr "Prêt"
 
@@ -29104,8 +29147,8 @@ msgstr "Reconnexion au serveur…"
 msgid "Reconnecting…"
 msgstr "Reconnexion…"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:364
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:377
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:357
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:370
 msgid "Record"
 msgstr "Enregistrer"
 
@@ -29137,12 +29180,12 @@ msgstr "Le modèle texte-vers-image de Recraft avec génération de textes longs
 msgid "Rectangle"
 msgstr "Rectangle"
 
-#: src/features/canvas/canvas-panel.tsx:233
+#: src/features/canvas/canvas-panel.tsx:234
 #: src/features/chat/tags/thread-tag-color-picker.tsx:21
 msgid "Red"
 msgstr "Rouge"
 
-#: src/features/canvas/canvas-panel.tsx:141
+#: src/features/canvas/canvas-panel.tsx:142
 msgid "Red Channel"
 msgstr "Canal rouge"
 
@@ -29154,10 +29197,10 @@ msgstr "Reddit"
 msgid "Redirecting to the thread..."
 msgstr "Redirection vers la conversation..."
 
-#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:607
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:690
 #: ../../packages/ui/src/components/tiptap-canvas-editor.tsx:304
 #: ../../packages/ui/src/components/tiptap-editor.tsx:186
-#: src/features/canvas/canvas-panel.tsx:240
+#: src/features/canvas/canvas-panel.tsx:241
 #: src/features/workflow/components/canvas/keyboard-shortcuts-dialog.tsx:37
 msgid "Redo"
 msgstr "Rétablir"
@@ -29479,7 +29522,7 @@ msgstr "Se souvenir de moi"
 
 #: ../../packages/ui/src/components/ai-elements/attachments.tsx:195
 #: ../../packages/ui/src/components/combobox.tsx:304
-#: src/features/chat/host/host-composer.tsx:1118
+#: src/features/chat/host/host-composer.tsx:1122
 #: src/features/chat/sharing/thread-share-button.tsx:303
 #: src/features/chat/sharing/thread-share-button.tsx:375
 #: src/features/chat/thread/composer-input.tsx:356
@@ -29677,7 +29720,7 @@ msgid "Remove provider?"
 msgstr "Supprimer le fournisseur ?"
 
 #. placeholder {0}: index + 1
-#: src/features/chat/host/host-composer.tsx:1104
+#: src/features/chat/host/host-composer.tsx:1108
 msgid "Remove queued message {0}"
 msgstr "Retirer le message en file d'attente {0}"
 
@@ -29708,7 +29751,7 @@ msgid "Remove tag {tag}"
 msgstr "Retirer le tag {tag}"
 
 #. placeholder {0}: placeOf(comment, removed)
-#: src/features/chat/host/diff-comments-draft.tsx:51
+#: src/features/chat/host/diff-comments-draft.tsx:52
 msgid "Remove the comment on {0}"
 msgstr "Supprimer le commentaire sur {0}"
 
@@ -29729,7 +29772,7 @@ msgstr "Retirer l’utilisateur"
 msgid "Remove variable {0}"
 msgstr "Supprimer la variable {0}"
 
-#: src/features/chat/host/diff-comments-draft.tsx:34
+#: src/features/chat/host/diff-comments-draft.tsx:35
 #: src/features/chat/thread/host-diff-viewer.tsx:88
 msgid "removed"
 msgstr "supprimé"
@@ -29914,6 +29957,10 @@ msgstr "Dépôts"
 msgid "Repository"
 msgstr "Dépôt"
 
+#: src/features/chat/host/host-clone.tsx:138
+msgid "Repository address"
+msgstr "Adresse du dépôt"
+
 #: src/features/develop/components/watched-repositories.tsx:151
 msgid "Repository to watch"
 msgstr "Dépôt à surveiller"
@@ -30041,7 +30088,7 @@ msgid "Resend Verification Email"
 msgstr "Renvoyer l’e-mail de vérification"
 
 #: ../../packages/ui/src/components/image-editor.tsx:311
-#: src/features/canvas/canvas-panel.tsx:241
+#: src/features/canvas/canvas-panel.tsx:242
 #: src/features/chat/components/cinema-studio/cinema-panel.tsx:88
 #: src/features/settings/components/chat/models-settings.tsx:586
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx:351
@@ -30085,7 +30132,7 @@ msgid "Reset to defaults"
 msgstr "Rétablir les valeurs par défaut"
 
 #: src/features/settings/components/chat/models-settings.tsx:384
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:419
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:412
 msgid "Reset to Defaults"
 msgstr "Rétablir les valeurs par défaut"
 
@@ -30106,7 +30153,7 @@ msgstr "Réinitialiser le zoom (100 %)"
 msgid "Resize {label} column"
 msgstr "Redimensionner la colonne {label}"
 
-#: src/features/chat/split/chat-split-view.tsx:580
+#: src/features/chat/split/chat-split-view.tsx:510
 msgid "Resize chats {index} and {next}"
 msgstr "Redimensionner les conversations {index} et {next}"
 
@@ -30175,7 +30222,7 @@ msgstr "Restaurer dans la zone de saisie"
 msgid "Restore Version {0}"
 msgstr "Restaurer la version {0}"
 
-#: src/features/canvas/components/canvas-version-history.tsx:236
+#: src/features/canvas/components/canvas-version-history.tsx:237
 msgid "Restore version {selectedVersion}"
 msgstr "Restaurer la version {selectedVersion}"
 
@@ -30289,7 +30336,7 @@ msgstr "Recherche : taux de réussite {0} · MRR {1} · précision {2} · rappel
 msgid "retry"
 msgstr "réessayer"
 
-#: src/features/chat/host/host-composer.tsx:1133
+#: src/features/chat/host/host-composer.tsx:1137
 #: src/features/chat/thread/chat-error.tsx:64
 #: src/features/chat/thread/request-secret-prompt.tsx:475
 #: src/features/chat/translation/message-translation.tsx:88
@@ -30569,15 +30616,15 @@ msgstr "Rome"
 msgid "Rose"
 msgstr "Rose"
 
-#: src/features/canvas/canvas-panel.tsx:206
+#: src/features/canvas/canvas-panel.tsx:207
 msgid "Rotate 180°"
 msgstr "Rotation de 180°"
 
-#: src/features/canvas/canvas-panel.tsx:207
+#: src/features/canvas/canvas-panel.tsx:208
 msgid "Rotate 90° CCW"
 msgstr "Rotation de 90° antihoraire"
 
-#: src/features/canvas/canvas-panel.tsx:209
+#: src/features/canvas/canvas-panel.tsx:210
 msgid "Rotate 90° CW"
 msgstr "Rotation de 90° horaire"
 
@@ -30917,7 +30964,7 @@ msgstr "Sans empattement"
 msgid "Sans (default)"
 msgstr "Sans empattement (par défaut)"
 
-#: src/features/canvas/canvas-panel.tsx:210
+#: src/features/canvas/canvas-panel.tsx:211
 msgid "Saturate"
 msgstr "Saturer"
 
@@ -30938,7 +30985,7 @@ msgstr "Arabie saoudite"
 #: src/features/auth/components/settings/security/change-password-card.tsx:259
 #: src/features/auth/components/team/team-settings-dialog.tsx:218
 #: src/features/chat/goal/pinned-goal.tsx:134
-#: src/features/chat/host/host-composer.tsx:1046
+#: src/features/chat/host/host-composer.tsx:1050
 #: src/features/chat/pins/pin-item.tsx:317
 #: src/features/chat/prompt-improvement/components/system-prompt-optimizer-dialog.tsx:397
 #: src/features/chat/thread-list/rename-thread-dialog.tsx:181
@@ -31007,7 +31054,7 @@ msgstr "Enregistrer les modifications"
 msgid "Save Changes"
 msgstr "Enregistrer les modifications"
 
-#: src/features/canvas/canvas-panel.tsx:243
+#: src/features/canvas/canvas-panel.tsx:244
 msgid "Save failed"
 msgstr "Échec de l’enregistrement"
 
@@ -31043,7 +31090,7 @@ msgstr "Enregistrez des prompts système réutilisables et associez-les à des m
 msgid "Save rule files"
 msgstr "Enregistrer les fichiers de règles"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:426
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:419
 msgid "Save Shortcuts"
 msgstr "Enregistrer les raccourcis"
 
@@ -31063,11 +31110,11 @@ msgstr "Enregistrer les outils"
 msgid "Save Variables"
 msgstr "Enregistrer les variables"
 
-#: src/features/canvas/canvas-panel.tsx:244
+#: src/features/canvas/canvas-panel.tsx:245
 msgid "Save version"
 msgstr "Enregistrer la version"
 
-#: src/features/canvas/canvas-panel.tsx:242
+#: src/features/canvas/canvas-panel.tsx:243
 msgid "Save version as new"
 msgstr "Enregistrer la version comme nouvelle"
 
@@ -31141,12 +31188,12 @@ msgstr "Enregistrement de votre réponse…"
 #: src/features/settings/components/chat/native-providers-settings.tsx:708
 #: src/features/settings/components/chat/system-prompt-preset-settings.tsx:250
 #: src/features/settings/components/chat/system-prompt-preset-settings.tsx:254
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:426
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:419
 #: src/features/slides/components/slide-editor-dialog.tsx:118
 msgid "Saving..."
 msgstr "Enregistrement..."
 
-#: src/features/canvas/canvas-panel.tsx:245
+#: src/features/canvas/canvas-panel.tsx:246
 #: src/features/develop/components/pull-request-edit-action.tsx:174
 #: src/features/settings/components/chat/bot-skills-dialog.tsx:332
 #: src/features/settings/components/chat/bot-skills-dialog.tsx:335
@@ -31505,7 +31552,7 @@ msgid "Search the marketplace"
 msgstr "Rechercher dans la marketplace"
 
 #. placeholder {0}: defaultShortcut("findInThread")
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:192
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:185
 msgid "Search the open thread's messages and highlight the matches. Leave it unbound to keep the browser's find ({0})"
 msgstr "Recherche dans les messages du fil ouvert et surligne les résultats. Laissez sans raccourci pour conserver la recherche du navigateur ({0})"
 
@@ -31646,7 +31693,7 @@ msgstr "Voir les nouveautés →"
 msgid "Seed"
 msgstr "Seed"
 
-#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:585
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:668
 #: ../../packages/ui/src/components/data-grid/data-grid-column-header.tsx:30
 #: src/features/chat/forward/select-messages-action.tsx:29
 #: src/features/chat/thread-list/thread-node.tsx:883
@@ -31671,7 +31718,7 @@ msgstr "Sélectionnez un sous-ensemble des modèles autorisés par l’organisat
 msgid "Select a version to preview"
 msgstr "Sélectionnez une version à prévisualiser"
 
-#: src/features/canvas/components/canvas-version-history.tsx:242
+#: src/features/canvas/components/canvas-version-history.tsx:243
 msgid "Select a version to see changes"
 msgstr "Sélectionnez une version pour voir les modifications"
 
@@ -31914,7 +31961,7 @@ msgid "Semi-realistic visual style"
 msgstr "Style visuel semi-réaliste"
 
 #: src/features/chat/guest-links/guest-link-panel.tsx:430
-#: src/features/chat/host/host-composer.tsx:763
+#: src/features/chat/host/host-composer.tsx:767
 #: src/features/feedback/components/send-feedback-dialog.tsx:389
 #: src/features/sub-agents/components/worker-composer.tsx:160
 msgid "Send"
@@ -31952,7 +31999,7 @@ msgstr "Envoyer un nouveau lien de vérification"
 msgid "Send answer"
 msgstr "Envoyer la réponse"
 
-#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:617
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:700
 msgid "Send Backward"
 msgstr "Reculer"
 
@@ -32006,17 +32053,17 @@ msgstr "Comportement d’envoi des messages"
 msgid "Send messages to the AI bot via Telegram. Conversations appear as threads in your chat list."
 msgstr "Envoyez des messages au bot IA via Telegram. Les échanges apparaissent comme des conversations dans votre liste."
 
-#: src/features/chat/host/host-composer.tsx:1075
+#: src/features/chat/host/host-composer.tsx:1079
 #: src/features/chat/thread/composer-prompt-queue.tsx:1207
 msgid "Send next"
 msgstr "Envoyer ensuite"
 
-#: src/features/chat/host/host-composer.tsx:1088
+#: src/features/chat/host/host-composer.tsx:1092
 msgid "Send now"
 msgstr "Envoyer maintenant"
 
 #. placeholder {0}: index + 1
-#: src/features/chat/host/host-composer.tsx:1081
+#: src/features/chat/host/host-composer.tsx:1085
 msgid "Send queued message {0} now"
 msgstr "Envoyer maintenant le message en file {0}"
 
@@ -32032,7 +32079,7 @@ msgstr "Envoyez le secret dans <0>X-Gitlab-Token</0>, en clair, comme le fait le
 msgid "Send this to the bot from your account:"
 msgstr "Envoyez ceci au bot depuis votre compte :"
 
-#: src/features/chat/host/diff-comments-draft.tsx:87
+#: src/features/chat/host/diff-comments-draft.tsx:88
 msgid "Send to agent"
 msgstr "Envoyer à l’agent"
 
@@ -32120,7 +32167,7 @@ msgstr "Envoyé à {device}…"
 msgid "Separate tags with commas."
 msgstr "Séparez les tags par des virgules."
 
-#: src/features/canvas/canvas-panel.tsx:211
+#: src/features/canvas/canvas-panel.tsx:212
 msgid "Sepia"
 msgstr "Sépia"
 
@@ -32423,7 +32470,7 @@ msgstr "Partagée avec votre organisation"
 msgid "sharp detail"
 msgstr "détails nets"
 
-#: src/features/canvas/canvas-panel.tsx:212
+#: src/features/canvas/canvas-panel.tsx:213
 msgid "Sharpen"
 msgstr "Accentuer la netteté"
 
@@ -32535,7 +32582,7 @@ msgid "Show follow-up suggestions after assistant messages."
 msgstr "Afficher des suggestions de relance après les messages de l’assistant."
 
 #. placeholder {0}: defaultShortcut("help")
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:194
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:187
 msgid "Show help dialog ({0})"
 msgstr "Afficher la boîte de dialogue d’aide ({0})"
 
@@ -32684,12 +32731,12 @@ msgstr "Les questions annexes ne sont pas disponibles pour ce chat, ou la questi
 msgid "Sidebar"
 msgstr "Barre latérale"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:180
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:173
 #: src/features/settings/lib/settings-keywords.ts:44
 msgid "Sidebar Left"
 msgstr "Barre latérale gauche"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:181
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:174
 #: src/features/settings/lib/settings-keywords.ts:45
 msgid "Sidebar Right"
 msgstr "Barre latérale droite"
@@ -32718,7 +32765,7 @@ msgstr "Se connecter"
 msgid "Sign In Again"
 msgstr "Se reconnecter"
 
-#: src/features/chat/host/host-send-errors.ts:16
+#: src/features/chat/host/host-send-errors.ts:17
 msgid "Sign in again to send."
 msgstr "Reconnectez-vous pour envoyer."
 
@@ -33293,7 +33340,7 @@ msgstr "Tâches de développement logiciel nécessitant le modèle de code spéc
 msgid "software engineering"
 msgstr "génie logiciel"
 
-#: src/features/canvas/canvas-panel.tsx:213
+#: src/features/canvas/canvas-panel.tsx:214
 msgid "Solarize"
 msgstr "Solariser"
 
@@ -33337,6 +33384,7 @@ msgstr "Une erreur s’est produite"
 msgid "Something went wrong on our end. Please try again later."
 msgstr "Une erreur s’est produite de notre côté. Veuillez réessayer plus tard."
 
+#: src/features/chat/host/host-fork.tsx:70
 #: src/features/chat/sharing/shared-thread-page.tsx:75
 #: src/features/pages/components/public-page-view.tsx:84
 msgid "Something went wrong on our side. Please try again in a moment."
@@ -33646,7 +33694,7 @@ msgstr "Spotify"
 msgid "Spreadsheet"
 msgstr "Feuille de calcul"
 
-#: src/features/canvas/canvas-panel.tsx:664
+#: src/features/canvas/canvas-panel.tsx:667
 msgid "Spreadsheet imported successfully."
 msgstr "Tableur importé avec succès."
 
@@ -33779,7 +33827,7 @@ msgstr "Début"
 
 #. placeholder {0}: offer.agentLabel
 #. placeholder {1}: offer.folderLabel
-#: src/features/chat/thread/composer-runs-on.tsx:284
+#: src/features/chat/thread/composer-runs-on.tsx:295
 #: src/features/devices/components/devices-settings.tsx:180
 msgid "Start {0} in {1}"
 msgstr "Démarrer {0} dans {1}"
@@ -33787,7 +33835,7 @@ msgstr "Démarrer {0} dans {1}"
 #. placeholder {0}: offer.agentLabel
 #. placeholder {1}: offer.folderLabel
 #. placeholder {2}: target.title
-#: src/features/chat/thread/composer-runs-on.tsx:285
+#: src/features/chat/thread/composer-runs-on.tsx:296
 msgid "Start {0} in {1} for {2}"
 msgstr "Démarrer {0} dans {1} pour {2}"
 
@@ -33820,7 +33868,7 @@ msgid "Start a new chat"
 msgstr "Démarrer une nouvelle discussion"
 
 #. placeholder {0}: defaultShortcut("newChat")
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:196
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:189
 msgid "Start a new chat ({0})"
 msgstr "Démarrer une nouvelle conversation ({0})"
 
@@ -33837,7 +33885,7 @@ msgid "Start a new conversation to create your first thread"
 msgstr "Démarrez une nouvelle discussion pour créer votre première conversation"
 
 #. placeholder {0}: defaultShortcut("newTemporaryChat")
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:197
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:190
 msgid "Start a new temporary chat ({0})"
 msgstr "Démarrer une nouvelle conversation temporaire ({0})"
 
@@ -33986,7 +34034,7 @@ msgstr "Démarrage de l’import..."
 msgid "Starting test drive…"
 msgstr "Démarrage de l’essai…"
 
-#: src/features/chat/host/host-composer.tsx:984
+#: src/features/chat/host/host-composer.tsx:988
 msgid "Starting the agent on your computer. A message you send now goes out once it is up."
 msgstr "Démarrage de l’agent sur votre ordinateur. Un message envoyé maintenant part dès qu’il est prêt."
 
@@ -34119,11 +34167,11 @@ msgstr "Bourse"
 #: ../../packages/chat-ui/src/chat/browser-panel.tsx:231
 #: src/features/chat/goal/goal-notes.tsx:85
 #: src/features/chat/group/group-participant-bar.tsx:234
-#: src/features/chat/host/host-composer.tsx:1280
+#: src/features/chat/host/host-composer.tsx:1285
 #: src/features/chat/thread/rate-limit-pause-notice.tsx:153
 #: src/features/develop/components/watched-repositories.tsx:86
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:364
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:377
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:357
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:370
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx:128
 #: src/features/sub-agents/components/worker-stop-bar.tsx:56
 #: src/features/workflow/components/canvas/workflow-controls.tsx:618
@@ -34273,7 +34321,7 @@ msgstr "Force"
 msgid "Strikethrough"
 msgstr "Barré"
 
-#: src/features/canvas/canvas-panel.tsx:236
+#: src/features/canvas/canvas-panel.tsx:237
 msgid "Strips"
 msgstr "Bandes"
 
@@ -34845,15 +34893,15 @@ msgstr "Swahili"
 msgid "Swahili (Kenya)"
 msgstr "Swahili (Kenya)"
 
-#: src/features/canvas/canvas-panel.tsx:214
+#: src/features/canvas/canvas-panel.tsx:215
 msgid "Swap G↔B"
 msgstr "Inverser V↔B"
 
-#: src/features/canvas/canvas-panel.tsx:215
+#: src/features/canvas/canvas-panel.tsx:216
 msgid "Swap R↔B"
 msgstr "Inverser R↔B"
 
-#: src/features/canvas/canvas-panel.tsx:216
+#: src/features/canvas/canvas-panel.tsx:217
 msgid "Swap R↔G"
 msgstr "Inverser R↔V"
 
@@ -35211,7 +35259,7 @@ msgstr "Vues des tâches"
 msgid "Tasks"
 msgstr "Tâches"
 
-#: src/features/chat/thread/composer-draft-task.tsx:113
+#: src/features/chat/thread/composer-draft-task.tsx:114
 msgid "Tasks cannot be filed in that project, so the task opens without it."
 msgstr "Les tâches ne peuvent pas être créées dans ce projet : la tâche s'ouvre donc sans lui."
 
@@ -35656,7 +35704,7 @@ msgstr "Merci ! Votre avis a été envoyé."
 msgid "That agent session has ended."
 msgstr "Cette session d’agent est terminée."
 
-#: src/features/chat/host/host-composer.tsx:819
+#: src/features/chat/host/host-composer.tsx:823
 msgid "That command would make the message too long to send."
 msgstr "Cette commande rendrait le message trop long pour être envoyé."
 
@@ -35713,7 +35761,11 @@ msgstr "Ce lien invité a expiré."
 msgid "That is not a repository address."
 msgstr "Ce n’est pas une adresse de dépôt."
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:238
+#: src/features/chat/host/host-clone.tsx:53
+msgid "That is not a supported repository address."
+msgstr "Cette adresse de dépôt n'est pas prise en charge."
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:231
 msgid "That key combination cannot be used as a shortcut"
 msgstr "Cette combinaison de touches ne peut pas servir de raccourci"
 
@@ -35734,7 +35786,7 @@ msgstr "Ce message est en cours d’envoi."
 msgid "That message is no longer waiting."
 msgstr "Ce message n’est plus en attente."
 
-#: src/features/chat/host/host-send-errors.ts:23
+#: src/features/chat/host/host-send-errors.ts:24
 msgid "That message is too long to send from here."
 msgstr "Ce message est trop long pour être envoyé d’ici."
 
@@ -35762,11 +35814,11 @@ msgstr "Ce code d’accès n’est pas correct."
 msgid "That path is a file."
 msgstr "Ce chemin est un fichier."
 
-#: src/features/chat/thread/composer-draft-task.tsx:126
+#: src/features/chat/thread/composer-draft-task.tsx:127
 msgid "That project could not be read, so the task opens without it."
 msgstr "Ce projet n'a pas pu être lu : la tâche s'ouvre donc sans lui."
 
-#: src/features/chat/thread/composer-draft-task.tsx:120
+#: src/features/chat/thread/composer-draft-task.tsx:121
 msgid "That project's repositories could not be read, so the task opens without a repository."
 msgstr "Les dépôts de ce projet n'ont pas pu être lus : la tâche s'ouvre donc sans dépôt."
 
@@ -35774,7 +35826,7 @@ msgstr "Les dépôts de ce projet n'ont pas pu être lus : la tâche s'ouvre don
 msgid "That prompt is no longer available. Pick another."
 msgstr "Ce prompt n'est plus disponible. Choisissez-en un autre."
 
-#: src/features/chat/host/host-composer.tsx:959
+#: src/features/chat/host/host-composer.tsx:963
 msgid "That request is no longer waiting."
 msgstr "Cette demande n’est plus en attente."
 
@@ -35789,14 +35841,6 @@ msgstr "Cette suggestion ne peut plus être ajoutée."
 #: src/features/develop/components/guide-tab.tsx:133
 msgid "That suggestion is gone."
 msgstr "Cette suggestion n’existe plus."
-
-#: src/features/chat/host/host-fork.tsx:65
-msgid "The chat was forked."
-msgstr "Le chat a été dupliqué."
-
-#: src/features/chat/host/host-fork.tsx:96
-msgid "The fork continues from this conversation in a new chat on the same computer and folder. Both chats work in that folder, so they can change the same files, and a git worktree there is shared too."
-msgstr "La copie poursuit cette conversation dans un nouveau chat sur le même ordinateur et dans le même dossier. Les deux chats travaillent dans ce dossier : ils peuvent modifier les mêmes fichiers, et un worktree git s’y trouvant est lui aussi partagé."
 
 #: src/features/develop/components/guide-tab.tsx:64
 msgid "The {requestNoun} changed while the guide was being written. Write it again."
@@ -35850,8 +35894,8 @@ msgstr "L’agent a confirmé : {0} est maintenant {1}."
 msgid "The agent confirmed. Waiting for {0} to show {1}."
 msgstr "L’agent a confirmé. En attente que {0} affiche {1}."
 
-#: src/features/chat/thread/composer-runs-on.tsx:259
-#: src/features/chat/thread/composer-runs-on.tsx:277
+#: src/features/chat/thread/composer-runs-on.tsx:270
+#: src/features/chat/thread/composer-runs-on.tsx:288
 msgid "The agent could not be started on that computer."
 msgstr "L'agent n'a pas pu être démarré sur cet ordinateur."
 
@@ -35884,15 +35928,15 @@ msgstr "L’agent a terminé sans fournir de guide. Rédigez-le à nouveau."
 msgid "The agent is finishing a browser action, which can take over a minute. Try again shortly."
 msgstr "L'agent termine une action dans le navigateur, ce qui peut prendre plus d'une minute. Réessayez sous peu."
 
-#: src/features/chat/host/host-fork.tsx:126
+#: src/features/chat/host/host-fork.tsx:127
 msgid "The agent is starting. You can fork once it is up."
 msgstr "L’agent démarre. Vous pourrez forker dès qu’il sera prêt."
 
-#: src/features/chat/host/host-send-errors.ts:22
+#: src/features/chat/host/host-send-errors.ts:23
 msgid "The agent is still opening its session. Try again in a moment."
 msgstr "L’agent ouvre encore sa session. Réessayez dans un instant."
 
-#: src/features/chat/host/host-send-errors.ts:24
+#: src/features/chat/host/host-send-errors.ts:25
 msgid "The agent is still working on the last message."
 msgstr "L’agent travaille encore sur le dernier message."
 
@@ -35900,7 +35944,7 @@ msgstr "L’agent travaille encore sur le dernier message."
 msgid "The agent is using a browser"
 msgstr "L'agent utilise un navigateur"
 
-#: src/features/chat/host/diff-comments-draft.tsx:74
+#: src/features/chat/host/diff-comments-draft.tsx:75
 msgid "The agent is working. You can send these when it is done."
 msgstr "L’agent travaille. Vous pourrez les envoyer quand il aura terminé."
 
@@ -36082,13 +36126,30 @@ msgstr "La discussion a changé avant que le collage soit prêt, il n’a donc p
 msgid "The chat shows a card with the tool name, the server it comes from, and a \"Show what it will send\" section with the exact input."
 msgstr "La conversation affiche une carte avec le nom de l’outil, le serveur d’origine, et une section « Afficher ce qui sera envoyé » avec l’entrée exacte."
 
+#: src/features/chat/host/host-fork.tsx:78
+msgid "The chat was forked."
+msgstr "Le chat a été dupliqué."
+
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx:318
 msgid "The chat will no longer be pinned. You can pin it again from the list."
 msgstr "Le chat ne sera plus épinglé. Vous pouvez le réépingler depuis la liste."
 
-#: src/features/chat/host/host-composer.tsx:1131
+#: src/features/chat/host/host-composer.tsx:1135
 msgid "The chat's state could not be read, so queued messages wait."
 msgstr "L'état du chat n'a pas pu être lu : les messages en file attendent."
+
+#: src/features/chat/host/host-clone.tsx:76
+msgid "The clone could not be started."
+msgstr "Le clonage n'a pas pu démarrer."
+
+#. placeholder {0}: state.reason
+#: src/features/chat/host/host-clone.tsx:72
+msgid "The clone did not finish: {0}"
+msgstr "Le clonage ne s'est pas terminé : {0}"
+
+#: src/features/chat/host/host-clone.tsx:72
+msgid "The clone did not finish."
+msgstr "Le clonage ne s'est pas terminé."
 
 #: src/features/auth/components/device-approval.tsx:82
 msgid "The code could not be checked right now. Try again in a moment."
@@ -36199,7 +36260,7 @@ msgstr "Le téléchargement n'a pas pu être préparé. Veuillez réessayer dans
 msgid "The draft is full. Send or remove some comments before adding more."
 msgstr "Le brouillon est plein. Envoyez ou retirez des commentaires avant d’en ajouter."
 
-#: src/features/canvas/canvas-panel.tsx:131
+#: src/features/canvas/canvas-panel.tsx:132
 msgid "The edited image is too large to save (>1 MB). Try cropping, downscaling, or applying fewer effects."
 msgstr "L’image modifiée est trop volumineuse pour être enregistrée (>1 Mo). Essayez de la recadrer, de la réduire ou d’appliquer moins d’effets."
 
@@ -36277,6 +36338,10 @@ msgstr "Les deux premiers autres participants débattent, pour et contre, dans l
 #: src/features/knowledge/hooks/use-knowledge-import.ts:187
 msgid "The folder has no supported documents."
 msgstr "Le dossier ne contient aucun document pris en charge."
+
+#: src/features/chat/host/host-fork.tsx:116
+msgid "The fork continues from this conversation in a new chat on the same computer and folder. Both chats work in that folder, so they can change the same files, and a git worktree there is shared too."
+msgstr "La copie poursuit cette conversation dans un nouveau chat sur le même ordinateur et dans le même dossier. Les deux chats travaillent dans ce dossier : ils peuvent modifier les mêmes fichiers, et un worktree git s’y trouvant est lui aussi partagé."
 
 #: src/features/chat/forward/forward-dialog.tsx:88
 msgid "The forwarded messages were shortened to fit."
@@ -36399,7 +36464,7 @@ msgstr "Les icônes n’ont pas pu être chargées."
 msgid "The import stopped before it finished."
 msgstr "L'importation s'est arrêtée avant la fin."
 
-#: src/features/canvas/canvas-panel.tsx:649
+#: src/features/canvas/canvas-panel.tsx:652
 msgid "The imported file appears to be empty."
 msgstr "Le fichier importé semble vide."
 
@@ -36419,7 +36484,7 @@ msgstr "La dernière demande de suppression a échoué. Vous pouvez la renouvele
 msgid "the last time"
 msgstr "la dernière fois"
 
-#: src/features/chat/host/host-composer.tsx:999
+#: src/features/chat/host/host-composer.tsx:1003
 msgid "The last turn stopped before it finished."
 msgstr "Le dernier tour s’est arrêté avant d’être terminé."
 
@@ -36656,7 +36721,7 @@ msgstr "Impossible de charger les relevés du cache des fournisseurs."
 msgid "The provider cache readings could not be refreshed. The figures below are from {0}."
 msgstr "Impossible d’actualiser les relevés du cache des fournisseurs. Les chiffres ci-dessous datent du {0}."
 
-#: src/features/chat/host/host-composer.tsx:1139
+#: src/features/chat/host/host-composer.tsx:1143
 msgid "The queue is paused. Send next to go on with the queued messages."
 msgstr "La file est en pause. Choisissez « Envoyer ensuite » pour reprendre les messages en file."
 
@@ -36688,7 +36753,7 @@ msgstr "La réponse est encore en cours. Ajoutez-la quand elle sera terminée."
 msgid "The reply is still running. Try again when it finishes."
 msgstr "La réponse est encore en cours. Réessayez quand elle sera terminée."
 
-#: src/features/chat/host/host-composer.tsx:373
+#: src/features/chat/host/host-composer.tsx:375
 msgid "The reply stopped, but the stop did not reach the computer, so the agent may still be running. Send next once it has stopped."
 msgstr "La réponse s'est arrêtée, mais l'arrêt n'a pas atteint l'ordinateur : l'agent peut encore tourner. Utilisez « Envoyer ensuite » une fois qu'il s'est arrêté."
 
@@ -36918,7 +36983,7 @@ msgstr "Il n’y a rien à envoyer."
 msgid "There's a problem with your internet connection or our servers."
 msgstr "Il y a un problème avec votre connexion Internet ou nos serveurs."
 
-#: src/features/chat/host/diff-comments-draft.tsx:64
+#: src/features/chat/host/diff-comments-draft.tsx:65
 msgid "These comments are too long to send as one message. Remove or shorten some."
 msgstr "Ces commentaires sont trop longs pour être envoyés en un seul message. Supprimez-en ou raccourcissez-en."
 
@@ -37023,10 +37088,6 @@ msgstr "Réflexion..."
 msgid "Thinking…"
 msgstr "Réflexion…"
 
-#: src/features/chat/host/host-fork.tsx:52
-msgid "This fork is still being made. Try again in a moment."
-msgstr "Cette copie est encore en cours de création. Réessayez dans un instant."
-
 #: src/features/develop/components/merge-panel.tsx:81
 msgid "This {requestNoun} is still a draft."
 msgstr "Ce(tte) {requestNoun} est encore un brouillon."
@@ -37100,7 +37161,7 @@ msgstr "Cette modification est trop volumineuse pour rédiger un guide."
 msgid "This change, or your instructions, are too large for that computer to take in one message."
 msgstr "Cette modification, ou vos instructions, sont trop volumineuses pour que cet ordinateur les prenne en un seul message."
 
-#: src/features/chat/host/host-send-errors.ts:26
+#: src/features/chat/host/host-send-errors.ts:27
 msgid "This chat belongs to a worker. Send it messages from its own message box."
 msgstr "Ce chat appartient à un worker. Envoyez-lui des messages depuis sa propre zone de message."
 
@@ -37120,7 +37181,7 @@ msgstr "Ce chat ne peut pas démarrer de nouveau contexte."
 msgid "This chat cannot start a side chat."
 msgstr "Cette conversation ne peut pas démarrer une conversation parallèle."
 
-#: src/features/chat/host/host-send-errors.ts:17
+#: src/features/chat/host/host-send-errors.ts:18
 msgid "This chat could not be found."
 msgstr "Ce chat est introuvable."
 
@@ -37136,13 +37197,17 @@ msgstr "Ce chat est verrouillé"
 msgid "This chat is locked. Unlock it to see its details."
 msgstr "Cette conversation est verrouillée. Déverrouillez-la pour voir ses détails."
 
-#: src/features/chat/host/host-send-errors.ts:14
+#: src/features/chat/host/host-send-errors.ts:15
 msgid "This chat is locked. Unlock it to send."
 msgstr "Ce chat est verrouillé. Déverrouillez-le pour envoyer."
 
 #: src/features/chat/compaction/use-compact-thread.ts:51
 msgid "This chat is too long to compact."
 msgstr "Ce chat est trop long pour être compacté."
+
+#: src/features/chat/host/host-clone.tsx:58
+msgid "This chat's computer cannot clone repositories."
+msgstr "L'ordinateur de cette conversation ne peut pas cloner de dépôts."
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx:448
 msgid "This check can no longer be read here."
@@ -37216,7 +37281,7 @@ msgstr "Cet ordinateur"
 msgid "This computer did not resume its own session, so the conversation was handed over"
 msgstr "Cet ordinateur n’a pas repris sa propre session, la conversation a donc été transmise"
 
-#: src/features/chat/thread/composer-runs-on.tsx:293
+#: src/features/chat/thread/composer-runs-on.tsx:304
 msgid "This computer is limited to projects that are not available to you."
 msgstr "Cet ordinateur est limité à des projets qui ne vous sont pas accessibles."
 
@@ -37357,6 +37422,10 @@ msgstr "Ce fichier est trop volumineux (~{0} tokens) et dépasse la fenêtre de 
 msgid "This folder cannot be read."
 msgstr "Ce dossier ne peut pas être lu."
 
+#: src/features/chat/host/host-fork.tsx:52
+#~ msgid "This fork is still being made. Try again in a moment."
+#~ msgstr "Cette copie est encore en cours de création. Réessayez dans un instant."
+
 #: src/features/develop/components/guide-tab.tsx:219
 msgid "This guide was written for an earlier commit. The {requestNoun} has changed since: write it again to see the change as it is now."
 msgstr "Ce guide a été rédigé pour un commit antérieur. Le(la) {requestNoun} a changé depuis : rédigez-le à nouveau pour voir la modification telle qu’elle est maintenant."
@@ -37385,7 +37454,7 @@ msgstr "Cet hôte utilise {key} dans ~/.ssh/config, ce que Neore ne prend pas en
 msgid "This image has been flagged for review"
 msgstr "Cette image a été signalée pour vérification"
 
-#: src/features/canvas/canvas-panel.tsx:129
+#: src/features/canvas/canvas-panel.tsx:130
 msgid "This image's host does not allow editing. Re-upload or generate a new image to enable editing."
 msgstr "L’hébergeur de cette image n’autorise pas la modification. Téléversez-la à nouveau ou générez une nouvelle image pour pouvoir la modifier."
 
@@ -37625,7 +37694,7 @@ msgstr "Cette URL de dépôt est trop longue."
 msgid "This repository was not found."
 msgstr "Ce dépôt est introuvable."
 
-#: src/features/chat/host/host-composer.tsx:168
+#: src/features/chat/host/host-composer.tsx:170
 msgid "This request was too long to show whole. You can decline it here; to allow it, answer on your computer."
 msgstr "Cette demande était trop longue pour être affichée en entier. Vous pouvez la refuser ici ; pour l’autoriser, répondez sur votre ordinateur."
 
@@ -37665,8 +37734,8 @@ msgstr "L’entrée de registre de ce serveur demande les valeurs ci-dessous. El
 msgid "This session has ended."
 msgstr "Cette session est terminée."
 
-#: src/features/chat/host/host-composer.tsx:989
-#: src/features/chat/host/host-send-errors.ts:21
+#: src/features/chat/host/host-composer.tsx:993
+#: src/features/chat/host/host-send-errors.ts:22
 msgid "This session has ended. Start a new one from the desktop app."
 msgstr "Cette session est terminée. Démarrez-en une nouvelle depuis l’application de bureau."
 
@@ -37706,7 +37775,7 @@ msgstr "Cette exécution du sous-agent n'est plus disponible."
 msgid "This task has not run yet."
 msgstr "Cette tâche n’a pas encore été exécutée."
 
-#: src/features/chat/host/host-composer.tsx:1035
+#: src/features/chat/host/host-composer.tsx:1039
 msgid "This text is only hidden characters, so there is nothing to save."
 msgstr "Ce texte ne contient que des caractères masqués : il n’y a rien à enregistrer."
 
@@ -37804,7 +37873,7 @@ msgstr "Cela supprimera définitivement le prompt « {0} ». Cette action est ir
 msgid "This will permanently remove these {0} files from your knowledge base, including their indexed content. The original files in your vault will not be affected."
 msgstr "Ces {0} fichiers seront définitivement retirés de votre base de connaissances, y compris leur contenu indexé. Les fichiers originaux de votre coffre-fort ne seront pas affectés."
 
-#: src/features/canvas/canvas-panel.tsx:655
+#: src/features/canvas/canvas-panel.tsx:658
 msgid "This workbook has {sheetCount} sheets — only the first sheet was imported."
 msgstr "Ce classeur contient {sheetCount} feuilles — seule la première a été importée."
 
@@ -37966,7 +38035,7 @@ msgstr "Fils travaillant sur ce(tte) {requestNoun}"
 msgid "Three steps to use coding agents on your own machines. Skip any of them and come back later."
 msgstr "Trois étapes pour utiliser des agents de codage sur vos propres machines. Vous pouvez ignorer l’une d’elles et revenir plus tard."
 
-#: src/features/canvas/canvas-panel.tsx:217
+#: src/features/canvas/canvas-panel.tsx:218
 #: src/features/settings/components/chat/usage-settings.tsx:497
 msgid "Threshold"
 msgstr "Seuil"
@@ -38104,7 +38173,7 @@ msgstr "Basculer la sélection de la cellule"
 msgid "Toggle columns"
 msgstr "Afficher/masquer les colonnes"
 
-#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:575
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:658
 msgid "Toggle element palette"
 msgstr "Afficher/masquer la palette d’éléments"
 
@@ -38117,7 +38186,7 @@ msgid "Toggle left sidebar"
 msgstr "Afficher ou masquer la barre latérale gauche"
 
 #. placeholder {0}: defaultShortcut("sidebarLeft")
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:199
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:192
 msgid "Toggle left sidebar ({0})"
 msgstr "Afficher/masquer la barre latérale gauche ({0})"
 
@@ -38131,7 +38200,7 @@ msgstr "Afficher/masquer le menu"
 msgid "Toggle Menu"
 msgstr "Afficher/masquer le menu"
 
-#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:578
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:661
 msgid "Toggle property panel"
 msgstr "Afficher/masquer le panneau des propriétés"
 
@@ -38140,7 +38209,7 @@ msgid "Toggle right sidebar"
 msgstr "Afficher ou masquer la barre latérale droite"
 
 #. placeholder {0}: defaultShortcut("sidebarRight")
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:200
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:193
 msgid "Toggle right sidebar ({0})"
 msgstr "Afficher/masquer la barre latérale droite ({0})"
 
@@ -38450,7 +38519,7 @@ msgid "transform"
 msgstr "transformer"
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx:290
-#: src/features/canvas/canvas-panel.tsx:128
+#: src/features/canvas/canvas-panel.tsx:129
 #: src/features/workflow/templates/index.ts:331
 msgid "Transform"
 msgstr "Transformer"
@@ -38677,7 +38746,7 @@ msgstr "Essayez d’ajuster vos termes de recherche."
 #: src/features/settings/components/personalization/memory-settings.tsx:314
 #: src/features/settings/components/personalization/memory-settings.tsx:405
 #: src/features/settings/components/personalization/retired-memories.tsx:159
-#: src/features/tasks/components/draft-task-dialog.tsx:76
+#: src/features/tasks/components/draft-task-dialog.tsx:93
 #: src/features/tasks/components/task-form-dialog.tsx:498
 #: src/features/vault/components/site-logins.tsx:480
 #: src/features/vault/components/site-logins.tsx:612
@@ -39041,11 +39110,11 @@ msgstr "Sous le capot"
 msgid "Underline"
 msgstr "Souligné"
 
-#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:604
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:687
 #: ../../packages/ui/src/components/tiptap-canvas-editor.tsx:301
 #: ../../packages/ui/src/components/tiptap-editor.tsx:183
 #: src/components/model-picker/model-picker.tsx:858
-#: src/features/canvas/canvas-panel.tsx:246
+#: src/features/canvas/canvas-panel.tsx:247
 #: src/features/canvas/components/canvas-ai-diff-banner.tsx:51
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx:186
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx:288
@@ -39228,7 +39297,7 @@ msgstr "Dépublier"
 msgid "Unread"
 msgstr "Non lus"
 
-#: src/features/canvas/canvas-panel.tsx:754
+#: src/features/canvas/canvas-panel.tsx:757
 msgid "Unsaved changes"
 msgstr "Modifications non enregistrées"
 
@@ -39355,7 +39424,7 @@ msgstr "Mettre à jour le serveur"
 msgid "Update the desktop app on {name} first."
 msgstr "Mettez d’abord à jour l’application de bureau sur {name}."
 
-#: src/features/chat/thread/composer-runs-on.tsx:300
+#: src/features/chat/thread/composer-runs-on.tsx:311
 msgid "Update the desktop app on this computer first."
 msgstr "Mettez d'abord à jour l'application de bureau sur cet ordinateur."
 
@@ -39707,6 +39776,10 @@ msgstr "Utilisez l’IA pour optimiser votre prompt et obtenir de meilleurs rés
 #: src/features/chat/thread/composer-mcp-selector.tsx:149
 msgid "Use all enabled MCP servers"
 msgstr "Utiliser tous les serveurs MCP activés"
+
+#: src/features/chat/host/host-clone.tsx:156
+msgid "Use an https address on {hosts}, like https://github.com/owner/name."
+msgstr "Utilisez une adresse https sur {hosts}, par exemple https://github.com/owner/name."
 
 #: src/features/projects/components/project-repositories.tsx:183
 #: src/features/tasks/components/task-form-dialog.tsx:105
@@ -40186,7 +40259,7 @@ msgstr "Contenu de la version {0}"
 msgid "Version {position} of {total}"
 msgstr "Version {position} sur {total}"
 
-#: src/features/canvas/canvas-panel.tsx:793
+#: src/features/canvas/canvas-panel.tsx:796
 #: src/features/pages/components/page-version-panel.tsx:80
 #: src/features/pages/components/page-version-panel.tsx:82
 #: src/features/pages/components/page-view.tsx:484
@@ -40202,7 +40275,7 @@ msgstr "Historique des versions"
 msgid "Version restored"
 msgstr "Version restaurée"
 
-#: src/features/canvas/components/canvas-version-history.tsx:187
+#: src/features/canvas/components/canvas-version-history.tsx:188
 #: src/features/prompts/components/prompt-history-dialog.tsx:104
 msgid "Versions"
 msgstr "Versions"
@@ -40219,7 +40292,7 @@ msgstr "Mise en page promo verticale"
 msgid "Vertical story"
 msgstr "Story verticale"
 
-#: src/features/canvas/canvas-panel.tsx:218
+#: src/features/canvas/canvas-panel.tsx:219
 msgid "Vertical Strips"
 msgstr "Bandes verticales"
 
@@ -41248,11 +41321,11 @@ msgstr "Où va chaque exécution"
 msgid "Where is the project?"
 msgstr "Où se trouve le projet ?"
 
-#: src/features/chat/thread/composer-runs-on.tsx:213
+#: src/features/chat/thread/composer-runs-on.tsx:224
 msgid "Where it runs"
 msgstr "Où elle s'exécute"
 
-#: src/features/chat/thread/composer-runs-on.tsx:204
+#: src/features/chat/thread/composer-runs-on.tsx:215
 msgid "Where it runs: Cloud"
 msgstr "Où elle s'exécute : Cloud"
 
@@ -41693,7 +41766,7 @@ msgid "You are currently impersonating a user"
 msgstr "Vous usurpez actuellement l’identité d’un utilisateur"
 
 #: src/features/chat/context-reset/use-clear-context.ts:71
-#: src/features/chat/host/host-send-errors.ts:13
+#: src/features/chat/host/host-send-errors.ts:14
 msgid "You are no longer a member of this chat's organization, so its agent cannot run."
 msgstr "Vous n’êtes plus membre de l’organisation de cette conversation, donc son agent ne peut pas s’exécuter."
 
@@ -41705,8 +41778,9 @@ msgstr "Vous ne surveillez aucun dépôt."
 msgid "You are offline. Neore will reconnect when the network is back."
 msgstr "Vous êtes hors ligne. Neore se reconnectera dès que le réseau sera de retour."
 
-#: src/features/chat/thread/composer-runs-on.tsx:252
+#: src/features/chat/thread/composer-runs-on.tsx:263
 #: src/features/projects/components/computer-rule-file-import.tsx:292
+#: src/features/tasks/components/draft-task-dialog.tsx:63
 msgid "You are offline. Reconnect and try again."
 msgstr "Vous êtes hors ligne. Reconnectez-vous et réessayez."
 
@@ -41716,7 +41790,7 @@ msgstr "Vous êtes hors ligne. Reconnectez-vous et réessayez."
 msgid "You are offline. Your message stays here; send it once you are back online."
 msgstr "Vous êtes hors ligne. Votre message reste ici ; envoyez-le dès que vous êtes de nouveau en ligne."
 
-#: src/features/chat/host/host-send-errors.ts:20
+#: src/features/chat/host/host-send-errors.ts:21
 msgid "You are sending too fast. Wait a moment."
 msgstr "Vous envoyez trop vite. Patientez un instant."
 
@@ -42048,11 +42122,19 @@ msgstr "Vos commentaires ont été rédigés sur une version antérieure de cett
 msgid "your computer"
 msgstr "votre ordinateur"
 
+#: src/features/chat/host/host-clone.tsx:133
+msgid "Your computer clones it as a new folder inside {folderLabel}, where the agent can work. A private repository needs git on that computer to be signed in already."
+msgstr "Votre ordinateur le clone dans un nouveau dossier à l'intérieur de {folderLabel}, où l'agent peut travailler. Pour un dépôt privé, git doit déjà être connecté sur cet ordinateur."
+
+#: src/features/chat/host/host-clone.tsx:51
+msgid "Your computer is already cloning a repository. One clone at a time: try again when it is done."
+msgstr "Votre ordinateur clone déjà un dépôt. Un seul clonage à la fois : réessayez quand il sera terminé."
+
 #: src/features/chat/host/host-send-errors.ts:12
 msgid "Your computer is busy. Try again in a moment."
 msgstr "Votre ordinateur est occupé. Réessayez dans un instant."
 
-#: src/features/chat/host/host-send-errors.ts:18
+#: src/features/chat/host/host-send-errors.ts:19
 msgid "Your computer is offline. Open Neore on it and try again."
 msgstr "Votre ordinateur est hors ligne. Ouvrez Neore dessus et réessayez."
 
@@ -42201,7 +42283,7 @@ msgid "Your notes could not be loaded. They are still there; try again in a mome
 msgstr "Vos messages n’ont pas pu être chargés. Ils sont toujours là ; réessayez dans un instant."
 
 #: src/features/chat/context-reset/use-clear-context.ts:72
-#: src/features/chat/host/host-send-errors.ts:15
+#: src/features/chat/host/host-send-errors.ts:16
 #: src/features/develop/components/guide-tab.tsx:98
 msgid "Your organization does not allow agents on your computer."
 msgstr "Votre organisation n’autorise pas les agents sur votre ordinateur."
@@ -42454,7 +42536,7 @@ msgstr "Archive ZIP"
 msgid "Zoom in"
 msgstr "Zoom avant"
 
-#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:635
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:718
 #: ../../packages/ui/src/components/image-editor.tsx:304
 msgid "Zoom In"
 msgstr "Zoom avant"
@@ -42471,7 +42553,7 @@ msgstr "Zoom"
 msgid "Zoom out"
 msgstr "Zoom arrière"
 
-#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:631
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:714
 #: ../../packages/ui/src/components/image-editor.tsx:300
 msgid "Zoom Out"
 msgstr "Zoom arrière"

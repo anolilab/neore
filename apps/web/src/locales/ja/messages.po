@@ -975,7 +975,7 @@ msgstr "{count, plural, other {# 個のセルをコピーしました}}"
 msgid "{count, plural, one {# cell cut} other {# cells cut}}"
 msgstr "{count, plural, other {# 個のセルを切り取りました}}"
 
-#: src/features/chat/host/diff-comments-draft.tsx:39
+#: src/features/chat/host/diff-comments-draft.tsx:40
 msgid "{count, plural, one {# comment ready to send to the agent} other {# comments ready to send to the agent}}"
 msgstr "{count, plural, other {# 件のコメントをエージェントに送信できます}}"
 
@@ -1376,7 +1376,7 @@ msgstr "{more, plural, other {ほか # 件}}"
 msgid "{moreCount, plural, one {# more item} other {# more items}}"
 msgstr "{moreCount, plural, other {ほか # 個の項目}}"
 
-#: src/features/canvas/canvas-panel.tsx:247
+#: src/features/canvas/canvas-panel.tsx:248
 msgid "{n, plural, one {# unsaved edit} other {# unsaved edits}}"
 msgstr "{n, plural, other {未保存の編集 # 件}}"
 
@@ -2166,6 +2166,10 @@ msgstr "キーは保存済みです。そのままにするには空欄のまま
 msgid "A listed built-in tool no longer exists. Remove it before saving."
 msgstr "一覧の組み込みツールの一つはもう存在しません。保存する前に削除してください。"
 
+#: src/features/chat/host/host-clone.tsx:54
+msgid "A locked chat cannot clone a repository."
+msgstr "ロックされたチャットではリポジトリをクローンできません。"
+
 #: src/features/chat/guest-links/guest-link-panel.tsx:159
 #: src/features/chat/guest-links/guest-link-panel.tsx:360
 msgid "A locked chat cannot have a guest link."
@@ -2755,7 +2759,7 @@ msgstr "ケースを追加"
 msgid "Add check"
 msgstr "チェックを追加"
 
-#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:594
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:677
 msgid "Add Circle"
 msgstr "円を追加"
 
@@ -2878,7 +2882,7 @@ msgstr "プロバイダーを追加"
 msgid "Add pull requests that already exist to this thread. Each one is read from the host with your own connection first."
 msgstr "既存のプルリクエストをこのスレッドに追加します。それぞれ、まずご自身の接続でホストから読み取られます。"
 
-#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:591
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:674
 msgid "Add Rectangle"
 msgstr "長方形を追加"
 
@@ -2940,7 +2944,7 @@ msgstr "チームを追加"
 msgid "Add Team Member"
 msgstr "チームメンバーを追加"
 
-#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:588
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:671
 msgid "Add Text"
 msgstr "テキストを追加"
 
@@ -2976,7 +2980,7 @@ msgstr "レビューに追加"
 msgid "Add to starred"
 msgstr "スターを付ける"
 
-#: src/features/chat/thread/composer-add-to-task.tsx:46
+#: src/features/chat/thread/composer-add-to-task.tsx:47
 msgid "Add to task"
 msgstr "タスクに追加"
 
@@ -3087,7 +3091,7 @@ msgstr "ツールは追加されません。"
 msgid "Adds these tools:"
 msgstr "次のツールが追加されます:"
 
-#: src/features/canvas/canvas-panel.tsx:123
+#: src/features/canvas/canvas-panel.tsx:124
 msgid "Adjust"
 msgstr "調整"
 
@@ -3329,7 +3333,7 @@ msgstr "ここで接続を有効化すると、Slack アプリの Event Subscrip
 msgid "After outside content"
 msgstr "外部コンテンツ参照後"
 
-#: src/features/chat/host/host-composer.tsx:791
+#: src/features/chat/host/host-composer.tsx:795
 #: src/features/chat/host/host-context-row.tsx:40
 #: src/features/evals/components/dataset-panel.tsx:102
 #: src/features/layout/lib/dashboard-page-names.ts:14
@@ -3658,7 +3662,7 @@ msgstr "すべての変更を保存しました"
 msgid "All chats"
 msgstr "すべてのチャット"
 
-#: src/features/chat/split/pane-tab-strip.tsx:258
+#: src/features/chat/split/pane-tab-strip.tsx:263
 msgid "All chats in this pane"
 msgstr "このペインのすべてのチャット"
 
@@ -3836,7 +3840,7 @@ msgstr "1 時間許可"
 msgid "Allow for today"
 msgstr "今日は許可"
 
-#: src/features/chat/host/host-composer.tsx:174
+#: src/features/chat/host/host-composer.tsx:176
 msgid "Allow once"
 msgstr "一度だけ許可"
 
@@ -3928,7 +3932,7 @@ msgstr "Amazon の最新かつ最小の LLM"
 msgid "Amber"
 msgstr "アンバー"
 
-#: src/features/canvas/canvas-panel.tsx:222
+#: src/features/canvas/canvas-panel.tsx:223
 msgid "Amount"
 msgstr "金額"
 
@@ -4107,7 +4111,7 @@ msgstr "匿名ユーザー"
 msgid "Anonymous users inactive for this many days become eligible for deletion."
 msgstr "この日数の間アクティブでない匿名ユーザーは削除の対象になります。"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:402
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:395
 msgid "Another action already uses this key combination. Change or clear one of them to save."
 msgstr "このキーの組み合わせは、すでに別のアクションで使われています。保存するには、どちらかを変更またはクリアしてください。"
 
@@ -4330,7 +4334,7 @@ msgstr "適用"
 msgid "Applies to"
 msgstr "適用先"
 
-#: src/features/canvas/canvas-panel.tsx:121
+#: src/features/canvas/canvas-panel.tsx:122
 #: src/features/chat/prompt-improvement/components/prompt-improvement-panel.tsx:331
 #: src/features/chat/prompt-improvement/components/system-prompt-optimizer-dialog.tsx:433
 #: src/features/prompts/components/prompt-optimize-dialog.tsx:212
@@ -4517,12 +4521,12 @@ msgstr "リンクされたプルリクエストがマージされたら、その
 msgid "Archive open thread"
 msgstr "開いているスレッドをアーカイブ"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:166
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:159
 msgid "Archive Open Thread"
 msgstr "開いているスレッドをアーカイブ"
 
 #. placeholder {0}: defaultShortcut("archiveThread")
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:185
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:178
 msgid "Archive the open thread, or restore it when it is archived ({0})"
 msgstr "開いているスレッドをアーカイブします。アーカイブ済みなら解除します（{0}）"
 
@@ -4718,7 +4722,7 @@ msgstr "簡単な質問をする…"
 msgid "Ask a side question"
 msgstr "サイドクエスチョンをする"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:167
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:160
 msgid "Ask a Side Question"
 msgstr "サイドクエスチョンをする"
 
@@ -5194,7 +5198,7 @@ msgstr "戻る"
 msgid "Back online"
 msgstr "オンラインに戻りました"
 
-#: src/features/canvas/components/canvas-version-history.tsx:178
+#: src/features/canvas/components/canvas-version-history.tsx:179
 msgid "Back to editor"
 msgstr "エディターに戻る"
 
@@ -5636,13 +5640,13 @@ msgid "Blog Header"
 msgstr "ブログヘッダー"
 
 #: src/features/appearance/components/appearance-controls.tsx:158
-#: src/features/canvas/canvas-panel.tsx:223
+#: src/features/canvas/canvas-panel.tsx:224
 #: src/features/chat/tags/thread-tag-color-picker.tsx:16
 #: src/features/workflow/components/nodes/comment-node.tsx:15
 msgid "Blue"
 msgstr "ブルー"
 
-#: src/features/canvas/canvas-panel.tsx:138
+#: src/features/canvas/canvas-panel.tsx:139
 msgid "Blue Channel"
 msgstr "青チャンネル"
 
@@ -5735,7 +5739,7 @@ msgstr "使用できるボット"
 msgid "Bottom"
 msgstr "下"
 
-#: src/features/canvas/canvas-panel.tsx:142
+#: src/features/canvas/canvas-panel.tsx:143
 msgid "Box Blur"
 msgstr "ボックスぼかし"
 
@@ -5810,7 +5814,7 @@ msgstr "このプロジェクトの簡単な説明"
 msgid "Brief description of this prompt"
 msgstr "このプロンプトの簡単な説明"
 
-#: src/features/canvas/canvas-panel.tsx:144
+#: src/features/canvas/canvas-panel.tsx:145
 msgid "Brightness"
 msgstr "明るさ"
 
@@ -5819,7 +5823,7 @@ msgstr "明るさ"
 msgid "Bring back"
 msgstr "元に戻す"
 
-#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:614
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:697
 msgid "Bring Forward"
 msgstr "前面へ移動"
 
@@ -6229,7 +6233,7 @@ msgid "Canada"
 msgstr "カナダ"
 
 #: ../../packages/chat-ui/src/chat/auto-continue-status.tsx:97
-#: ../../packages/ui/src/components/confirm-dialog.tsx:28
+#: ../../packages/ui/src/components/confirm-dialog.tsx:40
 #: ../../packages/ui/src/components/data-grid/data-grid-paste-dialog.tsx:129
 #: ../../packages/ui/src/components/inline-edit.tsx:123
 #: ../../packages/ui/src/components/media-preview-dialog.tsx:257
@@ -6254,13 +6258,13 @@ msgstr "カナダ"
 #: src/features/auth/components/team/delete-team-dialog.tsx:76
 #: src/features/auth/components/team/leave-team-dialog.tsx:76
 #: src/features/auth/components/team/team-settings-dialog.tsx:209
-#: src/features/canvas/canvas-panel.tsx:122
+#: src/features/canvas/canvas-panel.tsx:123
 #: src/features/chat/components/reference-picker/reference-picker-dialog.tsx:258
 #: src/features/chat/forward/forward-dialog.tsx:169
 #: src/features/chat/forward/forward-selection-bar.tsx:78
 #: src/features/chat/group/create-group-chat-button.tsx:256
 #: src/features/chat/host/diff-comment-form.tsx:81
-#: src/features/chat/host/host-composer.tsx:1057
+#: src/features/chat/host/host-composer.tsx:1061
 #: src/features/chat/lock/thread-lock-dialog.tsx:211
 #: src/features/chat/model-settings/agent-switch-confirm-dialog.tsx:70
 #: src/features/chat/pins/pin-item.tsx:316
@@ -6321,7 +6325,7 @@ msgstr "カナダ"
 #: src/features/skills/components/skill-form-dialog.tsx:506
 #: src/features/skills/components/skill-import-dialog.tsx:245
 #: src/features/slides/components/slide-editor-dialog.tsx:114
-#: src/features/tasks/components/draft-task-dialog.tsx:74
+#: src/features/tasks/components/draft-task-dialog.tsx:91
 #: src/features/tasks/components/goal-form-dialog.tsx:164
 #: src/features/tasks/components/task-card.tsx:106
 #: src/features/tasks/components/task-form-dialog.tsx:675
@@ -6654,7 +6658,7 @@ msgstr "URL を変更すると、API キーを再入力する必要がありま�
 msgid "Channel secret from the Basic settings tab, used to verify X-Line-Signature"
 msgstr "「Basic settings」タブにある Channel secret（X-Line-Signature の検証に使用）"
 
-#: src/features/canvas/canvas-panel.tsx:124
+#: src/features/canvas/canvas-panel.tsx:125
 msgid "Channels"
 msgstr "チャンネル"
 
@@ -6695,10 +6699,10 @@ msgid "chat"
 msgstr "チャット"
 
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx:29
-#: src/features/chat/split/chat-split-view.tsx:117
+#: src/features/chat/split/chat-split-view.tsx:116
 #: src/features/chat/split/pane-tab-strip.tsx:181
-#: src/features/chat/split/pane-tab-strip.tsx:234
-#: src/features/chat/split/pane-tab-strip.tsx:269
+#: src/features/chat/split/pane-tab-strip.tsx:239
+#: src/features/chat/split/pane-tab-strip.tsx:274
 #: src/features/chat/split/split-layout-store.ts:165
 #: src/features/chat/split/tab-info.tsx:66
 #: src/features/chat/thread/composer-search-mode.tsx:49
@@ -6937,7 +6941,7 @@ msgstr "画像の安全性を確認しています..."
 msgid "Checking the code…"
 msgstr "コードを確認しています…"
 
-#: src/features/chat/host/host-composer.tsx:1295
+#: src/features/chat/host/host-composer.tsx:1308
 msgid "Checking whether a message sent now interrupts the reply or waits behind it."
 msgstr "今送信するメッセージが返信を中断するか、その後ろで待つかを確認しています。"
 
@@ -7249,8 +7253,8 @@ msgstr "クリーンアップに失敗しました"
 #: src/features/prompts/components/prompt-list.tsx:620
 #: src/features/settings/components/chat/api-keys-settings.tsx:382
 #: src/features/settings/components/chat/models-settings.tsx:474
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:380
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:389
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:373
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:382
 msgid "Clear"
 msgstr "クリア"
 
@@ -7405,9 +7409,40 @@ msgstr "クリップボード"
 msgid "clock"
 msgstr "時計"
 
+#: src/features/chat/host/host-clone.tsx:162
+msgid "Clone"
+msgstr "クローン"
+
+#: src/features/chat/host/host-clone.tsx:124
+#: src/features/chat/host/host-clone.tsx:128
+#: src/features/chat/host/host-clone.tsx:131
+msgid "Clone a repository"
+msgstr "リポジトリをクローン"
+
+#: src/features/chat/host/use-host-clone.ts:191
+msgid "Clone did not finish"
+msgstr "クローンは完了しませんでした"
+
+#: src/features/chat/host/use-host-clone.ts:191
+msgid "Clone finished"
+msgstr "クローンが完了しました"
+
 #: src/features/projects/components/add-project-dialog.tsx:683
 msgid "Clone or create new…"
 msgstr "クローンまたは新規作成…"
+
+#: src/features/chat/host/host-clone.tsx:66
+msgid "Cloned into {folderLabel}."
+msgstr "{folderLabel} にクローンしました。"
+
+#. placeholder {0}: state.directory
+#: src/features/chat/host/host-clone.tsx:66
+msgid "Cloned into {folderLabel}/{0}."
+msgstr "{folderLabel}/{0} にクローンしました。"
+
+#: src/features/chat/host/host-clone.tsx:81
+msgid "Cloning on your computer. This can take a minute."
+msgstr "お使いのコンピュータでクローン中です。1 分ほどかかることがあります。"
 
 #: ../../packages/ui/src/components/ai-elements/artifact.tsx:31
 #: ../../packages/ui/src/components/countdown-toast-card.tsx:192
@@ -7417,8 +7452,9 @@ msgstr "クローンまたは新規作成…"
 #: ../../packages/ui/src/components/sheet.tsx:75
 #: src/components/command-palette.tsx:1116
 #: src/features/admin/components/user-sessions-dialog.tsx:159
-#: src/features/canvas/canvas-panel.tsx:843
+#: src/features/canvas/canvas-panel.tsx:846
 #: src/features/canvas/pdf-preview-panel.tsx:105
+#: src/features/chat/host/host-clone.tsx:176
 #: src/features/chat/thread/composer-text-attachment-editor.tsx:868
 #: src/features/develop/components/thread-pull-requests.tsx:438
 #: src/features/evals/components/save-eval-case-action.tsx:95
@@ -7441,7 +7477,7 @@ msgstr "{0} を閉じる"
 msgid "Close chat tab (split view)"
 msgstr "チャットのタブを閉じる(分割表示)"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:191
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:184
 msgid "Close dialogs and menus"
 msgstr "ダイアログとメニューを閉じる"
 
@@ -7458,7 +7494,7 @@ msgstr "検索を閉じる"
 msgid "Close full screen"
 msgstr "全画面表示を閉じる"
 
-#: src/features/canvas/canvas-panel.tsx:793
+#: src/features/canvas/canvas-panel.tsx:796
 msgid "Close history"
 msgstr "履歴を閉じる"
 
@@ -7472,7 +7508,7 @@ msgstr "ノード検索を閉じる"
 msgid "Close pane"
 msgstr "ペインを閉じる"
 
-#: src/features/chat/split/pane-tab-strip.tsx:289
+#: src/features/chat/split/pane-tab-strip.tsx:294
 msgid "Close pane: {title}"
 msgstr "ペインを閉じる: {title}"
 
@@ -7518,8 +7554,8 @@ msgstr "終了しました。会話は先に進みました。チャットでも
 msgid "Closed the tab \"{title}\" to make room."
 msgstr "スペースを空けるためタブ「{title}」を閉じました。"
 
-#: src/features/chat/thread/composer-runs-on.tsx:206
-#: src/features/chat/thread/composer-runs-on.tsx:216
+#: src/features/chat/thread/composer-runs-on.tsx:217
+#: src/features/chat/thread/composer-runs-on.tsx:227
 msgid "Cloud"
 msgstr "クラウド"
 
@@ -7542,7 +7578,7 @@ msgstr "Cloudflare Workers AI のモデルは Cloudflare に空きのある場�
 #: src/features/auth/components/device-code-parts.tsx:46
 #: src/features/auth/components/device-code-parts.tsx:80
 #: src/features/auth/components/device-code-parts.tsx:134
-#: src/features/canvas/canvas-panel.tsx:775
+#: src/features/canvas/canvas-panel.tsx:778
 #: src/features/chat/thread/composer-search-mode.tsx:57
 #: src/features/code/components/code-workspace.tsx:257
 #: src/features/layout/components/workspace-switch.tsx:48
@@ -7609,7 +7645,7 @@ msgstr "コードレビューパネル"
 msgid "Code Sandbox"
 msgstr "コードサンドボックス"
 
-#: src/features/canvas/canvas-panel.tsx:768
+#: src/features/canvas/canvas-panel.tsx:771
 msgid "Code view"
 msgstr "コード表示"
 
@@ -7777,7 +7813,7 @@ msgstr "コレクション"
 msgid "Colombia"
 msgstr "コロンビア"
 
-#: src/features/canvas/canvas-panel.tsx:125
+#: src/features/canvas/canvas-panel.tsx:126
 #: src/features/projects/components/project-form-dialog.tsx:299
 msgid "Color"
 msgstr "色"
@@ -7795,7 +7831,7 @@ msgstr "カラーモード"
 msgid "Color of tag {0}"
 msgstr "タグ {0} の色"
 
-#: src/features/canvas/canvas-panel.tsx:145
+#: src/features/canvas/canvas-panel.tsx:146
 msgid "Colorize"
 msgstr "カラー化"
 
@@ -7841,7 +7877,7 @@ msgid "Command must be {SKILL_SLUG_MAX} characters or less"
 msgstr "コマンドは {SKILL_SLUG_MAX} 文字以内で入力してください"
 
 #: src/components/command-palette.tsx:949
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:168
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:161
 #: src/features/settings/lib/settings-keywords.ts:36
 msgid "Command Palette"
 msgstr "コマンドパレット"
@@ -7850,7 +7886,7 @@ msgstr "コマンドパレット"
 msgid "Commands"
 msgstr "コマンド"
 
-#: src/features/chat/host/host-composer.tsx:1172
+#: src/features/chat/host/host-composer.tsx:1177
 msgid "Commands from {agentLabel}"
 msgstr "{agentLabel} からのコマンド"
 
@@ -7904,7 +7940,7 @@ msgstr "ファイル全体 {0} にコメント"
 msgid "Comments"
 msgstr "コメント"
 
-#: src/features/chat/host/diff-comments-draft.tsx:37
+#: src/features/chat/host/diff-comments-draft.tsx:38
 msgid "Comments for the agent"
 msgstr "エージェント向けのコメント"
 
@@ -8292,7 +8328,7 @@ msgid "Configured"
 msgstr "設定済み"
 
 #: ../../packages/chat-ui/src/model-picker/model-picker.tsx:882
-#: ../../packages/ui/src/components/confirm-dialog.tsx:29
+#: ../../packages/ui/src/components/confirm-dialog.tsx:41
 #: src/components/model-picker/model-picker.tsx:1410
 msgid "Confirm"
 msgstr "確認"
@@ -8781,7 +8817,7 @@ msgstr "コンテキストを考慮した生成"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-paste-dialog.tsx:131
 #: src/features/auth/components/device-code-parts.tsx:189
-#: src/features/chat/host/host-composer.tsx:1009
+#: src/features/chat/host/host-composer.tsx:1013
 #: src/features/chat/thread/message-item.tsx:547
 #: src/features/skills/components/skill-builder-dialog.tsx:328
 msgid "Continue"
@@ -8799,7 +8835,7 @@ msgstr "中断された返信を続ける"
 msgid "Continue the same thread"
 msgstr "同じスレッドで続ける"
 
-#: src/features/chat/host/host-composer.tsx:1003
+#: src/features/chat/host/host-composer.tsx:1007
 msgid "Continue where you left off."
 msgstr "前回の続きから再開します。"
 
@@ -8824,7 +8860,7 @@ msgid "Continued quality improvements over 2.5"
 msgstr "2.5 からのさらなる品質向上"
 
 #: src/features/appearance/components/appearance-controls.tsx:247
-#: src/features/canvas/canvas-panel.tsx:146
+#: src/features/canvas/canvas-panel.tsx:147
 msgid "Contrast"
 msgstr "コントラスト"
 
@@ -9027,7 +9063,7 @@ msgstr "プレーンテキストとしてコピー"
 msgid "Copy command: {label}"
 msgstr "コマンドをコピー：{label}"
 
-#: src/features/canvas/canvas-panel.tsx:811
+#: src/features/canvas/canvas-panel.tsx:814
 msgid "Copy content"
 msgstr "内容をコピー"
 
@@ -9052,7 +9088,7 @@ msgstr "今すぐコピーしてください。再表示はされません。"
 msgid "Copy last code block"
 msgstr "最後のコードブロックをコピー"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:169
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:162
 #: src/features/settings/lib/settings-keywords.ts:41
 msgid "Copy Last Code Block"
 msgstr "最後のコードブロックをコピー"
@@ -9107,7 +9143,7 @@ msgid "Copy the JSON configuration"
 msgstr "JSON 設定をコピー"
 
 #. placeholder {0}: defaultShortcut("copyLastCodeBlock")
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:188
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:181
 msgid "Copy the last code block of the latest assistant reply ({0})"
 msgstr "最新のアシスタントの返信の最後のコードブロックをコピー（{0}）"
 
@@ -9179,7 +9215,7 @@ msgid "Cost cap (USD)"
 msgstr "コスト上限（USD）"
 
 #. placeholder {0}: formatReportedCost(usage.cost, i18n.locale)
-#: src/features/chat/host/host-composer.tsx:1154
+#: src/features/chat/host/host-composer.tsx:1158
 msgid "Cost reported by the agent: {0}"
 msgstr "エージェントから報告されたコスト: {0}"
 
@@ -9432,7 +9468,7 @@ msgstr "リンクできませんでした。もう一度お試しください。
 msgid "Could not load API keys. Try again later."
 msgstr "API キーを読み込めませんでした。後でもう一度お試しください。"
 
-#: src/features/canvas/canvas-panel.tsx:133
+#: src/features/canvas/canvas-panel.tsx:134
 msgid "Could not load image"
 msgstr "画像を読み込めませんでした"
 
@@ -9477,7 +9513,7 @@ msgstr "この{requestNoun}のスレッドを読み込めませんでした。"
 msgid "Could not load this"
 msgstr "読み込めませんでした"
 
-#: src/features/chat/split/chat-split-view.tsx:196
+#: src/features/chat/split/chat-split-view.tsx:195
 #: src/features/chat/thread/thread.tsx:384
 msgid "Could not load this chat's details."
 msgstr "このチャットの詳細を読み込めませんでした。"
@@ -9507,8 +9543,8 @@ msgstr "このメモリの取得元を読み込めませんでした。"
 msgid "Could not load your activity."
 msgstr "アクティビティを読み込めませんでした。"
 
-#: src/features/chat/thread/composer-runs-on.tsx:184
-#: src/features/chat/thread/composer-runs-on.tsx:220
+#: src/features/chat/thread/composer-runs-on.tsx:195
+#: src/features/chat/thread/composer-runs-on.tsx:231
 msgid "Could not load your computers."
 msgstr "コンピューターを読み込めませんでした。"
 
@@ -9524,7 +9560,7 @@ msgstr "ロールを読み込めませんでした。"
 msgid "Could not load your saved choices, so Skip and Resume are off until it is read again."
 msgstr "保存された選択を読み込めなかったため、再度読み込まれるまでスキップと再開は無効です。"
 
-#: src/features/tasks/components/draft-task-dialog.tsx:70
+#: src/features/tasks/components/draft-task-dialog.tsx:87
 msgid "Could not load your tasks and goals."
 msgstr "タスクと目標を読み込めませんでした。"
 
@@ -9576,7 +9612,7 @@ msgstr "{0} を取得できませんでした：{1}"
 msgid "Could not reach the server to start generating. Check your connection and try again."
 msgstr "生成を開始するためにサーバーに接続できませんでした。接続を確認して、もう一度お試しください。"
 
-#: src/features/chat/host/host-send-errors.ts:25
+#: src/features/chat/host/host-send-errors.ts:26
 msgid "Could not reach the server. Try again."
 msgstr "サーバーに接続できませんでした。もう一度お試しください。"
 
@@ -9717,7 +9753,7 @@ msgstr "変更を送信できませんでした。"
 msgid "Could not send the message."
 msgstr "メッセージを送信できませんでした。"
 
-#: src/features/chat/host/host-composer.tsx:956
+#: src/features/chat/host/host-composer.tsx:960
 msgid "Could not send your answer."
 msgstr "回答を送信できませんでした。"
 
@@ -9768,7 +9804,7 @@ msgstr "会話を停止できませんでした"
 msgid "Could not stop the reply. Please try again."
 msgstr "返信を停止できませんでした。もう一度お試しください。"
 
-#: src/features/chat/host/host-composer.tsx:374
+#: src/features/chat/host/host-composer.tsx:376
 msgid "Could not stop the reply. Your message is queued; send it next when you are ready."
 msgstr "返信を停止できませんでした。メッセージはキューに入っています。準備ができたら次に送信してください。"
 
@@ -10272,7 +10308,7 @@ msgstr "通貨換算"
 msgid "Current"
 msgstr "現在"
 
-#: src/features/chat/split/pane-tab-strip.tsx:270
+#: src/features/chat/split/pane-tab-strip.tsx:275
 msgid "Current chat"
 msgstr "現在のチャット"
 
@@ -10414,7 +10450,7 @@ msgstr "カスタマイズ"
 msgid "Customize and regenerate"
 msgstr "カスタマイズして再生成"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:330
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:323
 msgid "Customize keyboard shortcuts for common actions. Click \"Record\" and press your desired key combination."
 msgstr "よく使う操作のキーボードショートカットをカスタマイズします。「記録」をクリックして、使いたいキーの組み合わせを押してください。"
 
@@ -10531,7 +10567,7 @@ msgstr "デンマーク語（デンマーク）"
 msgid "Dark"
 msgstr "ダーク"
 
-#: src/features/canvas/canvas-panel.tsx:147
+#: src/features/canvas/canvas-panel.tsx:148
 msgid "Darken"
 msgstr "暗くする"
 
@@ -10643,7 +10679,7 @@ msgid "Debug an error or review my code..."
 msgstr "エラーのデバッグやコードレビューなど..."
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx:553
-#: src/features/chat/host/host-composer.tsx:179
+#: src/features/chat/host/host-composer.tsx:181
 #: src/features/chat/thread/request-secret-prompt.tsx:494
 msgid "Decline"
 msgstr "拒否"
@@ -10664,7 +10700,7 @@ msgstr "目標を実行可能な計画に分解します。"
 msgid "Decrease number of images"
 msgstr "画像の枚数を減らす"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:170
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:163
 #: src/features/settings/lib/settings-keywords.ts:43
 msgid "Decrease Reasoning Effort"
 msgstr "推論の強度を下げる"
@@ -10889,7 +10925,7 @@ msgstr "AI にどのように応答してほしいかを定義します。これ
 msgid "Degraded"
 msgstr "低下"
 
-#: src/features/canvas/canvas-panel.tsx:224
+#: src/features/canvas/canvas-panel.tsx:225
 msgid "Degrees"
 msgstr "角度"
 
@@ -11082,7 +11118,7 @@ msgstr "ノードを削除"
 msgid "Delete open thread"
 msgstr "開いているスレッドを削除"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:171
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:164
 msgid "Delete Open Thread"
 msgstr "開いているスレッドを削除"
 
@@ -11139,7 +11175,7 @@ msgstr "実行を削除"
 msgid "Delete selected"
 msgstr "選択項目を削除"
 
-#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:624
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:707
 #: src/features/prompts/components/prompt-list-view.tsx:288
 #: src/features/prompts/components/prompt-list.tsx:638
 msgid "Delete Selected"
@@ -11182,7 +11218,7 @@ msgid "Delete Team"
 msgstr "チームを削除"
 
 #. placeholder {0}: defaultShortcut("deleteThread")
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:190
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:183
 msgid "Delete the open thread after you confirm ({0})"
 msgstr "確認後に開いているスレッドを削除します（{0}）"
 
@@ -11359,7 +11395,7 @@ msgstr "デプロイメント名"
 msgid "Deployments, edge functions, and frontend infra"
 msgstr "デプロイ、エッジ関数、フロントエンドインフラ"
 
-#: src/features/canvas/canvas-panel.tsx:225
+#: src/features/canvas/canvas-panel.tsx:226
 msgid "Depth"
 msgstr "深さ"
 
@@ -11371,7 +11407,7 @@ msgstr "深度マップ"
 msgid "Depth-aware generation"
 msgstr "深度を考慮した生成"
 
-#: src/features/canvas/canvas-panel.tsx:148
+#: src/features/canvas/canvas-panel.tsx:149
 msgid "Desaturate"
 msgstr "彩度を下げる"
 
@@ -11506,7 +11542,7 @@ msgstr "画像の選択を解除"
 msgid "Design"
 msgstr "デザイン"
 
-#: src/features/canvas/canvas-panel.tsx:307
+#: src/features/canvas/canvas-panel.tsx:308
 msgid "Design preview unavailable"
 msgstr "デザインのプレビューを利用できません"
 
@@ -11730,7 +11766,7 @@ msgstr "破棄"
 msgid "Discard changes"
 msgstr "変更を破棄"
 
-#: src/features/chat/host/diff-comments-draft.tsx:90
+#: src/features/chat/host/diff-comments-draft.tsx:91
 msgid "Discard comments"
 msgstr "コメントを破棄"
 
@@ -11870,7 +11906,7 @@ msgstr "均等に配置"
 msgid "Distribute evenly (D)"
 msgstr "均等に配置（D）"
 
-#: src/features/canvas/canvas-panel.tsx:149
+#: src/features/canvas/canvas-panel.tsx:150
 msgid "Dither"
 msgstr "ディザ"
 
@@ -11995,8 +12031,8 @@ msgstr "ダウンロード"
 #: ../../packages/ui/src/components/media-preview-dialog.tsx:183
 #: ../../packages/ui/src/components/save-file-button.tsx:27
 #: src/features/auth/components/settings/two-factor/backup-codes-dialog.tsx:82
-#: src/features/canvas/canvas-panel.tsx:819
-#: src/features/canvas/canvas-panel.tsx:836
+#: src/features/canvas/canvas-panel.tsx:822
+#: src/features/canvas/canvas-panel.tsx:839
 #: src/features/download/components/download-page.tsx:156
 #: src/features/skills/components/bundle-export-dialog.tsx:227
 #: src/features/workflow/components/nodes/node-expand-modal.tsx:300
@@ -12045,7 +12081,7 @@ msgstr "すべての個人データのコピーを JSON 形式でダウンロー
 msgid "Download a model"
 msgstr "モデルをダウンロード"
 
-#: src/features/canvas/canvas-panel.tsx:827
+#: src/features/canvas/canvas-panel.tsx:830
 msgid "Download as CSV"
 msgstr "CSV としてダウンロード"
 
@@ -12053,7 +12089,7 @@ msgstr "CSV としてダウンロード"
 msgid "Download as Markdown"
 msgstr "Markdownとしてダウンロード"
 
-#: src/features/canvas/canvas-panel.tsx:831
+#: src/features/canvas/canvas-panel.tsx:834
 msgid "Download as XLSX"
 msgstr "XLSX としてダウンロード"
 
@@ -12106,7 +12142,7 @@ msgstr "デスクトップ版 Neore をダウンロード"
 msgid "Download PDF"
 msgstr "PDF をダウンロード"
 
-#: src/features/canvas/canvas-panel.tsx:130
+#: src/features/canvas/canvas-panel.tsx:131
 msgid "Download PNG"
 msgstr "PNG をダウンロード"
 
@@ -12474,7 +12510,7 @@ msgstr "エッジにデプロイ"
 msgid "Edge detection"
 msgstr "エッジ検出"
 
-#: src/features/canvas/canvas-panel.tsx:150
+#: src/features/canvas/canvas-panel.tsx:151
 msgid "Edge Detection"
 msgstr "エッジ検出"
 
@@ -12483,8 +12519,8 @@ msgid "Edge-guided generation"
 msgstr "エッジに沿った生成"
 
 #: src/features/admin/components/admin-cleanup-dashboard.tsx:154
-#: src/features/canvas/canvas-panel.tsx:788
-#: src/features/chat/host/host-composer.tsx:1100
+#: src/features/canvas/canvas-panel.tsx:791
+#: src/features/chat/host/host-composer.tsx:1104
 #: src/features/chat/thread-list/group-header.tsx:178
 #: src/features/chat/thread/composer-text-attachment-editor.tsx:799
 #: src/features/chat/thread/message-item.tsx:398
@@ -12583,7 +12619,7 @@ msgstr "{0} のログインを編集"
 msgid "Edit MCP Server"
 msgstr "MCP サーバーを編集"
 
-#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:363
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:420
 msgid "Edit me"
 msgstr "編集してください"
 
@@ -12622,12 +12658,12 @@ msgstr "プロンプトを編集"
 msgid "Edit Provider"
 msgstr "プロバイダーを編集"
 
-#: src/features/chat/host/host-composer.tsx:1024
+#: src/features/chat/host/host-composer.tsx:1028
 msgid "Edit queued message"
 msgstr "キューのメッセージを編集"
 
 #. placeholder {0}: index + 1
-#: src/features/chat/host/host-composer.tsx:1093
+#: src/features/chat/host/host-composer.tsx:1097
 msgid "Edit queued message {0}"
 msgstr "キューのメッセージ {0} を編集"
 
@@ -12714,7 +12750,7 @@ msgstr "自然言語のプロンプト指示で既存の画像を編集・リミ
 msgid "Editing: {editingNodeId}"
 msgstr "編集中: {editingNodeId}"
 
-#: src/features/canvas/canvas-panel.tsx:126
+#: src/features/canvas/canvas-panel.tsx:127
 msgid "Effects"
 msgstr "エフェクト"
 
@@ -12932,7 +12968,7 @@ msgstr "タスク完了時にメールを送信"
 msgid "Email:"
 msgstr "メール："
 
-#: src/features/canvas/canvas-panel.tsx:151
+#: src/features/canvas/canvas-panel.tsx:152
 msgid "Emboss"
 msgstr "エンボス"
 
@@ -13567,7 +13603,7 @@ msgstr "エラー: {error}"
 msgid "Errors"
 msgstr "エラー"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:172
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:165
 msgid "Escape"
 msgstr "Escape"
 
@@ -13873,7 +13909,7 @@ msgstr "存在する"
 msgid "Exit {0}"
 msgstr "終了コード {0}"
 
-#: src/features/canvas/canvas-panel.tsx:840
+#: src/features/canvas/canvas-panel.tsx:843
 msgid "Exit fullscreen"
 msgstr "全画面表示を終了"
 
@@ -14566,7 +14602,7 @@ msgstr "使われなくなったメモリを消去できませんでした"
 msgid "Failed to export"
 msgstr "エクスポートできませんでした"
 
-#: src/features/canvas/canvas-panel.tsx:683
+#: src/features/canvas/canvas-panel.tsx:686
 msgid "Failed to export as XLSX."
 msgstr "XLSX としてエクスポートできませんでした。"
 
@@ -14609,11 +14645,11 @@ msgstr "オーディオデバイスを取得できませんでした"
 msgid "Failed to import cases"
 msgstr "ケースをインポートできませんでした"
 
-#: src/features/canvas/canvas-panel.tsx:666
+#: src/features/canvas/canvas-panel.tsx:669
 msgid "Failed to import the spreadsheet file."
 msgstr "スプレッドシートファイルをインポートできませんでした。"
 
-#: src/features/canvas/canvas-panel.tsx:132
+#: src/features/canvas/canvas-panel.tsx:133
 msgid "Failed to initialize image editor"
 msgstr "画像エディターを初期化できませんでした"
 
@@ -14754,7 +14790,7 @@ msgstr "既定にリセットできませんでした"
 msgid "Failed to restore attachment"
 msgstr "添付ファイルを復元できませんでした"
 
-#: src/features/canvas/components/canvas-version-history.tsx:144
+#: src/features/canvas/components/canvas-version-history.tsx:145
 msgid "Failed to restore this version."
 msgstr "このバージョンを復元できませんでした。"
 
@@ -14850,6 +14886,7 @@ msgstr "設定を保存できませんでした"
 msgid "Failed to save skill"
 msgstr "スキルを保存できませんでした"
 
+#: src/features/tasks/components/draft-task-dialog.tsx:67
 #: src/features/tasks/components/task-form-dialog.tsx:207
 msgid "Failed to save task"
 msgstr "タスクを保存できませんでした"
@@ -14974,7 +15011,7 @@ msgstr "お気に入りの状態を更新できませんでした"
 msgid "Failed to update filter rules"
 msgstr "フィルタールールを更新できませんでした"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:221
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:214
 msgid "Failed to update keyboard shortcuts"
 msgstr "キーボードショートカットを更新できませんでした"
 
@@ -15758,7 +15795,7 @@ msgstr "フィルター："
 msgid "Filtering"
 msgstr "絞り込み"
 
-#: src/features/canvas/canvas-panel.tsx:127
+#: src/features/canvas/canvas-panel.tsx:128
 #: src/features/settings/components/chat/models-settings.tsx:404
 msgid "Filters"
 msgstr "フィルター"
@@ -15793,7 +15830,7 @@ msgstr "テーブル内を検索..."
 msgid "Find in thread"
 msgstr "スレッド内を検索"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:173
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:166
 msgid "Find in Thread"
 msgstr "スレッド内を検索"
 
@@ -15912,11 +15949,11 @@ msgstr "タスクに合わせて最適化できる柔軟な推論切り替え"
 msgid "Flexible Standard and Pro output modes"
 msgstr "柔軟な Standard と Pro の出力モード"
 
-#: src/features/canvas/canvas-panel.tsx:185
+#: src/features/canvas/canvas-panel.tsx:186
 msgid "Flip Horizontal"
 msgstr "左右反転"
 
-#: src/features/canvas/canvas-panel.tsx:186
+#: src/features/canvas/canvas-panel.tsx:187
 msgid "Flip Vertical"
 msgstr "上下反転"
 
@@ -15953,11 +15990,11 @@ msgstr "焦点距離"
 msgid "Focal Length"
 msgstr "焦点距離"
 
-#: src/features/chat/split/pane-tab-strip.tsx:284
+#: src/features/chat/split/pane-tab-strip.tsx:289
 msgid "Focus chat: {title}"
 msgstr "チャットにフォーカス: {title}"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:174
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:167
 #: src/features/settings/lib/settings-keywords.ts:40
 msgid "Focus Search"
 msgstr "検索にフォーカス"
@@ -16097,14 +16134,6 @@ msgstr "パスワードをお忘れですか？"
 msgid "Fork"
 msgstr "フォーク"
 
-#: src/features/chat/host/host-fork.tsx:92
-msgid "Fork here"
-msgstr "ここでフォーク"
-
-#: src/features/chat/host/host-fork.tsx:101
-msgid "Fork this chat?"
-msgstr "このチャットをフォークしますか？"
-
 #. placeholder {0}: skill.name
 #: src/features/skills/components/skill-item.tsx:148
 msgid "Fork {0} to edit a copy"
@@ -16117,6 +16146,15 @@ msgstr "会話をフォーク"
 #: src/features/chat/thread/fork-branch-dialog.tsx:69
 msgid "Fork Conversation"
 msgstr "会話をフォーク"
+
+#: src/features/chat/host/host-fork.tsx:122
+#: src/features/chat/host/host-fork.tsx:126
+msgid "Fork here"
+msgstr "ここでフォーク"
+
+#: src/features/chat/host/host-fork.tsx:132
+msgid "Fork this chat?"
+msgstr "このチャットをフォークしますか？"
 
 #: src/features/skills/components/skill-item.tsx:153
 msgid "Fork to edit"
@@ -16221,7 +16259,7 @@ msgstr "無料プランあり。クレジットカードは不要です。"
 msgid "Free tier to start. Scale as you grow. Provider costs passed through at cost — you only pay for the gateway."
 msgstr "まずは無料プランから。成長に合わせてスケールできます。プロバイダーのコストは原価のまま。お支払いはゲートウェイ分のみです。"
 
-#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:597
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:680
 msgid "Freehand Draw"
 msgstr "フリーハンド描画"
 
@@ -16440,7 +16478,7 @@ msgstr "終了フレーム制御、参照入力、最新の ByteDance 世代を�
 msgid "Frontier-tier quality from BFL"
 msgstr "BFL によるフロンティアティアの品質"
 
-#: src/features/canvas/canvas-panel.tsx:187
+#: src/features/canvas/canvas-panel.tsx:188
 msgid "Frosted Glass"
 msgstr "すりガラス"
 
@@ -16488,7 +16526,7 @@ msgstr "全幅ヒーロー"
 msgid "Full-width promotional"
 msgstr "全幅プロモーション"
 
-#: src/features/canvas/canvas-panel.tsx:840
+#: src/features/canvas/canvas-panel.tsx:843
 msgid "Fullscreen"
 msgstr "全画面表示"
 
@@ -16510,7 +16548,7 @@ msgstr "ガリシア語（スペイン）"
 msgid "Gallery item"
 msgstr "ギャラリー項目"
 
-#: src/features/canvas/canvas-panel.tsx:188
+#: src/features/canvas/canvas-panel.tsx:189
 msgid "Gamma"
 msgstr "ガンマ"
 
@@ -16523,7 +16561,7 @@ msgstr "ゲートウェイ"
 msgid "Gateway sections"
 msgstr "ゲートウェイのセクション"
 
-#: src/features/canvas/canvas-panel.tsx:190
+#: src/features/canvas/canvas-panel.tsx:191
 msgid "Gaussian Blur"
 msgstr "ガウスぼかし"
 
@@ -17330,11 +17368,11 @@ msgstr "Standard と Pro の両モードで、非常にシャープで精細な�
 msgid "Gray"
 msgstr "グレー"
 
-#: src/features/canvas/canvas-panel.tsx:192
+#: src/features/canvas/canvas-panel.tsx:193
 msgid "Grayscale"
 msgstr "グレースケール"
 
-#: src/features/canvas/canvas-panel.tsx:193
+#: src/features/canvas/canvas-panel.tsx:194
 msgid "Grayscale (Human)"
 msgstr "グレースケール（人間の知覚）"
 
@@ -17355,13 +17393,13 @@ msgid "Greek (Greece)"
 msgstr "ギリシャ語（ギリシャ）"
 
 #: src/features/appearance/components/appearance-controls.tsx:161
-#: src/features/canvas/canvas-panel.tsx:226
+#: src/features/canvas/canvas-panel.tsx:227
 #: src/features/chat/tags/thread-tag-color-picker.tsx:18
 #: src/features/workflow/components/nodes/comment-node.tsx:16
 msgid "Green"
 msgstr "グリーン"
 
-#: src/features/canvas/canvas-panel.tsx:139
+#: src/features/canvas/canvas-panel.tsx:140
 msgid "Green Channel"
 msgstr "緑チャンネル"
 
@@ -17607,7 +17645,7 @@ msgstr "こんにちは、{0} さん！今日は何をしますか？"
 #: src/features/layout/components/mobile-section-nav.tsx:72
 #: src/features/layout/components/sidebar-shortcut.tsx:290
 #: src/features/layout/components/sidebar-shortcut.tsx:309
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:175
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:168
 msgid "Help"
 msgstr "ヘルプ"
 
@@ -17635,7 +17673,7 @@ msgstr "コーディングエージェントに必要なものです。どの手
 msgid "Here they are: planning, budget and next steps."
 msgstr "計画、予算、今後のステップについては次のとおりです。"
 
-#: src/features/chat/host/host-composer.tsx:1250
+#: src/features/chat/host/host-composer.tsx:1255
 msgid "Hidden characters were removed from your message."
 msgstr "メッセージから非表示の文字を削除しました。"
 
@@ -17945,7 +17983,7 @@ msgstr "香港"
 msgid "Horizontal rule"
 msgstr "水平線"
 
-#: src/features/canvas/canvas-panel.tsx:194
+#: src/features/canvas/canvas-panel.tsx:195
 msgid "Horizontal Strips"
 msgstr "横ストライプ"
 
@@ -18072,7 +18110,7 @@ msgstr "https://...（白 = 編集、黒 = 保持）"
 msgid "https://... or from input"
 msgstr "https://... または入力から"
 
-#: src/features/canvas/canvas-panel.tsx:195
+#: src/features/canvas/canvas-panel.tsx:196
 msgid "Hue Rotate"
 msgstr "色相回転"
 
@@ -18557,7 +18595,7 @@ msgstr "ワークフローをインポート"
 msgid "Import workflow (ZIP or JSON)"
 msgstr "ワークフローをインポート (ZIP または JSON)"
 
-#: src/features/canvas/canvas-panel.tsx:801
+#: src/features/canvas/canvas-panel.tsx:804
 msgid "Import XLSX"
 msgstr "XLSX をインポート"
 
@@ -18699,7 +18737,7 @@ msgid "in {0, plural, one {# file} other {# files}}"
 msgstr "{0, plural, other {# 個のファイル}}内"
 
 #. placeholder {0}: request.folder
-#: src/features/chat/host/host-composer.tsx:165
+#: src/features/chat/host/host-composer.tsx:167
 msgid "In {0}"
 msgstr "{0} 内"
 
@@ -18811,7 +18849,7 @@ msgstr "シークレット"
 msgid "Increase number of images"
 msgstr "画像の枚数を増やす"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:176
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:169
 #: src/features/settings/lib/settings-keywords.ts:42
 msgid "Increase Reasoning Effort"
 msgstr "推論の強度を上げる"
@@ -19051,7 +19089,7 @@ msgstr "インテリジェントなシーン構成"
 msgid "Intelligent video model that thinks before generating"
 msgstr "生成前に考えるインテリジェントな動画モデル"
 
-#: src/features/canvas/canvas-panel.tsx:227
+#: src/features/canvas/canvas-panel.tsx:228
 msgid "Intensity"
 msgstr "強度"
 
@@ -19067,8 +19105,8 @@ msgstr "中断して再開"
 msgid "Interrupt and restart — stops the current reply and sends this"
 msgstr "中断して再開 — 現在の返信を停止して、これを送信します"
 
-#: src/features/chat/host/host-composer.tsx:766
-#: src/features/chat/host/host-composer.tsx:1276
+#: src/features/chat/host/host-composer.tsx:770
+#: src/features/chat/host/host-composer.tsx:1281
 msgid "Interrupt and send"
 msgstr "中断して送信"
 
@@ -19145,7 +19183,7 @@ msgstr "URL の形式が無効です"
 msgid "Invalid verification code"
 msgstr "確認コードが無効です"
 
-#: src/features/canvas/canvas-panel.tsx:196
+#: src/features/canvas/canvas-panel.tsx:197
 msgid "Invert"
 msgstr "反転"
 
@@ -19566,7 +19604,7 @@ msgid "Keyboard shortcuts"
 msgstr "キーボードショートカット"
 
 #: src/features/layout/lib/dashboard-page-names.ts:25
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:331
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:324
 #: src/features/settings/lib/settings-keywords.ts:36
 #: src/features/settings/lib/settings-keywords.ts:37
 #: src/features/settings/lib/settings-keywords.ts:38
@@ -19586,11 +19624,11 @@ msgstr "キーボードショートカット"
 msgid "Keyboard shortcuts (?)"
 msgstr "キーボードショートカット（?）"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:317
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:310
 msgid "Keyboard shortcuts reset to defaults"
 msgstr "キーボードショートカットを既定に戻しました"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:232
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:225
 msgid "Keyboard shortcuts updated successfully"
 msgstr "キーボードショートカットを更新しました"
 
@@ -20260,7 +20298,7 @@ msgstr "SSH で接続するサーバー上でエージェントに作業させ�
 msgid "Let the bot use its computer"
 msgstr "ボットにコンピュータを使わせる"
 
-#: src/features/canvas/canvas-panel.tsx:228
+#: src/features/canvas/canvas-panel.tsx:229
 msgid "Level"
 msgstr "レベル"
 
@@ -20269,7 +20307,7 @@ msgstr "レベル"
 msgid "Light"
 msgstr "ライト"
 
-#: src/features/canvas/canvas-panel.tsx:197
+#: src/features/canvas/canvas-panel.tsx:198
 msgid "Lighten"
 msgstr "明るくする"
 
@@ -20607,7 +20645,7 @@ msgstr "読み込み中"
 msgid "Loading API keys…"
 msgstr "API キーを読み込み中…"
 
-#: src/features/canvas/canvas-panel.tsx:320
+#: src/features/canvas/canvas-panel.tsx:321
 msgid "Loading canvas editor..."
 msgstr "キャンバスエディターを読み込んでいます..."
 
@@ -20638,7 +20676,7 @@ msgstr "データセットを読み込んでいます…"
 msgid "Loading devices..."
 msgstr "デバイスを読み込んでいます..."
 
-#: src/features/canvas/canvas-panel.tsx:859
+#: src/features/canvas/canvas-panel.tsx:862
 msgid "Loading document..."
 msgstr "ドキュメントを読み込んでいます..."
 
@@ -20646,16 +20684,16 @@ msgstr "ドキュメントを読み込んでいます..."
 msgid "Loading document…"
 msgstr "ドキュメントを読み込んでいます…"
 
-#: src/features/canvas/canvas-panel.tsx:103
-#: src/features/canvas/canvas-panel.tsx:294
-#: src/features/canvas/canvas-panel.tsx:371
-#: src/features/canvas/canvas-panel.tsx:863
+#: src/features/canvas/canvas-panel.tsx:104
+#: src/features/canvas/canvas-panel.tsx:295
+#: src/features/canvas/canvas-panel.tsx:372
+#: src/features/canvas/canvas-panel.tsx:866
 #: src/features/chat/thread/composer-text-attachment-editor.tsx:916
 msgid "Loading editor..."
 msgstr "エディターを読み込んでいます..."
 
 #: ../../packages/ui/src/components/tiptap-canvas-editor.tsx:291
-#: src/features/canvas/canvas-panel.tsx:134
+#: src/features/canvas/canvas-panel.tsx:135
 #: src/features/pages/components/page-editor.tsx:40
 msgid "Loading editor…"
 msgstr "エディターを読み込んでいます…"
@@ -20681,11 +20719,11 @@ msgstr "ファイルを読み込み中…"
 msgid "Loading folders…"
 msgstr "フォルダーを読み込んでいます…"
 
-#: src/features/canvas/canvas-panel.tsx:360
+#: src/features/canvas/canvas-panel.tsx:361
 msgid "Loading image editor..."
 msgstr "画像エディターを読み込んでいます..."
 
-#: src/features/canvas/canvas-panel.tsx:135
+#: src/features/canvas/canvas-panel.tsx:136
 msgid "Loading image editor…"
 msgstr "画像エディターを読み込んでいます…"
 
@@ -20887,9 +20925,9 @@ msgstr "スキルを読み込んでいます…"
 #: ../../packages/chat-ui/src/threads/thread-list.tsx:178
 #: ../../packages/ui/src/components/elevenlabs/mic-selector.tsx:62
 #: src/components/default-loading.tsx:8
-#: src/features/canvas/canvas-panel.tsx:752
+#: src/features/canvas/canvas-panel.tsx:755
 #: src/features/changelog/components/changelog-panel.tsx:109
-#: src/features/chat/split/chat-split-view.tsx:202
+#: src/features/chat/split/chat-split-view.tsx:201
 #: src/features/chat/thread/composer-text-attachment-editor.tsx:874
 #: src/features/settings/components/chat/agent-settings.tsx:87
 #: src/features/settings/components/chat/api-keys-settings.tsx:460
@@ -20914,7 +20952,7 @@ msgstr "読み込んでいます..."
 #: src/features/pages/components/public-page-view.tsx:66
 #: src/features/settings/components/chat/bots-settings.tsx:479
 #: src/features/settings/components/personalization/memory-item.tsx:139
-#: src/features/tasks/components/draft-task-dialog.tsx:70
+#: src/features/tasks/components/draft-task-dialog.tsx:87
 #: src/routes/auth/extension.tsx:68
 msgid "Loading…"
 msgstr "読み込んでいます…"
@@ -21157,8 +21195,8 @@ msgstr "コンピューターを検索しています…"
 msgid "Looking for Ollama at {baseUrl}…"
 msgstr "{baseUrl} で Ollama を探しています…"
 
-#: src/features/chat/thread/composer-runs-on.tsx:182
-#: src/features/chat/thread/composer-runs-on.tsx:219
+#: src/features/chat/thread/composer-runs-on.tsx:193
+#: src/features/chat/thread/composer-runs-on.tsx:230
 msgid "Looking for your computers…"
 msgstr "コンピューターを探しています…"
 
@@ -21209,7 +21247,7 @@ msgstr "Wan 2.5 より低コスト"
 msgid "Lower reasoning effort"
 msgstr "推論の強度を下げる"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:189
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:182
 msgid "Lower the composer's reasoning effort by one step. Not bound by default."
 msgstr "コンポーザーの推論の強度を 1 段階下げます。デフォルトでは割り当てられていません。"
 
@@ -21990,7 +22028,7 @@ msgstr "最大のスレッドのメッセージ行"
 msgid "Message selection"
 msgstr "メッセージの選択"
 
-#: src/features/chat/host/host-composer.tsx:1266
+#: src/features/chat/host/host-composer.tsx:1271
 msgid "Message the agent on your computer"
 msgstr "お使いのコンピュータ上のエージェントにメッセージを送る"
 
@@ -22002,7 +22040,7 @@ msgstr "ワーカーにメッセージを送る"
 msgid "Message the worker..."
 msgstr "ワーカーにメッセージを送る..."
 
-#: src/features/chat/host/host-composer.tsx:1214
+#: src/features/chat/host/host-composer.tsx:1219
 msgid "Message to the coding agent"
 msgstr "コーディングエージェントへのメッセージ"
 
@@ -23276,12 +23314,12 @@ msgstr "Neore はこのデバイスにインストールされています。"
 msgid "Neore keeps these up to date and tells you when someone asks for your review."
 msgstr "Neore はこれらを最新の状態に保ち、誰かがあなたにレビューを依頼したときにお知らせします。"
 
-#: src/features/chat/host/host-composer.tsx:994
+#: src/features/chat/host/host-composer.tsx:998
 #: src/features/devices/components/devices-settings.tsx:375
 msgid "Neore on this computer is out of date, so the agent cannot use it. Update the app there to turn it back on."
 msgstr "このコンピュータの Neore は古いため、エージェントが使用できません。再び有効にするには、そこでアプリを更新してください。"
 
-#: src/features/chat/host/host-send-errors.ts:19
+#: src/features/chat/host/host-send-errors.ts:20
 msgid "Neore on your computer is out of date. Update it, then try again."
 msgstr "お使いのコンピュータの Neore が古くなっています。更新してから、もう一度お試しください。"
 
@@ -23405,12 +23443,12 @@ msgstr "新しいチャット"
 #: src/features/chat/signed-out/signed-out-chat.tsx:297
 #: src/features/chat/thread-list/hooks/use-thread-groups.ts:286
 #: src/features/chat/thread-list/rename-thread-dialog.tsx:159
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:177
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:170
 #: src/features/settings/lib/settings-keywords.ts:37
 msgid "New Chat"
 msgstr "新しいチャット"
 
-#: src/features/chat/split/pane-tab-strip.tsx:251
+#: src/features/chat/split/pane-tab-strip.tsx:256
 msgid "New chat: opens the new-chat view, and the chat becomes a tab once sent"
 msgstr "新しいチャット: 新規チャット画面を開き、送信するとチャットがタブになります"
 
@@ -23523,7 +23561,7 @@ msgstr "新しいプロンプト"
 msgid "New tag"
 msgstr "新しいタグ"
 
-#: src/features/tasks/components/draft-task-dialog.tsx:69
+#: src/features/tasks/components/draft-task-dialog.tsx:86
 #: src/features/tasks/components/task-form-dialog.tsx:221
 #: src/features/tasks/components/tasks-page.tsx:212
 msgid "New task"
@@ -23537,7 +23575,7 @@ msgstr "新しいタスク実行 · 以前のメッセージはモデルに送�
 msgid "New temporary chat"
 msgstr "新しい一時チャット"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:178
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:171
 #: src/features/settings/lib/settings-keywords.ts:38
 msgid "New Temporary Chat"
 msgstr "新しい一時チャット"
@@ -23745,6 +23783,10 @@ msgstr "このスレッドにアクセスできる他のユーザーはいませ
 msgid "No answer came for the change to {changeName}. Check the agent before changing it again."
 msgstr "{changeName} の変更に対する回答がありませんでした。再度変更する前にエージェントを確認してください。"
 
+#: src/features/chat/host/host-clone.tsx:85
+msgid "No answer came for the clone. Check the folder on your computer before trying again."
+msgstr "クローンの応答がありませんでした。もう一度試す前に、お使いのコンピュータのフォルダーを確認してください。"
+
 #: src/features/chat/components/cinema-studio/cinema-option-labels.ts:31
 msgid "No aperture selected"
 msgstr "絞りが選択されていません"
@@ -23810,7 +23852,7 @@ msgstr "クリーンアップの実行履歴はまだありません"
 msgid "No code block in the latest reply"
 msgstr "最新の返信にコードブロックがありません"
 
-#: src/features/chat/thread/composer-runs-on.tsx:174
+#: src/features/chat/thread/composer-runs-on.tsx:185
 msgid "No coding agent is approved on your online computers. Approve one in the Neore desktop app."
 msgstr "オンラインのコンピューターで承認済みのコーディングエージェントがありません。Neore デスクトップアプリで承認してください。"
 
@@ -23901,7 +23943,7 @@ msgstr "説明はありません。"
 msgid "No devices paired."
 msgstr "ペアリングされたデバイスはありません。"
 
-#: src/features/canvas/components/canvas-version-history.tsx:158
+#: src/features/canvas/components/canvas-version-history.tsx:159
 msgid "No diff data available for this version"
 msgstr "このバージョンの差分データはありません"
 
@@ -23977,7 +24019,7 @@ msgstr "ガイドなし"
 msgid "No history available"
 msgstr "履歴はありません"
 
-#: src/features/canvas/components/canvas-version-history.tsx:218
+#: src/features/canvas/components/canvas-version-history.tsx:219
 #: src/features/workflow/components/version-history.tsx:126
 msgid "No history yet"
 msgstr "履歴はまだありません"
@@ -24146,7 +24188,7 @@ msgstr "ページが見つかりません。Notion から「Markdown & CSV」ま
 msgid "No pages yet."
 msgstr "ページはまだありません。"
 
-#: src/features/chat/thread/composer-runs-on.tsx:175
+#: src/features/chat/thread/composer-runs-on.tsx:186
 msgid "No paired computer is online. Pair one in Settings, Devices."
 msgstr "オンラインのペアリング済みコンピューターがありません。設定のデバイスでペアリングしてください。"
 
@@ -24511,7 +24553,7 @@ msgstr "ノード検索"
 msgid "Node type"
 msgstr "ノードの種類"
 
-#: src/features/canvas/canvas-panel.tsx:198
+#: src/features/canvas/canvas-panel.tsx:199
 msgid "Noise Reduction"
 msgstr "ノイズ除去"
 
@@ -24543,7 +24585,7 @@ msgstr "標準"
 msgid "Normal Map"
 msgstr "法線マップ"
 
-#: src/features/canvas/canvas-panel.tsx:199
+#: src/features/canvas/canvas-panel.tsx:200
 msgid "Normalize"
 msgstr "正規化"
 
@@ -24652,8 +24694,8 @@ msgstr "再実行されませんでした"
 msgid "Not read yet."
 msgstr "未読です。"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:355
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:360
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:348
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:353
 #: src/features/settings/components/privacy/data-access.tsx:36
 msgid "Not set"
 msgstr "未設定"
@@ -24892,21 +24934,21 @@ msgid "Offline – reconnecting…"
 msgstr "オフライン – 再接続中…"
 
 #: ../../packages/ui/src/components/file-renderers/hex-viewer.tsx:258
-#: src/features/canvas/canvas-panel.tsx:229
 #: src/features/canvas/canvas-panel.tsx:230
-#: src/features/canvas/canvas-panel.tsx:232
+#: src/features/canvas/canvas-panel.tsx:231
+#: src/features/canvas/canvas-panel.tsx:233
 msgid "Offset"
 msgstr "オフセット"
 
-#: src/features/canvas/canvas-panel.tsx:200
+#: src/features/canvas/canvas-panel.tsx:201
 msgid "Offset Blue"
 msgstr "青オフセット"
 
-#: src/features/canvas/canvas-panel.tsx:201
+#: src/features/canvas/canvas-panel.tsx:202
 msgid "Offset Green"
 msgstr "緑オフセット"
 
-#: src/features/canvas/canvas-panel.tsx:202
+#: src/features/canvas/canvas-panel.tsx:203
 msgid "Offset Red"
 msgstr "赤オフセット"
 
@@ -24914,7 +24956,7 @@ msgstr "赤オフセット"
 msgid "Offset: 0x{hoveredOffsetHex} ({hoveredByte}) = 0x{hoveredValueHex} ({hoveredValue})"
 msgstr "オフセット: 0x{hoveredOffsetHex} ({hoveredByte}) = 0x{hoveredValueHex} ({hoveredValue})"
 
-#: src/features/canvas/canvas-panel.tsx:203
+#: src/features/canvas/canvas-panel.tsx:204
 msgid "Oil Painting"
 msgstr "油絵"
 
@@ -25301,6 +25343,7 @@ msgstr "不透明度"
 
 #: ../../packages/chat-ui/src/chat/message-content.tsx:780
 #: src/components/command-palette.tsx:1105
+#: src/features/chat/host/host-fork.tsx:78
 #: src/features/chat/link-preview/link-preview-card.tsx:117
 #: src/features/develop/components/pull-request-actions-panel.tsx:112
 #: src/features/develop/components/pull-request-view.tsx:75
@@ -25346,7 +25389,7 @@ msgstr "ページとして開く"
 msgid "Open chat"
 msgstr "チャットを開く"
 
-#: src/features/chat/split/pane-tab-strip.tsx:228
+#: src/features/chat/split/pane-tab-strip.tsx:233
 msgid "Open chats"
 msgstr "開いているチャット"
 
@@ -25451,7 +25494,7 @@ msgstr "メッセージを開く"
 msgid "Open model picker"
 msgstr "モデルピッカーを開く"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:179
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:172
 #: src/features/settings/lib/settings-keywords.ts:39
 msgid "Open Model Picker"
 msgstr "モデルピッカーを開く"
@@ -25565,7 +25608,7 @@ msgid "Open the agent's conversation"
 msgstr "エージェントの会話を開く"
 
 #. placeholder {0}: defaultShortcut("commandPalette")
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:187
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:180
 msgid "Open the command palette and global search ({0})"
 msgstr "コマンドパレットとグローバル検索を開く（{0}）"
 
@@ -25574,7 +25617,7 @@ msgid "Open the Developer tab and start the server."
 msgstr "Developer タブを開いてサーバーを起動してください。"
 
 #. placeholder {0}: defaultShortcut("openModelPicker")
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:198
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:191
 msgid "Open the model picker in the composer ({0})"
 msgstr "コンポーザーのモデルピッカーを開く（{0}）"
 
@@ -25595,7 +25638,7 @@ msgid "Open the run's conversation"
 msgstr "実行の会話を開く"
 
 #. placeholder {0}: defaultShortcut("askAside")
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:186
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:179
 msgid "Open the side-question panel without interrupting a running reply ({0})"
 msgstr "実行中の返信を中断せずに、サイドクエスチョンのパネルを開く（{0}）"
 
@@ -25604,7 +25647,7 @@ msgid "Open the sub-agent's thread"
 msgstr "サブエージェントのスレッドを開く"
 
 #. placeholder {0}: defaultShortcut("focusSearch")
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:193
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:186
 msgid "Open the thread list search and focus it ({0})"
 msgstr "スレッドリストの検索を開いてフォーカスする（{0}）"
 
@@ -25927,7 +25970,7 @@ msgstr "共有ページを開いています…"
 msgid "Operating system"
 msgstr "オペレーティングシステム"
 
-#: src/features/canvas/canvas-panel.tsx:136
+#: src/features/canvas/canvas-panel.tsx:137
 msgid "Operation \"{label}\" failed"
 msgstr "操作「{label}」に失敗しました"
 
@@ -26893,7 +26936,7 @@ msgstr "{0} の権限モード"
 msgid "Permission mode: {0}"
 msgstr "権限モード: {0}"
 
-#: src/features/chat/host/host-composer.tsx:969
+#: src/features/chat/host/host-composer.tsx:973
 msgid "Permission requests from the agent"
 msgstr "エージェントからの権限リクエスト"
 
@@ -27137,11 +27180,11 @@ msgstr "ピン"
 msgid "Pinterest Pin"
 msgstr "Pinterest ピン"
 
-#: src/features/canvas/canvas-panel.tsx:235
+#: src/features/canvas/canvas-panel.tsx:236
 msgid "Pixel Size"
 msgstr "ピクセルサイズ"
 
-#: src/features/canvas/canvas-panel.tsx:204
+#: src/features/canvas/canvas-panel.tsx:205
 msgid "Pixelize"
 msgstr "ピクセル化"
 
@@ -27608,7 +27651,7 @@ msgstr "Enter で送信、Shift+Enter で改行"
 msgid "Press Escape to leave typing mode, then edit with h j k l, w b, 0 $, i a I A, o O, x, dd, D and u. Enter still sends. Off by default."
 msgstr "Escape で入力モードを終えると、h j k l、w b、0 $、i a I A、o O、x、dd、D、u で編集できます。Enter は引き続き送信します。既定では無効です。"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:359
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:352
 msgid "Press keys..."
 msgstr "キーを押してください..."
 
@@ -27630,8 +27673,8 @@ msgstr "プレビュー"
 #: ../../packages/ui/src/components/ai-elements/web-preview.tsx:163
 #: ../../packages/ui/src/components/media-preview-dialog.tsx:62
 #: ../../packages/ui/src/components/media-preview-dialog.tsx:139
-#: src/features/canvas/canvas-panel.tsx:783
-#: src/features/canvas/canvas-panel.tsx:788
+#: src/features/canvas/canvas-panel.tsx:786
+#: src/features/canvas/canvas-panel.tsx:791
 #: src/features/chat/thread/composer-text-attachment-editor.tsx:790
 #: src/features/prompts/components/variable-fill-dialog.tsx:174
 #: src/features/settings/components/personalization/memory-import-dialog.tsx:317
@@ -27684,7 +27727,7 @@ msgstr "次世代の推論機能のプレビュー"
 msgid "Preview of next-generation capabilities"
 msgstr "次世代機能のプレビュー"
 
-#: src/features/canvas/canvas-panel.tsx:238
+#: src/features/canvas/canvas-panel.tsx:239
 msgid "Preview: {label}"
 msgstr "プレビュー：{label}"
 
@@ -27778,7 +27821,7 @@ msgstr "価格: 低い順"
 msgid "Pricing"
 msgstr "料金"
 
-#: src/features/canvas/canvas-panel.tsx:205
+#: src/features/canvas/canvas-panel.tsx:206
 msgid "Primary"
 msgstr "プライマリ"
 
@@ -28511,7 +28554,7 @@ msgstr "使用状況の分析とコストを照会"
 msgid "Question"
 msgstr "質問"
 
-#: src/features/chat/host/host-composer.tsx:768
+#: src/features/chat/host/host-composer.tsx:772
 msgid "Queue"
 msgstr "キュー"
 
@@ -28533,16 +28576,16 @@ msgstr "メッセージを待機列に追加 — 現在の返信が終わると�
 msgid "Queued"
 msgstr "待機中"
 
-#: src/features/chat/host/host-composer.tsx:409
+#: src/features/chat/host/host-composer.tsx:413
 #: src/features/chat/thread/composer-prompt-queue.tsx:1175
 msgid "Queued messages"
 msgstr "待機中のメッセージ"
 
-#: src/features/chat/host/host-composer.tsx:1144
+#: src/features/chat/host/host-composer.tsx:1148
 msgid "Queued messages go out in order once the reply ends."
 msgstr "キュー内のメッセージは、返信が終わると順番に送信されます。"
 
-#: src/features/chat/host/host-composer.tsx:412
+#: src/features/chat/host/host-composer.tsx:416
 msgid "Queued messages: {queuedTotal}"
 msgstr "待機中のメッセージ: {queuedTotal}"
 
@@ -28591,7 +28634,7 @@ msgstr "引用カード"
 msgid "Quote in reply"
 msgstr "引用して返信"
 
-#: src/features/chat/host/diff-comments-draft.tsx:69
+#: src/features/chat/host/diff-comments-draft.tsx:70
 msgid "Quoted diff lines will be shortened to fit; your comments are sent in full."
 msgstr "引用された差分の行は収まるように短縮されますが、コメントは全文が送信されます。"
 
@@ -28642,7 +28685,7 @@ msgstr "R1 の推論をコンパクトな 32B モデルに蒸留"
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx:247
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx:249
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx:333
-#: src/features/canvas/canvas-panel.tsx:234
+#: src/features/canvas/canvas-panel.tsx:235
 msgid "Radius"
 msgstr "半径"
 
@@ -28654,7 +28697,7 @@ msgstr "rag"
 msgid "Raise reasoning effort"
 msgstr "推論の強度を上げる"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:195
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:188
 msgid "Raise the composer's reasoning effort by one step. Not bound by default."
 msgstr "コンポーザーの推論の強度を 1 段階上げます。デフォルトでは割り当てられていません。"
 
@@ -28840,7 +28883,7 @@ msgstr "読む順序"
 msgid "Reading…"
 msgstr "読み込み中…"
 
-#: src/features/canvas/canvas-panel.tsx:239
+#: src/features/canvas/canvas-panel.tsx:240
 msgid "Ready"
 msgstr "準備完了"
 
@@ -29104,8 +29147,8 @@ msgstr "サーバーに再接続しています…"
 msgid "Reconnecting…"
 msgstr "再接続しています…"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:364
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:377
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:357
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:370
 msgid "Record"
 msgstr "記録"
 
@@ -29137,12 +29180,12 @@ msgstr "長文テキスト生成、ベクターアート、ブランドスタイ
 msgid "Rectangle"
 msgstr "長方形"
 
-#: src/features/canvas/canvas-panel.tsx:233
+#: src/features/canvas/canvas-panel.tsx:234
 #: src/features/chat/tags/thread-tag-color-picker.tsx:21
 msgid "Red"
 msgstr "レッド"
 
-#: src/features/canvas/canvas-panel.tsx:141
+#: src/features/canvas/canvas-panel.tsx:142
 msgid "Red Channel"
 msgstr "赤チャンネル"
 
@@ -29154,10 +29197,10 @@ msgstr "Reddit"
 msgid "Redirecting to the thread..."
 msgstr "スレッドにリダイレクトしています..."
 
-#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:607
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:690
 #: ../../packages/ui/src/components/tiptap-canvas-editor.tsx:304
 #: ../../packages/ui/src/components/tiptap-editor.tsx:186
-#: src/features/canvas/canvas-panel.tsx:240
+#: src/features/canvas/canvas-panel.tsx:241
 #: src/features/workflow/components/canvas/keyboard-shortcuts-dialog.tsx:37
 msgid "Redo"
 msgstr "やり直す"
@@ -29479,7 +29522,7 @@ msgstr "サインイン状態を保持"
 
 #: ../../packages/ui/src/components/ai-elements/attachments.tsx:195
 #: ../../packages/ui/src/components/combobox.tsx:304
-#: src/features/chat/host/host-composer.tsx:1118
+#: src/features/chat/host/host-composer.tsx:1122
 #: src/features/chat/sharing/thread-share-button.tsx:303
 #: src/features/chat/sharing/thread-share-button.tsx:375
 #: src/features/chat/thread/composer-input.tsx:356
@@ -29677,7 +29720,7 @@ msgid "Remove provider?"
 msgstr "プロバイダーを削除しますか？"
 
 #. placeholder {0}: index + 1
-#: src/features/chat/host/host-composer.tsx:1104
+#: src/features/chat/host/host-composer.tsx:1108
 msgid "Remove queued message {0}"
 msgstr "キューのメッセージ {0} を削除"
 
@@ -29708,7 +29751,7 @@ msgid "Remove tag {tag}"
 msgstr "タグ {tag} を削除"
 
 #. placeholder {0}: placeOf(comment, removed)
-#: src/features/chat/host/diff-comments-draft.tsx:51
+#: src/features/chat/host/diff-comments-draft.tsx:52
 msgid "Remove the comment on {0}"
 msgstr "{0} のコメントを削除"
 
@@ -29729,7 +29772,7 @@ msgstr "ユーザーを削除"
 msgid "Remove variable {0}"
 msgstr "変数 {0} を削除"
 
-#: src/features/chat/host/diff-comments-draft.tsx:34
+#: src/features/chat/host/diff-comments-draft.tsx:35
 #: src/features/chat/thread/host-diff-viewer.tsx:88
 msgid "removed"
 msgstr "削除済み"
@@ -29914,6 +29957,10 @@ msgstr "リポジトリ"
 msgid "Repository"
 msgstr "リポジトリ"
 
+#: src/features/chat/host/host-clone.tsx:138
+msgid "Repository address"
+msgstr "リポジトリのアドレス"
+
 #: src/features/develop/components/watched-repositories.tsx:151
 msgid "Repository to watch"
 msgstr "監視するリポジトリ"
@@ -30041,7 +30088,7 @@ msgid "Resend Verification Email"
 msgstr "確認メールを再送信"
 
 #: ../../packages/ui/src/components/image-editor.tsx:311
-#: src/features/canvas/canvas-panel.tsx:241
+#: src/features/canvas/canvas-panel.tsx:242
 #: src/features/chat/components/cinema-studio/cinema-panel.tsx:88
 #: src/features/settings/components/chat/models-settings.tsx:586
 #: src/features/settings/components/chat/sub-agent-roles-settings.tsx:351
@@ -30085,7 +30132,7 @@ msgid "Reset to defaults"
 msgstr "デフォルトに戻す"
 
 #: src/features/settings/components/chat/models-settings.tsx:384
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:419
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:412
 msgid "Reset to Defaults"
 msgstr "既定に戻す"
 
@@ -30106,7 +30153,7 @@ msgstr "ズームをリセット (100%)"
 msgid "Resize {label} column"
 msgstr "{label} 列のサイズを変更"
 
-#: src/features/chat/split/chat-split-view.tsx:580
+#: src/features/chat/split/chat-split-view.tsx:510
 msgid "Resize chats {index} and {next}"
 msgstr "チャット {index} と {next} のサイズを変更"
 
@@ -30175,7 +30222,7 @@ msgstr "入力欄に戻す"
 msgid "Restore Version {0}"
 msgstr "バージョン {0} を復元"
 
-#: src/features/canvas/components/canvas-version-history.tsx:236
+#: src/features/canvas/components/canvas-version-history.tsx:237
 msgid "Restore version {selectedVersion}"
 msgstr "バージョン {selectedVersion} を復元"
 
@@ -30289,7 +30336,7 @@ msgstr "検索：ヒット {0} · MRR {1} · 適合率 {2} · 再現率 {3}"
 msgid "retry"
 msgstr "再試行"
 
-#: src/features/chat/host/host-composer.tsx:1133
+#: src/features/chat/host/host-composer.tsx:1137
 #: src/features/chat/thread/chat-error.tsx:64
 #: src/features/chat/thread/request-secret-prompt.tsx:475
 #: src/features/chat/translation/message-translation.tsx:88
@@ -30569,15 +30616,15 @@ msgstr "ローマ"
 msgid "Rose"
 msgstr "ローズ"
 
-#: src/features/canvas/canvas-panel.tsx:206
+#: src/features/canvas/canvas-panel.tsx:207
 msgid "Rotate 180°"
 msgstr "180° 回転"
 
-#: src/features/canvas/canvas-panel.tsx:207
+#: src/features/canvas/canvas-panel.tsx:208
 msgid "Rotate 90° CCW"
 msgstr "反時計回りに 90° 回転"
 
-#: src/features/canvas/canvas-panel.tsx:209
+#: src/features/canvas/canvas-panel.tsx:210
 msgid "Rotate 90° CW"
 msgstr "時計回りに 90° 回転"
 
@@ -30917,7 +30964,7 @@ msgstr "サンセリフ"
 msgid "Sans (default)"
 msgstr "サンセリフ（デフォルト）"
 
-#: src/features/canvas/canvas-panel.tsx:210
+#: src/features/canvas/canvas-panel.tsx:211
 msgid "Saturate"
 msgstr "彩度を上げる"
 
@@ -30938,7 +30985,7 @@ msgstr "サウジアラビア"
 #: src/features/auth/components/settings/security/change-password-card.tsx:259
 #: src/features/auth/components/team/team-settings-dialog.tsx:218
 #: src/features/chat/goal/pinned-goal.tsx:134
-#: src/features/chat/host/host-composer.tsx:1046
+#: src/features/chat/host/host-composer.tsx:1050
 #: src/features/chat/pins/pin-item.tsx:317
 #: src/features/chat/prompt-improvement/components/system-prompt-optimizer-dialog.tsx:397
 #: src/features/chat/thread-list/rename-thread-dialog.tsx:181
@@ -31007,7 +31054,7 @@ msgstr "変更を保存"
 msgid "Save Changes"
 msgstr "変更を保存"
 
-#: src/features/canvas/canvas-panel.tsx:243
+#: src/features/canvas/canvas-panel.tsx:244
 msgid "Save failed"
 msgstr "保存に失敗しました"
 
@@ -31043,7 +31090,7 @@ msgstr "再利用可能なシステムプロンプトを保存し、特定のモ
 msgid "Save rule files"
 msgstr "ルールファイルを保存"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:426
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:419
 msgid "Save Shortcuts"
 msgstr "ショートカットを保存"
 
@@ -31063,11 +31110,11 @@ msgstr "ツールを保存"
 msgid "Save Variables"
 msgstr "変数を保存"
 
-#: src/features/canvas/canvas-panel.tsx:244
+#: src/features/canvas/canvas-panel.tsx:245
 msgid "Save version"
 msgstr "バージョンを保存"
 
-#: src/features/canvas/canvas-panel.tsx:242
+#: src/features/canvas/canvas-panel.tsx:243
 msgid "Save version as new"
 msgstr "新しいバージョンとして保存"
 
@@ -31141,12 +31188,12 @@ msgstr "回答を保存しています…"
 #: src/features/settings/components/chat/native-providers-settings.tsx:708
 #: src/features/settings/components/chat/system-prompt-preset-settings.tsx:250
 #: src/features/settings/components/chat/system-prompt-preset-settings.tsx:254
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:426
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:419
 #: src/features/slides/components/slide-editor-dialog.tsx:118
 msgid "Saving..."
 msgstr "保存しています..."
 
-#: src/features/canvas/canvas-panel.tsx:245
+#: src/features/canvas/canvas-panel.tsx:246
 #: src/features/develop/components/pull-request-edit-action.tsx:174
 #: src/features/settings/components/chat/bot-skills-dialog.tsx:332
 #: src/features/settings/components/chat/bot-skills-dialog.tsx:335
@@ -31505,7 +31552,7 @@ msgid "Search the marketplace"
 msgstr "マーケットプレイスを検索"
 
 #. placeholder {0}: defaultShortcut("findInThread")
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:192
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:185
 msgid "Search the open thread's messages and highlight the matches. Leave it unbound to keep the browser's find ({0})"
 msgstr "開いているスレッドのメッセージを検索して、一致する箇所をハイライトします。ブラウザの検索（{0}）を使い続けるには、割り当てないままにしてください"
 
@@ -31646,7 +31693,7 @@ msgstr "新機能を見る →"
 msgid "Seed"
 msgstr "シード"
 
-#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:585
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:668
 #: ../../packages/ui/src/components/data-grid/data-grid-column-header.tsx:30
 #: src/features/chat/forward/select-messages-action.tsx:29
 #: src/features/chat/thread-list/thread-node.tsx:883
@@ -31671,7 +31718,7 @@ msgstr "このチームで使う、組織で許可されたモデルの一部を
 msgid "Select a version to preview"
 msgstr "プレビューするバージョンを選択"
 
-#: src/features/canvas/components/canvas-version-history.tsx:242
+#: src/features/canvas/components/canvas-version-history.tsx:243
 msgid "Select a version to see changes"
 msgstr "変更を表示するバージョンを選択"
 
@@ -31914,7 +31961,7 @@ msgid "Semi-realistic visual style"
 msgstr "セミリアルなビジュアルスタイル"
 
 #: src/features/chat/guest-links/guest-link-panel.tsx:430
-#: src/features/chat/host/host-composer.tsx:763
+#: src/features/chat/host/host-composer.tsx:767
 #: src/features/feedback/components/send-feedback-dialog.tsx:389
 #: src/features/sub-agents/components/worker-composer.tsx:160
 msgid "Send"
@@ -31952,7 +31999,7 @@ msgstr "新しい確認リンクを送信"
 msgid "Send answer"
 msgstr "回答を送信"
 
-#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:617
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:700
 msgid "Send Backward"
 msgstr "背面へ移動"
 
@@ -32006,17 +32053,17 @@ msgstr "メッセージの送信方法"
 msgid "Send messages to the AI bot via Telegram. Conversations appear as threads in your chat list."
 msgstr "Telegram 経由で AI ボットにメッセージを送信できます。会話はチャット一覧にスレッドとして表示されます。"
 
-#: src/features/chat/host/host-composer.tsx:1075
+#: src/features/chat/host/host-composer.tsx:1079
 #: src/features/chat/thread/composer-prompt-queue.tsx:1207
 msgid "Send next"
 msgstr "次を送信"
 
-#: src/features/chat/host/host-composer.tsx:1088
+#: src/features/chat/host/host-composer.tsx:1092
 msgid "Send now"
 msgstr "今すぐ送信"
 
 #. placeholder {0}: index + 1
-#: src/features/chat/host/host-composer.tsx:1081
+#: src/features/chat/host/host-composer.tsx:1085
 msgid "Send queued message {0} now"
 msgstr "キュー内のメッセージ {0} を今すぐ送信"
 
@@ -32032,7 +32079,7 @@ msgstr "GitLab のシークレットトークンと同様に、シークレッ�
 msgid "Send this to the bot from your account:"
 msgstr "自分のアカウントからボットにこれを送信してください："
 
-#: src/features/chat/host/diff-comments-draft.tsx:87
+#: src/features/chat/host/diff-comments-draft.tsx:88
 msgid "Send to agent"
 msgstr "エージェントに送信"
 
@@ -32120,7 +32167,7 @@ msgstr "{device} に送信しました…"
 msgid "Separate tags with commas."
 msgstr "タグはカンマで区切ってください。"
 
-#: src/features/canvas/canvas-panel.tsx:211
+#: src/features/canvas/canvas-panel.tsx:212
 msgid "Sepia"
 msgstr "セピア"
 
@@ -32423,7 +32470,7 @@ msgstr "組織と共有済み"
 msgid "sharp detail"
 msgstr "シャープなディテール"
 
-#: src/features/canvas/canvas-panel.tsx:212
+#: src/features/canvas/canvas-panel.tsx:213
 msgid "Sharpen"
 msgstr "シャープ"
 
@@ -32535,7 +32582,7 @@ msgid "Show follow-up suggestions after assistant messages."
 msgstr "アシスタントのメッセージの後にフォローアップの提案を表示します。"
 
 #. placeholder {0}: defaultShortcut("help")
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:194
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:187
 msgid "Show help dialog ({0})"
 msgstr "ヘルプダイアログを表示（{0}）"
 
@@ -32684,12 +32731,12 @@ msgstr "このチャットではサイドクエスチョンを利用できない
 msgid "Sidebar"
 msgstr "サイドバー"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:180
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:173
 #: src/features/settings/lib/settings-keywords.ts:44
 msgid "Sidebar Left"
 msgstr "サイドバーを左に"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:181
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:174
 #: src/features/settings/lib/settings-keywords.ts:45
 msgid "Sidebar Right"
 msgstr "サイドバーを右に"
@@ -32718,7 +32765,7 @@ msgstr "サインイン"
 msgid "Sign In Again"
 msgstr "再度サインイン"
 
-#: src/features/chat/host/host-send-errors.ts:16
+#: src/features/chat/host/host-send-errors.ts:17
 msgid "Sign in again to send."
 msgstr "送信するには、もう一度サインインしてください。"
 
@@ -33293,7 +33340,7 @@ msgstr "xAI の専用コーディングモデルを必要とするソフトウ�
 msgid "software engineering"
 msgstr "ソフトウェアエンジニアリング"
 
-#: src/features/canvas/canvas-panel.tsx:213
+#: src/features/canvas/canvas-panel.tsx:214
 msgid "Solarize"
 msgstr "ソラリゼーション"
 
@@ -33337,6 +33384,7 @@ msgstr "問題が発生しました"
 msgid "Something went wrong on our end. Please try again later."
 msgstr "サーバー側で問題が発生しました。しばらくしてからもう一度お試しください。"
 
+#: src/features/chat/host/host-fork.tsx:70
 #: src/features/chat/sharing/shared-thread-page.tsx:75
 #: src/features/pages/components/public-page-view.tsx:84
 msgid "Something went wrong on our side. Please try again in a moment."
@@ -33646,7 +33694,7 @@ msgstr "Spotify"
 msgid "Spreadsheet"
 msgstr "スプレッドシート"
 
-#: src/features/canvas/canvas-panel.tsx:664
+#: src/features/canvas/canvas-panel.tsx:667
 msgid "Spreadsheet imported successfully."
 msgstr "スプレッドシートをインポートしました。"
 
@@ -33779,7 +33827,7 @@ msgstr "開始"
 
 #. placeholder {0}: offer.agentLabel
 #. placeholder {1}: offer.folderLabel
-#: src/features/chat/thread/composer-runs-on.tsx:284
+#: src/features/chat/thread/composer-runs-on.tsx:295
 #: src/features/devices/components/devices-settings.tsx:180
 msgid "Start {0} in {1}"
 msgstr "{1} で {0} を開始"
@@ -33787,7 +33835,7 @@ msgstr "{1} で {0} を開始"
 #. placeholder {0}: offer.agentLabel
 #. placeholder {1}: offer.folderLabel
 #. placeholder {2}: target.title
-#: src/features/chat/thread/composer-runs-on.tsx:285
+#: src/features/chat/thread/composer-runs-on.tsx:296
 msgid "Start {0} in {1} for {2}"
 msgstr "{2} のために {1} で {0} を起動"
 
@@ -33820,7 +33868,7 @@ msgid "Start a new chat"
 msgstr "新しいチャットを開始"
 
 #. placeholder {0}: defaultShortcut("newChat")
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:196
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:189
 msgid "Start a new chat ({0})"
 msgstr "新しいチャットを開始（{0}）"
 
@@ -33837,7 +33885,7 @@ msgid "Start a new conversation to create your first thread"
 msgstr "新しい会話を始めて、最初のスレッドを作成しましょう"
 
 #. placeholder {0}: defaultShortcut("newTemporaryChat")
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:197
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:190
 msgid "Start a new temporary chat ({0})"
 msgstr "新しい一時チャットを開始（{0}）"
 
@@ -33986,7 +34034,7 @@ msgstr "インポートを開始しています..."
 msgid "Starting test drive…"
 msgstr "試用を開始しています…"
 
-#: src/features/chat/host/host-composer.tsx:984
+#: src/features/chat/host/host-composer.tsx:988
 msgid "Starting the agent on your computer. A message you send now goes out once it is up."
 msgstr "お使いのコンピュータでエージェントを起動しています。今送信したメッセージは、起動後に送信されます。"
 
@@ -34119,11 +34167,11 @@ msgstr "株式"
 #: ../../packages/chat-ui/src/chat/browser-panel.tsx:231
 #: src/features/chat/goal/goal-notes.tsx:85
 #: src/features/chat/group/group-participant-bar.tsx:234
-#: src/features/chat/host/host-composer.tsx:1280
+#: src/features/chat/host/host-composer.tsx:1285
 #: src/features/chat/thread/rate-limit-pause-notice.tsx:153
 #: src/features/develop/components/watched-repositories.tsx:86
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:364
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:377
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:357
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:370
 #: src/features/sub-agents/components/sub-agent-tool-view.tsx:128
 #: src/features/sub-agents/components/worker-stop-bar.tsx:56
 #: src/features/workflow/components/canvas/workflow-controls.tsx:618
@@ -34273,7 +34321,7 @@ msgstr "強度"
 msgid "Strikethrough"
 msgstr "取り消し線"
 
-#: src/features/canvas/canvas-panel.tsx:236
+#: src/features/canvas/canvas-panel.tsx:237
 msgid "Strips"
 msgstr "ストライプ"
 
@@ -34845,15 +34893,15 @@ msgstr "スワヒリ語"
 msgid "Swahili (Kenya)"
 msgstr "スワヒリ語（ケニア）"
 
-#: src/features/canvas/canvas-panel.tsx:214
+#: src/features/canvas/canvas-panel.tsx:215
 msgid "Swap G↔B"
 msgstr "G↔B を入れ替え"
 
-#: src/features/canvas/canvas-panel.tsx:215
+#: src/features/canvas/canvas-panel.tsx:216
 msgid "Swap R↔B"
 msgstr "R↔B を入れ替え"
 
-#: src/features/canvas/canvas-panel.tsx:216
+#: src/features/canvas/canvas-panel.tsx:217
 msgid "Swap R↔G"
 msgstr "R↔G を入れ替え"
 
@@ -35211,7 +35259,7 @@ msgstr "タスクの表示"
 msgid "Tasks"
 msgstr "タスク"
 
-#: src/features/chat/thread/composer-draft-task.tsx:113
+#: src/features/chat/thread/composer-draft-task.tsx:114
 msgid "Tasks cannot be filed in that project, so the task opens without it."
 msgstr "そのプロジェクトにはタスクを登録できないため、タスクはプロジェクトなしで開きます。"
 
@@ -35656,7 +35704,7 @@ msgstr "ありがとうございます！フィードバックを送信しまし
 msgid "That agent session has ended."
 msgstr "そのエージェントセッションは終了しました。"
 
-#: src/features/chat/host/host-composer.tsx:819
+#: src/features/chat/host/host-composer.tsx:823
 msgid "That command would make the message too long to send."
 msgstr "そのコマンドを実行すると、メッセージが長すぎて送信できなくなります。"
 
@@ -35713,7 +35761,11 @@ msgstr "そのゲストリンクは終了しています。"
 msgid "That is not a repository address."
 msgstr "リポジトリのアドレスではありません。"
 
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:238
+#: src/features/chat/host/host-clone.tsx:53
+msgid "That is not a supported repository address."
+msgstr "サポートされていないリポジトリのアドレスです。"
+
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:231
 msgid "That key combination cannot be used as a shortcut"
 msgstr "そのキーの組み合わせはショートカットとして使用できません"
 
@@ -35734,7 +35786,7 @@ msgstr "そのメッセージは送信中です。"
 msgid "That message is no longer waiting."
 msgstr "そのメッセージはもう保留中ではありません。"
 
-#: src/features/chat/host/host-send-errors.ts:23
+#: src/features/chat/host/host-send-errors.ts:24
 msgid "That message is too long to send from here."
 msgstr "そのメッセージは長すぎて、ここから送信できません。"
 
@@ -35762,11 +35814,11 @@ msgstr "パスコードが正しくありません。"
 msgid "That path is a file."
 msgstr "そのパスはファイルです。"
 
-#: src/features/chat/thread/composer-draft-task.tsx:126
+#: src/features/chat/thread/composer-draft-task.tsx:127
 msgid "That project could not be read, so the task opens without it."
 msgstr "そのプロジェクトを読み込めなかったため、タスクはプロジェクトなしで開きます。"
 
-#: src/features/chat/thread/composer-draft-task.tsx:120
+#: src/features/chat/thread/composer-draft-task.tsx:121
 msgid "That project's repositories could not be read, so the task opens without a repository."
 msgstr "そのプロジェクトのリポジトリを読み込めなかったため、タスクはリポジトリなしで開きます。"
 
@@ -35774,7 +35826,7 @@ msgstr "そのプロジェクトのリポジトリを読み込めなかったた
 msgid "That prompt is no longer available. Pick another."
 msgstr "このプロンプトはもう利用できません。別のものを選んでください。"
 
-#: src/features/chat/host/host-composer.tsx:959
+#: src/features/chat/host/host-composer.tsx:963
 msgid "That request is no longer waiting."
 msgstr "そのリクエストはもう待機していません。"
 
@@ -35789,14 +35841,6 @@ msgstr "その提案はもう追加できません。"
 #: src/features/develop/components/guide-tab.tsx:133
 msgid "That suggestion is gone."
 msgstr "その提案は存在しなくなりました。"
-
-#: src/features/chat/host/host-fork.tsx:65
-msgid "The chat was forked."
-msgstr "チャットをフォークしました。"
-
-#: src/features/chat/host/host-fork.tsx:96
-msgid "The fork continues from this conversation in a new chat on the same computer and folder. Both chats work in that folder, so they can change the same files, and a git worktree there is shared too."
-msgstr "フォークはこの会話を、同じコンピューターの同じフォルダーにある新しいチャットで続けます。2つのチャットはそのフォルダーで作業するため、同じファイルを変更する可能性があり、そこにある git ワークツリーも共有されます。"
 
 #: src/features/develop/components/guide-tab.tsx:64
 msgid "The {requestNoun} changed while the guide was being written. Write it again."
@@ -35850,8 +35894,8 @@ msgstr "エージェントが確認しました: {0} は現在 {1} です。"
 msgid "The agent confirmed. Waiting for {0} to show {1}."
 msgstr "エージェントが確認しました。{0} に {1} が表示されるのを待っています。"
 
-#: src/features/chat/thread/composer-runs-on.tsx:259
-#: src/features/chat/thread/composer-runs-on.tsx:277
+#: src/features/chat/thread/composer-runs-on.tsx:270
+#: src/features/chat/thread/composer-runs-on.tsx:288
 msgid "The agent could not be started on that computer."
 msgstr "そのコンピューターでエージェントを起動できませんでした。"
 
@@ -35884,15 +35928,15 @@ msgstr "エージェントがガイドを作成せずに終了しました。も
 msgid "The agent is finishing a browser action, which can take over a minute. Try again shortly."
 msgstr "エージェントがブラウザー操作を終えるところです。1 分以上かかることがあります。少ししてからもう一度お試しください。"
 
-#: src/features/chat/host/host-fork.tsx:126
+#: src/features/chat/host/host-fork.tsx:127
 msgid "The agent is starting. You can fork once it is up."
 msgstr "エージェントを起動しています。起動したらフォークできます。"
 
-#: src/features/chat/host/host-send-errors.ts:22
+#: src/features/chat/host/host-send-errors.ts:23
 msgid "The agent is still opening its session. Try again in a moment."
 msgstr "エージェントはまだセッションを開いています。しばらくしてからもう一度お試しください。"
 
-#: src/features/chat/host/host-send-errors.ts:24
+#: src/features/chat/host/host-send-errors.ts:25
 msgid "The agent is still working on the last message."
 msgstr "エージェントはまだ最後のメッセージを処理中です。"
 
@@ -35900,7 +35944,7 @@ msgstr "エージェントはまだ最後のメッセージを処理中です。
 msgid "The agent is using a browser"
 msgstr "エージェントがブラウザーを使用しています"
 
-#: src/features/chat/host/diff-comments-draft.tsx:74
+#: src/features/chat/host/diff-comments-draft.tsx:75
 msgid "The agent is working. You can send these when it is done."
 msgstr "エージェントが作業中です。完了後にこれらを送信できます。"
 
@@ -36082,13 +36126,30 @@ msgstr "貼り付けの準備ができる前にチャットが切り替わった
 msgid "The chat shows a card with the tool name, the server it comes from, and a \"Show what it will send\" section with the exact input."
 msgstr "チャットには、ツール名、提供元のサーバー、および正確な入力を含む「送信内容を表示」セクションを持つカードが表示されます。"
 
+#: src/features/chat/host/host-fork.tsx:78
+msgid "The chat was forked."
+msgstr "チャットをフォークしました。"
+
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx:318
 msgid "The chat will no longer be pinned. You can pin it again from the list."
 msgstr "チャットのピン留めが解除されます。リストからいつでも再度ピン留めできます。"
 
-#: src/features/chat/host/host-composer.tsx:1131
+#: src/features/chat/host/host-composer.tsx:1135
 msgid "The chat's state could not be read, so queued messages wait."
 msgstr "チャットの状態を読み取れなかったため、キューのメッセージは待機します。"
+
+#: src/features/chat/host/host-clone.tsx:76
+msgid "The clone could not be started."
+msgstr "クローンを開始できませんでした。"
+
+#. placeholder {0}: state.reason
+#: src/features/chat/host/host-clone.tsx:72
+msgid "The clone did not finish: {0}"
+msgstr "クローンが完了しませんでした: {0}"
+
+#: src/features/chat/host/host-clone.tsx:72
+msgid "The clone did not finish."
+msgstr "クローンが完了しませんでした。"
 
 #: src/features/auth/components/device-approval.tsx:82
 msgid "The code could not be checked right now. Try again in a moment."
@@ -36199,7 +36260,7 @@ msgstr "ダウンロードを準備できませんでした。しばらくして
 msgid "The draft is full. Send or remove some comments before adding more."
 msgstr "下書きがいっぱいです。コメントをさらに追加する前に、いくつか送信または削除してください。"
 
-#: src/features/canvas/canvas-panel.tsx:131
+#: src/features/canvas/canvas-panel.tsx:132
 msgid "The edited image is too large to save (>1 MB). Try cropping, downscaling, or applying fewer effects."
 msgstr "編集した画像が大きすぎて保存できません（1 MB 超）。トリミング、縮小、またはエフェクトを減らしてみてください。"
 
@@ -36277,6 +36338,10 @@ msgstr "リスト順で他の最初の2人の参加者が賛成・反対に分�
 #: src/features/knowledge/hooks/use-knowledge-import.ts:187
 msgid "The folder has no supported documents."
 msgstr "フォルダーに対応しているドキュメントがありません。"
+
+#: src/features/chat/host/host-fork.tsx:116
+msgid "The fork continues from this conversation in a new chat on the same computer and folder. Both chats work in that folder, so they can change the same files, and a git worktree there is shared too."
+msgstr "フォークはこの会話を、同じコンピューターの同じフォルダーにある新しいチャットで続けます。2つのチャットはそのフォルダーで作業するため、同じファイルを変更する可能性があり、そこにある git ワークツリーも共有されます。"
 
 #: src/features/chat/forward/forward-dialog.tsx:88
 msgid "The forwarded messages were shortened to fit."
@@ -36399,7 +36464,7 @@ msgstr "アイコンを読み込めませんでした。"
 msgid "The import stopped before it finished."
 msgstr "インポートは完了する前に停止しました。"
 
-#: src/features/canvas/canvas-panel.tsx:649
+#: src/features/canvas/canvas-panel.tsx:652
 msgid "The imported file appears to be empty."
 msgstr "インポートしたファイルは空のようです。"
 
@@ -36419,7 +36484,7 @@ msgstr "前回の削除リクエストは失敗しました。もう一度リク
 msgid "the last time"
 msgstr "でサインインしました"
 
-#: src/features/chat/host/host-composer.tsx:999
+#: src/features/chat/host/host-composer.tsx:1003
 msgid "The last turn stopped before it finished."
 msgstr "前回のターンは完了する前に停止しました。"
 
@@ -36656,7 +36721,7 @@ msgstr "プロバイダーのキャッシュ計測値を読み込めませんで
 msgid "The provider cache readings could not be refreshed. The figures below are from {0}."
 msgstr "プロバイダーのキャッシュ計測値を更新できませんでした。以下の数値は {0} 時点のものです。"
 
-#: src/features/chat/host/host-composer.tsx:1139
+#: src/features/chat/host/host-composer.tsx:1143
 msgid "The queue is paused. Send next to go on with the queued messages."
 msgstr "キューは一時停止中です。「次を送信」を押すと、キューのメッセージの送信を続けます。"
 
@@ -36688,7 +36753,7 @@ msgstr "返信はまだ実行中です。返信が完了したら追加してく
 msgid "The reply is still running. Try again when it finishes."
 msgstr "返信はまだ実行中です。完了してからもう一度お試しください。"
 
-#: src/features/chat/host/host-composer.tsx:373
+#: src/features/chat/host/host-composer.tsx:375
 msgid "The reply stopped, but the stop did not reach the computer, so the agent may still be running. Send next once it has stopped."
 msgstr "返信は停止しましたが、停止がコンピューターに届かなかったため、エージェントはまだ動いている可能性があります。停止したら「次を送信」を押してください。"
 
@@ -36918,7 +36983,7 @@ msgstr "送信するものがありません。"
 msgid "There's a problem with your internet connection or our servers."
 msgstr "インターネット接続または当社のサーバーに問題があります。"
 
-#: src/features/chat/host/diff-comments-draft.tsx:64
+#: src/features/chat/host/diff-comments-draft.tsx:65
 msgid "These comments are too long to send as one message. Remove or shorten some."
 msgstr "これらのコメントは長すぎて、1 つのメッセージとして送信できません。削除するか短くしてください。"
 
@@ -37023,10 +37088,6 @@ msgstr "考えています..."
 msgid "Thinking…"
 msgstr "考え中…"
 
-#: src/features/chat/host/host-fork.tsx:52
-msgid "This fork is still being made. Try again in a moment."
-msgstr "このフォークはまだ作成中です。少し待ってからもう一度お試しください。"
-
 #: src/features/develop/components/merge-panel.tsx:81
 msgid "This {requestNoun} is still a draft."
 msgstr "この{requestNoun}はまだドラフトです。"
@@ -37100,7 +37161,7 @@ msgstr "この変更は大きすぎて、ガイドを作成できません。"
 msgid "This change, or your instructions, are too large for that computer to take in one message."
 msgstr "この変更またはあなたの指示が大きすぎて、そのコンピュータは 1 通のメッセージで受け取れません。"
 
-#: src/features/chat/host/host-send-errors.ts:26
+#: src/features/chat/host/host-send-errors.ts:27
 msgid "This chat belongs to a worker. Send it messages from its own message box."
 msgstr "このチャットはワーカーのものです。ワーカー自身のメッセージボックスからメッセージを送ってください。"
 
@@ -37120,7 +37181,7 @@ msgstr "このチャットでは新しいコンテキストを開始できませ
 msgid "This chat cannot start a side chat."
 msgstr "このチャットではサイドチャットを開始できません。"
 
-#: src/features/chat/host/host-send-errors.ts:17
+#: src/features/chat/host/host-send-errors.ts:18
 msgid "This chat could not be found."
 msgstr "このチャットが見つかりませんでした。"
 
@@ -37136,13 +37197,17 @@ msgstr "このチャットはロックされています"
 msgid "This chat is locked. Unlock it to see its details."
 msgstr "このチャットはロックされています。詳細を表示するにはロックを解除してください。"
 
-#: src/features/chat/host/host-send-errors.ts:14
+#: src/features/chat/host/host-send-errors.ts:15
 msgid "This chat is locked. Unlock it to send."
 msgstr "このチャットはロックされています。送信するにはロックを解除してください。"
 
 #: src/features/chat/compaction/use-compact-thread.ts:51
 msgid "This chat is too long to compact."
 msgstr "このチャットは長すぎて圧縮できません。"
+
+#: src/features/chat/host/host-clone.tsx:58
+msgid "This chat's computer cannot clone repositories."
+msgstr "このチャットのコンピュータはリポジトリをクローンできません。"
 
 #: src/features/chat/browser-live-view/browser-human-check.tsx:448
 msgid "This check can no longer be read here."
@@ -37216,7 +37281,7 @@ msgstr "このコンピューター"
 msgid "This computer did not resume its own session, so the conversation was handed over"
 msgstr "このコンピュータは自身のセッションを再開しなかったため、会話を引き継ぎました"
 
-#: src/features/chat/thread/composer-runs-on.tsx:293
+#: src/features/chat/thread/composer-runs-on.tsx:304
 msgid "This computer is limited to projects that are not available to you."
 msgstr "このコンピューターは、あなたが利用できないプロジェクトに限定されています。"
 
@@ -37357,6 +37422,10 @@ msgstr "このファイルは大きすぎ（約 {0} トークン）、モデル�
 msgid "This folder cannot be read."
 msgstr "このフォルダーは読み取れません。"
 
+#: src/features/chat/host/host-fork.tsx:52
+#~ msgid "This fork is still being made. Try again in a moment."
+#~ msgstr "このフォークはまだ作成中です。少し待ってからもう一度お試しください。"
+
 #: src/features/develop/components/guide-tab.tsx:219
 msgid "This guide was written for an earlier commit. The {requestNoun} has changed since: write it again to see the change as it is now."
 msgstr "このガイドは以前のコミットに対して作成されました。その後{requestNoun}が変更されています。現在の変更を確認するには、もう一度作成してください。"
@@ -37385,7 +37454,7 @@ msgstr "このホストは ~/.ssh/config で {key} を使用していますが�
 msgid "This image has been flagged for review"
 msgstr "この画像はレビュー対象としてフラグが付けられています"
 
-#: src/features/canvas/canvas-panel.tsx:129
+#: src/features/canvas/canvas-panel.tsx:130
 msgid "This image's host does not allow editing. Re-upload or generate a new image to enable editing."
 msgstr "この画像のホストは編集を許可していません。編集するには、再アップロードするか新しい画像を生成してください。"
 
@@ -37625,7 +37694,7 @@ msgstr "このリポジトリの URL は長すぎます。"
 msgid "This repository was not found."
 msgstr "このリポジトリが見つかりませんでした。"
 
-#: src/features/chat/host/host-composer.tsx:168
+#: src/features/chat/host/host-composer.tsx:170
 msgid "This request was too long to show whole. You can decline it here; to allow it, answer on your computer."
 msgstr "このリクエストは長すぎて全体を表示できません。ここで拒否できます。許可するには、お使いのコンピュータで回答してください。"
 
@@ -37665,8 +37734,8 @@ msgstr "このサーバーのレジストリエントリでは、以下の値が
 msgid "This session has ended."
 msgstr "このセッションは終了しました。"
 
-#: src/features/chat/host/host-composer.tsx:989
-#: src/features/chat/host/host-send-errors.ts:21
+#: src/features/chat/host/host-composer.tsx:993
+#: src/features/chat/host/host-send-errors.ts:22
 msgid "This session has ended. Start a new one from the desktop app."
 msgstr "このセッションは終了しました。デスクトップアプリで新しいセッションを開始してください。"
 
@@ -37706,7 +37775,7 @@ msgstr "このサブエージェントの実行は利用できなくなりまし
 msgid "This task has not run yet."
 msgstr "このタスクはまだ実行されていません。"
 
-#: src/features/chat/host/host-composer.tsx:1035
+#: src/features/chat/host/host-composer.tsx:1039
 msgid "This text is only hidden characters, so there is nothing to save."
 msgstr "このテキストは非表示の文字だけなので、保存する内容がありません。"
 
@@ -37804,7 +37873,7 @@ msgstr "プロンプト「{0}」が完全に削除されます。この操作は
 msgid "This will permanently remove these {0} files from your knowledge base, including their indexed content. The original files in your vault will not be affected."
 msgstr "これら {0} 件のファイルとインデックス済みの内容がナレッジベースから完全に削除されます。ボールト内の元ファイルには影響しません。"
 
-#: src/features/canvas/canvas-panel.tsx:655
+#: src/features/canvas/canvas-panel.tsx:658
 msgid "This workbook has {sheetCount} sheets — only the first sheet was imported."
 msgstr "このブックには {sheetCount} 枚のシートがあります。インポートされたのは最初のシートのみです。"
 
@@ -37966,7 +38035,7 @@ msgstr "この{requestNoun}に取り組んでいるスレッド"
 msgid "Three steps to use coding agents on your own machines. Skip any of them and come back later."
 msgstr "ご自身のコンピューターでコーディングエージェントを使うための 3 つの手順です。いずれかをスキップして、後で戻ってくることもできます。"
 
-#: src/features/canvas/canvas-panel.tsx:217
+#: src/features/canvas/canvas-panel.tsx:218
 #: src/features/settings/components/chat/usage-settings.tsx:497
 msgid "Threshold"
 msgstr "しきい値"
@@ -38104,7 +38173,7 @@ msgstr "セルの選択を切り替え"
 msgid "Toggle columns"
 msgstr "列の表示を切り替え"
 
-#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:575
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:658
 msgid "Toggle element palette"
 msgstr "要素パレットの表示を切り替え"
 
@@ -38117,7 +38186,7 @@ msgid "Toggle left sidebar"
 msgstr "左サイドバーを切り替え"
 
 #. placeholder {0}: defaultShortcut("sidebarLeft")
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:199
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:192
 msgid "Toggle left sidebar ({0})"
 msgstr "左サイドバーの切り替え（{0}）"
 
@@ -38131,7 +38200,7 @@ msgstr "メニューを切り替え"
 msgid "Toggle Menu"
 msgstr "メニューの切り替え"
 
-#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:578
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:661
 msgid "Toggle property panel"
 msgstr "プロパティパネルの表示を切り替え"
 
@@ -38140,7 +38209,7 @@ msgid "Toggle right sidebar"
 msgstr "右サイドバーを切り替え"
 
 #. placeholder {0}: defaultShortcut("sidebarRight")
-#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:200
+#: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:193
 msgid "Toggle right sidebar ({0})"
 msgstr "右サイドバーの切り替え（{0}）"
 
@@ -38450,7 +38519,7 @@ msgid "transform"
 msgstr "変換"
 
 #: ../../packages/ui/src/components/canvas-editor/canvas-property-panel.tsx:290
-#: src/features/canvas/canvas-panel.tsx:128
+#: src/features/canvas/canvas-panel.tsx:129
 #: src/features/workflow/templates/index.ts:331
 msgid "Transform"
 msgstr "変形"
@@ -38677,7 +38746,7 @@ msgstr "検索キーワードを変えてみてください。"
 #: src/features/settings/components/personalization/memory-settings.tsx:314
 #: src/features/settings/components/personalization/memory-settings.tsx:405
 #: src/features/settings/components/personalization/retired-memories.tsx:159
-#: src/features/tasks/components/draft-task-dialog.tsx:76
+#: src/features/tasks/components/draft-task-dialog.tsx:93
 #: src/features/tasks/components/task-form-dialog.tsx:498
 #: src/features/vault/components/site-logins.tsx:480
 #: src/features/vault/components/site-logins.tsx:612
@@ -39041,11 +39110,11 @@ msgstr "内部の仕組み"
 msgid "Underline"
 msgstr "下線"
 
-#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:604
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:687
 #: ../../packages/ui/src/components/tiptap-canvas-editor.tsx:301
 #: ../../packages/ui/src/components/tiptap-editor.tsx:183
 #: src/components/model-picker/model-picker.tsx:858
-#: src/features/canvas/canvas-panel.tsx:246
+#: src/features/canvas/canvas-panel.tsx:247
 #: src/features/canvas/components/canvas-ai-diff-banner.tsx:51
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx:186
 #: src/features/chat/thread-list/hooks/use-thread-handlers.tsx:288
@@ -39228,7 +39297,7 @@ msgstr "公開を停止"
 msgid "Unread"
 msgstr "未読"
 
-#: src/features/canvas/canvas-panel.tsx:754
+#: src/features/canvas/canvas-panel.tsx:757
 msgid "Unsaved changes"
 msgstr "未保存の変更"
 
@@ -39355,7 +39424,7 @@ msgstr "サーバーを更新"
 msgid "Update the desktop app on {name} first."
 msgstr "まず {name} のデスクトップアプリを更新してください。"
 
-#: src/features/chat/thread/composer-runs-on.tsx:300
+#: src/features/chat/thread/composer-runs-on.tsx:311
 msgid "Update the desktop app on this computer first."
 msgstr "先にこのコンピューターのデスクトップアプリを更新してください。"
 
@@ -39707,6 +39776,10 @@ msgstr "AI でプロンプトを最適化して、より良い結果を得まし
 #: src/features/chat/thread/composer-mcp-selector.tsx:149
 msgid "Use all enabled MCP servers"
 msgstr "有効なすべての MCP サーバーを使用"
+
+#: src/features/chat/host/host-clone.tsx:156
+msgid "Use an https address on {hosts}, like https://github.com/owner/name."
+msgstr "{hosts} の https アドレスを使ってください。例: https://github.com/owner/name"
 
 #: src/features/projects/components/project-repositories.tsx:183
 #: src/features/tasks/components/task-form-dialog.tsx:105
@@ -40186,7 +40259,7 @@ msgstr "バージョン {0} の内容"
 msgid "Version {position} of {total}"
 msgstr "バージョン {position} / {total}"
 
-#: src/features/canvas/canvas-panel.tsx:793
+#: src/features/canvas/canvas-panel.tsx:796
 #: src/features/pages/components/page-version-panel.tsx:80
 #: src/features/pages/components/page-version-panel.tsx:82
 #: src/features/pages/components/page-view.tsx:484
@@ -40202,7 +40275,7 @@ msgstr "バージョン履歴"
 msgid "Version restored"
 msgstr "バージョンを復元しました"
 
-#: src/features/canvas/components/canvas-version-history.tsx:187
+#: src/features/canvas/components/canvas-version-history.tsx:188
 #: src/features/prompts/components/prompt-history-dialog.tsx:104
 msgid "Versions"
 msgstr "バージョン"
@@ -40219,7 +40292,7 @@ msgstr "縦型プロモーションレイアウト"
 msgid "Vertical story"
 msgstr "縦型ストーリー"
 
-#: src/features/canvas/canvas-panel.tsx:218
+#: src/features/canvas/canvas-panel.tsx:219
 msgid "Vertical Strips"
 msgstr "縦ストライプ"
 
@@ -41248,11 +41321,11 @@ msgstr "各実行の保存先"
 msgid "Where is the project?"
 msgstr "プロジェクトはどこにありますか？"
 
-#: src/features/chat/thread/composer-runs-on.tsx:213
+#: src/features/chat/thread/composer-runs-on.tsx:224
 msgid "Where it runs"
 msgstr "実行場所"
 
-#: src/features/chat/thread/composer-runs-on.tsx:204
+#: src/features/chat/thread/composer-runs-on.tsx:215
 msgid "Where it runs: Cloud"
 msgstr "実行場所：クラウド"
 
@@ -41693,7 +41766,7 @@ msgid "You are currently impersonating a user"
 msgstr "現在ユーザーになりすましています"
 
 #: src/features/chat/context-reset/use-clear-context.ts:71
-#: src/features/chat/host/host-send-errors.ts:13
+#: src/features/chat/host/host-send-errors.ts:14
 msgid "You are no longer a member of this chat's organization, so its agent cannot run."
 msgstr "このチャットの組織のメンバーではなくなったため、そのエージェントは実行できません。"
 
@@ -41705,8 +41778,9 @@ msgstr "リポジトリを監視していません。"
 msgid "You are offline. Neore will reconnect when the network is back."
 msgstr "オフラインです。ネットワークが戻ると Neore が再接続します。"
 
-#: src/features/chat/thread/composer-runs-on.tsx:252
+#: src/features/chat/thread/composer-runs-on.tsx:263
 #: src/features/projects/components/computer-rule-file-import.tsx:292
+#: src/features/tasks/components/draft-task-dialog.tsx:63
 msgid "You are offline. Reconnect and try again."
 msgstr "オフラインです。再接続してからもう一度お試しください。"
 
@@ -41716,7 +41790,7 @@ msgstr "オフラインです。再接続してからもう一度お試しくだ
 msgid "You are offline. Your message stays here; send it once you are back online."
 msgstr "オフラインです。メッセージはここに残ります。オンラインに戻ったら送信してください。"
 
-#: src/features/chat/host/host-send-errors.ts:20
+#: src/features/chat/host/host-send-errors.ts:21
 msgid "You are sending too fast. Wait a moment."
 msgstr "送信が速すぎます。少し待ってください。"
 
@@ -42048,11 +42122,19 @@ msgstr "コメントは、この変更の以前のバージョンに対して書
 msgid "your computer"
 msgstr "このコンピューター"
 
+#: src/features/chat/host/host-clone.tsx:133
+msgid "Your computer clones it as a new folder inside {folderLabel}, where the agent can work. A private repository needs git on that computer to be signed in already."
+msgstr "お使いのコンピュータが {folderLabel} の中に新しいフォルダーとしてクローンし、エージェントがそこで作業できます。プライベートリポジトリは、そのコンピュータの git がすでにサインインしている必要があります。"
+
+#: src/features/chat/host/host-clone.tsx:51
+msgid "Your computer is already cloning a repository. One clone at a time: try again when it is done."
+msgstr "お使いのコンピュータはすでにリポジトリをクローン中です。クローンは一度に 1 つだけです。完了してからもう一度お試しください。"
+
 #: src/features/chat/host/host-send-errors.ts:12
 msgid "Your computer is busy. Try again in a moment."
 msgstr "お使いのコンピュータはビジー状態です。しばらくしてからもう一度お試しください。"
 
-#: src/features/chat/host/host-send-errors.ts:18
+#: src/features/chat/host/host-send-errors.ts:19
 msgid "Your computer is offline. Open Neore on it and try again."
 msgstr "お使いのコンピュータはオフラインです。そこで Neore を開いて、もう一度お試しください。"
 
@@ -42201,7 +42283,7 @@ msgid "Your notes could not be loaded. They are still there; try again in a mome
 msgstr "メッセージを読み込めませんでした。メッセージは残っています。少ししてからもう一度お試しください。"
 
 #: src/features/chat/context-reset/use-clear-context.ts:72
-#: src/features/chat/host/host-send-errors.ts:15
+#: src/features/chat/host/host-send-errors.ts:16
 #: src/features/develop/components/guide-tab.tsx:98
 msgid "Your organization does not allow agents on your computer."
 msgstr "組織では、お使いのコンピューター上でのエージェントの使用が許可されていません。"
@@ -42454,7 +42536,7 @@ msgstr "ZIP アーカイブ"
 msgid "Zoom in"
 msgstr "拡大"
 
-#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:635
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:718
 #: ../../packages/ui/src/components/image-editor.tsx:304
 msgid "Zoom In"
 msgstr "拡大"
@@ -42471,7 +42553,7 @@ msgstr "ズームレンズ"
 msgid "Zoom out"
 msgstr "縮小"
 
-#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:631
+#: ../../packages/ui/src/components/canvas-editor/fabric-canvas-editor.tsx:714
 #: ../../packages/ui/src/components/image-editor.tsx:300
 msgid "Zoom Out"
 msgstr "縮小"

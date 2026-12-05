@@ -30,6 +30,7 @@ import { useCRPC, useLunoraAuth } from "@/lib/lunora/crpc";
 
 import DiffCommentsDraft from "./diff-comments-draft";
 import { caretAfterRemoval } from "./host-caret";
+import HostClone from "./host-clone";
 import HostContextRow from "./host-context-row";
 import HostFork from "./host-fork";
 import { exceedsRawInputLimit } from "./host-input";
@@ -1292,7 +1293,15 @@ const HostComposerForThread: FC<{ className?: string; threadId: string }> = ({ c
             {/* Where the agent works, under the box; the controls above it are what changes the next message. Only a session read
                 since this mount: a cached one can be the agent this thread ran before a switch. */}
             {sessionConfirmed && session !== undefined && session !== null && (
-                <HostContextRow agentLabel={session.agentLabel} deviceName={deviceName} folderLabel={session.folderLabel} />
+                <div className="flex flex-wrap items-center gap-1.5">
+                    <HostContextRow agentLabel={session.agentLabel} deviceName={deviceName} folderLabel={session.folderLabel} />
+                    {/* Clones into the folder this session was given, so a result belongs to that session (the key). A session that ended has
+                        nothing to clone into, even a fork the next message would reopen: the backend refuses every ended session. A chat
+                        opened with its passcode (a proof is held) is locked, and a clone from a locked chat is refused whatever the proof. */}
+                    {unlockProof === undefined && (
+                        <HostClone ended={status === "ended"} folderLabel={session.folderLabel} key={session._id} threadId={threadId} />
+                    )}
+                </div>
             )}
             {waitsForSetting && (
                 <p className="text-muted-foreground text-xs" role="status">

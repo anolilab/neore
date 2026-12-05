@@ -1,0 +1,198 @@
+"use client";
+
+import { useLingui } from "@lingui/react/macro";
+import type { Id } from "@neore/backend/dataModel";
+import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+
+import { useCRPC } from "@/lib/lunora/crpc";
+import { notifyNative } from "@/lib/native/bridge";
+
+/** Why the backend refused to send the clone (`acp.remote.cloneRepository`). */
+export type CloneRefusal = "busy" | "ended" | "invalid" | "locked" | "offline" | "outdated" | "rate_limited" | "unpaired";
+
+/** How often a running clone is asked about. */
+export const CLONE_POLL_MS = 2000;
+
+/**
+ * How long the page waits for a clone's answer. The computer ends a clone before its call expires (five minutes on the backend), so
+ * a clone still running after this is one the page lost track of, not one still working.
+ */
+export const CLONE_WAIT_MS = 5 * 60_000 + 15_000;
+
+export type HostCloneState =
+    | { kind: "idle" }
+    | { kind: "sending" }
+    /** The backend did not send it. No reason: the backend gave none this page knows. */
+    | { kind: "refused"; reason?: CloneRefusal }
+    /** The request never reached the backend. */
+    | { kind: "unreachable" }
+    | { callId: string; kind: "running" }
+    | { directory?: string; kind: "done" }
+    /** The computer's own reason, as the backend reports it, when it gave one. */
+    | { kind: "failed"; reason?: string }
+    /** The computer never answered, or the backend no longer knows the call. */
+    | { kind: "unknown" };
+
+interface Started {
+    callId: string;
+    directory?: string;
+}
+
+/**
+ * What a mutation error says: a refusal the backend raised (`LunoraError`, as `code` or as a domain `data.code`), which a retry will not
+ * change, or `undefined` for a failure that never got an answer (a dropped connection, a timeout).
+ */
+const refusalOf = (error: unknown): { reason?: CloneRefusal } | undefined => {
+    const { code, data } = (typeof error === "object" && error !== null ? error : {}) as { code?: unknown; data?: { code?: unknown } };
+    const codes = [code, data?.code];
+
+    if (codes.includes("FORBIDDEN")) {
+        // The one forbidden answer of `cloneRepository`: a locked chat.
+        return { reason: "locked" };
+    }
+
+    if (codes.includes("TOO_MANY_REQUESTS")) {
+        return { reason: "rate_limited" };
+    }
+
+    return codes.some((candidate) => candidate === "BAD_REQUEST" || candidate === "NOT_FOUND") ? {} : undefined;
+};
+
+/**
+ * One clone request from a host thread and the answer to it: the mutation that queues it, then the status read, which is asked again
+ * only while the clone is running. One clone at a time per computer, so this keeps just the latest request.
+ */
+const useHostClone = (threadId: string): { reset: () => void; start: (repo: string) => void; state: HostCloneState } => {
+    const crpc = useCRPC();
+    const { t } = useLingui();
+    // Offline, the default network mode would pause the call before the Lunora client sees it, and the client is what queues a write.
+    const send = useMutation({ ...crpc.acp.remote.cloneRepository.mutationOptions(), networkMode: "always" });
+    const [started, setStarted] = useState<Started | undefined>(undefined);
+    const [refused, setRefused] = useState<{ reason?: CloneRefusal } | undefined>(undefined);
+    const [unreachable, setUnreachable] = useState(false);
+    const [timedOut, setTimedOut] = useState<string | undefined>(undefined);
+
+    const { data: status, isError: statusFailed } = useQuery({
+        // A one-shot read asked again on a timer: the answer is a call's result, read for seconds at most.
+        ...crpc.acp.remote.getHostClone.queryOptions(started === undefined ? skipToken : { callId: started.callId, threadId: threadId as Id<"threads"> }, {
+            live: false,
+        }),
+        // Stops once the page has given up on the call, or a read failed (it then reads as no answer), so a clone it no longer tracks is not
+        // asked about every two seconds.
+        refetchInterval: (query) =>
+            query.state.data?.state === "running" && query.state.status !== "error" && timedOut !== started?.callId ? CLONE_POLL_MS : false,
+    });
+
+    const startedCallId = started?.callId;
+    // The wait starts when the call is queued, not when a read first answers: a first read that never returns must still end.
+    const waiting = startedCallId !== undefined && (status === undefined || status.state === "running");
+
+    useEffect(() => {
+        if (!waiting) {
+            return undefined;
+        }
+
+        const timer = setTimeout(setTimedOut, CLONE_WAIT_MS, startedCallId);
+
+        return () => clearTimeout(timer);
+    }, [waiting, startedCallId]);
+
+    const clear = () => {
+        setStarted(undefined);
+        setRefused(undefined);
+        setUnreachable(false);
+        setTimedOut(undefined);
+    };
+
+    const start = (repo: string) => {
+        if (send.isPending) {
+            return;
+        }
+
+        clear();
+        send.mutate(
+            { repo, threadId: threadId as Id<"threads"> },
+            {
+                onError: (error) => {
+                    const refusal = refusalOf(error);
+
+                    if (refusal === undefined) {
+                        setUnreachable(true);
+                    } else {
+                        setRefused(refusal);
+                    }
+                },
+                onSuccess: (result) => {
+                    if (!result.sent) {
+                        setRefused({ reason: result.reason });
+
+                        return;
+                    }
+
+                    if (result.callId === undefined) {
+                        setRefused({});
+
+                        return;
+                    }
+
+                    setStarted({ callId: result.callId, directory: result.directory });
+                },
+            },
+        );
+    };
+
+    const reset = () => {
+        clear();
+        send.reset();
+    };
+
+    let state: HostCloneState = { kind: "idle" };
+
+    if (send.isPending) {
+        state = { kind: "sending" };
+    } else if (unreachable) {
+        state = { kind: "unreachable" };
+    } else if (refused !== undefined) {
+        state = refused.reason === undefined ? { kind: "refused" } : { kind: "refused", reason: refused.reason };
+    } else if (started !== undefined) {
+        if (status?.state === "done") {
+            state = started.directory === undefined ? { kind: "done" } : { directory: started.directory, kind: "done" };
+        } else if (status?.state === "failed") {
+            state = status.reason === undefined ? { kind: "failed" } : { kind: "failed", reason: status.reason };
+        } else if (statusFailed || status?.state === "unknown" || timedOut === started.callId) {
+            // A failed read is lost contact even when an earlier read said running: the query keeps that older answer.
+            state = { kind: "unknown" };
+        } else {
+            // Until the first read answers, the clone is running as far as this page can tell.
+            state = { callId: started.callId, kind: "running" };
+        }
+    }
+
+    // The desktop shell tells the person when a clone they watched run has ended, once per call; it drops the notice while its window is
+    // focused, and the web build has no shell.
+    const announceable = useRef<string | undefined>(undefined);
+    const callId = started?.callId;
+    const { kind } = state;
+
+    useEffect(() => {
+        if (callId === undefined) {
+            return;
+        }
+
+        if (kind === "running") {
+            announceable.current = callId;
+
+            return;
+        }
+
+        if (announceable.current === callId && ["done", "failed", "unknown"].includes(kind)) {
+            announceable.current = undefined;
+            void notifyNative({ title: kind === "done" ? t`Clone finished` : t`Clone did not finish` });
+        }
+    }, [callId, kind, t]);
+
+    return { reset, start, state };
+};
+
+export default useHostClone;
