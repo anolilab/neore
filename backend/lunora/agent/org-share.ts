@@ -44,6 +44,17 @@ const sharesOf = async (ctx: Reader, threadId: Id<"threads">) => {
 };
 
 /**
+ * Deletes a share row read earlier, in ONE statement that names the row and the marker it was read with
+ * (`DELETE ... WHERE id = ? AND shareId = ?`): a share written since patches the same row with a fresh marker and survives, where
+ * a read followed by a delete by id would remove it. Returns whether this call deleted the row.
+ */
+export const deleteShareRowIfSame = async (ctx: Pick<MutationCtx, "db">, row: { _id: Id<"threadShares">; shareId?: string | null }): Promise<boolean> => {
+    const { deleted } = await ctx.db.deleteWhere("threadShares", { _id: row._id, shareId: row.shareId ?? { isNull: true } });
+
+    return deleted > 0;
+};
+
+/**
  * Takes the share's field and marker off the thread. With `ifShareId` (the marker of the share a queued job deleted), only if the
  * thread still carries that marker, read here in the owner's own transaction: a share written since carries a fresh one, and a
  * stale clear is then a no-op, so a row never ends up without its field.
@@ -183,7 +194,7 @@ export const finishOrgShare = async (
         const written = await readOrgShare(ctx, threadId, { primary: true });
 
         if (written?.shareId === shareId) {
-            await ctx.db.delete("threadShares", written._id);
+            await deleteShareRowIfSame(ctx, written);
         }
 
         return false;

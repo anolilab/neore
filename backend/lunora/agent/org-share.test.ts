@@ -21,7 +21,10 @@ import {
     clearOrgShareField,
     finishOrgShare,
     eraseOrganizationShares,
+    ERASE_PAGE,
     FIELD_PAGE,
+    PRUNE_PAGE,
+    SWEEP_PAGE,
     pruneOrganizationShares,
     sweepOrgSharedFields,
     sweepOrphanedOrganizationShares,
@@ -417,7 +420,7 @@ describe("the daily sweep when a member lookup fails", () => {
         const threads = await run(async (ctx) => {
             const made: string[] = [];
 
-            for (let index = 0; index < 12; index += 1) {
+            for (let index = 0; index < SWEEP_PAGE + 2; index += 1) {
                 const ownerId = `lookup-owner-${String(index)}`;
                 const organizationId = (await ctx.db.insert("organization", { createdAt: 0, name: `L${String(index)}`, slug: `l-${String(index)}` })) as string;
                 const threadId = await insertThread(ctx.db, { createdBy: ownerId, organizationId, status: "active", title: "T", userId: ownerId });
@@ -460,7 +463,7 @@ describe("the daily sweep when a member lookup fails", () => {
         const perThread = await Promise.all(threads.map(async (threadId) => await sharesOf(threadId)));
         const left = perThread.flat();
 
-        // The page held ten shares of organizations without their owner: nine deleted, the one whose lookup failed kept, and the two past the page untouched.
+        // The page held a full page of shares of organizations without their owner: all but one deleted, the one whose lookup failed kept, and the two past the page untouched.
         expect(left).toHaveLength(3);
         expect(harness.scheduler.list().filter((job: any) => job.functionPath === "agent_org_share_jobs:sweepOrphanedOrganizationShares")).toHaveLength(1);
     });
@@ -651,6 +654,46 @@ describe("the row step of a share, against what happens around it", () => {
         expect(await fieldOf(threadId)).toBe(ORG);
     });
 
+    it("deletes in one statement the row it wrote, so a share written between its read and its delete keeps its row", async () => {
+        const threadId = await newThread();
+
+        await as(OWNER).mutation(setThreadOrgShare as never, { share: true, threadId } as never);
+        // The recheck will fail (the owner left), so the step goes to delete the row it wrote.
+        await dropMember(OWNER);
+
+        const thread = await run(async (ctx) => await ctx.db.get("threads", threadId));
+
+        await run(async (ctx) => {
+            const racing = {
+                ...ctx,
+                db: new Proxy(ctx.db, {
+                    get: (target, property) => {
+                        const value = Reflect.get(target, property, target);
+
+                        if (property === "deleteWhere") {
+                            return async (...parameters: unknown[]) => {
+                                // A re-share patches the same row with a fresh marker between the step's read and its delete.
+                                const row = await ctx.db.threadShares.findFirst({ where: { threadId } });
+
+                                await ctx.db.patch("threadShares", row._id, { shareId: "newer-share" });
+
+                                return await (value as (...a: unknown[]) => Promise<unknown>).apply(target, parameters);
+                            };
+                        }
+
+                        return typeof value === "function" ? value.bind(target) : value;
+                    },
+                }),
+            };
+
+            await finishOrgShareRow(racing as never, { organizationId: thread.orgSharedWith, shareId: thread.orgShareId, threadId } as never, Date.now());
+        });
+
+        const [row] = await sharesOf(threadId);
+
+        expect(row.shareId).toBe("newer-share");
+    });
+
     it("keeps a newer share's row when an older share's step removes its own", async () => {
         const threadId = await newThread();
 
@@ -675,7 +718,7 @@ describe("a full page of a share job stays within a Worker invocation's 50 D1 st
         const threads = await run(async (ctx) => {
             const made: { organizationId: string; ownerId: string; threadId: string }[] = [];
 
-            for (let index = 0; index < 10; index += 1) {
+            for (let index = 0; index < SWEEP_PAGE; index += 1) {
                 const ownerId = `sweep-owner-${String(index)}`;
                 const organizationId = (await ctx.db.insert("organization", { createdAt: 0, name: `O${String(index)}`, slug: `o-${String(index)}` })) as string;
                 const threadId = await insertThread(ctx.db, { createdBy: ownerId, organizationId, status: "active", title: "T", userId: ownerId });
@@ -703,9 +746,9 @@ describe("a full page of a share job stays within a Worker invocation's 50 D1 st
         expect(left.flat()).toHaveLength(0);
     });
 
-    const seedFullPage = async (organizationId: string) =>
+    const seedFullPage = async (organizationId: string, rows = ERASE_PAGE) =>
         await run(async (ctx) => {
-            for (let index = 0; index < 20; index += 1) {
+            for (let index = 0; index < rows; index += 1) {
                 const ownerId = `page-owner-${organizationId}-${String(index)}`;
                 const threadId = await insertThread(ctx.db, { createdBy: ownerId, organizationId, status: "active", title: "T", userId: ownerId });
 
@@ -723,12 +766,13 @@ describe("a full page of a share job stays within a Worker invocation's 50 D1 st
         });
 
     it("holds for the member prune, on a full page of owners who left", async () => {
-        await seedFullPage("org-prune");
+        await seedFullPage("org-prune", PRUNE_PAGE + 3);
 
         const { cost } = await measureDb(async () => await run(async (ctx) => await ctx.runMutation(pruneOrganizationShares, { organizationId: "org-prune" })));
 
         expect(cost.global).toBeLessThanOrEqual(BUDGET);
-        expect(await countShares("org-prune")).toBe(0);
+        // One page: the rest wait for the next run.
+        expect(await countShares("org-prune")).toBe(3);
     });
 
     it("holds for an organization's erase, on a page of its own", async () => {

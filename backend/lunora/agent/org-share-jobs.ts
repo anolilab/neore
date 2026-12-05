@@ -15,7 +15,7 @@ import { currentUserShard, ROOT_SHARD_KEY } from "../lib/shard-context";
 import { runAfterOnShard } from "../lib/shard-scheduler";
 import { storedPage, storedRows } from "../lib/stored-row";
 import { MAX_LENGTH } from "../lib/validators";
-import { clearOrgSharedField, finishOrgShare as finishOrgShareRow, SHARE_GRACE_MS, shareMarkerAge } from "./org-share";
+import { clearOrgSharedField, deleteShareRowIfSame, finishOrgShare as finishOrgShareRow, SHARE_GRACE_MS, shareMarkerAge } from "./org-share";
 
 const shareLogger = logger.scope("org-share");
 
@@ -24,16 +24,18 @@ const shareLogger = logger.scope("org-share");
  * the owner's shard-local writes cost none):
  *
  * - erase:  1 page read + at most ERASE_PAGE deletes                       = 1 + 20 = 21
- * - prune:  1 page read + 1 membership read (`IN` the page's owners) + at most PRUNE_PAGE deletes = 2 + 20 = 22
+ * - prune:  1 page read + 1 membership read (`IN` the page's owners) + at most PRUNE_PAGE conditional deletes, 2 statements each
+ *           (the delete names the row and its marker, so it reads the row again) = 2 + 2 * 10 = 22
  * - sweep:  1 page read + 1 organization read (`IN`) + at most SWEEP_PAGE membership reads (one per organization in the page,
- *           each `IN` its owners, so the answer is exact) + at most SWEEP_PAGE deletes = 2 + 2 * 10 = 22
+ *           each `IN` its owners, so the answer is exact) + at most SWEEP_PAGE conditional deletes, 2 statements each
+ *           = 2 + 7 + 2 * 7 = 23
  * - fields: 1 share read (`IN` the page's threads), the clears being shard-local                    = 1
  *
  * Each stays under 25 with room for the races that re-read.
  */
-const ERASE_PAGE = 20;
-const PRUNE_PAGE = 20;
-const SWEEP_PAGE = 10;
+export const ERASE_PAGE = 20;
+export const PRUNE_PAGE = 10;
+export const SWEEP_PAGE = 7;
 
 /**
  * Clears `orgSharedWith` on the owner's shard, but only while the thread still carries `shareId`, the marker of the share whose
@@ -167,7 +169,11 @@ export const pruneOrganizationShares = internalMutation
         const departed = shares.page.filter((share) => !stillMembers.has(share.ownerId));
 
         for (const row of departed) {
-            await ctx.db.delete("threadShares", row._id);
+            // Only the row read here: an owner who rejoined and shared again between the read and this delete keeps the new share.
+            if (!(await deleteShareRowIfSame(ctx, row))) {
+                continue;
+            }
+
             await runAfterOnShard(
                 ctx.scheduler,
                 0,
@@ -249,7 +255,10 @@ export const sweepOrphanedOrganizationShares = internalMutation
                   );
 
         for (const row of orphans) {
-            await ctx.db.delete("threadShares", row._id);
+            if (!(await deleteShareRowIfSame(ctx, row))) {
+                continue;
+            }
+
             await runAfterOnShard(
                 ctx.scheduler,
                 0,
