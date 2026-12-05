@@ -94,6 +94,7 @@
         "@ai-sdk/provider-utils": "catalog:ai",
         "@aws-sdk/client-s3": "catalog:server",
         "@better-auth/api-key": "catalog:auth",
+        "@better-auth/core": "catalog:auth",
         "@better-auth/passkey": "catalog:auth",
         "@e2b/code-interpreter": "catalog:ai",
         "@lunora/auth": "catalog:lunora",

@@ -42,14 +42,22 @@ import { withoutStage } from "./queue-stage.js";
 import { createGrantLookup, createShardAuthorizer, isShardRoutedRequest, withCallerShard } from "./shard-routing.js";
 
 /**
- * Builds better-auth for this env, loading it with its plugins and our options on
- * the first request that needs it rather than while the Worker starts: together they
- * were the largest part of the startup CPU the upload is checked against.
+ * The one better-auth instance, built by `defineApp().auth(...)` (see `.auth` below). `app.getAuth` single-flights the
+ * build, so JWKS, `getSession` and API-key verification share the instance that serves `/api/auth/*`. It is also handed
+ * to `lunora/auth.ts`, so a procedure reading `getAuth()` sees the same one.
  */
 const authFor = async (env: Env) => {
-    const { buildAuth } = await import("../lunora/auth.js");
+    const auth = await app.getAuth(env);
 
-    return buildAuth(env);
+    if (!auth) {
+        throw new Error("Auth is not available: .auth() is declared over D1, so getAuth must resolve an instance");
+    }
+
+    const { adoptAuth } = await import("../lunora/auth.js");
+
+    adoptAuth(auth as never);
+
+    return auth as unknown as ReturnType<typeof import("../lunora/auth.js").buildAuth>;
 };
 
 interface Env {
@@ -352,6 +360,20 @@ const app = defineApp<Env>()
     // live in D1. Without this the router has nowhere to send them and `ctx.db`
     // reads on those tables fail at runtime.
     .global({ d1: (env) => (isTimingEnabled(env) ? timedD1(env.DB) : env.DB), origin: (env) => requirePublicOrigin(env) })
+    // better-auth is built by the builder, over the `.global()` binding: `schema.ts` declares every auth table, so the
+    // builder provisions them from it (no better-auth migrator, which kills the isolate with `process.exit`), serves
+    // the OAuth discovery paths, and gives the admin plane (`/_lunora/admin/auth/*`) its `authAdmin`.
+    // The options module is imported inside `options`, on first use, so it stays out of the startup closure.
+    // `canonicalEmail: false`: `POST /admin/backfill-email-canonical` is the only writer of `user.emailCanonical` (it
+    // stops while two accounts share a folded address). `invitationEmail: false`: sign-up invitations are not rewritten.
+    .auth({
+        backfills: { canonicalEmail: false, invitationEmail: false },
+        options: async (env) => {
+            const { buildAuthConfig } = await import("../lunora/auth.js");
+
+            return buildAuthConfig(env as never) as never;
+        },
+    })
     // Backs `ctx.storage`. Declaring
     // it is what types `ctx.storage`; installing @lunora/storage alone leaves it
     // `unknown`, which surfaced as ~28 "is of type unknown" errors.
@@ -422,16 +444,10 @@ const app = defineApp<Env>()
             /**
              * Who the caller is, for every RPC.
              *
-             * `defineApp`'s `.auth(...)` normally wires this, but this app does not
-             * use it — that helper also runs `ensureMigrated`, which drives
-             * better-auth's migrator, unsupported by the Lunora D1 adapter and
-             * fatal (`process.exit`) inside the isolate. Auth is mounted by hand in
-             * `fetch` below instead.
-             *
-             * Nothing was then supplying `resolveIdentity`, so identity was `null`
-             * on every request, `authorizeShard` (just below) failed closed, and
-             * EVERY `_lunora/rpc` call came back `FORBIDDEN_SHARD` — the thread
-             * list never loaded and the chat route bounced to sign-in.
+             * `.auth(...)` derives a `resolveIdentity` of its own (the session only); this one replaces it,
+             * because ours also accepts a verified bearer, a live-query ticket and an API key on `/api/v1/*`.
+             * Without a `resolveIdentity` identity is `null` on every request, `authorizeShard` (just below)
+             * fails closed, and EVERY `_lunora/rpc` call comes back `FORBIDDEN_SHARD`.
              */
 
             /**
@@ -685,13 +701,9 @@ export default {
         // An extension authenticates with its grant's bearer, never a cookie: `extension-cookie.ts`.
         const request = withoutExtensionCookie(incoming);
 
-        // better-auth owns `/api/auth/*`. It must be handled BEFORE the Lunora
-        // worker, which would otherwise 404 those paths — Lunora only routes its
-        // own RPC surface. This is the `mountAuth` step from the
-        // `lunora-setup-auth` skill.
         // Preflight, answered BEFORE anything else.
         //
-        // Neither of the two downstream handlers does CORS: `handleAuthRequest`
+        // Neither of the two downstream handlers does CORS: the auth handler
         // answers `OPTIONS /api/auth/*` with 404, and the generated app answers
         // `OPTIONS /_lunora/rpc` with 405. A preflight must be 2xx or the browser
         // rejects it — "Response to preflight request doesn't pass access control
@@ -721,52 +733,27 @@ export default {
             return Response.json({ ok: true }, { headers: { "cache-control": "no-store" } });
         }
 
-        // `.global()` tables are created lazily on first ORM access, and the auth
-        // store bypasses the ORM entirely — so on a database that has never
-        // served an ORM read, better-auth's first statement fails with
-        // `no such table: rateLimit`. That is every `/api/auth/*` route, since
-        // its durable rate limiter runs before each handler, and it never
-        // self-heals. Memoised per isolate; see the helper for the full account.
-        //
-        // It must run BEFORE `buildAuth`: the D1 adapter checks the schema when
-        // the auth instance is built and caches a failure for the isolate, so
-        // on a fresh database the first isolate failed every auth request
-        // (`SchemaMismatchError`, all tables missing) until it was recycled,
-        // even though this call then created the tables.
+        // `.global()` tables are created lazily on first ORM access, and a few raw-SQL tables of ours (`pinWriteLeases`
+        // columns, `globalSchemaMarker`) are not the builder's to create. Memoised per isolate and skipped per database
+        // once done; see the helper. It runs before the auth instance is resolved.
         const { d1Executor, handleAuthRequest } = await import("@lunora/auth");
 
         const exec = d1Executor(env.DB);
 
         await ensureGlobalTables(exec);
 
+        // The builder provisions the auth tables from the schema before better-auth touches them (`.auth` above); resolving
+        // the instance here hands it to `lunora/auth.ts`.
         const auth = await authFor(env);
 
-        // Lunora's own `ensureMigrated` converts the ISO dates older `@lunora/auth` versions stored; this Worker never
-        // calls it (below), so the conversion runs here, re-run every 10 minutes per isolate. It never rejects.
+        // The builder's own data steps convert the ISO dates older `@lunora/auth` versions stored once; this re-runs the
+        // conversion every 10 minutes per isolate for rows an older deployment still writing could leave. It never rejects.
         await ensureAuthDatesConverted(exec, auth.options);
 
-        // `ensureMigrated(auth)` used to run here, on EVERY request. It is both
-        // redundant and fatal:
-        //
-        //   - Redundant: better-auth's tables (`user`, `session`, `account`,
-        //     `verification`, `twoFactor`) are all declared in `lunora/schema.ts`.
-        //     Lunora owns their shape; better-auth has nothing left to create.
-        //     (Half right — see `ensureGlobalTables` below. Lunora owns the
-        //     shape, but on a fresh database nothing had CREATED the tables.)
-        //   - Fatal: it drives better-auth's migration path, which does not
-        //     support the Lunora D1 adapter —
-        //
-        //       ERROR [Better Auth]: Only kysely adapter is supported for
-        //       migrations.
-        //       Uncaught Error: The Node.js process.exit(1) API was called.
-        //
-        //     `process.exit` kills the isolate, so the worker answered exactly
-        //     one request (with a 500) and then stopped serving. Every route,
-        //     not just `/api/auth/*`, because this ran before the router.
-        //
-        // Invisible to `lunora build` and `lunora verify` — neither executes a
-        // request. Only `lunora dev` shows it.
-
+        // `/api/auth/*` keeps its request path from before `.auth()`: answered here, before the Lunora runtime. The runtime's
+        // CSRF check refuses a cookie-carrying non-GET whose `Origin` is not the Worker's own, and the web app's proxy
+        // forwards the browser's `Origin` and `Cookie` from `SITE_URL` to this backend's other origin (sign-out, 2FA,
+        // passkeys, password change, organization actions). The builder still owns the tables, the instance and `authAdmin`.
         const authResponse = await handleAuthRequest(auth, request);
 
         if (authResponse) {

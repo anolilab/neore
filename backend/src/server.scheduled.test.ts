@@ -16,7 +16,16 @@ import { describe, expect, it, vi } from "vitest";
 import server from "./server";
 
 const { fakeApp } = vi.hoisted(() => {
-    return { fakeApp: { fetch: vi.fn(), scheduled: vi.fn(async () => {}), ShardDO: vi.fn() } };
+    return {
+        fakeApp: {
+            fetch: vi.fn(),
+            getAuth: vi.fn(async () => {
+                return { api: {} };
+            }),
+            scheduled: vi.fn(async () => {}),
+            ShardDO: vi.fn(),
+        },
+    };
 });
 
 // The entry's other imports pull in the whole router; only its wiring is under test.
@@ -25,9 +34,7 @@ vi.mock("../lunora/http.js", () => {
 });
 vi.mock("../lunora/auth.js", () => {
     return {
-        buildAuth: () => {
-            return { api: {} };
-        },
+        adoptAuth: () => {},
     };
 });
 vi.mock("../lunora/public-api/identity.js", () => {

@@ -15,10 +15,13 @@
  * which is not a dependency here; `getSchema` from `better-auth/db` is public and
  * yields the same field map.
  */
+import { diffSchema, getExpectedSchema } from "@better-auth/core/db/internal";
+import { resolveAuthOptions } from "@lunora/auth";
+import type { BetterAuthOptions } from "better-auth";
 import { getSchema } from "better-auth/db";
 import { describe, expect, it } from "vitest";
 
-import { buildAuthOptions } from "./auth";
+import { buildAuthConfig, buildAuthOptions } from "./auth";
 import { schema } from "./schema";
 
 type Validator = { _meta?: { inner?: Validator }; kind: string };
@@ -85,5 +88,32 @@ describe("schema.ts covers every better-auth table", () => {
 
             expect(mismatched).toStrictEqual([]);
         });
+    });
+});
+
+/**
+ * `.auth()` serves better-auth over the schema only when the schema declares EVERY table and column the resolved options
+ * need as a `.global()` table; with one missing it falls back to better-auth's migrator, which alters the production
+ * tables. This runs the decision `createSchemaOwnedAuth` makes (`getExpectedSchema` against the schema's global tables,
+ * through `diffSchema`) on the options the Worker passes it, so the test and the runtime cannot disagree.
+ */
+describe("the options .auth() receives are owned by schema.ts", () => {
+    const options = resolveAuthOptions(
+        buildAuthConfig({ AUTH_SECRET: "test-secret-not-the-default-0123456789", DB: {} as never, SHARD: {} as never }) as BetterAuthOptions,
+    );
+
+    it("leaves nothing for better-auth's migrator to create or alter", () => {
+        const declared = Object.entries(schema.tables as Record<string, { shape: Record<string, unknown>; shardMode?: { backend?: string; kind: string } }>)
+            .filter(([, table]) => table.shardMode?.kind === "global" && table.shardMode.backend !== "hyperdrive")
+            .map(([name, table]) => {
+                return {
+                    columns: ["id", "_creationTime", ...Object.keys(table.shape)].map((column) => {
+                        return { hasDefault: true, name: column, nullable: true };
+                    }),
+                    name,
+                };
+            });
+
+        expect(diffSchema(getExpectedSchema(options), declared)).toStrictEqual([]);
     });
 });

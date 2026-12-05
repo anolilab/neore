@@ -47,7 +47,7 @@ The rules for working in `backend/lunora/`. Each section's detail and reasoning 
 
 ## AUTH WIRING (`auth.ts`)
 
-- Use the factories in `auth.ts` / `auth/` (`buildAuthOptions`, `buildAuth`, `getAuth`); never call better-auth directly.
+- Use the factories in `auth.ts` / `auth/` (`buildAuthOptions`, `buildAuthConfig` for `.auth({ options })`, `getAuth`); never call better-auth directly.
 - Guest conversion creates a NEW user; shard-local rows move via `lib/account-merge.ts`.
 - Keep `get-session` exempt in `AUTH_RATE_LIMIT_CUSTOM_RULES`; run `auth.schema.test.ts` after any better-auth bump.
 

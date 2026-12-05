@@ -12,7 +12,16 @@ import { describe, expect, it, vi } from "vitest";
 import server from "./server";
 
 const { fakeApp } = vi.hoisted(() => {
-    return { fakeApp: { fetch: vi.fn(async () => new Response(null, { status: 204 })), scheduled: vi.fn(async () => {}), ShardDO: vi.fn() } };
+    return {
+        fakeApp: {
+            fetch: vi.fn(async () => new Response(null, { status: 204 })),
+            getAuth: vi.fn(async () => {
+                return { api: {} };
+            }),
+            scheduled: vi.fn(async () => {}),
+            ShardDO: vi.fn(),
+        },
+    };
 });
 
 vi.mock("../lunora/http.js", () => {
@@ -20,9 +29,7 @@ vi.mock("../lunora/http.js", () => {
 });
 vi.mock("../lunora/auth.js", () => {
     return {
-        buildAuth: () => {
-            return { api: {} };
-        },
+        adoptAuth: () => {},
     };
 });
 vi.mock("@lunora/auth", () => {
