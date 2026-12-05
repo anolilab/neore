@@ -42,7 +42,7 @@ import { LunoraError } from "lunorash/server";
 import { patchRow } from "../lib/patch";
 import { isThreadLocked } from "../lib/thread-lock";
 import { systemDb } from "../lib/rls/scope";
-import { ensureShareCard } from "./share-card";
+import { ensureShareCard, findShareCard } from "./share-card";
 import { type StoredRow, storedRows } from "../lib/stored-row";
 
 type Reader = Pick<QueryCtx, "db">;
@@ -135,6 +135,34 @@ export const revokeOrgShare = async (ctx: Pick<MutationCtx, "db">, threadId: Id<
     }
 
     await clearOrgSharedField(ctx, threadId);
+
+    return statements;
+};
+
+/**
+ * Ends every trace of an organization share the chat's own field no longer vouches for, where the chat stops being shareable (the
+ * lock): the share rows by `threadId` whatever the field says, and the card. A share whose shard commit failed leaves a row and a
+ * titled card in D1 with no field and no card gate (`writeOrgShare` inserts both before the commit), and `revokeOrgShare`'s early
+ * return (no field, nothing to end) would leave them until the sweep: the list of the organization would show the row, with the title,
+ * of a chat that is now locked. Only for a path that has already refused or ended every other share (a lock is refused over a grant,
+ * a pending invite is not a read), so the card has no other reference. Returns the `.global()` statements planned (a read is 1, a delete 2).
+ */
+export const endShareForLock = async (ctx: Pick<MutationCtx, "db">, threadId: Id<"threads">): Promise<number> => {
+    let statements = await revokeOrgShare(ctx, threadId, { force: true });
+    const card = await findShareCard(ctx, threadId);
+
+    statements += 1;
+
+    if (card !== null) {
+        await ctx.db.delete("threadShareCards", card._id);
+        statements += 2;
+    }
+
+    const thread = await ctx.db.get("threads", threadId);
+
+    if (thread?.shareCard !== undefined) {
+        await patchRow(ctx.db, "threads", thread, { shareCard: undefined });
+    }
 
     return statements;
 };

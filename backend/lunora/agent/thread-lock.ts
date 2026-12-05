@@ -30,7 +30,7 @@ import { clearRecordedTitleAnswers, titleDispatchInFlight } from "./thread-title
 import { passcodeHashOf, readPasscodeRow, type PasscodeRow, unlockSecret } from "./thread-passcode";
 import { requireOwnedThreadIgnoringLock } from "./thread-read-access";
 import { threadIsShared } from "./live-grant";
-import { revokeOrgShare } from "./org-share";
+import { endShareForLock } from "./org-share";
 
 const vPasscode = v.string().max(PASSCODE_MAX_LENGTH);
 
@@ -177,6 +177,8 @@ export const enableThreadLock = authMutation
             userId,
         });
         await patchRow(context.db, "threads", thread, { lockedAt: now, updatedAt: now });
+        // A locked chat is shared with no one, and a share whose shard commit failed (a row and a card with no field) must not outlive it.
+        await endShareForLock(context, thread._id);
         // A locked chat refuses every guest post: a link already given out is withdrawn with its notes.
         await withdrawGuestLinksForThread(context, thread._id);
         // Condensed copies of its content made before the lock are not kept (`thread-summaries.ts`).
@@ -370,7 +372,7 @@ export const inheritPasscodeHandler = async (ctx: MutationCtx, args: { sourceThr
     });
     await patchRow(ctx.db, "threads", target, { lockedAt: now, updatedAt: now });
     // A locked chat is shared with no one: a branch that inherits the lock carries no organization share.
-    await revokeOrgShare(ctx, target._id);
+    await endShareForLock(ctx, target._id);
     await withdrawGuestLinksForThread(ctx, target._id);
     await scheduleFileLinkBackfill(ctx, args.targetThreadId, ownerId);
 

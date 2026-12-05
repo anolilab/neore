@@ -4387,6 +4387,8 @@ export const schema = defineSchema({
         .index("by_share", ["shareId"], { unique: true })
         .index("by_owner", ["ownerId"])
         .index("by_organization", ["organizationId"])
+        // The organization's list of shared chats: newest share first, paged by cursor.
+        .index("by_organization_and_shared_at", ["organizationId", "orgSharedAt"])
         // The shard gate's join: an owner's shares in an organization the caller belongs to.
         .index("by_owner_and_organization", ["ownerId", "organizationId"]),
 

@@ -318,12 +318,12 @@ export const updateThread = internalMutation
         await patchThread(ctx.db, args.threadId, keptQuestion ? rest : args.patch, { failed: args.failed });
 
         // A chat filed under another organization, stateless or temporary is no longer the one the share was made for.
-        if (
-            args.patch.statelessMode === true ||
-            args.patch.isTemporary === true ||
-            (args.patch.organizationId !== undefined && args.patch.organizationId !== oldThread.organizationId)
-        ) {
-            await revokeOrgShare(ctx, args.threadId);
+        const refiled = args.patch.organizationId !== undefined && args.patch.organizationId !== oldThread.organizationId;
+
+        if (args.patch.statelessMode === true || args.patch.isTemporary === true || refiled) {
+            // A refile ends the share rows by `threadId` whatever the field says: a share whose shard commit failed left a row the
+            // field never named, which would otherwise stay listed for the old organization until the sweep.
+            await revokeOrgShare(ctx, args.threadId, { force: refiled });
         }
 
         const newThread = (await ctx.db.get("threads", args.threadId))!;

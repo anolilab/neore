@@ -32023,6 +32023,13 @@
           ],
           "unique": false
         },
+        "by_organization_and_shared_at": {
+          "fields": [
+            "organizationId",
+            "orgSharedAt"
+          ],
+          "unique": false
+        },
         "by_owner": {
           "fields": [
             "ownerId"
