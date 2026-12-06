@@ -2122,6 +2122,9 @@ export const schema = defineSchema({
 
     messengerConnections: defineTable({
         connectedAt: v.number(),
+        // Set while the routines and tasks that named this connection are still being cleared after it was unpaired: it is not
+        // deliverable and cannot be paired again until the last batch is done (`messenger/delivery-clearing.ts`).
+        deliveryClearing: v.optional(v.boolean()),
         /**
          * The paired chat is one-to-one: set when the pairing message (or a later one from the paired chat) said so.
          * Only a one-to-one chat is ever sent an owner-initiated message (`messenger/outbound.ts`); absent = not known, refused.

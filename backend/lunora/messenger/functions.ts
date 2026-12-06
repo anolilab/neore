@@ -25,8 +25,7 @@ import { isStorageRef, STORAGE_REF_PREFIX } from "../lib/storage-ref";
 import { MESSENGER_MAX_OUTBOUND_FILES } from "./lib/media";
 import { MESSENGER_REPLY_TOOL_GROUPS, normalizeReplyToolGroups } from "./lib/reply-tools";
 import { MAX_LENGTH } from "../lib/validators";
-import { clearTaskDelivery } from "../tasks/delivery";
-import { clearTriggerDelivery } from "../triggers/delivery";
+import { clearDeliveryBatch, scheduleDeliveryClearing } from "./delivery-clearing";
 import { isDeliverable } from "./delivery-target";
 import { isThreadLocked } from "../lib/thread-lock";
 
@@ -223,9 +222,18 @@ export const regeneratePairingCode = authMutation
             throw new LunoraError("NOT_FOUND", "Connection not found");
         }
 
+        // The last unpairing is still stopping the routines and tasks that named this connection.
+        if (connection.deliveryClearing === true) {
+            throw new LunoraError("CONFLICT", "This connection is still being unpaired. Try again in a moment.");
+        }
+
         const pairing = await newPairingCode();
+        // A new contact may pair next: nothing announced to the old one carries over. The first batch is cleared here; what is
+        // left continues in the background while the connection can be neither delivered to nor paired.
+        const cleared = await clearDeliveryBatch(context, connection._id);
 
         await patchRow(context.db, "messengerConnections", connection, {
+            deliveryClearing: cleared ? undefined : true,
             direct: undefined,
             pairingCodeExpiresAt: pairing.expiresAt,
             pairingCodeHash: pairing.hash,
@@ -234,9 +242,9 @@ export const regeneratePairingCode = authMutation
             platformUsername: undefined,
         });
 
-        // A new contact may pair next: nothing announced to the old one carries over.
-        await clearTriggerDelivery(context, connection._id);
-        await clearTaskDelivery(context, connection._id);
+        if (!cleared) {
+            await scheduleDeliveryClearing(context, { connectionId: connection._id, userId: connection.userId });
+        }
 
         context.log.event("messenger.regenerate_pairing_code", { connectionId });
 
@@ -318,8 +326,11 @@ export const deleteConnection = authMutation
 
         await context.db.delete("messengerConnections", connection._id);
         await deleteShardRoute(context, "messenger", connection._id);
-        await clearTriggerDelivery(context, connection._id);
-        await clearTaskDelivery(context, connection._id);
+
+        // The connection's id is never reused, so a setting left naming it is inert; the rest is cleared in the background.
+        if (!(await clearDeliveryBatch(context, connection._id))) {
+            await scheduleDeliveryClearing(context, { connectionId: connection._id, userId });
+        }
 
         context.log.event("messenger.delete_connection", { platform: connection.platform });
     });
@@ -412,6 +423,7 @@ export const pairConnection = internalMutation
 
         if (
             !connection ||
+            connection.deliveryClearing === true ||
             connection.platformUserId ||
             !connection.pairingCodeHash ||
             !connection.pairingCodeExpiresAt ||

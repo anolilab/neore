@@ -47,5 +47,10 @@
   rate limit, 5xx or timeout. The mutation claims the run (`claimFence`), applies a per-owner cap and schedules; a schedule
   that throws gives the claim back. A routine's run remembers at its FIRST settlement what it owes (`deliverTo`,
   `deliveryQueued`), so a redelivery neither follows a later setting nor sends twice. Text goes to Slack escaped, `mrkdwn`
-  off; Telegram counts only `ok: true`. Unpairing or deleting a connection clears every `deliverTo` naming it, by index.
-  Only a recurring task no coding agent works can announce; `updateTask` drops the setting from one that stops being.
+  off; Telegram counts only `ok: true`. The send is scheduled with `runAfterOnShard` on the OWNER's shard, so every read in
+  the action (setting, connection, keys, erasure state) runs where those rows live. Unpairing or deleting a connection clears
+  every `deliverTo` naming it (`by_deliverTo` index) in batches bounded by rows and bytes (`clearWithinBudget`): the first runs
+  in the mutation, the rest in `clearConnectionDelivery`, scheduled on the owner's shard with a retry policy. Until the last
+  one is done an unpaired connection carries `deliveryClearing`: not deliverable, `pairConnection` refuses it, and
+  `regeneratePairingCode` answers CONFLICT. Only a recurring task no coding agent works can announce; `updateTask` drops the
+  setting from one that stops being.

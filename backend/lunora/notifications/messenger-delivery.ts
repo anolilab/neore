@@ -16,6 +16,7 @@ import { SITE_URL } from "../env";
 import { isAccountDeletionUnderway } from "../gdpr/deletion-guard";
 import { claimFence, releaseClaim } from "../lib/claim-once";
 import { checkRateLimit } from "../lib/rate-limiter";
+import { runAfterOnShard } from "../lib/shard-scheduler";
 import { isDeliverable, isDeliveryPlatform } from "../messenger/delivery-target";
 import type { PairedChat } from "../messenger/outbound";
 import { sendToPairedChat } from "../messenger/outbound";
@@ -97,17 +98,24 @@ export const queueMessengerDelivery = async (ctx: MutationCtx, run: DeliveryRun)
             return "skipped";
         }
 
-        await ctx.scheduler.runAfter(0, internal.notifications.messenger_delivery.sendMessengerDelivery, {
-            connectionId: connection._id,
-            kind: run.kind,
-            name: run.name,
-            platform: connection.platform,
-            platformChatId: connection.platformChatId,
-            platformUserId: connection.platformUserId,
-            sourceId: run.sourceId,
-            threadId: run.threadId,
-            userId: run.userId,
-        });
+        // On the owner's shard, named: the action reads the owner's rows (setting, connection, keys) where they live.
+        await runAfterOnShard(
+            ctx.scheduler,
+            0,
+            internal.notifications.messenger_delivery.sendMessengerDelivery,
+            {
+                connectionId: connection._id,
+                kind: run.kind,
+                name: run.name,
+                platform: connection.platform,
+                platformChatId: connection.platformChatId,
+                platformUserId: connection.platformUserId,
+                sourceId: run.sourceId,
+                threadId: run.threadId,
+                userId: run.userId,
+            },
+            run.userId,
+        );
 
         return "queued";
     } catch (error) {
@@ -179,7 +187,13 @@ export const announceRun = async (ctx: Pick<ActionCtx, "runQuery" | "scheduler">
 
     if (outcome.status === "retry" && (args.attempt ?? 0) === 0) {
         try {
-            await ctx.scheduler.runAfter(DELIVERY_RETRY_DELAY_MS, internal.notifications.messenger_delivery.sendMessengerDelivery, { ...args, attempt: 1 });
+            await runAfterOnShard(
+                ctx.scheduler,
+                DELIVERY_RETRY_DELAY_MS,
+                internal.notifications.messenger_delivery.sendMessengerDelivery,
+                { ...args, attempt: 1 },
+                args.userId,
+            );
         } catch (error) {
             console.warn("[messenger-delivery] Could not schedule the retry:", error instanceof Error ? error.name : "unknown");
         }

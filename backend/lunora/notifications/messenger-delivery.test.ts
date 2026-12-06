@@ -84,11 +84,11 @@ const RUN = {
 };
 
 let connection: Record<string, unknown> | null;
-let scheduled: { args: Record<string, unknown>; delay: number; path: string }[];
+let scheduled: { args: Record<string, unknown>; delay: number; options?: Record<string, unknown>; path: string }[];
 
 const scheduler = {
-    runAfter: async (delay: number, path: string, args: Record<string, unknown>) => {
-        scheduled.push({ args, delay, path });
+    runAfter: async (delay: number, path: string, args: Record<string, unknown>, options?: Record<string, unknown>) => {
+        scheduled.push({ args, delay, options, path });
     },
 };
 
@@ -142,6 +142,12 @@ describe("queueMessengerDelivery", () => {
         });
     });
 
+    it("schedules the send on the owner's shard, named, where the setting, the connection and the keys live", async () => {
+        await queueMessengerDelivery(mutationCtx(), RUN);
+
+        expect(scheduled[0]?.options).toEqual({ shardKey: OWNER });
+    });
+
     it("sends a redelivered run once", async () => {
         await queueMessengerDelivery(mutationCtx(), RUN);
         await queueMessengerDelivery(mutationCtx(), RUN);
@@ -153,6 +159,7 @@ describe("queueMessengerDelivery", () => {
         ["another owner's connection", { userId: "user-b" }],
         ["a group chat", { direct: undefined }],
         ["a paused connection", { status: "paused" }],
+        ["a connection still stopping its announcements", { deliveryClearing: true }],
         ["an unpaired connection", { platformChatId: null, platformUserId: null }],
         ["a platform with no rule for it", { platform: "discord" }],
     ])("queues nothing for %s", async (_name, changes) => {
@@ -228,7 +235,7 @@ describe("announceRun", () => {
         await announceRun(withLock("open"), { ...announcement, attempt: 1 });
 
         expect(scheduled).toHaveLength(1);
-        expect(scheduled[0]).toMatchObject({ args: { attempt: 1 }, delay: 30_000 });
+        expect(scheduled[0]).toMatchObject({ args: { attempt: 1 }, delay: 30_000, options: { shardKey: OWNER } });
         expect(warn).toHaveBeenCalledWith("[messenger-delivery] telegram message not sent (http_429)");
     });
 

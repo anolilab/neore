@@ -13188,6 +13188,12 @@
           "optional": false,
           "unique": false
         },
+        "deliveryClearing": {
+          "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "direct": {
           "kind": "boolean",
           "nullable": false,

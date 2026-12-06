@@ -34,9 +34,19 @@ Rules live in `backend/lunora/messenger/AGENTS.md`; this is the reasoning and th
 - A failure is logged by a fixed reason (`http_429`, `timeout`, `rejected`, ...) and nothing else: Telegram's URL carries
   the token and a platform's answer can quote the request. Only a rate limit, a 5xx or a timeout is retried, once,
   after 30 s; the action never throws once a send was attempted.
-- Unpairing (`regeneratePairingCode`) and deleting a connection clear every `deliverTo` that names it: found by the
-  `by_deliverTo` index on routines and tasks and cleared in batches until none is left, so a later pairing of the same
-  connection can never inherit an old setting. An account's erasure deletes its triggers and tasks with the setting.
+- The send is scheduled with `runAfterOnShard` on the owner's shard. A scheduler call from a user shard already defaults to
+  that shard (`lib/shard-scheduler.ts`), and the settle mutations read the owner's own routine or task, so they run there;
+  the shard is named anyway, so the action's reads of the setting, the connection, the keys and the erasure state never
+  depend on ambient context. The tests cover this at the dispatch call (the harness is one database for every shard).
+- Unpairing (`regeneratePairingCode`) and deleting a connection clear every `deliverTo` that names it, found by the
+  `by_deliverTo` index on routines and tasks. One transaction cannot hold an owner's every routine (a row can carry several
+  MB of prompt text), so each batch stops at `CLEAR_MAX_ROWS` rows or `CLEAR_MAX_BYTES` read and written, whichever comes
+  first. The first batch runs in the unpair or delete; the rest runs in `clearConnectionDelivery`, scheduled on the owner's
+  shard with `CLEARING_RETRY`, so a batch that fails rolls back and is run again. Until the last batch is done an
+  unpaired connection carries `deliveryClearing`: it is not deliverable, a pairing code cannot be redeemed against it and a
+  second unpairing answers CONFLICT, so a new contact can never inherit a setting. A deleted connection needs no marker:
+  its id is never reused, and a setting left naming it is refused at queue time and at send time. An account's erasure
+  deletes its triggers and tasks with the setting.
 - A task can announce only while it is recurring and no coding agent works it (what the form offers): `setTaskDelivery`
   refuses any other with `BAD_REQUEST`, and `updateTask` drops the setting from one that stops being eligible. The form keeps
   the control visible while a destination is set, so it can be seen and cleared.

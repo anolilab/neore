@@ -8,10 +8,60 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { queueMessengerDelivery, readDeliveryTarget } from "../notifications/messenger-delivery";
 import schema from "../schema";
-import { CLEAR_BATCH as TASK_CLEAR_BATCH, setTaskDelivery } from "../tasks/delivery";
-import { CLEAR_BATCH, setTriggerDelivery } from "../triggers/delivery";
+import { setTaskDelivery } from "../tasks/delivery";
+import { setTriggerDelivery } from "../triggers/delivery";
+import { clearConnectionDelivery, CLEARING_RETRY } from "./delivery-clearing";
+import { CLEAR_MAX_BYTES, CLEAR_MAX_ROWS, clearWithinBudget } from "./delivery-target";
 import { deleteConnection, pairConnection, regeneratePairingCode, touchConnection } from "./functions";
 import { hashPairingCode } from "./lib/pairing";
+
+const state = vi.hoisted(() => {
+    return { failTaskClearing: false, followUps: [] as { args: Record<string, unknown>; delayMs: number; retry: unknown; shardKey: string }[] };
+});
+
+// The harness is one database for every shard and has no scheduler: what the clearing asks to run later is recorded here, and
+// every other job goes to the scheduler the test hands in.
+vi.mock("../lib/shard-scheduler", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("../lib/shard-scheduler")>();
+
+    return {
+        ...actual,
+        runAfterOnShard: async (
+            scheduler: unknown,
+            delayMs: number,
+            target: { __lunoraRef: string },
+            args: Record<string, unknown>,
+            shardKey: string,
+            retry?: import("../lib/shard-scheduler").RetryPolicy,
+        ) => {
+            if (!target.__lunoraRef.endsWith(":clearConnectionDelivery")) {
+                return await actual.runAfterOnShard(scheduler, delayMs, target, args, shardKey, retry);
+            }
+
+            state.followUps.push({ args, delayMs, retry, shardKey });
+
+            return "job";
+        },
+    };
+});
+
+// One failing batch: its writes roll back, and the scheduler's retry runs it again.
+vi.mock("../tasks/delivery", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("../tasks/delivery")>();
+
+    return {
+        ...actual,
+        clearTaskDelivery: async (ctx: Parameters<typeof actual.clearTaskDelivery>[0], connectionId: Parameters<typeof actual.clearTaskDelivery>[1]) => {
+            if (state.failTaskClearing) {
+                state.failTaskClearing = false;
+
+                throw new Error("the batch failed");
+            }
+
+            return await actual.clearTaskDelivery(ctx, connectionId);
+        },
+    };
+});
 
 vi.mock("../env", async (importOriginal) => {
     return { ...(await importOriginal<typeof import("../env")>()), SITE_URL: "https://app.example" };
@@ -87,6 +137,7 @@ const row = async (table: "messengerConnections" | "tasks" | "triggers", id: str
 
 beforeEach(() => {
     harness = lunoraTest(schema as never);
+    state.followUps.length = 0;
 });
 
 afterEach(() => {
@@ -114,6 +165,7 @@ describe("setTriggerDelivery and setTaskDelivery", () => {
         ["another user's connection", { userId: "user-other" }, "NOT_FOUND"],
         ["a group chat", { direct: undefined }, "BAD_REQUEST"],
         ["a paused connection", { status: "paused" }, "BAD_REQUEST"],
+        ["a connection still stopping its announcements", { deliveryClearing: true }, "BAD_REQUEST"],
         ["a platform with no rule for it", { platform: "discord" }, "BAD_REQUEST"],
         ["an unpaired connection", { platformChatId: undefined, platformUserId: undefined }, "BAD_REQUEST"],
     ])("refuse %s with %s, and change nothing", async (_name, fields, code) => {
@@ -212,12 +264,11 @@ describe("what makes a connection deliverable", () => {
 });
 
 describe("a connection that goes away", () => {
-    /** More routines and tasks naming one connection than a single read returns, so a bounded clear would leave some behind. */
-    const manyNaming = async (connectionId: string) => {
+    const manyNaming = async (connectionId: string, count = CLEAR_MAX_ROWS + 3) => {
         const triggers: string[] = [];
         const tasks: string[] = [];
 
-        for (let index = 0; index < Math.max(CLEAR_BATCH, TASK_CLEAR_BATCH) + 3; index += 1) {
+        for (let index = 0; index < count; index += 1) {
             triggers.push(await trigger({ deliverTo: connectionId }));
             tasks.push(await task({ deliverTo: connectionId }));
         }
@@ -234,6 +285,20 @@ describe("a connection that goes away", () => {
         return rows.filter((entry) => entry.deliverTo !== undefined).length;
     };
 
+    /** The scheduled continuation, run the way the scheduler would, until none asks for another. */
+    const finishInBackground = async (): Promise<number> => {
+        let batches = 0;
+
+        while (state.followUps.length > 0) {
+            const next = state.followUps.shift()!;
+
+            await harness.run(async (ctx: any) => await ctx.runMutation(clearConnectionDelivery, next.args));
+            batches += 1;
+        }
+
+        return batches;
+    };
+
     it("clears the setting of every routine and task naming it when the contact is unpaired, and the direct flag", async () => {
         const connectionId = await connection();
         const other = await connection({ platform: "slack" });
@@ -247,6 +312,8 @@ describe("a connection that goes away", () => {
         expect(await row("tasks", namedTask)).not.toHaveProperty("deliverTo");
         expect(await row("tasks", elsewhere)).toMatchObject({ deliverTo: other });
         expect(await row("messengerConnections", connectionId)).not.toHaveProperty("direct");
+        expect(await row("messengerConnections", connectionId)).not.toHaveProperty("deliveryClearing");
+        expect(state.followUps).toEqual([]);
     });
 
     it("clears them when the connection is deleted", async () => {
@@ -260,19 +327,135 @@ describe("a connection that goes away", () => {
         expect(await row("tasks", namedTask)).not.toHaveProperty("deliverTo");
     });
 
-    it("clears every one when more than a page of them name it, on unpairing and on deletion", async () => {
-        const unpaired = await connection();
-        const deleted = await connection({ platform: "slack" });
+    it("clears more than one batch of them across scheduled batches on the owner's shard, on unpairing", async () => {
+        const connectionId = await connection();
         const keptTrigger = await trigger({ deliverTo: await connection({ platform: "slack" }) });
-        const first = await manyNaming(unpaired);
-        const second = await manyNaming(deleted);
+        const ids = await manyNaming(connectionId);
 
-        await as(OWNER).mutation(regeneratePairingCode as never, { connectionId: unpaired } as never);
-        await as(OWNER).mutation(deleteConnection as never, { connectionId: deleted } as never);
+        await as(OWNER).mutation(regeneratePairingCode as never, { connectionId } as never);
 
-        expect(await stillNaming(first)).toBe(0);
-        expect(await stillNaming(second)).toBe(0);
+        // The first batch ran in the unpair itself; the rest is asked for on the owner's shard, with a retry policy.
+        expect(await stillNaming(ids)).toBeGreaterThan(0);
+        expect(state.followUps).toEqual([{ args: { connectionId, userId: OWNER }, delayMs: 0, retry: CLEARING_RETRY, shardKey: OWNER }]);
+        expect(await row("messengerConnections", connectionId)).toMatchObject({ deliveryClearing: true });
+
+        expect(await finishInBackground()).toBeGreaterThan(0);
+        expect(await stillNaming(ids)).toBe(0);
+        expect(await row("messengerConnections", connectionId)).not.toHaveProperty("deliveryClearing");
         expect(await row("triggers", keptTrigger)).toHaveProperty("deliverTo");
+    });
+
+    it("clears more than one batch of them across scheduled batches, on deletion", async () => {
+        const connectionId = await connection();
+        const ids = await manyNaming(connectionId);
+
+        await as(OWNER).mutation(deleteConnection as never, { connectionId } as never);
+
+        expect(state.followUps).toHaveLength(1);
+
+        await finishInBackground();
+
+        expect(await stillNaming(ids)).toBe(0);
+    });
+
+    it("is neither deliverable nor pairable while a batch is pending, so no new contact inherits a setting", async () => {
+        const connectionId = await connection();
+
+        await manyNaming(connectionId);
+        await as(OWNER).mutation(regeneratePairingCode as never, { connectionId } as never);
+
+        // A pairing code is out, but a contact redeeming it now is refused, and a second unpairing waits.
+        await harness.run(async (ctx: any) => {
+            await ctx.db.patch("messengerConnections", connectionId, {
+                pairingCodeExpiresAt: Date.now() + 60_000,
+                pairingCodeHash: await hashPairingCode("AAAA-BBBB"),
+            });
+        });
+
+        const redeem = async () =>
+            await harness.run(
+                async (ctx: any) =>
+                    await ctx.runMutation(pairConnection, {
+                        codeHash: await hashPairingCode("AAAA-BBBB"),
+                        connectionId,
+                        direct: true,
+                        platformChatId: "new-chat",
+                        platformUserId: "new-contact",
+                    }),
+            );
+
+        await expect(redeem()).resolves.toBe(false);
+        expect(await row("messengerConnections", connectionId)).not.toHaveProperty("platformUserId");
+        await expect(as(OWNER).mutation(regeneratePairingCode as never, { connectionId } as never)).rejects.toMatchObject({ code: "CONFLICT" });
+
+        await finishInBackground();
+
+        await expect(redeem()).resolves.toBe(true);
+    });
+
+    it("keeps the marker and the remaining settings when a batch fails, and a retry finishes the job", async () => {
+        const connectionId = await connection();
+        const ids = await manyNaming(connectionId);
+
+        await as(OWNER).mutation(regeneratePairingCode as never, { connectionId } as never);
+
+        const next = state.followUps.shift()!;
+
+        state.failTaskClearing = true;
+        await expect(harness.run(async (ctx: any) => await ctx.runMutation(clearConnectionDelivery, next.args))).rejects.toThrow("the batch failed");
+        expect(await row("messengerConnections", connectionId)).toMatchObject({ deliveryClearing: true });
+
+        // The scheduler runs the same job again, as its retry policy says.
+        state.followUps.push(next);
+        await finishInBackground();
+
+        expect(await stillNaming(ids)).toBe(0);
+        expect(await row("messengerConnections", connectionId)).not.toHaveProperty("deliveryClearing");
+    });
+});
+
+describe("clearWithinBudget", () => {
+    it("stops after the rows one mutation may change, and says more may be left", async () => {
+        let cleared = 0;
+
+        await expect(
+            clearWithinBudget(
+                async () => {
+                    return { small: true };
+                },
+                async () => {
+                    cleared += 1;
+                },
+            ),
+        ).resolves.toBe(false);
+        expect(cleared).toBe(CLEAR_MAX_ROWS);
+    });
+
+    it("stops after the bytes one mutation may read and write, however few rows that is", async () => {
+        let cleared = 0;
+
+        await expect(
+            clearWithinBudget(
+                async () => {
+                    return { blob: "x".repeat(CLEAR_MAX_BYTES / 2) };
+                },
+                async () => {
+                    cleared += 1;
+                },
+            ),
+        ).resolves.toBe(false);
+        expect(cleared).toBe(1);
+    });
+
+    it("says none is left once the read finds none", async () => {
+        const rows = [{ id: 1 }, { id: 2 }];
+
+        await expect(
+            clearWithinBudget(
+                async () => rows.shift() ?? null,
+                async () => {},
+            ),
+        ).resolves.toBe(true);
     });
 });
 

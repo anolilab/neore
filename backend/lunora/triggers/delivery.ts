@@ -4,14 +4,11 @@
  */
 import { LunoraError, v } from "lunorash/server";
 
-import type { Doc, Id } from "../_generated/dataModel";
+import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { authMutation, rateLimit } from "../lib/crpc";
 import { patchRow } from "../lib/patch";
-import { requireDeliveryTarget } from "../messenger/delivery-target";
-
-/** Routines cleared per read; the loop runs until none names the connection, so no row is left behind. */
-export const CLEAR_BATCH = 200;
+import { clearWithinBudget, requireDeliveryTarget } from "../messenger/delivery-target";
 
 export const setTriggerDelivery = authMutation
     .use(rateLimit("triggers/update"))
@@ -36,20 +33,18 @@ export const setTriggerDelivery = authMutation
     });
 
 /**
- * Write surface for the messenger module: stops every routine that delivers to a connection that is going away or being
- * re-paired. Found by index, all of them, so none can follow a later contact of the same connection.
+ * Write surface for the messenger module: stops the routines that deliver to a connection that is going away or being
+ * re-paired, as many as one mutation's budget allows. `true` when none is left; otherwise the caller asks again
+ * (`messenger/delivery-clearing.ts`). Found by index, so none is missed however many an owner has.
  */
-export const clearTriggerDelivery = async (ctx: Pick<MutationCtx, "db">, connectionId: Id<"messengerConnections">): Promise<void> => {
-    let rows: Doc<"triggers">[];
-
-    do {
-        rows = await ctx.db
-            .query("triggers")
-            .withIndex("by_deliverTo", (q) => q.eq("deliverTo", connectionId))
-            .take(CLEAR_BATCH);
-
-        for (const row of rows) {
+export const clearTriggerDelivery = async (ctx: Pick<MutationCtx, "db">, connectionId: Id<"messengerConnections">): Promise<boolean> =>
+    await clearWithinBudget(
+        async () =>
+            await ctx.db
+                .query("triggers")
+                .withIndex("by_deliverTo", (q) => q.eq("deliverTo", connectionId))
+                .first(),
+        async (row) => {
             await patchRow(ctx.db, "triggers", row, { deliverTo: undefined });
-        }
-    } while (rows.length === CLEAR_BATCH);
-};
+        },
+    );

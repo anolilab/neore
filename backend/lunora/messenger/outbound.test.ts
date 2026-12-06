@@ -130,6 +130,7 @@ describe("sendToPairedChat", () => {
         ["a chat of another contact", { platformUserId: "someone-else" }],
         ["another chat", { platformChatId: "999" }],
         ["a paused connection", { status: "paused" }],
+        ["a connection still stopping its announcements", { deliveryClearing: true }],
         ["another owner's connection", { userId: "user-b" }],
         ["a platform with no rule for it", { platform: "discord" }],
     ])("refuses %s, and nothing is sent", async (_name, changes) => {

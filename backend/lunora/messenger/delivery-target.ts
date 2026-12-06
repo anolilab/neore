@@ -19,6 +19,7 @@ export type DeliveryPlatform = (typeof DELIVERY_PLATFORMS)[number];
 export const isDeliveryPlatform = (platform: string): platform is DeliveryPlatform => (DELIVERY_PLATFORMS as ReadonlyArray<string>).includes(platform);
 
 interface DeliveryConnection {
+    deliveryClearing?: boolean;
     direct?: boolean;
     platform: string;
     platformChatId?: string | null;
@@ -31,10 +32,46 @@ export const isDeliverable = (connection: DeliveryConnection | null | undefined)
     connection !== null &&
     connection !== undefined &&
     connection.status === "active" &&
+    connection.deliveryClearing !== true &&
     connection.direct === true &&
     Boolean(connection.platformChatId) &&
     Boolean(connection.platformUserId) &&
     isDeliveryPlatform(connection.platform);
+
+/** Rows one clearing mutation changes at most. */
+export const CLEAR_MAX_ROWS = 50;
+
+/**
+ * Bytes one clearing mutation may read and write, counting each row twice (read, then replaced whole: removing a field
+ * replaces the row). A row holds up to a few MB of prompt text, so the cap, not the row count, keeps a mutation inside the
+ * transaction's budget.
+ */
+export const CLEAR_MAX_BYTES = 8 * 1024 * 1024;
+
+/**
+ * Clears rows one at a time until none is left (`true`) or the mutation's budget is spent (`false`: ask again). `read`
+ * must return the next row still to clear, which `clear` removes from what `read` finds.
+ */
+export const clearWithinBudget = async <Row extends object>(read: () => Promise<null | Row>, clear: (row: Row) => Promise<void>): Promise<boolean> => {
+    let spent = 0;
+
+    for (let cleared = 0; cleared < CLEAR_MAX_ROWS; cleared += 1) {
+        const row = await read();
+
+        if (row === null) {
+            return true;
+        }
+
+        spent += 2 * JSON.stringify(row).length;
+        await clear(row);
+
+        if (spent >= CLEAR_MAX_BYTES) {
+            return false;
+        }
+    }
+
+    return false;
+};
 
 /** The caller's own deliverable connection, or a refusal: a foreign or missing one reads as not found. */
 export const requireDeliveryTarget = async (ctx: Pick<QueryCtx, "db">, userId: string, connectionId: Id<"messengerConnections">): Promise<void> => {
