@@ -39,6 +39,37 @@ const knowledgeIsOwnMemory = (messages: ReadonlyArray<{ content?: unknown }>): b
 };
 
 /**
+ * Whether an `askUser` answer in these messages carried a file the model was shown. The answer's files are read for the one continuation
+ * that answers (`lib/ask-user-files.ts`) and handed to the model as input that is never saved, so what the row keeps is the tool's own
+ * output, which names the files that were attached (`attachedFiles`) and those it could not read (`unreadFiles`): a file the model read
+ * is one named in the first and not in the second. A saved answer whose output is only text, or whose files were all unread, carried
+ * nothing the person did not type. Anything of another shape that names `attachedFiles` counts: fail closed.
+ */
+const askUserShowedFiles = (messages: ReadonlyArray<{ content?: unknown; role?: unknown }>): boolean =>
+    messages.some(
+        (message) =>
+            message.role === "tool" &&
+            Array.isArray(message.content) &&
+            (message.content as ReadonlyArray<{ output?: unknown; toolName?: unknown; type?: unknown }>).some((part) => {
+                if (part.type !== "tool-result" || part.toolName !== "askUser") {
+                    return false;
+                }
+
+                const output = part.output as { value?: unknown } | undefined;
+                const value = (output?.value ?? output) as string | null | undefined | { attachedFiles?: unknown; unreadFiles?: unknown };
+
+                if (typeof value === "object" && value !== null) {
+                    const attached = Array.isArray(value.attachedFiles) ? value.attachedFiles.length : 0;
+                    const unread = Array.isArray(value.unreadFiles) ? value.unreadFiles.length : 0;
+
+                    return attached > unread;
+                }
+
+                return JSON.stringify(part.output ?? null).includes("attachedFiles");
+            }),
+    );
+
+/**
  * Why the person cannot be asked to approve a follow-up from this history, in words for the person, or `undefined` when it read
  * nothing someone else wrote. `attachedFiles`: a file is attached to a message the person sent (its text reaches the model as text,
  * and is named only by the row's `fileIds`).
@@ -51,6 +82,11 @@ export const historyProblem = (messages: ReadonlyArray<unknown>, attachedFiles =
     // check does not see it. Anything unknown in the mark reads as marked.
     if (list.some((message) => hasNotTypedMarks(notTypedMarksOfMessage(message)) || messageCarriesOutsideAgentText(message))) {
         return "Some of what this chat holds was not typed by the person (a draft from a link or an extension, an admin acting for them, or an outside program), so it could have written the request. Ask the person to set it up again in a new chat.";
+    }
+
+    // A file the person answered a question with, which the model read but no saved row holds: the answer's text is theirs, the file is not.
+    if (askUserShowedFiles(list)) {
+        return "An answer in this chat carried an attached file, whose content could have written the request. Ask the person to set it up again in a new chat.";
     }
 
     const taint = computeTaint(list);

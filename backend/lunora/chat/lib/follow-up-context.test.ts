@@ -93,6 +93,62 @@ describe("a message the person did not type", () => {
     });
 });
 
+describe("an askUser answer that carried a file", () => {
+    const answer = (value: unknown) => {
+        return { content: [{ output: { type: "json", value }, toolCallId: "ask-1", toolName: "askUser", type: "tool-result" }], role: "tool" };
+    };
+    const PDF = { filename: "brief.pdf", mediaType: "application/pdf" };
+
+    it("refuses an answer whose file the model was shown, by name in the saved output", () => {
+        expect(historyProblem([typed, answer({ answer: "see the attached", answered: true, attachedFiles: [PDF] })])).toContain("attached file");
+        expect(
+            historyProblem([
+                typed,
+                answer({ answered: true, answers: [{ answer: "yes" }], attachedFiles: [PDF, { ...PDF, filename: "b.pdf" }], unreadFiles: ["b.pdf"] }),
+            ]),
+        ).toContain("attached file");
+    });
+
+    it("refuses an output of another shape that names attached files, which a text-encoded result is", () => {
+        expect(
+            historyProblem([
+                typed,
+                {
+                    content: [
+                        {
+                            output: { type: "text", value: "answered: true\nattachedFiles[1]{filename,mediaType}:" },
+                            toolCallId: "a",
+                            toolName: "askUser",
+                            type: "tool-result",
+                        },
+                    ],
+                    role: "tool",
+                },
+            ]),
+        ).toContain("attached file");
+    });
+
+    it("lets a text-only answer through, and one whose every file the model could not read", () => {
+        expect(historyProblem([typed, answer({ answer: "Friday", answered: true })])).toBeUndefined();
+        expect(historyProblem([typed, answer({ answer: "Friday", answered: true, attachedFiles: [PDF], unreadFiles: ["brief.pdf"] })])).toBeUndefined();
+        expect(historyProblem([typed, answer({ answered: false, message: "No answer was given." })])).toBeUndefined();
+    });
+
+    it("does not look at another tool's result that happens to name attachedFiles", () => {
+        expect(
+            historyProblem([
+                typed,
+                {
+                    content: [
+                        { output: { type: "json", value: { attachedFiles: [PDF] } }, toolCallId: "t", toolName: "scheduleFollowUp", type: "tool-result" },
+                    ],
+                    role: "tool",
+                },
+            ]),
+        ).toBeUndefined();
+    });
+});
+
 describe(holdsToolCall, () => {
     const call = {
         content: [

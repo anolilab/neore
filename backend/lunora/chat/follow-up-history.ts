@@ -5,7 +5,9 @@
  * Every read here spends ONE byte budget (`HISTORY_READ_BYTES`), the proposal's lookup, the candidate rows and the walk up the path
  * together, because a transaction may read only so much (32 MiB on a shard) and the write has other reads to make after these (the
  * cap, the summaries, the claim, the insert). Each page asks for no more rows than could not pass the budget even at the largest a
- * row may be (`ROW_MAX_BYTES`), and a read that cannot finish inside the budget gives up, so the caller refuses with a reason for the
+ * row may be (`ROW_MAX_BYTES`), counting the one more row a paginated query reads and meters beyond its page (charged at its real size
+ * once the next page shows it, and a maximum row for the last query of a read that stops with rows left: `readNewest`), and a read that
+ * cannot finish inside the budget gives up, so the caller refuses with a reason for the
  * person instead of the transaction's own limit being thrown. These are single index reads, never `listMessagesPage`, whose merged
  * streams read up to a thousand rows each whatever the page asks for.
  */
@@ -19,8 +21,10 @@ import { DEFAULT_RECENT_MESSAGES } from "../agent/shared";
 import { holdsToolCall } from "./lib/follow-up-context";
 
 /**
- * What the history reads may spend together: half of a shard transaction's 32 MiB, so the rest of the write (the cap count, which reads
- * up to a hundred tasks and watchers, the summary and takeover reads, the claim and the insert) keeps the other half.
+ * What the history reads may spend together, counted as `readNewest` and the walk charge it (the rows each query returns, the extra row
+ * each paginated query reads, and up to one `ROW_MAX_BYTES` reserved for the last of each of the three reads): half of a shard
+ * transaction's 32 MiB, so the rest of the write (the cap count, which reads up to a hundred tasks and watchers, the summary and takeover
+ * reads, the claim and the insert) keeps the other half.
  */
 export const HISTORY_READ_BYTES = 16 * 1024 * 1024;
 
@@ -33,10 +37,16 @@ const PATH_WALK_ROWS = 1000;
 type Page = { continueCursor: string | null; isDone: boolean; page: Doc<"messages">[] };
 
 /**
- * Up to `wanted` rows, newest first, in pages sized to the budget left, each row charged as read. Ends early at `stopAt` (the row that
+ * Up to `wanted` rows, newest first, in pages sized to the budget left, each row charged as read, with the extra row every paginated
+ * query reads (see below). Ends early at `stopAt` (the row that
  * satisfied it is the last). `undefined` when a page read takes the budget past its limit (the whole page is charged first, before any
  * of it can complete the read), or the budget is spent before `wanted` rows or the end of the rows: what was read cannot be trusted to
  * be all there is.
+ *
+ * The extra row: Lunora reads and meters one more row than a paginated query returns. For every query but the first that row is the
+ * next page's first row, so it is charged when that page arrives, at its real size; the last query's is unknown, so a read that stops
+ * with rows left is charged one `ROW_MAX_BYTES` for it. At most one such reservation is made per read (three reads, so about 6 MiB of the
+ * 16 MiB budget in the worst case, in a long chat), and none when a read runs to the end of the rows.
  */
 export const readNewest = async (
     meter: ByteMeter,
@@ -48,23 +58,25 @@ export const readNewest = async (
 ): Promise<Doc<"messages">[] | undefined> => {
     const rows: Doc<"messages">[] = [];
     let cursor: string | null = null;
+    let queries = 0;
 
     for (;;) {
         if (meter.used >= meter.limit) {
             return undefined;
         }
 
-        const pageSize = Math.max(Math.min(wanted - rows.length, Math.floor((meter.limit - meter.used) / ROW_MAX_BYTES)), 1);
+        // A paginated query reads ONE MORE row than it returns, to know whether another page follows, and meters it. So a page is sized
+        // for its rows and that one: worst case, `pageSize + 1` rows of `ROW_MAX_BYTES` fit what is left.
+        const pageSize = Math.max(Math.min(wanted - rows.length, Math.floor((meter.limit - meter.used) / ROW_MAX_BYTES) - 1), 1);
         const { continueCursor, isDone, page } = await readPage(cursor, pageSize);
 
-        // Every row of the page was read, whichever one satisfies the read: all are charged before any is judged, and a page that takes the
-        // budget past its limit ends the read. The page bound only keeps one row from being far too much; what is left of the
-        // transaction's reads belongs to the writes that follow.
-        meter.used += page.reduce((sum, row) => sum + approxRowBytes(row), 0);
+        queries += 1;
 
-        if (meter.used > meter.limit) {
-            return undefined;
-        }
+        // Every row of the page was read, whichever one satisfies the read: all are charged before any is judged. The extra row the QUERY
+        // BEFORE this one read is this page's first row, now seen, so it is charged again, at its real size.
+        meter.used += page.reduce((sum, row) => sum + approxRowBytes(row), 0) + (queries > 1 && page.length > 0 ? approxRowBytes(page[0]) : 0);
+
+        const satisfied = page.some((row) => takes(row) && stopAt?.(row) === true);
 
         for (const row of page) {
             if (!takes(row)) {
@@ -74,11 +86,24 @@ export const readNewest = async (
             rows.push(row);
 
             if (stopAt?.(row) === true) {
-                return rows;
+                break;
             }
         }
 
-        if (rows.length >= wanted || isDone) {
+        const finished = satisfied || rows.length >= wanted || isDone;
+
+        // This query's own extra row is one it never sees when the read ends before the end of the rows: at most one row's maximum.
+        if (finished && !isDone) {
+            meter.used += ROW_MAX_BYTES;
+        }
+
+        // The page bound only keeps one query from being far too much; a total past the limit ends the read, and what is left of the
+        // transaction's reads belongs to the writes that follow.
+        if (meter.used > meter.limit) {
+            return undefined;
+        }
+
+        if (finished) {
             return rows;
         }
 
@@ -190,6 +215,12 @@ export const readHistory = async (
     meter.used = Math.max(meter.used - approxRowBytes(proposal), 0);
 
     const { next, rows: path } = await walkPath(ctx, thread._id, proposal, { limit: PATH_WALK_ROWS, meter, stopBelowOrder });
+
+    // A walk reads in batches and charges each row it fetches before it looks at its order, so its last fetch (the row below the oldest
+    // one needed) can take the budget past its limit while the path itself looks complete: that read is over budget all the same.
+    if (meter.used > meter.limit) {
+        return undefined;
+    }
 
     // The path must start at the proposal, reach the prompt, and go down to the oldest row of the window: a walk cut by its row cap or the
     // budget before that has not shown which rows are on it.
