@@ -235,14 +235,15 @@ describe("parseSearchThreads", () => {
 });
 
 describe("a thread count that does not match", () => {
-    it("sends a thread whose count is not the number of messages given to be read whole, and refuses a count that cannot be one", () => {
+    it("sends a thread whose count is not the number of messages given to be read whole, whatever the count is", () => {
         const given = [message("a"), message("b")];
 
         expect(parseSearchThreads({ threads: [thread("t1", given, 2)] }, NOW).incomplete).toEqual([]);
         expect(parseSearchThreads({ threads: [thread("t1", given, 3)] }, NOW).incomplete).toEqual(["t1"]);
         expect(parseSearchThreads({ threads: [thread("t1", given, 1)] }, NOW).incomplete).toEqual(["t1"]);
-        expect(() => parseSearchThreads({ threads: [thread("t1", given, -1)] }, NOW)).toThrow(EventCheckError);
-        expect(() => parseSearchThreads({ threads: [thread("t1", given, 1.5)] }, NOW)).toThrow(EventCheckError);
+        // A count that is no whole number of messages is no count: the thread is read whole, not failed.
+        expect(parseSearchThreads({ threads: [thread("t1", given, -1)] }, NOW).incomplete).toEqual(["t1"]);
+        expect(parseSearchThreads({ threads: [thread("t1", given, 1.5)] }, NOW).incomplete).toEqual(["t1"]);
     });
 });
 
@@ -479,6 +480,22 @@ describe("readInboxPages", () => {
 
         expect(items.map((item) => item.id).toSorted((a, b) => a.localeCompare(b))).toEqual(["m1", "m2", "m3"]);
         expect(calls.getThread).toHaveBeenCalledTimes(2);
+    });
+
+    it("reads a repeated thread again when its count is no usable number, and does not skip it as one the count says is smaller", async () => {
+        const getThread = vi.fn(async () => {
+            return { structuredContent: thread("t1", [message("m1"), message("m2")]) };
+        });
+        const calls = {
+            getThread,
+            searchThreads: readers([search([thread("t1", [message("m1")], 2)], { nextPageToken: "p2" }), search([thread("t1", [message("m1")], -1)])])
+                .searchThreads,
+        };
+
+        const items = await readInboxPages(calls, { now: NOW });
+
+        expect(items.map((item) => item.id)).toEqual(["m1", "m2"]);
+        expect(getThread).toHaveBeenCalledTimes(2);
     });
 
     it("reads a repeated thread again when the search says it has more messages than its whole read showed, though its sample holds nothing new", async () => {

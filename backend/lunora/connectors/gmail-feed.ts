@@ -105,7 +105,7 @@ const searchResponseSchema = z.strictObject({
         .array(
             z.strictObject({
                 id: z.string().min(1),
-                messageCount: z.int().nonnegative().optional(),
+                messageCount: z.number().optional(),
                 messages: z.array(messageSchema).min(1),
                 viewUrl: z.string().optional(),
             }),
@@ -311,7 +311,10 @@ export const parseSearchThreads = (
         // A count that is not the number given (more or fewer) is not proof either way: the thread is read whole.
         // A thread that is read whole offers only what that read gives: its search messages are not kept beside it, where one that has left the
         // inbox since would still reach the firing.
-        const complete = thread.messageCount === thread.messages.length;
+        // A count that is not a whole number of messages is no count: the thread is read whole, not failed, and is never taken for a thread the
+        // count says is smaller. (A whole read's own count stays strict: an answer for the thread read cannot be inconsistent with itself.)
+        const count = Number.isSafeInteger(thread.messageCount) && (thread.messageCount ?? -1) >= 0 ? thread.messageCount : undefined;
+        const complete = count === thread.messages.length;
         const own = complete ? itemsOf(thread.messages, now) : [];
 
         items.push(...own);
@@ -320,7 +323,7 @@ export const parseSearchThreads = (
             incomplete.push(thread.id);
         }
 
-        searched.push({ complete, count: thread.messageCount, id: thread.id, ids: thread.messages.map((message) => message.id), items: own });
+        searched.push({ complete, count, id: thread.id, ids: thread.messages.map((message) => message.id), items: own });
     }
 
     return { incomplete, items, ...(nextPageToken && { nextPageToken }), threads: searched };
