@@ -9,6 +9,7 @@ import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { authMutation, rateLimit } from "../lib/crpc";
 import { patchRow } from "../lib/patch";
+import type { ClearBudget } from "../messenger/delivery-target";
 import { clearWithinBudget, requireDeliveryTarget } from "../messenger/delivery-target";
 
 /** Whether a task can announce its finished runs: a recurring one that no coding agent works. */
@@ -46,7 +47,7 @@ export const setTaskDelivery = authMutation
  * Write surface for the messenger module: stops the tasks that deliver to a connection that is going away or being
  * re-paired, as many as one mutation's budget allows. `true` when none is left; otherwise the caller asks again.
  */
-export const clearTaskDelivery = async (ctx: Pick<MutationCtx, "db">, connectionId: Id<"messengerConnections">): Promise<boolean> =>
+export const clearTaskDelivery = async (ctx: Pick<MutationCtx, "db">, connectionId: Id<"messengerConnections">, budget?: ClearBudget): Promise<boolean> =>
     await clearWithinBudget(
         async () =>
             await ctx.db
@@ -56,4 +57,5 @@ export const clearTaskDelivery = async (ctx: Pick<MutationCtx, "db">, connection
         async (row) => {
             await patchRow(ctx.db, "tasks", row, { deliverTo: undefined });
         },
+        budget,
     );

@@ -24,10 +24,10 @@ const state = vi.hoisted(() => {
         rateOk: true,
         sendOutcome: { status: "sent" } as { reason?: string; status: string },
         sent: [] as string[],
-        /** Reads of the routine or task's setting that reject once each before one answers, as a transient failure does. */
-        targetFails: 0,
         /** What the routine or task names right now, and whether the owner's erasure has begun (`readDeliveryTarget`). */
         target: { connectionId: "conn-1" as null | string, deleting: false },
+        /** Reads of the routine or task's setting that reject once each before one answers, as a transient failure does. */
+        targetFails: 0,
     };
 });
 

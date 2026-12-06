@@ -25,9 +25,10 @@ const run = (runKey: string) => {
 };
 
 /** Queues `runKey` against a scheduler that works, or one that throws, and says what was left of the cap. */
-const attempt = async (runKey: string, schedulerWorks: boolean): Promise<{ claimed: boolean; outcome: string; remaining: number }> => {
-    return await harness.run(async (ctx: any) => {
-        const connectionId = (await ctx.db.query("messengerConnections").first())._id;
+const attempt = async (runKey: string, schedulerWorks: boolean): Promise<{ claimed: boolean; outcome: string; remaining: number }> =>
+    await harness.run(async (ctx: any) => {
+        const connection = await ctx.db.query("messengerConnections").first();
+        const connectionId = connection._id;
         const scheduler = {
             runAfter: async () => {
                 if (!schedulerWorks) {
@@ -42,7 +43,6 @@ const attempt = async (runKey: string, schedulerWorks: boolean): Promise<{ claim
 
         return { claimed: await hasClaim(ctx, "messenger-delivery", `trigger:${runKey}`), outcome, remaining };
     });
-};
 
 beforeEach(async () => {
     harness = lunoraTest(schema as never);
@@ -93,7 +93,9 @@ describe("the owner's cap on announcements", () => {
 
     it("still skips a run once the cap is reached, and keeps its claim", async () => {
         for (let index = 0; index < CAP; index += 1) {
-            expect((await attempt(`exec-${String(index)}`, true)).outcome).toBe("queued");
+            const queued = await attempt(`exec-${String(index)}`, true);
+
+            expect(queued.outcome).toBe("queued");
         }
 
         expect(await attempt("exec-over", true)).toEqual({ claimed: true, outcome: "skipped", remaining: 0 });

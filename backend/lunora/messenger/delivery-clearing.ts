@@ -14,14 +14,15 @@ import { patchRow } from "../lib/patch";
 import type { RetryPolicy } from "../lib/shard-scheduler";
 import { runAfterOnShard } from "../lib/shard-scheduler";
 import { clearTaskDelivery } from "../tasks/delivery";
+import type { ClearBudget } from "./delivery-target";
 import { clearTriggerDelivery } from "../triggers/delivery";
 
 /** A batch that fails is retried by the scheduler: its writes rolled back, `deliveryClearing` still set. */
 export const CLEARING_RETRY: RetryPolicy = { backoff: "exponential", baseMs: 5000, maxAttempts: 8 };
 
 /** One batch for each of the routines and tasks. `true` when none naming the connection is left. */
-export const clearDeliveryBatch = async (ctx: Pick<MutationCtx, "db">, connectionId: Id<"messengerConnections">): Promise<boolean> =>
-    (await clearTriggerDelivery(ctx, connectionId)) && (await clearTaskDelivery(ctx, connectionId));
+export const clearDeliveryBatch = async (ctx: Pick<MutationCtx, "db">, connectionId: Id<"messengerConnections">, budget?: ClearBudget): Promise<boolean> =>
+    (await clearTriggerDelivery(ctx, connectionId, budget)) && (await clearTaskDelivery(ctx, connectionId, budget));
 
 /** Asks for the next batch, on the owner's shard. */
 export const scheduleDeliveryClearing = async (

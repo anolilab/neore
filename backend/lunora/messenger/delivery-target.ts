@@ -48,14 +48,26 @@ export const CLEAR_MAX_ROWS = 50;
  */
 export const CLEAR_MAX_BYTES = 8 * 1024 * 1024;
 
+/** What one clearing mutation may do: how many rows, and how many bytes read and written. A test passes a small one. */
+export interface ClearBudget {
+    maxBytes: number;
+    maxRows: number;
+}
+
+export const CLEAR_BUDGET: ClearBudget = { maxBytes: CLEAR_MAX_BYTES, maxRows: CLEAR_MAX_ROWS };
+
 /**
  * Clears rows one at a time until none is left (`true`) or the mutation's budget is spent (`false`: ask again). `read`
  * must return the next row still to clear, which `clear` removes from what `read` finds.
  */
-export const clearWithinBudget = async <Row extends object>(read: () => Promise<null | Row>, clear: (row: Row) => Promise<void>): Promise<boolean> => {
+export const clearWithinBudget = async <Row extends object>(
+    read: () => Promise<null | Row>,
+    clear: (row: Row) => Promise<void>,
+    budget: ClearBudget = CLEAR_BUDGET,
+): Promise<boolean> => {
     let spent = 0;
 
-    for (let cleared = 0; cleared < CLEAR_MAX_ROWS; cleared += 1) {
+    for (let cleared = 0; cleared < budget.maxRows; cleared += 1) {
         const row = await read();
 
         if (row === null) {
@@ -66,7 +78,7 @@ export const clearWithinBudget = async <Row extends object>(read: () => Promise<
         spent += 2 * new TextEncoder().encode(JSON.stringify(row)).byteLength;
         await clear(row);
 
-        if (spent >= CLEAR_MAX_BYTES) {
+        if (spent >= budget.maxBytes) {
             return false;
         }
     }

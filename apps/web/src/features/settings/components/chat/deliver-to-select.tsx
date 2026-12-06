@@ -36,6 +36,7 @@ const DeliverToSelect: FC<DeliverToSelectProps> = ({ onSaved, value, ...target }
     const crpc = useCRPC();
     const selectId = useId();
     const { data, isError, refetch } = useMessengerConnections();
+    const [chosen, setChosen] = useState<{ connectionId: Id<"messengerConnections"> | null; from: Id<"messengerConnections"> | null } | null>(null);
     const saved = {
         onError: () => {
             setChosen(null);
@@ -46,7 +47,6 @@ const DeliverToSelect: FC<DeliverToSelectProps> = ({ onSaved, value, ...target }
     const setTrigger = useMutation({ ...crpc.triggers.delivery.setTriggerDelivery.mutationOptions(), ...saved });
     const setTask = useMutation({ ...crpc.tasks.delivery.setTaskDelivery.mutationOptions(), ...saved });
     const saving = setTrigger.isPending || setTask.isPending;
-    const [chosen, setChosen] = useState<{ connectionId: Id<"messengerConnections"> | null; from: Id<"messengerConnections"> | null } | null>(null);
 
     // The row moved on from what the save started from (it caught up, or another tab changed it): what was chosen is spent.
     if (chosen !== null && chosen.from !== value) {

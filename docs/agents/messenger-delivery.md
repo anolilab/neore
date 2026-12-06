@@ -53,7 +53,9 @@ Rules live in `backend/lunora/messenger/AGENTS.md`; this is the reasoning and th
 - Unpairing (`regeneratePairingCode`) and deleting a connection clear every `deliverTo` that names it, found by the
   `by_deliverTo` index on routines and tasks. One transaction cannot hold an owner's every routine (a row can carry several
   MB of prompt text), so each batch reads ONE row at a time and stops at `CLEAR_MAX_ROWS` rows or `CLEAR_MAX_BYTES` read and
-  written (counted in bytes, each row twice: removing a field replaces the row), whichever comes first. The first batch runs in the unpair or delete; the rest runs in `clearConnectionDelivery`, scheduled on the owner's
+  written (counted in bytes, each row twice: removing a field replaces the row), whichever comes first. The budget is a parameter
+  (`ClearBudget`, the real constants by default), so a test exercises the byte-bounded logic with a few KB of rows and a small
+  budget, not tens of MB. The first batch runs in the unpair or delete; the rest runs in `clearConnectionDelivery`, scheduled on the owner's
   shard with `CLEARING_RETRY`, so a batch that fails rolls back and is run again. Until the last batch is done an
   unpaired connection carries `deliveryClearing`: it is not deliverable, a pairing code cannot be redeemed against it and a
   second unpairing answers CONFLICT, so a new contact can never inherit a setting. A clearing job that used up its retries

@@ -10,8 +10,8 @@ import { queueMessengerDelivery, readDeliveryTarget } from "../notifications/mes
 import schema from "../schema";
 import { setTaskDelivery } from "../tasks/delivery";
 import { setTriggerDelivery } from "../triggers/delivery";
-import { clearConnectionDelivery, CLEARING_RETRY, resumeDeliveryClearing } from "./delivery-clearing";
-import { CLEAR_MAX_BYTES, CLEAR_MAX_ROWS, clearWithinBudget } from "./delivery-target";
+import { clearConnectionDelivery, clearDeliveryBatch, CLEARING_RETRY, resumeDeliveryClearing } from "./delivery-clearing";
+import { CLEAR_BUDGET, CLEAR_MAX_BYTES, CLEAR_MAX_ROWS, clearWithinBudget } from "./delivery-target";
 import { deleteConnection, markConnectionDirect, pairConnection, regeneratePairingCode } from "./functions";
 import { hashPairingCode } from "./lib/pairing";
 
@@ -98,39 +98,26 @@ const connection = async (fields: Record<string, unknown> = {}, userId = OWNER):
             await ctx.db.insert("messengerConnections", { connectedAt: 1, platform: "telegram", status: "active", userId, ...paired, ...fields }),
     );
 
+const TRIGGER = { createdAt: 1, enabled: true, model: "m", name: "Daily", triggerCount: 0, type: "schedule", updatedAt: 1, userId: OWNER };
+
 const trigger = async (fields: Record<string, unknown> = {}): Promise<string> =>
-    await harness.run(
-        async (ctx: any) =>
-            await ctx.db.insert("triggers", {
-                createdAt: 1,
-                enabled: true,
-                model: "m",
-                name: "Daily",
-                triggerCount: 0,
-                type: "schedule",
-                updatedAt: 1,
-                userId: OWNER,
-                ...fields,
-            }),
-    );
+    await harness.run(async (ctx: any) => await ctx.db.insert("triggers", { ...TRIGGER, ...fields }));
+
+const TASK = {
+    attemptCount: 0,
+    createdAt: 1,
+    dependsOn: [],
+    instructions: "Summarise",
+    maxRepairRounds: 1,
+    recurring: true,
+    status: "todo",
+    title: "Report",
+    updatedAt: 1,
+    userId: OWNER,
+};
 
 const task = async (fields: Record<string, unknown> = {}): Promise<string> =>
-    await harness.run(
-        async (ctx: any) =>
-            await ctx.db.insert("tasks", {
-                attemptCount: 0,
-                createdAt: 1,
-                dependsOn: [],
-                instructions: "Summarise",
-                maxRepairRounds: 1,
-                recurring: true,
-                status: "todo",
-                title: "Report",
-                updatedAt: 1,
-                userId: OWNER,
-                ...fields,
-            }),
-    );
+    await harness.run(async (ctx: any) => await ctx.db.insert("tasks", { ...TASK, ...fields }));
 
 const row = async (table: "messengerConnections" | "tasks" | "triggers", id: string): Promise<Record<string, unknown>> =>
     await harness.run(async (ctx: any) => await ctx.db.get(table, id));
@@ -264,27 +251,41 @@ describe("what makes a connection deliverable", () => {
 
 describe("a connection that goes away", () => {
     /** Routines and tasks naming one connection, with the rows' ids so what is left can be counted. */
-    const naming = async (connectionId: string, count: number, fields: Record<string, unknown> = {}) => {
-        const triggers: string[] = [];
-        const tasks: string[] = [];
+    const naming = async (connectionId: string, count: number, fields: Record<string, unknown> = {}) =>
+        await harness.run(async (ctx: any) => {
+            const many = Array.from({ length: count });
+            const triggers: string[] = await ctx.db.triggers.insertMany(
+                many.map(() => {
+                    return { ...TRIGGER, deliverTo: connectionId, ...fields };
+                }),
+                { limit: count },
+            );
+            const tasks: string[] = await ctx.db.tasks.insertMany(
+                many.map(() => {
+                    return { ...TASK, deliverTo: connectionId };
+                }),
+                { limit: count },
+            );
 
-        for (let index = 0; index < count; index += 1) {
-            triggers.push(await trigger({ deliverTo: connectionId, ...fields }));
-            tasks.push(await task({ deliverTo: connectionId }));
-        }
-
-        return { tasks, triggers };
-    };
+            return { tasks, triggers };
+        });
 
     /** How many routines and tasks of `ids` still name a connection. */
     const left = async (ids: { tasks: string[]; triggers: string[] }) => {
-        const named = async (table: "tasks" | "triggers", rows: string[]) =>
-            (await Promise.all(rows.map(async (id) => await row(table, id)))).filter((entry) => entry.deliverTo !== undefined).length;
+        const named = async (table: "tasks" | "triggers", rows: string[]) => {
+            const stored = await Promise.all(rows.map(async (id) => await row(table, id)));
+
+            return stored.filter((entry) => entry.deliverTo !== undefined).length;
+        };
 
         return { tasks: await named("tasks", ids.tasks), triggers: await named("triggers", ids.triggers) };
     };
 
-    const isMarked = async (connectionId: string): Promise<boolean> => (await row("messengerConnections", connectionId))?.deliveryClearing === true;
+    const isMarked = async (connectionId: string): Promise<boolean> => {
+        const stored = await row("messengerConnections", connectionId);
+
+        return stored?.deliveryClearing === true;
+    };
 
     /** One scheduled continuation, run the way the scheduler would. */
     const runNext = async (): Promise<void> => {
@@ -372,40 +373,72 @@ describe("a connection that goes away", () => {
         expect(await finishInBackground(ids)).toEqual([{ left: { tasks: EXTRA, triggers: 0 } }, { left: { tasks: 0, triggers: 0 } }]);
     });
 
-    it("reads only a few huge routines per mutation: forty with 900,000-character prompts, exactly as the byte budget allows", async () => {
+    /** What a budget of `maxBytes` makes of `total` routines of one size, a batch at a time: whether it ended the job, and what is left. */
+    const expectedBatches = (total: number, perBatch: number): { done: boolean; left: number }[] => {
+        const batches: { done: boolean; left: number }[] = [];
+
+        for (let done = false, remaining = total; !done;) {
+            const cleared = Math.min(perBatch, remaining);
+
+            remaining -= cleared;
+            // A batch that stopped on its budget cannot know nothing is left; one that ran out of rows can.
+            done = cleared < perBatch;
+            batches.push({ done, left: remaining });
+        }
+
+        return batches;
+    };
+
+    it("stops each batch on its byte budget, however few routines that is, and finishes across batches: exactly", async () => {
         const connectionId = await connection();
-        const TOTAL = 40;
-        const ids = { tasks: [] as string[], triggers: [] as string[] };
-
-        for (let index = 0; index < TOTAL; index += 1) {
-            ids.triggers.push(await trigger({ deliverTo: connectionId, systemPrompt: "x".repeat(900_000) }));
-        }
-
-        // A batch stops once it has read and written (each row twice) as many bytes as the budget: so many rows of this size.
+        const TOTAL = 10;
+        const ids = await naming(connectionId, TOTAL, { systemPrompt: "x".repeat(1000) });
         const rowBytes = new TextEncoder().encode(JSON.stringify(await row("triggers", ids.triggers[0]!))).byteLength;
-        const perBatch = Math.ceil(CLEAR_MAX_BYTES / (2 * rowBytes));
-        const expected: number[] = [];
+        // A budget of three and a half rows read and written: a batch stops after the fourth.
+        const budget = { maxBytes: Math.round(3.5 * 2 * rowBytes), maxRows: CLEAR_MAX_ROWS };
+        const perBatch = Math.ceil(budget.maxBytes / (2 * rowBytes));
+        const batches: { done: boolean; left: number }[] = [];
 
-        for (let remaining = TOTAL - perBatch; remaining > 0;) {
-            remaining = Math.max(0, remaining - perBatch);
-            expected.push(remaining);
+        for (let done = false; !done;) {
+            done = await harness.run(async (ctx: any) => await clearDeliveryBatch(ctx, connectionId as never, budget));
+            const afterBatch = await left(ids);
+
+            batches.push({ done, left: afterBatch.triggers });
         }
 
-        // The last batch that stopped on the budget cannot know nothing is left, so one more finds none.
-        if ((TOTAL - perBatch) % perBatch === 0) {
-            expected.push(0);
-        }
+        expect(perBatch).toBe(4);
+        expect(batches).toEqual(expectedBatches(TOTAL, perBatch));
+        expect(batches).toEqual([
+            { done: false, left: 6 },
+            { done: false, left: 2 },
+            { done: true, left: 0 },
+        ]);
+        expect(await left(ids)).toEqual({ tasks: 0, triggers: 0 });
+    });
+
+    it("stops a batch that has used its rows as well as one that has used its bytes", async () => {
+        const connectionId = await connection();
+        const ids = await naming(connectionId, 7);
+
+        await harness.run(async (ctx: any) => await clearDeliveryBatch(ctx, connectionId as never, { maxBytes: CLEAR_MAX_BYTES, maxRows: 3 }));
+
+        expect(await left(ids)).toEqual({ tasks: 7, triggers: 4 });
+    });
+
+    it("keeps the real budget as the default, and a few big routines take it down: five of 900,000 characters, then the sixth", async () => {
+        const connectionId = await connection();
+        const ids = await naming(connectionId, 6, { systemPrompt: "x".repeat(900_000) });
+        const rowBytes = new TextEncoder().encode(JSON.stringify(await row("triggers", ids.triggers[0]!))).byteLength;
+
+        expect(CLEAR_BUDGET).toEqual({ maxBytes: CLEAR_MAX_BYTES, maxRows: CLEAR_MAX_ROWS });
+        // The real budget allows this many rows of this size a batch.
+        expect(Math.ceil(CLEAR_MAX_BYTES / (2 * rowBytes))).toBe(5);
 
         await as(OWNER).mutation(regeneratePairingCode as never, { connectionId } as never);
+        // The routines' batch stopped on its byte budget before it reached the tasks, which still all name the connection.
+        expect(await left(ids)).toEqual({ tasks: 6, triggers: 1 });
 
-        expect(perBatch).toBe(5);
-        expect(await left(ids)).toEqual({ tasks: 0, triggers: TOTAL - perBatch });
-
-        const steps = (await finishInBackground(ids)).map((step) => step.left.triggers);
-
-        expect(steps).toEqual(expected);
-        expect(steps).toEqual([30, 25, 20, 15, 10, 5, 0, 0]);
-        expect(await isMarked(connectionId)).toBe(false);
+        expect(await finishInBackground(ids)).toEqual([{ left: { tasks: 0, triggers: 0 } }]);
     });
 
     it("is neither deliverable nor pairable while a batch is pending, so no new contact inherits a setting", async () => {
