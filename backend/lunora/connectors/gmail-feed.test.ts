@@ -9,6 +9,7 @@ import type { Id } from "../_generated/dataModel";
 import { EventCheckError } from "../triggers/event-sources/check-failure";
 import {
     GMAIL_INBOX_MAX_ITEMS,
+    GMAIL_INBOX_MAX_READ_MESSAGES,
     GMAIL_INBOX_TOOL,
     GMAIL_READ_BUDGET_MS,
     parseSearchThreads,
@@ -342,6 +343,44 @@ describe("readInboxPages", () => {
         await expect(readInboxPages(readers([search([], { nextPageToken: "p2" }), search([])]), { now: NOW })).resolves.toEqual([]);
     });
 
+    it("fails a message id given for two threads, in a search and in a whole read, rather than letting one thread overwrite the other", async () => {
+        const twice = readers([search([thread("t1", [message("m1")]), thread("t2", [message("m1")])])]);
+
+        await expect(readInboxPages(twice, { now: NOW })).rejects.toThrow("does not understand");
+
+        // The whole read of t2 holds the id that t1 already has.
+        const whole = readers([search([thread("t1", [message("m1")]), thread("t2", [message("m2")], 2)])], {
+            t2: thread("t2", [message("m1"), message("m2")]),
+        });
+
+        await expect(readInboxPages(whole, { now: NOW })).rejects.toThrow("does not understand");
+
+        // The same thread read again with its own ids is no conflict.
+        const again = readers([search([thread("t2", [message("m2")], 2)])], { t2: thread("t2", [message("m1"), message("m2")]) });
+
+        const read = await readInboxPages(again, { now: NOW });
+
+        expect(read.map((item) => item.id).toSorted((a, b) => a.localeCompare(b))).toEqual(["m1", "m2"]);
+    });
+
+    it("fails a thread read whole that holds more messages than a check may read, however few of them are in the inbox", async () => {
+        const archived = (id: string) => message(id, { labelIds: ["ARCHIVED"] });
+        const huge = Array.from({ length: GMAIL_INBOX_MAX_READ_MESSAGES + 1 }, (_unused, index) => archived(`h${String(index)}`));
+
+        expect(() => parseThreadRead({ id: "t1", messages: huge }, NOW)).toThrow("More mail matched");
+        expect(parseThreadRead({ id: "t1", messages: huge.slice(1) }, NOW)).toEqual([]);
+
+        const half = Math.floor(GMAIL_INBOX_MAX_READ_MESSAGES / 2) + 1;
+        const side = (name: string) => Array.from({ length: half }, (_unused, index) => archived(`${name}${String(index)}`));
+        const calls = readers([search([thread("a", [message("a-seen")], half), thread("b", [message("b-seen")], half)])], {
+            a: thread("a", side("a")),
+            b: thread("b", side("b")),
+        });
+
+        // Each thread is within the limit alone; together they are past it.
+        await expect(readInboxPages(calls, { now: NOW })).rejects.toThrow("More mail matched");
+    });
+
     it("reads past an empty page that still has a next token", async () => {
         const calls = readers([{ structuredContent: { nextPageToken: "p2", threads: [] } }, search([thread("t1", [message("m1")])])]);
 
@@ -653,6 +692,18 @@ describe("refusedByGmail", () => {
         ["a network failure", {}],
     ])("leaves %s an outage, which only backs the watcher off", (_name, fields) => {
         expect(refusedByGmail(Object.assign(new Error("fetch failed"), fields))).toBeUndefined();
+    });
+
+    it.each([
+        ["a rate limit", "Rate Limit Exceeded"],
+        ["a per-user limit", "userRateLimitExceeded"],
+        ["an exhausted quota", "Quota exceeded for quota metric 'Queries'"],
+    ])("leaves a 403 that says %s an outage, not a refusal the owner can fix", (_name, text) => {
+        expect(refusedByGmail(Object.assign(new Error(text), { statusCode: 403 }))).toBeUndefined();
+        // Said one level down, by the error that was wrapped.
+        expect(refusedByGmail(new Error("failed", { cause: Object.assign(new Error(text), { status: 403 }) }))).toBeUndefined();
+        // The same words on another 4xx are not a limit.
+        expect(refusedByGmail(Object.assign(new Error(text), { statusCode: 400 }))).toBeInstanceOf(EventCheckError);
     });
 });
 

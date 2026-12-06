@@ -47,7 +47,8 @@ about the ones left out, and a thread whose count is not the number given (more,
 answer must hold exactly its own count, or the check fails. A thread that comes up again on a later page is read again only when the
 search shows a message its whole read did not have. Every message needs an arrival time (the internal date, else the date header; a
 blank is no time), or the check fails. A check that needs more than
-4 pages, more than `EVENT_MAX_MAIL_THREAD_READS` (40, ten for each page) whole-thread reads or holds more than 200 messages fails (it
+4 pages, more than `EVENT_MAX_MAIL_THREAD_READS` (40, ten for each page) whole-thread reads, holds more than 200 messages, or reads more than 1,000 messages in whole threads together (`GMAIL_INBOX_MAX_READ_MESSAGES`, counted
+before they are parsed, whatever their labels) fails. A message id given for two threads is a malformed answer, not mail to overwrite (it
 cannot tell what is new from part of an inbox, and leaving messages out would hide them): the owner narrows the search terms, and
 the form says the limits.
 
@@ -94,7 +95,7 @@ Only a valid, empty envelope (`{}`) means no mail. A reply with no `threads` tha
 empty and fails. A tool error, a result that is not parseable or does not match the strict schema, a missing result and a search
 past the budgets above are an `EventCheckError`, which counts toward the pause (third in a row).
 
-What heals on its own backs the watcher off and never pauses it: a timeout, a network failure, HTTP 408, 425, 429 and 5xx, a
+What heals on its own backs the watcher off and never pauses it: a timeout, a network failure, HTTP 408, 425, 429 and 5xx, a 403 whose text says rate limit or quota (Google's way of saying it), a
 JSON-RPC internal error, and a tool error whose text says rate limit, quota, unavailable or the like. What only the owner can cure
 counts toward the pause (`refusedByGmail`, reading `statusCode`, `status` and the JSON-RPC `code` down the cause chain): any other
 4xx (a missing scope, a missing endpoint), and a JSON-RPC protocol error (method not found, invalid params). A connection that is

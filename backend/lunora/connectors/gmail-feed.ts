@@ -62,6 +62,12 @@ export const GMAIL_INBOX_TOOL = {
 /** Every message one check can see: what the watcher keeps as its cursor must hold at least this many ids. */
 export const GMAIL_INBOX_MAX_ITEMS = GMAIL_INBOX_TOOL.maxPages * GMAIL_INBOX_TOOL.pageSize;
 
+/**
+ * Messages the whole-thread reads of one check may hold together, however few of them are in the inbox or match the terms: a thread read whole
+ * brings all its messages, and a check cannot be left to parse a thread of thousands.
+ */
+export const GMAIL_INBOX_MAX_READ_MESSAGES = GMAIL_INBOX_MAX_ITEMS * 5;
+
 const RECONNECT_HINT = "Reconnect Gmail in Settings → Connectors";
 const CONNECTION_GONE = `This Gmail connection is no longer connected. ${RECONNECT_HINT}, then turn the trigger back on.`;
 const BAD_SHAPE = "Gmail answered in a form this trigger does not understand.";
@@ -346,7 +352,14 @@ export const parseSearchThreads = (
 };
 
 /** Every message of a thread read whole, within the search window. */
-export const parseThreadRead = (raw: unknown, now: number, threadId?: string, allIds?: string[]): InboxItem[] => {
+export const parseThreadRead = (raw: unknown, now: number, threadId?: string, allIds?: string[], maxMessages = GMAIL_INBOX_MAX_READ_MESSAGES): InboxItem[] => {
+    // Counted before the messages are parsed, so a thread of thousands costs a length check, not a parse.
+    const given = (raw as { messages?: unknown } | null)?.messages;
+
+    if (Array.isArray(given) && given.length > maxMessages) {
+        throw new EventCheckError(TOO_MUCH_MAIL);
+    }
+
     const parsed = threadResponseSchema.safeParse(raw);
 
     if (!parsed.success) {
@@ -412,6 +425,20 @@ export const readInboxPages = async (
     // and when it is read again its earlier entries are replaced by what that read gives.
     const wholeIds = new Map<string, Set<string>>();
     const itemIdsOf = new Map<string, string[]>();
+    // A message is in one thread: an id given for two is a malformed answer, not mail to overwrite one with the other.
+    const threadOfId = new Map<string, string>();
+    const claimIds = (threadId: string, ids: string[]) => {
+        for (const id of ids) {
+            const owner = threadOfId.get(id);
+
+            if (owner !== undefined && owner !== threadId) {
+                throw new EventCheckError(BAD_SHAPE);
+            }
+
+            threadOfId.set(id, threadId);
+        }
+    };
+    let messagesRead = 0;
     const keep = (threadId: string, found: InboxItem[]) => {
         const earlierIds = itemIdsOf.get(threadId) ?? [];
 
@@ -437,6 +464,8 @@ export const readInboxPages = async (
         });
 
         for (const thread of parsed.threads) {
+            claimIds(thread.id, thread.ids);
+
             const known = wholeIds.get(thread.id);
 
             // A thread that moved across a page boundary while the pages were read, and shows nothing its whole read did not, is not read or
@@ -461,8 +490,12 @@ export const readInboxPages = async (
             assertTime();
 
             const allIds: string[] = [];
-            const whole = qualifying(parseThreadRead(payloadOf(await getThread({ threadId: thread.id })), now, thread.id, allIds));
+            const whole = qualifying(
+                parseThreadRead(payloadOf(await getThread({ threadId: thread.id })), now, thread.id, allIds, GMAIL_INBOX_MAX_READ_MESSAGES - messagesRead),
+            );
 
+            messagesRead += allIds.length;
+            claimIds(thread.id, allIds);
             wholeIds.set(thread.id, new Set(allIds));
             keep(thread.id, whole);
         }
@@ -489,6 +522,8 @@ export const readInboxPages = async (
     throw new EventCheckError(TOO_MUCH_MAIL);
 };
 
+/** What a 403 says when it is a limit and not a refusal. */
+const RATE_LIMITED_403 = /rate.?limit|quota|too many requests|try again/iu;
 /** HTTP statuses that say "later", not "this request is wrong". */
 const RETRYABLE_STATUSES = new Set([408, 425, 429]);
 /** How far down a wrapped error to look for the status or code of the call that failed. */
@@ -502,12 +537,28 @@ const MAX_CAUSE_DEPTH = 5;
  */
 export const refusedByGmail = (error: unknown): EventCheckError | undefined => {
     let current: unknown = error;
+    const said: string[] = [];
 
     for (let depth = 0; depth < MAX_CAUSE_DEPTH && typeof current === "object" && current !== null; depth += 1) {
-        const { cause, code, status, statusCode } = current as { cause?: unknown; code?: unknown; status?: unknown; statusCode?: unknown };
+        const { cause, code, message, status, statusCode } = current as {
+            cause?: unknown;
+            code?: unknown;
+            message?: unknown;
+            status?: unknown;
+            statusCode?: unknown;
+        };
         const http = [statusCode, status].find((value): value is number => typeof value === "number");
 
+        if (typeof message === "string") {
+            said.push(message);
+        }
+
         if (http !== undefined) {
+            // Google reports a rate limit or an exhausted quota as a 403: that heals, and says nothing the owner can fix by reconnecting.
+            if (http === 403 && said.some((text) => RATE_LIMITED_403.test(text))) {
+                return undefined;
+            }
+
             return http >= 400 && http < 500 && !RETRYABLE_STATUSES.has(http)
                 ? new EventCheckError(`Gmail refused this check (HTTP ${String(http)}). ${RECONNECT_HINT} with the permissions it needs.`, { cause: error })
                 : undefined;
