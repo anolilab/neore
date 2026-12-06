@@ -44,10 +44,10 @@
   archived chat's run is never named. Before every attempt, retries included, the action re-reads the routine or task's
   CURRENT `deliverTo` and the owner's erasure state (`readDeliveryTarget`), then the connection before and after the keys;
   any change sends nothing. Failures are logged by a fixed reason, never the token or the platform's words; one retry for a
-  rate limit, 5xx or timeout. The mutation claims the run (`claimFence`), applies a per-owner cap and schedules; a schedule
+  rate limit, a 5xx or a read that failed before the send; a timeout is final (the platform may already have the message). The mutation claims the run (`claimFence`), applies a per-owner cap and schedules; a schedule
   that throws gives the claim back. A routine's run remembers at its FIRST settlement what it owes (`deliverTo`,
   `deliveryQueued`), so a redelivery neither follows a later setting nor sends twice. Text goes to Slack escaped, `mrkdwn`
-  off; Telegram counts only `ok: true`; an unreadable answer body is a retry, not a refusal. The text is composed from the thread
+  off; Telegram counts only `ok: true`; an unreadable answer body is a final failure, not a retry and not a refusal: the message may have been taken. The text is composed from the thread
   lock read just before the send (a narrower window, not a closed one). A task round settles once, so its announcement is dropped
   when its schedule fails; a routine's run keeps it owed. The cap is looked at (`getRemaining`) before the run is claimed and its unit spent only AFTER the schedule, so a failed schedule
   or limiter leaves no charge and gives the claim back, and a unit that cannot be taken afterwards is only logged. A read that fails before the send (the

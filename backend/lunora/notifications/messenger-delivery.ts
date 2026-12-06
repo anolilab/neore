@@ -24,7 +24,7 @@ import { sendToPairedChat } from "../messenger/outbound";
 /** A redelivered settle or a retried job inside this window sends once. */
 const DELIVERY_CLAIM_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
-/** The one retry after a rate limit, a server error or a timeout. */
+/** The one retry after a rate limit, a server error or a read that failed before the send (a timeout is final: the platform may already have the message). */
 export const DELIVERY_RETRY_DELAY_MS = 30_000;
 
 const NAME_MAX = 80;
