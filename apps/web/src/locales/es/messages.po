@@ -25295,8 +25295,12 @@ msgid "Only continue if you started this just now by running `neore-host pair` o
 msgstr "Continúa solo si acabas de iniciar esto ejecutando `neore-host pair` en un equipo tuyo, y el código de arriba coincide con el que muestra. Al terminar, el equipo te indica dónde guardó realmente el secreto."
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx:382
-msgid "Only from: and subject:, joined with OR and parentheses. The first check only records what is in your inbox now; mail from the last two days is looked at. A search that matches more than 200 messages in that time, or has more than {EVENT_MAX_MAIL_THREAD_READS} threads of over five messages to read, stops the trigger: narrow it with a sender or a subject."
+msgid "Only from: and subject:, joined with OR and parentheses; as in Gmail, an OR binds tighter than the space around it, and the terms are saved with every group in parentheses. The first check only records what is in your inbox now; mail from the last two days is looked at. A search that matches more than 200 messages in that time, or has more than {EVENT_MAX_MAIL_THREAD_READS} threads of over five messages to read, stops the trigger: narrow it with a sender or a subject."
 msgstr ""
+
+#: src/features/settings/components/chat/event-trigger-fields.tsx:382
+#~ msgid "Only from: and subject:, joined with OR and parentheses. The first check only records what is in your inbox now; mail from the last two days is looked at. A search that matches more than 200 messages in that time, or has more than {EVENT_MAX_MAIL_THREAD_READS} threads of over five messages to read, stops the trigger: narrow it with a sender or a subject."
+#~ msgstr ""
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx:381
 #~ msgid "Only from: and subject:, joined with OR and parentheses. The first check only records what is in your inbox now; mail from the last two days is looked at. A search that matches more than 200 messages in that time, or needs more than 10 long threads read, stops the trigger, so narrow it."

@@ -15,7 +15,8 @@ Two read-only tools, both named in `GMAIL_INBOX_TOOL`: `search_threads` lists th
 each thread's messages; a thread the search gave only some messages of (`messageCount` is more than it returned, or absent) is read
 whole with `get_thread`. So every inbound message in the window is seen, however many arrive in one thread between checks and
 whatever the owner's own reply last in the thread hides. A message with no `labelIds` fails the check: its absence is not proof that
-the message is inbound. A message the person wrote (`SENT`, `DRAFT`) never fires. A message older than the window is left out; its
+the message is inbound. An inbox message with no usable time (`internalDate`, else `date`) fails it too: a thread read whole can hold
+messages of any age, and one that cannot be dated cannot be told from old mail. A message the person wrote (`SENT`, `DRAFT`) never fires. A message older than the window is left out; its
 time is `internalDate`, else `date`, read as a number.
 
 A thread matches a search through any ONE of its messages, so a message of a matching thread is not itself a match. Each message
@@ -25,7 +26,10 @@ must be in the inbox (`INBOX` label: an archived message of a matching thread is
 which Gmail matches in the body; a label; a date; an exclusion) is refused when the watcher is saved, and fails a check when a stored
 watcher has it.
 
-The owner's search terms are grouped, `in:inbox newer_than:2d (<terms>)`, so an `OR` in them cannot reach past the bound. `from:`
+The owner's search terms are parsed the way Gmail reads them, an `OR` binding tighter than the space around it (`from:a subject:b OR subject:c` is
+`from:a` AND (`subject:b` OR `subject:c`)), and saved with every group explicit (`(from:a (subject:b OR subject:c))`, the form the
+settings page then shows). That one form is what Gmail is asked, `in:inbox newer_than:2d <terms>`, and what each message is checked
+against, so an unparenthesised `OR` has one meaning in both and cannot reach past the bound. `from:`
 matches a whole address, its local part, its domain or a word of the display name, and not a longer name that holds the value
 (`from:alice` is not `malice@other.com`; `from:ada` is not `notada@example.com`): the value must not run on into more of an address
 or a name (`[\p{L}\p{N}._%+-]` is not a boundary). `from:me` cannot be checked (the owner's own alias) and is refused like any
@@ -58,7 +62,9 @@ minimum interval, so a re-polled message would fire again. The firing therefore 
 - while a hold stands the source starts no further firing, so nothing is handed out twice;
 - `updateExecution` settling the run of that firing as `completed` commits the ids into `seen`; `failed` only drops the hold, so
   the mail is offered again (the run failure streak bounds the retries);
-- a run that never starts (the queue gives up, the queued delivery lapses) drops the hold the same way;
+- a run that never starts (the queue gives up, the queued delivery lapses, or the delivery finds the watcher off or paused and ends
+  without a run: `executeTrigger` lets go of its firing) drops the hold the same way, so switching a watcher off and on before a queued
+  run is delivered does not keep its mail held for the run's grace; a delivery that another delivery holds is still going and releases nothing;
 - a hold older than `CONNECTOR_HOLD_TTL_MS` is let go only when its run can no longer settle (`isEventRunOutstanding`): the queue has
   not taken it (`pendingRun`); the queue has taken it and nothing has started it (`eventState.acceptedFiring`, set when the queue
   accepts the send, cleared when the run settles; separate from `pendingRun`, which is the send's own record and so cannot make it

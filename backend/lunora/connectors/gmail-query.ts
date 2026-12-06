@@ -4,7 +4,7 @@
  * A Gmail search matches a THREAD when any one of its messages matches, so the messages of a matching thread cannot be taken
  * for matches. What the read tools give of a message is its sender, subject, snippet and labels, so only terms about the sender
  * and the subject can be checked here: `from:` and `subject:`, joined by a space (and), `OR`, and parentheses, with a quoted value
- * when it has spaces. Anything else (a bare word, which Gmail matches in the body; a label; a date; an exclusion) cannot be verified
+ * when it has spaces. An `OR` binds tighter than the space, as in Gmail. Anything else (a bare word, which Gmail matches in the body; a label; a date; an exclusion) cannot be verified
  * for a message, and is refused when the watcher is saved rather than taken as true.
  */
 
@@ -20,6 +20,7 @@ class Unverifiable extends Error {}
 const WHITESPACE = /\s/u;
 const WORD = /^[^\s()]+/u;
 const BARE_VALUE = /^[^\s()]*/u;
+const NEEDS_QUOTES = /[\s()"]/u;
 
 const FIELDS = ["from", "subject"] as const;
 
@@ -73,42 +74,55 @@ const tokenize = (terms: string): Token[] => {
     return tokens;
 };
 
-/** Reads `tokens` as: runs of terms and groups (and), separated by `OR`. */
+/**
+ * Reads `tokens` as Gmail does: an `OR` binds tighter than the space around it, so `from:a subject:b OR subject:c` is
+ * `from:a` AND (`subject:b` OR `subject:c`). The filter is the AND of one or more alternatives.
+ */
+const readAll = (tokens: Token[], at: { index: number }): MailFilter => {
+    const items: MailFilter[] = [readAlternatives(tokens, at)];
+
+    for (let next = tokens[at.index]; next !== undefined && next.kind !== "close"; next = tokens[at.index]) {
+        items.push(readAlternatives(tokens, at));
+    }
+
+    return items.length === 1 ? items[0]! : { kind: "and", nodes: items };
+};
+
+/** A term or a group, then any number of `OR` and another. */
 const readAlternatives = (tokens: Token[], at: { index: number }): MailFilter => {
-    const alternatives: MailFilter[] = [readRun(tokens, at)];
+    const alternatives: MailFilter[] = [readAtom(tokens, at)];
 
     while (tokens[at.index]?.kind === "or") {
         at.index += 1;
-        alternatives.push(readRun(tokens, at));
+        alternatives.push(readAtom(tokens, at));
     }
 
     return alternatives.length === 1 ? alternatives[0]! : { kind: "or", nodes: alternatives };
 };
 
-const readRun = (tokens: Token[], at: { index: number }): MailFilter => {
-    const nodes: MailFilter[] = [];
+const readAtom = (tokens: Token[], at: { index: number }): MailFilter => {
+    const token = tokens[at.index];
 
-    for (let token = tokens[at.index]; token !== undefined && token.kind !== "or" && token.kind !== "close"; token = tokens[at.index]) {
-        at.index += 1;
-
-        if (token.kind === "term") {
-            nodes.push(token);
-        } else {
-            nodes.push(readAlternatives(tokens, at));
-
-            if (tokens[at.index]?.kind !== "close") {
-                throw new Unverifiable();
-            }
-
-            at.index += 1;
-        }
-    }
-
-    if (nodes.length === 0) {
+    // An OR with nothing before it, a group closed that was never opened, or the end of the terms: nothing to read.
+    if (token === undefined || token.kind === "or" || token.kind === "close") {
         throw new Unverifiable();
     }
 
-    return nodes.length === 1 ? nodes[0]! : { kind: "and", nodes };
+    at.index += 1;
+
+    if (token.kind === "term") {
+        return token;
+    }
+
+    const group = readAll(tokens, at);
+
+    if (tokens[at.index]?.kind !== "close") {
+        throw new Unverifiable();
+    }
+
+    at.index += 1;
+
+    return group;
 };
 
 /** The terms as a filter a message can be checked against, or `undefined` when they use anything that cannot be verified per message. */
@@ -116,7 +130,7 @@ export const parseMailFilter = (terms: string): MailFilter | undefined => {
     try {
         const tokens = tokenize(terms);
         const at = { index: 0 };
-        const filter = readAlternatives(tokens, at);
+        const filter = readAll(tokens, at);
 
         return at.index === tokens.length ? filter : undefined;
     } catch (error) {
@@ -126,6 +140,20 @@ export const parseMailFilter = (terms: string): MailFilter | undefined => {
 
         throw error;
     }
+};
+
+const withQuotes = (value: string): string => (NEEDS_QUOTES.test(value) ? `"${value}"` : value);
+
+/**
+ * The filter written with every group explicit: a term as it is, an AND as `(a b)`, an OR as `(a OR b)`. This is what is saved and
+ * what Gmail is asked, so the search and the check of each message read the terms the same way whatever precedence Gmail applies.
+ */
+export const formatMailFilter = (filter: MailFilter): string => {
+    if (filter.kind === "term") {
+        return `${filter.field}:${withQuotes(filter.value)}`;
+    }
+
+    return `(${filter.nodes.map((node) => formatMailFilter(node)).join(filter.kind === "or" ? " OR " : " ")})`;
 };
 
 const escaped = (value: string): string => value.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`);

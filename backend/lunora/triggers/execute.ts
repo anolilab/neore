@@ -118,20 +118,25 @@ export const executeTrigger = internalAction
             });
         };
 
+        /**
+         * The run of this firing will not happen: lets go of what the firing holds (a mail watcher's hold of its messages, the queue's mark).
+         * A manual test run says nothing about a firing, which may still be on its way: it carries none. A moment in time fires once and
+         * this delivery is never re-run: leaving it on would hold its slot for good.
+         */
+        const releaseFiring = async (why: string): Promise<void> => {
+            if (firing !== undefined) {
+                await ctx
+                    .runMutation(internal.triggers.functions.switchOffConsumedMoment, { firing, triggerId })
+                    .catch((error: unknown) => console.error(`[Triggers] Could not let go of the firing of trigger ${triggerId} after its run ${why}:`, error));
+            }
+        };
+
         /** A failure before the agent starts means the delivery never ran: give its claim back and let the failure surface. */
         const beforeRun = async <T>(work: () => Promise<T>): Promise<T> => {
             try {
                 return await work();
             } catch (error) {
-                // A moment in time fires once and this delivery is never re-run: leaving it on would hold its slot for good.
-                // A manual test run says nothing about the firing, which may still be on its way: it carries none.
-                if (firing !== undefined) {
-                    await ctx
-                        .runMutation(internal.triggers.functions.switchOffConsumedMoment, { firing, triggerId })
-                        .catch((switchOffError: unknown) =>
-                            console.error(`[Triggers] Could not switch off trigger ${triggerId} after its run failed to start:`, switchOffError),
-                        );
-                }
+                await releaseFiring("failed to start");
 
                 try {
                     await releaseWindow();
@@ -155,6 +160,8 @@ export const executeTrigger = internalAction
 
         if (trigger.enabled !== true && ignoreDisabled !== true) {
             console.warn(`[Triggers] Trigger ${triggerId} is disabled, skipping`);
+
+            await releaseFiring("was skipped because the trigger is off");
 
             const note = await giveBack();
 
@@ -300,6 +307,12 @@ export const executeTrigger = internalAction
                 }
 
                 console.info(`[Triggers] Trigger ${triggerId} ${why}, skipping`);
+
+                // A delivery another delivery holds ran, or will run, under that one: its firing is still going. Any other skip ends this firing.
+                if ("skipped" in refusal && refusal.skipped !== "duplicate") {
+                    await releaseFiring("was skipped before admission");
+                }
+
                 await releaseWindow();
 
                 return;

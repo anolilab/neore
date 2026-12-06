@@ -1084,7 +1084,7 @@ describe("the thread scan", () => {
 describe("a mail watcher", () => {
     const MAIL = { connectionId: "conn-1", cooldownMinutes: 0, intervalMinutes: 5, kind: "connector", provider: "gmail" } as const;
     const message = (id: string, extra: Record<string, unknown> = {}) => {
-        return { id, own: false, sender: "ada@example.com", snippet: "Hi", subject: "Hello", ...extra };
+        return { id, own: false, receivedAt: NOW, sender: "ada@example.com", snippet: "Hi", subject: "Hello", ...extra };
     };
     const contextFor = (inbox: unknown[] | Error, now: number): EventCheckContext => {
         return {
@@ -1437,6 +1437,25 @@ describe("a mail watcher", () => {
         expect(await stateOf(id)).toEqual({ acceptedFiring: NOW - 1, armedAt: NOW, inFlight: { firing: NOW - 1, ids: ["m2"] }, seen: ["m1"] });
     });
 
+    it("offers its mail again when the watcher is switched off and on before the queued run is delivered and skipped", async () => {
+        const id = await firedWatcher();
+
+        await harness.run(async (ctx: any) => await ctx.runMutation(setTriggerEnabledInternal, { enabled: false, triggerId: id }));
+        // The delivery finds the watcher off and ends without a run: it lets go of its firing (`executeTrigger`).
+        await harness.run(async (ctx: any) => await ctx.runMutation(switchOffConsumedMoment, { firing: NOW, triggerId: id }));
+        await harness.run(async (ctx: any) => await ctx.runMutation(setTriggerEnabledInternal, { enabled: true, triggerId: id }));
+
+        const state = await stateOf(id);
+
+        expect(state).not.toHaveProperty("inFlight");
+        expect(state).not.toHaveProperty("acceptedFiring");
+        expect(await harness.run(async (ctx: any) => await ctx.runQuery(isEventRunOutstanding, { firing: NOW, now: NOW + 1000, triggerId: id }))).toBe(false);
+
+        await mailCheck(id, [message("m2"), message("m1")], NOW + EVENT_FIRE_CLAIM_TTL_MS + 1);
+
+        expect(scheduledRuns()).toHaveLength(2);
+    });
+
     it("hands the mail of a run that is still going to no second run when the watcher is switched off and on, and the run still commits", async () => {
         const id = await firedWatcher();
 
@@ -1464,8 +1483,8 @@ describe("the check action of a mail watcher", () => {
         });
 
         mailbox.read.mockResolvedValueOnce([
-            { id: "m2", own: false, sender: "a@b.c", snippet: "", subject: "" },
-            { id: "m1", own: false, sender: "a@b.c", snippet: "", subject: "" },
+            { id: "m2", own: false, receivedAt: NOW, sender: "a@b.c", snippet: "", subject: "" },
+            { id: "m1", own: false, receivedAt: NOW, sender: "a@b.c", snippet: "", subject: "" },
         ]);
         await harness.run(
             async (ctx: any) =>
@@ -1486,8 +1505,8 @@ describe("the check action when a hold is old", () => {
         );
     };
     const inbox = [
-        { id: "m2", own: false, sender: "a@b.c", snippet: "", subject: "" },
-        { id: "m1", own: false, sender: "a@b.c", snippet: "", subject: "" },
+        { id: "m2", own: false, receivedAt: NOW, sender: "a@b.c", snippet: "", subject: "" },
+        { id: "m1", own: false, receivedAt: NOW, sender: "a@b.c", snippet: "", subject: "" },
     ];
 
     it("keeps the hold of a run the queue has taken but not delivered, past the hold's lifetime", async () => {

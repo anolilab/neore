@@ -24,7 +24,7 @@ import { EventCheckError } from "../triggers/event-sources/check-failure";
 import { EVENT_MAX_MAIL_THREAD_READS } from "../triggers/event-sources/types";
 import type { ConnectorGrant } from "./lib/grant-runtime";
 import { oauthHooksFor, obtainAccessToken } from "./lib/grant-runtime";
-import { matchesMailFilter, parseMailFilter } from "./gmail-query";
+import { formatMailFilter, matchesMailFilter, parseMailFilter } from "./gmail-query";
 
 /**
  * The read tools that answer "what is in the inbox lately", and how they are asked.
@@ -72,6 +72,7 @@ const INCOMPLETE = "Gmail said some of its answer was left out, so this trigger 
 const OWN_LABELS = new Set(["DRAFT", "SENT"]);
 /** The label of a message that is in the inbox: an archived message of a matching thread is not new inbox mail. */
 const INBOX_LABEL = "INBOX";
+const NO_DATE = "Gmail did not say when one of its messages arrived, so this trigger cannot tell new mail from old.";
 const UNVERIFIABLE_TERMS =
     "The search terms of this trigger use more than a sender or a subject, which cannot be checked message by message. Edit the trigger.";
 /** What a tool error says when it is an outage or a limit, which heals on its own. */
@@ -123,8 +124,8 @@ export interface InboxItem {
     id: string;
     /** Written by the person themselves (a sent message, a draft). */
     own: boolean;
-    /** When it arrived, in epoch milliseconds, when Gmail said and it could be read. */
-    receivedAt?: number;
+    /** When it arrived, in epoch milliseconds: the internal date, else the date. A message with neither fails the check. */
+    receivedAt: number;
     sender: string;
     snippet: string;
     subject: string;
@@ -197,10 +198,15 @@ const itemsOf = (messages: z.infer<typeof messageSchema>[], now: number): InboxI
             continue;
         }
 
+        // Not older than the window cannot be told of a message with no time, and the thread was read whole: it could be any age.
+        if (receivedAt === undefined) {
+            throw new EventCheckError(NO_DATE);
+        }
+
         items.push({
             id: message.id,
             own: message.labelIds.some((label) => OWN_LABELS.has(label)),
-            ...(receivedAt !== undefined && { receivedAt }),
+            receivedAt,
             sender: message.sender,
             snippet: message.snippet ?? "",
             subject: message.subject ?? "",
@@ -261,13 +267,6 @@ export interface InboxReads {
     searchThreads: (args: { pageToken?: string; query: string }) => Promise<unknown>;
 }
 
-/** The search of one check: the fixed bound, and the owner's own terms grouped so an `OR` in them cannot reach past it. */
-const queryFor = (filter: string | undefined): string => {
-    const terms = filter?.trim();
-
-    return terms ? `${GMAIL_INBOX_TOOL.query} (${terms})` : GMAIL_INBOX_TOOL.query;
-};
-
 /**
  * Every message of the search, newest thread first, read to exhaustion: a page may be empty while `nextPageToken` is
  * set, and a thread the search gave only some messages of is read whole. A search that outruns the page budget, needs more
@@ -275,13 +274,16 @@ const queryFor = (filter: string | undefined): string => {
  * a cursor could be built on.
  */
 export const readInboxPages = async ({ getThread, searchThreads }: InboxReads, { filter, now }: { filter?: string; now: number }): Promise<InboxItem[]> => {
-    const query = queryFor(filter);
     const terms = filter?.trim() ? parseMailFilter(filter) : undefined;
 
     // Terms stored before they were checked, or that cannot be: no message can be told to match them.
     if (filter?.trim() && terms === undefined) {
         throw new EventCheckError(UNVERIFIABLE_TERMS);
     }
+
+    // The fixed bound, and the owner's terms with every group explicit, the form each message is checked against: an `OR` in them
+    // cannot reach past the bound, and Gmail and the check read the terms the same way.
+    const query = terms === undefined ? GMAIL_INBOX_TOOL.query : `${GMAIL_INBOX_TOOL.query} ${formatMailFilter(terms)}`;
 
     const qualifying = (found: InboxItem[]): InboxItem[] => (terms === undefined ? found : found.filter((item) => matchesMailFilter(terms, item)));
     const items = new Map<string, InboxItem>();

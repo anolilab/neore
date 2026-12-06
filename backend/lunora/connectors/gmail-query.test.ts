@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { matchesMailFilter, parseMailFilter } from "./gmail-query";
+import { formatMailFilter, matchesMailFilter, parseMailFilter } from "./gmail-query";
 
 const matches = (terms: string, message: { sender: string; subject: string }): boolean => {
     const filter = parseMailFilter(terms);
@@ -73,6 +73,27 @@ describe("matchesMailFilter", () => {
         expect(thread.filter((message) => matches("from:ada", message)).map((message) => message.sender)).toEqual(["ada@example.com"]);
     });
 
+    it("reads an OR before the space around it, as Gmail does, so a message is judged by the filter the owner wrote", () => {
+        // Gmail: from:ada AND (subject:contract OR subject:lunch). Grouping the space first would let a message from anyone with a lunch subject through.
+        const terms = "from:ada subject:contract OR subject:lunch";
+
+        expect(matches(terms, { sender: "ada@example.com", subject: "Contract" })).toBe(true);
+        expect(matches(terms, { sender: "ada@example.com", subject: "Lunch" })).toBe(true);
+        expect(matches(terms, { sender: "bob@other.org", subject: "Lunch" })).toBe(false);
+        expect(matches("subject:lunch OR subject:contract from:ada", { sender: "bob@other.org", subject: "Lunch" })).toBe(false);
+    });
+
+    it("offers only the message that matches the filter, from a thread with two", () => {
+        const thread = [
+            { sender: "ada@example.com", subject: "Contract" },
+            { sender: "bob@other.org", subject: "Lunch" },
+        ];
+
+        expect(thread.filter((message) => matches("from:ada subject:contract OR subject:lunch", message)).map((message) => message.sender)).toEqual([
+            "ada@example.com",
+        ]);
+    });
+
     it("matches a whole word of the subject, or a quoted phrase", () => {
         expect(matches("subject:contract", ADA)).toBe(true);
         expect(matches("subject:contr", ADA)).toBe(false);
@@ -87,5 +108,36 @@ describe("matchesMailFilter", () => {
         expect(matches("from:nobody OR from:alsonobody", BOB)).toBe(false);
         expect(matches("(from:ada OR from:bob) subject:lunch", BOB)).toBe(true);
         expect(matches("(from:ada OR from:bob) subject:lunch", ADA)).toBe(false);
+    });
+});
+
+describe("formatMailFilter", () => {
+    const format = (terms: string): string => {
+        const filter = parseMailFilter(terms);
+
+        if (filter === undefined) {
+            throw new Error(`not a filter: ${terms}`);
+        }
+
+        return formatMailFilter(filter);
+    };
+
+    it("writes the filter with every group explicit, so Gmail and the local check read it the same way", () => {
+        expect(format("from:ada")).toBe("from:ada");
+        expect(format("from:a OR from:b")).toBe("(from:a OR from:b)");
+        expect(format("from:ada subject:contract OR subject:lunch")).toBe("(from:ada (subject:contract OR subject:lunch))");
+        expect(format("(from:a OR from:b) subject:c")).toBe("((from:a OR from:b) subject:c)");
+    });
+
+    it("keeps a quoted value quoted, and a bare one bare", () => {
+        expect(format('subject:"re (2)" from:ada')).toBe('(subject:"re (2)" from:ada)');
+        expect(format('subject:"contract"')).toBe("subject:contract");
+    });
+
+    it("gives a filter that reads back as the same filter", () => {
+        const terms = 'from:ada subject:contract OR subject:"for lunch" (from:bob OR from:eve)';
+        const once = format(terms);
+
+        expect(format(once)).toBe(once);
     });
 });

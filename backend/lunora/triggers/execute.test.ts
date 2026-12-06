@@ -17,7 +17,7 @@ vi.mock("../_generated/internal", async (importOriginal) => mappedReferences(awa
 const state = vi.hoisted(() => {
     return {
         admissionError: undefined as Error | undefined,
-        admissionRefusal: undefined as string | undefined,
+        admissionRefusal: undefined as string | { skipped: string } | undefined,
         beforeThread: undefined as (() => void) | undefined,
         bot: null as Record<string, unknown> | null,
         createExecutionError: undefined as Error | undefined,
@@ -501,6 +501,40 @@ describe("the window a run leaves for the next one", () => {
 
             expect(stats.lastTriggeredAt).toBe(now);
         });
+    });
+});
+
+describe("a delivery that is skipped", () => {
+    const released = () => state.mutations.filter((entry) => entry.name === "switchOffConsumedMoment").map((entry) => entry.args);
+
+    it("lets go of its firing when the trigger is off, so a mail watcher's hold is not kept for a run that will not happen", async () => {
+        state.trigger = { ...state.trigger, enabled: false };
+
+        await run({ firing: 900, payload: "x" });
+
+        expect(released()).toEqual([{ firing: 900, triggerId: "trigger-1" }]);
+        expect(state.runs).toHaveLength(0);
+    });
+
+    it("lets go of its firing when the trigger was paused before admission, but not when another delivery holds it", async () => {
+        state.admissionRefusal = { skipped: "paused" };
+        await run({ firing: 900, payload: "x" });
+
+        expect(released()).toEqual([{ firing: 900, triggerId: "trigger-1" }]);
+
+        state.mutations = [];
+        state.admissionRefusal = { skipped: "duplicate" };
+        await run({ firing: 900, payload: "x" });
+
+        expect(released()).toEqual([]);
+    });
+
+    it("says nothing about a firing for a run that has none, such as a manual test run", async () => {
+        state.trigger = { ...state.trigger, enabled: false };
+
+        await run({ payload: "x" });
+
+        expect(released()).toEqual([]);
     });
 });
 

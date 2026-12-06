@@ -63,12 +63,9 @@ export const connectorSource: EventSource<{ connectionId: string; filter?: strin
         }
 
         const known = new Set(state.seen);
-        // Oldest first: the mail closest to leaving the search window goes first. By the time it arrived when every message has one;
-        // otherwise the listing reversed (Gmail lists newest first, which is not verified).
+        // Oldest first, by the time it arrived: the mail closest to leaving the search window goes first.
         const unseen = items.filter((item) => !item.own && !known.has(item.id));
-        const timed = unseen.every((item) => item.receivedAt !== undefined);
-        const oldestFirst = timed ? unseen.toSorted((a, b) => a.receivedAt! - b.receivedAt!) : unseen.toReversed();
-        const fresh = held ? [] : oldestFirst;
+        const fresh = held ? [] : unseen.toSorted((a, b) => a.receivedAt - b.receivedAt);
         const batch = fresh.slice(0, CONNECTOR_MAX_PER_FIRING);
         const oldest = batch[0];
 

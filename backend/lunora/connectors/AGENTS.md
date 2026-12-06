@@ -13,5 +13,5 @@
   starting `GITHUB_`, so `GITHUB_CONNECTOR_*` is fed from `CONNECTOR_GITHUB_*`.
 - **Inbound mail** (`gmail-feed.ts`): the two read tools a watcher may call (`search_threads`, `get_thread`) are in the constant `GMAIL_INBOX_TOOL` (unverified against a
   live authenticated server; its response schema is strict, so a drift fails the check instead of reading as empty). Each message must be in the
-  inbox and match the owner's `from:`/`subject:` terms (`gmail-query.ts`). The client
+  inbox and match the owner's `from:`/`subject:` terms (`gmail-query.ts`: Gmail's precedence, saved with every group explicit) and have a usable time. The client
   is asked for those two alone. `event-key.ts` is the `provider:account:object:id:event` key. See `docs/agents/triggers-connector-events.md`.

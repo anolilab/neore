@@ -6,7 +6,7 @@ import { LunoraError } from "lunorash/server";
 
 import { isSafeUrl } from "../../chat/tools/utilities";
 import type { EventSourceConfig, EventState } from "../validators";
-import { parseMailFilter } from "../../connectors/gmail-query";
+import { formatMailFilter, parseMailFilter } from "../../connectors/gmail-query";
 import { connectorSource } from "./connector";
 import { parsePageSelector } from "./page-extract";
 import { pageSource } from "./page";
@@ -121,16 +121,21 @@ const normalizeConnector = (source: ConnectorConfig): ConnectorConfig => {
         throw new LunoraError("BAD_REQUEST", "Pick a connected account to watch.");
     }
 
-    const filter = source.filter?.trim() || undefined;
+    const typed = source.filter?.trim() || undefined;
 
-    if (filter !== undefined && filter.length > MAX_MAIL_FILTER_LENGTH) {
+    if (typed !== undefined && typed.length > MAX_MAIL_FILTER_LENGTH) {
         throw new LunoraError("BAD_REQUEST", `The search terms can be at most ${String(MAX_MAIL_FILTER_LENGTH)} characters.`);
     }
 
     // A thread matches a search through any one of its messages, so each message is checked against the terms: only a sender or a subject can be.
-    if (filter !== undefined && parseMailFilter(filter) === undefined) {
+    const terms = typed === undefined ? undefined : parseMailFilter(typed);
+
+    if (typed !== undefined && terms === undefined) {
         throw new LunoraError("BAD_REQUEST", "The search terms can use only from: and subject:, joined with OR and parentheses, with balanced quotes.");
     }
+
+    // Saved with every group explicit, which is what Gmail is asked and each message is checked against, so an unparenthesised OR has one meaning.
+    const filter = terms === undefined ? undefined : formatMailFilter(terms);
 
     return {
         connectionId,

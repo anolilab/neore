@@ -16,7 +16,7 @@ const NOW = 1_800_000_000_000;
 const CONFIG = { connectionId: "conn-1", kind: "connector", provider: "gmail" } as const;
 
 const mail = (id: string, extra: Partial<InboxItem> = {}): InboxItem => {
-    return { id, own: false, sender: "Ada <ada@example.com>", snippet: "Can we talk?", subject: "Hello", ...extra };
+    return { id, own: false, receivedAt: NOW, sender: "Ada <ada@example.com>", snippet: "Can we talk?", subject: "Hello", ...extra };
 };
 
 /** `outstanding`: whether the run of a held firing can still settle (the answer of `holdLive`). */
@@ -137,11 +137,10 @@ describe("the mail source", () => {
         expect(result.fired && result.holds).toEqual(["earlier", "later"]);
     });
 
-    it("hands out the listing back to front when some mail has no time, which is the oldest first if Gmail lists newest first", async () => {
-        const inbox = [mail("newest", { receivedAt: NOW }), mail("middle"), mail("oldest", { receivedAt: NOW - 1000 })];
-        const result = await check(inbox, { seen: [] });
+    it("keeps the listing's order for mail that arrived at the same time", async () => {
+        const result = await check([mail("first"), mail("second"), mail("third")], { seen: [] });
 
-        expect(result.fired && result.holds).toEqual(["oldest", "middle", "newest"]);
+        expect(result.fired && result.holds).toEqual(["first", "second", "third"]);
     });
 
     it("forgets ids that are no longer in the inbox, so the cursor holds what can still be offered", async () => {
@@ -270,9 +269,12 @@ describe("saving a mail source", () => {
         expect(() => normalizeEventSource({ ...CONFIG, cooldownMinutes: EVENT_MAX_CONNECTOR_PERIOD_MINUTES + 1 }, NOW)).toThrow("cooldown");
     });
 
-    it("accepts grouped terms, and parentheses inside a quoted phrase", () => {
+    it("accepts grouped terms, and parentheses inside a quoted phrase, and saves them with every group explicit", () => {
         expect(normalizeEventSource({ ...CONFIG, filter: '(from:a OR from:b) subject:"re (2)"' }, NOW)).toMatchObject({
-            filter: '(from:a OR from:b) subject:"re (2)"',
+            filter: '((from:a OR from:b) subject:"re (2)")',
+        });
+        expect(normalizeEventSource({ ...CONFIG, filter: "from:a subject:b OR subject:c" }, NOW)).toMatchObject({
+            filter: "(from:a (subject:b OR subject:c))",
         });
     });
 

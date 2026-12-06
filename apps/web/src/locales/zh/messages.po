@@ -25295,8 +25295,12 @@ msgid "Only continue if you started this just now by running `neore-host pair` o
 msgstr "仅当你刚刚在自己拥有的设备上运行 `neore-host pair` 发起了此操作，且上方验证码与该设备显示的一致时，才可继续。完成后，设备会告诉你密钥实际存储的位置。"
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx:382
-msgid "Only from: and subject:, joined with OR and parentheses. The first check only records what is in your inbox now; mail from the last two days is looked at. A search that matches more than 200 messages in that time, or has more than {EVENT_MAX_MAIL_THREAD_READS} threads of over five messages to read, stops the trigger: narrow it with a sender or a subject."
+msgid "Only from: and subject:, joined with OR and parentheses; as in Gmail, an OR binds tighter than the space around it, and the terms are saved with every group in parentheses. The first check only records what is in your inbox now; mail from the last two days is looked at. A search that matches more than 200 messages in that time, or has more than {EVENT_MAX_MAIL_THREAD_READS} threads of over five messages to read, stops the trigger: narrow it with a sender or a subject."
 msgstr ""
+
+#: src/features/settings/components/chat/event-trigger-fields.tsx:382
+#~ msgid "Only from: and subject:, joined with OR and parentheses. The first check only records what is in your inbox now; mail from the last two days is looked at. A search that matches more than 200 messages in that time, or has more than {EVENT_MAX_MAIL_THREAD_READS} threads of over five messages to read, stops the trigger: narrow it with a sender or a subject."
+#~ msgstr ""
 
 #: src/features/settings/components/chat/event-trigger-fields.tsx:381
 #~ msgid "Only from: and subject:, joined with OR and parentheses. The first check only records what is in your inbox now; mail from the last two days is looked at. A search that matches more than 200 messages in that time, or needs more than 10 long threads read, stops the trigger, so narrow it."

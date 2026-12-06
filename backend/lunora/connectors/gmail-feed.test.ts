@@ -113,25 +113,28 @@ describe("parseSearchThreads", () => {
         ]);
     });
 
-    it("reads when a message arrived as a number, from its internal date or else its date, and drops one it cannot read", () => {
+    it("reads when a message arrived as a number, from its internal date or else its date", () => {
         const { items } = parseSearchThreads(
-            {
-                threads: [
-                    thread("t1", [
-                        message("a", { internalDate: String(NOW - 1000) }),
-                        message("b", { date: "2026-12-06T08:00:00Z" }),
-                        message("c", { date: "yesterday-ish" }),
-                    ]),
-                ],
-            },
+            { threads: [thread("t1", [message("a", { internalDate: String(NOW - 1000) }), message("b", { date: "2026-12-06T08:00:00Z" })])] },
             NOW,
         );
 
         expect(items.map((item) => [item.id, item.receivedAt])).toEqual([
             ["a", NOW - 1000],
             ["b", Date.parse("2026-12-06T08:00:00Z")],
-            ["c", undefined],
         ]);
+    });
+
+    it("fails for an inbox message it cannot date, rather than take it for new", () => {
+        expect(() => parseSearchThreads({ threads: [thread("t1", [message("c", { date: "yesterday-ish" })])] }, NOW)).toThrow(EventCheckError);
+        expect(() => parseSearchThreads({ threads: [thread("t1", [message("d", { date: undefined })])] }, NOW)).toThrow(EventCheckError);
+    });
+
+    it("does not need a date of a message that is not inbox mail, or that is older than the window by its date", () => {
+        const old = message("old", { internalDate: String(NOW - GMAIL_INBOX_TOOL.windowMinutes * 60_000 - 1) });
+        const { items } = parseSearchThreads({ threads: [thread("t1", [message("archived", { date: undefined, labelIds: [] }), old, message("fresh")])] }, NOW);
+
+        expect(items.map((item) => item.id)).toEqual(["fresh"]);
     });
 
     it("leaves out a message older than the window the search looks back over", () => {
@@ -267,6 +270,29 @@ describe("readInboxPages", () => {
         const items = await readInboxPages(calls, { filter: "from:ada", now: NOW });
 
         expect(items.map((item) => item.id)).toEqual(["a"]);
+    });
+
+    it("fails for an inbox message with no usable date in a thread that was read whole, and does not offer it as new", async () => {
+        const whole = thread("t1", [message("undated", { date: "unknown" }), message("recent")]);
+        const calls = readers([search([thread("t1", [message("recent")], 2)])], { t1: whole });
+
+        await expect(readInboxPages(calls, { now: NOW })).rejects.toThrow(EventCheckError);
+    });
+
+    it("judges a thread's messages by the owner's filter with an OR before the space, and sends Gmail the same explicit grouping", async () => {
+        const calls = readers([
+            search([
+                thread("t1", [
+                    message("ada-contract", { sender: "ada@example.com", subject: "Contract" }),
+                    message("bob-lunch", { sender: "bob@other.org", subject: "Lunch" }),
+                ]),
+            ]),
+        ]);
+
+        const items = await readInboxPages(calls, { filter: "from:ada subject:contract OR subject:lunch", now: NOW });
+
+        expect(items.map((item) => item.id)).toEqual(["ada-contract"]);
+        expect(calls.searchThreads).toHaveBeenCalledWith({ query: `${GMAIL_INBOX_TOOL.query} (from:ada (subject:contract OR subject:lunch))` });
     });
 
     it("fails for terms that cannot be checked per message, which a saved watcher cannot have", async () => {
