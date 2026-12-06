@@ -26,7 +26,8 @@ type DeliverToSelectProps = {
  * finishes a run with a result. Saved on change. What was chosen is shown while the server confirms it, and only for as long
  * as `value` has not moved since: once the row catches up, or another tab changes it, `value` is shown again; a failed save
  * puts the old choice back. Lists only connections the server would send to (`deliverable`), plus the one already chosen so
- * it can be switched off. A failed read of the connections is shown with a retry, not as "none".
+ * it can be switched off. A failed read of the connections is shown with a retry, not as "none". The control is off while a
+ * save is out, so saves reach the server one at a time and the last choice is the one it keeps.
  */
 const DeliverToSelect: FC<DeliverToSelectProps> = ({ onSaved, value, ...target }) => {
     const { t } = useLingui();
@@ -35,6 +36,7 @@ const DeliverToSelect: FC<DeliverToSelectProps> = ({ onSaved, value, ...target }
     const { data, isError, refetch } = useMessengerConnections();
     const setTrigger = useMutation(crpc.triggers.delivery.setTriggerDelivery.mutationOptions());
     const setTask = useMutation(crpc.tasks.delivery.setTaskDelivery.mutationOptions());
+    const [saving, setSaving] = useState(false);
     const [chosen, setChosen] = useState<{ connectionId: Id<"messengerConnections"> | null; from: Id<"messengerConnections"> | null } | null>(null);
 
     // The row moved on from what the save started from (it caught up, or another tab changed it): what was chosen is spent.
@@ -71,16 +73,22 @@ const DeliverToSelect: FC<DeliverToSelectProps> = ({ onSaved, value, ...target }
     };
 
     const save = (selected: string | null) => {
+        if (saving) {
+            return;
+        }
+
         const connectionId = selected === null || selected === NONE ? null : (selected as Id<"messengerConnections">);
         const options = {
             onError: () => {
                 setChosen(null);
                 toast.error(t`Failed to update where results are sent`);
             },
+            onSettled: () => setSaving(false),
             onSuccess: () => onSaved?.(connectionId),
         };
 
         setChosen({ connectionId, from: value });
+        setSaving(true);
 
         if (target.kind === "trigger") {
             setTrigger.mutate({ connectionId, triggerId: target.triggerId }, options);
@@ -92,28 +100,36 @@ const DeliverToSelect: FC<DeliverToSelectProps> = ({ onSaved, value, ...target }
     return (
         <SettingsRow
             control={
-                <Select
-                    items={[
-                        { label: t`Not sent`, value: NONE },
-                        ...choices.map((connection) => {
-                            return { label: label(connection), value: connection._id };
-                        }),
-                    ]}
-                    onValueChange={save}
-                    value={current ?? NONE}
-                >
-                    <SelectTrigger id={selectId}>
-                        <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                        <SelectItem value={NONE}>{t`Not sent`}</SelectItem>
-                        {choices.map((connection) => (
-                            <SelectItem key={connection._id} value={connection._id}>
-                                {label(connection)}
-                            </SelectItem>
-                        ))}
-                    </SelectContent>
-                </Select>
+                <div className="flex items-center gap-2">
+                    {saving ? (
+                        <span className="text-muted-foreground text-xs" role="status">
+                            {t`Saving…`}
+                        </span>
+                    ) : null}
+                    <Select
+                        disabled={saving}
+                        items={[
+                            { label: t`Not sent`, value: NONE },
+                            ...choices.map((connection) => {
+                                return { label: label(connection), value: connection._id };
+                            }),
+                        ]}
+                        onValueChange={save}
+                        value={current ?? NONE}
+                    >
+                        <SelectTrigger id={selectId}>
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value={NONE}>{t`Not sent`}</SelectItem>
+                            {choices.map((connection) => (
+                                <SelectItem key={connection._id} value={connection._id}>
+                                    {label(connection)}
+                                </SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+                </div>
             }
             description={t`Sends a short note and a link to your own chat when a run finishes with a result. The result itself never leaves the app.`}
             htmlFor={selectId}

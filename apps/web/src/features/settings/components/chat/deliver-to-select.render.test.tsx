@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import DeliverToSelect from "./deliver-to-select";
@@ -10,8 +10,12 @@ const state = vi.hoisted(() => {
         failed: false,
         refetch: vi.fn(),
         mutate: vi.fn(),
-        /** What the server answers to a save: its success or its failure callback is run. */
-        saves: "success" as "failure" | "success",
+        /** The saves asked for, in order, with the callbacks a settled one runs. */
+        calls: [] as { options: { onError: () => void; onSettled: () => void; onSuccess: () => void }; variables: { connectionId: null | string } }[],
+        /** What the server answers to a save: its success or failure callback is run at once, or it stays pending until a test settles it. */
+        saves: "success" as "failure" | "pending" | "success",
+        /** The destination the server holds: each save lands when it settles, in the order they settle. */
+        server: null as null | string,
     };
 });
 
@@ -41,8 +45,18 @@ vi.mock("@neore/ui/components/button", () => {
 // A native select stands in for the popup one, whose positioning needs a browser.
 vi.mock("@neore/ui/components/select", () => {
     return {
-        Select: ({ children, onValueChange, value }: { children: React.ReactNode; onValueChange: (value: string) => void; value: string }) => (
-            <select aria-label="Deliver to" onChange={(event) => onValueChange(event.target.value)} value={value}>
+        Select: ({
+            children,
+            disabled,
+            onValueChange,
+            value,
+        }: {
+            children: React.ReactNode;
+            disabled?: boolean;
+            onValueChange: (value: string) => void;
+            value: string;
+        }) => (
+            <select aria-label="Deliver to" disabled={disabled} onChange={(event) => onValueChange(event.target.value)} value={value}>
                 {children}
             </select>
         ),
@@ -107,15 +121,37 @@ beforeEach(() => {
     state.refetch.mockReset();
     state.error.mockClear();
     state.saves = "success";
+    state.calls = [];
+    state.server = null;
     state.mutate.mockReset();
-    state.mutate.mockImplementation((_variables: unknown, options: { onError: () => void; onSuccess: () => void }) => {
-        if (state.saves === "success") {
-            options.onSuccess();
-        } else {
-            options.onError();
+    state.mutate.mockImplementation((variables: { connectionId: null | string }, options: (typeof state.calls)[number]["options"]) => {
+        state.calls.push({ options, variables });
+
+        if (state.saves !== "pending") {
+            settle(state.calls.length - 1, state.saves);
         }
     });
 });
+
+/** The server answers save number `index`: it lands on the server when it succeeds, then the component hears of it. */
+const settle = (index: number, outcome: "failure" | "success"): void => {
+    const call = state.calls[index];
+
+    if (call === undefined) {
+        throw new Error("no such save");
+    }
+
+    act(() => {
+        if (outcome === "success") {
+            state.server = call.variables.connectionId;
+            call.options.onSuccess();
+        } else {
+            call.options.onError();
+        }
+
+        call.options.onSettled();
+    });
+};
 
 describe("DeliverToSelect", () => {
     it("shows nothing while no connection can receive a message", () => {
@@ -228,5 +264,60 @@ describe("DeliverToSelect", () => {
         rerender(<DeliverToSelect kind="trigger" triggerId={"t1" as never} value={null} />);
 
         expect(container.textContent).toBe("");
+    });
+
+    it("is not interactive while a save is pending, and shows that it is saving", () => {
+        state.connections = [connection({}), connection({ _id: "c2", platform: "slack", platformUsername: "team" })];
+        state.saves = "pending";
+
+        render(<DeliverToSelect kind="trigger" triggerId={"t1" as never} value={null} />);
+
+        expect(screen.queryByText("Saving…")).toBeNull();
+        fireEvent.change(screen.getByLabelText("Deliver to"), { target: { value: "c2" } });
+
+        expect(screen.getByLabelText("Deliver to").hasAttribute("disabled")).toBe(true);
+        expect(screen.getByText("Saving…")).toBeTruthy();
+
+        settle(0, "success");
+
+        expect(screen.getByLabelText("Deliver to").hasAttribute("disabled")).toBe(false);
+        expect(screen.queryByText("Saving…")).toBeNull();
+    });
+
+    it("sends the saves one after the other, so the last choice is the one the server keeps", () => {
+        state.connections = [connection({}), connection({ _id: "c2", platform: "slack", platformUsername: "team" })];
+        state.saves = "pending";
+
+        render(<DeliverToSelect kind="trigger" onSaved={() => {}} triggerId={"t1" as never} value={null} />);
+
+        fireEvent.change(screen.getByLabelText("Deliver to"), { target: { value: "c2" } });
+
+        // Chosen again while the first is still out: nothing more is sent, whatever the control receives.
+        fireEvent.change(screen.getByLabelText("Deliver to"), { target: { value: "__none__" } });
+        expect(state.calls).toHaveLength(1);
+
+        settle(0, "success");
+        fireEvent.change(screen.getByLabelText("Deliver to"), { target: { value: "__none__" } });
+        settle(1, "success");
+
+        expect(state.calls.map((call) => call.variables.connectionId)).toEqual(["c2", null]);
+        expect(state.server).toBeNull();
+        expect(chosen()).toBe("__none__");
+    });
+
+    it("lets the next choice through after a save failed, and shows the choice the server still has", () => {
+        state.connections = [connection({}), connection({ _id: "c2", platform: "slack", platformUsername: "team" })];
+        state.saves = "pending";
+
+        render(<DeliverToSelect kind="trigger" triggerId={"t1" as never} value={"c1" as never} />);
+
+        fireEvent.change(screen.getByLabelText("Deliver to"), { target: { value: "c2" } });
+        expect(chosen()).toBe("c2");
+
+        settle(0, "failure");
+
+        expect(chosen()).toBe("c1");
+        expect(screen.getByLabelText("Deliver to").hasAttribute("disabled")).toBe(false);
+        expect(state.error).toHaveBeenCalledOnce();
     });
 });
