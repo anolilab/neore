@@ -240,18 +240,26 @@ jobs:
         strategy:
             fail-fast: false
             matrix:
-                # Dark + violet is the largest mode, so it is split in two. Vitest's --shard divides the files of that mode.
+                # Every mode is split in two: one browser page running a whole mode's files was closed by the runner partway through
+                # ("Browser connection was closed", on a different story each time), and the suite has grown since the modes were
+                # first split. Vitest's --shard divides the files of that mode.
                 include:
                     - mode: "light"
-                      shard: "1/1"
+                      shard: "1/2"
+                    - mode: "light"
+                      shard: "2/2"
                     - mode: "dark-violet"
                       shard: "1/2"
                     - mode: "dark-violet"
                       shard: "2/2"
                     - mode: "mobile"
-                      shard: "1/1"
+                      shard: "1/2"
+                    - mode: "mobile"
+                      shard: "2/2"
                     - mode: "rtl"
-                      shard: "1/1"
+                      shard: "1/2"
+                    - mode: "rtl"
+                      shard: "2/2"
         steps:
             - name: "Harden Runner"
               uses: "step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43" # v2.22.3
