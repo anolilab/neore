@@ -176,7 +176,8 @@ export const payloadOf = (result: unknown): unknown => {
 
 /** When a message arrived, as a number: Gmail's internal date (epoch ms), else its date header. `undefined` when neither reads. */
 const receivedAtOf = (message: Pick<z.infer<typeof messageSchema>, "date" | "internalDate">): number | undefined => {
-    const stamp = Number(message.internalDate);
+    // A blank is no time: `Number("")` reads as 0, which would make the message look older than the window and hide it.
+    const stamp = message.internalDate?.trim() ? Number(message.internalDate) : NaN;
     const header = message.date === undefined ? NaN : Date.parse(message.date);
     const value = Number.isFinite(stamp) ? stamp : header;
 
@@ -232,6 +233,8 @@ const itemsOf = (messages: z.infer<typeof messageSchema>[], now: number): InboxI
 export interface SearchedThread {
     /** The thread's search messages are all of it: its count is the number given. */
     complete: boolean;
+    /** The messages the search says the thread has, when it says. */
+    count: number | undefined;
     id: string;
     /** The ids of the messages the search gave of it. */
     ids: string[];
@@ -251,7 +254,8 @@ export const parseSearchThreads = (
 
     const { nextPageToken, omittedContent, resultCountEstimate, threads } = parsed.data;
 
-    if (threads === undefined && (omittedContent !== undefined || (resultCountEstimate !== undefined && Number(resultCountEstimate) !== 0))) {
+    // The tool says some of its answer was left out: whether or not threads came with it, the list is not the whole inbox.
+    if (omittedContent !== undefined || (threads === undefined && resultCountEstimate !== undefined && Number(resultCountEstimate) !== 0)) {
         throw new EventCheckError(INCOMPLETE);
     }
 
@@ -276,7 +280,7 @@ export const parseSearchThreads = (
             incomplete.push(thread.id);
         }
 
-        searched.push({ complete, id: thread.id, ids: thread.messages.map((message) => message.id), items: own });
+        searched.push({ complete, count: thread.messageCount, id: thread.id, ids: thread.messages.map((message) => message.id), items: own });
     }
 
     return { incomplete, items, ...(nextPageToken && { nextPageToken }), threads: searched };
@@ -372,7 +376,8 @@ export const readInboxPages = async (
 
             // A thread that moved across a page boundary while the pages were read, and shows nothing its whole read did not, is not read or
             // counted again; one that shows a message the read did not have is read again, so mail that arrived since is not lost.
-            if (known !== undefined && thread.ids.every((id) => known.has(id))) {
+            // The sample is not enough to say nothing is new: the search's own count must also be no more than the read showed.
+            if (known !== undefined && thread.ids.every((id) => known.has(id)) && thread.count !== undefined && thread.count <= known.size) {
                 continue;
             }
 
@@ -525,8 +530,19 @@ const readGmailInboxUnbounded = async (
     ctx: Pick<ActionCtx, "runMutation" | "runQuery">,
     userId: string,
     config: { connectionId: string; filter?: string; now?: number },
+    deadline: number,
 ): Promise<InboxItem[]> => {
+    // The check is answered as failed when the deadline passes, but this work is not cancelled: a step that comes back after that must
+    // not go on to sign in or start a read for a check that has already reported.
+    const stillTime = () => {
+        if (Date.now() >= deadline) {
+            throw new Error(TOO_SLOW);
+        }
+    };
     const grants = (await ctx.runQuery(internal.connectors.store.listConnectorGrants, { userId })) as ConnectorGrant[];
+
+    stillTime();
+
     const grant = grants.find((candidate) => String(candidate.ref.id) === config.connectionId && candidate.slug === "gmail");
 
     if (!grant) {
@@ -557,6 +573,8 @@ const readGmailInboxUnbounded = async (
     };
     const outcome = await obtainAccessToken(ctx, grant);
 
+    stillTime();
+
     if ("error" in outcome) {
         if (outcome.expired) {
             await hooks.markExpired();
@@ -572,7 +590,6 @@ const readGmailInboxUnbounded = async (
         outcome.accessToken,
     );
     const now = config.now ?? Date.now();
-    const deadline = Date.now() + GMAIL_READ_BUDGET_MS;
 
     try {
         return await retryOnUnauthorized(oauth, server, async (target) => await readWith(target, config.filter, now, deadline), renewBearer(oauth));
@@ -599,4 +616,8 @@ export const readGmailInbox = async (
     ctx: Pick<ActionCtx, "runMutation" | "runQuery">,
     userId: string,
     config: { connectionId: string; filter?: string; now?: number },
-): Promise<InboxItem[]> => await withinDeadline(readGmailInboxUnbounded(ctx, userId, config), GMAIL_READ_BUDGET_MS, TOO_SLOW);
+): Promise<InboxItem[]> => {
+    const deadline = Date.now() + GMAIL_READ_BUDGET_MS;
+
+    return await withinDeadline(readGmailInboxUnbounded(ctx, userId, config, deadline), GMAIL_READ_BUDGET_MS, TOO_SLOW);
+};

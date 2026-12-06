@@ -86,3 +86,9 @@ export type EventCheckResult =
 export interface EventSource<C extends EventSourceConfig = EventSourceConfig> {
     check: (ctx: EventCheckContext, config: C, state: EventState) => Promise<EventCheckResult>;
 }
+
+/** The most text of a watched thing a run is shown, after its `<` are escaped (`buildEventPayload`). */
+export const MAX_INPUT_EXCERPT = 2000;
+
+/** Whether `text`, escaped, is all that `buildEventPayload` keeps of it: nothing is cut. */
+export const fitsEventExcerpt = (text: string): boolean => text.replaceAll("<", "&lt;").trim().length <= MAX_INPUT_EXCERPT;

@@ -56,10 +56,13 @@ const addressMatches = (value: string, address: string): boolean => {
     return inDomain(domain, value) || local.some((_, start) => wanted.every((part, offset) => local[start + offset] === part));
 };
 
-const SUBJECT_WORD_BREAK = /[^\p{L}\p{N}]+/u;
+// Marks stay inside a word, so a script that writes with combining marks is not split into fragments.
+const SUBJECT_WORD_BREAK = /[^\p{L}\p{M}\p{N}]+/u;
 
+// Both sides are composed (NFC) first: `café` and `cafe` followed by an accent are one word.
 const subjectWords = (text: string): string[] =>
     text
+        .normalize("NFC")
         .toLowerCase()
         .split(SUBJECT_WORD_BREAK)
         .filter((word) => word !== "");

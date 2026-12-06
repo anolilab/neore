@@ -89,6 +89,19 @@ describe("payloadOf", () => {
 });
 
 describe("parseSearchThreads", () => {
+    it("fails a page that says part of its answer was left out, even when it also lists threads", () => {
+        expect(() => parseSearchThreads({ omittedContent: { omittedReasonCounts: [{ count: 2 }] }, threads: [thread("t1", [message("m1")])] }, NOW)).toThrow(
+            EventCheckError,
+        );
+    });
+
+    it("reads a blank internal date as no time, so the date header decides and the message is not hidden as very old", () => {
+        const { items } = parseSearchThreads({ threads: [thread("t1", [message("m1", { date: "2026-12-06T08:00:00Z", internalDate: "" })])] }, NOW);
+
+        expect(items.map((item) => item.id)).toEqual(["m1"]);
+        expect(() => parseSearchThreads({ threads: [thread("t1", [message("m2", { date: undefined, internalDate: "  " })])] }, NOW)).toThrow(EventCheckError);
+    });
+
     it("reads an empty envelope as no mail, which Google documents for zero matches", () => {
         expect(parseSearchThreads({}, NOW)).toEqual({ incomplete: [], items: [], threads: [] });
         expect(parseSearchThreads({ resultCountEstimate: "0" }, NOW).items).toEqual([]);
@@ -431,6 +444,23 @@ describe("readInboxPages", () => {
         expect(calls.getThread).toHaveBeenCalledTimes(2);
     });
 
+    it("reads a repeated thread again when the search says it has more messages than its whole read showed, though its sample holds nothing new", async () => {
+        const sample = thread("t1", [message("m1")], 3);
+        const getThread = vi
+            .fn()
+            .mockResolvedValueOnce({ structuredContent: thread("t1", [message("m1"), message("m2")]) })
+            .mockResolvedValueOnce({ structuredContent: thread("t1", [message("m1"), message("m2"), message("m3")]) });
+        const calls = {
+            getThread,
+            searchThreads: readers([search([thread("t1", [message("m1")], 2)], { nextPageToken: "p2" }), search([sample])]).searchThreads,
+        };
+
+        const items = await readInboxPages(calls, { now: NOW });
+
+        expect(items.map((item) => item.id)).toEqual(["m1", "m2", "m3"]);
+        expect(getThread).toHaveBeenCalledTimes(2);
+    });
+
     it("does not add a message back from a later complete result when the thread's whole read showed it had left the inbox", async () => {
         const stale = thread("t1", [message("m1"), message("m2")], 2);
         const whole = thread("t1", [message("m1"), message("m2", { labelIds: ["ARCHIVE"] }), message("m3")]);
@@ -593,6 +623,30 @@ describe("readGmailInbox", () => {
         expect(error).toBeInstanceOf(Error);
         expect(error).not.toBeInstanceOf(EventCheckError);
         expect((error as Error).message).toContain("did not answer in time");
+    });
+
+    it("does not go on to sign in or read once the time is used, when a step comes back after the check has been answered", async () => {
+        const grants = [await grantFor()];
+
+        vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+
+        try {
+            const late = {
+                runMutation: vi.fn(async () => null),
+                runQuery: vi.fn(async () => {
+                    vi.setSystemTime(NOW + GMAIL_READ_BUDGET_MS + 1);
+
+                    return grants;
+                }),
+            } as never;
+
+            const error = await readGmailInbox(late, "user-a", { connectionId: "conn-1", now: NOW }).catch((error_: unknown) => error_);
+
+            expect((error as Error).message).toContain("too slowly");
+            expect(mcp.createMCPClient).not.toHaveBeenCalled();
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it("ends a read whose sign-in never answers when the whole read's time is used, with an ordinary error", async () => {

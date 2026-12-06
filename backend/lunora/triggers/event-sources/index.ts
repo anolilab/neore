@@ -21,8 +21,11 @@ import {
     EVENT_MAX_INTERVAL_MINUTES,
     EVENT_MAX_TIME_AHEAD_MS,
     EVENT_MIN_INTERVAL_MINUTES,
+    MAX_INPUT_EXCERPT,
     MINUTE_MS,
 } from "./types";
+
+export { fitsEventExcerpt } from "./types";
 
 export const checkEvent = async (ctx: EventCheckContext, config: EventSourceConfig, state: EventState): Promise<EventCheckResult> => {
     if (config.kind === "page") {
@@ -264,7 +267,6 @@ export const firstCheckAt = (config: EventSourceConfig, now: number): number => 
 
 const DATA_OPEN = "<event-data>";
 const DATA_CLOSE = "</event-data>";
-const MAX_INPUT_EXCERPT = 2000;
 
 /**
  * The run's input when a condition fired: what fired, then the watched text as DATA. The text comes from a web
@@ -303,7 +305,6 @@ export const eventExcerptCut = (text: string): { shown: number; total: number } 
 };
 
 /** Whether `text`, escaped, is all that `buildEventPayload` keeps of it: nothing is cut. */
-export const fitsEventExcerpt = (text: string): boolean => text.replaceAll("<", "&lt;").trim().length <= MAX_INPUT_EXCERPT;
 
 /** The user message of an event run: what fired, then the owner's instruction (or a default). */
 export const eventInputMessage = (payload: string | undefined, inputTemplate: string | undefined): string =>

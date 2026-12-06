@@ -38,7 +38,9 @@
   once with a notice, `EventCheckError.permanent`). The cursor is the set of message ids a COMPLETED run was given
   (`eventState.seen`); a firing holds its ids as `eventState.inFlight` and `settleConnectorHold` (from `updateExecution`, the
   give-up of `settleEventRun`, `switchOffConsumedMoment`) commits them, or lets them go on a failed run. No second firing starts
-  while a hold stands, and the commit moves `checkedAt` so a check that read the old cursor is dropped. A tool error, a bad shape or a
+  while a hold stands. `seen` is pruned to what the inbox still shows, so a message archived and then restored within the search window is a
+  new occurrence and is offered again (its earlier run is not undone); what a firing holds is only the mail its payload shows (the
+  descriptions, escaped, must fit `MAX_INPUT_EXCERPT`), the rest waits unheld. The commit moves `checkedAt` so a check that read the old cursor is dropped. A tool error, a bad shape or a
   search past its budgets is a failed check, never "nothing new"; a refusal only the owner can cure (4xx, JSON-RPC protocol error) counts toward the pause (`refusedByGmail`), an outage backs off. A hold older than `CONNECTOR_HOLD_TTL_MS` is kept while its run waits for the queue, was taken by it and not started (`eventState.acceptedFiring`) or runs (`isEventRunOutstanding`, by `by_triggerId_firing`); switching the watcher back on keeps `seen` and the hold, and a delivery that finds the watcher off or paused lets go of its firing (`executeTrigger` → `switchOffConsumedMoment`); the release when the queue gives up invalidates stale checks like the commit (`withChecksInvalidated`). The run sees sender, subject and a short excerpt
   (redacted) only inside `<event-data>`, never the body, kept in the run log 28 days (not in `triggerExecutions.payload`: the firing carries `sensitive` to `createExecution`) and in the run's chat until the owner deletes it; event runs have `tools: "none"` and `botComputer` is for schedules only.
 

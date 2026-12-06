@@ -17,7 +17,7 @@ import { GMAIL_INBOX_MAX_ITEMS } from "../../connectors/gmail-feed";
 import { redactSecrets } from "../../lib/secret-redaction";
 import type { EventState } from "../validators";
 import type { EventSource } from "./types";
-import { MINUTE_MS } from "./types";
+import { fitsEventExcerpt, MINUTE_MS } from "./types";
 
 /** Messages one firing carries: all are shown to the run, the rest are offered at the next firing. */
 export const CONNECTOR_MAX_PER_FIRING = 5;
@@ -66,7 +66,18 @@ export const connectorSource: EventSource<{ connectionId: string; filter?: strin
         // Oldest first, by the time it arrived: the mail closest to leaving the search window goes first.
         const unseen = items.filter((item) => !item.own && !known.has(item.id));
         const fresh = held ? [] : unseen.toSorted((a, b) => a.receivedAt - b.receivedAt);
-        const batch = fresh.slice(0, CONNECTOR_MAX_PER_FIRING);
+        // Only mail the run is shown is held: the descriptions, escaped, must fit what the run receives (`buildEventPayload` cuts the rest). A
+        // message that would not fit stays out of the batch and unheld, so it is offered at the next firing and never marked seen unread.
+        const batch: InboxItem[] = [];
+
+        for (const item of fresh.slice(0, CONNECTOR_MAX_PER_FIRING)) {
+            if (batch.length > 0 && !fitsEventExcerpt([...batch, item].map((entry) => describe(entry)).join("\n\n"))) {
+                break;
+            }
+
+            batch.push(item);
+        }
+
         const oldest = batch[0];
 
         if (oldest === undefined) {

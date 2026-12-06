@@ -114,6 +114,12 @@ describe("matchesMailFilter", () => {
         expect(matches("from:john.smith", { sender: "other-john.smith@x.com", subject: "" })).toBe(true);
     });
 
+    it("reads a subject's accented word the same whether it is written composed or with a combining mark", () => {
+        expect(matches("subject:café", { sender: "a@b.c", subject: "Re: Cafe\u{301} menu" })).toBe(true);
+        expect(matches("subject:cafe\u{301}", { sender: "a@b.c", subject: "Café" })).toBe(true);
+        expect(matches("subject:cafe", { sender: "a@b.c", subject: "Café" })).toBe(false);
+    });
+
     it("cannot verify a sender value that has no part to match", () => {
         expect(parseMailFilter("from:@")).toBeUndefined();
         expect(parseMailFilter('from:" . "')).toBeUndefined();

@@ -115,6 +115,29 @@ describe("the mail source", () => {
         expect(result.fired && result.summary).toContain("3 more waiting");
     });
 
+    it("holds only the mail the run is shown, when descriptions full of `<` take four characters each once escaped", async () => {
+        const heavy = "<".repeat(200);
+        const inbox = Array.from({ length: CONNECTOR_MAX_PER_FIRING }, (_unused, index) =>
+            mail(`m${String(index)}`, { receivedAt: NOW - (CONNECTOR_MAX_PER_FIRING - index) * 1000, sender: heavy, snippet: heavy, subject: heavy }),
+        );
+        const result = await check(inbox, { seen: [] });
+
+        expect(result.fired).toBe(true);
+
+        if (!result.fired) {
+            throw new Error("expected a firing");
+        }
+
+        const held = result.holds ?? [];
+        const payload = buildEventPayload(result.summary, result.excerpt);
+
+        expect(held.length).toBeGreaterThan(0);
+        expect(held.length).toBeLessThan(CONNECTOR_MAX_PER_FIRING);
+        // Every held message is in what the run receives, and the rest are counted as waiting, not held.
+        expect(payload.split("From: ").length - 1).toBe(held.length);
+        expect(result.summary).toContain(`${String(CONNECTOR_MAX_PER_FIRING - held.length)} more waiting`);
+    });
+
     it("fails the check when the inbox cannot be read, never reading it as nothing new", async () => {
         await expect(check(new Error("Gmail answered in a form this trigger does not understand."), { seen: ["m1"] })).rejects.toThrow("does not understand");
         await expect(check(new Error("fetch failed"), {})).rejects.toThrow("fetch failed");

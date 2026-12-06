@@ -11,6 +11,7 @@ import {
     EVENT_MIN_INTERVAL_MINUTES,
     MAX_ACTIVE_EVENT_WATCHERS,
 } from "@neore/backend/triggers/event-limits";
+import { Button } from "@neore/ui/components/button";
 import { Input } from "@neore/ui/components/input";
 import { Label } from "@neore/ui/components/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
@@ -237,9 +238,11 @@ const EventTriggerFields: FC<EventTriggerFieldsProps> = ({ event, onChange }) =>
     };
     const [openedAt] = useState(() => Date.now());
     // Only the person's own signed-in Gmail accounts, fetched when the mail source is chosen.
-    const { data: catalog } = useQuery(
-        crpc.connectors.user_connectors.listConnectorCatalog.queryOptions(event.kind === "connector" ? {} : skipToken, { live: false }),
-    );
+    const {
+        data: catalog,
+        isError: catalogFailed,
+        refetch: refetchCatalog,
+    } = useQuery(crpc.connectors.user_connectors.listConnectorCatalog.queryOptions(event.kind === "connector" ? {} : skipToken, { live: false }));
     const gmail = catalog?.find((entry) => entry.slug === "gmail");
     const accounts = gmailAccounts(gmail, openedAt).map((account) => {
         return { label: account.label || t`Gmail`, value: account.id };
@@ -248,6 +251,15 @@ const EventTriggerFields: FC<EventTriggerFieldsProps> = ({ event, onChange }) =>
         event.connectionId !== "" && accounts.every((account) => account.value !== event.connectionId)
             ? [{ label: t`Selected account`, value: event.connectionId }, ...accounts]
             : accounts;
+    const catalogUnread = catalogFailed && catalog === undefined;
+    let accountPlaceholder = t`Pick an account`;
+
+    if (catalogUnread) {
+        accountPlaceholder = t`Could not load your accounts`;
+    } else if (accounts.length === 0) {
+        accountPlaceholder = t`Connect Gmail in Connectors first`;
+    }
+
     const set = (patch: Partial<EventFormState>) => onChange({ ...event, ...patch });
     const [minTime] = useState(() => toLocalInput(openedAt + 60_000));
 
@@ -347,7 +359,7 @@ const EventTriggerFields: FC<EventTriggerFieldsProps> = ({ event, onChange }) =>
                         <Label htmlFor={ids.account}>{t`Gmail account`}</Label>
                         <Select items={accountItems} onValueChange={(value) => set({ connectionId: value ?? "" })} value={event.connectionId}>
                             <SelectTrigger id={ids.account}>
-                                <SelectValue placeholder={accounts.length === 0 ? t`Connect Gmail in Connectors first` : t`Pick an account`} />
+                                <SelectValue placeholder={accountPlaceholder} />
                             </SelectTrigger>
                             <SelectContent>
                                 {accountItems.map((account) => (
@@ -357,6 +369,14 @@ const EventTriggerFields: FC<EventTriggerFieldsProps> = ({ event, onChange }) =>
                                 ))}
                             </SelectContent>
                         </Select>
+                        {catalogUnread ? (
+                            <div className="flex flex-wrap items-center gap-2" role="alert">
+                                <p className="text-destructive text-xs">{t`Your connected accounts could not be loaded.`}</p>
+                                <Button onClick={() => refetchCatalog()} size="sm" variant="outline">
+                                    {t`Retry`}
+                                </Button>
+                            </div>
+                        ) : null}
                     </div>
                     <div className="space-y-1.5">
                         <Label htmlFor={ids.filter}>{t`Only mail matching (optional)`}</Label>
