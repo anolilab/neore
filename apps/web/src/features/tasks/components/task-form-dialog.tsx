@@ -37,6 +37,8 @@ import {
     toTaskPayload,
     validateTaskForm,
 } from "../lib/task-board";
+import DeliverToSelect from "@/features/settings/components/chat/deliver-to-select";
+
 import InstructionsLimitNote from "./instructions-limit-note";
 
 const NONE = "__none__";
@@ -647,6 +649,10 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
                                     </div>
                                 )}
                             </div>
+
+                            {editingTask && preset !== "none" && !isCodingAgent && (
+                                <DeliverToSelect kind="task" taskId={editingTask._id} value={editingTask.deliverTo} />
+                            )}
 
                             <div className="space-y-2">
                                 <Label htmlFor={ids.repairs}>{t`Repair rounds`}</Label>
