@@ -141,6 +141,26 @@ describe("the mail source", () => {
         await expect(check(new Error("fetch failed"), {})).rejects.toThrow("fetch failed");
     });
 
+    it("still gives the run the excerpt of a message whose subject is full of `<`, and fits five of them", async () => {
+        const inbox = Array.from({ length: CONNECTOR_MAX_PER_FIRING }, (_unused, index) =>
+            mail(`s${String(index)}`, {
+                receivedAt: NOW - (CONNECTOR_MAX_PER_FIRING - index) * 1000,
+                sender: "Alice <alice@example.com>",
+                snippet: "Can we talk?",
+                subject: "<".repeat(120),
+            }),
+        );
+        const result = await check(inbox, { seen: [] });
+
+        if (!result.fired) {
+            throw new Error("expected a firing");
+        }
+
+        expect(result.holds).toHaveLength(CONNECTOR_MAX_PER_FIRING);
+        expect(result.excerpt?.split("Excerpt: Can we talk?").length).toBe(CONNECTOR_MAX_PER_FIRING + 1);
+        expect(fitsEventExcerpt(result.excerpt ?? "")).toBe(true);
+    });
+
     it("holds a full firing of mail that mixes emoji (two characters each in what a run receives) with `<`, counting both as the payload does", async () => {
         const inbox = Array.from({ length: CONNECTOR_MAX_PER_FIRING }, (_unused, index) =>
             mail(`e${String(index)}`, {

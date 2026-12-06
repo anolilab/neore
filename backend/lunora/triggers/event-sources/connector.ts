@@ -61,13 +61,21 @@ const cutEscaped = (text: string, max: number): string => {
     return text.slice(0, kept);
 };
 
+/**
+ * What each field of a description may take once escaped: the room of a message less the three labels, shared out so that a long sender or
+ * subject full of `<` cannot use up the room of the excerpt. A field without `<` is never cut by this (its own bound above is smaller).
+ */
+const LABELS = "From: \nSubject: \nExcerpt: ";
+const ESCAPED_SENDER = 90;
+const ESCAPED_SUBJECT = 120;
+const ESCAPED_EXCERPT = MAX_ESCAPED_PER_MESSAGE - LABELS.length - ESCAPED_SENDER - ESCAPED_SUBJECT;
+
 const describe = (item: InboxItem): string =>
-    cutEscaped(
-        [`From: ${oneLine(item.sender, MAX_SENDER)}`, `Subject: ${oneLine(item.subject, MAX_SUBJECT)}`, `Excerpt: ${oneLine(item.snippet, MAX_EXCERPT)}`].join(
-            "\n",
-        ),
-        MAX_ESCAPED_PER_MESSAGE,
-    );
+    [
+        `From: ${cutEscaped(oneLine(item.sender, MAX_SENDER), ESCAPED_SENDER)}`,
+        `Subject: ${cutEscaped(oneLine(item.subject, MAX_SUBJECT), ESCAPED_SUBJECT)}`,
+        `Excerpt: ${cutEscaped(oneLine(item.snippet, MAX_EXCERPT), ESCAPED_EXCERPT)}`,
+    ].join("\n");
 
 export const connectorSource: EventSource<{ connectionId: string; filter?: string; kind: "connector"; provider: "gmail" }> = {
     check: async (ctx, config, state) => {

@@ -291,6 +291,7 @@ const assertDistinct = (messages: { id: string }[]): void => {
 export const parseSearchThreads = (
     raw: unknown,
     now: number,
+    { firstPage = true }: { firstPage?: boolean } = {},
 ): { incomplete: string[]; items: InboxItem[]; nextPageToken?: string; threads: SearchedThread[] } => {
     const parsed = searchResponseSchema.safeParse(raw);
 
@@ -306,7 +307,12 @@ export const parseSearchThreads = (
 
     // No threads with matches reported is no empty inbox: not when the list is missing, and not on a final page (an empty page that
     // gives a token to continue is followed).
-    if (saysOmitted(omittedContent) || (reportsMatches && threads === undefined) || (reportsMatches && listsNone && nextPageToken === undefined)) {
+    // Only on the first page: the estimate is for the whole search, so a later page that lists nothing may simply be the end of what the earlier ones read.
+    if (
+        saysOmitted(omittedContent) ||
+        (firstPage && reportsMatches && threads === undefined) ||
+        (firstPage && reportsMatches && listsNone && nextPageToken === undefined)
+    ) {
         throw new EventCheckError(INCOMPLETE);
     }
 
@@ -427,7 +433,9 @@ export const readInboxPages = async (
     for (let page = 0; page < GMAIL_INBOX_TOOL.maxPages; page += 1) {
         assertTime();
 
-        const parsed = parseSearchThreads(payloadOf(await searchThreads({ query, ...(pageToken !== undefined && { pageToken }) })), now);
+        const parsed = parseSearchThreads(payloadOf(await searchThreads({ query, ...(pageToken !== undefined && { pageToken }) })), now, {
+            firstPage: page === 0,
+        });
 
         for (const thread of parsed.threads) {
             const known = wholeIds.get(thread.id);

@@ -312,6 +312,17 @@ describe("readInboxPages", () => {
         return { getThread, searchThreads };
     };
 
+    it("accepts an empty last page after full ones even though the estimate for the whole search is not zero, and still fails an empty first page", async () => {
+        const full = Array.from({ length: 2 }, (_unused, index) => thread(`t${String(index)}`, [message(`m${String(index)}`)]));
+        const calls = readers([search(full, { nextPageToken: "p2", resultCountEstimate: "2" }), search([], { resultCountEstimate: "2" })]);
+
+        const items = await readInboxPages(calls, { now: NOW });
+
+        expect(items.map((item) => item.id)).toEqual(["m0", "m1"]);
+
+        await expect(readInboxPages(readers([search([], { resultCountEstimate: "2" })]), { now: NOW })).rejects.toBeInstanceOf(EventCheckError);
+    });
+
     it("reads past an empty page that still has a next token", async () => {
         const calls = readers([{ structuredContent: { nextPageToken: "p2", threads: [] } }, search([thread("t1", [message("m1")])])]);
 
