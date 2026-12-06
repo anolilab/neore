@@ -1284,16 +1284,6 @@ describe("a mail watcher", () => {
         expect(row.eventState.seen).toEqual(["m1"]);
     });
 
-    it("keeps the mail of a firing whose delivery failed before it started and is thrown back to the queue, so the redelivery settles it", async () => {
-        const id = await firedWatcher();
-
-        await harness.run(async (ctx: any) => await ctx.runMutation(switchOffConsumedMoment, { firing: NOW, keepHold: true, triggerId: id }));
-
-        const row = await readTrigger(id);
-
-        expect(row.eventState.inFlight).toMatchObject({ firing: NOW });
-    });
-
     it("keeps the mail of the held firing when another occurrence is folded into a run still waiting for the queue", async () => {
         const id = await firedWatcher(false);
         const { eventState } = await readTrigger(id);
