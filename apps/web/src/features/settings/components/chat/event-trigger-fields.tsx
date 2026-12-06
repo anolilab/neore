@@ -14,7 +14,7 @@ import { Label } from "@neore/ui/components/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
 import { formatDateTime } from "@neore/ui/utils/locale-format";
 import { skipToken, useQuery } from "@tanstack/react-query";
-import { Clock, FileText, MessageSquare } from "lucide-react";
+import { Clock, FileText, Mail, MessageSquare } from "lucide-react";
 import type { FC } from "react";
 import { useId, useState } from "react";
 
@@ -24,7 +24,8 @@ import { useCRPC } from "@/lib/lunora/crpc";
 export type EventSource =
     | { contains?: string; cooldownMinutes?: number; intervalMinutes?: number; kind: "page"; selector?: string; url: string }
     | { at: number; kind: "time" }
-    | { cooldownMinutes?: number; intervalMinutes?: number; kind: "thread"; threadId: string };
+    | { cooldownMinutes?: number; intervalMinutes?: number; kind: "thread"; threadId: string }
+    | { connectionId: string; cooldownMinutes?: number; filter?: string; intervalMinutes?: number; kind: "connector"; provider: "gmail" };
 
 export type EventSourceKind = EventSource["kind"];
 
@@ -32,8 +33,12 @@ export type EventSourceKind = EventSource["kind"];
 export interface EventFormState {
     /** `datetime-local` value, in the browser's zone. */
     at: string;
+    /** The person's own connected account (`userConnectors` id) a mail trigger watches. */
+    connectionId: string;
     contains: string;
     cooldownMinutes: string;
+    /** Extra Gmail search terms, such as `from:client@example.com`. */
+    filter: string;
     intervalMinutes: string;
     kind: EventSourceKind;
     selector: string;
@@ -43,8 +48,10 @@ export interface EventFormState {
 
 export const EMPTY_EVENT: EventFormState = {
     at: "",
+    connectionId: "",
     contains: "",
     cooldownMinutes: String(EVENT_DEFAULT_COOLDOWN_MINUTES),
+    filter: "",
     intervalMinutes: String(EVENT_DEFAULT_INTERVAL_MINUTES),
     kind: "page",
     selector: "",
@@ -53,12 +60,13 @@ export const EMPTY_EVENT: EventFormState = {
 };
 
 const EVENT_KIND_LABELS: Record<EventSourceKind, MessageDescriptor> = {
+    connector: msg`New mail arrives`,
     page: msg`A page changes`,
     thread: msg`A thread gets a reply`,
     time: msg`A moment arrives`,
 };
 
-const KINDS: ReadonlyArray<EventSourceKind> = ["page", "time", "thread"];
+const KINDS: ReadonlyArray<EventSourceKind> = ["page", "time", "thread", "connector"];
 
 const toLocalInput = (millis: number): string => {
     const date = new Date(millis - new Date(millis).getTimezoneOffset() * 60_000);
@@ -88,6 +96,10 @@ export const eventFormFromSource = (source: EventSource | null): EventFormState 
         intervalMinutes: String(source.intervalMinutes ?? EVENT_DEFAULT_INTERVAL_MINUTES),
         kind: source.kind,
     };
+
+    if (source.kind === "connector") {
+        return { ...shared, connectionId: source.connectionId, filter: source.filter ?? "" };
+    }
 
     return source.kind === "page"
         ? { ...shared, contains: source.contains ?? "", selector: source.selector ?? "", url: source.url }
@@ -124,6 +136,22 @@ const threadSourceFromForm = (event: EventFormState): EventSource | undefined =>
           };
 };
 
+const connectorSourceFromForm = (event: EventFormState): EventSource | undefined => {
+    const interval = wholeMinutes(event.intervalMinutes);
+    const cooldown = wholeMinutes(event.cooldownMinutes);
+
+    return event.connectionId === ""
+        ? undefined
+        : {
+              connectionId: event.connectionId,
+              ...(cooldown !== undefined && { cooldownMinutes: cooldown }),
+              ...(event.filter.trim() !== "" && { filter: event.filter.trim() }),
+              ...(interval !== undefined && { intervalMinutes: interval }),
+              kind: "connector",
+              provider: "gmail",
+          };
+};
+
 /** The source to send, or `undefined` while the form is not a complete one. The server checks the rest. */
 export const eventSourceFromForm = (event: EventFormState): EventSource | undefined => {
     if (event.kind === "page") {
@@ -132,6 +160,10 @@ export const eventSourceFromForm = (event: EventFormState): EventSource | undefi
 
     if (event.kind === "thread") {
         return threadSourceFromForm(event);
+    }
+
+    if (event.kind === "connector") {
+        return connectorSourceFromForm(event);
     }
 
     const at = event.at === "" ? NaN : new Date(event.at).getTime();
@@ -155,6 +187,10 @@ export const useDescribeEventSource = (): ((source: EventSource) => string) => {
             return t`Replies in a thread`;
         }
 
+        if (source.kind === "connector") {
+            return t`New Gmail mail`;
+        }
+
         return t`At ${formatDateTime(source.at, i18n.locale)}`;
     };
 };
@@ -170,7 +206,17 @@ const THREAD_CHOICES = 30;
 const EventTriggerFields: FC<EventTriggerFieldsProps> = ({ event, onChange }) => {
     const { i18n, t } = useLingui();
     const crpc = useCRPC();
-    const ids = { at: useId(), contains: useId(), cooldown: useId(), interval: useId(), selector: useId(), thread: useId(), url: useId() };
+    const ids = {
+        account: useId(),
+        at: useId(),
+        contains: useId(),
+        cooldown: useId(),
+        filter: useId(),
+        interval: useId(),
+        selector: useId(),
+        thread: useId(),
+        url: useId(),
+    };
     // The thread list is the picker's: recent chats, fetched only when the thread source is chosen.
     const { data: threads } = useQuery(
         crpc.chat.functions.searchThreads.queryOptions(
@@ -188,6 +234,16 @@ const EventTriggerFields: FC<EventTriggerFieldsProps> = ({ event, onChange }) =>
             return { label: thread.title || t`Untitled`, value: thread._id };
         }),
     ];
+    // Only the person's own signed-in Gmail accounts, fetched when the mail source is chosen.
+    const { data: catalog } = useQuery(
+        crpc.connectors.user_connectors.listConnectorCatalog.queryOptions(event.kind === "connector" ? {} : skipToken, { live: false }),
+    );
+    const gmail = catalog?.find((entry) => entry.slug === "gmail");
+    const accounts = gmail?.connection?.status === "connected" ? [{ label: gmail.connection.accountLabel || t`Gmail`, value: gmail.connection.id }] : [];
+    const accountItems =
+        event.connectionId !== "" && accounts.every((account) => account.value !== event.connectionId)
+            ? [{ label: t`Selected account`, value: event.connectionId }, ...accounts]
+            : accounts;
     const set = (patch: Partial<EventFormState>) => onChange({ ...event, ...patch });
     const [minTime] = useState(() => toLocalInput(Date.now() + 60_000));
 
@@ -209,6 +265,7 @@ const EventTriggerFields: FC<EventTriggerFieldsProps> = ({ event, onChange }) =>
                         {kind === "page" && <FileText aria-hidden="true" className="size-4" />}
                         {kind === "time" && <Clock aria-hidden="true" className="size-4" />}
                         {kind === "thread" && <MessageSquare aria-hidden="true" className="size-4" />}
+                        {kind === "connector" && <Mail aria-hidden="true" className="size-4" />}
                         {i18n._(EVENT_KIND_LABELS[kind])}
                     </button>
                 ))}
@@ -292,6 +349,38 @@ const EventTriggerFields: FC<EventTriggerFieldsProps> = ({ event, onChange }) =>
                     </Select>
                     <p className="text-muted-foreground text-xs">{t`Fires when a message lands in it from a sub-agent, a model or another person. Your own messages do not count.`}</p>
                 </div>
+            )}
+
+            {event.kind === "connector" && (
+                <>
+                    <div className="space-y-1.5">
+                        <Label htmlFor={ids.account}>{t`Gmail account`}</Label>
+                        <Select items={accountItems} onValueChange={(value) => set({ connectionId: value ?? "" })} value={event.connectionId}>
+                            <SelectTrigger id={ids.account}>
+                                <SelectValue placeholder={accounts.length === 0 ? t`Connect Gmail in Connectors first` : t`Pick an account`} />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {accountItems.map((account) => (
+                                    <SelectItem key={account.value} value={account.value}>
+                                        {account.label}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                    </div>
+                    <div className="space-y-1.5">
+                        <Label htmlFor={ids.filter}>{t`Only mail matching (optional)`}</Label>
+                        <Input
+                            id={ids.filter}
+                            maxLength={200}
+                            onChange={(e: React.ChangeEvent<HTMLInputElement>) => set({ filter: e.target.value })}
+                            placeholder="from:client@example.com"
+                            value={event.filter}
+                        />
+                        <p className="text-muted-foreground text-xs">{t`Gmail search terms. The first check only records what is in your inbox now; mail from the last two days is looked at.`}</p>
+                    </div>
+                    <p className="text-muted-foreground text-xs">{t`Each run is shown the sender, subject and a short excerpt of the new mail, never the whole message. The excerpt may contain private mail, and it is kept with the run for 28 days.`}</p>
+                </>
             )}
 
             {event.kind !== "time" && (

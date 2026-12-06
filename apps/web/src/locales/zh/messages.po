@@ -1481,7 +1481,7 @@ msgstr "{name}，{pages, plural, other {# 页}}"
 msgid "{name}, preview unavailable"
 msgstr "{name}，无法预览"
 
-#: src/features/chat/shared/shared-thread-list.tsx:317
+#: src/features/chat/shared/shared-thread-list.tsx:339
 msgid "{name}: no longer shared with you."
 msgstr "{name}：已不再与你共享。"
 
@@ -2207,7 +2207,7 @@ msgstr "模式在电脑上更改，而非在此处"
 msgid "A model with a system prompt"
 msgstr "带系统提示词的模型"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:323
+#: src/features/settings/components/chat/event-trigger-fields.tsx:400
 msgid "A model's answer to your own message counts as a reply. In a thread you are chatting in, the wait after it fires is what keeps this to one run per wait."
 msgstr "模型对你自己消息的回答也算作回复。在你正聊天的对话中，触发后的等待时间可确保每次等待只运行一次。"
 
@@ -2215,7 +2215,7 @@ msgstr "模型对你自己消息的回答也算作回复。在你正聊天的对
 msgid "A modern AI chat application supporting Claude, GPT, Gemini and more with document canvas, deep research, and workflow tools."
 msgstr "一款现代 AI 聊天应用，支持 Claude、GPT、Gemini 等，并提供文档画布、深度研究和工作流工具。"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:58
+#: src/features/settings/components/chat/event-trigger-fields.tsx:66
 msgid "A moment arrives"
 msgstr "某个时刻到来"
 
@@ -2251,7 +2251,7 @@ msgstr "已安装新版本的应用。请重新加载页面以继续。"
 msgid "A new version of the app is available."
 msgstr "应用有新版本可用。"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:56
+#: src/features/settings/components/chat/event-trigger-fields.tsx:64
 msgid "A page changes"
 msgstr "页面发生变化"
 
@@ -2283,7 +2283,7 @@ msgstr "一个项目最多包含 {limit} 个规则文件。请先删除一个。
 msgid "A project you cannot see"
 msgstr "你无法查看的项目"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:234
+#: src/features/settings/components/chat/event-trigger-fields.tsx:279
 msgid "A public http or https address. The first check only records how the page looks. Only the first 1 MiB of a page is read."
 msgstr "公开的 http 或 https 地址。首次检查只记录页面的外观。仅读取页面的前 1 MiB。"
 
@@ -2366,7 +2366,7 @@ msgstr "无状态聊天无法与你的组织共享。"
 msgid "A suggestion only. Add the label on {hostLabel} yourself if you agree."
 msgstr "仅为建议。如果你同意，请自行在 {hostLabel} 上添加该标签。"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:245
+#: src/features/settings/components/chat/event-trigger-fields.tsx:290
 msgid "A tag, #id, .class, tag.class or tag#id. Leave it empty to watch the whole page."
 msgstr "标签、#id、.class、tag.class 或 tag#id。留空则监视整个页面。"
 
@@ -2382,7 +2382,7 @@ msgstr "模板会将其参与者添加到你的技能中，你可以在那里编
 msgid "A temporary chat cannot be shared with your organization."
 msgstr "临时聊天无法与你的组织共享。"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:57
+#: src/features/settings/components/chat/event-trigger-fields.tsx:65
 msgid "A thread gets a reply"
 msgstr "对话收到回复"
 
@@ -2878,8 +2878,8 @@ msgid "Add picked frame as image node"
 msgstr "将选取的帧添加为图片节点"
 
 #: src/features/chat/signed-out/signed-out-chat.tsx:147
-#: src/features/chat/thread-list/thread-list-dock.tsx:158
-#: src/features/chat/thread-list/thread-list-dock.tsx:168
+#: src/features/chat/thread-list/thread-list-dock.tsx:159
+#: src/features/chat/thread-list/thread-list-dock.tsx:169
 #: src/features/projects/components/add-project-dialog.tsx:695
 msgid "Add project"
 msgstr "添加项目"
@@ -3628,7 +3628,7 @@ msgstr "垂直对齐（V）"
 #: ../../packages/chat-ui/src/model-picker/model-picker.tsx:793
 #: src/components/model-picker/model-picker.tsx:1235
 #: src/components/model-picker/model-picker.tsx:1313
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:128
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:130
 #: src/features/marketing/components/tutorials-page.tsx:130
 #: src/features/settings/components/chat/models-settings.tsx:419
 #: src/features/settings/components/chat/models-settings.tsx:440
@@ -4822,11 +4822,11 @@ msgid "Assistant Reply:"
 msgstr "助手回复："
 
 #. placeholder {0}: formatDateTime(source.at, i18n.locale)
-#: src/features/settings/components/chat/event-trigger-fields.tsx:158
+#: src/features/settings/components/chat/event-trigger-fields.tsx:194
 msgid "At {0}"
 msgstr "于 {0}"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:321
+#: src/features/settings/components/chat/event-trigger-fields.tsx:398
 msgid "At least {EVENT_MIN_INTERVAL_MINUTES} minutes between checks."
 msgstr "两次检查之间至少间隔 {EVENT_MIN_INTERVAL_MINUTES} 分钟。"
 
@@ -6220,7 +6220,7 @@ msgstr "相机类型"
 msgid "Can comment"
 msgstr "可评论"
 
-#: src/features/chat/shared/shared-thread-list.tsx:137
+#: src/features/chat/shared/shared-thread-list.tsx:154
 #: src/features/pages/components/page-share-dialog.tsx:48
 msgid "Can edit"
 msgstr "可编辑"
@@ -6245,7 +6245,7 @@ msgstr "可管理团队设置和成员"
 msgid "Can use team resources"
 msgstr "可使用团队资源"
 
-#: src/features/chat/shared/shared-thread-list.tsx:137
+#: src/features/chat/shared/shared-thread-list.tsx:154
 #: src/features/pages/components/page-share-dialog.tsx:48
 msgid "Can view"
 msgstr "可查看"
@@ -6546,7 +6546,7 @@ msgstr "追上"
 msgid "Catch up {pullRequest} with {base}"
 msgstr "让 {pullRequest} 追上 {base}"
 
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:120
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:122
 #: src/features/skills/components/skill-builder-diff.tsx:27
 #: src/features/skills/components/skill-form-dialog.tsx:317
 #: src/features/skills/components/skill-marketplace.tsx:160
@@ -6916,7 +6916,7 @@ msgstr "检查项 {0} 类型"
 msgid "Check {0} value"
 msgstr "检查项 {0} 值"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:300
+#: src/features/settings/components/chat/event-trigger-fields.tsx:377
 msgid "Check every (minutes)"
 msgstr "检查间隔（分钟）"
 
@@ -7340,7 +7340,7 @@ msgstr "清除选择"
 msgid "Clear Selection"
 msgstr "清除选择"
 
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:175
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:177
 msgid "Clear tag filter"
 msgstr "清除标签筛选"
 
@@ -8492,6 +8492,10 @@ msgstr "连接 Feishu / Lark"
 msgid "Connect GitHub in Settings → Connectors to import from a repository."
 msgstr "请在“设置 → 连接器”中连接 GitHub，以便从仓库导入。"
 
+#: src/features/settings/components/chat/event-trigger-fields.tsx:348
+msgid "Connect Gmail in Connectors first"
+msgstr ""
+
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx:55
 msgid "Connect LINE"
 msgstr "连接 LINE"
@@ -9523,7 +9527,7 @@ msgstr "无法加载记忆。"
 msgid "Could not load the project breakdown."
 msgstr "无法加载按项目的明细。"
 
-#: src/features/chat/shared/shared-thread-list.tsx:251
+#: src/features/chat/shared/shared-thread-list.tsx:274
 msgid "Could not load the shared chats."
 msgstr "无法加载共享的聊天。"
 
@@ -9610,7 +9614,7 @@ msgstr "无法为此{requestNoun}打开对话。请重试。"
 msgid "Could not open as a page"
 msgstr "无法作为页面打开"
 
-#: src/features/chat/shared/shared-thread-list.tsx:325
+#: src/features/chat/shared/shared-thread-list.tsx:343
 msgid "Could not open the chat. Try again."
 msgstr "无法打开该聊天，请重试。"
 
@@ -12495,6 +12499,10 @@ msgstr "每次运行会在分隔线之后追加到上次运行的对话中。历
 #: src/features/tasks/components/task-form-dialog.tsx:154
 msgid "Each run is added to the last run's thread, and the agent sees the earlier runs."
 msgstr "每次运行都会追加到上次运行的对话中，智能体可以看到之前的运行。"
+
+#: src/features/settings/components/chat/event-trigger-fields.tsx:370
+msgid "Each run is shown the sender, subject and a short excerpt of the new mail, never the whole message. The excerpt may contain private mail, and it is kept with the run for 28 days."
+msgstr ""
 
 #: src/features/tasks/components/task-form-dialog.tsx:156
 msgid "Each run starts its own thread."
@@ -15917,7 +15925,7 @@ msgstr "芬兰语（芬兰）"
 msgid "Firefox works too, and may ask the same question."
 msgstr "Firefox 也可以使用，并且可能会询问同样的问题。"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:293
+#: src/features/settings/components/chat/event-trigger-fields.tsx:338
 msgid "Fires when a message lands in it from a sub-agent, a model or another person. Your own messages do not count."
 msgstr "当子智能体、模型或其他人向其发送消息时触发。你自己的消息不计入。"
 
@@ -16985,6 +16993,18 @@ msgstr "授予他人访问此页面的权限，或发布一个只读链接。"
 #: src/features/settings/components/chat/mcp/popular-servers.ts:264
 msgid "Global analyst research, market analysis, and investment data"
 msgstr "全球分析师研究、市场分析和投资数据"
+
+#: src/features/settings/components/chat/event-trigger-fields.tsx:230
+msgid "Gmail"
+msgstr ""
+
+#: src/features/settings/components/chat/event-trigger-fields.tsx:345
+msgid "Gmail account"
+msgstr ""
+
+#: src/features/settings/components/chat/event-trigger-fields.tsx:368
+msgid "Gmail search terms. The first check only records what is in your inbox now; mail from the last two days is looked at."
+msgstr ""
 
 #: src/features/chat/browser-live-view/browser-live-view.tsx:1133
 msgid "Go"
@@ -18817,7 +18837,7 @@ msgstr "在“设置 > API 密钥”的“消息机器人密钥”下添加 App 
 msgid "In Settings > API Keys add the AppID, AppSecret, Token and EncodingAESKey under \"Messenger Bot Keys\"."
 msgstr "在“设置 > API 密钥”的“消息机器人密钥”下添加 AppID、AppSecret、Token 和 EncodingAESKey。"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:253
+#: src/features/settings/components/chat/event-trigger-fields.tsx:298
 msgid "In stock"
 msgstr "有库存"
 
@@ -19638,7 +19658,7 @@ msgstr "密钥文件（可选，绝对路径）"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx:333
 #: src/components/command-palette.tsx:671
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:203
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:205
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx:141
 #: src/features/layout/components/sidebar-shortcut.tsx:320
 #: src/features/workflow/components/canvas/workflow-controls.tsx:374
@@ -20871,7 +20891,7 @@ msgstr "正在加载运行记录…"
 msgid "Loading servers…"
 msgstr "正在加载服务器…"
 
-#: src/features/chat/shared/shared-thread-list.tsx:239
+#: src/features/chat/shared/shared-thread-list.tsx:262
 msgid "Loading shared chats"
 msgstr "正在加载共享的聊天"
 
@@ -21494,7 +21514,7 @@ msgid "Manage tags"
 msgstr "管理标签"
 
 #: src/features/chat/tags/thread-tags-menu.tsx:66
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:184
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:186
 msgid "Manage tags…"
 msgstr "管理标签…"
 
@@ -22101,7 +22121,7 @@ msgstr "输入消息..."
 
 #: src/components/command-palette.tsx:818
 #: src/features/chat/sharing/shared-thread-page.tsx:151
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:112
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:114
 msgid "Messages"
 msgstr "消息"
 
@@ -23541,6 +23561,10 @@ msgstr "新建导出"
 msgid "New first"
 msgstr "最新优先"
 
+#: src/features/settings/components/chat/event-trigger-fields.tsx:191
+msgid "New Gmail mail"
+msgstr ""
+
 #: src/features/tasks/components/goal-form-dialog.tsx:73
 #: src/features/tasks/components/tasks-page.tsx:208
 msgid "New goal"
@@ -23549,7 +23573,7 @@ msgstr "新建目标"
 #: src/features/chat/group/create-group-chat-button.tsx:130
 #: src/features/chat/group/create-group-chat-button.tsx:135
 #: src/features/chat/group/create-group-chat-button.tsx:145
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:193
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:195
 msgid "New group chat"
 msgstr "新建群聊"
 
@@ -23564,6 +23588,10 @@ msgstr "消息中换行"
 #: src/features/vault/components/site-logins.tsx:542
 msgid "New login"
 msgstr "新建登录信息"
+
+#: src/features/settings/components/chat/event-trigger-fields.tsx:63
+msgid "New mail arrives"
+msgstr ""
 
 #: src/lib/model-descriptions.ts:175
 msgid "New model excelling at anime"
@@ -23640,8 +23668,8 @@ msgid "New thread"
 msgstr "新建对话"
 
 #: src/features/chat/signed-out/signed-out-chat.tsx:150
-#: src/features/chat/thread-list/thread-list-dock.tsx:174
-#: src/features/chat/thread-list/thread-list-dock.tsx:185
+#: src/features/chat/thread-list/thread-list-dock.tsx:176
+#: src/features/chat/thread-list/thread-list-dock.tsx:187
 msgid "New Thread"
 msgstr "新建对话"
 
@@ -24125,7 +24153,7 @@ msgstr "还没有已学习的流程。"
 msgid "No lens selected"
 msgstr "未选择镜头"
 
-#: src/features/chat/shared/shared-thread-list.tsx:101
+#: src/features/chat/shared/shared-thread-list.tsx:105
 msgid "No longer shared"
 msgstr "已不再共享"
 
@@ -24402,7 +24430,7 @@ msgstr "没有与 {unknownServer} 匹配的服务器、连接器或电脑。"
 msgid "No sessions found"
 msgstr "未找到会话"
 
-#: src/features/chat/shared/shared-thread-list.tsx:341
+#: src/features/chat/shared/shared-thread-list.tsx:356
 msgid "No shared chats match your search."
 msgstr "没有符合搜索条件的共享聊天。"
 
@@ -24460,7 +24488,7 @@ msgstr "没有星标模型"
 #~ msgstr "暂无摘要。点击“生成”来创建一个。"
 
 #: src/features/chat/tags/thread-tags-menu.tsx:42
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:151
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:153
 msgid "No tags yet"
 msgstr "还没有标签"
 
@@ -24709,8 +24737,8 @@ msgstr "指南未涵盖"
 msgid "Not delivered to the lead"
 msgstr "未送达主导者"
 
-#: src/features/chat/shared/shared-thread-list.tsx:269
-#: src/features/chat/shared/shared-thread-list.tsx:340
+#: src/features/chat/shared/shared-thread-list.tsx:292
+#: src/features/chat/shared/shared-thread-list.tsx:355
 msgid "Not every shared chat is listed."
 msgstr "并未列出所有共享聊天。"
 
@@ -24806,7 +24834,7 @@ msgstr "注意：模块按对话而非按消息应用。仅启用你需要的模
 msgid "Nothing found"
 msgstr "未找到结果"
 
-#: src/features/chat/shared/shared-thread-list.tsx:269
+#: src/features/chat/shared/shared-thread-list.tsx:292
 msgid "Nothing has been shared with you yet."
 msgstr "还没有人与你共享内容。"
 
@@ -25270,6 +25298,10 @@ msgstr "仅在一次运行中"
 msgid "Only listed tools"
 msgstr "仅列出的工具"
 
+#: src/features/settings/components/chat/event-trigger-fields.tsx:360
+msgid "Only mail matching (optional)"
+msgstr ""
+
 #: src/features/auth/components/organization/billing-settings-card.tsx:349
 msgid "Only organization owners can manage billing settings"
 msgstr "只有组织所有者才能管理账单设置"
@@ -25376,7 +25408,7 @@ msgstr "在 {hostLabel} 上只会重新启动此项检查，而不是其工作�
 msgid "Only use providers that guarantee zero data retention — your prompts are never stored."
 msgstr "仅使用保证零数据保留的提供商——你的提示词绝不会被存储。"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:248
+#: src/features/settings/components/chat/event-trigger-fields.tsx:293
 msgid "Only when it contains (optional)"
 msgstr "仅当包含时（可选）"
 
@@ -26485,7 +26517,7 @@ msgid "Page added. It is being fetched and indexed."
 msgstr "已添加网页，正在获取并建立索引。"
 
 #: src/features/chat/browser-live-view/browser-live-view.tsx:1118
-#: src/features/settings/components/chat/event-trigger-fields.tsx:224
+#: src/features/settings/components/chat/event-trigger-fields.tsx:269
 msgid "Page address"
 msgstr "页面地址"
 
@@ -26520,7 +26552,7 @@ msgid "Page Up"
 msgstr "Page Up"
 
 #. placeholder {0}: source.url
-#: src/features/settings/components/chat/event-trigger-fields.tsx:151
+#: src/features/settings/components/chat/event-trigger-fields.tsx:183
 msgid "Page: {0}"
 msgstr "页面：{0}"
 
@@ -27109,9 +27141,13 @@ msgstr "选择要评测的技能。"
 msgid "Pick a starting point or jump straight into chat."
 msgstr "选择一个起点，或直接开始聊天。"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:280
+#: src/features/settings/components/chat/event-trigger-fields.tsx:325
 msgid "Pick a thread"
 msgstr "选择一个对话"
+
+#: src/features/settings/components/chat/event-trigger-fields.tsx:348
+msgid "Pick an account"
+msgstr ""
 
 #: src/features/chat/thread/composer-draw-dialog.tsx:302
 #: src/features/chat/thread/composer-draw-dialog.tsx:309
@@ -29967,7 +30003,7 @@ msgstr "过去 53 周每天的回复与支出"
 msgid "Replies can search and more, charged to your account. Tools set to \"Ask\" are skipped — nobody can approve them in a messenger."
 msgstr "回复可以搜索等，费用计入你的账户。设为“询问”的工具会被跳过——在消息应用中无人可以批准它们。"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:155
+#: src/features/settings/components/chat/event-trigger-fields.tsx:187
 msgid "Replies in a thread"
 msgstr "对话中的回复"
 
@@ -30946,7 +30982,7 @@ msgstr "按计划 {0}{1} 运行，使用 {2}。"
 msgid "Runs on your computer"
 msgstr "在你的电脑上运行"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:271
+#: src/features/settings/components/chat/event-trigger-fields.tsx:316
 msgid "Runs once, then switches itself off. For a repeating time, use a schedule."
 msgstr "运行一次后自动关闭。如需重复的时间，请使用计划任务。"
 
@@ -31398,7 +31434,7 @@ msgstr "搜索"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx:241
 #: src/features/chat/signed-out/signed-out-chat.tsx:141
-#: src/features/chat/thread-list/thread-list-dock.tsx:132
+#: src/features/chat/thread-list/thread-list-dock.tsx:133
 #: src/features/chat/thread/thread-welcome-suggestions.tsx:149
 msgid "Search"
 msgstr "搜索"
@@ -31459,8 +31495,8 @@ msgid "Search files and chats..."
 msgstr "搜索文件和聊天..."
 
 #: src/features/chat/signed-out/signed-out-chat.tsx:144
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:85
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:97
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:86
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:99
 msgid "Search filters"
 msgstr "搜索筛选"
 
@@ -31476,7 +31512,7 @@ msgstr "搜索太空探索的最新消息"
 msgid "Search GitHub repositories and code"
 msgstr "搜索 GitHub 仓库和代码"
 
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:102
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:104
 msgid "Search in"
 msgstr "搜索范围"
 
@@ -31496,11 +31532,11 @@ msgstr "搜索消息内容"
 msgid "Search message content..."
 msgstr "搜索消息内容..."
 
-#: src/features/chat/thread-list/thread-list-dock.tsx:72
+#: src/features/chat/thread-list/thread-list-dock.tsx:73
 msgid "Search messages"
 msgstr "搜索消息"
 
-#: src/features/chat/thread-list/thread-list-dock.tsx:84
+#: src/features/chat/thread-list/thread-list-dock.tsx:85
 msgid "Search messages ({focusSearchShortcut})"
 msgstr "搜索消息（{focusSearchShortcut}）"
 
@@ -31599,11 +31635,11 @@ msgstr "搜索设置"
 msgid "Search settings..."
 msgstr "搜索设置..."
 
-#: src/features/chat/thread-list/thread-list-dock.tsx:75
+#: src/features/chat/thread-list/thread-list-dock.tsx:76
 msgid "Search shared chats"
 msgstr "搜索共享聊天"
 
-#: src/features/chat/thread-list/thread-list-dock.tsx:82
+#: src/features/chat/thread-list/thread-list-dock.tsx:83
 msgid "Search shared chats ({focusSearchShortcut})"
 msgstr "搜索共享聊天 ({focusSearchShortcut})"
 
@@ -31653,12 +31689,12 @@ msgid "Search thread titles..."
 msgstr "搜索对话标题..."
 
 #: src/features/chat/signed-out/signed-out-chat.tsx:134
-#: src/features/chat/thread-list/thread-list-dock.tsx:72
+#: src/features/chat/thread-list/thread-list-dock.tsx:73
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx:83
 msgid "Search threads"
 msgstr "搜索对话"
 
-#: src/features/chat/thread-list/thread-list-dock.tsx:84
+#: src/features/chat/thread-list/thread-list-dock.tsx:85
 msgid "Search threads ({focusSearchShortcut})"
 msgstr "搜索对话（{focusSearchShortcut}）"
 
@@ -31930,7 +31966,7 @@ msgstr "选择模型（可选）"
 msgid "Select model..."
 msgstr "选择模型..."
 
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:198
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:200
 msgid "Select multiple threads"
 msgstr "选择多个对话"
 
@@ -32007,12 +32043,16 @@ msgstr "选择你的消息"
 msgid "Selected {requestNoun}"
 msgstr "已选{requestNoun}"
 
+#: src/features/settings/components/chat/event-trigger-fields.tsx:233
+msgid "Selected account"
+msgstr ""
+
 #: src/features/chat/thread/media-gallery-view.tsx:373
 msgid "Selected reference"
 msgstr "已选参考"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:186
-#: src/features/settings/components/chat/event-trigger-fields.tsx:284
+#: src/features/settings/components/chat/event-trigger-fields.tsx:222
+#: src/features/settings/components/chat/event-trigger-fields.tsx:329
 msgid "Selected thread"
 msgstr "已选对话"
 
@@ -32525,14 +32565,14 @@ msgstr "已共享"
 msgid "Shared"
 msgstr "共享"
 
-#: src/features/chat/shared/shared-thread-list.tsx:100
-#: src/features/chat/shared/shared-thread-list.tsx:108
-#: src/features/chat/shared/shared-thread-list.tsx:226
-#: src/features/chat/shared/shared-thread-list.tsx:285
+#: src/features/chat/shared/shared-thread-list.tsx:104
+#: src/features/chat/shared/shared-thread-list.tsx:112
+#: src/features/chat/shared/shared-thread-list.tsx:250
+#: src/features/chat/shared/shared-thread-list.tsx:308
 msgid "Shared chat"
 msgstr "共享聊天"
 
-#: src/features/chat/shared/shared-thread-list.tsx:342
+#: src/features/chat/shared/shared-thread-list.tsx:357
 msgid "Shared chats"
 msgstr "共享的聊天"
 
@@ -32573,11 +32613,11 @@ msgstr "已与 {nameList} 共享"
 msgid "Shared with me"
 msgstr "与我共享"
 
-#: src/features/chat/shared/shared-thread-list.tsx:110
+#: src/features/chat/shared/shared-thread-list.tsx:114
 msgid "Shared with you"
 msgstr "与你共享"
 
-#: src/features/chat/shared/shared-thread-list.tsx:110
+#: src/features/chat/shared/shared-thread-list.tsx:114
 #: src/features/chat/sharing/organization-share.tsx:110
 #: src/features/knowledge/components/collection-picker.tsx:91
 msgid "Shared with your organization"
@@ -35196,7 +35236,7 @@ msgid "Table"
 msgstr "表格"
 
 #: src/features/chat/tags/thread-tags-menu.tsx:98
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:145
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:147
 #: src/features/chat/thread-list/thread-node.tsx:630
 #: src/features/chat/thread-list/thread-node.tsx:636
 #: src/features/prompts/components/prompt-form-dialog.tsx:270
@@ -36301,7 +36341,7 @@ msgstr "粘贴准备好之前输入框已被锁定，因此未插入。"
 msgid "The computer's answer could not be read. Try again, or update the desktop app on {name}."
 msgstr "无法读取这台电脑的回复。请重试，或更新 {name} 上的桌面应用。"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:218
+#: src/features/settings/components/chat/event-trigger-fields.tsx:263
 msgid "The condition is checked without asking a model; the agent runs only when it comes true. You can keep {MAX_ACTIVE_EVENT_WATCHERS} event triggers switched on at a time."
 msgstr "条件的检查不需要询问模型；只有条件成立时才会运行智能体。你最多可同时开启 {MAX_ACTIVE_EVENT_WATCHERS} 个事件触发器。"
 
@@ -37326,7 +37366,7 @@ msgstr "此聊天已锁定。解锁后可查看详情。"
 msgid "This chat is locked. Unlock it to send."
 msgstr "此聊天已锁定。请解锁后再发送。"
 
-#: src/features/chat/shared/shared-thread-list.tsx:322
+#: src/features/chat/shared/shared-thread-list.tsx:340
 msgid "This chat is no longer shared with you."
 msgstr "此聊天已不再与你共享。"
 
@@ -38039,7 +38079,7 @@ msgid "thread"
 msgstr "对话"
 
 #: src/features/chat/sidebar/thread-sidebar.tsx:349
-#: src/features/settings/components/chat/event-trigger-fields.tsx:277
+#: src/features/settings/components/chat/event-trigger-fields.tsx:322
 #: src/features/settings/components/chat/trigger-settings.tsx:1019
 msgid "Thread"
 msgstr "对话"
@@ -38156,7 +38196,7 @@ msgstr "对话将在 {0} 后自动删除"
 #: src/features/admin/components/admin-shard-footprint-row.tsx:143
 #: src/features/admin/components/admin-shard-footprint-row.tsx:166
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx:35
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:111
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:113
 msgid "Threads"
 msgstr "对话"
 
@@ -38870,7 +38910,7 @@ msgstr "尝试调整搜索词。"
 #: src/features/chat/browser-live-view/browser-live-view.tsx:1108
 #: src/features/chat/browser-live-view/browser-live-view.tsx:1275
 #: src/features/chat/guest-links/guest-page.tsx:269
-#: src/features/chat/shared/shared-thread-list.tsx:259
+#: src/features/chat/shared/shared-thread-list.tsx:282
 #: src/features/connection/components/offline-screen.tsx:64
 #: src/features/develop/components/files-tab.tsx:403
 #: src/features/develop/components/thread-pull-requests.tsx:357
@@ -39487,8 +39527,8 @@ msgstr "在聊天配对之前，机器人只会回复该聊天为私人聊天。
 #: src/features/pages/components/pages-sidebar.tsx:216
 #: src/features/pages/components/pages-sidebar.tsx:277
 #: src/features/pages/components/public-page-view.tsx:53
-#: src/features/settings/components/chat/event-trigger-fields.tsx:188
-#: src/features/settings/components/chat/event-trigger-fields.tsx:288
+#: src/features/settings/components/chat/event-trigger-fields.tsx:224
+#: src/features/settings/components/chat/event-trigger-fields.tsx:333
 msgid "Untitled"
 msgstr "无标题"
 
@@ -40912,7 +40952,7 @@ msgctxt "width abbreviation"
 msgid "W"
 msgstr "宽"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:311
+#: src/features/settings/components/chat/event-trigger-fields.tsx:388
 msgid "Wait after it fires (minutes)"
 msgstr "触发后的等待时间（分钟）"
 
@@ -41028,7 +41068,7 @@ msgstr "监视"
 msgid "Watch live"
 msgstr "观看实时画面"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:237
+#: src/features/settings/components/chat/event-trigger-fields.tsx:282
 msgid "Watch only this part (optional)"
 msgstr "仅监视此部分（可选）"
 
@@ -41340,7 +41380,7 @@ msgstr "要在蒙版区域生成的内容..."
 msgid "What to send, and how to tell a good answer from a bad one."
 msgstr "要发送什么，以及如何区分好答案和坏答案。"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:196
+#: src/features/settings/components/chat/event-trigger-fields.tsx:240
 msgid "What to watch"
 msgstr "监视内容"
 
@@ -41393,7 +41433,7 @@ msgstr "WhatsApp 电话号码 ID"
 msgid "WhatsApp Verify Token"
 msgstr "WhatsApp 验证令牌"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:263
+#: src/features/settings/components/chat/event-trigger-fields.tsx:308
 msgid "When"
 msgstr "何时"
 
@@ -41579,7 +41619,7 @@ msgstr "拥有管理员权限"
 msgid "With email/password"
 msgstr "使用邮箱/密码"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:256
+#: src/features/settings/components/chat/event-trigger-fields.tsx:301
 msgid "With this, it fires when the text starts to contain the phrase, not on every change."
 msgstr "启用后，它会在文本开始包含该短语时触发，而不是每次更改都触发。"
 

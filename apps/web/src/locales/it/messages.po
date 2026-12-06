@@ -1481,7 +1481,7 @@ msgstr "{name}, {pages, plural, one {# pagina} other {# pagine}}"
 msgid "{name}, preview unavailable"
 msgstr "{name}, anteprima non disponibile"
 
-#: src/features/chat/shared/shared-thread-list.tsx:317
+#: src/features/chat/shared/shared-thread-list.tsx:339
 msgid "{name}: no longer shared with you."
 msgstr "{name}: non più condivisa con te."
 
@@ -2207,7 +2207,7 @@ msgstr "una modalità viene cambiata sul computer, non da qui"
 msgid "A model with a system prompt"
 msgstr "Un modello con un prompt di sistema"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:323
+#: src/features/settings/components/chat/event-trigger-fields.tsx:400
 msgid "A model's answer to your own message counts as a reply. In a thread you are chatting in, the wait after it fires is what keeps this to one run per wait."
 msgstr "La risposta di un modello a un tuo messaggio conta come risposta. In un thread in cui stai chattando, l’attesa dopo l’attivazione fa sì che parta una sola esecuzione per attesa."
 
@@ -2215,7 +2215,7 @@ msgstr "La risposta di un modello a un tuo messaggio conta come risposta. In un 
 msgid "A modern AI chat application supporting Claude, GPT, Gemini and more with document canvas, deep research, and workflow tools."
 msgstr "Un'app di chat AI moderna che supporta Claude, GPT, Gemini e altri, con canvas per documenti, ricerca approfondita e strumenti per i flussi di lavoro."
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:58
+#: src/features/settings/components/chat/event-trigger-fields.tsx:66
 msgid "A moment arrives"
 msgstr "Arriva un momento"
 
@@ -2251,7 +2251,7 @@ msgstr "È stata installata una nuova versione dell'app. Ricarica la pagina per 
 msgid "A new version of the app is available."
 msgstr "È disponibile una nuova versione dell'app."
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:56
+#: src/features/settings/components/chat/event-trigger-fields.tsx:64
 msgid "A page changes"
 msgstr "Una pagina cambia"
 
@@ -2283,7 +2283,7 @@ msgstr "Un progetto contiene al massimo {limit} file di regole. Rimuovine prima 
 msgid "A project you cannot see"
 msgstr "Un progetto che non puoi vedere"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:234
+#: src/features/settings/components/chat/event-trigger-fields.tsx:279
 msgid "A public http or https address. The first check only records how the page looks. Only the first 1 MiB of a page is read."
 msgstr "Un indirizzo http o https pubblico. Il primo controllo registra solo l’aspetto della pagina. Viene letto solo il primo 1 MiB di una pagina."
 
@@ -2366,7 +2366,7 @@ msgstr "Una chat senza stato non può essere condivisa con la tua organizzazione
 msgid "A suggestion only. Add the label on {hostLabel} yourself if you agree."
 msgstr "Solo un suggerimento. Aggiungi tu l’etichetta su {hostLabel} se sei d’accordo."
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:245
+#: src/features/settings/components/chat/event-trigger-fields.tsx:290
 msgid "A tag, #id, .class, tag.class or tag#id. Leave it empty to watch the whole page."
 msgstr "Un tag, #id, .class, tag.class o tag#id. Lascia vuoto per controllare l’intera pagina."
 
@@ -2382,7 +2382,7 @@ msgstr "Un modello aggiunge i suoi partecipanti alle tue skill, dove puoi modifi
 msgid "A temporary chat cannot be shared with your organization."
 msgstr "Una chat temporanea non può essere condivisa con la tua organizzazione."
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:57
+#: src/features/settings/components/chat/event-trigger-fields.tsx:65
 msgid "A thread gets a reply"
 msgstr "Un thread riceve una risposta"
 
@@ -2878,8 +2878,8 @@ msgid "Add picked frame as image node"
 msgstr "Aggiungi il fotogramma scelto come nodo immagine"
 
 #: src/features/chat/signed-out/signed-out-chat.tsx:147
-#: src/features/chat/thread-list/thread-list-dock.tsx:158
-#: src/features/chat/thread-list/thread-list-dock.tsx:168
+#: src/features/chat/thread-list/thread-list-dock.tsx:159
+#: src/features/chat/thread-list/thread-list-dock.tsx:169
 #: src/features/projects/components/add-project-dialog.tsx:695
 msgid "Add project"
 msgstr "Aggiungi progetto"
@@ -3628,7 +3628,7 @@ msgstr "Allinea verticalmente (V)"
 #: ../../packages/chat-ui/src/model-picker/model-picker.tsx:793
 #: src/components/model-picker/model-picker.tsx:1235
 #: src/components/model-picker/model-picker.tsx:1313
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:128
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:130
 #: src/features/marketing/components/tutorials-page.tsx:130
 #: src/features/settings/components/chat/models-settings.tsx:419
 #: src/features/settings/components/chat/models-settings.tsx:440
@@ -4822,11 +4822,11 @@ msgid "Assistant Reply:"
 msgstr "Risposta dell'assistente:"
 
 #. placeholder {0}: formatDateTime(source.at, i18n.locale)
-#: src/features/settings/components/chat/event-trigger-fields.tsx:158
+#: src/features/settings/components/chat/event-trigger-fields.tsx:194
 msgid "At {0}"
 msgstr "Alle {0}"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:321
+#: src/features/settings/components/chat/event-trigger-fields.tsx:398
 msgid "At least {EVENT_MIN_INTERVAL_MINUTES} minutes between checks."
 msgstr "Almeno {EVENT_MIN_INTERVAL_MINUTES} minuti tra un controllo e l’altro."
 
@@ -6220,7 +6220,7 @@ msgstr "Tipo di videocamera"
 msgid "Can comment"
 msgstr "Può commentare"
 
-#: src/features/chat/shared/shared-thread-list.tsx:137
+#: src/features/chat/shared/shared-thread-list.tsx:154
 #: src/features/pages/components/page-share-dialog.tsx:48
 msgid "Can edit"
 msgstr "Può modificare"
@@ -6245,7 +6245,7 @@ msgstr "Può gestire le impostazioni e i membri del team"
 msgid "Can use team resources"
 msgstr "Può usare le risorse del team"
 
-#: src/features/chat/shared/shared-thread-list.tsx:137
+#: src/features/chat/shared/shared-thread-list.tsx:154
 #: src/features/pages/components/page-share-dialog.tsx:48
 msgid "Can view"
 msgstr "Può visualizzare"
@@ -6546,7 +6546,7 @@ msgstr "Allinea"
 msgid "Catch up {pullRequest} with {base}"
 msgstr "Allinea {pullRequest} con {base}"
 
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:120
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:122
 #: src/features/skills/components/skill-builder-diff.tsx:27
 #: src/features/skills/components/skill-form-dialog.tsx:317
 #: src/features/skills/components/skill-marketplace.tsx:160
@@ -6916,7 +6916,7 @@ msgstr "Tipo del controllo {0}"
 msgid "Check {0} value"
 msgstr "Valore del controllo {0}"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:300
+#: src/features/settings/components/chat/event-trigger-fields.tsx:377
 msgid "Check every (minutes)"
 msgstr "Controlla ogni (minuti)"
 
@@ -7340,7 +7340,7 @@ msgstr "Cancella selezione"
 msgid "Clear Selection"
 msgstr "Annulla selezione"
 
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:175
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:177
 msgid "Clear tag filter"
 msgstr "Rimuovi filtro tag"
 
@@ -8492,6 +8492,10 @@ msgstr "Connetti Feishu / Lark"
 msgid "Connect GitHub in Settings → Connectors to import from a repository."
 msgstr "Collega GitHub in Impostazioni → Connettori per importare da un repository."
 
+#: src/features/settings/components/chat/event-trigger-fields.tsx:348
+msgid "Connect Gmail in Connectors first"
+msgstr ""
+
 #: src/features/settings/connectors/messenger/messenger-setup-dialog.tsx:55
 msgid "Connect LINE"
 msgstr "Connetti LINE"
@@ -9523,7 +9527,7 @@ msgstr "Impossibile caricare i ricordi."
 msgid "Could not load the project breakdown."
 msgstr "Impossibile caricare la ripartizione per progetto."
 
-#: src/features/chat/shared/shared-thread-list.tsx:251
+#: src/features/chat/shared/shared-thread-list.tsx:274
 msgid "Could not load the shared chats."
 msgstr "Impossibile caricare le chat condivise."
 
@@ -9610,7 +9614,7 @@ msgstr "Impossibile aprire un thread per questa {requestNoun}. Riprova."
 msgid "Could not open as a page"
 msgstr "Impossibile aprire come pagina"
 
-#: src/features/chat/shared/shared-thread-list.tsx:325
+#: src/features/chat/shared/shared-thread-list.tsx:343
 msgid "Could not open the chat. Try again."
 msgstr "Impossibile aprire la chat. Riprova."
 
@@ -12495,6 +12499,10 @@ msgstr "Ogni esecuzione viene aggiunta al thread della precedente dopo un separa
 #: src/features/tasks/components/task-form-dialog.tsx:154
 msgid "Each run is added to the last run's thread, and the agent sees the earlier runs."
 msgstr "Ogni esecuzione viene aggiunta al thread della precedente e l'agente vede le esecuzioni precedenti."
+
+#: src/features/settings/components/chat/event-trigger-fields.tsx:370
+msgid "Each run is shown the sender, subject and a short excerpt of the new mail, never the whole message. The excerpt may contain private mail, and it is kept with the run for 28 days."
+msgstr ""
 
 #: src/features/tasks/components/task-form-dialog.tsx:156
 msgid "Each run starts its own thread."
@@ -15917,7 +15925,7 @@ msgstr "Finlandese (Finlandia)"
 msgid "Firefox works too, and may ask the same question."
 msgstr "Funziona anche Firefox, che potrebbe porre la stessa domanda."
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:293
+#: src/features/settings/components/chat/event-trigger-fields.tsx:338
 msgid "Fires when a message lands in it from a sub-agent, a model or another person. Your own messages do not count."
 msgstr "Si attiva quando vi arriva un messaggio da un sub-agente, un modello o un’altra persona. I tuoi messaggi non contano."
 
@@ -16985,6 +16993,18 @@ msgstr "Dai accesso a questa pagina ad altre persone o pubblica un link di sola 
 #: src/features/settings/components/chat/mcp/popular-servers.ts:264
 msgid "Global analyst research, market analysis, and investment data"
 msgstr "Ricerche di analisti globali, analisi di mercato e dati sugli investimenti"
+
+#: src/features/settings/components/chat/event-trigger-fields.tsx:230
+msgid "Gmail"
+msgstr ""
+
+#: src/features/settings/components/chat/event-trigger-fields.tsx:345
+msgid "Gmail account"
+msgstr ""
+
+#: src/features/settings/components/chat/event-trigger-fields.tsx:368
+msgid "Gmail search terms. The first check only records what is in your inbox now; mail from the last two days is looked at."
+msgstr ""
 
 #: src/features/chat/browser-live-view/browser-live-view.tsx:1133
 msgid "Go"
@@ -18817,7 +18837,7 @@ msgstr "In Impostazioni > Chiavi API aggiungi App ID, App Secret, Verification T
 msgid "In Settings > API Keys add the AppID, AppSecret, Token and EncodingAESKey under \"Messenger Bot Keys\"."
 msgstr "In Impostazioni > Chiavi API aggiungi AppID, AppSecret, Token ed EncodingAESKey in \"Chiavi bot di messaggistica\"."
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:253
+#: src/features/settings/components/chat/event-trigger-fields.tsx:298
 msgid "In stock"
 msgstr "Disponibile"
 
@@ -19638,7 +19658,7 @@ msgstr "File della chiave (facoltativo, percorso assoluto)"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx:333
 #: src/components/command-palette.tsx:671
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:203
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:205
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx:141
 #: src/features/layout/components/sidebar-shortcut.tsx:320
 #: src/features/workflow/components/canvas/workflow-controls.tsx:374
@@ -20871,7 +20891,7 @@ msgstr "Caricamento delle esecuzioni…"
 msgid "Loading servers…"
 msgstr "Caricamento dei server…"
 
-#: src/features/chat/shared/shared-thread-list.tsx:239
+#: src/features/chat/shared/shared-thread-list.tsx:262
 msgid "Loading shared chats"
 msgstr "Caricamento delle chat condivise"
 
@@ -21494,7 +21514,7 @@ msgid "Manage tags"
 msgstr "Gestisci tag"
 
 #: src/features/chat/tags/thread-tags-menu.tsx:66
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:184
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:186
 msgid "Manage tags…"
 msgstr "Gestisci tag…"
 
@@ -22101,7 +22121,7 @@ msgstr "Messaggio..."
 
 #: src/components/command-palette.tsx:818
 #: src/features/chat/sharing/shared-thread-page.tsx:151
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:112
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:114
 msgid "Messages"
 msgstr "Messaggi"
 
@@ -23541,6 +23561,10 @@ msgstr "Nuova esportazione"
 msgid "New first"
 msgstr "Prima le nuove"
 
+#: src/features/settings/components/chat/event-trigger-fields.tsx:191
+msgid "New Gmail mail"
+msgstr ""
+
 #: src/features/tasks/components/goal-form-dialog.tsx:73
 #: src/features/tasks/components/tasks-page.tsx:208
 msgid "New goal"
@@ -23549,7 +23573,7 @@ msgstr "Nuovo obiettivo"
 #: src/features/chat/group/create-group-chat-button.tsx:130
 #: src/features/chat/group/create-group-chat-button.tsx:135
 #: src/features/chat/group/create-group-chat-button.tsx:145
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:193
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:195
 msgid "New group chat"
 msgstr "Nuova chat di gruppo"
 
@@ -23564,6 +23588,10 @@ msgstr "Nuova riga nel messaggio"
 #: src/features/vault/components/site-logins.tsx:542
 msgid "New login"
 msgstr "Nuovo accesso"
+
+#: src/features/settings/components/chat/event-trigger-fields.tsx:63
+msgid "New mail arrives"
+msgstr ""
 
 #: src/lib/model-descriptions.ts:175
 msgid "New model excelling at anime"
@@ -23640,8 +23668,8 @@ msgid "New thread"
 msgstr "Nuova conversazione"
 
 #: src/features/chat/signed-out/signed-out-chat.tsx:150
-#: src/features/chat/thread-list/thread-list-dock.tsx:174
-#: src/features/chat/thread-list/thread-list-dock.tsx:185
+#: src/features/chat/thread-list/thread-list-dock.tsx:176
+#: src/features/chat/thread-list/thread-list-dock.tsx:187
 msgid "New Thread"
 msgstr "Nuova conversazione"
 
@@ -24125,7 +24153,7 @@ msgstr "Ancora nessuna procedura appresa."
 msgid "No lens selected"
 msgstr "Nessun obiettivo selezionato"
 
-#: src/features/chat/shared/shared-thread-list.tsx:101
+#: src/features/chat/shared/shared-thread-list.tsx:105
 msgid "No longer shared"
 msgstr "Non più condivisa"
 
@@ -24402,7 +24430,7 @@ msgstr "Nessun server, connettore o computer corrisponde a {unknownServer}."
 msgid "No sessions found"
 msgstr "Nessuna sessione trovata"
 
-#: src/features/chat/shared/shared-thread-list.tsx:341
+#: src/features/chat/shared/shared-thread-list.tsx:356
 msgid "No shared chats match your search."
 msgstr "Nessuna chat condivisa corrisponde alla ricerca."
 
@@ -24460,7 +24488,7 @@ msgstr "Nessun modello contrassegnato"
 #~ msgstr "Nessun riepilogo disponibile. Clicca \"Genera\" per crearne uno."
 
 #: src/features/chat/tags/thread-tags-menu.tsx:42
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:151
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:153
 msgid "No tags yet"
 msgstr "Ancora nessun tag"
 
@@ -24709,8 +24737,8 @@ msgstr "Non coperto dalla guida"
 msgid "Not delivered to the lead"
 msgstr "Non consegnato al principale"
 
-#: src/features/chat/shared/shared-thread-list.tsx:269
-#: src/features/chat/shared/shared-thread-list.tsx:340
+#: src/features/chat/shared/shared-thread-list.tsx:292
+#: src/features/chat/shared/shared-thread-list.tsx:355
 msgid "Not every shared chat is listed."
 msgstr "Non tutte le chat condivise sono elencate."
 
@@ -24806,7 +24834,7 @@ msgstr "Nota: i moduli si applicano per conversazione, non per messaggio. Attiva
 msgid "Nothing found"
 msgstr "Nessun risultato"
 
-#: src/features/chat/shared/shared-thread-list.tsx:269
+#: src/features/chat/shared/shared-thread-list.tsx:292
 msgid "Nothing has been shared with you yet."
 msgstr "Non è ancora stato condiviso nulla con te."
 
@@ -25270,6 +25298,10 @@ msgstr "Solo in un'esecuzione"
 msgid "Only listed tools"
 msgstr "Solo gli strumenti elencati"
 
+#: src/features/settings/components/chat/event-trigger-fields.tsx:360
+msgid "Only mail matching (optional)"
+msgstr ""
+
 #: src/features/auth/components/organization/billing-settings-card.tsx:349
 msgid "Only organization owners can manage billing settings"
 msgstr "Solo i proprietari dell'organizzazione possono gestire le impostazioni di fatturazione"
@@ -25376,7 +25408,7 @@ msgstr "Solo questo controllo viene riavviato su {hostLabel}, non il resto del s
 msgid "Only use providers that guarantee zero data retention — your prompts are never stored."
 msgstr "Usa solo provider che garantiscono zero conservazione dei dati: i tuoi prompt non vengono mai memorizzati."
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:248
+#: src/features/settings/components/chat/event-trigger-fields.tsx:293
 msgid "Only when it contains (optional)"
 msgstr "Solo quando contiene (facoltativo)"
 
@@ -26485,7 +26517,7 @@ msgid "Page added. It is being fetched and indexed."
 msgstr "Pagina aggiunta. È in corso il recupero e l’indicizzazione."
 
 #: src/features/chat/browser-live-view/browser-live-view.tsx:1118
-#: src/features/settings/components/chat/event-trigger-fields.tsx:224
+#: src/features/settings/components/chat/event-trigger-fields.tsx:269
 msgid "Page address"
 msgstr "Indirizzo della pagina"
 
@@ -26520,7 +26552,7 @@ msgid "Page Up"
 msgstr "Pag su"
 
 #. placeholder {0}: source.url
-#: src/features/settings/components/chat/event-trigger-fields.tsx:151
+#: src/features/settings/components/chat/event-trigger-fields.tsx:183
 msgid "Page: {0}"
 msgstr "Pagina: {0}"
 
@@ -27109,9 +27141,13 @@ msgstr "Scegli una skill da valutare."
 msgid "Pick a starting point or jump straight into chat."
 msgstr "Scegli un punto di partenza o passa subito alla chat."
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:280
+#: src/features/settings/components/chat/event-trigger-fields.tsx:325
 msgid "Pick a thread"
 msgstr "Scegli un thread"
+
+#: src/features/settings/components/chat/event-trigger-fields.tsx:348
+msgid "Pick an account"
+msgstr ""
 
 #: src/features/chat/thread/composer-draw-dialog.tsx:302
 #: src/features/chat/thread/composer-draw-dialog.tsx:309
@@ -29967,7 +30003,7 @@ msgstr "Risposte e spesa giornaliera nelle ultime 53 settimane"
 msgid "Replies can search and more, charged to your account. Tools set to \"Ask\" are skipped — nobody can approve them in a messenger."
 msgstr "Le risposte possono cercare e altro, addebitato sul tuo account. Gli strumenti impostati su \"Chiedi\" vengono saltati: nessuno può approvarli in un'app di messaggistica."
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:155
+#: src/features/settings/components/chat/event-trigger-fields.tsx:187
 msgid "Replies in a thread"
 msgstr "Risposte in un thread"
 
@@ -30946,7 +30982,7 @@ msgstr "Viene eseguita secondo la pianificazione {0}{1}, su {2}."
 msgid "Runs on your computer"
 msgstr "Viene eseguito sul tuo computer"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:271
+#: src/features/settings/components/chat/event-trigger-fields.tsx:316
 msgid "Runs once, then switches itself off. For a repeating time, use a schedule."
 msgstr "Viene eseguito una volta, poi si disattiva da solo. Per un orario ripetuto, usa una pianificazione."
 
@@ -31398,7 +31434,7 @@ msgstr "cerca"
 
 #: ../../packages/ui/src/components/data-grid/data-grid-keyboard-shortcuts.tsx:241
 #: src/features/chat/signed-out/signed-out-chat.tsx:141
-#: src/features/chat/thread-list/thread-list-dock.tsx:132
+#: src/features/chat/thread-list/thread-list-dock.tsx:133
 #: src/features/chat/thread/thread-welcome-suggestions.tsx:149
 msgid "Search"
 msgstr "Cerca"
@@ -31459,8 +31495,8 @@ msgid "Search files and chats..."
 msgstr "Cerca file e chat..."
 
 #: src/features/chat/signed-out/signed-out-chat.tsx:144
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:85
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:97
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:86
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:99
 msgid "Search filters"
 msgstr "Filtri di ricerca"
 
@@ -31476,7 +31512,7 @@ msgstr "Cerca le ultime notizie sull'esplorazione spaziale"
 msgid "Search GitHub repositories and code"
 msgstr "Cerca repository e codice su GitHub"
 
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:102
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:104
 msgid "Search in"
 msgstr "Cerca in"
 
@@ -31496,11 +31532,11 @@ msgstr "Cerca nel contenuto dei messaggi"
 msgid "Search message content..."
 msgstr "Cerca nel contenuto dei messaggi..."
 
-#: src/features/chat/thread-list/thread-list-dock.tsx:72
+#: src/features/chat/thread-list/thread-list-dock.tsx:73
 msgid "Search messages"
 msgstr "Cerca messaggi"
 
-#: src/features/chat/thread-list/thread-list-dock.tsx:84
+#: src/features/chat/thread-list/thread-list-dock.tsx:85
 msgid "Search messages ({focusSearchShortcut})"
 msgstr "Cerca messaggi ({focusSearchShortcut})"
 
@@ -31599,11 +31635,11 @@ msgstr "Cerca nelle impostazioni"
 msgid "Search settings..."
 msgstr "Cerca nelle impostazioni..."
 
-#: src/features/chat/thread-list/thread-list-dock.tsx:75
+#: src/features/chat/thread-list/thread-list-dock.tsx:76
 msgid "Search shared chats"
 msgstr "Cerca nelle chat condivise"
 
-#: src/features/chat/thread-list/thread-list-dock.tsx:82
+#: src/features/chat/thread-list/thread-list-dock.tsx:83
 msgid "Search shared chats ({focusSearchShortcut})"
 msgstr "Cerca nelle chat condivise ({focusSearchShortcut})"
 
@@ -31653,12 +31689,12 @@ msgid "Search thread titles..."
 msgstr "Cerca nei titoli delle conversazioni..."
 
 #: src/features/chat/signed-out/signed-out-chat.tsx:134
-#: src/features/chat/thread-list/thread-list-dock.tsx:72
+#: src/features/chat/thread-list/thread-list-dock.tsx:73
 #: src/features/keyboard/components/keyboard-shortcuts-sheet.tsx:83
 msgid "Search threads"
 msgstr "Cerca conversazioni"
 
-#: src/features/chat/thread-list/thread-list-dock.tsx:84
+#: src/features/chat/thread-list/thread-list-dock.tsx:85
 msgid "Search threads ({focusSearchShortcut})"
 msgstr "Cerca thread ({focusSearchShortcut})"
 
@@ -31930,7 +31966,7 @@ msgstr "Seleziona modello (facoltativo)"
 msgid "Select model..."
 msgstr "Seleziona modello..."
 
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:198
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:200
 msgid "Select multiple threads"
 msgstr "Seleziona più conversazioni"
 
@@ -32007,12 +32043,16 @@ msgstr "Seleziona il tuo messaggio"
 msgid "Selected {requestNoun}"
 msgstr "{requestNoun} selezionata"
 
+#: src/features/settings/components/chat/event-trigger-fields.tsx:233
+msgid "Selected account"
+msgstr ""
+
 #: src/features/chat/thread/media-gallery-view.tsx:373
 msgid "Selected reference"
 msgstr "Riferimento selezionato"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:186
-#: src/features/settings/components/chat/event-trigger-fields.tsx:284
+#: src/features/settings/components/chat/event-trigger-fields.tsx:222
+#: src/features/settings/components/chat/event-trigger-fields.tsx:329
 msgid "Selected thread"
 msgstr "Thread selezionato"
 
@@ -32525,14 +32565,14 @@ msgstr "condivisa"
 msgid "Shared"
 msgstr "Condivise"
 
-#: src/features/chat/shared/shared-thread-list.tsx:100
-#: src/features/chat/shared/shared-thread-list.tsx:108
-#: src/features/chat/shared/shared-thread-list.tsx:226
-#: src/features/chat/shared/shared-thread-list.tsx:285
+#: src/features/chat/shared/shared-thread-list.tsx:104
+#: src/features/chat/shared/shared-thread-list.tsx:112
+#: src/features/chat/shared/shared-thread-list.tsx:250
+#: src/features/chat/shared/shared-thread-list.tsx:308
 msgid "Shared chat"
 msgstr "Chat condivisa"
 
-#: src/features/chat/shared/shared-thread-list.tsx:342
+#: src/features/chat/shared/shared-thread-list.tsx:357
 msgid "Shared chats"
 msgstr "Chat condivise"
 
@@ -32573,11 +32613,11 @@ msgstr "Condiviso con {nameList}"
 msgid "Shared with me"
 msgstr "Condivise con me"
 
-#: src/features/chat/shared/shared-thread-list.tsx:110
+#: src/features/chat/shared/shared-thread-list.tsx:114
 msgid "Shared with you"
 msgstr "Condivisa con te"
 
-#: src/features/chat/shared/shared-thread-list.tsx:110
+#: src/features/chat/shared/shared-thread-list.tsx:114
 #: src/features/chat/sharing/organization-share.tsx:110
 #: src/features/knowledge/components/collection-picker.tsx:91
 msgid "Shared with your organization"
@@ -35196,7 +35236,7 @@ msgid "Table"
 msgstr "Tabella"
 
 #: src/features/chat/tags/thread-tags-menu.tsx:98
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:145
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:147
 #: src/features/chat/thread-list/thread-node.tsx:630
 #: src/features/chat/thread-list/thread-node.tsx:636
 #: src/features/prompts/components/prompt-form-dialog.tsx:270
@@ -36301,7 +36341,7 @@ msgstr "L’editor è stato bloccato prima che l’incolla fosse pronto, quindi 
 msgid "The computer's answer could not be read. Try again, or update the desktop app on {name}."
 msgstr "Non è stato possibile leggere la risposta del computer. Riprova o aggiorna l'app desktop su {name}."
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:218
+#: src/features/settings/components/chat/event-trigger-fields.tsx:263
 msgid "The condition is checked without asking a model; the agent runs only when it comes true. You can keep {MAX_ACTIVE_EVENT_WATCHERS} event triggers switched on at a time."
 msgstr "La condizione viene verificata senza interpellare un modello; l’agente viene eseguito solo quando si avvera. Puoi tenere attivi {MAX_ACTIVE_EVENT_WATCHERS} trigger di evento alla volta."
 
@@ -37326,7 +37366,7 @@ msgstr "Questa chat è bloccata. Sbloccala per vederne i dettagli."
 msgid "This chat is locked. Unlock it to send."
 msgstr "Questa chat è bloccata. Sbloccala per inviare."
 
-#: src/features/chat/shared/shared-thread-list.tsx:322
+#: src/features/chat/shared/shared-thread-list.tsx:340
 msgid "This chat is no longer shared with you."
 msgstr "Questa chat non è più condivisa con te."
 
@@ -38039,7 +38079,7 @@ msgid "thread"
 msgstr "thread"
 
 #: src/features/chat/sidebar/thread-sidebar.tsx:349
-#: src/features/settings/components/chat/event-trigger-fields.tsx:277
+#: src/features/settings/components/chat/event-trigger-fields.tsx:322
 #: src/features/settings/components/chat/trigger-settings.tsx:1019
 msgid "Thread"
 msgstr "Conversazione"
@@ -38156,7 +38196,7 @@ msgstr "La conversazione verrà eliminata automaticamente tra {0}"
 #: src/features/admin/components/admin-shard-footprint-row.tsx:143
 #: src/features/admin/components/admin-shard-footprint-row.tsx:166
 #: src/features/auth/components/settings/api-key/api-key-scope-picker.tsx:35
-#: src/features/chat/thread-list/thread-list-filter-menu.tsx:111
+#: src/features/chat/thread-list/thread-list-filter-menu.tsx:113
 msgid "Threads"
 msgstr "Conversazioni"
 
@@ -38870,7 +38910,7 @@ msgstr "Prova a modificare i termini di ricerca."
 #: src/features/chat/browser-live-view/browser-live-view.tsx:1108
 #: src/features/chat/browser-live-view/browser-live-view.tsx:1275
 #: src/features/chat/guest-links/guest-page.tsx:269
-#: src/features/chat/shared/shared-thread-list.tsx:259
+#: src/features/chat/shared/shared-thread-list.tsx:282
 #: src/features/connection/components/offline-screen.tsx:64
 #: src/features/develop/components/files-tab.tsx:403
 #: src/features/develop/components/thread-pull-requests.tsx:357
@@ -39487,8 +39527,8 @@ msgstr "Finché una chat non viene abbinata, il bot risponde solo che è privato
 #: src/features/pages/components/pages-sidebar.tsx:216
 #: src/features/pages/components/pages-sidebar.tsx:277
 #: src/features/pages/components/public-page-view.tsx:53
-#: src/features/settings/components/chat/event-trigger-fields.tsx:188
-#: src/features/settings/components/chat/event-trigger-fields.tsx:288
+#: src/features/settings/components/chat/event-trigger-fields.tsx:224
+#: src/features/settings/components/chat/event-trigger-fields.tsx:333
 msgid "Untitled"
 msgstr "Senza titolo"
 
@@ -40912,7 +40952,7 @@ msgctxt "width abbreviation"
 msgid "W"
 msgstr "L"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:311
+#: src/features/settings/components/chat/event-trigger-fields.tsx:388
 msgid "Wait after it fires (minutes)"
 msgstr "Attesa dopo l’attivazione (minuti)"
 
@@ -41028,7 +41068,7 @@ msgstr "Monitora"
 msgid "Watch live"
 msgstr "Guarda dal vivo"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:237
+#: src/features/settings/components/chat/event-trigger-fields.tsx:282
 msgid "Watch only this part (optional)"
 msgstr "Monitora solo questa parte (facoltativo)"
 
@@ -41340,7 +41380,7 @@ msgstr "Cosa generare nell’area mascherata..."
 msgid "What to send, and how to tell a good answer from a bad one."
 msgstr "Cosa inviare e come distinguere una risposta buona da una cattiva."
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:196
+#: src/features/settings/components/chat/event-trigger-fields.tsx:240
 msgid "What to watch"
 msgstr "Cosa monitorare"
 
@@ -41393,7 +41433,7 @@ msgstr "WhatsApp Phone Number ID"
 msgid "WhatsApp Verify Token"
 msgstr "WhatsApp Verify Token"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:263
+#: src/features/settings/components/chat/event-trigger-fields.tsx:308
 msgid "When"
 msgstr "Quando"
 
@@ -41579,7 +41619,7 @@ msgstr "Con privilegi di admin"
 msgid "With email/password"
 msgstr "Con email/password"
 
-#: src/features/settings/components/chat/event-trigger-fields.tsx:256
+#: src/features/settings/components/chat/event-trigger-fields.tsx:301
 msgid "With this, it fires when the text starts to contain the phrase, not on every change."
 msgstr "Con questa opzione, si attiva quando il testo inizia a contenere la frase, non a ogni modifica."
 
