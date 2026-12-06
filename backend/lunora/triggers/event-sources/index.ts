@@ -137,6 +137,18 @@ const normalizeConnector = (source: ConnectorConfig): ConnectorConfig => {
     // Saved with every group explicit, which is what Gmail is asked and each message is checked against, so an unparenthesised OR has one meaning.
     const filter = terms === undefined ? undefined : formatMailFilter(terms);
 
+    // What is saved is read again later, so it must fit and must read back as the same terms: the grouping can add characters.
+    if (filter !== undefined) {
+        const readBack = parseMailFilter(filter);
+
+        if (readBack === undefined || filter.length > MAX_MAIL_FILTER_LENGTH || formatMailFilter(readBack) !== filter) {
+            throw new LunoraError(
+                "BAD_REQUEST",
+                `The search terms can be at most ${String(MAX_MAIL_FILTER_LENGTH)} characters once they are saved with their groups, and can use only from: and subject:, joined with OR and parentheses, with balanced quotes.`,
+            );
+        }
+    }
+
     return {
         connectionId,
         cooldownMinutes: minutesIn(source.cooldownMinutes, EVENT_DEFAULT_COOLDOWN_MINUTES, 0, EVENT_MAX_CONNECTOR_PERIOD_MINUTES, "cooldown"),

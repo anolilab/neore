@@ -19,7 +19,15 @@ class Unverifiable extends Error {}
 
 const WHITESPACE = /\s/u;
 const WORD = /^[^\s()]+/u;
-const BARE_VALUE = /^[^\s()]*/u;
+const BARE_VALUE = /^[^\s()"]*/u;
+/** What Gmail splits an address or a name on, as far as is known: a value matches when its parts are a run of the sender's parts. */
+const SENDER_PART_BREAK = /[\s<>"',@.]+/u;
+
+const senderParts = (text: string): string[] =>
+    text
+        .toLowerCase()
+        .split(SENDER_PART_BREAK)
+        .filter((part) => part !== "");
 const NEEDS_QUOTES = /[\s()"]/u;
 
 const FIELDS = ["from", "subject"] as const;
@@ -61,7 +69,7 @@ const tokenize = (terms: string): Token[] => {
                 const value = terms.slice(quoted ? start + 1 : start, end).trim();
 
                 // `from:me` is the owner's own alias: Gmail resolves it, and a message does not say it.
-                if (value === "" || (field === "from" && value.toLowerCase() === "me")) {
+                if (value === "" || (field === "from" && (value.toLowerCase() === "me" || senderParts(value).length === 0))) {
                     throw new Unverifiable();
                 }
 
@@ -168,10 +176,14 @@ export const matchesMailFilter = (filter: MailFilter, message: { sender: string;
         return filter.nodes.some((node) => matchesMailFilter(node, message));
     }
 
-    // A whole address, its local part, its domain or a word of the display name: the value must not run on into more of an address or a
-    // name (`from:alice` is not `malice@other.com`, `from:ada` not `notada@example.com`).
+    // The sender is split the way Gmail splits it, and the value must be a run of its parts: `from:acme` finds `j@acme.com`, `from:john`
+    // finds `john.smith@x.com`, `from:@acme.com` finds a subdomain's mail, and `from:alice` does not find `malice@other.com`. A check
+    // stricter than the search would drop mail Gmail returned without a word.
     if (filter.field === "from") {
-        return new RegExp(String.raw`(?<![\p{L}\p{N}._%+-])${escaped(filter.value)}(?![\p{L}\p{N}._%+-])`, "iu").test(message.sender);
+        const wanted = senderParts(filter.value);
+        const parts = senderParts(message.sender);
+
+        return parts.some((_, start) => wanted.every((part, offset) => parts[start + offset] === part));
     }
 
     return new RegExp(String.raw`(?<![\p{L}\p{N}])${escaped(filter.value)}(?![\p{L}\p{N}])`, "iu").test(message.subject);

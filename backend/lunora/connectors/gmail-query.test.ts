@@ -55,13 +55,31 @@ describe("matchesMailFilter", () => {
         expect(matches("from:alice", { sender: "Malice <malice@other.com>", subject: "" })).toBe(false);
         expect(matches("from:ada", { sender: "notada@example.com", subject: "" })).toBe(false);
         expect(matches("from:ada", { sender: "adam@example.com", subject: "" })).toBe(false);
-        expect(matches("from:ada", { sender: "ada.lovelace@example.com", subject: "" })).toBe(false);
+        expect(matches("from:ada", { sender: "ada.lovelace@example.com", subject: "" })).toBe(true);
         expect(matches("from:ada@example.com", { sender: "Ada <ada@example.com>", subject: "" })).toBe(true);
         expect(matches("from:ada@example.com", { sender: "notada@example.com", subject: "" })).toBe(false);
         expect(matches("from:example.com", { sender: "bob@example.com", subject: "" })).toBe(true);
         expect(matches("from:example.com", { sender: "bob@notexample.com", subject: "" })).toBe(false);
         expect(matches("from:lovelace", { sender: "Ada Lovelace <ada@example.com>", subject: "" })).toBe(true);
         expect(matches('from:"ada lovelace"', { sender: "Ada Lovelace <ada@example.com>", subject: "" })).toBe(true);
+    });
+
+    it("matches a sender by the parts Gmail splits it on, so mail the search returned is not dropped by the check", () => {
+        expect(matches("from:acme", { sender: "j@acme.com", subject: "" })).toBe(true);
+        expect(matches("from:@acme.com", { sender: "j@acme.com", subject: "" })).toBe(true);
+        expect(matches("from:acme.com", { sender: "a@mail.acme.com", subject: "" })).toBe(true);
+        expect(matches("from:john", { sender: "john.smith@x.com", subject: "" })).toBe(true);
+        expect(matches("from:acme.com", { sender: "a@notacme.com", subject: "" })).toBe(false);
+        expect(matches("from:smith.john", { sender: "john.smith@x.com", subject: "" })).toBe(false);
+    });
+
+    it("cannot verify a sender value that has no part to match", () => {
+        expect(parseMailFilter("from:@")).toBeUndefined();
+        expect(parseMailFilter('from:" . "')).toBeUndefined();
+    });
+
+    it("refuses a quote inside a value that is not quoted, which the saved form could not read back", () => {
+        expect(parseMailFilter('from:a"b')).toBeUndefined();
     });
 
     it("offers only the sender it names from a thread that holds two look-alike senders", () => {

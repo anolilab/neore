@@ -248,6 +248,13 @@ describe("settling the hold of a firing", () => {
 });
 
 describe("saving a mail source", () => {
+    it("refuses search terms that grow past the limit once they are saved with their groups, instead of saving what a later save would refuse", () => {
+        const typed = `from:${"a".repeat(185)} OR from:b`;
+
+        expect(typed).toHaveLength(200);
+        expect(() => normalizeEventSource({ ...CONFIG, filter: typed }, NOW)).toThrow("once they are saved");
+    });
+
     it("fills the defaults and refuses what could never work", () => {
         expect(normalizeEventSource({ ...CONFIG, connectionId: " conn-1 ", filter: " from:a@b.c " }, NOW)).toEqual({
             connectionId: "conn-1",
@@ -264,6 +271,7 @@ describe("saving a mail source", () => {
         expect(() => normalizeEventSource({ ...CONFIG, filter: "from:a) OR (from:b" }, NOW)).toThrow("parentheses");
         expect(() => normalizeEventSource({ ...CONFIG, filter: "(from:a" }, NOW)).toThrow("parentheses");
         expect(() => normalizeEventSource({ ...CONFIG, filter: 'subject:"open' }, NOW)).toThrow("parentheses");
+        expect(() => normalizeEventSource({ ...CONFIG, filter: 'from:a"b' }, NOW)).toThrow("parentheses");
         expect(() => normalizeEventSource({ ...CONFIG, intervalMinutes: 2 }, NOW)).toThrow("between 5");
         expect(() => normalizeEventSource({ ...CONFIG, intervalMinutes: EVENT_MAX_CONNECTOR_PERIOD_MINUTES + 1 }, NOW)).toThrow("between 5");
         expect(() => normalizeEventSource({ ...CONFIG, cooldownMinutes: EVENT_MAX_CONNECTOR_PERIOD_MINUTES + 1 }, NOW)).toThrow("cooldown");
