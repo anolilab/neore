@@ -125,6 +125,8 @@ const shardSweeps = (): ReadonlyArray<Sweep> => [
     { name: "backfillUnindexedFileLinks", ref: internal.agent.file_link_backfill.backfillUnindexedFileLinks },
     // Thread vectors written before they carried `archived` get it, once per shard (`agent/thread-vector-archived.ts`).
     { name: "sweepThreadVectorArchived", ref: internal.agent.thread_vector_archived.sweepThreadVectorArchived },
+    // A connection still marked after its settings-clearing job gave up is cleared again (`messenger/delivery-clearing.ts`).
+    { name: "resumeDeliveryClearing", ref: internal.messenger.delivery_clearing.resumeDeliveryClearing },
     // A bot whose delete failed after its tombstone was written is labelled live again (`bots/owner.ts`).
     { name: "restoreLiveBotOwners", ref: internal.bots.owner.restoreLiveBotOwners },
     // Once a day, queues the schedule-ideas job for a user who turned it on (`tasks/schedule-ideas.ts`); a no-op for everyone else.

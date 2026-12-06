@@ -9626,6 +9626,10 @@ msgstr "アクティビティを読み込めませんでした。"
 msgid "Could not load your computers."
 msgstr "コンピューターを読み込めませんでした。"
 
+#: src/features/settings/components/chat/deliver-to-select.tsx:56
+msgid "Could not load your messenger connections. Try again."
+msgstr "メッセンジャーの接続を読み込めませんでした。もう一度お試しください。"
+
 #: src/features/auth/components/organization/billing-settings-card.tsx:332
 msgid "Could not load your organization's billing details. Try again later."
 msgstr "組織の請求の詳細を読み込めませんでした。後でもう一度お試しください。"
@@ -11370,6 +11374,10 @@ msgstr "/drafts 内の 3 件のファイルを削除します"
 #: src/features/chat/thread-list/thread-node.tsx:712
 msgid "Deleting..."
 msgstr "削除しています..."
+
+#: src/features/settings/components/chat/deliver-to-select.tsx:81
+msgid "Deliver to my messenger"
+msgstr "メッセンジャーに送る"
 
 #: src/features/sub-agents/components/worker-run-log.tsx:37
 msgid "Delivered to the lead"
@@ -15185,6 +15193,10 @@ msgstr "トリガーを更新できませんでした"
 #: src/features/admin/components/update-user-role-dialog.tsx:42
 msgid "Failed to update user role"
 msgstr "ユーザーのロールを更新できませんでした"
+
+#: src/features/settings/components/chat/deliver-to-select.tsx:49
+msgid "Failed to update where results are sent"
+msgstr "結果の送信先を更新できませんでした"
 
 #: src/features/auth/components/auth/forms/sign-up-form.tsx:370
 msgid "Failed to upload avatar"
@@ -24832,6 +24844,11 @@ msgstr "再実行されませんでした"
 msgid "Not read yet."
 msgstr "未読です。"
 
+#: src/features/settings/components/chat/deliver-to-select.tsx:62
+#: src/features/settings/components/chat/deliver-to-select.tsx:70
+msgid "Not sent"
+msgstr "送信しない"
+
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:348
 #: src/features/settings/components/keyboard/keyboard-shortcuts-settings.tsx:353
 #: src/features/settings/components/privacy/data-access.tsx:36
@@ -32302,6 +32319,10 @@ msgstr "メッセージを送信して返信を待っています"
 #: src/features/feedback/components/send-feedback-dialog.tsx:389
 msgid "Sending…"
 msgstr "送信中…"
+
+#: src/features/settings/components/chat/deliver-to-select.tsx:79
+msgid "Sends a short note and a link to your own chat when a run finishes with a result. The result itself never leaves the app."
+msgstr "実行が結果付きで終了すると、短いメッセージとリンクをあなたのチャットに送ります。結果そのものがアプリの外に出ることはありません。"
 
 #: src/features/chat/guest-links/guest-link-panel.tsx:283
 #: src/features/chat/guest-links/guest-link-panel.tsx:411

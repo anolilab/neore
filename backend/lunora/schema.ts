@@ -2120,8 +2120,32 @@ export const schema = defineSchema({
             };
         }),
 
+    // A deleted connection whose settings are not all cleared yet (`messenger/delivery-clearing.ts`): the row is gone, so this is
+    // what the housekeeping sweep finds to finish the job. Removed with the last setting; erased with the account.
+    messengerClearings: defineTable({
+        // When the sweep last looked at this record (0 before it did, which every insert sets): it reads the least recently looked at
+        // first, so a record that keeps being skipped or failing cannot starve the ones behind it.
+        attemptedAt: v.optional(v.number()),
+        connectionId: v.id("messengerConnections"),
+        userId: v.string(),
+    })
+        .shardBy("userId")
+        .index("by_attemptedAt", ["attemptedAt"])
+        .index("by_connectionId", ["connectionId"])
+        .index("by_userId", ["userId"]),
     messengerConnections: defineTable({
         connectedAt: v.number(),
+        // Set while the routines and tasks that named this connection are still being cleared after it was unpaired: it is not
+        // deliverable and cannot be paired again until the last batch is done (`messenger/delivery-clearing.ts`).
+        deliveryClearing: v.optional(v.boolean()),
+        // With `deliveryClearing`: when that unpairing began. It names the clearing episode: a queued job clears only the episode it
+        // was queued for.
+        deliveryClearingEpisode: v.optional(v.number()),
+        /**
+         * The paired chat is one-to-one: set when the pairing message (or a later one from the paired chat) said so.
+         * Only a one-to-one chat is ever sent an owner-initiated message (`messenger/outbound.ts`); absent = not known, refused.
+         */
+        direct: v.optional(v.boolean()),
         displayName: v.optional(v.string()),
         lastMessageAt: v.optional(v.number()),
         metadata: v.optional(v.any()),
@@ -3703,6 +3727,9 @@ export const schema = defineSchema({
         createdBy: v.optional(v.literal("agent")),
         // Recurrence, in the trigger schedule format (5-field UTC cron).
         cronExpression: v.optional(v.string()),
+        // One of the owner's own paired messenger connections that is told, in generic text and a link, when a run
+        // finishes with a result (`notifications/messenger-delivery.ts`). Unset = off.
+        deliverTo: v.optional(v.id("messengerConnections")),
         dependsOn: v.array(v.id("tasks")),
         goalId: v.optional(v.id("goals")),
         instructions: v.string(),
@@ -3756,7 +3783,9 @@ export const schema = defineSchema({
         .index("by_user_and_source_thread_call", ["userId", "sourceThreadId", "sourceToolCallId"])
         .index("by_recurring_and_nextRunAt", ["recurring", "nextRunAt"])
         .index("by_status_and_updatedAt", ["status", "updatedAt"])
-        .index("by_status_and_stuckCheckAt", ["status", "stuckCheckAt"]),
+        .index("by_status_and_stuckCheckAt", ["status", "stuckCheckAt"])
+        // Finds every task announcing to one connection when it is unpaired or deleted (`tasks/delivery.ts`).
+        .index("by_deliverTo", ["deliverTo"]),
 
     /**
      * A scheduled task proposed from the user's own messages (`tasks/suggestions.ts`), waiting for an accept or a
@@ -4483,6 +4512,11 @@ export const schema = defineSchema({
 
     triggerExecutions: defineTable({
         completedAt: v.optional(v.number()),
+        // Messenger announcement (`notifications/messenger-delivery.ts`): the connection the routine named when this run
+        // FIRST settled with a result and a chat, and whether the announcement was scheduled. A redelivered settlement
+        // announces only what was owed then, never to a destination enabled later or twice.
+        deliverTo: v.optional(v.id("messengerConnections")),
+        deliveryQueued: v.optional(v.boolean()),
         error: v.optional(v.string()),
         // The firing of an event trigger that started this run (its `eventState.firedAt`); absent on every other run, a manual one included.
         // A moment in time is switched off only by the run of its own firing (`switchOffFiredMoment`).
@@ -4525,6 +4559,9 @@ export const schema = defineSchema({
         // "agent" when the chat agent proposed this trigger and the person approved it (`chat/follow-ups.ts`); unset for one the person made.
         createdBy: v.optional(v.literal("agent")),
         cronExpression: v.optional(v.string()),
+        // One of the owner's own paired messenger connections that is told, in generic text and a link, when a run
+        // finishes with a result (`notifications/messenger-delivery.ts`). Unset = off.
+        deliverTo: v.optional(v.id("messengerConnections")),
         description: v.optional(v.string()),
         enabled: v.boolean(),
         // When the owner last turned the trigger on from off; a run that started earlier is not counted toward the failure streak.
@@ -4605,7 +4642,9 @@ export const schema = defineSchema({
         // The active-watcher cap counts one user's switched-on event triggers; the dispatcher reads the due ones in order. Both stop at a bound.
         .index("by_userId_type_enabled", ["userId", "type", "enabled"])
         .index("by_userId_checksFirst_enabled", ["userId", "checksFirst", "enabled"])
-        .index("by_type_enabled_nextTriggerAt", ["type", "enabled", "nextTriggerAt"]),
+        .index("by_type_enabled_nextTriggerAt", ["type", "enabled", "nextTriggerAt"])
+        // Finds every routine announcing to one connection when it is unpaired or deleted (`triggers/delivery.ts`).
+        .index("by_deliverTo", ["deliverTo"]),
 
     twoFactor: defineTable({
         backupCodes: v.string(),

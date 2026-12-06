@@ -22,6 +22,7 @@ import { noteShardDue } from "../lib/shard-housekeeping";
 import type { SkillAccessSubject } from "../skills/access";
 import { canReadSkill } from "../skills/access";
 import { MAX_ENABLED_SKILLS } from "../skills/constants";
+import { isAnnouncedTask } from "./delivery";
 import type { TaskRunDestination, TaskStatus } from "./logic";
 import {
     areDependenciesDone,
@@ -98,6 +99,7 @@ const vTaskBoard = v.object({
             createdAt: v.number(),
             createdBy: v.union(v.literal("agent"), v.null()),
             cronExpression: v.union(v.string(), v.null()),
+            deliverTo: v.union(v.id("messengerConnections"), v.null()),
             dependsOn: v.array(v.id("tasks")),
             goalId: v.union(v.id("goals"), v.null()),
             instructions: v.string(),
@@ -501,6 +503,7 @@ export const getTaskBoard = authQuery
                     createdAt: task.createdAt,
                     createdBy: task.createdBy ?? null,
                     cronExpression: task.cronExpression ?? null,
+                    deliverTo: task.deliverTo ?? null,
                     dependsOn: task.dependsOn,
                     goalId: task.goalId ?? null,
                     instructions: task.instructions,
@@ -754,6 +757,8 @@ export const updateTask = authMutation
         await patchById(ctx.db, "tasks", args.taskId, {
             codingAgent: definition.codingAgent,
             cronExpression: definition.cronExpression,
+            // A task that is no longer recurring, or is now worked by a coding agent, is not offered the setting: it goes.
+            deliverTo: isAnnouncedTask(definition) ? task.deliverTo : undefined,
             dependsOn: definition.dependsOn,
             goalId: definition.goalId,
             instructions: definition.instructions,

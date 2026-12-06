@@ -374,6 +374,11 @@ export const RATE_LIMIT_CONFIGS = {
     // chat or a bot open to many senders shares one owner's key and one budget.
     "messenger/connection:free": Ratelimit.fixedWindow(60, HOUR),
     "messenger/connection:premium": Ratelimit.fixedWindow(300, HOUR),
+    // Announcements of finished runs into the owner's own paired chat (`notifications/messenger-delivery.ts`): one cap per
+    // owner across every routine and task. A safety cap, not a plan limit: both tiers are the same, and the settle path
+    // (no session) always checks the free key.
+    "messenger/delivery:free": Ratelimit.fixedWindow(30, HOUR),
+    "messenger/delivery:premium": Ratelimit.fixedWindow(30, HOUR),
     "messenger/disconnect:free": Ratelimit.fixedWindow(10, MINUTE),
     "messenger/disconnect:premium": Ratelimit.fixedWindow(30, MINUTE),
     // Per-platform-sender inbound message cap. Bot owner pays the LLM bill,
@@ -1070,6 +1075,8 @@ export const rateLimitGuard = async (
 };
 
 export interface RateLimitResponse {
+    /** Set when the limiter itself failed (its storage), not when the limit was reached: `ok` then follows `failMode`. */
+    limiterFailed?: boolean;
     ok: boolean;
     remaining?: number;
     resetTime?: number;
@@ -1182,7 +1189,7 @@ export const checkRateLimit = async (
 
         console.error(`[rate-limit] check failed ${failMode}`, { error, operation });
 
-        return { ok: failMode === "open" };
+        return { limiterFailed: true, ok: failMode === "open" };
     }
 };
 

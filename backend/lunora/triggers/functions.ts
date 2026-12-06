@@ -42,6 +42,7 @@ import { resolveTimeZone } from "../memory/reflection-logic";
 import { findNextCronTime, isHourlyOrSlowerCronExpression } from "./schedule";
 import { deleteShardRoute, setShardRoute } from "../lib/shard-routes";
 import { noteShardActivity, noteShardDue } from "../lib/shard-housekeeping";
+import { queueMessengerDelivery } from "../notifications/messenger-delivery";
 import { notifyQuietly } from "../notifications/notify";
 import { MAX_LENGTH } from "../lib/validators";
 import { getMemberByOrganizationAndUser } from "../auth/lib/better-auth-queries";
@@ -359,6 +360,7 @@ const vGetTriggersOutput = v.array(
         createdAt: v.number(),
         createdBy: v.union(v.literal("agent"), v.null()),
         cronExpression: v.union(v.string(), v.null()),
+        deliverTo: v.union(v.id("messengerConnections"), v.null()),
         description: v.union(v.string(), v.null()),
         enabled: v.boolean(),
         eventSource: v.union(vEventSource, v.null()),
@@ -421,6 +423,7 @@ export const getTriggers = authQuery.output(v.from(vGetTriggersOutput)).query(as
             createdAt: t.createdAt,
             createdBy: t.createdBy ?? null,
             cronExpression: t.cronExpression ?? null,
+            deliverTo: t.deliverTo ?? null,
             description: t.description ?? null,
             enabled: t.enabled === true,
             eventSource: t.eventSource ?? null,
@@ -1818,6 +1821,35 @@ export const updateExecution = internalMutation
             userId: trigger.userId,
             ...(paused ? { body: pausedNoticeBody(settled.error, pausedPermanently) } : settled.error && { body: settled.error }),
         });
+
+        // The announcement is owed to the destination the routine named when the run FIRST settled with a result and a chat, and is
+        // remembered on the run: a redelivered settlement retries one that was not scheduled, never one enabled since, and never
+        // sends again after its claim expired.
+        let announceTo = execution.deliverTo;
+
+        if (settling) {
+            announceTo = settled.status === "completed" && settled.threadId ? trigger.deliverTo : undefined;
+        }
+
+        if (announceTo !== undefined && settled.threadId && execution.deliveryQueued !== true) {
+            if (settling) {
+                await ctx.db.patch("triggerExecutions", executionId, { deliverTo: announceTo });
+            }
+
+            const outcome = await queueMessengerDelivery(ctx, {
+                connectionId: announceTo,
+                kind: "trigger",
+                name: trigger.name,
+                runKey: executionId,
+                sourceId: trigger._id,
+                threadId: settled.threadId,
+                userId: trigger.userId,
+            });
+
+            if (outcome === "queued") {
+                await ctx.db.patch("triggerExecutions", executionId, { deliveryQueued: true });
+            }
+        }
 
         return null;
     });

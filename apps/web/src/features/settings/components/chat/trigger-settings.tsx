@@ -50,6 +50,7 @@ import type { FilterOp } from "@/features/settings/lib/trigger-filters";
 import env from "@/lib/env";
 import { useAction, useCRPC } from "@/lib/lunora/crpc";
 
+import DeliverToSelect from "./deliver-to-select";
 import type { EventFormState, EventSource } from "./event-trigger-fields";
 import EventTriggerFields, { EMPTY_EVENT, eventFormFromSource, eventIsIncomplete, eventSourceFromForm, useDescribeEventSource } from "./event-trigger-fields";
 import type { PrecheckConfig, PrecheckFormState } from "./precheck-fields";
@@ -115,6 +116,7 @@ interface TriggerRow {
     createdAt: number;
     createdBy: "agent" | null;
     cronExpression: string | null;
+    deliverTo: Id<"messengerConnections"> | null;
     description: string | null;
     enabled: boolean;
     eventSource: EventSource | null;
@@ -209,6 +211,8 @@ const EXECUTION_STATUS_LABELS: Partial<Record<string, MessageDescriptor>> = {
 // ─── Shared Trigger Form ────────────────────────────────────────────────────
 
 interface TriggerFormProps {
+    /** An existing routine's id and current "deliver to" choice; the control is saved on change, so a new routine has none. */
+    delivery?: { triggerId: Id<"triggers">; value: Id<"messengerConnections"> | null };
     formData: TriggerFormData;
     /** Drawn as a row of the box it is in (an edit in the trigger list), not as a box of its own. */
     inline?: boolean;
@@ -221,7 +225,7 @@ interface TriggerFormProps {
     title: string;
 }
 
-const TriggerForm: FC<TriggerFormProps> = ({ formData, inline = false, isPending, onCancel, onChange, onSubmit, isExisting = false, title }) => {
+const TriggerForm: FC<TriggerFormProps> = ({ delivery, formData, inline = false, isPending, onCancel, onChange, onSubmit, isExisting = false, title }) => {
     // Generated ids: the create and edit forms can be open together, and fixed ids would make their labels ambiguous.
     const botPickerId = useId();
     const botComputerId = useId();
@@ -312,6 +316,8 @@ const TriggerForm: FC<TriggerFormProps> = ({ formData, inline = false, isPending
                     title={t`Only post when there is something to report`}
                 />
             )}
+
+            {delivery && <DeliverToSelect kind="trigger" triggerId={delivery.triggerId} value={delivery.value} />}
 
             <SettingsRow htmlFor="trigger-desc" title={t`Description (optional)`}>
                 <Input
@@ -848,6 +854,7 @@ const TriggerSettings: FC = () => {
                             if (isEditing) {
                                 return (
                                     <TriggerForm
+                                        delivery={{ triggerId: trigger._id, value: trigger.deliverTo }}
                                         formData={editFormData}
                                         inline
                                         isExisting

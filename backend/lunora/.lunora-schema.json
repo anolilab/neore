@@ -13179,6 +13179,53 @@
       },
       "shardMode": "shardBy:userId"
     },
+    "messengerClearings": {
+      "commitOrdered": false,
+      "fields": {
+        "attemptedAt": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "connectionId": {
+          "kind": "id",
+          "nullable": false,
+          "optional": false,
+          "unique": false,
+          "ref": "messengerConnections"
+        },
+        "userId": {
+          "kind": "string",
+          "nullable": false,
+          "optional": false,
+          "unique": false
+        }
+      },
+      "indexes": {
+        "by_attemptedAt": {
+          "fields": [
+            "attemptedAt"
+          ],
+          "unique": false
+        },
+        "by_connectionId": {
+          "fields": [
+            "connectionId"
+          ],
+          "unique": false
+        },
+        "by_userId": {
+          "fields": [
+            "userId"
+          ],
+          "unique": false
+        }
+      },
+      "memory": false,
+      "relations": {},
+      "shardMode": "shardBy:userId"
+    },
     "messengerConnections": {
       "commitOrdered": false,
       "fields": {
@@ -13186,6 +13233,24 @@
           "kind": "number",
           "nullable": false,
           "optional": false,
+          "unique": false
+        },
+        "deliveryClearing": {
+          "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "deliveryClearingEpisode": {
+          "kind": "number",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
+        "direct": {
+          "kind": "boolean",
+          "nullable": false,
+          "optional": true,
           "unique": false
         },
         "displayName": {
@@ -29657,6 +29722,13 @@
           "optional": true,
           "unique": false
         },
+        "deliverTo": {
+          "kind": "id",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "ref": "messengerConnections"
+        },
         "dependsOn": {
           "kind": "array",
           "nullable": false,
@@ -30006,6 +30078,12 @@
         }
       },
       "indexes": {
+        "by_deliverTo": {
+          "fields": [
+            "deliverTo"
+          ],
+          "unique": false
+        },
         "by_recurring_and_nextRunAt": {
           "fields": [
             "recurring",
@@ -33947,6 +34025,19 @@
           "optional": true,
           "unique": false
         },
+        "deliverTo": {
+          "kind": "id",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "ref": "messengerConnections"
+        },
+        "deliveryQueued": {
+          "kind": "boolean",
+          "nullable": false,
+          "optional": true,
+          "unique": false
+        },
         "error": {
           "kind": "string",
           "nullable": false,
@@ -34117,6 +34208,13 @@
           "nullable": false,
           "optional": true,
           "unique": false
+        },
+        "deliverTo": {
+          "kind": "id",
+          "nullable": false,
+          "optional": true,
+          "unique": false,
+          "ref": "messengerConnections"
         },
         "description": {
           "kind": "string",
@@ -34847,6 +34945,12 @@
         }
       },
       "indexes": {
+        "by_deliverTo": {
+          "fields": [
+            "deliverTo"
+          ],
+          "unique": false
+        },
         "by_enabled_nextTriggerAt": {
           "fields": [
             "enabled",
