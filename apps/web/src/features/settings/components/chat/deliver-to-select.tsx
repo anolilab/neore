@@ -19,11 +19,11 @@ type DeliverToSelectProps =
     | { kind: "trigger"; triggerId: Id<"triggers">; value: Id<"messengerConnections"> | null };
 
 /**
- * "Deliver to": which of the person's own paired chats is told, in a short generic note and a link, when this routine
- * or task finishes a run with a result. Saved on change. Lists only connections the server would send to (`deliverable`),
- * plus the one already chosen so it can be switched off.
+ * Picks which of the person's own paired chats is told, in a short generic note and a link, when this routine or task
+ * finishes a run with a result. Saved on change. Lists only connections the server would send to (`deliverable`), plus the
+ * one already chosen so it can be switched off.
  */
-const DeliverToSelect: FC<DeliverToSelectProps> = (props) => {
+const DeliverToSelect: FC<DeliverToSelectProps> = ({ value, ...target }) => {
     const { t } = useLingui();
     const crpc = useCRPC();
     const selectId = useId();
@@ -31,7 +31,7 @@ const DeliverToSelect: FC<DeliverToSelectProps> = (props) => {
     const setTrigger = useMutation(crpc.triggers.delivery.setTriggerDelivery.mutationOptions());
     const setTask = useMutation(crpc.tasks.delivery.setTaskDelivery.mutationOptions());
 
-    const choices = connections.filter((connection) => connection.deliverable || connection._id === props.value);
+    const choices = connections.filter((connection) => connection.deliverable || connection._id === value);
 
     if (choices.length === 0) {
         return null;
@@ -44,14 +44,14 @@ const DeliverToSelect: FC<DeliverToSelectProps> = (props) => {
         return who ? `${platform} (${who})` : platform;
     };
 
-    const save = (value: string | null) => {
-        const connectionId = value === null || value === NONE ? null : (value as Id<"messengerConnections">);
+    const save = (selected: string | null) => {
+        const connectionId = selected === null || selected === NONE ? null : (selected as Id<"messengerConnections">);
         const options = { onError: () => toast.error(t`Failed to update where results are sent`) };
 
-        if (props.kind === "trigger") {
-            setTrigger.mutate({ connectionId, triggerId: props.triggerId }, options);
+        if (target.kind === "trigger") {
+            setTrigger.mutate({ connectionId, triggerId: target.triggerId }, options);
         } else {
-            setTask.mutate({ connectionId, taskId: props.taskId }, options);
+            setTask.mutate({ connectionId, taskId: target.taskId }, options);
         }
     };
 
@@ -59,9 +59,14 @@ const DeliverToSelect: FC<DeliverToSelectProps> = (props) => {
         <SettingsRow
             control={
                 <Select
-                    items={[{ label: t`Not sent`, value: NONE }, ...choices.map((connection) => ({ label: label(connection), value: connection._id }))]}
+                    items={[
+                        { label: t`Not sent`, value: NONE },
+                        ...choices.map((connection) => {
+                            return { label: label(connection), value: connection._id };
+                        }),
+                    ]}
                     onValueChange={save}
-                    value={props.value ?? NONE}
+                    value={value ?? NONE}
                 >
                     <SelectTrigger id={selectId}>
                         <SelectValue />

@@ -46,7 +46,12 @@ vi.mock("../lib/claim-once", async (importOriginal) => {
 });
 
 vi.mock("../lib/rate-limiter", async (importOriginal) => {
-    return { ...(await importOriginal<typeof import("../lib/rate-limiter")>()), checkRateLimit: async () => ({ ok: state.rateOk }) };
+    return {
+        ...(await importOriginal<typeof import("../lib/rate-limiter")>()),
+        checkRateLimit: async () => {
+            return { ok: state.rateOk };
+        },
+    };
 });
 
 vi.mock("../messenger/outbound", () => {
@@ -97,7 +102,7 @@ describe("deliveryText", () => {
 
     it("names nothing when no name is given, and keeps line breaks out of a name", () => {
         expect(deliveryText(undefined, "https://app.example/chat/t1")).toBe("A run has a result.\nhttps://app.example/chat/t1");
-        expect(deliveryText("a\nb c", "u")).toBe('"a b c" has a result.\nu');
+        expect(deliveryText(`a\nb${decodeURIComponent("%E2%80%A8")}c`, "u")).toBe('"a b c" has a result.\nu');
     });
 });
 

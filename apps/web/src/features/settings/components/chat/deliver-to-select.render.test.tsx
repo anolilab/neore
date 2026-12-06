@@ -20,17 +20,33 @@ vi.mock("@lingui/react/macro", () => {
 });
 
 vi.mock("@/features/settings/connectors/messenger/hooks/use-messenger-connections", () => {
-    return { useMessengerConnections: () => ({ data: state.connections }) };
+    return {
+        useMessengerConnections: () => {
+            return { data: state.connections };
+        },
+    };
 });
 
 vi.mock("@tanstack/react-query", () => {
-    return { useMutation: () => ({ mutate: vi.fn() }) };
+    return {
+        useMutation: () => {
+            return { mutate: vi.fn() };
+        },
+    };
 });
 
 vi.mock("@/lib/lunora/crpc", () => {
-    const options = { mutationOptions: () => ({}) };
+    const options = {
+        mutationOptions: () => {
+            return {};
+        },
+    };
 
-    return { useCRPC: () => ({ tasks: { delivery: { setTaskDelivery: options } }, triggers: { delivery: { setTriggerDelivery: options } } }) };
+    return {
+        useCRPC: () => {
+            return { tasks: { delivery: { setTaskDelivery: options } }, triggers: { delivery: { setTriggerDelivery: options } } };
+        },
+    };
 });
 
 vi.mock("sonner", () => {

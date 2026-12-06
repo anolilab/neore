@@ -20,7 +20,9 @@ vi.mock("../env", async (importOriginal) => {
 vi.mock("../lib/rate-limiter", async (importOriginal) => {
     return {
         ...(await importOriginal<typeof import("../lib/rate-limiter")>()),
-        checkRateLimit: async () => ({ ok: true }),
+        checkRateLimit: async () => {
+            return { ok: true };
+        },
         rateLimitGuard: async () => undefined,
     };
 });
@@ -214,7 +216,14 @@ describe("queueMessengerDelivery with a real claim", () => {
 
         await harness.run(async (ctx: any) => {
             const run = { connectionId, kind: "trigger" as const, name: "Daily", runKey: "exec-1", threadId: "thread-1", userId: OWNER };
-            const queue = { db: ctx.db, scheduler: { runAfter: async (_delay: number, _ref: unknown, args: unknown) => void scheduled.push(args) } } as never;
+            const queue = {
+                db: ctx.db,
+                scheduler: {
+                    runAfter: async (_delay: number, _ref: unknown, args: unknown) => {
+                        scheduled.push(args);
+                    },
+                },
+            } as never;
 
             await queueMessengerDelivery(queue, run as never);
             await queueMessengerDelivery(queue, run as never);

@@ -236,11 +236,15 @@ describe("repair loop", () => {
     it("announces nothing for a passed round of a task with no connection, or for a failed one", async () => {
         const quiet = await insertTask({ activeCycle: "c1", status: "queued" });
 
-        await verified((await claim(quiet, 0)).runId, "answer", PASS, "thread-1");
+        const quietRound = await claim(quiet, 0);
+
+        await verified(quietRound.runId, "answer", PASS, "thread-1");
 
         const failing = await insertTask({ activeCycle: "c2", deliverTo: "conn-1", status: "queued" });
 
-        await complete({ outcome: { error: "The agent run failed.", kind: "error" }, runId: (await claim(failing, 0, "c2")).runId, threadId: "thread-3" });
+        const failingRound = await claim(failing, 0, "c2");
+
+        await complete({ outcome: { error: "The agent run failed.", kind: "error" }, runId: failingRound.runId, threadId: "thread-3" });
         expect(announcements).toEqual([]);
     });
 

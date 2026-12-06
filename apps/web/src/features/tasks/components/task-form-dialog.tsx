@@ -17,6 +17,7 @@ import { toast } from "sonner";
 import { ReasoningEffortSelector } from "@/features/chat/model-settings/reasoning-effort-selector";
 import ProjectRepoPicker from "@/features/projects/components/project-repo-picker";
 import PromptModelSelector from "@/features/prompts/components/prompt-model-selector";
+import DeliverToSelect from "@/features/settings/components/chat/deliver-to-select";
 import useFeatureFlaggedModels from "@/hooks/use-feature-flagged-models";
 import { useCRPC } from "@/lib/lunora/crpc";
 
@@ -37,8 +38,6 @@ import {
     toTaskPayload,
     validateTaskForm,
 } from "../lib/task-board";
-import DeliverToSelect from "@/features/settings/components/chat/deliver-to-select";
-
 import InstructionsLimitNote from "./instructions-limit-note";
 
 const NONE = "__none__";

@@ -42,7 +42,11 @@ const ctx = () => {
     return {
         runQuery: async (path: string) => {
             if (path === "messenger_functions:getConnectionById") {
-                return reads[Math.min(read++, reads.length - 1)];
+                const row = reads[Math.min(read, reads.length - 1)];
+
+                read += 1;
+
+                return row;
             }
 
             if (path === "auth_functions:getDecryptedMessengerKeysQuery") {

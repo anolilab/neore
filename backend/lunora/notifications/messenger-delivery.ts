@@ -76,7 +76,9 @@ export const queueMessengerDelivery = async (ctx: MutationCtx, run: DeliveryRun)
             return;
         }
 
-        if (!(await checkRateLimit(ctx, "messenger/delivery:free", { key: run.userId, throws: false })).ok) {
+        const withinCap = await checkRateLimit(ctx, "messenger/delivery:free", { key: run.userId, throws: false });
+
+        if (!withinCap.ok) {
             return;
         }
 

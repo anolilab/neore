@@ -226,9 +226,9 @@ export const regeneratePairingCode = authMutation
         const pairing = await newPairingCode();
 
         await patchRow(context.db, "messengerConnections", connection, {
+            direct: undefined,
             pairingCodeExpiresAt: pairing.expiresAt,
             pairingCodeHash: pairing.hash,
-            direct: undefined,
             platformChatId: undefined,
             platformUserId: undefined,
             platformUsername: undefined,
@@ -436,9 +436,9 @@ export const pairConnection = internalMutation
 
 export const touchConnection = internalMutation
     .input({
+        connectionId: v.id("messengerConnections"),
         /** The chat a one-to-one message came from: it marks the connection `direct` only while it is the paired chat. */
         directChatId: v.optional(v.string()),
-        connectionId: v.id("messengerConnections"),
     })
     .mutation(async ({ args: { connectionId, directChatId }, ctx }) => {
         const connection = directChatId === undefined ? null : await ctx.db.get("messengerConnections", connectionId);
