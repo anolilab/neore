@@ -1173,6 +1173,14 @@ describe("a mail watcher", () => {
 
         await harness.run(async (ctx: any) => await ctx.runMutation(updateExecution, { executionId, status }));
     };
+    /** The lease a check holds while it reads: set before a snapshot is taken, so that dropping the check has a lease to clear. */
+    const leased = async (id: string): Promise<void> => {
+        await harness.run(async (ctx: any) => {
+            const row = await ctx.db.get("triggers", id);
+
+            await ctx.db.patch("triggers", id, { eventState: { ...row.eventState, leasedAt: NOW } });
+        });
+    };
     /** A watcher past its first look that has just been given `m2`. `sent`: the queue has taken its run, which now waits to be settled. */
     const firedWatcher = async (sent = true): Promise<string> => {
         const id = await insertWatcher({ eventSource: MAIL });
@@ -1248,7 +1256,12 @@ describe("a mail watcher", () => {
 
     it("drops a check that read the cursor before the run settled, so it cannot write the old cursor back", async () => {
         const id = await firedWatcher();
+
+        await leased(id);
+
         const readBeforeSettle = await readTrigger(id);
+
+        expect(readBeforeSettle.eventState.leasedAt).toBe(NOW);
 
         vi.setSystemTime(NOW + 500);
         await settle(id, "completed");
@@ -1353,7 +1366,12 @@ describe("a mail watcher", () => {
 
     it("drops a check that read the hold before the queue gave the run up, so the released hold does not come back", async () => {
         const id = await firedWatcher(false);
+
+        await leased(id);
+
         const readWhileHeld = await readTrigger(id);
+
+        expect(readWhileHeld.eventState.leasedAt).toBe(NOW);
         const [args] = scheduledRuns();
 
         enqueueJob.mockRejectedValue(new Error("queue unavailable"));
@@ -1520,6 +1538,8 @@ describe("a mail watcher", () => {
 
     it("hands the mail of a run that is still going to no second run when the watcher is switched off and on, and the run still commits", async () => {
         const id = await firedWatcher();
+        // The run has started before the watcher is switched off: it is the one that settles after the poll.
+        const executionId = await harness.run(async (ctx: any) => await ctx.runMutation(createExecution, { firing: NOW, triggerId: id }));
 
         await harness.run(async (ctx: any) => await ctx.runMutation(setTriggerEnabledInternal, { enabled: false, triggerId: id }));
         vi.setSystemTime(NOW + 1000);
@@ -1528,7 +1548,7 @@ describe("a mail watcher", () => {
 
         expect(scheduledRuns()).toHaveLength(1);
 
-        await settle(id, "completed");
+        await harness.run(async (ctx: any) => await ctx.runMutation(updateExecution, { executionId, status: "completed" }));
 
         expect(await stateOf(id)).toMatchObject({ seen: ["m2", "m1"] });
         expect(await stateOf(id)).not.toHaveProperty("inFlight");

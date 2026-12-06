@@ -81,6 +81,12 @@ const INBOX_LABEL = "INBOX";
 export const GMAIL_READ_BUDGET_MS = 3 * 60_000;
 
 const TOO_SLOW = "Gmail answered too slowly for one check to read the inbox.";
+const UNREADABLE = "Gmail could not be read just now.";
+const NOT_ANSWERING = "Gmail did not answer in time.";
+const NOT_SIGNED_IN = "Gmail could not be signed in to just now.";
+const TRANSIENT_OUTAGE = "Gmail is not answering just now.";
+/** The messages this reader writes itself: they say nothing of what was read, so they leave as they are. */
+const FIXED_ERRORS = new Set([NOT_ANSWERING, NOT_SIGNED_IN, TOO_SLOW, TRANSIENT_OUTAGE]);
 const NO_DATE = "Gmail did not say when one of its messages arrived, so this trigger cannot tell new mail from old.";
 const UNVERIFIABLE_TERMS =
     "The search terms of this trigger use more than a sender or a subject, which cannot be checked message by message. Edit the trigger.";
@@ -150,11 +156,16 @@ export const payloadOf = (result: unknown): unknown => {
     const text = Array.isArray(content) ? content.find((part: unknown) => (part as { type?: unknown } | null)?.type === "text") : undefined;
     const raw = (text as { text?: unknown } | undefined)?.text;
 
-    // Anything that says it is an error is one: a malformed flag (`"true"`) is not read as success with an empty payload.
-    if (isError) {
+    // Only an absent flag or `false` is a success: `true` is an error, and any other value (`"true"`, `0`, `null`) is a malformed answer, never
+    // read as success with an empty payload.
+    if (isError !== undefined && isError !== false) {
+        if (isError !== true) {
+            throw new EventCheckError(BAD_SHAPE);
+        }
+
         // A limit or an outage reported as a tool error heals on its own: an ordinary error, not one that counts toward the pause.
         if (typeof raw === "string" && TRANSIENT_TOOL_ERROR.test(raw)) {
-            throw new Error("Gmail is not answering just now.");
+            throw new Error(TRANSIENT_OUTAGE);
         }
 
         throw new EventCheckError("Gmail reported an error for this check.");
@@ -290,10 +301,12 @@ export const parseSearchThreads = (
     const { nextPageToken, omittedContent, resultCountEstimate, threads } = parsed.data;
 
     // The tool says some of its answer was left out: whether or not threads came with it, the list is not the whole inbox.
-    if (
-        saysOmitted(omittedContent) ||
-        (threads === undefined && resultCountEstimate !== undefined && (String(resultCountEstimate).trim() === "" || Number(resultCountEstimate) !== 0))
-    ) {
+    const reportsMatches = resultCountEstimate !== undefined && (String(resultCountEstimate).trim() === "" || Number(resultCountEstimate) !== 0);
+    const listsNone = (threads ?? []).length === 0;
+
+    // No threads with matches reported is no empty inbox: not when the list is missing, and not on a final page (an empty page that
+    // gives a token to continue is followed).
+    if (saysOmitted(omittedContent) || (reportsMatches && threads === undefined) || (reportsMatches && listsNone && nextPageToken === undefined)) {
         throw new EventCheckError(INCOMPLETE);
     }
 
@@ -496,7 +509,7 @@ export const refusedByGmail = (error: unknown): EventCheckError | undefined => {
     return undefined;
 };
 
-const withinDeadline = async <T>(promise: Promise<T>, ms: number, reason = "Gmail did not answer in time."): Promise<T> => {
+const withinDeadline = async <T>(promise: Promise<T>, ms: number, reason = NOT_ANSWERING): Promise<T> => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<never>((_resolve, reject) => {
         timer = setTimeout(() => reject(new Error(reason)), ms);
@@ -646,7 +659,7 @@ const readGmailInboxUnbounded = async (
             throw new EventCheckError(CONNECTION_GONE, { permanent: true });
         }
 
-        throw new Error("Gmail could not be signed in to just now.");
+        throw new Error(NOT_SIGNED_IN);
     }
 
     const server = withBearer(
@@ -678,7 +691,18 @@ const readGmailInboxUnbounded = async (
             throw error;
         }
 
-        throw refusedByGmail(error) ?? error;
+        const refused = refusedByGmail(error);
+
+        if (refused) {
+            throw refused;
+        }
+
+        // What leaves the reader is fixed text: an error from the transport can quote what it was reading, and this one is stored and shown to the owner.
+        if (error instanceof Error && FIXED_ERRORS.has(error.message)) {
+            throw error;
+        }
+
+        throw new Error(UNREADABLE, { cause: error });
     }
 };
 

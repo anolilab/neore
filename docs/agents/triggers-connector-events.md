@@ -109,7 +109,11 @@ firing: `buildEventPayload` puts it inside `<event-data>` after a line saying it
 carries no mail text. The run has `tools: "none"` (`execute.ts`), `learn: false`, and `botComputer` is refused for anything but a
 schedule (`assertBotRoutineOptions`).
 
-The excerpt is kept in two places, and the form says both:
+The excerpt is kept in two places after a run, and the form says both. Before the run it is also held elsewhere, for a short time: on the watcher
+as `eventState.pendingRun.payload` until the queue accepts the run (`settleEventRun` removes it; a check that fires nothing blanks the text of
+one whose settlement was lost, once it is past `EVENT_PENDING_RUN_HORIZON_MS`, and keeps its firing), and as the arguments of the scheduled job and
+of the jobs queue. A job the platform gives up on after its retries is parked with its arguments, and that copy is outside the 28-day sweep.
+The two after a run:
 
 - the run log, `triggerExecutions.prompt`, cleared 28 days after the run settled (`pruneExpiredRunPrompts`). `createExecution` does
   NOT copy it to `triggerExecutions.payload` for a firing that holds mail, where nothing would clear it. The firing says so itself

@@ -17,7 +17,7 @@ import { GMAIL_INBOX_MAX_ITEMS } from "../../connectors/gmail-feed";
 import { redactSecrets } from "../../lib/secret-redaction";
 import type { EventState } from "../validators";
 import type { EventSource } from "./types";
-import { fitsEventExcerpt, MINUTE_MS } from "./types";
+import { fitsEventExcerpt, MAX_INPUT_EXCERPT, MINUTE_MS } from "./types";
 
 /** Messages one firing carries: all are shown to the run, the rest are offered at the next firing. */
 export const CONNECTOR_MAX_PER_FIRING = 5;
@@ -35,9 +35,37 @@ const MAX_EXCERPT = 160;
 /** One field of a message, as the run reads it: secret-looking text removed, one line, cut short. */
 const oneLine = (value: string, max: number): string => redactSecrets(value).replaceAll(/\s+/gu, " ").trim().slice(0, max);
 
+/**
+ * The most one message may take of what a run receives, once its `<` are escaped (each becomes four characters): the room for a firing, less
+ * the blank lines between its messages, shared by the most messages it carries. So a firing always fits all of its messages, however many
+ * `<` they hold, and the throughput the interval bound is built on (`CONNECTOR_MAX_PER_FIRING` a firing) does not depend on what the mail says.
+ */
+const MAX_ESCAPED_PER_MESSAGE = Math.floor((MAX_INPUT_EXCERPT - 2 * (CONNECTOR_MAX_PER_FIRING - 1)) / CONNECTOR_MAX_PER_FIRING);
+
+/** `text` cut so that it is no longer than `max` once its `<` are escaped. */
+const cutEscaped = (text: string, max: number): string => {
+    let room = max;
+    let kept = 0;
+
+    for (const character of text) {
+        room -= character === "<" ? 4 : 1;
+
+        if (room < 0) {
+            break;
+        }
+
+        kept += character.length;
+    }
+
+    return text.slice(0, kept);
+};
+
 const describe = (item: InboxItem): string =>
-    [`From: ${oneLine(item.sender, MAX_SENDER)}`, `Subject: ${oneLine(item.subject, MAX_SUBJECT)}`, `Excerpt: ${oneLine(item.snippet, MAX_EXCERPT)}`].join(
-        "\n",
+    cutEscaped(
+        [`From: ${oneLine(item.sender, MAX_SENDER)}`, `Subject: ${oneLine(item.subject, MAX_SUBJECT)}`, `Excerpt: ${oneLine(item.snippet, MAX_EXCERPT)}`].join(
+            "\n",
+        ),
+        MAX_ESCAPED_PER_MESSAGE,
     );
 
 export const connectorSource: EventSource<{ connectionId: string; filter?: string; kind: "connector"; provider: "gmail" }> = {

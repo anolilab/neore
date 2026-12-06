@@ -118,6 +118,13 @@ describe("parseSearchThreads", () => {
         expect(() => parseSearchThreads({ resultCountEstimate }, NOW)).toThrow(EventCheckError);
     });
 
+    it("fails a final page that lists no threads while reporting matches, and follows an empty page that gives a token", () => {
+        expect(() => parseSearchThreads({ resultCountEstimate: "12", threads: [] }, NOW)).toThrow(EventCheckError);
+        expect(parseSearchThreads({ nextPageToken: "p2", resultCountEstimate: "12", threads: [] }, NOW).nextPageToken).toBe("p2");
+        expect(parseSearchThreads({ resultCountEstimate: "0", threads: [] }, NOW).items).toEqual([]);
+        expect(parseSearchThreads({ threads: [] }, NOW).items).toEqual([]);
+    });
+
     it("reads an empty envelope as no mail, which Google documents for zero matches", () => {
         expect(parseSearchThreads({}, NOW)).toEqual({ incomplete: [], items: [], threads: [] });
         expect(parseSearchThreads({ resultCountEstimate: "0" }, NOW).items).toEqual([]);
@@ -275,6 +282,8 @@ describe("parseThreadRead", () => {
     it("takes any flagged error as an error, a malformed flag included, and not as an empty answer", () => {
         expect(() => payloadOf({ isError: "true", structuredContent: {} })).toThrow(EventCheckError);
         expect(() => payloadOf({ isError: 1, structuredContent: {} })).toThrow(EventCheckError);
+        expect(() => payloadOf({ isError: 0, structuredContent: {} })).toThrow(EventCheckError);
+        expect(() => payloadOf({ isError: null, structuredContent: {} })).toThrow(EventCheckError);
         expect(payloadOf({ isError: false, structuredContent: { threads: [] } })).toEqual({ threads: [] });
     });
 
@@ -906,14 +915,16 @@ describe("readGmailInbox", () => {
         ["a server error", Object.assign(new Error("Bad Gateway"), { statusCode: 502 }), "Bad Gateway"],
         ["an internal JSON-RPC error", Object.assign(new Error("Internal error"), { code: -32_603 }), "Internal error"],
         ["a network failure", new Error("fetch failed"), "fetch failed"],
-    ])("leaves %s an ordinary error, which only backs the watcher off", async (_name, error, message_) => {
+    ])("leaves %s an ordinary error, which only backs the watcher off, with fixed text and the original only as its cause", async (_name, error, message_) => {
         clientAnswering(failing(error));
 
         const caught = await read().catch((error_: unknown) => error_);
 
         expect(caught).toBeInstanceOf(Error);
         expect(caught).not.toBeInstanceOf(EventCheckError);
-        expect(caught).toHaveProperty("message", message_);
+        // The transport's words can quote what it was reading, and this error is stored and shown: they are kept as the cause, not the message.
+        expect(caught).toHaveProperty("message", "Gmail could not be read just now.");
+        expect(caught).toHaveProperty("cause.message", message_);
     });
 
     it("is permanent when the token is refused and cannot be renewed", async () => {

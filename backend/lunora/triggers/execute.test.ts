@@ -673,8 +673,8 @@ describe("a delivery that is skipped", () => {
         expect(state.runs).toHaveLength(0);
     });
 
-    it("lets go of its firing when the trigger was paused before admission, but not when another delivery holds it", async () => {
-        state.admissionRefusal = { skipped: "paused" };
+    it("lets go of its firing when the trigger was turned off before admission, but not when another delivery holds it", async () => {
+        state.admissionRefusal = { skipped: "disabled" };
         await run({ firing: 900, payload: "x" });
 
         expect(released()).toEqual([{ firing: 900, triggerId: "trigger-1" }]);
@@ -757,6 +757,9 @@ describe("a run started by a mail source", () => {
     });
 
     it("tells the run log that its payload holds mail, whatever the watcher watches by then", async () => {
+        // The watcher watches a page by now: the marker comes with the firing, not from the source it has today.
+        state.trigger = { ...state.trigger, eventSource: { kind: "page", url: "https://example.com/" }, eventState: undefined };
+
         await run({ firing: 900, payload: hostile, sensitive: true });
 
         expect(state.mutations.find((entry) => entry.name === "createExecution")?.args).toMatchObject({ firing: 900, sensitive: true });

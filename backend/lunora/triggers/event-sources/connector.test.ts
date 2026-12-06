@@ -8,7 +8,7 @@ import { GMAIL_INBOX_MAX_ITEMS, GMAIL_INBOX_TOOL } from "../../connectors/gmail-
 import type { InboxItem } from "../../connectors/gmail-feed";
 import type { EventState } from "../validators";
 import { CONNECTOR_HOLD_TTL_MS, CONNECTOR_MAX_PER_FIRING, CONNECTOR_SEEN_CAP, connectorSource, settleHold } from "./connector";
-import { buildEventPayload, checkEvent, normalizeEventSource, watchesSomethingElse } from "./index";
+import { buildEventPayload, checkEvent, fitsEventExcerpt, normalizeEventSource, watchesSomethingElse } from "./index";
 import type { EventCheckContext } from "./types";
 import { EVENT_MAX_CONNECTOR_PERIOD_MINUTES } from "./types";
 
@@ -115,27 +115,25 @@ describe("the mail source", () => {
         expect(result.fired && result.summary).toContain("3 more waiting");
     });
 
-    it("holds only the mail the run is shown, when descriptions full of `<` take four characters each once escaped", async () => {
+    it("holds every message of a full firing and shows each in full, though their descriptions are full of `<` that take four characters each once escaped", async () => {
         const heavy = "<".repeat(200);
         const inbox = Array.from({ length: CONNECTOR_MAX_PER_FIRING }, (_unused, index) =>
             mail(`m${String(index)}`, { receivedAt: NOW - (CONNECTOR_MAX_PER_FIRING - index) * 1000, sender: heavy, snippet: heavy, subject: heavy }),
         );
         const result = await check(inbox, { seen: [] });
 
-        expect(result.fired).toBe(true);
-
         if (!result.fired) {
             throw new Error("expected a firing");
         }
 
-        const held = result.holds ?? [];
         const payload = buildEventPayload(result.summary, result.excerpt);
+        const escaped = (result.excerpt ?? "").replaceAll("<", "&lt;");
 
-        expect(held.length).toBeGreaterThan(0);
-        expect(held.length).toBeLessThan(CONNECTOR_MAX_PER_FIRING);
-        // Every held message is in what the run receives, and the rest are counted as waiting, not held.
-        expect(payload.split("From: ").length - 1).toBe(held.length);
-        expect(result.summary).toContain(`${String(CONNECTOR_MAX_PER_FIRING - held.length)} more waiting`);
+        // Nothing is cut after the descriptions were made: the whole escaped excerpt is in what the run receives, so no held message is left out.
+        expect(result.holds).toHaveLength(CONNECTOR_MAX_PER_FIRING);
+        expect(payload).toContain(escaped);
+        expect(payload.split("From: ").length - 1).toBe(CONNECTOR_MAX_PER_FIRING);
+        expect(fitsEventExcerpt(result.excerpt ?? "")).toBe(true);
     });
 
     it("fails the check when the inbox cannot be read, never reading it as nothing new", async () => {
@@ -143,10 +141,41 @@ describe("the mail source", () => {
         await expect(check(new Error("fetch failed"), {})).rejects.toThrow("fetch failed");
     });
 
-    it("hands out everything one search window can hold before the oldest of it leaves the window", () => {
-        const firingsInWindow = GMAIL_INBOX_TOOL.windowMinutes / EVENT_MAX_CONNECTOR_PERIOD_MINUTES;
+    it("hands out a full window of mail whose descriptions are full of `<` within the firings the window allows, five at a firing", async () => {
+        const heavy = "<".repeat(200);
+        const inbox = Array.from({ length: GMAIL_INBOX_MAX_ITEMS }, (_unused, index) =>
+            mail(`b${String(index).padStart(3, "0")}`, {
+                receivedAt: NOW - (GMAIL_INBOX_MAX_ITEMS - index) * 1000,
+                sender: heavy,
+                snippet: heavy,
+                subject: heavy,
+            }),
+        );
+        const offered = new Set<string>();
+        let state: EventState = { seen: [] };
+        let firings = 0;
 
-        expect(firingsInWindow * CONNECTOR_MAX_PER_FIRING).toBeGreaterThanOrEqual(GMAIL_INBOX_MAX_ITEMS);
+        // Each firing completes before the next: the batching rule alone decides how many a firing carries.
+        for (let step = 0; step < GMAIL_INBOX_MAX_ITEMS; step += 1) {
+            const result = await check(inbox, state);
+
+            if (!result.fired) {
+                break;
+            }
+
+            firings += 1;
+
+            const holds = result.holds ?? [];
+
+            for (const id of holds) {
+                offered.add(id);
+            }
+
+            state = settleHold({ ...result.state, inFlight: { firing: NOW, ids: result.holds ?? [] } }, NOW, true) ?? result.state;
+        }
+
+        expect(offered.size).toBe(GMAIL_INBOX_MAX_ITEMS);
+        expect(firings).toBeLessThanOrEqual(GMAIL_INBOX_TOOL.windowMinutes / EVENT_MAX_CONNECTOR_PERIOD_MINUTES);
     });
 
     it("hands out the oldest waiting mail first, by the time it arrived and not by how its date was written", async () => {
