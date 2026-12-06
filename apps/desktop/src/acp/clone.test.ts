@@ -6,9 +6,10 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { RunGit } from "./clone";
-import { CLONE_TIMEOUT_MS, cloneRepo, gitArguments, gitEnvironment, runGit } from "./clone";
+import { CLONE_TIMEOUT_MS, cloneRepo, GIT_FAILED, gitArguments, gitEnvironment, gitFailure, NEEDS_SIGN_IN, NOT_FOUND, runGit, UNREACHABLE } from "./clone";
 
 const STAGING_PHRASE = /^the clone's staging folder could not be made on this computer$/u;
+const QUOTED_FROM_GIT = /someone|corp\.example|\.ssh/u;
 const FIXED_PHRASE = /^git could not clone the repository$/u;
 
 let shared = "";
@@ -302,9 +303,12 @@ describe("what git is run with", () => {
             GIT_SSH_COMMAND: "evil",
             GIT_WORK_TREE: "/elsewhere",
             HOME: "/home/me",
+            LC_ALL: "de_DE.UTF-8",
             PATH: "/usr/bin",
         });
 
+        // git's messages are read for the reason a clone failed, so they stay English whatever the person's language.
+        expect(env.LC_ALL).toBe("C");
         expect(env.GIT_LFS_SKIP_SMUDGE).toBe("1");
         expect(env.GIT_TERMINAL_PROMPT).toBe("0");
         expect(env.GIT_ASKPASS).toBe("");
@@ -327,5 +331,48 @@ describe(runGit, () => {
 
     it("rejects with a fixed phrase that quotes none of git's own output", async () => {
         await expect(runGit(["-C", "/elsewhere/no-such-folder", "status"], process.env, 30_000)).rejects.toThrow(FIXED_PHRASE);
+    });
+
+    it("names an unreachable host with a fixed phrase, and quotes neither the address nor the proxy", async () => {
+        // A proxy nobody listens on: the clone fails to connect without any network, and git's line names the proxy and the address.
+        await expect(
+            runGit(
+                ["-c", "http.proxy=http://127.0.0.1:9", "clone", "--quiet", "--", "https://github.com/a/b.git", path.join(staging, "never")],
+                gitEnvironment(process.env),
+                30_000,
+            ),
+        ).rejects.toThrow(new Error(UNREACHABLE));
+    });
+});
+
+// What git printed for each case, captured from a real clone of a missing repository on each host, and for a host that cannot be reached.
+describe(gitFailure, () => {
+    it.each([
+        ["github.com", "fatal: could not read Username for 'https://github.com': terminal prompts disabled", NEEDS_SIGN_IN],
+        ["gitlab.com", "fatal: could not read Username for 'https://gitlab.com': terminal prompts disabled", NEEDS_SIGN_IN],
+        ["bitbucket.org", "fatal: could not read Username for 'https://bitbucket.org': terminal prompts disabled", NEEDS_SIGN_IN],
+        ["a rejected sign-in", "remote: HTTP Basic: Access denied\nfatal: Authentication failed for 'https://gitlab.com/a/b.git/'", NEEDS_SIGN_IN],
+        ["codeberg.org", "remote: Not found.\nfatal: repository 'https://codeberg.org/a/b.git/' not found", NOT_FOUND],
+        ["a signed-in github.com", "remote: Repository not found.\nfatal: repository 'https://github.com/a/b.git/' not found", NOT_FOUND],
+        ["a refused connection", "fatal: unable to access 'https://github.com/a/b.git/': Failed to connect to github.com:443 over proxy 127.0.0.1 after 0 ms: Could not connect to server", UNREACHABLE],
+        ["a name that does not resolve", "fatal: unable to access 'https://github.com/a/b.git/': Could not resolve host: github.com", UNREACHABLE],
+        ["anything else", "fatal: the remote end hung up unexpectedly", GIT_FAILED],
+        ["nothing at all", "", GIT_FAILED],
+    ])("reads %s", (_name, stderr, phrase) => {
+        expect(gitFailure(stderr)).toBe(phrase);
+    });
+
+    it.each([
+        "fatal: could not read Username for 'https://github.com': terminal prompts disabled\nfatal: unable to write /home/someone/secret-project/.git/config",
+        "fatal: repository 'https://codeberg.org/someone/private-thing.git/' not found in /home/someone/work",
+        "fatal: unable to access 'https://github.com/someone/b.git/': Failed to connect to github.com:443 over proxy corp.example:8080",
+        "fatal: the remote end hung up unexpectedly (/home/someone/.ssh/id_ed25519)",
+    ])("answers one of the fixed phrases and none of git's own words, for %j", (stderr) => {
+        const phrase = gitFailure(stderr);
+
+        expect([NEEDS_SIGN_IN, NOT_FOUND, UNREACHABLE, GIT_FAILED]).toContain(phrase);
+        expect(phrase).not.toMatch(QUOTED_FROM_GIT);
+        // The core signs the first 200 characters of what it is given.
+        expect(phrase.length).toBeLessThanOrEqual(200);
     });
 });
