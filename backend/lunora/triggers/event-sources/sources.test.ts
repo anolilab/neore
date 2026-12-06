@@ -28,6 +28,7 @@ const contextFor = (pages: string[], scans: ThreadScan[] = []): EventCheckContex
 
             return { text, truncated: false };
         },
+        holdLive: async () => false,
         now: NOW,
         readInbox: async () => {
             throw new Error("not used");

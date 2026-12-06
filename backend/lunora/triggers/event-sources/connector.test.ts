@@ -158,7 +158,9 @@ describe("the mail source", () => {
             const batch = Array.from({ length: CONNECTOR_MAX_PER_FIRING }, (_unused, index) => `r${String(round)}-${String(index)}`);
 
             state = settleHold({ inFlight: { firing: round, ids: batch }, seen: state.seen }, round, true)!;
-            state = (await check([mail("kept"), ...batch.map((id) => mail(id))], state)).state;
+            const checked = await check([mail("kept"), ...batch.map((id) => mail(id))], state);
+
+            state = checked.state;
         }
 
         expect(state.seen).toContain("kept");

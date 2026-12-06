@@ -193,7 +193,9 @@ describe("readInboxPages", () => {
             searchThreads.mockResolvedValueOnce(page);
         }
 
-        const getThread = vi.fn(async ({ threadId }: { threadId: string }) => ({ structuredContent: reads[threadId] }));
+        const getThread = vi.fn(async ({ threadId }: { threadId: string }) => {
+            return { structuredContent: reads[threadId] };
+        });
 
         return { getThread, searchThreads };
     };
@@ -219,7 +221,9 @@ describe("readInboxPages", () => {
     it("hands over two inbound messages that arrived in one thread between checks", async () => {
         const calls = readers([search([thread("t1", [message("m1"), message("m2")])])]);
 
-        expect((await readInboxPages(calls, { now: NOW })).map((item) => [item.id, item.own])).toEqual([
+        const items = await readInboxPages(calls, { now: NOW });
+
+        expect(items.map((item) => [item.id, item.own])).toEqual([
             ["m1", false],
             ["m2", false],
         ]);
@@ -251,7 +255,9 @@ describe("readInboxPages", () => {
         const threads = Array.from({ length: GMAIL_INBOX_TOOL.maxThreadReads + 1 }, (_unused, index) =>
             thread(`t${String(index)}`, [message(`m${String(index)}`)], 3),
         );
-        const getThread = vi.fn(async () => ({ structuredContent: thread("x", [message("y")]) }));
+        const getThread = vi.fn(async () => {
+            return { structuredContent: thread("x", [message("y")]) };
+        });
 
         await expect(readInboxPages({ getThread, searchThreads: vi.fn(async () => search(threads)) }, { now: NOW })).rejects.toThrow("More mail matched");
         expect(getThread).toHaveBeenCalledTimes(GMAIL_INBOX_TOOL.maxThreadReads);
@@ -334,7 +340,7 @@ describe("readGmailInbox", () => {
     const clientAnswering = (execute: ReturnType<typeof vi.fn>, readThread: ReturnType<typeof vi.fn> = vi.fn()) => {
         const close = vi.fn(async () => {});
         const tools = vi.fn(async () => {
-            return { [GMAIL_INBOX_TOOL.readThreadTool]: { execute: readThread }, [GMAIL_INBOX_TOOL.name]: { execute } };
+            return { [GMAIL_INBOX_TOOL.name]: { execute }, [GMAIL_INBOX_TOOL.readThreadTool]: { execute: readThread } };
         });
 
         mcp.createMCPClient.mockResolvedValue({ close, tools });
@@ -362,7 +368,7 @@ describe("readGmailInbox", () => {
 
         const [{ schemas }] = tools.mock.calls[0] as unknown as [{ schemas: Record<string, unknown> }];
 
-        expect(Object.keys(schemas).toSorted()).toEqual(["get_thread", "search_threads"]);
+        expect(Object.keys(schemas).toSorted((a, b) => a.localeCompare(b))).toEqual(["get_thread", "search_threads"]);
         expect(execute).toHaveBeenCalledWith(
             { pageSize: GMAIL_INBOX_TOOL.pageSize, query: GMAIL_INBOX_TOOL.query, view: GMAIL_INBOX_TOOL.view },
             expect.objectContaining({ abortSignal: expect.anything() }),
@@ -380,7 +386,9 @@ describe("readGmailInbox", () => {
             readThread,
         );
 
-        expect((await read()).map((item) => item.id)).toEqual(["m2", "m1"]);
+        const items = await read();
+
+        expect(items.map((item) => item.id)).toEqual(["m2", "m1"]);
         expect(readThread).toHaveBeenCalledWith(
             { messageFormat: GMAIL_INBOX_TOOL.messageFormat, threadId: "t1" },
             expect.objectContaining({ abortSignal: expect.anything() }),
@@ -388,7 +396,11 @@ describe("readGmailInbox", () => {
     });
 
     it("sends the person's own token as the bearer", async () => {
-        clientAnswering(vi.fn(async () => ({ structuredContent: {} })));
+        clientAnswering(
+            vi.fn(async () => {
+                return { structuredContent: {} };
+            }),
+        );
 
         await read();
 
@@ -409,7 +421,11 @@ describe("readGmailInbox", () => {
     });
 
     it("is a failed check, not a quiet one, when the tool reports an error", async () => {
-        clientAnswering(vi.fn(async () => ({ content: [{ text: "denied", type: "text" }], isError: true })));
+        clientAnswering(
+            vi.fn(async () => {
+                return { content: [{ text: "denied", type: "text" }], isError: true };
+            }),
+        );
 
         await expect(read()).rejects.toMatchObject({ name: "EventCheckError", permanent: false });
     });

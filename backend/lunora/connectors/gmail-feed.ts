@@ -159,10 +159,10 @@ export const payloadOf = (result: unknown): unknown => {
 };
 
 /** When a message arrived, as a number: Gmail's internal date (epoch ms), else its date header. `undefined` when neither reads. */
-const receivedAtOf = (message: { date?: string | undefined; internalDate?: string | undefined }): number | undefined => {
-    const internal = Number(message.internalDate);
-    const header = message.date === undefined ? Number.NaN : Date.parse(message.date);
-    const value = Number.isFinite(internal) ? internal : header;
+const receivedAtOf = (message: Pick<z.infer<typeof messageSchema>, "date" | "internalDate">): number | undefined => {
+    const stamp = Number(message.internalDate);
+    const header = message.date === undefined ? NaN : Date.parse(message.date);
+    const value = Number.isFinite(stamp) ? stamp : header;
 
     return Number.isFinite(value) ? value : undefined;
 };
@@ -216,7 +216,9 @@ export const parseSearchThreads = (raw: unknown, now: number): { incomplete: str
     const incomplete: string[] = [];
     const items: InboxItem[] = [];
 
-    for (const thread of threads ?? []) {
+    const listed = threads ?? [];
+
+    for (const thread of listed) {
         items.push(...itemsOf(thread.messages, now));
 
         if (thread.messageCount === undefined || thread.messages.length < thread.messageCount) {
@@ -276,7 +278,9 @@ export const readInboxPages = async ({ getThread, searchThreads }: InboxReads, {
                 throw new EventCheckError(TOO_MUCH_MAIL);
             }
 
-            for (const item of parseThreadRead(payloadOf(await getThread({ threadId })), now)) {
+            const whole = parseThreadRead(payloadOf(await getThread({ threadId })), now);
+
+            for (const item of whole) {
                 items.set(item.id, item);
             }
         }

@@ -1620,7 +1620,7 @@ describe("the run log of a mail watcher", () => {
         const executionId = await run(triggerId);
 
         expect(JSON.stringify(await executionOf(executionId))).toContain("Contract");
-        expect((await executionOf(executionId)).payload).toBeUndefined();
+        expect(await executionOf(executionId)).not.toHaveProperty("payload");
 
         vi.setSystemTime(NOW + RUN_PROMPT_RETENTION_MS + 1);
         await harness.run(async (ctx: any) => await ctx.runMutation(pruneExpiredRunPrompts, {}));
@@ -1637,7 +1637,7 @@ describe("the run log of a mail watcher", () => {
             async (ctx: any) => await ctx.runMutation(createExecution, { firing: NOW, payload: "The page changed.", triggerId }),
         );
 
-        expect((await executionOf(executionId)).payload).toBe("The page changed.");
+        expect(await executionOf(executionId)).toMatchObject({ payload: "The page changed." });
     });
 
     it("starts a new baseline when the account or the search it watches is edited", async () => {
@@ -1666,6 +1666,8 @@ describe("the run log of a mail watcher", () => {
         await as.mutation(updateTrigger as never, { eventSource: { ...source, filter: "from:a@b.c" }, triggerId } as never);
 
         expect(await readTrigger(triggerId)).toMatchObject({ eventState: { armedAt: NOW } });
-        expect((await readTrigger(triggerId)).eventState.seen).toBeUndefined();
+        const row = await readTrigger(triggerId);
+
+        expect(row.eventState).not.toHaveProperty("seen");
     });
 });

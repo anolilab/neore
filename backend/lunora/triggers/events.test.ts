@@ -129,6 +129,7 @@ const check = async (triggerId: string, html: string, now = NOW): Promise<void> 
 
             return { text: html, truncated: false };
         },
+        holdLive: async () => false,
         now,
         readInbox: async () => {
             throw new Error("not used");
@@ -1087,6 +1088,7 @@ describe("a mail watcher", () => {
             fetchPage: async () => {
                 throw new Error("not used");
             },
+            holdLive: async () => false,
             now,
             readInbox: async () => {
                 if (inbox instanceof Error) {

@@ -464,8 +464,8 @@ export const runEventCheck = internalAction
         const now = Date.now();
         const checkContext: EventCheckContext = {
             fetchPage: fetchWatchedPage,
-            now,
             holdLive: async (firing) => await ctx.runQuery(internal.triggers.events.isEventRunOutstanding, { firing, now, triggerId }),
+            now,
             // The grant is read again inside, on every check.
             readInbox: async (config) => await readGmailInbox(ctx, userId, { ...config, now }),
             scanThread: async (threadId, after) => {
