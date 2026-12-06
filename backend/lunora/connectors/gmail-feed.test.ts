@@ -260,6 +260,17 @@ describe("parseThreadRead", () => {
         expect(() => parseThreadRead({ error: "x" }, NOW)).toThrow(EventCheckError);
     });
 
+    it("fails a thread whose messages repeat an id, whatever count it claims", () => {
+        expect(() => parseSearchThreads({ threads: [thread("t1", [message("m1"), message("m1")])] }, NOW)).toThrow(EventCheckError);
+        expect(() => parseThreadRead({ id: "t1", messageCount: 2, messages: [message("m1"), message("m1")] }, NOW)).toThrow(EventCheckError);
+    });
+
+    it("takes any flagged error as an error, a malformed flag included, and not as an empty answer", () => {
+        expect(() => payloadOf({ isError: "true", structuredContent: {} })).toThrow(EventCheckError);
+        expect(() => payloadOf({ isError: 1, structuredContent: {} })).toThrow(EventCheckError);
+        expect(payloadOf({ isError: false, structuredContent: { threads: [] } })).toEqual({ threads: [] });
+    });
+
     it("fails a whole read that holds more messages than its own count, as it does one that holds fewer", () => {
         expect(() => parseThreadRead({ id: "t1", messageCount: 1, messages: [message("a"), message("b")] }, NOW)).toThrow(EventCheckError);
     });

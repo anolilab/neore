@@ -150,7 +150,8 @@ export const payloadOf = (result: unknown): unknown => {
     const text = Array.isArray(content) ? content.find((part: unknown) => (part as { type?: unknown } | null)?.type === "text") : undefined;
     const raw = (text as { text?: unknown } | undefined)?.text;
 
-    if (isError === true) {
+    // Anything that says it is an error is one: a malformed flag (`"true"`) is not read as success with an empty payload.
+    if (isError) {
         // A limit or an outage reported as a tool error heals on its own: an ordinary error, not one that counts toward the pause.
         if (typeof raw === "string" && TRANSIENT_TOOL_ERROR.test(raw)) {
             throw new Error("Gmail is not answering just now.");
@@ -269,6 +270,13 @@ export interface SearchedThread {
     items: InboxItem[];
 }
 
+/** A thread's messages must be distinct: a repeated id would pass for the count it claims and leave a message out of the map. */
+const assertDistinct = (messages: { id: string }[]): void => {
+    if (new Set(messages.map((message) => message.id)).size !== messages.length) {
+        throw new EventCheckError(BAD_SHAPE);
+    }
+};
+
 export const parseSearchThreads = (
     raw: unknown,
     now: number,
@@ -296,6 +304,8 @@ export const parseSearchThreads = (
     const listed = threads ?? [];
 
     for (const thread of listed) {
+        assertDistinct(thread.messages);
+
         // The tool documents `messageCount` as the thread's total, and its messages as "a subset of up to 5 related messages" without saying
         // which: only a count that the given messages reach proves a thread whole. Their times prove nothing about the ones left out.
         // A count that is not the number given (more or fewer) is not proof either way: the thread is read whole.
@@ -323,6 +333,8 @@ export const parseThreadRead = (raw: unknown, now: number, threadId?: string, al
     if (!parsed.success) {
         throw new EventCheckError(BAD_SHAPE);
     }
+
+    assertDistinct(parsed.data.messages);
 
     // The answer must be for the thread that was asked for: a well-formed answer for another one is not this thread's mail.
     if (threadId !== undefined && parsed.data.id !== threadId) {
