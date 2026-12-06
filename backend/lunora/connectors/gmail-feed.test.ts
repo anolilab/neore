@@ -261,8 +261,14 @@ describe("parseThreadRead", () => {
     });
 
     it("fails a thread whose messages repeat an id, whatever count it claims", () => {
-        expect(() => parseSearchThreads({ threads: [thread("t1", [message("m1"), message("m1")])] }, NOW)).toThrow(EventCheckError);
-        expect(() => parseThreadRead({ id: "t1", messageCount: 2, messages: [message("m1"), message("m1")] }, NOW)).toThrow(EventCheckError);
+        const MALFORMED = "does not understand";
+
+        // The same shapes with distinct ids are fine, so only the repeated id can be what fails.
+        expect(parseSearchThreads({ threads: [thread("t1", [message("m1"), message("m2")])] }, NOW).items).toHaveLength(2);
+        expect(parseThreadRead({ id: "t1", messageCount: 2, messages: [message("m1"), message("m2")] }, NOW)).toHaveLength(2);
+
+        expect(() => parseSearchThreads({ threads: [thread("t1", [message("m1"), message("m1")])] }, NOW)).toThrow(MALFORMED);
+        expect(() => parseThreadRead({ id: "t1", messageCount: 2, messages: [message("m1"), message("m1")] }, NOW)).toThrow(MALFORMED);
     });
 
     it("takes any flagged error as an error, a malformed flag included, and not as an empty answer", () => {
