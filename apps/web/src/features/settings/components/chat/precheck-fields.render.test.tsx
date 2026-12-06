@@ -164,6 +164,23 @@ describe("PrecheckFields", () => {
         expect(screen.getByRole("combobox", { name: THREAD_FIELD }).textContent).toContain("Selected thread");
     });
 
+    it("still offers thirty unlocked chats when locked ones come first in the list", () => {
+        offered.page = [
+            ...Array.from({ length: 60 }, (_, index) => {
+                return { _id: `locked-${String(index)}`, lockedAt: 5, title: "" };
+            }),
+            ...Array.from({ length: 40 }, (_, index) => {
+                return { _id: `open-${String(index)}`, title: `Chat ${String(index)}` };
+            }),
+        ];
+
+        render(<PrecheckFields onChange={vi.fn()} precheck={on({ sources: [{ kind: "thread" as const, selector: "", threadId: "", url: "" }] })} />);
+        fireEvent.click(screen.getByRole("combobox", { name: THREAD_FIELD }));
+
+        expect(screen.getAllByRole("option")).toHaveLength(30);
+        expect(screen.getByRole("option", { name: "Chat 0" })).toBeTruthy();
+    });
+
     it("adds sources up to the limit and removes one but never the last", () => {
         const onChange = vi.fn();
         const { rerender } = render(<PrecheckFields onChange={onChange} precheck={on()} />);

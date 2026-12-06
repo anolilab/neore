@@ -284,7 +284,12 @@ const names = () => state.mutations.map((entry) => entry.name);
 
 const EMPTY: QuietSnapshot = { events: [], needsYou: [], running: [], threads: [] };
 
+/** The clock of every test here unless it sets its own: the fake mutations judge a hold's age against it, so no outcome depends on when the suite runs. */
+const FIXED_NOW = Date.parse("2026-12-06T12:00:00Z");
+
 beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(FIXED_NOW);
     state.bot = { computerEnabled: false, instructions: "Be brief.", model: "bot-model" };
     state.admissionError = undefined;
     state.admissionRefusal = undefined;

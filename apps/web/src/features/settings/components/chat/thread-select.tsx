@@ -9,6 +9,8 @@ import { isThreadLocked } from "@/features/chat/thread-list/thread-lock";
 import { useCRPC } from "@/lib/lunora/crpc";
 
 const THREAD_CHOICES = 30;
+/** Locked chats are dropped after the list comes back, so it is asked for more rows than are shown: they cannot crowd out the unlocked ones unless most of the newest are locked. */
+const THREAD_FETCHED = THREAD_CHOICES * 3;
 
 interface ThreadSelectProps {
     id: string;
@@ -25,11 +27,11 @@ const ThreadSelect: FC<ThreadSelectProps> = ({ id, onChange, value }) => {
     const crpc = useCRPC();
     const { data: threads } = useQuery(
         crpc.chat.functions.searchThreads.queryOptions(
-            { excludeTemporary: true, paginationOpts: { cursor: null, endCursor: null, numItems: THREAD_CHOICES }, searchQuery: "" },
+            { excludeTemporary: true, paginationOpts: { cursor: null, endCursor: null, numItems: THREAD_FETCHED }, searchQuery: "" },
             { live: false },
         ),
     );
-    const choices = (threads?.page ?? []).filter((thread) => !isThreadLocked(thread.lockedAt));
+    const choices = (threads?.page ?? []).filter((thread) => !isThreadLocked(thread.lockedAt)).slice(0, THREAD_CHOICES);
     // A thread the list no longer holds keeps a row of its own, so the trigger names it instead of its id.
     const missing = value !== "" && choices.every((thread) => thread._id !== value);
     const items = [
