@@ -30,6 +30,20 @@ const TOKEN_KEYS: Record<DeliveryPlatform, string> = { slack: "slack_bot_token",
 const classify = (status: number): SendOutcome =>
     status === 429 || status >= 500 ? { reason: `http_${status}`, status: "retry" } : { reason: `http_${status}`, status: "failed" };
 
+/**
+ * Whether an answer says `ok: true`. Reading the body can fail on the wire (a timeout, a reset): that rejects, and the caller's
+ * catch turns it into the one retry. A body that is not JSON, or says anything but `true`, is a final refusal.
+ */
+const answeredOk = async (response: Response): Promise<boolean> => {
+    const body = await response.text();
+
+    try {
+        return (JSON.parse(body) as { ok?: boolean } | null)?.ok === true;
+    } catch {
+        return false;
+    }
+};
+
 const sendTelegram = async (token: string, chatId: string, text: string): Promise<SendOutcome> => {
     const response = await fetchWithDeadline(`https://api.telegram.org/bot${token}/sendMessage`, {
         // No preview: the platform would fetch the link and show whatever the page says about itself.
@@ -46,9 +60,7 @@ const sendTelegram = async (token: string, chatId: string, text: string): Promis
     }
 
     // The Bot API can answer 200 with `ok: false`: only `ok` is read, never its description.
-    const result = (await response.json().catch(() => null)) as { ok?: boolean } | null;
-
-    return result?.ok === true ? { status: "sent" } : { reason: "rejected", status: "failed" };
+    return (await answeredOk(response)) ? { status: "sent" } : { reason: "rejected", status: "failed" };
 };
 
 /** Slack reads `&`, `<` and `>` in `text` as markup (`<https://x|y>` is a link, `<!here>` a mention): they go out as entities. */
@@ -69,9 +81,7 @@ const sendSlack = async (token: string, chatId: string, text: string): Promise<S
     }
 
     // Slack answers 200 with `ok: false` for its own refusals; the error name is not kept.
-    const result = (await response.json().catch(() => null)) as { ok?: boolean } | null;
-
-    return result?.ok === true ? { status: "sent" } : { reason: "rejected", status: "failed" };
+    return (await answeredOk(response)) ? { status: "sent" } : { reason: "rejected", status: "failed" };
 };
 
 /** Whether the connection is still the one the send was scheduled for. */
@@ -90,7 +100,7 @@ const readConnection = async (ctx: Pick<ActionCtx, "runQuery">, connectionId: Id
  * Sends `text` to the paired chat. The connection is read before the keys and again after them, right before the send;
  * either read that no longer matches refuses it. Never throws for a failed send: the outcome carries a fixed reason.
  */
-export const sendToPairedChat = async (ctx: Pick<ActionCtx, "runQuery">, target: PairedChat, text: string): Promise<SendOutcome> => {
+export const sendToPairedChat = async (ctx: Pick<ActionCtx, "runQuery">, target: PairedChat, text: (() => Promise<string>) | string): Promise<SendOutcome> => {
     if (!isDeliveryPlatform(target.platform) || !samePairing(await readConnection(ctx, target.connectionId), target)) {
         return { reason: "pairing_changed", status: "refused" };
     }
@@ -107,8 +117,12 @@ export const sendToPairedChat = async (ctx: Pick<ActionCtx, "runQuery">, target:
         return { reason: "pairing_changed", status: "refused" };
     }
 
+    // A text that depends on the world (whether a chat may still be named) is composed here, after the last check, so it reads
+    // as late as it can before the send.
+    const message = typeof text === "string" ? text : await text();
+
     try {
-        return await (target.platform === "slack" ? sendSlack : sendTelegram)(token, target.platformChatId, text);
+        return await (target.platform === "slack" ? sendSlack : sendTelegram)(token, target.platformChatId, message);
     } catch (error) {
         // The error's name only: a failed fetch can name the URL, which holds the Telegram token.
         return { reason: error instanceof Error && error.name === "TimeoutError" ? "timeout" : "network", status: "retry" };

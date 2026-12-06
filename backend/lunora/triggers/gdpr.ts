@@ -81,6 +81,7 @@ export const collectTriggersForExport = internalQuery
                     botId: trigger.botId ?? null,
                     createdAt: trigger.createdAt,
                     cronExpression: trigger.cronExpression,
+                    deliverTo: trigger.deliverTo ?? null,
                     description: trigger.description,
                     enabled: trigger.enabled,
                     enabledAt: trigger.enabledAt ?? null,
@@ -147,6 +148,7 @@ export const collectTriggerRunsForExport = internalQuery
 
                 return {
                     completedAt: run.completedAt ?? null,
+                    deliverTo: run.deliverTo ?? null,
                     error: run.error ?? null,
                     // Cut on a code point, so an emoji at the boundary is kept whole or left out, never halved.
                     payload: payload === null ? null : sliceUnits(payload, MAX_PAYLOAD_LENGTH),

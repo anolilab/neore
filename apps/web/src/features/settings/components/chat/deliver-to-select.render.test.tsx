@@ -5,8 +5,10 @@ import DeliverToSelect from "./deliver-to-select";
 
 const state = vi.hoisted(() => {
     return {
-        connections: [] as Record<string, unknown>[],
+        connections: undefined as Record<string, unknown>[] | undefined,
         error: vi.fn(),
+        failed: false,
+        refetch: vi.fn(),
         mutate: vi.fn(),
         /** What the server answers to a save: its success or its failure callback is run. */
         saves: "success" as "failure" | "success",
@@ -22,6 +24,17 @@ vi.mock("@lingui/react/macro", () => {
                 t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw({ raw: strings }, ...values),
             };
         },
+    };
+});
+
+// The button stands in for the design system's.
+vi.mock("@neore/ui/components/button", () => {
+    return {
+        Button: ({ children, onClick }: { children: React.ReactNode; onClick: () => void }) => (
+            <button onClick={onClick} type="button">
+                {children}
+            </button>
+        ),
     };
 });
 
@@ -43,7 +56,7 @@ vi.mock("@neore/ui/components/select", () => {
 vi.mock("@/features/settings/connectors/messenger/hooks/use-messenger-connections", () => {
     return {
         useMessengerConnections: () => {
-            return { data: state.connections };
+            return { data: state.connections, isError: state.failed, refetch: state.refetch };
         },
     };
 });
@@ -90,6 +103,8 @@ const chosen = (): string => {
 
 beforeEach(() => {
     state.connections = [];
+    state.failed = false;
+    state.refetch.mockReset();
     state.error.mockClear();
     state.saves = "success";
     state.mutate.mockReset();
@@ -160,5 +175,58 @@ describe("DeliverToSelect", () => {
 
         expect(state.mutate).toHaveBeenCalledWith({ connectionId: null, triggerId: "t1" }, expect.anything());
         expect(chosen()).toBe("__none__");
+    });
+
+    it("tells the parent what a save the server accepted chose, so a snapshot of the row can follow", () => {
+        const onSaved = vi.fn();
+
+        state.connections = [connection({}), connection({ _id: "c2", platform: "slack", platformUsername: "team" })];
+
+        render(<DeliverToSelect kind="task" onSaved={onSaved} taskId={"k1" as never} value={null} />);
+        fireEvent.change(screen.getByLabelText("Deliver to"), { target: { value: "c2" } });
+
+        expect(onSaved).toHaveBeenCalledWith("c2");
+    });
+
+    it("shows the row's own value again once it moves, as when another tab clears the destination", () => {
+        state.connections = [connection({}), connection({ _id: "c2", platform: "slack", platformUsername: "team" })];
+
+        const { rerender } = render(<DeliverToSelect kind="trigger" triggerId={"t1" as never} value={null} />);
+
+        fireEvent.change(screen.getByLabelText("Deliver to"), { target: { value: "c2" } });
+        expect(chosen()).toBe("c2");
+
+        // The live row catches up with the save, and later another tab clears it.
+        rerender(<DeliverToSelect kind="trigger" triggerId={"t1" as never} value={"c2" as never} />);
+        expect(chosen()).toBe("c2");
+
+        rerender(<DeliverToSelect kind="trigger" triggerId={"t1" as never} value={null} />);
+        expect(chosen()).toBe("__none__");
+    });
+
+    it("says the connections could not be read, with a retry, instead of hiding as if there were none", () => {
+        state.connections = undefined;
+        state.failed = true;
+
+        render(<DeliverToSelect kind="trigger" triggerId={"t1" as never} value={null} />);
+
+        expect(screen.getByText("Could not load your messenger connections. Try again.")).toBeTruthy();
+
+        fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+
+        expect(state.refetch).toHaveBeenCalledOnce();
+    });
+
+    it("stays hidden for a connections answer that came back empty, and while it loads", () => {
+        state.connections = [];
+
+        const { container, rerender } = render(<DeliverToSelect kind="trigger" triggerId={"t1" as never} value={null} />);
+
+        expect(container.textContent).toBe("");
+
+        state.connections = undefined;
+        rerender(<DeliverToSelect kind="trigger" triggerId={"t1" as never} value={null} />);
+
+        expect(container.textContent).toBe("");
     });
 });

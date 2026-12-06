@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import schema from "../schema";
 import { createExecution, updateExecution } from "./functions";
+import { collectTriggerRunsForExport, collectTriggersForExport } from "./gdpr";
 
 const state = vi.hoisted(() => {
     return { announcements: [] as Record<string, unknown>[], outcome: "queued" as "failed" | "queued" | "skipped" };
@@ -125,5 +126,23 @@ describe("announcing a finished routine run", () => {
         await settleAgain(executionId, { status: "completed", threadId: "thread-1" });
 
         expect(state.announcements.map((entry) => entry.connectionId)).toEqual(["conn-1", "conn-1"]);
+    });
+
+    it("exports where a routine announces its runs, and where each run owed its announcement", async () => {
+        const triggerId = await insertTrigger({ deliverTo: "conn-1" });
+
+        await run(triggerId, { status: "completed", threadId: "thread-1" });
+        await harness.run(async (ctx: any) => await ctx.db.patch("triggers", triggerId, { deliverTo: "conn-2" }));
+
+        const exported = await harness.run(async (ctx: any) => {
+            const { triggers } = await ctx.runQuery(collectTriggersForExport, { userId: USER });
+            const { runs } = await ctx.runQuery(collectTriggerRunsForExport, { triggerId, userId: USER });
+
+            return { runs, triggers };
+        });
+
+        // The routine's setting now, and the destination the run was owed, which the setting cannot reconstruct.
+        expect(exported.triggers[0]).toMatchObject({ deliverTo: "conn-2" });
+        expect(exported.runs[0]).toMatchObject({ deliverTo: "conn-1" });
     });
 });

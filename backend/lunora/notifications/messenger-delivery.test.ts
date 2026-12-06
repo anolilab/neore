@@ -18,6 +18,9 @@ const state = vi.hoisted(() => {
     return {
         claimed: new Set<string>(),
         deleting: false,
+        limiterFailed: false,
+        /** The thread lock the composed text reads; a test changes it between the checks and the send. */
+        lock: "open",
         rateOk: true,
         sendOutcome: { status: "sent" } as { reason?: string; status: string },
         sent: [] as string[],
@@ -53,16 +56,14 @@ vi.mock("../lib/claim-once", async (importOriginal) => {
 vi.mock("../lib/rate-limiter", async (importOriginal) => {
     return {
         ...(await importOriginal<typeof import("../lib/rate-limiter")>()),
-        checkRateLimit: async () => {
-            return { ok: state.rateOk };
-        },
+        checkRateLimit: async () => (state.limiterFailed ? { limiterFailed: true, ok: false } : { ok: state.rateOk }),
     };
 });
 
 vi.mock("../messenger/outbound", () => {
     return {
-        sendToPairedChat: async (_ctx: unknown, _target: unknown, text: string) => {
-            state.sent.push(text);
+        sendToPairedChat: async (_ctx: unknown, _target: unknown, text: (() => Promise<string>) | string) => {
+            state.sent.push(typeof text === "string" ? text : await text());
 
             return state.sendOutcome;
         },
@@ -100,6 +101,8 @@ beforeEach(() => {
     state.claimed.clear();
     state.deleting = false;
     state.rateOk = true;
+    state.limiterFailed = false;
+    state.lock = "open";
     state.sendOutcome = { status: "sent" };
     state.sent = [];
     state.target = { connectionId: "conn-1", deleting: false };
@@ -185,6 +188,22 @@ describe("queueMessengerDelivery", () => {
         expect(scheduled).toEqual([]);
     });
 
+    it("keeps the claim of a run held back by a reached cap, but gives it back when the limiter itself failed", async () => {
+        state.rateOk = false;
+        await expect(queueMessengerDelivery(mutationCtx(), RUN)).resolves.toBe("skipped");
+        expect(state.claimed.size).toBe(1);
+
+        state.claimed.clear();
+        state.limiterFailed = true;
+        await expect(queueMessengerDelivery(mutationCtx(), RUN)).resolves.toBe("failed");
+        expect(state.claimed.size).toBe(0);
+
+        // Recovered: a redelivered settlement queues the run.
+        state.limiterFailed = false;
+        state.rateOk = true;
+        await expect(queueMessengerDelivery(mutationCtx(), RUN)).resolves.toBe("queued");
+    });
+
     it("never fails the run it reports on, and a schedule that throws gives its claim back so a redelivery can try again", async () => {
         vi.spyOn(console, "warn").mockImplementation(() => {});
 
@@ -210,7 +229,16 @@ describe("announceRun", () => {
     const announcement = { ...RUN, platform: "telegram" as const, platformChatId: "555", platformUserId: "555" };
     const withLock = (lock: string) =>
         ({
-            runQuery: async (path: string) => (path === "notifications_messenger_delivery:readDeliveryTarget" ? state.target : lock),
+            runQuery: async (path: string) => {
+                if (path === "notifications_messenger_delivery:readDeliveryTarget") {
+                    // The lock can commit after the setting was read and before the send.
+                    state.lock = lock === "locked-after-target" ? "locked" : state.lock;
+
+                    return state.target;
+                }
+
+                return lock === "locked-after-target" ? state.lock : lock;
+            },
             scheduler,
         }) as never;
 
@@ -218,6 +246,12 @@ describe("announceRun", () => {
         await announceRun(withLock("open"), announcement);
 
         expect(state.sent).toEqual(['"Morning brief" has a result.\nhttps://app.example/chat/thread-1']);
+    });
+
+    it("composes the text from the lock as it is just before the send, so a chat locked after the earlier reads is not named", async () => {
+        await announceRun(withLock("locked-after-target"), announcement);
+
+        expect(state.sent).toEqual(["A run has a result.\nhttps://app.example/chat/thread-1"]);
     });
 
     it.each(["locked", "missing"])("never carries the name when the chat is %s", async (lock) => {

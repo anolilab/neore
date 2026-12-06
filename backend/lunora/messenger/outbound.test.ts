@@ -170,6 +170,45 @@ describe("sendToPairedChat", () => {
         await expect(sendToPairedChat(ctx(), TELEGRAM, "hello")).resolves.toEqual({ reason: "timeout", status: "retry" });
     });
 
+    it("retries once when the answer's body cannot be read for a timeout or a reset, on both platforms", async () => {
+        const unreadable = () =>
+            new Response(
+                new ReadableStream({
+                    start(controller) {
+                        controller.error(new DOMException("The operation timed out", "TimeoutError"));
+                    },
+                }),
+                { status: 200 },
+            );
+
+        fetchImpl = async () => unreadable();
+        await expect(sendToPairedChat(ctx(), TELEGRAM, "hello")).resolves.toEqual({ reason: "timeout", status: "retry" });
+
+        reads = [paired(SLACK)];
+        await expect(sendToPairedChat(ctx(), SLACK, "hello")).resolves.toEqual({ reason: "timeout", status: "retry" });
+
+        // A body that arrives but is not JSON is a final refusal, not a retry.
+        fetchImpl = async () => new Response("<html>", { status: 200 });
+        await expect(sendToPairedChat(ctx(), SLACK, "hello")).resolves.toEqual({ reason: "rejected", status: "failed" });
+    });
+
+    it("composes a text that depends on the world only after the last check, and never for a refused send", async () => {
+        const order: string[] = [];
+        const compose = async () => {
+            order.push(`compose after ${String(fetchCalls.length)} sends`);
+
+            return "composed";
+        };
+
+        await sendToPairedChat(ctx(), TELEGRAM, compose);
+        expect(order).toEqual(["compose after 0 sends"]);
+        expect(fetchCalls[0]?.body).toMatchObject({ text: "composed" });
+
+        reads = [paired(TELEGRAM, { platformUserId: "someone-else" })];
+        await sendToPairedChat(ctx(), TELEGRAM, compose);
+        expect(order).toHaveLength(1);
+    });
+
     it("leaves the bot token and the platform's words out of the outcome and the logs", async () => {
         fetchImpl = async () => new Response(`{"description":"Forbidden: ${TOKEN} blocked"}`, { status: 403 });
         const refused = await sendToPairedChat(ctx(), TELEGRAM, "hello");

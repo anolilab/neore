@@ -94,6 +94,13 @@ export const queueMessengerDelivery = async (ctx: MutationCtx, run: DeliveryRun)
 
         const withinCap = await checkRateLimit(ctx, "messenger/delivery:free", { key: run.userId, throws: false });
 
+        // A reached cap closes the run. A limiter that could not answer owes it a later try, so the claim goes back.
+        if (withinCap.limiterFailed === true) {
+            await releaseClaim(ctx, "messenger-delivery", claimKey, claimedAt);
+
+            return "failed";
+        }
+
         if (!withinCap.ok) {
             return "skipped";
         }
@@ -163,8 +170,7 @@ export const announceRun = async (ctx: Pick<ActionCtx, "runQuery" | "scheduler">
         return;
     }
 
-    const lock = await ctx.runQuery(internal.notifications.phone_content.readThreadLockState, { threadId: args.threadId, userId: args.userId });
-    const text = deliveryText(lock === "open" ? args.name : undefined, new URL(`/chat/${args.threadId}`, SITE_URL).href);
+    const url = new URL(`/chat/${args.threadId}`, SITE_URL).href;
 
     // Right before the send, on every attempt: the setting may have been turned off or moved, or erasure begun, since it was queued.
     const target = await ctx.runQuery(internal.notifications.messenger_delivery.readDeliveryTarget, {
@@ -177,7 +183,13 @@ export const announceRun = async (ctx: Pick<ActionCtx, "runQuery" | "scheduler">
         return;
     }
 
-    const outcome = await sendToPairedChat(ctx, args, text);
+    // The chat is named only if it is open when the text is composed, which `sendToPairedChat` does after its last check, just
+    // before the send. A lock committed after that read still gets the name out: nothing holds the chat across the send.
+    const outcome = await sendToPairedChat(ctx, args, async () => {
+        const lock = await ctx.runQuery(internal.notifications.phone_content.readThreadLockState, { threadId: args.threadId, userId: args.userId });
+
+        return deliveryText(lock === "open" ? args.name : undefined, url);
+    });
 
     if (outcome.status === "sent") {
         return;

@@ -9578,6 +9578,10 @@ msgstr "无法加载你的活动。"
 msgid "Could not load your computers."
 msgstr "无法加载你的电脑。"
 
+#: src/features/settings/components/chat/deliver-to-select.tsx:56
+msgid "Could not load your messenger connections. Try again."
+msgstr "无法加载你的即时通讯连接。请重试。"
+
 #: src/features/auth/components/organization/billing-settings-card.tsx:332
 msgid "Could not load your organization's billing details. Try again later."
 msgstr "无法加载你所在组织的账单详情。请稍后重试。"

@@ -84,7 +84,15 @@ vi.mock("@/features/prompts/components/prompt-model-selector", () => {
     return { default: () => null };
 });
 vi.mock("@/features/settings/components/chat/deliver-to-select", () => {
-    return { default: () => <div data-testid="deliver-to" /> };
+    return {
+        default: ({ onSaved, value }: { onSaved: (connectionId: null | string) => void; value: null | string }) => (
+            <div data-testid="deliver-to" data-value={String(value)}>
+                <button onClick={() => onSaved(null)} type="button">
+                    switch off
+                </button>
+            </div>
+        ),
+    };
 });
 
 const LIMIT_NOTE = /These instructions are/u;
@@ -207,6 +215,26 @@ describe("the messenger destination of a task", () => {
         open(editing({ cronExpression: "0 9 * * 1" }));
 
         expect(await screen.findByTestId("deliver-to")).toBeTruthy();
+    });
+
+    it("is offered from the saved task, not the draft: not for a saved one-off or coding-agent task with no destination", async () => {
+        open(editing({ codingAgent: { agent: "codex", repoUrl: "anolilab/neore" }, cronExpression: "0 9 * * 1" }));
+
+        await screen.findByLabelText("Instructions");
+
+        expect(screen.queryByTestId("deliver-to")).toBeNull();
+    });
+
+    it("follows what the control saved: a one-off task whose destination is switched off no longer shows it", async () => {
+        open(editing({ deliverTo: "conn-1" }));
+
+        const control = await screen.findByTestId("deliver-to");
+
+        expect(control.dataset.value).toBe("conn-1");
+
+        fireEvent.click(screen.getByRole("button", { name: "switch off" }));
+
+        expect(screen.queryByTestId("deliver-to")).toBeNull();
     });
 
     it("is not offered for a one-off task with no destination", async () => {

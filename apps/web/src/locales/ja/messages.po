@@ -9578,6 +9578,10 @@ msgstr "アクティビティを読み込めませんでした。"
 msgid "Could not load your computers."
 msgstr "コンピューターを読み込めませんでした。"
 
+#: src/features/settings/components/chat/deliver-to-select.tsx:56
+msgid "Could not load your messenger connections. Try again."
+msgstr "メッセンジャーの接続を読み込めませんでした。もう一度お試しください。"
+
 #: src/features/auth/components/organization/billing-settings-card.tsx:332
 msgid "Could not load your organization's billing details. Try again later."
 msgstr "組織の請求の詳細を読み込めませんでした。後でもう一度お試しください。"

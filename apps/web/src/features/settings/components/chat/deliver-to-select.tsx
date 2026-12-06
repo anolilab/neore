@@ -1,5 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import type { Id } from "@neore/backend/dataModel";
+import { Button } from "@neore/ui/components/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@neore/ui/components/select";
 import { useMutation } from "@tanstack/react-query";
 import type { FC } from "react";
@@ -14,27 +15,49 @@ const NONE = "__none__";
 
 const PLATFORM_NAMES: Record<string, string> = { slack: "Slack", telegram: "Telegram" };
 
-type DeliverToSelectProps =
-    | { kind: "task"; taskId: Id<"tasks">; value: Id<"messengerConnections"> | null }
-    | { kind: "trigger"; triggerId: Id<"triggers">; value: Id<"messengerConnections"> | null };
+type DeliverToSelectProps = {
+    /** Called after a save the server accepted, for a parent that holds a snapshot of the row (the task form). */
+    onSaved?: (connectionId: Id<"messengerConnections"> | null) => void;
+    value: Id<"messengerConnections"> | null;
+} & ({ kind: "task"; taskId: Id<"tasks"> } | { kind: "trigger"; triggerId: Id<"triggers"> });
 
 /**
  * Picks which of the person's own paired chats is told, in a short generic note and a link, when this routine or task
- * finishes a run with a result. Saved on change, and shows what was saved: a failed save leaves the choice as it was, and a
- * successful one is shown even where the parent still holds the row it opened with (the task form). Lists only connections
- * the server would send to (`deliverable`), plus the one already chosen so it can be switched off.
+ * finishes a run with a result. Saved on change. What was chosen is shown while the server confirms it, and only for as long
+ * as `value` has not moved since: once the row catches up, or another tab changes it, `value` is shown again; a failed save
+ * puts the old choice back. Lists only connections the server would send to (`deliverable`), plus the one already chosen so
+ * it can be switched off. A failed read of the connections is shown with a retry, not as "none".
  */
-const DeliverToSelect: FC<DeliverToSelectProps> = ({ value, ...target }) => {
+const DeliverToSelect: FC<DeliverToSelectProps> = ({ onSaved, value, ...target }) => {
     const { t } = useLingui();
     const crpc = useCRPC();
     const selectId = useId();
-    const { data: connections = [] } = useMessengerConnections();
+    const { data, isError, refetch } = useMessengerConnections();
     const setTrigger = useMutation(crpc.triggers.delivery.setTriggerDelivery.mutationOptions());
     const setTask = useMutation(crpc.tasks.delivery.setTaskDelivery.mutationOptions());
-    const [saved, setSaved] = useState<{ connectionId: Id<"messengerConnections"> | null } | null>(null);
-    const current = saved === null ? value : saved.connectionId;
+    const [chosen, setChosen] = useState<{ connectionId: Id<"messengerConnections"> | null; from: Id<"messengerConnections"> | null } | null>(null);
 
-    const choices = connections.filter((connection) => connection.deliverable || connection._id === current);
+    // The row moved on from what the save started from (it caught up, or another tab changed it): what was chosen is spent.
+    if (chosen !== null && chosen.from !== value) {
+        setChosen(null);
+    }
+
+    const current = chosen !== null && chosen.from === value ? chosen.connectionId : value;
+    const choices = (data ?? []).filter((connection) => connection.deliverable || connection._id === current);
+
+    if (data === undefined && isError) {
+        return (
+            <SettingsRow
+                control={
+                    <Button onClick={() => refetch()} size="sm" variant="outline">
+                        {t`Retry`}
+                    </Button>
+                }
+                description={t`Could not load your messenger connections. Try again.`}
+                title={t`Deliver to my messenger`}
+            />
+        );
+    }
 
     if (choices.length === 0) {
         return null;
@@ -50,9 +73,14 @@ const DeliverToSelect: FC<DeliverToSelectProps> = ({ value, ...target }) => {
     const save = (selected: string | null) => {
         const connectionId = selected === null || selected === NONE ? null : (selected as Id<"messengerConnections">);
         const options = {
-            onError: () => toast.error(t`Failed to update where results are sent`),
-            onSuccess: () => setSaved({ connectionId }),
+            onError: () => {
+                setChosen(null);
+                toast.error(t`Failed to update where results are sent`);
+            },
+            onSuccess: () => onSaved?.(connectionId),
         };
+
+        setChosen({ connectionId, from: value });
 
         if (target.kind === "trigger") {
             setTrigger.mutate({ connectionId, triggerId: target.triggerId }, options);

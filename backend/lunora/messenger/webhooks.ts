@@ -224,6 +224,11 @@ export const acceptInbound = async (
         return "rate_limited";
     }
 
+    // A one-to-one message in the paired chat marks the connection deliverable, whatever it asks for: a `/memory` returns below.
+    if (message.direct === true && connection.direct !== true) {
+        await context.runMutation(internal.messenger.functions.markConnectionDirect, { chatId: message.chatId, connectionId: connection._id });
+    }
+
     if (message.kind === "text" && isMemoryCommand(message.text)) {
         await answerMemoryCommand(
             context,
@@ -259,10 +264,7 @@ export const acceptInbound = async (
         }));
     }
 
-    await context.runMutation(internal.messenger.functions.touchConnection, {
-        connectionId: connection._id,
-        ...(message.direct === true && connection.direct !== true && { directChatId: message.chatId }),
-    });
+    await context.runMutation(internal.messenger.functions.touchConnection, { connectionId: connection._id });
 
     const media = hasMedia ? { attachments: message.attachments, caption: message.text } : {};
 

@@ -746,7 +746,9 @@ const notifyTaskRound = async (
         ...(detail && { body: detail }),
     });
 
-    // Only a finished run that has a chat; the link and name are generic (`notifications/messenger-delivery.ts`).
+    // Only a finished run that has a chat; the link and name are generic (`notifications/messenger-delivery.ts`). A round settles
+    // once and nothing settles it again, so an announcement whose schedule failed is dropped, not retried (a routine's run, which a
+    // redelivered settlement reaches again, keeps it owed instead).
     if (outcome === "success" && threadId && task.deliverTo) {
         await queueMessengerDelivery(ctx, {
             connectionId: task.deliverTo,

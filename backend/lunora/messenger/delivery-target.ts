@@ -62,7 +62,8 @@ export const clearWithinBudget = async <Row extends object>(read: () => Promise<
             return true;
         }
 
-        spent += 2 * JSON.stringify(row).length;
+        // Bytes, not characters: prompt text in another script takes up to four bytes a character.
+        spent += 2 * new TextEncoder().encode(JSON.stringify(row)).byteLength;
         await clear(row);
 
         if (spent >= CLEAR_MAX_BYTES) {

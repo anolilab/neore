@@ -12,7 +12,7 @@ import { setTaskDelivery } from "../tasks/delivery";
 import { setTriggerDelivery } from "../triggers/delivery";
 import { clearConnectionDelivery, CLEARING_RETRY } from "./delivery-clearing";
 import { CLEAR_MAX_BYTES, CLEAR_MAX_ROWS, clearWithinBudget } from "./delivery-target";
-import { deleteConnection, pairConnection, regeneratePairingCode, touchConnection } from "./functions";
+import { deleteConnection, markConnectionDirect, pairConnection, regeneratePairingCode } from "./functions";
 import { hashPairingCode } from "./lib/pairing";
 
 const state = vi.hoisted(() => {
@@ -252,13 +252,12 @@ describe("what makes a connection deliverable", () => {
 
     it("is learned from a later one-to-one message in the paired chat only", async () => {
         const id = await connection({ direct: undefined });
-        const touch = async (directChatId: string) =>
-            await harness.run(async (ctx: any) => await ctx.runMutation(touchConnection, { connectionId: id, directChatId }));
+        const mark = async (chatId: string) => await harness.run(async (ctx: any) => await ctx.runMutation(markConnectionDirect, { chatId, connectionId: id }));
 
-        await touch("another-chat");
+        await mark("another-chat");
         expect(await row("messengerConnections", id)).not.toHaveProperty("direct");
 
-        await touch("chat-1");
+        await mark("chat-1");
         expect(await row("messengerConnections", id)).toMatchObject({ direct: true });
     });
 });
@@ -358,6 +357,32 @@ describe("a connection that goes away", () => {
         expect(await stillNaming(ids)).toBe(0);
     });
 
+    it("reads only a few huge routines per mutation: forty with 900,000-character prompts take many batches", async () => {
+        const connectionId = await connection();
+        const ids: string[] = [];
+
+        for (let index = 0; index < 40; index += 1) {
+            ids.push(await trigger({ deliverTo: connectionId, systemPrompt: "x".repeat(900_000) }));
+        }
+
+        const naming = async () => {
+            const rows = await Promise.all(ids.map(async (id) => await row("triggers", id)));
+
+            return rows.filter((entry) => entry.deliverTo !== undefined).length;
+        };
+
+        await as(OWNER).mutation(regeneratePairingCode as never, { connectionId } as never);
+
+        // One mutation touched a handful of them, not the forty.
+        const left = await naming();
+
+        expect(left).toBeGreaterThan(30);
+        expect(left).toBeLessThan(40);
+
+        expect(await finishInBackground()).toBeGreaterThan(5);
+        expect(await naming()).toBe(0);
+    });
+
     it("is neither deliverable nor pairable while a batch is pending, so no new contact inherits a setting", async () => {
         const connectionId = await connection();
 
@@ -429,6 +454,22 @@ describe("clearWithinBudget", () => {
             ),
         ).resolves.toBe(false);
         expect(cleared).toBe(CLEAR_MAX_ROWS);
+    });
+
+    it("counts bytes, not characters: prompt text in another script is three bytes a character", async () => {
+        let cleared = 0;
+
+        await expect(
+            clearWithinBudget(
+                async () => {
+                    return { prompt: "\u{6F22}".repeat(Math.ceil(CLEAR_MAX_BYTES / 6)) };
+                },
+                async () => {
+                    cleared += 1;
+                },
+            ),
+        ).resolves.toBe(false);
+        expect(cleared).toBe(1);
     });
 
     it("stops after the bytes one mutation may read and write, however few rows that is", async () => {

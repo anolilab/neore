@@ -70,6 +70,8 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
     // A text over the limit (a long chat draft) shows its error on open: it is never cut, and the person sees at once why it cannot be saved.
     const [submitted, setSubmitted] = useState(() => exceedsInstructionsLimit(prefill?.instructions));
     const [isSubmitting, setIsSubmitting] = useState(false);
+    // The destination is saved by its own control, not with the form: this keeps what it saved, as the task row opened here is a snapshot.
+    const [deliverTo, setDeliverTo] = useState(editingTask?.deliverTo ?? null);
 
     const { data: skills = [] } = useQuery(crpc.tasks.functions.listTaskSkillOptions.queryOptions({}));
     const {
@@ -649,9 +651,9 @@ const TaskFormDialogBody = ({ defaultGoalId, editingTask, finalFocus, goals, not
                                 )}
                             </div>
 
-                            {/* Offered for a recurring task no coding agent works; kept while one has a destination, so it can be seen and cleared. */}
-                            {editingTask && ((preset !== "none" && !isCodingAgent) || editingTask.deliverTo !== null) && (
-                                <DeliverToSelect kind="task" taskId={editingTask._id} value={editingTask.deliverTo} />
+                            {/* Offered from what is SAVED, not the draft (the server checks the saved task): a recurring task no coding agent works; kept while one has a destination, so it can be seen and cleared. */}
+                            {editingTask && ((editingTask.cronExpression !== null && editingTask.codingAgent === null) || deliverTo !== null) && (
+                                <DeliverToSelect kind="task" onSaved={setDeliverTo} taskId={editingTask._id} value={deliverTo} />
                             )}
 
                             <div className="space-y-2">

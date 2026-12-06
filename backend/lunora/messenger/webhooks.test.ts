@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import schema from "../schema";
 import { claimKey } from "../lib/claim-once";
 import { bytesToHex, hmacSha256, hmacSha256Hex } from "../lib/crypto";
-import { findOrCreateMessengerThread, getConnectionById, pairConnection, saveMessengerMessage, touchConnection } from "./functions";
+import { findOrCreateMessengerThread, getConnectionById, markConnectionDirect, pairConnection, saveMessengerMessage, touchConnection } from "./functions";
 import { handleDiscordWebhook, handleSlackWebhook, handleTelegramWebhook, handleWhatsAppWebhook } from "./webhooks";
 
 const rateLimit = vi.hoisted(() => {
@@ -42,6 +42,7 @@ let harness: Harness;
 const MUTATIONS: Record<string, unknown> = {
     "lib_claim_once:claimKey": claimKey,
     "messenger_functions:findOrCreateMessengerThread": findOrCreateMessengerThread,
+    "messenger_functions:markConnectionDirect": markConnectionDirect,
     "messenger_functions:pairConnection": pairConnection,
     "messenger_functions:saveMessengerMessage": saveMessengerMessage,
     "messenger_functions:touchConnection": touchConnection,
@@ -242,6 +243,34 @@ describe("Telegram through acceptInbound", () => {
         expect(scheduledPaths()).toStrictEqual(["messenger_respond:sendMemoryDigest", "messenger_respond:sendNotice"]);
         expect(replies()).toHaveLength(0);
         expect(await savedTexts()).toStrictEqual([]);
+    });
+
+    it("learns that the paired chat is one-to-one from a direct /memory message, and from nothing else", async () => {
+        const connectionId = await connection("telegram", { platformChatId: "77", platformUserId: SENDER });
+        const { context } = httpContext(KEYS);
+        const inGroup = JSON.stringify({
+            message: {
+                chat: { id: -100, type: "group" },
+                date: NOW_SECONDS,
+                from: { first_name: "Ada", id: Number(SENDER), is_bot: false },
+                message_id: 5,
+                text: "/memory",
+            },
+            update_id: 5,
+        });
+        const isDirect = async () => {
+            const stored: { direct?: boolean } = await harness.run(async (ctx: any) => await ctx.db.get("messengerConnections", connectionId));
+
+            return stored.direct === true;
+        };
+
+        // A group, which is not the paired chat, makes nothing deliverable.
+        expect(await statusOf(send(context, connectionId, inGroup))).toBe(200);
+        expect(await isDirect()).toBe(false);
+
+        // A direct `/memory` returns before the rest of the pipeline, yet still teaches it.
+        expect(await statusOf(send(context, connectionId, update(6, NOW_SECONDS, "/memory")))).toBe(200);
+        expect(await isDirect()).toBe(true);
     });
 
     it("gives a group that is the paired chat only the notice, never the digest", async () => {

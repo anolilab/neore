@@ -1072,6 +1072,8 @@ export const rateLimitGuard = async (
 };
 
 export interface RateLimitResponse {
+    /** Set when the limiter itself failed (its storage), not when the limit was reached: `ok` then follows `failMode`. */
+    limiterFailed?: boolean;
     ok: boolean;
     remaining?: number;
     resetTime?: number;
@@ -1184,7 +1186,7 @@ export const checkRateLimit = async (
 
         console.error(`[rate-limit] check failed ${failMode}`, { error, operation });
 
-        return { ok: failMode === "open" };
+        return { limiterFailed: true, ok: failMode === "open" };
     }
 };
 

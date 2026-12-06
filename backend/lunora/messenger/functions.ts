@@ -449,14 +449,26 @@ export const pairConnection = internalMutation
 export const touchConnection = internalMutation
     .input({
         connectionId: v.id("messengerConnections"),
-        /** The chat a one-to-one message came from: it marks the connection `direct` only while it is the paired chat. */
-        directChatId: v.optional(v.string()),
     })
-    .mutation(async ({ args: { connectionId, directChatId }, ctx }) => {
-        const connection = directChatId === undefined ? null : await ctx.db.get("messengerConnections", connectionId);
-        const learnsDirect = connection !== null && connection.direct !== true && connection.platformChatId === directChatId;
+    .mutation(async ({ args: { connectionId }, ctx }) => {
+        await ctx.db.patch("messengerConnections", connectionId, { lastMessageAt: ctx.now });
+    });
 
-        await ctx.db.patch("messengerConnections", connectionId, { lastMessageAt: ctx.now, ...(learnsDirect && { direct: true }) });
+/**
+ * A one-to-one message arrived in `chatId`: the connection is `direct` only while that is the chat it is paired in, so a
+ * group or any other chat never makes it deliverable.
+ */
+export const markConnectionDirect = internalMutation
+    .input({ chatId: v.string(), connectionId: v.id("messengerConnections") })
+    .output(v.null())
+    .mutation(async ({ args: { chatId, connectionId }, ctx }) => {
+        const connection = await ctx.db.get("messengerConnections", connectionId);
+
+        if (connection && connection.direct !== true && connection.platformChatId === chatId) {
+            await ctx.db.patch("messengerConnections", connectionId, { direct: true });
+        }
+
+        return null;
     });
 
 export const findOrCreateMessengerThread = internalMutation

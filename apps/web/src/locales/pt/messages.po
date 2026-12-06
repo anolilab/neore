@@ -9578,6 +9578,10 @@ msgstr "Não foi possível carregar sua atividade."
 msgid "Could not load your computers."
 msgstr "Não foi possível carregar seus computadores."
 
+#: src/features/settings/components/chat/deliver-to-select.tsx:56
+msgid "Could not load your messenger connections. Try again."
+msgstr "Não foi possível carregar as suas ligações de mensagens. Tente novamente."
+
 #: src/features/auth/components/organization/billing-settings-card.tsx:332
 msgid "Could not load your organization's billing details. Try again later."
 msgstr "Não foi possível carregar os detalhes de cobrança da sua organização. Tente novamente mais tarde."

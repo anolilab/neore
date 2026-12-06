@@ -9578,6 +9578,10 @@ msgstr "Nie udało się wczytać Twojej aktywności."
 msgid "Could not load your computers."
 msgstr "Nie udało się wczytać Twoich komputerów."
 
+#: src/features/settings/components/chat/deliver-to-select.tsx:56
+msgid "Could not load your messenger connections. Try again."
+msgstr "Nie udało się wczytać Twoich połączeń z komunikatorami. Spróbuj ponownie."
+
 #: src/features/auth/components/organization/billing-settings-card.tsx:332
 msgid "Could not load your organization's billing details. Try again later."
 msgstr "Nie udało się wczytać danych rozliczeniowych Twojej organizacji. Spróbuj ponownie później."
