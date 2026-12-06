@@ -254,10 +254,13 @@ const EventTriggerFields: FC<EventTriggerFieldsProps> = ({ event, onChange }) =>
     const accounts = gmailAccounts(gmail, openedAt).map((account) => {
         return { label: account.label || t`Gmail`, value: account.id };
     });
-    const accountItems =
-        event.connectionId !== "" && accounts.every((account) => account.value !== event.connectionId)
-            ? [{ label: t`Selected account`, value: event.connectionId }, ...accounts]
-            : accounts;
+    // A saved account that is not among the connected ones stays visible, so the form says what the trigger watches. Once the list has
+    // loaded it is called what it is: the account was disconnected, or its sign-in lapsed.
+    const savedAccountMissing = event.connectionId !== "" && accounts.every((account) => account.value !== event.connectionId);
+    const savedAccountGone = savedAccountMissing && catalog !== undefined;
+    const accountItems = savedAccountMissing
+        ? [{ label: savedAccountGone ? t`Disconnected account` : t`Selected account`, value: event.connectionId }, ...accounts]
+        : accounts;
     const catalogUnread = catalogFailed && catalog === undefined;
     let accountPlaceholder = t`Pick an account`;
 
@@ -379,6 +382,12 @@ const EventTriggerFields: FC<EventTriggerFieldsProps> = ({ event, onChange }) =>
                                 ))}
                             </SelectContent>
                         </Select>
+                        {savedAccountGone ? (
+                            <p
+                                className="text-destructive text-xs"
+                                role="alert"
+                            >{t`This account is not connected any more. Reconnect it in Connectors, or pick another account, before changing what this trigger watches.`}</p>
+                        ) : null}
                         {catalogUnread ? (
                             <div className="flex flex-wrap items-center gap-2" role="alert">
                                 <p className="text-destructive text-xs">{t`Your connected accounts could not be loaded.`}</p>

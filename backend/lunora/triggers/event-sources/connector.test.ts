@@ -13,6 +13,9 @@ import type { EventCheckContext } from "./types";
 import { EVENT_MAX_CONNECTOR_PERIOD_MINUTES } from "./types";
 
 const NOW = 1_800_000_000_000;
+/** A surrogate with no partner: half of a character outside the basic plane. */
+const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/u;
+
 const CONFIG = { connectionId: "conn-1", kind: "connector", provider: "gmail" } as const;
 
 const mail = (id: string, extra: Partial<InboxItem> = {}): InboxItem => {
@@ -139,6 +142,21 @@ describe("the mail source", () => {
     it("fails the check when the inbox cannot be read, never reading it as nothing new", async () => {
         await expect(check(new Error("Gmail answered in a form this trigger does not understand."), { seen: ["m1"] })).rejects.toThrow("does not understand");
         await expect(check(new Error("fetch failed"), {})).rejects.toThrow("fetch failed");
+    });
+
+    it("never gives a run half an emoji, however a field is cut", async () => {
+        // The emoji (two UTF-16 units) straddles the cut of each field: sender 80, subject 120, excerpt 160.
+        const straddling = (limit: number) => `${"a".repeat(limit - 1)}😀tail`;
+        const result = await check([mail("m1", { sender: `${straddling(80)} <ada@example.com>`, snippet: straddling(160), subject: straddling(120) })], {
+            seen: [],
+        });
+
+        if (!result.fired) {
+            throw new Error("expected a firing");
+        }
+
+        expect(LONE_SURROGATE.test(result.excerpt ?? "")).toBe(false);
+        expect(LONE_SURROGATE.test(result.summary)).toBe(false);
     });
 
     it("still gives the run the excerpt of a message whose subject is full of `<`, and fits five of them", async () => {

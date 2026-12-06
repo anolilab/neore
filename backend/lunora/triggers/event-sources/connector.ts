@@ -15,6 +15,7 @@ import { normalizedEventKey } from "../../connectors/event-key";
 import type { InboxItem } from "../../connectors/gmail-feed";
 import { GMAIL_INBOX_MAX_ITEMS } from "../../connectors/gmail-feed";
 import { redactSecrets } from "../../lib/secret-redaction";
+import { sliceUnits } from "../webhook-template";
 import type { EventState } from "../validators";
 import type { EventSource } from "./types";
 import { fitsEventExcerpt, MAX_INPUT_EXCERPT, MINUTE_MS } from "./types";
@@ -33,7 +34,7 @@ const MAX_SUBJECT = 120;
 const MAX_EXCERPT = 160;
 
 /** One field of a message, as the run reads it: secret-looking text removed, one line, cut short. */
-const oneLine = (value: string, max: number): string => redactSecrets(value).replaceAll(/\s+/gu, " ").trim().slice(0, max);
+const oneLine = (value: string, max: number): string => sliceUnits(redactSecrets(value).replaceAll(/\s+/gu, " ").trim(), max);
 
 /**
  * The most one message may take of what a run receives, once its `<` are escaped (each becomes four characters): the room for a firing, less

@@ -89,6 +89,22 @@ describe("the Gmail account of a mail trigger", () => {
         expect(screen.queryByRole("alert")).toBeNull();
     });
 
+    it("calls a saved account that is no longer connected what it is, once the accounts have loaded, and not before", () => {
+        const saved = { ...MAIL, connectionId: "gone-1" };
+
+        render(<EventTriggerFields event={saved} onChange={vi.fn()} />);
+
+        // Not loaded yet: it only says the account is the selected one.
+        expect(screen.queryByRole("alert")).toBeNull();
+        expect(screen.getAllByText("Selected account").length).toBeGreaterThan(0);
+
+        catalog.data = [];
+        render(<EventTriggerFields event={saved} onChange={vi.fn()} />);
+
+        expect(screen.getByRole("alert").textContent).toContain("not connected any more");
+        expect(screen.getAllByText("Disconnected account").length).toBeGreaterThan(0);
+    });
+
     it("asks to connect Gmail only after the accounts came back with none", () => {
         catalog.data = [];
 
