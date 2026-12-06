@@ -85,8 +85,8 @@ test checks the fixture has none). Each of `p1` to `p6` gets rows of two project
 None is ever the answer, and every question runs with no project in scope, as before. The test asserts no project row is
 ever injected or a candidate (with and without a vector search), and runs the same questions with each project row read as
 the user's own (`projects: "stripped"`): 252 of the 269 questions of `p1` to `p6` then inject a project row, so the rows
-sit close enough to win a slot and the assertion has teeth. They do take slots before the scope filter, as in production (the 90-hit
-vector fetch, the 50-row keyword page); that moved nothing: every one of the 269 questions injects the same rows in the same order
+sit close enough to win a slot and the assertion has teeth. They take slots in the 50-row keyword page, and in the 90-hit vector fetch
+until a shard's scope keys are done; the simulation filters scope inside the fetch, as production does on a done shard. That moved nothing: every one of the 269 questions injects the same rows in the same order
 as before, with and without vectors (measured per question, not by the tolerance), and the no-vector Recall@8 (0.603) and abstain
 rate (0.667) are as they were.
 
@@ -97,22 +97,26 @@ tags, so its cosine to that question beats the user-wide answer's; its words (`P
 question, so only the vector leg is crowded, never a keyword page (the test asserts no keyword page holds a project row). The
 crowding per question runs from 130 project rows (more than the whole fetch) to 60, and the two abstain questions are crowded
 too. Ten questions: eight `single`, labelled with the user-wide answer, two `abstain`, none naming a time, none in a bot's scope.
-It is reported as the `dilution` slice. Control (the same questions with the 1,000 project rows left out) → with them:
+It is reported as the `dilution` slice. Retrieval asks the index for the nearest 90 vectors whose `memory_scope` is one of the
+chat's keys (`u`, `b:<botId>`, `p:<projectId>`) once the shard's key walk is done, so the simulation (`run`) cuts to the chat's
+scopes before the 90-hit cut and none of the 1,000 project rows is fetched. `run(..., scopeFiltered: false)` is the query before
+the walk is done (all the user's vectors, scope kept afterwards, `topScopedHits`). The control is the same questions with the 1,000
+project rows left out; the table gives it → the unfiltered query, then → the filtered one, which equals the control:
 
-| Slice    | Recall@8      | NDCG@8        | Expected in window | Off-topic rate | Abstain rate  | Abstain precision |
-| -------- | ------------- | ------------- | ------------------ | -------------- | ------------- | ----------------- |
-| dilution | 1.000 → 0.500 | 0.766 → 0.345 | 1.000 → 0.625      | 0.846 → 0.778  | 1.000 → 1.000 | 1.000 → 0.500     |
+| Query                | Recall@8      | NDCG@8        | Expected in window | Off-topic rate | Abstain rate  | Abstain precision |
+| -------------------- | ------------- | ------------- | ------------------ | -------------- | ------------- | ----------------- |
+| dilution, unfiltered | 1.000 → 0.500 | 0.766 → 0.345 | 1.000 → 0.625      | 0.846 → 0.778  | 1.000 → 1.000 | 1.000 → 0.500     |
+| dilution, filtered   | 1.000 → 1.000 | 0.766 → 0.766 | 1.000 → 1.000      | 0.846 → 0.846  | 1.000 → 1.000 | 1.000 → 1.000     |
 
-Six questions' fetches are all project rows (90 of 90); the others hold 84 and 70 (the answerable) and 86 and 68 (the abstains).
-**The crowding costs the user-wide answers, four of eight**, and no project row is ever injected. With the whole fetch taken the
-in-scope vector hits are none, so no row has a hit and the retrieval reads as if no vector search ran (`vectorCutIsFull` is
-false): an answer inside the newest 100 rows is found by its words alone (`p7-dilution-0` and `-2` inject one or two rows,
-not six to eight), an older one is lost (`-1`, `-4` and `-5` never become candidates), and one is a candidate and not injected (`-3`). The project rows
-are near copies of the question's vector, 60 to 130 per question, so this is a worst case. As retrieval is written today
-(nothing writes `projectId` yet) the vector query asks the index for the nearest 90 of all the user's rows and filters scope only
-afterwards (`retrieve.ts`, `topScopedHits`), so a user with that many project rows near a question would see the same. The floors are
-the measured numbers; a change that keeps a project's rows out of the fetch (a filter in the index query) would lift this slice
-toward its control, and should raise the floors and the off-topic ceiling (0.778 toward 0.846).
+Unfiltered, six questions' fetches are all project rows (90 of 90); the others hold 84 and 70 (the answerable) and 86 and 68 (the
+abstains). **That crowding cost the user-wide answers, four of eight**, though no project row was ever injected: with the whole
+fetch taken the in-scope vector hits are none, so no row has a hit and the retrieval reads as if no vector search ran
+(`vectorCutIsFull` is false). An answer inside the newest 100 rows was found by its words alone (`p7-dilution-0` and `-2` injected
+one or two rows, not six to eight), an older one was lost (`-1`, `-4` and `-5` never became candidates), and one was a candidate and
+not injected (`-3`). The project rows are near copies of the question's vector, 60 to 130 per question, so this is a worst case.
+Filtered, every question's fetch holds no project row and the slice is its control. The floors are those numbers; the
+unfiltered ones stay in the test as the case of a shard whose walk is not done. Every other slice is unchanged, and so is each
+of the 269 questions of `p1` to `p6` (the per-question equality test).
 
 The `p7` questions have no stored reranker scores, so they rank in the scored order (`rerank` falls back as a failed reranker does).
 A `MEMORY_EVAL_VECTORS` file from before this pass has no vectors for the project rows or `p7`; embed them too before using it.
