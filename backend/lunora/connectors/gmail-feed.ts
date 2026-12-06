@@ -122,7 +122,8 @@ const searchResponseSchema = z.strictObject({
 const threadResponseSchema = z.strictObject({
     id: z.string().min(1),
     messageCount: z.int().nonnegative().optional(),
-    messages: z.array(messageSchema),
+    // A thread the search listed has messages: an empty whole read conflicts with it and is a failed check, not "no mail".
+    messages: z.array(messageSchema).min(1),
     viewUrl: z.string().optional(),
 });
 

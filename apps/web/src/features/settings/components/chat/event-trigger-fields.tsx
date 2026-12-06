@@ -146,7 +146,10 @@ const connectorSourceFromForm = (event: EventFormState): EventSource | undefined
     const interval = wholeMinutes(event.intervalMinutes);
     const cooldown = wholeMinutes(event.cooldownMinutes);
 
-    return event.connectionId === ""
+    // The server refuses a mail period above the cap, so the form is not complete with one.
+    const tooLong = Math.max(interval ?? 0, cooldown ?? 0) > EVENT_MAX_CONNECTOR_PERIOD_MINUTES;
+
+    return event.connectionId === "" || tooLong
         ? undefined
         : {
               connectionId: event.connectionId,
@@ -403,6 +406,7 @@ const EventTriggerFields: FC<EventTriggerFieldsProps> = ({ event, onChange }) =>
                         <Input
                             id={ids.interval}
                             inputMode="numeric"
+                            max={event.kind === "connector" ? EVENT_MAX_CONNECTOR_PERIOD_MINUTES : undefined}
                             min={EVENT_MIN_INTERVAL_MINUTES}
                             onChange={(e: React.ChangeEvent<HTMLInputElement>) => set({ intervalMinutes: e.target.value })}
                             type="number"
@@ -414,6 +418,7 @@ const EventTriggerFields: FC<EventTriggerFieldsProps> = ({ event, onChange }) =>
                         <Input
                             id={ids.cooldown}
                             inputMode="numeric"
+                            max={event.kind === "connector" ? EVENT_MAX_CONNECTOR_PERIOD_MINUTES : undefined}
                             min={0}
                             onChange={(e: React.ChangeEvent<HTMLInputElement>) => set({ cooldownMinutes: e.target.value })}
                             type="number"

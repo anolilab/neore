@@ -291,6 +291,12 @@ describe("parseThreadRead", () => {
         expect(() => parseThreadRead({ id: "t1", messageCount: 1, messages: [message("a"), message("b")] }, NOW)).toThrow(EventCheckError);
     });
 
+    it("fails a whole read with no messages, whether or not it states a count, rather than reading the matched thread as no mail", () => {
+        expect(() => parseThreadRead({ id: "t1", messages: [] }, NOW)).toThrow(EventCheckError);
+        expect(() => parseThreadRead({ id: "t1", messageCount: 0, messages: [] }, NOW)).toThrow(EventCheckError);
+        expect(parseThreadRead({ id: "t1", messages: [message("a")] }, NOW)).toHaveLength(1);
+    });
+
     it("fails a whole read that holds fewer messages than its own count, rather than taking it for the whole thread", () => {
         expect(() => parseThreadRead({ id: "t1", messageCount: 3, messages: [message("a"), message("b")] }, NOW)).toThrow(EventCheckError);
         expect(parseThreadRead({ id: "t1", messageCount: 2, messages: [message("a"), message("b")] }, NOW)).toHaveLength(2);

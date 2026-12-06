@@ -33,6 +33,12 @@ describe("the mail source of the event form", () => {
     it("is incomplete until an account is picked", () => {
         expect(eventIsIncomplete({ ...EMPTY_EVENT, kind: "connector" })).toBe(true);
         expect(eventIsIncomplete({ ...EMPTY_EVENT, connectionId: "conn-1", kind: "connector" })).toBe(false);
+        // The server refuses a mail period above 60 minutes, so the form stays incomplete with one.
+        const mail = { ...EMPTY_EVENT, connectionId: "conn-1", kind: "connector" } as const;
+
+        expect(eventIsIncomplete({ ...mail, intervalMinutes: "60", cooldownMinutes: "60" })).toBe(false);
+        expect(eventIsIncomplete({ ...mail, intervalMinutes: "61" })).toBe(true);
+        expect(eventIsIncomplete({ ...mail, cooldownMinutes: "61" })).toBe(true);
     });
 
     it("sends the account and the search terms, trimmed, and leaves an empty search out", () => {
