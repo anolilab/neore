@@ -282,7 +282,10 @@ export const parseSearchThreads = (
     const { nextPageToken, omittedContent, resultCountEstimate, threads } = parsed.data;
 
     // The tool says some of its answer was left out: whether or not threads came with it, the list is not the whole inbox.
-    if (saysOmitted(omittedContent) || (threads === undefined && resultCountEstimate !== undefined && Number(resultCountEstimate) !== 0)) {
+    if (
+        saysOmitted(omittedContent) ||
+        (threads === undefined && resultCountEstimate !== undefined && (String(resultCountEstimate).trim() === "" || Number(resultCountEstimate) !== 0))
+    ) {
         throw new EventCheckError(INCOMPLETE);
     }
 
@@ -327,7 +330,7 @@ export const parseThreadRead = (raw: unknown, now: number, threadId?: string, al
     }
 
     // A whole read that holds fewer messages than its own count is still partial: failed, never taken for the whole thread.
-    if (parsed.data.messageCount !== undefined && parsed.data.messages.length < parsed.data.messageCount) {
+    if (parsed.data.messageCount !== undefined && parsed.data.messages.length !== parsed.data.messageCount) {
         throw new EventCheckError(INCOMPLETE);
     }
 

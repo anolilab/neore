@@ -1382,16 +1382,22 @@ export const switchOffConsumedMoment = internalMutation
         // Added by `reapLapsedClaims` when this is the `onLapse` of a firing's queued run (`events.ts#queueEventRun`); unused.
         claimKey: v.optional(v.string().max(MAX_LENGTH.key)),
         firing: v.optional(v.number()),
+        // A delivery that failed before its run started and was thrown back to the queue, which may deliver it again: its mail stays held, so the
+        // redelivery runs with the hold and settles it. The hold lapses on its own if no delivery comes (`isEventRunOutstanding`).
+        keepHold: v.optional(v.boolean()),
         triggerId: v.id("triggers"),
     })
     .output(v.null())
-    .mutation(async ({ args: { firing, triggerId }, ctx }) => {
+    .mutation(async ({ args: { firing, keepHold, triggerId }, ctx }) => {
         const trigger = await ctx.db.get("triggers", triggerId);
 
         if (trigger) {
             await switchOffFiredMoment(ctx, trigger, firing);
+
             // The delivery lapsed with no run: a connector source's mail it held is offered again.
-            await settleConnectorHold(ctx, trigger, firing, false);
+            if (keepHold !== true) {
+                await settleConnectorHold(ctx, trigger, firing, false);
+            }
         }
 
         return null;

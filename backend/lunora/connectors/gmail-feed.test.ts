@@ -111,6 +111,13 @@ describe("parseSearchThreads", () => {
         expect(() => parseSearchThreads({ threads: [thread("t1", [message("m2", { date: undefined, internalDate: "  " })])] }, NOW)).toThrow(EventCheckError);
     });
 
+    it.each([
+        ["blank", ""],
+        ["blanks", " ".repeat(3)],
+    ])("fails an answer with no threads whose result count is %s, which is not a zero", (_name, resultCountEstimate) => {
+        expect(() => parseSearchThreads({ resultCountEstimate }, NOW)).toThrow(EventCheckError);
+    });
+
     it("reads an empty envelope as no mail, which Google documents for zero matches", () => {
         expect(parseSearchThreads({}, NOW)).toEqual({ incomplete: [], items: [], threads: [] });
         expect(parseSearchThreads({ resultCountEstimate: "0" }, NOW).items).toEqual([]);
@@ -251,6 +258,10 @@ describe("parseThreadRead", () => {
 
     it("fails for an answer in another shape", () => {
         expect(() => parseThreadRead({ error: "x" }, NOW)).toThrow(EventCheckError);
+    });
+
+    it("fails a whole read that holds more messages than its own count, as it does one that holds fewer", () => {
+        expect(() => parseThreadRead({ id: "t1", messageCount: 1, messages: [message("a"), message("b")] }, NOW)).toThrow(EventCheckError);
     });
 
     it("fails a whole read that holds fewer messages than its own count, rather than taking it for the whole thread", () => {

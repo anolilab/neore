@@ -127,10 +127,10 @@ export const executeTrigger = internalAction
          * A manual test run says nothing about a firing, which may still be on its way: it carries none. A moment in time fires once and
          * this delivery is never re-run: leaving it on would hold its slot for good.
          */
-        const releaseFiring = async (why: string): Promise<void> => {
+        const releaseFiring = async (why: string, keepHold = false): Promise<void> => {
             if (firing !== undefined) {
                 await ctx
-                    .runMutation(internal.triggers.functions.switchOffConsumedMoment, { firing, triggerId })
+                    .runMutation(internal.triggers.functions.switchOffConsumedMoment, { firing, ...(keepHold && { keepHold }), triggerId })
                     .catch((error: unknown) => console.error(`[Triggers] Could not let go of the firing of trigger ${triggerId} after its run ${why}:`, error));
             }
         };
@@ -185,7 +185,8 @@ export const executeTrigger = internalAction
             try {
                 return await work();
             } catch (error) {
-                await releaseFiring("failed to start");
+                // The failure is thrown back to the queue, which may deliver the job again: the mail it holds stays held for that delivery.
+                await releaseFiring("failed to start", true);
 
                 try {
                     await releaseWindow();

@@ -30,16 +30,23 @@ The owner's search terms are parsed the way Gmail reads them, an `OR` binding ti
 `from:a` AND (`subject:b` OR `subject:c`)), and saved with every group explicit (`(from:a (subject:b OR subject:c))`, the form the
 settings page then shows). That one form is what Gmail is asked, `in:inbox newer_than:2d <terms>`, and what each message is checked
 against, so an unparenthesised `OR` has one meaning in both and cannot reach past the bound. `from:`
-matches a whole address, its local part, its domain or a word of the display name, and not a longer name that holds the value
-(`from:alice` is not `malice@other.com`; `from:ada` is not `notada@example.com`): the value must not run on into more of an address
-or a name (`[\p{L}\p{N}._%+-]` is not a boundary). `from:me` cannot be checked (the owner's own alias) and is refused like any
+splits the sender into parts the way Gmail does as far as it is known (on whitespace, `<>"',`, `@`, `.` and `-`) and the value must be a run of
+those parts, so `from:alice` is not `malice@other.com` and `from:john` is `john-doe@example.com`. A value with an `@` or a `.` is an address or a
+domain: it is matched as written against the sender's address alone, written `Name <address>` or bare (a sender written any other way matches no
+address or domain filter, because a display name is written by the sender): a full address must be the address (`other-ada@example.com` is not
+`ada@example.com`), `@domain` is its domain or a subdomain, and a dotted value is its domain, a subdomain, or a run of the parts before the `@`.
+A bare word may also match a word of the display name. A `subject:` value is a run of the subject's words, compared composed (NFC), with the
+spacing and punctuation between words ignored. `from:me` cannot be checked (the owner's own alias) and is refused like any
 other term that cannot.
 
 What the public tool list guarantees, and so what a check relies on: `search_threads` gives each thread's `messageCount` (documented as
 the thread's total number of messages in Gmail) and "a subset of up to 5 related messages", without saying WHICH messages; the
 `messages` list is "ordered chronologically", which orders the list, not the choice of subset. `get_thread` retrieves all messages of a
 thread. So only a `messageCount` that the given messages reach proves a thread whole; the times of the messages given prove nothing
-about the ones left out, and a thread with a greater count or no count is read whole with `get_thread`. A check that needs more than
+about the ones left out, and a thread whose count is not the number given (more, fewer, or none) is read whole with `get_thread`, whose
+answer must hold exactly its own count, or the check fails. A thread that comes up again on a later page is read again only when the
+search shows a message its whole read did not have. Every message needs an arrival time (the internal date, else the date header; a
+blank is no time), or the check fails. A check that needs more than
 4 pages, more than `EVENT_MAX_MAIL_THREAD_READS` (40, ten for each page) whole-thread reads or holds more than 200 messages fails (it
 cannot tell what is new from part of an inbox, and leaving messages out would hide them): the owner narrows the search terms, and
 the form says the limits.
@@ -76,8 +83,8 @@ minimum interval, so a re-polled message would fire again. The firing therefore 
   would otherwise write it back. Dropping it this way is not counted as a check that never reported.
 
 A firing carries at most 5 messages (`CONNECTOR_MAX_PER_FIRING`), the OLDEST waiting ones first (by the time they arrived, as a
-number, when every message has one; otherwise the listing back to front); the rest wait for the next firing, so none is committed
-unseen. The search looks back two days and one check reads up to 200 messages, so handing everything out before the oldest leaves
+number: every message has one), and only as many as fit what a run receives (the descriptions, escaped, must fit
+`MAX_INPUT_EXCERPT`); the rest wait unheld for the next firing, so none is committed unseen. The search looks back two days and one check reads up to 200 messages, so handing everything out before the oldest leaves
 the window needs a firing at least every 72 minutes: that is why the interval and the cooldown are capped at 60 (a test pins the
 arithmetic). A slower pace would let mail age out unseen with no failed check. A folded occurrence holds nothing.
 

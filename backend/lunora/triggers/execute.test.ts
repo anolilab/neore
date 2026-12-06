@@ -704,7 +704,25 @@ describe("a delivery that ends before it has an execution row", () => {
 
         await expect(run({ firing: 900 })).rejects.toThrow("database unavailable");
 
-        expect(state.mutations.find((entry) => entry.name === "switchOffConsumedMoment")?.args).toEqual({ firing: 900, triggerId: "trigger-1" });
+        expect(state.mutations.find((entry) => entry.name === "switchOffConsumedMoment")?.args).toEqual({
+            firing: 900,
+            keepHold: true,
+            triggerId: "trigger-1",
+        });
+    });
+
+    it("keeps the mail a firing holds for the delivery the queue will try again, instead of offering it to a second run", async () => {
+        state.trigger = {
+            ...state.trigger,
+            eventSource: { connectionId: "conn-1", kind: "connector", provider: "gmail" },
+            eventState: { inFlight: { firing: 900, ids: ["m1"] } },
+            type: "event",
+        };
+        state.createExecutionError = new Error("database unavailable");
+
+        await expect(run({ firing: 900 })).rejects.toThrow("database unavailable");
+
+        expect(state.mutations.find((entry) => entry.name === "switchOffConsumedMoment")?.args).toMatchObject({ firing: 900, keepHold: true });
     });
 
     it("leaves the moment to its real firing when the failed run was a manual test", async () => {
