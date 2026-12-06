@@ -321,6 +321,11 @@ describe("readInboxPages", () => {
         expect(items.map((item) => item.id)).toEqual(["m0", "m1"]);
 
         await expect(readInboxPages(readers([search([], { resultCountEstimate: "2" })]), { now: NOW })).rejects.toBeInstanceOf(EventCheckError);
+
+        // A later page with no list at all is malformed, not an empty end.
+        const noList = readers([search(full, { nextPageToken: "p2", resultCountEstimate: "2" }), { structuredContent: { resultCountEstimate: "2" } }]);
+
+        await expect(readInboxPages(noList, { now: NOW })).rejects.toBeInstanceOf(EventCheckError);
     });
 
     it("reads past an empty page that still has a next token", async () => {

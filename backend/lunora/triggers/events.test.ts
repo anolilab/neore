@@ -1297,6 +1297,21 @@ describe("a mail watcher", () => {
         expect(row.eventState.seen).toEqual(["m1"]);
     });
 
+    it("drops the text of a run waiting for the queue when the watcher is switched off, since no check will clear a copy whose settlement was lost, and keeps its firing", async () => {
+        const id = await firedWatcher(false);
+        const waiting = await readTrigger(id);
+
+        expect(waiting.eventState.pendingRun.payload).not.toBe("");
+
+        await harness.run(async (ctx: any) => await ctx.runMutation(setTriggerEnabledInternal, { enabled: false, triggerId: id }));
+
+        const off = await readTrigger(id);
+
+        expect(off.enabled).toBe(false);
+        expect(off.eventState.pendingRun).toEqual({ firing: NOW, payload: "", sensitive: true });
+        expect(off.eventState.inFlight).toMatchObject({ firing: NOW });
+    });
+
     it("keeps the mail of the held firing when another occurrence is folded into a run still waiting for the queue", async () => {
         const id = await firedWatcher(false);
         const { eventState } = await readTrigger(id);

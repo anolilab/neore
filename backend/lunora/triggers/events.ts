@@ -87,6 +87,16 @@ const pausedWatcherNoticeBody = (error: string): string =>
  * that arrived while it was off, or that a failed run released, is then offered, not taken for the baseline) and the hold of a run
  * that may still be going: that run settles it, or the hold's lifetime and `isEventRunOutstanding` release it.
  */
+/**
+ * What a watcher that is being switched off keeps of a run waiting for the queue: its firing, not its text. No check runs on a switched-off
+ * watcher to clear a copy whose settlement was lost, so the text (another person's mail, for a mail watcher) goes with the switch. A retry
+ * carries the text of its own send, so nothing reads this copy.
+ */
+export const eventStateSwitchedOff = (state: EventState | undefined): { eventState: EventState } | undefined =>
+    state?.pendingRun !== undefined && state.pendingRun.payload !== ""
+        ? { eventState: { ...state, pendingRun: { ...state.pendingRun, payload: "" } } }
+        : undefined;
+
 export const armEventTrigger = (trigger: Doc<"triggers">, now: number, keepCursor = false): { eventState: EventState; nextTriggerAt: number } => {
     const config = trigger.eventSource;
 

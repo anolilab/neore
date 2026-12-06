@@ -305,14 +305,10 @@ export const parseSearchThreads = (
     const reportsMatches = resultCountEstimate !== undefined && (String(resultCountEstimate).trim() === "" || Number(resultCountEstimate) !== 0);
     const listsNone = (threads ?? []).length === 0;
 
-    // No threads with matches reported is no empty inbox: not when the list is missing, and not on a final page (an empty page that
-    // gives a token to continue is followed).
-    // Only on the first page: the estimate is for the whole search, so a later page that lists nothing may simply be the end of what the earlier ones read.
-    if (
-        saysOmitted(omittedContent) ||
-        (firstPage && reportsMatches && threads === undefined) ||
-        (firstPage && reportsMatches && listsNone && nextPageToken === undefined)
-    ) {
+    // No threads with matches reported is no empty inbox. A page with no list at all is malformed on any page. An empty list on a last page (an
+    // empty page that gives a token to continue is followed) is refused only on the first page: the estimate is for the whole search, so a later
+    // page that lists nothing may simply be the end of what the earlier ones read.
+    if (saysOmitted(omittedContent) || (reportsMatches && threads === undefined) || (firstPage && reportsMatches && listsNone && nextPageToken === undefined)) {
         throw new EventCheckError(INCOMPLETE);
     }
 

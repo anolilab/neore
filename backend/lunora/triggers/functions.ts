@@ -52,7 +52,7 @@ import { isTaskModelAllowed } from "../tasks/logic";
 import { advanceStreak, modelUnavailableMessage, pausedNoticeBody, runOutcome } from "./failure-streak";
 import type { RunOutcome } from "./failure-streak";
 import { assertAgentFollowUpPlace as assertFollowUpPlace } from "../chat/follow-up-cap";
-import { armEventTrigger, assertConnectionWatchable, assertThreadWatchable, assertWatcherCapacity, settleConnectorHold } from "./events";
+import { armEventTrigger, assertConnectionWatchable, assertThreadWatchable, assertWatcherCapacity, eventStateSwitchedOff, settleConnectorHold } from "./events";
 import { normalizeEventSource, sameEventSource, watchesSomethingElse } from "./event-sources";
 import { PRECHECK_MAX_SOURCES } from "./event-sources/types";
 import { invalidatedState, normalizePrecheck, prunedUnreadable, samePrecheck, sourceKey, standingPrecheckReason, UNREADABLE_SOURCE_REASON } from "./precheck";
@@ -1046,6 +1046,7 @@ export const setTriggerEnabled = authMutation
             ...(args.enabled && trigger.enabled !== true && { enabledAt: context.now, failureStreak: 0 }),
             ...(firstRun !== undefined && { nextTriggerAt: firstRun }),
             ...eventArm,
+            ...(!args.enabled && trigger.type === "event" && eventStateSwitchedOff(trigger.eventState)),
         });
 
         if (args.enabled) {
@@ -1896,6 +1897,7 @@ export const setTriggerEnabledInternal = internalMutation
             ...(enabled && trigger && trigger.enabled !== true && { enabledAt: ctx.now, failureStreak: 0 }),
             ...(firstRun !== undefined && { nextTriggerAt: firstRun }),
             ...eventArm,
+            ...(!enabled && trigger?.type === "event" && eventStateSwitchedOff(trigger.eventState)),
         });
 
         if (enabled && trigger) {
