@@ -90,7 +90,7 @@ describe("payloadOf", () => {
 
 describe("parseSearchThreads", () => {
     it("reads an empty envelope as no mail, which Google documents for zero matches", () => {
-        expect(parseSearchThreads({}, NOW)).toEqual({ incomplete: [], items: [] });
+        expect(parseSearchThreads({}, NOW)).toEqual({ incomplete: [], items: [], threads: [] });
         expect(parseSearchThreads({ resultCountEstimate: "0" }, NOW).items).toEqual([]);
         expect(parseSearchThreads({ threads: [] }, NOW).items).toEqual([]);
     });
@@ -415,6 +415,31 @@ describe("readInboxPages", () => {
         const calls = readers([search([thread("t1", [message("m1")], 2)])], { t1: thread("t2", [message("m1"), message("m2")]) });
 
         await expect(readInboxPages(calls, { now: NOW })).rejects.toBeInstanceOf(EventCheckError);
+    });
+
+    it("reads a thread again when it comes up on a later page with a message its whole read did not have, so mail that arrived since is not lost", async () => {
+        const first = thread("t1", [message("m1")], 2);
+        const later = thread("t1", [message("m1"), message("m3")], 3);
+        const getThread = vi
+            .fn()
+            .mockResolvedValueOnce({ structuredContent: thread("t1", [message("m1"), message("m2")]) })
+            .mockResolvedValueOnce({ structuredContent: thread("t1", [message("m1"), message("m2"), message("m3")]) });
+        const calls = { getThread, searchThreads: readers([search([first], { nextPageToken: "p2" }), search([later])]).searchThreads };
+        const items = await readInboxPages(calls, { now: NOW });
+
+        expect(items.map((item) => item.id).toSorted((a, b) => a.localeCompare(b))).toEqual(["m1", "m2", "m3"]);
+        expect(calls.getThread).toHaveBeenCalledTimes(2);
+    });
+
+    it("does not add a message back from a later complete result when the thread's whole read showed it had left the inbox", async () => {
+        const stale = thread("t1", [message("m1"), message("m2")], 2);
+        const whole = thread("t1", [message("m1"), message("m2", { labelIds: ["ARCHIVE"] }), message("m3")]);
+        const calls = readers([search([thread("t1", [message("m1")], 3)], { nextPageToken: "p2" }), search([stale])], { t1: whole });
+
+        const items = await readInboxPages(calls, { now: NOW });
+
+        expect(items.map((item) => item.id)).toEqual(["m1", "m3"]);
+        expect(calls.getThread).toHaveBeenCalledTimes(1);
     });
 
     it("reads a thread once, and counts it once, when it comes up on two pages", async () => {

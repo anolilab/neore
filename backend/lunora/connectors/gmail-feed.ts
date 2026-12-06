@@ -229,7 +229,20 @@ const itemsOf = (messages: z.infer<typeof messageSchema>[], now: number): InboxI
  * One page of an answer: every message the search gave, the threads that it did not give all of (read whole afterwards), and
  * where the next page starts. A reply with no `threads` is an empty inbox only when it says nothing else about results.
  */
-export const parseSearchThreads = (raw: unknown, now: number): { incomplete: string[]; items: InboxItem[]; nextPageToken?: string } => {
+export interface SearchedThread {
+    /** The thread's search messages are all of it: its count is the number given. */
+    complete: boolean;
+    id: string;
+    /** The ids of the messages the search gave of it. */
+    ids: string[];
+    /** What of those messages counts as inbox mail (read only for a complete thread). */
+    items: InboxItem[];
+}
+
+export const parseSearchThreads = (
+    raw: unknown,
+    now: number,
+): { incomplete: string[]; items: InboxItem[]; nextPageToken?: string; threads: SearchedThread[] } => {
     const parsed = searchResponseSchema.safeParse(raw);
 
     if (!parsed.success) {
@@ -244,6 +257,7 @@ export const parseSearchThreads = (raw: unknown, now: number): { incomplete: str
 
     const incomplete: string[] = [];
     const items: InboxItem[] = [];
+    const searched: SearchedThread[] = [];
 
     const listed = threads ?? [];
 
@@ -253,18 +267,23 @@ export const parseSearchThreads = (raw: unknown, now: number): { incomplete: str
         // A count that is not the number given (more or fewer) is not proof either way: the thread is read whole.
         // A thread that is read whole offers only what that read gives: its search messages are not kept beside it, where one that has left the
         // inbox since would still reach the firing.
-        if (thread.messageCount === thread.messages.length) {
-            items.push(...itemsOf(thread.messages, now));
-        } else {
+        const complete = thread.messageCount === thread.messages.length;
+        const own = complete ? itemsOf(thread.messages, now) : [];
+
+        items.push(...own);
+
+        if (!complete) {
             incomplete.push(thread.id);
         }
+
+        searched.push({ complete, id: thread.id, ids: thread.messages.map((message) => message.id), items: own });
     }
 
-    return { incomplete, items, ...(nextPageToken && { nextPageToken }) };
+    return { incomplete, items, ...(nextPageToken && { nextPageToken }), threads: searched };
 };
 
 /** Every message of a thread read whole, within the search window. */
-export const parseThreadRead = (raw: unknown, now: number, threadId?: string): InboxItem[] => {
+export const parseThreadRead = (raw: unknown, now: number, threadId?: string, allIds?: string[]): InboxItem[] => {
     const parsed = threadResponseSchema.safeParse(raw);
 
     if (!parsed.success) {
@@ -280,6 +299,8 @@ export const parseThreadRead = (raw: unknown, now: number, threadId?: string): I
     if (parsed.data.messageCount !== undefined && parsed.data.messages.length < parsed.data.messageCount) {
         throw new EventCheckError(INCOMPLETE);
     }
+
+    allIds?.push(...parsed.data.messages.map((message) => message.id));
 
     return itemsOf(parsed.data.messages, now);
 };
@@ -320,24 +341,47 @@ export const readInboxPages = async (
     const items = new Map<string, InboxItem>();
     let pageToken: string | undefined;
     let threadReads = 0;
-    const readThreads = new Set<string>();
+    // What each thread read whole showed, and what each thread has put in `items`: a thread that comes up again is judged against the first,
+    // and when it is read again its earlier entries are replaced by what that read gives.
+    const wholeIds = new Map<string, Set<string>>();
+    const itemIdsOf = new Map<string, string[]>();
+    const keep = (threadId: string, found: InboxItem[]) => {
+        const earlierIds = itemIdsOf.get(threadId) ?? [];
+
+        for (const earlier of earlierIds) {
+            items.delete(earlier);
+        }
+
+        for (const item of found) {
+            items.set(item.id, item);
+        }
+
+        itemIdsOf.set(
+            threadId,
+            found.map((item) => item.id),
+        );
+    };
 
     for (let page = 0; page < GMAIL_INBOX_TOOL.maxPages; page += 1) {
         assertTime();
 
         const parsed = parseSearchThreads(payloadOf(await searchThreads({ query, ...(pageToken !== undefined && { pageToken }) })), now);
 
-        for (const item of qualifying(parsed.items)) {
-            items.set(item.id, item);
-        }
+        for (const thread of parsed.threads) {
+            const known = wholeIds.get(thread.id);
 
-        for (const threadId of parsed.incomplete) {
-            // A thread that moved across a page boundary while the pages were read is read once: it is neither counted again nor asked for again.
-            if (readThreads.has(threadId)) {
+            // A thread that moved across a page boundary while the pages were read, and shows nothing its whole read did not, is not read or
+            // counted again; one that shows a message the read did not have is read again, so mail that arrived since is not lost.
+            if (known !== undefined && thread.ids.every((id) => known.has(id))) {
                 continue;
             }
 
-            readThreads.add(threadId);
+            if (thread.complete && known === undefined) {
+                keep(thread.id, qualifying(thread.items));
+
+                continue;
+            }
+
             threadReads += 1;
 
             if (threadReads > GMAIL_INBOX_TOOL.maxThreadReads) {
@@ -346,11 +390,11 @@ export const readInboxPages = async (
 
             assertTime();
 
-            const whole = qualifying(parseThreadRead(payloadOf(await getThread({ threadId })), now, threadId));
+            const allIds: string[] = [];
+            const whole = qualifying(parseThreadRead(payloadOf(await getThread({ threadId: thread.id })), now, thread.id, allIds));
 
-            for (const item of whole) {
-                items.set(item.id, item);
-            }
+            wholeIds.set(thread.id, new Set(allIds));
+            keep(thread.id, whole);
         }
 
         if (items.size > GMAIL_INBOX_MAX_ITEMS) {
