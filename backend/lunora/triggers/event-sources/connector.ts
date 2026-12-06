@@ -21,10 +21,12 @@ import { MINUTE_MS } from "./types";
 
 /** Messages one firing carries: all are shown to the run, the rest are offered at the next firing. */
 export const CONNECTOR_MAX_PER_FIRING = 5;
-/** Twice what one check can read, so a message that stays in the window never looks new because an id was dropped. */
+/** A safety bound: the cursor is pruned to what the inbox still shows (at most `GMAIL_INBOX_MAX_ITEMS`), so this is never reached in practice. */
 export const CONNECTOR_SEEN_CAP = GMAIL_INBOX_MAX_ITEMS * 2;
-/** A firing nobody settled holds its mail this long, then the mail is offered again. Longer than a queued run can wait (`EVENT_PENDING_RUN_HORIZON_MS`). */
+/** A firing nobody settled holds its mail this long; after it the mail is offered again unless the run can still settle. Longer than a queued run can wait (`EVENT_PENDING_RUN_HORIZON_MS`). */
 export const CONNECTOR_HOLD_TTL_MS = 3 * 60 * MINUTE_MS;
+/** An execution still "running" this long after it started is dead, and no longer keeps its firing's mail held. */
+export const CONNECTOR_RUN_GRACE_MS = 6 * 60 * MINUTE_MS;
 
 const MAX_SENDER = 80;
 const MAX_SUBJECT = 120;
@@ -47,25 +49,29 @@ export const connectorSource: EventSource<{ connectionId: string; filter?: strin
             return { fired: false, state: { ...state, seen: items.map((item) => item.id).slice(0, CONNECTOR_SEEN_CAP) } };
         }
 
-        const held = state.inFlight !== undefined && ctx.now - state.inFlight.firing < CONNECTOR_HOLD_TTL_MS;
-        // A hold past its lifetime is let go here, so its mail is offered again instead of waiting for a run that is gone.
-        const rest: EventState = { ...state };
+        // An old hold is let go, so its mail is offered again, only once nothing can settle it: its run neither waits for the queue
+        // nor runs. A run the queue has accepted always delivers or dead-letters within minutes, so a hold past its lifetime with
+        // neither is an orphan.
+        const held = state.inFlight !== undefined && (ctx.now - state.inFlight.firing < CONNECTOR_HOLD_TTL_MS || (await ctx.holdLive(state.inFlight.firing)));
+        // The cursor keeps only what the inbox still shows, so it holds what can still be offered and an id that is still shown is never the one cut.
+        const visible = new Set(items.map((item) => item.id));
+        const rest: EventState = { ...state, seen: state.seen.filter((id) => visible.has(id)) };
 
         if (!held) {
             delete rest.inFlight;
         }
 
         const known = new Set(state.seen);
-        // Oldest first: the mail closest to leaving the search window goes first. By date when every message has one; otherwise the
-        // listing reversed (Gmail lists newest first, which is not verified).
+        // Oldest first: the mail closest to leaving the search window goes first. By the time it arrived when every message has one;
+        // otherwise the listing reversed (Gmail lists newest first, which is not verified).
         const unseen = items.filter((item) => !item.own && !known.has(item.id));
-        const dated = unseen.every((item) => item.date !== undefined);
-        const oldestFirst = dated ? unseen.toSorted((a, b) => a.date!.localeCompare(b.date!)) : unseen.toReversed();
+        const timed = unseen.every((item) => item.receivedAt !== undefined);
+        const oldestFirst = timed ? unseen.toSorted((a, b) => a.receivedAt! - b.receivedAt!) : unseen.toReversed();
         const fresh = held ? [] : oldestFirst;
         const batch = fresh.slice(0, CONNECTOR_MAX_PER_FIRING);
-        const newest = batch[0];
+        const oldest = batch[0];
 
-        if (newest === undefined) {
+        if (oldest === undefined) {
             return { fired: false, state: rest };
         }
 
@@ -74,7 +80,7 @@ export const connectorSource: EventSource<{ connectionId: string; filter?: strin
         return {
             excerpt: batch.map((item) => describe(item)).join("\n\n"),
             fired: true,
-            fireKey: normalizedEventKey({ account: config.connectionId, event: "received", id: newest.id, object: "message", provider: config.provider }),
+            fireKey: normalizedEventKey({ account: config.connectionId, event: "received", id: oldest.id, object: "message", provider: config.provider }),
             holds: batch.map((item) => item.id),
             state: rest,
             summary: `${String(batch.length)} new message${batch.length === 1 ? "" : "s"} in your Gmail inbox${waiting > 0 ? ` (${String(waiting)} more waiting)` : ""}.`,

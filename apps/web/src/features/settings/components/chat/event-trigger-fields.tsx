@@ -378,9 +378,9 @@ const EventTriggerFields: FC<EventTriggerFieldsProps> = ({ event, onChange }) =>
                             placeholder="from:client@example.com"
                             value={event.filter}
                         />
-                        <p className="text-muted-foreground text-xs">{t`Gmail search terms. The first check only records what is in your inbox now; mail from the last two days is looked at.`}</p>
+                        <p className="text-muted-foreground text-xs">{t`Gmail search terms. The first check only records what is in your inbox now; mail from the last two days is looked at, and a search that matches more than 200 messages in that time stops the trigger, so narrow it.`}</p>
                     </div>
-                    <p className="text-muted-foreground text-xs">{t`Each run is shown the sender, subject and a short excerpt of the new mail, never the whole message. The excerpt may contain private mail, and it is kept with the run for 28 days.`}</p>
+                    <p className="text-muted-foreground text-xs">{t`Each run is shown the sender, subject and a short excerpt of each new message, never the whole message. The excerpt may contain private mail. It is kept in the run log for 28 days, and in the run's chat until you delete that chat.`}</p>
                 </>
             )}
 

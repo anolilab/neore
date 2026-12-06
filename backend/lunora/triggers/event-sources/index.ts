@@ -113,6 +113,32 @@ const normalizeThread = (source: ThreadConfig): ThreadConfig => {
     };
 };
 
+/**
+ * Whether the search terms keep to their own parentheses: every group closes, none closes what it did not open, and a quote that opens
+ * closes. The terms are wrapped in a group of the search's own, so one that could close it early could reach past the bound
+ * the watcher relies on. Parentheses inside a quoted phrase are text.
+ */
+const keepsToItsGroups = (terms: string): boolean => {
+    let depth = 0;
+    let quoted = false;
+
+    for (const character of terms) {
+        if (character === '"') {
+            quoted = !quoted;
+        } else if (!quoted && character === "(") {
+            depth += 1;
+        } else if (!quoted && character === ")") {
+            depth -= 1;
+
+            if (depth < 0) {
+                return false;
+            }
+        }
+    }
+
+    return depth === 0 && !quoted;
+};
+
 const normalizeConnector = (source: ConnectorConfig): ConnectorConfig => {
     const connectionId = source.connectionId.trim();
 
@@ -124,6 +150,10 @@ const normalizeConnector = (source: ConnectorConfig): ConnectorConfig => {
 
     if (filter !== undefined && filter.length > MAX_MAIL_FILTER_LENGTH) {
         throw new LunoraError("BAD_REQUEST", `The search terms can be at most ${String(MAX_MAIL_FILTER_LENGTH)} characters.`);
+    }
+
+    if (filter !== undefined && !keepsToItsGroups(filter)) {
+        throw new LunoraError("BAD_REQUEST", "The search terms need balanced parentheses and quotation marks.");
     }
 
     return {

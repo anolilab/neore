@@ -35,7 +35,7 @@ import { notifyQuietly } from "../notifications/notify";
 import { advanceStreak } from "./failure-streak";
 import { buildEventPayload, checkEvent, checkIntervalMs, cooldownMs, firstCheckAt, watchesSomethingElse } from "./event-sources";
 import { EventCheckError, isOwnerFixableCheckFailure } from "./event-sources/check-failure";
-import { settleHold } from "./event-sources/connector";
+import { CONNECTOR_RUN_GRACE_MS, settleHold } from "./event-sources/connector";
 import { fetchWatchedPage } from "./event-sources/fetch-page";
 import { scanThreadRows } from "./event-sources/thread-scan";
 import type { ScanRow } from "./event-sources/thread-scan";
@@ -56,6 +56,8 @@ export const EVENT_FIRE_CLAIM_TTL_MS = 4 * MINUTE_MS;
 /** A dispatched check that never reports back is retried after this long. */
 export const EVENT_CHECK_LEASE_MS = 5 * MINUTE_MS;
 const EVENT_DISPATCH_BATCH = 25;
+/** Executions of a watcher looked at to find one of a firing: runs of one watcher are one after another, so the newest few hold it. */
+const RECENT_EXECUTIONS = 5;
 /** A send the jobs queue refused is tried again after this long, doubling each time, up to {@link EVENT_RUN_MAX_ATTEMPTS} tries. */
 const EVENT_RUN_RETRY_MS = 2 * MINUTE_MS;
 
@@ -79,8 +81,12 @@ const pausedWatcherNoticeBody = (error: string): string =>
 
 // ─── Arming (called when an event trigger is switched on or its condition changes) ───
 
-/** The baseline and first check of a watcher that is being switched on. Refuses one that cannot work. */
-export const armEventTrigger = (trigger: Doc<"triggers">, now: number): { eventState: EventState; nextTriggerAt: number } => {
+/**
+ * The baseline and first check of a watcher that is being switched on. Refuses one that cannot work.
+ * `keepCursor`: the watcher is switched back on, watching what it did before, so a mail watcher keeps the ids it has seen (mail
+ * that arrived while it was off, or that a failed run released, is then offered, not taken for the baseline). Its hold is let go.
+ */
+export const armEventTrigger = (trigger: Doc<"triggers">, now: number, keepCursor = false): { eventState: EventState; nextTriggerAt: number } => {
     const config = trigger.eventSource;
 
     if (!config) {
@@ -91,8 +97,10 @@ export const armEventTrigger = (trigger: Doc<"triggers">, now: number): { eventS
         throw new LunoraError("BAD_REQUEST", "That moment has already passed. Pick a new one.");
     }
 
+    const seen = keepCursor && config.kind === "connector" ? trigger.eventState?.seen : undefined;
+
     // `armedAt` is the generation of this arming: a check that began under an earlier one is dropped (`recordEventCheck`).
-    return { eventState: { armedAt: now }, nextTriggerAt: firstCheckAt(config, now) };
+    return { eventState: { armedAt: now, ...(seen !== undefined && { seen }) }, nextTriggerAt: firstCheckAt(config, now) };
 };
 
 /** A user keeps at most {@link MAX_ACTIVE_EVENT_WATCHERS} watchers switched on: each is checked every few minutes. */
@@ -133,6 +141,19 @@ export const assertConnectionWatchable = async (ctx: Pick<MutationCtx, "db">, co
     if (connection?.userId !== userId || connection.status !== "connected" || definition?.slug !== "gmail") {
         throw new LunoraError("NOT_FOUND", "Connected Gmail account not found. Connect it in Settings → Connectors.");
     }
+};
+
+/**
+ * `state` after its mail hold changed, so that a check which read the hold earlier is dropped when it reports (`recordEventCheck`
+ * compares `checkedAt`) instead of writing the old hold or cursor back. `checkedAt` becomes strictly later than the stored one, even
+ * within a millisecond of it, and the lease is cleared: dropping such a check is not a check that never reported.
+ */
+const withChecksInvalidated = (state: EventState, stored: EventState | undefined, now: number): EventState => {
+    const next: EventState = { ...state, checkedAt: Math.max(now, (stored?.checkedAt ?? 0) + 1) };
+
+    delete next.leasedAt;
+
+    return next;
 };
 
 /** The baseline without the run waiting for the queue, which {@link settleEventRun} alone ends. */
@@ -222,13 +243,9 @@ const failCheck = async (ctx: MutationCtx, trigger: Doc<"triggers">, error: stri
 export const settleConnectorHold = async (ctx: MutationCtx, trigger: Doc<"triggers">, firing: number | undefined, commit: boolean): Promise<void> => {
     const settled = trigger.eventSource?.kind === "connector" ? settleHold(trigger.eventState, firing, commit) : undefined;
 
-    if (settled === undefined) {
-        return;
+    if (settled !== undefined) {
+        await patchRow(ctx.db, "triggers", trigger, { eventState: withChecksInvalidated(settled, trigger.eventState, ctx.now) });
     }
-
-    delete settled.leasedAt;
-    // Strictly later than the check that read the old cursor, even within one millisecond of it.
-    await patchRow(ctx.db, "triggers", trigger, { eventState: { ...settled, checkedAt: Math.max(ctx.now, (trigger.eventState?.checkedAt ?? 0) + 1) } });
 };
 
 // ─── Dispatch ────────────────────────────────────────────────────────────────
@@ -448,8 +465,9 @@ export const runEventCheck = internalAction
         const checkContext: EventCheckContext = {
             fetchPage: fetchWatchedPage,
             now,
+            holdLive: async (firing) => await ctx.runQuery(internal.triggers.events.isEventRunOutstanding, { firing, now, triggerId }),
             // The grant is read again inside, on every check.
-            readInbox: async (config) => await readGmailInbox(ctx, userId, config),
+            readInbox: async (config) => await readGmailInbox(ctx, userId, { ...config, now }),
             scanThread: async (threadId, after) => {
                 const args = { after, now, threadId, userId };
                 // A thread somebody shared with the owner lives on that person's shard.
@@ -551,6 +569,30 @@ export const startEventRun = internalAction
         return null;
     });
 
+/**
+ * Whether the run of `firing` can still settle: it waits for the queue to take it, or an execution of it is running and not
+ * dead (`CONNECTOR_RUN_GRACE_MS`). A connector source keeps its hold of the mail meanwhile, so the same mail is not handed to a
+ * second run while the first can still complete.
+ */
+export const isEventRunOutstanding = internalQuery
+    .input({ firing: v.number(), now: v.number(), triggerId: v.id("triggers") })
+    .output(v.boolean())
+    .query(async ({ args: { firing, now, triggerId }, ctx }) => {
+        const trigger = await ctx.db.get("triggers", triggerId);
+
+        if (trigger?.eventState?.pendingRun?.firing === firing) {
+            return true;
+        }
+
+        const recent = await ctx.db
+            .query("triggerExecutions")
+            .withIndex("by_triggerId_startedAt", (q) => q.eq("triggerId", triggerId))
+            .order("desc")
+            .take(RECENT_EXECUTIONS);
+
+        return recent.some((execution) => execution.firing === firing && execution.status === "running" && now - execution.startedAt < CONNECTOR_RUN_GRACE_MS);
+    });
+
 /** Whether `firing` is still waiting for the queue to take it. */
 export const isEventRunPending = internalQuery
     .input({ firing: v.number(), triggerId: v.id("triggers") })
@@ -600,9 +642,11 @@ export const settleEventRun = internalMutation
 
         const error = "A run of this trigger could not be queued and was dropped.";
 
+        // A run that never started completes nothing: a connector source's mail is offered again, not lost. A check that read the hold is dropped.
+        const released = settleHold(rest, firing, false);
+
         await patchRow(ctx.db, "triggers", trigger, {
-            // A run that never started completes nothing: a connector source's mail is offered again, not lost.
-            eventState: settleHold(rest, firing, false) ?? rest,
+            eventState: released === undefined ? rest : withChecksInvalidated(released, trigger.eventState, now),
             lastError: error,
             updatedAt: now,
             ...(trigger.eventSource?.kind === "time" && { enabled: false }),

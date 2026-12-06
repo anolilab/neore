@@ -1,12 +1,22 @@
 /**
  * The Gmail inbox read fails closed: only a valid, empty envelope means "no mail"; a tool error, a result in another shape,
- * a missing result and a search too big for one check are failed checks. The client is asked for the one read tool.
+ * a missing result, a message with no labels and a search too big for one check are failed checks. The client is asked for
+ * the two read tools and nothing else, and a failure only the owner can cure is told apart from an outage.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Id } from "../_generated/dataModel";
 import { EventCheckError } from "../triggers/event-sources/check-failure";
-import { GMAIL_INBOX_TOOL, parseSearchThreads, payloadOf, readGmailInbox, readInboxPages } from "./gmail-feed";
+import {
+    GMAIL_INBOX_MAX_ITEMS,
+    GMAIL_INBOX_TOOL,
+    parseSearchThreads,
+    parseThreadRead,
+    payloadOf,
+    readGmailInbox,
+    readInboxPages,
+    refusedByGmail,
+} from "./gmail-feed";
 import type { ConnectorGrant } from "./lib/grant-runtime";
 import { encryptConnectorTokens } from "./lib/token-crypto";
 
@@ -22,6 +32,7 @@ beforeAll(() => {
     vi.stubEnv("CONNECTOR_ENCRYPTION_KEY", btoa("k".repeat(32)));
 });
 
+const NOW = Date.parse("2026-12-06T12:00:00Z");
 const message = (id: string, extra: Record<string, unknown> = {}) => {
     return {
         date: "2026-12-06T08:00:00Z",
@@ -34,8 +45,11 @@ const message = (id: string, extra: Record<string, unknown> = {}) => {
         ...extra,
     };
 };
-const thread = (id: string, messages: unknown[]) => {
-    return { id, messageCount: messages.length, messages, viewUrl: "https://mail" };
+const thread = (id: string, messages: unknown[], messageCount = messages.length) => {
+    return { id, messageCount, messages, viewUrl: "https://mail" };
+};
+const search = (threads: unknown[], extra: Record<string, unknown> = {}) => {
+    return { structuredContent: { threads, ...extra } };
 };
 
 describe("payloadOf", () => {
@@ -50,23 +64,99 @@ describe("payloadOf", () => {
         expect(() => payloadOf({ content: [] })).toThrow(EventCheckError);
         expect(() => payloadOf({ content: [{ text: "not json", type: "text" }] })).toThrow(EventCheckError);
     });
+
+    it.each(["Rate limit exceeded, try again later", "backend error 503", "The service is currently unavailable", "Quota exceeded for this minute"])(
+        "reads a tool error that says %s as an outage, which only backs the watcher off",
+        (text) => {
+            const error = (() => {
+                try {
+                    return payloadOf({ content: [{ text, type: "text" }], isError: true });
+                } catch (error_) {
+                    return error_;
+                }
+            })();
+
+            expect(error).toBeInstanceOf(Error);
+            expect(error).not.toBeInstanceOf(EventCheckError);
+        },
+    );
 });
 
 describe("parseSearchThreads", () => {
     it("reads an empty envelope as no mail, which Google documents for zero matches", () => {
-        expect(parseSearchThreads({})).toEqual({ items: [] });
+        expect(parseSearchThreads({}, NOW)).toEqual({ incomplete: [], items: [] });
+        expect(parseSearchThreads({ resultCountEstimate: "0" }, NOW).items).toEqual([]);
+        expect(parseSearchThreads({ threads: [] }, NOW).items).toEqual([]);
     });
 
-    it("reads the newest message of each thread, and marks the person's own", () => {
-        const { items } = parseSearchThreads({
-            nextPageToken: "p2",
-            threads: [thread("t1", [message("m1"), message("m2")]), thread("t2", [message("m3", { labelIds: ["SENT"] })])],
-        });
+    it.each([
+        ["omitted content", { omittedContent: { omittedReasonCounts: [{ count: 2 }] } }],
+        ["a result count", { resultCountEstimate: "12" }],
+        ["a numeric result count", { resultCountEstimate: 3 }],
+    ])("fails for a reply with no threads that reports %s, never reading it as an empty inbox", (_name, raw) => {
+        expect(() => parseSearchThreads(raw, NOW)).toThrow(EventCheckError);
+    });
+
+    it("gives every message of a thread, not only the newest, and marks the person's own", () => {
+        const { items } = parseSearchThreads(
+            {
+                nextPageToken: "p2",
+                threads: [thread("t1", [message("m1"), message("m2")]), thread("t2", [message("m3", { labelIds: ["SENT"] })])],
+            },
+            NOW,
+        );
 
         expect(items.map((item) => [item.id, item.own])).toEqual([
+            ["m1", false],
             ["m2", false],
             ["m3", true],
         ]);
+    });
+
+    it("reads when a message arrived as a number, from its internal date or else its date, and drops one it cannot read", () => {
+        const { items } = parseSearchThreads(
+            {
+                threads: [
+                    thread("t1", [
+                        message("a", { internalDate: String(NOW - 1000) }),
+                        message("b", { date: "2026-12-06T08:00:00Z" }),
+                        message("c", { date: "yesterday-ish" }),
+                    ]),
+                ],
+            },
+            NOW,
+        );
+
+        expect(items.map((item) => [item.id, item.receivedAt])).toEqual([
+            ["a", NOW - 1000],
+            ["b", Date.parse("2026-12-06T08:00:00Z")],
+            ["c", undefined],
+        ]);
+    });
+
+    it("leaves out a message older than the window the search looks back over", () => {
+        const old = message("old", { internalDate: String(NOW - GMAIL_INBOX_TOOL.windowMinutes * 60_000 - 1) });
+
+        expect(parseSearchThreads({ threads: [thread("t1", [old, message("fresh")])] }, NOW).items.map((item) => item.id)).toEqual(["fresh"]);
+    });
+
+    it("fails for a message that does not say which labels it has, rather than taking it for inbound mail", () => {
+        expect(() => parseSearchThreads({ threads: [thread("t1", [message("m1", { labelIds: undefined })])] }, NOW)).toThrow(EventCheckError);
+    });
+
+    it("names the threads whose messages were not all given, or whose count is not known", () => {
+        const { incomplete } = parseSearchThreads(
+            {
+                threads: [
+                    thread("whole", [message("a"), message("b")]),
+                    thread("partial", [message("c"), message("d")], 9),
+                    { id: "uncounted", messages: [message("e")] },
+                ],
+            },
+            NOW,
+        );
+
+        expect(incomplete).toEqual(["partial", "uncounted"]);
     });
 
     it.each([
@@ -76,39 +166,141 @@ describe("parseSearchThreads", () => {
         ["a thread that is not an object", { threads: ["t1"] }],
         ["a result that is not an object", "ok"],
     ])("fails for %s, never reading it as no mail", (_name, raw) => {
-        expect(() => parseSearchThreads(raw)).toThrow(EventCheckError);
+        expect(() => parseSearchThreads(raw, NOW)).toThrow(EventCheckError);
+    });
+});
+
+describe("parseThreadRead", () => {
+    it("gives every message of the thread in the window", () => {
+        const items = parseThreadRead({ id: "t1", messages: [message("a"), message("b", { labelIds: ["SENT"] })] }, NOW);
+
+        expect(items.map((item) => [item.id, item.own])).toEqual([
+            ["a", false],
+            ["b", true],
+        ]);
+    });
+
+    it("fails for an answer in another shape", () => {
+        expect(() => parseThreadRead({ error: "x" }, NOW)).toThrow(EventCheckError);
     });
 });
 
 describe("readInboxPages", () => {
-    it("reads past an empty page that still has a next token, and joins the owner's search terms", async () => {
-        const call = vi
-            .fn()
-            .mockResolvedValueOnce({ structuredContent: { nextPageToken: "p2", threads: [] } })
-            .mockResolvedValueOnce({ structuredContent: { threads: [thread("t1", [message("m1")])] } });
+    const readers = (searchPages: unknown[], reads: Record<string, unknown> = {}) => {
+        const searchThreads = vi.fn();
 
-        const items = await readInboxPages(call, " from:client@example.com ");
+        for (const page of searchPages) {
+            searchThreads.mockResolvedValueOnce(page);
+        }
+
+        const getThread = vi.fn(async ({ threadId }: { threadId: string }) => ({ structuredContent: reads[threadId] }));
+
+        return { getThread, searchThreads };
+    };
+
+    it("reads past an empty page that still has a next token", async () => {
+        const calls = readers([{ structuredContent: { nextPageToken: "p2", threads: [] } }, search([thread("t1", [message("m1")])])]);
+
+        const items = await readInboxPages(calls, { now: NOW });
 
         expect(items.map((item) => item.id)).toEqual(["m1"]);
-        expect(call).toHaveBeenNthCalledWith(1, { query: `${GMAIL_INBOX_TOOL.query} from:client@example.com` });
-        expect(call).toHaveBeenNthCalledWith(2, { pageToken: "p2", query: `${GMAIL_INBOX_TOOL.query} from:client@example.com` });
+        expect(calls.searchThreads).toHaveBeenNthCalledWith(1, { query: GMAIL_INBOX_TOOL.query });
+        expect(calls.searchThreads).toHaveBeenNthCalledWith(2, { pageToken: "p2", query: GMAIL_INBOX_TOOL.query });
+    });
+
+    it("groups the owner's search terms under the fixed bound, so an OR in them cannot drop it", async () => {
+        const calls = readers([search([])]);
+
+        await readInboxPages(calls, { filter: " from:a@b.c OR from:d@e.f ", now: NOW });
+
+        expect(calls.searchThreads).toHaveBeenCalledWith({ query: `${GMAIL_INBOX_TOOL.query} (from:a@b.c OR from:d@e.f)` });
+    });
+
+    it("hands over two inbound messages that arrived in one thread between checks", async () => {
+        const calls = readers([search([thread("t1", [message("m1"), message("m2")])])]);
+
+        expect((await readInboxPages(calls, { now: NOW })).map((item) => [item.id, item.own])).toEqual([
+            ["m1", false],
+            ["m2", false],
+        ]);
+        expect(calls.getThread).not.toHaveBeenCalled();
+    });
+
+    it("reads the whole thread when the search gave only some of its messages, so the owner's reply last hides nothing", async () => {
+        const whole = thread("t1", [message("m1"), message("m2"), message("m3", { labelIds: ["SENT"] })]);
+        const calls = readers([search([thread("t1", [message("m3", { labelIds: ["SENT"] })], 3)])], { t1: whole });
+
+        const items = await readInboxPages(calls, { now: NOW });
+
+        expect(items.map((item) => [item.id, item.own])).toEqual([
+            ["m3", true],
+            ["m1", false],
+            ["m2", false],
+        ]);
+        expect(calls.getThread).toHaveBeenCalledWith({ threadId: "t1" });
     });
 
     it("fails, rather than return a partial list, when the page budget runs out", async () => {
-        const call = vi.fn(async () => {
-            return { structuredContent: { nextPageToken: "more", threads: [thread("t", [message("m")])] } };
-        });
+        const searchThreads = vi.fn(async () => search([thread("t", [message("m")])], { nextPageToken: "more" }));
 
-        await expect(readInboxPages(call)).rejects.toThrow("More mail matched");
-        expect(call).toHaveBeenCalledTimes(GMAIL_INBOX_TOOL.maxPages);
+        await expect(readInboxPages({ getThread: vi.fn(), searchThreads }, { now: NOW })).rejects.toThrow("More mail matched");
+        expect(searchThreads).toHaveBeenCalledTimes(GMAIL_INBOX_TOOL.maxPages);
+    });
+
+    it("fails when more threads need a read than one check allows, and when there is more mail than the cursor can hold", async () => {
+        const threads = Array.from({ length: GMAIL_INBOX_TOOL.maxThreadReads + 1 }, (_unused, index) =>
+            thread(`t${String(index)}`, [message(`m${String(index)}`)], 3),
+        );
+        const getThread = vi.fn(async () => ({ structuredContent: thread("x", [message("y")]) }));
+
+        await expect(readInboxPages({ getThread, searchThreads: vi.fn(async () => search(threads)) }, { now: NOW })).rejects.toThrow("More mail matched");
+        expect(getThread).toHaveBeenCalledTimes(GMAIL_INBOX_TOOL.maxThreadReads);
+
+        const many = Array.from({ length: GMAIL_INBOX_MAX_ITEMS + 1 }, (_unused, index) => thread(`t${String(index)}`, [message(`m${String(index)}`)]));
+
+        await expect(readInboxPages({ getThread: vi.fn(), searchThreads: vi.fn(async () => search(many)) }, { now: NOW })).rejects.toThrow("More mail matched");
     });
 
     it("lets a tool error through as a failure", async () => {
         await expect(
-            readInboxPages(async () => {
-                return { isError: true };
-            }),
+            readInboxPages(
+                {
+                    getThread: vi.fn(),
+                    searchThreads: async () => {
+                        return { isError: true };
+                    },
+                },
+                { now: NOW },
+            ),
         ).rejects.toThrow(EventCheckError);
+    });
+});
+
+describe("refusedByGmail", () => {
+    it.each([
+        ["a missing scope", { statusCode: 403 }],
+        ["a missing resource", { status: 404 }],
+        ["a token refused after a refresh", { statusCode: 401 }],
+        ["a method the server does not have", { code: -32_601 }],
+        ["arguments the server does not accept", { code: -32_602 }],
+        ["a refusal one level down the cause chain", { cause: { statusCode: 400 } }],
+    ])("tells the owner of %s, which only the owner can cure", (_name, fields) => {
+        const error = refusedByGmail(Object.assign(new Error("x"), fields));
+
+        expect(error).toBeInstanceOf(EventCheckError);
+        expect(error).toMatchObject({ permanent: false });
+    });
+
+    it.each([
+        ["a timeout", { statusCode: 408 }],
+        ["a request too early", { statusCode: 425 }],
+        ["a rate limit", { statusCode: 429 }],
+        ["a server error", { statusCode: 503 }],
+        ["a JSON-RPC internal error", { code: -32_603 }],
+        ["a server-defined JSON-RPC error", { code: -32_001 }],
+        ["a network failure", {}],
+    ])("leaves %s an outage, which only backs the watcher off", (_name, fields) => {
+        expect(refusedByGmail(Object.assign(new Error("fetch failed"), fields))).toBeUndefined();
     });
 });
 
@@ -139,33 +331,38 @@ describe("readGmailInbox", () => {
             runMutation: vi.fn(async () => null),
             runQuery: vi.fn().mockResolvedValueOnce(grants).mockResolvedValueOnce(null).mockResolvedValue(later),
         }) as never;
-    const clientAnswering = (execute: ReturnType<typeof vi.fn>) => {
+    const clientAnswering = (execute: ReturnType<typeof vi.fn>, readThread: ReturnType<typeof vi.fn> = vi.fn()) => {
         const close = vi.fn(async () => {});
         const tools = vi.fn(async () => {
-            return { [GMAIL_INBOX_TOOL.name]: { execute } };
+            return { [GMAIL_INBOX_TOOL.readThreadTool]: { execute: readThread }, [GMAIL_INBOX_TOOL.name]: { execute } };
         });
 
         mcp.createMCPClient.mockResolvedValue({ close, tools });
 
         return { close, tools };
     };
+    const read = async (grants?: ConnectorGrant[], later?: unknown[]) =>
+        await readGmailInbox(ctxWith(grants ?? [await grantFor()], later), "user-a", { connectionId: "conn-1", now: NOW });
+    const failing = (error: Error) =>
+        vi.fn(async () => {
+            throw error;
+        });
 
     beforeEach(() => {
         mcp.createMCPClient.mockReset();
     });
 
-    it("asks the client for the one read tool and nothing else, and closes it", async () => {
-        const execute = vi.fn(async () => {
-            return { structuredContent: { threads: [thread("t1", [message("m1")])] } };
-        });
+    it("asks the client for the two read tools and nothing else, and closes it", async () => {
+        const execute = vi.fn(async () => search([thread("t1", [message("m1")])]));
         const { close, tools } = clientAnswering(execute);
 
-        const items = await readGmailInbox(ctxWith([await grantFor()]), "user-a", { connectionId: "conn-1" });
+        const items = await read();
 
         expect(items.map((item) => item.id)).toEqual(["m1"]);
+
         const [{ schemas }] = tools.mock.calls[0] as unknown as [{ schemas: Record<string, unknown> }];
 
-        expect(Object.keys(schemas)).toEqual(["search_threads"]);
+        expect(Object.keys(schemas).toSorted()).toEqual(["get_thread", "search_threads"]);
         expect(execute).toHaveBeenCalledWith(
             { pageSize: GMAIL_INBOX_TOOL.pageSize, query: GMAIL_INBOX_TOOL.query, view: GMAIL_INBOX_TOOL.view },
             expect.objectContaining({ abortSignal: expect.anything() }),
@@ -173,14 +370,27 @@ describe("readGmailInbox", () => {
         expect(close).toHaveBeenCalledTimes(1);
     });
 
-    it("sends the person's own token as the bearer", async () => {
+    it("reads a thread whose messages the search did not all give, with the thread tool", async () => {
+        const readThread = vi.fn(async () => {
+            return { structuredContent: thread("t1", [message("m1"), message("m2")]) };
+        });
+
         clientAnswering(
-            vi.fn(async () => {
-                return { structuredContent: {} };
-            }),
+            vi.fn(async () => search([thread("t1", [message("m2")], 2)])),
+            readThread,
         );
 
-        await readGmailInbox(ctxWith([await grantFor()]), "user-a", { connectionId: "conn-1" });
+        expect((await read()).map((item) => item.id)).toEqual(["m2", "m1"]);
+        expect(readThread).toHaveBeenCalledWith(
+            { messageFormat: GMAIL_INBOX_TOOL.messageFormat, threadId: "t1" },
+            expect.objectContaining({ abortSignal: expect.anything() }),
+        );
+    });
+
+    it("sends the person's own token as the bearer", async () => {
+        clientAnswering(vi.fn(async () => ({ structuredContent: {} })));
+
+        await read();
 
         expect(mcp.createMCPClient).toHaveBeenCalledWith({
             transport: { headers: { Authorization: "Bearer access" }, type: "http", url: "https://gmailmcp.googleapis.com/mcp/v1" },
@@ -194,59 +404,51 @@ describe("readGmailInbox", () => {
     ])("is a permanent failure for %s, and reads nothing", async (_name, overrides) => {
         const grants = await Promise.all(overrides.map(async (override) => await grantFor(override as Partial<ConnectorGrant>)));
 
-        await expect(readGmailInbox(ctxWith(grants), "user-a", { connectionId: "conn-1" })).rejects.toMatchObject({ name: "EventCheckError", permanent: true });
+        await expect(read(grants)).rejects.toMatchObject({ name: "EventCheckError", permanent: true });
         expect(mcp.createMCPClient).not.toHaveBeenCalled();
     });
 
     it("is a failed check, not a quiet one, when the tool reports an error", async () => {
-        clientAnswering(
-            vi.fn(async () => {
-                return { content: [{ text: "denied", type: "text" }], isError: true };
-            }),
-        );
+        clientAnswering(vi.fn(async () => ({ content: [{ text: "denied", type: "text" }], isError: true })));
 
-        await expect(readGmailInbox(ctxWith([await grantFor()]), "user-a", { connectionId: "conn-1" })).rejects.toMatchObject({
-            name: "EventCheckError",
-            permanent: false,
-        });
+        await expect(read()).rejects.toMatchObject({ name: "EventCheckError", permanent: false });
+    });
+
+    it.each([
+        ["a missing scope", Object.assign(new Error("Forbidden"), { statusCode: 403 })],
+        ["a missing endpoint", Object.assign(new Error("Not Found"), { statusCode: 404 })],
+        ["a method the server lacks", Object.assign(new Error("Method not found"), { code: -32_601 })],
+        ["arguments it refuses", Object.assign(new Error("Invalid params"), { code: -32_602 })],
+    ])("counts %s toward the pause, so the owner is told instead of the check retrying for ever", async (_name, error) => {
+        clientAnswering(failing(error));
+
+        await expect(read()).rejects.toMatchObject({ name: "EventCheckError", permanent: false });
+    });
+
+    it.each([
+        ["a rate limit", Object.assign(new Error("Too Many Requests"), { statusCode: 429 })],
+        ["a server error", Object.assign(new Error("Bad Gateway"), { statusCode: 502 })],
+        ["an internal JSON-RPC error", Object.assign(new Error("Internal error"), { code: -32_603 })],
+        ["a network failure", new Error("fetch failed")],
+    ])("leaves %s an ordinary error, which only backs the watcher off", async (_name, error) => {
+        clientAnswering(failing(error));
+
+        const caught = await read().catch((error_: unknown) => error_);
+
+        expect(caught).toBeInstanceOf(Error);
+        expect(caught).not.toBeInstanceOf(EventCheckError);
     });
 
     it("is permanent when the token is refused and cannot be renewed", async () => {
-        clientAnswering(
-            vi.fn(async () => {
-                throw Object.assign(new Error("Unauthorized"), { statusCode: 401 });
-            }),
-        );
+        clientAnswering(failing(Object.assign(new Error("Unauthorized"), { statusCode: 401 })));
 
-        await expect(readGmailInbox(ctxWith([await grantFor()]), "user-a", { connectionId: "conn-1" })).rejects.toMatchObject({
-            name: "EventCheckError",
-            permanent: true,
-        });
+        await expect(read()).rejects.toMatchObject({ name: "EventCheckError", permanent: true });
     });
 
     it("is not permanent when the token cannot be renewed only because the token endpoint is down", async () => {
-        clientAnswering(
-            vi.fn(async () => {
-                throw Object.assign(new Error("Unauthorized"), { statusCode: 401 });
-            }),
-        );
+        clientAnswering(failing(Object.assign(new Error("Unauthorized"), { statusCode: 401 })));
         const grant = await grantFor();
-        const error = await readGmailInbox(ctxWith([grant], [{ ...grant, status: "error" }]), "user-a", { connectionId: "conn-1" }).catch(
-            (error_: unknown) => error_,
-        );
-
-        expect(error).toBeInstanceOf(Error);
-        expect(error).not.toBeInstanceOf(EventCheckError);
-    });
-
-    it("leaves an outage an ordinary error, which only backs the watcher off", async () => {
-        clientAnswering(
-            vi.fn(async () => {
-                throw new Error("fetch failed");
-            }),
-        );
-
-        const error = await readGmailInbox(ctxWith([await grantFor()]), "user-a", { connectionId: "conn-1" }).catch((error_: unknown) => error_);
+        const error = await read([grant], [{ ...grant, status: "error" }]).catch((error_: unknown) => error_);
 
         expect(error).toBeInstanceOf(Error);
         expect(error).not.toBeInstanceOf(EventCheckError);

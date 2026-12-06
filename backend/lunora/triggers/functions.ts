@@ -779,7 +779,7 @@ export const setTriggerEnabled = authMutation
         const firstRun = args.enabled ? firstRunOf(trigger, context.now) : undefined;
         // Switching a watcher on records a fresh baseline and takes its first look at once (a moment waits for its time).
         const switchingEventOn = args.enabled && trigger.type === "event" && trigger.enabled !== true;
-        const eventArm = switchingEventOn ? armEventTrigger(trigger, context.now) : undefined;
+        const eventArm = switchingEventOn ? armEventTrigger(trigger, context.now, true) : undefined;
 
         if (switchingEventOn) {
             await assertWatcherCapacity(context, userId);
@@ -1353,9 +1353,14 @@ export const createExecution = internalMutation
     })
     .output(v.id("triggerExecutions"))
     .mutation(async ({ args: { firing, payload, triggerId }, ctx }) => {
+        const trigger = await ctx.db.get("triggers", triggerId);
+        // A mail watcher's payload is the text of other people's mail. The run log already holds what the agent was shown (`prompt`),
+        // which the retention sweep clears, so the payload is not kept a second time where nothing clears it.
+        const keepsPayload = trigger?.eventSource?.kind !== "connector";
+
         const insertedId = await ctx.db.insert("triggerExecutions", {
             firing,
-            payload,
+            ...(keepsPayload && { payload }),
             startedAt: ctx.now,
             status: "running",
             triggerId,
@@ -1590,7 +1595,7 @@ export const setTriggerEnabledInternal = internalMutation
     .mutation(async ({ args: { enabled, triggerId }, ctx }) => {
         const trigger = await ctx.db.get("triggers", triggerId);
         const firstRun = enabled && trigger ? firstRunOf(trigger, ctx.now) : undefined;
-        const eventArm = enabled && trigger?.type === "event" && trigger.enabled !== true ? armEventTrigger(trigger, ctx.now) : undefined;
+        const eventArm = enabled && trigger?.type === "event" && trigger.enabled !== true ? armEventTrigger(trigger, ctx.now, true) : undefined;
 
         await ctx.db.patch("triggers", triggerId, {
             enabled,

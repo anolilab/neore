@@ -45,6 +45,8 @@ export interface ThreadScan {
 export interface EventCheckContext {
     /** The page at `url`, redirects followed through the SSRF guard. Throws when it cannot be read. */
     fetchPage: (url: string) => Promise<FetchedPage>;
+    /** Whether the run of the connector firing `firing` can still settle: it waits for the queue, or it is running. */
+    holdLive: (firing: number) => Promise<boolean>;
     now: number;
     /** The inbox of the person's own connection, read through their grant. Throws when it cannot be read: never "empty" for a failure. */
     readInbox: (config: { connectionId: string; filter?: string }) => Promise<InboxItem[]>;

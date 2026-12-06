@@ -15,12 +15,14 @@ import schema from "../schema";
 import { CLAIM_PREFIX_BATCH, purgeClaimsWithPrefix, TRIGGER_DELIVERY_CLAIM_TTL_MS, TRIGGER_DELIVERY_SCOPE } from "../lib/claim-once";
 import {
     assertBotRoutineOptions,
+    createExecution,
     createTrigger,
     deleteTrigger,
     getTriggerExecutions,
     getTriggers,
     pruneExpiredRunPrompts,
     releaseQuietWindow,
+    RUN_PROMPT_RETENTION_MS,
     reserveQuietWindow,
     setTriggerEnabled,
     testRunTrigger,
@@ -1587,5 +1589,83 @@ describe("a mail watcher's account", () => {
             "Only a scheduled routine can use the bot's computer",
         );
         await expect(as().mutation(updateTrigger as never, { botComputer: true, triggerId } as never)).rejects.toThrow("Only a routine with a bot");
+    });
+});
+
+describe("the run log of a mail watcher", () => {
+    const NOW = 1_800_000_000_000;
+    const MAIL = { connectionId: "conn-1", intervalMinutes: 15, kind: "connector", provider: "gmail" };
+    const EXCERPT = "From: Ada\nSubject: Contract\nExcerpt: the private figures";
+    const payload = `1 new message.\n<event-data>\n${EXCERPT}\n</event-data>`;
+    const executionOf = async (id: string): Promise<any> => await harness.run(async (ctx: any) => await ctx.db.get("triggerExecutions", id));
+    const run = async (triggerId: string): Promise<string> =>
+        await harness.run(async (ctx: any) => {
+            const executionId = (await ctx.runMutation(createExecution, { firing: NOW, payload, triggerId })) as string;
+
+            await ctx.runMutation(updateExecution, { executionId, prompt: payload, status: "completed" });
+
+            return executionId;
+        });
+
+    beforeEach(() => {
+        vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it("keeps no copy of the mail in the execution's payload, and clears the prompt it does keep after the retention period", async () => {
+        const triggerId = await insertTrigger({ eventSource: MAIL, type: "event" });
+        const executionId = await run(triggerId);
+
+        expect(JSON.stringify(await executionOf(executionId))).toContain("Contract");
+        expect((await executionOf(executionId)).payload).toBeUndefined();
+
+        vi.setSystemTime(NOW + RUN_PROMPT_RETENTION_MS + 1);
+        await harness.run(async (ctx: any) => await ctx.runMutation(pruneExpiredRunPrompts, {}));
+
+        const expired = JSON.stringify(await executionOf(executionId));
+
+        expect(expired).not.toContain("Contract");
+        expect(expired).not.toContain("private figures");
+    });
+
+    it("keeps the payload of a run that is not about mail, as before", async () => {
+        const triggerId = await insertTrigger({ eventSource: { kind: "page", url: "https://example.com/" }, type: "event" });
+        const executionId = await harness.run(
+            async (ctx: any) => await ctx.runMutation(createExecution, { firing: NOW, payload: "The page changed.", triggerId }),
+        );
+
+        expect((await executionOf(executionId)).payload).toBe("The page changed.");
+    });
+
+    it("starts a new baseline when the account or the search it watches is edited", async () => {
+        const as = harness.withIdentity({ userId: "user-a" } as never);
+        const connectionId = await harness.run(async (ctx: any) => {
+            const seed = CONNECTOR_CATALOG.find((entry) => entry.slug === "gmail")!;
+            const definition = await ctx.db.get("connectorDefinitions", await ctx.db.insert("connectorDefinitions", seed));
+
+            return await ctx.db.insert("userConnectors", {
+                connectedAt: 1,
+                connectorDefinitionId: definition._id,
+                scopes: [],
+                status: "connected",
+                userId: "user-a",
+            });
+        });
+        const source = { connectionId, kind: "connector", provider: "gmail" };
+        const triggerId = await insertTrigger({
+            enabled: true,
+            eventSource: source,
+            eventState: { armedAt: 1, seen: ["m1"] },
+            nextTriggerAt: NOW,
+            type: "event",
+        });
+
+        await as.mutation(updateTrigger as never, { eventSource: { ...source, filter: "from:a@b.c" }, triggerId } as never);
+
+        expect(await readTrigger(triggerId)).toMatchObject({ eventState: { armedAt: NOW } });
+        expect((await readTrigger(triggerId)).eventState.seen).toBeUndefined();
     });
 });

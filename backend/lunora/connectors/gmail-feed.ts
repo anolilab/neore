@@ -3,11 +3,12 @@
  * watcher (`triggers/event-sources/connector.ts`). Runs in actions only: it decrypts a grant and calls the
  * provider's hosted MCP server.
  *
- * It fails CLOSED. A response that does not match {@link responseSchema}, a tool that reports an error, a missing
- * result and a search too long to read in one check are all failed checks, never "nothing new". Only a reply
- * that is a valid, empty envelope (`{}`, which Google documents as "zero matching items") means no mail.
+ * It fails CLOSED. A response that does not match {@link searchResponseSchema}, a tool that reports an error, a missing
+ * result, a message that does not say which labels it has and a search too long to read in one check are all failed
+ * checks, never "nothing new". Only a reply that is a valid, empty envelope (`{}`, which Google documents as "zero
+ * matching items") means no mail; one that has no `threads` but reports omitted content or a result count is not empty.
  *
- * It calls ONE tool, named by {@link GMAIL_INBOX_TOOL}. The client is asked for that tool alone
+ * It calls two READ-ONLY tools, named by {@link GMAIL_INBOX_TOOL}. The client is asked for those two alone
  * (`tools({ schemas })` lists only the names given), so a write tool cannot be reached from here.
  */
 import { createMCPClient } from "@ai-sdk/mcp";
@@ -24,26 +25,34 @@ import type { ConnectorGrant } from "./lib/grant-runtime";
 import { oauthHooksFor, obtainAccessToken } from "./lib/grant-runtime";
 
 /**
- * The read tool that answers "what is in the inbox lately", and how it is asked.
+ * The read tools that answer "what is in the inbox lately", and how they are asked.
  *
- * UNVERIFIED AGAINST A LIVE SERVER. The name, arguments and response shape are taken from the public `tools/list`
- * of `https://gmailmcp.googleapis.com/mcp/v1` (its `search_threads` is `readOnlyHint: true`, takes `query`,
- * `pageSize` (max 50), `pageToken` and `view`, and answers `threads`, each with its newest message under
- * `THREAD_VIEW_SUMMARY`, and `nextPageToken`). No authenticated call has been made: the call envelope, result
- * order, the timezone `newer_than` reads in and whether the connector's scopes suffice are not confirmed. If the
- * live answer differs, the check fails (see above) and the watcher pauses; change this constant and the schemas below.
+ * UNVERIFIED AGAINST A LIVE SERVER. The names, arguments and response shapes are taken from the public `tools/list`
+ * of `https://gmailmcp.googleapis.com/mcp/v1`: `search_threads` (`readOnlyHint: true`; takes `query`, `pageSize` (max 50),
+ * `pageToken` and `view`; answers `threads`, each with `messageCount` and up to five of its messages, and
+ * `nextPageToken`) and `get_thread` (`readOnlyHint: true`; takes `threadId` and `messageFormat`; answers every message
+ * of the thread). A thread that the search gave only some messages of is read whole with `get_thread`. No authenticated
+ * call has been made: the call envelope, result order, the timezone `newer_than` reads in and whether the connector's
+ * scopes suffice are not confirmed. If the live answer differs, the check fails (see above) and the watcher pauses;
+ * change this constant and the schemas below.
  *
- * Gmail's date operators have a day's granularity, so the search only bounds how far back one check looks. Which
- * message is new is decided by id, in the watcher's own state (`event-sources/connector.ts`).
+ * Gmail's date operators have a day's granularity, so the search only bounds how far back one check looks, and a message
+ * older than that bound (`windowMinutes`) is left out. Which message is new is decided by id, in the watcher's own state
+ * (`event-sources/connector.ts`).
  */
 export const GMAIL_INBOX_TOOL = {
     maxPages: 4,
+    /** Threads one check may read whole: a check that needs more fails, rather than read an unbounded amount. */
+    maxThreadReads: 10,
+    /** `get_thread` returns id, snippet, subject, sender, date and labels of every message, and no body. */
+    messageFormat: "MINIMAL",
     name: "search_threads",
     pageSize: 50,
-    /** Every watcher searches the inbox of the last two days; the owner's own terms are appended. */
+    /** Every watcher searches the inbox of the last two days; the owner's own terms are grouped and added with AND. */
     query: "in:inbox newer_than:2d",
-    /** One entry per thread: its newest message. */
-    view: "THREAD_VIEW_SUMMARY",
+    readThreadTool: "get_thread",
+    /** Up to five messages per thread, each with its sender, subject, snippet, date and labels. */
+    view: "THREAD_VIEW_MINIMAL",
     /** How far back `query` looks. A watcher must hand out everything it can see within this long (`EVENT_MAX_CONNECTOR_PERIOD_MINUTES`). */
     windowMinutes: 2 * 24 * 60,
 } as const;
@@ -54,20 +63,25 @@ export const GMAIL_INBOX_MAX_ITEMS = GMAIL_INBOX_TOOL.maxPages * GMAIL_INBOX_TOO
 const RECONNECT_HINT = "Reconnect Gmail in Settings → Connectors";
 const CONNECTION_GONE = `This Gmail connection is no longer connected. ${RECONNECT_HINT}, then turn the trigger back on.`;
 const BAD_SHAPE = "Gmail answered in a form this trigger does not understand.";
+const NO_LABELS = "Gmail did not say which of its messages are yours, so this trigger cannot tell new mail from mail you sent.";
 const TOO_MUCH_MAIL = "More mail matched than one check can read. Narrow the search terms of this trigger.";
+const INCOMPLETE = "Gmail said some of its answer was left out, so this trigger cannot tell what is new.";
 /** The labels Gmail puts on mail the person wrote themselves: it is never "new mail". */
 const OWN_LABELS = new Set(["DRAFT", "SENT"]);
+/** What a tool error says when it is an outage or a limit, which heals on its own. */
+const TRANSIENT_TOOL_ERROR = /\b(?:429|5\d\d)\b|rate.?limit|quota|unavailable|time.?out|timed out|try again|temporar|overloaded|internal error|deadline/iu;
 
 const messageSchema = z.object({
     date: z.string().optional(),
     id: z.string().min(1),
+    internalDate: z.string().optional(),
     labelIds: z.array(z.string()).optional(),
     sender: z.string(),
     snippet: z.string().optional(),
     subject: z.string().optional(),
 });
 
-const responseSchema = z.strictObject({
+const searchResponseSchema = z.strictObject({
     nextPageToken: z.string().optional(),
     omittedContent: z.unknown().optional(),
     resultCountEstimate: z.union([z.string(), z.number()]).optional(),
@@ -83,18 +97,28 @@ const responseSchema = z.strictObject({
         .optional(),
 });
 
-const argumentsSchema = z.object({
+const threadResponseSchema = z.strictObject({
+    id: z.string().min(1),
+    messageCount: z.number().optional(),
+    messages: z.array(messageSchema),
+    viewUrl: z.string().optional(),
+});
+
+const searchArgumentsSchema = z.object({
     pageSize: z.int().max(GMAIL_INBOX_TOOL.pageSize),
     pageToken: z.string().optional(),
     query: z.string(),
     view: z.literal(GMAIL_INBOX_TOOL.view),
 });
 
+const readThreadArgumentsSchema = z.object({ messageFormat: z.literal(GMAIL_INBOX_TOOL.messageFormat), threadId: z.string().min(1) });
+
 export interface InboxItem {
-    date?: string;
     id: string;
     /** Written by the person themselves (a sent message, a draft). */
     own: boolean;
+    /** When it arrived, in epoch milliseconds, when Gmail said and it could be read. */
+    receivedAt?: number;
     sender: string;
     snippet: string;
     subject: string;
@@ -107,17 +131,21 @@ export const payloadOf = (result: unknown): unknown => {
     }
 
     const { content, isError, structuredContent } = result as { content?: unknown; isError?: unknown; structuredContent?: unknown };
+    const text = Array.isArray(content) ? content.find((part: unknown) => (part as { type?: unknown } | null)?.type === "text") : undefined;
+    const raw = (text as { text?: unknown } | undefined)?.text;
 
     if (isError === true) {
+        // A limit or an outage reported as a tool error heals on its own: an ordinary error, not one that counts toward the pause.
+        if (typeof raw === "string" && TRANSIENT_TOOL_ERROR.test(raw)) {
+            throw new Error("Gmail is not answering just now.");
+        }
+
         throw new EventCheckError("Gmail reported an error for this check.");
     }
 
     if (structuredContent !== undefined && structuredContent !== null) {
         return structuredContent;
     }
-
-    const text = Array.isArray(content) ? content.find((part: unknown) => (part as { type?: unknown } | null)?.type === "text") : undefined;
-    const raw = (text as { text?: unknown } | undefined)?.text;
 
     if (typeof raw !== "string") {
         throw new EventCheckError(BAD_SHAPE);
@@ -130,46 +158,131 @@ export const payloadOf = (result: unknown): unknown => {
     }
 };
 
-/** One page of an answer: the newest message of each thread, and where the next page starts. */
-export const parseSearchThreads = (raw: unknown): { items: InboxItem[]; nextPageToken?: string } => {
-    const parsed = responseSchema.safeParse(raw);
+/** When a message arrived, as a number: Gmail's internal date (epoch ms), else its date header. `undefined` when neither reads. */
+const receivedAtOf = (message: { date?: string | undefined; internalDate?: string | undefined }): number | undefined => {
+    const internal = Number(message.internalDate);
+    const header = message.date === undefined ? Number.NaN : Date.parse(message.date);
+    const value = Number.isFinite(internal) ? internal : header;
+
+    return Number.isFinite(value) ? value : undefined;
+};
+
+/** Every message of a thread that is within the search window, each classified by its labels. A message with none fails the check. */
+const itemsOf = (messages: z.infer<typeof messageSchema>[], now: number): InboxItem[] => {
+    const since = now - GMAIL_INBOX_TOOL.windowMinutes * 60_000;
+    const items: InboxItem[] = [];
+
+    for (const message of messages) {
+        const receivedAt = receivedAtOf(message);
+
+        if (receivedAt !== undefined && receivedAt < since) {
+            continue;
+        }
+
+        if (message.labelIds === undefined) {
+            throw new EventCheckError(NO_LABELS);
+        }
+
+        items.push({
+            id: message.id,
+            own: message.labelIds.some((label) => OWN_LABELS.has(label)),
+            ...(receivedAt !== undefined && { receivedAt }),
+            sender: message.sender,
+            snippet: message.snippet ?? "",
+            subject: message.subject ?? "",
+        });
+    }
+
+    return items;
+};
+
+/**
+ * One page of an answer: every message the search gave, the threads that it did not give all of (read whole afterwards), and
+ * where the next page starts. A reply with no `threads` is an empty inbox only when it says nothing else about results.
+ */
+export const parseSearchThreads = (raw: unknown, now: number): { incomplete: string[]; items: InboxItem[]; nextPageToken?: string } => {
+    const parsed = searchResponseSchema.safeParse(raw);
 
     if (!parsed.success) {
         throw new EventCheckError(BAD_SHAPE);
     }
 
-    const items = (parsed.data.threads ?? []).map((thread): InboxItem => {
-        const message = thread.messages.at(-1)!;
+    const { nextPageToken, omittedContent, resultCountEstimate, threads } = parsed.data;
 
-        return {
-            ...(message.date !== undefined && { date: message.date }),
-            id: message.id,
-            own: (message.labelIds ?? []).some((label) => OWN_LABELS.has(label)),
-            sender: message.sender,
-            snippet: message.snippet ?? "",
-            subject: message.subject ?? "",
-        };
-    });
+    if (threads === undefined && (omittedContent !== undefined || (resultCountEstimate !== undefined && Number(resultCountEstimate) !== 0))) {
+        throw new EventCheckError(INCOMPLETE);
+    }
 
-    return { items, ...(parsed.data.nextPageToken && { nextPageToken: parsed.data.nextPageToken }) };
+    const incomplete: string[] = [];
+    const items: InboxItem[] = [];
+
+    for (const thread of threads ?? []) {
+        items.push(...itemsOf(thread.messages, now));
+
+        if (thread.messageCount === undefined || thread.messages.length < thread.messageCount) {
+            incomplete.push(thread.id);
+        }
+    }
+
+    return { incomplete, items, ...(nextPageToken && { nextPageToken }) };
 };
 
-export type SearchThreadsCall = (args: { pageToken?: string; query: string }) => Promise<unknown>;
+/** Every message of a thread read whole, within the search window. */
+export const parseThreadRead = (raw: unknown, now: number): InboxItem[] => {
+    const parsed = threadResponseSchema.safeParse(raw);
+
+    if (!parsed.success) {
+        throw new EventCheckError(BAD_SHAPE);
+    }
+
+    return itemsOf(parsed.data.messages, now);
+};
+
+export interface InboxReads {
+    getThread: (args: { threadId: string }) => Promise<unknown>;
+    searchThreads: (args: { pageToken?: string; query: string }) => Promise<unknown>;
+}
+
+/** The search of one check: the fixed bound, and the owner's own terms grouped so an `OR` in them cannot reach past it. */
+const queryFor = (filter: string | undefined): string => {
+    const terms = filter?.trim();
+
+    return terms ? `${GMAIL_INBOX_TOOL.query} (${terms})` : GMAIL_INBOX_TOOL.query;
+};
 
 /**
  * Every message of the search, newest thread first, read to exhaustion: a page may be empty while `nextPageToken` is
- * set. A search that outruns the page budget is a failed check, never a partial list a cursor could be built on.
+ * set, and a thread the search gave only some messages of is read whole. A search that outruns the page budget, needs more
+ * thread reads than allowed or holds more messages than the cursor can remember is a failed check, never a partial list
+ * a cursor could be built on.
  */
-export const readInboxPages = async (call: SearchThreadsCall, filter?: string): Promise<InboxItem[]> => {
-    const query = [GMAIL_INBOX_TOOL.query, filter?.trim()].filter(Boolean).join(" ");
+export const readInboxPages = async ({ getThread, searchThreads }: InboxReads, { filter, now }: { filter?: string; now: number }): Promise<InboxItem[]> => {
+    const query = queryFor(filter);
     const items = new Map<string, InboxItem>();
     let pageToken: string | undefined;
+    let threadReads = 0;
 
     for (let page = 0; page < GMAIL_INBOX_TOOL.maxPages; page += 1) {
-        const parsed = parseSearchThreads(payloadOf(await call({ query, ...(pageToken !== undefined && { pageToken }) })));
+        const parsed = parseSearchThreads(payloadOf(await searchThreads({ query, ...(pageToken !== undefined && { pageToken }) })), now);
 
         for (const item of parsed.items) {
             items.set(item.id, item);
+        }
+
+        for (const threadId of parsed.incomplete) {
+            threadReads += 1;
+
+            if (threadReads > GMAIL_INBOX_TOOL.maxThreadReads) {
+                throw new EventCheckError(TOO_MUCH_MAIL);
+            }
+
+            for (const item of parseThreadRead(payloadOf(await getThread({ threadId })), now)) {
+                items.set(item.id, item);
+            }
+        }
+
+        if (items.size > GMAIL_INBOX_MAX_ITEMS) {
+            throw new EventCheckError(TOO_MUCH_MAIL);
         }
 
         if (parsed.nextPageToken === undefined) {
@@ -180,6 +293,41 @@ export const readInboxPages = async (call: SearchThreadsCall, filter?: string): 
     }
 
     throw new EventCheckError(TOO_MUCH_MAIL);
+};
+
+/** HTTP statuses that say "later", not "this request is wrong". */
+const RETRYABLE_STATUSES = new Set([408, 425, 429]);
+/** How far down a wrapped error to look for the status or code of the call that failed. */
+const MAX_CAUSE_DEPTH = 5;
+
+/**
+ * The error of a refused call, when only the owner can cure it: a 4xx other than a "later" (a missing scope, a missing endpoint, a token
+ * refused after a refresh) or a JSON-RPC protocol error (method not found, invalid params). It counts toward the pause, so
+ * the owner is told instead of the check backing off for ever. A timeout, a rate limit, a server error and a network failure heal
+ * on their own: `undefined`, and the caller rethrows them as ordinary errors.
+ */
+export const refusedByGmail = (error: unknown): EventCheckError | undefined => {
+    let current: unknown = error;
+
+    for (let depth = 0; depth < MAX_CAUSE_DEPTH && typeof current === "object" && current !== null; depth += 1) {
+        const { cause, code, status, statusCode } = current as { cause?: unknown; code?: unknown; status?: unknown; statusCode?: unknown };
+        const http = [statusCode, status].find((value): value is number => typeof value === "number");
+
+        if (http !== undefined) {
+            return http >= 400 && http < 500 && !RETRYABLE_STATUSES.has(http)
+                ? new EventCheckError(`Gmail refused this check (HTTP ${String(http)}). ${RECONNECT_HINT} with the permissions it needs.`, { cause: error })
+                : undefined;
+        }
+
+        // JSON-RPC: -32603 and -32000..-32099 are the server's own trouble; the rest of -32768..-32600 is a request it does not accept.
+        if (typeof code === "number" && code >= -32_768 && code <= -32_600) {
+            return code === -32_603 ? undefined : new EventCheckError(`Gmail does not accept this check's request (error ${String(code)}).`, { cause: error });
+        }
+
+        current = cause;
+    }
+
+    return undefined;
 };
 
 const withinDeadline = async <T>(promise: Promise<T>, ms: number): Promise<T> => {
@@ -195,8 +343,8 @@ const withinDeadline = async <T>(promise: Promise<T>, ms: number): Promise<T> =>
     }
 };
 
-/** One connection, one tool: reads the inbox with `server`'s bearer token. */
-const readWith = async (server: MCPServerConfig, filter: string | undefined): Promise<InboxItem[]> => {
+/** One connection, two read tools: reads the inbox with `server`'s bearer token. */
+const readWith = async (server: MCPServerConfig, filter: string | undefined, now: number): Promise<InboxItem[]> => {
     assertSafeMcpUrl(server.url);
 
     const headers = headersToRecord(server.headers);
@@ -206,22 +354,34 @@ const readWith = async (server: MCPServerConfig, filter: string | undefined): Pr
     );
 
     try {
-        const tools = await withinDeadline(client.tools({ schemas: { [GMAIL_INBOX_TOOL.name]: { inputSchema: argumentsSchema } } }), FETCH_TIMEOUT_MS);
-        const tool = tools[GMAIL_INBOX_TOOL.name];
+        const tools = await withinDeadline(
+            client.tools({
+                schemas: {
+                    [GMAIL_INBOX_TOOL.name]: { inputSchema: searchArgumentsSchema },
+                    [GMAIL_INBOX_TOOL.readThreadTool]: { inputSchema: readThreadArgumentsSchema },
+                },
+            }),
+            FETCH_TIMEOUT_MS,
+        );
+        const search = tools[GMAIL_INBOX_TOOL.name]?.execute;
+        const readThread = tools[GMAIL_INBOX_TOOL.readThreadTool]?.execute;
 
-        if (!tool?.execute) {
-            throw new EventCheckError("Gmail no longer offers the tool this trigger reads mail with.");
+        if (!search || !readThread) {
+            throw new EventCheckError("Gmail no longer offers the tools this trigger reads mail with.");
         }
 
-        const { execute } = tool;
+        const options = () => {
+            return { abortSignal: AbortSignal.timeout(FETCH_TIMEOUT_MS), context: {}, messages: [], toolCallId: "connector-event-feed" };
+        };
 
         return await readInboxPages(
-            async (args) =>
-                await (execute(
-                    { ...args, pageSize: GMAIL_INBOX_TOOL.pageSize, view: GMAIL_INBOX_TOOL.view },
-                    { abortSignal: AbortSignal.timeout(FETCH_TIMEOUT_MS), context: {}, messages: [], toolCallId: "connector-event-feed" },
-                ) as Promise<unknown>),
-            filter,
+            {
+                getThread: async ({ threadId }) =>
+                    await (readThread({ messageFormat: GMAIL_INBOX_TOOL.messageFormat, threadId }, options()) as Promise<unknown>),
+                searchThreads: async (args) =>
+                    await (search({ ...args, pageSize: GMAIL_INBOX_TOOL.pageSize, view: GMAIL_INBOX_TOOL.view }, options()) as Promise<unknown>),
+            },
+            { filter, now },
         );
     } finally {
         await client.close().catch(() => {});
@@ -230,13 +390,14 @@ const readWith = async (server: MCPServerConfig, filter: string | undefined): Pr
 
 /**
  * The inbox of the person's own Gmail connection `connectionId`. The grant is read again on every call: one that is gone,
- * expired or refused (after one forced refresh) is a PERMANENT failure, which pauses the watcher and tells its owner;
- * an outage is an ordinary error, which backs the next check off.
+ * expired or refused (after one forced refresh) is a PERMANENT failure, which pauses the watcher and tells its owner; a refusal
+ * only the owner can cure counts toward the pause (`refusedByGmail`); an outage is an ordinary error, which backs the next
+ * check off.
  */
 export const readGmailInbox = async (
     ctx: Pick<ActionCtx, "runMutation" | "runQuery">,
     userId: string,
-    config: { connectionId: string; filter?: string },
+    config: { connectionId: string; filter?: string; now?: number },
 ): Promise<InboxItem[]> => {
     const grants = (await ctx.runQuery(internal.connectors.store.listConnectorGrants, { userId })) as ConnectorGrant[];
     const grant = grants.find((candidate) => String(candidate.ref.id) === config.connectionId && candidate.slug === "gmail");
@@ -283,14 +444,20 @@ export const readGmailInbox = async (
         { connectorSlug: grant.slug, enabled: true, name: grant.name, oauth, protocol: grant.mcpProtocol, url: grant.mcpUrl },
         outcome.accessToken,
     );
+    const now = config.now ?? Date.now();
 
     try {
-        return await retryOnUnauthorized(oauth, server, async (target) => await readWith(target, config.filter), renewBearer(oauth));
+        return await retryOnUnauthorized(oauth, server, async (target) => await readWith(target, config.filter, now), renewBearer(oauth));
     } catch (error) {
         if (dead) {
             throw new EventCheckError(CONNECTION_GONE, { cause: error, permanent: true });
         }
 
-        throw error;
+        // The token could not be renewed, and the grant is not known dead (the token endpoint is down): a 401 that is not a verdict.
+        if (error instanceof EventCheckError || (error instanceof Error && error.message === RECONNECT_HINT)) {
+            throw error;
+        }
+
+        throw refusedByGmail(error) ?? error;
     }
 };

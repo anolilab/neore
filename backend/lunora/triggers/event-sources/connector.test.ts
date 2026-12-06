@@ -2,12 +2,12 @@
  * The mail source against a fake inbox port: the first look is a baseline, a new message fires once, a message that is
  * held by a running firing is not handed out again, a failed read is a failed check, and what a run is shown is data only.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { GMAIL_INBOX_MAX_ITEMS, GMAIL_INBOX_TOOL } from "../../connectors/gmail-feed";
 import type { InboxItem } from "../../connectors/gmail-feed";
 import type { EventState } from "../validators";
-import { CONNECTOR_HOLD_TTL_MS, CONNECTOR_MAX_PER_FIRING, CONNECTOR_SEEN_CAP, settleHold } from "./connector";
+import { CONNECTOR_HOLD_TTL_MS, CONNECTOR_MAX_PER_FIRING, CONNECTOR_SEEN_CAP, connectorSource, settleHold } from "./connector";
 import { buildEventPayload, checkEvent, normalizeEventSource, watchesSomethingElse } from "./index";
 import type { EventCheckContext } from "./types";
 import { EVENT_MAX_CONNECTOR_PERIOD_MINUTES } from "./types";
@@ -19,11 +19,13 @@ const mail = (id: string, extra: Partial<InboxItem> = {}): InboxItem => {
     return { id, own: false, sender: "Ada <ada@example.com>", snippet: "Can we talk?", subject: "Hello", ...extra };
 };
 
-const contextFor = (inbox: InboxItem[] | Error, now = NOW): EventCheckContext => {
+/** `outstanding`: whether the run of a held firing can still settle (the answer of `holdLive`). */
+const contextFor = (inbox: InboxItem[] | Error, now = NOW, outstanding = false): EventCheckContext => {
     return {
         fetchPage: async () => {
             throw new Error("not used");
         },
+        holdLive: async () => outstanding,
         now,
         readInbox: async () => {
             if (inbox instanceof Error) {
@@ -38,7 +40,8 @@ const contextFor = (inbox: InboxItem[] | Error, now = NOW): EventCheckContext =>
     };
 };
 
-const check = async (inbox: InboxItem[] | Error, state: EventState, now = NOW) => await checkEvent(contextFor(inbox, now), CONFIG, state);
+const check = async (inbox: InboxItem[] | Error, state: EventState, now = NOW, outstanding = false) =>
+    await checkEvent(contextFor(inbox, now, outstanding), CONFIG, state);
 
 describe("the mail source", () => {
     it("takes the inbox as it is at the first look and fires nothing", async () => {
@@ -80,12 +83,28 @@ describe("the mail source", () => {
         expect(result.state.inFlight).toEqual(held.inFlight);
     });
 
-    it("offers the mail again once a hold has outlived any run that could settle it", async () => {
+    it("offers the mail again once a hold is old and its run can no longer settle", async () => {
         const held: EventState = { inFlight: { firing: NOW - CONNECTOR_HOLD_TTL_MS - 1, ids: ["m3"] }, seen: ["m1"] };
         const result = await check([mail("m3")], held, NOW);
 
         expect(result).toMatchObject({ fired: true, holds: ["m3"] });
         expect(result.state.inFlight).toBeUndefined();
+    });
+
+    it("keeps an old hold while its run is still waiting for the queue or running, so the same mail is not handed out twice", async () => {
+        const held: EventState = { inFlight: { firing: NOW - CONNECTOR_HOLD_TTL_MS - 1, ids: ["m3"] }, seen: ["m1"] };
+        const result = await check([mail("m3"), mail("m4")], held, NOW, true);
+
+        expect(result.fired).toBe(false);
+        expect(result.state.inFlight).toEqual(held.inFlight);
+    });
+
+    it("asks whether the run is outstanding only for a hold that is old", async () => {
+        const holdLive = vi.fn(async () => true);
+
+        await connectorSource.check({ ...contextFor([mail("m3")]), holdLive }, CONFIG, { inFlight: { firing: NOW - 1000, ids: ["m3"] }, seen: [] });
+
+        expect(holdLive).not.toHaveBeenCalled();
     });
 
     it("carries at most a few messages a firing, and leaves the rest for the next one", async () => {
@@ -107,11 +126,43 @@ describe("the mail source", () => {
         expect(firingsInWindow * CONNECTOR_MAX_PER_FIRING).toBeGreaterThanOrEqual(GMAIL_INBOX_MAX_ITEMS);
     });
 
-    it("hands out the oldest waiting mail first", async () => {
-        const inbox = [mail("new", { date: "2026-12-06T10:00:00Z" }), mail("old", { date: "2026-12-05T10:00:00Z" })];
+    it("hands out the oldest waiting mail first, by the time it arrived and not by how its date was written", async () => {
+        // 10:00 at +05:00 is 05:00 UTC: earlier than 09:00 UTC, though a text comparison of the two dates says the opposite.
+        const inbox = [
+            mail("later", { receivedAt: Date.parse("2026-12-06T09:00:00Z") }),
+            mail("earlier", { receivedAt: Date.parse("2026-12-06T10:00:00+05:00") }),
+        ];
         const result = await check(inbox, { seen: [] });
 
-        expect(result.fired && result.holds).toEqual(["old", "new"]);
+        expect(result.fired && result.holds).toEqual(["earlier", "later"]);
+    });
+
+    it("hands out the listing back to front when some mail has no time, which is the oldest first if Gmail lists newest first", async () => {
+        const inbox = [mail("newest", { receivedAt: NOW }), mail("middle"), mail("oldest", { receivedAt: NOW - 1000 })];
+        const result = await check(inbox, { seen: [] });
+
+        expect(result.fired && result.holds).toEqual(["oldest", "middle", "newest"]);
+    });
+
+    it("forgets ids that are no longer in the inbox, so the cursor holds what can still be offered", async () => {
+        const result = await check([mail("m1"), mail("m9", { own: true })], { seen: ["gone", "m1", "m9"] });
+
+        expect(result.fired).toBe(false);
+        expect(result.state.seen).toEqual(["m1", "m9"]);
+    });
+
+    it("keeps a message that is still in the inbox however many were committed since, when the rest is archived as it goes", async () => {
+        let state: EventState = { seen: ["kept"] };
+
+        for (let round = 0; round < CONNECTOR_SEEN_CAP; round += 1) {
+            const batch = Array.from({ length: CONNECTOR_MAX_PER_FIRING }, (_unused, index) => `r${String(round)}-${String(index)}`);
+
+            state = settleHold({ inFlight: { firing: round, ids: batch }, seen: state.seen }, round, true)!;
+            state = (await check([mail("kept"), ...batch.map((id) => mail(id))], state)).state;
+        }
+
+        expect(state.seen).toContain("kept");
+        expect(state.seen!.length).toBeLessThan(CONNECTOR_MAX_PER_FIRING * 2 + 2);
     });
 
     it("remembers more ids than one check can read, so a message that stays never looks new", () => {
@@ -207,9 +258,18 @@ describe("saving a mail source", () => {
         });
         expect(() => normalizeEventSource({ ...CONFIG, connectionId: " " }, NOW)).toThrow("Pick a connected account");
         expect(() => normalizeEventSource({ ...CONFIG, filter: "x".repeat(201) }, NOW)).toThrow("at most 200");
+        expect(() => normalizeEventSource({ ...CONFIG, filter: "from:a) OR (from:b" }, NOW)).toThrow("parentheses");
+        expect(() => normalizeEventSource({ ...CONFIG, filter: "(from:a" }, NOW)).toThrow("parentheses");
+        expect(() => normalizeEventSource({ ...CONFIG, filter: 'subject:"open' }, NOW)).toThrow("parentheses");
         expect(() => normalizeEventSource({ ...CONFIG, intervalMinutes: 2 }, NOW)).toThrow("between 5");
         expect(() => normalizeEventSource({ ...CONFIG, intervalMinutes: EVENT_MAX_CONNECTOR_PERIOD_MINUTES + 1 }, NOW)).toThrow("between 5");
         expect(() => normalizeEventSource({ ...CONFIG, cooldownMinutes: EVENT_MAX_CONNECTOR_PERIOD_MINUTES + 1 }, NOW)).toThrow("cooldown");
+    });
+
+    it("accepts grouped terms, and parentheses inside a quoted phrase", () => {
+        expect(normalizeEventSource({ ...CONFIG, filter: '(from:a OR from:b) subject:"re (2)"' }, NOW)).toMatchObject({
+            filter: '(from:a OR from:b) subject:"re (2)"',
+        });
     });
 
     it("counts a changed account or search as watching something else, and a changed pace as the same", () => {

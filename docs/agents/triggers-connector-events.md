@@ -5,16 +5,31 @@ Reference for `backend/lunora/triggers/AGENTS.md` and `backend/lunora/connectors
 ## What it is
 
 An event trigger with `eventSource.kind === "connector"` polls one of the owner's own connected accounts (Gmail only) on the
-usual watcher schedule: minimum interval 5 minutes, at most 10 switched-on watchers, a check that costs no model call. Both the interval and the wait after a firing are at most `EVENT_MAX_CONNECTOR_PERIOD_MINUTES` (60). A check
-reads the inbox of the last two days through the connector's hosted MCP server and fires when a message appears whose id the
-watcher has not handed to a run.
+usual watcher schedule: minimum interval 5 minutes, at most 10 switched-on watchers, a check that costs no model call. Both the
+interval and the wait after a firing are at most `EVENT_MAX_CONNECTOR_PERIOD_MINUTES` (60). A check reads the inbox of the last two
+days through the connector's hosted MCP server and fires when a message appears whose id the watcher has not handed to a run.
+
+## Which messages a check sees
+
+Two read-only tools, both named in `GMAIL_INBOX_TOOL`: `search_threads` lists the threads of the last two days, with up to five of
+each thread's messages; a thread the search gave only some messages of (`messageCount` is more than it returned, or absent) is read
+whole with `get_thread`. So every inbound message in the window is seen, however many arrive in one thread between checks and
+whatever the owner's own reply last in the thread hides. A message with no `labelIds` fails the check: its absence is not proof that
+the message is inbound. A message the person wrote (`SENT`, `DRAFT`) never fires. A message older than the window is left out; its
+time is `internalDate`, else `date`, read as a number.
+
+The owner's search terms are grouped, `in:inbox newer_than:2d (<terms>)`, so an `OR` in them cannot reach past the bound, and terms
+whose parentheses or quotes do not balance are refused when saved. A check that needs more than 4 pages, more than 10 whole-thread
+reads or holds more than 200 messages fails (it cannot tell what is new from part of an inbox): the owner narrows the search terms.
 
 ## Why ids, not a date
 
 Gmail's `after:` and `newer_than:` have a day's granularity, and result order is not documented as a cursor. A date cursor would
-either miss mail or hand it out twice. The cursor is the set of ids already given to a completed run (`seen`, capped at twice what
-one check can read: `CONNECTOR_SEEN_CAP`), and the search only bounds how far back one check looks. The first look records the
-inbox and fires nothing.
+either miss mail or hand it out twice. The cursor is the set of ids already given to a completed run (`seen`), and the search only
+bounds how far back one check looks. The first look records the inbox and fires nothing. Each check keeps in `seen` only the ids the
+inbox still shows (own mail included), so the cursor holds what can still be offered and an id that is still shown is never the
+one cut; `CONNECTOR_SEEN_CAP` is only a safety bound. Switching a watcher back on keeps `seen` (mail that arrived while it was off, or
+that a failed run released, is offered); editing the account or the search term starts a new baseline.
 
 ## The cursor moves when the run completes
 
@@ -25,35 +40,55 @@ minimum interval, so a re-polled message would fire again. The firing therefore 
 - `updateExecution` settling the run of that firing as `completed` commits the ids into `seen`; `failed` only drops the hold, so
   the mail is offered again (the run failure streak bounds the retries);
 - a run that never starts (the queue gives up, the queued delivery lapses) drops the hold the same way;
-- a hold no run settled lapses after `CONNECTOR_HOLD_TTL_MS` (longer than any wait of a queued run, a test pins it);
-- the commit sets `checkedAt` strictly later and clears `leasedAt`: `recordEventCheck` writes a check's whole state, so a check that
-  read the cursor before the commit would otherwise write the old one back. Dropping it this way is not counted as a check that
-  never reported.
+- a hold older than `CONNECTOR_HOLD_TTL_MS` is let go only when its run can no longer settle (`isEventRunOutstanding`: the queue has
+  not taken it, or an execution of that firing is running and younger than `CONNECTOR_RUN_GRACE_MS`). The jobs queue delivers or
+  dead-letters within minutes (`max_retries: 2`, 5 s delay), so a hold with neither is an orphan and its mail is offered again;
+- the commit, and the release when the queue gives up, set `checkedAt` strictly later and clear `leasedAt`
+  (`withChecksInvalidated`): `recordEventCheck` writes a check's whole state, so a check that read the hold or the cursor before
+  would otherwise write it back. Dropping it this way is not counted as a check that never reported.
 
-A firing carries at most 5 messages (`CONNECTOR_MAX_PER_FIRING`), the OLDEST waiting ones first; the rest wait for the next firing, so none is committed unseen. The search looks back two days and one check reads up to 200 messages, so handing everything out before the oldest leaves the window needs a firing at least every 72 minutes: that is why the interval and the cooldown are capped at 60 (a test pins the arithmetic). A slower pace would let mail age out unseen with no failed check.
-A folded occurrence holds nothing.
+A firing carries at most 5 messages (`CONNECTOR_MAX_PER_FIRING`), the OLDEST waiting ones first (by the time they arrived, as a
+number, when every message has one; otherwise the listing back to front); the rest wait for the next firing, so none is committed
+unseen. The search looks back two days and one check reads up to 200 messages, so handing everything out before the oldest leaves
+the window needs a firing at least every 72 minutes: that is why the interval and the cooldown are capped at 60 (a test pins the
+arithmetic). A slower pace would let mail age out unseen with no failed check. A folded occurrence holds nothing.
 
 ## Fail closed
 
-Only a valid, empty envelope (`{}`) means no mail. A tool error, a result that is not parseable or does not match the strict schema,
-a missing result, and a search that outruns `GMAIL_INBOX_TOOL.maxPages` pages are an `EventCheckError`, which counts toward the pause
-(third in a row). An outage or timeout is an ordinary error: it backs the watcher off and never pauses it. A connection that is
-gone, expired or refused after one forced refresh is `permanent`: the watcher pauses at once and the owner is told. Error text is
-fixed; nothing from the mail reaches `lastError` or the notice.
+Only a valid, empty envelope (`{}`) means no mail. A reply with no `threads` that reports omitted content or a result count is not
+empty and fails. A tool error, a result that is not parseable or does not match the strict schema, a missing result and a search
+past the budgets above are an `EventCheckError`, which counts toward the pause (third in a row).
 
-## What the run sees
+What heals on its own backs the watcher off and never pauses it: a timeout, a network failure, HTTP 408, 425, 429 and 5xx, a
+JSON-RPC internal error, and a tool error whose text says rate limit, quota, unavailable or the like. What only the owner can cure
+counts toward the pause (`refusedByGmail`, reading `statusCode`, `status` and the JSON-RPC `code` down the cause chain): any other
+4xx (a missing scope, a missing endpoint), and a JSON-RPC protocol error (method not found, invalid params). A connection that is
+gone, expired or refused after one forced refresh is `permanent`: the watcher pauses at once and the owner is told. A token that
+could not be renewed only because the token endpoint is down is not a verdict: it backs off. Error text is fixed; nothing from the
+mail reaches `lastError` or the notice.
+
+## What the run sees, and where it is kept
 
 Sender, subject and a short excerpt of up to 5 messages, each field cut short and passed through `redactSecrets`, as the excerpt of the
 firing: `buildEventPayload` puts it inside `<event-data>` after a line saying it is data, with every `<` escaped. The summary line
 carries no mail text. The run has `tools: "none"` (`execute.ts`), `learn: false`, and `botComputer` is refused for anything but a
-schedule (`assertBotRoutineOptions`). The excerpt is stored on `triggerExecutions.prompt` like any run prompt (28 days); the form says
-so. The cursor holds ids only and is erased with the trigger.
+schedule (`assertBotRoutineOptions`).
+
+The excerpt is kept in two places, and the form says both:
+
+- the run log, `triggerExecutions.prompt`, cleared 28 days after the run settled (`pruneExpiredRunPrompts`). `createExecution` does
+  NOT copy it to `triggerExecutions.payload` for a mail watcher, where nothing would clear it;
+- the run's own chat: a headless run saves its prompt as the first message of the chat it creates, and that chat is the person's until
+  they delete it. It is not pruned, because the person may be reading it.
+
+The cursor holds ids only and is erased with the trigger.
 
 ## Unverified
 
-The tool name, arguments and response shape are read from the public `tools/list` of `gmailmcp.googleapis.com` (2026-12-06). No
-authenticated call was made: the call envelope (structured content or JSON text), the result order, the timezone `newer_than` reads in
-and whether the connector's `gmail.readonly` scope suffices are not confirmed. Verify before relying on it; a drift pauses the watcher.
+The tool names, arguments and response shapes are read from the public `tools/list` of `gmailmcp.googleapis.com` (2026-12-06). No
+authenticated call was made: the call envelope (structured content or JSON text), the result order, the timezone `newer_than` reads in,
+that `search_threads` gives `messageCount` and `labelIds` as documented and whether the connector's `gmail.readonly` scope suffices
+are not confirmed. Verify before relying on it; a drift fails the check, and a refusal pauses the watcher.
 
 ## Another mail source
 
